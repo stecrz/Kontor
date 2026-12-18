@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.251 (2026-12-18 18:55)
+- Auto-Buchungen: „Von Kontor angelegt“ direkt unter den Buchungen, darunter aufklappbar „Nicht gebucht“
+- Auto-Buchungen: Rechenwege und Verlauf entfernt
+- KI-Assistent: drei Punkte in der Seitenleiste enger
+
 ## 3.18.250 (2026-12-18 18:44)
 - Steuer: vermögensverwaltende GbR – Steuerberater, Gründung, Kontoführung außerhalb der Äste als Vermietung (allgemein)
 - Konten & Regeln: Empfohlene Kategorien – je Immobilie ein Ast, GbR-weites außerhalb, Finanzierungskosten der Grundschuld

@@ -952,6 +952,16 @@ class Walk:
             n = re.findall(r"(\d+) (?:gebucht|booked)", head[0])
             if n != ([str(head[1])] if (head[1] or 0) > 0 else []):
                 self.problem("Zuletzt geprüft: %s (gebucht: %s)" % (head[0][:120], head[1]))
+        # Auto bookings in this order: what waits or was booked last (with its notes), what Kontor made, then folded what you chose
+        # not to book -- no calculations, no history of the checks
+        order = self.js("""(() => { const seen = [...document.querySelectorAll('#main [data-ex^="bookings."]')].map(e => e.dataset.ex.split('.')[1]);
+            const u = seen.filter((x, i) => seen.indexOf(x) === i), want = ['list', 'notes', 'created', 'rejected'];
+            const bad = u.some(x => !want.includes(x)) || u.some((x, i) => i && want.indexOf(x) < want.indexOf(u[i - 1]))
+              || !!document.querySelector('#main [data-keep="bk-calc"], #main [data-keep="bk-hist"]')
+              || [...document.querySelectorAll('#main [data-ex="bookings.rejected"]')].some(e => e.tagName !== 'DETAILS');
+            return bad ? u.join(' → ') : null; })()""")
+        if order:
+            self.problem("Auto-Buchungen in anderer Reihenfolge: %s" % order)
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
         for x in self.js(CF_MARKS)[:3]:

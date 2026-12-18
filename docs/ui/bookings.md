@@ -9,7 +9,7 @@ user's bank transactions are never changed here.
 ## bookings.list — Wartet auf Freigabe / Zuletzt geprüft
 Heading "Wartet auf Freigabe N": N bookings from the last check wait for approval – not in MoneyMoney yet. Otherwise "Zuletzt
 geprüft <date, time>": when the rules were last checked, with "· N gebucht" when that check wrote N bookings (none: no count –
-what earlier checks or an approval booked stands under "Angelegt" and "Verlauf"); the table then lists what it booked ("Keine
+what earlier checks or an approval booked stands under "Von Kontor angelegt"); the table then lists what it booked ("Keine
 Buchungen nötig." when nothing). A red pill beside the heading: writing stopped with this error.
 Columns: checkbox (only while waiting, at the Mac or on an added iPhone: ticked = booked on approval, unticked = left out this time and keeps
 waiting); Datum = the booking date it gets (for loans editable; for a mirrored booking whose credit the bank data leave open, one of its possible days to choose via ✎ – see the note; a day
@@ -58,21 +58,6 @@ amount near it moves that day on); then the day the bank data give – a payment
 original's day, on the paying side the payment's – or a question with the possible days – a booking by hand that may be its
 counterpart waits with it).
 
-## bookings.calc — Rechenwege (N)
-N = number of lines: how the rules computed, without warnings. E.g. "<rule>: Zinsbasis 2026 = 1.200.000,00 €, 3 % p.a. =
-36.000,00 €/Jahr" (yearly model: debt on 31 Dec of the year before × rate = yearly interest, one twelfth per month, December with
-the cent remainder); interest the user booked himself (Kontor books nothing for those months); a company's value unknown for some
-months (not booked); a loan without interest rate (no interest bookings); no payment yet in the first 35 days; an account renamed
-in MoneyMoney (found by its number).
-
-## bookings.rejected — Nicht gebucht (N)
-Bookings the user decided not to book (✕), newest first; N = how many. Kept in the settings (so also in backups), never booked
-while listed. Columns: Datum, Konto (area below), Art, Betrag (€ as shown when rejected), text without mark with the rule's name
-below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again). A row the list showed only
-after other bookings were left out ("neu") is kept as that recalculation showed it. An entry kept with its mark alone (rejected so
-in earlier versions) is named by what the mark says: account, kind and – for a value adjustment – its day; its amount and text
-stay empty (unknown, not estimated).
-
 ## bookings.created — Von Kontor angelegt N
 The bookings in MoneyMoney that carry Kontor's mark (bookings as Kontor makes them: no counterparty account, no booking text – not a
 bank payment whose sender wrote such a mark into its text) – read from MoneyMoney at every sync (Kontor keeps no list of its own), newest
@@ -82,7 +67,10 @@ in MoneyMoney now – a change made there counts), Text (purpose without the mar
 = repayment for the payment with that MoneyMoney id; #kontor-zins-2026-10 = interest for that month; #kontor-wert-20261104-1 = value
 adjustment of that day; #kontor-gk-<id> = mirror of the booking with that id; #kontor-gb-<id> = counter booking of the payment with that id.
 
-## bookings.history — Verlauf (N)
-One row per check of the rules, newest first (at most 100; N = how many): Zeit = date and time; Vorschläge = bookings the rules
-planned in that check; Gebucht = bookings written into MoneyMoney in it (0 while waiting for approval); Fehler = why writing stopped.
-"Aktualisieren" (only the rule accounts read again) adds no row.
+## bookings.rejected — Nicht gebucht (N)
+Bookings the user decided not to book (✕), newest first; N = how many. Kept in the settings (so also in backups), never booked
+while listed. Columns: Datum, Konto (area below), Art, Betrag (€ as shown when rejected), text without mark with the rule's name
+below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again). A row the list showed only
+after other bookings were left out ("neu") is kept as that recalculation showed it. An entry kept with its mark alone (rejected so
+in earlier versions) is named by what the mark says: account, kind and – for a value adjustment – its day; its amount and text
+stay empty (unknown, not estimated).

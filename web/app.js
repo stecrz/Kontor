@@ -6456,7 +6456,7 @@ function vBuchungen(runs) {
   </div>`;
   if (l) {
     // beside "Zuletzt geprüft" what that check booked -- only when it booked something: "0 gebucht" read as if nothing had been
-    // booked at all (what earlier checks booked stands under Angelegt and Verlauf)
+    // booked at all (what earlier checks booked stands under Angelegt)
     const head = pending ? `${t('wartet_freigabe')} <span class="x">${pending}</span>` : `${t('zuletzt_geprueft')} <span class="x">${esc(fmtZeit(l.time))}${l.written > 0 ? ` · ${l.written} ${t('gebucht')}` : ''}</span>`;
     h += `<h2 data-ex="bookings.list">${head}${l.error ? ' <span class="pill err">' + esc(l.error) + '</span>' : ''}</h2>`;
     if ((l.proposals || []).length) {
@@ -6491,23 +6491,19 @@ function vBuchungen(runs) {
     // what Kontor only waits for (a mirrored booking's transfer): shown in blue below the warnings, no dot in the sidebar
     if ((l.warnings || []).length || (l.waits || []).length) h += `<h3>${t('hinweise')}</h3><div data-ex="bookings.notes">` + (l.warnings || []).map(x => `<div class="banner">${esc(x)}</div>`).join('')
       + (l.waits || []).map(x => `<div class="banner info">${esc(x)}</div>`).join('') + '</div>';
-    if (l.hints && l.hints.length) h += `<details class="calc" data-keep="bk-calc" data-ex="bookings.calc"${keepOpen('bk-calc')}><summary title="${esc(t('rechenwege_tip'))}">${t('rechenwege')} (${l.hints.length})</summary>` + l.hints.map(x => `<div class="small muted">${esc(x)}</div>`).join('') + '</details>';
   }
-  // not booked: the proposals you chose not to book (kept in the settings) -- "Propose again" takes one off the list
-  const rej = runs.not_book || [];
-  if (rej.length) h += `<details class="calc" id="nb-list" data-keep="bk-nb" data-ex="bookings.rejected"${keepOpen('bk-nb')}><summary>${t('nicht_gebucht_titel')} (${rej.length})</summary><div class="wrap auto"><table class="plain"><tbody>`
-    + rej.map(v => `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${acctCell(v.account || '', String(v.key || '').split('|')[0])}</td><td>${esc(artL[v.kind] || v.kind || '')}</td><td class="num">${v.amount != null ? F(v.amount) : ''}</td>`
-      + `<td class="small">${esc(v.text || '')}<div class="small muted">${esc(v.rule || '')}</div></td>`
-      + `<td><button class="secondary small re-book" data-key="${esc(v.key)}" title="${esc(t('wieder_vorschlagen_tip'))}">${t('wieder_vorschlagen')}</button></td></tr>`).join('') + '</tbody></table></div></details>';
   // what Kontor made in MoneyMoney: the bookings carrying its mark
   const ang = runs.created_at || [];
   h += `<h2 data-ex="bookings.created">${t('angelegt_titel')} <span class="x">${ang.length}</span></h2>`
     + (ang.length ? `<div class="wrap auto bk-made" data-ex="bookings.created"><table class="plain bk-table"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th><th>${t('markierung')}</th></tr></thead><tbody>`
       + ang.slice(0, 300).map(v => `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${bkAcct(v.account, v.account_id, artL[v.kind] || v.kind)}</td><td class="bk-art">${esc(artL[v.kind] || v.kind)}</td><td class="num ${v.amount < 0 ? 'neg' : 'pos'}">${F(v.amount)}</td><td><span class="v">${esc(v.purpose || v.counterparty)}</span></td><td class="small muted nowrap">${esc(v.mark)}</td></tr>`).join('')
       + `</tbody></table></div>` : `<div class="muted small" data-ex="bookings.created">${t('keine_angelegt')}</div>`);
-  // history: only the checks (when, how many proposed and booked, errors) -- the bookings themselves are listed above
-  h += `<details class="calc" data-keep="bk-hist" data-ex="bookings.history"${keepOpen('bk-hist')}><summary title="${esc(t('bk_verlauf_tip'))}">${t('verlauf_2')} (${(runs.history_source || []).length})</summary><div class="wrap auto"><table class="plain"><thead><tr><th>${t('zeit')}</th><th class="num">${t('vorschlaege')}</th><th class="num">${t('gebucht_2')}</th><th>${t('fehler_2')}</th></tr></thead><tbody>`
-    + (runs.history_source || []).map(v => `<tr><td style="white-space:nowrap">${esc(fmtZeit(v.time))}</td><td class="num">${v.proposals ?? ''}</td><td class="num">${v.written}</td><td>${esc(v.error || '')}</td></tr>`).join('') + '</tbody></table></div></details>';
+  // not booked: the proposals you chose not to book (kept in the settings) -- "Propose again" takes one off the list
+  const rej = runs.not_book || [];
+  if (rej.length) h += `<details class="calc" id="nb-list" data-keep="bk-nb" data-ex="bookings.rejected"${keepOpen('bk-nb')}><summary>${t('nicht_gebucht_titel')} (${rej.length})</summary><div class="wrap auto"><table class="plain"><tbody>`
+    + rej.map(v => `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${acctCell(v.account || '', String(v.key || '').split('|')[0])}</td><td>${esc(artL[v.kind] || v.kind || '')}</td><td class="num">${v.amount != null ? F(v.amount) : ''}</td>`
+      + `<td class="small">${esc(v.text || '')}<div class="small muted">${esc(v.rule || '')}</div></td>`
+      + `<td><button class="secondary small re-book" data-key="${esc(v.key)}" title="${esc(t('wieder_vorschlagen_tip'))}">${t('wieder_vorschlagen')}</button></td></tr>`).join('') + '</tbody></table></div></details>';
   return h;
 }
 

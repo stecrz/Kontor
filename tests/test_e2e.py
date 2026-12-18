@@ -10785,10 +10785,30 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(stale[0], {"aaaaaaaa-1|#kontor-gk-22": {"date": "2026-09-30"}, "aaaaaaaa-1|#kontor-gk-23": {"purpose": "p"}})
                 self.assertEqual(stale[1], ["02.10.2026", "30.09.2026", "02.10.2026"])
                 self.assertTrue(all("2026-09-30" != v.get("date") or k.endswith("22") for c in stale[2] for k, v in c.items()), stale[2])
+                # the order: what waits (or was booked last) with its notes, what Kontor made, then folded what you chose not to book
+                # -- no calculations of the rules (the interest's rate and base stand in its text), no history of the checks
+                order = pg.evaluate("""async () => { const a0 = api; window.__bkSv = {...BOOK}; window.__bkApi = a0;
+                    const fake = {last_run: {time: 'T-order', dry_run: true, written: 0, warnings: ['Warnung'], hints: ['X: Zinsbasis 2026 = 1.000,00 €'],
+                                             proposals: [{key: 'aaaaaaaa-1|#kontor-zins-2026-10', kind: 'interest', date: '2026-10-31', amount: -5, text: 'Zinsen 10/2026', account: 'X', account_name: 'X'}]},
+                                  history_source: [{time: 'T-order', proposals: 1, written: 0}],
+                                  created_at: [{date: '2026-09-30', account: 'X', account_id: 'aaaaaaaa-1', kind: 'interest', amount: -4, purpose: 'Zinsen 09/2026', mark: '#kontor-zins-2026-09'}],
+                                  not_book: [{key: 'aaaaaaaa-1|#kontor-zins-2026-08', date: '2026-08-31', account: 'X', kind: 'interest', amount: -3, text: 'Zinsen 08/2026', rule: 'R'}]};
+                    api = async (path, body) => path === '/api/runs' ? fake : a0(path, body);
+                    if (location.hash !== '#bookings') go('#bookings'); await route(); await new Promise(r => setTimeout(r, 300));
+                    const seen = [...document.querySelectorAll('#main [data-ex^="bookings."]')].map(e => e.dataset.ex);
+                    return [seen.filter((x, i) => seen.indexOf(x) === i), document.querySelector('#main [data-ex="bookings.rejected"]').tagName,
+                            !!document.querySelector('#main [data-keep="bk-calc"], #main [data-keep="bk-hist"]'), document.querySelector('#main').innerText]; }""")
+                self.assertEqual(order[:3], [["bookings.list", "bookings.list.text", "bookings.notes", "bookings.created", "bookings.rejected"], "DETAILS", False])
+                for gone in ("Rechenwege", "Zinsbasis", "Verlauf"):
+                    self.assertNotIn(gone, order[3])
                 # folded sections stay open when the page is drawn again (e.g. "Not booked" while booking several again); no
                 # explanations the button at the top already gives on hover
-                pg.click("details[data-keep='bk-hist'] summary"); pg.evaluate("routeKeeping(\"details[data-keep='bk-hist']\")"); pg.wait_for_timeout(500)
-                self.assertTrue(pg.evaluate("document.querySelector(\"details[data-keep='bk-hist']\").open"))
+                pg.evaluate("document.querySelector(\"details[data-keep='bk-nb']\").open = false"); pg.wait_for_timeout(100)          # (folded: as it starts)
+                # (the page drawn anew only once the browser has told it the fold opened: the stand-in for the service answers at once)
+                pg.click("details[data-keep='bk-nb'] summary"); until(pg, "KEEP_OPEN.has('bk-nb')", 3)
+                pg.evaluate("routeKeeping(\"details[data-keep='bk-nb']\")"); pg.wait_for_timeout(500)
+                self.assertTrue(pg.evaluate("document.querySelector(\"details[data-keep='bk-nb']\").open"))
+                pg.evaluate("async () => { api = window.__bkApi; Object.assign(BOOK, window.__bkSv); await route(); }"); pg.wait_for_timeout(300)
                 self.assertNotIn("Buchungsregeln bearbeiten", pg.inner_text("#main")); self.assertNotIn("bei jedem Abgleich", pg.inner_text("#main"))
                 n_wait = pg.evaluate("((S.STATUS.last_run || {}).dry_run && S.STATUS.last_run.proposals_n) || 0")
                 self.assertEqual(pg.evaluate("(document.querySelector('#nav a[href=\"#bookings\"] .nbadge') || {}).textContent || ''"), str(n_wait) if n_wait else "")

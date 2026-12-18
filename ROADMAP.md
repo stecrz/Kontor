@@ -1751,6 +1751,13 @@ anhängen – nie löschen.
   Vorfälligkeitsentschädigung nicht (bei einem Verkauf Veräußerungskosten). Abgelehnt: eine Kategorie je GbR als Pflichtebene
   (der Bereich steht schon im Konto, gleiche Zwecke hätten je Bereich andere Namen) und Umsatzsteuer nach Mietanteil aufteilen
   (geschätzt, und die Erklärung kennt keine Objekte). (umgesetzt in 3.18.247)
+- **Auto-Buchungen: Reihenfolge, ohne Rechenwege und Verlauf** (Nutzer, 2026-12-18): Oben die wartenden bzw. zuletzt gebuchten
+  Buchungen mit ihren Hinweisen, darunter „Von Kontor angelegt“, darunter aufklappbar „Nicht gebucht“. Der Verlauf der Prüfungen
+  entfällt – viele Zeilen, in denen nichts geschieht, nichts zum Anklicken. Ebenso „Rechenwege“: als eigener Bereich ohne Sinn; der
+  Rechenweg einer Zinsbuchung (Satz und Basis) steht schon in ihrem Text, „Zinsen selbst gebucht“ braucht es nicht, unbekannte
+  Monate einer Wertanpassung zeigt die Regel selbst. (umgesetzt in 3.18.251)
+- **Assistent: die drei Punkte enger** (Nutzer, 2026-12-18 – „nahezu perfekt, aber der Abstand ein bisschen enger“): neben
+  „KI-Assistent“ 1,5 statt 2,5 px. (umgesetzt in 3.18.251)
 
 - **Immobilien und GbR: wenig Aufwand, empfohlene Kategorien endgültig** (Nutzer, 2026-12-18 – zwei GbR mit je zwei
   Immobilien auf einem Konto, eine mit Umsatzsteuer, Bank- und Verkäuferdarlehen, dazu eine private Immobilie: „Welche
