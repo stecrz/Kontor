@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.234 (2026-12-18 14:10)
+- Entwicklung: Test der gleitenden Auswahl ohne Rundungsfehler
+
 ## 3.18.233 (2026-12-18 13:25)
 - Oberfläche: Seiten erscheinen sofort, ohne Einblenden
 - Oberfläche: Rechtsklick-Menü am Mac sofort wie in macOS
