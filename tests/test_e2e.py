@@ -4922,6 +4922,152 @@ class AppTests(_AppBase):
         self.assertEqual(code, 200)
         self.assertNotIn("vat_filed", data.decode()); self.assertIn("vat_rates", data.decode())
 
+    def test_tax_package_over_the_service(self):
+        """The package for the tax advisor over the service: what it can hold -- the year's payments in groups as the tax page
+        counts them, those that count chosen at first (privately what counts for nothing not) --, a wrong area or year: 404; made
+        into an archive in the receipts folder: the overview workbook (summary, transactions numbered, receipts, VAT where the
+        area files it) and the files chosen, named by their transaction's number -- a receipt left out stays out, a transaction
+        without any receipt and an invoice without its date are marked; nothing chosen: refused; never in the demo, from the
+        iPhone only with Face ID."""
+        self.login(); self.run_and_wait()
+        ga, priv = F.uid("ga"), F.uid("priv")
+        tax = {e["uuid"]: e for e in self.app.dataset()["tax"]["entities"]}
+        code, r = self.call("/api/tax/package?entity=%s&year=2026" % ga)
+        self.assertEqual(code, 200)
+        ids = tax[ga]["years"]["2026"]["tx_ids"]
+        self.assertTrue(r["groups"] and all(g["on"] and g["count"] == len(g["ids"]) for g in r["groups"]))
+        self.assertEqual(sorted(i for g in r["groups"] for i in g["ids"]), ids)              # (a company: every payment counts)
+        for bad in ("entity=weg&year=2026", "entity=%s&year=26" % ga, "entity=%s&year=1990" % ga, "entity=%s" % ga):
+            self.assertEqual(self.call("/api/tax/package?" + bad)[0], 404, bad)
+        p = self.call("/api/tax/package?entity=%s&year=2026" % priv)[1]
+        self.assertTrue(any(not g["on"] for g in p["groups"]))                                  # (privately: groceries count for nothing)
+        self.assertTrue(set(tax[priv]["years"]["2026"]["tx_ids"]) <= {i for g in p["groups"] if g["on"] for i in g["ids"]})
+        # receipts of two of the company's payments: an invoice with its date; a contract and an invoice without a date
+        cfg = copy.deepcopy(self.app.config)
+        cfg["tax"]["vat"] = {ga: {"mode": "monthly"}}
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        txs = {x["id"]: x for x in self.call("/api/transactions?limit=100000")[1]["transactions"]}
+        order = sorted(ids, key=lambda i: (txs[i]["date"], i))
+        nr = {i: str(n).zfill(3) for n, i in enumerate(order, 1)}
+        a, b = order[0], order[-1]
+        up = lambda tx, name: self.call("/api/receipts/upload", {"tx_id": tx, "file_name": name, "content": base64.b64encode(b"%PDF-1.4 " + name.encode()).decode(),
+                                                                 "create_folder": True})[1]["entry"]
+        ea, eb, ec = up(a, "Rechnung Dach.pdf"), up(b, "Vertrag.pdf"), up(b, "Rechnung.pdf")
+        self.assertEqual(self.call("/api/receipts/update", {"id": ea["id"], "kind": "invoice", "invoice_date": "2026-01-15"})[0], 200)
+        self.assertEqual(self.call("/api/receipts/update", {"id": eb["id"], "kind": "document"})[0], 200)
+        r = self.call("/api/tax/package?entity=%s&year=2026" % ga)[1]
+        self.assertEqual({(e["file"], e["kind"], e["invoice_date"], e["there"]) for e in r["receipts"]},          # (the file's name as it came)
+                         {("Rechnung Dach.pdf", "invoice", "2026-01-15", True), ("Vertrag.pdf", "document", "", True), ("Rechnung.pdf", "invoice", "", True)})
+
+        def package(body, code=200):
+            got, res = self.call("/api/receipts/tax-package", dict({"year": "2026", "entity": ga}, **body))
+            self.assertEqual(got, code, res)
+            if code != 200:
+                return res
+            self.assertEqual(os.path.basename(res["file"]), "Steuerpaket_2026_Alpha-GbR.zip")
+            with zipfile.ZipFile(res["file"]) as z:
+                book = zipfile.ZipFile(io.BytesIO(z.read("Übersicht_2026_Alpha-GbR.xlsx")))
+                return sorted(n for n in z.namelist() if n.startswith("Belege/")), [book.read("xl/worksheets/sheet%d.xml" % k).decode() for k in range(1, 5)]
+        stem = lambda e: {ea["id"]: "Rechnung-Dach", eb["id"]: "Vertrag", ec["id"]: "Rechnung"}[e["id"]]
+        files, (summary, rows, recs, vatx) = package({})
+        self.assertEqual(files, sorted(["Belege/%s_%s.pdf" % (nr[a], stem(ea)), "Belege/%s-1_%s.pdf" % (nr[b], stem(eb)), "Belege/%s-2_%s.pdf" % (nr[b], stem(ec))]))
+        self.assertEqual(rows.count(">Beleg fehlt<"), len(ids) - 2)
+        self.assertEqual(rows.count(">Rechnungsdatum fehlt<"), 1)
+        self.assertEqual(rows.count("<row "), len(ids) + 1)
+        self.assertIn(">%s_%s.pdf<" % (nr[a], stem(ea)), rows)
+        self.assertIn(">Buchungen ohne Beleg<", summary); self.assertIn(">Kz 81<", vatx)
+        self.assertEqual(recs.count("<row "), 4)
+        # one receipt chosen: only it; one group: only its transactions; nothing: refused
+        files, (_, rows, recs, _) = package({"receipts": [ea["id"]]})
+        self.assertEqual(files, ["Belege/%s_%s.pdf" % (nr[a], stem(ea))]); self.assertEqual(recs.count("<row "), 2)
+        self.assertEqual(rows.count(">Beleg fehlt<"), len(ids) - 2)                          # (left out is not missing)
+        g = next(g for g in r["groups"] if a in g["ids"])
+        files, (_, rows, _, _) = package({"groups": [g["key"]], "receipts": [ea["id"], eb["id"]]})
+        self.assertEqual(rows.count("<row "), len(g["ids"]) + 1); self.assertEqual(len(files), 1 + (b in g["ids"]))
+        self.assertIn("Nichts ausgewählt", package({"groups": []}, 400)["error"])
+        self.assertEqual(package({"entity": "weg"}, 400)["error"], "Diesen Bereich oder dieses Jahr gibt es nicht.")
+        self.assertEqual(package({"year": "x"}, 400)["error"], "Diesen Bereich oder dieses Jahr gibt es nicht.")
+        # privately: its groups that count; the share in the company named where it lets
+        got, res = self.call("/api/receipts/tax-package", {"year": "2026", "entity": priv})
+        self.assertEqual(got, 200, res)
+        if tax[ga]["years"]["2026"]["properties_list"]:
+            with zipfile.ZipFile(res["file"]) as z:
+                book = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".xlsx")][0])))
+                self.assertIn("Alpha GbR (40 %)", book.read("xl/worksheets/sheet1.xml").decode())
+        import service as SV
+        from unittest import mock
+        # what the overview says of letting, from the tax page's figures (made up here): two properties -- privately the share of
+        # their sum (1.000,01 + 1.000,01 at 40 %: 800,01 -- not 400,00 twice), the company's result per partner as set under
+        # Bereiche; a loan without a property alone is no letting (as on the page); a corporation's share is no income from letting
+        real_ds = self.app.dataset
+        obj = lambda res: {"result": res, "income_sum": res + 100, "deductible_costs": -100.0, "loan_interest": 0.0, "depreciation": 0.0,
+                           "kinds": {"Miete": res + 100, "Verwaltung": -100.0}, "debt_interest": {}, "share_result": SV.share_of(res, 0.4)}
+
+        def faked(props, form="asset_partnership"):
+            def ds():
+                d = copy.deepcopy(real_ds())
+                for e in d["tax"]["entities"]:
+                    if e["uuid"] == ga:
+                        e["years"]["2026"]["properties_list"], e["kind"] = props, form
+                return d
+            return ds
+
+        def sheet1(entity):
+            got, res = self.call("/api/receipts/tax-package", {"year": "2026", "entity": entity})
+            self.assertEqual(got, 200, res)
+            with zipfile.ZipFile(res["file"]) as z:
+                return zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".xlsx")][0]))).read("xl/worksheets/sheet1.xml").decode()
+        cfg = copy.deepcopy(self.app.config)
+        next(x for x in cfg["areas"] if x["id"] == ga)["partners"] = [{"name": "Ich", "share_percent": 40, "me": True}, {"name": "Bert", "share_percent": 60}]
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        two = {"Parkweg": obj(1000.01), "Ostweg": obj(1000.01)}
+        with mock.patch.object(self.app, "dataset", faked(two)):
+            mine, theirs = sheet1(priv), sheet1(ga)
+        self.assertIn("Alpha GbR (40 %)", mine); self.assertIn(">800.01<", mine)
+        for x in ("Vermietung je Objekt", "Vermietung Parkweg", "Verwaltung", "Ergebnis aus Vermietung je Gesellschafter", "Ich (40 %)", "Bert (60 %)",
+                  ">2000.02<", ">800.01<", ">1200.01<"):
+            self.assertIn(x, theirs)
+        loose = {SV.tr("tax_darlehen_ohne_objekt"): dict(obj(-1000.0), income_sum=0.0, deductible_costs=0.0, loan_interest=-1000.0, kinds={})}
+        with mock.patch.object(self.app, "dataset", faked(loose)):
+            mine, theirs = sheet1(priv), sheet1(ga)
+        self.assertNotIn("Alpha GbR (40 %)", mine); self.assertNotIn("Vermietung je Objekt", theirs); self.assertNotIn("Darlehen ohne Objekt", theirs)
+        self.assertNotIn("Gesellschafter", theirs)
+        with mock.patch.object(self.app, "dataset", faked(two, "corporation")):
+            self.assertNotIn("Alpha GbR", sheet1(priv))
+        # the archive is replaced only once the new one is whole: a file that cannot be read halfway leaves the one before
+        before = open(package({}) and os.path.join(self.app.config["receipts"]["folder"], "Export", "Steuerpaket_2026_Alpha-GbR.zip"), "rb").read()
+        real_write = zipfile.ZipFile.write
+        calls = []
+
+        def write(z, *a, **k):
+            calls.append(a)
+            if len(calls) == 2:
+                raise OSError(60, "Operation timed out")
+            return real_write(z, *a, **k)
+        with mock.patch.object(zipfile.ZipFile, "write", write):
+            self.assertNotEqual(self.call("/api/receipts/tax-package", {"year": "2026", "entity": ga})[0], 200)
+        exp = os.path.join(self.app.config["receipts"]["folder"], "Export")
+        self.assertEqual(open(os.path.join(exp, "Steuerpaket_2026_Alpha-GbR.zip"), "rb").read(), before)
+        self.assertEqual([n for n in os.listdir(exp) if n.endswith(".part")], [])
+        # a receipt whose file is not on the Mac (moved, only in iCloud): not in it -- said in its row and in the summary
+        from receipts import Belege
+        os.remove(Belege(self.app.store, self.app.config).servable(ec))
+        files, (summary, rows, _, _) = package({})
+        self.assertEqual(len(files), 2); self.assertEqual(rows.count("Rechnungsdatum fehlt; Beleg-Datei nicht auf dem Mac<"), 1)
+        self.assertIn("dessen Datei nicht auf dem Mac ist", summary)
+        self.assertEqual(sum(not e["there"] for e in self.call("/api/tax/package?entity=%s&year=2026" % ga)[1]["receipts"]), 1)
+        # in English: the archive, its overview and its folder named in English
+        self.assertEqual(self.call("/api/language", {"language": "en"})[0], 200)
+        try:
+            got, res = self.call("/api/receipts/tax-package", {"year": "2026", "entity": ga})
+            self.assertEqual((got, os.path.basename(res["file"])), (200, "Tax_package_2026_Alpha-GbR.zip"))
+            with zipfile.ZipFile(res["file"]) as z:
+                self.assertIn("Overview_2026_Alpha-GbR.xlsx", z.namelist()); self.assertEqual(len([n for n in z.namelist() if n.startswith("Receipts/")]), 2)
+        finally:
+            self.call("/api/language", {"language": "de"})
+        self.assertIn("/api/receipts/tax-package", SV.DEMO_NEVER); self.assertIn("/api/tax/package", SV.DEMO_GET)
+        self.assertTrue(SV.remote_change("/api/receipts/tax-package", {"year": "2026", "entity": ga}))
+
 GA_EINGABEN = {          # invented figures (round on purpose): a commercial property bought with a seller's loan
     "name": "Parkweg", "kind": "commercial", "purchase_price": 1500000, "transfer_date": "2026-01-01", "horizon_years": 24,
     "closing_costs": {"transfer_tax_percent": 3.5, "notary": 7500, "land_register": 3000},
@@ -17185,6 +17331,79 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(got, [True, True, True, True, "none"])
                 ph.evaluate("location.hash = '#accounts/tax'"); ph.wait_for_selector("#vat-rates select.vat-rate"); quiet(ph)
                 self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_tax_package_on_the_tax_page(self):
+        """Steuer → Steuerberater: the year's transactions of the area in groups (a company's all ticked), its invoices and
+        documents -- a kind at once, one by one in the list (the kind's box then half ticked) --, what is in it and what is still
+        to do; a group taken out leaves its transactions out; "Paket erstellen" puts exactly what is ticked into the archive.
+        iPhone: in view without scrolling sideways."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import receipts as RC
+        import service as SV
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga = F.uid("ga")
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                plan = SV.tax_package(app, ga, 2026)
+                ids = {i for g in plan["groups"] for i in g["ids"]}
+                txs = sorted((t for t in app.umsatzliste() if t["id"] in ids), key=lambda t: (t["date"], t["id"]))[:2]
+                bl = RC.Belege(app.store, app.config)
+                a = [bl.add_bytes(txs[0], "Rechnung.pdf", b"%PDF-1.4 A"), bl.add_bytes(txs[1], "Vertrag.pdf", b"%PDF-1.4 B"), bl.add_bytes(txs[1], "Quittung.pdf", b"%PDF-1.4 C")]
+                bl.update(a[0]["id"], invoice_date="2026-01-10"); bl.update(a[1]["id"], kind="document")
+                n = len(ids)
+                pg.evaluate("location.hash = '#tax/advisor'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+                pg.select_option("#st-ent", ga); pg.wait_for_selector("#st-pkg .stp-sum"); quiet(pg)
+                summary = lambda: pg.inner_text("#st-pkg .stp-sum")
+                self.assertEqual(pg.eval_on_selector_all("#st-pkg input.stp-g", "cs => cs.every(c => c.checked)"), True)
+                self.assertIn("%d Buchungen · 3 Belege" % n, summary())
+                self.assertIn("%d ohne Beleg" % (n - 2), summary()); self.assertIn("1 ohne Rechnungsdatum", summary())
+                # the documents out at once; one invoice out by itself: the invoices' box half ticked
+                pg.uncheck('#st-pkg input.stp-kind[data-k="document"]'); until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('2 Belege')")
+                pg.click("#st-pkg details.stp-files > summary")
+                pg.uncheck('#st-pkg input.stp-f[data-id="%s"]' % a[2]["id"]); until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('1 Beleg')")
+                self.assertTrue(pg.evaluate("document.querySelector('#st-pkg input.stp-kind[data-k=\"invoice\"]').indeterminate"))
+                self.assertTrue(pg.evaluate("document.querySelector('#st-pkg details.stp-files').open"))           # (still open, drawn anew)
+                self.assertTrue(pg.evaluate("document.activeElement.matches('#st-pkg input.stp-f[data-id=\"%s\"]')" % a[2]["id"]))   # (the focus stays on the tick)
+                # the half-ticked box with the keyboard: all of the kind in (as on the Mac), the focus on it
+                pg.focus('#st-pkg input.stp-kind[data-k="invoice"]'); pg.keyboard.press("Space")
+                until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('2 Belege')")
+                self.assertTrue(pg.evaluate("document.activeElement.matches('#st-pkg input.stp-kind[data-k=\"invoice\"]') && document.activeElement.checked"))
+                pg.uncheck('#st-pkg input.stp-f[data-id="%s"]' % a[2]["id"]); until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('1 Beleg')")
+                # a group out: its transactions out
+                g = plan["groups"][-1]
+                if len(plan["groups"]) > 1 and txs[0]["id"] not in g["ids"]:
+                    pg.uncheck('#st-pkg input.stp-g[data-k="%s"]' % g["key"]); until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('%d Buchung')" % (n - g["count"]))
+                    pg.check('#st-pkg input.stp-g[data-k="%s"]' % g["key"])
+                pg.click("#stp-make"); until(pg, "!document.querySelector('#toast').classList.contains('hidden')")
+                self.assertIn("Steuerpaket_2026_Alpha-GbR.zip", pg.inner_text("#toast"))
+                with zipfile.ZipFile(os.path.join(bl.folder, "Export", "Steuerpaket_2026_Alpha-GbR.zip")) as z:
+                    self.assertEqual([x for x in z.namelist() if x.startswith("Belege/")], ["Belege/001_Rechnung.pdf"])
+                # a receipt whose file is not on the Mac: said in the line below, its tick not to be set
+                os.remove(bl.servable(a[2]))
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); pg.evaluate("location.hash = '#tax/advisor'")
+                until(pg, "(document.querySelector('#st-pkg .stp-sum') || {}).textContent && document.querySelector('#st-pkg .stp-sum').textContent.includes('1 Datei fehlt')")
+                self.assertTrue(pg.is_disabled('#st-pkg input.stp-f[data-id="%s"]' % a[2]["id"]))
+                # the iPhone: the groups, the kinds and the receipts in view
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/advisor'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", ga); ph.wait_for_selector("#st-pkg .stp-sum"); quiet(ph)
+                ph.evaluate("document.querySelectorAll('details.stp-files').forEach(x => x.open = true)")
+                got = ph.evaluate("""[...document.querySelectorAll('#st-pkg .wrap')].map(w => w.scrollWidth <= w.clientWidth + 1)
+                    .concat([document.documentElement.scrollWidth <= innerWidth + 1])""")
+                self.assertTrue(all(got), got)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.253 (2026-12-18 19:42)
+- Steuer: Paket für den Steuerberater – Buchungen nach Gruppen, Rechnungen und Unterlagen wählbar, Excel-Übersicht und nummerierte Belege als ZIP
+- Steuer: privat zählen auch Zahlungen eines verknüpften Objekt-Asts
+
 ## 3.18.252 (2026-12-18 19:14)
 - Einstellungen: gewählte Sprache, Bereiche beim Kategorisieren, Abrufart und Quelle der Kontostände bleiben erhalten, wenn gleichzeitig ein Abgleich speichert
 - Entwicklung: fix ci – Anmeldung am zweiten Gerät nach dem Sperren

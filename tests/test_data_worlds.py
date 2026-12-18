@@ -732,6 +732,7 @@ def check_transaction_list(t, run):
     check_parts(t, run, rnd)
     check_amount_filter(t, run, rows, rnd)
     check_receipt_filter(t, run, rnd)
+    check_tax_package(t, run, rnd)
 
 
 def check_receipt_filter(t, run, rnd):
@@ -749,6 +750,56 @@ def check_receipt_filter(t, run, rnd):
         got = run.call("/api/transactions?limit=100000&%s=1%s" % (key, q))[1]
         t.assertEqual([x["id"] for x in got["transactions"]], [x["id"] for x in rows if bool(x["receipts"]) == has], (key, q))
         t.assertEqual(got["hits"], len(got["transactions"]), (key, q))
+
+
+def check_tax_package(t, run, rnd):
+    """The package for the tax advisor of an area and a year at random (after check_receipt_filter: a few receipts): its groups
+    split the year's payments -- each in one group, the tax page's counted ones all in groups ticked at first, each group's sum
+    that of its payments --, its receipts only those of these payments; made with groups and receipts at random: the overview
+    names each payment of the groups chosen once, numbered in the order of the day, and the archive holds exactly the files of
+    the receipts chosen, each once, under the number of its payment."""
+    ents = [e for e in ((run.app.dataset().get("tax") or {}).get("entities") or []) if e.get("years")]
+    if not ents:
+        return
+    e = rnd.choice(ents)
+    y = rnd.choice(sorted(e["years"]))
+    code, r = run.call("/api/tax/package?entity=%s&year=%s" % (urllib.parse.quote(e["uuid"]), y))
+    t.assertEqual(code, 200, r)
+    ids = [i for g in r["groups"] for i in g["ids"]]
+    t.assertEqual(len(ids), len(set(ids)), "a payment in two groups")
+    t.assertLessEqual(set(e["years"][y]["tx_ids"]), {i for g in r["groups"] if g["on"] for i in g["ids"]})
+    txs = {x["id"]: x for x in run.call("/api/transactions?limit=100000")[1]["transactions"]}
+    for g in r["groups"]:
+        t.assertEqual(g["count"], len(g["ids"]))
+        t.assertAlmostEqual(g["amount"], sum(txs[i]["amount"] for i in g["ids"]), 2, g["label"])
+    t.assertTrue(all(x["tx_id"] in set(ids) for x in r["receipts"]))
+    if not r["groups"]:
+        return
+    groups = rnd.sample(r["groups"], rnd.randint(1, len(r["groups"])))
+    chosen = {i for g in groups for i in g["ids"]}
+    pick = [x["id"] for x in r["receipts"] if rnd.random() < 0.7]
+    code, res = run.call("/api/receipts/tax-package", {"year": y, "entity": e["uuid"], "groups": [g["key"] for g in groups], "receipts": pick, "create_folder": True})
+    t.assertEqual(code, 200, res)
+    order = sorted(chosen, key=lambda i: (txs[i]["date"], i))
+    nr = {i: str(n).zfill(max(3, len(str(len(order))))) for n, i in enumerate(order, 1)}
+    with zipfile.ZipFile(res["file"]) as z:
+        files = [n for n in z.namelist() if n.startswith(("Belege/", "Receipts/"))]
+        book = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".xlsx")][0])))
+        rows = book.read("xl/worksheets/sheet2.xml").decode()
+    t.assertEqual(rows.count("<row "), len(order) + 1)
+    # one file of several receipts (the same bytes uploaded twice, one file for several payments): in it once, under the number of
+    # the first payment that has it
+    from receipts import Belege
+    bl = Belege(run.app.store, run.app.config)
+    entry = {x.get("id"): x for x in bl.entries()}
+    first: dict = {}
+    for i in order:
+        for x in r["receipts"]:
+            if x["tx_id"] == i and x["id"] in pick and x["there"]:
+                first.setdefault(os.path.realpath(bl.servable(entry[x["id"]]) or ""), nr[i])
+    t.assertEqual(len(files), len(first), (files, first))
+    t.assertEqual(len(files), len(set(files)))
+    t.assertEqual(sorted(f.split("/", 1)[1].split("_", 1)[0].split("-")[0] for f in files), sorted(first.values()))
 
 
 def check_amount_filter(t, run, rows, rnd):

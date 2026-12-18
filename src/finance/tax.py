@@ -312,8 +312,11 @@ def area_rows(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -
 
 
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
-              immo_afa: Optional[Dict[str, Dict[str, float]]] = None) -> dict:
-    """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt)."""
+              immo_afa: Optional[Dict[str, Dict[str, float]]] = None, collect: Optional[dict] = None) -> dict:
+    """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt).
+    collect: given, it gets (area id, tax year) -> every payment of that year as (tx, what, path, position, counts) -- what:
+    "cat", "interest" or "none"; position: its position as in "positions" (cat only); counts: in tx_ids (the package for the
+    tax advisor reads them, the page never: the dataset stays as it is)."""
     if bereiche is None:
         from core import bereiche_for
         bereiche = bereiche_for(ledger, config)
@@ -434,6 +437,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     sums[path] += t.amount
             for t, what, path in by_year.get(y, ()):
                 if e["kind"] != "private" or what == "interest" or (what == "cat" and (path.split(" / ")[0].lower() == verm
+                                                                                       or rental(path, t.amount) is not None       # (a property's own branch too)
                                                                                        or _position_for(path, pos_map) not in no_tax)):
                     counted.append(t.id)
                 if what == "interest":
@@ -503,6 +507,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             for pos in positionen.values():
                 pos["amount"] = round(pos["amount"], 2)
                 pos["categories"].sort(key=lambda c: -abs(c["amount"]))
+            if collect is not None:
+                pos_of, cset = {c["path"]: k for k, P in positionen.items() for c in P["categories"]}, set(counted)
+                collect[(e["id"], y)] = [(t, what, path, pos_of.get(path, "") if what == "cat" else "", t.id in cset) for t, what, path in by_year.get(y, ())]
             ent["years"][str(y)] = {
                 "categories": sorted([{"path": k, "amount": round(v["amount"], 2), "count": v["count"]} for k, v in cats.items()],
                                      key=lambda c: -abs(c["amount"])),

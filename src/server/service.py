@@ -81,7 +81,7 @@ from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
-from model import month_end, month_key, own_marks
+from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
 from excel import DATE, INT, Fmt, Sheet, money, workbook
@@ -271,6 +271,203 @@ def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
                 if c["path"] not in seen:
                     seen.add(c["path"]); out.append(c)
     return sorted(out, key=lambda c: (c["side"] != "out", c["path"].lower()))
+
+
+PACKAGE_STATES = {"running": "ust_st_running", "before": "ust_st_before", "open": "ust_st_open", "overdue": "ust_st_overdue",
+                  "filed": "ust_st_filed", "changed": "ust_st_changed"}
+
+
+def _tax_package(app: "App", area_id: str, year: int) -> Optional[Tuple[dict, list]]:
+    """(what a package for the tax advisor of one area and tax year can hold, the payments) -- the year's payments as the tax page
+    counts them (tax.build_tax: the year each counts in), in groups: each position, debt interest, without category -- on at first
+    where they count for the tax --, and the receipts linked to them, with their kind and invoice date. None: no such area or year."""
+    import tax as tax_mod
+    from receipts import kind_of
+    if app.ledger is None:
+        return None
+    area = next((b for b in bereiche_for(app.ledger, app.config) if b["id"] == area_id), None)
+    if area is None:
+        return None
+    got: dict = {}
+    tax_mod.build_tax(app.ledger, app.config, date.today(), [area], account_roles(app.ledger, app.config), collect=got)
+    rows = got.get((area_id, year))
+    if rows is None:
+        return None
+    groups: Dict[str, dict] = {}
+    for t, what, path, pos, counts in rows:
+        key = "p:" + pos if what == "cat" else what
+        g = groups.setdefault(key, {"key": key, "label": pos if what == "cat" else tr("schuldzinsen" if what == "interest" else "ohne_kategorie"),
+                                    "ids": [], "amount": 0.0, "on": True})
+        g["ids"].append(t.id); g["amount"] += t.amount; g["on"] = g["on"] and counts
+    order = sorted((g for g in groups.values() if g["key"].startswith("p:")), key=lambda g: g["label"].lower()) \
+        + [groups[k] for k in ("interest", "none") if k in groups]
+    ids = {t.id for t, _, _, _, _ in rows}
+    bl = Belege(app.store, app.config)
+    hints = bl.hints()
+    rec = [{"id": e.get("id"), "file": os.path.basename(str(e.get("original") or e.get("path") or "")), "ext": os.path.splitext(str(e.get("path") or ""))[1].lower(),
+            "kind": kind_of(e, hints.get(e.get("id"))),
+            "invoice_date": e.get("invoice_date") or "", "date": e.get("date") or "", "amount": e.get("amount"), "name": e.get("name") or "",
+            "note": e.get("note") or "", "tx_id": e["tx_id"], "there": bool(bl.servable(e))} for e in bl.entries() if e.get("tx_id") in ids]
+    return ({"year": year, "entity": area_id, "name": area["name"], "receipts": rec,
+             "groups": [dict(g, amount=round(g["amount"], 2), count=len(g["ids"])) for g in order]}, rows)
+
+
+def tax_package(app: "App", area_id: str, year: int) -> Optional[dict]:
+    """What a package for the tax advisor can hold (_tax_package) -- for the page (Steuer → Steuerberater)."""
+    got = _tax_package(app, area_id, year)
+    return got[0] if got else None
+
+
+def tax_package_file(app: "App", body: dict) -> str:
+    """The package for the tax advisor (Steuer → Steuerberater) as an archive in the receipts folder's "Export": the groups of
+    payments chosen (groups: their keys; none sent: those that count for the tax) and of their receipts those chosen (receipts:
+    their ids; none sent: all of them) -- its overview a workbook (summary, payments numbered with their receipts' names, receipts),
+    the files named by their payment's number. Returns the archive's path."""
+    from receipts import _safe
+    pct = lambda v: ("%g" % round(float(v) * 100, 2)).replace(".", "," if i18n.lang() == "de" else ".")      # (a share: 0.4 -> "40")
+    y = str(body.get("year") or "")
+    got = _tax_package(app, str(body.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
+    if got is None:
+        raise ValueError(tr("s_steuerpaket_kein_bereich"))
+    plan, rows = got
+    year = int(y)
+    keys = body.get("groups")
+    want = {str(k) for k in keys} if isinstance(keys, list) else {g["key"] for g in plan["groups"] if g["on"]}
+    chosen = [g for g in plan["groups"] if g["key"] in want]
+    if not chosen:
+        raise ValueError(tr("s_steuerpaket_nichts"))
+    group_of = {i: g for g in chosen for i in g["ids"]}
+    picked = body.get("receipts")
+    pick = {str(x) for x in picked} if isinstance(picked, list) else None
+    bl = Belege(app.store, app.config)
+    entries = {e.get("id"): e for e in bl.entries()}
+    rec_of: Dict[int, List[dict]] = {}
+    for r in plan["receipts"]:
+        rec_of.setdefault(r["tx_id"], []).append(r)
+    mine = sorted((r for r in rows if r[0].id in group_of), key=lambda r: (r[0].booking_date, r[0].id))
+    width = max(3, len(str(len(mine))))
+    names = {a.uuid: a.name for a in app.ledger.accounts.values()}
+    eur = money("EUR")
+    files: List[Tuple[dict, str]] = []
+    packed: Dict[str, str] = {}                        # a file (its real path) -> its name in the package (one file of two payments: once)
+    book, recs, no_receipt, no_date, other_year, not_there = [], [], 0, 0, 0, 0
+    for n, (t, what, path, pos, _) in enumerate(mine, 1):
+        nr = str(n).zfill(width)
+        mine_r = [r for r in rec_of.get(t.id, []) if r["there"] and (pick is None or r["id"] in pick)]
+        shown = []
+        for k, r in enumerate(mine_r, 1):
+            full = os.path.realpath(bl.servable(entries[r["id"]]) or "")
+            name = packed.get(full) or "%s%s_%s%s" % (nr, "-%d" % k if len(mine_r) > 1 else "", _safe(os.path.splitext(r["file"])[0], 60), r["ext"])
+            if full not in packed:
+                packed[full] = name
+                files.append((entries[r["id"]], name))
+            shown.append(name)
+            recs.append([name, nr, tr("s_stp_rechnung" if r["kind"] == "invoice" else "s_stp_unterlage"), r["invoice_date"], r["date"],
+                         Fmt(r["amount"], eur) if isinstance(r["amount"], (int, float)) else None, r["name"], r["note"]])
+        inv = [r for r in rec_of.get(t.id, []) if r["kind"] == "invoice"]
+        dated = sorted(r["invoice_date"] for r in inv if r["invoice_date"])
+        hint = []
+        if not rec_of.get(t.id):
+            hint.append(tr("s_stp_beleg_fehlt")); no_receipt += 1
+        elif inv and not dated:
+            hint.append(tr("s_stp_rdatum_fehlt")); no_date += 1
+        if any(not r["there"] for r in rec_of.get(t.id, [])):          # linked, but its file is not on this Mac (moved, only in iCloud)
+            hint.append(tr("s_stp_datei_fehlt")); not_there += 1
+        if t.booking_date.year != year:
+            hint.append(tr("s_stp_gezahlt", t.booking_date.year)); other_year += 1
+        cat = path if what == "cat" else (tr("x_schuldzinsen") % path).strip() if what == "interest" else ""
+        book.append([nr, t.booking_date.isoformat(), year, names.get(t.account_uuid, ""), t.name, t.purpose, cat, group_of[t.id]["label"],
+                     Fmt(round(t.amount, 2), eur), dated[-1] if dated else "", ", ".join(shown), "; ".join(hint)])
+    # the summary: the area, the payments in it by group (and category), what the tax page adds, what is still to do
+    ds = app.dataset()
+    ents = (ds.get("tax") or {}).get("entities") or []
+    ent = next((e for e in ents if e.get("uuid") == plan["entity"]), {})
+    J = (ent.get("years") or {}).get(str(year)) or {}
+    sm, bold = [[tr("x_bereich"), plan["name"], None], [tr("x_jahr"), str(year), None]], []
+    if ent.get("share"):
+        sm.append([tr("anteil"), tr("s_stp_prozent", pct(ent["share"])), None])
+    sm.append([tr("s_stp_erstellt"), date.today().isoformat(), None])
+    sm.append(["", None, None]); sm.append([tr("s_stp_im_paket"), None, None]); bold.append(len(sm) - 1)
+    total = 0.0
+    for g in chosen:
+        in_g = [r for r in mine if group_of[r[0].id] is g]
+        amount = round(sum(r[0].amount for r in in_g), 2); total += amount
+        sm.append([g["label"], Fmt(amount, eur), len(in_g)]); bold.append(len(sm) - 1)
+        cats: Dict[str, List[float]] = {}
+        for t, what, path, _, _ in in_g:
+            c = cats.setdefault(path if what == "cat" else (tr("x_schuldzinsen") % path).strip() if what == "interest" else "", [0.0, 0])
+            c[0] += t.amount; c[1] += 1
+        if len(cats) > 1 or any(cats):
+            for c, (a, k) in sorted(cats.items(), key=lambda x: -abs(x[1][0])):
+                sm.append(["        " + (c or tr("ohne_kategorie")), Fmt(round(a, 2), eur), k])
+    sm.append([tr("s_stp_summe"), Fmt(round(total, 2), eur), len(mine)]); bold.append(len(sm) - 1)
+    loose = set(i18n._load().get("tax_darlehen_ohne_objekt") or [])       # (its name in either language: the overview may be older)
+    lets = lambda js: (js.get("properties_list") or {}) if any(o not in loose for o in js.get("properties_list") or {}) else {}
+    props = lets(J)
+    ind, ind2 = "        ", "                "
+    if props:
+        sm.append(["", None, None]); sm.append([tr("s_stp_vermietung"), None, None]); bold.append(len(sm) - 1)
+        for o, d in props.items():
+            sm.append([tr("x_vermietung") % o, Fmt(d["result"], eur), None]); bold.append(len(sm) - 1)
+            kinds = d.get("kinds") or {}
+            for key, v, sign in (("s_stp_einnahmen", d["income_sum"], 1), ("s_stp_werbungskosten", d["deductible_costs"], -1)):
+                if abs(v or 0) >= 0.005:
+                    sm.append([ind + tr(key), Fmt(v, eur), None])
+                    sm += [[ind2 + k, Fmt(a, eur), None] for k, a in sorted(kinds.items(), key=lambda x: -abs(x[1])) if a * sign > 0]
+            if abs(d["loan_interest"] or 0) >= 0.005:
+                sm.append([ind + tr("schuldzinsen"), Fmt(d["loan_interest"], eur), None])
+                sm += [[ind2 + str(k), Fmt(round(a, 2), eur), None] for k, a in (d.get("debt_interest") or {}).items() if abs(a or 0) >= 0.005]
+            if abs(d["depreciation"] or 0) >= 0.005:
+                sm.append([ind + tr("x_afa"), Fmt(-abs(d["depreciation"]), eur), None])
+            if d.get("share_result") is not None:
+                sm.append([ind + tr("s_stp_davon_anteil"), Fmt(d["share_result"], eur), None])
+        partners = [x for x in (next((a for a in app.config.get("areas") or [] if isinstance(a, dict) and a.get("id") == plan["entity"]), {}).get("partners") or [])
+                    if isinstance(x, dict) and isinstance(x.get("share_percent"), (int, float)) and x.get("share_percent") > 0]
+        if partners and ent.get("kind") == "asset_partnership":         # the result split among the partners (their declaration of it)
+            result = round(sum(d["result"] for d in props.values()), 2)
+            sm.append(["", None, None]); sm.append([tr("s_stp_gesellschafter"), Fmt(result, eur), None]); bold.append(len(sm) - 1)
+            sm += [[ind + tr("s_stp_prozent_von", x.get("name") or "?", pct(x["share_percent"] / 100)), Fmt(share_of(result, x["share_percent"] / 100), eur), None]
+                   for x in partners]
+    if ent.get("kind") == "private":                 # the shares in partnerships that let (their result) -- their own packages first; of a
+        shares = []                                  # corporation only what it pays out comes to you, of a trading one no letting
+        for e2 in ents:
+            js = lets((e2.get("years") or {}).get(str(year)) or {})
+            if e2.get("kind") == "asset_partnership" and e2.get("share") and js:
+                shares.append((e2, share_of(round(sum(d["result"] for d in js.values()), 2), e2["share"])))
+        if shares:
+            sm.append(["", None, None]); sm.append([tr("s_stp_beteiligungen"), None, None]); bold.append(len(sm) - 1)
+            for e2, v in shares:
+                sm.append([tr("s_stp_anteil_an", e2["name"], pct(e2["share"])), Fmt(v, eur), None])
+    todo = [(tr("s_stp_n_ohne_beleg"), no_receipt), (tr("s_stp_n_ohne_rdatum"), no_date), (tr("s_stp_n_datei_fehlt"), not_there), (tr("s_stp_n_anderes_jahr"), other_year),
+            (tr("s_stp_n_ohne_kategorie"), ((J.get("uncategorized_flag") or {}).get("count") or 0) if "none" not in want else 0)]
+    notes = [[label, None, k] for label, k in todo if k]
+    if ent.get("not_converted"):                     # as on the page: which accounts are not in it (another currency)
+        notes.append([tr("steuer_nicht_umgerechnet", ", ".join("%s (%s)" % (x["account"], x["currency"]) for x in ent["not_converted"])), None, None])
+    if notes:
+        sm.append(["", None, None]); sm.append([tr("x_hinweis"), None, None]); bold.append(len(sm) - 1)
+        sm += notes
+    sheets = [Sheet(tr("s_stp_uebersicht"), [tr("x_position"), tr("x_betrag"), tr("x_buchungen")], sm, widths=[60, 18, 12], freeze="A2", bold_rows=bold,
+                    formats=[None, eur, INT]),
+              Sheet(tr("x_buchungen"), [tr("s_stp_nr"), tr("x_datum"), tr("s_stp_steuerjahr"), tr("x_konto"), tr("x_name"), tr("s_stp_zweck"), tr("s_stp_kategorie"),
+                                        tr("x_position"), tr("x_betrag"), tr("s_stp_rdatum"), tr("s_stp_belege"), tr("x_hinweis")], book,
+                    widths=[7, 11, 9, 24, 28, 44, 36, 24, 14, 12, 40, 30], freeze="B2", formats=[None, DATE, INT, None, None, None, None, None, eur, DATE, None, None]),
+              Sheet(tr("s_stp_belege"), [tr("x_datei"), tr("s_stp_nr"), tr("s_stp_art"), tr("s_stp_rdatum"), tr("x_datum"), tr("x_betrag"), tr("x_name"), tr("x_notiz")], recs,
+                    widths=[48, 7, 12, 12, 11, 14, 28, 30], freeze="A2", formats=[None, None, None, DATE, DATE, eur, None, None])]
+    vr = vat_return(app, plan["entity"], year)
+    if vr and vr.get("settings"):                    # an area that files VAT returns: each period's figures as computed, and its state
+        sheets.append(Sheet(tr("s_stp_ust"), [tr("s_stp_zeitraum"), "Kz 81", "Kz 86", "Kz 48", "Kz 66", "Kz 83", tr("s_stp_stand"), tr("s_stp_abgegeben")],
+                            [[p["from"] + " – " + p["to"], p["kz"]["81"], p["kz"]["86"], p["kz"]["48"], Fmt(p["kz"]["66"], eur), Fmt(p["kz"]["83"], eur),
+                              tr(PACKAGE_STATES[p["state"]]), p.get("filed_at") or ""] for p in vr["periods"]],
+                            widths=[24, 12, 12, 12, 14, 14, 14, 12], freeze="A2", formats=[None, INT, INT, INT, eur, eur, None, DATE]))
+        ps = vr["periods"]                           # the periods added up (beside the annual return, which reckons the year anew)
+        sheets[-1].rows.append([tr("s_stp_summe"), sum(p["kz"]["81"] for p in ps), sum(p["kz"]["86"] for p in ps), sum(p["kz"]["48"] for p in ps),
+                                Fmt(round(sum(p["kz"]["66"] for p in ps), 2), eur), Fmt(round(sum(p["kz"]["83"] for p in ps), 2), eur), "", ""])
+        sheets[-1].bold_rows.add(len(sheets[-1].rows) - 1)
+    label = "%d_%s" % (year, plan["name"])
+    if any(isinstance(a, dict) and a.get("id") != plan["entity"] and _safe(str(a.get("name") or ""), 80) == _safe(plan["name"], 80)
+           for a in app.config.get("areas") or []):           # two areas whose names make one file name ("A & B", "A + B"): told apart
+        label += "_" + str(plan["entity"])
+    return bl.export_package(label, workbook(sheets), files)
 
 
 def category_doubts(app: "App", limit: int = 300) -> dict:
@@ -3720,7 +3917,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index", "/api/vat", "/api/vat/rates"))      # (the demo: the index this version holds, never fetched)
+                      "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
@@ -3738,7 +3935,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
-                        "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export",
+                        "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
                         "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel", "/api/assistant/model/delete",
                         "/api/assistant/web", "/api/assistant/server", "/api/assistant/update-all", "/api/assistant/load",
@@ -5882,6 +6079,10 @@ def make_handler(app: App):
                 y = str(q.get("year") or "")
                 got = vat_return(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
+            if path == "/api/tax/package":                  # what a package for the tax advisor of an area and year can hold (Steuer → Steuerberater)
+                y = str(q.get("year") or "")
+                got = tax_package(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_steuerpaket_kein_bereich")})
             if path == "/api/vat/rates":                    # the categories of these areas with their VAT (Konten & Regeln → Steuer)
                 return self._json(200, {"rates": vat_rates(app, [a for a in str(q.get("areas") or "").split(",") if a][:50])})
             if path == "/api/receipts":
@@ -7296,7 +7497,7 @@ def make_handler(app: App):
         def _belege(self, path: str, body: dict, local: bool):
             bl = Belege(app.store, app.config)
             # Der Belegordner wird erst nach Rueckfrage angelegt (einmalig; ein in den Einstellungen gewaehlter Ordner gilt als bestaetigt)
-            if path in ("/api/receipts/upload", "/api/receipts/open", "/api/receipts/export") and not os.path.isdir(bl.folder):
+            if path in ("/api/receipts/upload", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package") and not os.path.isdir(bl.folder):
                 bcfg = app.config.get("receipts") or {}
                 if body.get("create_folder"):
                     cfg = copy.deepcopy(app.config)
@@ -7388,6 +7589,12 @@ def make_handler(app: App):
                 if local and sys.platform == "darwin":
                     show_in_finder(target, select=True)
                 log.info("Receipt export created")
+                return self._json(200, {"ok": True, "file": target})
+            if path == "/api/receipts/tax-package":     # the package for the tax advisor: overview and receipts chosen (Steuer → Steuerberater)
+                target = tax_package_file(app, body)
+                if local and sys.platform == "darwin":
+                    show_in_finder(target, select=True)
+                log.info("Tax package created")
                 return self._json(200, {"ok": True, "file": target})
             return self._json(404, {"error": "unknown"})
 

@@ -22,7 +22,7 @@ import secrets
 import threading
 import zipfile
 from datetime import date, datetime, timedelta
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from storage import Store
 from i18n import tr
@@ -627,4 +627,32 @@ class Belege:
                             _plain(names.get(e.get("entity") or "", "")), _plain(name), _plain(e.get("note", "")), e.get("tx_id") or ""])
             z.writestr(listed, "\ufeff" + buf.getvalue())
         os.chmod(target, 0o600)
+        return target
+
+    def export_package(self, label: str, overview: bytes, files: List[Tuple[dict, str]]) -> str:
+        """The package for the tax advisor as one archive in the folder "Export" (tr("s_steuerpaket_zip") % label, an older one of
+        that name replaced only once the new one is whole -- a file that cannot be read halfway leaves the older as it was): its
+        overview (a workbook) and the files of the receipts chosen, each under the name given (in the folder of receipts, as the
+        overview names it) -- a file not there (iCloud's placeholder, gone) is left out, its name not used."""
+        err = self.ensure_folder()
+        if err:
+            raise OSError(err)
+        exp_dir = os.path.join(self.folder, "Export")
+        os.makedirs(exp_dir, exist_ok=True)
+        target = os.path.join(exp_dir, tr("s_steuerpaket_zip") % _safe(label, 80))
+        sub, half = tr("s_steuerpaket_belege"), target + ".part"
+        try:
+            with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(tr("s_steuerpaket_xlsx") % _safe(label, 80), overview)
+                done: set = set()
+                for e, name in files:
+                    full = self.servable(e)
+                    if full and name.casefold() not in done:
+                        done.add(name.casefold())
+                        z.write(full, "%s/%s" % (sub, name))
+            os.chmod(half, 0o600)
+            os.replace(half, target)
+        finally:
+            if os.path.exists(half):
+                os.remove(half)
         return target

@@ -323,7 +323,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -347,12 +347,12 @@ const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_
 const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'investments', tax: 'tax',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
-  'accounts/tax': 'tax', 'tax/vat': 'tax-vat', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
+  'accounts/tax': 'tax', 'tax/vat': 'tax-vat', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
   'settings/backup': 'backup', 'settings/assistant': 'assistant-setup', assistant: 'assistant', log: 'log'};
 // pages with tabs: the title stays, so the line names the tab it is about ("Belege: …")
 const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
   accounts: {areas: 'mod_areas', '': 'mod_accounts', history: 'kontostaende_tab', positions: 'cashflow_positionen', rules: 'nav_auto_regeln', tax: 'steuer'},
-  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, tax: {'': 'steuer_tab_auswertung', vat: 'steuer_tab_ust'}};
+  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, tax: {'': 'steuer_tab_auswertung', vat: 'steuer_tab_ust', advisor: 'steuer_tab_berater'}};
 const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + '/' + sub : tab, id = PAGE_HELP[k]; if (id == null) return '';
   const lab = (SUB_LABEL[tab] || {})[sub || ''], txt = t(`page_${k.replace('/', '_')}`);
   return `<span class="hq page-hq" tabindex="0" data-tip="${esc(lab ? t('tab_zu', t(lab), txt) : txt)}"${id ? ` data-help="${id}"` : ''}>?</span>`; };
@@ -477,7 +477,7 @@ $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6559,6 +6559,47 @@ const vatRate = r => ({'19': t('ust_r19'), '7': t('ust_r7'), free: t('ust_frei')
 const vatChoice = c => c === 'none' ? t('ust_ohne') : t(c.startsWith('out:') ? 'ust_c_out' : 'ust_c_in', vatRate(c.split(':')[1]));
 const VAT_CHOICES = ['out:19', 'out:7', 'out:free', 'in:19', 'in:7', 'none'];
 const VAT_STATE = {running: 'ust_st_running', before: 'ust_st_before', open: 'ust_st_open', overdue: 'ust_st_overdue', filed: 'ust_st_filed', changed: 'ust_st_changed'};
+// the package for the tax advisor: the year's payments of the area in groups (positions, debt interest, without category -- those
+// that count for the tax chosen at first), their invoices and documents (each kind at once or one by one), what is still to do;
+// made into an archive in the receipts folder (overview workbook + the files named by their payment's number)
+async function steuerPkg(box, r, focus) {
+  if (!r) r = await api(`/api/tax/package?entity=${encodeURIComponent(S.steuerEnt)}&year=${encodeURIComponent(S.steuerJahr)}`).catch(e => ({error: e.message}));
+  if (!box.isConnected) return;
+  if (r.error) { box.innerHTML = `<div class="note">${esc(r.error)}</div>`; return; }
+  if (!r.groups.length) { box.innerHTML = `<div class="note">${t('stp_leer')}</div>`; return; }
+  const key = r.entity + '|' + r.year;
+  if (!S.pkg || S.pkg.key !== key) S.pkg = {key, groups: new Set(r.groups.filter(g => g.on).map(g => g.key)), off: new Set(), open: false};
+  const P = S.pkg, ids = new Set(r.groups.filter(g => P.groups.has(g.key)).flatMap(g => g.ids));
+  const recs = r.receipts.filter(e => ids.has(e.tx_id)), on = e => e.there && !P.off.has(e.id), has = new Set(recs.map(e => e.tx_id));
+  const kind = k => recs.filter(e => e.kind === k && e.there), noDate = new Set(recs.filter(e => e.kind === 'invoice' && !e.invoice_date).map(e => e.tx_id));
+  const dated = new Set(recs.filter(e => e.kind === 'invoice' && e.invoice_date).map(e => e.tx_id));
+  const missing = [...ids].filter(i => !has.has(i)).length, undated = [...noDate].filter(i => !dated.has(i)).length, chosen = recs.filter(on).length;
+  const kindBox = (k, label) => { const all = kind(k); return all.length ? `<label class="stp-k"><input type="checkbox" class="stp-kind" data-k="${k}"${all.every(on) ? ' checked' : ''}> ${tn(label, all.length)}</label>` : ''; };      // (some of them: mixed -- a click takes all, as on the Mac)
+  const gone = recs.filter(e => !e.there).length;
+  box.innerHTML = `<div class="wrap auto"><table class="plain stp-t"><thead><tr><th>${t('stp_gruppe')}</th><th class="num">${t('stp_anzahl')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>`
+    + r.groups.map(g => `<tr><td><label class="stp-l"><input type="checkbox" class="stp-g" data-k="${esc(g.key)}"${P.groups.has(g.key) ? ' checked' : ''}> ${esc(g.label)}</label></td><td class="num">${g.count}</td><td class="num${g.amount < 0 ? ' neg' : ''}">${F(g.amount)}</td></tr>`).join('')
+    + `</tbody></table></div>`
+    + `<h2>${t('stp_belege')}</h2><div class="stp-kinds">${kindBox('invoice', 'stp_rechnungen')}${kindBox('document', 'stp_unterlagen')}${recs.length ? '' : `<span class="muted small">${t('stp_keine_belege')}</span>`}</div>`
+    + (recs.length ? `<details class="stp-files"${P.open ? ' open' : ''}><summary>${t('stp_einzeln')}</summary><div class="wrap auto"><table class="plain stp-t"><thead><tr><th class="stp-dd">${t('datum')}</th><th>${t('beleg')}</th><th>${t('bl_rdatum')}</th></tr></thead><tbody>`
+      + recs.map(e => `<tr><td class="nowrap stp-dd">${FD(e.date)}</td><td><label class="stp-l"><input type="checkbox" class="stp-f" data-id="${esc(e.id)}"${on(e) ? ' checked' : ''}${e.there ? '' : ' disabled'}> ${esc(e.file)}</label>`
+        + `<div class="small muted"><span class="stp-dm">${FD(e.date)} · </span>${(e.kind === 'invoice' ? t('bl_rechnung') : t('bl_unterlage'))} · ${esc(e.name)}${e.there ? '' : ` <span class="pill warn">${t('stp_fehlt')}</span>`}</div></td>`
+        + `<td class="nowrap">${e.kind === 'invoice' ? (e.invoice_date ? FD(e.invoice_date) : `<span class="pill warn">${t('stp_offen')}</span>`) : ''}</td></tr>`).join('') + `</tbody></table></div></details>` : '')
+    + `<div class="stp-sum" data-ex="tax.package"><span>${tn('stp_n_buchungen', ids.size)} · ${tn('stp_n_belege', chosen)}</span>`
+    + (missing ? ` <span class="pill warn">${tn('stp_n_ohne_beleg', missing)}</span>` : '') + (gone ? ` <span class="pill warn">${tn('stp_n_datei_fehlt', gone)}</span>` : '') + (undated ? ` <span class="pill warn">${tn('stp_n_ohne_rdatum', undated)}</span> <a href="#tax">${t('ust_rdatum_eintragen')}</a>` : '') + `</div>`
+    + `<div class="actions"><button id="stp-make" class="primary"${ids.size ? '' : ' disabled'} title="${esc(t('stp_erstellen_tip'))}">${t('stp_erstellen')}</button></div>`;
+  // a tick drawn anew: the focus stays on it (the keyboard, VoiceOver)
+  const again = c => steuerPkg(box, r, `.${c.className}[${c.dataset.k ? 'data-k' : 'data-id'}="${CSS.escape(c.dataset.k || c.dataset.id)}"]`);
+  const offIf = (id, off) => { if (off) P.off.add(id); else P.off.delete(id); };
+  $$('.stp-g', box).forEach(c => c.addEventListener('change', () => { if (c.checked) P.groups.add(c.dataset.k); else P.groups.delete(c.dataset.k); again(c); }));
+  $$('.stp-kind', box).forEach(c => c.addEventListener('change', () => { kind(c.dataset.k).forEach(e => offIf(e.id, !c.checked)); again(c); }));
+  $$('.stp-f', box).forEach(c => c.addEventListener('change', () => { offIf(c.dataset.id, !c.checked); again(c); }));
+  $$('.stp-kind', box).forEach(c => { const all = kind(c.dataset.k), n = all.filter(on).length; c.indeterminate = n > 0 && n < all.length; });
+  const d = $('details.stp-files', box); if (d) d.addEventListener('toggle', () => { P.open = d.open; });
+  $('#stp-make', box).addEventListener('click', async ev => { const b = ev.currentTarget; b.disabled = true;
+    try { const x = await belegeApi('/api/receipts/tax-package', {year: r.year, entity: r.entity, groups: [...P.groups], receipts: recs.filter(on).map(e => e.id)}); toast(t('export_erstellt') + x.file, 9000); }
+    catch (e) { toast(e.message, 6000); } finally { b.disabled = false; } });
+  const f = focus && $(focus, box); if (f) f.focus();
+}
 function steuerUstShell(ents, years, entLabel) {
   const vs = ents.filter(e => vatAreas().includes(e.uuid));
   if (!vs.length) return `<div class="note" data-ex="tax.vat">${t('ust_keiner')} <a href="#accounts/tax">${t('ust_einstellen')} →</a></div>`;
@@ -6643,8 +6684,11 @@ function vSteuer() {
     const extra = [String(e.name || '').toLowerCase().includes(kind.toLowerCase()) ? '' : kind, e.share ? t('anteil') + ' ' + pctText(e.share) : ''].filter(Boolean);
     return e.name + (extra.length ? ` (${extra.join(', ')})` : ''); };
   const sg = v => Math.abs(v || 0) < 0.005 ? 'zero' : v < 0 ? 'neg' : 'pos';          // nothing: neutral, neither green nor red
-  const tabs = subTabs('tax', [['', t('steuer_tab_auswertung')], ['vat', t('steuer_tab_ust')]]);
+  const tabs = subTabs('tax', [['', t('steuer_tab_auswertung')], ['vat', t('steuer_tab_ust')], ['advisor', t('steuer_tab_berater')]]);
   if (S.sub === 'vat') return tabs + steuerUstShell(ents, years, entLabel);
+  if (S.sub === 'advisor') return tabs + `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+    <label>${t('bereich')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(entLabel(e))}</option>`).join('')}</select></label>
+    <span class="sp"></span>${hq('steuer_paket')}</div><div id="st-pkg" data-ex="tax.package"></div>`;
   let h = tabs + `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
     <label>${t('bereich')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(entLabel(e))}</option>`).join('')}</select></label>
     <span class="sp"></span><button id="st-belege" class="secondary small">${t('belege_exportieren')}</button>${xlsxBtn('tax')}${hq('steuer_auswahl')}</div>`;
@@ -11089,6 +11133,7 @@ function bind(main) {
   }
   const rd = $('#st-rd', main); if (rd) steuerRd(rd);
   const sv = $('#st-vat', main); if (sv) steuerUst(sv);
+  const sp = $('#st-pkg', main); if (sp) steuerPkg(sp);
   const sb = $('#st-belege', main); if (sb) sb.addEventListener('click', async () => { try { const r = await belegeApi('/api/receipts/export', {year: S.steuerJahr, entity: S.steuerEnt}); toast(t('export_erstellt') + r.file, 8000); } catch (e) { toast(e.message, 6000); } });
   // (the AfA saves itself: below, after the settings' own saving -- it sets DIRTY.leave as they do)
 

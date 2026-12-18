@@ -3024,6 +3024,11 @@ class Investments(Reconciles):
             q = {i["name"]: i for i in investments.build(led3, config3, dss3, areas, roles, taxmod.build_tax(led3, config3, TODAY, areas, roles), {"p1": 0.42})}["Parkweg"]
             self.assertAccount(q)
             self.assertEqual((q["tax"], q["result"], q["result_after_tax"]), (p["tax"], p["result"], p["result_after_tax"]))
+            # ... and its payments count for the tax as below the rental category -- in a private area too (the receipts of the tax
+            # page, the package for the tax advisor: before, they were left out there)
+            ids = lambda ov: {e["name"]: {y: J["tx_ids"] for y, J in e["years"].items()} for e in ov["entities"]}
+            self.assertEqual(ids(taxmod.build_tax(led3, config3, TODAY, areas, roles)), ids(overview))
+            self.assertTrue(any(J["tx_ids"] for e in overview["entities"] if e["kind"] == "private" for J in e["years"].values()))
             # a gain is taxed: the tax line below zero
             gain = dict(cfg, tax={"depreciation": {"Parkweg": {"2025": 0}}})
             config2 = core.merged_config(dict({"balance": {"roles": roles}}, **gain))

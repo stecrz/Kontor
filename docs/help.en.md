@@ -541,6 +541,11 @@ Each receipt is an invoice or a document; the invoice date is optional, Kontor s
 
 For a company that opted for VAT, Kontor works out the monthly or quarterly VAT return by ELSTER's codes – to copy into ELSTER – with the day it is due and whether you filed it.
 
+<a id="tax-package"></a>
+### Package for the tax advisor
+
+Under Tax → Tax advisor you choose an area's transactions of a tax year and their invoices and documents; Kontor puts them into a ZIP in your receipts folder – an Excel overview and the files, numbered by transaction.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 

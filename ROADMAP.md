@@ -1692,7 +1692,20 @@ anhängen – nie löschen.
   4. Steuerpaket für den Steuerberater: je Jahr erst die GbR, dann privat mit dem GbR-Anteil; Excel-Übersicht (Zusammenfassung,
      Buchungen mit Belegnummer, Buchungstag, Steuerjahr, Rechnungsdatum, Position, fehlender Beleg) und die Dateien nummeriert; er
      wählt, was hinein soll – Rechnungen und Unterlagen, einzeln abwählbar; im Belegexport bleiben auch alle Unterlagen wählbar.
-  Gliederung der Steuerseite: Unterreiter für Auswertung, Umsatzsteuer und Steuerberater.
+     Selbst entschieden (zurückzunehmen auf Wunsch): ein Paket je Bereich und Steuerjahr (die Reihenfolge – erst die
+     Gesellschaften – nennt der Tooltip; das private Paket führt den Anteil am Ergebnis aus Vermietung jeder vermögensverwaltenden
+     Gesellschaft auf – von einer Kapitalgesellschaft kommt nur die Ausschüttung an, eine gewerbliche hat keine Vermietung –, die
+     GbR das Ergebnis je Gesellschafter nach den Anteilen unter Bereiche, je Objekt Einnahmen und Werbungskosten nach Art und die
+     Schuldzinsen je Darlehen; ein Darlehen ohne Objekt allein ist keine Vermietung, wie auf der Seite);
+     „welche Buchungen“ wählt er nach Gruppen – Steuerposition, Schuldzinsen, ohne Kategorie –, angehakt die, die in die Steuer
+     eingehen, das Steuerjahr wie auf der Auswertung (mit Jahreswechsel); Rechnungen und Unterlagen je als Ganzes oder einzeln;
+     das ZIP landet wie der Belegexport im Belegordner unter „Export“ (ein neues ersetzt das vorige desselben Jahres und
+     Bereichs), darin die Excel-Übersicht (Übersicht, Buchungen, Belege; mit Voranmeldung dazu die Kennzahlen je Zeitraum) und
+     „Belege/<Nr>_<ursprünglicher Name>“; „Beleg fehlt“ nur, wenn eine Buchung gar keinen hat (ein abgewählter fehlt nicht), eine
+     Belegdatei, die nicht auf dem Mac liegt, wird genannt; privat zählen auch die Zahlungen eines verknüpften Objekt-Asts;
+     DATEV-Buchungsstapel nicht (ein Format für Buchhaltungen, die Kontor nicht führt – Excel liest jeder Steuerberater).
+     (umgesetzt in 3.18.253)
+  Gliederung der Steuerseite: Unterreiter für Auswertung, Umsatzsteuer und Steuerberater. (umgesetzt in 3.18.253)
 
 - **Darlehen: Gegenposten anklickbar; Immobilie nach Steuern** (Nutzer, 2026-12-18 – die Bank schreibt die Rate am 30. dem
   Darlehen gut und belastet dort die Zinsen, das Girokonto erst am 1.: ob Zinsen −747,08 und Tilgung +747,08 im ersten Monat

@@ -98,6 +98,23 @@ currency (in no figure, never converted), and in December of a monthly return wi
 as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this
 column may differ from the tax above by cents).
 
+## tax.package — Paket für den Steuerberater
+Steuer → Steuerberater, for the area and year chosen above. Buchungen = the payments of that tax year (the year each counts in as on
+the Auswertung tab, with the turn of the year), in groups: each tax position (a company: its top categories; rental: "Anlage V"),
+"Schuldzinsen" (interest booked in the loan accounts), "Ohne Kategorie"; Anzahl = payments in the group, Betrag = their sum to the
+cent. Ticked at first: the groups that count for the tax (privately "nicht abziehbar", "Umschichtung", "Ohne Kategorie" are not).
+Belege = the receipts of the payments of the ticked groups: "N Rechnungen" / "N Unterlagen" tick all of that kind (half ticked:
+some), "Einzeln auswählen" lists each with day, file name (as it came), kind, payer, invoice date ("fehlt": an invoice without one;
+"Datei fehlt": not on this Mac, it cannot go in). The line below: payments and receipts that go in; "N ohne Beleg" = payments with
+no receipt at all (one left out is not missing); "N Dateien fehlen" = receipts whose file is not on this Mac; "N ohne
+Rechnungsdatum" = payments whose invoices have no date. "Paket erstellen"
+writes "Steuerpaket_<Jahr>_<Bereich>.zip" into the receipts folder's "Export": "Übersicht_….xlsx" (sheets Übersicht: sums per group
+and category, rental per property as on the tax page with each kind and loan (only with a property: a loan without one is no
+letting), a partnership's result per partner by the shares under Bereiche, privately the share of each asset-managing
+partnership's rental result (part of the sum, to the cent), open points;
+Buchungen: one row per payment, numbered by day; Belege; Umsatzsteuer where the area files VAT returns: each period's codes and
+state, and their total) and "Belege/<Nr>_<Name>" (several for one payment: <Nr>-1, <Nr>-2).
+
 ## tax.rental — Vermietung je Objekt
 One column per rental object: each property's category as linked on its page (the object is its last level, e.g. "Parkweg" for
 "Muster GbR \ Parkweg"; the levels above it are free) with its further categories named there, the kind the category's last

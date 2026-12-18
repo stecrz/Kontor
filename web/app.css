@@ -422,6 +422,10 @@ select.st10 { max-width:100%; } select.st10.open { color:var(--warn-fg); font-we
 .ust-t tr.on td { background:var(--accent-soft); } .ust-t td:first-child, .ust-t td:last-child { white-space:nowrap; } .ust-kz .ust-copy { font-weight:600; font-variant-numeric:tabular-nums; }
 .ust-box { min-width:0; } .ust-areas th { hyphens:auto; -webkit-hyphens:auto; } .ust-areas select, .ust-rates select { max-width:100%; } .ust-m { display:none; } details.ust-rows { margin-top:12px; } details.ust-rows > summary { cursor:pointer; margin-bottom:6px; }
 @media (max-width:700px) { .ust-kz .ust-x, .ust-pay .ust-x { display:none; } .ust-m { display:block; } .ust-t th, .ust-t td { padding-left:6px; padding-right:6px; } }
+/* the package for the tax advisor: its groups and receipts to tick, what is in it and still to do */
+.stp-l { display:inline-flex; gap:6px; align-items:center; } .stp-kinds { display:flex; gap:16px; flex-wrap:wrap; margin:4px 0 8px; } .stp-k { display:inline-flex; gap:6px; align-items:center; }
+details.stp-files > summary { cursor:pointer; margin-bottom:6px; } .stp-sum { margin:12px 0 4px; } .stp-dm { display:none; }
+@media (max-width:700px) { .stp-t .stp-dd { display:none; } .stp-dm { display:inline; } .stp-t th, .stp-t td { padding-left:6px; padding-right:6px; } }
 .st10-t .st10-dm { display:none; }
 /* the iPhone: the day in the payment's line, the amount beside it, the year below both -- all in view without scrolling sideways */
 @media (max-width:700px) { .st10-t thead, .st10-t .st10-d { display:none; } .st10-t .st10-dm { display:inline; } .st10-t tr { display:grid; grid-template-columns:minmax(0, 1fr) auto; }
