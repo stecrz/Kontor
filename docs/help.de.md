@@ -545,7 +545,7 @@ Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidit
 
 Jede Anlage – Immobilie, Beteiligung, Immobiliengesellschaft, gewährtes Darlehen, Fonds, Sachwert … – mit derselben Rechnung: was du hineingezahlt hast, was zurückkam und was sie heute wert ist. Die Liste steht nach Bereichen, mit einer Summe je Bereich – über alle Bereiche nicht: Der Bereich einer Gesellschaft zählt sie ganz, deine Beteiligung daran nur deinen Anteil, und beides ist dieselbe Gesellschaft. Ein Klick auf den Namen öffnet die Rechnung nach Jahren (bei einer Immobilie der Reiter **Ergebnis**).
 
-**Neue Investition** (oben rechts) fragt die Art und den Namen: eine Immobilie bekommt ihre Kalkulation, jede andere Art setzt du aus Konten und Kategorien zusammen – die Art ist nur ihr Name, gerechnet wird überall gleich. Was zu einer Investition gehört, änderst du auf ihrer Seite; jede Änderung gilt sofort:
+**Neue Investition** (oben rechts) fragt die Art und öffnet die neue Investition gleich, ihr Name markiert zum Überschreiben: eine Immobilie bekommt ihre Kalkulation, jede andere Art setzt du aus Konten und Kategorien zusammen – die Art ist nur ihr Name, gerechnet wird überall gleich. Was zu einer Investition gehört, änderst du auf ihrer Seite; jede Änderung gilt sofort:
 
 - **Konten**: deren Stand zusammen den Wert ergibt – etwa der Anteil an einer GbR und dein Kapitalkonto dort. Steckt das Kapitalkonto schon im Wert des Anteils, lass es weg, sonst zählt es doppelt. Was in diese Konten floss, zählt als eingezahlt.
 - **Darlehen**: die Konten, die sie finanzieren – ihr Stand ist die Restschuld.

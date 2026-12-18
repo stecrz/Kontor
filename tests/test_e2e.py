@@ -10247,7 +10247,8 @@ class BrowserTest(unittest.TestCase):
                 # Immobilien: Objekt + Kalkulation anlegen, Ergebnis, speichern, Jahrestabelle
                 pg.goto("http://127.0.0.1:%d/#properties" % port); pg.wait_for_selector("#im-new")
                 pg.click("#im-new"); pg.wait_for_selector("#ctx")                                        # "Neue Investition": a menu of the kinds
-                pg.once("dialog", lambda d: d.accept("Parkweg")); pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-kalk-new")
+                pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-name:focus")       # made at once: named on its page
+                pg.keyboard.type("Parkweg"); pg.keyboard.press("Enter"); pg.wait_for_selector("h2:text-is('Parkweg')"); pg.wait_for_selector("#im-kalk-new")
                 pg.once("dialog", lambda d: d.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
                 pg.fill("input[data-p='purchase_price']", "1500000"); pg.fill("input[data-p='rent.net_rent_month']", "9000")
                 pg.click("#im-loan-add"); pg.wait_for_selector(".loan-box")
@@ -14194,10 +14195,25 @@ class PageLogicBrowserTest(unittest.TestCase):
                 menu = pg.evaluate("[...document.querySelectorAll('#ctx button')].map(b => b.innerText.trim())")
                 self.assertEqual(menu[:3], ["Immobilie", "Beteiligung", "Immobiliengesellschaft"]); self.assertEqual(menu[-1], "Sonstige")
                 self.assertEqual(len(menu), 1 + 13)
-                pg.once("dialog", lambda dl: dl.accept("Alpha komplett")); pg.click("#ctx button:text-is('Beteiligung')")
+                asked = []; ask = lambda dl: (asked.append(dl.message), dl.dismiss()); pg.on("dialog", ask)
+                pg.click("#ctx button:text-is('Beteiligung')")                                     # made at once -- no question in a window
                 pg.wait_for_selector("#iv-name")
                 self.assertEqual(pg.evaluate("location.hash"), "#properties/investment:iv1")
+                cursor = "(() => { const n = document.activeElement; return [n.id, n.value, n.selectionStart, n.selectionEnd, !!n.__was]; })()"
+                self.assertEqual(pg.evaluate(cursor), ["iv-name", "Neue Investition", 0, 16, False])     # its name selected, to be typed over
+                self.assertEqual([(x["name"], x["kind"], x["area"]) for x in mine()], [("Neue Investition", "participation", F.uid("priv"))])
+                # the figures in the background (the report anew): the page drawn again, the cursor stays -- the name still selected
+                stored(lambda: not app.bericht_status()["running"])
+                pg.evaluate("document.querySelector('#iv-name').__was = 1"); pg.evaluate("(async () => { BER.as_of = 'x'; await pollStatus(); })()")
+                self.assertEqual(pg.evaluate(cursor), ["iv-name", "Neue Investition", 0, 16, False])     # (a field of the new page)
+                # ... but never while it is typed in: put off, drawn once it is saved
+                pg.keyboard.type("Alpha komplett"); pg.evaluate("document.querySelector('#iv-name').__was = 1")
+                pg.evaluate("(async () => { BER.as_of = 'x'; await pollStatus(); })()")
+                self.assertEqual(pg.evaluate(cursor), ["iv-name", "Alpha komplett", 14, 14, True]); self.assertTrue(pg.evaluate("BER.redraw"))
+                pg.keyboard.press("Enter"); stored(lambda: mine()[0].get("name") == "Alpha komplett")
+                pg.wait_for_selector("h2:text-is('Alpha komplett')"); self.assertFalse(pg.evaluate("BER.redraw"))
                 self.assertEqual((pg.input_value("#iv-name"), pg.input_value("#iv-kind")), ("Alpha komplett", "participation"))
+                self.assertEqual(asked, []); pg.remove_listener("dialog", ask)
                 self.assertEqual([(x["name"], x["kind"], x["area"]) for x in mine()], [("Alpha komplett", "participation", F.uid("priv"))])
                 # what can be added: accounts of its area -- no loan among the worth, only loans among the loans
                 opts = lambda f: pg.evaluate("f => [...document.querySelectorAll(`select.iv-add[data-f='${f}'] option`)].slice(1).map(o => o.value.split(' | ')[1])", f)
@@ -14268,7 +14284,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.get_attribute("[data-ex='properties.list'] a.more", "href"), "#help/setup-property")
                 self.assertEqual(pg.evaluate("document.querySelectorAll('.inv-hidden .iv-show').length"), 2)
                 # the iPhone in the dark: a page of yours fits
-                pg.click("#im-new"); pg.once("dialog", lambda dl: dl.accept("Fonds")); pg.click("#ctx button:text-is('Fonds, Private Equity')"); pg.wait_for_selector("#iv-name")
+                pg.click("#im-new"); pg.click("#ctx button:text-is('Fonds, Private Equity')"); pg.wait_for_selector("#iv-name:focus")
+                pg.keyboard.type("Fonds"); pg.keyboard.press("Enter"); pg.wait_for_selector("h2:text-is('Fonds')")
                 pg.emulate_media(color_scheme="dark"); pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("#iv-name")
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
                 self.assertEqual(errors, [])
@@ -16254,7 +16271,8 @@ class LockEmptiesTest(unittest.TestCase):
                 # Immobilien: looking at a calculation is no input -- the page is emptied; a figure typed keeps it
                 pg.evaluate("location.hash = '#properties'"); pg.wait_for_selector("#im-new")
                 pg.click("#im-new"); pg.wait_for_selector("#ctx")
-                pg.once("dialog", lambda dl: dl.accept("Parkweg")); pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-kalk-new")
+                pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-name:focus")
+                pg.keyboard.type("Parkweg"); pg.keyboard.press("Enter"); pg.wait_for_selector("h2:text-is('Parkweg')"); pg.wait_for_selector("#im-kalk-new")
                 pg.once("dialog", lambda dl: dl.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
                 quiet(pg); pg.wait_for_selector("#im-calc")
                 self.assertTrue(pg.evaluate("!!IM.edit")); self.assertFalse(keeps())

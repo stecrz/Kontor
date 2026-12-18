@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.242 (2026-12-18 16:02)
+- Investitionen: „Neue Investition“ öffnet sofort, Name auf der Seite markiert statt im Fenster
+- Seiten: Neuberechnung im Hintergrund nimmt nichts mehr, was gerade getippt wird
+
 ## 3.18.241 (2026-12-18 15:53)
 - Kategorisieren: Klick auf einen Umsatz unter Auffällig und Offen öffnet die Detailansicht
 

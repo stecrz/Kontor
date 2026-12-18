@@ -1686,6 +1686,10 @@ anhängen – nie löschen.
   Erstattung vom Finanzamt (die mischt alle Einkünfte und Jahre, keinem Objekt zuzuordnen); die Steuer im Jahr ihres Ergebnisses,
   in der Rendite zum Jahresende (wie die Kalkulation); ohne aktive Kalkulation oder ohne Kategorie unter der Vermietungskategorie
   keine Zeile; die Liste aller Investitionen bleibt vor Steuern (dicht). (umgesetzt in 3.18.238)
+- **Neue Investition ohne Namensfenster** (Nutzer, 2026-12-18 – nach „OK“ im Namensfenster kam nichts, erst beim nächsten Klick):
+  Die Wahl der Art legt die Investition sofort an und öffnet ihre Seite; der Name steht dort markiert im Feld und wird
+  überschrieben (Enter oder Feld verlassen speichert). Die Auswertung rechnet im Hintergrund nach; ein Neuzeichnen der Seite nimmt
+  nie, was gerade in ein Feld getippt wird – es wartet, bis das Feld gespeichert ist. (umgesetzt in 3.18.242)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

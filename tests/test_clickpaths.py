@@ -680,6 +680,9 @@ class Case:
         # "Sync" at the Mac: now and then at night a step of its own after the others, drawn from the number and the step alone as
         # above (Walk.walk, do_sync)
         self.syncs = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("sync %d" % seed).random() < 0.3
+        # "Neue Investition": now and then at night a step of its own after the others, drawn from the number and the step alone as
+        # above (Walk.walk, do_new_investment)
+        self.news = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("new investment %d" % seed).random() < 0.3
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
@@ -1013,6 +1016,14 @@ class Walk:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
                     self.do_sync()
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.news and len(self.problems) < 8 and random.Random("new investment %d %d" % (self.c.seed, self.n)).random() < 0.15:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_new_investment(random.Random("new investment way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2382,6 +2393,39 @@ class Walk:
                 self.problem("Sync: %s (erwartet: dreht sich, liest alles, danach wieder frei)" % got)
         finally:
             self.js("(() => { if (window.__sync) window.__sync.stop(); window.__sync = null; if (window.__apiKept) window.api = window.__apiKept; })()")
+        self.settle()
+
+    def do_new_investment(self, rnd):
+        """"Neue Investition" (Investitionen, above the list): a kind chosen in its menu makes one at once -- no question in a
+        window --, its page opens with the name selected in its field. Typed over -- a redraw in the background meanwhile (the report
+        anew) keeps what is typed and the cursor in it -- and saved with Enter or by leaving the field: the page is headed by it."""
+        if self.js("location.hash !== '#properties'"):
+            self.js("location.hash = '#properties'")
+        if not self.until("!!document.querySelector('#im-new') && !document.querySelector('#main .loading')", 8):
+            return self.problem("Neue Investition: kein Knopf auf Investitionen")
+        asked = len([x for x in self.log if "Rückfrage „" in x])
+        self.pg.click("#im-new", timeout=4000)
+        if not self.until("document.querySelectorAll('#ctx button').length > 1", 3):
+            return self.problem("Neue Investition: kein Menü der Arten")
+        kinds = self.js("[...document.querySelectorAll('#ctx button')].map(b => b.innerText.trim())")
+        i = rnd.randrange(len(kinds)); name = "Probe %d" % rnd.randrange(1000, 10000)
+        self.note("Neue Investition: %s, „%s“" % (kinds[i], name))
+        self.pg.locator("#ctx button").nth(i).click(timeout=4000)
+        field = "(() => { const n = document.activeElement; return !!n && /^(iv|im)-name$/.test(n.id) ? [n.value, n.selectionStart, n.selectionEnd] : null; })()"
+        if not self.until("(f => !!f && f[0].length > 0 && f[1] === 0 && f[2] === f[0].length)(%s)" % field, 8):
+            return self.problem("Neue Investition: die Seite öffnet nicht mit dem Namen markiert (%s: %s)" % (self.js("location.hash"), self.js(field)))
+        if len([x for x in self.log if "Rückfrage „" in x]) != asked:
+            self.problem("Neue Investition: fragt in einem Fenster")
+        self.pg.keyboard.type(name[:4])
+        self.js("(async () => { BER.as_of = 'x'; await pollStatus(); })()")          # the report anew meanwhile
+        got = self.js(field)
+        if not got or got[0] != name[:4]:
+            self.problem("Neue Investition: Neuzeichnen im Hintergrund nahm, was getippt war (%s)" % got)
+            return
+        self.pg.keyboard.type(name[4:]); self.pg.keyboard.press(rnd.choice(("Enter", "Tab")))
+        if not self.until("n => [...document.querySelectorAll('#main h2')].some(h => h.textContent.trim() === n)", 10, name):
+            return self.problem("Neue Investition: „%s“ steht nach dem Speichern nicht über der Seite" % name)
+        self.count["Neue Investition"] = self.count.get("Neue Investition", 0) + 1
         self.settle()
 
     def do_hold(self, rnd):

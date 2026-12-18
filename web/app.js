@@ -1912,7 +1912,7 @@ $('#banner').addEventListener('click', async e => {
   if (e.target.id !== 'dmg-ok') return;
   try { await api('/api/storage/notice', {}); S.STATUS.storage.damaged = []; banner(''); } catch (err) { toast(err.message, 5000); }
 });
-const BER = {as_of: '', timer: null};
+const BER = {as_of: '', timer: null, redraw: false};          // (redraw: a redraw in the background put off, redrawQuiet)
 const SYNC = {busy: false};
 const MMH = {busy: false};
 const DATA_TABS = ['overview', 'balance', 'cashflow', 'planning', 'tax', 'properties', 'transactions', 'categories', 'accounts/', 'accounts/positions', 'bookings'];   // 'accounts/': the accounts list itself
@@ -1933,9 +1933,24 @@ async function pollStatus(all) {
     const dr = $('#drawer');
     if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
     else if (S.tab === 'categories' && (S.sub === 'doubts' || (!S.sub && KZ.worked)) && !all) kzTabsAgain($('#main'));          // (working through the list: it stays)
-    else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) quietRoute();
+    else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) { BER.redraw = true; if (!(await redrawQuiet())) return; }
     toastQuiet(t('auswertung_aktualisiert'));
-  }
+  } else if (BER.redraw) await redrawQuiet();          // (put off while a field was typed in: now, once it is left)
+}
+// the page drawn anew in the background with the figures just loaded (pollStatus) -- never while a text field of it is typed in:
+// what is typed there and not handed on yet (its change event: saved, or taken as a filter) would be lost. Put off then to the
+// next look (every 30 s, or when Kontor is shown again; any route() before draws the figures loaded and takes it along). Only
+// stood in (or saved with Enter), the field keeps the cursor where it was (a new investment's name, selected to be typed over). -> drawn
+(function typedListeners() { const m = $('#main'); m.addEventListener('input', e => { e.target.__typed = true; }); m.addEventListener('change', e => { e.target.__typed = false; }); })();
+async function redrawQuiet() {
+  if ($('#drawer').classList.contains('open') || DIRTY.on) return false;
+  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search)$/.test(a.type))) ? a : null;
+  if (f && f.__typed) return false;
+  const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
+  await quietRoute();
+  const n = was && document.getElementById(was[0]), now = document.activeElement;
+  if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { n.setSelectionRange(was[1], was[2]); } catch (e) { /* (a field without a selection) */ } }
+  return true;
 }
 function afterRebuild(r) {
   // Antwort einer Änderung, die den Bericht neu baut: sofort Status prüfen (Hintergrund)
@@ -6682,7 +6697,7 @@ function vInvestment(id) {
 }
 
 // ---------------------------------------------------------------- Immobilien
-const IM = {edit: null, res: null, tab: 'calc', kalk: null, timer: null};
+const IM = {edit: null, res: null, tab: 'calc', kalk: null, timer: null, named: null};          // (named: the page of one just made, invCreate)
 const immoOf = id => (S.CFG.real_estate || []).find(x => String(x.id) === String(id));
 const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x.id) === String(id));
 function vImmobilien(id) {
@@ -6987,12 +7002,17 @@ async function immoCalc() {
   catch (e) { const el = $('#im-err'); if (el) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 // "Neue Investition": its kinds as a menu -- a property with its calculation, any other kind with what it is made of; named first
+// "Neue Investition": made at once under a name of its own ("Neue Investition", "Neues Objekt"); its page opens with that name
+// selected in its field -- typed over, Enter or leaving the field saves it. The figures follow in the background (the report anew:
+// pollStatus draws the page again, never the field being typed in)
 async function invCreate(kind) {
-  const name = prompt(t(kind === 'property' ? 'name_des_objekts' : 'inv_name_frage')); if (!name || !name.trim()) return;
   const area = S.area || ((S.DATA && S.DATA.main_area) || ((S.CFG.areas || [])[0] || {}).id || '');
   try {
-    if (kind === 'property') { const r = await api('/api/properties', {action: 'create', name, area, wait: true}); await loadAll(); go('#properties/' + r.property.id); return; }
-    const r = await api('/api/investments', {action: 'create', kind, name, area, wait: true}); await loadAll(); go('#properties/investment:' + r.investment.id);
+    const r = kind === 'property' ? await api('/api/properties', {action: 'create', area}) : await api('/api/investments', {action: 'create', kind, area});
+    S.CFG = await api('/api/config');
+    if (kind === 'property') IM.tab = 'calc';
+    IM.named = kind === 'property' ? '#properties/' + r.property.id : '#properties/investment:' + r.investment.id;
+    go(IM.named); afterRebuild(r);
   } catch (e) { toast(e.message, 5000); }
 }
 // a change to what an investment is made of (or its name, kind, area, note): saved at once, the page drawn anew with its account;
@@ -7028,6 +7048,8 @@ function bindImmo(main) {
   const take = async (pid, cat, b) => { b.disabled = true; try { await api('/api/properties', {action: 'update', id: pid, category: cat, wait: true}); S.CFG = await api('/api/config'); toast(t('gespeichert')); await loadAll(); route(); } catch (e) { b.disabled = false; toast(e.message, 5000); } };
   $$('button[data-take]', main).forEach(b => b.addEventListener('click', () => take(b.dataset.take, b.dataset.cat, b)));
   const id = decodeURIComponent((location.hash.split('/')[1] || '').split('?')[0]); if (!id) return;
+  const nm = IM.named === location.hash && $('#iv-name, #im-name', main);          // just made: its name selected, to be typed over
+  if (nm) { IM.named = null; nm.focus(); nm.select(); }
   if (/^(account|investment):/.test(id)) {          // an investment's page
     const mine = id.startsWith('investment:') ? (S.CFG.investments || []).find(x => 'investment:' + x.id === id) : null, inv = invList().find(x => x.id === id);
     bindParts(main, id, mine ? {accounts: mine.accounts || [], loans: mine.loans || [], categories: mine.categories || []} : {accounts: inv ? [inv.account + ' | ' + inv.name] : [], loans: [], categories: []});
@@ -10340,6 +10362,7 @@ async function route() {
     else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { NAV.to = null; navStay(DIRTY.hash || '#overview'); return; }          // (the step stays: back or forward not taken)
     DIRTY.on = false;
   }
+  BER.redraw = false;          // (drawn now with the figures loaded: a redraw put off, redrawQuiet, is done with it)
   // no address (Kontor opened as such): the overview's, in this very entry -- the menu's "Übersicht" then goes to the same
   // address (no new entry in the browser's history, which would drop the steps forward that Kontor still keeps -- a night of 3.18.146)
   if (!location.hash && !APP_MODE) try { history.replaceState(history.state, '', '#overview'); } catch (e) { /* (too often: Safari) */ }
