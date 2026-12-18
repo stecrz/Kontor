@@ -1673,7 +1673,22 @@ anhängen – nie löschen.
      der Beleg es direkt hinter „Rechnungsdatum“ (oder „Datum“) nennt oder nur eines hat, ohne Liefer-, Fälligkeits- oder
      Auftragsangabe daneben – lieber keins als ein falsches. (umgesetzt in 3.18.243)
   3. Umsatzsteuer-Voranmeldung monatlich für die GbR, die zur Umsatzsteuer optiert (die andere nicht): Werte je ELSTER-Kennzahl zum
-     Übertragen; die Vorsteuer nach Rechnungsdatum, ohne eines nach Buchungstag mit Hinweis.
+     Übertragen; die Vorsteuer nach Rechnungsdatum, ohne eines nach Buchungstag mit Hinweis. Selbst entschieden (zurückzunehmen auf
+     Wunsch): eingestellt je Bereich unter Konten & Regeln → Steuer (monatlich oder vierteljährlich, Soll oder Ist, Dauerfrist-
+     verlängerung), die Umsatzsteuer je Kategorie ebenda (Einnahme 19 %, 7 % oder steuerfrei, Ausgabe 19 % oder 7 %, ohne) – sie gilt
+     für die Kategorie in allen Bereichen (Kategorien sind in MoneyMoney global; je Objekt eigene Kategorien sind die Regel); leer
+     gilt Kontors Vorschlag: Einnahme oder Ausgabe nach dem Vorzeichen der Summe der Kategorie, der Satz nach dem Namen (ohne:
+     Zinsen, Darlehen, Steuern, Versicherung, Hausgeld, Bank-, Konto- und Gerichtsgebühren, Geld der Gesellschafter, Kaution,
+     Kaufpreis; 19 % trotz dieser Wörter: Steuerberatung, Notar, Makler, Verwaltung; 7 %: Wasser; sonst 19 %), die Seite meldet, wie
+     viele nur vorgeschlagen sind; Soll als Standard – Kontor kennt nur Zahlungen: ein Umsatz zählt im Monat, den sein
+     Verwendungszweck allein nennt, wenn der ein oder zwei Monate vor der Zahlung liegt („Miete Januar“ am 3.2.), sonst im Monat der
+     Zahlung – vorab Gezahltes ist eine Anzahlung (§ 13 Abs. 1 Nr. 1 a S. 4 UStG: „Miete Januar“ am 30.12. zählt im Dezember), der
+     Name des Zahlers ist kein Monat („Jan Meier“); Vorsteuer am spätesten Rechnungsdatum der Rechnungen zur Zahlung; Kz 81/86/48
+     volle Euro (Cent abgeschnitten, wie ELSTER), die Steuer darauf wie ELSTER; Frist mit bundesweiten Feiertagen (die eines Landes
+     nicht); Zeiträume vor der ersten Zahlung des Bereichs „vor Beginn“, nicht überfällig; Konten in fremder Währung zählen nicht
+     mit und werden genannt; die Sondervorauszahlung (Kz 39) ist nicht abgezogen – im Dezember ein Hinweis (siehe Offen); „Als
+     abgegeben markieren“ merkt sich die Werte (kein Einstellungspaket nimmt oder ersetzt sie), ändern sie sich danach, steht der
+     Monat auf „geändert“ mit den Kennzahlen; die Werte werden kopiert, nicht gesendet (siehe Offen). (umgesetzt in 3.18.249)
   4. Steuerpaket für den Steuerberater: je Jahr erst die GbR, dann privat mit dem GbR-Anteil; Excel-Übersicht (Zusammenfassung,
      Buchungen mit Belegnummer, Buchungstag, Steuerjahr, Rechnungsdatum, Position, fehlender Beleg) und die Dateien nummeriert; er
      wählt, was hinein soll – Rechnungen und Unterlagen, einzeln abwählbar; im Belegexport bleiben auch alle Unterlagen wählbar.
@@ -1755,6 +1770,10 @@ anhängen – nie löschen.
   zweiter Platz (`--parallel 2 --kv-unified`) nötig ist; Vorausraten (draft-mtp) nur, wo es die Datei zum Modell gibt.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
+- Umsatzsteuer, was die Voranmeldung noch nicht kann: die Sondervorauszahlung bei Dauerfristverlängerung (Kz 39 im Dezember), die
+  Aufteilung der Vorsteuer bei gemischter Nutzung (§ 15 Abs. 4 UStG – heute nur je Kategorie: steuerfrei = keine Vorsteuer),
+  Reverse-Charge und Geschäfte in der EU. Empfehlung: die Sondervorauszahlung als Betrag je Jahr in den Einstellungen des Bereichs,
+  die Aufteilung als Prozentsatz je Kategorie – beides erst, wenn ein Fall da ist.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
   und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung
@@ -1905,8 +1924,6 @@ Fertig, wenn
 - Objekte je GbR verknüpft sind und Soll (Kalkulation) und Ist (MoneyMoney) je Jahr nebeneinander stehen: Miete, Kosten, Zinsen, Restschuld;
 - die Steuer-Jahresauswertung je Entität (privat, je GbR, GmbH) aus Kategorien, AfA und Zinsen entsteht und sich gegen den Cashflow abstimmt;
 - AfA aus der Kalkulation kommt und von Hand überschrieben werden kann;
-- die Umsatzsteuer-Voranmeldung je Monat oder Quartal aus den Kategorien entsteht (Umsätze nach Steuersatz, steuerfrei, Vorsteuer)
-  – Werte je Kennzahl zum Übertragen in ELSTER, Frist als Hinweis; direktes Senden: siehe Offen;
 - die Nebenkostenabrechnung je Objekt und Mieter entsteht: umlagefähige Kosten nach Schlüssel (Fläche, Einheiten, Verbrauch),
   Vorauszahlungen, Nachzahlung oder Guthaben, als Dokument;
 - Ausschüttungen vorgeschlagen werden: je Gesellschafter Anteil am steuerlichen Ergebnis und Steuer darauf (Satz je Gesellschafter

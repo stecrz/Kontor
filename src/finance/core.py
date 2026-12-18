@@ -327,6 +327,7 @@ def _shape(cfg: dict) -> dict:
                                 and isinstance(r.get("move"), bool)] if isinstance(st["year_rules"], list) else []
         if "entities" in st:
             st["entities"] = [e for e in st["entities"] if isinstance(e, (str, dict))] if isinstance(st["entities"], list) else []
+        _clean_vat(st)
     for im in cfg.get("real_estate") or []:
         if "loan_accounts" in im:
             im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)} if isinstance(im["loan_accounts"], dict) else {}
@@ -492,6 +493,34 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
+KEPT_TAX = ("year_of", "year_rules", "vat_filed")      # tax settings of your own payments: never in a package, kept on import
+_VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
+
+
+def _clean_vat(st: dict) -> None:
+    """The VAT return's settings (vat.py) as Kontor reads them: per area its mode, basis and extension; per category its side and rate;
+    per area and period the figures you marked filed -- anything else is dropped."""
+    from vat import BASES, CHOICES, KZ, MODES
+    if "vat" in st:
+        st["vat"] = {str(k)[:80]: {"mode": v["mode"], "basis": v.get("basis") if v.get("basis") in BASES else "soll", "extension": v.get("extension") is True}
+                     for k, v in st["vat"].items() if isinstance(v, dict) and v.get("mode") in MODES} if isinstance(st["vat"], dict) else {}
+    if "vat_rates" in st:
+        st["vat_rates"] = {str(k)[:600]: v for k, v in st["vat_rates"].items() if v in CHOICES} if isinstance(st["vat_rates"], dict) else {}
+    if "vat_filed" in st:
+        def figures(f):
+            kz = f.get("kz") if isinstance(f, dict) else None
+            ok = isinstance(kz, dict) and all(isinstance(kz.get(n), (int, float)) and not isinstance(kz.get(n), bool) and math.isfinite(kz[n])
+                                              and abs(kz[n]) < 1e12 for n in KZ)
+            at = str(f.get("at") or "")[:10] if ok else ""
+            return {"at": at if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", at) else "", "kz": {n: kz[n] for n in KZ}} if ok else None
+        out = {}
+        for area, per in (st["vat_filed"].items() if isinstance(st["vat_filed"], dict) else ()):
+            got = {str(k): figures(f) for k, f in per.items() if _VAT_PERIOD.fullmatch(str(k)) and figures(f)} if isinstance(per, dict) else {}
+            if got:
+                out[str(area)[:80]] = got
+        st["vat_filed"] = out
+
+
 def _follow_keys(d: dict, moves: Dict[str, str]) -> Optional[dict]:
     """A dict keyed by category paths with the moved ones under their new path (moves: old canonical path -> new), each at its
     place -- as the cash flow's positions: what moved there wins over what stood under that path before (two names swapped:
@@ -551,6 +580,9 @@ def follow_categories(config: dict, old: Optional[List[dict]], new: Optional[Lis
     now = _follow_keys(tax["positions"], moved) if isinstance(tax, dict) and isinstance(tax.get("positions"), dict) else None
     if now is not None:                                  # your tax positions (a category or a whole folder)
         tax["positions"], changed = now, True
+    now = _follow_keys(tax["vat_rates"], moved) if isinstance(tax, dict) and isinstance(tax.get("vat_rates"), dict) else None
+    if now is not None:                                  # ... and your VAT rates (a category each)
+        tax["vat_rates"], changed = now, True
     return cfg if changed else None
 
 
@@ -2766,8 +2798,8 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     cfg.pop("ui", None)
     cfg.pop("updates", None)
     cfg.pop("not_book", None)                 # decisions about bookings in your MoneyMoney: they stay here
-    for k in ("year_of", "year_rules"):       # ... and so do your years at the turn of the year (payments, IBANs of who paid)
-        (cfg.get("tax") or {}).pop(k, None)
+    for k in KEPT_TAX:                        # ... and so do your years at the turn of the year (payments, IBANs of who paid) and
+        (cfg.get("tax") or {}).pop(k, None)   # the VAT returns you filed (your figures)
     cfg.pop("assistant", None)                # so do the assistant's rights
     cfg.pop("dry_run", None)                  # and what Kontor may write into your MoneyMoney without asking: set here, by you
     (cfg.get("receipts") or {}).pop("folder_confirmed", None)
@@ -2869,6 +2901,9 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
             inc["receipts"].pop(k, None)
     if isinstance(inc.get("cashflow"), dict):
         inc["cashflow"].pop("recipient_to_account", None)
+    if isinstance(inc.get("tax"), dict):           # your years at the turn of the year and the VAT returns you filed: yours (no
+        for k in KEPT_TAX:                         # export carries them; one that does never replaces them)
+            inc["tax"].pop(k, None)
     mapping = mapping or {}
     unresolved: List[dict] = []
     report: List[str] = []
@@ -2896,6 +2931,7 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
     if mode == "replace":
         keep = copy.deepcopy((base.get("cashflow") or {}).get("recipient_to_account") or {})
         mine = {k: copy.deepcopy(v) for k, v in (base.get("receipts") or {}).items() if k in ("folder", "folder_confirmed")}
+        taxed = {k: copy.deepcopy(v) for k, v in (base.get("tax") or {}).items() if k in KEPT_TAX}
         for k, v in inc.items():
             base[k] = v
             report.append(tr("s_paket_ersetzt") % k)
@@ -2903,6 +2939,8 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
             base["receipts"].update(mine)                        # MoneyMoney's comments: these stay as you set them
         if keep and isinstance(base.get("cashflow"), dict):      # a package never carries your recipients: they stay
             base["cashflow"]["recipient_to_account"] = keep
+        if taxed and isinstance(base.get("tax"), dict):          # ... nor your years at the turn of the year, nor your filed
+            base["tax"].update(taxed)                            # VAT returns
     else:
         for k, v in inc.items():
             if k == "account_mirrors":                   # pair by pair, whichever way round

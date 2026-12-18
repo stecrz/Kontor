@@ -536,6 +536,11 @@ A recurring payment made and due between 22 December and 10 January counts in th
 
 Each receipt is an invoice or a document; the invoice date is optional, Kontor suggests it from the receipt's text, and the tax page lists the invoices still without one.
 
+<a id="tax-vat"></a>
+### VAT return
+
+For a company that opted for VAT, Kontor works out the monthly or quarterly VAT return by ELSTER's codes – to copy into ELSTER – with the day it is due and whether you filed it.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 

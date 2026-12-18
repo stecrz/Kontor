@@ -23,7 +23,7 @@ def parts() -> None:
         import access, assistant, auth, categorize, changelog, components, core, demo, doc_links, excel, harden, history_import, i18n, investments, llm_local, mac_app, netlog
         import memory, mirror_worlds, mm_bridge, mm_categories, mm_history, model, pdf_tables, price_index, pyboot, pyruntime, realestate, receipt_text
         import receipts, report, rules, security_names, service, standby, storage, table_text, tax, tls_cert, update_guard, updates
-        import web_reader, web_search, webauthn, devices, qr
+        import web_reader, web_search, webauthn, devices, qr, vat
 
 
 def certificates_and_database() -> dict:

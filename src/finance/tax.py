@@ -261,6 +261,53 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
     return moved, out
 
 
+def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_cat, cost_words: List[str]) -> Tuple[List[Tuple[Tx, str, str]], list]:
+    """What each booked transaction of an area's accounts (leaves) is for the tax: ("interest", loan) on a loan or receivable
+    account, ("none", "") without a category, ("cat", "A / B / C") -- the rest (portfolios, value bookings, transfers) counts
+    nowhere; and the accounts in another currency (their amounts are not added to euros: Kontor does not convert -- named, so the
+    page says so). The tax evaluation's and the VAT return's (vat.py) one source."""
+    leaf_ids = {a.uuid for a in leaves}
+    own_ibans = {a.iban.replace(" ", "").upper() for a in leaves if a.iban}
+    fx = [a for a in leaves if foreign_currency(a) and not a.portfolio and roles.get(a.uuid) not in ASSET_ROLES]
+    fx_ids = {a.uuid for a in fx}
+    rows: List[Tuple[Tx, str, str]] = []
+    for t in ledger.txs:
+        if not t.booked or t.account_uuid not in leaf_ids or t.account_uuid in fx_ids:
+            continue
+        acc = ledger.accounts[t.account_uuid]
+        role = roles.get(acc.uuid)
+        # Kontor's mark counts in the purpose only of a booking as Kontor makes them (the purpose of a payment is written by
+        # whoever sends it: "Miete April #kontor-gk-1" stays rent); the comment is yours and Kontor's alone
+        marked = t.purpose if kontor_made(t) else ""       # (model.kontor_made: the one test, as in the cash flow)
+        is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
+                      (bool(t.category_path) and transfer_cat(t.category_path)) or \
+                      any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
+                      any(tag.startswith((MARK + "wert-", MARK + "gk-", MARK + "gb-")) for tag in own_marks(t))
+        if acc.portfolio:
+            continue
+        if role in ("liabilities", "receivables"):
+            if _is_cost(t, cost_words):
+                rows.append((t, "interest", acc.name))
+            continue
+        if role in ASSET_ROLES:
+            continue          # Wertbuchungen sind keine Einkuenfte
+        if is_transfer:
+            continue
+        path = t.category_path.replace("\\", " / ")
+        rows.append((t, "cat", path) if path else (t, "none", ""))
+    return rows, fx
+
+
+def area_rows(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -> Tuple[List[Tuple[Tx, str, str]], list]:
+    """entity_rows of one area (bereiche_for), as build_tax reads them, and its accounts in another currency -- for the VAT
+    return (vat.py)."""
+    from report import transfer_check
+    kf = config.get("cashflow", {}) or {}
+    cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS)]
+    leaves = [a for a in area["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
+    return entity_rows(ledger, leaves, roles, transfer_check(config), cost_words)
+
+
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
               immo_afa: Optional[Dict[str, Dict[str, float]]] = None) -> dict:
     """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt)."""
@@ -349,41 +396,10 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     work = []
     for e in ents:
         leaves = [a for a in e["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
-        leaf_ids = {a.uuid for a in leaves}
-        own_ibans = {a.iban.replace(" ", "").upper() for a in leaves if a.iban}
         ent = {"name": e["name"], "uuid": e["id"], "kind": e["kind"], "share": e["share"], "years": {}}
-        # accounts in another currency: their amounts are not added to euros (Kontor does not convert) -- named, so the page says so
-        fx = [a for a in leaves if foreign_currency(a) and not a.portfolio and roles.get(a.uuid) not in ASSET_ROLES]
+        rows, fx = entity_rows(ledger, leaves, roles, transfer_cat, cost_words)
         if fx:
             ent["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]
-        fx_ids = {a.uuid for a in fx}
-        # what each booked transaction of the entity is for the tax: ("interest", loan) on a loan or receivable account, ("none", "")
-        # without a category, ("cat", path) -- the rest (portfolios, value bookings, transfers) counts nowhere
-        rows: List[Tuple[Tx, str, str]] = []
-        for t in ledger.txs:
-            if not t.booked or t.account_uuid not in leaf_ids or t.account_uuid in fx_ids:
-                continue
-            acc = ledger.accounts[t.account_uuid]
-            role = roles.get(acc.uuid)
-            # Kontor's mark counts in the purpose only of a booking as Kontor makes them (the purpose of a payment is written by
-            # whoever sends it: "Miete April #kontor-gk-1" stays rent); the comment is yours and Kontor's alone
-            marked = t.purpose if kontor_made(t) else ""       # (model.kontor_made: the one test, as in the cash flow)
-            is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
-                          (bool(t.category_path) and transfer_cat(t.category_path)) or \
-                          any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
-                          any(tag.startswith((MARK + "wert-", MARK + "gk-", MARK + "gb-")) for tag in own_marks(t))
-            if acc.portfolio:
-                continue
-            if role in ("liabilities", "receivables"):
-                if _is_cost(t, cost_words):
-                    rows.append((t, "interest", acc.name))
-                continue
-            if role in ASSET_ROLES:
-                continue          # Wertbuchungen sind keine Einkuenfte
-            if is_transfer:
-                continue
-            path = t.category_path.replace("\\", " / ")
-            rows.append((t, "cat", path) if path else (t, "none", ""))
         # the turn of the year: the year each payment counts in, where you chose another than the one it was paid in
         tax_year, turn = _turn(e["kind"], rows, st, rules, pos_map, rental)
         if e["kind"] in TURN_FORMS:

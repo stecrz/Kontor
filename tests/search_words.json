@@ -33,6 +33,7 @@
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],
  "tax-turn": ["10-Tage-Regel", "Januarmiete im Dezember", "Zahlung zum Jahreswechsel"],
  "tax-invoice-date": ["Rechnungsdatum", "Rechnung oder Vertrag", "Belegart"],
+ "tax-vat": ["Umsatzsteuer-Voranmeldung", "Vorsteuer", "ELSTER Kennzahl", "Dauerfristverlängerung"],
  "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz"],
  "by-hand": ["Buchung von Hand", "Bargeld eintragen", "Auslage eintragen"],
  "rules": ["Buchungsregeln", "Regeln Offline-Konten"],

@@ -4879,6 +4879,49 @@ class AppTests(_AppBase):
         self.assertIsNone(self.store.load(RC.HINTS, None)); self.assertIsNone(self.store.load("receipts.json", None))
 
 
+    def test_vat_return_over_the_service(self):
+        """The VAT return over the service: an area files one only once you set it (else no figures); its year's periods by the
+        payments and your rates; a wrong area or year: 404; the rates of the areas asked for (at most 50); marked filed with the
+        settings, changed once a figure moves; your rate follows into the figures; no settings package carries what you filed."""
+        self.login(); self.run_and_wait()
+        ga, gb = F.uid("ga"), F.uid("gb")
+        code, r = self.call("/api/vat?entity=%s&year=2026" % ga)
+        self.assertEqual((code, r["settings"], r["periods"]), (200, None, []))
+        for bad in ("entity=weg&year=2026", "entity=%s&year=26" % ga, "entity=%s&year=abcd" % ga, "entity=%s" % ga, "year=2026"):
+            self.assertEqual(self.call("/api/vat?" + bad)[0], 404, bad)
+        cfg = copy.deepcopy(self.app.config)
+        cfg["tax"]["vat"] = {ga: {"mode": "monthly"}, gb: {"mode": "yearly"}}
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        self.assertEqual(self.app.config["tax"]["vat"], {ga: {"mode": "monthly", "basis": "soll", "extension": False}})     # (no such mode: none)
+        code, r = self.call("/api/vat?entity=%s&year=2026" % ga)
+        self.assertEqual((code, len(r["periods"]), r["settings"]["basis"], r["not_converted"]), (200, 12, "soll", []))
+        jan = r["periods"][0]
+        self.assertEqual((jan["key"], jan["due"], jan["state"]), ("2026-01", "2026-02-10", "overdue"))
+        self.assertGreater(jan["kz"]["81"], 0)
+        self.assertAlmostEqual(jan["kz"]["83"], round(jan["tax"]["81"] + jan["tax"]["86"] - jan["kz"]["66"], 2), 2)
+        self.assertTrue(all(c["proposed"] for c in r["rates"]))
+        rates = self.call("/api/vat/rates?areas=%s,%s,weg" % (ga, gb))[1]["rates"]
+        self.assertTrue(rates and {c["path"] for c in r["rates"]} <= {c["path"] for c in rates})
+        self.assertEqual(self.call("/api/vat/rates?areas=")[1]["rates"], [])
+        self.assertEqual(self.call("/api/vat/rates?areas=" + ",".join("x%d" % i for i in range(60)) + "," + ga)[1]["rates"], [])     # (the 61st: not read)
+        # marked filed: kept with the settings; your rate for its rent then moves the figures -- changed
+        cfg = copy.deepcopy(self.app.config)
+        cfg["tax"]["vat_filed"] = {ga: {"2026-01": {"at": "2026-02-09", "kz": jan["kz"]}}}
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        got = self.call("/api/vat?entity=%s&year=2026" % ga)[1]["periods"][0]
+        self.assertEqual((got["state"], got["filed_at"]), ("filed", "2026-02-09"))
+        rent = next(c["path"] for c in r["rates"] if c["side"] == "out" and c["rate"] == "19")
+        cfg = copy.deepcopy(self.app.config)
+        cfg["tax"]["vat_rates"] = {rent: "out:free", "Nirgends": "free"}
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        self.assertEqual(self.app.config["tax"]["vat_rates"], {rent: "out:free"})          # (no such choice: dropped)
+        got = self.call("/api/vat?entity=%s&year=2026" % ga)[1]["periods"][0]
+        self.assertEqual(got["state"], "changed")
+        self.assertIn("81", got["changed"]); self.assertIn("48", got["changed"])
+        code, data, hdr = self.call("/api/package/export?name=Test", raw=True)
+        self.assertEqual(code, 200)
+        self.assertNotIn("vat_filed", data.decode()); self.assertIn("vat_rates", data.decode())
+
 GA_EINGABEN = {          # invented figures (round on purpose): a commercial property bought with a seller's loan
     "name": "Parkweg", "kind": "commercial", "purchase_price": 1500000, "transfer_date": "2026-01-01", "horizon_years": 24,
     "closing_costs": {"transfer_tax_percent": 3.5, "notary": 7500, "land_register": 3000},
@@ -6020,6 +6063,19 @@ class DemoTests(_AppBase):
         self.call("/api/lock", {}); self.csrf = None
         self.assertEqual(self.call("/api/login", {"password": self.PW})[0], 200)                # the real Kontor: as always
         self.assertEqual(self.call("/api/login", {"password": self.PW, "demo": True})[0], 409)  # the demo not over a session of yours here
+        self.app.demo_box.end(d)
+
+    def test_vat_return_in_the_demo(self):
+        """The demo's partnership files a monthly VAT return: its figures from the demo's own rent, never the real world's."""
+        self.login(); self.run_and_wait()
+        self.call("/api/lock", {}); self.csrf = None
+        d = self._demo()
+        ds = self.call("/api/dataset")[1]
+        gbr = {v: k for k, v in ds["area_names"].items()}["Parkweg GbR"]
+        code, r = self.call("/api/vat?entity=%s&year=%d" % (gbr, TODAY.year))
+        self.assertEqual((code, r["settings"]["mode"], len(r["periods"])), (200, "monthly", 12))
+        self.assertTrue(any(p["kz"]["81"] > 0 for p in r["periods"]))
+        self.assertTrue(self.call("/api/vat/rates?areas=" + gbr)[1]["rates"])
         self.app.demo_box.end(d)
 
     def test_made_up_world_never_the_real_one(self):
@@ -17005,6 +17061,79 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     const inside = el => { const q = el.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; };
                     return [t.scrollWidth <= t.clientWidth + 1, inside(tr.cells[2]), inside(tr.querySelector('select')), inside(tr.querySelector('input.bl-date')), getComputedStyle(tr.cells[0]).display]; })()""")
                 self.assertEqual(got, [True, True, True, True, "none"])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_vat_return_on_the_tax_page(self):
+        """Steuer → Umsatzsteuer: with no area that files one, a note leads to Konten & Regeln → Steuer; there an area set to
+        monthly saves by itself and lists its categories with Kontor's proposed rate, a rate chosen saves (the proposal again:
+        yours gone); the tab then shows the year's months with the day due and the state, the first one to do opened with its
+        figures by ELSTER's numbers -- each copied as ELSTER takes it with a click --, marked filed it reads filed, taken back
+        overdue again; another month with its link. iPhone: the tables in view without scrolling sideways."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, gb, rent = F.uid("ga"), F.uid("gb"), "Vermietung / Parkweg / Mieteinnahmen"
+        vat = lambda: (app.config.get("tax") or {}).get("vat") or {}
+        other = {"Vermietung / Anderswo / Reparatur": "in:7"}         # (yours for a category not listed here: kept on every save)
+        app.config.setdefault("tax", {})["vat_rates"] = dict(other)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                ctx = b.new_context(viewport={"width": 1440, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+                pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                pg.evaluate("location.hash = '#tax/vat'"); pg.wait_for_selector('[data-ex="tax.vat"]'); quiet(pg)
+                self.assertIn("keinen Bereich", pg.inner_text('[data-ex="tax.vat"]'))
+                pg.click('[data-ex="tax.vat"] a[href="#accounts/tax"]'); pg.wait_for_selector("tr[data-vat-area]"); quiet(pg)
+                self.assertEqual(pg.eval_on_selector_all("tr[data-vat-area]", "rs => rs.map(r => r.dataset.vatArea)"), [ga, gb])     # the companies
+                self.assertIn("Erst für einen Bereich", pg.inner_text("#vat-rates"))
+                pg.select_option('tr[data-vat-area="%s"] select.vat-mode' % ga, "monthly")
+                stored(pg, lambda: vat().get(ga) == {"mode": "monthly", "basis": "soll", "extension": False})
+                sel = '#vat-rates select.vat-rate[data-path="%s"]' % rent
+                pg.wait_for_selector(sel)
+                self.assertEqual((pg.input_value(sel), pg.eval_on_selector(sel, "s => s.options[0].textContent")), ("", "Vorschlag: Einnahme 19 %"))
+                pg.select_option(sel, "out:7"); stored(pg, lambda: app.config["tax"].get("vat_rates") == dict(other, **{rent: "out:7"}))
+                pg.select_option(sel, ""); stored(pg, lambda: app.config["tax"].get("vat_rates") == other)
+                pg.check('tr[data-vat-area="%s"] input.vat-ext' % ga); stored(pg, lambda: vat()[ga]["extension"] is True)
+                pg.uncheck('tr[data-vat-area="%s"] input.vat-ext' % ga); stored(pg, lambda: vat()[ga]["extension"] is False)
+                # the tab: the year's months, January (the first to do) opened
+                pg.evaluate("location.hash = '#tax/vat'"); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                states = pg.eval_on_selector_all("#st-vat .ust-t tbody tr", "rs => rs.map(r => r.cells[3].textContent)")
+                self.assertEqual(states, ["überfällig"] * 9 + ["offen", "läuft", "läuft"])               # (today: 04.11.2026)
+                self.assertIn("Januar 2026", pg.inner_text("#st-vat h2"))
+                jan = SV.vat_return(app, ga, 2026)["periods"][0]
+                b81 = '#st-vat .ust-kz button.ust-copy[aria-label*="81"]'
+                self.assertEqual(pg.get_attribute(b81, "data-v"), str(jan["kz"]["81"]))
+                pg.click(b81); until(pg, "!document.querySelector('#toast').classList.contains('hidden')")
+                self.assertEqual(pg.evaluate("navigator.clipboard.readText()"), str(jan["kz"]["81"]))
+                self.assertEqual(pg.get_attribute('#st-vat .ust-kz button.ust-copy[aria-label*="83"]', "data-v"), ("%.2f" % jan["kz"]["83"]).replace(".", ","))
+                # marked filed -- and taken back
+                pg.click("#ust-filed")
+                stored(pg, lambda: ((app.config["tax"].get("vat_filed") or {}).get(ga) or {}).get("2026-01", {}).get("kz") == jan["kz"])
+                until(pg, "document.querySelector('#st-vat h2').textContent.includes('abgegeben')")
+                self.assertIsNone(pg.query_selector("#ust-filed"))
+                pg.click("#ust-undo"); stored(pg, lambda: not (app.config["tax"].get("vat_filed") or {}).get(ga))
+                until(pg, "document.querySelector('#st-vat h2').textContent.includes('überfällig')")
+                pg.click('#st-vat a.ust-p[data-k="2026-10"]'); until(pg, "document.querySelector('#st-vat h2').textContent.includes('Oktober 2026')")
+                self.assertIn("offen", pg.inner_text("#st-vat h2")); self.assertIn("10.11.2026", pg.inner_text("#st-vat"))
+                # the iPhone: the months, the figures and the payments in view
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/vat'"); ph.wait_for_selector("#st-vat .ust-kz"); quiet(ph)
+                ph.evaluate("document.querySelectorAll('details.ust-rows').forEach(x => x.open = true)")
+                got = ph.evaluate("""[...document.querySelectorAll('#st-vat .wrap')].map(w => w.scrollWidth <= w.clientWidth + 1)
+                    .concat([document.documentElement.scrollWidth <= innerWidth + 1, getComputedStyle(document.querySelector('.ust-kz .ust-x')).display])""")
+                self.assertEqual(got, [True, True, True, True, "none"])
+                ph.evaluate("location.hash = '#accounts/tax'"); ph.wait_for_selector("#vat-rates select.vat-rate"); quiet(ph)
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
                 self.assertEqual(errors, [])
                 b.close()
         finally:

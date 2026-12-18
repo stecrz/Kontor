@@ -4887,6 +4887,323 @@ class TurnOfYear(unittest.TestCase):
                             self.assertEqual(where.get(x[0]), moved.get(x[0]) or x[2].year, (name, x[0]))
 
 
+class VatReturn(unittest.TestCase):
+    """The VAT return (Umsatzsteuer-Voranmeldung, the user, 2026-12-18) of a partnership that opted for VAT: per month or quarter
+    the figures by ELSTER's numbers -- sales at 19 % / 7 % net in whole euros (Kz 81/86), tax-free ones (Kz 48), the input tax by
+    the invoice date (Kz 66), the payment due (Kz 83) --, the day it is due, and whether it is filed or changed since."""
+    TODAY = date(2027, 3, 20)
+    RENT, WATER, FLAT = "Vermietung\\Parkweg\\Miete", "Vermietung\\Parkweg\\Wasser", "Vermietung\\Wohnung\\Miete"
+    REPAIR, FEE = "Vermietung\\Parkweg\\Reparatur", "Vermietung\\Parkweg\\Hausgeld"
+
+    def cfg(self, st=None, mode="monthly", basis="soll", extension=False):
+        cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "areas": TurnOfYear.AREAS()})
+        cfg["tax"]["vat"] = {"m": {"mode": mode, "basis": basis, "extension": extension}}
+        cfg["tax"].update(st or {})
+        return core._shape(cfg)
+
+    def rows(self, txs, cfg, currency=None):
+        import tax
+        led = make_ledger(txs, currency)
+        area = next(b for b in core.bereiche_for(led, cfg) if b["id"] == "m")
+        return tax.area_rows(led, cfg, area, report.account_roles(led, cfg))[0]
+
+    def vat(self, txs, year=2026, st=None, invoices=None, filed=None, today=None, **kw):
+        import vat
+        cfg = self.cfg(st, **kw)
+        sett = vat.settings(cfg, "m")
+        return vat.build_vat(self.rows(txs, cfg), year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY)
+
+    def test_due_days_and_holidays(self):
+        """Due on the 10th after the period (with the permanent extension a month later); a Saturday, Sunday or public holiday
+        all over Germany moves it to the next working day -- Easter by the computus."""
+        import vat
+        for y, d in ((2024, date(2024, 3, 31)), (2025, date(2025, 4, 20)), (2026, date(2026, 4, 5)), (2027, date(2027, 3, 28)),
+                     (2028, date(2028, 4, 16)), (2029, date(2029, 4, 1)), (2030, date(2030, 4, 21)), (2038, date(2038, 4, 25)), (2285, date(2285, 3, 22))):
+            self.assertEqual(vat._easter(y), d, y)
+        h = vat.holidays(2026)
+        self.assertEqual(sorted(h), [date(2026, 1, 1), date(2026, 4, 3), date(2026, 4, 6), date(2026, 5, 1), date(2026, 5, 14), date(2026, 5, 25),
+                                     date(2026, 10, 3), date(2026, 12, 25), date(2026, 12, 26)])
+        for last, ext, want in ((date(2026, 1, 31), False, date(2026, 2, 10)), (date(2026, 1, 31), True, date(2026, 3, 10)),
+                                (date(2026, 4, 30), False, date(2026, 5, 11)),          # 10.05.2026: a Sunday
+                                (date(2026, 9, 30), False, date(2026, 10, 12)),         # a Saturday
+                                (date(2026, 12, 31), False, date(2027, 1, 11)),         # a Sunday, in the next year
+                                (date(2026, 11, 30), True, date(2027, 1, 11)),          # extension across the year
+                                (date(2026, 12, 31), True, date(2027, 2, 10)),
+                                (date(2029, 4, 30), False, date(2029, 5, 11)),          # 10.05.2029: Ascension Day
+                                (date(2026, 3, 31), False, date(2026, 4, 10)), (date(2027, 3, 31), False, date(2027, 4, 12))):
+            self.assertEqual(vat.due_day(last, ext), want, (last, ext))
+        self.assertEqual([k for k, _, _ in vat.periods(2026, "quarterly")], ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"])
+        self.assertEqual(vat.periods(2026, "quarterly")[3][1:], (date(2026, 10, 1), date(2026, 12, 31)))
+        self.assertEqual([(k, a.day, b.day) for k, a, b in vat.periods(2028, "monthly")][1], ("2028-02", 1, 29))
+
+    def test_figures_to_the_cent(self):
+        """One month of a commercial rent at 19 %, water at 7 %, a flat let tax-free, a repair with input tax, Hausgeld and
+        interest without any, one payment without a category: each in its number, net in whole euros, the tax ELSTER works out."""
+        txs = [(1, "kk", date(2026, 1, 2), 1190.99, {"cat": self.RENT, "name": "Laden"}),
+               (2, "kk", date(2026, 1, 2), 107.0, {"cat": self.WATER, "name": "Laden"}),
+               (3, "kk", date(2026, 1, 3), 800.0, {"cat": self.FLAT, "name": "Mieter"}),
+               (4, "kk", date(2026, 1, 20), -119.0, {"cat": self.REPAIR, "name": "Handwerker"}),
+               (5, "kk", date(2026, 1, 21), -250.0, {"cat": self.FEE, "name": "Verwaltung"}),
+               (6, "vd", date(2026, 1, 30), -310.55, {"purpose": "Zinsen"}),
+               (7, "kk", date(2026, 1, 31), -12.0, {"name": "Unbekannt"}),
+               (8, "giro", date(2026, 1, 5), 5000.0, {"cat": self.RENT, "name": "privat"})]        # another area: not here
+        r = self.vat(txs, st={"vat_rates": {"Vermietung / Wohnung / Miete": "out:free"}}, invoices={4: ["2026-01-15"]})
+        jan = r["periods"][0]
+        self.assertEqual(jan["key"], "2026-01")
+        self.assertEqual(jan["exact"], {"81": 1000.83, "86": 100.0, "48": 800.0, "66": 19.0})
+        self.assertEqual(jan["kz"], {"81": 1000, "86": 100, "48": 800, "66": 19.0, "83": 178.0})
+        self.assertEqual(jan["tax"], {"81": 190.0, "86": 7.0})
+        self.assertEqual((jan["no_date"], jan["uncategorized"]), (0, 1))
+        self.assertEqual(sorted(x["id"] for x in jan["rows"]), [1, 2, 3, 4])
+        for x in jan["rows"]:
+            self.assertAlmostEqual(x["net"] + x["vat"], abs(x["amount"]), 2, x)
+        self.assertEqual({x["id"]: (x["kz"], x["vat"]) for x in jan["rows"]}, {1: ("81", 190.16), 2: ("86", 7.0), 3: ("48", 0.0), 4: ("66", 19.0)})
+        self.assertTrue(all(p["kz"] == {"81": 0, "86": 0, "48": 0, "66": 0.0, "83": 0.0} for p in r["periods"][1:]))
+        # an account of the area in another currency: in no figure (named by the service: not_converted)
+        import tax
+        led = make_ledger(txs, {"kk": "CHF"})
+        cfg = self.cfg()
+        rows, fx = tax.area_rows(led, cfg, next(b for b in core.bereiche_for(led, cfg) if b["id"] == "m"), report.account_roles(led, cfg))
+        self.assertEqual(([a.uuid for a in fx], [t.id for t, _, _ in rows]), (["kk"], [6]))
+        # the rates: yours (the flat), Kontor's proposals (the rest; Hausgeld none, water 7 %) -- sales first
+        rates = {c["path"]: (c["side"], c["rate"], c["proposed"]) for c in r["rates"]}
+        self.assertEqual(rates, {"Vermietung / Parkweg / Miete": ("out", "19", True), "Vermietung / Parkweg / Wasser": ("out", "7", True),
+                                 "Vermietung / Wohnung / Miete": ("out", "free", False), "Vermietung / Parkweg / Reparatur": ("in", "19", True),
+                                 "Vermietung / Parkweg / Hausgeld": ("in", "none", True)})
+        self.assertEqual([c["side"] for c in r["rates"]], ["out"] * 3 + ["in"] * 2)
+        # a refund of rent lowers the sales; a credit note for a repair the input tax -- a month may come out a refund (Kz 83 < 0)
+        r = self.vat(txs + [(9, "kk", date(2026, 2, 3), -595.0, {"cat": self.RENT}), (10, "kk", date(2026, 2, 4), -1190.0, {"cat": self.REPAIR})])
+        feb = r["periods"][1]
+        self.assertEqual((feb["kz"]["81"], feb["kz"]["66"], feb["kz"]["83"]), (-500, 190.0, -285.0))
+        self.assertEqual(r["periods"][0]["no_date"], 1)        # the repair without an invoice date: by the day paid, counted
+
+    def test_input_tax_by_invoice_date(self):
+        """The input tax counts in the month of the invoice date (several invoices: the latest), else the day paid -- then counted
+        as without one; an invoice dated last year belongs to last year's return."""
+        txs = [(1, "kk", date(2026, 2, 5), -119.0, {"cat": self.REPAIR}), (2, "kk", date(2026, 2, 6), -238.0, {"cat": self.REPAIR}),
+               (3, "kk", date(2026, 2, 7), -59.5, {"cat": self.REPAIR}), (4, "kk", date(2026, 1, 8), -11.9, {"cat": self.REPAIR}),
+               (5, "kk", date(2026, 3, 9), -23.8, {"cat": self.REPAIR})]
+        inv = {1: ["2026-01-28"], 2: ["2026-01-02", "", "2026-02-01"], 3: [""], 4: ["2025-12-20"]}
+        r = self.vat(txs, invoices=inv)
+        by = {x["id"]: (x["day"], x["by"]) for p in r["periods"] for x in p["rows"]}
+        self.assertEqual(by, {1: ("2026-01-28", "invoice"), 2: ("2026-02-01", "invoice"), 3: ("2026-02-07", "booking"), 5: ("2026-03-09", "booking")})
+        self.assertEqual([(p["kz"]["66"], p["no_date"]) for p in r["periods"][:3]], [(19.0, 0), (47.5, 1), (3.8, 1)])
+        last = self.vat(txs, year=2025, invoices=inv)
+        self.assertEqual([(x["id"], x["vat"]) for x in last["periods"][11]["rows"]], [(4, 1.9)])
+        self.assertEqual(last["periods"][11]["kz"]["83"], -1.9)
+
+    def test_soll_and_ist(self):
+        """Soll (the default): a sale counts in the month of the service its purpose names alone, one or two months before the day
+        paid ("Miete Januar" paid 03.02.: January); paid in advance it counts in the month paid ("Miete Januar" paid 30.12.:
+        December -- § 13 Abs. 1 Nr. 1 a S. 4 UStG). Two months named, one far off, the payer's name ("Jan Meier"): the month
+        paid. Ist: always the month paid."""
+        txs = [(1, "kk", date(2025, 12, 30), 1190.0, {"cat": self.RENT, "purpose": "Miete Januar"}),
+               (2, "kk", date(2026, 2, 2), 1190.0, {"cat": self.RENT, "purpose": "Miete Januar Februar"}),
+               (3, "kk", date(2026, 3, 2), 1190.0, {"cat": self.RENT, "purpose": "Miete Juli"}),
+               (4, "kk", date(2026, 4, 1), 1190.0, {"cat": self.RENT, "purpose": "Miete 03/2026"}),
+               (5, "kk", date(2026, 2, 3), 1190.0, {"cat": self.RENT, "purpose": "Miete Januar"}),
+               (6, "kk", date(2026, 3, 2), 1190.0, {"cat": self.RENT, "name": "Jan Meier", "purpose": "Miete Laden"}),
+               (7, "kk", date(2026, 10, 2), 1190.0, {"cat": self.RENT, "name": "August Schmidt", "purpose": "Miete"}),
+               (8, "kk", date(2026, 5, 20), 1190.0, {"cat": self.RENT, "purpose": "Miete Februar"}),
+               (9, "kk", date(2026, 1, 30), 1190.0, {"cat": self.RENT, "purpose": "Miete Februar"})]
+        soll = {x["id"]: (x["day"], x["by"]) for p in self.vat(txs)["periods"] for x in p["rows"]}
+        self.assertEqual(soll, {2: ("2026-02-02", "booking"), 3: ("2026-03-02", "booking"), 4: ("2026-03-01", "text"), 5: ("2026-01-01", "text"),
+                                6: ("2026-03-02", "booking"), 7: ("2026-10-02", "booking"), 8: ("2026-05-20", "booking"), 9: ("2026-01-30", "booking")})
+        ist = {x["id"]: (x["day"], x["by"]) for p in self.vat(txs, basis="ist")["periods"] for x in p["rows"]}
+        self.assertEqual(ist, {i: (txs[i - 1][2].isoformat(), "booking") for i in range(2, 10)})
+        for basis in ("soll", "ist"):                                   # (paid in advance: the month paid, either way)
+            self.assertEqual([x["id"] for x in self.vat(txs, year=2025, basis=basis)["periods"][11]["rows"]], [1])
+
+    def test_quarters_add_the_months(self):
+        """A quarter holds its three months' payments: the exact sums add up, the whole euros are cut once."""
+        txs = [(i, "kk", date(2026, m, 3), 1190.99, {"cat": self.RENT}) for i, m in enumerate(range(1, 13), 1)]
+        txs += [(20 + m, "kk", date(2026, m, 15), -59.47, {"cat": self.REPAIR}) for m in range(1, 13)]
+        mon, qu = self.vat(txs), self.vat(txs, mode="quarterly", extension=True)
+        for q in range(4):
+            months = mon["periods"][3 * q:3 * q + 3]
+            for kz in ("81", "66"):
+                self.assertAlmostEqual(qu["periods"][q]["exact"][kz], round(sum(p["exact"][kz] for p in months), 2), 2)
+            self.assertEqual(qu["periods"][q]["kz"]["81"], 3002)            # 3 × 1000,83 = 3002,49 → 3002
+            self.assertEqual(sum(p["kz"]["81"] for p in months), 3000)      # (each month cut on its own)
+        self.assertEqual(qu["periods"][3]["due"], "2027-02-10")
+
+    def test_state_and_filed(self):
+        """Running until the period ends, open until it is due, then overdue; marked filed: filed while the figures stay, changed
+        (with the numbers that moved) once they differ -- an invoice date entered later moves the input tax."""
+        txs = [(1, "kk", date(2026, 1, 2), 1190.0, {"cat": self.RENT}), (2, "kk", date(2026, 2, 5), -119.0, {"cat": self.REPAIR})]
+        st = lambda today, **kw: [p["state"] for p in self.vat(txs, today=today, **kw)["periods"][:3]]
+        self.assertEqual(st(date(2026, 1, 31)), ["running", "running", "running"])
+        self.assertEqual(st(date(2026, 2, 1)), ["open", "running", "running"])
+        self.assertEqual(st(date(2026, 2, 10)), ["open", "running", "running"])
+        self.assertEqual(st(date(2026, 2, 11)), ["overdue", "running", "running"])
+        self.assertEqual(st(date(2026, 2, 11), extension=True), ["open", "running", "running"])
+        jan = self.vat(txs)["periods"][0]
+        filed = {"2026-01": {"at": "2026-02-09", "kz": dict(jan["kz"])}}
+        now = self.vat(txs, filed=filed)["periods"][0]
+        self.assertEqual((now["state"], now["filed_at"], now["changed"], now["filed"]), ("filed", "2026-02-09", [], jan["kz"]))
+        moved = self.vat(txs, filed=filed, invoices={2: ["2026-01-30"]})["periods"]
+        self.assertEqual((moved[0]["state"], moved[0]["changed"], moved[0]["kz"]["83"]), ("changed", ["66", "83"], 171.0))
+        self.assertEqual(moved[1]["state"], "overdue")
+        # before the area's first payment: nothing to file ("vor Beginn"), whatever the day; December with the extension monthly:
+        # the special prepayment (Kz 39) is not deducted -- said
+        self.assertEqual({p["state"] for p in self.vat(txs, year=2025)["periods"]}, {"before"})
+        self.assertEqual({p["state"] for p in self.vat([], year=2026)["periods"]}, {"before"})
+        self.assertEqual([p["key"] for p in self.vat(txs, extension=True)["periods"] if p["special"]], ["2026-12"])
+        self.assertFalse(any(p["special"] for p in self.vat(txs)["periods"] + self.vat(txs, mode="quarterly", extension=True)["periods"]))
+        # what you set as filed is kept as it was, junk in it dropped (config); a period that is not one is never read
+        cfg = self.cfg({"vat_filed": {"m": {"2026-01": {"at": "2026-02-09T10:00", "kz": dict(jan["kz"], x=1)}, "2026-13": filed["2026-01"],
+                                            "2026-02": {"kz": {"81": "1"}}, "2026-03": {"at": 5, "kz": dict(jan["kz"], **{"66": float("nan")})}},
+                                      "n": "x", "o": {}}})
+        self.assertEqual(cfg["tax"]["vat_filed"], {"m": {"2026-01": {"at": "2026-02-09", "kz": jan["kz"]}}})
+
+    def test_settings_and_proposals(self):
+        """An area files a return only with a mode; Soll is the default basis; Kontor's proposal per category by its words --
+        your choice wins, a choice it does not know is none."""
+        import vat
+        cfg = core._shape(core.merged_config({"tax": {"vat": {"a": {"mode": "monthly"}, "b": {"mode": "yearly"}, "c": "monthly",
+                                                                "d": {"mode": "quarterly", "basis": "ist", "extension": "yes"}},
+                                                        "vat_rates": {"X / Y": "in:7", "Z": "8", "W": None, "V": "7", "U": "in:free", "T": "none"}}}))
+        self.assertEqual(cfg["tax"]["vat"], {"a": {"mode": "monthly", "basis": "soll", "extension": False},
+                                             "d": {"mode": "quarterly", "basis": "ist", "extension": False}})
+        self.assertEqual(cfg["tax"]["vat_rates"], {"X / Y": "in:7", "T": "none"})
+        self.assertIsNone(vat.settings(cfg, "b"))
+        self.assertIsNone(vat.settings({}, "a"))
+        self.assertEqual(vat.settings(cfg, "d"), {"mode": "quarterly", "basis": "ist", "extension": False})
+        for path, want in (("Vermietung / Parkweg / Miete", "19"), ("Zinsen", "none"), ("Steuerberatung", "19"), ("Grundsteuer", "none"),
+                           ("Nebenkosten / Wasser", "7"), ("Nebenkosten / Abwasser", "none"), ("Mietkaution", "none"), ("Versicherung", "none"),
+                           ("Hausgeld", "none"), ("Kontoführung", "none"), ("Reparatur", "19"), ("Entnahme Gesellschafter", "none"),
+                           ("Notargebühr", "19"), ("Maklergebühr", "19"), ("Hausverwaltung", "19"), ("Kontoführungsgebühr", "none"),
+                           ("Gerichtskosten", "none")):
+            self.assertEqual(vat.proposed_rate(path), want, path)
+        self.assertEqual(vat.choice_of("Zinsen", {"Zinsen": "in:19"}, True), ("in", "19", False))
+        self.assertEqual(vat.choice_of("Zinsen", {"Zinsen": "20"}, True), ("out", "none", True))
+        self.assertEqual(vat.choice_of("Laden / Miete", {}, True), ("out", "19", True))
+        self.assertEqual(vat.choice_of("Laden / Strom", {}, False), ("in", "19", True))
+        self.assertEqual(vat.choice_of("Laden / Strom", {"Laden / Strom": "out:7"}, False), ("out", "7", False))
+        self.assertEqual(vat.proposed_choice("Laden / Wasser", False), "in:7")
+        # the list under Konten & Regeln: every category of the area's payments, all years, its side by its sum
+        txs = [(1, "kk", date(2025, 3, 2), 1190.0, {"cat": self.RENT}), (2, "kk", date(2026, 3, 2), -100.0, {"cat": self.RENT}),
+               (3, "kk", date(2026, 3, 3), -5.0, {"cat": self.REPAIR}), (4, "kk", date(2026, 3, 4), 2.0, {"cat": self.REPAIR})]
+        got = vat.category_rates(self.rows(txs, self.cfg()), {"Vermietung / Parkweg / Reparatur": "in:7"})
+        self.assertEqual(got, [{"path": "Vermietung / Parkweg / Miete", "side": "out", "rate": "19", "proposed": True, "suggested": "out:19", "count": 2},
+                               {"path": "Vermietung / Parkweg / Reparatur", "side": "in", "rate": "7", "proposed": False, "suggested": "in:19", "count": 2}])
+        # a renamed category: your rate goes with it; your filed returns stay here (not in a settings package)
+        kz = {"81": 1000, "86": 0, "48": 0, "66": 19.0, "83": 171.0}
+        mine = core.merged_config({"tax": {"vat_filed": {"m": {"2026-01": {"at": "2026-02-09", "kz": kz}}}, "vat_rates": {"A": "in:7"},
+                                           "year_of": {"13": 2027}}})
+        pkg = core.export_package(mine)
+        self.assertNotIn("vat_filed", pkg["config"]["tax"])
+        self.assertEqual(pkg["config"]["tax"]["vat_rates"], {"A": "in:7"})
+        # ... and a package read in -- replacing or merged, even one that carries some -- never takes away or replaces them
+        other = dict(pkg, config=dict(pkg["config"], tax=dict(pkg["config"]["tax"], vat_filed={"m": {"2026-01": {"at": "2026-03-01", "kz": dict(kz, **{"81": 5})}}},
+                                                               year_of={"13": 2026})))
+        for p_ in (pkg, other):
+            for mode in ("replace", "merge"):
+                got = core.import_package(mine, p_, None, mode)[0]["tax"]
+                self.assertEqual((got["vat_filed"], got["year_of"]), (mine["tax"]["vat_filed"], {"13": 2027}), mode)
+
+    def test_random_vat_returns(self):
+        """Random payments of an area over three years -- sales and costs at random rates (yours or proposed), invoices with and
+        without a date, texts naming a month --, a random mode, basis, extension, figures marked filed and a random day: every
+        number adds up its payments to the cent, each payment counts in exactly one period (the day its rule gives), the whole
+        euros are the cents cut off, Kz 83 is the tax less the input tax, and the state and the day due follow the calendar."""
+        import vat
+        cats = [self.RENT, self.WATER, self.FLAT, self.REPAIR, self.FEE, "Vermietung\\Parkweg\\Strom", "Vermietung\\Parkweg\\Zinsen",
+                "Vermietung\\Parkweg\\Kaution", "Vermietung\\Parkweg\\Steuerberatung"]
+        for seed in F.fuzz_seeds("Umsatzsteuer-Voranmeldung"):
+            rnd = random.Random(seed)
+            sign = {c: rnd.choice([1, -1]) for c in cats}
+            txs, inv, n = [], {}, 0
+            for _ in range(rnd.randrange(0, 60)):
+                n += 1
+                c = rnd.choice(cats + [""])
+                day = date(2025, 1, 1) + timedelta(days=rnd.randrange(0, 3 * 365))
+                amount = round(rnd.choice([1, 1, 1, -1]) * (sign[c] if c else rnd.choice([1, -1])) * rnd.uniform(0.01, 5000), 2) or 0.01
+                purpose = rnd.choice(["", "", "Miete %s" % MONATE_DE[(day.month - 1 + rnd.choice([0, 1, -1, -2, -3, 5])) % 12],
+                                      "Miete %02d/%d" % (day.month, day.year), "Miete Januar Februar"])
+                name = rnd.choice(["", "", "Jan Meier", "August Schmidt"])            # (a payer's name is no month)
+                txs.append((n, rnd.choice(["kk", "kk", "kk", "vd", "giro"]), day, amount, {"cat": c, "purpose": purpose, "name": name}))
+                if rnd.random() < 0.5:
+                    inv[n] = [rnd.choice(["", (day - timedelta(days=rnd.randrange(0, 60))).isoformat()]) for _ in range(rnd.choice([1, 1, 2]))]
+            chosen = {norm: rnd.choice(vat.CHOICES + ("19", "in:free")) for norm in (c.replace("\\", " / ") for c in cats) if rnd.random() < 0.4}
+            kw = {"mode": rnd.choice(vat.MODES), "basis": rnd.choice(vat.BASES), "extension": rnd.random() < 0.3}
+            today = date(2025, 1, 1) + timedelta(days=rnd.randrange(0, 4 * 365))
+            with self.subTest(seed=seed), F.case(seed):
+                cfg = self.cfg({"vat_rates": chosen}, **kw)
+                rows = self.rows(txs, cfg)
+                side = {}
+                for t, what, path in rows:
+                    if what == "cat":
+                        side[path] = side.get(path, 0.0) + t.amount
+                first_paid = min((t.booking_date for t, _, _ in rows), default=None)
+                filed = {}
+                seen = {}
+                for year in (2024, 2025, 2026, 2027, 2028):
+                    first = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, {}, today)
+                    for p in first["periods"]:
+                        c = rnd.random()
+                        if c < 0.2:
+                            filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"])}
+                        elif c < 0.3:
+                            filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"], **{rnd.choice(vat.KZ): 1.5})}
+                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today)
+                    self.assertEqual(len(r["periods"]), 12 if kw["mode"] == "monthly" else 4)
+                    for p in r["periods"]:
+                        first_day, last_day, due = (date.fromisoformat(p[k]) for k in ("from", "to", "due"))
+                        self.assertEqual(first_day.year, year)
+                        # the figures: each number its payments to the cent, whole euros cut, Kz 83 = tax - input tax
+                        for kz in ("81", "86", "48"):
+                            exact = round(sum(x["net"] for x in p["rows"] if x["kz"] == kz), 2)
+                            self.assertAlmostEqual(p["exact"][kz], exact, 2, kz)
+                            self.assertEqual(p["kz"][kz], int(p["exact"][kz]))
+                            self.assertLess(abs(p["exact"][kz] - p["kz"][kz]), 1)
+                        self.assertAlmostEqual(p["kz"]["66"], round(sum(x["vat"] for x in p["rows"] if x["kz"] == "66"), 2), 2)
+                        self.assertEqual(p["tax"], {"81": round(p["kz"]["81"] * 0.19, 2), "86": round(p["kz"]["86"] * 0.07, 2)})
+                        self.assertAlmostEqual(p["kz"]["83"], round(p["tax"]["81"] + p["tax"]["86"] - p["kz"]["66"], 2), 2)
+                        self.assertEqual(p["no_date"], sum(1 for x in p["rows"] if x["kz"] == "66" and x["by"] == "booking"))
+                        for x in p["rows"]:
+                            self.assertNotIn(x["id"], seen, x)
+                            seen[x["id"]] = x
+                            self.assertTrue(first_day.isoformat() <= x["day"] <= last_day.isoformat(), (p["key"], x))
+                            gross = -x["amount"] if x["kz"] == "66" else x["amount"]          # (costs: what was paid; a refund lowers)
+                            self.assertAlmostEqual(x["net"] + x["vat"], gross, 2, x)
+                            p_ = vat.PERCENT.get(x["rate"], 0)
+                            self.assertLessEqual(abs(x["vat"] - gross * p_ / (100 + p_)), 0.006, x)
+                        # the state: filed / changed by your figures, else by the calendar
+                        mine = filed.get(p["key"])
+                        if mine:
+                            moved = [k for k in vat.KZ if abs(mine["kz"][k] - p["kz"][k]) > 0.004]
+                            self.assertEqual((p["state"], p["changed"]), ("changed" if moved else "filed", moved))
+                        else:
+                            self.assertEqual(p["state"], "running" if today <= last_day else "before" if first_paid is None or last_day < first_paid
+                                             else "overdue" if today > due else "open")
+                        # due: a working day, the first from the 10th after the period (a month later with the extension)
+                        n_ = last_day.year * 12 + last_day.month + (2 if kw["extension"] else 1)
+                        tenth = date((n_ - 1) // 12, (n_ - 1) % 12 + 1, 10)
+                        self.assertTrue(due >= tenth and due.weekday() < 5 and due not in vat.holidays(due.year), p)
+                        self.assertTrue(all(d.weekday() >= 5 or d in vat.holidays(d.year) for d in (tenth + timedelta(days=i) for i in range((due - tenth).days))))
+                # each payment of a category with VAT in exactly one period, on the day its rule gives; the rest in none
+                for t, what, path in rows:
+                    sd, rate, _ = vat.choice_of(path, chosen, side[path] > 0) if what == "cat" else ("in", "none", True)
+                    out = sd == "out"                                       # (yours, else by the sign of the category's sum)
+                    if what == "cat" and chosen.get(path) in vat.CHOICES:
+                        self.assertEqual((sd, rate), tuple(chosen[path].split(":")) if ":" in chosen[path] else (sd, "none"))
+                    counts = what == "cat" and rate != "none"
+                    self.assertEqual(t.id in seen, counts, (t.id, what, path, rate))
+                    if not counts:
+                        continue
+                    x = seen[t.id]
+                    dates = sorted(d for d in inv.get(t.id) or [] if d)
+                    if not out and dates:
+                        self.assertEqual((x["day"], x["by"], x["kz"]), (dates[-1], "invoice", "66"))
+                    elif out and kw["basis"] == "soll" and x["by"] == "text":
+                        self.assertEqual(x["day"][8:], "01")      # (the service a month or two before -- paid in advance: the month paid)
+                        self.assertIn(t.booking_date.year * 12 + t.booking_date.month - int(x["day"][:4]) * 12 - int(x["day"][5:7]), (1, 2))
+                    else:
+                        self.assertEqual((x["day"], x["by"]), (t.booking_date.isoformat(), "booking"))
+                    self.assertEqual(x["kz"], "66" if not out else {"19": "81", "7": "86", "free": "48"}[rate])
+
+
 class MockData(Reconciles):
     def test_every_month_of_the_sample_adds_up(self):
         # the made-up sample of the end-to-end tests (loans with Kontor's bookings, participations, contributions)

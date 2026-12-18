@@ -1308,6 +1308,9 @@ class SeparatorsInNames(unittest.TestCase):
         got = core.follow_categories(tax, old, new)
         self.assertEqual(list(got["tax"]["positions"].items()), [("_note", 1), ("Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder", "Werbungskosten"),
                                                                  ("Mobilität", "Fahrten"), (self.KEY, "Grundsteuer")])
+        # ... and your VAT rates (a category each)
+        got = core.follow_categories({"tax": {"vat_rates": {"Ausgaben\\Steuern / Abgaben / Bußgelder": "none", "Mobilität": "out:19", was: "in:7"}}}, old, new)
+        self.assertEqual(got["tax"]["vat_rates"], {"Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder": "none", "Mobilität": "out:19", self.KEY: "in:7"})
         plan = {"areas": {"p": {"rows": {"Steuern": {"categories": {was: {"amounts": {"2026-07": 120}}, "Mobilität": {"method": "flat"}}},
                                          "Wohnen": {"categories": {"Haus / Garten / Strom/Gas": {"amounts": {"2026-07": 1}},
                                                                    "Haus ˃ Garten / Strom/Gas": {"amounts": {"2026-07": 2}}}},

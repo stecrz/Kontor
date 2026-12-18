@@ -363,3 +363,20 @@ The basis of the tax overview (page Steuer), for all areas:
   counts as (e.g. "Sonderausgaben / Vorsorge") – for the main (private) area; a company's positions are its top-level
   categories.
 Saved by itself with every change.
+
+## accounts.vat — Umsatzsteuer-Voranmeldung
+One row per company area (the private one files none): Voranmeldung – keine (default), monatlich, vierteljährlich; Versteuerung –
+Soll (vereinbart; default: a sale counts in the month its text names, else the month paid) or Ist (vereinnahmt: the month paid);
+Fristverlängerung = Dauerfristverlängerung (due a month later). An area with a return gets the tab Steuer → Umsatzsteuer (tax.vat).
+Saved by itself with every change.
+
+## accounts.vatrates — Umsatzsteuer je Kategorie
+Every category of the payments of the areas set to file a return (all years), sales first, each with what it is for the return:
+"Einnahme 19 %", "Einnahme 7 %", "Einnahme steuerfrei" (a sale without input tax deduction, Kz 48), "Ausgabe 19 %", "Ausgabe 7 %"
+(input tax, Kz 66) or "ohne Umsatzsteuer" (in no figure). Empty = Kontor's proposal, shown as "Vorschlag: <choice>": Einnahme or
+Ausgabe by the sign of the sum of the category's payments (all years); no VAT for interest, loans, repayments, taxes, insurance,
+Hausgeld, Rücklage, bank and other fees, court fees, wages, donations, public charges (Abwasser, Müll, Grundbesitzabgaben), the
+partners' money, a property's price or deposit; 19 % for tax advice, notary, broker and management; 7 % for water; 19 % for the
+rest. A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
+proposed. A category renamed in MoneyMoney keeps its choice; the same category counts alike in every area. Saved by itself with
+every change.

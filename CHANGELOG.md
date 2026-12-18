@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.249 (2026-12-18 18:11)
+- Steuer: Umsatzsteuer-Voranmeldung je Monat oder Quartal mit Werten je ELSTER-Kennzahl zum Kopieren, Frist und Stand
+- Konten & Regeln: Voranmeldung je Bereich und Umsatzsteuer je Kategorie (Einnahme/Ausgabe, Satz)
+
 ## 3.18.248 (2026-12-18 17:50)
 - KI-Assistent: ✦ oben rechts pulsiert sanft statt drei Punkte, solange er arbeitet – nur bei geschlossenem Fenster
 

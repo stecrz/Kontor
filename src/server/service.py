@@ -230,6 +230,49 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
     return res
 
 
+def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
+    """The VAT return of one area for each period of the year (vat.build_vat) -- from its payments (tax.area_rows), your rates,
+    the invoice dates of its receipts that are invoices (the kind yours, else as its text proposes it; a date only as you entered it
+    -- one left empty stays empty, the payment then counts by the day booked and the page says so). None: no such area;
+    {"settings": None}: it files none."""
+    import tax as tax_mod
+    import vat as vat_mod
+    from receipts import kind_of
+    area = next((b for b in bereiche_for(app.ledger, app.config) if b["id"] == area_id), None) if app.ledger is not None else None
+    if area is None:
+        return None
+    sett = vat_mod.settings(app.config, area_id)
+    if sett is None:
+        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": []}
+    st = app.config.get("tax") or {}
+    rows, fx = tax_mod.area_rows(app.ledger, app.config, area, account_roles(app.ledger, app.config))
+    bl = Belege(app.store, app.config)
+    hints = bl.hints()
+    invoices: Dict[int, List[str]] = {}
+    for e in bl.entries():
+        if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
+            invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
+    out = vat_mod.build_vat(rows, year, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today())
+    out["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
+    return out
+
+
+def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
+    """The categories of the payments of these areas (all years), each with its VAT -- yours or Kontor's proposal (vat.category_rates):
+    the areas as chosen on the page, before they are saved."""
+    import tax as tax_mod
+    import vat as vat_mod
+    if app.ledger is None:
+        return []
+    roles, chosen, seen, out = account_roles(app.ledger, app.config), (app.config.get("tax") or {}).get("vat_rates") or {}, set(), []
+    for area in bereiche_for(app.ledger, app.config):
+        if area["id"] in area_ids:
+            for c in vat_mod.category_rates(tax_mod.area_rows(app.ledger, app.config, area, roles)[0], chosen):
+                if c["path"] not in seen:
+                    seen.add(c["path"]); out.append(c)
+    return sorted(out, key=lambda c: (c["side"] != "out", c["path"].lower()))
+
+
 def category_doubts(app: "App", limit: int = 300) -> dict:
     """Categories that make no sense to Kontor (categorize.doubts): bank bookings of the areas you categorise in the period you
     chose, the surest doubts first -- kept while nothing they rest on changed (the hints, the ones you said are fine)."""
@@ -3677,7 +3720,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index"))      # (the demo: the index this version holds, never fetched)
+                      "/api/price_index", "/api/vat", "/api/vat/rates"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
@@ -5834,6 +5877,12 @@ def make_handler(app: App):
             if path == "/api/transaction":                   # one transaction with everything MoneyMoney gave of it (its side panel)
                 got = transaction_details(app, str(q.get("id") or ""))
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_umsatz_weg")})
+            if path == "/api/vat":                          # the VAT return of an area for each period of a year (the tax page's)
+                y = str(q.get("year") or "")
+                got = vat_return(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
+            if path == "/api/vat/rates":                    # the categories of these areas with their VAT (Konten & Regeln → Steuer)
+                return self._json(200, {"rates": vat_rates(app, [a for a in str(q.get("areas") or "").split(",") if a][:50])})
             if path == "/api/receipts":
                 bl = Belege(app.store, app.config)
                 hints, waiting = bl.hints(), (len(bl.to_read()) if reads_here() and not app.DEMO else 0)
