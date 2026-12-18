@@ -251,7 +251,8 @@ UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
 # years or the days; all amounts or the minimum -- '' when it fits, else what it shows (a filter drawn anew with stale words)
 # Umsätze & Belege, the list's columns: those chosen and of use here (Datum, Name, Betrag always), each at least its least width, the
-# table as wide as its room and nothing to scroll sideways when the least widths fit; amounts and the checkboxes never cut; the heading's
+# table as wide as its room and nothing to scroll sideways when the least widths fit -- unless dragged wider than its room (then as
+# much wider in proportion: umsColState().over); amounts and the checkboxes never cut; the heading's
 # checkbox on when all rows are chosen, "–" when some; the headings' words on one line (also a number's, its arrow before it)
 UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t || !UMSC.geo || document.querySelector('#main .loading') || !t.isConnected) return [];
   const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
@@ -274,9 +275,10 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   // Beleg, never dragged wider: at its least width whatever the room -- its heading whole, no wider
   const kw = umsColState().w; g.keys.forEach((k, i) => { if (UMS_COL[k].fix && !(+kw[k] > 0) && Math.abs(g.px[i] - g.mins[i]) > 0.5) out.push(k + ' ' + g.px[i] + ' px breit statt ' + g.mins[i] + ' (nie breiter gezogen)'); });
   t.querySelectorAll('thead th.c-receipts .th-l, thead th.c-receipts').forEach(x => { if (x.scrollWidth > x.clientWidth + 1) out.push('Spaltenname Beleg abgeschnitten'); });
-  const room = w.clientWidth, least = g.mins.reduce((a, b) => a + b, 0) + UMS_SEL_W;
-  if (least <= room && w.scrollWidth > room + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least);
-  if (least <= room && Math.abs(t.offsetWidth - room) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz');
+  const room = w.clientWidth, least = g.mins.reduce((a, b) => a + b, 0) + UMS_SEL_W, over = umsColState().over || 1;
+  const wide = Math.max(least, UMS_SEL_W + Math.round((room - UMS_SEL_W) * over));          // as wide as kept (over: dragged wider than its room)
+  if (least <= room && w.scrollWidth > Math.max(room, wide) + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least + (over > 1 ? ', gezogen auf ' + wide : ''));
+  if (least <= room && Math.abs(t.offsetWidth - wide) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz' + (over > 1 ? ', gezogen auf ' + wide : ''));
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-date, tbody tr:nth-child(-n+30) td.c-value_date').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Datum abgeschnitten: ' + td.innerText.trim()); });          // (the short form where the long one does not fit)
   const tops = hs.map(x => { const r = document.createRange(); r.selectNodeContents(x.querySelector('.th-l') || x); const q = r.getClientRects()[0]; return q ? q.top : null; }), tv = tops.filter(v => v !== null);
@@ -1281,9 +1283,11 @@ class Walk:
         self.check()
 
     def drag_column(self):
-        """Umsätze & Belege: a column's edge dragged -- wider or narrower: the column by as much as its neighbours can give (to its
-        right) or it and those before it can give (to its left), none below its least width, the table as wide as before (the
-        rest by check: UMS_TABLE); the widths kept on this device as dragged."""
+        """Umsätze & Belege: a column's edge dragged -- wider: as far as dragged, the columns to its right giving what they can
+        (none below its least width) while the table is as wide as its room, the rest makes the table wider; narrower: as far as
+        it and those before it can give, first the table narrower down to its room, then the next column takes the rest (the
+        last column: only down to the room); the rest by check: UMS_TABLE. The widths kept on this device as dragged, and how
+        much wider than its room the table is."""
         k = self.js("document.querySelector('#ums-table .col-rs[data-cp]').dataset.rs")
         p = self.js("(() => { const r = document.querySelector('#ums-table .col-rs[data-cp]').getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight - 4 ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()")
         if not p:
@@ -1307,8 +1311,12 @@ class Walk:
         if not self.js("([x, y]) => { const e = document.elementFromPoint(x, y), h = document.querySelector('#ums-table .col-rs[data-cp]'); return !!e && !!h && (e === h || h.contains(e)); }", p):
             self.note("Spaltenrand verdeckt, übersprungen")
             return
-        before = self.js("({px: UMSC.geo.px.slice(), mins: UMSC.geo.mins.slice(), keys: UMSC.geo.keys.slice(), table: document.querySelector('#ums-table').offsetWidth})")
+        before = self.js("({px: UMSC.geo.px.slice(), mins: UMSC.geo.mins.slice(), keys: UMSC.geo.keys.slice(), table: document.querySelector('#ums-table').offsetWidth, room: document.querySelector('#ums-table').closest('.wrap').clientWidth - UMS_SEL_W, vw: innerWidth})")
         dx = self.rnd.choice([-400, -120, -30, -5, 5, 30, 120, 400])
+        dx = int(max(4 - p[0], min(dx, before["vw"] - 4 - p[0])))          # (the pointer inside the window: the edge follows it)
+        if not dx:
+            self.note("Spaltenrand am Fensterrand, übersprungen")
+            return
         self.note("Spalte %s gezogen um %d" % (k, dx))
         self.note_state()
         self.pg.mouse.move(p[0], p[1]); self.pg.mouse.down()
@@ -1320,17 +1328,23 @@ class Walk:
         if after["keys"] != before["keys"]:
             self.problem("Spalten nach dem Ziehen anders: %s statt %s" % (after["keys"], before["keys"]))
             return self.check()
-        i, b0, a0, mins = before["keys"].index(k), before["px"], after["px"], before["mins"]
+        i, b0, a0, mins, inner = before["keys"].index(k), before["px"], after["px"], before["mins"], before["room"]
         fixed = set(self.js("UMS_COLS.filter(c => c.fix).map(c => c.k)") or [])
-        room = sum(x - m for x, m in zip(b0[i + 1:], mins[i + 1:])) if dx > 0 else sum(x - m for x, m in zip(b0[:i + 1], mins[:i + 1]))
-        want = min(abs(dx), room) * (1 if dx > 0 else -1)
+        over0, last = max(0, sum(b0) - inner), i == len(b0) - 1
+        if dx > 0:          # the edge as far as dragged; the columns after it give while the table is as wide as its room
+            want, grow = dx, dx - (0 if over0 > 1 else min(dx, sum(x - m for x, m in zip(b0[i + 1:], mins[i + 1:]))))
+        else:               # as far as it and those before it can give (the last: down to the room); first the table narrower
+            got = min(-dx if not last else min(-dx, over0), sum(x - m for x, m in zip(b0[:i + 1], mins[:i + 1])))
+            want, grow = -got, -min(got, over0)
         # the edge moves as dragged, as far as the least widths let it: the columns up to it together (narrower: the dragged one, at
         # its least width those before it -- umsDrag; a night, 3.18.40, held the dragged one alone to it)
-        if abs((sum(a0[:i + 1]) - sum(b0[:i + 1])) - want) > 1 or abs(sum(a0) - sum(b0)) > 1 or abs(after["table"] - before["table"]) > 1:
-            self.problem("Spalte %s um %d gezogen: %s → %s (erwartet %+d, Tabelle %d → %d)" % (k, dx, b0, a0, want, before["table"], after["table"]))
+        if abs((sum(a0[:i + 1]) - sum(b0[:i + 1])) - want) > 1 or abs(sum(a0) - sum(b0) - grow) > 1 or abs(after["table"] - before["table"] - grow) > 1:
+            self.problem("Spalte %s um %d gezogen: %s → %s (erwartet %+d, Tabelle %d → %d, erwartet %+d)" % (k, dx, b0, a0, want, before["table"], after["table"], grow))
         elif a0 != b0 and (not isinstance(after["kept"], dict) or [after["kept"].get("w", {}).get(c) for c in after["keys"]] != [
                 None if c in fixed and a <= m else a for c, a, m in zip(after["keys"], a0, mins)]):          # (Beleg at its least width: not kept -- as at first)
             self.problem("Spaltenbreiten nicht gemerkt: %s bei %s" % (after["kept"], a0))
+        elif a0 != b0 and (sum(a0) > inner + 1 and sum(a0) > sum(mins) + 1) != ("over" in after["kept"]) or "over" in (after["kept"] or {}) and abs(after["kept"]["over"] - sum(a0) / inner) > 0.001:
+            self.problem("Tabelle breiter als ihr Platz nicht (richtig) gemerkt: %s bei %d px von %d" % ((after["kept"] or {}).get("over"), sum(a0), inner))
         self.check()
 
     def do_filter(self):

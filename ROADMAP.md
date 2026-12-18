@@ -1062,6 +1062,13 @@ anhängen – nie löschen.
   jede im Verhältnis; Beträge nie abgeschnitten (Mindestbreite = breitester gezeigter Betrag); jede Zelle einzeilig mit „…“;
   am iPhone ohne eigene Wahl ohne Konto, Zweck und Saldo als Spalte (stehen klein darunter), dort scrollt die Tabelle notfalls;
   Spalten und Breiten merkt sich jedes Gerät selbst, „Standard wiederherstellen“ setzt beides zurück. (umgesetzt in 3.18.39)
+- **Umsätze & Belege: Spalten beliebig breit** (Nutzer, 2026-12-18): Eine Spalte ließ sich nur so weit ziehen, wie die Spalten
+  rechts davon nachgeben konnten (die Tabelle behielt ihre Breite, siehe oben). Er will jede Spalte beliebig breit ziehen; reicht der
+  Platz nicht, scrollt die Tabelle eben seitlich. Selbst entschieden (zurückzunehmen auf Wunsch): breiter – erst geben die Spalten
+  rechts davon bis zu ihrer Mindestbreite nach (seitlich gescrollt wird weiter nur, wenn nötig), dann wird die Tabelle breiter als ihr
+  Platz; ist sie es schon, wächst nur sie; schmaler – erst die Tabelle bis auf ihren Platz, dann nimmt die nächste Spalte den Rest.
+  Gemerkt wird auch, um wie viel breiter als ihr Platz die Tabelle ist (als Verhältnis: mit Seitenfenster schmaler, im breiteren
+  Fenster breiter); auch die letzte Spalte hat einen Rand zum Ziehen; die seitliche Position bleibt beim Neuzeichnen. (umgesetzt in 3.18.225)
 - **Umschichtungen ohne Gegenbuchung statt „Zielkonto je Empfänger“** (Nutzer, 2026-12-13): Der Abschnitt war ihm „völlig
   unverständlich“ – etwa 100 Zeilen, vorwiegend ausgeführte Sparpläne (als Empfänger steht der Name der Aktie), längst automatisch
   seinem Depot zugeordnet; zur Wahl standen nur Depots, auch für eine Abbuchung eines Zahlungsdienstes und für den Kauf eines

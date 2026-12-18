@@ -14555,6 +14555,58 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#uf-f-cols summary"); pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); quiet(pg)
                 pg.click(".ua-row.all"); until(pg, "S.uf.account === ''"); quiet(pg)
                 g8 = geo(); self.assertEqual((g8["keys"], g8["px"]), (g["keys"], g["px"]))
+                # dragged wider than the room: the edge follows the pointer -- the columns to its right give what they can, then
+                # the table grows and scrolls sideways; kept with how much wider than its room it is
+                kept = lambda g0: json.loads(g0["kept"]) if g0["kept"] else {}
+                i, inner = g8["keys"].index("name"), g8["room"] - 30
+                slack = sum(x - m for x, m in zip(g8["px"][i + 1:], g8["mins"][i + 1:]))
+                h = pg.locator("#ums-table .col-rs[data-rs='name']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                dx = int(min(700, 1600 - 8 - x)); self.assertGreater(dx, slack + 100)
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + dx / 2, y, steps=4); pg.mouse.move(x + dx, y, steps=4); pg.mouse.up(); quiet(pg)
+                gb = geo(); i = gb["keys"].index("name")
+                self.assertEqual(gb["px"][i], g8["px"][i] + dx); self.assertEqual(gb["px"][:i], g8["px"][:i])
+                self.assertEqual(gb["px"][i + 1:], gb["mins"][i + 1:])                                   # (the others at their least width)
+                self.assertEqual(sum(gb["px"]), inner + dx - slack); self.assertEqual(gb["table"], 30 + sum(gb["px"]))
+                self.assertGreater(gb["scroll"], gb["room"] + dx - slack - 2)                             # it scrolls sideways
+                self.assertAlmostEqual(kept(gb)["over"], sum(gb["px"]) / inner, places=3)
+                pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                self.assertEqual(geo()["px"], gb["px"])                                                   # kept after reloading
+                # where the table stands sideways: kept when the list is drawn anew
+                pg.evaluate("document.querySelector('#ums-table').closest('.wrap').scrollLeft = 150"); pg.wait_for_timeout(100)
+                pg.evaluate("window.__old = document.querySelector('#ums-table'); route()"); until(pg, "!document.contains(window.__old) && !!document.querySelector('#ums-table tbody tr')"); quiet(pg)
+                self.assertEqual(pg.evaluate("document.querySelector('#ums-table').closest('.wrap').scrollLeft"), 150)
+                # the side panel: narrower, as much wider than its room in proportion; closed: as before
+                pg.click("#ums-table tbody tr:nth-child(2) td.c-date"); pg.wait_for_selector("#drawer.open"); pg.wait_for_timeout(500); quiet(pg)
+                gs = geo(); self.assertLess(gs["room"], gb["room"]); self.assertTrue(all(m <= a <= b0 for a, b0, m in zip(gs["px"], gb["px"], gs["mins"])), (gb, gs))
+                self.assertLessEqual(abs(sum(gs["px"]) - round((gs["room"] - 30) * kept(gb)["over"])), 1); self.assertGreater(gs["scroll"], gs["room"])
+                pg.keyboard.press("Escape"); pg.wait_for_timeout(500); quiet(pg)
+                self.assertEqual(geo()["px"], gb["px"])
+                # narrower again: first the table, down to its room -- then the column after it takes the rest; no longer kept wider
+                # (scrolled to its end: the edge in view)
+                pg.evaluate("(w => { w.scrollLeft = w.scrollWidth; })(document.querySelector('#ums-table').closest('.wrap'))"); pg.wait_for_timeout(100)
+                over0 = sum(gb["px"]) - inner
+                h = pg.locator("#ums-table .col-rs[data-rs='name']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - (over0 + 40) / 2, y, steps=4); pg.mouse.move(x - over0 - 40, y, steps=4); pg.mouse.up(); quiet(pg)
+                gn = geo(); fits(gn, "zurückgezogen")
+                self.assertEqual(gn["px"][i], gb["px"][i] - over0 - 40); self.assertEqual(gn["px"][i + 1], gb["px"][i + 1] + 40)
+                self.assertEqual(sum(gn["px"]), inner); self.assertNotIn("over", kept(gn))
+                # the last column has an edge too: wider -- the table grows (none after it to give); narrower -- only down to the room
+                r = gn["keys"].index("receipts")
+                h = pg.locator("#ums-table .col-rs[data-rs='receipts']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                dx = int(min(120, 1600 - 8 - x)); self.assertGreaterEqual(dx, 10)
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + dx, y, steps=4); pg.mouse.up(); quiet(pg)
+                gl = geo(); self.assertEqual(gl["px"][r], gn["px"][r] + dx); self.assertEqual(gl["px"][:r], gn["px"][:r]); self.assertEqual(sum(gl["px"]), inner + dx)
+                self.assertIn("over", kept(gl))
+                pg.evaluate("(w => { w.scrollLeft = w.scrollWidth; })(document.querySelector('#ums-table').closest('.wrap'))"); pg.wait_for_timeout(100)
+                h = pg.locator("#ums-table .col-rs[data-rs='receipts']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - dx - 60, y, steps=4); pg.mouse.up(); quiet(pg)
+                gl2 = geo(); fits(gl2, "letzte Spalte zurück"); self.assertEqual(gl2["px"], gn["px"]); self.assertNotIn("over", kept(gl2))
+                self.assertNotIn("receipts", kept(gl2)["w"])                                               # (Beleg at its least again: as at first)
+                # a width kept beyond what any drag makes: not taken (the table as wide as its room)
+                pg.evaluate("(() => { const s = JSON.parse(localStorage.getItem('kontor.umsCols')); s.over = 1e6; localStorage.setItem('kontor.umsCols', JSON.stringify(s)); })()")
+                pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg); fits(geo(), "Breite kaputt gemerkt")
+                pg.click("#uf-f-cols summary"); pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); quiet(pg)
+                pg.keyboard.press("Escape"); self.assertEqual(geo()["px"], g["px"])
                 # the iPhone: least widths not in the room -- each at its least, the table scrolls; the account below the name
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                 g9 = geo(); fits(g9, "iPhone")

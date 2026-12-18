@@ -121,10 +121,12 @@ Which columns the list shows, kept on this device: Datum, Name and Betrag always
 Bereich, Konto, Verwendungszweck, Umsatzart, Referenz, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account; on a narrow
 screen below the amount), Kategorie, Beleg. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
 Kommentar and Saldo; on a narrow screen also without Konto and Verwendungszweck. Every column in one size; the name bold. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
-its share of the room (as dragged at the right edge of its heading – the columns beside it give way, the table keeps its width –,
-else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in proportion to what
-it has beyond its least width, with more each grows in proportion; the table scrolls sideways only when the least widths of the
-columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Beleg its heading,
+its share of the room (as dragged at the right edge of its heading – wider: the columns after it give way down to their least
+width, beyond that the table grows wider than its room; narrower: first the table down to its room, then the next column takes
+the rest –, else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in
+proportion to what it has beyond its least width, with more each grows in proportion; a table dragged wider than its room stays as
+much wider in proportion (it scrolls sideways; "Standard wiederherstellen" ends it); otherwise the table scrolls sideways only
+when the least widths of the columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Beleg its heading,
 else a few characters (a heading may end in "…"). Beleg stays at its least width whatever the room (the others share the rest)
 until dragged wider; then it takes its share like the others.
 

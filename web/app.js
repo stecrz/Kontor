@@ -6900,9 +6900,10 @@ function umsQuery(f = S.uf) {
 let UMS_PART = 200;          // rows asked for at a time
 const UMS_KEEP = 6000, UMS_MAX_PX = 15e6;          // rows kept loaded at most; the table's height at most (a browser lays out no more: more rows share it)
 // (key: the filter and order of the list; list: its token; rows, byId: the rows loaded by their place and their id; asked: the parts
-// asked for; first .. last: the rows drawn; h: a row's height, measured in ctx -- the list's width and columns; y: where its frame stood;
+// asked for; first .. last: the rows drawn; h: a row's height, measured in ctx -- the list's width and columns; y, x: where its frame stood
+// (x: sideways, the table wider than its room -- kept for every list, the columns are the same);
 // busy: parts on their way; miss: parts that failed one after the other; back: where a step gone back to left it -- NAV)
-const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, ctx: '', y: 0, cols: null, shown: null, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
+const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, ctx: '', y: 0, x: 0, cols: null, shown: null, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
 const UV = umsFresh();
 function umsForget() { clearTimeout(UV.timer); cancelAnimationFrame(UV.raf); for (const k of Object.keys(UV)) delete UV[k]; Object.assign(UV, umsFresh()); }
 const umsRow = id => UV.byId.get(id);          // a row loaded, by its booking's id
@@ -7051,7 +7052,7 @@ const umsRoom = (which, px) => px < 0.5 ? '' : `<tbody class="vs-pad" id="ums-pa
 // scrolled (the page, or the list in its own frame: where it stands is kept for the next draw), or the window's size changed
 document.addEventListener('scroll', e => {
   if (S.tab !== 'transactions' || !UV.cols) return;
-  const w = e.target; if (w instanceof Element && w.classList.contains('wrap') && (t => t && t.dataset.list === UV.list)(w.querySelector('#ums-table'))) UV.y = w.scrollTop;
+  const w = e.target; if (w instanceof Element && w.classList.contains('wrap') && (t => t && t.dataset.list === UV.list)(w.querySelector('#ums-table'))) { UV.y = w.scrollTop; UV.x = w.scrollLeft; }
   if (!UV.raf) UV.raf = requestAnimationFrame(() => { UV.raf = 0; umsVirt(); });
 }, {capture: true, passive: true});
 window.addEventListener('resize', () => { if (S.tab === 'transactions' && UV.cols && !UV.raf) UV.raf = requestAnimationFrame(() => { UV.raf = 0; umsVirt(); }); });
@@ -7162,14 +7163,18 @@ async function umsSelQuery() {
   o.set('sel', ids.join(',')); return o;
 }
 const umsNarrow = () => matchMedia('(max-width: 700px)').matches;
-function umsColState() {          // {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged}
+const UMS_OVER_MAX = 20;          // (a table twenty times its room: no more -- a stored value beyond it is no drag of the user's)
+// {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged, over: the table dragged wider than its
+// room -- by this factor (it scrolls sideways; narrower or wider room: as much wider in proportion)}
+function umsColState() {
   let s = null; try { s = JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (x) { /* none or unreadable: as standard */ }
   s = s && typeof s === 'object' ? s : {};
   const w = s.w && typeof s.w === 'object' ? s.w : {};
   if (s.v !== 2) delete w.receipts;          // (kept before Beleg stayed at its least width: a share of the room then, never dragged on purpose)
-  return {on: Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null, w};
+  const over = +s.over > 1 && +s.over <= UMS_OVER_MAX && Object.keys(w).length ? +s.over : 0;
+  return {on: Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null, w, ...(over ? {over} : {})};
 }
-function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({v: 2, ...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w} : {})})); } catch (x) { /* storage blocked */ } }
+function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({v: 2, ...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w, ...(st.over > 1 ? {over: st.over} : {})} : {})})); } catch (x) { /* storage blocked */ } }
 const umsColChosen = (c, st = umsColState()) => !!c.must || (st.on ? st.on.includes(c.k) : !(c.off || (c.narrow && umsNarrow())));
 const umsOneAcc = f => !!(f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);
 // the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
@@ -7206,7 +7211,7 @@ function umsCell(c, u, shown) {
 function umsTable(f) {
   const cols = umsColsShown(f), shown = new Set(cols.map(c => c.k)), st = umsColState();
   if (umsBalBelow()) shown.add('_balBelow');
-  const head = cols.map((c, i) => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}${i < cols.length - 1 ? `<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span>` : ''}</th>`).join('');
+  const head = cols.map(c => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span></th>`).join('');
   // the rows where the list stood (umsVirt: then those in view), the room of the others above and below them
   UV.cols = cols; UV.shown = shown;
   const n = UMS.hits, a = n ? Math.min(Math.max(0, UV.first), n - 1) : 0, b = n ? Math.min(n - 1, UV.last >= a ? UV.last : a + 60) : -1;
@@ -7219,7 +7224,7 @@ const umsTr = (u, i) => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u
 // to what it has beyond its least width (a wide text column gives more, a date keeps its long form longer; the widths as dragged
 // come back exactly in the room they were dragged in); the least widths of all not in the room: each at its least width, the table
 // wider than the room (it scrolls sideways). fixed: a column at its least width whatever the room (Beleg, until dragged wider) --
-// the others share the rest
+// the others share the rest. room: the window's -- or more, the table dragged wider than it (umsFit: over)
 function umsFitWidths(room, w, mins, fixed = []) {
   const sum = a => a.reduce((x, y) => x + y, 0), free = w.map((x, i) => i).filter(i => !fixed[i]), px = mins.slice();
   const r = room - sum(mins.filter((x, i) => fixed[i])), fm = free.map(i => mins[i]), ww = free.map(i => Math.max(w[i], mins[i])), W = sum(ww), M = sum(fm);
@@ -7248,7 +7253,7 @@ function umsFit() {
   const tbl = $('#ums-table'), wrap = tbl && tbl.closest('.wrap'); if (!tbl || !wrap || PRINT.on) return;
   const cs = $$('col[data-c]', tbl), cols = cs.map(c => UMS_COL[c.dataset.c]), st = umsColState(), room = wrap.clientWidth - UMS_SEL_W;
   if (!cols.length || room < 20) return;
-  const mins = umsMins(cols, tbl), px = umsFitWidths(room, cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins, umsFixed(cols, st));
+  const mins = umsMins(cols, tbl), px = umsFitWidths(Math.round(room * (st.over || 1)), cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins, umsFixed(cols, st));
   umsSetWidths(tbl, cols, px, mins);
 }
 function umsSetWidths(tbl, cols, px, mins) {
@@ -7259,27 +7264,31 @@ function umsSetWidths(tbl, cols, px, mins) {
   cols.forEach((c, i) => { if (c.min === 'date') tbl.classList.toggle('ds-' + c.k, px[i] < long); });          // too narrow for the long date: the short one
   UMSC.geo = {keys: cols.map(c => c.k), px, mins};
 }
-// dragging the edge of a heading: the column wider or narrower, the columns to its right (wider: from the next on) or to its left
-// (narrower: from it backwards) give or take what it takes or gives -- the table keeps its width; none below its least width (so
-// nothing moves once all are at it: the table scrolls sideways). Let go: the widths kept on this device as shares.
+// dragging the edge of a heading: the column wider or narrower, as far as dragged. Wider: while the table is as wide as its room,
+// the columns to its right give way (from the next on, none below its least width) -- beyond what they can give, the table grows
+// wider than its room and scrolls sideways; a table wider than its room already: it grows. Narrower: it and those before it give
+// (from it backwards, none below its least width) -- first the table narrower, down to its room, then the next column takes the
+// rest (the last column: only down to the room). Let go: the widths kept on this device as shares, and how much wider than its
+// room the table is.
 function umsDrag(h, e) {
-  const tbl = $('#ums-table'); if (!tbl || !UMSC.geo) return;
+  const tbl = $('#ums-table'), wrap = tbl && tbl.closest('.wrap'); if (!wrap || !UMSC.geo) return;
   e.preventDefault(); e.stopPropagation();
   const cols = UMSC.geo.keys.map(k => UMS_COL[k]), i = UMSC.geo.keys.indexOf(h.dataset.rs), base = UMSC.geo.px.slice(), mins = UMSC.geo.mins, x0 = e.clientX;
   if (i < 0) return;
+  const room = wrap.clientWidth - UMS_SEL_W, over0 = Math.max(0, base.reduce((a, b) => a + b, 0) - room);          // (wider than the room just now)
   let px = base;
   h.classList.add('drag'); document.documentElement.classList.add('col-dragging');
   try { h.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer */ }
   const move = ev => {
     const dx = Math.round(ev.clientX - x0), nw = base.slice();
     if (dx > 0) {
-      let need = dx, got = 0;
-      for (let j = i + 1; j < nw.length && need > 0; j++) { const tk = Math.max(0, Math.min(need, nw[j] - mins[j])); nw[j] -= tk; need -= tk; got += tk; }
-      nw[i] += got;
+      let need = over0 > 1 ? 0 : dx;
+      for (let j = i + 1; j < nw.length && need > 0; j++) { const tk = Math.max(0, Math.min(need, nw[j] - mins[j])); nw[j] -= tk; need -= tk; }
+      nw[i] += dx;
     } else if (dx < 0) {
-      let need = -dx, got = 0;
+      let need = i + 1 < nw.length ? -dx : Math.min(-dx, over0), got = 0;
       for (let j = i; j >= 0 && need > 0; j--) { const tk = Math.max(0, Math.min(need, nw[j] - mins[j])); nw[j] -= tk; need -= tk; got += tk; }
-      nw[i + 1] += got;
+      if (i + 1 < nw.length) nw[i + 1] += Math.max(0, got - over0);
     }
     px = nw; umsSetWidths(tbl, cols, px, mins);
   };
@@ -7288,6 +7297,8 @@ function umsDrag(h, e) {
     h.classList.remove('drag'); document.documentElement.classList.remove('col-dragging');
     if (px.every((x, j) => x === base[j])) return;
     const st = umsColState(); cols.forEach((c, j) => { if (c.fix && px[j] <= mins[j]) delete st.w[c.k]; else st.w[c.k] = px[j]; });          // the shares as pixels now (the columns not shown keep theirs; Beleg at its least: as at first)
+    const sum = px.reduce((a, b) => a + b, 0), least = mins.reduce((a, b) => a + b, 0);
+    if (sum > room + 1 && sum > least + 1) st.over = Math.min(UMS_OVER_MAX, Math.round(sum / room * 1e4) / 1e4); else delete st.over;          // (wider only as the least widths need: no drag of it)
     umsColSave(st);
   };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
@@ -10598,6 +10609,7 @@ function bind(main) {
     rows.addEventListener('drop', async e => { const tr = rowOf(e); if (!tr) return; e.preventDefault(); tr.classList.toggle('sel', S.sel.has(+tr.dataset.id)); await uploadFiles(+tr.dataset.id, e.dataTransfer.files); });
     // the list in its own frame: where it stood (drawn anew, the frame is new); then the rows in view
     const wr = tbl.closest('.wrap'); if (wr && UV.y) wr.scrollTop = UV.y;
+    if (wr && UV.x) wr.scrollLeft = UV.x;          // (after umsFit: the table as wide as kept)
     umsVirt();
     const hs = $('thead th.c-sel', tbl); if (hs) hs.addEventListener('click', e => { if (e.target === hs) $('#sel-all', tbl).click(); });          // (its column: as the box)
     $('#sel-all', tbl).addEventListener('change', async e => { if (!e.target.checked) { S.sel.clear(); return route(); }          // all matches, not only the rows on the page
