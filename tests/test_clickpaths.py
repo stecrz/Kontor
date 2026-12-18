@@ -2276,6 +2276,12 @@ class Walk:
             self.js("Object.assign(AS, {gen: AS.gen + 1, msgs: [], job: null, busy: false, conv: '', list: false})")
             self.js("asShow(true)")
         if not self.until("AS.job === %s && AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === %s" % (json.dumps(job), json.dumps(self.asked)), 8):
+            # over before the click came (its last moment: the Safari engine, a press held 220 ms): the conversation opens as saved,
+            # the answer whole in it -- what follows looks at that (a night, 3.18.225: its thoughts' line had lost their tokens)
+            if self.js("!AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === %s && AS.msgs[AS.msgs.length - 1].state === 'done'" % json.dumps(self.asked)) \
+                    and self.js("async j => (await api('/api/assistant/poll?job=' + encodeURIComponent(j) + '&after=999999999')).done", job):
+                self.note("fertig, bevor der Klick ankam")
+                return
             return self.problem("die laufende Antwort kommt nicht zurück (%s)" % how)
         if self.js("!AS.list && !!document.querySelector('#as-body .as-run .spin, #as-body .as-think summary .spin')"):
             self.problem("ein Spinner im Chat, während er antwortet (die Uhr zeigt, dass er läuft)")

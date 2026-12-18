@@ -4827,7 +4827,7 @@ class Chats(_Assist):
                {"type": "entry_state", "id": "a1", "state": "declined"}, {"type": "batch_state", "id": "b1", "state": "declined", "done": 0, "failed": 0, "left": 1},
                {"type": "ui", "id": "u", "action": "open"}, {"type": "done", "at": "2026-03-14 09:26", "seconds": 1.5, "tokens": 9, "tps": 3, "cut": False}]
         m = A._shown(evs)
-        self.assertEqual(m["parts"], [{"k": "think", "text": "hm"}, {"k": "tool", "label": "Liest", "kind": "read"}, {"k": "text", "text": "Die Antwort"},
+        self.assertEqual(m["parts"], [{"k": "think", "text": "hm", "n": 1}, {"k": "tool", "label": "Liest", "kind": "read"}, {"k": "text", "text": "Die Antwort"},
                                       {"k": "entry", "id": "a1", "state": "declined", "kind": "plan", "text": ""},
                                       {"k": "batch", "id": "b1", "state": "declined", "ids": ["a1"], "done": 0, "failed": 0, "left": 1}])
         # never decided (Kontor stopped while the card waited): nothing was made
@@ -4840,7 +4840,19 @@ class Chats(_Assist):
                          {"at": "2026-03-14 09:31", "seconds": 300.5, "why": "end"})
         self.assertEqual(A._shown([{"type": "delta", "text": "halb"}, {"type": "stopped"}])["meta"], {})
         self.assertEqual(A._shown([{"type": "error", "text": "kaputt", "at": "2026-03-14 09:31"}])["meta"], {"at": "2026-03-14 09:31"})
-        self.assertEqual(A._shown([{"type": "think", "text": "hm"}]), {"role": "assistant", "parts": [{"k": "think", "text": "hm"}], "state": "stopped", "meta": {"why": "end"}})
+        self.assertEqual(A._shown([{"type": "think", "text": "hm"}]), {"role": "assistant", "parts": [{"k": "think", "text": "hm", "n": 1}], "state": "stopped", "meta": {"why": "end"}})
+        # the thoughts keep their tokens, as the page counts them (opened again from Verläufe the line said "Gedanken" alone): an
+        # event of several -- pieces not fetched yet, one event with their count c -- counts them all; each run of thoughts its own
+        job = A.Job()
+        for w in ("a ", "b ", "c "):
+            job.emit("think", text=w)
+        got, _ = job.after(0)
+        self.assertEqual([(e["type"], e["text"], e.get("c")) for e in got], [("think", "a b c ", 3)])
+        job.emit("think", text="d "); job.emit("tool", label="Liest", kind="read"); job.emit("think", text="e "); job.emit("delta", text="Ja"); job.emit("delta", text=".")
+        rest, _ = job.after(1)
+        self.assertEqual([(e["type"], e.get("c")) for e in rest], [("think", None), ("tool", None), ("think", None), ("delta", 2)])          # (fetched: a new event)
+        self.assertEqual([(p["k"], p.get("n")) for p in A._shown(got + rest)["parts"]], [("think", 4), ("tool", None), ("think", 1), ("text", None)])
+        self.assertEqual(A._shown([{"type": "think", "text": "x", "c": "7"}, {"type": "think", "text": "y", "c": -2}])["parts"], [{"k": "think", "text": "xy", "n": 2}])          # (no count of its own: one)
         self.assertEqual(A._shown([{"type": "error", "text": "kaputt"}])["parts"], [{"k": "err", "text": "kaputt"}])
         self.assertEqual(A._title([{"role": "user", "text": "  eine\n lange " + "x" * 100}])[:12], "eine lange x")
         self.assertEqual(len(A._title([{"role": "user", "text": "y" * 200}])), 80)
@@ -8351,6 +8363,16 @@ class Browser(unittest.TestCase):
                     self.assertEqual(pg.inner_text(".as-hi.run .as-hi-t"), q)
                     until(pg, "!document.querySelector('.as-hi.run') && document.querySelector('.as-hi .as-hi-t').textContent === 'Kurz: muse 2 und'", 20)
                     self.assertEqual(pg.inner_text(".as-hi .as-hi-tok"), "7 Token")
+                    # an answer's thoughts opened again from Verläufe: their line names their tokens, the same as while it was written
+                    # (the saved answer kept none -- "Gedanken" alone; pieces fetched as one event counted once: fewer while written)
+                    pg.click(".as-hist-btn"); until(pg, "!AS.list")
+                    pg.fill("#as-in", "muse 1"); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job"); until(pg, "!AS.busy", 20)
+                    line = "(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-msg:last-child .as-think summary'))"
+                    live = pg.evaluate(line); self.assertRegex(live, r"^Gedanken · [1-9][\d.]* Token$", engine)
+                    c2 = pg.evaluate("AS.conv"); pg.click(".as-new"); until(pg, "AS.msgs.length === 0 && !AS.busy")
+                    pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi-open[data-id='%s']" % c2)
+                    pg.click(".as-hi-open[data-id='%s']" % c2); until(pg, "!AS.list && AS.conv === %s && AS.msgs.length === 2" % json.dumps(c2))
+                    self.assertEqual(pg.evaluate(line), live, engine)
                     self.assertEqual(errors, [], engine)
                     b.close()
                 if missing:

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.239 (2026-12-18 15:22)
+- KI-Assistent: wieder geöffnete Unterhaltungen nennen bei den Gedanken wieder ihre Token
+- KI-Assistent: Tokenzahl während der Antwort genau (zusammen abgeholte Token zählten nur einmal)
+
 ## 3.18.238 (2026-12-18 15:04)
 - Cashflow: Tilgung, die nur gegen belastete Zinsen steht, anklickbar (zeigt die Zinsbuchung)
 - Investitionen: Immobilie mit Steuer (gerechnet), Ergebnis und Rendite p. a. nach Steuern

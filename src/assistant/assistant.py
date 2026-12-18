@@ -768,7 +768,8 @@ class Job:
                 self.ended = type_
             last = self.events[-1] if self.events else None
             if type_ in ("delta", "think") and last is not None and last["type"] == type_ and not last.get("sent"):
-                last["text"] += data.get("text", "")           # pieces of text not fetched yet: one event
+                last["text"] += data.get("text", "")           # pieces of text not fetched yet: one event -- c: how many (one a
+                last["c"] = last.get("c", 1) + 1               # token each: the page counts the tokens by them, asEvent and _shown)
             else:
                 self.events.append(dict(data, type=type_, n=len(self.events) + 1))
             self.cv.notify_all()
@@ -7268,11 +7269,13 @@ def _shown(events: List[dict]) -> dict:
     for ev in events:
         t, last = ev.get("type"), (parts[-1] if parts else None)
         if t in ("delta", "think"):
-            k = "text" if t == "delta" else "think"
+            k, c = "text" if t == "delta" else "think", ev.get("c") if isinstance(ev.get("c"), int) and ev.get("c") > 0 else 1
             if last is not None and last["k"] == k:
                 last["text"] = (last["text"] + str(ev.get("text") or ""))[:CHAT_TEXT]
+                if k == "think":
+                    last["n"] = last.get("n", 0) + c
             elif k == "think" or str(ev.get("text") or "").strip():
-                parts.append({"k": k, "text": str(ev.get("text") or "")[:CHAT_TEXT]})
+                parts.append(dict({"k": k, "text": str(ev.get("text") or "")[:CHAT_TEXT]}, **({"n": c} if k == "think" else {})))          # (thoughts: their tokens, as the page counts them)
         elif t == "tool":
             parts.append({"k": "tool", "label": str(ev.get("label") or "")[:200], "kind": ev.get("kind")})
         elif t in ("entry", "chart"):

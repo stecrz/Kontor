@@ -12416,11 +12416,13 @@ async function asPoll(m, job, replay) {
   if (AS.job === job) { AS.job = null; AS.busy = false; }
   asMsgs(); asLoad();
 }
+// the tokens of a piece of text: llama.cpp sends them one by one -- those not fetched yet come as one event, c of them
+const asEvN = ev => Number.isInteger(ev.c) && ev.c > 0 ? ev.c : 1;
 function asEvent(m, ev, job, old) {
   const last = m.parts[m.parts.length - 1];
   if (ev.type === 'status') m.status = ev.state;
-  else if (ev.type === 'delta') { m.read = null; if (ev.text) m.tok = (m.tok || 0) + 1; if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
-  else if (ev.type === 'think') { m.read = null; m.tok = (m.tok || 0) + 1; if (last && last.k === 'think') { last.text += ev.text; last.n = (last.n || 0) + 1; } else m.parts.push({k: 'think', text: ev.text || '', n: 1}); }          // (one event, one token: llama.cpp sends them one by one)
+  else if (ev.type === 'delta') { m.read = null; if (ev.text) m.tok = (m.tok || 0) + asEvN(ev); if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
+  else if (ev.type === 'think') { const c = asEvN(ev); m.read = null; m.tok = (m.tok || 0) + c; if (last && last.k === 'think') { last.text += ev.text; last.n = (last.n || 0) + c; } else m.parts.push({k: 'think', text: ev.text || '', n: c}); }
   else if (ev.type === 'reading') m.read = ev.pct;          // how far the model has read the request before its first word ...
   else if (ev.type === 'tool') { m.read = null; m.parts.push({k: 'tool', label: ev.label, kind: ev.kind}); }          // (... of each step: none said yet -- not the last step's)
   else if (ev.type === 'ui') { if (!old) asUi(ev); }
