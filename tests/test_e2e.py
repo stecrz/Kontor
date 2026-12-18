@@ -15454,6 +15454,54 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_search_typed_while_the_list_loads(self):
+        """Umsätze & Belege, the search: typed on while the list for the text before is on its way (a slow Mac) -- no letter is
+        lost: that search is dropped, the newer one follows; a page drawn anew meanwhile (the bookings read in the background)
+        keeps the text typed since and the cursor where it stands; searched in the end: exactly what the field says."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-q"); quiet(pg)
+                # every list answers 0.7 s late; each page drawn: what its search field said
+                pg.evaluate("""() => { window.SLOW = 700; const o = api; api = async (...a) => { if (String(a[0]).startsWith('/api/transactions?')) await new Promise(r => setTimeout(r, window.SLOW)); return o(...a); };
+                    window.DRAWN = []; const m = mainSet; mainSet = h => { m(h); const q = document.querySelector('#uf-q'); if (q) DRAWN.push(q.value); }; }""")
+                pg.click("#uf-q"); pg.keyboard.type("ab", delay=20)
+                pg.wait_for_timeout(500)                                   # its search on its way (350 ms after the last letter)
+                self.assertEqual(pg.evaluate("[ROUTE_LIVE > 0, S.uf.q]"), [True, "ab"])
+                for ch in "cdef":                                          # typed on, a letter every 0.25 s: the list for "ab" would come between two
+                    pg.keyboard.type(ch); pg.wait_for_timeout(250)
+                pg.wait_for_timeout(500)
+                self.assertEqual(pg.input_value("#uf-q"), "abcdef")
+                until(pg, "!UFQ.timer"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.q, document.querySelector('#uf-q').value, document.activeElement.id, document.activeElement.selectionStart, UFQ.typed, UFQ.timer]"),
+                                 ["abcdef", "abcdef", "uf-q", 6, None, 0])
+                self.assertEqual(pg.evaluate("DRAWN"), ["abcdef"])          # drawn once: the list for "ab" dropped
+                self.assertEqual(pg.evaluate("umsQuery().get('q')"), "abcdef")
+                # drawn anew while a letter waits to be searched: the field keeps it and its cursor, the search follows
+                pg.evaluate("window.SLOW = 0; DRAWN.length = 0; const q = document.querySelector('#uf-q'); q.setSelectionRange(2, 2)")
+                pg.keyboard.type("X")
+                pg.evaluate("route()")
+                self.assertEqual(pg.evaluate("[document.querySelector('#uf-q').value, document.activeElement.id, document.activeElement.selectionStart, S.uf.q, UFQ.typed]"),
+                                 ["abXcdef", "uf-q", 3, "abcdef", "abXcdef"])
+                until(pg, "!UFQ.timer"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.q, document.querySelector('#uf-q').value, document.activeElement.selectionStart, DRAWN.slice(-1)[0]]"), ["abXcdef", "abXcdef", 3, "abXcdef"])
+                # "Filter aufheben" with a letter still waiting: all of it gone, nothing searched afterwards
+                pg.keyboard.type("Y"); pg.click("#uf-chip-x"); quiet(pg); pg.wait_for_timeout(450); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.q, document.querySelector('#uf-q').value, UFQ.typed]"), ["", "", None])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_area_kept_on_the_device(self):
         """Umsätze & Belege: the area chosen in the menu stays after a reload (an update reloads the page) -- kept on this device;
         "Alle Bereiche" chosen: nothing kept; an area kept that is gone: all areas, the list of all; an area set by a figure
@@ -16192,7 +16240,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD HELD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE STAY HOLD HELD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",

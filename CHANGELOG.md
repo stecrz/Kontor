@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.245 (2026-12-18 16:39)
+- Umsätze & Belege: Suchfeld verliert beim Tippen keine Buchstaben mehr, laufende Suche wird verworfen
+
 ## 3.18.244 (2026-12-18 16:28)
 - Cashflow: „Plan“ standardmäßig aus, bleibt wie zuletzt geschaltet
 - Bilanz: „Plan“ der großen Grafik standardmäßig aus, bleibt wie zuletzt geschaltet (nicht mehr Teil der gespeicherten Ansicht)

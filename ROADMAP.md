@@ -1701,6 +1701,11 @@ anhängen – nie löschen.
   Schalter für sich, nicht mehr Teil von „Ansicht speichern“. Öffnet der Assistent oder ein Klick in der Bilanz einen Planmonat,
   erscheint der Plan dafür, ohne den gemerkten Stand zu ändern. Die Bilanztabelle zeigt ihre Planspalten weiter immer.
   (umgesetzt in 3.18.244)
+- **Umsätze & Belege: Suche mit Optionen; Tippen ohne Verlust** (Nutzer, 2026-12-18): Die Suche sucht in allem; gewünscht:
+  einschränken – etwa nur auf Buchungstext, Betrag oder Datum – oder ausdrücklich alles finden, was den Suchtext nicht enthält;
+  viele sinnvolle Möglichkeiten, auch mehrere Bedingungen kombiniert, ohne das Suchfeld groß zu ändern (etwa ein kleiner Knopf am
+  rechten Rand, der die Optionen öffnet). Außerdem verschwanden beim Tippen Buchstaben, wenn die Liste zum Text davor gerade lud:
+  der neue Text wird nie ersetzt – gesucht wird dann etwas später, die laufende Suche verworfen. (Tippen umgesetzt in 3.18.245)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

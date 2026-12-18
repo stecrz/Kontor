@@ -948,7 +948,7 @@ function umsRowMenu(id) {
     [t('beleg_hinzufuegen_2'), () => pickFiles(id, false)]];
   // its name searched for, whole: in quotes -- a quote in it splits it into its parts, each whole (a search keeps the selection)
   const said = (u.name || '').split('"').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (said.length) out.push([t('ctx_gleicher_name'), () => { S.uf.q = said.map(x => '"' + x + '"').join(' '); route(); }]);
+  if (said.length) out.push([t('ctx_gleicher_name'), () => { ufqDrop(); S.uf.q = said.map(x => '"' + x + '"').join(' '); route(); }]);
   // a booking of Kontor's own rules (its mark): none -- MoneyMoney would refuse the mark by hand, and the rule books its other side
   if (id > 0 && !u.kontor && st.trusted && !st.demo && byHandAccounts().some(k => k.uuid !== u.account))
     out.push([t('ctx_gegenbuchung'), async () => {
@@ -1189,7 +1189,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1231,7 +1231,7 @@ function lockWipe() {
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = '';
   { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove());
-  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer].forEach(x => clearTimeout(x)); [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
+  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
   const parts = wipeParts();
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
@@ -7930,6 +7930,17 @@ function umsCombos(entity) {
   return out;
 }
 const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.account.slice(2).split(',')) : null;
+// the search typed: searched once the typing pauses. Typed while the page is drawn anew (a search on its way, the bookings read
+// anew in the background): the field keeps what was typed since and where its cursor stands -- drawn with the text searched
+// before, it lost letters typed meanwhile --, and a search on its way for an older text is dropped, the newer one follows it
+const UFQ = {timer: 0, typed: null};
+function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
+// the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
+const ufqHeld = () => { const a = document.activeElement; return a && a.id === 'uf-q' ? [a.selectionStart, a.selectionEnd, a.selectionDirection] : null; };
+function ufqPut(at) {
+  const n = at && $('#uf-q'); if (!n) return;
+  const l = n.value.length; n.focus({preventScroll: true}); try { n.setSelectionRange(Math.min(at[0], l), Math.min(at[1], l), at[2] || 'none'); } catch (e) { /* (a field without a cursor) */ }
+}
 function ufBar(f) {
   const konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity)))), [from, to] = ufRange(f);
   // a combination in the place of its first account (MoneyMoney's order); one of its accounts chosen in the list on the left:
@@ -7957,7 +7968,7 @@ function ufBar(f) {
     ${menu('uf-konto', t('uf_alle_konten'), kOpts, f.account, t('konto_2'))}
     ${period}${kats}${amtPop('uf', 'data-ex="transactions.amount"', 'ums_betrag', ufAmt(f), true)}
     <button id="uf-ob" class="uf-tog${f.ohne_beleg || f.mit_beleg ? ' on' : ''}" aria-pressed="${!!(f.ohne_beleg || f.mit_beleg)}" title="${esc(t(f.ohne_beleg ? 'uf_ohne_beleg_on_tip' : f.mit_beleg ? 'uf_mit_beleg_tip' : 'uf_ohne_beleg_tip'))}">${t(f.mit_beleg ? 'mit_beleg_2' : 'ohne_beleg_2')}</button>
-    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}"></span></div>`;
+    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(UFQ.typed ?? f.q)}"></span></div>`;
 }
 async function vUmsaetze() {
   if (!S.DATA) return noData;
@@ -10454,6 +10465,7 @@ async function route() {
   if (back) (back.open || []).forEach(k => KEEP_OPEN.add(k));
   if (back && back.uf && S.tab === 'transactions') {          // ... with the filter it had, its list where it stood (loadUms)
     if (JSON.stringify(back.uf) !== JSON.stringify(S.uf)) S.sel.clear();
+    ufqDrop();          // (a search still waiting to be searched: not into the step gone to)
     for (const k of Object.keys(S.uf)) delete S.uf[k];
     Object.assign(S.uf, copyOf(back.uf)); UV.back = back.ums || null;
   }
@@ -10470,7 +10482,7 @@ async function route() {
   if (S.tab !== 'assistant') AS.prev = location.hash || '#overview';
   asLayout();
   const main = $('#main');
-  const myRoute = ++ROUTE_SEQ;
+  const myRoute = ++ROUTE_SEQ; ROUTE_LIVE = myRoute;
   // the service slow to answer: what it is waiting for -- the same page drawn anew (a filter or order changed, a row changed) keeps
   // standing, dimmed and still, with it on top (blanked, it read as a black screen with thousands of rows); another page: it alone
   const slow = setTimeout(() => { if (ROUTE_SEQ !== myRoute || (quiet && sameTab)) return;
@@ -10501,11 +10513,13 @@ async function route() {
     unbusy();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
+    const typing = ufqHeld();          // (the search field focused: its cursor stays where it is)
     mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
     SCROLL.key = key; SCROLL.keepX = keepX;
     const y1 = back && back.y != null ? back.y : sameTab ? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
     bind(main);
+    ufqPut(typing);
     drawerKeep();
     tabsInView(main);
     guardDirty(main);
@@ -10531,8 +10545,11 @@ async function route() {
     if ((sameTab || !own) && pageY() !== y1) pageTo(y1);
     if (!sameTab && !own) holdPlace(y1);
   } catch (e) { clearTimeout(slow); if (ROUTE_SEQ === myRoute) unbusy(); if (ROUTE_SEQ === myRoute && e.message !== t('nicht_angemeldet')) mainSet(`<div class="banner err">${esc(e.message)} <button class="small secondary" id="route-retry">${t('erneut_versuchen')}</button></div>`); const rb = $('#route-retry', main); if (rb) rb.addEventListener('click', () => route()); }
+  finally { if (ROUTE_LIVE === myRoute) ROUTE_LIVE = 0; }
 }
-let ROUTE_SEQ = 0;
+let ROUTE_SEQ = 0, ROUTE_LIVE = 0;          // (the page being drawn: its number, until it stands -- 0: none on its way)
+// the page on its way not drawn when it comes (the search typed on: a newer one follows at once) -- what it waits for is dropped
+function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // the page drawn anew: its charts' observers off in the same step that takes their parts away -- left on, they watch parts no
 // longer in the page, and when the page is swapped while the browser delivers sizes (WebKit runs what a finished request
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
@@ -10982,7 +10999,7 @@ function bind(main) {
   const bindF = (id, key, prop = 'value') => { const el = $(id, main); if (el) el.addEventListener('change', e => { uf[key] = e.target[prop]; S.sel.clear(); route(); }); };
   $$('[data-ids-x]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, title: '', date_from: '', date_to: ''}); S.sel.clear(); route(); }));
   // "Filter aufheben": every filter but the area -- the account chosen (in the list beside it or the menu) too
-  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, mit_beleg: false, min: '', max: '', q: '', rChart: false}); S.sel.clear(); route(); });
+  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { ufqDrop(); Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, mit_beleg: false, min: '', max: '', q: '', rChart: false}); S.sel.clear(); route(); });
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
   $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
@@ -10996,7 +11013,8 @@ function bind(main) {
   const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { [uf.ohne_beleg, uf.mit_beleg] = uf.ohne_beleg ? [false, true] : uf.mit_beleg ? [false, false] : [true, false]; S.sel.clear(); route(); });      // without -> with -> all
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   uaSumsBind(main); ucBind(main);
-  const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
+  const q = $('#uf-q', main); if (q) q.addEventListener('input', () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();
+    UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; route(); }, 350); });
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;
     if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
@@ -12662,7 +12680,7 @@ async function asUi(ev) {
       const f = ev.filter || {};
       const kats = Array.isArray(f.categories) && f.categories.length ? f.categories.filter(c => typeof c === 'string').slice(0, 40) : null;
       const yr = /^\d{4}$/.test(String(f.year || '')) ? kzYear(String(f.year)) : ['', ''];          // a year: its days (the period of the page)
-      Object.assign(S.uf, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, mit_beleg: !f.without_receipt && !!f.with_receipt, uncategorized_flag: !!f.uncategorized, min: f.direction === 'in' ? '0' : '', max: f.direction === 'out' ? '0' : '',
+      ufqDrop(); Object.assign(S.uf, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, mit_beleg: !f.without_receipt && !!f.with_receipt, uncategorized_flag: !!f.uncategorized, min: f.direction === 'in' ? '0' : '', max: f.direction === 'out' ? '0' : '',
         kats, date_from: [String(f.from || ''), yr[0]].filter(Boolean).sort().pop() || '', date_to: [String(f.to || ''), yr[1]].filter(Boolean).sort()[0] || '', title: '', est: false, counted: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
       S.sel.clear();
       if (S.tab === 'transactions') await route(); else go('#transactions');

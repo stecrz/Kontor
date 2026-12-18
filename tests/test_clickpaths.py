@@ -1056,6 +1056,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("search %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
+                try:                                     # the search typed on Umsätze & Belege: its own stream, in the step's line
+                    self.tidy()
+                    self.do_search(random.Random("search way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
                 self.n += 1
                 self.log.append("%d." % self.n); self.cur = len(self.log) - 1
@@ -2500,6 +2508,57 @@ class Walk:
             self.problem("Halten: ein bloßer Klick sagt nicht, dass zu halten ist")
         if self.settle():
             self.check()
+
+    def do_search(self, rnd):
+        """Umsätze & Belege, the search typed letter by letter -- now and then with the list slow to come (a slow Mac: a list on its
+        way while the next letters come), now and then a letter put in further left or taken out: no letter is lost, the field
+        says at once what was typed and searched in the end is exactly that (3.18.240: letters typed while a list was on its way
+        went). Afterwards the search as it was before (the walk goes on as it would have)."""
+        if not self.js("(() => { const f = document.querySelector('#uf-q'); return !!f && f.getClientRects().length > 0; })()") or not self.stable():
+            return
+        was = self.js("S.uf.q")
+        slow = rnd.choice([0, 0, 250, 600, 1100])
+        words = self.js("[...new Set(UMS.transactions.slice(0, 40).flatMap(u => (u.name || '').toLowerCase().split(/\\s+/)).filter(w => /^[a-zäöüß]{3,}$/.test(w)))]") or ["miete"]
+        text = " ".join(rnd.choice(words)[:rnd.randint(2, 9)] for _ in range(rnd.randint(1, 3)))
+        if rnd.random() < 0.3:
+            text += rnd.choice([" -x", " | ab", ' "' + rnd.choice(words)[:4] + '"', " 12", " >5"])
+        ops = []
+        for ch in text:
+            ops.append(("type", ch))
+            if rnd.random() < 0.12:
+                ops.append(("back", None)); ops.append(("type", ch))
+            if rnd.random() < 0.08:
+                n = rnd.randint(1, 3); ops += [("left", n), ("type", rnd.choice("xyz")), ("end", None)]
+        self.note("Suche getippt %r%s" % (text, ", Liste %d ms langsam" % slow if slow else ""))
+        self.js("""ms => { if (!window.__cpSlow) { window.__cpSlow = true; const o = api;
+            api = async (...a) => { if (window.__cpSlowMs && String(a[0]).startsWith('/api/transactions?')) await new Promise(r => setTimeout(r, window.__cpSlowMs)); return o(...a); }; }
+            window.__cpSlowMs = ms; const f = document.querySelector('#uf-q'); f.focus(); f.select(); }""", slow)
+        want, at = "", 0
+        try:
+            for i, (op, x) in enumerate(ops):
+                if op == "type":
+                    self.pg.keyboard.type(x); want, at = want[:at] + x + want[at:], at + 1
+                elif op == "back":
+                    self.pg.keyboard.press("Backspace"); want, at = want[:max(0, at - 1)] + want[at:], max(0, at - 1)
+                elif op == "left":
+                    for _ in range(x):
+                        self.pg.keyboard.press("ArrowLeft")
+                    at = max(0, at - x)
+                else:
+                    self.pg.keyboard.press("End"); at = len(want)
+                self.pg.wait_for_timeout(rnd.choice([5, 40, 120, 300, 420]))
+                got = self.js("document.querySelector('#uf-q') ? document.querySelector('#uf-q').value : null")
+                if got != want:
+                    return self.problem("Suche getippt: im Feld steht %r statt %r (nach %d von %d Schritten)" % (got, want, i + 1, len(ops)))
+            if not self.until("!UFQ.timer && !ROUTE_LIVE", 15) or not self.settle():
+                return
+            got = self.js("[S.uf.q, document.querySelector('#uf-q').value, umsQuery().get('q') || '']")
+            if got != [want, want, want]:
+                self.problem("Suche getippt %r: gesucht %r, im Feld %r, gefragt %r" % (want, got[0], got[1], got[2]))
+            self.check()
+        finally:
+            self.js("q => { window.__cpSlowMs = 0; ufqDrop(); if (S.uf.q !== q) { S.uf.q = q; route(); } }", was)
+            self.settle()
 
     def do_assign(self, rnd):
         """Kategorisieren → Zuordnen: a group -- now and then only some of its transactions, now and then clicked twice at once --
