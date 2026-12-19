@@ -829,11 +829,13 @@ def _area_of(x, areas: Optional[Dict[str, dict]]) -> Optional[dict]:
     return None
 
 
-def _transfer_pairs(cand: list, named: set) -> List[Tuple[Tx, Tx]]:
+def _transfer_pairs(cand: list, named: set, ends: Optional[Dict[Tuple[int, int], int]] = None) -> List[Tuple[Tx, Tx]]:
     """Which payment's money each credit is (cand: the pairs possible -- (gap, smaller id, larger id, booking, booking), each
-    within the days; named: those whose credit names the payment's account). Of all choices: first the one where most payments
+    within the days; named: those whose credit names the payment's account; ends: per pair how many of its two bookings name
+    an account of the other area -- as mirror_worlds weighs them). Of all choices: first the one where most payments
     find a credit; then the one with most credits naming their payment's account (a stranger's credit of the amount in between
-    is not taken for it -- a night of 3.18.146); then the older payments' money arrived (as an open item is settled, the oldest
+    is not taken for it -- a night of 3.18.146); then the most ends naming the other area (a stranger's payment of the amount
+    without IBAN is not taken for the one naming the credit's account -- a night of 3.18.261); then the older payments' money arrived (as an open item is settled, the oldest
     first: with one credit for two payments the first one's, the second waits for its own); then the days closest (their
     squares: each in its order rather than one near and one far; a credit before its payment twice that). Whatever order the
     accounts are looked at; per group of bookings that could pair with each other, as the balance sheet chooses (best_pairs) --
@@ -864,21 +866,23 @@ def _transfer_pairs(cand: list, named: set) -> List[Tuple[Tx, Tx]]:
         books = sorted({t.id: t for c in es for t in c[3:5]}.values(), key=lambda t: (t.booking_date, t.id))
         if len(books) > TRANSFER_EXACT:              # (a long chain of one amount, a few days apart: in pieces, by date)
             piece = {t.id: i // TRANSFER_EXACT for i, t in enumerate(books)}
-            out.extend(_transfer_pairs([c for c in es if piece[c[1]] == piece[c[2]]], named))
+            out.extend(_transfer_pairs([c for c in es if piece[c[1]] == piece[c[2]]], named, ends))
             continue
         pays = [t for t in books if t.amount < 0]
         rank = {t.id: i for i, t in enumerate(pays)}
         # each step worth more than all of the next together, as many pairs as there can be: the days (squares, up to twice
-        # the days' square each), the ranks, the named ones, the pairs
+        # the days' square each), the ranks, the ends naming the other area (up to two a pair), the named ones, the pairs
         most = min(len(pays), len(books) - len(pays))
         step = 2 * MIRROR_WAIT_DAYS ** 2 * most + 1
-        name_w = (len(pays) * most + 1) * step
+        end_w = (len(pays) * most + 1) * step
+        name_w = (2 * most + 1) * end_w
         pair_w = (most + 1) * name_w
 
         def price(c) -> int:
             s_, u_ = out_of(c)
             d = (u_.booking_date - s_.booking_date).days
-            return d * d * (1 if d >= 0 else 2) + step * rank[s_.id] + (0 if (c[1], c[2]) in named else name_w) - pair_w
+            return (d * d * (1 if d >= 0 else 2) + step * rank[s_.id] + end_w * (2 - (ends or {}).get((c[1], c[2]), 0))
+                    + (0 if (c[1], c[2]) in named else name_w) - pair_w)
         out.extend(_best_worth(sorted(es, key=lambda c: (price(c), c[1], c[2])), tx, price))
     return out
 
@@ -956,14 +960,15 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
                     s_, u_ = (t, o) if t.amount < 0 else (o, t)
                     if iban(u_) == mine[s_.account_uuid]:
                         named.add(key)
-    transfers = _transfer_pairs(cand, named)                          # (money out, money in): the best choice
+    claims = lambda t: own.get(iban(t)) in banks[other[side[t.account_uuid].uuid].uuid]     # it names the other area's account
+    ends = {(cd[1], cd[2]): int(claims(cd[3])) + int(claims(cd[4])) for cd in cand}
+    transfers = _transfer_pairs(cand, named, ends)                    # (money out, money in): the best choice
     # every explanation the bank data allow (mirror_worlds): bank bookings of the transfers possible, each serving the
     # originals of its side with the opposite amount; an original's legs: on its side, the opposite amount, LEG_DAYS away
     sign = lambda k: 1 if k > 0 else -1
     order = lambda t: (t.booking_date, c(t), t.account_uuid, iban(t), t.purpose or "", t.name or "", t.id)
     tx: Dict[int, Tx] = {}
     w_legs, w_pairs = {}, []
-    claims = lambda t: own.get(iban(t)) in banks[other[side[t.account_uuid].uuid].uuid]     # it names the other area's account
     for cd in cand:
         s_, u_ = (cd[3], cd[4]) if cd[3].amount < 0 else (cd[4], cd[3])
         for t in (s_, u_):

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.266 (2026-12-19 23:00)
+- Kontenspiegel: Überweisung, die das Konto nennt, vor fremder Zahlung gleichen Betrags ohne IBAN
+- Entwicklung: Nachtlauf – Gutschriften-Test prüft auch, welche Buchung das andere Konto nennt
+
 ## 3.18.265 (2026-12-19 15:33)
 - Cashflow-Positionen: letzte 12 Monate getrennt – Einnahmen (+) über Ausgaben
 - Cashflow-Positionen: Klick auf Einnahmen bzw. Ausgaben zeigt nur diese Umsätze

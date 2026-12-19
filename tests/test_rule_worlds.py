@@ -706,9 +706,10 @@ class TransferCredits(unittest.TestCase):
     credits of that amount in between, now and then a credit from another of your accounts: which credit is which payment's
     (the day each stake is mirrored on). Checked without Kontor's choice: no booking twice; never a credit naming another of
     your accounts that has a booking of the amount within the days (without one: a sub-account's, the bank named the main
-    account); of all choices the best -- most pairs, then most credits naming their payment's account, then the older
-    payments' money arrived, then the days closest (their squares; a credit before its payment twice) -- found by trying every
-    one; the same whatever order the bookings come in."""
+    account); of all choices the best -- most pairs, then most credits naming their payment's account, then most bookings
+    naming an account of the other area (a payment without IBAN is not taken before one naming the credit's account), then the
+    older payments' money arrived, then the days closest (their squares; a credit before its payment twice) -- found by trying
+    every one; the same whatever order the bookings come in."""
     GIRO, BROKER, KK = "DE02120300000000202051", "DE02100500000054540402", "DE02701500000000594938"
 
     def world(self, rnd):
@@ -735,7 +736,7 @@ class TransferCredits(unittest.TestCase):
             {"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Konto", "from_date": "all"}])
         return txs, cfg, {F.uid(k): v for k, v in mine.items()}
 
-    def best(self, group, named, rank):
+    def best(self, group, named, rank, ends):
         """Every choice of pairs in one group tried: the best's measure (fewer is better)."""
         outs = sorted({s.id: s for s, _ in group}.values(), key=lambda t: (t.booking_date, t.id))
         of = {}
@@ -750,17 +751,17 @@ class TransferCredits(unittest.TestCase):
             walk(i + 1, taken, key)
             for u in of.get(outs[i].id, []):
                 if u.id not in taken:
-                    walk(i + 1, taken | {u.id}, self.measure([(outs[i], u)], named, rank, key))
-        walk(0, frozenset(), (0, 0, 0, 0))
+                    walk(i + 1, taken | {u.id}, self.measure([(outs[i], u)], named, rank, ends, key))
+        walk(0, frozenset(), (0, 0, 0, 0, 0))
         return top[0]
 
     @staticmethod
-    def measure(pairs, named, rank, key=(0, 0, 0, 0)):
-        p, n, r, q = key
+    def measure(pairs, named, rank, ends, key=(0, 0, 0, 0, 0)):
+        p, n, e, r, q = key
         for s, u in pairs:
             d = (u.booking_date - s.booking_date).days
-            p, n, r, q = p - 1, n - ((s.id, u.id) in named), r + rank[s.id], q + d * d * (1 if d >= 0 else 2)
-        return (p, n, r, q)
+            p, n, e, r, q = p - 1, n - ((s.id, u.id) in named), e - ends(s) - ends(u), r + rank[s.id], q + d * d * (1 if d >= 0 else 2)
+        return (p, n, e, r, q)
 
     def test_random_transfer_credits(self):
         for seed in F.fuzz_seeds("Gutschriften"):
@@ -769,8 +770,8 @@ class TransferCredits(unittest.TestCase):
                 txs, cfg, ibans = self.world(rnd)
                 seen, orig = [], rules._transfer_pairs
 
-                def spy(cand, named_):
-                    out = orig(cand, named_)
+                def spy(cand, named_, *more):
+                    out = orig(cand, named_, *more)
                     seen.append((cand, out))
                     return out
                 rules._transfer_pairs = spy
@@ -795,6 +796,8 @@ class TransferCredits(unittest.TestCase):
                     for a, b in ((s, u), (u, s)):
                         self.assertFalse(rival(a, b), "a credit naming another of your accounts, which has a booking of that amount then")
                 named = {(s.id, u.id) for c in cand for s, u in [(c[3], c[4]) if c[3].amount < 0 else (c[4], c[3])] if iban(u) == ibans.get(s.account_uuid)}
+                company = {F.uid("gb.kk")}             # (the other area's account: of yours the company's, of the company's yours)
+                ends = lambda t: int(iban(t) in by_iban and (by_iban[iban(t)] in company) != (t.account_uuid in company))
                 pairs = [((c[3], c[4]) if c[3].amount < 0 else (c[4], c[3])) for c in cand]
                 up = {}
                 find = lambda n: n if up.setdefault(n, n) == n else find(up[n])
@@ -803,8 +806,8 @@ class TransferCredits(unittest.TestCase):
                 for g in {find(s.id) for s, _ in pairs}:
                     group = [(s, u) for s, u in pairs if find(s.id) == g]
                     rank = {t.id: i for i, t in enumerate(sorted({s.id: s for s, _ in group}.values(), key=lambda t: (t.booking_date, t.id)))}
-                    got = self.measure([(s, u) for s, u in out if find(s.id) == g], named, rank)
-                    self.assertEqual(got, self.best(group, named, rank), "not the best choice")
+                    got = self.measure([(s, u) for s, u in out if find(s.id) == g], named, rank, ends)
+                    self.assertEqual(got, self.best(group, named, rank, ends), "not the best choice")
 
 
 
