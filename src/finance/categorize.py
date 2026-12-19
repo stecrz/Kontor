@@ -407,6 +407,8 @@ STUMP_TEXTS = 2000               # transactions of a counterparty whose amounts 
 STUMP_APART = 1.5                # ... only where the sides lie clearly apart: the smallest above at least this times the largest
                                  # below (rent and service charges; amounts of all sizes at one shop part anywhere by chance)
 WORDS_TEXTS = 50                 # texts of a counterparty per category whose words count (the latest)
+WORDS_SLIP = 0.5                 # ... a category with fewer than this share of its texts with a word, against its main one with
+                                 # that word, gets no vote of it from that counterparty (a restaurant's one visit booked as groceries)
 GUESS = 0.5                      # the most common category, where nothing else is known: at most this (a guess, whatever its share)
 CATNAME = 0.45                   # a word of the name of one of your categories (nothing better known): a guess
 KNOWN_GUESS = 0.5                # a word known to stand for what the name of one of your categories says (KNOWN): a guess
@@ -651,23 +653,32 @@ class Hints:
                 self.common[("*", sign)][path] += 1
             self.direction[path][0 if sign < 0 else 1] += 1
             self.texts[(area, sign, party, path)].append(t)
-        # the words each counterparty had per category (its latest texts), in its area and in all (one area: in all only)
+        # the words each counterparty had per category (its latest texts), in its area and in all (one area: in all only) --
+        # a word for each of its categories with at least WORDS_SLIP as many of its texts with it as its main one has: a slip
+        # (four visits of a restaurant as dining, one as groceries) gives no vote to the other (night of 3.18.261)
         several = len({str(v) for v in self.area_of.values()}) > 1
+        per: Dict[tuple, Dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))      # (area, sign, party) -> word -> its texts per category
         for (area, sign, party, path), txs in self.texts.items():
             if len(txs) > WORDS_TEXTS:
                 txs = sorted(txs, key=lambda t: (t.booking_date, t.id))[-WORDS_TEXTS:]
-            ws: set = set()
+            got = per[(area, sign, party)]
             for t in txs:
-                ws |= _all_words(t)
-            for w in ws:
-                for key in (((area, sign, w), ("*", sign, w)) if several else (("*", sign, w),)):
-                    m = self.words.get(key)
-                    if m is None:
-                        m = self.words[key] = {}
-                    ps = m.get(path)
-                    if ps is None:
-                        ps = m[path] = set()
-                    ps.add(party)
+                for w in _all_words(t):
+                    got[w][path] += 1
+        for (area, sign, party), got in per.items():
+            for w, paths in got.items():
+                top = max(paths.values())
+                for path, k in paths.items():
+                    if k < WORDS_SLIP * top:
+                        continue
+                    for key in (((area, sign, w), ("*", sign, w)) if several else (("*", sign, w),)):
+                        m = self.words.get(key)
+                        if m is None:
+                            m = self.words[key] = {}
+                        ps = m.get(path)
+                        if ps is None:
+                            ps = m[path] = set()
+                        ps.add(party)
         for key, m in self.words.items():                   # per word: [(counterparties, category, them)] most first, and how many had it
             rows = sorted(((len(ps), cat, ps) for cat, ps in m.items()), key=lambda x: (-x[0], x[1])) if len(m) > 1 else [(len(ps), cat, ps) for cat, ps in m.items()]
             had = set().union(*m.values()) if len(m) > 1 else rows[0][2]

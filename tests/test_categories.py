@@ -753,6 +753,26 @@ class WordsOfOthers(unittest.TestCase):
             self.assertNotIn("word", got[90][2], done)
             self.assertEqual(got[90][1], "low", done)
 
+    def test_a_slip_of_a_counterparty_gives_no_vote(self):
+        """Two restaurants, each four visits as dining and one as groceries (a slip), two grocers named Haas: a restaurant Haas
+        is never sure groceries -- a counterparty's word votes only for its categories with at least half as many of its texts
+        as its main one; a counterparty really split (three and two) still votes for both (night of 3.18.261)."""
+        rows, i = [], 0
+        for shop, cats in (("GRAF RISTORANTE", ["Essen gehen"] * 4 + ["Lebensmittel"]), ("RISTORANTE REITER", ["Essen gehen"] * 4 + ["Lebensmittel"]),
+                           ("BIOLADEN HAAS", ["Lebensmittel"] * 3), ("OBST GEMUESE HAAS", ["Lebensmittel"] * 2),
+                           ("KAUFHAUS ZENTRUM", ["Kleidung"] * 3 + ["Haushalt"] * 2), ("KAUFHAUS NORD", ["Haushalt"] * 2), ("SCHUHE SUED", ["Kleidung"] * 2)):
+            for c in cats:
+                i += 1
+                rows.append((i, "giro", i, "", "VISA Debit %s MUSTERSTADT DE Kartennr. %d" % (shop, 1000 + 37 * i), -20.0 - i, c, ""))
+        rows += [(40 + j, "giro", 40 + j, "Lieferant %s" % chr(65 + j), "Rechnung", -100.0, ("Versicherung", "Wohnen", "Freizeit", "Spenden")[j % 4], "")
+                 for j in range(12)]
+        asked = [(90, "giro", 90, "", "VISA Debit RISTORANTE HAAS MUSTERSTADT DE Kartennr. 9001", -35.0, "", ""),
+                 (91, "giro", 91, "", "VISA Debit KAUFHAUS WEST MUSTERSTADT DE Kartennr. 9002", -45.0, "", "")]
+        got, _ = suggestions(world(rows + asked))
+        self.assertNotEqual(got[90][:2], ("Lebensmittel", "high"), got[90])
+        self.assertNotEqual(got[90][0], "Lebensmittel", got[90])          # (Ristorante: two restaurants of dining, Haas: two grocers)
+        self.assertEqual(got[91][0], "Haushalt", got[91])                 # (Kaufhaus: two counterparties of it in Haushalt, one in Kleidung)
+
     def test_the_town_most_shops_of_one_kind_name_is_no_reason(self):
         """Eight bakeries and three other shops name the town, twenty transfers do not: most counterparties with the town are
         bakeries -- still no reason, a word in many counterparties of all needs nearly all of them in one category."""
