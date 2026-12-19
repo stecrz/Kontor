@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.265 (2026-12-19 15:33)
+- Cashflow-Positionen: letzte 12 Monate getrennt – Einnahmen (+) über Ausgaben
+- Cashflow-Positionen: Klick auf Einnahmen bzw. Ausgaben zeigt nur diese Umsätze
+
 ## 3.18.264 (2026-12-19 15:08)
 - Kategorien: „Kaufpreis & Investitionen“ – Kaufpreis, Modernisierung und Ausbau in einer Kategorie; Kontor erkennt auch „Investitionen“ unter dem Ast einer Immobilie
 - Kategorien: Kauf- und Verkaufsnebenkosten nur noch empfohlen – in derselben Kategorie zählen sie genauso zum Einstand

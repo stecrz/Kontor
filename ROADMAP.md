@@ -488,6 +488,10 @@ anhängen – nie löschen.
   dann unten die Position wählen“. Jede Kategorie aus MoneyMoney steht dort, auch ohne Umsätze; Kontors Vorschlag nach dem Namen,
   Einnahme oder Ausgabe wie die nächste Kategorie darüber mit Umsätzen, sonst nach einem Namen wie „Einnahmen“, sonst Ausgabe.
   (umgesetzt in 3.18.123)
+- **Cashflow-Positionen: letzte 12 Monate getrennt** (Nutzer, 2026-12-19): Statt des Saldos je Kategorie die Summe der Einnahmen
+  (mit +) und die der Ausgaben, übereinander in kleinerer Schrift, ohne höhere Zeile; nur eine, wo die andere nichts ist; nur 0
+  ohne Vorzeichen. Ein Klick auf eine der beiden zeigt nur diese Umsätze; die Zahl der Umsätze bleibt gesamt (ihr Klick zeigt alle).
+  Grund: Die Spalten sind nur zur Information – ein Saldo verdeckt, was hinein- und was hinausging. (umgesetzt in 3.18.265)
 - **Kategorienbaum ergänzt** (Nutzer, 2026-11-24 – er fragte nach Beispielen, die er nicht einordnen konnte, und wünschte fehlende
   Positionen): Tantieme und Nebeneinkünfte aus eigener Arbeit (Honorare, Buchverkäufe) sind Arbeitseinkommen; eine erhaltene
   Gewinnausschüttung (GmbH) ist Kapitalertrag – wie „Ausschüttung“ und die Schätzung nach dem Verwendungszweck; Kontor schlug bei der

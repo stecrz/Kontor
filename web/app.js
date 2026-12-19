@@ -9308,6 +9308,13 @@ const OBJ_OUT = ['saving', 'repayment', 'loan_interest', 'partners', 'ignore']; 
 // "Passt so" confirms they belong there (they are not reported again)
 const kpMixed = r => !r.mixed ? '' : ` <a href="#" class="tag warn tipped kp-mix" data-ids="${r.mixed.ids.join(',')}" data-ex="accounts.positions.mixed" data-tip="${esc(tn('kp_gemischt_tip', r.mixed.ids.length, F0(r.mixed.sum)))}">${t('kp_gemischt')}</a>`
   + ` <button type="button" class="small secondary kp-ok" data-ids="${r.mixed.ids.join(',')}" title="${esc(t('kp_passt_tip'))}">${t('kp_passt')}</button>`;
+// the last 12 months: what came in (+) above what went out, each booking by its sign -- one of them only where the other is
+// nothing; "0" where nothing fell into them (empty: no transaction at all). A click lists those bookings alone
+const kp12 = r => {
+  if (!r.count_all) return '';
+  const a = (k, v) => `<a href="#" class="kp-tx ${v > 0 ? 'pos' : 'neg'}" data-tx="${k}" title="${esc(t(k === 'in' ? 'einnahmen' : 'ausgaben'))}">${FS0(v, '')}</a>`;
+  return !r.in_12m && !r.out_12m ? `<a href="#" class="kp-tx" data-tx="12m">0</a>` : (r.in_12m ? a('in', r.in_12m) : '') + (r.out_12m ? a('out', r.out_12m) : '');
+};
 // while you set Kontor up: take the positions over as they stand (Kontor's proposals and your choices) and go on to the next step
 const kpNext = () => { const n = nextModule('categories'); return `<button id="kp-next" title="${esc(t('kp_weiter_tip'))}">${esc(n ? t('uebernehmen_und_weiter', n.t) : t('uebernehmen'))}</button>`; };
 const kpOn = () => go((nextModule('categories') || {href: '#setup'}).href);
@@ -9326,7 +9333,7 @@ async function vPositionen() {
   // a property's categories have its own rows (rent, costs); only saving, financing or leaving out takes them elsewhere
   const objOpts = sel => `<option value=""></option>` + OBJ_OUT.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k))}</option>`).join('');
   let h = `<div data-ex="accounts.positions"><div class="toolbar"><a class="small" href="#cashflow">${t('zum_cashflow')}</a><span class="sp"></span><button id="kp-save" ${setupOpen() ? 'class="secondary" ' : ''}disabled>${t('speichern')}</button>${setupOpen() ? kpNext() : ''}</div>
-    ${kbCard()}<div class="wrap auto kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th><div class="kp-pz"><span class="kp-ph">${t('cashflow_position')} ${hq('position_kat')}</span><span>${t('zielkonto')} ${hq('zielkonto')}</span></div></th></tr></thead><tbody>`;
+    ${kbCard()}<div class="wrap auto kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table" data-from="${esc(d.since || '')}" data-to="${esc(d.today || '')}"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th><div class="kp-pz"><span class="kp-ph">${t('cashflow_position')} ${hq('position_kat')}</span><span>${t('zielkonto')} ${hq('zielkonto')}</span></div></th></tr></thead><tbody>`;
   // categories Kontor does not know and you did not place, with payments between your areas: those count as contributions or
   // withdrawals, not under the "other" shown here -- named, so that a later choice changing the figures is no surprise
   const npath = x => String(x || '').split(/ › |\\| \/ /).map(p => p.trim()).filter(Boolean).join(' / '), UNS = {};
@@ -9345,7 +9352,7 @@ async function vPositionen() {
     const parent = (d.categories[i + 1] || {}).depth > r.depth, own = r.own || '', uns = !own ? UNS[npath(r.path)] : null;
     const ok = kpOk(r.forms), unfit = !!own && !!ok && !r.property_name && !ok.has(own) && !['transfer', 'ignore'].includes(own);
     h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count || (!parent && !r.group) ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
-      <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n ${r.sum_12m < 0 ? 'neg' : ''}">${r.count_all ? `<a href="#" class="kp-tx" data-tx="12m">${F0(r.sum_12m)}</a>` : ''}</td><td class="kp-arrow" aria-hidden="true">→</td>
+      <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n kp-12">${kp12(r)}</td><td class="kp-arrow" aria-hidden="true">→</td>
       <td><div class="kp-pz"><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}>${r.property_name ? objOpts(own) : opts(own, r.company, ok)}</select>
       ${(() => { const at = autoTarget(r.path), ext = r.account === 'external', mine = ext ? '' : acctId(r.account), gone = dead(r.path, mine);
         return `<select class="kp-konto${(at.miss && !r.account) || gone ? ' kp-miss' : ''}"${gone ? ` title="${esc(t('anl_nicht_im_bereich'))}"` : ''} aria-label="${esc(t('zielkonto') + ', ' + r.name)}">${acctOptions(ext ? '' : r.account, k => cand(k) || k.uuid === mine).replace(t('waehlen'), () => esc(r.account ? t('automatisch') : at.text))}<option value="external"${ext ? ' selected' : ''}>${t('anl_extern')}</option></select>`; })()}</div></td></tr>`;
@@ -9527,8 +9534,11 @@ function bindPositionen(main) {
     const tr = a.closest('tr');
     if (a.classList.contains('kp-mix')) { txPanel(CP(tr.dataset.p), {ids: a.dataset.ids.split(',').filter(Boolean).map(Number)}); return; }
     if (a.classList.contains('ka-tx')) { const ids = a.dataset.ids.split(',').filter(Boolean).map(Number); txPanel($('td', tr).firstChild.textContent.trim(), {ids}); return; }
-    // as counted there: booked, with MoneyMoney's category; the twelve months up to today
-    const p = tr.dataset.p, y = a.dataset.tx === '12m'; txPanel(CP(p), {kats: [p], counted: true, date_from: y ? yearAgo() : '', date_to: y ? isoToday() : ''});
+    // as counted there: booked, with MoneyMoney's category; the twelve months up to today as the service counted them (its day,
+    // not this device's) -- their income or expenses alone
+    const p = tr.dataset.p, k = a.dataset.tx, y = k !== 'all';
+    txPanel(CP(p) + (k === 'in' ? ' · ' + t('einnahmen') : k === 'out' ? ' · ' + t('ausgaben') : ''),
+      {kats: [p], counted: true, date_from: y ? tb.dataset.from || yearAgo() : '', date_to: y ? tb.dataset.to || isoToday() : '', min: k === 'in' ? '0' : '', max: k === 'out' ? '0' : ''});
   }));
   const rows = $$('.kp-table tr[data-p]', main), next = $('#kp-next', main);
   if (!rows.length) {                 // no categories yet: the setup's step can still be taken over

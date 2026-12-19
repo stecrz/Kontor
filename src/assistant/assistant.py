@@ -3719,6 +3719,7 @@ class Assistant:
             except Exception:
                 label = str(pos)
             out.append({"category": path, "transactions": c.get("count_all"), "sum_last_12_months": _num(c.get("sum_12m")),
+                        "income_last_12_months": _num(c.get("in_12m")), "expenses_last_12_months": _num(c.get("out_12m")),
                         "cash_flow_position": label, "position_set_by": "the user" if c.get("own") else "Kontor's suggestion" if pos else None,
                         **({"monthly_budget": budgets[path]} if path in budgets else {}), **({"property": c["property_name"]} if c.get("property_name") else {})})
         if want and not out:

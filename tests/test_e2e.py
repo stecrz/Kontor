@@ -10194,7 +10194,7 @@ class BrowserTest(unittest.TestCase):
                 # payments that add up to nothing in the twelve months: a "0" to click, not an empty cell (a category without any transaction stays empty)
                 zero = pg.evaluate("""(async () => { const a0 = api;
                     api = async (path, body) => { const r = await a0(path, body); if (path !== '/api/categories/positions' || body) return r;
-                      const one = r.categories[0]; r.categories[0] = Object.assign({}, one, {count_all: 5, sum_12m: 0});
+                      const one = r.categories[0]; r.categories[0] = Object.assign({}, one, {count_all: 5, sum_12m: 0, in_12m: 0, out_12m: 0});
                       r.categories.push(Object.assign({}, one, {path: 'Ohne Umsatz', name: 'Ohne Umsatz', depth: 0, count: 0, count_all: 0, sum_12m: 0})); return r; };
                     try { const d = document.createElement('div'); d.innerHTML = await vPositionen(); const rows = [...d.querySelectorAll('.kp-table:not(.ka-table) tr[data-p]')], last = rows[rows.length - 1];
                       return [rows[0].cells[2].textContent.trim(), !!rows[0].querySelector('a.kp-tx[data-tx="12m"]'), last.dataset.p, last.cells[1].textContent.trim() + last.cells[2].textContent.trim()]; }
@@ -10226,6 +10226,24 @@ class BrowserTest(unittest.TestCase):
                 # a count opens its payments in the side panel
                 pg.click(".kp-table tr[data-p='Umbuchung'] a.kp-tx >> nth=0"); pg.wait_for_selector("#drawer.open tbody tr")
                 self.assertTrue(pg.inner_text("#drawer h2").startswith("Umbuchung")); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+                # the last 12 months: income (+, green) above expenses (red), each a click to its bookings alone -- their sum is the figure
+                twelve = pg.evaluate("""(() => { const c = document.querySelector(".kp-table tr[data-p='Umbuchung'] td.kp-12"), r = c.closest('tr');
+                    return [[...c.querySelectorAll('a.kp-tx')].map(a => [a.dataset.tx, a.textContent, a.className, a.title]), Math.round(r.getBoundingClientRect().height),
+                            Math.round(document.querySelector(".kp-table tr[data-p='Lebensmittel']").getBoundingClientRect().height),
+                            [...document.querySelectorAll(".kp-table tr[data-p='Lebensmittel'] td.kp-12 a")].map(a => [a.dataset.tx, a.textContent])]; })()""")
+                got = pg.evaluate("api('/api/categories/positions').then(d => d.categories.filter(c => ['Umbuchung', 'Lebensmittel'].includes(c.path)).map(c => [c.path, c.in_12m, c.out_12m, FS0(c.in_12m, ''), FS0(c.out_12m, ''), F(c.in_12m), F(c.out_12m)]))")
+                fig = {x[0]: x[1:] for x in got}; u, food = fig["Umbuchung"], fig["Lebensmittel"]
+                self.assertTrue(u[0] > 0 > u[1] and food[0] == 0 > food[1], fig)
+                self.assertTrue(u[2].startswith("+") and u[3].startswith("-"), u)
+                self.assertEqual(twelve[0], [["in", u[2], "kp-tx pos", "Einnahmen"], ["out", u[3], "kp-tx neg", "Ausgaben"]])
+                self.assertEqual(twelve[1], twelve[2])                    # two figures, the row as high as one with one
+                self.assertEqual(twelve[3], [["out", food[3]]])          # nothing came in: the expenses alone
+                for way, head, sign, total in (("in", "Umbuchung · Einnahmen", 1, u[4]), ("out", "Umbuchung · Ausgaben", -1, u[5])):
+                    pg.click(".kp-table tr[data-p='Umbuchung'] a.kp-tx[data-tx='%s']" % way); until(pg, "document.querySelector('#drawer.open h2') && document.querySelector('#drawer h2').textContent === %s && document.querySelector('#drawer tbody tr')" % json.dumps(head))
+                    amts = pg.evaluate("[...document.querySelectorAll('#drawer .dr-tx td.num')].map(td => parseFloat(td.textContent.replace(/\\./g, '').replace(',', '.')))")
+                    self.assertTrue(amts and all(a * sign > 0 for a in amts), (way, amts))
+                    self.assertIn(total, pg.inner_text("#drawer .note"))          # their sum: the figure, to the cent
+                    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
                 # Umschichtungen ohne Gegenbuchung: what has its account is folded away under "Zugeordnet (n)", not among the open rows;
                 # the mark at the heading counts the open rows of all areas (which rows are open: TargetAccountsBrowserTest)
                 self.assertEqual(pg.evaluate("""(() => { const box = document.querySelector('[data-ex="accounts.positions.recipients"]'), row = box.querySelector("tr[data-key='broker']"),

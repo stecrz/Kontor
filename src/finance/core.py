@@ -1902,8 +1902,8 @@ INCOME_NAMES = {"einnahmen", "einkuenfte", "einkommen", "ertraege", "erloese", "
 def positions_overview(ledger: Ledger, config: dict, categories: List[dict], today: date) -> dict:
     """Kategorien -> Cashflow-Positionen: each of MoneyMoney's categories (in its order), also those without bookings yet -- a
     position can be chosen before the first one; those with bookings in your areas only that MoneyMoney no longer lists after
-    them: bookings, sum of the last 12 months, Kontor's proposal, what you chose, the property it belongs to, the account saving
-    goes into, transfer category."""
+    them: bookings, sum of the last 12 months (also apart: what came in, what went out -- each booking by its sign), Kontor's
+    proposal, what you chose, the property it belongs to, the account saving goes into, transfer category."""
     from report import category_totals, foreign_currency, form_positions, POSITIONS, propose_position
     from report import fold_text
     config = with_property_categories(config, ledger)
@@ -1913,7 +1913,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     since = (today.replace(day=28) if today.month == 2 and today.day == 29 else today).replace(year=today.year - 1) + timedelta(days=1)
     count: Counter = Counter()
     in_firm: Counter = Counter()                          # bookings in a company's accounts (its names for the positions)
-    year: Dict[str, float] = defaultdict(float)
+    year_in: Counter = Counter()                          # the last 12 months in cents: what came in, what went out (each booking by its sign)
+    year_out: Counter = Counter()
     ever: Dict[str, float] = defaultdict(float)         # all its bookings: which side a category below an investment is on
     for t in ledger.txs:
         p = norm_cat(t.category_path)
@@ -1923,7 +1924,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
             if t.account_uuid in firm:
                 in_firm[p] += 1
             if since <= t.booking_date <= today and not foreign_currency(ledger.accounts[t.account_uuid]):
-                year[p] += t.amount                       # (in euros: an account in another currency is not converted)
+                c = int(round(t.amount * 100))            # (in euros: an account in another currency is not converted)
+                (year_in if c > 0 else year_out)[p] += c
     used = set()
     for p in count:
         parts = p.split(" / ")
@@ -2012,7 +2014,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
             income, company = lean(p)
             prop = "transfer" if by_name(p) else propose_position(p, income, company, "", in_prop(p))     # (no area: no legal form)
         out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
-                    "count_all": sum(count[q] for q in sub), "sum_12m": round(sum(year.get(q, 0.0) for q in sub), 2),
+                    "count_all": sum(count[q] for q in sub), "sum_12m": sum(year_in[q] + year_out[q] for q in sub) / 100,
+                    "in_12m": sum(year_in[q] for q in sub) / 100, "out_12m": sum(year_out[q] for q in sub) / 100,
                     "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, branch)), "forms": forms_of(sub),
                     "buy": purchase_kind(p, branch), "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
                     "side": "in" if sum(ever.get(q, 0.0) for q in (sub if not count.get(p) else [p])) > 0 else "out",
@@ -2023,6 +2026,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         if p in mixed:                  # payments that stand out from the rest (a purchase beside the rent?): a hint
             out[-1]["mixed"] = {"ids": mixed[p]["ids"], "sum": mixed[p]["sum"]}
     return {"categories": out, "positions": [[k, sec] for k, sec, _ in POSITIONS], "fits": form_positions(),
+            "since": since.isoformat(), "today": today.isoformat(),          # the last 12 months (a click lists the same days)
             "transfer": list(kf.get("transfer_categories") or ["Umbuchung"]),
             "kinds": sorted({b.get("kind") or "private" for b in bereiche})}
 

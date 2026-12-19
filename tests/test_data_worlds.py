@@ -653,6 +653,30 @@ def check_category_tree(t, run, mine):
             t.assertEqual((p["count"], p["sum_12m"], p["proposal_also"]), (0, 0.0, []), p)
             t.assertEqual(bool(p["proposal"]), p["path"] not in folders, "positions: the proposal of one without bookings: %s" % p)
     t.assertEqual(run.w.not_in_mm, [], "sent to MoneyMoney as a category it has no such (only its own id, name or path go there)")
+    check_positions_twelve(t, run, rows)
+
+
+def check_positions_twelve(t, run, rows):
+    """Cashflow-Positionen, the last 12 months: what came in and what went out, each booking by its sign -- the two add up to the
+    sum to the cent, a parent holds its subcategories, and each figure is the sum of the bookings a click on it lists (income:
+    from 0, expenses: up to 0; as counted there, in euros)."""
+    for p in rows:
+        t.assertGreaterEqual(p["in_12m"], 0, p); t.assertLessEqual(p["out_12m"], 0, p)
+        t.assertEqual(round(p["in_12m"] + p["out_12m"], 2), round(p["sum_12m"], 2), "positions: income and expenses do not add up: %s" % p)
+        if not p["count_all"]:
+            t.assertEqual((p["in_12m"], p["out_12m"]), (0, 0), p)
+        kids = [q for q in rows if q["path"].startswith(p["path"] + " / ") and q["depth"] == p["depth"] + 1]
+        if kids and not p["count"]:              # a folder only: exactly what its subcategories have
+            t.assertEqual((round(sum(q["in_12m"] for q in kids), 2), round(sum(q["out_12m"] for q in kids), 2)), (p["in_12m"], p["out_12m"]), p["path"])
+    today = run.w.today
+    since = (today.replace(day=28) if today.month == 2 and today.day == 29 else today).replace(year=today.year - 1) + timedelta(days=1)
+    rnd = random.Random(len(rows) * 104729 + sum(p["count_all"] for p in rows))
+    for p in rnd.sample([p for p in rows if p["count_all"]], min(6, sum(1 for p in rows if p["count_all"]))):
+        for way, want in (("min=0", p["in_12m"]), ("max=0", p["out_12m"])):
+            q = "/api/transactions?limit=100000&counted=1&categories=%s&from=%s&to=%s&%s" % (urllib.parse.quote(json.dumps([p["path"]])), since, today, way)
+            got = run.call(q)[1]
+            t.assertEqual(round(got["sum"], 2), round(want, 2), "positions: the figure is not what a click on it lists: %s %s" % (p["path"], way))
+            t.assertTrue(all((x["amount"] >= 0) if way == "min=0" else (x["amount"] <= 0) for x in got["transactions"]), (p["path"], way))
 
 
 def _de(x):

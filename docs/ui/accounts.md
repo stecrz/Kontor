@@ -186,8 +186,8 @@ One row per category, indented under its parent (parents in bold).
   the user's areas – those count as contribution or withdrawal until a position is chosen (hover: the amount).
 - **Umsätze**: number of booked transactions with this category or one below it, in all areas, over all months read (a click lists
   them).
-- **Letzte 12 Monate**: their sum from the same day a year ago up to today, whole euros, inflows positive, outflows negative (red);
-  "0" when they cancel out or none fell into these twelve months (empty only for a category without any transaction); a click lists them.
+- **Letzte 12 Monate**: from the same day a year ago up to today, whole euros: inflows ("+", green) above outflows (red), each
+  booking by its sign – one alone where the other is nothing; "0" when none fell into them (none at all: empty). A click lists them.
 - **Position im Cashflow**: the position it counts in. The empty choice is automatic and names its result: "… (automatisch)" =
   the choice of the nearest parent, else Kontor's proposal from the name (two names: the areas count it differently); "Je
   Unterkategorie (automatisch)" = each subcategory on its own; a property's category: its own rows "Immobilie …" unless set to
