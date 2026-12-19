@@ -153,7 +153,8 @@ The rows and columns: accounts.positions.needs.rows.
 ### accounts.positions.needs.rows — Zeilen und Spalten der Empfehlungen
 "Immobilien & Beteiligungen" right after Ausgaben: per investment (a rented property, an equity stake) one branch, linked on
 its page under Investitionen, row "‹Name der Anlage›"; indented below it one category per line of its account: Erträge (rent,
-distributions), Kosten, Kaufpreis (the sale price into the same category or "… › Verkauf"), Kaufnebenkosten, Verkaufskosten,
+distributions), Kosten, Kaufpreis & Investitionen (price, modernisation, extension in one; the sale price into it or "… ›
+Verkauf"), Kaufnebenkosten, Verkaufskosten,
 Zinsen and Tilgung. Only the levels below the branch say what a category is for; the
 levels above it (a group, the GbR's name) are free. Rent and costs count
 under Einnahmen and Ausgaben (own rows per property; without subcategories by the sign of each booking, a subcategory by its
@@ -166,16 +167,18 @@ counting in another position; grey names after "›" are only examples of finer 
 Column **Bedarf**: accounts.positions.needs.need.
 Column **Bei dir**: ✓ = at least one of the user's categories counts there (all of them named, one below the other); ○ with "keine" = none of
 the user's categories counts there – neutral, no warning. For an investment's rows: its linked branch, and below it each
-category by its position (Zinsen, Tilgung), its name (Kaufpreis, Verkauf, Kaufnebenkosten, Verkaufskosten) or the side of its
+category by its position (Zinsen, Tilgung), its name (Kaufpreis, Investition, Modernisierung, Verkauf, Kaufnebenkosten,
+Verkaufskosten) or the side of its
 bookings (Erträge, Kosten); a VAT category there counts under Umsatzsteuer. It follows the table below live.
 
 ### accounts.positions.needs.need — Spalte Bedarf
 How urgent each row is (tooltip): "nötig" (bold) = the minimum once it occurs for the user -- without the category money counts in
 the wrong place (a purchase as an expense, a repayment as a cost, a transfer as income); the row's "?" says when: Sparen &
-Anlegen, Gesellschafter, Umbuchung, the branch of an investment, its Kaufpreis, Kaufnebenkosten and Verkaufskosten. "nur ohne
+Anlegen, Gesellschafter, Umbuchung, the branch of an investment, its Kaufpreis & Investitionen. "nur ohne
 Konto" (grey) = Tilgung and Zinsen, an investment's too: only for a loan without an account -- with one (also offline, with the
 rule Darlehen) Kontor splits every rate itself. "empfohlen" (grey) = the recommended minimum: less works, Kontor then estimates the
-position from name and purpose or puts things together (a property without subcategories: rent and costs by the sign).
+position from name and purpose or puts things together (a property without subcategories: rent and costs by the sign;
+Kaufnebenkosten and Verkaufskosten under Kaufpreis & Investitionen or Verkauf: investing all the same, only not apart).
 
 ### accounts.positions.table — Kategorien und Positionen
 One row per category, indented under its parent (parents in bold).

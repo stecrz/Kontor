@@ -10173,8 +10173,8 @@ class BrowserTest(unittest.TestCase):
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
                 im = next(i for i, r in enumerate(kr) if r["name"] == "‹Name der Anlage›")
                 self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 8]],
-                                 [("‹Name der Anlage›", False, "nötig"), ("Erträge", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kaufpreis", True, "nötig"),
-                                  ("Kaufnebenkosten", True, "nötig"), ("Verkaufskosten", True, "nötig"), ("Zinsen", True, "nur ohne Konto"), ("Tilgung", True, "nur ohne Konto")])
+                                 [("‹Name der Anlage›", False, "nötig"), ("Erträge", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kaufpreis & Investitionen", True, "nötig"),
+                                  ("Kaufnebenkosten", True, "empfohlen"), ("Verkaufskosten", True, "empfohlen"), ("Zinsen", True, "nur ohne Konto"), ("Tilgung", True, "nur ohne Konto")])
                 self.assertTrue(kr[im + 8]["sec"]); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
                 need = {r["name"]: r["need"] for r in kr if not r["sec"]}
                 self.assertEqual((need["Gehalt"], need["Wohnen"], need["Sparen & Anlegen"], need["Umbuchung"], need["Kapitalerträge"]), ("empfohlen", "empfohlen", "nötig", "nötig", "empfohlen"))

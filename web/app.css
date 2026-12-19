@@ -1595,7 +1595,7 @@ input[type=month] { border:1px solid var(--line-2); border-radius:var(--radius-s
 .pair-card .qr svg { width:100%; height:100%; display:block; }
 .pair-card .qr path { fill:#000; }
 .pair-card .grow { flex:1; min-width:200px; display:flex; flex-direction:column; gap:10px; }
-@media (max-width: 700px) { .kb-table td:nth-child(2) { white-space:normal; } table.kb-table { width:100%; } .kb-table td, .kb-table th { padding-right:6px; } .kb-table td.kb-below { padding-left:12px; } }
+@media (max-width: 700px) { .kb-table td:nth-child(2), .kb-table td.kb-need { white-space:normal; } table.kb-table { width:100%; } .kb-table td, .kb-table th { padding-right:6px; } .kb-table td.kb-below { padding-left:12px; } }
 
 /* the colour schemes' own look (any scheme, never neutral): light falling in from two corners behind the page (fixed, under
    everything), the sidebar as glass in front of it (the bar on top: once the page scrolls under it), surfaces with a lit top edge and a shadow in the scheme's

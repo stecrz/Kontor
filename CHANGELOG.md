@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.264 (2026-12-19 15:08)
+- Kategorien: „Kaufpreis & Investitionen“ – Kaufpreis, Modernisierung und Ausbau in einer Kategorie; Kontor erkennt auch „Investitionen“ unter dem Ast einer Immobilie
+- Kategorien: Kauf- und Verkaufsnebenkosten nur noch empfohlen – in derselben Kategorie zählen sie genauso zum Einstand
+- Kategorien: Spalte Bedarf am iPhone umbrechend – „Bei dir“ bricht nicht mehr mitten im Wort
+
 ## 3.18.263 (2026-12-19 14:49)
 - Umsätze & Belege: Suche mit Klammern, Und vor Oder, entweder oder (^, genau eins); Bedingung hinzufügen mit „entweder oder“
 

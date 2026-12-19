@@ -1814,6 +1814,21 @@ anhängen – nie löschen.
   weiteren Wörtern liest sich damit anders. Klammern `( )`, auch `-( )` und `name:( )`; `^` = genau eins (`a ^ b ^ c`: genau eins
   der drei, nicht die Parität wie beim XOR der Logik – so meint man „entweder A oder B oder C“). „Bedingung hinzufügen“ hat „und“,
   „oder“, „entweder oder“ und verknüpft immer mit der ganzen Suche davor (klammert sie, wo nötig).
+- **Tilgung und Zinsen nicht Pflicht, Annuität von selbst geteilt** (Nutzer, 2026-12-19): „Tilgung und Zins ist Pflicht. Aber
+  manchmal fließt nur Annuität und Zins wird gegengebucht, wie soll ich denn Tilgung kategorisieren …? Möglichst viel sollte ohnehin
+  automatisch erkannt werden.“ Umgesetzt: Tilgung und Zinsen (auch die einer Anlage) heißen unter Bedarf „nur ohne Konto“ – nötig nur
+  für ein Darlehen ohne Konto, dessen Zins und Tilgung getrennt abgehen; eine Annuität nie unter Tilgung, sondern das Darlehen als
+  Konto (auch offline mit Buchungsregel Darlehen), dann teilt Kontor jede Rate – jetzt auch, wenn die Bank sie in Teilen (Tilgung und
+  Zinsen) gutschreibt. (umgesetzt in 3.18.262)
+- **Kaufpreis & Investitionen in einer Kategorie** (Nutzer, 2026-12-19): „Ich kaufe das Ding, dann investiere ich nochmal Geld, zum
+  Beispiel für eine Modernisierung … Das ist alles Kaufpreis, also irgendwie Investitionskosten“; ob Kaufpreis und Kaufnebenkosten
+  wirklich eigene Kategorien brauchen. Umgesetzt (löst das Minimum „Kauf und Nebenkosten“ vom 2026-12-18 ab): eine Zeile „Kaufpreis &
+  Investitionen“ (nötig, sobald Kauf oder Modernisierung über die Konten liefen – sonst zählen sie als Kosten oder Miete; Kontor
+  kann den Kaufpreis nicht am Betrag erkennen, nur an Kategorie oder Gegenbuchung im Konto der Anlage); Kontor erkennt darunter auch
+  „Investition(en)“ (nicht Zulage, Abzugsbetrag, Kredit). Kauf- und Verkaufsnebenkosten nur noch empfohlen: in derselben Kategorie
+  zählen sie genauso zum Einstand bzw. unter Investitionen, nur nicht getrennt (Herstellungskosten nach HGB § 255 Abs. 2 und
+  Anschaffungsnebenkosten gehören ohnehin zusammen in den Einstand). Erträge und Kosten bleiben empfohlen, nicht nötig: ohne sie
+  trennt Kontor am Vorzeichen, falsch nur bei Erstattungen (zählen dann als Miete). (umgesetzt in 3.18.264)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut

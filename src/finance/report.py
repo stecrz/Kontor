@@ -1186,11 +1186,12 @@ PURCHASE_COSTS_ANY = ("erschliessung",)
 # § 555b against § 555a), a gutting renovation -- is investing as its purchase (subsequent production costs, HGB § 255 (2)),
 # into the property's account: what it adds to the value is in the property's value, not in its costs. Repairs and upkeep
 # ("Instandhaltung", "Reparatur", "Renovierung", "Sanierung" alone) stay costs. "Anbau", "Ausbau", "Umbau", "Neubau",
-# "Aufstockung" only where the path names a building or the category lies in a property's ("Breitbandausbau" and
-# "Kapitalaufstockung" are none); never what a tenant pays for it, a grant, advice or its loan.
+# "Aufstockung", "Investition" only where the path names a building or the category lies in a property's ("Breitbandausbau",
+# "Kapitalaufstockung" and "Sparen & Anlegen / Investitionen" are none); never what a tenant pays for it, a grant, a tax
+# deduction ("Investitionsabzugsbetrag"), advice or its loan.
 IMPROVEMENT = ("modernisier", "kernsanier", "komplettsanier", "generalsanier", "vollsanier", "herstellungsaufwand", "nachtraegliche herstellung")
-IMPROVEMENT_BUILDING = ("anbau", "ausbau", "umbau", "neubau", "aufstockung", "erweiterungsbau", "wintergarten")
-IMPROVEMENT_NOT = ("umlage", "zuschlag", "mieterhoeh", "zuschuss", "foerder", "berat", "versicher", "kaution", "rueckbau", "gebuehr")
+IMPROVEMENT_BUILDING = ("anbau", "ausbau", "umbau", "neubau", "aufstockung", "erweiterungsbau", "wintergarten", "investition")
+IMPROVEMENT_NOT = ("umlage", "zuschlag", "mieterhoeh", "zuschuss", "zulage", "abzug", "foerder", "berat", "versicher", "kaution", "rueckbau", "gebuehr")
 _BUILDING = re.compile(r"immobil|vermiet|objekt|grundstueck|eigentumswohnung|eigenheim|gebaeude|wohnung|wohnen|(?<![a-z])haus(?!halt|rat)")
 # what an investment pays out, named by the category itself below the investment's own ("Beteiligungen / Muster GmbH /
 # Ausschüttung", "Depot / Dividenden"): investment income -- the path's "Beteiligung" or "Depot" names the purchase (saving), and

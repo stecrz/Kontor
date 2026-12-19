@@ -3609,8 +3609,9 @@ class PropertyLikeADepot(Reconciles):
     def test_random_property_lives(self):
         """Random lives of a property, private or in a partnership: bought (with costs, maybe a refund of them), let, written up
         and down, maybe sold (with costs) and the loan paid off with a charge, random names below the branch and random groups
-        above it, VAT below the branch or for the whole partnership. Every month adds up, the account holds what was paid --
-        each line to the cent, whatever stands above the branch --, and the tax overview leaves purchase and sale aside."""
+        above it, VAT below the branch or for the whole partnership; now and then all put into it in one category ("Kaufpreis &
+        Investitionen": a modernisation, the purchase costs) or "Investitionen" apart. Every month adds up, the account holds what
+        was paid -- each line to the cent, whatever stands above the branch --, and the tax overview leaves purchase and sale aside."""
         import tax as taxmod
         from i18n import tr
         tops = ("Vermietung", "Immobilien", "Muster GbR\\Immobilien", "Immobilien & Beteiligungen", "Verkauf", "Kauf 2023", "Objekte\\Zinshaus",
@@ -3693,6 +3694,25 @@ class PropertyLikeADepot(Reconciles):
                     add(bank, end + timedelta(days=1), -pay, iban=loan_iban, cat="Umbuchung"); add(loan, end + timedelta(days=1), pay, iban=iban)
                     want["paid"] -= pay
                     debt = 0.0
+            rinv = random.Random(seed * 31 + 7)                       # (its own draws: the fixed seeds stay as they were)
+            if rinv.random() < 0.35:                                  # all put into it as its price, in one category
+                one = rinv.choice(["Kaufpreis & Investitionen", "Kaufpreis & Investitionen\\Kaufpreis"])
+                for k, x in enumerate(txs):
+                    if x[4].get("cat") == v + names["buy"] or (x[4].get("cat") == v + names["buy_costs"] and x[3] < 0 and rinv.random() < 0.5):
+                        if x[4]["cat"] != v + names["buy"]:
+                            want["purchase_costs"] -= x[3]; want["price"] += x[3]
+                        txs[k] = x[:4] + (dict(x[4], cat=v + one),)
+                if names["sale"] == names["buy"]:
+                    names["sale"] = one
+                names["buy"] = one
+            if (end - start).days > 60:
+                for _ in range(rinv.choice([0, 0, 1, 2])):            # a modernisation -- below that one, or apart
+                    where = rinv.choice([names["buy"] if names["buy"].startswith("Kaufpreis & ") else "Modernisierung", "Investitionen",
+                                         "Investitionen\\Bad", "Modernisierung"])
+                    c, d = round(-rinv.uniform(500, 60000), 2), start + timedelta(days=rinv.randrange(20, (end - start).days - 5))
+                    add(bank, d, c, cat=v + where); want["price"] += c
+                    if not sold and rinv.random() < 0.5:              # its account shows what it added
+                        add(house, d, -c, purpose="Modernisierung"); value = round(value - c, 2)
             if gbr:                                                   # the partnership's own costs, its interest: not the property's
                 for k, cat in enumerate(rnd.sample(["Steuerberatung", "Kontoführung", "Gründungskosten", "Verwaltung\\Notar", "Zinsen"], rnd.randint(0, 3))):
                     c = round(rnd.uniform(1, 2000) * (1 if cat == "Zinsen" else -1), 2)
@@ -4687,11 +4707,19 @@ class FormPositions(Reconciles):
                 ("Wohnen / Renovierung", False, ""), ("Vermietung / Parkweg / Instandhaltung", False, ""), ("Breitbandausbau", False, ""),
                 ("Kapitalaufstockung", False, ""), ("Haushalt / Umbau", False, ""), ("Vermietung / Parkweg / Modernisierungsumlage", False, ""),
                 ("Modernisierungskredit", False, ""), ("Wohnen / Modernisierung / Zinsen", False, ""), ("Energieberatung energetische Sanierung", False, ""),
-                ("Vermietung / Parkweg / KfW-Zuschuss Modernisierung", False, ""), ("Gemüseanbau", False, "")):
+                ("Vermietung / Parkweg / KfW-Zuschuss Modernisierung", False, ""), ("Gemüseanbau", False, ""),
+                # everything put into it in one category with its price ("Kaufpreis & Investitionen"), or "Investitionen" alone
+                ("Parkweg / Kaufpreis & Investitionen", True, "price"), ("Parkweg / Investitionen", True, "improvement"),
+                ("Vermietung / Parkweg / Investitionen", False, "improvement"), ("Parkweg / Investitionen / Notar", True, "improvement"),
+                ("Parkweg / Investitionen", False, ""), ("Sparen & Anlegen / Investitionen", False, ""),
+                ("Parkweg / Investitionskredit", True, ""), ("Parkweg / Investitionszulage", True, ""),
+                ("Parkweg / Investitionsabzugsbetrag", True, ""), ("Parkweg / Investitionen / Zinsen", True, "")):
             self.assertEqual(report.purchase_kind(path, prop), want, path)
         for path, inc, want in (("Vermietung / Parkweg / Modernisierung", False, "saving"), ("Wohnen / Modernisierung", False, "saving"),
                                 ("Vermietung / Parkweg / Reparatur", False, "property_costs"), ("Wohnen / Renovierung", False, "housing"),
-                                ("Vermietung / Parkweg / Modernisierungsumlage", True, "rental")):
+                                ("Vermietung / Parkweg / Modernisierungsumlage", True, "rental"),
+                                ("Vermietung / Parkweg / Investitionen", False, "saving"),
+                                ("Immobilien / Parkweg / Kaufpreis & Investitionen", False, "saving")):
             self.assertEqual(report.propose_position(path, inc), want, path)
         from unittest import mock
         im = {"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": "Vermietung\\Parkweg", "property_account": "Haus Parkweg"}
