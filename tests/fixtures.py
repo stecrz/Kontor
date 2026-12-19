@@ -54,7 +54,9 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      226209378, 834765290,        # ... a stranger's credit taken as certain while a credit naming another account of the payer waited for its payment
                      820784452, 630064323,        # ... cautiously: a day you chose, mirrored, said to no longer fit (no world tried kept it)
        29778002, 706577175, 917800502, 945601656, 350396990, 504986684,   # night of 3.18.180: the same as 48387054
-       431646130]                   # ... a day booked in the run before (the order fixed it) said to no longer fit
+       431646130,                   # ... a day booked in the run before (the order fixed it) said to no longer fit
+       879028555, 526931408, 771236320,   # nights of 3.18.231 and 3.18.261 (account mirrors): a stranger's payment of the amount without IBAN taken for the one naming the other account
+       307026456]                   # night of 3.18.261 (categorising): a counterparty's slip in another category voted for that one
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

@@ -486,7 +486,9 @@ SNAP = r"""(root => {
   // the page's own state: what stands in a folded section (<details>) is none of it -- Kontor folds them again when another page
   // was open in between (KEEP_OPEN: "folded sections open only while the same page is drawn again"); the side window's are compared (open)
   const page = el => root !== '#main' || !el.closest('details');
-  const on = [...box.querySelectorAll('button.on, [aria-pressed="true"], [aria-selected="true"], input[type="checkbox"]:checked, input[type="radio"]:checked')].filter(vis).filter(page).map(who);
+  // (a count in brackets is the data's, not the view's: it moves with what was entered meanwhile -- "Offen (1)" once a hold or
+  // MoneyMoney's answer took it: night of 3.18.261)
+  const on = [...box.querySelectorAll('button.on, [aria-pressed="true"], [aria-selected="true"], input[type="checkbox"]:checked, input[type="radio"]:checked')].filter(vis).filter(page).map(el => who(el).replace(/\s*\(\d+\)/g, ''));
   const rows = [...box.querySelectorAll('tr')].filter(vis).filter(page).length;
   const open = root === '#drawer' ? [...box.querySelectorAll('details[open]')].map(who) : [];
   // what stands in the middle of the window (the same view, also when pictures above it got their height a moment later)
@@ -749,6 +751,7 @@ class Walk:
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.count["✕ auf neuer Zeile"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
+        self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -888,10 +891,16 @@ class Walk:
 
     def note_state(self):
         """The page's state as it is now (before a click leaves it)."""
-        if self.stable():
+        if self.stable() and not self.learned():
             key = self.view()
             self.snaps[key] = self.js(SNAP, "#main")
             self.latest[self.js("location.hash")] = key
+
+    def learned(self):
+        """Kategorisieren right after Zuordnen: drawn from what the page holds, its suggestions and how sure they are as before
+        it; the service has learned from it, so the page asked anew shows others (one unsure no more) -- not what to compare it
+        with. Once asked anew (a list of its own), it is (night of 3.18.261)."""
+        return self.js("location.hash.startsWith('#categories') && typeof KZ === 'object' && !!KZ.open && !!KZ.open.__learned")
 
     # -- checks after every step -----------------------------------------------------------------------------------------
     def check(self):
@@ -999,6 +1008,9 @@ class Walk:
         if not self.stable():
             self.last_hash = h
             return
+        if self.learned():          # (see there)
+            self.last_hash = h
+            return
         key, snap = self.view(), self.js(SNAP, "#main")
         stepped, self.stepped = self.stepped, False
         if h != self.last_hash and key in self.snaps and snap is not None and not stepped:
@@ -1017,6 +1029,13 @@ class Walk:
                 self.problem("Zustand beim erneuten Öffnen von %s nicht wie zuvor: %s%s" % (h, json.dumps(diff, ensure_ascii=False)[:600], " (%s)" % room if room else ""))
         self.snaps[key] = snap
         self.latest[h] = key
+        # what is chosen on a page is the page's, with the assistant's panel open or shut (the key's last parts: narrower beside
+        # it) -- chosen otherwise now (a level with the panel shut), what that view was left with is no longer what it shows:
+        # forgotten (night of 3.18.261)
+        if snap is not None:
+            base = key.rsplit("|", 2)[0]
+            for k in [k for k, v in self.snaps.items() if k != key and v is not None and k.rsplit("|", 2)[0] == base and v["on"] != snap["on"]]:
+                del self.snaps[k]
         self.last_hash = h
 
     def band(self):
@@ -1045,6 +1064,7 @@ class Walk:
     def walk(self, n):
         acts = [("page", 6), ("toggle", 5), ("open", 5), ("ref", 3), ("dialog", 2), ("scroll", 2), ("save", 1), ("panel", 1), ("filter", 1), ("think", 1)]
         for _ in range(n):
+            self.moved_aside()
             name = self.rnd.choices([a for a, w in acts], weights=[w for a, w in acts])[0]
             self.n += 1
             self.log.append("%d." % self.n); self.cur = len(self.log) - 1
@@ -1098,6 +1118,7 @@ class Walk:
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
+                self.moved_aside()
                 self.n += 1
                 self.log.append("%d." % self.n); self.cur = len(self.log) - 1
                 try:
@@ -1107,6 +1128,13 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+
+    def moved_aside(self):
+        """A step at the side that left the page without a check of its own (Zuordnen opens Offen, finds no group and goes back to
+        the walk): the page it opened checked now, in that step's line -- else the next step's own change there (a level chosen)
+        was taken for a page that did not open as it was left. (Nothing from the case's stream: the walk stays the same.)"""
+        if self.last_hash is not None and self.js("location.hash") != self.last_hash:
+            self.settle(); self.check()
 
     def tidy(self):
         """What a user closes before going on: on the iPhone the menu and the assistant over the page; a side window left open
@@ -2568,6 +2596,10 @@ class Walk:
             self.pg.mouse.down(); self.pg.wait_for_timeout({"click": 40, "early": ms // 2}.get(way, ms + 250)); self.pg.mouse.up()
         self.pg.wait_for_timeout(150 if way != "touch" else 500)
         hits, held = self.js("window.__holdHits"), way in ("mouse", "touch", "space", "enter")
+        if hits:                                          # (it wrote or took back: what the pages show changes with it, as for Zuordnen)
+            self.snaps.clear(); self.latest.clear()
+            if self.ref:
+                self.ref["stale"] = True
         if hits != (1 if held else 0):
             self.problem("Halten: %s – der Knopf handelte %d-mal (erwartet %d)" % (way, hits, 1 if held else 0))
         other = self.js("(() => { const x = window.__holdElse || []; window.__holdElse = null; return x; })()")
@@ -2767,10 +2799,18 @@ class Walk:
         if self.js("(() => { window.__slowWatch.disconnect(); return window.__slow; })()"):
             self.problem("Zuordnen: „wird geladen“ erschien")
         # (the service's list for every level: what is sure changes as it learns -- a group may leave the level filter's list)
-        got = self.js("""async () => { const here = KZ.open, q = `/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=`;
+        # ... and the report follows the assignment in the background: what it pairs as transfers may move with it (a payment
+        # assigned no longer the other side of one, that one counted again) -- once it has, the page asks and follows (kzFollow):
+        # looked at until both agree, at most 20 s (night of 3.18.261)
+        look = lambda: self.js("""async () => { const here = KZ.open, q = `/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=`;
             const there = await api(q), g = o => Object.fromEntries(o.groups.map(x => [x.key, [x.count, Math.round(x.sum * 100), [...x.ids].sort((a, b) => a - b)]]));
             const top = o => [o.open, o.assigned, Math.round((o.open_sum || 0) * 100), Math.round((o.assigned_sum || 0) * 100), o.groups_total];
             return {here: top(here), there: top(there), gh: g(here), gt: g(there), cut: there.groups_shown > there.groups.length}; }""")
+        agree = lambda got: got["here"] == got["there"] and all(got["gt"].get(k, v) == v and (k in got["gt"] or got["cut"]) for k, v in got["gh"].items())
+        end, got = time.time() + 20, look()
+        while not agree(got) and time.time() < end:
+            self.pg.wait_for_timeout(500)
+            got = look()
         if got["here"] != got["there"]:
             self.problem("Zuordnen: Zähler/Summen der Seite %s, des Dienstes %s (offen, zugeordnet, offen €, zugeordnet € in Cent, Gruppen)" % (got["here"], got["there"]))
         for k, v in got["gh"].items():
@@ -2783,6 +2823,7 @@ class Walk:
             self.problem("Zuordnen: zugeordnete Umsätze noch offen: %s" % sorted(still & set(chosen))[:5])
         if out and out not in still and (not got["cut"] or key in got["gt"]):
             self.problem("Zuordnen: der abgewählte Umsatz wurde mit zugeordnet")
+        self.js("KZ.open && (KZ.open.__learned = true)")          # (what the page holds now: its suggestions from before -- see learned)
         self.check()
 
     def do_save(self):

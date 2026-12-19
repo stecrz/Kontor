@@ -686,13 +686,15 @@ class ReceiptKindAndDate(unittest.TestCase):
         wrong -- and read in between: a wrong change changes nothing; every kind and date stays one Kontor knows; a proposal
         only for a receipt there, for its file."""
         import random
+        import shutil
         import receipts
         import fixtures as F
         from datetime import date, timedelta
         for seed in F.fuzz_seeds("Belegart und Rechnungsdatum"):
             rnd = random.Random(seed)
             with self.subTest(seed=seed), F.case(seed):
-                self.store._d.clear()
+                # each case its own folder of receipts: kept from case to case, the night's thousands of cases filled the disk
+                self.store._d.clear(); shutil.rmtree(os.path.join(self.base, "Belege"), True)
                 n = 0
                 for _ in range(rnd.randrange(5, 30)):
                     ids = [e["id"] for e in self.bl().entries()]

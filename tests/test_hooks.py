@@ -353,6 +353,9 @@ class TestsOnGitHub(unittest.TestCase):
         # a fix on main: the others leave it -- the key changes, so every chat hears it once
         line, key = self.summary(push, [self.night(8, False)], "3.1.5: other\x1f\x1e3.1.4: fix nightly: rounding at the turn of the year\x1fClaude X: https://claude.ai/code/session_01Qwxyz\n\x1e")
         self.assertIn("Nachtlauf für 3.1.2 rot, behoben in 3.1.4 (Chat …wxyz)", line); self.assertNotIn("ROT", line); self.assertEqual(key, "night-fixed 8")
+        # ... only a fix after the night was over: one while it ran (some jobs done, the others still on their way) saw only part
+        self.summary(push, [dict(self.night(8, False), updated_at="2026-11-22T09:41:00Z")])
+        self.assertEqual(self.since, ["2026-11-22T09:41:00Z"])
         # the next night green again
         line, key = self.summary(push, [self.night(9, True, "3.1.5"), self.night(8, False)])
         self.assertIn("für 3.1.5 grün", line); self.assertEqual(key, "ok")

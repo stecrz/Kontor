@@ -101,7 +101,11 @@ def wait_shell(pg, timeout=30000):
     try:
         pg.wait_for_selector("#shell:not(.hidden)", timeout=timeout)
     except Exception as e:
-        info = pg.evaluate("({err: (document.querySelector('#login-err') || {}).textContent, login: !document.querySelector('#login').classList.contains('hidden'), btn: (document.querySelector('#login-btn') || {}).textContent})")
+        # (and what the page was at: its language, whether it is still on its way with the sign-in, how long it has been open --
+        # a page loaded anew meanwhile has its field empty again)
+        info = pg.evaluate("""({err: (document.querySelector('#login-err') || {}).textContent, login: !document.querySelector('#login').classList.contains('hidden'), btn: (document.querySelector('#login-btn') || {}).textContent,
+            lang: typeof LANG === 'string' ? LANG : null, busy: typeof LOGIN === 'object' ? LOGIN.busy : null, typed: ((document.querySelector('#login-pw') || {}).value || '').length,
+            open_ms: Math.round(performance.now()), hash: location.hash, session: typeof SESSION === 'object' && SESSION ? Object.keys(SESSION).filter(k => SESSION[k] === true) : null})""")
         raise AssertionError("shell not shown: %r" % info) from e
 
 
@@ -14142,6 +14146,47 @@ class PageFlowsBrowserTest(unittest.TestCase):
                     self.assertTrue((pg.get_attribute("#file-input", "accept") or "").startswith(accept), (how, btn))
                 pg.evaluate("closeDrawer()")
         self._page(check, phone=True)
+
+    def test_the_menu_stays_open_while_the_page_is_drawn_anew(self):
+        """At the iPhone the menu over the page stays open while the page behind it is drawn anew in the background (a category
+        written, MoneyMoney's answer) -- the menu button opened it, a redraw a moment later shut it again (night of 3.18.261);
+        another page, a step back and an entry of the menu (also the page already open) close it."""
+        def check(pg, app, store, dialogs):
+            is_open = "document.querySelector('.side').classList.contains('open')"
+            pg.evaluate("location.hash = '#categories'"); until(pg, "S.tab === 'categories'"); quiet(pg)
+            pg.click("#menu-btn"); until(pg, is_open)
+            pg.evaluate("route()"); quiet(pg)
+            self.assertTrue(pg.evaluate(is_open))                                         # drawn anew: it stays
+            self.assertEqual(pg.get_attribute("#menu-btn", "aria-expanded"), "true")
+            pg.evaluate("location.hash = '#tax'"); until(pg, "S.tab === 'tax'"); quiet(pg)
+            self.assertFalse(pg.evaluate(is_open))                                        # another page: shut
+            pg.click("#menu-btn"); until(pg, is_open)
+            pg.evaluate("history.back()"); until(pg, "S.tab === 'categories'"); quiet(pg)
+            self.assertFalse(pg.evaluate(is_open))                                        # a step back: shut
+            pg.click("#menu-btn"); until(pg, is_open)
+            pg.click("#nav a[href='#categories']"); quiet(pg)
+            self.assertFalse(pg.evaluate(is_open))                                        # its entry, the page already open: shut
+            self.assertEqual(pg.get_attribute("#menu-btn", "aria-expanded"), "false")
+        self._page(check, phone=True)
+
+    def test_the_list_follows_the_service_once_the_report_moved_transfers(self):
+        """Kategorisieren, working through the list: once the report has followed an assignment (a new state, pollStatus), the
+        page asks for the list's counts -- where they differ from what it followed by itself (the report paired a transfer anew:
+        a payment you gave a category no longer the other side of one, so the one it was paired with counts again -- night of
+        3.18.261), the list is drawn as the service has it; where they agree, it stays as it is (no redraw)."""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-f-amount > summary"); quiet(pg)
+            top = "[KZ.open.open, KZ.open.assigned, Math.round(KZ.open.open_sum * 100), Math.round(KZ.open.assigned_sum * 100), KZ.open.groups_total]"
+            want = pg.evaluate(top)
+            self.assertGreater(want[0] + want[1], 0)
+            pg.evaluate("KZ.worked = true; KZ.open.__mine = true; BER.as_of = 'before'")
+            pg.evaluate("pollStatus()"); quiet(pg)
+            self.assertTrue(pg.evaluate("!!KZ.open.__mine"))                              # the same counts: the list stays
+            pg.evaluate("KZ.worked = true; KZ.open.assigned -= 1; KZ.open.assigned_sum -= 2.5; BER.as_of = 'before'")      # one short
+            pg.evaluate("pollStatus()"); quiet(pg)
+            self.assertFalse(pg.evaluate("!!KZ.open.__mine"))                             # drawn as the service has it
+            self.assertEqual(pg.evaluate(top), want)
+        self._page(check)
 
     def test_top_edge_for_ios(self):
         """iOS (26 on) blurs the page's top under the status bar unless a fixed bar lies there -- the title bar, sticky, counted

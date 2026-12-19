@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.268 (2026-12-20 00:14)
+- iPhone: Menü bleibt offen, wenn die Seite dahinter im Hintergrund neu gezeichnet wird
+- Kategorisieren: Zähler folgen dem Dienst, wenn der Bericht nach dem Zuordnen eine Umbuchung neu paart
+- Entwicklung: Nachtlauf – Klickpfade prüfen nach Nebenschritten, ohne Zähler in Klammern, nach Halten und Zuordnen richtig; Belegtest räumt je Fall auf; Lagebild zählt eine Korrektur erst nach Ende des Nachtlaufs
+
 ## 3.18.267 (2026-12-19 23:08)
 - Kategorisieren: Ausrutscher einer Gegenpartei (einmal andere Kategorie) zählt nicht für ihre Wörter
 

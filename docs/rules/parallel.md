@@ -141,6 +141,7 @@ prüft `release.py` erneut – auch ohne Konflikt, denn Logikfehler meldet Git n
 ## Rot auf GitHub
 Der Chat, der veröffentlicht, wartet nicht auf GitHub (er sieht selbst nach; Warten kostet Zeit und Credits).
 Das Lagebild meldet einen roten Lauf jedem Chat einmal: der nächste behebt ihn zuerst, als eigene Version mit „fix ci“ (eine
-Version) bzw. „fix nightly“ (Nachtlauf) im Betreff – daran erkennt das Lagebild der anderen, dass es erledigt ist. Ein anderer war
+Version) bzw. „fix nightly“ (Nachtlauf) im Betreff – daran erkennt das Lagebild der anderen, dass es erledigt ist (beim Nachtlauf
+nur eine Version nach seinem Ende: wer ihn beheben will, wartet, bis er fertig ist – sonst fehlen die Jobs, die noch laufen). Ein anderer war
 schneller: die eigene Korrektur verwerfen, soweit sie dasselbe behebt. Nachtlauf: ein neuer Fall (Nummer ab 1.000.000) kommt nach
 der Korrektur in `FOUND` (`tests/fixtures.py`); nachprüfen mit `KONTOR_FUZZ_SEEDS=1000` und dem Fall.

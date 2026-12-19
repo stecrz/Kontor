@@ -75,7 +75,9 @@ waiting to be written; the cash flow counts these where their category says (sur
 cash flow estimates their position (by the user's earlier categories or by name and purpose). P = the share of the absolute amounts
 (signs ignored) of the N in those of all M, in euros only (accounts in another currency count in N and M but add no amount); rounded
 down and at most 99 % while anything is open. The bar's length is that share. Everything placed: "Alle M Umsätze sicher zugeordnet".
-Not shown when the filters leave no transaction.
+Not shown when the filters leave no transaction. After an assignment the page counts on by itself; once the report has followed it,
+the page checks these numbers with the service – a transfer it pairs anew (one side given a category: the other side counts again)
+changes M and N, and the list is then drawn as the service has it.
 
 ### categories.open.group — Gegenpartei (eine Gruppe)
 One counterparty. Its head line: on the left the name, in bold (or the start of the purpose), and in grey the accounts its

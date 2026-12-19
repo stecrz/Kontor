@@ -147,7 +147,9 @@ def ci_summary(push, night, since, who, now=None):
         if r["conclusion"] == "success":
             parts.append("Nachtlauf (Zufallsfälle) für %s grün" % ver)
         else:
-            fix = [c.split("\x1f") for c in since(str(r.get("created_at") or "")).split("\x1e") if "fix nightly" in c.split("\x1f")[0].lower()]
+            # only a fix once the night was over: one while it ran saw the jobs done by then, not what the others found (a fix
+            # of one job read as the whole night fixed)
+            fix = [c.split("\x1f") for c in since(str(r.get("updated_at") or r.get("created_at") or "")).split("\x1e") if "fix nightly" in c.split("\x1f")[0].lower()]
             if fix:
                 keys.append("night-fixed %s" % r.get("id"))
                 parts.append("Nachtlauf für %s rot, behoben in %s%s – die nächste Nacht prüft es" % (ver, fix[0][0].strip().split(":")[0],

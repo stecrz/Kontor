@@ -1939,7 +1939,7 @@ async function pollStatus(all) {
     await loadAll();
     const dr = $('#drawer');
     if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
-    else if (S.tab === 'categories' && (S.sub === 'doubts' || (!S.sub && KZ.worked)) && !all) kzTabsAgain($('#main'));          // (working through the list: it stays)
+    else if (S.tab === 'categories' && (S.sub === 'doubts' || (!S.sub && KZ.worked)) && !all) { kzTabsAgain($('#main')); if (!S.sub) await kzFollow(); }          // (working through the list: it stays)
     else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) { BER.redraw = true; if (!(await redrawQuiet())) return; }
     toastQuiet(t('auswertung_aktualisiert'));
   } else if (BER.redraw) await redrawQuiet();          // (put off while a field was typed in: now, once it is left)
@@ -9670,6 +9670,18 @@ function kzExactLater() {
     if (S.tab === 'categories' && !S.sub && !KZ.fly.size && KZ.open && KZ.open.inexact) { KZ.open.inexact = false; quietRoute(); }
   }, 0);
 }
+// the report followed your assignments (pollStatus): what it pairs as transfers may have moved with them (a payment you gave a
+// category is no longer the other side of one, and the one it was paired with counts again) -- the counts the page followed by
+// itself are then not the service's: asked, and where they differ, the list drawn as the service has it (else it stays as you
+// work through it)
+async function kzFollow() {
+  const here = KZ.open, n0 = KZ.n;
+  if (S.tab !== 'categories' || S.sub || !here || KZ.fly.size) return;
+  const top = o => [o.open, o.assigned, Math.round((o.open_sum || 0) * 100), Math.round((o.assigned_sum || 0) * 100), o.groups_total].join(' ');
+  let off; try { off = await api(`/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=${KZ.level || ''}`); } catch (e) { return; }
+  if (KZ.open !== here || KZ.n !== n0 || KZ.fly.size || S.tab !== 'categories' || S.sub || top(off) === top(here)) return;          // (worked on meanwhile: that follows by itself)
+  BER.redraw = true; await redrawQuiet();          // (a field typed in: once it is left)
+}
 // the list without transactions assigned meanwhile: a group without any left goes, one with some left keeps them (its count, sum,
 // days and suggestions follow); the counts above follow too -- how far it is, by number and by amount (in euros, as the service
 // counts them), the levels, the groups
@@ -10767,7 +10779,8 @@ async function route() {
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
-  sideOpen(false);
+  if (!sameTab) sideOpen(false);          // another page, or a step back or forward: the menu over it closes -- the same drawn anew
+                                          // (in the background: a category written) leaves it as it is (an entry closes it: #nav)
   if (S.tab !== 'transactions' && !(sameTab && S.tab === 'categories' && /^tx:/.test(DRW.key || ''))) closeDrawer();          // (a booking of Kategorisieren shown: it stays while the page is drawn anew)
   if (S.tab !== 'assistant') AS.prev = location.hash || '#overview';
   asLayout();
