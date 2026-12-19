@@ -186,13 +186,17 @@ def company_bought_on_seller_loan(d, lag, k, i):
 
 
 def bank_loan_for_a_flat(d, lag, k, i):
-    """A bank loan paid out to your account, the flat bought with it (saving into the flat), a rate and the bank's interest."""
+    """A bank loan paid out to your account, the flat bought with it (saving into the flat), a rate and the bank's interest. With
+    an odd lag the bank credits the rate in parts -- repayment and interest as credits of their own (by the lag, not by chance:
+    the mixed cases found stay as they were)."""
     x, rate, interest = 200000 * k, 900 * k, 500 * k
     d1, d2 = d + timedelta(lag), d + timedelta(20)
+    paid = ([(i + 5, "baufi", d2 + timedelta(lag), rate - interest, {"purpose": "Tilgung"}), (i + 7, "baufi", d2 + timedelta(lag), interest, {"purpose": "Zinsen"})]
+            if lag % 2 else [(i + 5, "baufi", d2 + timedelta(lag), rate, {"iban": "DE11", "purpose": "Rate"})])
     return Sc([(i, "baufi", d, -x, {"iban": "DE11", "purpose": "Auszahlung"}), (i + 1, "giro", d1, x, {"iban": "DE13"}),
                (i + 2, "giro", d1, -x, {"iban": "DE91", "name": "Notar", "cat": "Immobilienkauf"}), (i + 3, "immo", d1, x, {"purpose": "Kauf"}),
-               (i + 4, "giro", d2, -rate, {"iban": "DE13", "purpose": "Rate"}), (i + 5, "baufi", d2 + timedelta(lag), rate, {"iban": "DE11", "purpose": "Rate"}),
-               (i + 6, "baufi", month_end(d2 + timedelta(lag)), -interest, {"purpose": "Sollzinsen"})],
+               (i + 4, "giro", d2, -rate, {"iban": "DE13", "purpose": "Rate"})] + paid
+              + [(i + 6, "baufi", month_end(d2 + timedelta(lag)), -interest, {"purpose": "Sollzinsen"})],
               {"cashflow": {"positions": {"Immobilienkauf": "saving"}}},
               nw={"Privat": -interest},
               rows=[("Privat", "financing", "Baufinanzierung / Aufnahme", x, False), ("Privat", "investing", "Wohnung", -x, False),

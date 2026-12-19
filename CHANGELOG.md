@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.262 (2026-12-19 14:26)
+- Cashflow: Darlehensrate, die die Bank in Teilen gutschreibt (Tilgung + Zinsen), wird selbst erkannt – nicht mehr unter Unklar
+- Kategorien: Tilgung und Zinsen „nur ohne Konto“ statt „nötig“; Hinweis: Annuität nie kategorisieren, Darlehenskonto teilt selbst
+
 ## 3.18.261 (2026-12-18 23:08)
 - Entwicklung: Fahrplan – Entscheidungen zu Kategoriefilter, Zeitraum und Oder-Suche festgehalten
 

@@ -2316,6 +2316,11 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     # interest. Never a capital account or a deposit owed back.
     part_of: Dict[int, Tx] = {}                          # the rate -> the loan's credit
     part_done: Set[int] = set()
+    # The whole rate credited on the loan in parts (repayment and interest as credits of their own, the interest charged apart):
+    # one transfer -- the credits near the rate that add up to it, two to four, none of them the whole rate and none another
+    # rate's (it stood under "unclear", the credits as a change in value)
+    in_parts: Dict[int, List[Tx]] = {}                   # the rate -> the loan's credits that make it up
+    parts_done: Set[int] = set()
     claimed = {r_.id for r_ in reserved.values()}       # bookings by hand a payment to another area took
     lone = lambda x: mate.get(x.id) is None and x.id not in reserved and x.id not in claimed
     capital = shareholder_ids(ledger)
@@ -2364,10 +2369,16 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             continue
         cents = int(round(-t.amount * 100))
         near = [x for x in by_loan[p_t] if close(x, t)]
+        got = [x for x in near if x.amount > 0.005 and lone(x)]
+        whole = any(int(round(x.amount * 100)) == cents for x in got)
+        if not whole and 1 < len(got) <= 4 and int(round(sum(x.amount for x in got) * 100)) == cents \
+                and not any(x.id in parts_done for x in got) and not any(own_booking(x) for x in got):
+            in_parts[t.id] = got
+            parts_done.update(x.id for x in got)
+            continue
         if any(x.amount < 0 and _is_cost(x, cost_words) for x in near):
             continue                                     # the loan books its interest itself: nothing to split
-        got = [x for x in near if x.amount > 0.005 and lone(x)]
-        if any(int(round(x.amount * 100)) == cents for x in got) or (len(got) > 1 and int(round(sum(x.amount for x in got) * 100)) == cents):
+        if whole or (len(got) > 1 and int(round(sum(x.amount for x in got) * 100)) == cents):
             continue                                     # the whole rate was credited (in one, or in parts)
         c = [x for x in got if -t.amount * 0.05 <= x.amount < -t.amount - 0.005 and (not x.category_path or is_transfer(x.category_path))
              and not own_booking(x) and not _is_cost(x, cost_words)
@@ -2415,7 +2426,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         if role == "ignore":
             continue
         if role != "cash":
-            if o is not None or t.id in part_done:
+            if o is not None or t.id in part_done or t.id in parts_done:
                 if o is not None and t.amount > 0 and roles.get(o.account_uuid) not in ("cash", "ignore"):
                     # e.g. a loan the bank paid to the seller, booked on the loan and on the property: no money of yours moved,
                     # so the cash flow shows nothing -- kept for the investment's account (investments.py: paid by the loan)
@@ -2433,6 +2444,16 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                   lbl=("cf_name", name), **_grp(FIN_GROUPS, "interest"))
             if month_key(x.booking_date) != mk:          # credited in another month: that part is in transit over the month end
                 pairs.append((t.booking_date, x.booking_date, x.amount, t.account_uuid, x.account_uuid, t.id, x.id))
+            continue
+        if t.id in in_parts:                             # the whole rate credited in parts: repaid; interest charged apart counts as such
+            xs = in_parts[t.id]
+            name = nm(ledger.accounts[xs[0].account_uuid])
+            paired.add(t.id)
+            R.add("financing", row=name + " / Tilgung", mk=mk, amount=t.amount, account=xs[0].account_uuid, kind="repayment", nw=False, lbl=("cf_name", name),
+                  **_grp(FIN_GROUPS, "repayment"))
+            for x in xs:
+                if month_key(x.booking_date) != mk:      # credited in another month: in transit over the month end
+                    pairs.append((t.booking_date, x.booking_date, x.amount, t.account_uuid, x.account_uuid, t.id, x.id))
             continue
         if o is not None:                                # transfer within the area
             o_role = roles.get(o.account_uuid, "other")

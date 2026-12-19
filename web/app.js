@@ -9339,8 +9339,8 @@ async function vPositionen() {
 // -- not every row applies to everyone: no business, no revenue; all of them, one below the other) -- updated as you change a position below
 // [key (texts kb_<key>, kb_<key>_sub, kb_<key>_tip; a company's: kb_<key>_g …), group, positions, side ('p' private only,
 // 'f' business only, '' both), 1 = a subcategory of the row above, need: 'n' needed (the minimum: without it money counts in the
-// wrong place, once you have it at all -- the row's tip says when), 'e' the recommended minimum (less works: Kontor estimates or
-// puts things together)]. Every row with positions is a category to create (✓/○); a row without is only their parent (Darlehen:
+// wrong place, once you have it at all -- the row's tip says when), 'k' needed only for a loan without an account of its own
+// (with one Kontor splits every rate itself), 'e' the recommended minimum (less works: Kontor estimates or puts things together)]. Every row with positions is a category to create (✓/○); a row without is only their parent (Darlehen:
 // repayment and interest are two positions, so two categories); the grey names after "›" are examples of finer subcategories,
 // never needed. Each investment (a rented property, an equity stake) one branch, linked on its page under Investitionen, with a
 // category per line of its account below it -- the same for a property and a company bought (rent and costs count in the
@@ -9359,9 +9359,9 @@ const KB_TREE = [['work_income', 'einnahmen', ['work_income'], 'p', 0, 'e'], ['r
   ['inv', 'kb_g_inv', ['inv'], '', 0, 'n'], ['inv_income', 'kb_g_inv', ['inv_income'], '', 1, 'e'], ['inv_costs', 'kb_g_inv', ['inv_costs'], '', 1, 'e'],
   ['inv_price', 'kb_g_inv', ['inv_price'], '', 1, 'n'], ['inv_buy_costs', 'kb_g_inv', ['inv_buy_costs'], '', 1, 'n'],
   ['inv_sale_costs', 'kb_g_inv', ['inv_sale_costs'], '', 1, 'n'],
-  ['inv_interest', 'kb_g_inv', ['inv_interest'], '', 1, 'n'], ['inv_repayment', 'kb_g_inv', ['inv_repayment'], '', 1, 'n'],
+  ['inv_interest', 'kb_g_inv', ['inv_interest'], '', 1, 'k'], ['inv_repayment', 'kb_g_inv', ['inv_repayment'], '', 1, 'k'],
   ['saving', 'sek_investitionen', ['saving'], '', 0, 'n'], ['capital_income', 'sek_investitionen', ['capital_income'], '', 0, 'e'],
-  ['loans', 'finanzierung', [], ''], ['repayment', 'finanzierung', ['repayment'], '', 1, 'n'], ['loan_interest', 'finanzierung', ['loan_interest'], '', 1, 'n'],
+  ['loans', 'finanzierung', [], ''], ['repayment', 'finanzierung', ['repayment'], '', 1, 'k'], ['loan_interest', 'finanzierung', ['loan_interest'], '', 1, 'k'],
   ['partners', 'finanzierung', ['partners'], 'f', 0, 'n'], ['transfer', 'sonstiges', ['transfer'], '', 0, 'n']];
 // which row of an investment's branch a category of yours stands for: the branch itself, or a line of its account (by its
 // position, its name -- Kaufpreis, Kaufnebenkosten -- or which side its bookings are on); null: no investment's
@@ -9408,11 +9408,11 @@ function kbRefresh(eff) {
     const sub = kt(`kb_${k}_sub`), tip = kt(`kb_${KB_SAME_TIP.includes(k) ? 'more' : k}_tip`) + (have || !cat ? '' : ' ' + t('kb_anlegen'));
     rows += `<tr class="${have ? 'kb-ok' : cat ? '' : 'kb-par'}"><td class="kb-mark">${!cat ? '' : have ? '✓' : '○'}</td>`
       + `<td${below ? ' class="kb-below"' : ''}>${esc(kt(`kb_${k}`))}${sub ? ` <span class="muted">› ${esc(sub)}</span>` : ''}<span class="hq" tabindex="0" data-tip="${esc(tip)}">?</span></td>`
-      + `<td class="kb-need${need === 'n' ? ' kb-n' : ''}">${need ? esc(t(need === 'n' ? 'kb_noetig' : 'kb_empfohlen_stufe')) : ''}</td>`
+      + `<td class="kb-need${need === 'n' ? ' kb-n' : ''}">${need ? esc(t({n: 'kb_noetig', k: 'kb_ohne_konto_stufe'}[need] || 'kb_empfohlen_stufe')) : ''}</td>`
       + `<td${have ? ' class="kb-mine"' : ''}>${!cat ? '' : have ? names : esc(t('kb_keine'))}</td></tr>`;
   }
   const seg = [['p', t('kb_privat')], ['f', t('kb_geschaeftlich')]].map(([v, l]) => `<button type="button" data-side="${v}" class="${side === v ? 'on' : ''}" aria-pressed="${side === v}">${esc(l)}</button>`).join('');
-  body.innerHTML = `<p class="small kb-rule">${esc(t('kb_regel'))}${more('categories-tree')}</p><div class="seg small kb-side" role="group" aria-label="${esc(t('kb_seite'))}">${seg}</div><table class="plain kb-table" data-ex="accounts.positions.needs.rows"><thead><tr><th></th><th>${t('kb_empfohlen')} ${hq('kb_empfohlen')}</th><th>${t('kb_stufe')}${hq('kb_stufe')}</th><th>${t('kb_bei_dir')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  body.innerHTML = `<p class="small kb-rule">${esc(t('kb_regel'))}${more('categories-tree')}</p><div class="seg small kb-side" role="group" aria-label="${esc(t('kb_seite'))}">${seg}</div><table class="plain kb-table" data-ex="accounts.positions.needs.rows"><thead><tr><th></th><th>${t('kb_empfohlen')} ${hq('kb_empfohlen')}</th><th data-ex="accounts.positions.needs.need">${t('kb_stufe')}${hq('kb_stufe')}</th><th>${t('kb_bei_dir')}</th></tr></thead><tbody>${rows}</tbody></table>`;
   $$('.kb-side button', body).forEach(b => b.addEventListener('click', () => {
     try { localStorage.setItem('kontor.kbSide', b.dataset.side); } catch (e) { /* storage blocked: this view only */ }
     kbRefresh();

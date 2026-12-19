@@ -10094,24 +10094,25 @@ class BrowserTest(unittest.TestCase):
                 # every category to create is a row of its own (✓/○): Darlehen only their parent, Tilgung and Zinsen indented below it
                 # (two positions, two categories); the grey names after "›" only examples. Each investment one branch right after the
                 # expenses ("Immobilien & Beteiligungen"), a category per line of its account below it -- a property and a company alike.
-                # The column "Bedarf": nötig (the minimum, once it occurs) or empfohlen (the recommended minimum); a parent only: nothing
+                # The column "Bedarf": nötig (the minimum, once it occurs), nur ohne Konto (a loan's rows: only for a loan without an
+                # account -- with one Kontor splits every rate) or empfohlen (the recommended minimum); a parent only: nothing
                 kr = pg.evaluate("""[...document.querySelectorAll('.kb-table tbody tr')].map(r => ({sec: r.classList.contains('kb-sec'),
                     mark: r.cells[0].textContent.trim(), name: r.cells.length > 1 ? r.cells[1].childNodes[0].textContent.trim() : r.textContent.trim(),
                     below: !!r.querySelector('td.kb-below'), need: r.cells.length > 3 ? r.cells[2].textContent.trim() : '', mine: r.cells.length > 3 ? r.cells[3].textContent.trim() : ''}))""")
                 at = next(i for i, r in enumerate(kr) if r["name"] == "Darlehen" and not r["sec"])
                 self.assertEqual((kr[at]["mark"], kr[at]["below"], kr[at]["mine"], kr[at]["need"]), ("", False, "", ""))
-                self.assertEqual([(r["name"], r["below"], r["mark"] in "✓○" and r["mark"] != "", r["need"]) for r in kr[at + 1:at + 3]], [("Tilgung", True, True, "nötig"), ("Zinsen", True, True, "nötig")])
+                self.assertEqual([(r["name"], r["below"], r["mark"] in "✓○" and r["mark"] != "", r["need"]) for r in kr[at + 1:at + 3]], [("Tilgung", True, True, "nur ohne Konto"), ("Zinsen", True, True, "nur ohne Konto")])
                 secs = [r["name"] for r in kr if r["sec"]]
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Ausgaben"))), secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))))
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
                 im = next(i for i, r in enumerate(kr) if r["name"] == "‹Name der Anlage›")
                 self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 8]],
                                  [("‹Name der Anlage›", False, "nötig"), ("Erträge", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kaufpreis", True, "nötig"),
-                                  ("Kaufnebenkosten", True, "nötig"), ("Verkaufskosten", True, "nötig"), ("Zinsen", True, "nötig"), ("Tilgung", True, "nötig")])
+                                  ("Kaufnebenkosten", True, "nötig"), ("Verkaufskosten", True, "nötig"), ("Zinsen", True, "nur ohne Konto"), ("Tilgung", True, "nur ohne Konto")])
                 self.assertTrue(kr[im + 8]["sec"]); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
                 need = {r["name"]: r["need"] for r in kr if not r["sec"]}
                 self.assertEqual((need["Gehalt"], need["Wohnen"], need["Sparen & Anlegen"], need["Umbuchung"], need["Kapitalerträge"]), ("empfohlen", "empfohlen", "nötig", "nötig", "empfohlen"))
-                self.assertTrue(all(r["need"] in ("nötig", "empfohlen") for r in kr if not r["sec"] and r["mark"]))   # every category: one of the two
+                self.assertTrue(all(r["need"] in ("nötig", "nur ohne Konto", "empfohlen") for r in kr if not r["sec"] and r["mark"]))   # every category: one of the three
                 self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-help"), "categories-tree")
                 self.assertIn("Mindestanforderung", pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-tip"))
                 self.assertIn("Immobilie", pg.evaluate("[...document.querySelectorAll('.kb-table tr')].find(r => r.cells[1] && r.cells[1].childNodes[0].textContent.trim() === 'Sparen & Anlegen').querySelector('.hq').dataset.tip"))   # its purchase there

@@ -1619,6 +1619,45 @@ class Positions(Reconciles):
         owed = next(r for r in ds["balance"]["rows"] if r["id"] == "kredit")["amounts"][last]
         self.assertEqual((round(proj["kredit"] - owed, 2), round(ds["balance"]["projection"]["cash"][first] - 25000.0, 2)), (-100.0, 0.0))
 
+    def test_a_rate_credited_in_parts(self):
+        """The bank credits the whole rate on the loan in parts -- repayment and interest as credits of their own -- and
+        charges the interest apart: one transfer, the parts its other side (the rate stood under "unclear", the parts as a
+        change in value of the loan). The interest charged makes the interest row, the rest of the rate is the repayment; over
+        the month end the parts are in transit. Parts that do not add up to the rate are none."""
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        base = [(1, "giro", date(2025, 12, 5), 50000.0, {"cat": "Gehalt"}), (2, "darl", date(2025, 12, 6), -90000.0, {})]
+        rate = (3, "giro", date(2026, 2, 1), -1000.0, {"iban": "DE13", "purpose": "Rate"})
+        for what, extra, want in (
+                ("repayment and interest credited, the interest charged", [(4, "darl", date(2026, 2, 1), 700.0, {"purpose": "Tilgung"}),
+                 (5, "darl", date(2026, 2, 1), 300.0, {"purpose": "Zinsen"}), (6, "darl", date(2026, 2, 1), -300.0, {"purpose": "Zinsen"})],
+                 ({"2026-02": -700.0}, {"2026-02": -300.0})),
+                ("... the interest charged at the month end", [(4, "darl", date(2026, 2, 3), 640.0, {"purpose": "Tilgung"}),
+                 (5, "darl", date(2026, 2, 3), 360.0, {"purpose": "Zinsen"}), (6, "darl", date(2026, 2, 28), -360.0, {"purpose": "Sollzinsen"})],
+                 ({"2026-02": -640.0}, {"2026-02": -360.0})),
+                ("three parts, nothing charged", [(4, "darl", date(2026, 2, 2), 500.0, {}), (5, "darl", date(2026, 2, 2), 300.0, {}),
+                 (6, "darl", date(2026, 2, 2), 200.0, {})], ({"2026-02": -1000.0}, {}))):
+            data = build(base + [rate] + extra)
+            self.assertAddsUp(data)
+            p = data["Privat"]
+            f = rows(p, "financing")
+            self.assertEqual((nz(f["Darlehen Hausbau / Tilgung"]), nz(f.get("Darlehen Hausbau / Zinsen", {"amounts": {}}))), want, what)
+            self.assertFalse(rows(p, "unclear"), what)
+            self.assertFalse([z["row"] for z in rows(p, "valuation").values() if any(v for m, v in z["amounts"].items() if m >= "2026-01")], what)
+        # over the month end: credited in March, the rate in transit
+        data = build(base + [(3, "giro", date(2026, 2, 27), -1000.0, {"iban": "DE13"}), (4, "darl", date(2026, 3, 2), 750.0, {}),
+                             (5, "darl", date(2026, 3, 2), 250.0, {"purpose": "Zinsen"}), (6, "darl", date(2026, 3, 2), -250.0, {"purpose": "Zinsen"})])
+        self.assertAddsUp(data, allow=("ue_unterwegs",))
+        f = rows(data["Privat"], "financing")
+        self.assertEqual((nz(f["Darlehen Hausbau / Tilgung"]), nz(f["Darlehen Hausbau / Zinsen"])), ({"2026-02": -1000.0, "2026-03": 250.0}, {"2026-03": -250.0}))
+        self.assertFalse(rows(data["Privat"], "unclear"))
+        # parts that do not add up to the rate, or a credit that is the whole rate beside them: no parts of it
+        for extra in ([(4, "darl", date(2026, 2, 1), 700.0, {}), (5, "darl", date(2026, 2, 1), 250.0, {})],
+                      [(4, "darl", date(2026, 2, 1), 1000.0, {}), (5, "darl", date(2026, 2, 1), 600.0, {}), (6, "darl", date(2026, 2, 1), 400.0, {})]):
+            data = build(base + [rate] + extra)
+            self.assertAddsUp(data)
+            f = rows(data["Privat"], "financing")
+            self.assertNotEqual(nz(f.get("Darlehen Hausbau / Tilgung", {"amounts": {}})).get("2026-02"), -1000.0 if len(extra) == 2 else None, extra)
+
     def test_a_loan_that_credits_only_the_repayment(self):
         """The user, 2026-11-25: the loan accounts he knows credit the whole rate and book the interest apart; others should
         work as well. A lender's account that credits only the repayment part: the rate that left the bank names the loan
