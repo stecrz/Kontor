@@ -1807,6 +1807,13 @@ anhängen – nie löschen.
   Zeilen: „Alle“, „12M“ (letzte 12 Monate) und die letzten sechs Jahre, ältere über von–bis. Oder: die Suche konnte „a | b“ schon,
   „Bedingung hinzufügen“ nur Und – jetzt mit der Wahl „und/oder“ („oder“ als Alternative zum Wort davor). (umgesetzt in 3.18.257,
   3.18.258 und 3.18.260)
+- **Suche: Klammern, Und vor Oder, entweder–oder** (Nutzer, 2026-12-19: „Bau auch Klammern für die Oder-Gruppen in der Suche. Und
+  bindet stärker als Oder. Es sollte auch ein exklusives Oder geben, also entweder A oder B aber nicht beides“): bisher band „|“
+  enger als die Wörter nebeneinander (`a | b c` = (a oder b) und c, wie bei Google). Jetzt wie in Logik und SQL: nebeneinander vor
+  `^` vor `|` (`a b | c` = (a und b) oder c, mit oder ohne Leerzeichen) – eine Suche mit `|` und
+  weiteren Wörtern liest sich damit anders. Klammern `( )`, auch `-( )` und `name:( )`; `^` = genau eins (`a ^ b ^ c`: genau eins
+  der drei, nicht die Parität wie beim XOR der Logik – so meint man „entweder A oder B oder C“). „Bedingung hinzufügen“ hat „und“,
+  „oder“, „entweder oder“ und verknüpft immer mit der ganzen Suche davor (klammert sie, wo nötig).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut

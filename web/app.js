@@ -8076,7 +8076,7 @@ const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.acc
 // the search typed: searched once the typing pauses. Typed while the page is drawn anew (a search on its way, the bookings read
 // anew in the background): the field keeps what was typed since and where its cursor stands -- drawn with the text searched
 // before, it lost letters typed meanwhile --, and a search on its way for an older text is dropped, the newer one follows it
-const UFQ = {timer: 0, typed: null, field: 'name', neg: false, or: false};          // (field, neg, or: the condition to add, as chosen last -- ufqPop)
+const UFQ = {timer: 0, typed: null, field: 'name', neg: false, join: ''};          // (field, neg, join -- '', '|' or '^': the condition to add, as chosen last -- ufqPop)
 function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
 const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id] : null; };          // (the categories' field too)
@@ -8115,21 +8115,39 @@ function ufqPop(f) {
     ${UFQ_FIELDS.map(([k, l]) => `<label class="chk"><input type="checkbox" data-qin="${k}" ${(f.qin || []).includes(k) ? 'checked' : ''}><span>${t(l)}</span></label>`).join('')}</div></div>
   <div class="ufq-sws">${sw('ufq-any', f.qany, 'uf_q_any', 'uf_q_any_tip')}${sw('ufq-whole', f.qwhole, 'uf_q_whole', 'uf_q_whole_tip')}${sw('ufq-not', f.qnot, 'uf_q_not', 'uf_q_not_tip')}</div>
   <div class="ufq-sec" role="group" aria-label="${esc(t('uf_q_bedingung'))}"><div class="ufq-h">${t('uf_q_bedingung')}</div><div class="ufq-add">
-    <label class="fsel ufq-join-w"><select id="ufq-join" aria-label="${esc(t('uf_q_verknuepfung'))}" title="${esc(t('uf_q_verknuepfung_tip'))}" ${(UFQ.typed ?? f.q ?? '').trim() ? '' : 'disabled'}><option value="">${t('uf_q_und')}</option><option value="1" ${UFQ.or ? 'selected' : ''}>${t('uf_q_oder')}</option></select></label>
+    <label class="fsel ufq-join-w"><select id="ufq-join" aria-label="${esc(t('uf_q_verknuepfung'))}" title="${esc(t('uf_q_verknuepfung_tip'))}" ${(UFQ.typed ?? f.q ?? '').trim() ? '' : 'disabled'}>${[['', 'uf_q_und'], ['|', 'uf_q_oder'], ['^', 'uf_q_xor']].map(([v, k]) => `<option value="${v}" ${UFQ.join === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select></label>
     <label class="fsel"><select id="ufq-field" aria-label="${esc(t('uf_q_feld'))}" title="${esc(t('uf_q_feld'))}">${UFQ_FIELDS.map(([k, l]) => `<option value="${k}" ${UFQ.field === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></label>
     <label class="fsel"><select id="ufq-neg" aria-label="${esc(t('uf_q_wie'))}" title="${esc(t('uf_q_wie'))}"><option value="">${t('uf_q_enthaelt')}</option><option value="1" ${UFQ.neg ? 'selected' : ''}>${t('uf_q_enthaelt_nicht')}</option></select></label>
     <input type="text" id="ufq-text" placeholder="${esc(t(ph))}" aria-label="${esc(t('uf_q_wert'))}" autocomplete="off" spellcheck="false">
     <button class="small" id="ufq-add" title="${esc(t('uf_q_hinzu_tip'))}">${t('uf_q_hinzu')}</button></div></div>
   <button class="ghost small" id="ufq-std" ${set ? '' : 'disabled'}>${t('uf_spalten_standard')}</button></div></details>`;
 }
-// a condition as a word of the search: its field before it, in quotes where it holds a space or a bar (an amount or a day never:
-// in quotes they would be read as text), "-" before it for "enthält nicht"; quotes in a text: its parts, each a word of its own.
-// Joined with "oder": behind a bar, an alternative to the word before it ("name:rewe | name:edeka" -- either is enough; the words
-// before that must fit still, as the search reads "|"); "und", or nothing searched yet: a word of its own
+// a condition as a word of the search: its field before it, in quotes where it holds a space, a bar, ^ or a bracket (an amount or
+// a day never: in quotes they would be read as text), "-" before it for "enthält nicht"; quotes in a text: its parts, each a word
+// of its own (all of them must fit)
 function ufqWord(k, neg, v) {
   const pre = (neg ? '-' : '') + ufqPrefix(k) + ':';
-  if (k === 'amount' || k === 'date') { const x = v.replace(/[\s"|]+/g, ''); return x ? pre + x : ''; }
-  return v.split('"').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).map(x => pre + (/[\s|:]|^-/.test(x) ? '"' + x + '"' : x)).join(' ');
+  if (k === 'amount' || k === 'date') { const x = v.replace(/[\s"|^()]+/g, ''); return x ? pre + x : ''; }
+  return v.split('"').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).map(x => pre + (/[\s|:^()]|^-/.test(x) ? '"' + x + '"' : x)).join(' ');
+}
+// the condition joined to the search as typed: "und" side by side, "oder" behind " | ", "entweder oder" behind " ^ " -- the search
+// before it in brackets where it binds looser than the join (side by side binds closest, then ^, then |, as the service reads it):
+// the condition joins the whole search ("a | b" and c: "(a | b) c"); ^ to ^ one more of which exactly one must fit. Made whole
+// first as the service would read it: a quote not closed left out, a bracket never opened too, brackets not closed closed
+function ufqJoin(was, j, w) {
+  let q = was, out = '', depth = 0, inq = false; const top = new Set();
+  if ((q.match(/"/g) || []).length % 2) { const i = q.lastIndexOf('"'); q = q.slice(0, i) + ' ' + q.slice(i + 1); }
+  for (const c of q) {
+    if (c === '"') inq = !inq;
+    else if (!inq && c === '(') depth++;
+    else if (!inq && c === ')') { if (!depth) { out += ' '; continue; } depth--; }
+    else if (!inq && !depth && (c === '|' || c === '^')) top.add(c);
+    out += c;
+  }
+  q = (out.trim() + ')'.repeat(depth)).trim();
+  if (!q) return w;
+  const wrap = j === '' ? top.size > 0 : j === '^' && top.has('|');
+  return (wrap ? '(' + q + ')' : q) + (j ? ' ' + j + ' ' : ' ') + w;
 }
 function ufqBind(main, uf) {
   const d = $('#uf-f-qopt', main); if (!d) return;
@@ -8141,12 +8159,12 @@ function ufqBind(main, uf) {
   [['#ufq-any', 'qany'], ['#ufq-whole', 'qwhole'], ['#ufq-not', 'qnot']].forEach(([id, k]) => { const b = $(id, d); if (b) b.addEventListener('change', () => { uf[k] = b.checked; go(); }); });
   const std = $('#ufq-std', d); if (std) std.addEventListener('click', () => { $$('.ufq-sws input', d).forEach(b => { b.checked = false; }); Object.assign(uf, UFQ_STD); go(); });
   const fld = $('#ufq-field', d), neg = $('#ufq-neg', d), txt = $('#ufq-text', d), add = $('#ufq-add', d), join = $('#ufq-join', d), q0 = $('#uf-q');
-  if (join) join.addEventListener('change', () => { UFQ.or = join.value === '1'; });
-  if (join && q0) q0.addEventListener('input', () => { join.disabled = !q0.value.trim(); });          // ("oder" only with something to join to)
+  if (join) join.addEventListener('change', () => { UFQ.join = join.value; });
+  if (join && q0) q0.addEventListener('input', () => { join.disabled = !q0.value.trim(); });          // (a join only with something to join to)
   if (fld) fld.addEventListener('change', () => { UFQ.field = fld.value; txt.placeholder = t(fld.value === 'amount' ? 'uf_q_ph_betrag' : fld.value === 'date' ? 'uf_q_ph_datum' : 'uf_q_ph_text'); });
   if (neg) neg.addEventListener('change', () => { UFQ.neg = neg.value === '1'; });
   const put = () => { const w = ufqWord(fld.value, neg.value === '1', txt.value); if (!w) { txt.focus(); return; }
-    const was = (UFQ.typed ?? uf.q ?? '').trim(); ufqDrop(); uf.q = was ? was + (join && join.value === '1' ? ' | ' : ' ') + w : w; txt.value = ''; const q = $('#uf-q'); if (q) q.value = uf.q; route(); };
+    const was = (UFQ.typed ?? uf.q ?? '').trim(); ufqDrop(); uf.q = ufqJoin(was, join && !join.disabled ? join.value : '', w); txt.value = ''; const q = $('#uf-q'); if (q) q.value = uf.q; route(); };
   if (add) add.addEventListener('click', put);
   if (txt) txt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } });
 }

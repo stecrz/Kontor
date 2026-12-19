@@ -819,6 +819,61 @@ def check_search_options(t, run, rows, rnd):
             break
     # nonsense for the options: all fields, as without them
     t.assertEqual(ids("a", "q_in=x,y,,amountx"), ids("a"), "unbekannte Felder")
+    check_search_logic(t, ids, full, every, rnd)
+
+
+def check_search_logic(t, ids, full, every, rnd):
+    """Brackets, words side by side, ^ (exactly one) and | on this world: a random search of its words finds what the sets of
+    its words say -- side by side binds closest, then ^, then |, with or without spaces; "-" before a word or a bracket: all
+    the others; a field before a bracket: each word in it there (its own wins); a word right after | or ^ without one: the field
+    of the word right before it. The search written as a tree first, then as text, the rows each word finds alone combined."""
+    pool = sorted({w for v in full.values() for w in (v[0] + " " + v[1]).split() if len(w) >= 3 and w.isalpha()})[:300] + ["zzzz"]
+    pre = {"name": "name:", "purpose": rnd.choice(["zweck:", "purpose:"])}
+    seen = {}
+
+    def got(q):
+        if q not in seen:
+            seen[q] = ids(q)
+        return seen[q]
+    prec = lambda n: {"all": 3, "one": 2, "any": 1}.get(n[0], 4)
+
+    def build(depth):
+        r = rnd.random()
+        if depth == 0 or r < 0.3:
+            return ("w", rnd.choice(pool), rnd.choice([None, None, None, "name", "purpose"]), rnd.random() < 0.15)
+        if r < 0.38:
+            return ("not", build(depth - 1))
+        if r < 0.45:
+            return ("in", rnd.choice(["name", "purpose"]), build(depth - 1))
+        return (rnd.choice(["all", "one", "any"]), [build(depth - 1) for _ in range(rnd.randint(2, 3))])
+
+    def render(n, inherit, scope):          # -> the text, the rows it finds, the field the word last in it took (for one after | or ^)
+        if n[0] == "w":
+            _, w, f, neg = n
+            at = f or inherit or scope
+            s = got((pre[at] if at else "") + w)
+            return ("-" if neg else "") + (pre[f] if f else "") + w, (every - s) if neg else s, f or inherit
+        if n[0] == "not":
+            x, s, _ = render(n[1], None, scope)
+            return "-(" + x + ")", every - s, None
+        if n[0] == "in":
+            x, s, _ = render(n[2], None, n[1])
+            return pre[n[1]] + "(" + x + ")", s, None
+        op, text, sets, last = n[0], "", [], None
+        for i, c in enumerate(n[1]):
+            wrap = prec(c) < prec(n) or (op == "one" and c[0] == "one") or rnd.random() < 0.15          # (^ of ^ in brackets: exactly one of two, not of all)
+            x, s, l = render(c, None if wrap else (inherit if i == 0 else None if op == "all" else last), scope)
+            if wrap:
+                x, l = "(" + x + ")", None
+            text += x if i == 0 else (" " if op == "all" else rnd.choice([" | ", "|", " |"] if op == "any" else [" ^ ", "^", "^ "])) + x
+            sets.append(s); last = l
+        s = (set.intersection(*sets) if op == "all" else set.union(*sets) if op == "any"
+             else {i for i in every if sum(i in x for x in sets) == 1})
+        return text, s, last
+
+    for _ in range(5):
+        q, want, _ = render(build(rnd.randint(1, 3)), None, None)
+        t.assertEqual(got(q), want, q)
 
 
 def check_receipt_filter(t, run, rnd):

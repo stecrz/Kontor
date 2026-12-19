@@ -4861,48 +4861,118 @@ def _date_fits(r: Tuple[str, str, str, bool], day: str) -> bool:
     return {"": first <= day <= last, "<": day < first, "<=": day <= last, ">": day > last, ">=": day >= first}[op]
 
 
+_GROUP_DEPTH = 12                                      # brackets in brackets deeper than this: no group of their own (countless "(" stop nothing)
+
+
 def search_parse(q: str) -> List[Tuple[str, Any]]:
     """The words of a search on the transactions page, each of which must fit (as in MoneyMoney) -- as typed:
-    ("word", (w, quoted)), ("not", term), ("any", [term, ...]), ("in", (fields, term)). "text" in quotes is one word; "-word"
-    (a minus before a letter or a quote): it must not fit; "a | b" or "a|b": either; "name:rewe", "-zweck:pfand", "betrag:>50",
-    'name:"rewe markt"': the word in that field only (SEARCH_PREFIX) -- an alternative without one takes the field of the one
-    before it ("name:rewe|edeka"). No patterns of characters (a regular expression typed could take the service for ages)."""
-    out: List[Tuple[str, Any]] = []
+    ("word", (w, quoted)), ("not", term), ("in", (fields, term)), and what is joined: ("all", [term, ...]) -- every one,
+    ("any", [term, ...]) -- either, ("one", [term, ...]) -- exactly one. "text" in quotes is one word; "-word" (a minus before a
+    letter or a quote): it must not fit. Words side by side: all of them; "a ^ b": one of them, not both ("a ^ b ^ c": exactly
+    one); "a | b": either -- side by side binds closest, then ^, then | ("a b | c" = "(a b) | c", with or without spaces);
+    brackets group: "(a | b) c", "-(a b)", "name:(rewe | edeka)" (the field for each word in them without one of its own).
+    "name:rewe", "-zweck:pfand", "betrag:>50", 'name:"rewe markt"': the word in that field only (SEARCH_PREFIX) -- a word right
+    after | or ^ without one takes the field of the word right before it ("name:rewe|edeka"). A bracket not closed closes at the
+    end, one never opened is left out. No patterns of characters (a regular expression typed could take the service for ages);
+    each step linear in the length."""
     q = (q or "").lower()
     if q.count('"') % 2:                               # a quote not closed (yet): left out
         i = q.rfind('"')
         q = q[:i] + " " + q[i + 1:]
 
-    def bare(x: str) -> str:                           # outside quotes -- each step linear in the length (a request with a
-        x = re.sub(r"\s+", " ", x)                    # long run of spaces stops nothing)
-        x = re.sub(r" ?\|[ |]*", "|", x)              # "a | b", "a || b", "a | | b": one word "a|b"
-        x = re.sub(r"\b(%s): (?=[^ |])" % _PREFIXES, r"\1:", x)          # "name: rewe": one word
+    def bare(x: str) -> str:                           # outside quotes (a long run of spaces stops nothing)
+        x = re.sub(r"\s+", " ", x)
+        x = re.sub(r"\b(%s): (?=[^ |^)])" % _PREFIXES, r"\1:", x)          # "name: rewe", "name: (": one word
         return re.sub(r"\b[a-z]{2}\d{2}(?: ?[0-9a-z]{4})+(?: ?[0-9a-z]{1,3})?\b", lambda m: m.group(0).replace(" ", ""), x)     # an IBAN in groups of four: one word
     q = '"'.join(bare(x) if i % 2 == 0 else x for i, x in enumerate(q.split('"')))          # (in quotes: as typed -- a name with "AB12 Shop" in it)
-    one = r'-?(?:(?:%s):)?"[^"]*"|[^\s"|]+' % _PREFIXES
-    for tok in re.findall(r'(?:%s)(?:\|(?:%s))*\|?|\|' % (one, one), q):
-        alts: List[Tuple[str, Any]] = []
-        last: Optional[Tuple[str, ...]] = None
-        for part in re.findall(r'-?(?:(?:%s):)?"[^"]*"|[^"|]+' % _PREFIXES, tok):
-            neg = part.startswith("-") and len(part) > 1 and (part[1] == '"' or not (part[1].isdigit() or part[1] in ".,"))
-            body = part[1:] if neg else part
-            m = _PREFIX_RE.match(body)
-            fields = (SEARCH_PREFIX[m.group(1)],) if m else last
-            if m:
-                body = body[m.end():]
-            quoted = body.startswith('"')
-            w = (body[1:-1] if quoted else body).strip()
-            if not w:
+    # the pieces: a word (maybe in quotes, with its minus and field), a bracket that opens (with its minus and field), |, ^, ")"
+    toks = re.findall(r'-?(?:(?:%s):)?(?:"[^"]*"|\()|[|^)]|[^\s"|^()]+' % _PREFIXES, q)
+    n = len(toks)
+    st: Dict[str, Any] = {"at": 0, "last": None, "op": False, "skip": 0}          # where, the field of the word before, right after | or ^, brackets left out
+
+    def word(tok: str, inherit: Optional[Tuple[str, ...]]) -> Optional[Tuple[str, Any]]:
+        neg = tok.startswith("-") and len(tok) > 1 and (tok[1] == '"' or not (tok[1].isdigit() or tok[1] in ".,"))
+        body = tok[1:] if neg else tok
+        m = _PREFIX_RE.match(body)
+        fields = (SEARCH_PREFIX[m.group(1)],) if m else inherit
+        if m:
+            body = body[m.end():]
+        quoted = body.startswith('"')
+        w = (body[1:-1] if quoted else body).strip()
+        if not w:
+            return None
+        st["last"] = fields
+        term: Tuple[str, Any] = ("word", (w, quoted))
+        if fields:
+            term = ("in", (fields, term))
+        return ("not", term) if neg else term
+
+    def one(depth: int) -> Optional[Tuple[str, Any]]:          # a word or a group -- None: the end, | or ^, or a bracket that closes
+        while st["at"] < n:
+            tok = toks[st["at"]]
+            if tok in ("|", "^"):
+                return None
+            if tok == ")":
+                if not st["skip"] and depth:
+                    return None
+                st["skip"] = max(0, st["skip"] - 1)    # (the close of a bracket left out -- or of none opened: left out too)
+                st["at"] += 1
                 continue
-            last = fields
-            term: Tuple[str, Any] = ("word", (w, quoted))
-            if fields:
-                term = ("in", (fields, term))
-            alts.append(("not", term) if neg else term)
-        if len(alts) == 1:
-            out.append(alts[0])
-        elif alts:
-            out.append(("any", alts))
+            st["at"] += 1
+            after, st["op"] = st["op"], False
+            if tok.endswith("("):
+                if depth >= _GROUP_DEPTH:
+                    st["skip"] += 1
+                    continue
+                neg = tok.startswith("-")
+                m = _PREFIX_RE.match(tok[1:] if neg else tok)
+                st["last"] = None
+                inner = either(depth + 1)
+                if st["at"] < n and toks[st["at"]] == ")":
+                    st["at"] += 1
+                st["last"] = None
+                if inner is None:
+                    continue
+                if m:
+                    inner = ("in", ((SEARCH_PREFIX[m.group(1)],), inner))
+                return ("not", inner) if neg else inner
+            got = word(tok, st["last"] if after else None)
+            if got is not None:
+                return got
+        return None
+
+    def every(depth: int) -> Optional[Tuple[str, Any]]:          # side by side: all of them
+        items: List[Tuple[str, Any]] = []
+        while True:
+            x = one(depth)
+            if x is None:
+                break
+            items.append(x)                            # (a group kept as one: "one word enough" takes it whole)
+        return None if not items else items[0] if len(items) == 1 else ("all", items)
+
+    def joined(depth: int, op: str, part: Any, kind: str) -> Optional[Tuple[str, Any]]:
+        items: List[Tuple[str, Any]] = []
+        x = part(depth)
+        while True:
+            if x is not None:
+                items.extend(x[1] if kind == "any" and x[0] == "any" else [x])          # (either of either: one list; not exactly one)
+            if not (st["at"] < n and toks[st["at"]] == op):
+                break
+            st["at"] += 1
+            st["op"] = True
+            x = part(depth)
+        return None if not items else items[0] if len(items) == 1 else (kind, items)
+
+    def either(depth: int) -> Optional[Tuple[str, Any]]:          # a | b: either -- of a ^ b: exactly one -- of words side by side
+        return joined(depth, "|", lambda d: joined(d, "^", every, "one"), "any")
+
+    out: List[Tuple[str, Any]] = []
+    while st["at"] < n:
+        x = either(0)
+        if x is not None:
+            out.extend(x[1] if x[0] == "all" else [x])
+        if st["at"] < n:                               # (nothing stops it at the top: only on, whatever comes)
+            st["at"] += 1
     return out
 
 
@@ -4912,15 +4982,15 @@ def _legacy(term: Tuple[str, Any]) -> Tuple[str, Any]:
         return _search_word(v[0], v[1])
     if k == "not":
         return ("not", _legacy(v))
-    if k == "any":
-        return ("any", [_legacy(x) for x in v])
+    if k in ("any", "all", "one"):
+        return (k, [_legacy(x) for x in v])
     return ("in", (v[0], _legacy(v[1])))
 
 
 def search_terms(q: str) -> List[Tuple[str, Any]]:
     """search_parse, each word as it is read: ("text", s), ("amount", (sign, x)), ("number", (s, x)), ("cmp", (op, x)) -- an
     amount ("75", "-75", "12,50", ">100", "<=50"): with a sign or decimals the amount alone, a plain number the amount (either
-    sign) or the text, with < or > the amount without its sign -- in ("not", term), ("any", [term, ...]), ("in", (fields, term))."""
+    sign) or the text, with < or > the amount without its sign -- in ("not", term), ("any"/"all"/"one", [term, ...]), ("in", (fields, term))."""
     return [_legacy(t) for t in search_parse(q)]
 
 
@@ -4950,8 +5020,8 @@ def _compile(term: Tuple[str, Any]) -> Tuple[str, Any]:
     k, v = term
     if k == "not":
         return ("not", _compile(v))
-    if k == "any":
-        return ("any", [_compile(x) for x in v])
+    if k in ("any", "all", "one"):
+        return (k, [_compile(x) for x in v])
     if k == "in":
         return ("in", (frozenset(v[0]), _compile(v[1])))
     if k == "word":
@@ -5025,7 +5095,17 @@ def _fits(c: Tuple[str, Any], r: SearchRec, scope: frozenset, whole: bool) -> bo
         return not _fits(v, r, scope, whole)
     if k == "any":
         return any(_fits(x, r, scope, whole) for x in v)
-    return _fits(v[1], r, v[0], whole)                 # ("in"): the word's own field
+    if k == "all":
+        return all(_fits(x, r, scope, whole) for x in v)
+    if k == "one":                                     # exactly one (a second one: no more looked at)
+        hit = False
+        for x in v:
+            if _fits(x, r, scope, whole):
+                if hit:
+                    return False
+                hit = True
+        return hit
+    return _fits(v[1], r, v[0], whole)                 # ("in"): the word's own field (or a group's)
 
 
 def search_match(compiled: List[Tuple[str, Any]], r: SearchRec, scope: frozenset = SEARCH_ALL, either: bool = False,

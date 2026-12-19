@@ -27,7 +27,10 @@ purpose, Umsatzart (booking text), MoneyMoney's comment, category, account name,
 ID, end-to-end reference, amount, booking day; umlauts and accents as written without them – "Mueller" = "Müller"; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
 out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
 number in the text; a day "12.03.2026" or a month "03.2026" = the bookings of that day or month, or the text; a field before a
-word – see transactions.searchoptions); "Filter aufheben" (right beside the count below, shown while a filter is set or an account is chosen) clears every filter and the account
+word – see transactions.searchoptions; beyond MoneyMoney "-word" = without it, "a | b" = either or both, "a ^ b" = exactly one
+(not both; "a ^ b ^ c" exactly one of the three), words side by side bind closest, then ^, then | ("a b | c" = "(a b) | c", with
+or without spaces); brackets group – "(a | b) c", "-(a b)", "name:(a | b)" (the field for each word in them without its own); a
+bracket not closed closes at the end, one never opened counts for nothing, brackets deeper than twelve group nothing); "Filter aufheben" (right beside the count below, shown while a filter is set or an account is chosen) clears every filter and the account
 chosen, not the Bereich. Below, only when there is any: a chip
 "Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked elsewhere (a cash flow figure, unclear
 transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the figure clicked also counted
@@ -49,10 +52,13 @@ search does not fit. Without words to search the options change nothing. A word'
 'name:"rewe markt"', "betrag:>50", "datum:03.2026", German or English names (name, zweck/verwendungszweck/purpose,
 art/umsatzart/buchungstext/type, kommentar/comment, kategorie/category, konto/account, iban/ref/referenz, betrag/amount,
 datum/date) – searches only there, whatever is ticked; an alternative without one takes the field before it ("name:rewe|edeka").
-"Bedingung hinzufügen": "und"/"oder", field, "enthält"/"enthält nicht" and a text put into the search as such a word (in quotes where
-it holds a space; an amount or a day never) – so several conditions combine, and the field shows all that is searched. "und": a word
-of its own (all must fit); "oder" (only with words in the search): behind " | " as an alternative to the word before it
-("name:rewe | name:edeka": either is enough – the words before those must fit still).
+"Bedingung hinzufügen": "und"/"oder"/"entweder oder", field, "enthält"/"enthält nicht" and a text put into the search as such a word
+(in quotes where it holds a space, a bar, ^ or a bracket; an amount or a day never) – so several conditions combine, and the field
+shows all that is searched. The join (only with words in the search): "und" side by side (must fit as well), "oder" behind " | "
+(the search before or the condition), "entweder oder" behind " ^ " (exactly one); the condition always joins the whole search
+before it – put in brackets where it binds looser than the join ("name:rewe | name:edeka", then "und betrag:>50":
+"(name:rewe | name:edeka) betrag:>50"); ^ after ^ adds one more of which exactly one must fit; a bracket or quote not closed in
+the search is made whole first, as the search reads it.
 
 ## transactions.period — Zeitraum
 The booking dates shown, both days included; the button names them ("2025", "Letzte 12 Monate", "01.03.2025 – 30.06.2025", "Ab …",

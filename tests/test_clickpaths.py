@@ -2590,7 +2590,7 @@ class Walk:
         words = self.js("[...new Set(UMS.transactions.slice(0, 40).flatMap(u => (u.name || '').toLowerCase().split(/\\s+/)).filter(w => /^[a-zäöüß]{3,}$/.test(w)))]") or ["miete"]
         text = " ".join(rnd.choice(words)[:rnd.randint(2, 9)] for _ in range(rnd.randint(1, 3)))
         if rnd.random() < 0.3:
-            text += rnd.choice([" -x", " | ab", ' "' + rnd.choice(words)[:4] + '"', " 12", " >5"])
+            text += rnd.choice([" -x", " | ab", ' "' + rnd.choice(words)[:4] + '"', " 12", " >5", " ^ ab", " (ab | cd)", " -(ab ^ cd)", " (ab", ' "ab', "|ab) x"])
         ops = []
         for ch in text:
             ops.append(("type", ch))
@@ -2631,31 +2631,63 @@ class Walk:
             self.js("q => { window.__cpSlowMs = 0; ufqDrop(); if (S.uf.q !== q) { S.uf.q = q; route(); } }", was)
             self.settle()
 
+    @staticmethod
+    def joined(was, j, w):
+        """A condition joined to the search as typed (the page's ufqJoin, the test's own): a quote not closed left out, a bracket
+        never opened too, brackets not closed closed; in brackets where the search binds looser than the join (side by side, then
+        ^, then |) -- ^ to ^ not."""
+        q = was
+        if q.count('"') % 2:
+            i = q.rfind('"'); q = q[:i] + " " + q[i + 1:]
+        depth, inq, top, out = 0, False, set(), ""
+        for c in q:
+            if c == '"':
+                inq = not inq
+            elif not inq and c == "(":
+                depth += 1
+            elif not inq and c == ")":
+                if not depth:
+                    out += " "
+                    continue
+                depth -= 1
+            elif not inq and not depth and c in "|^":
+                top.add(c)
+            out += c
+        q = (out.strip() + ")" * depth).strip()
+        if not q:
+            return w
+        wrap = bool(top) if j == "" else (j == "^" and "|" in top)
+        return ("(" + q + ")" if wrap else q) + (" %s " % j if j else " ") + w
+
     def search_condition(self, rnd, want, words):
-        """Umsätze & Belege, the search's options: a condition added -- a field, "enthält" or "enthält nicht", a text, an amount or
-        a day --, by Enter or its button: the search is the words before and the condition as a word with its field ("betrag:>100",
-        '-name:"zum loewen"'), in the field and asked for; the panel stays open, the text gone, the field and how as chosen."""
+        """Umsätze & Belege, the search's options: a condition added -- "und", "oder" or "entweder oder", a field, "enthält" or
+        "enthält nicht", a text, an amount or a day --, by Enter or its button: the search is the words before (in brackets where
+        they bind looser than the join; a bracket not closed closed, a quote not closed left out) and the condition as a word with
+        its field ("betrag:>100", '-name:"zum loewen"'), in the field and asked for; the panel stays open, the text gone, the
+        field, how and the join as chosen."""
         if not self.js("!!document.querySelector('#uf-f-qopt > summary')"):
             return
         k = rnd.choice(["name", "purpose", "type", "comment", "category", "account", "refs", "amount", "date"]); neg = rnd.random() < 0.35
-        v = (rnd.choice(["12,50", " >100", "<=20", "-75", ">= 1.000", "0"]) if k == "amount" else rnd.choice(["2026", "03.2026", ">=01.01.2025", "15.3.", "2025-12"]) if k == "date"
-             else rnd.choice([rnd.choice(words), " ".join(rnd.sample(words, min(2, len(words)))), rnd.choice(words)[:3] + ":x", "-" + rnd.choice(words), '"' + rnd.choice(words) + '" x']))
+        v = (rnd.choice(["12,50", " >100", "<=20", "-75", ">= 1.000", "0", "(>100)"]) if k == "amount" else rnd.choice(["2026", "03.2026", ">=01.01.2025", "15.3.", "2025-12", "(2026)"]) if k == "date"
+             else rnd.choice([rnd.choice(words), " ".join(rnd.sample(words, min(2, len(words)))), rnd.choice(words)[:3] + ":x", "-" + rnd.choice(words), '"' + rnd.choice(words) + '" x',
+                              rnd.choice(words) + " (x)", "a^" + rnd.choice(words), "(" + rnd.choice(words)]))
         en = self.js("LANG") == "en"
         pre = ("-" if neg else "") + dict(zip(["name", "purpose", "type", "comment", "category", "account", "refs", "amount", "date"],
                                               "name purpose type comment category account ref amount date".split() if en
                                               else "name zweck art kommentar kategorie konto iban betrag datum".split()))[k] + ":"
         if k in ("amount", "date"):
-            word = pre + "".join(c for c in v if not c.isspace() and c not in '"|')
+            word = pre + "".join(c for c in v if not c.isspace() and c not in '"|^()')
         else:
-            word = " ".join(pre + ('"%s"' % x if any(c.isspace() or c in "|:" for c in x) or x.startswith("-") else x) for x in (" ".join(p.split()) for p in v.split('"')) if x)
+            word = " ".join(pre + ('"%s"' % x if any(c.isspace() or c in "|:^()" for c in x) or x.startswith("-") else x) for x in (" ".join(p.split()) for p in v.split('"')) if x)
         self.note("Suchoption: %s %s %r" % (k, "enthält nicht" if neg else "enthält", v))          # (und/oder: noted once chosen below)
         if not self.js("document.querySelector('#uf-f-qopt').open"):
             (self.pg.locator("#uf-f-qopt > summary").tap if self.mobile else self.pg.locator("#uf-f-qopt > summary").click)(timeout=5000)
             if not self.until("document.querySelector('#uf-f-qopt').open", 5):
                 return self.problem("Suchoptionen: öffnen sich nicht")
-        orr = bool(want.strip()) and rnd.random() < 0.35          # ("oder": only with words to join to -- else it stands disabled)
+        j = rnd.choice(["", "", "|", "^"]) if want.strip() else ""          # (a join only with words to join to -- else it stands disabled)
         if want.strip():
-            self.pg.select_option("#ufq-join", "1" if orr else "", timeout=4000)
+            self.pg.select_option("#ufq-join", j, timeout=4000)
+            self.note("Suchoption verknüpft mit %s" % {"": "und", "|": "oder", "^": "entweder oder"}[j])
         elif not self.js("document.querySelector('#ufq-join').disabled"):
             self.problem("Suchoption: „und/oder“ wählbar, obwohl nichts gesucht wird")
         self.pg.select_option("#ufq-field", k, timeout=4000); self.pg.select_option("#ufq-neg", "1" if neg else "", timeout=4000)
@@ -2666,13 +2698,13 @@ class Walk:
             (self.pg.locator("#ufq-add").tap if self.mobile else self.pg.locator("#ufq-add").click)(timeout=5000)
         if not self.until("!UFQ.timer && !ROUTE_LIVE", 15) or not self.settle():
             return
-        then = (want.strip() + (" | " if orr else " ") + word).strip()
+        then = self.joined(want.strip(), j, word)
         got = self.js("[S.uf.q, document.querySelector('#uf-q').value, umsQuery().get('q') || '']")
         if got != [then, then, then]:
             self.problem("Suchoption %s %r: gesucht %r statt %r, im Feld %r, gefragt %r" % (k, v, got[0], then, got[1], got[2]))
         got = self.js("(() => { const d = document.querySelector('#uf-f-qopt'); return d ? [d.open, document.querySelector('#ufq-text').value, document.querySelector('#ufq-field').value, document.querySelector('#ufq-neg').value, document.querySelector('#ufq-join').disabled] : null; })()")
-        if want.strip() and got and self.js("document.querySelector('#ufq-join').value") != ("1" if orr else ""):
-            self.problem("Suchoption: danach %s statt %s" % (self.js("document.querySelector('#ufq-join').value") or "und", "oder" if orr else "und"))
+        if want.strip() and got and self.js("document.querySelector('#ufq-join').value") != j:
+            self.problem("Suchoption: danach %r statt %r" % (self.js("document.querySelector('#ufq-join').value"), j))
         if got != [True, "", k, "1" if neg else "", False]:
             self.problem("Suchoption %s: danach offen, Text, Feld, wie: %r" % (k, got))
         self.check()
@@ -3777,6 +3809,13 @@ class KeyboardTest(_Kontor, unittest.TestCase):
 
 class CheckerTest(unittest.TestCase):
     """The layout check finds what it looks for, on a page made of mistakes -- and lets pass what is meant so."""
+
+    def test_search_joined(self):
+        """The click paths' own join of a condition to the search (Walk.joined) -- as the page's ufqJoin (test_e2e's browser test
+        holds that to the same cases), and as the service reads it: the whole search joined."""
+        for was, j, then, meant in T.SEARCH_JOINS:
+            self.assertEqual(Walk.joined(was, j, "W"), then, (was, j))
+            self.assertEqual(service.search_parse(then), service.search_parse(meant), (was, j))
 
     def test_finds_cut_covered_and_outside(self):
         sync_playwright = TT._playwright()

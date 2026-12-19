@@ -1370,6 +1370,9 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .ufq-add { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:6px; } .ufq-add .fsel { max-width:none; } .ufq-add .fsel select { width:100%; }
 /* und/oder, field and how in a row, the text and its button below -- how and the button in one column at the right */
 .ufq-add input { grid-column:1 / 3; min-width:0; width:100%; box-sizing:border-box; } .ufq-add button { grid-column:3; }
+/* narrow (iPhone): the join in a row of its own -- "entweder oder" beside field and how left the field a letter */
+@media (max-width:700px) { .ufq-add { grid-template-columns:minmax(0, 1fr) auto; } .ufq-add .ufq-join-w { grid-column:1 / -1; justify-self:start; }
+  .ufq-add input { grid-column:1; } .ufq-add button { grid-column:2; } }
 .fpop-p #ufq-std { align-self:flex-start; }
 .uf-kchips { display:flex; flex-wrap:wrap; gap:6px; } .uf-kchips .chip { max-width:100%; } #uf-counted { margin-top:-4px; }          /* the categories chosen, in their pop-up button below its field */
 .uf-years { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:2px; padding:2px; background:var(--group); border:1px solid var(--line); border-radius:9px; }

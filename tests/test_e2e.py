@@ -1115,6 +1115,18 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(prog, "bleibt.py"))); self.assertEqual(open(os.path.join(prog, "VERSION")).read().strip(), "9.9.11")
 
 
+# a condition joined to the search as typed ("Bedingung hinzufügen": the page's ufqJoin, the click paths' Walk.joined): the search,
+# the join ("" und, "|" oder, "^" entweder oder), what comes of it with the condition W -- and how the service reads that, the
+# search in brackets as meant (a bracket or quote not closed, a bracket never opened, as the service reads them)
+SEARCH_JOINS = (("a b", "", "a b W", "a b W"), ("a | b", "", "(a | b) W", "(a | b) W"), ("a ^ b", "", "(a ^ b) W", "(a ^ b) W"),
+                ("a | b", "|", "a | b | W", "a | b | W"), ("a ^ b", "^", "a ^ b ^ W", "a ^ b ^ W"), ("a | b", "^", "(a | b) ^ W", "(a | b) ^ W"),
+                ("a b", "^", "a b ^ W", "(a b) ^ W"), ("a ^ b", "|", "a ^ b | W", "(a ^ b) | W"), ("(a | b) c", "", "(a | b) c W", "(a | b) c W"),
+                ("(a | b", "", "(a | b) W", "(a | b) W"), ('a "b | c', "", "(a  b | c) W", "(a b | c) W"), ('"x | y" z', "", '"x | y" z W', '"x | y" z W'),
+                ("a ) | b", "", "(a   | b) W", "(a | b) W"), ("  ", "|", "W", "W"), ("-(a | b)", "^", "-(a | b) ^ W", "(-(a | b)) ^ W"),
+                ("a|b", "", "(a|b) W", "(a | b) W"), ('"(" a', "", '"(" a W', '"(" a W'), ("((a ^ b)", "^", "((a ^ b)) ^ W", "(a ^ b) ^ W"),
+                (")) a", "^", "a ^ W", "a ^ W"), ("a b | c d", "^", "(a b | c d) ^ W", "((a b) | (c d)) ^ W"))
+
+
 class TransactionSearchTests(unittest.TestCase):
     """The words of a search on Umsätze & Belege (service.search_terms / search_fits)."""
 
@@ -1152,12 +1164,13 @@ class TransactionSearchTests(unittest.TestCase):
 
     def test_without_and_either(self):
         """Beyond MoneyMoney: "-word" -- it must not fit (a minus before a number stays an amount: outflows); "a | b", "a|b",
-        "a || b" -- either; a "|" inside quotes is text, a quote not closed is left out. No patterns of characters: a search as long
+        "a || b" -- either (words side by side bind closer: "a | b c" = "a | (b c)"); a "|" inside quotes is text, a quote not closed is left out. No patterns of characters: a search as long
         as a request is read at once, whatever it holds."""
         import service
         T, fits = service.search_terms, service.search_fits
         self.assertEqual(T("amazon -prime"), [("text", "amazon"), ("not", ("text", "prime"))])
-        self.assertEqual(T('amazon | ebay -"prime video"'), [("any", [("text", "amazon"), ("text", "ebay")]), ("not", ("text", "prime video"))])
+        self.assertEqual(T('(amazon | ebay) -"prime video"'), [("any", [("text", "amazon"), ("text", "ebay")]), ("not", ("text", "prime video"))])
+        self.assertEqual(T('amazon | ebay -"prime video"'), [("any", [("text", "amazon"), ("all", [("text", "ebay"), ("not", ("text", "prime video"))])])])
         for q in ("amazon|ebay", "amazon || ebay", "amazon |ebay"):
             self.assertEqual(T(q), [("any", [("text", "amazon"), ("text", "ebay")])], q)
         self.assertEqual(T('"x | y" | z'), [("any", [("text", "x | y"), ("text", "z")])])
@@ -1188,11 +1201,13 @@ class TransactionSearchTests(unittest.TestCase):
         import service
         P, R, M = service.search_parse, service.SearchRec, service.search_match
         self.assertEqual(R._fields[:len(service._SEARCH_TEXT)], service._SEARCH_TEXT)          # (the texts read in this order: _word_fits)
-        self.assertEqual(P('name:rewe -zweck:"pfand x" betrag:>50 name:a|b|kategorie:c nix:y iban: de02 3002'),
+        self.assertEqual(P('name:rewe -zweck:"pfand x" betrag:>50 (name:a|b|kategorie:c) nix:y iban: de02 3002'),
                          [("in", (("name",), ("word", ("rewe", False)))), ("not", ("in", (("purpose",), ("word", ("pfand x", True))))),
                           ("in", (("amount",), ("word", (">50", False)))),
                           ("any", [("in", (("name",), ("word", ("a", False)))), ("in", (("name",), ("word", ("b", False)))), ("in", (("category",), ("word", ("c", False))))]),
                           ("word", ("nix:y", False)), ("in", (("refs",), ("word", ("de023002", False))))])
+        self.assertEqual(P("x name:a|b y"), [("any", [("all", [("word", ("x", False)), ("in", (("name",), ("word", ("a", False))))]),
+                                                        ("all", [("in", (("name",), ("word", ("b", False)))), ("word", ("y", False))])])])          # (side by side binds closer)
         self.assertEqual(P("name: | zweck:"), []); self.assertEqual(P("Datum:2026 DATE:3.2026"), [("in", (("date",), ("word", ("2026", False)))), ("in", (("date",), ("word", ("3.2026", False))))])
         self.assertEqual(service.search_terms("name:75 -betrag:12,50"), [("in", (("name",), ("number", ("75", 75.0)))), ("not", ("in", (("amount",), ("amount", ("", 12.5)))))])
         D = service._search_date
@@ -1243,6 +1258,57 @@ class TransactionSearchTests(unittest.TestCase):
         # long and odd: read at once, whatever it holds (a field before each of thousands of words, quotes, bars)
         t0 = time.process_time(); P('name:"a" |' * 20000); P("-zweck:" * 30000); P("datum:" + "1" * 60000); self.assertLess(time.process_time() - t0, 2.0)
         t0 = time.process_time(); fits("datum:" + "9" * 30000); fits("name:" + "ä" * 30000, whole=True); self.assertLess(time.process_time() - t0, 1.0)
+
+    def test_brackets_and_exactly_one(self):
+        """Words side by side: all of them; "a ^ b": exactly one of them (not both, "a ^ b ^ c": one of the three); "a | b":
+        either -- side by side binds closest, then ^, then | (with or without spaces); brackets group, also with a minus or a
+        field before them. A bracket not closed closes at the end, one never opened is left out, brackets deeper than twelve
+        group nothing; read at once, whatever is typed."""
+        import service
+        P, R, M = service.search_parse, service.SearchRec, service.search_match
+        w = lambda x: ("word", (x, False))
+        a, b, c, d = w("a"), w("b"), w("c"), w("d")
+        for q in ("a b | c", "a b|c", "a  b |c", "(a b) | c", "((a b)) | (c)"):
+            self.assertEqual(P(q), [("any", [("all", [a, b]), c])], q)
+        self.assertEqual(P("(a | b) c"), [("any", [a, b]), c]); self.assertEqual(P("a (b | c)"), [a, ("any", [b, c])])
+        self.assertEqual(P("-(a b)"), [("not", ("all", [a, b]))]); self.assertEqual(P("-(a | b) c"), [("not", ("any", [a, b])), c])
+        self.assertEqual(P("name:(rewe | edeka) betrag:>50"), [("in", (("name",), ("any", [w("rewe"), w("edeka")]))), ("in", (("amount",), w(">50")))])
+        self.assertEqual(P("name: (rewe|edeka)"), P("name:(rewe | edeka)")); self.assertEqual(P("-zweck:(a b)"), [("not", ("in", (("purpose",), ("all", [a, b]))))])
+        self.assertEqual(P("name:(a zweck:b)"), [("in", (("name",), ("all", [a, ("in", (("purpose",), b))])))])          # (a field of its own wins)
+        for q in ("a ^ b", "a^b", "(a) ^ (b)"):
+            self.assertEqual(P(q), [("one", [a, b])], q)
+        self.assertEqual(P("a ^ b ^ c"), [("one", [a, b, c])]); self.assertEqual(P("(a ^ b) ^ c"), [("one", [("one", [a, b]), c])])
+        self.assertEqual(P("a ^ b | c d"), [("any", [("one", [a, b]), ("all", [c, d])])]); self.assertEqual(P("a b ^ c"), [("one", [("all", [a, b]), c])])
+        self.assertEqual(P("a | b ^ c | d"), [("any", [a, ("one", [b, c]), d])]); self.assertEqual(P("(a | b) ^ (c | d)"), [("one", [("any", [a, b]), ("any", [c, d])])])
+        self.assertEqual(P("(a | b) | c"), [("any", [a, b, c])])          # (either of either: one list)
+        self.assertEqual(P("name:rewe^edeka"), [("one", [("in", (("name",), w("rewe"))), ("in", (("name",), w("edeka")))])])
+        self.assertEqual(P('"x ^ (y) | z" ^ z'), [("one", [("word", ("x ^ (y) | z", True)), w("z")])])          # (in quotes: text)
+        # odd brackets: closed at the end, never opened left out, empty ones nothing
+        for q, want in (("a ) b", [a, b]), ("((a", [a]), ("() a", [a]), ("-() a", [a]), ("^ a ^", [a]), ("a (b", [a, b]), ("(a | b", [("any", [a, b])]),
+                        (")(a", [a]), ("a ^ ()", [a]), ("(|) a", [a]), ("name:() a", [a]), ("((a) b) c", [("all", [a, b]), c]), ("a ) | b", [("any", [a, b])]), ("(a) ) ^ b", [("one", [a, b])]), ("a | ) b", [("any", [a, b])])):
+            self.assertEqual(P(q), want, q)
+        self.assertEqual(P("(" * 16 + "x" + ")" * 16 + " y"), [w("x"), w("y")])          # (deeper than twelve: no group of their own)
+        self.assertEqual(P("(" * 13 + "a | b" + ")" * 13 + " c"), [("any", [a, b]), c])
+        self.assertEqual(service.search_terms("(75 | -80) ^ miete"), [("one", [("any", [("number", ("75", 75.0)), ("amount", ("-", 80.0))]), ("text", "miete")])])
+        # what fits
+        rec = R(name=service.search_fold("Rewe Markt"), purpose="einkauf", category="lebensmittel", amount=-60.0, date="2026-03-14")
+
+        def fits(q, **o):
+            return M(service.search_compile(P(q)), rec, **o)
+        for q, want in (("rewe ^ einkauf", False), ("rewe ^ otto", True), ("otto ^ edeka", False), ("rewe ^ otto ^ einkauf", False),
+                        ("otto ^ edeka ^ einkauf", True), ("otto einkauf | rewe", True), ("otto | rewe edeka", False), ("(otto | rewe) einkauf", True),
+                        ("(otto | rewe) edeka", False), ("-(rewe einkauf)", False), ("-(rewe edeka)", True), ("name:(otto | rewe)", True),
+                        ("name:(otto | einkauf)", False), ("zweck:(einkauf ^ rewe)", True), ("(rewe | otto) ^ einkauf", False), ("(rewe ^ einkauf) ^ markt", True),
+                        ("betrag:>50 ^ datum:2026", False), ("betrag:>70 ^ datum:2026", True), ("-(betrag:>50 ^ otto)", False), ("rewe -(otto | edeka)", True)):
+            self.assertEqual(fits(q), want, q)
+        self.assertTrue(fits("otto (rewe einkauf)", either=True)); self.assertFalse(fits("otto (rewe edeka)", either=True))
+        self.assertTrue(fits("rewe ^ einkauf", invert=True)); self.assertFalse(fits("rewe ^ otto", invert=True))
+        # long and odd: read and matched at once (every step linear, groups no deeper than twelve)
+        t0 = time.process_time()
+        for q in ("(" * 30000, ")" * 30000, "(a|" * 15000, "-(name:(" * 8000, "^" * 60000, "a ^ " * 15000, "(a b) ^ " * 8000, "()" * 30000, ")(" * 30000, "a ^ (b | " * 6000):
+            P(q)
+        self.assertLess(time.process_time() - t0, 3.0)
+        t0 = time.process_time(); fits("x ^ " * 10000); fits("(" * 20 + "rewe ^ " * 5000); fits("-(" * 5000 + "rewe"); self.assertLess(time.process_time() - t0, 1.5)
 
 
 class TailscaleTests(unittest.TestCase):
@@ -16080,10 +16146,12 @@ class PageLogicBrowserTest(unittest.TestCase):
             self._close(d, app, srv)
 
     def test_search_condition_or(self):
-        """Umsätze & Belege, "Bedingung hinzufügen" with "und" or "oder": "und" puts the condition into the search as a word of its
-        own (all must fit), "oder" behind a bar as an alternative to the word before it ("name:a | name:b": either is enough, the
-        words before them must fit still) -- the list follows, as chosen last it stays; with nothing searched "und/oder" stands
-        disabled (typing in the search field enables it at once) -- in Chrome and in the Safari engine."""
+        """Umsätze & Belege, "Bedingung hinzufügen" with "und", "oder" or "entweder oder": "und" puts the condition into the
+        search as a word of its own (all must fit), "oder" behind a bar ("name:a | name:b": either is enough), "entweder oder"
+        behind ^ (exactly one) -- the search before it in brackets where it binds looser (side by side binds closest, then ^, then
+        |: the condition joins the whole search), ^ to ^ one more of which exactly one; a bracket or a quote typed and not closed
+        made whole first -- the list follows, as chosen last it stays; with nothing searched the join stands disabled (typing in
+        the search field enables it at once) -- in Chrome and in the Safari engine."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -16118,16 +16186,42 @@ class PageLogicBrowserTest(unittest.TestCase):
                     add("", "name", a.lower())
                     self.assertEqual(pg.evaluate("S.uf.q"), "name:" + a.lower(), engine)
                     self.assertFalse(pg.is_disabled("#ufq-join"), engine)
-                    add("1", "name", bb.lower())
+                    add("|", "name", bb.lower())
                     self.assertEqual((pg.evaluate("S.uf.q"), pg.input_value("#uf-q")), ("name:%s | name:%s" % (a.lower(), bb.lower()),) * 2, engine)
                     either = {i for i, n, _ in every if has(n, a) or has(n, bb)}
                     self.assertEqual(ids(), either, engine); self.assertGreater(len(either), len({i for i, n, _ in every if has(n, a)}), engine)
-                    self.assertEqual(pg.evaluate("[document.querySelector('#ufq-join').value, document.querySelector('#uf-f-qopt').open]"), ["1", True], engine)          # (as chosen last)
-                    add("", "amount", ">100")
-                    self.assertEqual(pg.evaluate("S.uf.q"), "name:%s | name:%s betrag:>100" % (a.lower(), bb.lower()), engine)
+                    self.assertEqual(pg.evaluate("[document.querySelector('#ufq-join').value, document.querySelector('#uf-f-qopt').open]"), ["|", True], engine)          # (as chosen last)
+                    A, B = a.lower(), bb.lower()
+                    add("", "amount", ">100")          # ("und" binds closer than "oder": the search before it in brackets)
+                    self.assertEqual(pg.evaluate("S.uf.q"), "(name:%s | name:%s) betrag:>100" % (A, B), engine)
                     self.assertEqual(ids(), {i for i, n, x in every if (has(n, a) or has(n, bb)) and abs(x) > 100.004}, engine)
-                    add("1", "amount", "<=20")          # (behind the amount: "betrag:>100 | betrag:<=20")
-                    self.assertEqual(ids(), {i for i, n, x in every if (has(n, a) or has(n, bb)) and (abs(x) > 100.004 or abs(x) <= 20.004)}, engine)
+                    add("|", "amount", "<=20")          # (behind it all: either)
+                    self.assertEqual(pg.evaluate("S.uf.q"), "(name:%s | name:%s) betrag:>100 | betrag:<=20" % (A, B), engine)
+                    self.assertEqual(ids(), {i for i, n, x in every if ((has(n, a) or has(n, bb)) and abs(x) > 100.004) or abs(x) <= 20.004}, engine)
+                    # "entweder oder": exactly one -- ^ to ^ one more; behind "oder" in brackets, "und" behind it too
+                    pg.fill("#uf-q", ""); until(pg, "!UFQ.timer"); quiet(pg)
+                    add("", "name", A); add("^", "name", B)
+                    self.assertEqual(pg.evaluate("S.uf.q"), "name:%s ^ name:%s" % (A, B), engine)
+                    self.assertEqual(ids(), {i for i, n, _ in every if has(n, a) != has(n, bb)}, engine)
+                    add("^", "amount", ">100")
+                    self.assertEqual(pg.evaluate("S.uf.q"), "name:%s ^ name:%s ^ betrag:>100" % (A, B), engine)
+                    self.assertEqual(ids(), {i for i, n, x in every if [has(n, a), has(n, bb), abs(x) > 100.004].count(True) == 1}, engine)
+                    add("", "amount", "<=500")
+                    self.assertEqual(pg.evaluate("S.uf.q"), "(name:%s ^ name:%s ^ betrag:>100) betrag:<=500" % (A, B), engine)
+                    self.assertEqual(ids(), {i for i, n, x in every if [has(n, a), has(n, bb), abs(x) > 100.004].count(True) == 1 and abs(x) <= 500.004}, engine)
+                    pg.fill("#uf-q", "name:%s | name:%s" % (A, B)); add("^", "amount", ">100")
+                    self.assertEqual(pg.evaluate("S.uf.q"), "(name:%s | name:%s) ^ betrag:>100" % (A, B), engine)
+                    self.assertEqual(ids(), {i for i, n, x in every if (has(n, a) or has(n, bb)) != (abs(x) > 100.004)}, engine)
+                    self.assertEqual(pg.evaluate("document.querySelector('#ufq-join').value"), "^", engine)
+                    # typed and not closed: a bracket closed, a quote left out -- as the service reads it
+                    pg.fill("#uf-q", '(name:%s | name:%s' % (A, B)); add("", "amount", ">100")
+                    self.assertEqual(pg.evaluate("S.uf.q"), "(name:%s | name:%s) betrag:>100" % (A, B), engine)
+                    pg.fill("#uf-q", 'name:%s | "%s' % (A, B)); add("", "name", "x y")
+                    self.assertEqual(pg.evaluate("S.uf.q"), '(name:%s |  %s) name:"x y"' % (A, B), engine)
+                    pg.fill("#uf-q", "name:%s" % A); add("^", "name", "(x) ^ y")          # (a bracket or ^ in the value: in quotes)
+                    self.assertEqual(pg.evaluate("S.uf.q"), 'name:%s ^ name:"(x) ^ y"' % A, engine)
+                    for was, j, then, _ in SEARCH_JOINS:          # (the click paths' own: the same -- test_clickpaths.CheckerTest)
+                        self.assertEqual(pg.evaluate("([q, j]) => ufqJoin(q, j, 'W')", [was, j]), then, (engine, was, j))
                     # the search emptied: "und/oder" disabled at once, a condition then a word alone; typed: enabled at once
                     pg.fill("#uf-q", ""); self.assertTrue(pg.is_disabled("#ufq-join"), engine)
                     until(pg, "!UFQ.timer"); quiet(pg)

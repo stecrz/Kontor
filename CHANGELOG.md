@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.263 (2026-12-19 14:49)
+- Umsätze & Belege: Suche mit Klammern, Und vor Oder, entweder oder (^, genau eins); Bedingung hinzufügen mit „entweder oder“
+
 ## 3.18.262 (2026-12-19 14:26)
 - Cashflow: Darlehensrate, die die Bank in Teilen gutschreibt (Tilgung + Zinsen), wird selbst erkannt – nicht mehr unter Unklar
 - Kategorien: Tilgung und Zinsen „nur ohne Konto“ statt „nötig“; Hinweis: Annuität nie kategorisieren, Darlehenskonto teilt selbst
