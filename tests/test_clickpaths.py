@@ -2309,8 +2309,20 @@ class Walk:
         y1, held = self.js("[document.querySelector('#as-body').scrollTop, !!asHeld(document.querySelector('#as-body'))]")
         if abs(y1 - y0) >= 1 and not held:
             return self.problem("der Chat springt beim Antworten wieder nach unten, %d px nach oben geschoben (steht bei %d statt %d)" % (up, y1, y0))
-        if wheel:
-            self.pg.mouse.wheel(0, 5000)
+        # (the wheel over the chat itself: a box of thoughts that scrolls on its own, moved under the pointer by the words come
+        # meanwhile, would take the turn -- night of 3.18.261)
+        spot = self.js("""(() => { const b = document.querySelector('#as-body'), r = b.getBoundingClientRect();
+            const free = (x, y) => { const el = document.elementFromPoint(x, y); if (!el || !b.contains(el) || el.closest('.as-think > summary')) return false;
+              for (let e = el; e && e !== b; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible') return false;
+              return true; };
+            for (let y = r.top + 8; y < r.bottom - 4; y += 12) if (free(r.left + 4, y)) return [r.left + 4, y];
+            return null; })()""") if wheel else None
+        if spot:          # (turned on until the end: Safari's engine moves a turn of the wheel by a part of the window only -- the answer grown
+            self.pg.mouse.move(*spot)          # meanwhile by more than that, one turn left it short of its end)
+            for _ in range(12):
+                self.pg.mouse.wheel(0, 5000); self.pg.wait_for_timeout(80)
+                if self.js(gap + " < 1"):
+                    break
         else:
             self.js("(b => { b.scrollTop = b.scrollHeight; })(document.querySelector('#as-body'))")
         if not self.until(gap + " < 1 && AS.follow", 3):

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.270 (2026-12-20 01:22)
+- Entwicklung: Nachtlauf – Klickpfade drehen den Chat über ihm selbst ans Ende, so oft wie nötig
+
 ## 3.18.269 (2026-12-20 01:17)
 - Konten & Regeln → Steuer: „Umsatzsteuer je Kategorie“ steht neben dem Hinweis in einer Zeile
 - Seitenende: kein zusätzlicher Rand unter einer aufgeklappten Tabelle am Ende (z. B. Cashflow-Positionen → Zugeordnet)
