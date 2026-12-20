@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.272 (2026-12-20 02:00)
+- Entwicklung: Nachtlauf – Klickpfade halten einen Knopf erst, wenn er stillsteht
+
 ## 3.18.271 (2026-12-20 01:56)
 - Gegenbuchungsregel: Konten in Safari nicht mehr fälschlich angehakt, nachdem eine andere Regel mit diesem Konto entfernt wurde
 

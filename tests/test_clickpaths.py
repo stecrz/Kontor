@@ -1901,6 +1901,7 @@ class Walk:
         self.check()
         self.pg.keyboard.press("Escape")
         self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
+        self.settle()          # (the page beside it wide again: a button pressed meanwhile moved from under the pointer, a night of 3.18.261)
 
     def drawer_other(self, other, cell):
         """Umsätze & Belege or Kategorisieren, a booking in the side window: another booking's row pressed as a hand does (the
@@ -2578,7 +2579,9 @@ class Walk:
         """A button to hold (what writes to MoneyMoney: Freigeben, Kategorie zuweisen, Meine eintragen, Rückgängig, In MoneyMoney
         buchen, the assistant's card): a plain click or a press let go early does nothing -- the click says how it goes --, held long
         enough with the mouse, a finger (Chromium: a touch as on the iPhone) or with Space or Enter it acts exactly once, the click of
-        the release not again -- nor on whatever was drawn under it meanwhile; nothing of it stays half filled."""
+        the release not again -- nor on whatever was drawn under it meanwhile; nothing of it stays half filled. Pressed once it
+        stands still (a night of 3.18.261: pressed while the page beside a side window just closed widened again, the button
+        wrapped away from under the pointer)."""
         got = self.pick(HOLDABLE)
         if not got:
             return
@@ -2588,6 +2591,14 @@ class Walk:
             self.note("verdeckt oder nicht im Blick, übersprungen")
             return
         ms = self.js("HOLD_MS")
+        # pressed where it stands once it stands still (a page still widening or wrapping anew moves it from under the pointer)
+        still, end, last = "(() => { const r = document.querySelector('[data-cp]').getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(','); })()", time.time() + 3, None
+        while time.time() < end:
+            now = self.js(still)
+            if now == last:
+                break
+            last = now
+            self.pg.wait_for_timeout(80)
         self.js("""(() => { const b = document.querySelector('[data-cp]'); window.__holdHits = 0; window.__holdElse = [];
             if (!b.__holdOn) { b.__holdOn = true; b.addEventListener('click', () => { window.__holdHits++; }); }          // (once: a button that stays is held again later)
             if (!window.__holdElseOn) { window.__holdElseOn = true; addEventListener('click', e => { if (e.isTrusted && window.__holdElse && !(e.target.closest && e.target.closest('[data-cp]'))) window.__holdElse.push((e.target.id ? '#' + e.target.id : e.target.tagName) + ' „' + (e.target.textContent || '').trim().slice(0, 30) + '“'); }); }
