@@ -8733,13 +8733,16 @@ function acctMulti(cls, selected, filter, empty, name) {
 }
 const amOptions = (n, area) => { const d = AM.get(n); return d.opts.filter(o => o.on || o.a === area).map(o => `<label class="chk"><input type="checkbox" class="${d.cls}" value="${esc(o.v)}"${o.on ? ' checked' : ''}><span>${esc(o.l)}</span></label>`).join('')
 ; };
+// the ticks as the choice holds them, set on the boxes themselves: Safari's engine has drawn a box ticked that, with the same
+// account, was ticked in a rule removed meanwhile -- the pop-up said "– wählen –", the rule held the account
+const amTicks = root => { if (root) $$('.am-pop[data-am]', root).forEach(pop => { const d = AM.get(pop.dataset.am); if (d) $$('.am-list input', pop).forEach(b => { const o = d.opts.find(o => o.v === b.value); b.checked = !!(o && o.on); }); }); };
 const amText = n => AM.get(n).opts.filter(o => o.on).map(o => o.l).join(', ');
 const amValue = n => { const v = amText(n); return `<span class="fpop-v${v ? '' : ' muted'}" title="${esc(v)}">${esc(v || AM.get(n).empty)}</span>`; };
 // a tick or another area: before the page's own change handler sees it -- the pop-up's value, another area's accounts (none ticked)
 document.addEventListener('change', e => {
   const x = e.target; if (!x.closest) return;
   const pop = x.matches('select.ap-area[data-am]') ? x.parentElement.querySelector('.am-pop') : x.closest('.am-pop'), d = pop && AM.get(pop.dataset.am); if (!d) return;
-  if (x.matches('select')) { d.opts.forEach(o => { o.on = false; }); $('.am-list', pop).innerHTML = amOptions(pop.dataset.am, x.value); }
+  if (x.matches('select')) { d.opts.forEach(o => { o.on = false; }); $('.am-list', pop).innerHTML = amOptions(pop.dataset.am, x.value); amTicks(pop.parentElement); }
   else { const o = d.opts.find(o => o.v === x.value); if (o) o.on = x.checked; }
   const sm = $('summary', pop); sm.innerHTML = amValue(pop.dataset.am); sm.setAttribute('aria-label', d.name + ': ' + (amText(pop.dataset.am) || d.empty));
 }, true);
@@ -11368,6 +11371,7 @@ function bind(main) {
   // Buchungsregeln: every change marks the page unsaved and updates target/actual/difference (debounced); ⌘S saves
   const rp = $('.rules-page', main);
   if (rp) {
+    amTicks(rp);
     const sr = $('#save-rules', rp), st = $('#rules-state', rp);
     let pvTimer = null, pvSeq = 0;
     const preview = async () => { const n = ++pvSeq; try { const r = await api('/api/rules/preview', {config: collectRules()}); if (n === pvSeq) rulesPreviewShow(rp, r); } catch (e) { /* preview only */ } };
@@ -11441,7 +11445,7 @@ function bind(main) {
       if (e.target.closest('.rule .del')) { setTimeout(changed); return; }
       if (e.target.closest('#add-counter')) {
         $('#counters', rp).insertAdjacentHTML('beforeend', counterForm({_new: true, from_date: isoToday(), direction: 'both'}, $$('#counters .item', rp).length));
-        bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }
+        bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; amTicks(it); it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }
       if (e.target.closest('#add-mirror')) {
         $('#mirrors', rp).insertAdjacentHTML('beforeend', mirrorRow({_new: true, from_date: isoToday()}));
         bindDel(main); changed(); const it = $('#mirrors', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.ap-area, .g-a', it).focus(); return; }

@@ -13642,6 +13642,90 @@ class BackForwardBrowserTest(unittest.TestCase):
         finally:
             srv.shutdown()
 
+    def test_a_counter_rules_ticks_are_its_own_in_both_engines(self):
+        """Booking rules, Chrome and Safari's engine (a night of 3.18.261, Safari's engine): an account ticked in a counter
+        booking rule removed again, then a new rule, the area with that account chosen -- its box was drawn ticked although
+        the pop-up said "– wählen –" (saved, the rule held the account). The boxes are ticked as the choice holds them: with a
+        new rule, with another area and back."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-gbtick-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        # the boxes of the last rule as drawn ("✓" ticked) and what its pop-up says
+        last = "#counters .item:last-child"
+        drawn = """s => { const r = document.querySelector(s); return [[...r.querySelectorAll('.am-list label')].map(x => (x.querySelector('input').checked ? '✓ ' : '') + x.textContent.trim()),
+                    r.querySelector('.am-pop summary').textContent.trim()]; }"""
+        area = """([s, name, tick]) => { const r = document.querySelector(s), a = r.querySelector('.acct-multi .ap-area'), o = [...a.options].find(o => o.textContent === name);
+                    a.value = o.value; a.dispatchEvent(new Event('change', {bubbles: true}));
+                    if (tick) [...r.querySelectorAll('.am-list label')].find(x => x.textContent.trim() === tick).querySelector('input').click(); }"""
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1360, "height": 800}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto("http://127.0.0.1:%d/" % port)
+                    pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); wait_shell(pg)
+                    pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules")
+                    # a rule, an account of Beta GbR ticked (as a script does it), the rule removed again
+                    pg.click("#add-counter"); pg.wait_for_selector(last + " .am-pop")
+                    pg.evaluate(area, [last, "Beta GbR", "Stadtbank Kontokorrent"])
+                    self.assertEqual(pg.evaluate(drawn, last)[1], "Stadtbank Kontokorrent", engine)
+                    pg.click(last + " .del")
+                    for _ in range(2):
+                        # a new rule: none ticked; Alpha GbR, two ticked with a click; Beta GbR: none; Alpha GbR again: none
+                        pg.click("#add-counter"); pg.wait_for_selector(last + " .am-pop")
+                        got = pg.evaluate(drawn, last)
+                        self.assertEqual((got[1], [x for x in got[0] if x.startswith("✓")]), ("– wählen –", []), engine)
+                        pg.select_option(last + " .acct-multi .ap-area", label="Alpha GbR")
+                        pg.click(last + " .am-pop summary")
+                        for name in ("Immobilie Parkweg", "Kapitalkonto A"):
+                            pg.click(last + " .am-list label:has-text('%s')" % name)
+                        pg.keyboard.press("Escape"); until(pg, "!document.querySelector('%s .am-pop').open" % last)
+                        self.assertEqual(pg.evaluate(drawn, last), [["Stadtbank Kontokorrent", "✓ Immobilie Parkweg", "Verkäuferdarlehen", "✓ Kapitalkonto A", "Kapitalkonto B"],
+                                                                    "Immobilie Parkweg, Kapitalkonto A"], engine)
+                        for name, want in (("Beta GbR", ["Stadtbank Kontokorrent", "Immobilie Bahnhofstraße", "Darlehen Beta fest", "Darlehen Beta variabel", "Kapitalkonto A", "Kapitalkonto B"]),
+                                           ("Alpha GbR", ["Stadtbank Kontokorrent", "Immobilie Parkweg", "Verkäuferdarlehen", "Kapitalkonto A", "Kapitalkonto B"])):
+                            pg.select_option(last + " .acct-multi .ap-area", label=name)
+                            self.assertEqual(pg.evaluate(drawn, last), [want, "– wählen –"], engine + " " + name)
+                            self.assertEqual(pg.evaluate("s => gbAccts(document.querySelector(s))", last), [], engine + " " + name)
+                        pg.click(last + " .del")
+                    # the engine's slip played (not seen outside that night's long way): each list drawn with its first box ticked
+                    pg.evaluate("""() => { const h = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'), a = Element.prototype.insertAdjacentHTML;
+                        const slip = el => { const x = el.querySelector('.am-list input'); if (x) x.checked = true; };
+                        window.__slip = [h, a];
+                        Object.defineProperty(Element.prototype, 'innerHTML', {configurable: true, get() { return h.get.call(this); }, set(v) { h.set.call(this, v); if (this.matches('.am-list')) slip(this.parentElement); }});
+                        Element.prototype.insertAdjacentHTML = function (w, v) { a.call(this, w, v); if (this.id === 'counters') slip(this.lastElementChild); }; }""")
+                    pg.click("#add-counter"); pg.wait_for_selector(last + " .am-pop")
+                    self.assertEqual(pg.evaluate(drawn, last)[1], "– wählen –", engine)
+                    self.assertEqual([x for x in pg.evaluate(drawn, last)[0] if x.startswith("✓")], [], engine + " slip, new rule")
+                    pg.select_option(last + " .acct-multi .ap-area", label="Beta GbR")
+                    self.assertEqual(pg.evaluate(drawn, last)[1], "– wählen –", engine)
+                    self.assertEqual([x for x in pg.evaluate(drawn, last)[0] if x.startswith("✓")], [], engine + " slip, another area")
+                    self.assertEqual(pg.evaluate("s => gbAccts(document.querySelector(s))", last), [], engine + " slip")
+                    pg.evaluate("() => { Object.defineProperty(Element.prototype, 'innerHTML', window.__slip[0]); Element.prototype.insertAdjacentHTML = window.__slip[1]; }")
+                    pg.click(last + " .del")
+                    pg.close()
+                    self.assertEqual(errors, [], engine)
+                    b.close()
+        finally:
+            srv.shutdown()
+
 
 class PageFlowsBrowserTest(unittest.TestCase):
     """What the pages do around a click (found reading the code before 3.18.0): the setup closes and leads to the overview; a

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.271 (2026-12-20 01:56)
+- Gegenbuchungsregel: Konten in Safari nicht mehr fälschlich angehakt, nachdem eine andere Regel mit diesem Konto entfernt wurde
+
 ## 3.18.270 (2026-12-20 01:22)
 - Entwicklung: Nachtlauf – Klickpfade drehen den Chat über ihm selbst ans Ende, so oft wie nötig
 

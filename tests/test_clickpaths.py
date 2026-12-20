@@ -3073,7 +3073,8 @@ class Walk:
         """Booking rules, a new counter booking rule, its accounts: an area (where there are several), the pop-up beside it opened
         with a click -- within the window, a tick per account of that area, in its order --, some ticked with a click: its value
         the ticked ones' names (as its name for VoiceOver), the rule named by them (head and the name's placeholder), something
-        to save; Esc closes it; another area: none ticked. The rule removed again: as much to save as before."""
+        to save; Esc closes it; another area: none ticked, nor back in the first (Safari's engine drew a box ticked as one of a
+        rule removed before had been). The rule removed again: as much to save as before."""
         before = self.js("document.querySelector('#save-rules').disabled")
         self.pg.locator("#add-counter").click()
         it = "#counters .item:last-child"
@@ -3121,6 +3122,10 @@ class Walk:
             if self.js("s => document.querySelectorAll(s + ' .b-konto:checked').length", it) or \
                     self.js("s => document.querySelector(s + ' .am-pop summary').textContent.trim()", it) != self.js("t('waehlen')"):
                 self.problem("Konten der Gegenbuchungsregel: ein anderer Bereich lässt Konten angehakt")
+            self.pg.locator(it + " .acct-multi .ap-area").select_option(area)          # back to the first: what was ticked there is not again
+            if self.js("s => document.querySelectorAll(s + ' .b-konto:checked').length", it) or \
+                    self.js("s => document.querySelector(s + ' .am-pop summary').textContent.trim()", it) != self.js("t('waehlen')"):
+                self.problem("Konten der Gegenbuchungsregel: zurück im ersten Bereich wieder angehakt")
         self.pg.locator(it + " .del").click()
         if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
             self.problem("Gegenbuchungsregel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))
