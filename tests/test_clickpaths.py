@@ -2409,8 +2409,9 @@ class Walk:
 
     def leave_running(self, secs):
         """Now and then, while the answer is still written (drawn from a stream of its own: every other case walks as it did): a new
-        conversation -- the running one stays, at the top of Verläufe as "arbeitet", and opened there it goes on with what it had;
-        or the panel closed while the page lost it (as after a lock or loading anew) -- opened again, it is there by itself."""
+        conversation -- the running one stays, at the top of Verläufe as "arbeitet", and opened there it goes on with what it had
+        (over by the time Verläufe opened: there as saved, opened from there); or the panel closed while the page lost it (as after
+        a lock or loading anew) -- opened again, it is there by itself."""
         how = random.Random("leave %d %d" % (self.c.seed, self.n)).choice(("", "", "neu", "verloren"))
         if not how and random.Random("list %d %d" % (self.c.seed, self.n)).random() < 0.4:          # (a stream of its own: the rest walks as it did)
             how = "liste"
@@ -2422,13 +2423,22 @@ class Walk:
                 return
         elif how == "neu":
             self.note("Neue Unterhaltung, während er antwortet; zurück über Verläufe")
+            conv = self.js("AS.conv")
             self.pg.click(".as-new")
             if not self.until("AS.msgs.length === 0 && !AS.busy", 4):
                 return self.problem("„Neu“ leert die Unterhaltung nicht")
             self.pg.click(".as-hist-btn")
+            over = "async j => (await api('/api/assistant/poll?job=' + encodeURIComponent(j) + '&after=999999999')).done"
+            if not self.until("AS.list && Array.isArray(AS.chats) && !!document.querySelector('.as-hist')", 4):
+                return self.problem("„Verläufe“ öffnen sich nicht")
+            done = self.js(over, job)          # (over when the list came: it is there as saved -- the Safari engine, a night of 3.18.231)
             if not self.until("!!document.querySelector('.as-hi.run .as-hi-open')", 6):
-                return self.problem("die laufende Antwort fehlt unter Verläufe")
-            self.pg.click(".as-hi.run .as-hi-open")
+                at = ".as-hi-open[data-id=%s]" % json.dumps(conv)
+                if not (done and conv and self.js("s => !!document.querySelector(s)", at)):
+                    return self.problem("die laufende Antwort fehlt unter Verläufe")
+                self.pg.click(at)          # (opened as saved: what follows takes it as over before the click came)
+            else:
+                self.pg.click(".as-hi.run .as-hi-open")
         else:
             self.note("Fenster zu, Seite verliert die Antwort, wieder auf")
             self.js("asShow(false)"); self.pg.wait_for_timeout(150)

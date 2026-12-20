@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.273 (2026-12-20 02:07)
+- Entwicklung: Nachtlauf – Klickpfade öffnen eine Antwort, die vor „Verläufe“ fertig war, dort wie gespeichert
+
 ## 3.18.272 (2026-12-20 02:00)
 - Entwicklung: Nachtlauf – Klickpfade halten einen Knopf erst, wenn er stillsteht
 
