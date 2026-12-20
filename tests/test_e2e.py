@@ -10889,6 +10889,7 @@ class BrowserTest(unittest.TestCase):
                 while time.time() < end and not any(w[0] == "set" and w[2] == F.uid("cat:Werkzeug") for b in MockBridge.instances for w in b.written):
                     time.sleep(0.05)
                 self.assertTrue(any(w[0] == "set" and w[2] == F.uid("cat:Werkzeug") for b in MockBridge.instances for w in b.written))
+                self.assertTrue(app.writing_done(30))          # (the group's others too: one being written as it is taken back stays -- "gerade eingetragen", 3.18.273 on GitHub)
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_zuordnen.png"), full_page=True)
                 # Eingetragen: the entry listed; taken back (held, no question), it leaves the list
                 pg.click("#main .tabs button[data-next='#categories/written']"); pg.wait_for_selector(".kw-table tr[data-id]")

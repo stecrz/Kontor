@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.276 (2026-12-20 02:38)
+- Entwicklung: Tests – „Rückgängig“ unter Eingetragen erst, wenn alles eingetragen ist
+
 ## 3.18.275 (2026-12-20 02:24)
 - Entwicklung: Nachtlauf – Klickpfade schließen ein offenes Filterfenster, bevor sie Zeilen anhaken
 
