@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.275 (2026-12-20 02:24)
+- Entwicklung: Nachtlauf – Klickpfade schließen ein offenes Filterfenster, bevor sie Zeilen anhaken
+
 ## 3.18.274 (2026-12-20 02:23)
 - Oberfläche: Meldungen unten im Fenster fangen keine Klicks mehr ab – am iPhone verdeckten sie sonst einige Sekunden den nächsten „Zuordnen“-Knopf
 

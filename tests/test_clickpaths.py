@@ -1756,11 +1756,15 @@ class Walk:
 
     def select(self):
         """Umsätze & Belege: a few rows chosen by their checkboxes, then "Beleg hinzufügen …" above them -- the side window of
-        the selection lists each of them (up to 100) and is looked at, closed and opened again as any other. False: no rows."""
+        the selection lists each of them (up to 100) and is looked at, closed and opened again as any other. False: no rows. A
+        filter's panel left open over the rows is shut first (a night of 3.18.261, the iPhone: the search options lay on them)."""
         n = min(12, self.js("document.querySelectorAll('#ums-table tbody input.sel').length") or 0)
         if not n:
             return False
         rows = self.rnd.sample(range(n), self.rnd.randint(1, min(3, n)))
+        if self.js("!!document.querySelector('#main details.fpop[open]')"):          # an open filter's panel over the rows (the iPhone): shut first, as a hand does
+            self.pg.keyboard.press("Escape")
+            self.until("!document.querySelector('#main details.fpop[open]')", 2)
         for i in rows:
             loc = self.pg.locator("#ums-table tbody input.sel").nth(i)
             loc.tap(timeout=4000) if self.mobile else loc.click(timeout=4000)
