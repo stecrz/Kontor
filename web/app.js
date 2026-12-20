@@ -7321,14 +7321,15 @@ function umsQuery(f = S.uf) {
 let UMS_PART = 200;          // rows asked for at a time
 const UMS_KEEP = 6000, UMS_MAX_PX = 15e6;          // rows kept loaded at most; the table's height at most (a browser lays out no more: more rows share it)
 // (key: the filter and order of the list; list: its token; rows, byId: the rows loaded by their place and their id; asked: the parts
-// asked for; first .. last: the rows drawn; h: a row's height, measured in ctx -- the list's width and columns; y, x: where its frame stood
+// asked for; first .. last: the rows drawn; h: a row's height, measured in ctx -- the list's width and columns (hw: in the one before,
+// until measured anew); y, x: where its frame stood
 // (x: sideways, the table wider than its room -- kept for every list, the columns are the same);
 // busy: parts on their way; miss: parts that failed one after the other; back: where a step gone back to left it -- NAV)
-const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, ctx: '', y: 0, x: 0, cols: null, shown: null, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
+const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, hw: 0, ctx: '', y: 0, x: 0, cols: null, shown: null, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
 const UV = umsFresh();
 function umsForget() { clearTimeout(UV.timer); cancelAnimationFrame(UV.raf); for (const k of Object.keys(UV)) delete UV[k]; Object.assign(UV, umsFresh()); }
 const umsRow = id => UV.byId.get(id);          // a row loaded, by its booking's id
-const umsH = () => UV.h || 34;          // a row's height (until measured: about one)
+const umsH = () => UV.h || UV.hw || 34;          // a row's height (until measured: as measured before, else about one)
 const umsSlot = () => Math.min(umsH(), UMS_MAX_PX / Math.max(1, UMS.hits));          // the room of a row in the table's height
 // rows offset .. offset + limit of the list (list: its token, "new": a list of its own) -- with the columns chosen beyond the
 // list's own (not another list: the rows stay)
@@ -7414,13 +7415,17 @@ function umsVirt(full) {
   if (tbl.dataset.list !== UV.list) return;          // (another list on its way: this one stays as drawn until the page shows that one)
   fillWin(wrap);
   const n = UMS.hits, ctx = [Math.round(wrap.clientWidth), UV.cols.map(c => c.k).join(), umsNarrow()].join('|');
-  if (ctx !== UV.ctx) { UV.ctx = ctx; UV.h = 0; tbl.style.removeProperty('--ums-rh'); }          // another width or other columns: the rows' height measured anew
-  let a = 0, b = -1;
+  if (ctx !== UV.ctx) { UV.ctx = ctx; UV.hw = UV.h || UV.hw; UV.h = 0; tbl.style.removeProperty('--ums-rh'); }          // another width or other columns: the rows' height measured anew
+  // (meanwhile as it was: the room above and below the rows drawn is that height's -- taken as one row's, 34 px, the rows in view were
+  // those of another place, the room drawn for them shorter, the list's frame scrolled back by it: rows drawn above the view, none in it)
+  const own = wrap.scrollHeight > wrap.clientHeight + 1;          // (the list scrolls in its own frame, its heading over the rows' top)
+  let a = 0, b = -1, k = 0;          // (k: the first row in view, below the heading)
   if (n) {
     const s = umsSlot(), h = umsH(), top = ($('#ums-pad-top', tbl) || box).getBoundingClientRect().top, w = wrap.getBoundingClientRect();
     const sc = pageScroller(), port = sc === document.scrollingElement ? [0, innerHeight] : (r => [r.top, r.bottom])(sc.getBoundingClientRect());
     const y0 = Math.max(port[0], w.top) - top, y1 = Math.min(port[1], w.bottom) - top;          // what of the rows is in view (from their start)
     const v0 = Math.min(n - 1, Math.max(0, Math.floor(y0 / s))), v1 = Math.min(n - 1, Math.max(v0, Math.ceil(y1 / s)));
+    k = Math.min(n - 1, Math.max(0, Math.floor((y0 + (own ? $('thead', tbl).getBoundingClientRect().height : 0)) / s)));
     if (PRINT.on) { a = b = v0; while (a > 0 && UV.rows.has(a - 1) && b - a < 3000) a--; while (b < n - 1 && UV.rows.has(b + 1) && b - a < 3000) b++; }
     else {
       const over = s < h ? 0 : Math.max(12, v1 - v0), m = Math.floor(over / 2);          // (rows sharing the room: none above the view)
@@ -7443,7 +7448,12 @@ function umsVirt(full) {
   umsPadSet(tbl, 'top', n ? a * umsSlot() : 0); umsPadSet(tbl, 'end', umsRest(a, b));
   if (!PRINT.on && n) {          // every row as tall as the tallest: a taller one -- all as tall (the table's height with them)
     let hi = 0; for (const tr of box.children) if (tr.dataset.id) hi = Math.max(hi, tr.getBoundingClientRect().height);
-    if (hi > UV.h + 0.25) { UV.h = hi; tbl.style.setProperty('--ums-rh', hi + 'px'); return umsVirt(); }
+    if (hi > UV.h + 0.25) {          // (another height: the first row in view stays where it stands -- what lies above it changes, the list scrolls by as much)
+      const at = (s, h) => k <= a ? k * s : a * s + (k - a) * h, was = at(umsSlot(), umsH()), sc = own ? wrap : pageScroller(), y = sc.scrollTop;
+      UV.h = hi; tbl.style.setProperty('--ums-rh', hi + 'px');          // (where it stood read first: the room drawn anew shorter, the frame is scrolled back to its end)
+      const d = at(umsSlot(), umsH()) - was; if (Math.abs(d) >= 0.5) { umsPadSet(tbl, 'top', a * umsSlot()); umsPadSet(tbl, 'end', umsRest(a, b)); sc.scrollTop = y + d; }
+      return umsVirt();
+    }
     umsAskSoon();
   }
   drawerKeep();

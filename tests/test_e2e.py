@@ -14722,6 +14722,66 @@ class PageLogicBrowserTest(unittest.TestCase):
             pg.fill("#login-pw2", "sehr-geheimes-passwort")
         pg.click("#login-btn"); wait_shell(pg)
 
+    def test_a_long_list_keeps_its_rows_in_view_at_another_width(self):
+        """Umsätze & Belege far down a long list, its frame narrower or wider (a side panel, the window's width): the rows in view
+        drawn -- their height measured anew, meanwhile the one measured before (taken as 34 px, the rows drawn were those of
+        another place and the frame scrolled back: none in view, a night of 3.18.261); rows of another height (here made taller,
+        then as before): the first row in view stays where it stood. In both engines."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        lst = "document.querySelector('#ums-table').closest('.wrap')"
+        # the rows in view: drawn from the frame's top (below the heading) to its foot; the first of them and where it stands in the frame
+        seen = """w => { const r = w.getBoundingClientRect(), top = r.top + w.clientTop + w.querySelector('thead').getBoundingClientRect().height, foot = r.top + w.clientTop + w.clientHeight;
+            const rows = [...document.querySelectorAll('#ums-rows tr[data-i]')], at = y => (e => e && e.closest('#ums-rows tr[data-i]'))(document.elementFromPoint(r.left + 60, y));
+            const hit = [top + 3, (top + foot) / 2, foot - 3].map(at), f = hit[0];
+            return [rows.length > 0 && hit.every(Boolean), f ? +f.dataset.i : -1, f ? Math.round(f.getBoundingClientRect().top - top) : null, UV.ctx.split('|')[0]]; }"""
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+                    pg.wait_for_selector("#login-pw"); self._sign_in(pg, pg.is_visible("#login-pw2"))
+                    pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-rows tr[data-id]"); quiet(pg)
+                    if len(app.umsatzliste()) != 900:          # (the bookings many times over: 900 rows)
+                        ums0 = app.umsatzliste(); app.umsaetze = [dict(u, id=900000 + j) for j, u in enumerate(ums0 * (900 // len(ums0) + 1))][:900]
+                    pg.evaluate("route()"); until(pg, "UMS.hits === 900 && !!document.querySelector('#ums-rows tr[data-id]')"); quiet(pg)
+                    h0 = pg.evaluate("UV.h"); self.assertGreater(h0, 20, engine)
+                    pg.evaluate("(w => { w.scrollTop = w.scrollHeight * 0.95 - w.clientHeight; })(%s)" % lst)
+                    until(pg, "UV.first > 600 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                    got = pg.evaluate(seen, pg.evaluate_handle(lst)); self.assertTrue(got[0], (engine, got))
+                    for width in (1180, 1440, 1000):          # (narrower, wider: as the side panel or the window does it)
+                        pg.set_viewport_size({"width": width, "height": 900})
+                        until(pg, "UV.ctx.split('|')[0] !== %r && !UV.raf && !document.querySelector('#ums-rows .vs-wait')" % got[3]); quiet(pg)
+                        now = pg.evaluate(seen, pg.evaluate_handle(lst)); self.assertTrue(now[0], (engine, width, now))
+                        self.assertEqual(now[1:3], got[1:3], (engine, width, got, now)); self.assertEqual(pg.evaluate("UV.h"), h0, (engine, width))
+                        got = now
+                    # rows of another height (taller, then as before), measured at another width: the first row in view where it stood
+                    for tall, width in ((True, 1180), (False, 1440)):
+                        if tall:
+                            pg.evaluate("document.head.insertAdjacentHTML('beforeend', '<style id=\"tall\">#ums-table tbody td { padding-top:14px; padding-bottom:14px; }</style>')")
+                        else:
+                            pg.evaluate("document.getElementById('tall').remove()")
+                        pg.set_viewport_size({"width": width, "height": 900})
+                        until(pg, "UV.ctx.split('|')[0] !== %r && !UV.raf && !document.querySelector('#ums-rows .vs-wait')" % got[3]); quiet(pg)
+                        now = pg.evaluate(seen, pg.evaluate_handle(lst)); self.assertTrue(now[0], (engine, tall, now))
+                        self.assertEqual(now[1], got[1], (engine, tall, got, now)); self.assertLessEqual(abs(now[2] - got[2]), 3, (engine, tall, got, now))
+                        self.assertEqual(pg.evaluate("UV.h") > h0 + 10, tall, engine)
+                        got = now
+                    self.assertEqual(errors, [], engine)
+                    b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_a_note_takes_no_tap_from_what_lies_under_it(self):
         """A note at the foot of the window (toast) is text only: a tap or a click where it stands reaches what lies under it --
         on the iPhone it stood 7 s over the next group's "Zuordnen" after one was assigned (a night of 3.18.231, the iPhone)."""

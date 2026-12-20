@@ -718,6 +718,9 @@ class Case:
         # "Neue Investition": now and then at night a step of its own after the others, drawn from the number and the step alone as
         # above (Walk.walk, do_new_investment)
         self.news = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("new investment %d" % seed).random() < 0.3
+        # the window narrower and wide again at the Mac, the list of Umsätze & Belege scrolled down: now and then at night a step of
+        # its own after the others, drawn from the number and the step alone as above (Walk.walk, do_width)
+        self.widths = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("width %d" % seed).random() < 0.3
         # "Plan" (the cash flow's switch, the balance sheet chart's button) as the device keeps it when the case starts: the fixed
         # cases and those a night found as before its default turned off (both on -- they walk as they did); at night drawn from
         # the number alone as above: kept on, kept off, or nothing kept (off)
@@ -1097,6 +1100,14 @@ class Walk:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
                     self.do_new_investment(random.Random("new investment way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.widths and len(self.problems) < 8 and random.Random("width %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_width(random.Random("width way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2552,6 +2563,35 @@ class Walk:
         finally:
             self.js("(() => { if (window.__sync) window.__sync.stop(); window.__sync = null; if (window.__apiKept) window.api = window.__apiKept; })()")
         self.settle()
+
+    def do_width(self, rnd):
+        """Umsätze & Belege at the Mac, its list scrolled down in its frame (its own stream): the window narrower, once or twice, then
+        as wide as the case's again (as a side panel or the window's own width does it) -- at each width the page checked, the
+        rows in view drawn and the first of them where it stood (the rows' height measured anew at another width: taken as 34 px
+        meanwhile, the rows drawn were those of another place, none in view -- a night of 3.18.261). Unless the frame stood at
+        its end (a taller frame is scrolled back by the browser)."""
+        if self.mobile:
+            return
+        v = self.js("""f => { const t = document.querySelector('#ums-table'), w = t && t.closest('.wrap');
+            if (!w || w.scrollHeight <= w.clientHeight + 4 || !/auto|scroll/.test(getComputedStyle(w).overflowY)) return null;
+            w.scrollTop = Math.round((w.scrollHeight - w.clientHeight) * f); return Math.round(w.scrollTop); }""", rnd.choice([1, rnd.random(), rnd.random(), rnd.random()]))
+        if v is None:
+            return
+        first = """(() => { const t = document.querySelector('#ums-table'), w = t && t.closest('.wrap'); if (!w) return null;
+            const top = w.getBoundingClientRect().top + w.clientTop + t.tHead.offsetHeight, f = [...document.querySelectorAll('#ums-rows tr[data-i]')].find(x => x.getBoundingClientRect().bottom > top + 1);
+            return f ? [+f.dataset.i, Math.round(f.getBoundingClientRect().top - top), w.scrollTop + w.clientHeight < w.scrollHeight - 2] : null; })()"""
+        drawn = lambda: (self.js("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"),
+                         self.until("!UV.raf && !document.querySelector('#ums-rows .vs-wait')", 3))
+        self.note("Liste auf %d gescrollt" % v); drawn()
+        was = self.js(first)
+        for width in sorted(rnd.sample([960, 1040, 1120, 1200], rnd.choice([1, 2])), reverse=True) + [self.c.size[0]]:
+            self.pg.set_viewport_size({"width": min(width, self.c.size[0]), "height": self.c.size[1]})
+            self.note("Fenster %d px breit" % min(width, self.c.size[0])); drawn()
+            now = self.js(first)
+            if was and now and was[2] and now[2] and now[:2] != was[:2]:
+                self.problem("erste Zeile im Blick bei %d px Breite: %d (%d px) statt %d (%d px)" % (min(width, self.c.size[0]), now[0], now[1], was[0], was[1]))
+            self.check()
+            was = now
 
     def do_new_investment(self, rnd):
         """"Neue Investition" (Investitionen, above the list): a kind chosen in its menu makes one at once -- no question in a
