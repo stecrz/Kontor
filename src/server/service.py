@@ -211,12 +211,13 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
     period = (date(year, 1, 1), date(year, 12, 31)) if year and 1 <= year <= 9999 else assign_period(app.config)
     hints, meaning = app.category_hints(kat, bereich_of, roles), app.tx_meaning()
     banks, skipped = bank_accounts(roles), assign_skipped(app.config, areas)
+    tset = categorize.transfers(app.ledger, bereich_of)
     # kept while nothing it rests on changed -- the hints (the transactions, your assignments, MoneyMoney's categories, the
     # areas ...), the filters, the transfers the report paired, the embeddings: switching to the page answers at once. The
     # answer is shared: its callers only read it (a copy of the top, for what they add)
     key = (year, area, minimum, limit, level, maximum, direction, period, tuple(sorted(banks)), tuple(sorted(skipped)),
            json.dumps(bereich_of, sort_keys=True), meaning.sig if meaning is not None else None,
-           hash(frozenset(categorize.transfers(app.ledger, bereich_of))), id(app.ledger),
+           hash(frozenset(tset)), id(app.ledger),
            hash(tuple((u, a.name, a.iban, a.currency) for u, a in app.ledger.accounts.items())))     # (the accounts' names it shows)
     with app._open_lock:
         cached = getattr(app, "_open_items", None)
@@ -226,7 +227,8 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
             res = categorize.open_items(kat, app.ledger, bereich_of, None, area, minimum, limit, banks, skipped, period, hints, meaning,
                                         level, maximum, direction)
             app._open_items = (hints, key, res, getattr(hints, "_meaning_rest", 0) if meaning is not None else 0)
-    res = dict(res, period={"from": period[0].isoformat() if period[0] else "", "to": period[1].isoformat() if period[1] else ""})
+    res = dict(res, period={"from": period[0].isoformat() if period[0] else "", "to": period[1].isoformat() if period[1] else ""},
+               transfers=categorize.transfers_sig(tset))          # (as the report names it: the page asks anew once they differ)
     return res
 
 

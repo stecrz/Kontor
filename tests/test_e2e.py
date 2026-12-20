@@ -2270,6 +2270,23 @@ class AppTests(_AppBase):
         part_n = CZ.stats(CZ.load(self.store), led, None, area, {hide})["total"].get("without", 0)
         self.assertLess(part_n, all_n)
 
+    def test_the_list_and_the_report_name_the_same_transfers(self):
+        """Kategorisieren: the list and the report name which bookings are transfers in the same few letters (categories.transfers,
+        categorize.transfers_sig) -- the page working through the list asks for it anew only once they differ (night of
+        3.18.261); the cash flow pairing another booking gives others."""
+        self.login(); self.run_and_wait()
+        mark = lambda: self.call("/api/categories/unassigned")[1]["transfers"]
+        report = lambda: self.store.load("dataset.json")["categories"]["transfers"]
+        self.assertEqual(mark(), report())
+        led = self.app.ledger
+        was = dict(getattr(led, "_paired", None) or {})
+        one = self.call("/api/categories/unassigned")[1]["groups"][0]["ids"][0]          # open: no transfer yet
+        led._paired = dict(was, x={one})
+        self.assertNotEqual(mark(), report())
+        self.assertNotIn(one, {i for g in self.call("/api/categories/unassigned")[1]["groups"] for i in g["ids"]})
+        led._paired = was
+        self.assertEqual(mark(), report())
+
     def test_period_of_categorising(self):
         """The period under Kategorisieren (from, to; both included, '' open): only what is booked in it is listed and counted
         -- the list, the count in the sidebar and the overview (dataset) alike. Not chosen yet: the running year, moving on
@@ -14170,22 +14187,24 @@ class PageFlowsBrowserTest(unittest.TestCase):
         self._page(check, phone=True)
 
     def test_the_list_follows_the_service_once_the_report_moved_transfers(self):
-        """Kategorisieren, working through the list: once the report has followed an assignment (a new state, pollStatus), the
-        page asks for the list's counts -- where they differ from what it followed by itself (the report paired a transfer anew:
-        a payment you gave a category no longer the other side of one, so the one it was paired with counts again -- night of
-        3.18.261), the list is drawn as the service has it; where they agree, it stays as it is (no redraw)."""
+        """Kategorisieren, working through the list: a new report (pollStatus) brings its figures, not a list asked for anew --
+        unless it pairs other bookings as transfers than the list did (a payment you gave a category no longer the other side of
+        one: the one it was paired with counts again -- night of 3.18.261): the report names them as the list does
+        (categories.transfers), and then the list is drawn as the service has it."""
         def check(pg, app, store, dialogs):
             pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-f-amount > summary"); quiet(pg)
-            top = "[KZ.open.open, KZ.open.assigned, Math.round(KZ.open.open_sum * 100), Math.round(KZ.open.assigned_sum * 100), KZ.open.groups_total]"
-            want = pg.evaluate(top)
-            self.assertGreater(want[0] + want[1], 0)
+            self.assertTrue(pg.evaluate("!!KZ.open.transfers && KZ.open.transfers === S.DATA.categories.transfers"))
+            pg.evaluate("""(() => { const a0 = api; window.__asked = []; api = async (p, ...r) => { window.__asked.push(String(p)); return a0(p, ...r); }; })()""")
             pg.evaluate("KZ.worked = true; KZ.open.__mine = true; BER.as_of = 'before'")
             pg.evaluate("pollStatus()"); quiet(pg)
-            self.assertTrue(pg.evaluate("!!KZ.open.__mine"))                              # the same counts: the list stays
-            pg.evaluate("KZ.worked = true; KZ.open.assigned -= 1; KZ.open.assigned_sum -= 2.5; BER.as_of = 'before'")      # one short
+            self.assertTrue(pg.evaluate("!!KZ.open.__mine"))                              # the same transfers: the list stays ...
+            self.assertEqual(pg.evaluate("window.__asked.filter(p => p.startsWith('/api/categories/unassigned')).length"), 0)     # ... not asked for
+            want = pg.evaluate("[KZ.open.open, KZ.open.assigned]")
+            pg.evaluate("KZ.worked = true; KZ.open.assigned -= 1; KZ.open.transfers = 'before'; BER.as_of = 'before'")      # paired otherwise before
             pg.evaluate("pollStatus()"); quiet(pg)
             self.assertFalse(pg.evaluate("!!KZ.open.__mine"))                             # drawn as the service has it
-            self.assertEqual(pg.evaluate(top), want)
+            self.assertEqual(pg.evaluate("[KZ.open.open, KZ.open.assigned]"), want)
+            self.assertEqual(pg.evaluate("KZ.open.transfers"), pg.evaluate("S.DATA.categories.transfers"))
         self._page(check)
 
     def test_top_edge_for_ios(self):
@@ -17836,10 +17855,18 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.click('[data-ex="tax.vat"] a[href="#accounts/tax"]'); pg.wait_for_selector("tr[data-vat-area]"); quiet(pg)
                 self.assertEqual(pg.eval_on_selector_all("tr[data-vat-area]", "rs => rs.map(r => r.dataset.vatArea)"), [ga, gb])     # the companies
                 self.assertIn("Erst für einen Bereich", pg.inner_text("#vat-rates"))
+                # its name beside a line of text: in that line, no higher than it (the page's last row: no room below its end
+                # beyond the page's own -- test_tour.END_ROOM); beside the table: at its top, at least a field high
+                lab = "(b => [b.previousElementSibling.classList.contains('top'), Math.round(b.previousElementSibling.getBoundingClientRect().height)])(document.querySelector('#vat-rates'))"
+                top, h = pg.evaluate(lab)
+                self.assertFalse(top); self.assertLess(h, 30)
+                from test_tour import END_ROOM
+                self.assertIsNone(pg.evaluate(END_ROOM))
                 pg.select_option('tr[data-vat-area="%s"] select.vat-mode' % ga, "monthly")
                 stored(pg, lambda: vat().get(ga) == {"mode": "monthly", "basis": "soll", "extension": False})
                 sel = '#vat-rates select.vat-rate[data-path="%s"]' % rent
                 pg.wait_for_selector(sel)
+                self.assertEqual(pg.evaluate(lab), [True, 30])
                 self.assertEqual((pg.input_value(sel), pg.eval_on_selector(sel, "s => s.options[0].textContent")), ("", "Vorschlag: Einnahme 19 %"))
                 pg.select_option(sel, "out:7"); stored(pg, lambda: app.config["tax"].get("vat_rates") == dict(other, **{rent: "out:7"}))
                 pg.select_option(sel, ""); stored(pg, lambda: app.config["tax"].get("vat_rates") == other)

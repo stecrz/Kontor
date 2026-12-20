@@ -670,6 +670,15 @@ class Doubts(unittest.TestCase):
         got, _ = self.doubted(rows, is_transfer=lambda p: p == "Umbuchung")
         self.assertIn(30, got)                                  # unpaired: as odd as any other
 
+    def test_which_are_transfers_in_a_few_letters(self):
+        """transfers_sig: the same bookings -- in any order -- the same letters; one more or another one, others (the report and
+        the list under Kategorisieren name them so: the page asks for the list anew only once they differ)."""
+        a = C.transfers_sig({3, 10, 200})
+        self.assertEqual(a, C.transfers_sig({200, 3, 10})); self.assertEqual(len(a), 12)
+        self.assertNotEqual(a, C.transfers_sig({3, 10, 200, 7})); self.assertNotEqual(a, C.transfers_sig({3, 10, 201}))
+        self.assertNotEqual(C.transfers_sig({12}), C.transfers_sig({1, 2}))          # (the numbers stay apart)
+        self.assertEqual(C.transfers_sig(set()), C.transfers_sig(set()))
+
     def test_as_if_it_had_no_category(self):
         """What Kontor would suggest for it without its category decides (the reviewer's cases): the only one in its area or its
         direction falls back to the rest, any word others had speaks for its category, a word of others alone needs a sure one."""

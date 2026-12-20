@@ -2542,6 +2542,9 @@ class Walk:
         i = rnd.randrange(len(kinds)); name = "Probe %d" % rnd.randrange(1000, 10000)
         self.note("Neue Investition: %s, „%s“" % (kinds[i], name))
         self.pg.locator("#ctx button").nth(i).click(timeout=4000)
+        self.snaps.clear(); self.latest.clear()          # one more in the list (and in the figures): no page shows what it showed (night of 3.18.261)
+        if self.ref:
+            self.ref["stale"] = True
         field = "(() => { const n = document.activeElement; return !!n && /^(iv|im)-name$/.test(n.id) ? [n.value, n.selectionStart, n.selectionEnd] : null; })()"
         if not self.until("(f => !!f && f[0].length > 0 && f[1] === 0 && f[2] === f[0].length)(%s)" % field, 8):
             return self.problem("Neue Investition: die Seite öffnet nicht mit dem Namen markiert (%s: %s)" % (self.js("location.hash"), self.js(field)))

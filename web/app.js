@@ -6659,18 +6659,22 @@ function vatAreasForm() {
       + `<td><input type="checkbox" class="vat-ext"${v.extension ? ' checked' : ''} aria-label="${esc(t('ust_dfv') + ', ' + b.name)}" title="${esc(t('ust_dfv_tip'))}"></td></tr>`; }).join('')
     + `</tbody></table></div>`;
 }
+// its name at the table's top (label.top: at least a field high) -- beside a line of text in that line instead (else, the page's
+// last row, the room below its end grew by what the name's height left empty: night of 3.18.261)
+const vrTop = (box, on) => { const l = box.previousElementSibling; if (l && l.tagName === 'LABEL') l.classList.toggle('top', on); };
 async function vatRatesLoad(box) {
   const ids = $$('tr[data-vat-area]').filter(r => $('.vat-mode', r).value).map(r => r.dataset.vatArea);
-  if (!ids.length) { box.innerHTML = `<span class="muted small">${t('ust_saetze_keine')}</span>`; box.dataset.loaded = ''; return; }
+  if (!ids.length) { box.innerHTML = `<span class="muted small">${t('ust_saetze_keine')}</span>`; box.dataset.loaded = ''; vrTop(box, false); return; }
   const r = await api('/api/vat/rates?areas=' + ids.map(encodeURIComponent).join(',')).catch(e => ({error: e.message}));
   if (!box.isConnected) return;
-  if (r.error) { box.innerHTML = `<span class="muted small">${esc(r.error)}</span>`; return; }
+  if (r.error) { box.innerHTML = `<span class="muted small">${esc(r.error)}</span>`; vrTop(box, false); return; }
   const opt = (v, l, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`;
   box.innerHTML = !r.rates.length ? `<span class="muted small">${t('ust_saetze_leer')}</span>` : `<div class="wrap auto"><table class="plain ust-rates"><thead><tr><th>${t('kategorie')}</th><th>${t('ust_satz')}</th></tr></thead><tbody>`
     + r.rates.map(c => { const mine = c.proposed ? '' : c.rate === 'none' ? 'none' : c.side + ':' + c.rate;
       return `<tr><td>${esc(CP(c.path))}</td><td><select class="vat-rate" data-path="${esc(c.path)}" aria-label="${esc(t('ust_satz') + ', ' + CP(c.path))}">`
         + opt('', t('ust_vorschlag', vatChoice(c.suggested)), mine) + VAT_CHOICES.map(v => opt(v, vatChoice(v), mine)).join('') + `</select></td></tr>`; }).join('')
     + `</tbody></table></div>`;
+  vrTop(box, !!r.rates.length);
   box.dataset.loaded = '1';
 }
 function vSteuer() {
@@ -9672,14 +9676,12 @@ function kzExactLater() {
 }
 // the report followed your assignments (pollStatus): what it pairs as transfers may have moved with them (a payment you gave a
 // category is no longer the other side of one, and the one it was paired with counts again) -- the counts the page followed by
-// itself are then not the service's: asked, and where they differ, the list drawn as the service has it (else it stays as you
-// work through it)
+// itself are then not the service's: the report names which are transfers (categories.transfers, as the list does), and where
+// that changed, the list is drawn as the service has it (else it stays as you work through it -- a new report brings its figures,
+// not a list asked for anew)
 async function kzFollow() {
-  const here = KZ.open, n0 = KZ.n;
-  if (S.tab !== 'categories' || S.sub || !here || KZ.fly.size) return;
-  const top = o => [o.open, o.assigned, Math.round((o.open_sum || 0) * 100), Math.round((o.assigned_sum || 0) * 100), o.groups_total].join(' ');
-  let off; try { off = await api(`/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=${KZ.level || ''}`); } catch (e) { return; }
-  if (KZ.open !== here || KZ.n !== n0 || KZ.fly.size || S.tab !== 'categories' || S.sub || top(off) === top(here)) return;          // (worked on meanwhile: that follows by itself)
+  const here = KZ.open, now = ((S.DATA || {}).categories || {}).transfers;
+  if (S.tab !== 'categories' || S.sub || !here || KZ.fly.size || !now || !here.transfers || now === here.transfers) return;
   BER.redraw = true; await redrawQuiet();          // (a field typed in: once it is left)
 }
 // the list without transactions assigned meanwhile: a group without any left goes, one with some left keeps them (its count, sum,

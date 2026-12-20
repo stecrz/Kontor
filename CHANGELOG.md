@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.269 (2026-12-20 01:17)
+- Konten & Regeln → Steuer: „Umsatzsteuer je Kategorie“ steht neben dem Hinweis in einer Zeile
+- Seitenende: kein zusätzlicher Rand unter einer aufgeklappten Tabelle am Ende (z. B. Cashflow-Positionen → Zugeordnet)
+- Kategorisieren: ein neuer Bericht während des Zuordnens lädt die Liste nur neu, wenn er Umbuchungen anders paart
+- Entwicklung: Nachtlauf – Klickpfade vergleichen nach „Neue Investition“ nicht mehr mit dem Stand davor
+
 ## 3.18.268 (2026-12-20 00:14)
 - iPhone: Menü bleibt offen, wenn die Seite dahinter im Hintergrund neu gezeichnet wird
 - Kategorisieren: Zähler folgen dem Dienst, wenn der Bericht nach dem Zuordnen eine Umbuchung neu paart

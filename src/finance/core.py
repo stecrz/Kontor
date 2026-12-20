@@ -2371,7 +2371,8 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     if isinstance(getattr(ledger, "_paired", None), dict):
         ledger._paired = {k: v for k, v in ledger._paired.items() if k in {str(b["id"]) for b in bereiche}}     # areas that still exist
-    transfer_sig = hash(frozenset(categorize.transfers(ledger, area_of)))
+    tset = categorize.transfers(ledger, area_of)
+    transfer_sig = hash(frozenset(tset))
     # categories that mix payments of another kind with their usual ones (a property's purchase beside its rent): a hint
     mixed_sig = (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config),
                  _bereiche_sig(bereiche), json.dumps([config.get("cashflow"), [im.get("category") for im in config.get("real_estate") or [] if isinstance(im, dict)]],
@@ -2400,7 +2401,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "_katstats_cache", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),
                                                                                   lambda: categorize.stats(kat, ledger, bank_accounts(roles), area_of, assign_skipped(config, bereiche), assign_period(config))))[1],
-                           positions=len(my_positions(config)), mixed=mixed),
+                           positions=len(my_positions(config)), mixed=mixed, transfers=categorize.transfers_sig(tset)),
         "accounts_new": neu,
     }
     step(0.88, "Speichern")

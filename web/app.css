@@ -187,10 +187,11 @@ button.secondary.busy::after { border-color:var(--faint); border-top-color:var(-
 main { flex:1; min-width:0; padding:0 24px calc(24px + env(safe-area-inset-bottom)); }      /* below the last card as much room as beside the menu (no bar there) */
 /* the page's end: no margin of its last block adds to that room -- the same on every page, whatever ends it (a card, a table, a
    line of text, a closed disclosure); the last one shown, not an empty box or a hidden one after it (an empty .findings; a field
-   at the end stays the last: not the label above it) */
+   at the end stays the last: not the label above it) -- one level deeper too: a table in an open disclosure at the end) */
 :is(#main > :last-child, #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)),
     #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)),
-    #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty))) { margin-bottom:0; }
+    #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)),
+    #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty))) { margin-bottom:0; }
 :is(#main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)),
     #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)),
     #main > :last-child > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty)) > :nth-last-child(1 of :not(.hidden, :is(div, span, p):empty))):not([open]) > summary { margin-bottom:0; }          /* (closed: its summary's room below it is the disclosure's) */

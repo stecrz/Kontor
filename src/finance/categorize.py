@@ -1255,6 +1255,13 @@ def transfers(ledger: Ledger, area_of: Optional[Dict[str, str]] = None) -> set:
     return ids
 
 
+def transfers_sig(ids: set) -> str:
+    """Which bookings are transfers (transfers), in a few letters: the report and the list under Kategorisieren name it -- the
+    page working through the list asks for it anew only when the report changed it (a payment you gave a category no longer the
+    other side of one: that one counts again)."""
+    return hashlib.sha1(",".join(str(i) for i in sorted(ids)).encode()).hexdigest()[:12]
+
+
 AMOUNT_BOUND = 1e12     # a limit of the amount filter beyond any amount: held to this (the same bookings; in cents still a number)
 
 

@@ -364,6 +364,26 @@ class CheckerTest(unittest.TestCase):
             self.assertIsNone(got[k], k)
         self.assertEqual((y, back), (120, 120))          # scrolled back where it stood
 
+    def test_the_last_blocks_margin_is_none_also_in_an_open_disclosure(self):
+        """Kontor's own rule (app.css, "the page's end"): no margin of the page's last block adds to the room below it -- also a
+        table in an open disclosure at the end, one level deeper than the blocks around it (Cashflow-Positionen, "Zugeordnet"
+        opened: its table's 4 px came through -- night of 3.18.261); closed, its summary's own room is none either."""
+        sync_playwright = _playwright()
+        css = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "app.css"), encoding="utf-8").read()
+        def page(details):
+            return """<!doctype html><html><head><style>%s</style></head><body style="margin:0"><main style="display:block"><section id="main"><div><div>
+              <div style="height:900px;border:1px solid #000"></div><div>%s</div></div></div></section></main></body></html>""" % (css, details)
+        table = '<div class="wrap auto kp-wrap"><table class="plain"><tr><td>Broker</td><td>1,00</td></tr></table></div>'
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1000, "height": 600})
+            got = {}
+            for k, d in {"open": '<details class="calc ka-done" open><summary>Zugeordnet (1)</summary>%s</details>' % table,
+                         "shut": '<details class="calc ka-done"><summary>Zugeordnet (1)</summary>%s</details>' % table,
+                         "table": table}.items():
+                pg.set_content(page(d)); got[k] = pg.evaluate(END_ROOM)
+            b.close()
+        self.assertEqual(got, {"open": None, "shut": None, "table": None})
+
     def test_finds_what_has_no_name(self):
         """A control without a name is found: a button of an icon alone, a field and a menu without a label (their value and
         their choices are no name), a focusable shape of a chart -- and those with a name pass: text, label (for, around),
