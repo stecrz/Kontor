@@ -1167,7 +1167,9 @@ class Walk:
         """Another page: from the menu (on the iPhone it opens first), or a page's own link to one of its parts."""
         subs = "[...document.querySelectorAll('#main a[href^=\"#\"], #main .tabs button[data-next]')].filter(a => a.getClientRects().length && (!a.checkVisibility || a.checkVisibility()) && /^#[a-z]+\\/[a-z-]+$/.test(a.getAttribute('href') || a.dataset.next || ''))"
         if self.rnd.random() < 0.3 and self.pick(subs):
-            what = self.js("document.querySelector('[data-cp]').getAttribute('href') || document.querySelector('[data-cp]').dataset.next")
+            what = self.js("(e => e && (e.getAttribute('href') || e.dataset.next))(document.querySelector('[data-cp]'))")
+            if not what:          # (the page drawn anew meanwhile -- a booking written in the background: the link marked is gone)
+                return
             self.note("Teil der Seite " + what)
             if not self.press():
                 return
@@ -1190,7 +1192,9 @@ class Walk:
             got = self.pick("[...document.querySelectorAll('#nav a[href^=\"#\"]')].filter(a => a.getClientRects().length && (!a.checkVisibility || a.checkVisibility()) && !a.closest('.hidden'))")
             if not got:
                 return
-            what = self.js("document.querySelector('[data-cp]').getAttribute('href')")
+            what = self.js("(e => e && e.getAttribute('href'))(document.querySelector('[data-cp]'))")
+            if not what:          # (as above)
+                return
             self.note("Menü " + what)
             if not self.press():
                 return

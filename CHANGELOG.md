@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.278 (2026-12-20 03:12)
+- Entwicklung: Klickpfade lassen einen markierten Link los, wenn die Seite inzwischen neu gezeichnet wurde (ein Buchen im Hintergrund), statt an ihm zu scheitern.
+
 ## 3.18.277 (2026-12-20 03:11)
 - Umsätze: Weit unten in einer langen Liste bleiben die Zeilen im Blick gezeichnet und an ihrem Platz, wenn die Liste schmaler oder breiter wird (Seitenleiste, Fenster) – vorher konnte die Ansicht leer bleiben.
 
