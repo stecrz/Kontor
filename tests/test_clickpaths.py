@@ -2834,6 +2834,10 @@ class Walk:
         self.settle()
         if self.js("(() => { window.__slowWatch.disconnect(); return window.__slow; })()"):
             self.problem("Zuordnen: „wird geladen“ erschien")
+        # its note at the foot of the window ("… werden in MoneyMoney eingetragen", 7 s) takes no tap meant for what lies under it
+        # (on the iPhone it stood over the next group's "Zuordnen", a night of 3.18.231)
+        if self.js("(n => !n.classList.contains('hidden') && (r => r.width > 0 && n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))(n.getBoundingClientRect()))(document.querySelector('#toast'))"):
+            self.problem("Zuordnen: die Meldung unten fängt Klicks und Tipps ab, die dem darunter gelten")
         # (the service's list for every level: what is sure changes as it learns -- a group may leave the level filter's list)
         # ... and the report follows the assignment in the background: what it pairs as transfers may move with it (a payment
         # assigned no longer the other side of one, that one counted again) -- once it has, the page asks and follows (kzFollow):

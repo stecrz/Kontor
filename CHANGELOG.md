@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.274 (2026-12-20 02:23)
+- Oberfläche: Meldungen unten im Fenster fangen keine Klicks mehr ab – am iPhone verdeckten sie sonst einige Sekunden den nächsten „Zuordnen“-Knopf
+
 ## 3.18.273 (2026-12-20 02:07)
 - Entwicklung: Nachtlauf – Klickpfade öffnen eine Antwort, die vor „Verläufe“ fertig war, dort wie gespeichert
 

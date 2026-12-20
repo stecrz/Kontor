@@ -14721,6 +14721,44 @@ class PageLogicBrowserTest(unittest.TestCase):
             pg.fill("#login-pw2", "sehr-geheimes-passwort")
         pg.click("#login-btn"); wait_shell(pg)
 
+    def test_a_note_takes_no_tap_from_what_lies_under_it(self):
+        """A note at the foot of the window (toast) is text only: a tap or a click where it stands reaches what lies under it --
+        on the iPhone it stood 7 s over the next group's "Zuordnen" after one was assigned (a night of 3.18.231, the iPhone)."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    phone = dict(p.devices["iPhone 13"]); phone.pop("default_browser_type", None)
+                    for ctx in (b.new_context(**phone), b.new_context(viewport={"width": 1400, "height": 900})):
+                        pg = ctx.new_page(); errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                        pg.goto(url + "#categories"); pg.wait_for_selector("#login-pw"); self._sign_in(pg, pg.is_visible("#login-pw2")); pg.wait_for_selector("#main")
+                        # a button of the page where the note stands (under it), the note shown over it
+                        pg.evaluate("""() => { const b = document.createElement('button'); b.id = 'under-note'; b.textContent = 'x';
+                            Object.assign(b.style, {position: 'fixed', left: '0', right: '0', bottom: '0', height: '120px', zIndex: '40'});
+                            window.__under = 0; b.addEventListener('click', () => { window.__under++; }); document.body.appendChild(b);
+                            toast('3 werden in MoneyMoney eingetragen', 7000); }""")
+                        r = pg.evaluate("(() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+                        self.assertEqual(pg.evaluate("([x, y]) => document.elementFromPoint(x, y).id", r), "under-note", engine)
+                        (pg.touchscreen.tap if pg.viewport_size["width"] < 500 else pg.mouse.click)(r[0], r[1])
+                        until(pg, "window.__under === 1", 3)
+                        self.assertFalse(pg.evaluate("document.querySelector('#toast').classList.contains('hidden')"), engine)   # (still shown: only passed through)
+                        self.assertEqual(errors, [], engine)
+                        ctx.close()
+                    b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_each_with_its_account(self):
         """Investitionen: every property and every equity stake in one table, each with its account -- the payments from the
         cash flow (the same figures, to the cent), worth and debt from the balance sheet, "unbekannt" where the data do not
