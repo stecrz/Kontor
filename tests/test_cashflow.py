@@ -3771,6 +3771,172 @@ class PropertyLikeADepot(Reconciles):
                                        round(want["area"] + (want["vat"] if vat_cat == "Umsatzsteuer" else 0), 2), 2, note)
                 self.assertAlmostEqual(sum(((y.get("positions") or {}).get("Zinsen") or {}).get("amount", 0.0) for y in ys), round(want["capital"], 2), 2, note)
 
+class InvestmentSetup(unittest.TestCase):
+    """Investitionen einrichten (references by name: the made-up accounts have no UUIDs): what MoneyMoney has that no investment names but one should -- an account holding a property's
+    worth, a loan of an area with an investment -- listed with the investment it fits (its bookings' categories, its name, the
+    area's only one), never counted before you take it; each investment's setup: what it lacks, what it names that MoneyMoney no
+    longer has, the optional rest. All names and amounts are made up."""
+    GBR = {"hpk": ("Haus Parkweg", "Muster GbR", "real_estate", None, "offline"), "hlh": ("Haus Lindenhof", "Muster GbR", "real_estate", None, "offline"),
+           "gd": ("Darlehen GbR", "Muster GbR", "liabilities", "DE22", "bank")}
+    G = "g-Muster GbR"
+
+    @staticmethod
+    def run_setup(txs, cfg, more, categories=None):
+        with mock.patch.dict(ACCOUNTS, more):
+            led = make_ledger(txs)
+            roles = {k: v[2] for k, v in ACCOUNTS.items()}
+            config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+            areas = core.bereiche_for(led, config)
+            dss = {str(b["id"]): report.build_dataset(led, config, {}, TODAY, b, roles) for b in areas}
+            invs = investments.build(led, config, dss, areas, roles)
+            lo = investments.loose(led, config, areas, roles)
+            investments.setup(invs, config, lo, categories)
+        return {x["name"]: x for x in invs}, {x["name"]: (x["kind"], x["to"], x["how"]) for x in lo}, lo
+
+    def two(self, **more):
+        g = "Muster GbR\\"
+        cfg = {"real_estate": [dict({"id": "p1", "name": "Parkweg", "area": self.G, "category": g + "Parkweg", "property_account": "Haus Parkweg"}, **more),
+                               {"id": "p2", "name": "Lindenhof", "area": self.G, "category": g + "Lindenhof"}]}
+        txs = [(1, "kk", date(2025, 1, 10), -250000.0, {"cat": g + "Parkweg\\Kaufpreis"}), (2, "hpk", date(2025, 1, 10), 250000.0, {}),
+               (3, "gd", date(2025, 1, 9), -150000.0, {}), (4, "kk", date(2025, 1, 9), 150000.0, {"iban": "DE22"}),
+               (5, "gd", date(2025, 2, 28), -400.0, {"cat": g + "Parkweg\\Zinsen", "purpose": "Zinsen"}),
+               (6, "kk", date(2025, 1, 15), -100000.0, {"cat": g + "Lindenhof\\Kaufpreis"}), (7, "hlh", date(2025, 1, 15), 100000.0, {})]
+        return cfg, txs
+
+    def test_what_moneymoney_has_is_proposed_where_it_fits(self):
+        """A partnership with two properties: the loan whose interest is booked below Parkweg's branch goes to Parkweg, the account
+        named Lindenhof to Lindenhof (which has none yet); the seller's loan fits neither -- listed without a proposal; a partner's
+        capital account and the current account never. Taken over, none is listed and each counts where it went; hidden, the
+        seller's loan is listed no more."""
+        cfg, txs = self.two()
+        invs, lo, _ = self.run_setup(txs, cfg, self.GBR)
+        self.assertEqual(lo, {"Haus Lindenhof": ("value", "property:p2", "name"), "Darlehen GbR": ("loan", "property:p1", "category"),
+                              "Verkäuferdarlehen": ("loan", "", "")})
+        self.assertEqual((invs["Lindenhof"]["open"], invs["Parkweg"]["open"]), (1, 0))
+        steps = {s["step"]: s for s in invs["Lindenhof"]["setup"]}
+        self.assertEqual((steps["worth"]["state"], steps["worth"]["proposals"]), ("missing", ["hlh | Haus Lindenhof"]))
+        self.assertEqual({s["step"]: s.get("proposals") for s in invs["Parkweg"]["setup"] if s.get("proposals")}, {"loans": ["gd | Darlehen GbR"]})
+        self.assertIsNone(invs["Lindenhof"]["value"])                    # nothing counts before the click: its worth is not known
+        cfg, txs = self.two(loans=["Darlehen GbR"])
+        cfg["real_estate"][1]["property_account"] = "Haus Lindenhof"
+        invs, lo, _ = self.run_setup(txs, cfg, self.GBR)
+        self.assertEqual(lo, {"Verkäuferdarlehen": ("loan", "", "")})
+        self.assertEqual((invs["Lindenhof"]["open"], invs["Lindenhof"]["value"], invs["Parkweg"]["debt"]), (0, 100000.0, 150400.0))
+        self.assertEqual(invs["Parkweg"]["loans"], ["gd"])
+        cfg["investments_hidden"] = ["Verkäuferdarlehen"]
+        self.assertEqual(self.run_setup(txs, cfg, self.GBR)[1], {})
+
+    def test_the_only_investment_of_an_area(self):
+        """An area's only investment takes what fits nothing else -- a loan only in a company's area (a private one may be the
+        car's), an account of worth only while it has none (else it is another property: listed to be made one). An area without
+        any investment lists what holds a property's worth, never its loans. Deposits, credit lines and capital accounts are no loans."""
+        more = {"hpk": ("Haus Parkweg", "Muster GbR", "real_estate", None, "offline"), "gd": ("Darlehen GbR", "Muster GbR", "liabilities", "DE22", "bank"),
+                "neu": ("Neubau Ost", "Muster GbR", "real_estate", None, "offline"), "kt": ("Kaution Mieter", "Muster GbR", "liabilities", None, "offline"),
+                "kkk": ("Kontokorrentkredit", "Muster GbR", "liabilities", None, "offline"), "gsd": ("Gesellschafterdarlehen A", "Muster GbR", "liabilities", None, "offline"),
+                "haus": ("Wohnung Seeblick", "Privat", "real_estate", None, "offline"),
+                "kw": ("Wohnung Kinder", "Kinder", "real_estate", None, "offline"), "kd": ("Darlehen Kinder", "Kinder", "liabilities", None, "offline")}
+        cfg = {"real_estate": [{"id": "p1", "name": "Parkweg", "area": self.G, "category": "Muster GbR\\Parkweg", "property_account": "Haus Parkweg"},
+                               {"id": "p9", "name": "Seeblick", "area": "g-Privat", "category": "Vermietung\\Seeblick"}]}
+        txs = [(1, "gd", date(2025, 1, 9), -150000.0, {}), (2, "kk", date(2025, 1, 9), 150000.0, {"iban": "DE22"}),
+               (3, "kt", date(2025, 2, 1), -1500.0, {}), (4, "kkk", date(2025, 3, 1), -500.0, {}), (5, "gsd", date(2025, 3, 1), -20000.0, {}),
+               (6, "kd", date(2025, 3, 1), -100.0, {}), (7, "darl", date(2025, 3, 1), -100.0, {}), (8, "kredit", date(2025, 3, 1), -100.0, {})]
+        invs, lo, _ = self.run_setup(txs, cfg, more)
+        self.assertEqual(lo, {"Darlehen GbR": ("loan", "property:p1", "only"), "Verkäuferdarlehen": ("loan", "property:p1", "only"),
+                              "Neubau Ost": ("value", "", ""), "Wohnung Seeblick": ("value", "property:p9", "name"),
+                              "Darlehen Hausbau": ("loan", "", ""), "Privatkredit": ("loan", "", ""), "Wohnung Kinder": ("value", "", "")})
+        self.assertEqual(invs["Seeblick"]["open"], 1)                    # its account of worth missing -- proposed
+        self.assertEqual(invs["Parkweg"]["open"], 0)
+
+    def test_what_moneymoney_no_longer_has(self):
+        """An account or a category an investment names that MoneyMoney no longer has (deleted, renamed) is a step "gone" -- the
+        account counts for nothing (its worth not known); without MoneyMoney's categories at hand none is called gone. A
+        participation's company is optional, done once the rule under Beteiligungen names its account; one of your own without an
+        account misses its worth."""
+        more = {"hpk": ("Haus Parkweg", "Muster GbR", "real_estate", None, "offline")}
+        cfg = {"real_estate": [{"id": "p1", "name": "Parkweg", "area": self.G, "category": "Muster GbR\\Parkweg", "property_account": "Haus Weg"},
+                               {"id": "p2", "name": "Hof", "area": self.G, "category": "Muster GbR\\Hof", "property_account": "Haus Parkweg"}],
+               "investments": [{"id": "iv1", "name": "Fonds Nord", "kind": "fund", "area": "g-Privat", "accounts": [], "loans": [], "categories": ["Fonds\\Nord"]}]}
+        txs = [(1, "stake", date(2025, 1, 2), 5000.0, {}), (2, "kk", date(2025, 1, 3), -10.0, {"cat": "Muster GbR\\Hof\\Kosten"})]
+        cats = [{"path": "Muster GbR"}, {"path": "Muster GbR\\Hof"}, {"path": "Muster GbR\\Hof\\Kosten"}, {"path": "Fonds\\Nord"}]
+        invs, _, _ = self.run_setup(txs, cfg, more, cats)
+        st = lambda n: {s["step"]: (s["state"], s.get("names")) for s in invs[n]["setup"]}
+        self.assertEqual(st("Parkweg"), {"worth": ("missing", None), "branch": ("done", None), "loans": ("optional", None), "calc": ("optional", None),
+                                         "gone": ("gone", ["Haus Weg", "Muster GbR / Parkweg"])})
+        self.assertEqual((invs["Parkweg"]["open"], invs["Hof"]["open"]), (2, 0))
+        self.assertEqual(st("Fonds Nord"), {"worth": ("missing", None), "loans": ("optional", None), "payments": ("done", None)})
+        self.assertEqual(st("Beteiligung an Muster GbR")["company"], ("optional", None))
+        self.assertEqual([s["names"] for s in self.run_setup(txs, cfg, more)[0]["Parkweg"]["setup"] if s["step"] == "gone"], [["Haus Weg"]])
+        cfg["companies"] = [{"area": self.G, "participation": "Beteiligung an Muster GbR"}]
+        invs, _, _ = self.run_setup(txs, cfg, more, cats)
+        self.assertEqual(st("Beteiligung an Muster GbR")["company"], ("done", None))
+
+    def test_random_setups(self):
+        """Random areas, properties and investments, linked or not, with accounts of worth and loans named by them or not, hidden or
+        not: whatever is listed is named by no investment, not hidden, of its area's position and proposed only to an investment
+        of its own area; taken over (every proposal, the rest hidden), nothing is listed and each counts where it went; an
+        investment's open steps are its missing and gone ones."""
+        for seed in F.fuzz_seeds("Investitionen einrichten"):
+            rnd = random.Random(seed)
+            more, cfg, txs, n = {}, {"real_estate": [], "investments": []}, [], 1
+            areas = [("Privat", "g-Privat"), ("Muster GbR", self.G), ("Kinder", "g-Kinder")]
+            words = ["Parkweg", "Lindenhof", "Seeblick", "Feldrain", "Hafen", "Ostend"]
+            rnd.shuffle(words)
+            for i, w in enumerate(words[:rnd.randint(0, 5)]):
+                area, bid = rnd.choice(areas)
+                im = {"id": "p%d" % i, "name": w, "area": bid}
+                if rnd.random() < 0.7:
+                    im["category"] = "%s\\%s" % (rnd.choice(["Vermietung", "Immobilien", area]), w)
+                if rnd.random() < 0.6:
+                    more["w%d" % i] = (rnd.choice(["Haus ", "Objekt ", "Wohnung "]) + w, area, "real_estate", None, "offline")
+                    if rnd.random() < 0.5:
+                        im["property_account"] = more["w%d" % i][0]
+                if rnd.random() < 0.6:
+                    more["l%d" % i] = (rnd.choice(["Darlehen ", "Kredit ", "Finanzierung "]) + (w if rnd.random() < 0.5 else str(i)), area, "liabilities", None, "bank")
+                    txs.append((n, "l%d" % i, date(2025, 2, 1), -1000.0, {"cat": im.get("category", "") + "\\Zinsen" if im.get("category") and rnd.random() < 0.5 else ""})); n += 1
+                    if rnd.random() < 0.4:
+                        im["loans"] = [more["l%d" % i][0]]
+                cfg["real_estate"].append(im)
+            if rnd.random() < 0.5:
+                cfg["investments"].append({"id": "iv1", "name": "Fonds", "kind": "fund", "area": rnd.choice(areas)[1], "accounts": [], "loans": [], "categories": []})
+            for j in range(rnd.randint(0, 3)):
+                more["x%d" % j] = (rnd.choice(["Kaution", "Kapitalkonto B", "Gesellschafterdarlehen", "Kontokorrentkredit", "Darlehen frei", "Grundstück"]) + " %d" % j,
+                                   rnd.choice(areas)[0], rnd.choice(["liabilities", "real_estate"]), None, "offline")
+            if more and rnd.random() < 0.3:
+                cfg["investments_hidden"] = [more[rnd.choice(sorted(more))][0]]
+            note = (seed, cfg, sorted(more))
+            invs, _, lo = self.run_setup(txs, cfg, more)
+            named = {r for im in cfg["real_estate"] for r in [im.get("property_account")] + list(im.get("loans") or []) if r}
+            area_of = {k: dict(areas)[v[1]] for k, v in dict(ACCOUNTS, **more).items()}
+            keys = {"property:" + im["id"]: im for im in cfg["real_estate"]}
+            keys.update({"investment:" + iv["id"]: iv for iv in cfg["investments"]})
+            for x in lo:
+                u = x["account"].split(" | ")[0]
+                self.assertNotIn(x["name"], named, note); self.assertNotIn(x["name"], cfg.get("investments_hidden") or [], note)
+                self.assertEqual(x["area"], area_of[u], note)
+                self.assertEqual(dict(ACCOUNTS, **more)[u][2], "real_estate" if x["kind"] == "value" else "liabilities", note)
+                if x["kind"] == "loan":                     # (a deposit, a credit line, a partner's capital: never a loan)
+                    self.assertNotRegex(x["name"], "Kaution|Kapitalkonto|Gesellschafterdarlehen|Kontokorrent", note)
+                if x["to"]:
+                    self.assertEqual(str(keys[x["to"]]["area"]), x["area"], note)
+            for v in invs.values():
+                self.assertEqual(v["open"], sum(1 for s in v["setup"] if s["state"] in ("missing", "gone")), note)
+            # every proposal taken over (as the page does), the rest hidden: nothing is listed, each counts where it went
+            for x in lo:
+                tgt = keys.get(x["to"])
+                if tgt is None:
+                    cfg.setdefault("investments_hidden", []).append(x["name"])
+                elif x["to"].startswith("property:") and x["kind"] == "value" and not tgt.get("property_account"):
+                    tgt["property_account"] = x["name"]
+                else:
+                    tgt.setdefault("loans" if x["kind"] == "loan" else "accounts", []).append(x["name"])
+            invs, lo2, _ = self.run_setup(txs, cfg, more)
+            self.assertEqual(lo2, {}, note)
+            for x in lo:
+                if x["to"]:
+                    got = next(v for v in invs.values() if v["id"] == x["to"])
+                    self.assertIn(x["account"].split(" | ")[0], got["loans"] if x["kind"] == "loan" else got["accounts"], note)
+
+
 class SavingByRecipient(Reconciles):
     """Saving that arrives as a booking on none of your accounts (a depot kept by balances): the account per recipient you
     chose, else the category's, else the only depot -- without one it never counts as a depot's gain but stands openly as

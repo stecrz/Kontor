@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.284 (2026-12-21 20:57)
+- Nutzer 2026-12-21: Investitionen einrichten
+
 ## 3.18.283 (2026-12-21 18:51)
 - Einrichtung: Schritt „Immobilien“ heißt „Investitionen“ wie die Seite
 - Einrichtung: Investitionen gilt auch mit Beteiligung oder anderer Anlage als eingerichtet

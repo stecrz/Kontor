@@ -2648,6 +2648,15 @@ class Tools(_Assist):
         self.assertEqual(todo["transactions"]["count"], len(unc))
         self.assertEqual(sum(todo["transactions"]["by_area"].values()), len(unc))
         self.assertEqual(todo["accounts"]["count"], len(ds["accounts_new"]))
+        # ... what MoneyMoney has that no investment names, the investments not set up fully: the counts Investitionen shows
+        # (the report as it is since Parkweg was made: `ds` was read before)
+        now = self.app.dataset()
+        loose = [x for x in st["open"] if x["what"].startswith("accounts that belong to no investment")]
+        self.assertEqual([x["count"] for x in loose], [len(now["investments_loose"])] if now["investments_loose"] else [])
+        self.assertTrue(now["investments_loose"])                                      # (this world has such accounts: the line is there)
+        half = [x for x in st["open"] if x["what"].startswith("investments not fully set up")]
+        self.assertEqual(sum(x["count"] for x in half), sum(1 for x in now["investments"] if x.get("open")))
+        self.assertTrue(half)                                                          # (Parkweg has no account for its worth)
         self.assertEqual(todo["expenses"]["count"], len(MA.filter_transactions(self.app, {"year": year, "without_receipt": "1", "direction": "out"})[0]))
         for secret in (self.dir, "folder", "key_source", "program"):
             self.assertNotIn(secret, json.dumps(st))

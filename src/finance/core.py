@@ -1838,7 +1838,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
     years = sorted({j["year"] for j in res.get("years", [])} & {t.booking_date.year for t in ledger.txs})
     out = []
     cost_words = [w.lower() for w in COST_WORDS]
-    is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (AHS)"): no rent, no cost
+    is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no cost
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)
         miete = kosten = zins_cat = 0.0
@@ -1860,7 +1860,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
                     if part:
                         continue
                     if is_transfer(t.category_path):
-                        continue                         # a transfer below the property's category ("Umbuchung (AHS)"): no rent, no costs either
+                        continue                         # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no costs either
                     if t.account_uuid in fx:
                         left.add(ledger.accounts[t.account_uuid].name)
                         continue
@@ -2443,6 +2443,12 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     except Exception:  # pragma: no cover
         log.exception("Investments failed")
         anlagen = []
+    try:                                             # what MoneyMoney has that no investment names yet, and each one's setup
+        lose = investments.loose(ledger, config, bereiche, roles)
+        investments.setup(anlagen, config, lose, categories)
+    except Exception:  # pragma: no cover
+        log.exception("Investment setup failed")
+        lose = []
     for bid, ds in datasets.items():
         if "error" not in ds:
             log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s), %d bookings, %.1f s", str(bid)[:8],
@@ -2479,6 +2485,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "depots": portfolio_summary(ledger, bereiche),
         "real_estate": immobilien,
         "investments": anlagen,
+        "investments_loose": lose,
         "budgets": budgets,
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "_katstats_cache", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),

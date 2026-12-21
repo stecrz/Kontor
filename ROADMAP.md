@@ -1841,6 +1841,21 @@ anhängen – nie löschen.
   in der Gesellschaft anderes auf Freigabe (Darlehenszinsen, Spiegelbuchungen) oder trägt eine Buchung einen Hinweis (Regel nicht
   bestätigt), bucht es nichts und verweist auf die Auto-Buchungen – ausgeführt wird nur, was der Nutzer gesehen hat (Leitlinie);
   die Häufigkeit bleibt monatlich, zum Monatsende folgt nur die Änderung danach. (umgesetzt in 3.18.282)
+- **Investitionen einrichten: was MoneyMoney hat, erkennt Kontor** (Nutzer, 2026-12-21: „Bei der GbR habe ich einen eigenen
+  Bereich in MM mit allen Konten, Darlehen, usw. – muss ich die dann gesondert zuweisen? … immer wenn bei der GbR etwas dazukommt,
+  bspw. ein neues Girokonto, muss ich das manuell verknüpfen? … Ich will ja nicht alles in Kontor und MM doppelt machen, sondern
+  erwarte, dass Änderungen in MM direkt in Kontor umgesetzt oder vorgeschlagen oder zumindest erkannt und mit Hinweis markiert
+  werden“; dazu: „auch für sonstige Investitionen wie GbRs … ein smoother Setup-Prozess, wo auch steht, was man ausfüllen muss.
+  Ggf. Vorschläge. Hinweise, wenn etwas neu dazukommt oder gelöscht wird“). Umgesetzt: Was MoneyMoney sagt, übernimmt Kontor
+  ohne Klick – Bereich aus der Gruppe, Position aus Name und Typ, Beteiligungskonto als Investition; ein neues Girokonto der GbR
+  braucht keine Verknüpfung (nur die Bestätigung unter Konten wie jedes neue Konto). Zu verknüpfen bleibt, was sich nicht sicher
+  ableiten lässt – welches Konto und welches Darlehen zu welcher Anlage gehört: Kontor listet jedes Konto mit der Position
+  Immobilien und jedes Darlehen eines Bereichs mit Immobilie oder eigener Investition, das keine Investition nennt, mit Vorschlag
+  (Kategorie seiner Umsätze unter einem Ast, sonst Name, sonst die einzige Anlage – ein Darlehen nur in einer Gesellschaft, privat
+  kann es das Auto finanzieren); Übernehmen, Zuordnen, „Als neue Immobilie“ oder Ausblenden per Klick (Leitlinie: die KI schlägt
+  vor, ausgeführt wird nach dem Klick). Je Investition oben „Einrichtung“: was fehlt, was MoneyMoney nicht mehr hat, Vorschläge,
+  das Optionale; in der Liste „N offen“, in der Übersicht unter „Offen“. Nicht übernommen: Kapitalkonten der Gesellschafter,
+  Kautionen und Kontokorrentkredite gelten nie als Darlehen einer Anlage. (umgesetzt in 3.18.284)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut

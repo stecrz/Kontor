@@ -501,6 +501,11 @@ With planning you plan the future: a forecast for wealth and liquidity. It conti
 
 Every investment – each property and each equity stake – with the same account: what you paid in, what came back and what it is worth today.
 
+<a id="investments-setup"></a>
+### Setting up investments: new accounts and loans from MoneyMoney
+
+Kontor takes what MoneyMoney already says (area, position, a participation as an investment); its setup on each investment's page names what is missing or gone with Kontor's proposals, and accounts that belong to no investment (a property's value, a loan) stand below the list to take over, assign or hide.
+
 <a id="properties"></a>
 ## Real estate
 

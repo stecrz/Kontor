@@ -15460,6 +15460,79 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_accounts_without_an_investment_are_proposed(self):
+        """Investitionen einrichten: what MoneyMoney has that no investment names -- the partnership's seller loan (its only property:
+        proposed there), an account of another property's worth (none fits: made a property of its own), the private property's
+        account (hidden) -- listed under the list and under Offen; each click does what it says, nothing counts before it. A new
+        property shows its setup (its category missing) and "1 offen" in the list. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg",
+                               "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        line = lambda pg, name: pg.evaluate("n => { const l = [...document.querySelectorAll('[data-ex=\"properties.unlinked\"] .inv-loose')].find(x => x.textContent.startsWith(n)); return l ? l.innerText.trim() : null; }", name)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-loose]")
+                self.assertEqual(line(pg, "Verkäuferdarlehen"), "Verkäuferdarlehen (Alpha GbR): Darlehen – gehört zu keiner Investition. Vorschlag: zu Parkweg Übernehmen Ausblenden")
+                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").startswith("Immobilie Bahnhofstraße (Beta GbR): Konto für den Wert einer Immobilie – gehört zu keiner Investition."))
+                self.assertIsNotNone(line(pg, "Immobilie Lindenstraße"))
+                self.assertIsNone(line(pg, "Kapitalkonto"))                     # a partner's capital account is no loan
+                self.assertFalse(app.config["real_estate"][0].get("loans"))         # nothing counts before the click
+                n = pg.evaluate("S.DATA.investments_loose.length")
+                self.assertTrue(pg.evaluate("openItems(B()).then(it => it.some(i => i[2] === '#properties' && i[1] === tn('inv_ov_lose', %d)))" % n))
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("button[data-loose]")
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)   # the iPhone: the lines inside the page
+                pg.set_viewport_size({"width": 1400, "height": 900}); pg.reload(); pg.wait_for_selector("button[data-loose]")
+                # the seller loan to Parkweg: one of its loans now, listed no more; Parkweg set up (nothing to say on its page)
+                pg.click("button[data-loose][data-to='property:o1']")
+                until(pg, "!S.DATA.investments_loose.some(x => x.name === 'Verkäuferdarlehen')", seconds=20)
+                self.assertEqual([r.split("|")[0].strip() for r in app.config["real_estate"][0]["loans"]], [F.uid("ga.vd")])
+                pg.goto(url + "#properties/o1"); pg.wait_for_selector("#im-name")
+                self.assertIsNone(pg.query_selector(".inv-setup"))
+                # Bahnhofstraße fits nothing: a property of its own, its page opened -- its category missing, said there and in the list
+                # (no investment in its area: one button instead of the menu -- the menu's "Als neue Immobilie" does the same)
+                pg.goto(url + "#properties"); pg.wait_for_selector("button[data-to='new']")
+                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").endswith("Als neue Immobilie Ausblenden"))
+                self.assertEqual(pg.evaluate("""(() => { const k = S.CFG.investments, a = S.DATA.investments_loose.find(x => x.name === 'Immobilie Bahnhofstraße').area;
+                    S.CFG.investments = [{id: 'z', name: 'Fonds Nord', area: a}]; const d = document.createElement('div'); d.innerHTML = invLoose(); S.CFG.investments = k;
+                    return [...d.querySelectorAll('select.inv-assign option')].map(o => o.textContent); })()"""), ["Zuordnen …", "Fonds Nord", "Als neue Immobilie"])
+                pg.click("button[data-loose='%d'][data-to='new']" % pg.evaluate("S.DATA.investments_loose.findIndex(x => x.name === 'Immobilie Bahnhofstraße')"))
+                until(pg, "/^#properties\\/im\\d+$/.test(location.hash) && !!document.querySelector('.inv-setup')", seconds=20)
+                new = app.config["real_estate"][-1]
+                self.assertEqual((new["name"], new["area"], new["property_account"].split("|")[0].strip()), ("Immobilie Bahnhofstraße", F.uid("gb"), F.uid("gb.immo")))
+                self.assertIn("Keine Kategorie verknüpft – keine Zahlung zählt als ihre.", pg.inner_text(".inv-setup"))
+                # ... the partnership's loans now its only property's -- proposed there, one after the other; the calculation optional
+                self.assertIn("Darlehen – Vorschlag: Darlehen Beta fest Übernehmen · Darlehen Beta variabel Übernehmen", pg.inner_text(".inv-setup"))
+                self.assertIn("Optional: Kalkulation – Ergebnis nach Steuern, Soll/Ist", pg.inner_text(".inv-setup"))
+                self.assertEqual(pg.evaluate("S.DATA.investments_loose.map(x => [x.name, x.to === 'property:' + %s])" % json.dumps(new["id"])),
+                                 [["Immobilie Lindenstraße", False], ["Darlehen Beta fest", True], ["Darlehen Beta variabel", True]])
+                pg.goto(url + "#properties"); pg.wait_for_selector(".inv-list")
+                self.assertIn("1 offen", pg.inner_text(".inv-list"))
+                # Lindenstraße hidden: listed no more, under Ausgeblendet with its way back
+                pg.click("button[data-loose-hide='0']")
+                until(pg, "!S.DATA.investments_loose.some(x => x.name === 'Immobilie Lindenstraße') && !!document.querySelector('.iv-show')", seconds=20)
+                self.assertEqual([r.split("|")[0].strip() for r in app.config["investments_hidden"]], [F.uid("priv.immo")])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of
@@ -15487,7 +15560,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto(url + "#properties"); self._sign_in(pg, True)
                 pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
-                self.assertEqual(pg.inner_text("[data-ex='properties.unlinked']").strip(), "Parkweg: keine Kategorie verknüpft. Vorschlag: Vermietung › Parkweg Übernehmen")
+                # (the block names the accounts no investment names as well -- each a line of its own: properties.unlinked)
+                self.assertEqual(pg.inner_text("[data-ex='properties.unlinked'] .inv-loose:has(button[data-take])").strip(), "Parkweg: keine Kategorie verknüpft. Vorschlag: Vermietung › Parkweg Übernehmen")
                 self.assertFalse([r for r in rows() if r.startswith("Parkweg ·")])          # the suggestion counts for nothing yet
                 self.assertFalse(app.config["real_estate"][0].get("category"))
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
@@ -15497,7 +15571,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.get_attribute("#im-kat", "value"), ""); self.assertEqual(pg.get_attribute("#im-take", "data-cat"), "Vermietung\\Parkweg")
                 pg.goto(url + "#properties"); pg.wait_for_selector("button[data-take]")
                 pg.click("button[data-take='o1']")
-                until(pg, "!document.querySelector('[data-ex=\"properties.unlinked\"]')", seconds=20)
+                until(pg, "!document.querySelector('[data-ex=\"properties.unlinked\"] button[data-take]')", seconds=20)
                 self.assertEqual(app.config["real_estate"][0]["category"], "Vermietung\\Parkweg")   # yours now -- its rows
                 self.assertIn("Parkweg · Miete", rows())
                 # linked by a further category of its own alone: not listed; without any: listed, with the way to its page

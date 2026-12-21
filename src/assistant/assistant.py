@@ -4171,6 +4171,16 @@ class Assistant:
         new = ds.get("accounts_new") or []
         if new:
             todo.append({"what": "accounts whose area and position the user has not confirmed", "count": len(new), "accounts": [k.get("name") for k in new[:8]], "where": tr("konten_regeln")})
+        lose = ds.get("investments_loose") or []          # (Investitionen: what MoneyMoney has that no investment names; investments not set up fully)
+        if lose:
+            todo.append({"what": "accounts that belong to no investment (a property's worth, a loan) -- Kontor proposes where each fits; the user takes it over, assigns or hides it",
+                         "count": len(lose), "accounts": [{"account": x.get("name"), "area": names.get(x.get("area"), x.get("area")), "kind": x.get("kind"),
+                                                           "proposed_for": x.get("to_name") or None} for x in lose[:8]], "where": tr("investitionen")})
+        half = [x for x in ds.get("investments") or [] if x.get("open")]
+        if half:
+            todo.append({"what": "investments not fully set up: no account for their worth, no category linked, or naming what MoneyMoney no longer has", "count": len(half),
+                         "investments": [{"name": x.get("name"), "open": [s.get("step") for s in x.get("setup") or [] if s.get("state") in ("missing", "gone")]} for x in half[:8]],
+                         "where": tr("investitionen")})
         for key, b in (ds.get("areas") or {}).items():
             if "error" in b:
                 continue

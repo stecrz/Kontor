@@ -60,6 +60,7 @@ jobs:
           - {name: "Belegart und Rechnungsdatum setzen (einzeln, mehrere auf einmal, gelesen dazwischen) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_edits", fixed: "1000"}
           - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}
           - {name: "Immobilie wie ein Depot (Kauf, Verkauf, Kosten, Umsatzsteuer, Ast unter beliebiger Gruppe) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_lives", fixed: "1000"}
+          - {name: "Investitionen einrichten (Konten ohne Investition, Vorschläge, Schritte) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_setups", fixed: "1000"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}

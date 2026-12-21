@@ -14,7 +14,7 @@ investment's payments): every property, every investment the user set up himself
 Immobiliengesellschaft, gewährtes Darlehen, Fonds … --, made of the accounts and categories he chose: properties.parts), and every
 account with the position Beteiligungen that belongs to none of them, is not hidden, and holds a value or was ever paid for. Under
 the name: its kind ("in Planung" for a property whose scenario feeds the planning; "N Teile nicht gezählt": accounts or categories it names
-but cannot count, see properties.parts). The name opens its page (a property's tab Ergebnis). Eingezahlt = the user's own money
+but cannot count, see properties.parts; "N offen": steps of its setup missing or gone, see properties.setup). The name opens its page (a property's tab Ergebnis). Eingezahlt = the user's own money
 that went in: all of the investment's payments netted per month, the months below zero (shown negative; "unbekannt" when the
 purchase is not in the data). Zurück = the months above zero (income, withdrawals, a sale -- after costs, interest and
 repayment). Wert = the balances of its accounts now, together; Restschuld = the debt of its loans now (negative); Eigenkapital
@@ -26,8 +26,20 @@ unknown. No sum over all areas: a company's area counts all of it, the stake in 
 company again. iPhone: Wert, Ergebnis and Rendite only.
 
 ## properties.hidden — Ausgeblendet
-Participations the user hid ("Ausblenden" on its page): not listed on their own; ↺ shows one again. Its account and bookings
-stay as they are; added to an investment it counts there.
+Accounts the user hid: participations ("Ausblenden" on its page: not listed on their own) and accounts that belong to no
+investment ("Ausblenden" under the list: no longer named there); ↺ shows one again. Its account and bookings stay as they are;
+added to an investment it counts there.
+
+## properties.setup — Einrichtung
+At the top of an investment's page while something is missing, gone or proposed (set up fully: not shown). Lines: "Konto für den
+Wert fehlt" -- no account holds its worth, so Wert, Eigenkapital and Ergebnis are "unbekannt"; "Keine Kategorie verknüpft" (a
+property: none of its payments counts as its own; Kontor's proposal stands at its category field); "Fehlt in MoneyMoney: …" --
+accounts or categories it names that MoneyMoney no longer has (deleted or renamed: they count for nothing until chosen anew);
+"Vorschlag: <Konto>" with Übernehmen -- an account of its area that no investment names and that fits this one (see
+properties.unlinked; for its worth: a property's first becomes its Objektkonto, else one more account; a loan: one more loan).
+"Optional:" what it may have and lacks -- Darlehen, Kalkulation (a property: result after tax, Soll/Ist), Gesellschaft (a
+participation: its worth from the company's area, rule under Konten & Regeln → Beteiligungen), Kategorien für Einlagen und
+Rückflüsse. Nothing counts before Übernehmen.
 
 ## properties.parts — Woraus eine Investition besteht
 On an investment's page (and, as "Weitere …", on a property's): Name, Art (only its name and sorting -- every kind has the same
@@ -99,11 +111,19 @@ belongs to (above, Weitere Kategorien) counts it there as the line Umsatzsteuer.
 The card shown when there is no investment yet: "Neue Investition" (top right) sets one up -- a property with its calculation,
 or any other kind; participation accounts appear by themselves.
 
-## properties.unlinked — Nicht verknüpfte Immobilien
-Under the list of investments, one line per property without a category of the user's (neither its own nor a further one):
+## properties.unlinked — Nicht verknüpft
+Under the list of investments. One line per property without a category of the user's (neither its own nor a further one):
 "<Name>: keine Kategorie verknüpft." -- none of its payments counts as its own until one is linked. With Kontor's suggestion (the
 one category under a rental context that a word of the property's name names): "Vorschlag: <Kategorie>" and **Übernehmen** (sets
-it as the property's category); without one, a link to the property's page. A suggestion never counts by itself.
+it as the property's category); without one, a link to the property's page.
+Then one line per account that no investment names but one should -- new in MoneyMoney or not: an account with the position
+Immobilien (any area), a loan (position Verbindlichkeiten, a loan by its type or name; not a partner's capital account, a deposit
+or a current account's credit line) of an area with a property or an investment the user set up. "Vorschlag: zu <Investition>" with Übernehmen: the one of
+its area whose categories its bookings (or the categories whose target account it is) lie below; else the one whose name or
+category's last level a word of the account's name names; else the area's only one (a loan only in a company's area; an account
+of worth only while that one has none). Without: "Zuordnen …" -- the area's investments, for an account of worth also "Als neue
+Immobilie" (a property made with it as its Objektkonto; the area has no investment: that button alone). "Ausblenden": no longer named (properties.hidden). A suggestion never
+counts by itself.
 
 ## properties.object — Objektangaben
 The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Kategorie (its

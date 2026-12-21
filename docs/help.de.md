@@ -583,6 +583,15 @@ Jede Zahlung ist eine Zeile des [Cashflows](#cash-flow) – die Rechnung stimmt 
 
 **unbekannt** steht, wo die Daten es nicht sagen – Kontor schätzt nichts: kein Ergebnis, wenn der Kauf nicht in den Daten steht – keine Zahlung dafür, oder die Anlage hatte schon vor der ersten Zahlung einen Wert (früher gekauft, später aufgestockt); kein Wert ohne Konto der Anlage; keine Restschuld, wenn die Tilgung nur über eine Kategorie läuft und das Darlehen in keinem Konto steht.
 
+<a id="investments-setup"></a>
+### Investitionen einrichten: neue Konten und Darlehen aus MoneyMoney
+
+Was MoneyMoney schon sagt, übernimmt Kontor selbst: den Bereich aus der Kontengruppe, die Position jedes Kontos aus Name und Typ, ein Beteiligungskonto als eigene Investition. Ein neues Girokonto in der Gruppe einer GbR gehört damit von selbst zu ihr – verknüpfen musst du es nicht, nur seine Zuordnung unter [Konten](#accounts) bestätigen wie bei jedem neuen Konto. Zuordnen musst du nur, was eine Anlage ausmacht:
+
+- **Einrichtung** steht oben auf der Seite einer Investition, solange etwas fehlt: das Konto für den Wert, bei einer Immobilie ihre Kategorie, was sie nennt und MoneyMoney nicht mehr hat (gelöscht oder umbenannt), Kontors Vorschläge mit **Übernehmen** – darunter, was optional ist: Darlehen, Kalkulation, Gesellschaft, Kategorien für Einlagen und Rückflüsse. In der Liste steht an der Investition, wie viel offen ist.
+- **Konten ohne Investition**: Ein Konto mit der Position Immobilien und ein Darlehen eines Bereichs mit einer Immobilie oder eigenen Investition, die keine Investition nennt, stehen unter der Liste – neue aus MoneyMoney wie alte. Kontor schlägt vor, wozu es passt: die Investition, unter deren Kategorie seine Umsätze gebucht sind; sonst die, deren Name im Kontonamen steht; sonst die einzige des Bereichs – ein Darlehen nur in einer Gesellschaft (privat finanziert es vielleicht das Auto), ein Konto für den Wert nur, solange sie noch keins hat. Kapitalkonten der Gesellschafter sind keine Darlehen. Ohne Vorschlag wählst du unter **Zuordnen**, ein Konto für den Wert auch **Als neue Immobilie**; **Ausblenden**, was zu keiner gehört (↺ unter der Liste holt es zurück). Ein Vorschlag zählt erst nach dem Klick.
+- Unter „Offen“ in der [Übersicht](#overview): wie viele Konten zu keiner Investition gehören und wie viele Investitionen nicht fertig eingerichtet sind.
+
 <a id="properties"></a>
 ## Immobilien
 

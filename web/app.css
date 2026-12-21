@@ -897,6 +897,10 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .immo-form label { color:var(--muted); font-size:12.5px; display:flex; align-items:center; gap:2px; }
 .immo-form input, .immo-form select { width:100%; max-width:260px; padding:5px 8px; }
 .im-sug { font-size:12.5px; } .inv-loose button { margin-left:4px; }
+/* an investment's setup: what is missing or gone, proposals, the optional rest -- above its fields */
+.inv-setup { margin:0 0 12px; padding:0 0 10px; border-bottom:1px solid var(--line); font-size:12.5px; }
+.inv-setup h3 { margin:0 0 6px; font-size:13px; } .inv-step { margin:3px 0; } .inv-step button { margin-left:4px; }
+.inv-step.warn-fg { color:var(--warn-fg); } .inv-loose select { width:auto; margin-left:4px; padding:2px 6px; }
 .immo-form h4 { grid-column:1 / -1; margin:12px 0 2px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .loan-box { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:6px 0; background:var(--sub); }
 .loan-box .immo-form { grid-template-columns:170px 1fr; }

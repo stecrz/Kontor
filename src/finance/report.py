@@ -1625,7 +1625,7 @@ def my_positions(config: dict) -> Dict[str, str]:
 
 # the usual names of a transfer category -- the category's own name only (not one above it: "Übertrag / Familie" may be anything)
 TRANSFER_NAMES = {"umbuchung", "umbuchungen", "uebertrag", "uebertraege", "kontouebertrag", "eigene konten", "eigenes konto"}
-# ... also with a note in brackets after it, which transfer it is: "Umbuchung (zwischen eigenen Konten)", "Umbuchung (AHS)" (3.17.90:
+# ... also with a note in brackets after it, which transfer it is: "Umbuchung (zwischen eigenen Konten)", "Umbuchung (Objekt)" (3.17.90:
 # such a name was no transfer -- one without its counterpart counted as other expenses, below a property as its costs)
 _NAME_NOTE = re.compile(r"\s*\([^()]*\)$")
 

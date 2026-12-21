@@ -8338,8 +8338,9 @@ def make_handler(app: App):
             im = next((x for x in lst if str(x.get("id")) == str(body.get("id"))), None)
             if aktion == "create":
                 iid = "im%d" % (max([int(str(x.get("id"))[2:]) for x in lst if str(x.get("id", "")).startswith("im") and str(x.get("id"))[2:].isdigit()] + [0]) + 1)
+                # (its account set below, with every other field: held to what any account of an investment is held to)
                 im = {"id": iid, "name": str(body.get("name") or tr("neues_objekt")), "area": body.get("area") or "", "category": body.get("category") or "",
-                      "property_account": body.get("property_account") or "", "loan_accounts": {}, "in_planning": False, "calcs": [], "documents": [], "notes": ""}
+                      "property_account": "", "loan_accounts": {}, "in_planning": False, "calcs": [], "documents": [], "notes": ""}
                 lst.append(im)
             elif im is None:
                 return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})

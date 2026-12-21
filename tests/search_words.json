@@ -28,6 +28,7 @@
  "categories-tree": ["empfohlene Kategorien", "Kategorienbaum", "welche Kategorien anlegen"],
  "positions-recipients": ["Umschichtungen ohne Gegenbuchung", "Zielkonto je Empfänger", "Empfänger Zielkonto"],
  "planning": ["Planung", "Prognose Vermögen", "Inflation", "Zukunft planen"],
+ "investments-setup": ["Konten ohne Investition Vorschlag", "neues Darlehen in MoneyMoney", "Investition einrichten was fehlt"],
  "investments": ["Investitionen", "Was hat die Beteiligung gebracht", "Rendite meiner Immobilie", "Kaufpreis und Nebenkosten einer Anlage", "Vervielfachung", "Kapitalkonto der GbR zur Beteiligung", "Investition anlegen"],
  "properties": ["Immobilien", "Mietobjekt kalkulieren", "Rendite Wohnung", "AfA Immobilie", "IRR nach Steuern", "Vorfälligkeitsentschädigung", "Steuer beim Verkauf der Immobilie", "tilgungsfreie Anfangszeit", "Szenarien vergleichen", "Sensitivität Anschlusszins", "Kaufvertrag verknüpfen", "Kaufvertrag ansehen", "Dokument vom iPhone verknüpfen", "verknüpftes Dokument verschoben"],
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],

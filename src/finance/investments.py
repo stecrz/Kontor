@@ -4,11 +4,12 @@ the area's cash flow (report.classify: the rows the statement shows, so the two 
 balance sheet. Nothing is estimated: what the bookings do not say is None ("unknown")."""
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 from model import Ledger, norm_cat
-from report import purchase_kind
+from report import marks_fit, property_marks, purchase_kind
 
 # the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
 # was paid for it and what buying it cost, what it was sold for and what selling it cost, what it brought and cost meanwhile,
@@ -473,3 +474,140 @@ def _vat_open(ds: dict, claimed: List[str]) -> float:
                 if not _under(str(d.get("category") or ""), claimed):
                     total += sum(d["amounts"].values())
     return round(total, 2)
+
+
+# a loan by its type in MoneyMoney or its name -- not a partner's capital account (in a company a debt to the partner), not a
+# deposit held for a tenant, not a current account or card run into the red
+_LOAN_TYPE = re.compile(r"darlehen|loan|kredit(?!karte)|hypothek|baufinanz", re.I)
+_LOAN_NAME = re.compile(r"darlehen|kredit(?!karte)|hypothek|finanzierung|\bbaufi", re.I)
+_NO_LOAN = re.compile(r"eigenkapital|kapitalkont|gesellschafterkont|gesellschafterdarlehen|kaution|kontokorrent|dispo", re.I)
+_CASH_TYPE = re.compile(r"giro|kreditkarte|credit ?card|tagesgeld|spar|bargeld|cash", re.I)
+
+
+def _a_loan(name: str, kind: str) -> bool:
+    """A loan by its name (as the balance sheet reads it, before the type), else by a type that is no current account's."""
+    if _NO_LOAN.search(name or ""):
+        return False
+    return bool(_LOAN_NAME.search(name or "") or (_LOAN_TYPE.search(kind or "") and not _CASH_TYPE.search(kind or "")))
+
+
+def loose(ledger: Ledger, config: dict, bereiche: List[dict], roles: Dict[str, str]) -> List[dict]:
+    """The accounts no investment names but one should: what holds a property's worth (position real estate, in any area) and
+    each loan (position liabilities, a loan by its type or name) of an area with a property or an investment of yours (a
+    participation alone does not make one) -- MoneyMoney's new ones as much as the old. Each with the investment of its area it fits, if one does ("to", "how"): the one whose branches the
+    categories of its bookings (or those whose target account it is) lie below -- "category"; else the one its name names (a
+    word of the investment's name or of its branch's last level) -- "name"; else the area's only one -- "only": for what holds
+    a property's worth only while that one has no such account yet (else it is another property), for a loan only in a
+    company's area (a private area's loan may be the car's). Hidden ones (investments_hidden) are left out. A proposal only:
+    nothing counts before you take it over; not fitting, an account of worth may become a property of its own (you choose).
+    Each: {"account": ref, "name", "area", "kind": "value"|"loan", "to": "property:<id>"|"investment:<id>"|"", "to_name", "how"}."""
+    def uid(ref) -> Optional[str]:
+        try:
+            a = ledger.resolve(str(ref)) if ref else None
+        except KeyError:
+            return None
+        return a.uuid if a is not None and not a.group else None
+    area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
+    taken: Set[str] = set()
+    invs: Dict[str, List[dict]] = {}                    # area -> its investments: key, name, branches (casefolded), name marks, has worth
+    for n, im in enumerate(config.get("real_estate") or []):
+        if not isinstance(im, dict):
+            continue
+        worth = ([im["property_account"]] if im.get("property_account") else []) + _texts(im.get("accounts"))
+        owes = [r for r in (im.get("loan_accounts") or {}).values() if isinstance(r, str) and r] + _texts(im.get("loans"))
+        us = [u for u in map(uid, worth + owes) if u]
+        taken.update(us)
+        bid = str(im.get("area") or "")
+        if bid not in {str(b["id"]) for b in bereiche}:
+            bid = next((area_of[u] for u in us if u in area_of), bid)
+        cats = ([str(im["category"])] if im.get("category") else []) + _texts(im.get("categories"))
+        invs.setdefault(bid, []).append({"key": "property:%s" % im.get("id"), "name": str(im.get("name") or ""), "cats": cats,
+                                         "worth": any(uid(r) for r in worth)})
+    for iv in config.get("investments") or []:
+        if not isinstance(iv, dict) or not iv.get("id"):
+            continue
+        us = [u for u in map(uid, _texts(iv.get("accounts")) + _texts(iv.get("loans"))) if u]
+        taken.update(us)
+        bid = str(iv.get("area") or "")
+        if bid not in {str(b["id"]) for b in bereiche}:
+            bid = next((area_of[u] for u in us if u in area_of), bid)
+        invs.setdefault(bid, []).append({"key": "investment:%s" % iv["id"], "name": str(iv.get("name") or ""), "cats": _texts(iv.get("categories")),
+                                         "worth": any(uid(r) for r in _texts(iv.get("accounts")))})
+    for v in (x for xs in invs.values() for x in xs):
+        v["cats"] = [norm_cat(c).casefold() for c in v["cats"] if norm_cat(c)]
+        v["marks"] = [property_marks(v["name"])] + [property_marks(c.split(" / ")[-1]) for c in v["cats"]]
+    hidden = {uid(r) for r in _texts(config.get("investments_hidden"))} - {None}
+    target: Dict[str, Set[str]] = {}                    # account -> the categories whose target account it is
+    for cat, ref in ((config.get("cashflow") or {}).get("category_to_account") or {}).items():
+        u = uid(ref)
+        if u:
+            target.setdefault(u, set()).add(norm_cat(str(cat)).casefold())
+    out: List[dict] = []
+    seen: Set[str] = set()
+    for b in bereiche:
+        bid, company = str(b["id"]), b.get("kind") == "company"
+        mine = invs.get(bid, [])
+        for a in b["leaves"]:
+            if a.group or a.uuid in taken or a.uuid in hidden or a.uuid in seen or area_of.get(a.uuid) != bid:
+                continue
+            role = roles.get(a.uuid)
+            kind = "value" if role == "real_estate" else "loan" if role == "liabilities" and _a_loan(a.name, a.type) else ""
+            if not kind or (kind == "loan" and not mine):
+                continue
+            seen.add(a.uuid)
+            cats = {norm_cat(t.category_path).casefold() for t in ledger.transactions(a.uuid) if t.category_path} | target.get(a.uuid, set())
+            by_cat = [v for v in mine if any(_under(c, v["cats"]) for c in cats)]
+            marks = property_marks(a.name)
+            by_name = [v for v in (by_cat or mine) if any(marks_fit(m, marks) for m in v["marks"])]
+            fit, how = (by_cat[0], "category") if len(by_cat) == 1 else (by_name[0], "name") if len(by_name) == 1 else (None, "")
+            if fit is None and not by_cat and len(mine) == 1 and (company if kind == "loan" else not mine[0]["worth"]):
+                fit, how = mine[0], "only"
+            out.append({"account": "%s | %s" % (a.uuid, a.name), "name": a.name, "area": bid, "kind": kind,
+                        "to": fit["key"] if fit else "", "to_name": fit["name"] if fit else "", "how": how})
+    return out
+
+
+def _known(cat: str, known: Set[str]) -> bool:
+    """A category in MoneyMoney's tree: its whole path, or the end of one (a name typed without its parents)."""
+    n = norm_cat(cat).casefold()
+    return n in known or any(k.endswith(" / " + n) for k in known)
+
+
+def setup(invs: List[dict], config: dict, loose_accounts: List[dict], categories: Optional[List[dict]] = None) -> None:
+    """Each investment's setup, as its page lists it ("setup"): what it needs, what it has, what Kontor proposes -- and what it
+    names that MoneyMoney no longer has. Steps ("step", "state": "done" | "missing" | "optional" | "gone"):
+    worth -- the account(s) that hold its worth (missing: its worth is not known); branch -- a property's category (missing:
+    none of its payments counts as its own; "proposal": Kontor's, by its name); loans -- what finances it (optional);
+    company -- a participation's company, whose area gives its worth (optional: the rule under Beteiligungen); payments -- the
+    categories of what went in and came back (optional); calc -- a property's calculation (optional: its account after tax,
+    plan vs. actual); gone -- accounts and categories it names that MoneyMoney no longer has ("names"). "proposals": the
+    accounts of its area that belong to no investment and fit this one (loose). "open": the steps missing or gone."""
+    props = {str(im.get("id")): im for im in config.get("real_estate") or [] if isinstance(im, dict)}
+    mine = {str(iv.get("id")): iv for iv in config.get("investments") or [] if isinstance(iv, dict)}
+    known = {norm_cat(str(c.get("path") or c.get("name") or "")).casefold() for c in categories or []} - {""}
+    for inv in invs:
+        im = props.get(str(inv.get("property"))) if inv.get("kind") == "property" else None
+        iv = mine.get(str(inv.get("investment"))) if inv.get("investment") is not None else None
+        offers = [x for x in loose_accounts if x.get("to") == inv["id"]]
+        worth = [x["account"] for x in offers if x["kind"] == "value"]
+        owes = [x["account"] for x in offers if x["kind"] == "loan"]
+        steps: List[dict] = []
+        steps.append(dict({"step": "worth", "state": "done" if inv.get("accounts") else "missing"}, **({"proposals": worth} if worth else {})))
+        named = ([str(im["category"])] if im and im.get("category") else []) + _texts((im or iv or {}).get("categories"))
+        if im is not None:
+            steps.append(dict({"step": "branch", "state": "done" if named else "missing"},
+                              **({"proposal": im["category_suggested"]} if not named and im.get("category_suggested") else {})))
+        steps.append(dict({"step": "loans", "state": "done" if inv.get("loans") else "optional"}, **({"proposals": owes} if owes else {})))
+        if inv.get("kind") == "participation":
+            steps.append({"step": "company", "state": "done" if inv.get("company") else "optional"})
+        if im is None:
+            steps.append({"step": "payments", "state": "done" if inv.get("categories") else "optional"})
+        else:
+            steps.append({"step": "calc", "state": "done" if any(isinstance(k, dict) and k.get("active") for k in im.get("calcs") or []) else "optional"})
+        gone = [x["name"] for x in inv.get("skipped") or [] if x.get("why") == "missing"]
+        if known:
+            gone += [norm_cat(c) for c in named if not _known(c, known)]
+        if gone:
+            steps.append({"step": "gone", "state": "gone", "names": gone})
+        inv["setup"] = steps
+        inv["open"] = sum(1 for s in steps if s["state"] in ("missing", "gone"))

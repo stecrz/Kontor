@@ -152,6 +152,10 @@ when nothing is open. Lines (yellow dot: to look at; grey: for information; blue
 - "n Umsätze in MoneyMoney anders kategorisiert als in Kontor" – transactions Kontor entered a category for that carry another
   one in MoneyMoney now (of all areas); leads to Kategorisieren → Konflikte.
 - "n Konten ohne bestätigte Zuordnung (Bereich, Position)" – new accounts (of all areas).
+- "n Konten gehören zu keiner Investition" – accounts with the position Immobilien and loans of an area with a property or an investment of the user's that
+  no investment names (of all areas; Investitionen, below the list, with Kontor's suggestion).
+- "n Investitionen nicht fertig eingerichtet" – investments whose setup misses its account of worth or (a property) its category,
+  or names accounts or categories gone from MoneyMoney (Investitionen, "N offen").
 - "Kategorie „X“ gemischt? n große Einzelzahlungen" / "n Kategorien gemischt? …" – categories with payments far larger than
   the rest (of all areas; see Konten & Regeln → Cashflow-Positionen, "gemischt?").
 - "n Ausgaben 2026 ohne Beleg" (grey) – outgoing transactions of the running year in this area without a receipt in Kontor.
