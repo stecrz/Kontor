@@ -1712,7 +1712,8 @@ class NothingGoesOut(unittest.TestCase):
              "pyruntime.py": {"github.com"},                # Kontor's own Python: the one file named there, on your click (over llm_local's checked way)
              "security_names.py": {"api.openfigi.com"},
              # the consumer price index for the balance sheet in today's money: newer months from the Bundesbank, through the
-             # internet search's sealed reader, only while the switch is on (price_index.py opens no connection itself)
+             # internet search's sealed reader, only while the switch is on or a lease that runs follows the index
+             # (price_index.py opens no connection itself)
              "price_index.py": {"api.statistiken.bundesbank.de"},
              # the internet search's sources (each fetch after your click; the reader checks the host again) -- and, named only:
              # the ECB's and GLEIF's pages that results link to

@@ -2,7 +2,8 @@
 (the index, after its last month the area's inflation of Planung), the balance sheet turned into today's money (sums still add up,
 the equity ratio and other currencies untouched), what comes back from the Bundesbank checked before it counts (one series, no gap,
 plausible, the same as the shipped one where both are final, a new base year chained on), when Kontor asks at all -- and the
-service (only while the page asks, never in the demo, Excel as the page) and the switch in the browser.
+service (while the page asks or a lease follows the index -- never in the demo, never signed out, never while MoneyMoney's
+database is read, at most once per RETRY even when a try is not kept; Excel as the page) and the switch in the browser.
 The index values are public statistics; every balance here is made up."""
 import io
 import json
@@ -14,6 +15,7 @@ import threading
 import time
 import unittest
 import zipfile
+from unittest import mock
 from datetime import date
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -379,6 +381,148 @@ class Service(T._AppBase):
         self.app.store.master = master
         self.assertEqual(len(asked), 1); self.assertFalse(self.app._price_busy)
         self.assertEqual(self.app.price_state(), {})
+
+
+    def test_a_lease_with_an_index_keeps_the_index_up_to_date(self):
+        """A lease that runs and follows the index: the schedule asks for newer months by itself (the same fixed request, when
+        it is time, once) and builds the report anew once the index differs from the one it was built with -- the lease's hint
+        reckons with the new month; then nothing more. Without such a lease (none, a graduated rent, one that has ended, one that
+        cannot be read, settings that are no list), in the demo or signed out: never. All names and amounts made up."""
+        self.login(); self.run_and_wait()
+        asked = []
+        nxt = P.add(P.BUNDLED_LAST, 1)
+        answer = last_months(24); answer[nxt] = answer[P.BUNDLED_LAST] + 0.2
+        self.app.price_reader = lambda req: asked.append(req) or {"ok": True, "data": rows_of(answer)}
+        area = self.call("/api/dataset")[1]["main_area"]
+        lease = {"id": "l1", "tenant": "Muster Laden", "start": "2025-01", "rents": [{"from": "2025-01", "net": 1000, "reason": "start"}],
+                 "adjust": {"kind": "index", "index": {"base_month": "2025-01", "threshold_percent": 50}}}
+
+        def put(ls):
+            self.app.config["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": area, "leases": ls}]
+        for ls in ([], [dict(lease, adjust={"kind": "steps", "steps": [{"from": "2027-01", "net": 1100}]})], [dict(lease, end="2026-10")],
+                   [dict(lease, start="2026-13")], ["x", None, 5], 5, "x", {"id": "l1"}):
+            with self.subTest(leases=ls):
+                put(ls); self.app.lease_prices()
+        put([lease])
+        self.app.DEMO = True
+        try:
+            self.app.lease_prices()
+        finally:
+            del self.app.DEMO
+        master, self.app.store.master = self.app.store.master, None
+        try:
+            if self.app.store.encrypted:
+                self.app.lease_prices()
+        finally:
+            self.app.store.master = master
+        time.sleep(0.2)
+        self.assertEqual(asked, [])
+        # a lease that runs and follows the index: asked once, in the background; the report built anew with the newer month
+        built = self.app.bericht.get("as_of")
+        self.app.lease_prices()
+        for _ in range(100):
+            if self.app.price_state().get("fetched"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(asked, [P.request()])
+        self.assertEqual(max(P.known(self.app.price_state())), nxt)
+        self.app.lease_prices()                                   # the next pass of the schedule: the index is newer than the report's
+        self.wait_report()
+        self.assertNotEqual(self.app.bericht.get("as_of"), built)
+        ds = self.call("/api/dataset")[1]
+        row = ds["leases"]["o1"][0]
+        self.assertEqual((row["tenant"], row["index"]["index_month"], row["index"]["reached"]), ("Muster Laden", nxt, False))
+        # ... then nothing more: not asked again, not built again
+        built = self.app.bericht.get("as_of")
+        for _ in range(3):
+            self.app.lease_prices()
+        time.sleep(0.2); self.wait_report()
+        self.assertEqual((len(asked), self.app.bericht.get("as_of")), (1, built))
+
+    def _index_lease(self):
+        """Signed in, a report built, one lease that follows the index; the reader answers with one newer month."""
+        self.login(); self.run_and_wait()
+        asked = []
+        nxt = P.add(P.BUNDLED_LAST, 1)
+        answer = last_months(24); answer[nxt] = answer[P.BUNDLED_LAST] + 0.2
+        self.app.price_reader = lambda req: asked.append(req) or {"ok": True, "data": rows_of(answer)}
+        area = self.call("/api/dataset")[1]["main_area"]
+        self.app.config["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": area, "leases": [
+            {"id": "l1", "tenant": "Muster Laden", "start": "2025-01", "rents": [{"from": "2025-01", "net": 1000, "reason": "start"}],
+             "adjust": {"kind": "index", "index": {"base_month": "2025-01", "threshold_percent": 50}}}]}]
+        return asked, nxt
+
+    def _settled(self):
+        for _ in range(200):
+            if not self.app._price_busy:
+                return
+            time.sleep(0.02)
+        self.fail("the try did not end")
+
+    def test_the_schedule_asks_for_a_lease_and_goes_on_whatever_happens(self):
+        """One real pass of the schedule (the update check not due, its wait cut short): the lease's index asked for once, the
+        rest of the pass done -- also when state.json cannot be read (damaged until the next start): nothing asked, the pass
+        goes on (the model kept), one line in the log."""
+        import storage
+        asked, nxt = self._index_lease()
+        self.app.update_checked = time.time()                   # (the update check not due: nothing else goes out)
+        kept = []
+
+        def one_pass():
+            self.app.stop.set()                                  # (its wait at the end: none)
+            try:
+                with mock.patch.object(self.app.assistant, "keep", lambda: kept.append(1)):
+                    self.assertFalse(self.app._schedule_pass())
+            finally:
+                self.app.stop.clear()
+        one_pass(); self._settled()
+        self.assertEqual((len(asked), kept), (1, [1]))
+        self.assertEqual(max(P.known(self.app.price_state())), nxt)
+        self.app._price_tried = None
+        with mock.patch.object(self.app, "price_state", side_effect=storage.StoreDamaged("state.json")), \
+                self.assertLogs("kontor", "WARNING") as said:
+            one_pass(); one_pass()
+        self.assertEqual((len(asked), kept), (1, [1, 1, 1]))
+        self.assertEqual(sum("look for leases failed" in x for x in said.output), 1)         # (once, not each pass)
+
+    def test_the_lease_look_holds_back(self):
+        """Never while MoneyMoney's database is read; a try that could not be kept (state.json not written: a full disk) not
+        again within RETRY all the same; a try that failed: the report not built anew, not asked again."""
+        import mm_history
+        asked, nxt = self._index_lease()
+        mm_history.AKTIV.set()
+        try:
+            self.app.lease_prices(); time.sleep(0.2)
+        finally:
+            mm_history.AKTIV.clear()
+        self.assertEqual(asked, [])
+        # state.json cannot be written: one try, then none for RETRY -- pass after pass
+        real = self.app.store.update
+
+        def full(name, *a, **k):
+            if name == "state.json":
+                raise OSError(28, "No space left on device")
+            return real(name, *a, **k)
+        with mock.patch.object(self.app.store, "update", full):
+            for _ in range(5):
+                self.app.lease_prices(); self._settled()
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(self.app.price_state(), {})
+        # RETRY later (the clock moved on): asked again, and this time kept
+        later = time.time() + P.RETRY + 60
+        with mock.patch("time.time", return_value=later):
+            self.app.lease_prices(); self._settled()
+        self.assertEqual(len(asked), 2)
+        # a try that fails (no answer): nothing built anew, not asked again
+        self.app._price_tried = None
+        self.app.store.save("state.json", dict(self.app.store.load("state.json", {}), price_index={}))
+        self.app.price_reader = lambda req: asked.append(req) or {"ok": False, "error": "network"}
+        built = []
+        with mock.patch.object(self.app, "request_rebuild", lambda *a, **k: built.append(a)):
+            self.app._lease_series = P.known({})
+            for _ in range(3):
+                self.app.lease_prices(); self._settled()
+        self.assertEqual((len(asked), built), (3, []))
 
 
 class Browser(unittest.TestCase):

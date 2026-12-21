@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.289 (2026-12-22 00:03)
+- Nutzer 2026-12-21: Immobilienverwaltung – VPI von selbst aktuell, sobald ein Mietvertrag einem Index folgt
+
 ## 3.18.288 (2026-12-21 23:32)
 - Nutzer 2026-12-21: Immobilienverwaltung – Mietverträge (Mieter, Mietstufen, Soll/Ist, Index- und Staffelhinweise)
 

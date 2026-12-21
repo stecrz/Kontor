@@ -7,7 +7,8 @@ very rate -- turns into today's money without a jump. Before January 1991 (the f
 it is unknown: no value then, never a guess.
 
 What the program holds: the index since January 1991 (BUNDLED, 2020 = 100, as the Bundesbank published it on BUNDLED_AS_OF).
-What Kontor fetches: newer months -- only while the switch is on (the page asks for its factors), at most once a day while a
+What Kontor fetches: newer months -- only while the switch is on (the page asks for its factors) or a lease that runs follows
+the index (leases.wants_index: the schedule asks, service.py lease_prices), at most once a day while a
 newer month may be out (else every two weeks: the newest month may have been the Bundesbank's estimate), from the Deutsche
 Bundesbank's time series interface (the same series, as it publishes it for Destatis), through the sealed web reader of the
 assistant's internet search (web_reader.py: a process of its own, in the Mac's sandbox, https to this one host, GET, no

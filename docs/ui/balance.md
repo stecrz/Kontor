@@ -28,8 +28,8 @@ known, the rate assumed after it, and whether the index was fetched (date) or sh
 (yellow): the factors could not be loaded – the figures are the real ones. Not converted: the equity ratio (a share, the same
 either way), accounts in another currency, drawers (transactions, a month's calculation), other pages. Each cell is rounded to
 the cent on its own, so a sum can differ from its rows by a cent. "Excel" exports what the switch shows (a line at the end
-says which money). Kontor ships the index and, while the switch is on, fetches newer months itself from the Deutsche Bundesbank
-(at most once a day; nothing of yours is sent).
+says which money). Kontor ships the index and, while the switch is on or a lease that runs follows the index, fetches newer
+months itself from the Deutsche Bundesbank (at most once a day; nothing of yours is sent).
 
 ### balance.toolbar.view — Ansicht speichern
 "Ansicht speichern" keeps the current view on this device, one for months and one for years: the charts' ranges (as their length,

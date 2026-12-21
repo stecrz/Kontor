@@ -4074,6 +4074,29 @@ class Leases(unittest.TestCase):
         self.assertEqual(leases.percent_check(pc2, date(2026, 5, 3)), None)
         self.assertEqual(leases.percent_check(pc2, date(2027, 4, 1))["net"], 1050.63)          # 1025 x 1.025 = 1050.625
 
+    def test_the_index_is_wanted_while_a_lease_that_runs_follows_it(self):
+        ix = {"kind": "index", "index": {"base_month": "2025-05", "threshold_percent": 5}}
+        day = date(2026, 11, 4)
+        cfg = lambda *ls: {"real_estate": [{"id": "a", "leases": [self.lease()]}, {"id": "b", "leases": list(ls)}]}
+        self.assertTrue(leases.wants_index(cfg(self.lease(adjust=ix)), day))
+        self.assertTrue(leases.wants_index(cfg(self.lease(adjust=ix, end="2026-11")), day))            # ends this month: still runs
+        self.assertTrue(leases.wants_index(cfg({"x": 1}, self.lease(adjust=ix)), day))                 # (beside one that cannot be read)
+        for no in (cfg(), cfg(self.lease(adjust=ix, end="2026-10")),                                        # ended
+                   cfg(self.lease(adjust={"kind": "steps", "steps": [{"from": "2027-01", "net": 1100}]})),
+                   cfg(dict(self.lease(adjust=ix), start="2026-13")),                                       # cannot be read
+                   {"real_estate": [{"id": "a", "leases": 5}, "x", None]}, {"real_estate": "x"}, {}, None, [], "x"):
+            with self.subTest(config=no):
+                self.assertFalse(leases.wants_index(no, day))
+        # ... and the report's view of the leases stands such settings too: none of them, the readable one beside them as ever
+        led = make_ledger([])
+        for junk in ({"real_estate": [{"id": "a", "leases": 5}, "x", None, {"id": "b", "leases": "x"}, {"id": "c", "leases": []}]},
+                     {"real_estate": "x"}, {}, None, [], "x"):
+            with self.subTest(status=junk):
+                self.assertEqual(leases.status(led, junk, [], day, {}), {})
+        mixed = {"real_estate": [{"id": "a", "leases": 5}, {"id": "b", "leases": [7, self.lease(adjust=ix)]}]}
+        got = leases.status(led, mixed, [], day, {})
+        self.assertEqual(list(got), ["b"]); self.assertEqual(len(got["b"]), 2)
+
     def test_what_cannot_be_a_lease_names_its_field(self):
         ok = {"start": "2026-01", "rents": [{"from": "2026-01", "net": 1}]}
         for bad, key in (([], "lease"), (dict(ok, start="2026-13"), "month"), (dict(ok, rents=[]), "rents"),
@@ -4223,6 +4246,18 @@ class Leases(unittest.TestCase):
             self.assertIsNone(leases.percent_check(cur, today))
         # anything sent as a lease: a lease or a ValueError/TypeError naming its field -- never anything else
         junk = [None, "", "x", -1, 0, 1.5, True, [], {}, [1], {"a": 1}, "2026-13", "2026-01", 1e300, float("nan")]
+        # the index kept up to date by itself exactly while a lease that runs follows it -- beside other properties, leases
+        # and whatever else the settings may hold, never an error
+        adjusted = lz2 if kind == "index" else cur
+        runs = not (adjusted["end"] and leases.month_key(adjusted["end"]) < leases.month_key(now))
+        props = [{"id": "p%d" % j, "leases": rnd.sample(group, rnd.randint(0, len(group)))} for j in range(rnd.randint(0, 2))]
+        props.insert(rnd.randint(0, len(props)), {"id": "q", "leases": [rnd.choice(junk), adjusted] if rnd.random() < 0.5 else [adjusted]})
+        props.append({"id": "z", "leases": rnd.choice(junk)})
+        props.append(rnd.choice(junk))
+        self.assertEqual(leases.wants_index({"real_estate": props}, today), kind == "index" and runs)
+        self.assertFalse(leases.wants_index({"real_estate": [p for p in props if not (isinstance(p, dict) and p.get("id") == "q")]}, today))
+        self.assertFalse(leases.wants_index(rnd.choice(junk), today))
+        self.assertFalse(leases.wants_index({"real_estate": rnd.choice(junk)}, today))
         raw = json.loads(json.dumps(group[0]))
         for _ in range(8):
             path = rnd.choice(["tenant", "start", "end", "vat", "vat_rate", "due_day", "deposit", "units", "rents", "payers", "adjust",

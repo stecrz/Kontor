@@ -8,7 +8,8 @@ Sicherheit:
     (_remote_check); MAC_ONLY nie
   * CSP ohne Fremdquellen; Netzverbindungen nur auf den festen, benannten Wegen (docs/rules/security.md, "Netzverbindungen"):
     Update-Pruefung bei GitHub, llama.cpp und Modelle des Assistenten (GitHub, Hugging Face), Kontors eigenes Python (GitHub),
-    auf Klick OpenFIGI (Wertpapiernamen), bei eingeschalteter Kaufkraft der Preisindex der Bundesbank, mit dem Recht
+    auf Klick OpenFIGI (Wertpapiernamen), bei eingeschalteter Kaufkraft oder einem Mietvertrag mit Index der Preisindex der
+    Bundesbank, mit dem Recht
     "Internet" und nach Klick die Internetsuche des Assistenten samt der Frage an Claude -- jede als Zeile im Protokoll (netlog.py)
   * Schreibzugriffe auf MoneyMoney nur ueber die Bruecke (Liste erlaubter Methoden): Buchungen der Regeln in
     Offline-Konten und die Kategorie eines Umsatzes nach deinem Klick -- nie sein Kommentar (Belege sind nur in Kontor verknuepft)
@@ -1196,6 +1197,9 @@ class App:
     price_reader: Optional[Callable[[dict], dict]] = None      # (tests: a stand-in for the sealed reader)
     _price_lock = threading.Lock()
     _price_busy = False
+    _lease_series: Optional[Dict[str, float]] = None
+    _price_tried: Optional[float] = None              # the last try of this run (price_refresh_soon), kept or not
+    _lease_look_said = 0.0                            # when a failed look of lease_prices was last logged           # the index the last report was built with (lease_prices)
 
     @property
     def demo_box(self) -> Optional["DemoBox"]:
@@ -1844,6 +1848,7 @@ class App:
         progress(0.03, tr("s_wartet_auf_laufenden_abgleich"))
         with REPORT_LOCK:       # one report at a time (dataset.json); a run (reading, rules, booking) goes on beside it
             st = self.store.load("state.json", {}) or {}
+            self._lease_series = price_index.known(st.get(price_index.STATE))       # (its leases' hints reckon with this index)
             try:
                 warn = list((st.get("last_run") or {}).get("warnings") or [])       # the notes of the last run stay in the report
                 # ... and what a sync dropped of your waiting assignments, until you have seen it (a sync's new last run comes
@@ -1955,14 +1960,22 @@ class App:
         return res
 
     def price_refresh_soon(self) -> None:
-        """Newer months of the index when it is time (price_index.due): one try in the background. Only asked while the page
-        shows the balance sheet in today's money; never in the demo."""
-        if self.DEMO or not self.store.is_open or not price_index.due(self.price_state(), date.today(), time.time()):
+        """Newer months of the index when it is time (price_index.due): one try in the background -- asked while the page shows
+        the balance sheet in today's money, and by the schedule while a lease follows the index (lease_prices). Never in the
+        demo, never signed out, never while MoneyMoney's database is read (mm_history: no connection meanwhile); and in this run
+        not again within RETRY of the last try even when that try could not be kept (state.json not written: a full disk)."""
+        if self.DEMO or not self.store.is_open or mm_history.AKTIV.is_set():
+            return
+        last = self._price_tried
+        if last is not None and 0 <= time.time() - last < price_index.RETRY:
+            return
+        if not price_index.due(self.price_state(), date.today(), time.time()):
             return
         with self._price_lock:
             if self._price_busy:
                 return
             self._price_busy = True
+            self._price_tried = time.time()
         threading.Thread(target=self._price_refresh, name="kontor-prices", daemon=True).start()
 
     def _price_refresh(self) -> None:
@@ -1976,6 +1989,19 @@ class App:
         finally:
             with self._price_lock:
                 self._price_busy = False
+
+    def lease_prices(self) -> None:
+        """A lease that runs and follows the index (leases.wants_index) needs the index's newest month: asked for as for the
+        balance sheet in today's money (price_refresh_soon -- when it is time, through the same gate), and the report built
+        anew once the index differs from the one it was built with (the hints on the tab Mieter follow). By the schedule;
+        never in the demo, never signed out."""
+        if self.DEMO or not self.store.is_open or not leases.wants_index(self.config, date.today()):
+            return
+        self.price_refresh_soon()
+        built = self._lease_series
+        if built is not None and price_index.known(self.price_state()) != built:
+            self._lease_series = None                    # (asked once: the build sets it again)
+            self.request_rebuild("price index")
 
     def bericht_status(self) -> dict:
         with self.rebuild_cv:
@@ -3017,6 +3043,12 @@ class App:
                 threading.Thread(target=lambda: setattr(self, "update_info", updates.check(up.get("repo") or "stecrz/Kontor")),
                                  name="kontor-update", daemon=True).start()
             self.assistant_look()
+            try:
+                self.lease_prices()                  # a lease with an index clause: the index kept up to date (price_index.py)
+            except Exception as e:                   # (state.json damaged until the next start): the rest of the schedule goes on
+                if time.time() - self._lease_look_said > 3600:
+                    self._lease_look_said = time.time()
+                    log.warning("Prices: the look for leases failed (%s)", type(e).__name__)
             self.assistant.keep()                    # end when idle "never": the model runs all the time (after the sign-in, a restart)
             if self.tls_ctx is not None and (self.tls_checked is None or time.time() - self.tls_checked > 86400):
                 self.tls_checked = time.time()

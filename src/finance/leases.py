@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from model import cents, part
 
@@ -402,6 +402,23 @@ def apply(lease: dict, what: str, today: date, series: Dict[str, float]) -> dict
     return normalized(out)
 
 
+def wants_index(config: Any, today: date) -> bool:
+    """Does a lease that runs (not ended before this month) follow the index? Then Kontor keeps the index up to date by itself
+    (service.py: lease_prices) -- the hints on the tab Mieter need its newest month. What cannot be read counts as no."""
+    now = month_key(_this_month(today))
+    ims = config.get("real_estate") if isinstance(config, dict) else None
+    for im in ims if isinstance(ims, list) else []:
+        ls = im.get("leases") if isinstance(im, dict) else None
+        for raw in ls if isinstance(ls, list) else []:
+            try:
+                lz = normalized(raw)
+            except (ValueError, TypeError):
+                continue
+            if lz["adjust"]["kind"] == "index" and not (lz["end"] and month_key(lz["end"]) < now):
+                return True
+    return False
+
+
 def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None) -> Dict[str, List[dict]]:
     """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year (the payments into
     the accounts of the property's area -- the leases of an area reckoned together, so a payer of two leases is counted once),
@@ -411,11 +428,12 @@ def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict
     now = _this_month(today)
     frm = "%04d-01" % (today.year - 1)
     by_area: Dict[str, List[Tuple[str, int, dict]]] = {}          # area -> [(property, row, lease)]
-    for im in config.get("real_estate") or []:
-        if not isinstance(im, dict) or not im.get("leases"):
+    ims = config.get("real_estate") if isinstance(config, dict) else None
+    for im in ims if isinstance(ims, list) else []:
+        if not isinstance(im, dict) or not isinstance(im.get("leases"), list) or not im["leases"]:
             continue
         rows = out.setdefault(str(im.get("id")), [])
-        for raw in im.get("leases") or []:
+        for raw in im["leases"]:
             lid, tenant = str((raw or {}).get("id") or "") if isinstance(raw, dict) else "", str((raw or {}).get("tenant") or "") if isinstance(raw, dict) else ""
             try:
                 lz = normalized(raw)

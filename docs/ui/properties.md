@@ -277,7 +277,8 @@ as above; a red row = late (still open after its day). The month of today counts
 
 ### properties.leases.hints — Hinweise
 Rückstand: the months late and what is open in all of them. Index clause: the consumer price index (Statistisches Bundesamt) of
-the newest month Kontor knows against its base -- the month of the last rent stage entered by index, else the lease's base month
+the newest month Kontor knows (while a lease that runs has an index clause, Kontor fetches newer months from the Bundesbank by
+itself, at most once a day, and works the hint out anew when one comes) against its base -- the month of the last rent stage entered by index, else the lease's base month
 (its base value where no index is known for it): change in % (rounded to 0.01) and, when the threshold (in % or in index points)
 is reached, the new net rent = net rent × (100 + change × pass-on %) / 100, rounded half up, the change against today's net rent
 and the earliest month it can count (not before the minimum months after the last stage; from the second month after notice, the

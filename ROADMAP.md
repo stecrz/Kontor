@@ -2119,8 +2119,6 @@ Plan, Rendite, Vermögensaufbau). Richtig und vollständig vor einfach; was Kont
 Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kleine Version (Entschieden: „Immobilienverwaltung in Kontor“).
 
 Fertig, wenn
-- der **VPI** von selbst aktuell ist, sobald ein Vertrag einen Index hat (der benannte Weg zur Bundesbank, bisher nur bei
-  eingeschalteter Kaufkraft; `reviewer`);
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Briefkopf, Schrift, Fußzeile mit Bank, Register,
   Steuernummer, Seite x von y): Dauermietrechnung (§ 14 UStG vollständig, Nummernkreis je Gesellschaft, „ersetzt die vom …“),
   Mieterhöhung nach Index, Nebenkostenabrechnung; die Angaben der Gesellschaft (Firmierung, Anschrift, Register, Steuernummer,
