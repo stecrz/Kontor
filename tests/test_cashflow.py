@@ -5868,6 +5868,9 @@ class PropertyCalculations(unittest.TestCase):
                         paid += x["repayment"] + x["special_repayment"]
                         if l.get("repayment_free_until") and m["month"] <= l["repayment_free_until"]:
                             self.assertEqual(x["repayment"], 0.0, m["month"])
+                        if (l["kind"] == "annuity" and l.get("followup_repayment_percent") == 0 and l.get("fixed_rate_until")
+                                and m["month"] > l["fixed_rate_until"][:7]):          # a follow-up repayment of 0 %: the interest alone
+                            self.assertEqual(x["repayment"], 0.0, (name, m["month"]))
                         self.assertLessEqual(x["balance_amount"], 0.005)
                     began = (l.get("begin") or o["transfer_date"])[:7] <= M[-1]["month"]
                     if began:

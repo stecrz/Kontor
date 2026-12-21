@@ -7191,6 +7191,11 @@ def _refs(value: Any) -> List[dict]:
                 g["mark"] = {"text": mark["text"][:120], "column": str(mark.get("column") or "")[:40]}
             if isinstance(go.get("col"), str) and go["col"].strip():
                 g["col"] = go["col"][:40]
+            ums = go.get("ums")                          # Umsätze & Belege: where its list stood (its filters, the rows drawn, the frame's place)
+            num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and -1 <= x <= 1e9
+            if route == "#transactions" and isinstance(ums, dict) and isinstance(ums.get("key"), str) and len(ums["key"]) <= 4000 \
+                    and all(num(ums.get(k)) for k in ("first", "last", "y")):
+                g["ums"] = {"key": ums["key"], "first": int(ums["first"]), "last": int(ums["last"]), "y": round(float(ums["y"]))}
             fig = go.get("fig")                          # a figure in a chart or card: its row's name and its value
             if isinstance(fig, dict) and any(isinstance(fig.get(k), str) and fig[k].strip() for k in ("tip", "value")):
                 g["fig"] = {k: re.sub(r"\s+", " ", str(fig.get(k) or "")).strip()[:n] for k, n in (("tip", 80), ("label", 80), ("value", 40))}

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.279 (2026-12-21 14:36)
+- KI-Assistent: Bezug auf eine Investition oder Beteiligung führt wieder zu ihrer Seite
+- KI-Assistent: Bezug auf einen Umsatz öffnet die Liste dort, wo er gemacht wurde, und markiert ihn
+- Immobilien: Anschlusstilgung 0 % rechnet nur den Zins, ohne Rundungstilgung
+- Entwicklung: Nachtlauf – Klickpfade und Regelwelten prüfen wieder richtig
+
 ## 3.18.278 (2026-12-20 03:12)
 - Entwicklung: Klickpfade lassen einen markierten Link los, wenn die Seite inzwischen neu gezeichnet wurde (ein Buchen im Hintergrund), statt an ihm zu scheitern.
 

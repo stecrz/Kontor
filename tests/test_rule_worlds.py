@@ -80,6 +80,13 @@ def month_end(y, m):
     return (date(y, m, 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
+# The amounts of the payments between you and a company with a mirror (RuleWorlds.payment): no other step books them (1500.0
+# was one: a loan's annuity of 1500 to the lender, an account of another area -- a transfer of the same amount between the same
+# areas, which Kontor rightly may take for the payment's leg; night of 3.18.97; a volatile company's stranger crediting 0.07
+# without IBAN two days before the payment out: its leg as well, night of 3.18.278)
+PAID = (1515.15, 2750.25, 10000.0, 99.0, 4321.0, 0.07)
+
+
 class World:
     """Areas, accounts, rules and the bookings already there -- at random from a seed."""
 
@@ -235,7 +242,10 @@ class World:
                 self.add(cs["kk"], d, rnd.choice([-12.5, -89.0, 250.0, -0.01, 1500.0]), "Zahlung", "")
         elif way == "volatile":
             for _ in range(rnd.randint(5, 20)):
-                self.add(cs["kk"], start + timedelta(days=rnd.randint(0, span)), rnd.choice([1, -1]) * max(0.01, round(10 ** rnd.uniform(-2, 6), 2)), "Zahlung", "")
+                d, sign, x = start + timedelta(days=rnd.randint(0, span)), rnd.choice([1, -1]), max(0.01, round(10 ** rnd.uniform(-2, 6), 2))
+                while x in PAID:                    # (a payment's amount: see PAID)
+                    x = max(0.01, round(10 ** rnd.uniform(-2, 6), 2))
+                self.add(cs["kk"], d, sign * x, "Zahlung", "")
         if way != "none":
             self.notes.append("%s: %s" % (cs["name"], way))
 
@@ -338,9 +348,7 @@ class RuleWorlds(test_fuzz.FuzzTests):
         return rnd
 
     # -- payments between you and a company with a mirror (drawn apart from the world's steps: a seed keeps its steps) -------
-    # no other step books these amounts (1500.0 was one: a loan's annuity of 1500 to the lender, an account of another area -- a
-    # transfer of the same amount between the same areas, which Kontor rightly may take for the payment's leg; night of 3.18.97)
-    PAID = (1515.15, 2750.25, 10000.0, 99.0, 4321.0, 0.07)
+    PAID = PAID
 
     def bank(self, key, day, amount, counter, text):
         """A booking of a bank account whose counter IBAN is that of another account of the world."""

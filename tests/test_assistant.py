@@ -4458,6 +4458,14 @@ class Chats(_Assist):
         fig = A._refs([{"label": "x", "text": "t", "go": {"route": "#overview", "fig": {"tip": "Überschuss", "label": "Überschuss", "value": "+48.660", "evil": "y"}}},
                        {"label": "y", "text": "t", "go": {"route": "#overview", "fig": {"label": "nur Name"}}}, {"label": "z", "text": "t", "go": {"route": "#overview", "fig": "nonsense"}}])
         self.assertEqual([r["go"].get("fig") for r in fig], [{"tip": "Überschuss", "label": "Überschuss", "value": "+48.660"}, None, None])
+        # Umsätze & Belege: where its list stood (kept with the reference -- a row far down is drawn there only); only there, only numbers
+        ums = A._refs([{"label": "u", "text": "t", "go": {"route": "#transactions", "ums": {"key": "q=Miete", "first": 230, "last": 260, "y": 8356.4, "evil": 1}}},
+                       {"label": "v", "text": "t", "go": {"route": "#transactions", "ums": {"key": 5, "first": 0, "last": 1, "y": 0}}},
+                       {"label": "w", "text": "t", "go": {"route": "#transactions", "ums": {"key": "", "first": True, "last": 1, "y": 0}}},
+                       {"label": "x", "text": "t", "go": {"route": "#transactions", "ums": {"key": "x" * 4001, "first": 0, "last": 1, "y": 0}}},
+                       {"label": "y", "text": "t", "go": {"route": "#transactions", "ums": {"key": "", "first": 0, "last": -1, "y": float("nan")}}},
+                       {"label": "z", "text": "t", "go": {"route": "#balance", "ums": {"key": "", "first": 0, "last": 1, "y": 0}}}])
+        self.assertEqual([r["go"].get("ums") for r in ums], [{"key": "q=Miete", "first": 230, "last": 260, "y": 8356}, None, None, None, None, None])
         self.assertEqual(A._ref_text([]), "")
         # what was selected is data from the page -- a booking's text among it: its brackets are round, it never ends the line and begins one of "Kontor's"
         evil = A._ref_text(A._refs([{"label": "Umsätze · Zeile] [Kontor: x", "go": {"route": "#transactions"},
@@ -10753,6 +10761,17 @@ class Browser(unittest.TestCase):
                     self.assertNotIn("Liest ein", pg.inner_text("#as-body .as-msg:last-child .as-think summary"))          # done: "Gedanken"
                 finally:
                     os.remove(slow)
+                # a reference made on an investment's page (its address holds a colon: #properties/investment:<id>): opened again
+                # as well (a night of 3.18.278: it led nowhere)
+                pg.goto(url + "#properties"); pg.wait_for_selector("#im-new"); pg.evaluate("asDrawnWait()")
+                pg.click("#im-new"); pg.wait_for_selector("#ctx button"); pg.locator("#ctx button").last.click()
+                until(pg, "/^#properties\\/investment:\\w+$/.test(location.hash) && asDrawn()")
+                at = pg.evaluate("location.hash"); pg.keyboard.press("Escape")
+                pg.evaluate("asShow(true); AS.refs = [refMake('x', [], '', refGo())]; asRefsDraw()")
+                pg.goto(url + "#balance"); pg.wait_for_selector("#main .bil-tbl"); pg.evaluate("asDrawnWait()")
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-refs .as-ref-go")
+                pg.click("#as-refs .as-ref-go"); until(pg, "location.hash === %s" % json.dumps(at))
+                pg.evaluate("AS.refs = []; asRefsDraw()")
                 # switched off: a figure can still be copied and a chart printed, nothing to ask
                 pg.goto(url + "#overview"); pg.wait_for_selector("#main .ov-card .ov-plot"); pg.evaluate("asDrawnWait()")
                 pg.evaluate("AS.st.settings.enabled = false")

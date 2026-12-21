@@ -155,9 +155,12 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
 # window buttons are and how high the strip that moves the window is -- and its menu answers the keys with ⌘, as the app's menu
 # does (kontorCmd: the page leaves them to it)
 # Back and forward: where each step stood when its address changed -- noted before Kontor's own listener runs (registered first),
-# read as the walk sees the page, not from Kontor's record of it (do_back checks against this)
-PLACES = """window.__places = {}; addEventListener('hashchange', () => { try { const c = NAV.list[NAV.i];
-    if (c && NAV.shown === c) window.__places[c.id] = Math.round(pageY()); } catch (e) { /* (before Kontor is loaded) */ } });"""
+# read as the walk sees the page, not from Kontor's record of it (do_back checks against this). And on every scroll while the step
+# is shown at its own address: Kontor may draw the new address before its hashchange comes (go() and route() at once -- the
+# receipts' folder declined: Einstellungen → Belege), the step left already then (a night of 3.18.278: its place before that taken)
+PLACES = """window.__places = {}; (() => { const note = changed => { try { const c = NAV.list[NAV.i];
+    if (c && NAV.shown === c && (changed || (location.hash || '#overview') === c.h)) window.__places[c.id] = Math.round(pageY()); } catch (e) { /* (before Kontor is loaded) */ } };
+  addEventListener('hashchange', () => note(true)); addEventListener('scroll', () => note(false), {capture: true, passive: true}); })();"""
 SHELL = """window.webkit = {messageHandlers: {kontor: {postMessage: m => { if (m.commands) window.__menu = m.commands;
     if (m.notify) (window.__told = window.__told || []).push(m.notify);
     return Promise.resolve(m.notify ? 'on' : m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};
@@ -467,6 +470,8 @@ MARKED = "[...document.querySelectorAll('.as-mark')].some(e => { const r = e.get
 STILL = """sel => new Promise(ok => { const at = () => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; }, a = at();
     requestAnimationFrame(() => requestAnimationFrame(() => { const b = at();
         ok(!!a && !!b && a.left === b.left && a.top === b.top && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight); })); })"""
+# Kategorisieren's filters (area, amount from .. to, how likely): a row of a group they no longer show is not on the page
+KZ_FILTERS = "JSON.stringify([KZ.area, KZ.min, KZ.max, KZ.level])"
 NOT_FOUND = "(() => { const b = document.querySelector('#toast'); return !!b && !b.classList.contains('hidden') && b.textContent === t('ki_ref_nicht_gefunden'); })()"
 DRAWER_READY = "document.querySelector('#drawer').classList.contains('open') && !document.querySelector('#drawer .spin') && !document.querySelector('#drawer').textContent.includes(t('wird_geladen'))"
 # an element a click reaches: what lies at its left middle belongs to it (not under the side window, a bar or another layer)
@@ -2118,7 +2123,7 @@ class Walk:
                 self.problem("der Bezug steht nicht vor der Frage")
                 return
             self.count["Bezüge"] += 1
-            self.ref = self.js("(() => { const r = AS.refs[AS.refs.length - 1]; return {i: AS.refs.length - 1, route: (r.go || {}).route || '', label: r.label, mark: !!((r.go || {}).mark || {}).text, uf: JSON.stringify(S.uf || null)}; })()")
+            self.ref = self.js("(() => { const r = AS.refs[AS.refs.length - 1]; return {i: AS.refs.length - 1, route: (r.go || {}).route || '', label: r.label, mark: !!((r.go || {}).mark || {}).text, uf: JSON.stringify(S.uf || null), kz: KZ_FILTERS}; })()".replace("KZ_FILTERS", KZ_FILTERS))
             if re.search(r"\d\d\.\d\d\.\d{4}\d\d\.\d\d\.\d\d", self.ref["label"]):          # a transaction's date: once, in full (the cell holds both forms)
                 self.problem("der Bezug nennt das Datum doppelt: " + self.ref["label"][:60])
             self.settle()
@@ -2140,6 +2145,8 @@ class Walk:
             const b = document.querySelector('#toast'); if (b && b.textContent === t('ki_ref_nicht_gefunden')) b.classList.add('hidden'); })()""")
         if not self.press():
             return
+        if self.ref["route"].startswith("#transactions"):
+            self.stepped = True          # (its list placed where the reference was made: its rows drawn there, not where it was left)
         if self.ref["route"] and not self.until("r => location.hash.split('?')[0] === r.split('?')[0]", 6, self.ref["route"]):
             self.problem("der Bezug führt nicht zurück nach %s (steht auf %s)" % (self.ref["route"], self.js("location.hash")))
         elif self.ref["mark"]:
@@ -2153,6 +2160,10 @@ class Walk:
                 # the list's filters changed since (another account in the list beside it, say): the row is not in it -- said so, as
                 # for a row gone (a reference keeps where it points, not the filters; a night, 3.18.40)
                 self.note("die Zeile steht nach den geänderten Filtern nicht in der Liste – gemeldet")
+            elif self.ref["route"].startswith("#categories") and self.js(KZ_FILTERS) != self.ref.get("kz") and self.js(NOT_FOUND):
+                # Kategorisieren's filters changed since (area, amount, how likely: "Wahrscheinlich"): its group not among those
+                # shown -- said so, as above (a night of 3.18.278)
+                self.note("die Zeile steht nach den geänderten Filtern nicht unter Kategorisieren – gemeldet")
             else:
                 self.problem("der Bezug „%s“ markiert dort nichts im Blick" % self.ref["label"][:40])
         if self.settle():
@@ -2834,6 +2845,9 @@ class Walk:
             self.js("location.hash = '#categories'")
         if not self.until("S.tab === 'categories' && !S.sub && !!KZ.open && !!document.querySelector('#kz-f-amount > summary')", 12) or not self.settle():
             return
+        if self.js("!!document.querySelector('#main details.fpop[open]')"):          # a filter's panel left open over the groups (the iPhone: the areas'
+            self.pg.keyboard.press("Escape")                                         # lay on the next "Umsätze ▾", a night of 3.18.278): shut first, as a hand does
+            self.until("!document.querySelector('#main details.fpop[open]')", 2)
         keys = self.js("[...document.querySelectorAll('#main .kz-group')].filter(b => b.querySelector('.kz-save') && b.getClientRects().length).map(b => b.dataset.key)")
         cats = self.js("[...document.querySelectorAll('#kz-kats option')].map(o => o.value)")
         if not keys or not cats:
@@ -3783,6 +3797,60 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                 ctx.close()
                 for b in engines:
                     b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.assistant_stop(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_a_reference_to_a_row_of_the_list_scrolled_away_marks_it(self):
+        """A reference made on a row at the top of Umsätze & Belege, the list scrolled far down meanwhile, another page: back by the
+        reference, the list stands where it stood when the reference was made, the row marked in view -- only the rows in view are
+        drawn (a night of 3.18.278: kept far down, "marks nothing"). The same from the list itself, and with other filters since:
+        from the list's start (the reference keeps where it points, not the filters)."""
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.assistant, c.lang = "test", False, "de"
+        d = tempfile.mkdtemp(prefix="kontor-found-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        frame = "(() => { const t = document.querySelector('#ums-table'); return t && t.closest('.wrap'); })()"
+        ready = "location.hash === '#transactions' && !document.querySelector('#main .loading') && !!document.querySelector('#ums-table tbody tr[data-id]') && !document.querySelector('#ums-rows .vs-wait')"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1280, "height": 800}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                pg = ctx.new_page(); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                self.sign_in(pg, base, c)
+                for again in (False, True):
+                    pg.evaluate("location.hash = '#transactions'"); T.until(pg, ready); TT.settle(pg)
+                    pg.evaluate("f => { f.scrollTop = 0; }", pg.evaluate_handle(frame)); T.until(pg, ready); TT.settle(pg)
+                    pg.evaluate("""() => { const tr = document.querySelector('#ums-table tbody tr[data-id]'), cells = [...tr.cells].filter(td => refLabel(td));
+                        window.__ref = refCell(cells[cells.length - 1]); }""")
+                    self.assertEqual(pg.evaluate("window.__ref.go.route"), "#transactions")
+                    hits = pg.evaluate("UMS.hits")
+                    self.assertGreater(pg.evaluate("f => f.scrollHeight", pg.evaluate_handle(frame)), 8 * 800, "the list is too short to test this (%d rows)" % hits)
+                    pg.evaluate("f => { f.scrollTop = f.scrollHeight; }", pg.evaluate_handle(frame)); TT.settle(pg); T.until(pg, ready); TT.settle(pg)
+                    self.assertFalse(pg.evaluate("t => [...document.querySelectorAll('#ums-table tbody tr[data-id]')].some(r => asLabel(r.cells[[...r.cells].findIndex(c => asLabel(c))]) === asNorm(t))", pg.evaluate("window.__ref.go.mark.text"))
+                                     and pg.evaluate("UV.first") < 5, "the row is still drawn far down")
+                    if not again:
+                        pg.evaluate("location.hash = '#overview'"); T.until(pg, "S.tab === 'overview' && !document.querySelector('#main .loading')"); TT.settle(pg)
+                    pg.evaluate("document.querySelectorAll('.as-mark').forEach(e => e.classList.remove('as-mark'))")
+                    pg.evaluate("asRefOpen(window.__ref)")
+                    T.until(pg, "(%s) || (%s)" % (MARKED, NOT_FOUND), 8)
+                    self.assertTrue(pg.evaluate(MARKED), "the row of the reference is not marked in view (%s)" % ("on the list" if again else "from another page"))
+                    self.assertFalse(pg.evaluate(NOT_FOUND))
+                    self.assertLess(pg.evaluate("UV.first"), 40)
+                # other filters since: the list from its start -- not where the reference was made in another list
+                pg.evaluate("f => { f.scrollTop = f.scrollHeight; }", pg.evaluate_handle(frame)); TT.settle(pg); T.until(pg, ready)
+                pg.evaluate("window.__ref.go.ums.key = 'q=zzz'; window.__ref.go.ums.first = 300; window.__ref.go.ums.last = 330; window.__ref.go.ums.y = 99999")
+                pg.evaluate("location.hash = '#overview'"); T.until(pg, "S.tab === 'overview' && !document.querySelector('#main .loading')"); TT.settle(pg)
+                pg.evaluate("asRefOpen(window.__ref)"); T.until(pg, ready); TT.settle(pg)
+                self.assertNotEqual(pg.evaluate("UV.first"), 300)
+                self.assertEqual(errors, [])
+                ctx.close(); b.close()
         finally:
             srv.shutdown(); srv.server_close()
             app.assistant_stop(); app.stop.set()

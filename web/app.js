@@ -13055,10 +13055,13 @@ async function asDrawnWait(at) {          // until the page asked for has been d
   for (let i = 0; i < 70 && same < 2; i++) { await new Promise(x => setTimeout(x, 140)); if (at && location.hash !== at) return false; const n = $('#main').innerHTML.length; same = n === last && asDrawn() ? same + 1 : 0; last = n; }
   return true;
 }
+// a page's address to open again: an investment's and an equity stake's hold a colon (#properties/investment:<id>,
+// #properties/account:<uuid>) -- a reference made there led nowhere (a night of 3.18.278)
+const REF_ROUTE = /^#[\w/:-]+$/;
 async function asOpen(ev) {
   // a page opened as the assistant asked (or a click on its chart): its area, view, year and depth -- and what was named marked there
   if (S.tab === 'assistant' && !matchMedia('(max-width: 900px)').matches) { AS.open = true; try { LS.set('kontor.assist', '1'); } catch (e) {} }
-  if (!/^#[\w/-]+$/.test(ev.route || '')) return null;
+  if (!REF_ROUTE.test(ev.route || '')) return null;
   if (ev.area && S.DATA && (S.DATA.areas || {})[ev.area]) { S.area = ev.area; S.collapsed = {}; bereichSeg(); }
   if (ev.view === 'months' || ev.view === 'years') S.mode = ev.view;
   if (ev.plan === true || ev.plan === false) S.plan = ev.plan;
@@ -13067,6 +13070,10 @@ async function asOpen(ev) {
     if (ev.route === '#cashflow') { S.cfZeit = ev.year; S.cfBrZoom = S.cfWbZoom = null; }
   }
   if ([0, 1, 2, 3].includes(ev.detail) && (ev.route === '#cashflow' || ev.route === '#planning')) { S[ev.route === '#planning' ? 'planEbene' : 'cfEbene'] = ev.detail; S.cfTog = {}; }
+  // the list of Umsätze & Belege where it stood when the reference was made (its filters the same): only the rows in view are drawn,
+  // one far down was not there to be marked (a night of 3.18.278)
+  const U = ev.ums;
+  if (ev.route === '#transactions' && U && typeof U.key === 'string' && [U.first, U.last, U.y].every(Number.isFinite)) UV.back = {key: U.key, first: U.first, last: U.last, y: U.y};
   const seq = AS.openSeq = (AS.openSeq || 0) + 1, touch = AS_TOUCH.n;
   if (location.hash === ev.route) await route(); else go(ev.route);
   if (!ev.mark) return null;
@@ -13143,6 +13150,7 @@ function refGo(extra) {          // where it was: page, area, view -- as asOpen(
   if (S.tab === 'cashflow' && /^\d{4}$/.test(S.cfZeit || '')) g.year = S.cfZeit;
   if (S.tab === 'tax' && /^\d{4}$/.test(String(S.steuerJahr || ''))) g.year = String(S.steuerJahr);
   if (S.tab === 'cashflow' || S.tab === 'planning') g.detail = cfLevel();
+  if (S.tab === 'transactions') g.ums = {key: UV.key, first: UV.first, last: UV.last, y: Math.round(UV.y)};          // (the list where it stood: a row far down is drawn there only)
   return Object.assign(g, extra);
 }
 function refHead(where) {          // the first lines of what the model reads: page, area, section
@@ -13459,7 +13467,7 @@ function refMarkCol(col) {          // a column by its heading: the heading and 
   return false;
 }
 async function asRefOpen(r) {
-  const g = r && r.go; if (!g || !/^#[\w/-]+$/.test(g.route || '')) return;
+  const g = r && r.go; if (!g || !REF_ROUTE.test(g.route || '')) return;
   const touch = AS_TOUCH.n, meanwhile = () => seq !== AS.openSeq || AS_TOUCH.n !== touch;
   if (matchMedia('(max-width: 900px)').matches && S.tab !== 'assistant') asShow(false);          // the panel covers the page there: it steps aside
   else if (matchMedia('(max-width: 900px)').matches) { AS.open = false; try { LS.set('kontor.assist', ''); } catch (e) {} }

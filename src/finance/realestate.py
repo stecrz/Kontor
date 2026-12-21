@@ -312,9 +312,11 @@ class _Loan:
         zb = _d(cfg.get("fixed_rate_until"))
         self.zinsbindung_bis = (zb.year, zb.month) if zb else None
         self.anschluss_zins = _f(cfg.get("followup_rate_percent"), self.rate) if cfg.get("followup_rate_percent") not in (None, "") else None
-        # after the fixed rate: a new instalment of (rate + this repayment) % of the debt left, as a bank offers it
+        # after the fixed rate: a new instalment of (rate + this repayment) % of the debt left, as a bank offers it; 0 %: the
+        # interest alone (an instalment rounded to the cent would repay a few cents of a small debt, or not cover its interest)
         self.anschluss_tilgung = _f(cfg.get("followup_repayment_percent")) if cfg.get("followup_repayment_percent") not in (None, "") else None
         self.anschluss_fertig = False
+        self.nur_zins = False
         tf = _d(cfg.get("repayment_free_until"))
         self.tilgungsfrei_bis = (tf.year, tf.month) if tf else None          # interest only up to this month
         self.sonder_max = _f(cfg.get("special_repayment_max_pa")) if cfg.get("special_repayment_max_pa") not in (None, "") else None
@@ -351,11 +353,12 @@ class _Loan:
         if (self.art == "annuity" and self.anschluss_tilgung is not None and self.zinsbindung_bis and ym > self.zinsbindung_bis
                 and not self.anschluss_fertig):
             self.annuitaet = round((self.rate_at(ym) + self.anschluss_tilgung) / 100.0 * self.saldo / 12.0, 2)
+            self.nur_zins = self.anschluss_tilgung <= 0
             self.anschluss_fertig = True
         base = self.jahresbasis if self.jaehrlich else self.saldo
         zins = base * r / 12.0
         tilg = 0.0
-        if self.tilgungsfrei_bis and ym <= self.tilgungsfrei_bis:
+        if (self.tilgungsfrei_bis and ym <= self.tilgungsfrei_bis) or self.nur_zins:
             pass                                    # repayment-free: interest only
         elif self.art == "annuity":
             tilg = max(0.0, self.annuitaet - zins)

@@ -5563,6 +5563,31 @@ class ImmoEngineTests(unittest.TestCase):
         self.assertFalse([h for h in paid_["hints"] if "Vorfälligkeit" in h])
         self.assertEqual(paid_["figures"]["net_sale_proceeds"], round(sold["figures"]["net_sale_proceeds"] - 8000, 2))
 
+    def test_a_follow_up_repayment_of_0_is_interest_only(self):
+        """A follow-up repayment of 0 %: after the fixed rate the interest alone, the debt left as it is -- also where an
+        instalment rounded to the cent would repay a few cents of a small debt (or not cover its interest); a dearer follow-up
+        rate then never more cash (night of 3.18.278: a debt of 4.88 € repaid at 9 %, not at 8 %). 1 % still repays."""
+        import realestate
+        for amount, rate in ((400000, 3.0), (4.94, 7.0), (4.94, 8.0), (4.94, 9.0), (73.0, 5.5)):          # invented
+            o = {"name": "Z", "purchase_price": 300000, "transfer_date": "2026-01-01", "horizon_years": 12, "building_share_percent": 80,
+                 "rent": {"net_rent_month": 1000, "index": {"kind": "none"}}, "costs": {"increase": "none"},
+                 "loans": [{"name": "Bank", "amount": amount, "interest_percent": 2.0, "kind": "annuity", "initial_repayment_percent": 0,
+                            "settlement": "yearly", "fixed_rate_until": "2027-12", "followup_rate_percent": rate, "followup_repayment_percent": 0}]}
+            r = realestate.berechne(o, TODAY)
+            M = {m["month"]: m for m in r["months"]}
+            debt = -M["2027-12"]["loans"]["Bank"]["balance_amount"]
+            after = [m for k, m in M.items() if k > "2027-12"]
+            self.assertTrue(after, amount)
+            self.assertEqual({m["repayment"] for m in after}, {0.0}, (amount, rate))
+            self.assertEqual({-m["loans"]["Bank"]["balance_amount"] for m in after}, {debt}, (amount, rate))
+            self.assertAlmostEqual(-sum(m["interest"] for m in after), debt * rate / 100 * len(after) / 12, delta=0.01 * len(after), msg=(amount, rate))
+            one = realestate.berechne(dict(o, loans=[dict(o["loans"][0], followup_repayment_percent=1)]), TODAY)
+            if amount > 1000:
+                self.assertLess(-one["months"][-1]["loans"]["Bank"]["balance_amount"], debt)
+        small = lambda rate: realestate.berechne(dict(o, loans=[dict(o["loans"][0], amount=4.94, followup_rate_percent=rate)]), TODAY)
+        cash = [round(sum(j["cashflow_pre_tax"] for j in small(rate)["years"]), 2) for rate in (7.0, 8.0, 9.0, 10.0)]
+        self.assertEqual(cash, sorted(cash, reverse=True))
+
     def test_costs_vacancy_and_the_trade_s_figures(self):
         """Cost items count as the non-recoverable costs; an empty unit's service charges are the owner's (in Kosten, and the
         plan pays the whole advance); cash-on-cash before tax and special repayments; the break-even occupancy at which the cash

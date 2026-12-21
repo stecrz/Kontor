@@ -138,7 +138,8 @@ Vorfälligkeitsentschädigung €; Steuer beim Verkauf: privat = the gain taxed 
 business assets); Finanzierung per loan (amount, rate, annuity / repayment loan / bullet, instalment or initial repayment, special
 repayments monthly from a month and single ones, "Sondertilgung höchstens p. a." = the contract's limit per calendar year – what
 is above it is left out and said –, "Tilgungsfrei bis" = interest only up to that month, fixed rate until, follow-up rate and
-"Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left –, maturity, start,
+"Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left; 0 %: the interest
+alone, the debt stays –, maturity, start,
 settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account).
 
 ### properties.calc.kpis — Kennzahlen
