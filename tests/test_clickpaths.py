@@ -107,6 +107,10 @@ FOUND_CLICKS += [198859429, 284836918, 106905644, 303962223, 642074976, 81340766
                                 # where the assistant's button stood while its panel slid in (as 335551980 since 3.18.156)
 FOUND_CLICKS += [718022418, 816984016, 590389522]     # the night of 3.18.178: "All" still on after the matches changed (no filter);
                                 # the reading line in English checked in German; a row redrawn (scrolled) while clicked taken for covered
+FOUND_CLICKS += [770299835, 680780824, 143158499, 429045100, 555689388, 822872924, 738769079]     # the night of 3.18.278 (fixed in
+                                # 3.18.279): a reference made on an investment's page (a colon in its address) led nowhere; one to a row
+                                # far down Umsätze & Belege marked nothing; Kategorisieren's filters changed since; a step's place taken
+                                # after Kontor drew the next address; the iPhone's areas panel left open over a group's toggle
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}

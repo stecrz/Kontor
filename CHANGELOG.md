@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.281 (2026-12-21 15:22)
+- KI-Assistent: Fragen auf der Seite einer Investition oder Beteiligung lesen die Seite mit
+- KI-Assistent: Bezüge von dort bleiben im gespeicherten Chat
+- Entwicklung: Klickpfade – die Fälle der Nacht von 3.18.278 bei jedem Push
+
 ## 3.18.280 (2026-12-21 14:58)
 - Kategorisieren: Gegenpartei mit nur einem Umsatz – Klick auf ihre Zeile zeigt ihn im Seitenfenster (Offen und Auffällig)
 

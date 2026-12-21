@@ -7176,7 +7176,7 @@ def _refs(value: Any) -> List[dict]:
         go = r.get("go") if isinstance(r.get("go"), dict) else None
         if go is not None:
             route = str(go.get("route") or "")
-            if not re.fullmatch(r"#[\w/-]{1,80}", route) or _tab(route) not in PAGES:
+            if not re.fullmatch(r"#[\w/:-]{1,80}", route) or _tab(route) not in PAGES:
                 continue                                 # a place the assistant may not read: the reference is left out
             g: Dict[str, Any] = {"route": route}
             for k in ("area", "view", "year"):
@@ -7878,7 +7878,7 @@ def _with_claude(spec: dict) -> dict:
 
 def _tab(route: Any) -> str:
     """The page of an address like "#cashflow/x" -- only as Kontor writes it; anything else names no page."""
-    m = re.fullmatch(r"#([a-z]+)(/[\w/-]*)?", str(route or ""))
+    m = re.fullmatch(r"#([a-z]+)(/[\w/:-]*)?", str(route or ""))          # (a detail: "#properties/investment:iv1")
     return m.group(1) if m else ""
 
 
