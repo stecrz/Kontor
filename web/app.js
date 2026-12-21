@@ -6781,10 +6781,10 @@ function invLoose() {
   return invLooseList().map((x, i) => {
     const name = x.name + (many && BN(x.area) ? ` (${BN(x.area)})` : '');
     const mine = invMineIn(x.area);          // (none in its area: an account of worth can only become a property of its own -- one button)
-    const act = x.to ? `${esc(t('inv_lose_zu', x.to_name))} <button type="button" class="small" data-loose="${i}" data-to="${esc(x.to)}" aria-label="${esc(t('inv_lose_zu_nehmen', x.name, x.to_name))}">${t('uebernehmen')}</button>`
-      : !mine.length ? `<button type="button" class="small" data-loose="${i}" data-to="new" aria-label="${esc(t('inv_als_immobilie_0', x.name))}">${t('inv_als_immobilie')}</button>`
-      : `<select class="inv-assign" data-loose="${i}" aria-label="${esc(t('inv_zuordnen_zu', x.name))}"><option value="">${t('inv_zuordnen')}</option>${mine.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}${x.kind === 'value' ? `<option value="new">${t('inv_als_immobilie')}</option>` : ''}</select>`;
-    return `<div class="note inv-loose">${esc(t(x.kind === 'loan' ? 'inv_lose_loan' : 'inv_lose_value', name))} ${act} <button type="button" class="small secondary" data-loose-hide="${i}" aria-label="${esc(t('inv_lose_ausblenden', x.name))}">${t('inv_ausblenden')}</button></div>`;
+    const act = x.to ? `${esc(t('inv_lose_zu', x.to_name))} <button type="button" class="small" data-loose="${i}" data-to="${esc(x.to)}" aria-label="${esc(t('inv_lose_zu_nehmen', x.name, x.to_name))}" title="${esc(t('inv_lose_nehmen_tip'))}">${t('uebernehmen')}</button>`
+      : !mine.length ? `<button type="button" class="small" data-loose="${i}" data-to="new" aria-label="${esc(t('inv_als_immobilie_0', x.name))}" title="${esc(t('inv_als_immobilie_tip'))}">${t('inv_als_immobilie')}</button>`
+      : `<select class="inv-assign" data-loose="${i}" aria-label="${esc(t('inv_zuordnen_zu', x.name))}" title="${esc(t('inv_zuordnen_tip'))}"><option value="">${t('inv_zuordnen')}</option>${mine.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}${x.kind === 'value' ? `<option value="new">${t('inv_als_immobilie')}</option>` : ''}</select>`;
+    return `<div class="note inv-loose">${esc(t(x.kind === 'loan' ? 'inv_lose_loan' : 'inv_lose_value', name))} ${act} <button type="button" class="small secondary" data-loose-hide="${i}" aria-label="${esc(t('inv_lose_ausblenden', x.name))}" title="${esc(t('inv_lose_ausblenden_tip'))}">${t('inv_ausblenden')}</button></div>`;
   }).join('');
 }
 // a loose account taken to an investment: a property's first account of worth is its account, else one more of its accounts or loans

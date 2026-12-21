@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.287 (2026-12-21 22:25)
+- Entwicklung: Prüfung auf GitHub wieder grün (Tooltips unter Konten ohne Investition)
+
 ## 3.18.286 (2026-12-21 21:07)
 - Entwicklung: Plan Immobilienverwaltung im Fahrplan
 
