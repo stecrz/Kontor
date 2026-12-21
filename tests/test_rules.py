@@ -968,7 +968,10 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("t('uebernehmen_import')}</button>", js)
         self.assertEqual({en[k] for k in ("beteiligungen", "cf_g_beteiligungen", "regel_beteiligungen")}, {"Equity stakes"})
         self.assertEqual((en["co_beteiligung"], en["s_regel_beteiligung"] % "Alpha GbR"), ("Stake account", "Stake in Alpha GbR"))
-        self.assertEqual({en["immobilien"], en["mod_properties"]}, {"Real estate"})
+        self.assertEqual(en["immobilien"], "Real estate")
+        # the setup step to #properties carries the name of the page it opens ("Investitionen" -- properties are one kind of it)
+        self.assertEqual((cat["investitionen"], re.search(r"\{id: 'properties', t: t\('(\w+)'\)", js).group(1)), (["Investitionen", "Investments"], "investitionen"))
+        self.assertIn('<a href="#properties">', html); self.assertIn('data-i18n="investitionen">Investitionen</span>', html)
         self.assertEqual((en["cf_umschichtungen"], en["umschichtung"], en["tax_umschichtung"]), ("Reallocations", "Reallocation", "Reallocation (not relevant)"))
         self.assertEqual((en["ov_offen"], en["ki_oeffnen"]), ("To do", "Open"))
         for k in ("aenderungen_je_hauptversion", "neu_in_0"):          # HIGHLIGHTS.md and CHANGELOG.md are German

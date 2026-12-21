@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.283 (2026-12-21 18:51)
+- Einrichtung: Schritt „Immobilien“ heißt „Investitionen“ wie die Seite
+- Einrichtung: Investitionen gilt auch mit Beteiligung oder anderer Anlage als eingerichtet
+
 ## 3.18.282 (2026-12-21 16:40)
 - Buchungsregeln: Beteiligung mit monatlicher Buchung – „Heute buchen“ bucht einmalig den heutigen Wert
 

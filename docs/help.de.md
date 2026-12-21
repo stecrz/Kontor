@@ -41,7 +41,7 @@ Der Unterschied in einer Tabelle:
 
 Was Kontor in MoneyMoney schreibt: nur die Kategorie der Umsätze, die du zuordnest, und Buchungen in Offline-Konten nach deinen Regeln. Kontor ändert in MoneyMoney nie Buchungen, den Kategorienbaum oder Regeln und löst keine Überweisungen aus.
 
-**Alpha**: Seiten, die im Menü blass und mit „Alpha“ markiert sind (derzeit Planung, Immobilien und Steuer), sind nutzbar, aber noch nicht vollständig geprüft – Zahlen dort bitte gegenprüfen. Ebenso die Eigenkapitalquote in der Bilanz. Geprüft sind alle anderen Seiten: Übersicht, Bilanz, Cashflow, Kategorisieren, Umsätze & Belege, Auto-Buchungen, KI-Assistent, Einrichtung, Konten & Regeln (mit den Buchungsregeln), Einstellungen (mit MoneyMoney-Sync, Updates und Protokoll) und Hilfe.
+**Alpha**: Seiten, die im Menü blass und mit „Alpha“ markiert sind (derzeit Planung, Investitionen und Steuer), sind nutzbar, aber noch nicht vollständig geprüft – Zahlen dort bitte gegenprüfen. Ebenso die Eigenkapitalquote in der Bilanz. Geprüft sind alle anderen Seiten: Übersicht, Bilanz, Cashflow, Kategorisieren, Umsätze & Belege, Auto-Buchungen, KI-Assistent, Einrichtung, Konten & Regeln (mit den Buchungsregeln), Einstellungen (mit MoneyMoney-Sync, Updates und Protokoll) und Hilfe.
 
 <a id="setup"></a>
 ## Einrichtung
@@ -61,7 +61,7 @@ Die **Einrichtung** ist ein geführter Weg durch genau diese Seiten, die du alle
 5. **Historische Kontostände** (optional) – den bisherigen Verlauf einmalig aus MoneyMoney übernehmen.
 6. **Cashflow-Positionen** – wo jede Kategorie zählt; mit einer Empfehlung für deine Kategorien in MoneyMoney. Kontor füllt jede Kategorie mit einem Vorschlag; prüfe sie und übernimm sie mit **Übernehmen und weiter**.
 7. **Buchungsregeln** (optional) – Darlehen, Beteiligungen, Kontenspiegel.
-8. **Immobilien**, **Steuer**, **Belege**, **iPhone-Zugriff**, **KI-Assistent** (alle optional).
+8. **Investitionen**, **Steuer**, **Belege**, **iPhone-Zugriff**, **KI-Assistent** (alle optional).
 
 Danach erstellt „Auswertung erstellen“ die erste Auswertung. Die Sprache (Deutsch oder Englisch) wählst du auf der Anmeldeseite, in der Einrichtung oder unter Einstellungen → Allgemein. Dort stellst du auch das Erscheinungsbild ein: dunkel (Standard), hell oder wie das System – und ein Farbschema: Neutral (Standard) oder Flanell, Onyx, Kobalt, Signal, Messing, Wald, Bordeaux mit je zwei Grundfarben und einer Akzentfarbe, hell wie dunkel, jedes mit eigenem Auftritt und eigenen Farben für die Positionen (Onyx, Flanell, Messing, Wald und Bordeaux mit deckenden Flächen und feinen Linien im Metallton; Onyx und Flanell schlicht und fast farblos; Onyx, Flanell und Bordeaux ganz matt: ohne Licht und Verlauf, eine feine Linie um Karten, Tabellen und Grafiken); Plus und Minus bleiben grün und rot, gedruckt wird neutral. Alles je Gerät und sofort, ohne Speichern.
 

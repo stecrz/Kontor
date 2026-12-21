@@ -2655,6 +2655,10 @@ class Walk:
         self.pg.keyboard.type(name[4:]); self.pg.keyboard.press(rnd.choice(("Enter", "Tab")))
         if not self.until("n => [...document.querySelectorAll('#main h2')].some(h => h.textContent.trim() === n)", 10, name):
             return self.problem("Neue Investition: „%s“ steht nach dem Speichern nicht über der Seite" % name)
+        # the setup's step to this page is named like it and counts any kind as set up, not only a property
+        if self.js("n => [...(S.CFG.real_estate || []), ...(S.CFG.investments || [])].some(x => x.name === n)", name) \
+                and not self.js("(m => !!m && m.done() && m.t === t('investitionen'))(MODULES.find(m => m.id === 'properties'))"):
+            self.problem("Einrichtung: Schritt Investitionen nach „Neue Investition“ (%s) nicht erledigt oder anders benannt als die Seite" % kinds[i])
         self.count["Neue Investition"] = self.count.get("Neue Investition", 0) + 1
         self.settle()
 
