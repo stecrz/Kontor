@@ -1566,6 +1566,7 @@ const I18N = {
 "vorschlag_tag":["Vorschlag", "Suggestion"],
 "umsaetze_auf":["Umsätze ▾", "Transactions ▾"],
 "umsaetze_zu":["Umsätze ▴", "Transactions ▴"],
+"kz_umsatz_zeigen":["Umsatz im Seitenfenster zeigen", "Show the transaction in the side panel"],
 "n_zuordnen":["{0} zuordnen|{0} zuordnen", "Assign {0}|Assign {0}"],
 "regel_vorgeschlagen":["Regel für MoneyMoney vorgeschlagen", "Rule for MoneyMoney proposed"],
 "n_nur_am_mac_aendern":["{0} hat in MoneyMoney schon eine Kategorie – ändern geht nur am Mac|{0} haben in MoneyMoney schon eine Kategorie – ändern geht nur am Mac", "{0} already has a category in MoneyMoney – changing it is possible only on the Mac|{0} already have a category in MoneyMoney – changing it is possible only on the Mac"],

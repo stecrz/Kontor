@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.280 (2026-12-21 14:58)
+- Kategorisieren: Gegenpartei mit nur einem Umsatz – Klick auf ihre Zeile zeigt ihn im Seitenfenster (Offen und Auffällig)
+
 ## 3.18.279 (2026-12-21 14:36)
 - KI-Assistent: Bezug auf eine Investition oder Beteiligung führt wieder zu ihrer Seite
 - KI-Assistent: Bezug auf einen Umsatz öffnet die Liste dort, wo er gemacht wurde, und markiert ihn

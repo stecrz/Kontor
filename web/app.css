@@ -617,7 +617,7 @@ main { transition:margin-right .22s ease; }
 .drawer td { overflow-wrap:anywhere; } .drawer .dr-wrap { overflow-x:hidden; }
 /* the figure the panel shows: marked while it is open -- above any "no ring" of its own (the cell clicked has the focus, whose
    ring a mouse does not show: [data-kc]:focus; a heat-map cell), or the mark showed only as the next figure was pressed */
-.dr-src { outline:2px solid var(--accent) !important; outline-offset:-2px; border-radius:4px; }
+.dr-src { outline:2px solid var(--accent) !important; outline-offset:-2px; border-radius:4px; } .item.dr-src { border-radius:12px; }          /* (a card: its own corners) */
 /* a whole row (a booking): a frame around all its cells -- drawn by the cells (an outline on a row is not drawn everywhere) */
 tr.dr-src { outline:0 !important; } tr.dr-src > td { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
 tr.dr-src > td:first-child { box-shadow:inset 2px 0 0 var(--accent), inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); border-radius:4px 0 0 4px; }
@@ -1286,7 +1286,7 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
 .kz-list { display:grid; grid-template-columns:fit-content(18em) minmax(0, 1fr) max-content max-content max-content max-content; column-gap:12px; }          /* name | accounts | dates | count | sum | Umsätze */
 .kz-list > .item, .kz-list .grow, .kz-head { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; min-width:0; row-gap:0; }
 .kz-list .grow > :not(.kz-head) { grid-column:1 / -1; contain:inline-size; }
-.kz-head { align-items:baseline; row-gap:2px; margin:4px 0; } .kz-list .kz-tx-wrap { margin-top:0; } .kz-who, .kz-meta { display:contents; }
+.kz-head { align-items:baseline; row-gap:2px; margin:4px 0; } .kz-head[data-id] { cursor:pointer; }          /* (a group of one: the head line opens it, no look of a link) */ .kz-list .kz-tx-wrap { margin-top:0; } .kz-who, .kz-meta { display:contents; }
 .kz-hname { grid-column:1; min-width:0; overflow-wrap:anywhere; } .kz-acc { grid-column:2; min-width:0; overflow-wrap:anywhere; } .kz-dates { grid-column:3; white-space:nowrap; }
 .kz-head .kz-count { grid-column:-4 / -3; justify-self:end; margin-left:0; white-space:nowrap; } .kz-sum { grid-column:-3 / -2; justify-self:end; font-weight:600; white-space:nowrap; }
 .kz-head > button { grid-column:-2 / -1; justify-self:end; white-space:nowrap; padding-right:0; }          /* (its words flush with the card's right edge) */

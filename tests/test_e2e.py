@@ -11611,6 +11611,8 @@ class DoubtsBrowserTest(unittest.TestCase):
             MockBridge.state["txs"].append(odd[shop])
         loose = [F.tx("priv.giro", date(2026, 4, 2 + i), -3.2 - i, "Kiosk Linde", "Zeitung %d" % i) for i in range(3)]
         MockBridge.state["txs"].extend(loose)
+        lone = F.tx("priv.giro", date(2026, 4, 9), -12.0, "Gärtnerei Lindenblatt", "Setzlinge")          # (Offen: a group of one)
+        MockBridge.state["txs"].append(lone)
         MockBridge.extra_cats = [("Lebensmittel", 0, False, {})]
         app = App(store, d, bridge_factory=MockBridge)
         app.do_run(False, True)
@@ -11674,6 +11676,34 @@ class DoubtsBrowserTest(unittest.TestCase):
                 pg.click(row(loose[1]["id"]) + " td.c-sel", position={"x": 2, "y": 2})
                 self.assertFalse(pg.is_checked(box))
                 pg.wait_for_timeout(300); self.assertFalse(pg.evaluate(shown))
+                # a group of one: its head line shows that transaction, folded or not -- anywhere on it but its button, no look of a link;
+                # its name the stop for the keyboard (Enter); the group marked while it is shown; a click again closes it. A group of
+                # more: its head line opens nothing (its rows do)
+                head = ".kz-group[data-key*='lindenblatt'] .kz-head"
+                self.assertEqual(pg.evaluate("""h => { const e = document.querySelector(h), b = e.querySelector('.kz-hname');
+                    return [e.dataset.id, getComputedStyle(e).cursor, getComputedStyle(b).cursor, getComputedStyle(b).textDecorationLine, b.tabIndex, b.getAttribute('role'), b.title]; }""", head),
+                    [str(lone["id"]), "pointer", "pointer", "none", 0, "button", "Umsatz im Seitenfenster zeigen"])
+                kiosk = ".kz-group[data-key*='kiosk'] .kz-head"
+                self.assertEqual(pg.evaluate("h => { const e = document.querySelector(h); return [e.hasAttribute('data-id'), getComputedStyle(e).cursor, e.querySelector('.kz-hname').tabIndex]; }", kiosk), [False, "auto", -1])
+                pg.click(kiosk + " .kz-hname"); pg.wait_for_timeout(300); self.assertFalse(pg.evaluate(shown))
+                for where in (" .kz-hname", " .kz-sum", " .kz-acc"):
+                    pg.click(head + where)
+                    until(pg, "(%s) === 'tx:%d' && document.querySelector('#drawer h2').textContent === 'Gärtnerei Lindenblatt'" % (shown, lone["id"]))
+                    self.assertTrue(pg.evaluate("document.querySelector(\".kz-group[data-key*='lindenblatt']\").classList.contains('dr-src')"))          # the group, its own corners
+                    self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector(\".kz-group[data-key*='lindenblatt']\")).borderTopLeftRadius"), "12px")
+                    pg.click(head + where); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                pg.click(head + " .kz-toggle"); pg.wait_for_selector(row(lone["id"]))          # its button folds out, opens nothing
+                pg.wait_for_timeout(300); self.assertFalse(pg.evaluate(shown))
+                pg.click(head + " .kz-hname"); until(pg, "(%s) === 'tx:%d'" % (shown, lone["id"]))          # folded out: the same
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                pg.focus(head + " .kz-hname"); pg.keyboard.press("Enter"); until(pg, "(%s) === 'tx:%d'" % (shown, lone["id"]))
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                # Auffällig: the same (each odd one alone in its group)
+                pg.goto("http://127.0.0.1:%d/#categories/doubts" % port); pg.wait_for_selector(".kd-group[data-key*='metzgerei'] .kz-head[data-id]")
+                pg.click(".kd-group[data-key*='metzgerei'] .kz-hname")
+                until(pg, "(%s) === 'tx:%d' && document.querySelector('#drawer h2').textContent === 'Metzgerei Eiche'" % (shown, m))
+                pg.click(".kd-group[data-key*='sonnenkorn'] .kz-sum")          # another group of one: that one in its place
+                until(pg, "(%s) === 'tx:%d' && document.querySelector('#drawer h2').textContent === 'Bäckerei Sonnenkorn'" % (shown, bk))
                 self.assertEqual(errors, [])
                 b.close()
         finally:

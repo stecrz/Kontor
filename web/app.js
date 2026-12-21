@@ -9111,9 +9111,12 @@ async function vKategorien() {
 const kdPct = p => p < 0.005 ? t('kz_pct_unter1') : p > 0.995 ? t('kz_pct_ueber99') : Math.round(100 * p) + PCT;
 // a group's head line (Offen and Auffällig): who -- name, accounts and IBAN -- on the left; when, how many, how much and its transactions
 // at the right, each in a column down the page (the list's grid: app.css, .kz-head)
+// (a group of one transaction: its head line stands for it -- a click shows it in the side panel, as its row does; its name the stop for
+// the keyboard, without the look of a link)
 function kzHead(g, open, toggle, count) {
   const dates = g.date_from ? `<span class="small muted kz-dates">${FD(g.date_from)}${g.date_from !== g.date_to ? ' – ' + FD(g.date_to) : ''}</span>` : '';
-  return `<div class="kz-head"><span class="kz-who"><b class="kz-hname">${esc(g.name)}</b><span class="kz-meta"><span class="small muted kz-acc">${esc(g.accounts.join(', '))}${g.iban ? ' · ' + esc(g.iban) : ''}</span>${dates}</span></span>`
+  const one = g.ids && g.ids.length === 1 ? g.ids[0] : null;
+  return `<div class="kz-head"${one !== null ? ` data-id="${esc(String(one))}"` : ''}><span class="kz-who"><b class="kz-hname"${one !== null ? ` tabindex="0" role="button" title="${esc(t('kz_umsatz_zeigen'))}"` : ''}>${esc(g.name)}</b><span class="kz-meta"><span class="small muted kz-acc">${esc(g.accounts.join(', '))}${g.iban ? ' · ' + esc(g.iban) : ''}</span>${dates}</span></span>`
     + `<span class="tag kz-count">${count}</span><span class="num kz-sum ${g.sum < 0 ? 'neg' : 'pos'}">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span>`
     + `<button class="ghost small ${toggle}" aria-expanded="${open ? 'true' : 'false'}">${open ? t('umsaetze_zu') : t('umsaetze_auf')}</button></div>`;
 }
@@ -9125,6 +9128,10 @@ function kzTxBind(main) {
     const box = e.target.closest('td.c-sel') && $('input.kz-sel', e.target.closest('td.c-sel')); if (box) return box.click();
     umsOpen(+tr.dataset.id, e);
   }));
+  $$('.kz-head[data-id]', main).forEach(h => {          // (a group of one: its head line -- Enter or space on its name as the click)
+    h.addEventListener('click', e => { if (!e.target.closest('input,button,a,label')) umsOpen(+h.dataset.id, e); });
+    h.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.kz-hname')) { e.preventDefault(); h.click(); } });
+  });
 }
 async function vAuffaellig() {
   // (the page's state only from the answer that is drawn: one arriving after the page was asked to draw anew is old)

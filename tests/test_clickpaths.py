@@ -453,6 +453,14 @@ DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [.
   return out; })()"""
 # Cashflow, Planung: the ✱ at the change in cash and in net worth stands exactly where the column's differences to the balance sheet
 # do not add up to nothing (money on its way within a year, +100 then −100: none) -- as the cells' columns are drawn (cols())
+# Kategorisieren (Offen, Auffällig): the head line of a group of one transaction opens that one in the side panel -- its name the stop for
+# the keyboard, the hand on the line, no look of a link; a group of more opens nothing from its head (its rows do)
+KZ_ONE = r"""[...document.querySelectorAll('#main .kz-head')].map(h => { const box = h.closest('.kz-group, .kd-group'); if (!box || typeof KZ !== 'object') return null;
+    const all = box.classList.contains('kd-group') ? (KZ.d || {}).groups : (KZ.open || {}).groups, g = (all || []).find(x => x.key === box.dataset.key); if (!g) return null;
+    const one = g.ids.length === 1, b = h.querySelector('.kz-hname'), cs = getComputedStyle(h);
+    const bad = one !== h.hasAttribute('data-id') || one && (h.dataset.id !== String(g.ids[0]) || !b || b.tabIndex !== 0 || b.getAttribute('role') !== 'button' || cs.cursor !== 'pointer'
+      || getComputedStyle(b).textDecorationLine !== 'none' || cs.textDecorationLine !== 'none');
+    return bad ? (g.name || '?').slice(0, 30) + ': ' + g.ids.length + ' Umsätze, Kopfzeile ' + (h.dataset.id ? 'öffnet ' + h.dataset.id : 'öffnet nichts') : null; }).filter(Boolean)"""
 CF_MARKS = r"""(() => { const D = typeof B === 'function' ? B() : null, tb = document.querySelector('#main table.cf-tbl:not(.cf-names)');
   if (!D || !tb || !D.cashflow || typeof cols !== 'function' || document.querySelector('#main .loading')) return [];
   const u = D.cashflow.reconciliation || {}, C = cols(), out = [];
@@ -1003,6 +1011,8 @@ class Walk:
             self.problem("Kopf des laufenden Monats: %s" % x)
         for x in self.js(CF_MARKS)[:3]:
             self.problem("✱ am Abgleich mit der Bilanz: %s" % x)
+        for x in self.js(KZ_ONE)[:3]:
+            self.problem("Kopfzeile einer Gruppe unter Kategorisieren: %s" % x)
         # the strip at the top for iOS: over whatever a step opened, in the colours it chose (test_e2e.test_top_edge_for_ios)
         for x in self.js(T.EDGE_TOP):
             self.problem("Streifen oben für iOS: %s" % x)
