@@ -8847,6 +8847,31 @@ const backValue = c => $('.c-rmode', c).value === 'all' ? 'all' : ($('.c-ab', c)
 const betCandidate = (bid) => k => !k.group && k.manual && k.role === 'participations' && k.area_id !== String(bid);
 // rhythm: daily fits booking fully automatically, monthly fits approval (else a booking waits every day) -- a hint only when it does not fit
 const taktTip = takt => { const auto = S.CFG.dry_run === false, monthly = takt === 'monthly'; return auto && monthly ? t('takt_tipp_taeglich') : !auto && !monthly ? t('takt_tipp_monatlich') : ''; };
+// "Heute buchen" beside a monthly booking frequency (App.book_today): shown with a participation account; usable with the rules
+// saved, at the Mac or an added iPhone, once the preview named today's value (card.dataset.soll) and nothing of today is booked
+function coToday(card, unsaved) {
+  const b = $('.c-heute', card); if (!b) return;
+  b.classList.toggle('hidden', !($('.c-takt', card).value === 'monthly' && $('.c-bet', card).value));
+  const why = !(S.STATUS && S.STATUS.trusted) ? t('co_heute_mac') : unsaved ? t('co_heute_erst_speichern') : card.dataset.today === '1' ? t('co_heute_gebucht') : '';
+  b.disabled = !!why || card.dataset.soll == null || card.dataset.busy === '1';
+  b.title = why || holdTip(t('co_heute_tip'));
+}
+async function coTodayBook(card) {
+  card.dataset.busy = '1'; coToday(card, false);
+  try {
+    const r = await api('/api/rules/today', {area: card.dataset.b, soll: Number(card.dataset.soll)});
+    if (!r.started) { toast(r.text || t('s_heute_nichts'), 4000); return; }
+    toast(t('abgleich_mit_buchung_gestartet'));
+    let tries = 0;
+    do { await new Promise(res => setTimeout(res, tries ? 1000 : 600)); S.STATUS = await api('/api/status'); statusMini(); } while (S.STATUS.service.running && tries++ < 300);
+    const l = S.STATUS.last_result || {};
+    toast(l.booked_count ? t('x_gebucht', l.booked_count) : ((l.warnings || [])[0] || l.text || t('abgleich_beendet')), 5000);
+    card.dataset.busy = '';
+    await routeKeeping(`.co-card[data-b="${CSS.escape(card.dataset.b)}"]`);          // the card anew: what is booked, today's mark
+    pollStatus().catch(() => {});                      // the figures follow
+  } catch (e) { toast(e.message, 5000); }
+  finally { card.dataset.busy = ''; if (card.isConnected) coToday(card, false); }
+}
 function companyCard(b, g) {
   // all settings of a company in one card, folded as a loan's row: its head names the company, its share, the participation account
   // and what is open (rulesPreviewShow); a click unfolds the rest (kept open when the page is drawn anew). No account chosen in
@@ -8857,7 +8882,8 @@ function companyCard(b, g) {
     + (has ? `<a class="pill ${ok ? 'neutral' : 'warn'}" href="#accounts/areas">${t('anteil_0', pctText(b.share))}</a>` : `<a class="pill warn" href="#accounts/areas">${t('anteil_fehlt')}</a>`) + hq('h_co_anteil')
     + `<span class="r-target small muted">${g.participation ? '→ ' + esc(refName(g.participation)) : ''}</span><span class="r-pv small"></span></summary>`
     + row(t('co_beteiligung'), 'h_co_bet', `${acctSel('c-bet', g.participation, betCandidate(bid), t('keine_2'))}<div class="pv small" data-pv="b" data-ex="accounts.rules.companies.preview"></div>`)
-    + row(t('co_takt'), 'h_co_takt', `<select class="c-takt"><option value="daily" ${g.cycle !== 'monthly' ? 'selected' : ''}>${t('takt_taeglich')}</option><option value="monthly" ${g.cycle === 'monthly' ? 'selected' : ''}>${t('takt_monatlich')}</option></select><div class="small muted c-takt-tip">${taktTip(g.cycle)}</div>`)
+    + row(t('co_takt'), 'h_co_takt', `<div class="row tight"><select class="c-takt"><option value="daily" ${g.cycle !== 'monthly' ? 'selected' : ''}>${t('takt_taeglich')}</option><option value="monthly" ${g.cycle === 'monthly' ? 'selected' : ''}>${t('takt_monatlich')}</option></select>`
+      + `<button type="button" class="small secondary hold c-heute${g.cycle === 'monthly' && g.participation ? '' : ' hidden'}" disabled title="${esc(holdTip(t('co_heute_tip')))}">${t('co_heute')}</button></div><div class="small muted c-takt-tip">${taktTip(g.cycle)}</div>`)
     + row(t('co_rueck'), 'h_co_rueck', backField(g.retroactive_from))
     + row(t('co_schwelle'), 'h_co_schwelle', `<div class="row tight"><input type="number" step="0.01" min="0.01" class="c-sw" value="${g.threshold ?? 0.01}" style="width:110px"> €</div>`)
     + row(t('gegenpartei'), 'h_co_gp', `<input type="text" class="c-gp" value="${esc(g.counterparty || '')}" placeholder="${esc(b.name)}">`)
@@ -8921,6 +8947,7 @@ function rulesPreviewShow(rp, r) {
     }
     const card = $$('.co-card', rp).find(c => c.dataset.b === String(p.area));
     const el = card && p.kind === 'participation' ? $('[data-pv="b"]', card) : null;
+    if (el) { card.dataset.today = p.booked_today ? '1' : ''; if (p.soll == null) card.removeAttribute('data-soll'); else card.dataset.soll = p.soll; coToday(card, !$('#save-rules', rp).disabled); }
     if (!el || p.soll == null) continue;
     const ok = !p.open;
     // target with its calculation (quiet), actual; no difference -- what is to book is listed under Auto bookings
@@ -11401,12 +11428,17 @@ function bind(main) {
     const changed = () => {
       const same = rulesJson() === saved;
       sr.disabled = same; DIRTY.on = !same; st.textContent = t(same ? 'regeln_gespeichert' : 'regeln_ungespeichert');
+      $$('.co-card', rp).forEach(c => coToday(c, !same));
       clearTimeout(pvTimer); pvTimer = setTimeout(preview, 450);
     };
     $('#add-loan', rp).addEventListener('click', () => {
       $('#loans', rp).insertAdjacentHTML('beforeend', loanForm({name: t('neues_darlehen'), _new: true, from_date: isoToday(), interest: {model: 'yearly_base', rate_list: [], booking_day: 'with_payment'}, booking: {category_repayment: 'Umbuchung'}}, $$('#loans .item', rp).length));
       bindDel(main); changed();
       const it = $('#loans', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); const n = $('.f-name', it); n.focus(); n.select();
+    });
+    rp.addEventListener('click', e => {          // "Heute buchen" (held): this participation once at today's value
+      const b = e.target.closest('.c-heute'); if (!b || b.disabled) return;
+      e.preventDefault(); e.stopPropagation(); coTodayBook(b.closest('.co-card'));
     });
     rp.addEventListener('click', e => {          // a rule from the assistant confirmed: unmarked (saved with the page)
       const ok = e.target.closest('.rv-ok'); if (!ok) return;

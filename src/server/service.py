@@ -76,7 +76,7 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -2457,11 +2457,14 @@ class App:
             self.read_state["running"] = False
 
     def do_run(self, dry: Optional[bool], force: bool, with_report: bool = True, full: Optional[bool] = None,
-               approve: Optional[Dict[str, dict]] = None, write: bool = True) -> dict:
+               approve: Optional[Dict[str, dict]] = None, write: bool = True, config: Optional[dict] = None,
+               reserved: bool = False) -> dict:
         """A sync (dry: test run; None: as set). write=False (a test run asked for from another device): nothing goes into
-        MoneyMoney -- not even the waiting category assignments (they go with the next sync at the Mac)."""
+        MoneyMoney -- not even the waiting category assignments (they go with the next sync at the Mac). config: the settings
+        for this run only (book_today), never saved. reserved: the caller holds the slot already (running: book_today, from
+        its planning on -- no other sync in between)."""
         with self.lock:
-            if self.running:
+            if self.running and not reserved:
                 return {"status": "already_running", "text": tr("s_ein_abgleich_laeuft_bereits")}
             self.running = True
         try:
@@ -2474,7 +2477,7 @@ class App:
             def step(name: str, n: int, of: int) -> None:
                 self.run_step = {"step": name, "n": n, "date_from": of}
             # the report follows in the background: the bookings and the approval list are there at once
-            res = run_once(self.store, self.config, date.today(), d, force, self.bridge_factory, with_report, base=self.ledger, full=full,
+            res = run_once(self.store, config or self.config, date.today(), d, force, self.bridge_factory, with_report, base=self.ledger, full=full,
                            approve=approve, report=False, progress=step)
             log.info("Run finished: %s (%.1f s)", res.get("status") or "?", time.time() - t0)
             self.last_run_at = time.time()
@@ -2565,6 +2568,37 @@ class App:
                     st["category_notes"]["seen"] = True
             self.store.update("state.json", mark, {})
         return notes
+
+    def book_today(self, area: str, shown: Any) -> Tuple[int, dict]:
+        """"Heute buchen" beside a company's booking frequency (monthly): planned on the state read last (core.plan_today), then
+        a sync that writes exactly these bookings as planned (do_run with them approved: changed in MoneyMoney meanwhile,
+        nothing is written -- as with approving under Auto-Buchungen)."""
+        try:
+            soll = round(float(shown), 2)
+            if not abs(soll) <= 1e12:                    # (NaN, infinity: compared with nothing)
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            return 400, {"error": tr("s_aenderung_ungueltig")}
+        if self.ledger is None:
+            return 409, {"error": tr("s_noch_kein_stand_aus_moneymoney")}
+        with self.lock:                                  # the slot held from planning to the run: no other sync in between
+            if self.running:
+                return 409, {"error": tr("s_ein_abgleich_laeuft_bereits"), "running": True}
+            self.running = True
+        started = False
+        try:
+            code, res = plan_today(self.ledger, self.config, self.store.load("state.json", {}) or {}, area, date.today(), soll)
+            if code != 200 or "approve" not in res:
+                return code, ({"started": False, "text": res["text"]} if code == 200 else res)
+            log.info("Booking today for a participation: %d booking(s)", len(res["approve"]))
+            threading.Thread(target=self.do_run, args=(False, True), kwargs={"approve": res["approve"], "config": res["config"], "reserved": True},
+                             daemon=True).start()
+            started = True
+            return 202, {"started": True, "bookings": len(res["approve"])}
+        finally:
+            if not started:
+                with self.lock:
+                    self.running = False
 
     def refresh_bookings(self) -> dict:
         """Only what the approval list depends on, quicker than a whole sync: the accounts the rules read or book are read again
@@ -3921,7 +3955,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
-DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
+DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
@@ -7509,6 +7543,13 @@ def make_handler(app: App):
                 code = 409 if res.get("status") == "already_running" else 200
                 return self._json(code, dict({k: res.get(k) for k in ("status", "text", "dry_run")},
                                              wartend=len(res.get("proposals") or []) if res.get("dry_run") else 0))
+            if path == "/api/rules/today":
+                # "Heute buchen" beside a company's booking frequency (monthly): its participation once at today's value -- at
+                # the Mac or from an added iPhone (Face ID), only as the page showed it (App.book_today)
+                if not local:
+                    return self._json(403, {"error": tr("s_buchen_nur_von_diesem_mac")})
+                code, res = app.book_today(str(body.get("area") or ""), body.get("soll"))
+                return self._json(code, res)
             if path == "/api/run":
                 dry = body.get("dry_run")
                 if dry is False and not (local and (mac or body.get("approval") is not None)):

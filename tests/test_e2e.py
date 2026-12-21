@@ -2005,6 +2005,90 @@ class AppTests(_AppBase):
         self.assertEqual(self.call("/api/bookings/reject", {"keys": ["rm -rf"]})[0], 400); self.assertEqual(self.call("/api/bookings/reject", {"keys": []})[0], 400)
         self.assertEqual(self.call("/api/bookings/reject", {"keys": [two[0]] * 21})[0], 400)          # more than 20: refused, nothing cut off
 
+    def test_book_today(self):
+        """"Heute buchen" beside a monthly booking frequency: the participation once at today's value -- only the value
+        adjustments of its own rule (its month ends still open and today), written into MoneyMoney, its balance then the "Soll"
+        the page showed. What else waits in the company (a loan's interest) is approved under Auto-Buchungen first: until then
+        nothing is booked (said with its number); so too where its own bookings carry a note (its rule not confirmed). Only with
+        that "Soll", only monthly, only a company with a participation account, not while a sync runs (the slot held from the
+        planning on, let go when nothing is started); once booked not again today; the settings never keep the day; nothing of
+        the other company booked. Nonsense refused, nothing written."""
+        from i18n import tr, trn
+        self.login()
+        self.app.config["dry_run"] = True
+        for c in self.app.config["companies"]:
+            c.update(retroactive_from="2026-09-01", cycle="monthly")
+        self.app.save_config(self.app.config)
+        self.app.do_run(True, True)                                       # MoneyMoney read, nothing written (approval)
+        area, other = (c["area"] for c in self.app.config["companies"])
+        bet = F.uid("priv.bet.ga")
+        company = {a.uuid for a in self.app.ledger.descendants(F.uid("ga"))}
+
+        def shown(a):
+            code, r = self.call("/api/rules/preview", {"config": self.app.config})
+            self.assertEqual(code, 200)
+            return next(x for x in r["preview"] if x["kind"] == "participation" and str(x["area"]) == a)
+
+        def wait_run(t0):
+            for _ in range(300):
+                time.sleep(0.05)
+                if not self.app.running and self.app.last_run_at != t0:
+                    break
+            self.assertFalse(self.app.running); self.assertNotEqual(self.app.last_run_at, t0)
+        p = shown(area)
+        self.assertFalse(p["booked_today"]); self.assertEqual(p["cycle"], "monthly")
+        adds = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "add" and not b.dry_run]
+        for body, code in (({"area": area, "soll": p["soll"] + 0.01}, 409), ({"area": area, "soll": "x"}, 400), ({"area": area}, 400),
+                           ({"area": area, "soll": 1e300}, 400), ({"area": "erfunden", "soll": p["soll"]}, 404), ({"area": area, "soll": [1]}, 400)):
+            self.assertEqual(self.call("/api/rules/today", body)[0], code, body)
+            self.assertFalse(self.app.running, body)                      # (the slot let go again)
+        # the loan's interest and repayments wait in the company: approved where they are shown first, nothing booked here
+        waiting = [x for x in self.store.load("state.json")["last_run"]["proposals"] if x["account_id"] in company]
+        self.assertTrue(waiting)
+        code, r = self.call("/api/rules/today", {"area": area, "soll": p["soll"]})
+        self.assertEqual((code, r["error"]), (409, trn("s_heute_erst_freigeben", len(waiting))))
+        # ... nor where its own rule is not confirmed yet (the assistant's, from a backup): its note, nothing booked
+        self.app.config["companies"][0]["review"] = True
+        rows = self.store.load("state.json")["last_run"]["proposals"]
+        t0 = self.app.last_run_at
+        self.app.do_run(False, True, approve={x["key"]: {"shown": x["amount"]} for x in rows if x["account_id"] in company})
+        self.assertNotEqual(self.app.last_run_at, t0)
+        self.assertTrue(adds()); self.assertFalse({w[1] for w in adds()} - company)          # (approved under Auto-Buchungen)
+        before = len(adds())
+        code, r = self.call("/api/rules/today", {"area": area, "soll": shown(area)["soll"]})
+        self.assertEqual((code, r["error"]), (409, tr("s_heute_hinweis") % tr("s_regel_pruefen")))
+        self.app.config["companies"][0].pop("review")
+        # a sync running: not now (and its slot is not taken from it)
+        self.app.running = True
+        self.assertEqual(self.call("/api/rules/today", {"area": area, "soll": shown(area)["soll"]})[0], 409)
+        self.assertTrue(self.app.running); self.app.running = False
+        self.assertEqual(len(adds()), before)
+        t0, p = self.app.last_run_at, shown(area)
+        code, r = self.call("/api/rules/today", {"area": area, "soll": p["soll"]})
+        self.assertEqual((code, r["started"]), (202, True))
+        wait_run(t0)
+        got = adds()[before:]
+        self.assertEqual(self.app.last_result["booked_count"], len(got)); self.assertFalse(self.app.last_result.get("warnings"))
+        self.assertEqual({w[1] for w in got}, {bet})                       # only this participation
+        self.assertEqual(sorted(str(w[2])[:10] for w in got), ["2026-09-30", "2026-10-31", "2026-11-04"])
+        self.assertTrue(any("#kontor-wert-20261104-" in w[4] for w in got))
+        acct = next(a for a in MockBridge.state["accounts"] if a["uuid"] == bet)
+        self.assertAlmostEqual(acct["balance"][0][0], p["soll"], places=2)
+        self.assertTrue(self.app.config["dry_run"])                        # the setting as it was: approval
+        self.assertNotIn("book_today", json.dumps(self.app.config)); self.assertNotIn("book_today", json.dumps(self.store.load("config.json")))
+        self.assertNotIn("held_this_run", json.dumps(self.app.config)); self.assertNotIn("held_this_run", json.dumps(self.store.load("config.json")))
+        self.assertTrue(self.store.load("state.json")["last_run"]["proposals"])          # the other company's still wait
+        # booked: not again today (the page shows it), the other company still can be
+        self.assertTrue(shown(area)["booked_today"])
+        code, r = self.call("/api/rules/today", {"area": area, "soll": shown(area)["soll"]})
+        self.assertEqual((code, r["error"]), (409, tr("s_heute_schon_gebucht")))
+        self.assertFalse(shown(other)["booked_today"])
+        # daily: not here (it books today anyway)
+        self.app.config["companies"][1]["cycle"] = "daily"
+        code, r = self.call("/api/rules/today", {"area": other, "soll": shown(other)["soll"]})
+        self.assertEqual((code, r["error"]), (409, tr("s_heute_nur_monatlich")))
+        self.assertEqual(len(adds()), before + len(got))                   # nothing more written
+
     def test_turned_down_as_shown(self):
         """A row the approval list shows only after your selection (recalculated, "new": the next value adjustment, taking up
         one left out) turned down with its ✕: under "Not booked" as it was shown -- day, account, kind, amount, text, rule --
@@ -11214,6 +11298,27 @@ class BrowserTest(unittest.TestCase):
                 pg.go_back(); pg.wait_for_selector("#save-rules")
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.co-card')].map(d => d.open)"), [True, False])   # gone back to: as it was left
                 self.assertTrue(pg.is_disabled("#save-rules"))
+                # "Heute buchen": only beside a monthly frequency, not before the rules are saved; held, it books the card's company
+                # at the "Soll" shown (the service plans and checks it: test_book_today) -- a click alone sends nothing
+                heute = ".co-card:first-child .c-heute"
+                self.assertTrue(pg.is_hidden(heute))                                              # daily (as it starts)
+                pg.select_option(".co-card:first-child .c-takt", "monthly")
+                self.assertTrue(pg.is_visible(heute)); self.assertTrue(pg.is_disabled(heute))
+                self.assertEqual(pg.get_attribute(heute, "title"), "Erst die Regeln speichern (⌘S).")
+                pg.wait_for_timeout(1000)                                                         # (the preview of the change: still unsaved)
+                self.assertTrue(pg.is_disabled(heute)); self.assertEqual(pg.get_attribute(heute, "title"), "Erst die Regeln speichern (⌘S).")
+                # (as saved: the service's answer stood in for)
+                pg.evaluate("""() => { window.__tdApi = api; window.__td = []; const c = document.querySelector('.co-card');
+                    api = async (path, body) => { if (path === '/api/rules/today') { window.__td.push(body); return {started: false, text: 'Nichts zu buchen'}; } return window.__tdApi(path, body); };
+                    c.dataset.soll = '1234.5'; c.dataset.today = ''; coToday(c, false); }""")
+                self.assertTrue(pg.is_enabled(heute)); self.assertIn("gedrückt", pg.get_attribute(heute, "title"))
+                pg.click(heute); pg.wait_for_timeout(200); self.assertEqual(pg.evaluate("window.__td"), [])
+                pg.click(heute, delay=HELD); until(pg, "window.__td.length === 1", 3)
+                self.assertEqual(pg.evaluate("window.__td"), [{"area": pg.evaluate("document.querySelector('.co-card').dataset.b"), "soll": 1234.5}])
+                pg.evaluate("() => { const c = document.querySelector('.co-card'); c.dataset.today = '1'; coToday(c, false); }")
+                self.assertTrue(pg.is_disabled(heute)); self.assertEqual(pg.get_attribute(heute, "title"), "Heute schon gebucht.")
+                pg.evaluate("() => { api = window.__tdApi; }"); pg.select_option(".co-card:first-child .c-takt", "daily")
+                self.assertTrue(pg.is_hidden(heute)); self.assertTrue(pg.is_disabled("#save-rules"))      # as it was: nothing to save
                 # participation account: only offline accounts with the position "Beteiligungen", nothing chosen in advance
                 opts = pg.eval_on_selector_all(".co-card:first-child .c-bet option", "e => e.map(o => o.textContent)")
                 self.assertEqual(opts[1:], ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"])

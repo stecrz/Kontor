@@ -498,7 +498,7 @@ class CompanyTests(unittest.TestCase):
         self.assertEqual([(x["date"], x["amount"]) for x in items[0]], [(today.isoformat(), round(want + 90000.0, 2))])
         self.assertEqual([{k: v for k, v in pv.items() if k != "items"} for pv in res.preview], [{"kind": "participation", "area": "a", "target": F.uid("priv.bet.ga"), "ist": -90000.0, "retro_count": 0, "open": 1,
                                         "back_sum": 0.0, "unknown": [], "cycle": "daily", "soll": want, "source": float(ga_value), "diff": want + 90000.0,
-                                        "begin": None, "booked": 0, "booked_items": [], "booked_ids": []}])
+                                        "begin": None, "booked_today": False, "booked": 0, "booked_items": [], "booked_ids": []}])
         again = plan_all(led, company_cfg(), today)
         self.assertEqual(again.proposals, [])        # again: nothing
         # ... and the one planned before counts as booked (listed on a click: Kontor's, planned in this run, not yet in MoneyMoney)
@@ -572,6 +572,122 @@ class CompanyTests(unittest.TestCase):
         later = plan_all(led, cfg, date(2026, 12, 2), seen=Seen(Seen.top_id(led), today))
         self.assertEqual([x for x in later.preview if x["kind"] == "participation"][0]["retro_count"], 0)
         self.assertEqual([(p.booking_date, p.retro) for p in later.proposals if p.kind == "value"], [(date(2026, 11, 30), False)])
+
+    def test_book_today_once(self):
+        """Monthly with "Heute buchen" (TODAY_KEY = today: only in the run that button starts): the month ends open up to now as
+        without it, then today -- the balance today is share x value; another day's key adds nothing, a saved setting never keeps
+        it. Once a value adjustment of today is there, nothing more today (booked_today), even with a value that moved since; the
+        month's end books only what changed after today's booking."""
+        from core import merged_config
+        import rules
+        today = date(2026, 11, 4)
+        led = make_ledger({"ga.vd": -1200000.0}, F.ga_transactions(today))
+        cfg = company_cfg()
+        co = cfg["companies"][0]
+        co.update(retroactive_from="2026-09-01", cycle="monthly")
+        part = lambda r: [x for x in r.preview if x["kind"] == "participation"][0]
+        plain = plan_all(led.fork(), cfg, today)
+        ends = [(p.booking_date, p.amount) for p in plain.proposals if p.kind == "value"]
+        self.assertEqual([d for d, _ in ends], [date(2026, 9, 30), date(2026, 10, 31)])
+        self.assertFalse(part(plain)["booked_today"])
+        for other in ("2026-11-03", "2026-11-05", "", None, True, "2026-11-04T00:00"):
+            co[rules.TODAY_KEY] = other
+            self.assertEqual([(p.booking_date, p.amount) for p in plan_all(led.fork(), cfg, today).proposals if p.kind == "value"], ends, other)
+        co[rules.TODAY_KEY] = today.isoformat()
+        self.assertNotIn(rules.TODAY_KEY, merged_config(cfg)["companies"][0])          # never kept in the settings
+        daily = dict(co, cycle="daily")                                                  # daily: today anyway, the key changes nothing
+        self.assertEqual([(p.booking_date, p.amount) for p in plan_all(led.fork(), dict(cfg, companies=[daily]), today).proposals],
+                         [(p.booking_date, p.amount) for p in plan_all(led.fork(), dict(cfg, companies=[dict(daily, **{rules.TODAY_KEY: None})]), today).proposals])
+        res = plan_all(led, cfg, today)
+        wert = [p for p in res.proposals if p.kind == "value"]
+        self.assertEqual([(p.booking_date, p.amount) for p in wert[:2]], ends)
+        self.assertEqual([p.booking_date for p in wert[2:]], [today])
+        self.assertFalse(wert[2].retro); self.assertTrue(wert[2].tag.startswith("#kontor-wert-20261104-"))
+        target = led.resolve("Beteiligung an Alpha GbR")
+        value = round(sum(a.balance for a in led.descendants(F.uid("ga"))), 2)
+        self.assertEqual(round(led.accounts[target.uuid].balance, 2), round(0.4 * value, 2))
+        self.assertEqual(part(res)["soll"], round(0.4 * value, 2))
+        # written to MoneyMoney: nothing more today -- with the key, and with a value that moved since
+        real = led.without_planned(keep=[p.key for p in wert])
+        again = plan_all(real.fork(), cfg, today)
+        self.assertEqual([p for p in again.proposals if p.kind == "value"], []); self.assertTrue(part(again)["booked_today"])
+        real.post(F.uid("ga.kk"), today, 5000.0, "Mieter", "Miete").planned = False
+        again = plan_all(real.fork(), cfg, today)
+        self.assertEqual([p for p in again.proposals if p.kind == "value"], []); self.assertTrue(part(again)["booked_today"])
+        self.assertEqual(part(again)["soll"], round(0.4 * (value + 5000.0), 2))
+        # the month's end: only what changed after it (0.4 x 5000), never today's value twice
+        later = plan_all(real.fork(), dict(cfg, companies=[dict(co, **{rules.TODAY_KEY: None})]), date(2026, 12, 2))
+        self.assertEqual([(p.booking_date, p.amount) for p in later.proposals if p.kind == "value"], [(date(2026, 11, 30), 2000.0)])
+        self.assertFalse(part(later)["booked_today"])
+
+    def test_book_today_holds_the_others(self):
+        """"Heute buchen" leaves the other companies' value adjustments out of its run as a whole (HELD_KEY: held one by one,
+        each would bring the next month end -- the run would not settle): a held company plans nothing, the rest as before; the
+        approval list after the run and the settings never carry the run's keys (as_saved, merged_config). Where the run would
+        not settle either, nothing is planned to book (s_heute_zu_viel)."""
+        from unittest import mock
+        import dataclasses, core, rules
+        today = date(2026, 11, 4)
+        led = make_ledger({"ga.vd": -1200000.0}, F.ga_transactions(today))
+        cfg = company_cfg()
+        cfg["companies"][0].update(retroactive_from="2026-09-01", cycle="monthly")
+        before = [(p.key, p.amount) for p in plan_all(led.fork(), cfg, today).proposals]
+        self.assertTrue([k for k, _ in before if k.startswith(F.uid("priv.bet.ga"))])
+        held = dict(cfg, companies=[dict(cfg["companies"][0], **{rules.HELD_KEY: True})] + cfg["companies"][1:])
+        res = plan_all(led.fork(), held, today)
+        self.assertEqual([p for p in res.proposals if p.account_uuid == F.uid("priv.bet.ga")], [])
+        self.assertFalse([x for x in res.preview if x["kind"] == "participation" and x["area"] == F.uid("ga")])
+        self.assertEqual([(p.key, p.amount) for p in res.proposals], [(k, a) for k, a in before if not k.startswith(F.uid("priv.bet.ga"))])
+        today_cfg = dict(held, companies=[dict(held["companies"][0], **{rules.TODAY_KEY: today.isoformat()})])
+        for c in (core.as_saved(today_cfg), core.merged_config(today_cfg)):
+            self.assertFalse([k for x in c["companies"] for k in rules.RUN_ONLY if k in x])
+        self.assertIs(core.as_saved(cfg), cfg)                                           # nothing of a run: the settings as they are
+        self.assertIn(rules.HELD_KEY, held["companies"][0])                              # (a copy: what it was given stays)
+        # a run that would not settle: whatever is held, something new outside the company comes -- nothing to book
+        area = str(cfg["companies"][0]["area"])
+        soll = next(x for x in plan_all(led.fork(), cfg, today).preview if x["kind"] == "participation")["soll"]
+        self.assertIn("approve", core.plan_today(led, cfg, {}, area, today, soll)[1])
+        n = iter(range(100))
+        real = core._plan_round
+
+        def restless(*a, **k):
+            r = real(*a, **k)
+            r.proposals.append(dataclasses.replace(r.proposals[0], account_uuid="elsewhere", tag="#kontor-x-%d" % next(n)))
+            return r
+        with mock.patch.object(core, "_plan_round", restless):
+            self.assertEqual(core.plan_today(led, cfg, {}, area, today, soll), (409, {"error": core.tr("s_heute_zu_viel")}))
+
+    def test_book_today_only_its_own(self):
+        """"Heute buchen" books only the value adjustments of its own rule: what else waits in the company (a loan's interest
+        and repayments) is approved under Auto-Buchungen first -- nothing to book here until then, said with its number; its own
+        bookings with a note (the rule not confirmed yet) neither. Approved there, the button books its month ends and today."""
+        import core
+        today = date(2026, 11, 4)
+        led = make_ledger({"ga.vd": -1200000.0}, F.ga_transactions(today))
+        cfg = company_cfg(loans=[loan_cfg()])
+        cfg["companies"][0].update(retroactive_from="2026-09-01", cycle="monthly")
+        area, bet = str(cfg["companies"][0]["area"]), F.uid("priv.bet.ga")
+        res = plan_all(led.fork(), cfg, today)
+        soll = next(x for x in res.preview if x["kind"] == "participation")["soll"]
+        company = {a.uuid for a in led.descendants(F.uid("ga"))}
+        loan = [p for p in res.proposals if p.account_uuid in company]
+        self.assertTrue(loan)
+        self.assertEqual(core.plan_today(led, cfg, {}, area, today, soll), (409, {"error": core.trn("s_heute_erst_freigeben", len(loan))}))
+        self.assertEqual(core.trn("s_heute_erst_freigeben", 1).count("1 Buchung auf"), 1)
+        # the loan's bookings approved (in MoneyMoney now): its month ends and today, nothing else -- the balance the Soll
+        real = led.fork()
+        plan_all(real, cfg, today)
+        real = real.without_planned(keep=[p.key for p in loan])
+        res = plan_all(real.fork(), cfg, today)
+        soll = next(x for x in res.preview if x["kind"] == "participation")["soll"]
+        code, out = core.plan_today(real, cfg, {}, area, today, soll)
+        self.assertEqual(code, 200)
+        self.assertTrue(all(k.startswith(bet + "|#kontor-wert-") for k in out["approve"]), out["approve"])
+        self.assertEqual(sorted(k.split("|#kontor-wert-")[1][:8] for k in out["approve"])[:2], ["20260930", "20261031"])
+        self.assertAlmostEqual(real.accounts[bet].balance + sum(v["shown"] for v in out["approve"].values()), soll, 2)
+        # ... its rule not confirmed yet: its note, nothing to book
+        cfg["companies"][0]["review"] = True
+        self.assertEqual(core.plan_today(real, cfg, {}, area, today, soll), (409, {"error": core.tr("s_heute_hinweis") % core.tr("s_regel_pruefen")}))
 
     def test_back_to_daily(self):
         """Daily (default): back to every day on which the company's value changed, then today; once done only today."""
@@ -932,6 +1048,11 @@ class CatalogTests(unittest.TestCase):
             tag = js[js.index('<button id="%s"' % bid):][:300]; tag = tag[:tag.index(">")]
             self.assertRegex(tag, r'class="[^"]*\bhold\b', bid); self.assertIn("holdTip(", tag, bid)
         self.assertIn("as-b-yes${mm ? ' hold' : ''}", js); self.assertIn("x.kind === 'book' || x.kind === 'category'", js)
+        # "Heute buchen" beside a company's booking frequency books into MoneyMoney: held too, its tooltip saying how -- also where
+        # it is set anew (coToday)
+        tag = js[js.index("hold c-heute"):][:300]
+        self.assertIn("holdTip(t('co_heute_tip'))", tag[:tag.index(">")])
+        self.assertIn("holdTip(t('co_heute_tip'))", js[js.index("function coToday("):][:1400])
         # ... also where a title is set anew once the choice changes; the form by hand says the currency it books in (the question
         # that said it is gone)
         self.assertIn("bk.title = holdTip(t('kz_meine_eintragen_tip'))", js); self.assertNotIn("kz_meine_tip", js + "".join(cat))

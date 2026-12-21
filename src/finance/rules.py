@@ -109,6 +109,17 @@ COUNTER_TAG = MARK + "gb-"
 EDIT_AMOUNT = ("repayment", "interest")       # kinds whose amount and date you may change before approving (the others follow MoneyMoney)
 
 
+TODAY_KEY = "book_today"      # a company's "Heute buchen" (monthly): today's date, set only for the run it starts (never saved)
+HELD_KEY = "held_this_run"   # a company's value adjustments left out of a run as a whole ("Heute buchen" of another: they wait as
+                             # they are -- held one by one, each would bring the next month end; set only for that run, never saved)
+RUN_ONLY = (TODAY_KEY, HELD_KEY)
+
+
+def value_tag_of(day: date) -> str:
+    """The start of the marks of a participation's value adjustments of that day (…wert-YYYYMMDD-n)."""
+    return "%swert-%s-" % (MARK, day.strftime("%Y%m%d"))
+
+
 def is_value_tag(tag) -> bool:
     """A value adjustment (participation): always the difference to the balance, never a fixed amount."""
     return str(tag or "").startswith(VALUE_TAGS)
@@ -706,7 +717,9 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
     balance is the sum of all bookings up to that day, so a booking missing or changed on one day (deleted or edited in
     MoneyMoney, or left out) is made up by one booking on that day -- the ones after it stay as they are. start None: only
     now (daily) or the month just ended (monthly). Days with an unknown value are skipped, nothing is estimated. auto: what
-    booking fully automatically books -- an older day waits, the next new one makes it up."""
+    booking fully automatically books -- an older day waits, the next new one makes it up. Monthly with "Heute buchen" (cfg
+    book_today: today, only in the run that button starts -- TODAY_KEY): today as well, once -- not if a value adjustment of
+    today is there already; the month's end then books what changed after it."""
     schwelle = max(float(cfg.get("threshold") or 0.01), 0.01)
     monthly = cfg.get("cycle") == "monthly"
     last_end = date(today.year, today.month, 1) - timedelta(days=1)
@@ -730,6 +743,9 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
     if again:
         txs = [t for t in txs if not any(t is x for x in again)]
     twice = round(sum(t.amount for t in again), 2)
+    booked_today = any(m.startswith(value_tag_of(today)) for m in used)          # (Kontor's value adjustment of today: once a day)
+    if monthly and cfg.get(TODAY_KEY) == today.isoformat() and not booked_today:
+        days.append(None)
     res.booked += [t for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose))]          # its value adjustments (once each)
     mine = sorted((t.booking_date, _seq(t)) for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose)))
     mine_days, mine_top = [x for x, _ in mine], list(accumulate((n for _, n in mine), max))
@@ -751,7 +767,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         want_now = round(target.balance - twice, 2)
     preview.update(target=target.uuid, ist=round(target.balance, 2), soll=want_now, source=src_now, diff=round(want_now - target.balance, 2),
                    retro_count=0, back_sum=0.0, open=0, unknown=[], cycle="monthly" if monthly else "daily",
-                   begin=start.isoformat() if isinstance(start, date) else None)
+                   begin=start.isoformat() if isinstance(start, date) else None, booked_today=booked_today)
     if unknown_now:          # an account in another currency: no value is known, on no day -- nothing is booked, and it says why
         preview.update(soll=None, source=None, diff=None)
         res.warnings.append(tr("s_wert_fremdwaehrung") % (rule, ", ".join(unknown_now[:3])))
@@ -776,7 +792,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         diff = round(want - have, 2)
         if abs(diff) < schwelle or stays(d, have, src_value):
             continue
-        prefix = "%swert-%s-" % (MARK, day.strftime("%Y%m%d"))
+        prefix = value_tag_of(day)
         n = 1
         while prefix + str(n) in used:       # the first free number (one deleted in MoneyMoney is free again)
             n += 1
@@ -1788,7 +1804,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
         for c in cs:
             add(_review(plan_counter(ledger, c, today, config, skip | hold, edits, owner, seen, auto, shared), c))
         for cfg in companies:
-            if not cfg.get("participation"):
+            if not cfg.get("participation") or cfg.get(HELD_KEY):
                 continue
             area = areas.get(str(cfg.get("area")))
             if area is None:

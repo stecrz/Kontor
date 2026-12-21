@@ -559,9 +559,79 @@ class RuleWorlds(test_fuzz.FuzzTests):
         return max([day] + [mm_bridge.local_date(t["bookingDate"]) for t in self.txs()
                             if t["accountUuid"] == F.uid(cs["vd"]) and tag in marks_in(t.get("purpose"))])
 
+    def book_today(self, td, where, cs=None):
+        """"Heute buchen" beside a company booked monthly: the Soll its card shows (the rules' preview, as the page asks for
+        it), then core.plan_today and the run App.book_today starts with it -- only the value adjustments of its own rule, the
+        participation then at share x today's value to the cent, exactly what was planned; once a day (again: already booked).
+        What else waits in the company's accounts (and a company's it holds): refused with its number -- approved as under
+        Auto-Buchungen, then pressed again. A company booked daily: refused."""
+        cos = [c for c in self.w.co.values() if c["kind"] == "rule"]
+        if not cos:
+            return
+        again, cs = cs is None, cs or td.choice(cos)
+        area, at = F.uid(cs["group"]), "%s: book today (%s%s)" % (where, cs["cycle"], "" if again else ", after approving")
+        stake = F.uid(cs["stake"])
+        led = core.fetch(MockBridge(True), self.cfg, self.today)
+        st = self.store.load("state.json") or {}
+        lg = led.fork()
+        plain = rules.plan_all(lg, core.merged_config(self.cfg), self.today, seen=rules.Seen.from_state(st.get("seen"), lg, self.today))
+        pv = next(p for p in plain.preview if p["kind"] == "participation" and p["area"] == area)
+        code, res = core.plan_today(led, self.cfg, st, area, self.today, pv["soll"] if pv.get("soll") is not None else 0.0)
+        if cs["cycle"] == "daily":
+            self.assertEqual((code, res.get("error")), (409, core.tr("s_heute_nur_monatlich")), at)
+            return
+        if pv.get("soll") is None:
+            self.assertEqual((code, res.get("error")), (409, core.tr("s_heute_siehe_hinweise")), at)
+            return
+        if pv["booked_today"]:
+            self.assertEqual((code, res.get("error")), (409, core.tr("s_heute_schon_gebucht")), at)
+            return
+        inside, grew = {stake} | {a.uuid for a in led.descendants(area)}, True
+        while grew:                                         # (and the companies whose participation lies inside)
+            more = {a.uuid for c2 in self.w.co.values() if c2["kind"] == "rule" and F.uid(c2["stake"]) in inside
+                    for a in led.descendants(F.uid(c2["group"]))} - inside
+            inside, grew = inside | more, bool(more)
+        others = [p for p in plain.proposals if p.account_uuid in inside and not (p.account_uuid == stake and p.kind == "value")]
+        if others:                                          # waiting there: approved where it is shown first
+            self.assertEqual((code, res.get("error")), (409, core.trn("s_heute_erst_freigeben", len(others))), at)
+            if again:
+                self.approve(self.cfg, td, part=False)
+                self.check(at + " approved")
+                self.book_today(td, where, cs)
+            return
+        self.assertEqual(code, 200, "%s: %s" % (at, res))
+        self.assertNotIn(rules.TODAY_KEY, self.cfg, at)
+        if "approve" not in res:                            # nothing to book: the balance is the value already
+            self.assertAlmostEqual(led.accounts[stake].balance, pv["soll"], 2, at)
+            return
+        self.assertFalse([k for k in res["approve"] if not k.startswith(stake + "|")], at + ": more than its own value adjustments")
+        before = {t["id"] for t in self.txs()}
+        r = self.run_once(res["config"], False, res["approve"])
+        self.assertNotIn(core.tr("s_betraege_geaendert"), r["warnings"], at)
+        new = [t for t in self.txs() if t["id"] not in before]
+        self.assertEqual((len(new), r["booked_count"]), (len(res["approve"]), len(res["approve"])), at)
+        self.assertFalse([t for t in new if t["accountUuid"] != stake], at + ": booked beside the participation")
+        made = {t["accountUuid"] + "|" + m: t["amount"] for t in new for m in marks_in(t.get("purpose"))}
+        for k, v in res["approve"].items():
+            self.assertAlmostEqual(made.get(k), v["shown"], 2, at)
+        tag = rules.value_tag_of(self.today)                # (today's own only where the month ends left a difference)
+        dated = [t for t in new if t["accountUuid"] == F.uid(cs["stake"]) and any(m.startswith(tag) for m in marks_in(t.get("purpose")))]
+        led = core.fetch(MockBridge(True), self.cfg, self.today)
+        value = sum(led.accounts[a.uuid].balance for a in led.descendants(area))
+        self.assertAlmostEqual(led.accounts[F.uid(cs["stake"])].balance, exact(value, cs["share"]), 2, at + ": not share x today's value")
+        self.assertAlmostEqual(led.accounts[F.uid(cs["stake"])].balance, pv["soll"], 2, at + ": not the Soll shown")
+        st = self.store.load("state.json") or {}
+        second = core.plan_today(led, self.cfg, st, area, self.today, pv["soll"])
+        self.assertEqual(second, (409, {"error": core.tr("s_heute_schon_gebucht")}) if dated else (200, {"text": core.tr("s_heute_nichts")}), at)
+        # the approval list after it: as a sync plans it with the settings as saved (the other companies' still wait) -- nothing
+        # waiting: what was just booked (as after any approval)
+        waits = sorted(p["key"] for p in self.run_once(self.cfg, True)["proposals"])
+        self.assertEqual(sorted(p["key"] for p in r["proposals"]), waits or sorted(res["approve"]), at)
+
     def clean(self, seed):
         rnd = self.setup_world(seed)
         pr = random.Random("payments %d" % seed)
+        td = random.Random("book today %d" % seed)          # (drawn apart: the world's own draws stay as they were)
         w, where = self.w, "seed %d clean (%s)" % (seed, self.w.describe())
         for i in range(rnd.randint(3, 10)):
             act = rnd.choice(["sync", "auto", "approve", "approve", "pay", "mirror", "loanpay"])
@@ -594,6 +664,9 @@ class RuleWorlds(test_fuzz.FuzzTests):
             if pr.random() < 0.4:
                 self.payment(pr)
                 self.check(at + " payment"); self.waiting_right(at + " payment")
+            if td.random() < 0.3:
+                self.book_today(td, at)
+                self.check(at + " book today"); self.waiting_right(at + " book today")
         self.arrive_all()
         led = self.settle(rnd, where)
         self.participations_right(led, where)

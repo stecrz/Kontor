@@ -722,7 +722,7 @@ Beteiligung und Kontenspiegel zusammen zählen nichts doppelt, wenn die Kapitalk
 
 Außerdem je Gesellschaft:
 
-- **Buchungshäufigkeit** (Beteiligung) – *täglich* (Standard): bei jedem Abgleich die Differenz mit dem Tagesdatum, MoneyMoney zeigt also immer den aktuellen Stand; empfohlen mit „Vollautomatisch buchen“. *Monatlich*: eine Buchung zum Monatsende – reicht für die Bilanz; empfohlen mit Freigabe, sonst wartet jeden Tag eine Buchung auf dich.
+- **Buchungshäufigkeit** (Beteiligung) – *täglich* (Standard): bei jedem Abgleich die Differenz mit dem Tagesdatum, MoneyMoney zeigt also immer den aktuellen Stand; empfohlen mit „Vollautomatisch buchen“. *Monatlich*: eine Buchung zum Monatsende – reicht für die Bilanz; empfohlen mit Freigabe, sonst wartet jeden Tag eine Buchung auf dich. Hat sich viel geändert, bucht **Heute buchen** daneben (gedrückt halten) einmalig den heutigen Wert, mit noch offenen Monatsenden dieser Beteiligung – nur, solange der Wert der gezeigte ist und heute noch nicht gebucht wurde. Wartet in der Gesellschaft noch anderes auf Freigabe (etwa Darlehenszinsen – der gezeigte Wert rechnet sie schon ein), bucht es nichts und verweist auf die Auto-Buchungen: erst dort freigeben, was du gesehen hast. Danach bleibt es monatlich, zum Monatsende folgt nur die Änderung seitdem.
 - **Buchen ab** – ab einem Tag (neu: heute) oder „alles“ seit der ersten Buchung der Gesellschaft, siehe [Buchen ab](#rules-back).
 - **Mindestdifferenz** (kleinere Abweichungen bucht Kontor nicht) und **Gegenpartei** der Buchungen (leer: Name der Gesellschaft).
 

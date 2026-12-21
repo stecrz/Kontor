@@ -1833,6 +1833,14 @@ anhängen – nie löschen.
   zählen sie genauso zum Einstand bzw. unter Investitionen, nur nicht getrennt (Herstellungskosten nach HGB § 255 Abs. 2 und
   Anschaffungsnebenkosten gehören ohnehin zusammen in den Einstand). Erträge und Kosten bleiben empfohlen, nicht nötig: ohne sie
   trennt Kontor am Vorzeichen, falsch nur bei Erstattungen (zählen dann als Miete). (umgesetzt in 3.18.264)
+- **Beteiligung: einmal heute buchen** (Nutzer, 2026-12-21): „Manchmal will ich aber auch den Wert an einem bestimmten Tag sehen,
+  wenn es etwa größere Veränderungen gab … einmalig täglich buchen lassen, damit es direkt aktuell ist … (nur falls eben heute noch
+  nicht gebucht, bei sonst monatlicher Buchung)“. Umgesetzt: bei monatlicher Buchungshäufigkeit neben dem Feld „Heute buchen“
+  (gedrückt halten, am Mac oder vom hinzugefügten iPhone): bucht einmal den heutigen Wert – nur die Wertbuchungen dieser
+  Beteiligung (offene Monatsenden und heute), nur solange der Wert der gezeigte ist und heute noch keine Wertbuchung besteht. Wartet
+  in der Gesellschaft anderes auf Freigabe (Darlehenszinsen, Spiegelbuchungen) oder trägt eine Buchung einen Hinweis (Regel nicht
+  bestätigt), bucht es nichts und verweist auf die Auto-Buchungen – ausgeführt wird nur, was der Nutzer gesehen hat (Leitlinie);
+  die Häufigkeit bleibt monatlich, zum Monatsende folgt nur die Änderung danach. (umgesetzt in 3.18.282)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut

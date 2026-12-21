@@ -287,7 +287,12 @@ drawer.booked), "✓ aktuell" or "N Buchungen offen" (a click lists them). On th
 the name, for loans and counter booking rules alike. Unfolded:
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).
 - **Buchungshäufigkeit**: täglich (the difference at every sync, dated today) or monatlich (one booking at each month-end); a hint
-  says which fits "Vollautomatisch buchen".
+  says which fits "Vollautomatisch buchen". With monatlich, "Heute buchen" beside it (held; App.book_today, core.plan_today, rules
+  TODAY_KEY) books today's value once – only the value adjustments of this participation's own rule (its open month-ends and today),
+  so its balance is the "Soll" shown – only while that value is the "Soll" shown and no value adjustment of today is there (then
+  disabled: "Heute schon gebucht"). If anything else waits in the company's accounts (a loan's interest, mirrored bookings; also in a
+  company it holds a participation in – the "Soll" already counts them) or one of its bookings carries a note (rule not confirmed),
+  nothing is booked and it points to Auto-Buchungen. The month-end books what changed after it.
 - **Buchen ab**: from a day, or "alles" since the company's first booking – the whole period is checked, missing days are booked
   (past ones wait for approval).
 - **Mindestdifferenz** (€): smaller differences are not booked. **Gegenpartei**: name on the bookings (empty: the company's name).

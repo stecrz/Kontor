@@ -250,6 +250,8 @@ def _shape(cfg: dict) -> dict:
                     z.pop(f)
     for g in cfg.get("companies") or []:
         g["area"] = str(g["area"]) if isinstance(g.get("area"), (str, int)) and not isinstance(g.get("area"), bool) else ""
+        for k in rules.RUN_ONLY:                     # ("Heute buchen": only in the run that button starts, never kept)
+            g.pop(k, None)
         for f in ("participation", "retroactive_from", "cycle", "counterparty", "category"):
             if f in g:
                 g[f] = text(g[f])
@@ -1487,6 +1489,86 @@ def plan_pending(ledger: Ledger, config: dict, state: dict, today: date, hold: O
     return proposal_rows(lg, res.proposals)
 
 
+def as_saved(config: dict) -> dict:
+    """The settings without what only one run carries (rules.RUN_ONLY: "Heute buchen")."""
+    if not any(isinstance(c, dict) and any(k in c for k in rules.RUN_ONLY) for c in config.get("companies") or []):
+        return config
+    return dict(config, companies=[{k: v for k, v in c.items() if k not in rules.RUN_ONLY} if isinstance(c, dict) else c
+                                   for c in config["companies"]])
+
+
+def plan_today(ledger: Ledger, config: dict, state: dict, area: str, today: date, soll: float) -> Tuple[int, dict]:
+    """"Heute buchen" beside a company's booking frequency (monthly): what a run books for its participation at today's value
+    (soll: the "Soll" the page showed -- only while it is still that): the value adjustments of this one rule, its month ends
+    up to now and today, nothing else. What else waits in the company's accounts (a loan's interest, a mirrored booking, a
+    company's it holds a participation in) is approved under Auto-Buchungen first, where it is shown -- until then nothing is
+    booked here; so too where its own bookings carry a note (its rule not confirmed yet, something to check). Everything else
+    is left out, as a run leaves out what is not approved -- the other companies' value adjustments as a whole
+    (rules.HELD_KEY). Only if Kontor has not booked a value adjustment of today for it yet. Both in a copy of the settings
+    (rules.RUN_ONLY: never saved; the approval list after the run is planned without them, as_saved).
+    Returns (status, answer): 200 with "approve" (key -> the amount shown, for run_once) and "config" (the copy to run with),
+    or "text" when there is nothing to book; otherwise the status and "error"."""
+    cfg = copy.deepcopy(config)
+    companies = [c for c in cfg.get("companies") or [] if isinstance(c, dict) and c.get("participation")]
+    co = next((c for c in companies if str(c.get("area")) == area), None)
+    if co is None:
+        return 404, {"error": tr("s_heute_keine_beteiligung")}
+    if co.get("cycle") != "monthly":                 # (daily books today anyway)
+        return 409, {"error": tr("s_heute_nur_monatlich")}
+    co[rules.TODAY_KEY] = today.isoformat()
+    try:
+        # the accounts whose bookings move the company's value: its own, its participation account, and those of every
+        # company whose participation account lies among them
+        areas = {str(b["id"]): b for b in bereiche_for(ledger, cfg)}
+        inside, todo, done = set(), [area], set()
+        while todo:
+            a = todo.pop()
+            done.add(a)
+            inside |= {x.uuid for x in (areas.get(a) or {}).get("leaves") or []}
+            for c in companies:
+                try:
+                    held_in = ledger.resolve(c["participation"]).uuid
+                except KeyError:
+                    continue
+                if str(c.get("area")) == area:
+                    inside.add(held_in)
+                if held_in in inside and str(c.get("area")) not in done:
+                    todo.append(str(c.get("area")))
+        for c in companies:
+            if str(c.get("area")) not in done:
+                c[rules.HELD_KEY] = True
+        hold: set = set()
+        for _ in range(8):                           # as a run leaves out what is not approved: until nothing depends on it
+            led = ledger.fork()
+            res = _plan_round(led, cfg, today, rules.Seen.from_state(state.get("seen"), led, today), hold)
+            extra = {p.key for p in res.proposals if p.account_uuid not in inside} - hold
+            if not extra:
+                break
+            hold |= extra
+        else:                                        # (the run would not settle either: nothing written there)
+            return 409, {"error": tr("s_heute_zu_viel")}
+    except Exception as e:          # something unexpected in MoneyMoney or the rules: named, nothing booked
+        log.warning("Booking today not planned (%s)", type(e).__name__)
+        return 409, {"error": tr("s_regeln_fehler") % type(e).__name__}
+    pv = next((p for p in res.preview if p.get("kind") == "participation" and str(p.get("area")) == area), None)
+    if pv is None or pv.get("soll") is None:          # (the rules' notes on the page say why: no share, no offline account, another currency)
+        return 409, {"error": tr("s_heute_siehe_hinweise")}
+    if pv.get("booked_today"):
+        return 409, {"error": tr("s_heute_schon_gebucht")}
+    if abs(pv["soll"] - soll) >= 0.005:
+        return 409, {"error": tr("s_heute_wert_anders") % fmt_eur(pv["soll"]), "soll": pv["soll"]}
+    mine = [p for p in res.proposals if p.account_uuid in inside]
+    own = [p for p in mine if p.account_uuid == pv.get("target") and p.kind == "value" and rules.is_value_tag(p.tag)]
+    if len(own) < len(mine):                         # what else waits there: approved where it is shown, not with this button
+        return 409, {"error": trn("s_heute_erst_freigeben", len(mine) - len(own))}
+    noted = next((p.note for p in own if p.note), "")
+    if noted:
+        return 409, {"error": tr("s_heute_hinweis") % noted}
+    if not own:
+        return 200, {"text": tr("s_heute_nichts")}
+    return 200, {"approve": {p.key: {"shown": round(p.amount, 2)} for p in own}, "config": cfg}
+
+
 def not_as_shown(p: Optional[Proposal], shown: dict) -> str:
     """Why a booking is not booked from the assistant's card ("": it waits exactly as the card showed it): Kontor wants it
     checked first (its note -- a rule of the assistant's you have not confirmed, a possible counterpart), or it no longer waits
@@ -2641,7 +2723,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
             if moved:
                 log.info("%d planned booking(s) not settled or changed since shown, nothing written", len(moved))
                 ledger = ledger.without_planned()
-                result = _plan_round(ledger, config, today, seen)
+                result = _plan_round(ledger, as_saved(config), today, seen)
                 result.warnings.insert(0, tr("s_spiegel_tage_nichts") if crossed else tr("s_betraege_geaendert"))
         except Exception as e:      # the rules met something unexpected: nothing is booked, everything else goes on
             where = traceback.extract_tb(e.__traceback__)[-1]
@@ -2687,7 +2769,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         elif err is not None:
             left = [x for x in bookings if x.key not in made_keys]
         elif not failed:                    # what is left out (booking fully automatically: what is older) still waits
-            left = list(_plan_round(ledger.fork(), config, today, seen).proposals)
+            left = list(_plan_round(ledger.fork(), as_saved(config), today, seen).proposals)
         else:
             left = []
         waiting = left if dry or moved or err is None else []

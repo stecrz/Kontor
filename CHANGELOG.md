@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.282 (2026-12-21 16:40)
+- Buchungsregeln: Beteiligung mit monatlicher Buchung – „Heute buchen“ bucht einmalig den heutigen Wert
+
 ## 3.18.281 (2026-12-21 15:22)
 - KI-Assistent: Fragen auf der Seite einer Investition oder Beteiligung lesen die Seite mit
 - KI-Assistent: Bezüge von dort bleiben im gespeicherten Chat
