@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.285 (2026-12-21 21:05)
+- Entwicklung: Nachtlauf wieder grün (Klickpfade, Angriffe)
+
 ## 3.18.284 (2026-12-21 20:57)
 - Nutzer 2026-12-21: Investitionen einrichten
 

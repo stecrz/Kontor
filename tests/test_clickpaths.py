@@ -1777,8 +1777,13 @@ class Walk:
         # page made narrower for the panel can draw others in that place
         booking = self.js("(() => { const r = document.querySelector('[data-cp]').closest('tr[data-dr-row]'); return r ? r.dataset.id || null : null; })()")
         h0 = self.js("location.hash")
+        # an investment in the list of all: its page opens on its account (Ergebnis) on purpose, whatever tab it was left on
+        # (a night of 3.18.278: the tab Vergleich it was left with was taken for a view it should show again)
+        account = self.js("(() => { const el = document.querySelector('[data-cp]'); return !!el && !!el.closest('.inv-list a'); })()")
         if not self.press("enter" if keys else "click"):
             return
+        if account:
+            self.stepped = True
         if self.until(DRAWER_READY, 3):
             self.settle()
             self.drawer(path, "enter" if keys else "click", booking)
@@ -2591,6 +2596,11 @@ class Walk:
                 self.problem("Sync: %s (erwartet: dreht sich, liest alles, danach wieder frei)" % got)
         finally:
             self.js("(() => { if (window.__sync) window.__sync.stop(); window.__sync = null; if (window.__apiKept) window.api = window.__apiKept; })()")
+        # everything read anew: what the pages show may change with it -- a booking released on Auto-Buchungen is in MoneyMoney now,
+        # its proposals are drawn anew (a night of 3.18.278: Auto-Buchungen with 5 rows, left with 7, was taken for the same view)
+        self.snaps.clear(); self.latest.clear()
+        if self.ref:
+            self.ref["stale"] = True
         self.settle()
 
     def do_width(self, rnd):

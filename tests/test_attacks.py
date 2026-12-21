@@ -1064,8 +1064,15 @@ class Attack:
                 self.t.assertTrue(isinstance(r, dict) and r.get("error"), "%s: refused without a word: %r" % (what, r))
                 self.t.assertIsNone(PY_TEXT.search(str(r.get("error"))), "%s: %r" % (what, r))
         finally:
-            shutil.rmtree(self.run.dir, ignore_errors=True)
-            shutil.copytree(kept, self.run.dir)
+            # the undamaged files back: once nothing writes into the folder any more (a report or a cache still being saved
+            # wrote a file there while it was emptied -- copytree then found it standing: a night of 3.18.278), emptied for sure
+            self.quiet()
+            for _ in range(50):
+                shutil.rmtree(self.run.dir, ignore_errors=True)
+                if not os.path.exists(self.run.dir):
+                    break
+                time.sleep(0.1)
+            shutil.copytree(kept, self.run.dir, dirs_exist_ok=True)
             shutil.rmtree(kept, ignore_errors=True)
             code, r = self.restart()
             self.t.assertEqual(code, 200, "signing in on the undamaged files: %r" % (r,))
