@@ -26,6 +26,7 @@ time is up, 40 attacks each (KONTOR_ATTACK_STEPS). A failure names its case ("se
 again) and the attacks up to it."""
 import base64
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -174,7 +175,11 @@ def exchange(port, data, timeout=30.0, close_write=True):
     try:
         s.sendall(data)
         if close_write:
-            s.shutdown(socket.SHUT_WR)
+            try:
+                s.shutdown(socket.SHUT_WR)
+            except OSError as e:        # (Kontor ended the connection already, e.g. refusing what it did not read: what it sent is read below)
+                if e.errno != errno.ENOTCONN:
+                    raise
         while True:
             b = s.recv(262144)
             if not b:

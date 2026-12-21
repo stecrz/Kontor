@@ -2119,13 +2119,6 @@ Plan, Rendite, Vermögensaufbau). Richtig und vollständig vor einfach; was Kont
 Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kleine Version (Entschieden: „Immobilienverwaltung in Kontor“).
 
 Fertig, wenn
-- **Mietverträge** je Immobilie stehen: Mieter, Anschrift, Einheiten (Art, Fläche), Bezug (Vertrag samt Nachträgen), Beginn/Ende,
-  Miete als Folge von Stufen (Netto, Nebenkosten-, Heizkostenvorauszahlung, Sonstiges, Anlass), Umsatzsteuer (Option § 9 UStG
-  oder steuerfrei; eine Wohnung nie mit Option), Fälligkeit (n-ter Werktag, im Voraus), Zahler (IBAN, Name), Kaution,
-  Anpassung: Index (VPI, Basis-Monat oder -Wert, Schwelle in % oder Punkten, Weitergabe in %, Mindestabstand, wirksam ab), Staffel
-  (Stufen), feste Steigerung; Miete Soll/Ist je Monat aus den Zahlungen des Mieters (über IBAN oder Name, Monat aus dem Text, sonst
-  der älteste offene), überfällig als Hinweis; Index: der VPI des Statistischen Bundesamts, Hinweis sobald die Schwelle erreicht
-  ist, mit neuer Miete und frühestem Monat, per Klick eingetragen; Staffel/Steigerung: Hinweis vor Beginn, per Klick eingetragen;
 - der **VPI** von selbst aktuell ist, sobald ein Vertrag einen Index hat (der benannte Weg zur Bundesbank, bisher nur bei
   eingeschalteter Kaufkraft; `reviewer`);
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Briefkopf, Schrift, Fußzeile mit Bank, Register,

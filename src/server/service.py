@@ -52,6 +52,7 @@ import mac_app
 import mm_categories
 import mm_history
 import realestate
+import leases
 import security_names
 import history_import
 import categorize
@@ -100,6 +101,18 @@ _HALF_PAIR = re.compile("[\ud800-\udfff]")
 _PY_WORDS = re.compile(r"invalid literal for|could not convert|object has no attribute|is not subscriptable|object is not iterable|NoneType|"
                        r"unhashable type|unsupported operand|codec can't|not supported between|argument must be|positional argument|"
                        r"required argument|index out of range|is out of range|must be in \d|Invalid isoformat|math domain|division by zero")
+
+
+def lease_error(e: Exception) -> str:
+    """What a lease that cannot be saved lacks, in words (leases.normalized names the field)."""
+    k = str(e).split(" ")[0]
+    words = {"lease": tr("mv_err_lease"), "units": tr("mv_err_units"), "units.kind": tr("mv_err_units"), "end": tr("mv_err_end"),
+             "rents": tr("mv_err_rents"), "rents.reason": tr("mv_err_rents"), "rents.from": tr("mv_err_rents_from"),
+             "rents.first": tr("mv_err_rents_first"), "vat": tr("mv_err_vat"), "vat.housing": tr("mv_err_vat_housing"),
+             "adjust": tr("mv_err_adjust"), "adjust.kind": tr("mv_err_adjust"), "adjust.index.base": tr("mv_err_index_base"),
+             "adjust.index.effective": tr("mv_err_adjust"), "adjust.steps": tr("mv_err_steps"), "adjust.index.none": tr("mv_err_nothing"),
+             "adjust.steps.none": tr("mv_err_nothing"), "adjust.percent.none": tr("mv_err_nothing")}
+    return words.get(k) or tr("mv_err_value")
 
 
 def plain_json(obj: Any) -> None:
@@ -8388,6 +8401,35 @@ def make_handler(app: App):
             elif aktion == "calc_activate":
                 for x in im["calcs"]:
                     x["active"] = str(x.get("id")) == str(body.get("calc_id"))
+            elif aktion in ("lease_save", "lease_delete", "lease_apply"):
+                # its leases (leases.py): saved as read -- checked, every field present --, a rent change Kontor proposes entered
+                # only by this click
+                lst_l = im.setdefault("leases", [])
+                lid = str(body.get("lease_id") or (body.get("lease") or {}).get("id") or "")
+                cur = next((x for x in lst_l if str(x.get("id")) == lid), None) if lid else None
+                try:
+                    if aktion == "lease_save":
+                        raw = body.get("lease")
+                        if not isinstance(raw, dict):
+                            raise ValueError("lease")
+                        lz = leases.normalized(raw)
+                        if cur is None:
+                            lz["id"] = "l%d" % (max([int(m.group(1)) for m in (re.fullmatch(r"l(\d+)", str(x.get("id") or "")) for x in lst_l) if m] or [0]) + 1)
+                            lst_l.append(lz)
+                        else:
+                            lz["id"] = cur["id"]
+                            lst_l[lst_l.index(cur)] = lz
+                        lid = lz["id"]
+                    elif cur is None:
+                        return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                    elif aktion == "lease_delete":
+                        lst_l.remove(cur)
+                    else:
+                        lz = leases.apply(cur, str(body.get("what") or ""), date.today(), price_index.known(app.price_state()))
+                        lz["id"] = cur["id"]
+                        lst_l[lst_l.index(cur)] = lz
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
             else:
                 return self._json(400, {"error": tr("s_unbekannte_aktion")})
             app.save_config(cfg)

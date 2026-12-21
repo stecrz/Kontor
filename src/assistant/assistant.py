@@ -4181,6 +4181,17 @@ class Assistant:
             todo.append({"what": "investments not fully set up: no account for their worth, no category linked, or naming what MoneyMoney no longer has", "count": len(half),
                          "investments": [{"name": x.get("name"), "open": [s.get("step") for s in x.get("setup") or [] if s.get("state") in ("missing", "gone")]} for x in half[:8]],
                          "where": tr("investitionen")})
+        ls_rows = [x for rows in (ds.get("leases") or {}).values() for x in rows if not x.get("error")]          # (leases: rent late, a change due)
+        late = [x for x in ls_rows if x.get("late")]
+        if late:
+            todo.append({"what": "leases with rent in arrears (open after the day it was due)", "count": len(late),
+                         "leases": [{"tenant": x.get("tenant"), "months": x.get("late"), "open": _num(x.get("open"))} for x in late[:8]], "where": tr("investitionen")})
+        chg = [x for x in ls_rows if (x.get("index") or {}).get("reached") or x.get("steps") or x.get("percent")]
+        if chg:
+            todo.append({"what": "leases whose rent may or must change now (index threshold reached, a step or a fixed raise due) -- the user enters it with Eintragen on the property's tab Mieter",
+                         "count": len(chg), "where": tr("investitionen"),
+                         "leases": [{"tenant": x.get("tenant"), "index": x.get("index") if (x.get("index") or {}).get("reached") else None,
+                                     "steps": x.get("steps") or None, "raise": x.get("percent")} for x in chg[:8]]})
         for key, b in (ds.get("areas") or {}).items():
             if "error" in b:
                 continue

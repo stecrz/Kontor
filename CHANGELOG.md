@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.288 (2026-12-21 23:32)
+- Nutzer 2026-12-21: Immobilienverwaltung – Mietverträge (Mieter, Mietstufen, Soll/Ist, Index- und Staffelhinweise)
+
 ## 3.18.287 (2026-12-21 22:25)
 - Entwicklung: Prüfung auf GitHub wieder grün (Tooltips unter Konten ohne Investition)
 

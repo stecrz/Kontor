@@ -23,6 +23,8 @@ from mm_bridge import Bridge, MoneyMoneyEmpty, MoneyMoneyError, MoneyMoneyLocked
 from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
 import investments
+import leases
+import price_index
 import realestate
 import categorize
 from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
@@ -2449,6 +2451,14 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     except Exception:  # pragma: no cover
         log.exception("Investment setup failed")
         lose = []
+    try:                                             # each property's leases: the rent due and paid, what is late, what may change now
+        from tax import period_refs
+        from vat import holidays
+        pacht = leases.status(ledger, config, bereiche, today, price_index.known((state or {}).get(price_index.STATE)), holidays,
+                              lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date))
+    except Exception:  # pragma: no cover
+        log.exception("Leases failed")
+        pacht = {}
     for bid, ds in datasets.items():
         if "error" not in ds:
             log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s), %d bookings, %.1f s", str(bid)[:8],
@@ -2486,6 +2496,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "real_estate": immobilien,
         "investments": anlagen,
         "investments_loose": lose,
+        "leases": pacht,
         "budgets": budgets,
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "_katstats_cache", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),

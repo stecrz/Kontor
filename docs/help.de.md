@@ -614,6 +614,27 @@ Verknüpfungen mit MoneyMoney: Kategorie (der Ast der Immobilie) und Darlehensko
 
 „In Planung übernehmen“ speist die Planung des Bereichs; die AfA der aktiven Kalkulation landet in der Steuerübersicht, solange dort kein Jahreswert von Hand steht. Excel-Export je Kalkulation. Unter **Dokumente** verknüpfst du einzelne Dateien (Kaufvertrag, Gutachten …), alles optional – keine Ordner: Deine Ablage am Mac bleibt, wie sie ist, und darf sich ändern. Die Dateien bleiben, wo sie sind (auch in iCloud Drive). Verschiebst oder benennst du eine um – auch am iPhone in iCloud Drive –, findet Kontor sie wieder, sobald du die Dokumente öffnest, wie ein Alias im Finder; dafür läuft nichts im Hintergrund. Eine gelöschte oder auf ein anderes Laufwerk gebrachte Datei steht als **nicht gefunden** da: dann neu verknüpfen. **Ansehen** zeigt PDFs und Bilder direkt in Kontor, Office-Dateien lädt es herunter, alles andere öffnest du am Mac. Am Mac wählst du eine beliebige Datei; am iPhone tippst du auf **Datei wählen …** und nimmst eine aus iCloud Drive: Das iPhone schickt nur Name, Größe und einen Fingerabdruck des Inhalts (die Datei bleibt dort), Kontor sucht dieselbe Datei auf dem Mac und verknüpft sie, bestätigt mit Face ID. Eine Datei, die nur auf dem iPhone liegt oder noch nicht auf dem Mac angekommen ist, findet es nicht – dann am Mac verknüpfen. Ansehen kannst du alle auch vom iPhone – sofern sie in deinem Benutzerordner oder auf einem Laufwerk liegen, nicht versteckt, nicht in der Library (außer iCloud Drive und anderen Cloud-Ordnern, auch nicht die einer Sicherung) und nicht in Kontors Datenordner. Dasselbe gibt es auf der Seite jeder anderen Investition, die du angelegt hast (etwa einer Beteiligung); Dateien zu einer Buchung hängst du als [Beleg](#receipts) an. Vereinfacht gerechnet: Steuer je Gesellschafter = Anteil × Ergebnis × Steuersatz (keine Progression, kein Verlustausgleich), AfA linear.
 
+<a id="properties-leases"></a>
+### Mietverträge
+
+Unter **Mieter** auf der Seite einer Immobilie stehen ihre Mietverträge – je Vertrag die Miete heute, was dieses Jahr fällig war und was kam, und was zu tun ist. **Mietvertrag hinzufügen** legt einen an; jede Angabe wird sofort gespeichert, was sich nicht lesen lässt, bleibt stehen, und Kontor nennt das Feld:
+
+- Mieter, Anschrift und Vertrag (wie Rechnungen sie nennen), Einheiten (Gewerbe, Wohnung, Stellplatz, Lager, Fläche), Beginn und Ende (leer: unbefristet), Kaution.
+- **Miete je Stufe**: Nettomiete, Nebenkosten- und Heizkostenvorauszahlung, Sonstiges – jede Stufe gilt ab ihrem Monat bis zur nächsten, mit Grund (Beginn, Index, Staffel, Vereinbarung, Nebenkosten). So bleibt jeder frühere Monat richtig, auch nach einer Erhöhung.
+- **Umsatzsteuer**: steuerfrei (§ 4 Nr. 12 UStG) oder mit Umsatzsteuer, wenn der Vermieter optiert hat (§ 9 UStG) – dann auf Miete und Nebenkosten. Wohnungen sind immer steuerfrei; die Option gibt es nur für Gewerbe.
+- **Fällig am**: der n-te Werktag (ohne Samstag, Sonntag und bundesweite Feiertage) oder der n-te Tag des Monats, im Voraus oder nachträglich.
+- **Zahler**: IBAN oder Name, an denen Kontor die Zahlungen des Mieters erkennt.
+
+**Soll/Ist** je Monat seit Januar des Vorjahres: Kontor nimmt die Eingänge auf den Konten des Bereichs, die von einem Zahler kommen. Eine Zahlung gilt dem Monat, den ihr Verwendungszweck nennt („Miete 03/2026“), sonst dem ältesten noch offenen; was übrig bleibt, ist Guthaben. Zahlt jemand für mehrere Verträge, zählt jede Zahlung nur einmal. Rückstand ist, was nach dem Fälligkeitstag offen ist.
+
+**Mietanpassung** – Kontor meldet, wann die Miete sich ändern kann oder muss, und ändert nichts von selbst:
+
+- **Index**: Die Miete folgt dem Verbraucherpreisindex (VPI) – Basismonat oder Basiswert, Schwelle in Prozent oder Indexpunkten, Weitergabe (z. B. 80 %), frühestens nach so vielen Monaten unveränderter Miete (bei Wohnungen ein Jahr, § 557b BGB), wirksam ab dem übernächsten Monat nach der Erklärung, dem nächsten oder automatisch. Ist die Schwelle erreicht, nennt Kontor die neue Nettomiete, die Erhöhung und den frühesten Monat; gesunken über die Schwelle auch das. Den VPI kennt Kontor bis zum mitgelieferten Stand, neuere Monate, solange du die Bilanz in Kaufkraft ansiehst ([Bilanz](#balance-sheet)).
+- **Staffel**: feste Beträge ab festen Monaten – gemeldet zwei Monate vorher.
+- **Fester Satz**: um x % alle n Monate – ebenso.
+
+**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand und solche, deren Miete sich ändern kann oder muss.
+
 <a id="tax"></a>
 ## Steuer
 

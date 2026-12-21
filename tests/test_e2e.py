@@ -15533,6 +15533,90 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_leases(self):
+        """Mieter (a property's leases): a lease made with one click opens its editor; each field saved as typed, one that cannot
+        be read named below it and nothing saved; Soll/Ist of this year from the tenant's payments into the area's account; an
+        index clause past its threshold is a line under Offen leading to the tab, its new rent entered only by "Eintragen" -- then
+        nothing more to enter; deleted after asking. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg",
+                               "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        lease = lambda: (app.config["real_estate"][0].get("leases") or [None])[0]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties/o1?tab=leases"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.leases'] #ls-add")
+                until(pg, "location.hash === '#properties/o1'")          # the tab chosen once: the address without it
+                self.assertEqual(pg.inner_text(".tabs button[data-t='leases']"), "Mieter (0)")
+                pg.click("#ls-add")
+                until(pg, "(S.CFG.real_estate[0].leases || []).length === 1 && !!document.querySelector('.ls-edit-box')", seconds=20)
+                lid = lease()["id"]
+                f = lambda path: "#ls-%s-%s" % (lid, path.replace(".", "-"))
+                self.assertEqual(pg.evaluate("document.activeElement.id"), f("tenant")[1:])
+                pg.fill(f("tenant"), "Muster Laden GmbH"); pg.keyboard.press("Tab")
+                until(pg, "S.CFG.real_estate[0].leases[0].tenant === 'Muster Laden GmbH'", seconds=20)
+                self.assertEqual(lease()["tenant"], "Muster Laden GmbH")
+                # a start before its first rent stage: not saved, the field named below -- then the stage moved too
+                pg.fill(f("start"), "2026-01"); pg.dispatch_event(f("start"), "change")
+                pg.wait_for_selector(".ls-err .error")
+                self.assertIn("Die erste Mietstufe beginnt nach dem Vertrag", pg.inner_text(".ls-err"))
+                self.assertNotEqual(lease()["start"], "2026-01")
+                pg.fill(f("rents.0.from"), "2026-01"); pg.dispatch_event(f("rents.0.from"), "change")
+                until(pg, "S.CFG.real_estate[0].leases[0].start === '2026-01' && !document.querySelector('.ls-err .error')", seconds=20)
+                pg.fill(f("rents.0.net"), "9500"); pg.dispatch_event(f("rents.0.net"), "change")
+                until(pg, "S.CFG.real_estate[0].leases[0].rents[0].net === 9500", seconds=20)
+                pg.click(".ls-payer-add"); pg.wait_for_selector(f("payers.0.name"))
+                pg.fill(f("payers.0.name"), "Mieter"); pg.dispatch_event(f("payers.0.name"), "change")
+                until(pg, "(S.CFG.real_estate[0].leases[0].payers || []).length === 1", seconds=20)
+                # Soll/Ist of 2026 (January to November): the tenant's 9,500 € on the 5th of each month into the partnership's account
+                until(pg, "((S.DATA.leases || {}).o1 || [])[0] && S.DATA.leases.o1[0].year.paid === 104500", seconds=30)
+                self.assertEqual(pg.evaluate("S.DATA.leases.o1[0].year"), {"due": 104500, "paid": 104500, "open": 0})
+                self.assertIn("104.500,00", pg.inner_text("[data-ex='properties.leases.rent']"))
+                # an index clause: without a base it is not saved; with one past its threshold a line under Offen
+                pg.select_option(f("adjust.kind"), "index")
+                pg.wait_for_selector(".ls-err .error"); self.assertIn("Basismonat oder Basiswert", pg.inner_text(".ls-err"))
+                pg.fill(f("adjust.index.base_month"), "2025-01"); pg.dispatch_event(f("adjust.index.base_month"), "change")
+                until(pg, "(S.CFG.real_estate[0].leases[0].adjust || {}).kind === 'index'", seconds=20)
+                pg.fill(f("adjust.index.threshold_percent"), "1"); pg.dispatch_event(f("adjust.index.threshold_percent"), "change")
+                until(pg, "(((S.DATA.leases || {}).o1 || [])[0] || {}).index && S.DATA.leases.o1[0].index.reached", seconds=30)
+                ix = pg.evaluate("S.DATA.leases.o1[0].index")
+                self.assertEqual((ix["base_month"], ix["earliest"]), ("2025-01", "2027-01"))
+                self.assertIn("Indexschwelle erreicht", pg.inner_text("[data-ex='properties.leases.hints']"))
+                pg.goto(url + "#overview"); pg.wait_for_selector(".ov-todo-i")
+                item = pg.locator(".ov-todo-i", has_text="Miete kann oder muss angepasst werden")
+                self.assertEqual(item.inner_text().replace("›", "").strip(), "1 Mietvertrag: Miete kann oder muss angepasst werden")
+                self.assertEqual(item.get_attribute("href"), "#properties/o1?tab=leases")
+                item.click(); pg.wait_for_selector("[data-ex='properties.leases.hints'] .ls-apply[data-what='index']")
+                pg.click(".ls-apply[data-what='index']")
+                until(pg, "S.CFG.real_estate[0].leases[0].rents.length === 2", seconds=20)
+                last = lease()["rents"][-1]
+                self.assertEqual((last["from"], last["reason"], last["net"], last["index_month"]), ("2027-01", "index", ix["new_net"], ix["index_month"]))
+                until(pg, "!((S.DATA.leases.o1[0].index || {}).reached) && !document.querySelector('.ls-apply')", seconds=30)
+                # deleted after asking: gone from Kontor
+                pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ls-del")
+                until(pg, "(S.CFG.real_estate[0].leases || []).length === 0", seconds=20)
+                self.assertEqual(app.config["real_estate"][0]["leases"], [])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of

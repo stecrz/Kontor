@@ -526,6 +526,11 @@ Links to MoneyMoney: rental category and loan accounts for the plan/actual compa
 
 “Add to plan” feeds the plan of the area; the depreciation of the active calculation goes into the tax overview as long as no annual value has been entered there by hand. Excel export per calculation. Documents (purchase contract, appraisal…) are stored as links – the files stay where they are. Simplified: tax per shareholder = share × result × tax rate (no progression, no loss offset), straight-line depreciation.
 
+<a id="properties-leases"></a>
+### Leases
+
+Under **Tenants** on a property's page: its leases with the rent of each month, what was due and what came in, arrears, and when an index clause, a graduated rent or a fixed raise lets the rent change – entered only by your click.
+
 <a id="tax"></a>
 ## Tax
 

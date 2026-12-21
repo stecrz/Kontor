@@ -134,7 +134,7 @@ count as estimates for the property their purpose names, else the area's only on
 offline account that carries its value in the balance sheet); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
 belongs to it, as properties.parts); "In Planung übernehmen" (on: rent, costs, interest, repayment,
 remaining debt, value and distributions of the active scenario are planned for the area); Notizen -- each saved at once. Tabs below: Kalkulation,
-Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Dokumente (N = documents linked).
+Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Mieter (N = leases: properties.leases), Dokumente (N = documents linked).
 
 ## properties.calc — Kalkulation
 Scenario menu ("(aktiv)" = the active one: it counts for planning, the AfA under Steuer and the list). Left the inputs, right the
@@ -253,6 +253,46 @@ accounts (an early repayment charge included), plus interest booked by category 
 above zero like Soll; empty without linked loan accounts. This year is incomplete. Accounts kept in another currency than
 the euro are in none of the Ist figures (Kontor does not convert): their bookings are left out, and with a linked loan account
 of that kind Restschuld Ist is "–" (unknown); the note below the table names them.
+
+## properties.leases — Mieter
+The property's leases (tab Mieter, N = leases): one card each -- tenant, its units, tags "beendet" (its end has passed) and "mit
+USt" (the landlord opted for VAT, § 9 UStG). "Mietvertrag hinzufügen" makes one at once (this month, one rent stage of 0 €) and
+opens its editor; "Bearbeiten" opens and closes it; "Löschen" asks first and removes it from Kontor (nothing changes in
+MoneyMoney). A lease that cannot be read shows which field is wrong instead of its figures.
+
+### properties.leases.rent — Miete und Jahr
+Miete netto = the stage in force this month: net rent + service charge advance + heating + other (each named beside it), VAT on
+all of it where the lease carries VAT (rate of the lease, rounded half up to the cent), "seit" = the month that stage began; Miete
+brutto = net + VAT (only with VAT). Soll <year> = the gross rent of each month of this calendar year up to this month (the months
+of the lease only); bezahlt = what of it came in; offen = Soll − bezahlt. Guthaben (only when there is): paid in more than was due
+since January of last year. Payments: incoming transactions on the accounts of the property's area from a payer of the lease (its
+IBAN, or its name in the transaction's name, at least 3 letters); each to the month its purpose names ("Miete 03/2026"), else to
+the oldest month not paid in full; leases of the area sharing a payer are reckoned together (each payment counted once); a payment
+more than a week before January of last year, or naming only months before it, is left out (older rent).
+
+### properties.leases.months — Monate
+Each month since January of last year (newest first): Fällig = the day it was due (the n-th working day -- Monday to Friday
+without nationwide holidays -- or the n-th day; of the month itself when paid in advance, else of the next); Soll, Bezahlt, Offen
+as above; a red row = late (still open after its day). The month of today counts once it has begun.
+
+### properties.leases.hints — Hinweise
+Rückstand: the months late and what is open in all of them. Index clause: the consumer price index (Statistisches Bundesamt) of
+the newest month Kontor knows against its base -- the month of the last rent stage entered by index, else the lease's base month
+(its base value where no index is known for it): change in % (rounded to 0.01) and, when the threshold (in % or in index points)
+is reached, the new net rent = net rent × (100 + change × pass-on %) / 100, rounded half up, the change against today's net rent
+and the earliest month it can count (not before the minimum months after the last stage; from the second month after notice, the
+next, or the month after the index month for "automatisch"); not reached: the change only. A fall past the threshold is shown
+too (the tenant may claim it). Staffel: a step not yet entered that begins within two months or has begun. Fester Satz: the next
+raise = last net rent × (100 + %) / 100, every n months after the last stage, within two months or begun. "Eintragen" enters it as
+a new rent stage (service charges as before) -- nothing changes before the click.
+
+### properties.leases.editor — Mietvertrag bearbeiten
+Every field, saved with each change; what cannot be saved stays as typed with the reason below. Mieter, Anschrift, Vertrag (as
+invoices will name them); Beginn, Ende (empty: open-ended); Umsatzsteuer (exempt, § 4 Nr. 12 UStG, or with VAT and its rate --
+not for homes only); Fällig am (day 1–28, Werktag, im Voraus); Kaution; Einheiten (name, kind, m²); Miete je Stufe (from a month:
+net rent, service charge advance, heating, other, reason, note -- the first no later than the start, no two in one month); Zahler
+(IBAN, name); Mietanpassung: none, Index (base month, base value, threshold % or points, pass-on %, months at least, effective),
+Staffel (month and net rent per step) or fester Satz (% every n months).
 
 ## properties.documents — Dokumente
 Single files on the Mac linked to this investment (a property's tab Dokumente, the card Dokumente on the page of another

@@ -1,0 +1,442 @@
+"""Leases (Mietverträge) of a property: who rents what, for how much, and how the rent changes -- and what follows from it:
+the rent due each month (Soll), the payments that came in for it (Ist), when an index clause lets the rent rise, when a step
+of a graduated rent begins. Pure data in, plain results out: no file, no network, no clock (today is given).
+
+A lease (config: real_estate[i].leases[j]):
+{
+  "id": "l1", "tenant": "…", "address": "…" (lines), "units": [{"name": "…", "kind": "commercial|housing|parking|storage|other",
+  "area_sqm": 0}], "contract": "Mietvertrag vom … samt Nachträgen …" (its reference, as an invoice names it),
+  "start": "2026-05", "end": "" (the last month; empty: open-ended),
+  "rents": [{"from": "2026-05", "net": 0, "utilities": 0, "heating": 0, "other": 0, "reason": "start|index|step|agreement|utilities",
+             "note": "", "index_month": "", "index_value": null}],          -- the rent as it changed: the truth for every month
+  "vat": "taxable|exempt" (taxable: the landlord opted, § 9 UStG -- never a home; exempt: § 4 Nr. 12 UStG), "vat_rate": 19,
+  "due_day": 3, "due_workday": true (the n-th working day of the month, else the n-th day), "in_advance": true,
+  "payers": [{"iban": "", "name": ""}],                                     -- who pays it (any of them)
+  "deposit": 0,
+  "adjust": {"kind": "none|index|steps|percent",
+             "index": {"base_month": "2025-09", "base_value": null, "threshold_percent": 5, "threshold_points": null,
+                       "factor_percent": 100, "min_months": 12, "effective": "notice_second|notice_next|auto"},
+             "steps": [{"from": "2027-05", "net": 0}], "percent": 0, "every_months": 12}
+}
+
+Months are "YYYY-MM". Amounts in euro, to the cent. VAT on a taxable lease: on net rent, utilities, heating and other alike.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from model import cents, part
+
+KINDS = ("commercial", "housing", "parking", "storage", "other")
+REASONS = ("start", "index", "step", "agreement", "utilities")
+ADJUST = ("none", "index", "steps", "percent")
+EFFECTIVE = ("notice_second", "notice_next", "auto")
+PARTS = ("net", "utilities", "heating", "other")
+_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def month_key(m: str) -> int:
+    """A month as a number (months since year 0) -- "2026-05" → 24317; ValueError for anything else."""
+    g = _MONTH.match(str(m or ""))
+    if not g or not 1 <= int(g.group(2)) <= 12:
+        raise ValueError("month %r" % (m,))
+    return int(g.group(1)) * 12 + int(g.group(2)) - 1
+
+
+def month_of(k: int) -> str:
+    return "%04d-%02d" % (k // 12, k % 12 + 1)
+
+
+def add_months(m: str, n: int) -> str:
+    return month_of(month_key(m) + n)
+
+
+def first_day(m: str) -> date:
+    k = month_key(m)
+    return date(k // 12, k % 12 + 1, 1)
+
+
+def _num(v, lo: float = 0.0, hi: float = 1e13) -> Optional[float]:
+    if v in (None, ""):
+        return None
+    if isinstance(v, bool):
+        raise ValueError("number %r" % (v,))
+    x = float(v)
+    if x != x or not lo <= x <= hi:
+        raise ValueError("number %r" % (v,))
+    return x
+
+
+def normalized(lease: dict) -> dict:
+    """The lease with every field present and checked -- ValueError (its message: which field) for what cannot be."""
+    if not isinstance(lease, dict):
+        raise ValueError("lease")
+    out = {"id": str(lease.get("id") or "")[:40]}          # (only the fields of a lease: nothing else a page sends is kept)
+    out["tenant"] = str(lease.get("tenant") or "").strip()[:200]
+    out["address"] = str(lease.get("address") or "").strip()[:500]
+    out["contract"] = str(lease.get("contract") or "").strip()[:500]
+    units = []
+    for u in lease.get("units") or []:
+        if not isinstance(u, dict):
+            raise ValueError("units")
+        kind = u.get("kind") or "commercial"
+        if kind not in KINDS:
+            raise ValueError("units.kind")
+        units.append({"name": str(u.get("name") or "").strip()[:200], "kind": kind, "area_sqm": _num(u.get("area_sqm"), 0, 1e7) or 0.0})
+    out["units"] = units
+    month_key(lease.get("start"))
+    out["start"] = lease["start"]
+    end = lease.get("end") or ""
+    if end and month_key(end) < month_key(out["start"]):
+        raise ValueError("end")
+    out["end"] = end
+    rents = []
+    for r in lease.get("rents") or []:
+        if not isinstance(r, dict):
+            raise ValueError("rents")
+        month_key(r.get("from"))
+        reason = r.get("reason") or "agreement"
+        if reason not in REASONS:
+            raise ValueError("rents.reason")
+        row = {"from": r["from"], "reason": reason, "note": str(r.get("note") or "")[:500]}
+        for p in PARTS:
+            row[p] = cents(_num(r.get(p), 0) or 0.0)
+        if r.get("index_month"):
+            month_key(r["index_month"])
+            row["index_month"] = r["index_month"]
+            row["index_value"] = _num(r.get("index_value"), 0.01, 10000)
+        rents.append(row)
+    if not rents:
+        raise ValueError("rents")
+    rents.sort(key=lambda r: month_key(r["from"]))
+    if len({r["from"] for r in rents}) != len(rents):
+        raise ValueError("rents.from")              # (two rents from the same month: which one holds?)
+    if month_key(rents[0]["from"]) > month_key(out["start"]):
+        raise ValueError("rents.first")             # (a month of the lease without a rent)
+    out["rents"] = rents
+    vat = lease.get("vat") or "exempt"
+    if vat not in ("taxable", "exempt"):
+        raise ValueError("vat")
+    if vat == "taxable" and units and all(u["kind"] == "housing" for u in units):
+        raise ValueError("vat.housing")             # (letting a home is exempt, the option is closed to it: § 9 Abs. 2 UStG)
+    out["vat"] = vat
+    out["vat_rate"] = _num(lease.get("vat_rate"), 0, 100) if lease.get("vat_rate") not in (None, "") else 19.0
+    out["due_day"] = int(_num(lease.get("due_day"), 1, 28) or 3)
+    out["due_workday"] = bool(lease.get("due_workday", True))
+    out["in_advance"] = bool(lease.get("in_advance", True))
+    payers = []
+    for p in lease.get("payers") or []:
+        if isinstance(p, dict) and (p.get("iban") or p.get("name")):
+            payers.append({"iban": re.sub(r"\s+", "", str(p.get("iban") or "")).upper()[:34], "name": str(p.get("name") or "").strip()[:200]})
+    out["payers"] = payers
+    out["deposit"] = cents(_num(lease.get("deposit"), 0) or 0.0)
+    adj = lease.get("adjust") if isinstance(lease.get("adjust"), dict) else {}
+    kind = adj.get("kind") or "none"
+    if kind not in ADJUST:
+        raise ValueError("adjust.kind")
+    a = {"kind": kind}
+    ix = adj.get("index") if isinstance(adj.get("index"), dict) else {}
+    if kind == "index":
+        if ix.get("base_month"):
+            month_key(ix["base_month"])
+        if not ix.get("base_month") and _num(ix.get("base_value"), 0.01, 10000) is None:
+            raise ValueError("adjust.index.base")
+        eff = ix.get("effective") or "notice_second"
+        if eff not in EFFECTIVE:
+            raise ValueError("adjust.index.effective")
+        a["index"] = {"base_month": ix.get("base_month") or "", "base_value": _num(ix.get("base_value"), 0.01, 10000),
+                      "threshold_percent": _num(ix.get("threshold_percent"), 0, 100),
+                      "threshold_points": _num(ix.get("threshold_points"), 0, 1000),
+                      "factor_percent": _num(ix.get("factor_percent"), 0, 100) if ix.get("factor_percent") not in (None, "") else 100.0,
+                      "min_months": int(_num(ix.get("min_months"), 0, 120) if ix.get("min_months") not in (None, "") else 12),
+                      "effective": eff}
+    if kind == "steps":
+        steps = []
+        for s in adj.get("steps") or []:
+            if not isinstance(s, dict):
+                raise ValueError("adjust.steps")
+            month_key(s.get("from"))
+            steps.append({"from": s["from"], "net": cents(_num(s.get("net"), 0) or 0.0)})
+        if not steps:
+            raise ValueError("adjust.steps")
+        a["steps"] = sorted(steps, key=lambda s: month_key(s["from"]))
+    if kind == "percent":
+        a["percent"] = _num(adj.get("percent"), -50, 100) or 0.0
+        a["every_months"] = int(_num(adj.get("every_months"), 1, 120) or 12)
+    out["adjust"] = a
+    return out
+
+
+def rent_in(lease: dict, m: str) -> Optional[dict]:
+    """The rent of month m as agreed then ({net, utilities, heating, other, vat, gross, from}) -- None outside the lease."""
+    k = month_key(m)
+    if k < month_key(lease["start"]) or (lease.get("end") and k > month_key(lease["end"])):
+        return None
+    cur = None
+    for r in lease["rents"]:
+        if month_key(r["from"]) <= k:
+            cur = r
+    if cur is None:
+        return None
+    netto = cents(sum(cur[p] for p in PARTS))
+    vat = part(netto, lease["vat_rate"], 100) if lease["vat"] == "taxable" else 0.0
+    return {"from": cur["from"], **{p: cur[p] for p in PARTS}, "total_net": netto, "vat": vat, "gross": cents(netto + vat)}
+
+
+def due_date(lease: dict, m: str, holidays=None) -> date:
+    """The day the rent of month m is due: the n-th working day (Monday to Friday, no public holiday all over Germany) or the
+    n-th day of that month -- of the month before when it is paid at its end (not in advance)."""
+    k = month_key(m) - (0 if lease.get("in_advance", True) else -1)
+    d = date(k // 12, k % 12 + 1, 1)
+    n = lease.get("due_day") or 3
+    if not lease.get("due_workday", True):
+        return d + timedelta(days=n - 1)
+    hol = holidays or (lambda y: set())
+    seen = 0
+    while True:
+        if d.weekday() < 5 and d not in hol(d.year):
+            seen += 1
+            if seen == n:
+                return d
+        d += timedelta(days=1)
+
+
+def schedule(lease: dict, frm: str, to: str, holidays=None) -> List[dict]:
+    """Each month of the lease from frm to to: its rent and the day it is due."""
+    out = []
+    for k in range(month_key(frm), month_key(to) + 1):
+        m = month_of(k)
+        r = rent_in(lease, m)
+        if r is not None:
+            out.append({"month": m, **r, "due": due_date(lease, m, holidays).isoformat()})
+    return out
+
+
+def last_change(lease: dict) -> dict:
+    """The rent last agreed (the last entry of rents)."""
+    return lease["rents"][-1]
+
+
+def index_check(lease: dict, series: Dict[str, float], today: date) -> Optional[dict]:
+    """With an index clause: how far the index moved since the rent was last set to it, and whether that lets the rent rise
+    (or makes it fall) now -- the newest month the index is known for against its value then (the month of the last rent set
+    by index, else the base the lease names). None without such a clause or without an index for those months.
+    {"index_month", "index_value", "base_month", "base_value", "change_percent", "change_points", "reached", "new_net",
+    "raise_net", "earliest", "waiting_months"}"""
+    a = lease.get("adjust") or {}
+    if a.get("kind") != "index" or not series:
+        return None
+    ix = a["index"]
+    newest = max(series, key=month_key)
+    last_ix = next((r for r in reversed(lease["rents"]) if r.get("reason") == "index" and r.get("index_month")), None)
+    if last_ix:
+        base_month = last_ix["index_month"]
+        base_value = series.get(base_month) or last_ix.get("index_value")
+    else:
+        base_month = ix.get("base_month") or ""
+        base_value = series.get(base_month) if base_month else ix.get("base_value")
+        if base_month and base_value is None:
+            base_value = ix.get("base_value")
+    if not base_value:
+        return None
+    if base_month and month_key(newest) <= month_key(base_month):
+        return None
+    now = series[newest]
+    pct = (now / base_value - 1) * 100
+    pts = now - base_value
+    reached = (ix.get("threshold_points") is not None and abs(pts) >= ix["threshold_points"] - 1e-9) if ix.get("threshold_points") is not None \
+        else abs(pct) >= (ix.get("threshold_percent") or 0) - 1e-9 and abs(pct) > 1e-9
+    net = last_change(lease)["net"]
+    new_net = part(net, 100 + pct * ix["factor_percent"] / 100, 100)
+    # how soon: not before min_months after the rent was last changed (§ 557b Abs. 2 BGB for a home: a year unchanged)
+    last_from = last_change(lease)["from"]
+    this_month = "%04d-%02d" % (today.year, today.month)
+    eff = ix["effective"]
+    nxt = add_months(this_month, 2 if eff == "notice_second" else 1)
+    if eff == "auto":
+        nxt = add_months(newest, 1)
+    earliest_by_time = add_months(last_from, ix["min_months"]) if ix["min_months"] else last_from
+    earliest = nxt if month_key(nxt) >= month_key(earliest_by_time) else earliest_by_time
+    waiting = max(0, month_key(earliest_by_time) - month_key(this_month))
+    return {"index_month": newest, "index_value": now, "base_month": base_month, "base_value": base_value,
+            "change_percent": round(pct, 2), "change_points": round(pts, 2), "reached": bool(reached),
+            "new_net": new_net, "raise_net": cents(new_net - net), "earliest": earliest, "waiting_months": waiting}
+
+
+def steps_check(lease: dict, today: date, ahead_days: int = 62) -> List[dict]:
+    """With a graduated rent: each step not yet entered as a rent -- due soon (within ahead_days) or already begun."""
+    a = lease.get("adjust") or {}
+    if a.get("kind") != "steps":
+        return []
+    have = {r["from"] for r in lease["rents"]}
+    horizon = today + timedelta(days=ahead_days)
+    out = []
+    for s in a["steps"]:
+        d = first_day(s["from"])
+        if s["from"] not in have and d <= horizon:
+            out.append({"from": s["from"], "net": s["net"], "begun": d <= today})
+    return out
+
+
+def percent_check(lease: dict, today: date) -> Optional[dict]:
+    """With a fixed yearly raise: the next one, once its month has come and it is not yet entered."""
+    a = lease.get("adjust") or {}
+    if a.get("kind") != "percent" or not a.get("percent"):
+        return None
+    last = last_change(lease)
+    nxt = add_months(last["from"], a["every_months"])
+    if first_day(nxt) > today + timedelta(days=62):
+        return None
+    return {"from": nxt, "net": part(last["net"], 100 + a["percent"], 100), "begun": first_day(nxt) <= today}
+
+
+def _norm_iban(s: str) -> str:
+    return re.sub(r"\s+", "", s or "").upper()
+
+
+def _fold(s: str) -> str:
+    from report import fold_text
+    return fold_text(s or "")
+
+
+def pays(lease: dict, tx) -> bool:
+    """Is a payment (into the property's accounts) from this lease's tenant? By the IBAN it came from, else by a payer's name
+    in its name -- an amount coming in, never one going out."""
+    if tx.amount <= 0:
+        return False
+    iban = _norm_iban(getattr(tx, "counter_iban", ""))
+    for p in lease.get("payers") or []:
+        if p.get("iban") and iban and p["iban"] == iban:
+            return True
+    nm = _fold(getattr(tx, "name", ""))
+    return any(p.get("name") and len(_fold(p["name"])) >= 3 and _fold(p["name"]) in nm for p in lease.get("payers") or [])
+
+
+def account(lease: dict, txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> dict:
+    """Soll and Ist of one lease (account_many with it alone)."""
+    return account_many([lease], txs, frm, to, today, holidays, refs)[0]
+
+
+def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> List[dict]:
+    """Soll and Ist: each month's rent due (frm..to, months up to today's) against the payments of the tenants. Leases with a
+    payer in common are reckoned together: a payment goes to the months its text names (refs: tx -> [(year, month)]) of the
+    leases it is from, else to the oldest due of them not yet paid in full -- what is left over is credit (of the first lease
+    it is from). A payment before frm (a week's grace for rent paid early) or naming only months before it paid older rent:
+    left out. Per lease: {"months": [{month, due, gross, paid, open, late}], "due", "paid", "open", "credit", "late"}"""
+    sched = [[s for s in schedule(lz, frm, to, holidays) if first_day(s["month"]) <= today] for lz in group]
+    paid = [{s["month"]: 0.0 for s in sc} for sc in sched]
+    credit = [0.0 for _ in group]
+    gross = [{s["month"]: s["gross"] for s in sc} for sc in sched]
+    start = first_day(frm) - timedelta(days=7)
+    mine = sorted(((t, [i for i, lz in enumerate(group) if pays(lz, t)]) for t in txs), key=lambda x: (x[0].booking_date, str(x[0].id)))
+    for t, who in mine:
+        if not who:
+            continue
+        named_all = ["%04d-%02d" % ym for ym in refs(t)] if refs is not None else []
+        named = [(i, m) for m in named_all for i in who if m in paid[i]]
+        if not named and (t.booking_date < start or (named_all and all(month_key(m) < month_key(frm) for m in named_all))):
+            continue
+        rest = sorted(((i, s["month"]) for i in who for s in sched[i] if (i, s["month"]) not in named),
+                      key=lambda x: (next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
+        left = cents(t.amount)
+        for i, m in named + rest:
+            if left <= 0:
+                break
+            want = cents(gross[i][m] - paid[i][m])
+            if want <= 0:
+                continue
+            take = min(want, left)
+            paid[i][m] = cents(paid[i][m] + take)
+            left = cents(left - take)
+        if left > 0:
+            credit[who[0]] = cents(credit[who[0]] + left)
+    out = []
+    for i, sc in enumerate(sched):
+        rows = []
+        for s in sc:
+            o = cents(s["gross"] - paid[i][s["month"]])
+            late = o > 0.005 and date.fromisoformat(s["due"]) < today
+            rows.append({"month": s["month"], "due": s["due"], "gross": s["gross"], "paid": paid[i][s["month"]], "open": o, "late": late})
+        tot_due = cents(sum(r["gross"] for r in rows))
+        tot_paid = cents(sum(r["paid"] for r in rows))
+        out.append({"months": rows, "due": tot_due, "paid": tot_paid, "open": cents(tot_due - tot_paid), "credit": credit[i],
+                    "late": [r["month"] for r in rows if r["late"]]})
+    return out
+
+
+def _this_month(today: date) -> str:
+    return "%04d-%02d" % (today.year, today.month)
+
+
+def apply(lease: dict, what: str, today: date, series: Dict[str, float]) -> dict:
+    """The lease with the rent change Kontor proposes now entered (after the click): "index" (the raise its index clause
+    allows, from its earliest month), "step" (the next step of a graduated rent), "percent" (the next fixed raise) -- the
+    other parts of the rent (utilities, heating, other) as they were. ValueError when there is none to enter."""
+    lz = normalized(lease)
+    last = last_change(lz)
+    if what == "index":
+        ix = index_check(lz, series, today)
+        if not ix or not ix["reached"]:
+            raise ValueError("adjust.index.none")
+        row = {"from": ix["earliest"], "net": ix["new_net"], "reason": "index", "index_month": ix["index_month"], "index_value": ix["index_value"]}
+    elif what == "step":
+        st = steps_check(lz, today)
+        if not st:
+            raise ValueError("adjust.steps.none")
+        row = {"from": st[0]["from"], "net": st[0]["net"], "reason": "step"}
+    elif what == "percent":
+        pc = percent_check(lz, today)
+        if not pc:
+            raise ValueError("adjust.percent.none")
+        row = {"from": pc["from"], "net": pc["net"], "reason": "step"}
+    else:
+        raise ValueError("adjust")
+    if month_key(row["from"]) <= month_key(last["from"]):
+        raise ValueError("rents.from")
+    for p in PARTS[1:]:
+        row[p] = last[p]
+    out = dict(lease)
+    out["rents"] = list(lease.get("rents") or []) + [row]
+    return normalized(out)
+
+
+def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None) -> Dict[str, List[dict]]:
+    """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year (the payments into
+    the accounts of the property's area -- the leases of an area reckoned together, so a payer of two leases is counted once),
+    what is late, and what its clause lets change now. A lease that cannot be read stands with its error (the page says
+    which field)."""
+    out: Dict[str, List[dict]] = {}
+    now = _this_month(today)
+    frm = "%04d-01" % (today.year - 1)
+    by_area: Dict[str, List[Tuple[str, int, dict]]] = {}          # area -> [(property, row, lease)]
+    for im in config.get("real_estate") or []:
+        if not isinstance(im, dict) or not im.get("leases"):
+            continue
+        rows = out.setdefault(str(im.get("id")), [])
+        for raw in im.get("leases") or []:
+            lid, tenant = str((raw or {}).get("id") or "") if isinstance(raw, dict) else "", str((raw or {}).get("tenant") or "") if isinstance(raw, dict) else ""
+            try:
+                lz = normalized(raw)
+            except (ValueError, TypeError) as e:
+                rows.append({"id": lid, "tenant": tenant, "error": str(e)})
+                continue
+            rows.append({"id": lid})
+            by_area.setdefault(str(im.get("area") or ""), []).append((str(im.get("id")), len(rows) - 1, lz))
+    for area, items in by_area.items():
+        b = next((x for x in bereiche if str(x.get("id")) == area), None)
+        txs = [t for a in (b["leaves"] if b else []) if not getattr(a, "group", False) for t in ledger.transactions(a.uuid)] if ledger else []
+        accs = account_many([lz for _, _, lz in items], txs, frm, now, today, holidays, refs)
+        for (pid, k, lz), acc in zip(items, accs):
+            ended = bool(lz["end"]) and month_key(lz["end"]) < month_key(now)
+            year = [m for m in acc["months"] if m["month"].startswith("%04d-" % today.year)]
+            out[pid][k] = {"id": out[pid][k]["id"], "tenant": lz["tenant"], "units": lz["units"], "start": lz["start"], "end": lz["end"],
+                           "ended": ended, "vat": lz["vat"], "rent": rent_in(lz, now), "months": acc["months"],
+                           "year": {"due": cents(sum(m["gross"] for m in year)), "paid": cents(sum(m["paid"] for m in year)),
+                                    "open": cents(sum(m["open"] for m in year))},
+                           "open": acc["open"], "credit": acc["credit"], "late": acc["late"],
+                           "index": None if ended else index_check(lz, series, today),
+                           "steps": [] if ended else steps_check(lz, today),
+                           "percent": None if ended else percent_check(lz, today)}
+    return out
