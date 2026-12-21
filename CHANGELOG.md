@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.286 (2026-12-21 21:07)
+- Entwicklung: Plan Immobilienverwaltung im Fahrplan
+
 ## 3.18.285 (2026-12-21 21:05)
 - Entwicklung: Nachtlauf wieder grün (Klickpfade, Angriffe)
 

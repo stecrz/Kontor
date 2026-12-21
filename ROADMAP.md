@@ -1856,6 +1856,34 @@ anhängen – nie löschen.
   vor, ausgeführt wird nach dem Klick). Je Investition oben „Einrichtung“: was fehlt, was MoneyMoney nicht mehr hat, Vorschläge,
   das Optionale; in der Liste „N offen“, in der Übersicht unter „Offen“. Nicht übernommen: Kapitalkonten der Gesellschafter,
   Kautionen und Kontokorrentkredite gelten nie als Darlehen einer Anlage. (umgesetzt in 3.18.284)
+- **Immobilienverwaltung in Kontor** (Nutzer, 2026-12-21: „Setze das bitte vollumfänglich gut auf … alles, was in diesem Kontext
+  sinnvoll ist … Es soll am Ende möglich sein, alle Immobilien einzeln zu betrachten, also eine saubere Auswertung pro Immobilie
+  … und vor allem alles umsetzen zu können, was steuerlich von Relevanz ist … saubere Kalkulationen, also wie die Excel-Dateien
+  … Mieteinnahmen, GbR-Kosten, umlagefähige Nebenkosten, Zinsen, Abschreibungen … Dabei musst du ganz genau beachten, was in
+  welcher Höhe abgeschrieben werden kann. Sofern das nicht pro Kategorie stemmbar ist …, müssen Abschreibungsregeln bei
+  einzelnen Buchungen in Kontor umsetzbar sein, also änderbar sein oder auch aufteilbar … am besten sollte man in Money gar nichts
+  machen müssen … Cashflow-Rechnung …, Rücklagen bilden …, Ausschüttungen … an die Gesellschafter … Renditebetrachtung …
+  Nettovermögensaufbau … Das Gleiche gilt … für die Firmenbeteiligungen … pro Firma muss am Ende auch eine
+  Einkommensteuererklärung gemacht werden … möglichst viel … über automatisierte Kategorisierungen …, alles, was nicht
+  automatisierbar ist, soll in Kontor aufpoppen … automatische VPI-Abfragen, dass wir automatisch darauf hingewiesen werden,
+  falls die Miete erhöht werden kann … Indexschwelle, gegebenenfalls Staffelmieten etc. … Sehe dafür alles vor, was in
+  verschiedenen Mietverträgen umgesetzt werden kann … auch eine Planung … auf Immobilienbasis … Umsatzsteuervoranmeldungen
+  möglichst automatisiert … dass eventuell das Elster-Portal in Zukunft umgebaut werden könnte … keine eigene Elster-Anbindung
+  registrieren … Wenn das nicht geht, dann soll es eine möglichst einfache Copy-and-Paste-Lösung geben, wo ich … direkt sehe, in
+  welches Feld in Elster ich das eintrage … Aus dem Programm heraus sollen Dauermietrechnungen, Nebenkostenabrechnungen und so
+  weiter erstellt werden können … schön … orientiert an meinem Formatierungsstandard … dass eventuell sich Firmierung oder
+  Ähnliches ändert … es soll … immer die Daten übernehmen, die für die Gesellschaft hinterlegt sind. Genauso können sich
+  Beteiligungswerte … ändern. Die Dokumentenablage findet weiterhin auf iCloud statt“; vorher: „Index soll man ziehen können,
+  dann aktualisierte Rechnung. Nebenkostenabrechnungen usw. soll alles mit möglichst wenig Aufwand machbar sein. Das wichtigste
+  ist, dass es richtig und vollständig ist (ggf. Prüfung/Kontrolle vorsehen), aber es soll auch einfach sein“). Entschieden:
+  - **Nur kleine Versionen** – kein Sprung auf 3.19 dafür (Nutzer auf Rückfrage: „Nur kleine Versionen“).
+  - **ELSTER ohne eigene Anbindung**: Daten nimmt ELSTER nur über sein Formular oder über seine Programmbibliothek (ERiC) mit
+    Registrierung als Hersteller an – „ein Klick ohne Kontakt zu ELSTER“ gibt es so nicht. Deshalb: jede Kennzahl mit Kopierknopf
+    und dem Namen des Felds und der Zeile, wie das Formular des Jahres sie nennt, dazu ein Link auf das Formular; die Zuordnung
+    Kennzahl → Feld je Jahr als Daten (ein neues Formular: nur neue Daten), ein Jahr ohne geprüfte Zuordnung als „ungeprüft“
+    gekennzeichnet. Abgelehnt: ERiC mit Registrierung (Nutzer: „zu viel Aufwand“); ELSTER im Fenster der Mac-App fernsteuern
+    (Mac-App nur um 127.0.0.1, bräche bei jedem Umbau des Portals).
+  - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut
@@ -2082,6 +2110,50 @@ Fertig, wenn
   wiederfinden, auch vom iPhone verknüpfen“); nachrangig: verknüpfte Dateien in Kontor suchen und finden;
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
+
+## Immobilienverwaltung (Nutzer, 2026-12-21)
+Ziel: Jede Immobilie – privat, in einer GbR oder einer anderen Gesellschaft, eine oder mehrere – lässt sich in Kontor führen:
+Mietverträge, Miete Soll/Ist, Index und Staffel, Rechnungen und Nebenkostenabrechnung als Dokument, Abschreibung genau,
+Steuer (Anlage V, Feststellung je Gesellschafter, Umsatzsteuer-Voranmeldung) und eine saubere Rechnung je Immobilie (Ist wie
+Plan, Rendite, Vermögensaufbau). Richtig und vollständig vor einfach; was Kontor nicht selbst zuordnen kann, steht als Hinweis da.
+Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kleine Version (Entschieden: „Immobilienverwaltung in Kontor“).
+
+Fertig, wenn
+- **Mietverträge** je Immobilie stehen: Mieter, Anschrift, Einheiten (Art, Fläche), Bezug (Vertrag samt Nachträgen), Beginn/Ende,
+  Miete als Folge von Stufen (Netto, Nebenkosten-, Heizkostenvorauszahlung, Sonstiges, Anlass), Umsatzsteuer (Option § 9 UStG
+  oder steuerfrei; eine Wohnung nie mit Option), Fälligkeit (n-ter Werktag, im Voraus), Zahler (IBAN, Name), Kaution,
+  Anpassung: Index (VPI, Basis-Monat oder -Wert, Schwelle in % oder Punkten, Weitergabe in %, Mindestabstand, wirksam ab), Staffel
+  (Stufen), feste Steigerung; Miete Soll/Ist je Monat aus den Zahlungen des Mieters (über IBAN oder Name, Monat aus dem Text, sonst
+  der älteste offene), überfällig als Hinweis; Index: der VPI des Statistischen Bundesamts, Hinweis sobald die Schwelle erreicht
+  ist, mit neuer Miete und frühestem Monat, per Klick eingetragen; Staffel/Steigerung: Hinweis vor Beginn, per Klick eingetragen;
+- der **VPI** von selbst aktuell ist, sobald ein Vertrag einen Index hat (der benannte Weg zur Bundesbank, bisher nur bei
+  eingeschalteter Kaufkraft; `reviewer`);
+- **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Briefkopf, Schrift, Fußzeile mit Bank, Register,
+  Steuernummer, Seite x von y): Dauermietrechnung (§ 14 UStG vollständig, Nummernkreis je Gesellschaft, „ersetzt die vom …“),
+  Mieterhöhung nach Index, Nebenkostenabrechnung; die Angaben der Gesellschaft (Firmierung, Anschrift, Register, Steuernummer,
+  USt-IdNr., Bank aus ihrem Konto in MoneyMoney, Logo) einmal je Bereich gepflegt, jedes Dokument mit den Angaben des Tags, an dem
+  es entsteht; abgelegt im Belegordner, verknüpft an der Immobilie; E-Rechnung (XRechnung/ZUGFeRD) vor der Pflicht 2028;
+- **Abschreibung** genau ist: je Immobilie ein Anlagenverzeichnis – Gebäude (Anteil an Kaufpreis und Nebenkosten; 2,5/2/3 % nach
+  Fertigstellung, degressiv 5 % bei neuen Wohngebäuden mit Baubeginn 10/2023–9/2029, kürzere Restnutzungsdauer mit Gutachten),
+  Grund und Boden nie, nachträgliche Herstellungskosten (erhöhen die Basis), anschaffungsnahe Herstellungskosten (15 % in drei
+  Jahren, netto, als Hinweis mit Rechnung), Einbauküche/Inventar mit eigener Dauer, GWG bis 800 € netto sofort, großer
+  Erhaltungsaufwand auf 2–5 Jahre (§ 82b EStDV, Wohnzwecke), Monat genau ab Übergang bis Verkauf; je Buchung in Kontor änderbar
+  und aufteilbar (Notar: Kaufvertrag zu den Anschaffungskosten, Grundschuld sofort abziehbar) – ohne etwas in MoneyMoney zu
+  ändern; die Steuerübersicht nimmt die AfA daraus (die Kalkulation bleibt der Plan);
+- die **Nebenkostenabrechnung** je Immobilie, Jahr und Mieter entsteht: umlagefähige Kosten aus den Kategorien (je Kategorie
+  markiert, BetrKV) und von Hand (WEG-Abrechnung, Ablesedienst), Schlüssel (Fläche, Einheiten, Personen, Verbrauch, direkt),
+  Leerstand trägt der Eigentümer, Vorauszahlungen aus Soll/Ist, Umsatzsteuer bei Option, Nachzahlung/Guthaben, neue
+  Vorauszahlung als Vorschlag, Frist (12 Monate bei Wohnraum) als Hinweis;
+- die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt mit den Zeilen des Jahres (als Daten), Feststellung
+  je Gesellschafter, Steuerberater-Paket mit Anlagenverzeichnis, Mietverträgen und Abrechnungen; Umsatzsteuer-Voranmeldung mit
+  Feld und Zeile je Kennzahl zum Kopieren (Entschieden), § 13b beim Kauf mit Option;
+- die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
+  Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
+  Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite
+  auf das Eigenkapital;
+- alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, Kosten ohne Abschreibungsart, fehlende Rechnung für die
+  Vorsteuer, Index fällig, Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin;
+- Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.
