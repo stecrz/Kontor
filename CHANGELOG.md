@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.291 (2026-12-22 01:41)
+- Entwicklung: versehentlich mitveröffentlichte Kopie von service.py aus 3.18.290 entfernt; ein Test hält solche Reste fern
+
 ## 3.18.290 (2026-12-22 01:30)
 - Nutzer 2026-12-21: Immobilienverwaltung – Dauermietrechnung (Briefkopf je Gesellschaft, § 14 UStG, neu bei Index/Staffel/geänderten Beträgen)
 

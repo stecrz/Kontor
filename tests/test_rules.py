@@ -1255,6 +1255,13 @@ class LayoutTests(unittest.TestCase):
         for rel in G.kept():
             self.assertTrue(os.path.isfile(os.path.join(program.ROOT, rel)), "update_guard names a file that is not there: " + rel)
 
+    def test_no_leftovers_in_the_repository(self):
+        """No copy a tool leaves behind (patch: .orig/.rej, editors: ~, .bak, .swp) is part of the program -- one slipped into a
+        version once (src/server/service.py.orig); the check before an update would name it as a file it cannot read."""
+        import subprocess
+        files = subprocess.run(["git", "ls-files"], cwd=program.ROOT, capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual([f for f in files if re.search(r"(\.orig|\.rej|\.bak|\.swp|~)$", f)], [])
+
 
 class BrowserWaitTests(unittest.TestCase):
     """wait_for_function only with a function: an expression is run with eval on every poll, which Kontor's CSP refuses
