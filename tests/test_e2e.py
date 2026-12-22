@@ -15628,7 +15628,6 @@ class PageLogicBrowserTest(unittest.TestCase):
             self.skipTest("playwright fehlt")
         d = tempfile.mkdtemp(prefix="kontor-pages-")
         home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
-        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
         folder = os.path.join(home, "Documents", "Kontor-Belege")                # (a linked file is handed out from the home folder only)
         store = new_store(d)
         cfg = config_for_test(folder)
@@ -15650,6 +15649,8 @@ class PageLogicBrowserTest(unittest.TestCase):
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()
+                # HOME moved only now: Playwright looks for its browsers under HOME (on GitHub, without PLAYWRIGHT_BROWSERS_PATH)
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
                 pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto(url + "#properties/o1?tab=leases"); self._sign_in(pg, True)

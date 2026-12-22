@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.292 (2026-12-22 12:30)
+- Entwicklung: Seiten-Test der Dauerrechnung startet den Browser vor dem Umstellen von HOME
+
 ## 3.18.291 (2026-12-22 01:41)
 - Entwicklung: versehentlich mitveröffentlichte Kopie von service.py aus 3.18.290 entfernt; ein Test hält solche Reste fern
 

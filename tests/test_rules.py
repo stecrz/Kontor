@@ -1279,6 +1279,28 @@ class BrowserWaitTests(unittest.TestCase):
                             wrong.append("%s:%d" % (os.path.basename(path), n))
         self.assertEqual(wrong, [], "wait_for_function(\"() => ...\") -- an expression is refused by the CSP once it polls")
 
+    def test_home_moved_only_after_the_browser_started(self):
+        """Playwright looks for its browsers under HOME (on GitHub no PLAYWRIGHT_BROWSERS_PATH is set): a test that moves HOME
+        before it launches the browser passes here and fails there."""
+        import ast
+        import glob
+        wrong = []
+        for path in sorted(glob.glob(os.path.join(program.ROOT, "tests", "*.py"))):
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for fn in ast.walk(tree):
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                home = [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Dict)
+                        and any(isinstance(k, ast.Constant) and k.value == "HOME" for k in n.keys)]
+                home += [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)
+                         and isinstance(n.slice, ast.Constant) and n.slice.value == "HOME"]
+                launch = [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                          and n.func.attr == "launch"]
+                if home and launch and min(home) < min(launch):
+                    wrong.append("%s:%d" % (os.path.basename(path), min(home)))
+        self.assertEqual(wrong, [], "HOME moved before the browser was launched")
+
 
 class GoalTests(unittest.TestCase):
     """The user's goal for Kontor (ROADMAP.md, CLAUDE.md) must survive parallel chats: a version that drops it fails here."""
