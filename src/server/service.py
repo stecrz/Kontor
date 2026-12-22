@@ -54,6 +54,7 @@ import mm_categories
 import mm_history
 import realestate
 import depreciation
+import service_charges
 import leases
 import letters
 import pdf_fonts
@@ -428,6 +429,204 @@ def afa_change(app: "App", im: dict, action: str, body: dict, reg: Optional[dict
             ov.pop("years", None)
             cur["tx"][str(i)] = depreciation.override(ov, books[i]["amount"])
         return depreciation.settings(cur, strict=True)
+    raise ValueError("s_unbekannte_aktion")
+
+
+CHARGES_ACTIONS = ("charges_settings", "charges_cat", "charges_period", "charges_item", "charges_item_remove", "charges_skip",
+                   "charges_done", "charges_advance")
+
+
+def property_leases(im: dict) -> List[dict]:
+    """A property's leases as read (leases.normalized) -- one that cannot be read left out (its tab Mieter names it)."""
+    out = []
+    for raw in im.get("leases") or [] if isinstance(im.get("leases"), list) else []:
+        try:
+            out.append(leases.normalized(raw))
+        except (ValueError, TypeError):
+            continue
+    return out
+
+
+def charges_paid(app: "App", im: dict, lzs: List[dict], period: str) -> Dict[str, Optional[Dict[str, float]]]:
+    """What each lease's tenant paid of its rent, month by month from the period on (leases.account_many: the leases of the
+    property's area reckoned together, as the tab Mieter counts them) -- None for a lease that names no payer (nothing can be
+    told apart) or where the property has no area."""
+    from tax import period_refs
+    from vat import holidays
+    area_id = str(im.get("area") or "")
+    area = next((b for b in bereiche_for(app.ledger, app.config) if str(b["id"]) == area_id), None) if app.ledger is not None and area_id else None
+    if area is None:
+        return {lz["id"]: None for lz in lzs}
+    group, mine = [], []
+    for x in app.config.get("real_estate") or []:
+        if isinstance(x, dict) and str(x.get("area") or "") == area_id:
+            for lz in property_leases(x):
+                group.append(lz)
+                mine.append(x is im or str(x.get("id")) == str(im.get("id")))
+    if not group:
+        return {}
+    txs = [t for a in area["leaves"] if not getattr(a, "group", False) for t in app.ledger.transactions(a.uuid)]
+    today = date.today()
+    accs = leases.account_many(group, txs, period, "%04d-%02d" % (today.year, today.month), today, holidays,
+                               lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date))
+    out: Dict[str, Optional[Dict[str, float]]] = {}
+    for lz, acc, own in zip(group, accs, mine):
+        if own:
+            out[lz["id"]] = {m["month"]: m["paid"] for m in acc["months"]} if lz["payers"] else None
+    return out
+
+
+def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Optional[dict]:
+    """A property's service charge statement of a period (service_charges.statement; none named: the last one ended): its costs
+    from its bookings as the tax reads them (tax.build_tax of its area), what its tenants paid, the statements made so far --
+    with the periods there are and which of its bookings have a receipt. None: no such property."""
+    import tax as tax_mod
+    import vat as vat_mod
+    im = next((x for x in app.config.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+    if im is None:
+        return None
+    cfg = service_charges.settings(im.get("charges"))
+    lzs = property_leases(im)
+    today = date.today()
+    pers = service_charges.periods(cfg, lzs, today) or [service_charges.key_of(service_charges.period_containing(cfg["start"], today.year * 12 + today.month - 1)[0])]
+    if period not in pers:
+        period = pers[1] if len(pers) > 1 else pers[0]          # (none named: the last one ended; only leases to come: the one running)
+    rows: List[dict] = []
+    area_id = str(im.get("area") or "")
+    vat_on = bool(area_id) and vat_mod.settings(app.config, area_id) is not None
+    paid: Dict[str, Optional[Dict[str, float]]] = {lz["id"]: None for lz in lzs}
+    if app.ledger is not None:
+        areas = bereiche_for(app.ledger, app.config)
+        got: dict = {}
+        tax_mod.build_tax(app.ledger, app.config, today, [b for b in areas if str(b["id"]) == area_id] or areas,
+                          account_roles(app.ledger, app.config), charges=got)
+        rows = got.get(pid) or []
+        paid = charges_paid(app, im, lzs, period)
+    made: Dict[str, List[dict]] = {}
+    for x in app.letters_issued():
+        if x.get("kind") == "statement" and x.get("property") == pid and x.get("period") == period:
+            made.setdefault(str(x.get("lease")), []).append({k: x.get(k) for k in ("number", "date", "balance", "total", "file")})
+    st = service_charges.statement(cfg, period, lzs, rows, paid, made, today, vat_on)
+    ids = {b["id"] for b in st["bookings"]}
+    with_receipt: Dict[int, int] = {}
+    for e in Belege(app.store, app.config).entries() if ids else []:
+        if e.get("tx_id") in ids:
+            with_receipt[e["tx_id"]] = with_receipt.get(e["tx_id"], 0) + 1
+    for b in st["bookings"]:
+        b["receipts"] = with_receipt.get(b["id"], 0)
+    st["periods"] = pers
+    return st
+
+
+def _charges_num(v: Any, lo: float, hi: float) -> Optional[float]:
+    """A number typed on the page (None: emptied) -- ValueError where it is none or out of range."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not lo <= v <= hi:
+        raise ValueError("sc_err_number")
+    return float(v)
+
+
+def charges_change(im: dict, action: str, body: dict, today: date) -> dict:
+    """A property's statement settings after a change from its page (charges_*): the period's start and the building's totals,
+    how a category is passed on (none: back to Kontor's proposal), the values of a period (persons, consumption, direct amounts,
+    advances paid), a cost entered by hand, a booking left out, a statement marked as done elsewhere -- checked; a wrong value is
+    a ValueError with the key of its text. MoneyMoney is not touched."""
+    cur = service_charges.settings(im.get("charges"))
+    if action == "charges_settings":
+        start = body.get("start", cur["start"])
+        if isinstance(start, bool) or not isinstance(start, int) or not 1 <= start <= 12:
+            raise ValueError("sc_err_start")
+        cur["start"] = start
+        if "area" in body:
+            cur["area"] = _charges_num(body.get("area"), 0.01, 1e7)
+        if "units" in body:
+            u = _charges_num(body.get("units"), 1, 1e5)
+            if u is not None and u != int(u):
+                raise ValueError("sc_err_number")
+            cur["units"] = None if u is None else int(u)
+        return cur
+    if action == "charges_cat":
+        path = body.get("path")
+        if not isinstance(path, str) or not 0 < len(path) <= 600:
+            raise ValueError("sc_err_setting")
+        if body.get("setting") is None:
+            cur["cats"].pop(path, None)
+        else:
+            if path not in cur["cats"] and len(cur["cats"]) >= 500:
+                raise ValueError("sc_err_setting")
+            cur["cats"][path] = service_charges.cat_setting(body.get("setting"), strict=True)
+        return cur
+    period = body.get("period")
+    if not isinstance(period, str) or not service_charges.MONTH.fullmatch(period):
+        raise ValueError("sc_err_period")
+    per = cur["periods"].setdefault(period, service_charges.period_settings({}))
+    ids = {str(x.get("id")) for x in im.get("leases") or [] if isinstance(x, dict)} if isinstance(im.get("leases"), list) else set()
+    if action == "charges_period":
+        for field in ("persons", "prepaid"):
+            for lid, v in (body.get(field) or {}).items() if isinstance(body.get(field), dict) else ():
+                if lid not in ids:
+                    raise ValueError("sc_err_lease")
+                x = _charges_num(v, 0, 1e6 if field == "persons" else 1e9)
+                if x is None:
+                    per[field].pop(lid, None)
+                else:
+                    per[field][lid] = x
+        if "persons_total" in body:
+            per["persons_total"] = _charges_num(body.get("persons_total"), 0.01, 1e6)
+        for item, vals in (body.get("values") or {}).items() if isinstance(body.get("values"), dict) else ():
+            if not isinstance(item, str) or not re.fullmatch(r"c:.{1,600}|h\d{1,9}", item, re.S) or not isinstance(vals, dict):
+                raise ValueError("sc_err_setting")
+            if item not in per["values"] and len(per["values"]) >= 600:          # (a cost per category and by hand: no more)
+                raise ValueError("sc_err_setting")
+            got = per["values"].setdefault(item, {})
+            for lid, v in vals.items():
+                if lid != "total" and lid not in ids:
+                    raise ValueError("sc_err_lease")
+                x = _charges_num(v, 0, 1e9)
+                if x is None:
+                    got.pop(lid, None)
+                else:
+                    got[lid] = x
+            if not got:
+                per["values"].pop(item, None)
+        return cur
+    if action == "charges_item":
+        if not isinstance(body.get("item"), dict):
+            raise ValueError("sc_err_item")
+        it = service_charges.hand_item(dict(body["item"]), strict=True)
+        if it["id"]:
+            if not any(x["id"] == it["id"] for x in per["items"]):
+                raise ValueError("sc_err_item")
+            per["items"] = [it if x["id"] == it["id"] else x for x in per["items"]]
+        else:
+            if len(per["items"]) >= service_charges.MAX_ITEMS:
+                raise ValueError("sc_err_item")
+            had = [int(m.group(1)) for m in (re.fullmatch(r"h(\d+)", x["id"]) for x in per["items"]) if m]
+            it["id"] = "h%d" % (max(had or [0]) + 1)
+            per["items"].append(it)
+        return cur
+    if action == "charges_item_remove":
+        per["items"] = [x for x in per["items"] if x["id"] != str(body.get("item_id"))]
+        per["values"].pop(str(body.get("item_id")), None)
+        return cur
+    if action == "charges_skip":
+        tid = body.get("tx_id")
+        if isinstance(tid, bool) or not isinstance(tid, int):
+            raise ValueError("sc_err_setting")
+        skip = set(per["skip"])
+        (skip.add if body.get("skip") else skip.discard)(tid)
+        per["skip"] = sorted(skip)
+        return cur
+    if action == "charges_done":
+        lid = str(body.get("lease_id") or "")
+        if lid not in ids:
+            raise ValueError("sc_err_lease")
+        if body.get("done"):
+            per["done"][lid] = today.isoformat()
+        else:
+            per["done"].pop(lid, None)
+        return cur
     raise ValueError("s_unbekannte_aktion")
 
 
@@ -2297,13 +2496,20 @@ class App:
             except BaseException:
                 _remove_quietly(full)                            # (no number given without its record: the file made just now goes)
                 raise
-        doc = {"title": tr("ls_doc_titel_s") % no, "path": full, "kind": tr("ls_doc_art"), "added": datetime.now().strftime("%Y-%m-%d %H:%M"),
-               "sha": entry["sha"], "number": no}
+        entry = self.letter_link(pid, full, entry, tr("ls_doc_titel_s") % no, tr("ls_doc_art"))
+        log.info("Letter made: Dauerrechnung of property %s, lease %s", pid, lid)
+        return entry
+
+    def letter_link(self, pid: str, full: str, entry: dict, title: str, kind: str) -> dict:
+        """A letter just made linked to its property as a document -- given and kept: a link that fails says so (linked: False),
+        the letter stands."""
+        no = entry["number"]
+        doc = {"title": title, "path": full, "kind": kind, "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "sha": entry["sha"], "number": no}
         try:
             doc.update(doc_links.identity(full))
         except OSError:
             pass
-        try:                                                     # given and kept: a link that fails says so, and the invoice stands
+        try:
             with RULES_LOCK:
                 cfg = copy.deepcopy(self.config)
                 owner = next((x for x in cfg.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
@@ -2317,7 +2523,75 @@ class App:
         except Exception as e:
             log.warning("Letter made, but not linked to property %s (%s)", pid, type(e).__name__)
             entry = dict(entry, linked=False)
-        log.info("Letter made: Dauerrechnung of property %s, lease %s", pid, lid)
+        return entry
+
+    def charges_due(self) -> Dict[str, List[dict]]:
+        """Each property's service charge statements due now (service_charges.due_list): for Offen and its tab."""
+        made = [x for x in self.letters_issued() if x.get("kind") == "statement"]
+        out: Dict[str, List[dict]] = {}
+        for im in self.config.get("real_estate") or []:
+            if isinstance(im, dict) and im.get("leases"):
+                pid = str(im.get("id"))
+                got = service_charges.due_list(im, [x for x in made if x.get("property") == pid], date.today())
+                if got:
+                    out[pid] = got
+        return out
+
+    def statement_parts(self, pid: str, lid: str, period: str) -> Tuple[dict, dict, dict, Dict[str, str], dict, dict]:
+        """(property, lease, area, company, statement, the lease's part of it) of a statement to make or preview -- LookupError /
+        ValueError (its text's key) where it cannot be made: not yet ended, a category not yet confirmed, a value missing,
+        the advances paid not known, the company's details incomplete."""
+        im, lz, area, comp = self.letter_parts(pid, lid)
+        if letters.missing(comp):
+            raise ValueError("company")
+        st = property_charges(self, pid, period)
+        row = next((x for x in (st or {}).get("leases") or [] if x["id"] == lid), None)
+        if st is None or row is None or st["period"] != period:
+            raise LookupError("lease")
+        if not st["ended"]:
+            raise ValueError("sc_err_running")
+        if st["blocked"]:
+            raise ValueError("sc_err_blocked")
+        if st["over"]:
+            raise ValueError("sc_err_over")
+        if row["missing"]:
+            raise ValueError("sc_err_missing")
+        if row["prepaid"] is None:
+            raise ValueError("sc_err_prepaid")
+        return im, lz, area, comp, st, row
+
+    def statement_make(self, pid: str, lid: str, period: str, made: date) -> dict:
+        """Make the service charge statement of a lease for a period: the next number of its company's series, the PDF written
+        into the receipts folder (Export/Dokumente/<area>/<year>, never over a file), kept in the register and linked to the
+        property. LookupError / ValueError: nothing made."""
+        im, lz, area, comp, st, row = self.statement_parts(pid, lid, period)
+        with LETTERS_LOCK:
+            bl = Belege(self.store, self.config)
+            err = bl.ensure_folder()
+            if err:
+                raise OSError(err)
+            no = letters.next_number(comp["prefix"], made.year, self.letter_numbers(bl.folder))
+            fonts, logo = self.letter_look(comp)
+            pdf = letters.charges_statement(comp, lz, im, st, row, no, made, fonts, logo)
+            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
+            folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
+            os.makedirs(folder, exist_ok=True)
+            full = os.path.join(folder, "%s Nebenkostenabrechnung %s %s.pdf" % (safe(no, 40), safe(st["from"][:4] if st["start"] == 1 else st["from"], 10),
+                                                                               safe(lz["tenant"], 60)))
+            fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # (never over a file; yours alone from the start)
+            entry = {"number": no, "kind": "statement", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
+                     "tenant": lz["tenant"], "period": period, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
+                     "costs": row["costs"], "vat": row["vat"], "total": row["total"], "prepaid": row["prepaid"], "balance": row["balance"],
+                     "rate": row["rate"], "company": comp["name"]}
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(pdf)
+                self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
+            except BaseException:
+                _remove_quietly(full)
+                raise
+        entry = self.letter_link(pid, full, entry, tr("sc_doc_titel_s") % no, tr("sc_doc_art"))
+        log.info("Letter made: service charge statement of property %s, lease %s", pid, lid)
         return entry
 
     def bericht_status(self) -> dict:
@@ -4088,6 +4362,11 @@ class App:
             ds = no_nan(ds)
         ds["setup"] = not self.config_has_rules()
         ds["version"] = version()
+        try:                                             # the service charge statements due (its leases, the letters made: read now)
+            ds["charges_due"] = self.charges_due()
+        except Exception:  # pragma: no cover
+            log.exception("Service charges due")
+            ds["charges_due"] = {}
         ds["positions"] = [{"id": r, "name": role_label(r)} for r in ROLES]
         return ds
 
@@ -4316,7 +4595,8 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package",
-                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation"))      # (the demo: the index this version holds, never fetched)
+                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
+                      "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
@@ -4333,7 +4613,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
-                        "/api/properties/invoice",                     # (a letter made: a file written into the receipts folder)
+                        "/api/properties/invoice", "/api/properties/charges/letter",       # (a letter made: a file written into the receipts folder)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -6846,6 +7126,22 @@ def make_handler(app: App):
                 if not any(isinstance(x, dict) and str(x.get("id")) == q.get("id") for x in app.config.get("real_estate") or []):
                     return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
                 return self._json(200, {"register": property_register(app, q.get("id") or "")})
+            if path == "/api/properties/charges":
+                # a property's service charge statement of a period: costs, keys, each lease's share, advances, balance (service_charges.py)
+                st = property_charges(app, q.get("id") or "", q.get("period") or None)
+                if st is None:
+                    return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                return self._json(200, {"charges": st})
+            if path == "/api/properties/charges.pdf":
+                # how a lease's statement would look -- marked as a preview, no number given, nothing written
+                try:
+                    im, lz, area, comp, st, row = app.statement_parts(q.get("id") or "", q.get("lease") or "", q.get("period") or "")
+                    pdf = letters.charges_statement(comp, lz, im, st, row, letters.PREVIEW_SC, date.today(), *app.letter_look(comp))
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": tr(str(e)) if str(e).startswith("sc_err") else lease_error(e)})
+                return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau Nebenkostenabrechnung.pdf")})
             if path == "/api/properties/invoices":
                 # the Dauermietrechnungen of a property's leases, and from when a new one is due (letters.py)
                 if not any(isinstance(x, dict) and str(x.get("id")) == q.get("id") for x in app.config.get("real_estate") or []):
@@ -8090,6 +8386,19 @@ def make_handler(app: App):
                 return self._kategorien(path, body, local)
             if path in ("/api/properties", "/api/properties/calculate"):
                 return self._immobilien(path, body, mac)
+            if path == "/api/properties/charges/letter":
+                # a service charge statement made (statement_make): numbered, written, linked -- after the click
+                try:
+                    entry = app.statement_make(str(body.get("id") or ""), str(body.get("lease_id") or ""), str(body.get("period") or ""), date.today())
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": tr(str(e)) if str(e).startswith("sc_err") else lease_error(e)})
+                except OSError as e:
+                    return self._json(500, {"error": tr("sc_nicht_geschrieben_s") % e})
+                im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
+                return self._json(200, {"ok": True, "letter": entry, "property": im,
+                                        "charges": property_charges(app, str(body.get("id") or ""), str(body.get("period") or ""))})
             if path == "/api/properties/invoice":
                 # a Dauermietrechnung made (letter_make): numbered, written, linked -- after the click
                 try:
@@ -8781,6 +9090,38 @@ def make_handler(app: App):
             ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="property") if app.ledger is not None else (False, None)
             return self._json(200, {"ok": True, "property": im, "report": ok})
 
+        def _charges_change(self, body: dict):
+            """A property's service charge settings changed from its page (charges_change), or the new advance it proposes entered
+            into a lease (a rent stage, service_charges.apply_advance) -- read, changed and saved in one go (RULES_LOCK). Kontor
+            only: MoneyMoney is not touched. Answers with the statement as it now stands."""
+            aktion, pid = str(body.get("action") or ""), str(body.get("id") or "")
+            with RULES_LOCK:
+                cfg = copy.deepcopy(app.config)
+                im = next((x for x in cfg.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+                if im is None:
+                    return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                try:
+                    if aktion == "charges_advance":
+                        lid = str(body.get("lease_id") or "")
+                        k = next((j for j, x in enumerate(im.get("leases") or []) if isinstance(x, dict) and str(x.get("id")) == lid), None)
+                        if k is None:
+                            return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                        month = body.get("month")
+                        u, h = _charges_num(body.get("utilities"), 0, 1e7), _charges_num(body.get("heating"), 0, 1e7)
+                        if u is None or h is None or not isinstance(month, str) or not service_charges.MONTH.fullmatch(month):
+                            raise ValueError("sc_err_advance")
+                        im["leases"][k] = service_charges.apply_advance(im["leases"][k], month, u, h)
+                    else:
+                        im["charges"] = charges_change(im, aktion, body, date.today())
+                except ValueError as e:
+                    msg = str(e)
+                    return self._json(400, {"error": tr(msg) if msg.startswith(("sc_err", "s_")) else lease_error(e)})
+                app.save_config(cfg)
+            log.info("Property %s: %s", pid, aktion)
+            if aktion == "charges_advance" and app.ledger is not None:          # (a rent changed: the tab Mieter and the report anew)
+                app.rebuild_report(wait=bool(body.get("wait")), grund="property")
+            return self._json(200, {"ok": True, "property": im, "charges": property_charges(app, pid, body.get("period") if isinstance(body.get("period"), str) else None)})
+
         def _immobilien(self, path: str, body: dict, local: bool = True):
             if path == "/api/properties/calculate":
                 if not isinstance(body.get("inputs") or {}, dict):
@@ -8797,6 +9138,8 @@ def make_handler(app: App):
                 return self._docs_change("real_estate", body, local, "property", tr("s_immobilie_nicht_gefunden"))
             if str(body.get("action") or "") in AFA_ACTIONS:                    # its register (see there)
                 return self._afa_change(body)
+            if str(body.get("action") or "") in CHARGES_ACTIONS:                # its service charge statements (see there)
+                return self._charges_change(body)
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("real_estate", [])
             aktion = str(body.get("action") or "")

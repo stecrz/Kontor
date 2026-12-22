@@ -304,7 +304,7 @@ def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_ca
 
 
 def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Callable, rental: Callable, rental_rel: Callable,
-               vat_mod) -> Dict[int, dict]:
+               vat_mod, charges: Optional[Dict[int, List[dict]]] = None) -> Dict[int, dict]:
     """The registers (depreciation.build) of the properties, each once over the areas given (work: build_tax's): its bookings in
     the area it names (in any, where it names none), found by the branch they are booked in (prop_of: its own category, its further
     ones, else "Vermietung / ‹Objekt›"). Property (its index in real_estate) -> {im, name (its object as rental() names it), reg,
@@ -312,7 +312,9 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
     booking of it), counted}. counted: it has a booking there or what you entered (an asset, the transfer) -- one only planned (its
     calculation alone) is shown on its page, never in the tax. Its rows: the costs in its categories and what is part of buying it
     (a refund too), each with what its words say, the VAT in it (where the area files a VAT return the payment's own (tax.vat_of),
-    else its category's rate -- then the input tax comes back --, else Kontor's proposal) and the text of its booking."""
+    else its category's rate -- then the input tax comes back --, else Kontor's proposal) and the text of its booking. charges:
+    given, it gets each property's bookings of its rent and costs (either way, not its purchase or loan) for its service charge
+    statements (service_charges.py)."""
     props = [im for im in config.get("real_estate") or [] if isinstance(im, dict)]
     chosen = st.get("vat_rates") or {}
     rows: Dict[int, List[dict]] = defaultdict(list)
@@ -339,18 +341,21 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                     continue
                 rel, pk = rental_rel(path)
                 text = " · ".join(x for x in (t.name, t.purpose) if x)
-                if r[2] == "" and t.amount >= 0:
-                    # money in, in a category of its rent or costs: its rent -- but a refund of an asset or of upkeep (or one you
-                    # assigned) is the register's
-                    mine = str(t.id) in ((im.get("depreciation") or {}).get("tx") or {} if isinstance(im.get("depreciation"), dict) else {})
-                    if not mine and depreciation.default_kind(rel, pk, fold_text(text))[0] not in ("inventory", "repair", "building"):
-                        continue
                 if vat_on:                             # (a payment's own VAT, chosen in its side panel, before its category's)
                     mark = vat_mod.mark_of(st.get("vat_of") or {}, t)
                     rate = (mark.split(":")[1] if ":" in mark else "none") if mark in vat_mod.CHOICES else vat_mod.choice_of(path, chosen, False)[1]
                     deduct = rate in ("19", "7")
                 else:
                     rate, deduct = vat_mod.proposed_rate(path), False
+                if charges is not None and r[2] == "":
+                    charges[i].append({"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "path": path, "rel": rel,
+                                       "text_shown": text[:160], "rate": int(rate) if rate in ("19", "7") else 0, "area": str(e["id"])})
+                if r[2] == "" and t.amount >= 0:
+                    # money in, in a category of its rent or costs: its rent -- but a refund of an asset or of upkeep (or one you
+                    # assigned) is the register's
+                    mine = str(t.id) in ((im.get("depreciation") or {}).get("tx") or {} if isinstance(im.get("depreciation"), dict) else {})
+                    if not mine and depreciation.default_kind(rel, pk, fold_text(text))[0] not in ("inventory", "repair", "building"):
+                        continue
                 rows[i].append({"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "path": path, "rel": rel, "purchase": pk,
                                 "text": fold_text(text), "text_shown": text[:160], "name": t.name, "rate": int(rate) if rate in ("19", "7") else 0,
                                 "deduct": deduct, "area": str(e["id"])})
@@ -394,10 +399,11 @@ def area_rows(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -
 
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
               immo_afa: Optional[Dict[str, Dict[str, float]]] = None, collect: Optional[dict] = None,
-              registers: Optional[dict] = None) -> dict:
+              registers: Optional[dict] = None, charges: Optional[dict] = None) -> dict:
     """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt und die
     Immobilie kein Anlagenverzeichnis hat). registers: given, it gets property id -> its register as depreciation.build made it
-    (the page of a property and the package read it; the dataset only a summary).
+    (the page of a property and the package read it; the dataset only a summary). charges: given, it gets property id -> the
+    bookings of its rent and costs with their VAT rate (its service charge statements, service_charges.py).
     collect: given, it gets (area id, tax year) -> every payment of that year as (tx, what, path, position, counts) -- what:
     "cat", "interest" or "none"; position: its position as in "positions" (cat only); counts: in tx_ids (the package for the
     tax advisor reads them, the page never: the dataset stays as it is)."""
@@ -545,7 +551,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
     import vat as vat_mod
     # each property's register once, over all areas; its AfA (and upkeep spread) counts in the area that owns it
-    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod)
+    rows_c: Optional[Dict[int, List[dict]]] = defaultdict(list) if charges is not None else None
+    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod, rows_c)
+    if charges is not None:                              # (property id -> the bookings of its rent and costs: service_charges.py)
+        for i, lst in rows_c.items():
+            charges[str(props[i].get("id"))] = lst
     tx_reg = {b["id"]: x for x in regs_all.values() for b in x["reg"]["bookings"]}
     for x in regs_all.values():
         if registers is not None:

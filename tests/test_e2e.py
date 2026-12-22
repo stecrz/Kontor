@@ -16544,6 +16544,105 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_service_charges(self):
+        """Nebenkosten (a property's service charge statement): due on its tab and under Offen; the category Hausgeld only proposed
+        until confirmed (the letter waits); the building's area and two costs by hand saved as typed; the tenant's share by area
+        and days: 80 of 100 m² for 304 of 365 days -- Grundsteuer 600 -> 399.78, water 1,070 (7 %) -> 712.94, together 1,112.72
+        against 2,000.00 paid in advances: a refund of 887.28; the new advance (a month's share: 1,112.72 / 10 months = 111.27
+        -> 112 €) entered into the lease; the statement made only by holding the button, then no longer due. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        for b in cfg["areas"]:
+            if b["id"] == F.uid("ga"):
+                b["letterhead"] = {"name": "Alpha Verwaltung GbR", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt",
+                                   "tax_number": "12/345/67890", "bank": "Musterbank", "iban": "DE02100100100006820101", "prefix": "MV"}
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "address": "Parkweg 10, 12345 Musterstadt",
+                               "leases": [{"id": "l1", "tenant": "Muster Mieter", "address": "Parkweg 10\n12345 Musterstadt", "start": "2026-01",
+                                           "units": [{"name": "Wohnung 1", "kind": "housing", "area_sqm": 80}], "payers": [{"name": "Mieter"}],
+                                           "rents": [{"from": "2026-01", "net": 9300, "utilities": 200, "reason": "start"}]}],
+                               "charges": {"start": 11}}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ch = lambda: app.config["real_estate"][0].get("charges") or {}
+        before = copy.deepcopy(MockBridge.state["txs"])
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties/o1?tab=charges"); self._sign_in(pg, True)
+                pg.wait_for_selector("#nk-root .nk-item")
+                self.assertEqual(pg.evaluate("NK.st.period"), "2025-11")
+                self.assertEqual(pg.inner_text(".tabs button[data-t='charges'] .pill"), "1")
+                self.assertTrue(pg.evaluate("openItems(B()).then(it => it.some(i => i[2] === '#properties/o1?tab=charges' && i[1] === tn('inv_ov_nk', 1)))"))
+                self.assertEqual(pg.evaluate("NK.st.blocked"), True)
+                self.assertEqual(pg.query_selector_all(".nk-make"), [])                       # (a category only proposed: no letter yet)
+                hg = pg.evaluate("NK.st.items.find(i => i.name === 'Hausgeld').path")
+                pg.click("tr.nk-item[data-path='%s'] .nk-ok" % hg)
+                until(pg, "NK.st && !NK.st.blocked", seconds=20)
+                self.assertEqual((ch()["cats"][hg]["kind"], ch()["cats"][hg]["key"]), ("", "area"))
+                pg.fill("#nk-area", "100"); pg.press("#nk-area", "Tab")
+                until(pg, "NK.st && NK.st.area_set === 100", seconds=20)
+                # an answer arriving while you type: what you typed stays and is saved once, on leaving the field (WebKit sends no
+                # change for a value put back, Chromium one for the field taken away)
+                pg.evaluate("window.__nkSaves = 0; const f0 = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/properties') && o && o.method === 'POST') window.__nkSaves++; return f0(u, o); }")
+                pg.fill("#nk-area", "120"); pg.evaluate("nkFill('o1')")
+                self.assertEqual(pg.evaluate("[document.activeElement.id, document.activeElement.value]"), ["nk-area", "120"])
+                pg.press("#nk-area", "Tab")
+                until(pg, "NK.st && NK.st.area_set === 120", seconds=20)
+                self.assertEqual(pg.evaluate("window.__nkSaves"), 1)
+                pg.fill("#nk-area", "100"); pg.press("#nk-area", "Tab")
+                until(pg, "NK.st && NK.st.area_set === 100", seconds=20)
+                for kind, amount, rate in (("1", "600", "0"), ("2", "1.070", "7")):
+                    pg.click(".nk-add-toggle"); pg.wait_for_selector(".nk-add-go")
+                    pg.select_option(".nk-add-kind", kind); pg.fill(".nk-add-amount", amount); pg.select_option(".nk-add-rate", rate)
+                    n = pg.evaluate("NK.st.items.length")
+                    pg.click(".nk-add-go")
+                    until(pg, "NK.st && NK.st.items.length === %d && !document.querySelector('.nk-add-go')" % (n + 1), seconds=20)
+                self.assertEqual([(x["kind"], x["amount"], x["rate"]) for x in ch()["periods"]["2025-11"]["items"]], [("1", 600.0, 0), ("2", 1070.0, 7)])
+                lz = pg.evaluate("NK.st.leases[0]")
+                self.assertEqual([ln["amount"] for ln in lz["lines"]], [399.78, 712.94])
+                self.assertEqual((lz["costs"], lz["prepaid"], lz["balance"]), (1112.72, 2000.0, -887.28))
+                self.assertIn("887,28", pg.inner_text("[data-ex='properties.charges.result']"))
+                self.assertIn("Guthaben", pg.inner_text("[data-ex='properties.charges.result']"))
+                # a wrong number: said, nothing saved
+                pg.fill("tr.nk-item[data-item='h1'] .nk-amount", "abc"); pg.press("tr.nk-item[data-item='h1'] .nk-amount", "Tab")
+                pg.wait_for_selector("#nk-root .banner.err")
+                self.assertEqual(ch()["periods"]["2025-11"]["items"][0]["amount"], 600.0)
+                # the new advance into the lease
+                pg.click(".nk-advance")
+                until(pg, "immoOf('o1').leases[0].rents.length === 2", seconds=20)
+                self.assertEqual({k: app.config["real_estate"][0]["leases"][0]["rents"][-1][k] for k in ("from", "utilities", "net", "reason")},
+                                 {"from": "2026-12", "utilities": 112.0, "net": 9300.0, "reason": "utilities"})
+                # made only by holding the button
+                pg.wait_for_selector(".nk-make")
+                pg.click(".nk-make"); pg.wait_for_timeout(300)
+                self.assertEqual(app.letters_issued(), [])
+                pg.click(".nk-make", delay=HELD)
+                until(pg, "NK.st && NK.st.leases[0].status === 'made'", seconds=20)
+                made = app.letters_issued()
+                self.assertEqual([(x["kind"], x["period"], x["balance"]) for x in made], [("statement", "2025-11", -887.28)])
+                self.assertTrue(os.path.exists(made[0]["file"]))
+                until(pg, "!document.querySelector(\".tabs button[data-t='charges'] .pill\")", seconds=20)
+                self.assertEqual(MockBridge.state["txs"], before)                             # MoneyMoney's as it was
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); wait_shell(pg)
+                pg.evaluate("location.hash = '#properties/o1?tab=charges'"); pg.wait_for_selector("#nk-root .nk-item")
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_a_long_scenario_name_stays_in_the_row(self):
         """Immobilie → Kalkulation: a scenario's long name in its menu no wider than the row -- cut with "…" -- the page never
         sideways on the iPhone (a night's world with long names: 519 px at 390 px); on the Mac the whole name where it fits."""

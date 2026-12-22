@@ -326,12 +326,13 @@ const H = {
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
+  nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -1196,7 +1197,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, AF});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, AF, NK});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -2124,6 +2125,8 @@ async function openItems(D) {
   if (lso.change) items.push(['warn', tn('inv_ov_miete_aendern', lso.change), lsHref(lso.ids), '']);
   const afo = afaOpen();          // (registers: costs of no clear kind, the 15 % line passed, a base off the plan)
   if (afo.n) items.push(['warn', tn('inv_ov_afa', afo.n), afo.href, '']);
+  const nko = nkOpen();          // (service charge statements due: a period ended, none made)
+  if (nko.n) items.push(['warn', tn(nko.late ? 'inv_ov_nk_spaet' : 'inv_ov_nk', nko.n), nko.href, '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
   if (ob.hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob.hits, yr), '#transactions?no_receipt=1', 'receipts']);
@@ -7048,7 +7051,7 @@ function vImmobilie(id) {
     <label for="im-adresse">${t('objektanschrift_0', hq('objektanschrift'))}</label><input type="text" id="im-adresse" maxlength="300" value="${esc(im.address || '')}" placeholder="${esc(t('objektanschrift_ph'))}">
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div id="iv-err"></div></div>
-  <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
   else if (IM.tab === 'sollist') h += vImmoSollIst(d);
@@ -7056,6 +7059,7 @@ function vImmobilie(id) {
   else if (IM.tab === 'result') h += invAccount(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)));
   else if (IM.tab === 'leases') h += vImmoLeases(im);
   else if (IM.tab === 'afa') h += vImmoAfa(im);
+  else if (IM.tab === 'charges') h += vImmoCharges(im);
   else h += vImmoDokumente(im);
   return h;
 }
@@ -7705,6 +7709,7 @@ function bindImmo(main) {
   if (IM.tab === 'documents') bindDocs(main, docOwner('property', im));
   if (IM.tab === 'leases') bindLeases(main, im);
   if (IM.tab === 'afa') bindAfa(main, im);
+  if (IM.tab === 'charges') bindCharges(main, im);
 }
 // ---------------------------------------------------------------- Abschreibung (depreciation.py)
 // A property's register: what Kontor notices, its settings (each saved when changed), AfA per year, its assets and the bookings of its
@@ -7965,6 +7970,250 @@ function bindAfa(main, im) {
       const item = {kind: v('.af-add-kind'), name: v('.af-add-name').trim(), month: v('.af-add-month').trim(), amount: Math.abs(amount)};
       if (life != null) item.life = life;
       if (await afAct(cur, {action: 'afa_item', item})) { AF.add = false; afFill(im.id); }
+    }
+  });
+}
+
+// ---------------------------------------------------------------- a property's service charge statements (tab Nebenkosten)
+// A period's costs (its categories, each with its kind of § 2 BetrKV and key -- Kontor's proposal until confirmed -- and costs
+// entered by hand), the values per lease the keys need, each lease's share, advances due and paid, what is owed or refunded, a
+// new advance as a proposal, the deadline (service_charges.py). Every change saves at once; the statement is made after a hold.
+const NK = {pid: '', st: null, period: '', err: '', seq: 0, add: false, filling: false};
+const NK_KINDS = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', 'admin', 'upkeep'];
+const NK_KEYS = ['area', 'units', 'persons', 'consumption', 'direct'];
+const nkKind = k => k ? t(`sc_kind_${k}`) : t('sc_kind_none');
+const nkKindName = k => nkKind(k).replace(/^\d+ /, '');          // (without its number of § 2 BetrKV: in the statement)
+const nkPeriodLabel = (st, p) => st && st.start !== 1 ? `${ML(p)} – ${ML(nkPlus(p, 11))}` : p.slice(0, 4);
+const nkPlus = (m, n) => { const k = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + n; return `${String(Math.floor(k / 12)).padStart(4, '0')}-${String(k % 12 + 1).padStart(2, '0')}`; };
+const nkDue = pid => (((S.DATA && S.DATA.charges_due) || {})[pid] || []);
+const nkTabLabel = im => t('sc_tab') + (nkDue(im.id).length ? ` <span class="pill warn" aria-label="${esc(tn('sc_faellig_n', nkDue(im.id).length))}">${nkDue(im.id).length}</span>` : '');
+// the statements due, for "Offen" in the overview: the tab of the one property, else the list
+function nkOpen() {
+  const due = (S.DATA && S.DATA.charges_due) || {}, ids = new Set(Object.keys(due).filter(k => due[k].length));
+  const n = [...ids].reduce((a, k) => a + due[k].length, 0), late = [...ids].some(k => due[k].some(x => x.overdue));
+  return {n, late, ids, href: ids.size === 1 ? `#properties/${[...ids][0]}?tab=charges` : '#properties'};
+}
+// (period: the one to show -- the page keeps showing and saving into the one shown until it has come)
+async function nkLoad(pid, period = NK.pid === pid ? NK.period : '') {
+  const n = ++NK.seq;
+  let st = null, err = '';
+  try { st = (await api(`/api/properties/charges?id=${encodeURIComponent(pid)}${period ? '&period=' + encodeURIComponent(period) : ''}`)).charges; } catch (e) { err = e.message; }
+  if (n !== NK.seq) return;          // (asked again meanwhile: the later answer counts)
+  if (NK.pid !== pid) NK.add = false;
+  NK.st = st; NK.err = err; NK.pid = pid; if (st) NK.period = st.period;
+}
+function vImmoCharges(im) {
+  return `<div data-ex="properties.charges" id="nk-root">${NK.pid === im.id && NK.st ? nkHtml(im) : NK.pid === im.id && NK.err ? `<div class="banner err" role="alert">${esc(NK.err)}</div>` : `<div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div>`}</div>`;
+}
+function nkHtml(im) {
+  const st = NK.st;
+  const months = MONATE_LANG.map((m, i) => `<option value="${i + 1}" ${st.start === i + 1 ? 'selected' : ''}>${esc(m)}</option>`).join('');
+  let h = `<div class="toolbar"><label for="nk-period">${t('sc_zeitraum')}</label><select id="nk-period">${st.periods.map(p => `<option value="${p}" ${p === st.period ? 'selected' : ''}>${esc(nkPeriodLabel(st, p))}</option>`).join('')}</select>
+    <label for="nk-start">${t('sc_beginnt')}</label><select id="nk-start" title="${esc(t('sc_beginnt_tip'))}">${months}</select>${hq('nebenkosten')}</div>`;
+  if (NK.err) h += `<div class="banner err" role="alert">${esc(NK.err)}</div>`;
+  return h + nkHints(st) + nkBasis(im, st) + nkCosts(im, st) + st.leases.map(l => nkLease(im, st, l)).join('');
+}
+function nkHints(st) {
+  const out = st.hints.map(x => {
+    const w = x.level === 'warn' ? ' warn' : '';
+    if (x.kind === 'proposed') return `<div class="note${w}">${esc(tn('sc_h_proposed', x.count))}</div>`;
+    if (x.kind === 'area_from_leases' || x.kind === 'units_from_leases') return `<div class="note${w}">${esc(t(`sc_h_${x.kind}`, FN(x.value, x.kind === 'area_from_leases' ? 2 : 0)))}</div>`;
+    if (x.kind === 'due' || x.kind === 'overdue') return `<div class="note warn">${esc(tn(`sc_h_${x.kind}`, x.count, FD(x.deadline)) + (x.housing ? ' ' + t(`sc_h_${x.kind}_home`) : ''))}</div>`;
+    if (x.kind === 'prepaid_short') return `<div class="note">${esc(t('sc_h_prepaid_short', x.lease, F(x.paid), F(x.due)))}</div>`;
+    if (['missing', 'prepaid_unknown', 'vat_without_return', 'no_area'].includes(x.kind)) return `<div class="note${w}">${esc(t(`sc_h_${x.kind}`, x.lease || ''))}</div>`;
+    if (['zero_total', 'over', 'heating_area', 'heating_fixed'].includes(x.kind)) return `<div class="note${w}">${esc(t(`sc_h_${x.kind}`, x.item || ''))}</div>`;
+    if (x.kind === 'running') return `<div class="note">${esc(t('sc_h_running', ML(x.to)))}</div>`;
+    return `<div class="note${w}">${esc(t(`sc_h_${x.kind}`))}</div>`;
+  }).join('');
+  return out ? `<div class="nk-hints" data-ex="properties.charges.hints">${out}</div>` : '';
+}
+const nkNum = (v, d = 2) => v == null || v === '' ? '' : (+v).toLocaleString(LOCALE, {maximumFractionDigits: d, useGrouping: false});
+// the building's totals (what the keys area and units divide by, empty space included) and the persons per lease where a key needs them
+function nkBasis(im, st) {
+  const tt = st.totals, uses = k => st.items.some(it => it.kind && (it.key === k || (k === 'area' && it.key === 'consumption' && it.fixed)));
+  const ph = (v, set, d) => set ? '' : `${FN(v, d)} · ${t('sc_aus_vertraegen')}`;
+  let h = `<div class="card" data-ex="properties.charges.basis"><h3>${t('sc_grundlagen')}${hq('nk_grundlagen')}</h3><div class="immo-form">
+    <label for="nk-area">${t('sc_gesamtflaeche')}</label><input type="text" inputmode="decimal" id="nk-area" data-nk="area" value="${esc(nkNum(st.area_set))}" placeholder="${esc(ph(tt.area.value, tt.area.set, 2))}" style="width:230px">
+    <label for="nk-units">${t('sc_einheiten')}</label><input type="text" inputmode="numeric" id="nk-units" data-nk="units" value="${esc(nkNum(st.units_set, 0))}" placeholder="${esc(ph(tt.units.value, tt.units.set, 0))}" style="width:230px">`;
+  if (uses('persons')) {
+    h += st.leases.map(l => `<label for="nk-p-${esc(l.id)}">${esc(t('sc_personen_bei', l.tenant || t('ls_ohne_mieter')))}</label><input type="text" inputmode="decimal" id="nk-p-${esc(l.id)}" data-nkp="${esc(l.id)}" value="${esc(nkNum(st.settings.persons[l.id]))}" style="width:90px">`).join('')
+      + `<label for="nk-ptotal">${t('sc_personen_gesamt')}${hq('nk_personen')}</label><input type="text" inputmode="decimal" id="nk-ptotal" data-nk="persons_total" value="${esc(nkNum(st.persons_total))}" placeholder="${esc(FN(tt.persons.value, 2) + ' · ' + t('sc_aus_vertraegen'))}" style="width:230px">`;
+  }
+  return h + '</div></div>';
+}
+// the costs: each category with a cost in the period (its kind and key -- Kontor's proposal until you confirm it) and each cost
+// entered by hand; below an item whose key needs them, the values per lease
+function nkCosts(im, st) {
+  const kindSel = (it, cls) => `<select class="${cls}" style="width:190px" aria-label="${esc(t('sc_art_von', it.name))}">${NK_KINDS.map(k => `<option value="${k}" ${it.kind === k ? 'selected' : ''}>${esc(nkKind(k))}</option>`).join('')}</select>`;
+  const keySel = it => `<select class="nk-key" style="width:130px" aria-label="${esc(t('sc_schluessel_von', it.name))}">${NK_KEYS.map(k => `<option value="${k}" ${it.key === k ? 'selected' : ''}>${esc(t(`sc_key_${k}`))}</option>`).join('')}</select>`;
+  const more = it => !it.kind ? '' : `${it.key === 'consumption' ? `<label class="im-ges-f"><span>${t('sc_festanteil')}</span><input type="text" inputmode="decimal" class="nk-fixed" value="${esc(nkNum(it.fixed))}" placeholder="0" style="width:60px" aria-label="${esc(t('sc_festanteil'))}"></label><label class="im-ges-f"><span>${t('sc_einheit')}</span><input type="text" class="nk-unit" maxlength="12" value="${esc(it.unit || '')}" placeholder="m³" style="width:60px" aria-label="${esc(t('sc_einheit'))}"></label>` : ''}
+    <label class="im-ges-f"><span>${t('sc_35a')}${hq('nk_35a')}</span><select class="nk-s35a" aria-label="${esc(t('sc_35a'))}">${['', 'service', 'craft'].map(k => `<option value="${k}" ${(it.s35a || '') === k ? 'selected' : ''}>${esc(t(`sc_35a_${k || 'none'}`))}</option>`).join('')}</select></label>
+    ${it.s35a ? `<label class="im-ges-f"><span>${t('sc_lohnanteil')}</span><input type="text" inputmode="decimal" class="nk-labour" value="${esc(nkNum(it.labour))}" placeholder="100" style="width:60px" aria-label="${esc(t('sc_lohnanteil'))}"></label>` : ''}`;
+  const values = it => {
+    if (!it.kind || !['consumption', 'direct'].includes(it.key) || !st.leases.length) return '';
+    const v = st.settings.values[it.id] || {};
+    return `<tr class="nk-vals" data-item="${esc(it.id)}"><td colspan="6"><div class="row tight">${st.leases.map(l => `<label class="im-ges-f"><span>${esc(l.tenant || t('ls_ohne_mieter'))}</span><input type="text" inputmode="decimal" class="nk-val" data-lease="${esc(l.id)}" value="${esc(nkNum(v[l.id], 4))}" placeholder="${esc(it.key === 'direct' ? '€' : it.unit || '')}" style="width:100px"></label>`).join('')}
+      ${it.key === 'consumption' ? `<label class="im-ges-f"><span>${t('sc_verbrauch_gesamt')}</span><input type="text" inputmode="decimal" class="nk-val" data-lease="total" value="${esc(nkNum(v.total, 4))}" placeholder="${esc(t('sc_summe_mieter'))}" style="width:120px"></label>` : ''}</div></td></tr>`;
+  };
+  const row = it => {
+    const hand = it.source === 'hand';
+    const name = hand ? `<input type="text" class="nk-name" maxlength="120" value="${esc(it.name)}" placeholder="${esc(nkKindName(it.kind))}" aria-label="${esc(t('sc_bezeichnung'))}" style="width:100%;min-width:150px">` : `<span title="${esc(CP(it.path))}">${esc(it.name)}</span> <span class="muted small">${tn('sc_buchungen_n', it.count)}</span>`;
+    const amount = hand ? `<input type="text" inputmode="decimal" class="nk-amount" value="${esc(nkNum(it.amount))}" aria-label="${esc(t('sc_betrag'))}" style="width:100px"><select class="nk-rate" aria-label="${esc(t('sc_ust_satz'))}">${[0, 7, 19].map(r => `<option value="${r}" ${it.rate === r ? 'selected' : ''}>${r}${PCT}</option>`).join('')}</select>` : F(it.gross);
+    const act = it.proposed ? `<span class="tag warn">${t('sc_vorgeschlagen')}</span> <button type="button" class="small nk-ok" title="${esc(t('sc_passt_tip'))}">${t('sc_passt')}</button>` : hand ? `<button type="button" class="ghost small nk-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('sc_entfernen_von', it.name || nkKindName(it.kind)))}">✕</button>` : '';
+    return `<tr class="nk-item${it.kind ? '' : ' muted'}" data-item="${esc(it.id)}" data-path="${esc(it.path || '')}"><td>${name}</td><td class="num" style="white-space:nowrap">${amount}</td><td>${kindSel(it, 'nk-kind')}</td><td>${it.kind ? keySel(it) : ''}</td><td><div class="row tight">${more(it)}</div></td><td style="white-space:nowrap">${act}</td></tr>` + values(it);
+  };
+  const umg = st.items.filter(it => it.kind).reduce((a, it) => a + (it.gross || 0), 0);
+  let h = `<div class="card" data-ex="properties.charges.costs"><h3>${t('sc_kosten')}${hq('nk_kosten')}</h3><div class="wrap auto"><table class="plain nk-table"><thead><tr><th>${t('sc_kostenart')}</th><th class="num">${t('sc_betrag')}</th><th>${t('sc_umlage')}</th><th>${t('sc_schluessel')}</th><th></th><th></th></tr></thead><tbody>`
+    + (st.items.length ? st.items.map(row).join('') : `<tr><td colspan="6" class="muted">${t('sc_keine_kosten')}</td></tr>`) + `</tbody></table></div>
+    <div class="small muted">${esc(t('sc_umgelegt_eigentuemer', F(umg), F(st.owner)))}</div>`;
+  h += NK.add ? `<div class="row tight nk-add" style="margin-top:8px;align-items:flex-end"><label class="im-ges-f"><span>${t('sc_bezeichnung')}</span><input type="text" class="nk-add-name" maxlength="120" placeholder="${esc(t('sc_bezeichnung_ph'))}" style="width:220px"></label>
+      <label class="im-ges-f"><span>${t('sc_umlage')}</span><select class="nk-add-kind">${NK_KINDS.slice(1).map(k => `<option value="${k}">${esc(nkKind(k))}</option>`).join('')}</select></label>
+      <label class="im-ges-f"><span>${t('sc_betrag')}</span><input type="text" inputmode="decimal" class="nk-add-amount" style="width:100px"></label>
+      <label class="im-ges-f"><span>${t('sc_ust_satz')}</span><select class="nk-add-rate">${[0, 7, 19].map(r => `<option value="${r}">${r}${PCT}</option>`).join('')}</select></label>
+      <button type="button" class="small nk-add-go">${t('hinzufuegen')}</button><button type="button" class="small secondary nk-add-toggle">${t('abbrechen')}</button></div>`
+    : `<div class="row tight" style="margin-top:8px"><button type="button" class="small secondary nk-add-toggle" title="${esc(t('sc_eintragen_tip'))}">${t('sc_kosten_eintragen')}</button></div>`;
+  if (st.bookings.length) h += `<details class="nk-books"><summary>${tn('sc_buchungen_umgelegt', st.bookings.length)}</summary><table class="plain"><thead><tr><th>${t('datum')}</th><th>${t('sc_buchung')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('sc_umlegen')}</th></tr></thead><tbody>`
+    + st.bookings.map(b => `<tr class="${b.skipped ? 'muted' : ''}"><td>${FD(b.date)}</td><td>${esc(b.text)}${b.receipts ? ' 📎' : ''}</td><td>${esc(b.path.split(' / ').pop())}</td><td class="num">${F(b.amount)}</td><td><label class="switch"><input type="checkbox" class="nk-skip" data-id="${b.id}" ${b.skipped ? '' : 'checked'} aria-label="${esc(t('sc_umlegen_von', b.text || FD(b.date)))}"><i></i></label></td></tr>`).join('') + '</tbody></table></details>';
+  return h + '</div>';
+}
+// a lease's statement: its lines, costs, VAT, advances, the balance; a new advance; the letter
+function nkLease(im, st, l) {
+  const name = l.tenant || t('ls_ohne_mieter');
+  const keyTxt = ln => ln.key === 'direct' ? t('sc_key_direct') : `${t(`sc_key_${ln.key}`)} ${FN(ln.measure, 2)} / ${FN(ln.base_total, 2)}${ln.key === 'area' ? ' m²' : ln.unit ? ' ' + ln.unit : ''}${ln.timed ? ' · ' + t('sc_tage', l.days, l.period_days) : ''}`;
+  const lines = l.lines.map(ln => `<tr><td>${esc(ln.item.startsWith('c:') ? nkKindName(ln.kind) : ln.name || nkKindName(ln.kind))}${ln.part ? ` <span class="muted small">${t(`sc_teil_${ln.part}`, FN(ln.percent, 0))}</span>` : ''}</td><td class="num">${F(ln.total)}</td><td class="small">${esc(keyTxt(ln))}</td><td class="num">${F(ln.amount)}</td></tr>`).join('');
+  const bal = l.balance;
+  let h = `<div class="card nk-lease" data-lease="${esc(l.id)}" data-ex="properties.charges.lease"><div class="toolbar"><h3 style="margin:0">${esc(name)}</h3><span class="muted">${esc(ML(l.from))} – ${esc(ML(l.to))}${l.days < l.period_days ? ' · ' + t('sc_tage', l.days, l.period_days) : ''}</span>${l.taxable ? `<span class="tag">${t('sc_mit_ust', FN(l.rate, 0))}</span>` : ''}<span class="sp"></span>${nkStatus(im, st, l)}</div>`;
+  h += `<div class="wrap auto"><table class="plain"><thead><tr><th>${t('sc_kostenart')}</th><th class="num">${t(l.taxable ? 'sc_gesamt_netto' : 'sc_gesamt')}</th><th>${t('sc_verteilung')}</th><th class="num">${t('sc_anteil')}</th></tr></thead><tbody>${lines || `<tr><td colspan="4" class="muted">${t('sc_keine_kosten')}</td></tr>`}</tbody></table></div>`;
+  h += `<table class="plain ls-fig" data-ex="properties.charges.result"><tbody><tr><th>${t(l.taxable ? 'sc_kosten_netto' : 'sc_ihre_kosten')}</th><td class="num">${F(l.costs)}</td><td></td></tr>`
+    + (l.taxable ? `<tr><th>${t('sc_ust_0', FN(l.rate, 0))}</th><td class="num">${F(l.vat)}</td><td></td></tr><tr><th>${t('sc_kosten_brutto')}</th><td class="num">${F(l.total)}</td><td></td></tr>` : '')
+    + `<tr><th>${t('sc_vorauszahlungen')}${hq('nk_vorauszahlungen')}</th><td class="num"><input type="text" inputmode="decimal" class="nk-prepaid" data-lease="${esc(l.id)}" value="${esc(l.prepaid_typed ? nkNum(l.prepaid) : '')}" placeholder="${esc(l.advances_paid != null ? FN(l.advances_paid, 2) : t('unbekannt'))}" style="width:110px;text-align:right" aria-label="${esc(t('sc_vorauszahlungen_von', name))}"></td><td class="muted small">${esc(t('sc_soll_ist', F(l.advances_due), l.advances_paid != null ? F(l.advances_paid) + ' €' : t('unbekannt')) + (l.taxable && l.prepaid_vat ? ` · ${t('sc_vz_ust')} ${F(l.prepaid_vat)} €` : ''))}</td></tr>`
+    + `<tr><th>${t(bal == null ? 'sc_ergebnis' : bal > 0 ? 'sc_nachzahlung' : bal < 0 ? 'sc_guthaben' : 'sc_ergebnis')}</th><td class="num"><b>${bal == null ? t('unbekannt') : F(Math.abs(bal))}</b></td><td></td></tr></tbody></table>`;
+  const s35 = Object.entries(l.s35a || {});
+  if (s35.length) h += `<div class="small muted">${esc(t('sc_35a_anteil', s35.map(([k, v]) => `${t(`sc_35a_${k}`)} ${F(v)}`).join(' · ')))}</div>`;
+  if (l.missing.length) h += `<div class="note warn">${esc(t('sc_fehlt', l.missing.map(m => `${m.item} (${m.others ? t('sc_fehlt_andere') : t(`sc_key_${m.key}`)})`).join(', ')))}</div>`;
+  const p = l.proposal;
+  if (p && p.changes && st.ended && !st.blocked && !st.over.length && !l.missing.length) h += `<div class="note" data-ex="properties.charges.advance">${esc(t(p.heating || p.now_heating ? 'sc_neue_vz_heiz' : 'sc_neue_vz', ML(p.from), F(p.utilities), F(p.heating), F(p.now_utilities), F(p.now_heating)))} <button type="button" class="small nk-advance" title="${esc(t('sc_vz_eintragen_tip'))}">${t('ls_eintragen')}</button></div>`;
+  return h + nkLetter(im, st, l) + '</div>';
+}
+function nkStatus(im, st, l) {
+  if (l.made.length) { const m = l.made[l.made.length - 1], doc = (im.documents || []).find(d => d.number === m.number || d.path === m.file);
+    return `<span class="tag ok">${esc(t('sc_erstellt', m.number, FD(m.date)))}</span>${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}`; }
+  if (l.status === 'done') return `<span class="tag ok">${esc(t('sc_erledigt_am', FD(l.done)))}</span>`;
+  if (l.status === 'due' || l.status === 'overdue') return `<span class="tag warn">${esc(t(l.status === 'overdue' ? 'sc_ueberfaellig' : 'sc_faellig_bis', FD(st.deadline)))}</span>`;
+  if (l.status === 'none') return `<span class="tag">${t('sc_ohne_vz')}</span>`;
+  return '';
+}
+function nkLetter(im, st, l) {
+  const area = (S.CFG.areas || []).find(b => b.id === im.area), miss = lhMissing(area && area.letterhead);
+  const why = !st.ended ? t('sc_err_running') : st.blocked ? t('sc_err_blocked') : st.over.length ? t('sc_err_over') : l.missing.length ? t('sc_err_missing') : l.prepaid == null ? t('sc_err_prepaid')
+    : !area ? t('ls_dr_kein_bereich') : miss.length ? t('ls_dr_briefkopf_fehlt', area.name, miss.map(f => t(`lh_${f}`)).join(', ')) : '';
+  const done = l.status === 'done';
+  let h = `<div class="row tight" style="margin-top:8px" data-ex="properties.charges.letter">`;
+  if (!why) h += `<button type="button" class="small secondary nk-preview" title="${esc(t('sc_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold nk-make" title="${esc(holdTip(t('sc_erstellen_tip')))}">${t(l.made.length ? 'sc_neu_erstellen' : 'sc_erstellen')}</button>`;
+  if (!l.made.length && st.ended) h += `<button type="button" class="small secondary nk-done" title="${esc(t('sc_erledigt_tip'))}">${t(done ? 'sc_nicht_erledigt' : 'sc_erledigt')}</button>`;
+  h += hq('nk_abrechnung') + '</div>';
+  if (why && st.ended && l.status !== 'none') h += `<div class="muted small">${esc(why)}${miss.length && area && why === t('ls_dr_briefkopf_fehlt', area.name, miss.map(f => t(`lh_${f}`)).join(', ')) ? ` <a href="#accounts/areas">${t('ls_dr_briefkopf_link')}</a>` : ''}</div>`;
+  return h;
+}
+async function nkAct(im, body, after) {
+  ++NK.seq;          // (a load asked for before this change is older than its answer)
+  try {
+    const r = await api('/api/properties', Object.assign({id: im.id, period: NK.period}, body));
+    NK.err = ''; if (r.charges) { NK.st = r.charges; NK.period = r.charges.period; }
+    if (r.property) { const i = (S.CFG.real_estate || []).findIndex(x => String(x.id) === String(im.id)); if (i >= 0) S.CFG.real_estate[i] = r.property; }
+    if (after) await after();
+    return true;
+  } catch (e) { NK.err = e.message; return false; }
+  finally { nkFill(im.id); }
+}
+function nkFill(pid) {
+  const root = $('#nk-root'), im = immoOf(pid); if (!root || !im || IM.tab !== 'charges' || S.sub !== String(pid) || String(NK.pid) !== String(pid)) return;
+  // the field you are in stays as you typed it (an answer to the change before may come while you type the next one)
+  const a = document.activeElement, was = a && root.contains(a) ? nkWhere(a) : null, typed = was && a.matches('input[type=text]') ? [a.value, a.selectionStart, a.selectionEnd] : null;
+  NK.filling = true;                                // (a field taken away while you are in it: no change from it -- WebKit sends
+  try { root.innerHTML = NK.st ? nkHtml(im) : vImmoCharges(im).replace(/^<div[^>]*>|<\/div>$/g, ''); } finally { NK.filling = false; }   // none, Chromium a part typed)
+  if (was) { const n = $(was, root); if (n) { if (typed && n.matches('input[type=text]')) { if (n.value !== typed[0]) n.dataset.typed = '1'; n.value = typed[0]; try { n.setSelectionRange(typed[1], typed[2]); } catch (e) { /* (not every field has a selection) */ } } n.focus({preventScroll: true}); } }
+  const tab = $('.tabs button[data-t="charges"]'); if (tab) tab.innerHTML = nkTabLabel(im);
+}
+// where a field stood (to put the cursor back after the tab is drawn anew)
+function nkWhere(x) {
+  if (x.id) return '#' + CSS.escape(x.id);
+  const tr0 = x.closest('[data-item]'), cls = [...x.classList].find(c => c.startsWith('nk-'));
+  if (!cls) return null;
+  return (tr0 ? `${tr0.tagName.toLowerCase()}[data-item="${CSS.escape(tr0.dataset.item)}"] ` : x.closest('[data-lease].nk-lease') ? `.nk-lease[data-lease="${CSS.escape(x.closest('.nk-lease').dataset.lease)}"] ` : '') + '.' + cls + (x.dataset.lease ? `[data-lease="${CSS.escape(x.dataset.lease)}"]` : '');
+}
+// what a row of the cost table says: its setting as you see it (kind, key, fixed share, unit, § 35a, labour)
+function nkSetting(tr0) {
+  const v = c => { const x = $(c, tr0); return x ? x.value : null; };
+  const num = c => { const s = v(c); if (s == null || !s.trim()) return null; const n = numIn(s); if (Number.isNaN(n)) throw new Error(t('dep_keine_zahl')); return n; };
+  const kind = v('.nk-kind') || '';
+  const out = {kind, key: v('.nk-key') || (['4', '5', '6'].includes(kind) ? 'direct' : 'area')};
+  const fixed = num('.nk-fixed'), labour = num('.nk-labour');
+  if (fixed != null) out.fixed = fixed; if (labour != null) out.labour = labour;
+  if (v('.nk-unit')) out.unit = v('.nk-unit').trim();
+  if (v('.nk-s35a')) out.s35a = v('.nk-s35a');
+  return out;
+}
+async function nkSaveRow(im, tr0) {
+  const it = NK.st.items.find(x => x.id === tr0.dataset.item); if (!it) return;
+  let s;
+  try { s = nkSetting(tr0); } catch (e) { NK.err = e.message; return nkFill(im.id); }
+  if (it.source !== 'hand') return nkAct(im, {action: 'charges_cat', path: it.path, setting: s});
+  const amount = numIn(($('.nk-amount', tr0) || {}).value || '');
+  if (amount == null || Number.isNaN(amount)) { NK.err = t('dep_keine_zahl'); return nkFill(im.id); }
+  return nkAct(im, {action: 'charges_item', item: Object.assign(s, {id: it.id, name: (($('.nk-name', tr0) || {}).value || '').trim(), amount, rate: +(($('.nk-rate', tr0) || {}).value || 0)})});
+}
+function bindCharges(main, im) {
+  const root = $('#nk-root', main); if (!root) return;
+  nkLoad(im.id).then(() => nkFill(im.id));          // (each time: a booking or a lease changed meanwhile)
+  const num = s => { if (!String(s || '').trim()) return null; const n = numIn(s); if (Number.isNaN(n)) throw new Error(t('dep_keine_zahl')); return n; };
+  // what you typed, put back after the tab was drawn anew: saved on leaving the field (no browser sends a change for it)
+  root.addEventListener('focusout', e => { const x = e.target; if (x.dataset && x.dataset.typed) { delete x.dataset.typed; x.dispatchEvent(new Event('change', {bubbles: true})); } });
+  root.addEventListener('change', async e => {
+    const x = e.target, cur = immoOf(im.id) || im;
+    if (NK.filling) return;
+    if (x.dataset) delete x.dataset.typed;
+    if (!NK.st) return;
+    try {
+      if (x.id === 'nk-period') { await nkLoad(im.id, x.value); return nkFill(im.id); }
+      if (x.id === 'nk-start') return nkAct(cur, {action: 'charges_settings', start: +x.value}, () => nkLoad(im.id, ''));
+      if (x.dataset.nk === 'area' || x.dataset.nk === 'units') return nkAct(cur, {action: 'charges_settings', start: NK.st.start, [x.dataset.nk]: num(x.value)});
+      if (x.dataset.nk === 'persons_total') return nkAct(cur, {action: 'charges_period', persons_total: num(x.value)});
+      if (x.dataset.nkp) return nkAct(cur, {action: 'charges_period', persons: {[x.dataset.nkp]: num(x.value)}});
+      if (x.classList.contains('nk-val')) return nkAct(cur, {action: 'charges_period', values: {[x.closest('[data-item]').dataset.item]: {[x.dataset.lease]: num(x.value)}}});
+      if (x.classList.contains('nk-prepaid')) return nkAct(cur, {action: 'charges_period', prepaid: {[x.dataset.lease]: num(x.value)}});
+      if (x.classList.contains('nk-skip')) return nkAct(cur, {action: 'charges_skip', tx_id: +x.dataset.id, skip: !x.checked});
+      const tr0 = x.closest('tr.nk-item'); if (tr0) return nkSaveRow(cur, tr0);
+    } catch (err) { NK.err = err.message; nkFill(im.id); }
+  });
+  root.addEventListener('click', async e => {
+    const x = e.target.closest('button'); if (!x || !root.contains(x) || !NK.st) return;
+    const cur = immoOf(im.id) || im, tr0 = x.closest('tr.nk-item'), lc = x.closest('.nk-lease'), l = lc && NK.st.leases.find(y => y.id === lc.dataset.lease);
+    if (x.classList.contains('nk-ok') && tr0) return nkSaveRow(cur, tr0);
+    if (x.classList.contains('nk-del') && tr0) return nkAct(cur, {action: 'charges_item_remove', item_id: tr0.dataset.item});
+    if (x.classList.contains('nk-add-toggle')) { NK.add = !NK.add; return nkFill(im.id); }
+    if (x.classList.contains('nk-add-go')) {
+      const f = $('.nk-add', root), v = c => ($(c, f) || {}).value || '', amount = numIn(v('.nk-add-amount'));
+      if (amount == null || Number.isNaN(amount)) { NK.err = t('dep_keine_zahl'); return nkFill(im.id); }
+      const kind = v('.nk-add-kind');
+      if (await nkAct(cur, {action: 'charges_item', item: {name: v('.nk-add-name').trim(), kind, amount, rate: +v('.nk-add-rate'), key: ['4', '5', '6'].includes(kind) ? 'direct' : 'area'}})) { NK.add = false; nkFill(im.id); }
+      return;
+    }
+    if (!l) return;
+    if (x.classList.contains('nk-advance') && l.proposal) {
+      x.disabled = true;
+      return nkAct(cur, {action: 'charges_advance', lease_id: l.id, month: l.proposal.from, utilities: l.proposal.utilities, heating: l.proposal.heating, wait: true}, () => loadAll());
+    }
+    if (x.classList.contains('nk-done')) return nkAct(cur, {action: 'charges_done', lease_id: l.id, done: l.status !== 'done'}, () => loadAll());
+    if (x.classList.contains('nk-preview')) { window.open(`/api/properties/charges.pdf?id=${encodeURIComponent(im.id)}&lease=${encodeURIComponent(l.id)}&period=${encodeURIComponent(NK.period)}`, '_blank', 'noopener'); return; }
+    if (x.classList.contains('nk-make')) {
+      x.disabled = true;
+      try {
+        const r = await api('/api/properties/charges/letter', {id: im.id, lease_id: l.id, period: NK.period});
+        NK.err = ''; if (r.charges) NK.st = r.charges;
+        toast(t(r.letter.linked === false ? 'sc_nicht_verknuepft' : 'sc_erstellt_toast', r.letter.number), r.letter.linked === false ? 8000 : 4000);
+        await loadAll(); route();
+      } catch (err) { NK.err = err.message; nkFill(im.id); }
     }
   });
 }

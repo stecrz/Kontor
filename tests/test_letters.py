@@ -693,6 +693,137 @@ class Service(T._AppBase):
 
 
 # -- a TrueType font made here (no font file in the repo): a few glyphs (boxes), a composite one, the tables a reader needs ---
+class Charges(T._AppBase):
+    """The service charge statement of a lease through the service: the costs of the property's categories (Kontor's proposal
+    until confirmed) and entered by hand, the advances its tenant paid (Soll/Ist), a preview without a number, the statement
+    made after the click (numbered, written, kept, linked, no longer due), the new advance entered into the lease."""
+    def setUp(self):
+        super().setUp()
+        self.login(); self.run_and_wait()
+        self.ga = T.F.uid("ga")
+        cfg = json.loads(json.dumps(self.app.config))
+        cfg["areas"] = [dict(b, letterhead=COMPANY) if b.get("id") == self.ga else b for b in cfg.get("areas") or []]
+        if not any(b.get("id") == self.ga for b in cfg["areas"]):
+            cfg["areas"].append({"id": self.ga, "name": "Alpha GbR", "kind": "company", "letterhead": COMPANY})
+        lz = {"id": "l1", "tenant": "Muster Mieter", "address": "Parkweg 10\n12345 Musterstadt", "start": "2026-01",
+              "units": [{"name": "Wohnung 1", "kind": "housing", "area_sqm": 80}], "payers": [{"name": "Mieter"}],
+              "rents": [{"from": "2026-01", "net": 9300, "utilities": 200, "reason": "start"}]}
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": self.ga, "category": "Vermietung\\Parkweg",
+                               "address": "Parkweg 10, 12345 Musterstadt", "leases": [lz], "charges": {"start": 11}}]
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        self.folder = os.path.join(home, "Documents", "Kontor-Belege")
+        cfg["receipts"] = dict(cfg.get("receipts") or {}, folder=self.folder)
+        self.app.save_config(cfg)
+
+    def act(self, **body):
+        return self.call("/api/properties", dict(body, id="o1", period="2025-11"))
+
+    def test_statement_from_proposal_to_letter_and_advance(self):
+        code, r = self.call("/api/properties/charges?id=o1")
+        self.assertEqual(code, 200, r)
+        st = r["charges"]
+        self.assertEqual((st["period"], st["periods"], st["from"], st["to"], st["days"]), ("2025-11", ["2026-11", "2025-11"], "2025-11", "2026-10", 365))
+        hg = next(it for it in st["items"] if it["name"] == "Hausgeld")
+        self.assertEqual((hg["kind"], hg["proposed"], hg["gross"], hg["count"]), ("", True, 9600.0, 12))     # (Nov..Oct, 800 each)
+        self.assertNotIn("Mieteinnahmen", [it["name"] for it in st["items"]])                                 # (money in alone: its rent)
+        self.assertTrue(st["blocked"])
+        row = st["leases"][0]
+        self.assertEqual((row["days"], row["advances_due"], row["advances_paid"], row["status"]), (304, 2000.0, 2000.0, "due"))
+        self.assertEqual(self.call("/api/dataset")[1]["charges_due"]["o1"][0]["period"], "2025-11")
+        # a preview while a category is only proposed: refused, and nothing made
+        code, r = self.call("/api/properties/charges.pdf?id=o1&lease=l1&period=2025-11", raw=True)[:2]
+        self.assertEqual(code, 400)
+        # confirmed (not passed on), the building's area, two costs by hand
+        self.assertEqual(self.act(action="charges_cat", path=hg["path"], setting={"kind": ""})[0], 200)
+        self.assertEqual(self.act(action="charges_settings", start=11, area=100)[0], 200)
+        self.assertEqual(self.act(action="charges_item", item={"name": "", "kind": "1", "amount": 600, "rate": 0, "key": "area"})[0], 200)
+        code, r = self.act(action="charges_item", item={"name": "Wasser laut WEG-Abrechnung", "kind": "2", "amount": 1070, "rate": 7, "key": "area"})
+        self.assertEqual(code, 200, r)
+        st = r["charges"]
+        row = st["leases"][0]
+        # 80 of 100 m² for 304 of 365 days: 600 x 24,320 / 36,500 = 399.78; 1,070 x the same = 712.94
+        self.assertEqual([ln["amount"] for ln in row["lines"]], [399.78, 712.94])
+        self.assertEqual((row["costs"], row["total"], row["prepaid"], row["balance"], st["blocked"]), (1112.72, 1112.72, 2000.0, -887.28, False))
+        self.assertEqual(row["proposal"], {"from": "2026-12", "utilities": 112.0, "heating": 0.0, "now_utilities": 200.0, "now_heating": 0.0, "changes": True})
+        # wrong values: refused, nothing saved
+        for body in ({"action": "charges_cat", "path": hg["path"], "setting": {"kind": "99"}}, {"action": "charges_period", "persons": {"l9": 2}},
+                     {"action": "charges_settings", "start": 13}, {"action": "charges_item", "item": {"kind": "2", "amount": "x"}},
+                     {"action": "charges_period", "values": {"h1": {"l1": -5}}}, {"action": "charges_advance", "lease_id": "l1", "month": "2026-12"}):
+            before = json.dumps(self.app.config.get("real_estate"), sort_keys=True)
+            code, r = self.act(**body)
+            self.assertEqual(code, 400, (body, r))
+            self.assertEqual(json.dumps(self.app.config.get("real_estate"), sort_keys=True), before)
+        # the preview: marked, no number given, nothing written or kept
+        code, data, hdr = self.call("/api/properties/charges.pdf?id=o1&lease=l1&period=2025-11", raw=True)
+        self.assertEqual(code, 200)
+        txt = text(data)
+        for want in (LT.PREVIEW_SC, "Abrechnungszeitraum", "Gesamtkosten\n", "Grundsteuer", "WEG-Abrechnung", "399,78", "712,94", "1.112,72",
+                     "2.000,00", "Guthaben", "887,28", "304 von 365 Tagen", "§ 4 Nr. 12"):
+            self.assertIn(want, txt)
+        self.assertEqual((self.app.letters_issued(), self.files()), ([], []))
+        # made: numbered, written, kept, linked; no longer due
+        code, r = self.call("/api/properties/charges/letter", {"id": "o1", "lease_id": "l1", "period": "2025-11"})
+        self.assertEqual(code, 200, r)
+        e = r["letter"]
+        self.assertEqual((e["number"], e["kind"], e["period"], e["balance"], e["lease"]), ("MV-%d-01" % T.TODAY.year, "statement", "2025-11", -887.28, "l1"))
+        self.assertEqual(self.files(), [e["file"]])
+        with open(e["file"], "rb") as f:
+            self.assertIn("Betriebskostenabrechnung Nr. " + e["number"], text(f.read()))
+        self.assertEqual(r["charges"]["leases"][0]["status"], "made")
+        self.assertTrue(any(d.get("number") == e["number"] for d in r["property"]["documents"]))
+        self.assertNotIn("o1", self.call("/api/dataset")[1]["charges_due"])
+        # the new advance into the lease, from the month after this one
+        p = r["charges"]["leases"][0]["proposal"]
+        code, r = self.act(action="charges_advance", lease_id="l1", month=p["from"], utilities=p["utilities"], heating=p["heating"])
+        self.assertEqual(code, 200, r)
+        stage = r["property"]["leases"][0]["rents"][-1]
+        self.assertEqual((stage["from"], stage["utilities"], stage["net"], stage["reason"]), ("2026-12", 112.0, 9300.0, "utilities"))
+        self.assertEqual(self.act(action="charges_advance", lease_id="l1", month=p["from"], utilities=100, heating=0)[0], 400)   # (that month has one)
+        # a statement made now names it
+        code, data, hdr = self.call("/api/properties/charges.pdf?id=o1&lease=l1&period=2025-11", raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn("112,00 EUR für Betriebskosten", text(data))
+        self.assertIn("Dezember 2026", text(data))
+
+    def test_statement_with_vat_deducts_the_advances_and_their_vat(self):
+        """A shop with VAT: the costs net, their VAT, gross; the advances paid deducted net and with the VAT the standing invoice
+        named on them (§ 14 Abs. 5 S. 2 UStG), the VAT in the balance named; "other operating costs" by the category's own name."""
+        import service_charges as SC
+        lz = lease(start="2025-01", rents=[{"from": "2025-01", "net": 900, "utilities": 42.5, "reason": "start"}])
+        rows = [{"id": 1, "date": "2026-03-01", "amount": -176.5, "path": "V / Haus / Wartung Rauchmelder", "rel": "wartung rauchmelder", "rate": 0}]
+        cfg = SC.settings({"area": 100, "cats": {"V / Haus / Wartung Rauchmelder": {"kind": "17", "key": "units"}}})
+        st = SC.statement(cfg, "2026-01", [lz], rows, {"l1": {"2026-%02d" % m: 1121.58 for m in range(1, 13)}}, {}, date(2027, 2, 1))
+        row = st["leases"][0]
+        txt = text(LT.charges_statement(LT.company(COMPANY), lz, {"name": "Parkweg", "address": "Parkweg 10, 12345 Musterstadt"}, st, row, "MV-2027-01", date(2027, 2, 1)))
+        for want in ("Wartung Rauchmelder", "176,50", "33,54", "210,04", "abzüglich Ihrer Vorauszahlungen (netto)", "-510,00",
+                     "abzüglich der darauf entfallenden Umsatzsteuer", "-96,96", "Guthaben", "396,92", "63,42 EUR Umsatzsteuer", "§ 9 UStG"):
+            self.assertIn(want, txt)
+        # net and VAT of opposite signs: 510.01 net against 510.00 net paid, VAT 96.90 against 96.96 -- each as it goes in
+        rows = [dict(rows[0], amount=-510.01)]
+        st = SC.statement(cfg, "2026-01", [lz], rows, {"l1": {"2026-%02d" % m: 1121.58 for m in range(1, 13)}}, {}, date(2027, 2, 1))
+        row = st["leases"][0]
+        self.assertEqual((row["balance"], row["balance_vat"]), (-0.05, -0.06))
+        txt = text(LT.charges_statement(LT.company(COMPANY), lz, {"name": "Parkweg", "address": "Parkweg 10, 12345 Musterstadt"}, st, row, "MV-2027-02", date(2027, 2, 1)))
+        self.assertIn("Das Guthaben setzt sich zusammen aus -0,01 EUR netto und 0,06 EUR Umsatzsteuer (19 %).", " ".join(txt.split()))
+
+    def test_only_leases_to_come_and_wrong_requests(self):
+        """Every lease still to come: the period running now, no error; requests of the wrong shape refused, nothing saved."""
+        cfg = json.loads(json.dumps(self.app.config))
+        cfg["real_estate"][0]["leases"][0].update(start="2027-12", rents=[{"from": "2027-12", "net": 9300, "utilities": 200, "reason": "start"}])
+        self.app.save_config(cfg)
+        code, r = self.call("/api/properties/charges?id=o1")
+        self.assertEqual((code, r["charges"]["period"], r["charges"]["leases"]), (200, "2026-11", []))
+        before = json.dumps(self.app.config.get("real_estate"), sort_keys=True)
+        for body in ({"action": "charges_item", "item": [1, 2]}, {"action": "charges_period", "values": {"x" * 5: {"l1": 1}}},
+                     {"action": "charges_period", "values": {"c:" + "x" * 700: {"l1": 1}}}):
+            self.assertEqual(self.act(**body)[0], 400, body)
+        self.assertEqual(json.dumps(self.app.config.get("real_estate"), sort_keys=True), before)
+
+    def files(self):
+        return sorted(os.path.join(d, f) for d, _, fs in os.walk(self.folder) for f in fs)
+
+
 def _box(x0, y0, x1, y1) -> bytes:
     """A simple glyph: one contour of four points (all on the curve, coordinates as 16-bit deltas)."""
     pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]

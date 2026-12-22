@@ -2093,8 +2093,6 @@ Fertig, wenn
 - Objekte je GbR verknüpft sind und Soll (Kalkulation) und Ist (MoneyMoney) je Jahr nebeneinander stehen: Miete, Kosten, Zinsen, Restschuld;
 - die Steuer-Jahresauswertung je Entität (privat, je GbR, GmbH) aus Kategorien, AfA und Zinsen entsteht und sich gegen den Cashflow abstimmt;
 - AfA aus der Kalkulation kommt und von Hand überschrieben werden kann;
-- die Nebenkostenabrechnung je Objekt und Mieter entsteht: umlagefähige Kosten nach Schlüssel (Fläche, Einheiten, Verbrauch),
-  Vorauszahlungen, Nachzahlung oder Guthaben, als Dokument;
 - Ausschüttungen vorgeschlagen werden: je Gesellschafter Anteil am steuerlichen Ergebnis und Steuer darauf (Satz je Gesellschafter
   eingestellt, als Annahme gekennzeichnet) gegen die verfügbare Liquidität nach Tilgung; Buchung per Regel, die Überweisung macht
   der Nutzer selbst;
@@ -2153,15 +2151,11 @@ Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kl
 
 Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
-  Mieterhöhung nach Index, Nebenkostenabrechnung – auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
+  Mieterhöhung nach Index – auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
+  Dauermietrechnung und die Nebenkostenabrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
   E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
   umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
-- die **Nebenkostenabrechnung** je Immobilie, Jahr und Mieter entsteht: umlagefähige Kosten aus den Kategorien (je Kategorie
-  markiert, BetrKV) und von Hand (WEG-Abrechnung, Ablesedienst), Schlüssel (Fläche, Einheiten, Personen, Verbrauch, direkt),
-  Leerstand trägt der Eigentümer, Vorauszahlungen aus Soll/Ist, Umsatzsteuer bei Option, Nachzahlung/Guthaben, neue
-  Vorauszahlung als Vorschlag, Frist (12 Monate bei Wohnraum) als Hinweis;
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt mit den Zeilen des Jahres (als Daten), Feststellung
   je Gesellschafter, Steuerberater-Paket mit Mietverträgen und Abrechnungen (das Anlagenverzeichnis steht schon darin; die
   Umsatzsteuer-Voranmeldung steht: Feld und Zeile je Kennzahl zum Kopieren, § 13b beim Kauf mit Option, § 17, Sondervorauszahlung);
@@ -2170,7 +2164,8 @@ Fertig, wenn
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite
   auf das Eigenkapital;
 - alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, fehlende Rechnung für die Vorsteuer, Index fällig,
-  Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart: schon so);
+  Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart und fällige
+  Nebenkostenabrechnung: schon so);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Als Nächstes (Cashflow und Kategorien)

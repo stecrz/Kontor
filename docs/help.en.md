@@ -546,6 +546,11 @@ Under **Tenants** on a property's page: its leases with the rent of each month, 
 
 From a lease Kontor writes the standing invoice a rent with VAT needs as a PDF – numbered per area, with the area's letterhead of the day, kept in the receipt folder and linked to the property; a new one when the rent changes, naming the one it replaces.
 
+<a id="properties-charges"></a>
+### Service charge statement
+
+The tab **Service charges** on a property's page splits a year's operating costs – from its categories and entered by hand – among its tenants by area, units, persons, consumption or directly, deducts the advances paid and makes the statement as a PDF, with the deadline under Open.
+
 <a id="tax"></a>
 ## Tax
 

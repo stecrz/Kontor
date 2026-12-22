@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.297 (2026-12-22 17:50)
+- Immobilien: Reiter Nebenkosten – Betriebskostenabrechnung je Immobilie, Jahr und Mieter aus den Kategorien (Umlage je Kategorie nach § 2 BetrKV) und eingetragenen Kosten (WEG-Abrechnung, Ablesedienst)
+- Immobilien: Schlüssel Fläche, Einheiten, Personen (nach Tagen), Verbrauch mit Grundkostenanteil, direkt; Leerstand sowie Verwaltung und Instandhaltung bei Wohnungen trägt der Eigentümer
+- Immobilien: Vorauszahlungen aus Soll/Ist (Teilzahlung zuerst auf die Vorauszahlung), Umsatzsteuer bei Option, Nachzahlung oder Guthaben, § 35a bei Wohnungen
+- Immobilien: neue Vorauszahlung als Vorschlag in den Mietvertrag; Frist als Hinweis, fällige Abrechnungen am Reiter und unter Offen
+- Dokumente: Betriebskostenabrechnung als Brief im Briefkopf, mit Umsatzsteuer die Vorauszahlungen netto und ihre Steuer getrennt abgezogen; erstellt per Halten
+
 ## 3.18.296 (2026-12-22 17:44)
 - Tests: ein wackelnder Seitentest (Sperren nach dem Sprachwechsel) läuft stabil
 

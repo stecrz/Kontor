@@ -3868,6 +3868,371 @@ class Depreciation(unittest.TestCase):
                 self.assertEqual(round((reg["land"] - land_hand + sum(shared)) * 100), round((-pool + hand + calc_part) * 100))
 
 
+class ServiceCharges(unittest.TestCase):
+    """A property's service charge statement (service_charges.py) against cases reckoned by hand, to the cent: costs of the
+    categories by the day paid and by hand, kinds of § 2 BetrKV (management and upkeep only for business tenants), keys by area,
+    units and persons for the days a lease ran (empty space stays with the owner), by consumption with a fixed share by area,
+    direct amounts; net for a tenant with VAT plus its VAT; advances due and paid (a part payment pays the advance first), the
+    balance; § 35a for homes; the new advance (a month's share up to the whole euro); the deadline. All amounts made up."""
+    SC = __import__("service_charges")
+    LZ = __import__("leases")
+
+    def lease(self, lid, start, area, kind="housing", rents=None, **more):
+        raw = {"id": lid, "tenant": "Mieter " + lid.upper(), "start": start, "units": [{"name": "Einheit " + lid, "kind": kind, "area_sqm": area}],
+               "rents": rents or [{"from": start, "net": 700, "utilities": 150}]}
+        raw.update(more)
+        return self.LZ.normalized(raw)
+
+    def statement(self, raw, key, lzs, rows=(), paid=None, made=None, today=date(2027, 2, 1), vat_on=True):
+        st = self.SC.statement(self.SC.settings(raw), key, lzs, list(rows), paid or {}, made or {}, today, vat_on)
+        json.dumps(st)
+        self.assertEqual(st, self.SC.statement(self.SC.settings(raw), key, lzs, list(rows), paid or {}, made or {}, today, vat_on))
+        self.reconciles(st)
+        return st
+
+    def reconciles(self, st):
+        """Every cost is borne in full: the owner's part and the tenants' gross shares add up to it, to the cent; each lease's
+        costs are its lines, its total the costs and their VAT, its balance the total less what it paid."""
+        for it in st["items"]:
+            if not it["kind"]:
+                continue
+            got = [ln for lz in st["leases"] for ln in lz["lines"] if ln["item"] == it["id"]]
+            self.assertEqual(round((it["owner"] + sum(ln["gross"] for ln in got)) * 100), round(it["gross"] * 100), it)
+        for lz in st["leases"]:
+            self.assertEqual(round(sum(ln["amount"] for ln in lz["lines"]) * 100), round(lz["costs"] * 100))
+            self.assertEqual(round(lz["total"] * 100), round((lz["costs"] + lz["vat"]) * 100))
+            if lz["housing"]:
+                self.assertFalse([ln for ln in lz["lines"] if ln["kind"] in self.SC.COMMERCIAL_ONLY])
+            if lz["prepaid"] is not None:
+                self.assertEqual(round(lz["balance"] * 100), round((lz["total"] - lz["prepaid"]) * 100))
+                self.assertEqual(round(lz["balance_vat"] * 100), round((lz["vat"] - lz["prepaid_vat"]) * 100))
+            if lz["taxable"]:                                 # (the VAT exact: half a cent up, never a float's error)
+                q = Fraction(str(lz["costs"])) * Fraction(str(lz["rate"])) / 100
+                self.assertEqual(Fraction(str(lz["vat"])), Fraction(int(abs(q) * 100 + Fraction(1, 2)), 100) * (1 if q >= 0 else -1))
+        for it in st["items"]:                                # tenants together never bear more than a cost, unless said
+            if it["kind"] and it["gross"] >= 0 and it["id"] not in st["over"]:
+                self.assertGreaterEqual(it["owner"], -0.01, it)
+            elif it["kind"] and it["id"] not in st["over"]:   # (nor get more back than a refund)
+                self.assertLessEqual(it["owner"], 0.01, it)
+
+    def test_two_leases_empty_space_vat_direct_and_management(self):
+        """A home (80 m², all year, advances 150 + 80) and a shop (120 m² from April: 275 of 365 days, with VAT, advance 200) in a
+        building of 200 m² -- 40 m² empty all year, the shop's space until April. Grundsteuer 1,200 and insurance 900 from the
+        bookings, water 730 with 7 % VAT; heating 2,400 (19 %) from the meter reading, 1,300 and 800 directly; management 600 (19 %)
+        only for the shop. Home: 480.00 + 360.00 + 292.00 + 1,300.00 = 2,432.00 against 12 x 230 = 2,760.00: refund 328.00. Shop
+        (net: input tax deducted): 542.47 + 406.85 + 308.41 + 672.27 + 227.93 = 2,157.93, VAT 410.01, 2,567.94 against
+        9 x 238 = 2,142.00: owed 425.94. The owner bears 1,047.45."""
+        a = self.lease("a", "2025-01", 80, rents=[{"from": "2025-01", "net": 700, "utilities": 150, "heating": 80}])
+        b = self.lease("b", "2026-04", 120, "commercial", rents=[{"from": "2026-04", "net": 1500, "utilities": 200}], vat="taxable", vat_rate=19)
+        rows = [{"id": 1, "date": "2026-02-15", "amount": -1200, "path": "V / Haus / Grundsteuer", "rel": "grundsteuer", "rate": 0},
+                {"id": 2, "date": "2026-05-15", "amount": -730, "path": "V / Haus / Wasser", "rel": "wasser", "rate": 7},
+                {"id": 3, "date": "2026-06-15", "amount": -900, "path": "V / Haus / Versicherung", "rel": "versicherung", "rate": 0},
+                {"id": 4, "date": "2026-06-15", "amount": 5000, "path": "V / Haus / Miete", "rel": "miete", "rate": 0},
+                {"id": 5, "date": "2025-12-30", "amount": -999, "path": "V / Haus / Grundsteuer", "rel": "grundsteuer", "rate": 0},   # (paid before)
+                {"id": 6, "date": "2027-01-02", "amount": -999, "path": "V / Haus / Versicherung", "rel": "versicherung", "rate": 0}]  # (and after)
+        raw = {"area": 200, "cats": {p: {"kind": k, "key": "area"} for p, k in [("V / Haus / Grundsteuer", "1"), ("V / Haus / Wasser", "2"),
+                                                                                 ("V / Haus / Versicherung", "13")]},
+               "periods": {"2026-01": {"items": [{"id": "h1", "name": "Heizung", "kind": "4", "amount": 2400, "rate": 19, "key": "direct"},
+                                                  {"id": "h2", "name": "Verwaltung", "kind": "admin", "amount": 600, "rate": 19, "key": "area"}],
+                                       "values": {"h1": {"a": 1300, "b": 800}}}}}
+        paid = {"a": {"2026-%02d" % m: 930 for m in range(1, 13)}, "b": {"2026-%02d" % m: 2023 for m in range(4, 13)}}
+        st = self.statement(raw, "2026-01", [a, b], rows, paid)
+        self.assertEqual(([it["id"] for it in st["items"]], st["costs"], st["owner"], st["blocked"]),
+                         (["c:V / Haus / Grundsteuer", "c:V / Haus / Versicherung", "c:V / Haus / Wasser", "h1", "h2"], 5830.0, 1047.45, False))
+        self.assertEqual([it["owner"] for it in st["items"]], [177.53, 133.15, 108.0, 300.0, 328.77])
+        la, lb = st["leases"]
+        self.assertEqual([ln["amount"] for ln in la["lines"]], [480.0, 360.0, 292.0, 1300.0])
+        self.assertEqual((la["costs"], la["vat"], la["advances_due"], la["advances_paid"], la["balance"], la["days"]), (2432.0, 0.0, 2760.0, 2760.0, -328.0, 365))
+        self.assertEqual([(ln["total"], ln["amount"]) for ln in lb["lines"]],
+                         [(1200.0, 542.47), (900.0, 406.85), (682.24, 308.41), (2016.81, 672.27), (504.2, 227.93)])
+        self.assertEqual((lb["costs"], lb["vat"], lb["total"], lb["advances_due"], lb["balance"], lb["days"], lb["from"]),
+                         (2157.93, 410.01, 2567.94, 2142.0, 425.94, 275, "2026-04"))
+        # the new advance from the month after this one: the home's 1,132 / 12 = 94.33 -> 95 and heating 1,300 / 12 = 108.33 -> 109;
+        # the shop (no heating advance of its own: all in one) 2,157.93 / 9 = 239.77 -> 240 net
+        self.assertEqual(la["proposal"], {"from": "2027-03", "utilities": 95.0, "heating": 109.0, "now_utilities": 150.0, "now_heating": 80.0, "changes": True})
+        self.assertEqual((lb["proposal"]["utilities"], lb["proposal"]["heating"]), (240.0, 0.0))
+        self.assertEqual([h["kind"] for h in st["hints"]], ["commercial_only", "due"])
+        self.assertEqual((st["deadline"], la["status"], st["open"]), ("2027-12-31", "due", 1))
+        # without a VAT return in the area: said; a statement made for the home, the other done by hand
+        st = self.statement(raw, "2026-01", [a, b], rows, paid, made={"a": [{"number": "MV-2027-01"}]}, vat_on=False)
+        self.assertIn("vat_without_return", [h["kind"] for h in st["hints"]])
+        self.assertEqual(st["leases"][0]["status"], "made")
+
+    def test_persons_consumption_with_a_fixed_share_and_part_payments(self):
+        """Two homes of 100 m² in 300 m², 3 units: X all year with 2 persons, Y from July (184 days) with 3. Refuse 1,460 by persons
+        (person-days 2 x 365 + 3 x 184 = 1,282): 831.36 and 628.64. Heating 3,000 by consumption with 30 % fixed by area: 900 ->
+        300.00 and 151.23; 2,100 by 6,000 and 2,000 of 10,000 kWh -> 1,260.00 and 420.00 (the empty flat's 2,000 kWh: the owner's).
+        Grundsteuer 900 by units: 300.00 and 151.23. Garden 1,200 by area, § 35a service at 80 % labour: 400.00 (320.00) and
+        201.64 (161.31). X: 3,091.36 against 3,600 due, but March 1,100 and April only 200 of 1,300 paid: 3,500 -> refund 408.64.
+        Y: its payers unknown, 1,380.00 typed: owed 172.74. New advances: X 1,531.36 / 12 -> 128, heating 1,560 / 12 = 130;
+        Y 981.51 / 6 -> 164, heating 571.23 / 6 -> 96."""
+        x = self.lease("x", "2024-01", 100, rents=[{"from": "2024-01", "net": 1000, "utilities": 200, "heating": 100}])
+        y = self.lease("y", "2026-07", 100, rents=[{"from": "2026-07", "net": 900, "utilities": 150, "heating": 80}])
+        raw = {"start": 1, "area": 300, "units": 3, "periods": {"2026-01": {"items": [
+            {"id": "h1", "name": "Müllabfuhr", "kind": "8", "amount": 1460, "rate": 0, "key": "persons"},
+            {"id": "h2", "name": "Heizung", "kind": "4", "amount": 3000, "rate": 0, "key": "consumption", "fixed": 30, "unit": "kWh"},
+            {"id": "h3", "name": "", "kind": "1", "amount": 900, "rate": 0, "key": "units"},
+            {"id": "h4", "name": "Gartenpflege", "kind": "10", "amount": 1200, "rate": 0, "key": "area", "s35a": "service", "labour": 80}],
+            "persons": {"x": 2, "y": 3}, "values": {"h2": {"x": 6000, "y": 2000, "total": 10000}}, "prepaid": {"y": 1380}}}}
+        paid = {"x": {"2026-%02d" % m: 1300 for m in range(1, 13)}, "y": None}
+        paid["x"]["2026-03"], paid["x"]["2026-04"] = 1100, 200
+        st = self.statement(raw, "2026-01", [x, y], [], paid, today=date(2027, 1, 15))
+        lx, ly = st["leases"]
+        self.assertEqual([(ln["key"], ln["part"], ln["amount"]) for ln in lx["lines"]],
+                         [("persons", "", 831.36), ("area", "fixed", 300.0), ("consumption", "used", 1260.0), ("units", "", 300.0), ("area", "", 400.0)])
+        self.assertEqual([ln["amount"] for ln in ly["lines"]], [628.64, 151.23, 420.0, 151.23, 201.64])
+        self.assertEqual((lx["costs"], lx["advances_due"], lx["advances_paid"], lx["balance"], lx["s35a"]), (3091.36, 3600.0, 3500.0, -408.64, {"service": 320.0}))
+        self.assertEqual((ly["costs"], ly["advances_paid"], ly["prepaid"], ly["prepaid_typed"], ly["balance"], ly["s35a"]), (1552.74, None, 1380.0, True, 172.74, {"service": 161.31}))
+        self.assertEqual([it["owner"] for it in st["items"]], [0.0, 868.77, 448.77, 598.36])
+        self.assertEqual((lx["proposal"]["from"], lx["proposal"]["utilities"], lx["proposal"]["heating"]), ("2027-02", 128.0, 130.0))
+        self.assertEqual((ly["proposal"]["utilities"], ly["proposal"]["heating"]), (164.0, 96.0))
+        self.assertEqual([h["kind"] for h in st["hints"]], ["prepaid_short", "persons_from_leases", "due"])
+        # the persons of the whole building entered (2 empty-flat persons among them): each lease's share of 4 x 365
+        raw["periods"]["2026-01"]["persons_total"] = 4
+        st = self.statement(raw, "2026-01", [x, y], [], paid, today=date(2027, 1, 15))
+        self.assertEqual([lz["lines"][0]["amount"] for lz in st["leases"]], [730.0, 552.0])      # 1,460 x 730 / 1,460 and x 552 / 1,460
+        self.assertEqual(st["items"][0]["owner"], 178.0)
+
+    def test_costs_from_the_categories(self):
+        """The categories with a cost in the period: their bookings by the day paid, a refund deducted, a booking left out not counted;
+        a category with money in alone left out; a kind proposed from the name until set (the statement waits); net of the booking's
+        VAT rate for a tenant with VAT."""
+        a = self.lease("a", "2025-01", 100, "commercial", vat="taxable", vat_rate=19)
+        p = "V / Haus / "
+        rows = [{"id": 1, "date": "2026-03-01", "amount": -1190, "path": p + "Müllabfuhr", "rel": "muellabfuhr", "rate": 19},
+                {"id": 2, "date": "2026-09-01", "amount": 119, "path": p + "Müllabfuhr", "rel": "muellabfuhr", "rate": 19},
+                {"id": 3, "date": "2026-04-01", "amount": -500, "path": p + "Müllabfuhr", "rel": "muellabfuhr", "rate": 19},
+                {"id": 4, "date": "2026-04-01", "amount": -800, "path": p + "Hausgeld", "rel": "hausgeld", "rate": 0},
+                {"id": 5, "date": "2026-04-01", "amount": 900, "path": p + "Mieteinnahmen", "rel": "mieteinnahmen", "rate": 0}]
+        raw = {"area": 100, "periods": {"2026-01": {"skip": [3]}}}
+        st = self.statement(raw, "2026-01", [a], rows)
+        self.assertEqual([(it["name"], it["kind"], it["proposed"], it["gross"], it["net"], it["count"]) for it in st["items"]],
+                         [("Hausgeld", "", True, 800.0, 800.0, 1), ("Müllabfuhr", "8", True, 1071.0, 900.0, 2)])
+        self.assertTrue(st["blocked"])
+        self.assertEqual(st["hints"][0], {"kind": "proposed", "level": "warn", "count": 2})
+        self.assertEqual(st["leases"][0]["lines"][0]["amount"], 900.0)                # (proposed: counted, the letter waits)
+        self.assertEqual([(b["id"], b["skipped"]) for b in st["bookings"]], [(1, False), (3, True), (2, False)])
+        raw["cats"] = {p + "Müllabfuhr": {"kind": "8", "key": "area"}, p + "Hausgeld": {"kind": ""}}
+        st = self.statement(raw, "2026-01", [a], rows)
+        self.assertEqual((st["blocked"], st["leases"][0]["costs"], st["leases"][0]["vat"], st["owner"]), (False, 900.0, 171.0, 0.0))
+
+    def test_what_needs_a_look_and_the_deadline(self):
+        """Heating by area (HeizkostenV asks for consumption), a fixed share outside 30–50 %, a key whose total is 0, a direct amount
+        missing, units more than the total; a period still running (provisional, not due); the deadline: the end of the twelfth month
+        after the period (a period from July 2025: 30 June 2027) -- past it overdue; due_list: the last two periods ended, without a
+        statement made or one marked done, leases without advances left out."""
+        a = self.lease("a", "2024-01", 50)
+        b = self.lease("b", "2024-01", 50, rents=[{"from": "2024-01", "net": 500}])                      # (no advances)
+        raw = {"start": 7, "periods": {"2025-07": {"items": [
+            {"id": "h1", "name": "Heizung", "kind": "4", "amount": 1000, "rate": 0, "key": "area"},
+            {"id": "h2", "name": "Warmwasser", "kind": "5", "amount": 500, "rate": 0, "key": "consumption", "fixed": 60},
+            {"id": "h3", "name": "Aufzug", "kind": "7", "amount": 300, "rate": 0, "key": "persons"},
+            {"id": "h4", "name": "Wartung", "kind": "17", "amount": 200, "rate": 0, "key": "direct"}],
+            "values": {"h2": {"a": 10, "b": 10}}}}}
+        st = self.statement(raw, "2025-07", [a, b], today=date(2027, 7, 1))
+        kinds = [h["kind"] for h in st["hints"]]
+        for k in ("heating_area", "heating_fixed", "zero_total", "missing", "area_from_leases", "overdue"):
+            self.assertIn(k, kinds)
+        self.assertEqual((st["from"], st["to"], st["deadline"], st["leases"][0]["status"], st["leases"][1]["status"]), ("2025-07", "2026-06", "2027-06-30", "overdue", "none"))
+        self.assertEqual(st["leases"][0]["missing"], [{"item": "Aufzug", "key": "persons"}, {"item": "Wartung", "key": "direct"}])
+        self.assertEqual(st["items"][2]["owner"], 300.0)                              # (nobody counted: the owner's)
+        raw["units"] = 1
+        raw["periods"]["2025-07"]["items"][2]["key"] = "units"
+        self.assertIn("over", [h["kind"] for h in self.statement(raw, "2025-07", [a, b], today=date(2027, 7, 1))["hints"]])
+        st = self.statement(raw, "2026-07", [a, b], today=date(2027, 2, 1))
+        self.assertEqual((st["ended"], st["leases"][0]["status"], [h["kind"] for h in st["hints"]][-1:]), (False, "running", ["running"]))
+        self.assertEqual(self.SC.periods(self.SC.settings(raw), [a, b], date(2027, 2, 1))[:3], ["2026-07", "2025-07", "2024-07"])
+        im = {"charges": raw, "leases": [dict(a), dict(b)]}
+        self.assertEqual([(x["lease"], x["period"], x["deadline"], x["overdue"]) for x in self.SC.due_list(im, [], date(2027, 7, 1))],
+                         [("a", "2026-07", "2028-06-30", False), ("a", "2025-07", "2027-06-30", True)])
+        made = [{"lease": "a", "period": "2025-07"}]
+        raw["periods"]["2026-07"] = {"done": {"a": "2027-05-01"}}
+        self.assertEqual(self.SC.due_list({"charges": raw, "leases": [dict(a)]}, made, date(2027, 7, 1)), [])
+        self.assertEqual(self.SC.deadline(2026 * 12 + 11), date(2027, 12, 31))
+
+    def test_a_value_missing_holds_every_lease_back(self):
+        """A key whose total is the tenants' own sum (persons without the building's, consumption without a total): a value missing
+        for one would leave the others bearing its share -- missing for every lease, no statement; with the totals entered only for
+        the one without its value. A unit to measure without its m²: missing, said."""
+        a, b = self.lease("a", "2025-01", 80), self.lease("b", "2025-01", 80)
+        raw = {"area": 160, "periods": {"2026-01": {"items": [{"id": "h1", "name": "Müll", "kind": "8", "amount": 1000, "rate": 0, "key": "persons"},
+                                                             {"id": "h2", "name": "Wasser", "kind": "2", "amount": 1000, "rate": 0, "key": "consumption"}],
+                                                   "persons": {"a": 2}, "values": {"h2": {"a": 40}}}}}
+        st = self.statement(raw, "2026-01", [a, b])
+        self.assertEqual(st["leases"][0]["missing"], [{"item": "Müll", "key": "persons", "others": True}, {"item": "Wasser", "key": "consumption", "others": True}])
+        self.assertEqual(st["leases"][1]["missing"], [{"item": "Müll", "key": "persons"}, {"item": "Wasser", "key": "consumption"}])
+        raw["periods"]["2026-01"].update(persons_total=4, values={"h2": {"a": 40, "total": 100}})
+        st = self.statement(raw, "2026-01", [a, b])
+        self.assertEqual((st["leases"][0]["missing"], [ln["amount"] for ln in st["leases"][0]["lines"]]), ([], [500.0, 400.0]))
+        c = self.LZ.normalized({"id": "c", "tenant": "Mieter C", "start": "2025-01", "units": [{"name": "Wohnung C", "kind": "housing"}],
+                                "rents": [{"from": "2025-01", "net": 500, "utilities": 100}]})
+        st = self.statement({"area": 160, "periods": {"2026-01": {"items": [{"id": "h1", "kind": "1", "amount": 1000, "rate": 0, "key": "area"}]}}}, "2026-01", [a, c])
+        self.assertEqual(st["leases"][1]["missing"], [{"item": "", "key": "area"}])
+        self.assertIn({"kind": "no_area", "level": "warn", "lease": "Mieter C"}, st["hints"])
+        # the building's area from the leases: C's m² missing would leave A bearing it all (80 of 80) -- missing for both
+        st = self.statement({"periods": {"2026-01": {"items": [{"id": "h1", "kind": "1", "amount": 1000, "rate": 0, "key": "area"}]}}}, "2026-01", [a, c])
+        self.assertEqual([lz["missing"] for lz in st["leases"]], [[{"item": "", "key": "area", "others": True}], [{"item": "", "key": "area"}]])
+
+    def test_a_refund_by_direct_amounts_goes_back_to_the_tenants(self):
+        """A refund (a cost below 0) by direct amounts: each tenant's amount goes back to the tenant, never billed; more than the
+        refund: said, no statement."""
+        a, b = self.lease("a", "2025-01", 80), self.lease("b", "2025-01", 80)
+        raw = {"area": 160, "periods": {"2026-01": {"items": [{"id": "h1", "name": "Erstattung Heizung", "kind": "4", "amount": -100, "rate": 0, "key": "direct"}],
+                                                   "values": {"h1": {"a": 50, "b": 30}}}}}
+        st = self.statement(raw, "2026-01", [a, b])
+        self.assertEqual(([lz["costs"] for lz in st["leases"]], st["items"][0]["owner"], st["over"]), ([-50.0, -30.0], -20.0, []))
+        raw["periods"]["2026-01"]["values"]["h1"]["b"] = 60
+        st = self.statement(raw, "2026-01", [a, b])
+        self.assertEqual((st["over"], [h["kind"] for h in st["hints"] if h["kind"] == "over"]), (["h1"], ["over"]))
+
+    def test_tenants_never_bear_more_than_the_cost(self):
+        """More persons, consumption or direct amounts than the total: said, and no statement until put right. Shares to the cent
+        add up to no more than the cost: 100.01 between two equal homes is 50.01 and 50.00, not 50.01 twice."""
+        a, b = self.lease("a", "2025-01", 80), self.lease("b", "2025-01", 80)
+        for item, per in (({"key": "persons"}, {"persons": {"a": 2, "b": 2}, "persons_total": 2}),
+                          ({"key": "consumption"}, {"values": {"h1": {"a": 40, "b": 40, "total": 50}}}),
+                          ({"key": "direct"}, {"values": {"h1": {"a": 600, "b": 500}}})):
+            raw = {"area": 160, "periods": {"2026-01": dict(per, items=[dict(item, id="h1", name="Posten", kind="17", amount=1000, rate=0)])}}
+            st = self.statement(raw, "2026-01", [a, b])
+            self.assertEqual((st["over"], st["hints"][0]["kind"]), (["h1"], "over"), item)
+        st = self.statement({"area": 160, "periods": {"2026-01": {"items": [{"id": "h1", "kind": "1", "amount": 100.01, "rate": 0, "key": "area"}]}}}, "2026-01", [a, b])
+        self.assertEqual(([lz["costs"] for lz in st["leases"]], st["owner"]), ([50.01, 50.0], 0.0))
+
+    def test_vat_to_the_cent_and_the_advances_with_it(self):
+        """A shop with VAT: 176.50 net costs -> 33.54 VAT (33.535 up, not a float's 33.53); advances of 42.50 net invoiced with
+        8.08 VAT a month (8.075 up): 12 x 50.58 = 606.96 paid, 96.96 of it VAT -- refund 396.92, of it 63.42 VAT."""
+        a = self.lease("a", "2025-01", 100, "commercial", rents=[{"from": "2025-01", "net": 900, "utilities": 42.5}], vat="taxable", vat_rate=19)
+        raw = {"area": 100, "periods": {"2026-01": {"items": [{"id": "h1", "kind": "1", "amount": 176.5, "rate": 0, "key": "area"}]}}}
+        st = self.statement(raw, "2026-01", [a], paid={"a": {"2026-%02d" % m: 1121.58 for m in range(1, 13)}})
+        lz = st["leases"][0]
+        self.assertEqual((lz["costs"], lz["vat"], lz["total"], lz["advances_due"], lz["prepaid"], lz["prepaid_vat"], lz["balance"], lz["balance_vat"]),
+                         (176.5, 33.54, 210.04, 606.96, 606.96, 96.96, -396.92, -63.42))
+
+    def test_periods_newest_first(self):
+        """A lease from long ago: the newest 60 periods (the one running first); none yet when every lease is to come."""
+        old = self.lease("a", "1962-04", 80)
+        got = self.SC.periods(self.SC.settings({}), [old], date(2027, 2, 1))
+        self.assertEqual((len(got), got[0], got[-1]), (60, "2027-01", "1968-01"))
+        self.assertEqual(self.SC.periods(self.SC.settings({}), [self.lease("b", "2028-03", 80)], date(2027, 2, 1)), [])
+
+    def test_settings_refused_and_the_new_advance(self):
+        """Settings checked when saved (strict: the reason as a key), broken ones left out when read; the new advance entered as a
+        rent stage of its own (the rest of the rent as it is then), never in a month with a stage already."""
+        S = self.SC
+        for raw, key in (({"kind": "99"}, "sc_err_kind"), ({"kind": "1", "key": "floor"}, "sc_err_key"), ({"kind": "4", "key": "consumption", "fixed": 120}, "sc_err_fixed"),
+                         ({"kind": "1", "s35a": "garden"}, "sc_err_s35a"), ({"kind": "1", "s35a": "service", "labour": -1}, "sc_err_labour"), ("x", "sc_err_setting")):
+            with self.assertRaises(ValueError) as e:
+                S.cat_setting(raw, strict=True)
+            self.assertEqual(str(e.exception), key)
+        for raw, key in (({"kind": "2", "amount": "x", "rate": 0}, "sc_err_amount"), ({"kind": "2", "amount": 10, "rate": 5}, "sc_err_rate"), ({"kind": "x", "amount": 1}, "sc_err_kind")):
+            with self.assertRaises(ValueError) as e:
+                S.hand_item(raw, strict=True)
+            self.assertEqual(str(e.exception), key)
+        got = S.settings({"start": 13, "area": -5, "cats": {"a": {"kind": "99"}, "b": {"kind": "2"}}, "periods": {"x": {}, "2026-01": {"items": [{"kind": "x"}, {"id": "h1", "kind": "1", "amount": 5, "rate": 0}]}}})
+        self.assertEqual((got["start"], got["area"], list(got["cats"]), list(got["periods"]), [h["id"] for h in got["periods"]["2026-01"]["items"]]), (1, None, ["b"], ["2026-01"], ["h1"]))
+        lz = {"id": "a", "tenant": "Mieter A", "start": "2025-01", "units": [], "rents": [{"from": "2025-01", "net": 700, "utilities": 150, "heating": 80, "other": 20}]}
+        out = S.apply_advance(lz, "2027-03", 95, 109)
+        self.assertEqual({k: out["rents"][-1][k] for k in ("from", "net", "utilities", "heating", "other", "reason")},
+                         {"from": "2027-03", "net": 700.0, "utilities": 95.0, "heating": 109.0, "other": 20.0, "reason": "utilities"})
+        self.assertEqual(self.LZ.rent_in(out, "2027-02")["utilities"], 150.0)
+        for month in ("2027-03", "2025-01"):
+            with self.assertRaises(ValueError):
+                S.apply_advance(out if month == "2027-03" else lz, month, 1, 0)
+        # a lease ending: no new advance
+        st = self.statement({"area": 50, "periods": {"2026-01": {"items": [{"id": "h1", "kind": "1", "amount": 600, "rate": 0, "key": "area"}]}}},
+                            "2026-01", [self.lease("a", "2025-01", 50, end="2027-01")])
+        self.assertIsNone(st["leases"][0]["proposal"])
+
+    def test_random_service_charges(self):
+        """Random buildings (area and units set or from the leases, empty space), random leases (homes and businesses, with VAT or
+        without, starting and ending anywhere, advances with heating or without, payments short or late), random costs from
+        categories and by hand (every kind, key, fixed share, § 35a, VAT rate, refunds, bookings left out): every cost borne in full
+        -- the owner's part and the tenants' gross shares add up to it, to the cent; each lease's costs, VAT, balance from its lines;
+        no home bears management or upkeep; the advances paid never more than due; the share of a timed key never more than the
+        lease holds for its days; a new advance never below the month's share nor a euro above; built twice the same."""
+        for seed in F.fuzz_seeds("Nebenkosten"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.random_statement(random.Random(seed))
+
+    def random_statement(self, rnd):
+        S = self.SC
+        y = rnd.randint(2022, 2027)
+        start = rnd.choice([1, 1, 1, 7, rnd.randint(1, 12)])
+        key = "%04d-%02d" % (y, start)
+        a = y * 12 + start - 1
+        lzs = []
+        for n in range(rnd.randint(0, 5)):
+            s0 = a + rnd.randint(-30, 11)
+            kind = rnd.choice(["housing", "housing", "commercial", "other", "parking"])
+            heat = rnd.choice([0, 0, round(rnd.uniform(20, 200), 2)])
+            raw = {"id": "l%d" % n, "tenant": "Mieter %d" % n, "start": S.key_of(s0),
+                   "units": [{"name": rnd.choice(["Einheit %d" % n, "Einheit 0"]), "kind": kind, "area_sqm": round(rnd.uniform(10, 300), rnd.choice([0, 1, 2]))}],
+                   "rents": [{"from": S.key_of(s0), "net": round(rnd.uniform(300, 3000), 2), "utilities": rnd.choice([0, round(rnd.uniform(20, 400), 2)]), "heating": heat}]}
+            if rnd.random() < 0.3:
+                raw["rents"].append({"from": S.key_of(s0 + rnd.randint(1, 20)), "net": round(rnd.uniform(300, 3000), 2), "utilities": round(rnd.uniform(0, 400), 2), "heating": heat})
+            if rnd.random() < 0.3:
+                raw["end"] = S.key_of(s0 + rnd.randint(1, 30))
+            if kind != "housing" and rnd.random() < 0.6:
+                raw.update(vat="taxable", vat_rate=rnd.choice([19, 19, 7]))
+            try:
+                lzs.append(self.LZ.normalized(raw))
+            except ValueError:
+                continue
+        paths = ["V / Haus / " + n for n in ("Grundsteuer", "Wasser", "Heizkosten", "Müllabfuhr", "Hausgeld", "Versicherung", "Verwaltung", "Aufzug")]
+        rows = []
+        for i in range(rnd.randint(0, 25)):
+            p = rnd.choice(paths)
+            amt = -round(rnd.uniform(1, 5000), 2) if rnd.random() < 0.85 else round(rnd.uniform(1, 500), 2)
+            d = date(y, start, 1) + timedelta(days=rnd.randint(-40, 400))
+            rows.append({"id": i + 1, "date": d.isoformat(), "amount": amt, "path": p, "rel": S.fold(p.split(" / ")[-1]), "rate": rnd.choice([0, 7, 19])})
+        kinds = list(S.KINDS) + [""]
+        cats = {}
+        for p in paths:
+            if rnd.random() < 0.7:
+                k = rnd.choice(kinds)
+                cats[p] = {"kind": k, "key": rnd.choice(S.KEYS), "fixed": rnd.choice([None, 0, 30, 50, 70]), "unit": "", "s35a": rnd.choice(["", "service", "craft"]), "labour": rnd.choice([None, 50, 100])}
+        items, values, persons = [], {}, {}
+        for j in range(rnd.randint(0, 6)):
+            items.append({"id": "h%d" % (j + 1), "name": rnd.choice(["", "Posten %d" % j]), "kind": rnd.choice(S.KINDS), "amount": round(rnd.uniform(-50, 6000), 2),
+                          "rate": rnd.choice([0, 7, 19]), "key": rnd.choice(S.KEYS), "fixed": rnd.choice([None, 30, 40]), "s35a": rnd.choice(["", "craft"]), "labour": rnd.choice([None, 60])})
+        for it in [{"id": "c:" + p} for p in cats] + items:
+            values[it["id"]] = {lz["id"]: round(rnd.uniform(0, 3000), rnd.choice([0, 2])) for lz in lzs if rnd.random() < 0.8}
+            if rnd.random() < 0.4:
+                values[it["id"]]["total"] = round(rnd.uniform(0, 20000), 2)
+        for lz in lzs:
+            if rnd.random() < 0.7:
+                persons[lz["id"]] = rnd.choice([1, 2, 3, 4, 1.5])
+        per = {"items": items, "values": values, "persons": persons, "skip": rnd.sample([r["id"] for r in rows], k=min(len(rows), rnd.randint(0, 2))),
+               "prepaid": {lz["id"]: round(rnd.uniform(0, 5000), 2) for lz in lzs if rnd.random() < 0.2}}
+        if rnd.random() < 0.4:
+            per["persons_total"] = rnd.choice([1, 5, 12.5])
+        raw = {"start": start, "area": rnd.choice([None, round(rnd.uniform(50, 1500), 2)]), "units": rnd.choice([None, rnd.randint(1, 12)]), "cats": cats, "periods": {key: per}}
+        paid = {}
+        for lz in lzs:
+            if rnd.random() < 0.15:
+                paid[lz["id"]] = None
+                continue
+            paid[lz["id"]] = {S.key_of(k): round(rnd.choice([0, rnd.uniform(0, 5000), 99999]), 2) for k in range(a - 2, a + 14) if rnd.random() < 0.85}
+        today = date(y, start, 1) + timedelta(days=rnd.randint(-30, 1200))
+        st = self.statement(raw, key, lzs, rows, paid, today=today, vat_on=rnd.random() < 0.8)
+        pdays = st["days"]
+        for lz in st["leases"]:
+            if lz["advances_paid"] is not None:
+                self.assertLessEqual(lz["advances_paid"], lz["advances_due"] + 0.005)
+            for ln in lz["lines"]:
+                if ln["key"] in S.TIMED and ln["base_total"] and ln["measure"] is not None and ln["total"] > 0:
+                    f = ln["measure"] * lz["days"] / (ln["base_total"] * pdays) if ln["key"] != "persons" or st["persons_total"] is not None else None
+                    if f is not None:                    # (the total shown is rounded to the cent: as much more as the share makes of it)
+                        self.assertLessEqual(abs(ln["amount"]), abs(ln["total"] * f) + 0.0101 + 0.0051 * f, ln)   # (a share to the cent: at most a cent from its exact value)
+            p = lz["proposal"]
+            if p:
+                n = len([k for k in range(a, a + 12) if S.key_of(k) >= lz["from"] and S.key_of(k) <= lz["to"]])
+                heat = sum(ln["amount"] for ln in lz["lines"] if ln["kind"] in S.HEATING) if p["now_heating"] else 0.0
+                rest = round(lz["costs"] - heat, 2)
+                for got, q in ((p["utilities"], rest), (p["heating"], heat)):
+                    self.assertEqual(got, float(-(-round(q * 100) // (n * 100)) if q > 0 else 0), (got, q, n))   # (up to the whole euro)
+
+
 class PropertyLikeADepot(Reconciles):
     """A property -- private or in a partnership -- reckoned like a depot (the framework): the area comes from the account, the
     investment from its linked branch, what a payment was only from the levels below that branch (the ones above are free).

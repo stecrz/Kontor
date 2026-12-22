@@ -14,12 +14,14 @@ it is that month's invoice, UStAE 14.5 (17)), the amounts without tax by rate, t
 that the letting is free of tax (§ 4 Nr. 12 a UStG). A letter of made-up content shows how the company's letters look (sample)."""
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 
 import leases
 import pdf_write as P
+from service_charges import NAMES as NAMES_SC
 
 MONTHS_DE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
 FIELDS = ("name", "short", "street", "zip", "city", "register", "management", "tax_number", "vat_id", "bank", "iban", "bic", "email",
@@ -27,6 +29,7 @@ FIELDS = ("name", "short", "street", "zip", "city", "register", "management", "t
 DEFAULT_COLOR = "#1f4e79"                                    # the rule over the footer where the company names no colour
 GREETING = "Mit freundlichen Grüßen"
 PREVIEW = "VORSCHAU – keine Rechnung"                   # the number a preview shows (none given)
+PREVIEW_SC = "VORSCHAU – keine Abrechnung"
 NEEDED = ("name", "street", "zip", "city")                   # ... and a tax number or a VAT ID (§ 14 (4) Nr. 2 UStG)
 
 
@@ -340,6 +343,143 @@ def rent_invoice(c: Dict[str, str], lease: dict, prop: dict, month: str, no: str
     if replaces:
         let.para("Sie ersetzt die Dauerrechnung Nr. %s vom %s%s." % (replaces.get("number") or "", _dmy(replaces.get("date") or ""),
                                                                     (" (%s)" % replaces["reason"]) if replaces.get("reason") else ""))
+    let.closing()
+    return let.finish()
+
+
+# -- the service charge statement of a lease (service_charges.py) ------------------------------------------------------------
+def _de(v: Optional[float], dec: int = 2) -> str:
+    """1234.5 -> 1.234,50 (dec 2); a quantity with as many places as it has (80 -> 80, 12.5 -> 12,5)."""
+    if v is None:
+        return "–"
+    s = ("%.*f" % (dec, abs(v))) if dec else ("%.4f" % abs(v)).rstrip("0").rstrip(".")
+    whole, _, frac = s.partition(".")
+    groups = []
+    while whole:
+        groups.insert(0, whole[-3:]); whole = whole[:-3]
+    return ("-" if v < 0 else "") + ".".join(groups) + ("," + frac if frac else "")
+
+
+def _dm(m: str, end: bool = False) -> str:
+    """The first (end: the last) day of a month, DD.MM.YYYY."""
+    k = leases.month_key(m)
+    y, mo = k // 12, k % 12 + 1
+    if end:
+        return "%02d.%02d.%d" % (calendar.monthrange(y, mo)[1], mo, y)
+    return "01.%02d.%d" % (mo, y)
+
+
+UNIT = {"area": "m²", "units": "", "persons": ""}
+
+
+def statement_advance(lease: dict, st: dict, made: date) -> Optional[dict]:
+    """The new advance the lease holds after the period (a stage "utilities" from a month after it, not before the month the
+    statement is made) and the one before it -- what the statement announces; None where there is none."""
+    end = leases.month_key(st["to"])
+    now = made.year * 12 + made.month - 1
+    new = [r for r in lease.get("rents") or [] if r.get("reason") == "utilities" and leases.month_key(r["from"]) > end
+           and leases.month_key(r["from"]) >= now]
+    if not new:
+        return None
+    r = new[-1]
+    before = leases.rent_in(lease, leases.month_of(leases.month_key(r["from"]) - 1)) or {}
+    return {"from": r["from"], "utilities": r["utilities"], "heating": r["heating"], "was_utilities": before.get("utilities") or 0.0,
+            "was_heating": before.get("heating") or 0.0}
+
+
+def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row: dict, no: str, made: date, fonts=None, logo=None) -> bytes:
+    """The service charge statement of one lease (row: its part of st, service_charges.statement), number no, made on the day
+    made: the period and the tenant's time in it, every cost with its total, its key with the building's total and the tenant's
+    part, the tenant's share; the VAT where the landlord opted for it; the advances paid deducted, what is owed or refunded and
+    by when; the shares of § 35a EStG for a home; a new advance where one was entered. ValueError where the company's details
+    lack what it needs."""
+    if missing(c):
+        raise ValueError("company")
+    to = recipient(lease, P.HELVETICA[0] if fonts is None else fonts[0])
+    let = Letter(c, made, "Betriebskostenabrechnung %s" % no, lease.get("tenant") or "", fonts, logo)
+    let.address(to)
+    let.date_line()
+    let.title("Betriebskostenabrechnung Nr. %s" % no)
+    units = ", ".join(u["name"] for u in lease.get("units") or [] if u.get("name"))
+    span = "%s – %s" % (_dm(st["from"]), _dm(st["to"], True))
+    own = "%s – %s (%d von %d Tagen)" % (_dm(row["from"]), _dm(row["to"], True), row["days"], row["period_days"]) if row["days"] < row["period_days"] else ""
+    let.refs([("Bezug", "Mietvertrag" + (" " + lease["contract"] if lease.get("contract") else "") + " (Beginn %s)" % month_de(lease["start"])),
+              ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units), ("Abrechnungszeitraum", span),
+              ("Ihr Nutzungszeitraum", own)])
+    let.para("Sehr geehrte Damen und Herren,", after=8)
+    let.para("für den Abrechnungszeitraum rechnen wir die Betriebskosten wie folgt ab: je Kostenart die Gesamtkosten des Hauses, "
+             "der Verteilerschlüssel mit seiner Gesamtmenge und Ihrem Anteil daran, und Ihr Betrag." +
+             (" Nach Fläche, Einheiten und Personen verteilte Kosten tragen Sie für Ihren Nutzungszeitraum." if any(ln["timed"] for ln in row["lines"]) else ""),
+             after=10)
+    tax = row["taxable"]
+    rows, lines = [], []
+    for ln in row["lines"]:                     # (one line per kind of cost: two categories of one kind together)
+        # (a category by its kind of § 2 BetrKV -- "other operating costs" by its own name: only what was agreed one by one counts)
+        name = ln["name"] if (not str(ln["item"]).startswith("c:") or ln["kind"] == "17") and ln["name"] else NAMES_SC.get(ln["kind"], ln["name"])
+        same = next((x for x in lines if (x["label"], x["key"], x["part"], x["percent"], x["base_total"], x["measure"], x["unit"]) ==
+                     (name, ln["key"], ln["part"], ln["percent"], ln["base_total"], ln["measure"], ln["unit"])), None)
+        if same and ln["key"] != "direct":
+            same["total"] = round(same["total"] + ln["total"], 2)
+            same["amount"] = round(same["amount"] + ln["amount"], 2)
+        else:
+            lines.append(dict(ln, label=name))
+    for ln in lines:
+        name = ln["label"]
+        if ln["part"] == "fixed":
+            name += " – Grundkosten %s %%" % _de(ln["percent"], 0)
+        elif ln["part"] == "used":
+            name += " – Verbrauchskosten %s %%" % _de(ln["percent"], 0)
+        unit = UNIT.get(ln["key"], ln.get("unit") or "")
+        q = lambda v: "–" if v is None else (_de(round(v, 2), 0) + (" " + unit if unit else ""))   # (persons on average: 3,51)
+        key = {"area": "Fläche", "units": "Einheiten", "persons": "Personen", "consumption": "Verbrauch", "direct": "Einzelabrechnung"}[ln["key"]]
+        rows.append(([name, _de(ln["total"]), "", key, q(None if ln["key"] == "direct" else ln["base_total"]), q(ln["measure"]), _de(ln["amount"])], "row"))
+    rows.append((["Summe Ihrer Kosten" + (" (netto)" if tax else ""), "", "", "", "", "", _de(row["costs"])], "subtotal"))
+    let.table([("Kostenart", 0.25, "left"), ("Gesamtkosten" + (" netto" if tax else ""), 0.16, "right"), ("", 0.03, "left"),   # (room between
+               ("Schlüssel", 0.15, "left"), ("Gesamt", 0.13, "right"), ("Ihr Anteil", 0.13, "right"), ("Ihr Betrag", 0.15, "right")], rows)  # a figure and a word)
+    amounts = []
+    if tax:                                      # (the advances were invoiced with their VAT: deducted with it, § 14 Abs. 5 S. 2 UStG)
+        pv = row["prepaid_vat"] or 0.0
+        amounts += [("Ihre Kosten (netto)", row["costs"], "row"), ("zuzüglich Umsatzsteuer %s" % _percent(row["rate"]), row["vat"], "row"),
+                    ("Ihre Kosten (brutto)", row["total"], "subtotal"),
+                    ("abzüglich Ihrer Vorauszahlungen (netto)", -round(row["prepaid"] - pv, 2), "row"),
+                    ("abzüglich der darauf entfallenden Umsatzsteuer", -pv, "row")]
+    else:
+        amounts.append(("Ihre Kosten", row["total"], "row"))
+        amounts.append(("abzüglich Ihrer Vorauszahlungen", -row["prepaid"], "row"))
+    bal = row["balance"]
+    amounts.append(("Nachzahlung" if bal > 0 else "Guthaben" if bal < 0 else "Ergebnis", abs(bal), "total"))
+    let.amounts(amounts)
+    if tax and bal:
+        bv = row["balance_vat"] or 0.0
+        nv, what = round(bal - bv, 2), "Die Nachzahlung" if bal > 0 else "Das Guthaben"
+        if nv * bal >= 0 and bv * bal >= 0:
+            let.para("%s enthält %s Umsatzsteuer (%s) auf %s netto." % (what, euro(abs(bv)), _percent(row["rate"]), euro(abs(nv))))
+        else:                                    # (net and VAT of opposite signs: each as it goes into the balance)
+            d = 1 if bal > 0 else -1
+            let.para("%s setzt sich zusammen aus %s netto und %s Umsatzsteuer (%s)." % (what, euro(d * nv), euro(d * bv), _percent(row["rate"])))
+    if bal > 0:
+        by = date.fromordinal(made.toordinal() + 30).strftime("%d.%m.%Y")
+        let.para("Bitte überweisen Sie die Nachzahlung von %s bis zum %s%s." % (euro(bal), by, " auf das unten genannte Konto" if c["iban"] else ""))
+    elif bal < 0:
+        let.para("Das Guthaben von %s überweisen wir Ihnen in den nächsten Tagen." % euro(-bal))
+    else:
+        let.para("Ihre Vorauszahlungen decken Ihre Kosten genau.")
+    let.para("Der Vermieter hat nach § 9 UStG auf die Steuerbefreiung der Vermietung verzichtet." if tax else
+             "Die Vermietung ist nach § 4 Nr. 12 Buchstabe a UStG von der Umsatzsteuer befreit.")
+    s35 = row.get("s35a") or {}
+    if s35:
+        let.para("Darin enthalten sind Aufwendungen nach § 35a EStG (Ihr Anteil an den Arbeitskosten), die Sie in Ihrer "
+                 "Einkommensteuererklärung geltend machen können:", after=6)
+        let.amounts([(w, s35[k], "row") for k, w in (("service", "Haushaltsnahe Dienstleistungen (§ 35a Abs. 2 EStG)"),
+                                                     ("craft", "Handwerkerleistungen (§ 35a Abs. 3 EStG)")) if s35.get(k)])
+    adv = statement_advance(lease, st, made)
+    if adv:
+        parts = ["%s für Betriebskosten" % euro(adv["utilities"])] + (["%s für Heizkosten" % euro(adv["heating"])] if adv["heating"] or adv["was_heating"] else [])
+        was = ["%s" % euro(adv["was_utilities"])] + (["%s" % euro(adv["was_heating"])] if adv["heating"] or adv["was_heating"] else [])
+        let.para("Nach dieser Abrechnung %spassen wir Ihre monatliche Vorauszahlung an: ab %s %s (bisher %s)%s." % (
+            "(§ 560 Abs. 4 BGB) " if row["housing"] else "", month_de(adv["from"]), " und ".join(parts), " und ".join(was),
+            ", jeweils zuzüglich Umsatzsteuer" if tax else ""))
+    let.para("Die Rechnungen und Belege zu dieser Abrechnung können Sie nach Absprache bei uns einsehen.")
     let.closing()
     return let.finish()
 

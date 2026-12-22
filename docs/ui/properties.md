@@ -380,6 +380,63 @@ net rent, service charge advance, heating, other, reason, note -- the first no l
 (IBAN, name); Mietanpassung: none, Index (base month, base value, threshold % or points, pass-on %, months at least, effective),
 Staffel (month and net rent per step) or fester Satz (% every n months).
 
+## properties.charges — Nebenkosten
+The service charge statement (Betriebskostenabrechnung) of the property for one period and each of its leases (tab Nebenkosten;
+the number = statements due). Abrechnungszeitraum: twelve months from the month set (beginnt im; January = calendar year), the
+newest first, as far back as the leases go. Costs come from the bookings of the property's categories in its area within the
+period (booking date: what was paid then -- the cash principle) and from costs entered on the tab (owners' statement, meter
+reading service). Nothing is written to MoneyMoney; settings, values and costs entered are saved with the property. The
+statement follows § 556 BGB and the BetrKV; the calculation is in service_charges.py.
+
+### properties.charges.hints — Hinweise
+Warn: categories only proposed (the letter waits until each is confirmed), values a key needs missing for a lease (where the
+tenants' sum is the total -- persons without the building's, consumption without a total -- for every lease: "Werte anderer
+Mieter"), a unit without its m² on the lease, advances paid unknown (no payer on the lease: type the amount), a lease with VAT
+in an area without VAT return, a key whose total is 0 or smaller than the tenants' sum (also direct amounts above the cost: no
+statement until put right), heating split by area (HeizkostenV asks for consumption), a fixed share outside 30–50 %,
+statements due by the deadline or past it (end of the 12th month after the period, § 556 Abs. 3 BGB: for homes no claim after
+it, a refund still owed). Info: area or units taken from the leases (empty units without a lease missing), persons only of the
+tenants, management or upkeep (business tenants only), the period still running (provisional), less paid than due.
+
+### properties.charges.basis — Grundlagen
+Gesamtfläche (m²) and Einheiten of the whole building, empty ones included -- the share of empty space stays with the owner;
+empty: the sum of the leases' units (named units counted once). Persons per lease and Personen im Haus only where a key by
+persons is used (average over the period; empty: the tenants' sum).
+
+### properties.charges.costs — Kosten
+One row per category with costs in the period (name, bookings, gross amount) and per cost entered (name, amount, VAT 0/7/19 %).
+Umlage: the kind of § 2 BetrKV (1–17), Verwaltung or Instandhaltung (only for business leases), or not passed on. Kontor
+proposes the kind from the category's name ("Vorschlag"; nothing counts until confirmed). Schlüssel: area (default), units,
+persons, consumption (with a fixed share by area -- heating 30–50 % -- and its unit; values per lease and the total below the
+row; empty total: the tenants' sum) or direct (an amount per lease, e.g. from the heating cost statement -- for a refund what goes back to the tenant; the rest stays
+with the owner). § 35a: household service or tradesmen with the labour share in % -- named to tenants of homes.
+Below: what is passed on (gross) and what the owner bears (empty space, business-only kinds for homes, rounding). The bookings
+of the categories passed on can each be left out (switch).
+
+### properties.charges.lease — Abrechnung je Mieter
+Per lease with time in the period: its months and days (area, units and persons count by days; consumption and direct in
+full), each cost with the total (net for a lease with VAT: the input tax is deducted, gross otherwise), the split (key, the
+tenant's measure / the total, days) and the share. Status: made (number, date, link), done (made outside Kontor), due by /
+deadline passed, no advances.
+
+### properties.charges.result — Ergebnis
+Costs (with VAT: net, VAT at the lease's rate, gross), the advances paid -- Soll (the rent stages' service charge and heating
+advances in the period) and paid (the tenant's payments from the payers on the lease, a part payment counting first as advance);
+a typed amount replaces it; with VAT the VAT in them as the standing invoice named it, deducted apart in the letter --, the
+balance: Nachzahlung (owed) or Guthaben (refund); unknown while the advances paid are. Shares to the cent by largest remainder:
+the tenants together never bear more than the cost.
+
+### properties.charges.advance — Neue Vorauszahlung
+After the period: the costs / 12, rounded up to whole euros (§ 560 Abs. 4 BGB, no margin), split into service charges and heating
+as the lease has them, from the month after this one. "Eintragen" adds it as a rent stage (reason: service charges) to the
+lease; the statement then names it.
+
+### properties.charges.letter — Abrechnung als Brief
+Vorschau (PDF, marked, no number, nothing kept), Abrechnung erstellen (held): the next number of the area's series, the PDF in
+the receipt folder under Export/Dokumente, kept in Kontor's register and linked under Dokumente; the lease no longer counts as
+due. Only after the period, every category confirmed, every value entered, the advances paid known and the area's letterhead
+complete (else the reason below). Erledigt: for a statement made elsewhere.
+
 ## properties.documents — Dokumente
 Single files on the Mac linked to this investment (a property's tab Dokumente, the card Dokumente on the page of another
 investment you made): contract, appraisal …, all optional; no folders. Each row: title, kind as a tag, path, date linked; the

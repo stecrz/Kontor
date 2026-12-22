@@ -77,5 +77,6 @@
  "properties-depreciation": ["Abschreibung Gebäude Grund und Boden", "Notarrechnung aufteilen Grundschuld", "anschaffungsnahe Herstellungskosten 15 Prozent"],
  "properties-leases": ["Mietvertrag Indexmiete Schwelle erreicht", "Miete Rückstand Mieter", "Staffelmiete Erhöhung eintragen"],
  "properties-invoice": ["Dauerrechnung Mieter erstellen", "Rechnung Miete Umsatzsteuer PDF", "Briefkopf Steuernummer Rechnungsnummer"],
+ "properties-charges": ["Nebenkostenabrechnung erstellen", "Betriebskosten umlegen Schlüssel Fläche", "Nachzahlung Guthaben Vorauszahlung Mieter"],
  "letterhead": ["Logo auf Rechnung", "Briefkopf Bankverbindung IBAN", "Schrift Futura Brief", "Firmierung ändern Briefpapier"]
 }
