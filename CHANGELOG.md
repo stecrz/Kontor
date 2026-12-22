@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.298 (2026-12-22 18:27)
+- Immobilien: Mieterhöhung nach Index als Schreiben an den Mieter – PDF im Belegordner, an der Immobilie verknüpft
+- Immobilien: Am Vertrag und unter „Offen“ steht, bis wann das Schreiben zugehen muss; „Schon mitgeteilt“ vermerkt es ohne Schreiben
+- Immobilien: Wohnung immer nach § 557b BGB (übernächster Monat, ein Jahr unverändert); nach neu vereinbarter Miete erst den Basismonat verschieben
+- Immobilien: kein falsches „VPI unbekannt“ mehr nach dem Eintragen einer Indexstufe
+
 ## 3.18.297 (2026-12-22 17:50)
 - Immobilien: Reiter Nebenkosten – Betriebskostenabrechnung je Immobilie, Jahr und Mieter aus den Kategorien (Umlage je Kategorie nach § 2 BetrKV) und eingetragenen Kosten (WEG-Abrechnung, Ablesedienst)
 - Immobilien: Schlüssel Fläche, Einheiten, Personen (nach Tagen), Verbrauch mit Grundkostenanteil, direkt; Leerstand sowie Verwaltung und Instandhaltung bei Wohnungen trägt der Eigentümer

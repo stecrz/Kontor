@@ -118,7 +118,13 @@ def lease_error(e: Exception) -> str:
              "adjust": tr("mv_err_adjust"), "adjust.kind": tr("mv_err_adjust"), "adjust.index.base": tr("mv_err_index_base"),
              "adjust.index.effective": tr("mv_err_adjust"), "adjust.steps": tr("mv_err_steps"), "adjust.index.none": tr("mv_err_nothing"),
              "adjust.steps.none": tr("mv_err_nothing"), "adjust.percent.none": tr("mv_err_nothing"),
-             "company": tr("mv_err_company"), "month": tr("mv_err_month"), "recipient": tr("mv_err_recipient")}
+             "company": tr("mv_err_company"), "month": tr("mv_err_month"), "recipient": tr("mv_err_recipient"),
+             "index_letter.clause": tr("ix_err_clause"), "index_letter.none": tr("ix_err_none"), "index_letter.base": tr("ix_err_base"),
+             "index_letter.threshold": tr("ix_err_threshold"), "index_letter.more": tr("ix_err_more"), "index_letter.wait": tr("ix_err_wait"),
+             "index_letter.company": tr("ix_err_company"), "index_letter.recipient": tr("ix_err_recipient")}
+    if k in ("index_letter.late", "index_letter.rebase"):        # (with the month: from when it can hold / the rent was agreed anew)
+        m = (str(e).split(" ") + [""])[1]
+        return tr("ix_err_late" if k == "index_letter.late" else "ix_err_rebase") % ("%s/%s" % (m[5:7], m[:4]) if re.fullmatch(r"\d{4}-\d{2}", m) else m)
     return words.get(k) or tr("mv_err_value")
 
 
@@ -2454,8 +2460,124 @@ class App:
                 due = letters.proposal(lz, date.today(), None)
             key = letters.reason_key(lz, due) if due and last else ""
             out[lz["id"]] = {"issued": list(reversed(mine)), "due": due, "reason": letters.REASONS.get(key, ""), "reason_key": key,
-                             "needed": bool(due) and (lz["vat"] == "taxable" or last is not None)}
+                             "needed": bool(due) and (lz["vat"] == "taxable" or last is not None),
+                             "index": self.letter_index_state(pid, lz, bool(mine))}
         return out
+
+    def letter_index_state(self, pid: str, lz: dict, invoiced: bool) -> Optional[dict]:
+        """The declaration of the rent the lease's index clause set last: its month and amounts, the last day it may reach the
+        tenant, whether it is still to be made (leases.notice) and those made for it (newest first) -- None without an index
+        clause or a rent set by it."""
+        st = leases.index_stage(lz) if (lz.get("adjust") or {}).get("kind") == "index" else None
+        if st is None:
+            return None
+        r, prev = st
+        made = [x for x in self.letters_issued() if x.get("kind") == "index_letter" and x.get("property") == pid and x.get("lease") == lz["id"]]
+        today = date.today()
+        by = leases.told_by(lz, r["from"])
+        needed = leases.notice(lz, today, leases.told_of(made).get((pid, lz["id"])) or ()) is not None
+        error = ""
+        if needed and not (by and today > by):           # (what keeps the letter from being made, said before the click)
+            try:
+                letters.index_figures(lz, r["from"], price_index.known(self.price_state()), today)
+            except ValueError as e:
+                error = lease_error(e)
+        return {"month": r["from"], "net": r["net"], "before": prev["net"], "by": by.isoformat() if by else "", "late": bool(by and today > by),
+                "earliest": leases.told_from(lz, today), "made": [x for x in reversed(made) if x.get("month") == r["from"]],
+                "needed": needed, "error": error, "invoice": invoiced or lz["vat"] == "taxable"}
+
+    def letter_index_told(self, pid: str, lid: str, month: str, made: date) -> dict:
+        """The rent set by the index from month noted as told without a letter from Kontor (told on paper, before Kontor knew):
+        kept in the register beside the letters -- no file, no number; the hint goes. LookupError (no such property, lease) /
+        ValueError ("index_letter.none": no such rent)."""
+        with LETTERS_LOCK:
+            im, lz, area, comp = self.letter_parts(pid, lid)
+            st = leases.index_stage(lz, month) if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month or "") else None
+            if st is None:
+                raise ValueError("index_letter.none")
+            r, prev = st
+            entry = {"number": "", "kind": "index_letter", "by_hand": True, "area": str(im.get("area") or ""), "property": pid, "lease": lid,
+                     "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": "", "sha": "", "net_before": prev["net"],
+                     "net": r["net"], "index_month": r.get("index_month") or "", "index_value": r.get("index_value"), "company": comp["name"]}
+            self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
+        if self.ledger is not None:
+            self.request_rebuild("index letter")             # (the hint under Offen goes)
+        log.info("Rent by index noted as told: property %s, lease %s", pid, lid)
+        return entry
+
+    def letter_index_pdf(self, pid: str, lid: str, month: str, made: date, preview: bool) -> Tuple[bytes, dict, dict, dict, Dict[str, str]]:
+        """The declaration of the rent set by the index from month (letters.index_letter) as the PDF and what it rests on:
+        (pdf, property, lease, area, company). LookupError / ValueError as letter_parts and letters.index_letter."""
+        im, lz, area, comp = self.letter_parts(pid, lid)
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month or ""):
+            raise ValueError("month")
+        invoiced = any(x.get("kind") == "rent_invoice" and x.get("property") == pid and x.get("lease") == lid for x in self.letters_issued())
+        unit = price_index.BUNDLED_UNIT.replace("=", " = ")
+        pdf = letters.index_letter(comp, lz, im, month, made, price_index.known(self.price_state()), unit, invoiced or lz["vat"] == "taxable",
+                                   preview, *self.letter_look(comp))
+        return pdf, im, lz, area, comp
+
+    def letter_index_make(self, pid: str, lid: str, month: str, made: date) -> dict:
+        """Make the declaration of the rent set by the index from month: the PDF written into the receipts folder
+        (Export/Dokumente/<area>/<year>, never over a file), kept in the register (no number: it is no invoice) and linked to
+        the property as a document; the report is built anew (the hint under Offen goes). LookupError / ValueError: nothing
+        made."""
+        with LETTERS_LOCK:
+            pdf, im, lz, area, comp = self.letter_index_pdf(pid, lid, month, made, False)
+            fig = letters.index_figures(lz, month, price_index.known(self.price_state()), made)
+            bl = Belege(self.store, self.config)
+            err = bl.ensure_folder()
+            if err:
+                raise OSError(err)
+            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
+            folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
+            os.makedirs(folder, exist_ok=True)
+            stem = "Mieterhöhung %s %s" % (month, safe(lz["tenant"], 60)) if fig["net"] >= fig["net_before"] else "Mietsenkung %s %s" % (month, safe(lz["tenant"], 60))
+            full, n = os.path.join(folder, stem + ".pdf"), 1                  # (the word first: never read as a number, letter_numbers)
+            while True:
+                try:
+                    fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # (never over a file; yours alone from the start)
+                    break
+                except FileExistsError:
+                    n += 1
+                    if n > 99:
+                        raise
+                    full = os.path.join(folder, "%s (%d).pdf" % (stem, n))
+            entry = {"number": "", "kind": "index_letter", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
+                     "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
+                     "net_before": fig["net_before"], "net": fig["net"], "index_month": fig["index_month"], "index_value": fig["index_value"],
+                     "company": comp["name"]}
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(pdf)
+                self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
+            except BaseException:
+                _remove_quietly(full)                            # (kept in the register or not made at all)
+                raise
+        doc = {"title": tr("ix_doc_titel_s") % ("%s/%s" % (month[5:7], month[:4])), "path": full, "kind": tr("ix_doc_art"),
+               "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "sha": entry["sha"]}
+        try:
+            doc.update(doc_links.identity(full))
+        except OSError:
+            pass
+        try:                                                     # made and kept: a link that fails says so, and the letter stands
+            with RULES_LOCK:
+                cfg = copy.deepcopy(self.config)
+                owner = next((x for x in cfg.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+                if owner is not None:
+                    taken = {str(x.get("id")) for x in owner.get("documents") or [] if isinstance(x, dict)}
+                    k = int(datetime.now().timestamp() * 1000 % 10 ** 9)
+                    while "d%d" % k in taken:
+                        k += 1
+                    owner.setdefault("documents", []).append(dict({"id": "d%d" % k}, **doc))
+                    self.save_config(cfg)
+        except Exception as e:
+            log.warning("Letter made, but not linked to property %s (%s)", pid, type(e).__name__)
+            entry = dict(entry, linked=False)
+        if self.ledger is not None:
+            self.request_rebuild("index letter")             # (the hint under Offen goes)
+        log.info("Letter made: index declaration of property %s, lease %s", pid, lid)
+        return entry
 
     def letter_make(self, pid: str, lid: str, month: str, why: str, made: date) -> dict:
         """Make the Dauermietrechnung of the lease from month on: the next number of its company's series (never one given
@@ -4595,7 +4717,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package",
-                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
+                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
@@ -4613,7 +4735,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
-                        "/api/properties/invoice", "/api/properties/charges/letter",       # (a letter made: a file written into the receipts folder)
+                        "/api/properties/invoice", "/api/properties/charges/letter", "/api/properties/index_letter",       # (a letter made: a file written into the receipts folder)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -7165,6 +7287,15 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
+            if path == "/api/properties/index_letter.pdf":
+                # the declaration of a rent set by the index as it would look -- marked as a preview, nothing written
+                try:
+                    pdf = app.letter_index_pdf(q.get("id") or "", q.get("lease") or "", q.get("month") or "", date.today(), True)[0]
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
+                return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
             if path == "/api/letterhead/sample.pdf":
                 # how the area's letters look: a letter of made-up content in its letterhead (as it holds so far) -- nothing kept
                 area = next((b for b in app.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == q.get("area")), None)
@@ -8412,6 +8543,19 @@ def make_handler(app: App):
                     return self._json(500, {"error": tr("ls_rechnung_nicht_geschrieben_s") % e})
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
                 return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
+            if path == "/api/properties/index_letter":
+                # the declaration of a rent set by the index made (letter_index_make): written, kept, linked -- after the click
+                try:
+                    told = app.letter_index_told if body.get("by_hand") is True else app.letter_index_make     # (told on paper: noted only)
+                    entry = told(str(body.get("id") or ""), str(body.get("lease_id") or ""), str(body.get("month") or ""), date.today())
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
+                except OSError as e:
+                    return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % e})
+                im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
+                return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
             if path == "/api/investments":
                 return self._investments(body, mac)
             if path.startswith("/api/file/"):
@@ -9639,12 +9783,15 @@ def logo_problem(path: str) -> str:
 
 
 def _letters_form(d: Any) -> bool:
-    """letters.json: the letters Kontor made (letter_make), each with its number."""
+    """letters.json: the letters Kontor made (letter_make, statement_make: each with its number; letter_index_make, letter_index_told: the
+    declarations of a rent set by the index -- no number)."""
     if not isinstance(d, dict) or not _opt(d.get("issued"), list):
         return False
-    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and e["number"]
-               and all(_opt(e.get(k), str) for k in ("kind", "area", "property", "lease", "tenant", "month", "date", "file", "sha", "replaces", "reason"))
-               and all(e.get(k) is None or _is_num(e[k]) for k in ("net", "vat", "gross", "rate")) for e in d.get("issued") or [])
+    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and (e["number"] or e.get("kind") == "index_letter")
+               and all(_opt(e.get(k), str) for k in ("kind", "area", "property", "lease", "tenant", "month", "date", "file", "sha", "replaces", "reason",
+                                                     "index_month", "company"))
+               and all(e.get(k) is None or _is_num(e[k]) for k in ("net", "vat", "gross", "rate", "net_before", "index_value"))
+               and _opt(e.get("by_hand"), bool) for e in d.get("issued") or [])
 
 
 def _mm_history_form(d: Any) -> bool:
@@ -9775,8 +9922,10 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
         if "letters" in parts:                   # the letters made: those of the backup added to those made here (a number never twice)
             def add_letters(cur: dict) -> None:
                 here = [x for x in cur.get("issued") or [] if isinstance(x, dict)]
-                had = {str(x.get("number")) for x in here}
-                cur["issued"] = [x for x in parts["letters"]["issued"] if x["number"] not in had] + here
+                key = lambda x: str(x.get("number")) if x.get("number") else \
+                    "|".join(str(x.get(k)) for k in ("kind", "property", "lease", "month", "date", "file", "sha"))   # (no number: what it was)
+                had = {key(x) for x in here}
+                cur["issued"] = [x for x in parts["letters"]["issued"] if key(x) not in had] + here
             with LETTERS_LOCK:
                 put("letters.json", lambda: app.store.update("letters.json", add_letters, {}))
             names.append(tr("s_teil_rechnungen"))

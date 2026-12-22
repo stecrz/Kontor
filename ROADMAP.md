@@ -1895,6 +1895,7 @@ anhängen – nie löschen.
     Steuerberater-Paket), an der Immobilie verknüpft; die Dokumentenablage bleibt in iCloud. Die Dokumente selbst
     (Mieterhöhung, Nebenkostenabrechnung) bauen auf der Vorlage auf, sobald die Mietverträge sie tragen.
     (umgesetzt in 3.18.293: Briefkopf, Vorlage, Muster, Ablage)
+    (umgesetzt in 3.18.298: Mieterhöhung nach Index)
   - **Umsatzsteuer-Voranmeldung vervollständigt** (Nutzer, 2026-12-22): Kopieren in der Reihenfolge des Formulars („damit man es
     zügig von oben nach unten ausfüllt“); dazu die Kennzahlen, die eine vermögensverwaltende GbR mit Option braucht – § 13b beim
     Kauf eines Grundstücks mit Option (Bemessungsgrundlage und Steuer, die der Käufer schuldet, als Vorsteuer abziehbar),
@@ -2151,9 +2152,9 @@ Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kl
 
 Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
-  Mieterhöhung nach Index – auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
+  auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung und die Nebenkostenabrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
+  Dauermietrechnung, die Mieterhöhung nach Index und die Nebenkostenabrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
   E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
   umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt mit den Zeilen des Jahres (als Daten), Feststellung

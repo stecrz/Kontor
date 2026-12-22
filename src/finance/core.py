@@ -2468,8 +2468,14 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     try:                                             # each property's leases: the rent due and paid, what is late, what may change now
         from tax import period_refs
         from vat import holidays
+        try:                                                      # (a declaration of a rent set by the index made: told)
+            reg = store.load("letters.json", {}) or {}
+        except Exception:                                         # (a register that cannot be read: nothing told -- the leases stand)
+            log.warning("Letters register unreadable: leases reckoned as if nothing were told")
+            reg = {}
         pacht = leases.status(ledger, config, bereiche, today, price_index.known((state or {}).get(price_index.STATE)), holidays,
-                              lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date))
+                              lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date),
+                              leases.told_of(reg.get("issued") if isinstance(reg, dict) else None))
     except Exception:  # pragma: no cover
         log.exception("Leases failed")
         pacht = {}

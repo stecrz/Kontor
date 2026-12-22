@@ -331,6 +331,347 @@ class Invoice(unittest.TestCase):
             self.assertIn("".join(P.clean(v).split()), flat, v)
 
 
+# -- the declaration of a rent set by the index (letters.index_letter, leases.notice) ------------------------------------------
+from decimal import ROUND_HALF_UP, Decimal  # noqa: E402
+
+HOME = {"id": "w1", "tenant": "Erika Beispiel", "address": "Parkweg 10\n12345 Musterstadt", "start": "2023-01",
+        "units": [{"name": "Wohnung 2. OG links", "kind": "housing"}], "vat": "exempt",
+        "rents": [{"from": "2023-01", "net": 850, "utilities": 180, "heating": 70, "reason": "start"}],
+        "adjust": {"kind": "index", "index": {"base_month": "2022-10", "threshold_percent": 0, "min_months": 12, "effective": "notice_second"}}}
+SERIES = {"2022-10": 112.0, "2025-10": 120.6, "2026-10": 124.3, "2026-11": 124.1}
+
+
+def by_hand(net, base, now, factor=100):
+    """The index rent as a tenant works it out: net x (base + (now - base) x factor %) / base, to the cent, half up."""
+    b, n, f = Decimal(str(base)), Decimal(str(now)), Decimal(str(factor))
+    return float((Decimal(str(net)) * (b + (n - b) * f / 100) / b).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+class IndexLetter(unittest.TestCase):
+    def home(self, **more):
+        return leases.normalized(dict(json.loads(json.dumps(HOME)), **more))
+
+    def test_a_home_the_figures_to_the_cent_and_what_the_law_asks(self):
+        lz = leases.apply(self.home(), "index", date(2026, 12, 22), SERIES)
+        r = lz["rents"][-1]
+        self.assertEqual((r["from"], r["index_month"], r["index_value"]), ("2027-02", "2026-11", 124.1))
+        self.assertEqual(r["net"], by_hand(850, 112.0, 124.1))                         # 850 x 124.1 / 112 = 941.83
+        self.assertEqual(r["net"], 941.83)
+        fig = LT.index_figures(lz, "2027-02", SERIES, date(2026, 12, 22))
+        self.assertEqual((fig["base_month"], fig["base_value"], fig["index_value"], fig["change"]), ("2022-10", 112.0, 124.1, 91.83))
+        self.assertEqual((fig["before"]["gross"], fig["after"]["gross"], fig["difference"]), (1100.0, 1191.83, 91.83))
+        pdf = LT.index_letter(LT.company(COMPANY), lz, {"address": "Parkweg 10, 12345 Musterstadt"}, "2027-02", date(2026, 12, 22), SERIES)
+        self.assertEqual(len(pages(pdf)), 1)
+        s = " ".join(text(pdf).split())
+        for want in ("Mieterhöhung nach § 557b BGB (Indexmiete)", "Verbraucherpreisindex für Deutschland (VPI, 2020 = 100, Statistisches Bundesamt)",
+                     "von 112,0 Punkten (Oktober 2022) auf 124,1 Punkte (November 2026, zuletzt veröffentlicht) gestiegen, um 12,1 Punkte oder 10,80 %",
+                     "850,00 EUR × 124,1 ÷ 112,0 = 941,83 EUR", "Nettomiete bisher 850,00 EUR", "Erhöhung 91,83 EUR", "Nettomiete ab Februar 2027 941,83 EUR",
+                     "Betriebskostenvorauszahlung (unverändert) 180,00 EUR", "Heizkostenvorauszahlung (unverändert) 70,00 EUR",
+                     "Gesamtbetrag monatlich 1.191,83 EUR", "ab dem 01.02.2027 zu zahlen (§ 557b Abs. 3 BGB", "Erika Beispiel", "Wohnung 2. OG links"):
+            self.assertIn(want, s)
+        for never in ("Umsatzsteuer", "Dauerrechnung", LT.INDEX_PREVIEW):              # (exempt, no invoice made: none follows)
+            self.assertNotIn(never, s)
+        self.assertIn(LT.INDEX_PREVIEW, text(LT.index_letter(LT.company(COMPANY), lz, {}, "2027-02", date(2026, 12, 22), SERIES, preview=True)))
+        self.assertEqual(overlaps(pages(pdf)), [])
+        # what a letter needs of the company: its name and address -- no tax number (it is no invoice)
+        LT.index_letter(LT.company(dict(COMPANY, tax_number="")), lz, {}, "2027-02", date(2026, 12, 22), SERIES)
+        with self.assertRaisesRegex(ValueError, "company"):
+            LT.index_letter(LT.company(dict(COMPANY, street="")), lz, {}, "2027-02", date(2026, 12, 22), SERIES)
+
+    def test_with_vat_a_part_passed_on_and_a_part_claimed(self):
+        lz = lease(adjust={"kind": "index", "index": {"base_month": "2023-10", "threshold_points": 5, "factor_percent": 80, "effective": "notice_next"}})
+        series = {"2023-10": 117.8, "2026-10": 124.5}
+        lz = leases.apply(lz, "index", date(2026, 11, 20), series)
+        r = lz["rents"][-1]
+        self.assertEqual((r["from"], r["net"]), ("2026-12", by_hand(9500, 117.8, 124.5, 80)))      # 9500 x (117.8 + 6.7 x 0.8) / 117.8
+        self.assertEqual(r["net"], 9932.26)
+        s = " ".join(text(LT.index_letter(LT.company(COMPANY), lz, {}, "2026-12", date(2026, 11, 20), series, invoice=True)).split())
+        for want in ("Mieterhöhung nach der Wertsicherungsklausel", "Die vereinbarte Schwelle von 5 Punkten ist erreicht",
+                     "9.500,00 EUR × (117,8 + (124,5 – 117,8) × 80 %) ÷ 117,8 = 9.932,26 EUR", "Zwischensumme (netto) 11.432,26 EUR",
+                     "zuzüglich Umsatzsteuer 19 % 2.172,13 EUR", "Gesamtbetrag (brutto) monatlich 13.604,39 EUR",
+                     "nach dem Mietvertrag ab dem 01.12.2026 zu zahlen", "Eine geänderte Dauerrechnung erhalten Sie gesondert"):
+            self.assertIn(want, s)
+        self.assertNotIn("§ 557b", s)
+        # less than the index allows: said so -- more is never written
+        less = leases.normalized(dict(lz, rents=lz["rents"][:-1] + [dict(r, net=9900)]))
+        s = " ".join(text(LT.index_letter(LT.company(COMPANY), less, {}, "2026-12", date(2026, 11, 20), series)).split())
+        self.assertIn("Davon machen wir nur einen Teil geltend: Die Nettomiete beträgt künftig 9.900,00 EUR", s)
+        self.assertIn("Erhöhung 400,00 EUR", s)
+        more = leases.normalized(dict(lz, rents=lz["rents"][:-1] + [dict(r, net=9932.27)]))
+        with self.assertRaisesRegex(ValueError, "index_letter.more"):
+            LT.index_letter(LT.company(COMPANY), more, {}, "2026-12", date(2026, 11, 20), series)
+
+    def test_a_fall_is_a_reduction_and_an_automatic_clause_only_tells(self):
+        auto = self.home(units=[{"name": "Büro", "kind": "commercial"}],
+                         adjust={"kind": "index", "index": {"base_month": "2022-10", "threshold_percent": 3, "effective": "auto"}})
+        series = {"2022-10": 112.0, "2026-09": 108.2}
+        lz = leases.apply(auto, "index", date(2026, 12, 22), series)
+        r = lz["rents"][-1]
+        self.assertEqual((r["from"], r["net"]), ("2026-10", by_hand(850, 112.0, 108.2)))         # the month after the index month
+        s = " ".join(text(LT.index_letter(LT.company(COMPANY), lz, {}, "2026-10", date(2026, 12, 22), series)).split())
+        for want in ("Mietsenkung nach der Wertsicherungsklausel", "gesunken, um 3,8 Punkte oder 3,39 %", "Senkung 28,84 EUR",
+                     "gilt die geänderte Miete ab dem 01.10.2026", "verrechnen wir den Unterschied von 28,84 EUR je Monat"):
+            self.assertIn(want, s)
+        # an automatic clause: no day it must reach the tenant, never late
+        self.assertIsNone(leases.told_by(lz, "2026-10"))
+        n = leases.notice(lz, date(2026, 12, 22))
+        self.assertEqual((n["month"], n["by"], n["late"]), ("2026-10", "", False))
+        self.assertIsNone(leases.notice(lz, date(2027, 1, 2)))             # (begun more than two months ago: told on paper, before)
+
+    def test_what_the_clause_and_the_law_do_not_allow(self):
+        c, made = LT.company(COMPANY), date(2026, 12, 22)
+        lz = leases.apply(self.home(), "index", made, SERIES)
+        cases = [
+            ("index_letter.clause", leases.normalized(dict(lz, adjust={"kind": "none"})), "2027-02"),
+            ("index_letter.none", lz, "2027-03"),                                           # no stage by index from that month
+            ("index_letter.none", self.home(), "2023-01"),                                  # the first rent is never one
+            ("index_letter.base", lz, "2027-02", {m: v for m, v in SERIES.items() if m != "2022-10"}),   # (its base month unknown, no value)
+            ("index_letter.threshold", leases.normalized(dict(lz, adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], threshold_percent=11)})), "2027-02"),
+            ("index_letter.more", leases.normalized(dict(lz, rents=lz["rents"][:-1] + [dict(lz["rents"][-1], net=941.84)])), "2027-02"),
+            # a year unchanged first (§ 557b Abs. 2 BGB): the rent set in 2026-07 (the base moved with it), the index stage from 2027-02 --
+            # seven months
+            ("index_letter.wait", leases.normalized(dict(lz, adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], base_month="2026-07")},
+                                                         rents=[lz["rents"][0], {"from": "2026-06", "net": 850, "utilities": 180, "reason": "utilities"},
+                                                                {"from": "2026-07", "net": 860, "reason": "agreement"}, dict(lz["rents"][-1], net=by_hand(860, 120.6, 124.1))])),
+             "2027-02", dict(SERIES, **{"2026-07": 120.6})),
+            # agreed anew after the base, the base not moved: never measured from the old one
+            ("index_letter.rebase 2026-07", leases.normalized(dict(lz, rents=[lz["rents"][0], {"from": "2026-07", "net": 860, "reason": "agreement"},
+                                                                             dict(lz["rents"][-1], net=941.83)])), "2027-02"),
+        ]
+        for key, lzz, month, *series in cases:
+            with self.subTest(key=key, month=month):
+                with self.assertRaisesRegex(ValueError, "^" + re.escape(key)):
+                    LT.index_letter(c, lzz, {}, month, made, series[0] if series else SERIES)
+        # a changed advance alone is no change of the rent: the year runs from its last net rent
+        ok = leases.normalized(dict(lz, rents=[lz["rents"][0], {"from": "2026-06", "net": 850, "utilities": 195, "reason": "utilities"}, lz["rents"][-1]]))
+        LT.index_letter(c, ok, {}, "2027-02", made, SERIES)
+        # made too late for its month: the first month it can hold from is named
+        with self.assertRaisesRegex(ValueError, "^index_letter.late 2027-03$"):
+            LT.index_letter(c, lz, {}, "2027-02", date(2027, 1, 1), SERIES)
+        nxt = leases.normalized(dict(lz, units=[{"name": "Büro", "kind": "commercial"}],
+                                     adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], effective="notice_next")}))
+        LT.index_letter(c, nxt, {}, "2027-02", date(2027, 1, 31), SERIES)
+        with self.assertRaisesRegex(ValueError, "^index_letter.late 2027-03$"):
+            LT.index_letter(c, nxt, {}, "2027-02", date(2027, 2, 1), SERIES)
+
+    def test_when_it_must_reach_the_tenant_and_once_told(self):
+        lz = leases.apply(self.home(), "index", date(2026, 12, 22), SERIES)
+        self.assertEqual(leases.told_by(lz, "2027-02"), date(2026, 12, 31))              # notice_second: by the end of December
+        self.assertEqual(leases.told_by(lz, "2027-01"), date(2026, 11, 30))
+        nxt = leases.normalized(dict(lz, units=[{"name": "Büro", "kind": "commercial"}],
+                                     adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], effective="notice_next")}))
+        self.assertEqual(leases.told_by(nxt, "2027-02"), date(2027, 1, 31))
+        self.assertEqual((leases.told_from(lz, date(2026, 12, 31)), leases.told_from(nxt, date(2026, 12, 31))), ("2027-02", "2027-01"))
+        n = leases.notice(lz, date(2026, 12, 22))
+        self.assertEqual(n, {"month": "2027-02", "net": 941.83, "before": 850.0, "by": "2026-12-31", "late": False, "earliest": "2027-02"})
+        late = leases.notice(lz, date(2027, 1, 4))
+        self.assertEqual((late["late"], late["earliest"]), (True, "2027-03"))
+        late = leases.notice(lz, date(2027, 3, 31))                                    # its month begun, never told: still said,
+        self.assertEqual((late["late"], late["earliest"]), (True, "2027-05"))           # as late (the rent is not owed so)
+        self.assertIsNone(leases.notice(lz, date(2027, 5, 1)))                          # begun more than two months ago: told on paper
+        self.assertIsNone(leases.notice(lz, date(2026, 12, 22), [("2027-02", 941.83)]))   # told
+        self.assertIsNotNone(leases.notice(lz, date(2026, 12, 22), [("2027-02", 900.0)]))  # told of another amount: not this one
+        self.assertIsNone(leases.notice(leases.normalized(dict(lz, end="2026-11")), date(2026, 12, 22)))
+        self.assertIsNone(leases.notice(self.home(), date(2026, 12, 22)))               # no stage by index
+        # a changed advance after it: still the stage by index that is to be told
+        more = leases.normalized(dict(lz, rents=lz["rents"] + [{"from": "2027-03", "net": 941.83, "utilities": 200, "reason": "utilities"}]))
+        self.assertEqual(leases.notice(more, date(2026, 12, 22))["month"], "2027-02")
+        self.assertEqual(leases.told_of([{"kind": "index_letter", "property": "o1", "lease": "w1", "month": "2027-02", "net": 941.83},
+                                         {"kind": "rent_invoice", "property": "o1", "lease": "w1", "month": "2027-02", "net": 1},
+                                         {"kind": "index_letter", "property": "o1", "lease": "w1", "month": "2027-02", "net": True}, "x", None]),
+                         {("o1", "w1"): [("2027-02", 941.83)]})
+        self.assertEqual(leases.told_of({"issued": 5}), {})
+        # the report: the hint while untold, gone once told
+        st = leases.status(None, {"real_estate": [{"id": "o1", "name": "Parkweg", "leases": [lz]}]}, [], date(2026, 12, 22), SERIES)
+        self.assertEqual(st["o1"][0]["notice"]["month"], "2027-02")
+        st = leases.status(None, {"real_estate": [{"id": "o1", "name": "Parkweg", "leases": [lz]}]}, [], date(2026, 12, 22), SERIES,
+                           told={("o1", "w1"): [("2027-02", 941.83)]})
+        self.assertIsNone(st["o1"][0]["notice"])
+
+    def test_a_home_is_under_557b_whatever_the_lease_says(self):
+        made = date(2026, 12, 22)
+        for eff in ("notice_next", "auto"):
+            with self.subTest(effective=eff):
+                lz = self.home(adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], effective=eff, min_months=0)})
+                self.assertEqual((leases.clause(lz)["effective"], leases.clause(lz)["min_months"]), ("notice_second", 12))
+                done = leases.apply(lz, "index", made, SERIES)
+                self.assertEqual(done["rents"][-1]["from"], "2027-02")                   # the month after next, as § 557b Abs. 3 asks
+                self.assertEqual(leases.told_by(done, "2027-02"), date(2026, 12, 31))
+                s = " ".join(text(LT.index_letter(LT.company(COMPANY), done, {}, "2027-02", made, SERIES)).split())
+                self.assertIn("(§ 557b Abs. 3 BGB: mit Beginn des übernächsten Monats", s)
+                for never in ("Wertsicherungsklausel", "nachzuzahlen", "verrechnen"):
+                    self.assertNotIn(never, s)
+                # a stage set sooner by hand: too late, never a letter that says otherwise
+                soon = leases.normalized(dict(done, rents=done["rents"][:-1] + [dict(done["rents"][-1], **{"from": "2027-01"})]))
+                with self.assertRaisesRegex(ValueError, "^index_letter.late 2027-02$"):
+                    LT.index_letter(LT.company(COMPANY), soon, {}, "2027-01", made, SERIES)
+        # a year unchanged, whatever the lease says: agreed 860 from 2026-07, the index from 2027-02 -- seven months
+        lz = self.home(adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], min_months=0, base_month="2026-07")},
+                       rents=[HOME["rents"][0], {"from": "2026-07", "net": 860, "utilities": 180, "heating": 70, "reason": "agreement"},
+                              {"from": "2027-02", "net": by_hand(860, 120.6, 124.1), "utilities": 180, "heating": 70, "reason": "index",
+                               "index_month": "2026-11", "index_value": 124.1}])
+        with self.assertRaisesRegex(ValueError, "^index_letter.wait"):
+            LT.index_letter(LT.company(COMPANY), lz, {}, "2027-02", made, dict(SERIES, **{"2026-07": 120.6}))
+        # a lease with a shop and nothing to live in: as agreed
+        shop = self.home(units=[{"name": "Laden", "kind": "commercial"}], adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], effective="notice_next", min_months=0)})
+        self.assertEqual((leases.clause(shop)["effective"], leases.clause(shop)["min_months"]), ("notice_next", 0))
+
+    def test_two_stages_by_index_and_a_rent_agreed_between(self):
+        made = date(2026, 12, 22)
+        series = {"2022-10": 112.0, "2024-04": 118.0, "2026-11": 124.1}
+        first = leases.apply(self.home(), "index", date(2024, 5, 10), {m: v for m, v in series.items() if m <= "2024-04"})
+        self.assertEqual(first["rents"][-1]["net"], by_hand(850, 112.0, 118.0))           # 895.54 from 2024-07
+        both = leases.apply(first, "index", made, series)
+        r = both["rents"][-1]
+        self.assertEqual((r["from"], r["net"]), ("2027-02", by_hand(by_hand(850, 112.0, 118.0), 118.0, 124.1)))   # measured from the first
+        s = " ".join(text(LT.index_letter(LT.company(COMPANY), both, {}, "2027-02", made, series)).split())
+        self.assertIn("von 118,0 Punkten (April 2024) auf 124,1 Punkte (November 2026, zuletzt veröffentlicht) gestiegen", s)
+        # the first stage's value as the tenant was told it, also where the index holds another now
+        self.assertIn("von 118,0 Punkten", " ".join(text(LT.index_letter(LT.company(COMPANY), both, {}, "2027-02", made, dict(series, **{"2024-04": 118.1}))).split()))
+        # a newer month known by the day it is made: not "zuletzt veröffentlicht"
+        later = " ".join(text(LT.index_letter(LT.company(COMPANY), both, {}, "2027-02", made, dict(series, **{"2026-12": 124.4}))).split())
+        self.assertIn("auf 124,1 Punkte (November 2026) gestiegen", later)
+        # agreed anew after the base: neither a hint to raise nor a letter measured from the old base -- the base moved: both again
+        agreed = leases.normalized(dict(self.home(), rents=[HOME["rents"][0], {"from": "2025-06", "net": 900, "utilities": 180, "heating": 70, "reason": "agreement"}]))
+        self.assertEqual(leases.index_check(agreed, SERIES, made), {"rebase": "2025-06", "reached": False})
+        with self.assertRaisesRegex(ValueError, "adjust.index.none"):
+            leases.apply(agreed, "index", made, SERIES)
+        stale = leases.normalized(dict(agreed, rents=agreed["rents"] + [{"from": "2027-02", "net": by_hand(900, 112.0, 124.1), "utilities": 180, "heating": 70,
+                                                                          "reason": "index", "index_month": "2026-11", "index_value": 124.1}]))
+        with self.assertRaisesRegex(ValueError, "^index_letter.rebase 2025-06$"):
+            LT.index_letter(LT.company(COMPANY), stale, {}, "2027-02", made, SERIES)
+        moved = leases.normalized(dict(agreed, adjust={"kind": "index", "index": dict(HOME["adjust"]["index"], base_month="2025-06")}))
+        series2 = dict(SERIES, **{"2025-06": 119.8})
+        chk = leases.index_check(moved, series2, made)
+        self.assertEqual((chk["base_month"], chk["base_value"], chk["reached"]), ("2025-06", 119.8, True))
+        done = leases.apply(moved, "index", made, series2)
+        self.assertEqual(done["rents"][-1]["net"], by_hand(900, 119.8, 124.1))
+        s = " ".join(text(LT.index_letter(LT.company(COMPANY), done, {}, "2027-02", made, series2)).split())
+        self.assertIn("von 119,8 Punkten (Juni 2025)", s)
+        # a changed advance alone moves no base
+        adv = leases.normalized(dict(self.home(), rents=[HOME["rents"][0], {"from": "2025-06", "net": 850, "utilities": 200, "reason": "utilities"}]))
+        self.assertTrue(leases.index_check(adv, SERIES, made)["reached"])
+
+    def test_a_first_rent_before_the_start_and_a_deeper_cut(self):
+        made = date(2026, 12, 22)
+        lz = leases.apply(self.home(start="2023-03"), "index", made, SERIES)               # (its first rent from 2023-01)
+        fig = LT.index_figures(lz, "2027-02", SERIES, made)
+        self.assertEqual((fig["before"]["gross"], fig["after"]["gross"]), (1100.0, 1191.83))
+        # the index fell, the rent cut deeper than it asks: said as such
+        down = {"2022-10": 112.0, "2026-11": 104.0}
+        lz = leases.apply(self.home(), "index", made, down)
+        r = lz["rents"][-1]
+        self.assertEqual(r["net"], by_hand(850, 112.0, 104.0))
+        deeper = leases.normalized(dict(lz, rents=lz["rents"][:-1] + [dict(r, net=750)]))
+        s = " ".join(text(LT.index_letter(LT.company(COMPANY), deeper, {}, "2027-02", made, down)).split())
+        self.assertIn("Mietsenkung nach § 557b BGB", s); self.assertIn("Darüber hinaus senken wir die Nettomiete auf 750,00 EUR", s)
+        self.assertNotIn("nur einen Teil", s)
+        # an index value chained onto 2020 = 100 from a newer base year: shown as reckoned with
+        self.assertEqual((LT._points(124.1), LT._points(124.0), LT._points(117.8235)), ("124,1", "124,0", "117,8235"))
+
+    def test_random_index_letters(self):
+        """Random leases with an index clause (home or not, with VAT or without, threshold in % or points, any share passed on,
+        each way it takes effect), random index series and days: the stage Eintragen enters is what the index allows to the cent
+        (as the tenant works it out); the letter states it -- the index values, the change, the amounts before and after, their
+        sum, the tax --, reads back, fits within its margins; what the clause or the law does not allow is never written; told,
+        the hint goes."""
+        for seed in F.fuzz_seeds("Mieterhöhung nach Index"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.random_index_case(random.Random(seed))
+
+    def random_index_case(self, rnd):
+        made = date(2026, 1, 1).fromordinal(date(2025, 6, 1).toordinal() + rnd.randint(0, 900))
+        k_made = leases.month_key("%04d-%02d" % (made.year, made.month))
+        k0 = k_made - rnd.randint(14, 60)
+        home = rnd.random() < 0.5
+        units = [{"name": rnd.choice(("Wohnung 1", "Laden EG", "Büro 3. OG", "Lager", "Stellplatz 4")), "kind": "housing" if home else rnd.choice(("commercial", "storage", "parking"))}
+                 for _ in range(rnd.randint(1, 4))]
+        taxable = not home and rnd.random() < 0.6
+        base = round(rnd.uniform(95, 125), 1)
+        series = {leases.month_of(k0 - 3): base}
+        v = base
+        for k in range(k0 - 2, k_made):                  # an index that rises mostly, falls at times; published a month or two late
+            v = round(max(50.0, v + rnd.choice((0, 0.1, 0.2, 0.3, 0.4, 0.6, -0.1, -0.3, -0.8, 1.2))), 1)
+            series[leases.month_of(k)] = v
+        for k in range(k_made - rnd.randint(1, 2), k_made):
+            series.pop(leases.month_of(k), None)
+        ix = {"base_month": leases.month_of(k0 - 3), "factor_percent": rnd.choice((100, 100, 80, 75, 60, 50.5)),
+              "min_months": rnd.choice((12, 12, 0, 24, 3)),
+              "effective": rnd.choice(("notice_second", "notice_next", "auto"))}                # (a home: § 557b BGB whatever it says)
+        if rnd.random() < 0.5:
+            ix["threshold_percent"] = rnd.choice((0, 3, 5, 10))
+        else:
+            ix["threshold_points"] = rnd.choice((2, 5, 7.5))
+        if rnd.random() < 0.2:                           # a base given as a value alone
+            ix = dict(ix, base_month="", base_value=base)
+        lz = leases.normalized({"id": "l1", "tenant": "Muster Mieter", "address": "Beispielweg %d\n12345 Musterstadt" % rnd.randint(1, 99),
+                                "start": leases.month_of(k0), "units": units, "vat": "taxable" if taxable else "exempt", "vat_rate": rnd.choice((19, 7)),
+                                "rents": [{"from": leases.month_of(k0), "net": rnd.randint(100, 10 ** 6) / 100, "utilities": rnd.choice((0, rnd.randint(0, 10 ** 5) / 100)),
+                                           "heating": rnd.choice((0, rnd.randint(0, 10 ** 4) / 100)), "other": rnd.choice((0, 0, rnd.randint(0, 10 ** 4) / 100)),
+                                           "reason": "start"}],
+                                "adjust": {"kind": "index", "index": ix}})
+        c = LT.company(COMPANY)
+        chk = leases.index_check(lz, series, made)
+        if not chk or not chk["reached"]:
+            with self.assertRaises(ValueError):
+                leases.apply(lz, "index", made, series)
+            return
+        done = leases.apply(lz, "index", made, series)
+        r, prev = done["rents"][-1], done["rents"][-2]
+        newest = max(series, key=leases.month_key)
+        self.assertEqual((r["index_month"], r["index_value"]), (newest, series[newest]))
+        self.assertEqual(r["net"], by_hand(prev["net"], chk["base_value"], series[newest], ix["factor_percent"]))
+        self.assertEqual({p: r[p] for p in leases.PARTS[1:]}, {p: prev[p] for p in leases.PARTS[1:]})
+        n = leases.notice(done, made)
+        if n is None:                                   # (an automatic clause from a month begun long ago: nothing to tell)
+            self.assertEqual(ix["effective"], "auto")
+            return
+        self.assertEqual((n["month"], n["net"], n["before"]), (r["from"], r["net"], prev["net"]))
+        self.assertFalse(n["late"])                     # (entered today: never late)
+        pdf = LT.index_letter(c, done, {"address": "Parkweg 10, 12345 Musterstadt"}, r["from"], made, series, invoice=taxable)
+        fig = LT.index_figures(done, r["from"], series, made)
+        self.assertEqual(fig["allowed"], r["net"])
+        self.assertEqual(cents_(fig["net_before"] + fig["change"]), fig["net"])
+        a, b = fig["after"], fig["before"]
+        self.assertEqual(a["total_net"], cents_(a["net"] + a["utilities"] + a["heating"] + a["other"]))
+        self.assertEqual(a["gross"], cents_(a["total_net"] + a["vat"]))
+        self.assertEqual(fig["difference"], cents_(a["gross"] - b["gross"]))
+        s = " ".join(text(pdf).split())
+        for want in (LT.euro(prev["net"]), LT.euro(r["net"]), LT.euro(abs(fig["change"])), LT.euro(a["gross"]), LT._points(series[newest]),
+                     LT._points(chk["base_value"]), LT.month_de(r["from"]), "Mieterhöhung" if r["net"] >= prev["net"] else "Mietsenkung"):
+            self.assertIn(want, s)
+        if taxable:
+            self.assertIn(LT.euro(a["vat"]), s); self.assertIn(LT.euro(a["total_net"]), s)
+        else:
+            self.assertNotIn("Umsatzsteuer", s)
+        self.assertEqual(("§ 557b Abs. 3 BGB" in s), home)
+        if home:                                        # never sooner than the month after next, never by itself, a year unchanged
+            self.assertGreaterEqual(leases.month_key(r["from"]), k_made + 2)
+            self.assertGreaterEqual(leases.month_key(r["from"]) - leases.month_key(prev["from"]), 12)
+            self.assertNotIn("Wertsicherungsklausel", s); self.assertNotIn("nachzuzahlen", s)
+        ps = pages(pdf)
+        self.assertEqual(overlaps(ps), [])
+        for runs in ps:
+            for x, y, t, size, bold in runs:
+                self.assertGreaterEqual(x, 0); self.assertLessEqual(x + P.width(t, size, bold), P.PAGE_W + 0.01, t)
+        self.assertIsNone(leases.notice(done, made, [(r["from"], r["net"])]))
+        # too late, more than allowed: never written
+        if ix["effective"] != "auto":
+            later = date.fromordinal(leases.told_by(done, r["from"]).toordinal() + 1)
+            with self.assertRaisesRegex(ValueError, "^index_letter.late "):
+                LT.index_letter(c, done, {}, r["from"], later, series)
+            nl = leases.notice(done, later)                                       # late -- until its month began two months ago
+            self.assertEqual(nl is None, leases.month_key(r["from"]) < leases.month_key("%04d-%02d" % (later.year, later.month)) - 2)
+            self.assertTrue(nl is None or nl["late"])
+        greedy = leases.normalized(dict(done, rents=done["rents"][:-1] + [dict(r, net=cents_(r["net"] + 0.01))]))
+        with self.assertRaisesRegex(ValueError, "^index_letter.more"):
+            LT.index_letter(c, greedy, {}, r["from"], made, series)
+
+
+def cents_(x):
+    return float(Decimal(repr(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 class LogoInPackages(unittest.TestCase):
     """The logo is a path on this Mac: never in a settings package, never set by one (nor by a save from elsewhere) -- kept as
     stored; the rest of the letterhead travels."""
@@ -517,6 +858,18 @@ class Service(T._AppBase):
             with self.assertRaises(ValueError):
                 MS.backup_parts({"letters": bad})
         self.assertEqual(MS.backup_parts({"letters": {"issued": []}}), {})
+        # an index letter (no number) and one noted as told: carried, never twice, never in the way of the invoices
+        ix = [dict(e, number="", kind="index_letter", month="2027-01", sha="a" * 64, file=e["file"] + "x", net_before=9500, index_month="2026-10", index_value=124.5),
+              dict(e, number="", kind="index_letter", by_hand=True, month="2026-01", sha="", file="", net_before=9000, index_month="2025-10", index_value=120.0)]
+        parts = MS.backup_parts({"letters": {"issued": [e] + ix}})
+        self.assertEqual(len(parts["letters"]["issued"]), 3)
+        for bad in ({"issued": [dict(ix[0], kind="rent_invoice")]}, {"issued": [dict(ix[0], by_hand="ja")]}, {"issued": [dict(ix[0], index_value="x")]}):
+            with self.assertRaises(ValueError):
+                MS.backup_parts({"letters": bad})
+        self.app.store.save("letters.json", {"issued": [e, ix[0]]})
+        MS.restore_backup(self.app, {"config": json.loads(json.dumps(self.app.config)), "letters": {"issued": [e] + ix}})
+        self.assertEqual([(x["number"], x["month"]) for x in self.app.letters_issued()], [("", "2026-01"), (e["number"], e["month"]), ("", "2027-01")])
+        self.app.store.save("letters.json", {"issued": [e]})
         # read back (another Mac, a new start): those of the backup added to those made here -- none twice, none lost
         saved = self.app.store.load("letters.json", {})
         self.app.store.save("letters.json", {"issued": [dict(e, number="MV-2099-01")]})
@@ -584,9 +937,120 @@ class Service(T._AppBase):
             self.assertIn("(geänderte Beträge)", " ".join(text(f.read()).split()))
         self.assertFalse(r["leases"]["l1"]["needed"])
 
+
+    # -- the declaration of a rent set by the index: seen, made after the click, written, kept, linked; the hint goes --------
+    def test_the_index_letter_after_the_click_written_kept_linked(self):
+        import price_index
+        series = {"2022-10": 112.0, "2026-09": 123.7}
+        cfg = json.loads(json.dumps(self.app.config))
+        done = leases.apply(leases.normalized(dict(json.loads(json.dumps(HOME)), id="l1")), "index", T.TODAY, series)
+        self.assertEqual((done["rents"][-1]["from"], done["rents"][-1]["net"]), ("2027-01", by_hand(850, 112.0, 123.7)))
+        cfg["real_estate"][0]["leases"] = [done]
+        self.app.save_config(cfg)
+        with mock.patch.object(price_index, "known", lambda state: dict(series)):
+            st = self.call("/api/properties/invoices?id=o1")[1]["leases"]["l1"]["index"]
+            self.assertEqual((st["month"], st["by"], st["late"], st["needed"], st["made"], st["invoice"]), ("2027-01", "2026-11-30", False, True, [], False))
+            # seen: marked, nothing written or kept
+            code, data, hdr = self.call("/api/properties/index_letter.pdf?id=o1&lease=l1&month=2027-01", raw=True)
+            self.assertEqual(code, 200, data[:200])
+            self.assertIn(LT.INDEX_PREVIEW, text(data))
+            self.assertEqual((self.app.letters_issued(), self.files()), ([], []))
+            self.assertEqual(self.call("/api/properties/index_letter.pdf?id=o1&lease=l1&month=2027-02", raw=True)[0], 400)
+            # made
+            code, r = self.call("/api/properties/index_letter", {"id": "o1", "lease_id": "l1", "month": "2027-01"})
+            self.assertEqual(code, 200, r)
+            e = r["letter"]
+            self.assertEqual((e["kind"], e["number"], e["month"], e["net_before"], e["net"], e["index_value"]), ("index_letter", "", "2027-01", 850.0, done["rents"][-1]["net"], 123.7))
+            self.assertTrue(e["file"].startswith(os.path.join(self.folder, "Export", "Dokumente") + os.sep))
+            self.assertTrue(os.path.basename(e["file"]).startswith("Mieterhöhung 2027-01 "))
+            self.assertEqual(oct(os.stat(e["file"]).st_mode & 0o777), "0o600")
+            with open(e["file"], "rb") as f:
+                pdf = f.read()
+            self.assertNotIn(LT.INDEX_PREVIEW, text(pdf)); self.assertIn("Mieterhöhung nach § 557b BGB", text(pdf))
+            doc = next(d for d in r["property"]["documents"] if d["path"] == e["file"])
+            self.assertEqual(doc["title"], tr("ix_doc_titel_s") % "01/2027")
+            self.assertEqual(self.call("/api/properties/file?id=o1&doc=" + doc["id"], raw=True)[0], 200)
+            ix = r["leases"]["l1"]["index"]
+            self.assertEqual((ix["needed"], [x["file"] for x in ix["made"]]), (False, [e["file"]]))
+            # made again (a lost paper): a second file beside it, never over it -- no number taken from the invoices' series
+            code, r2 = self.call("/api/properties/index_letter", {"id": "o1", "lease_id": "l1", "month": "2027-01"})
+            self.assertEqual(code, 200, r2)
+            self.assertNotEqual(r2["letter"]["file"], e["file"])
+            self.assertEqual(LT.next_number(LT.company(COMPANY)["prefix"], T.TODAY.year, self.app.letter_numbers(self.folder)), "MV-%d-01" % T.TODAY.year)
+            # the report: told -- no hint under Offen
+            import core
+            rep = core.build_report(self.app.store, self.app.ledger, self.app.config, {}, T.TODAY, [])
+            self.assertIsNone(rep["leases"]["o1"][0]["notice"])
+
+    def test_told_on_paper_noted_without_a_letter_and_what_stops_one_said_before(self):
+        import price_index
+        series = {"2022-10": 112.0, "2026-09": 123.7}
+        cfg = json.loads(json.dumps(self.app.config))
+        done = leases.apply(leases.normalized(dict(json.loads(json.dumps(HOME)), id="l1")), "index", T.TODAY, series)
+        greedy = json.loads(json.dumps(done)); greedy["rents"][-1]["net"] += 0.01
+        cfg["real_estate"][0]["leases"] = [greedy]
+        self.app.save_config(cfg)
+        with mock.patch.object(price_index, "known", lambda state: dict(series)):
+            st = self.call("/api/properties/invoices?id=o1")[1]["leases"]["l1"]["index"]
+            self.assertEqual((st["needed"], st["error"]), (True, tr("ix_err_more")))          # (said on the card before any click)
+            code, r = self.call("/api/properties/index_letter", {"id": "o1", "lease_id": "l1", "month": "2027-01", "by_hand": True})
+            self.assertEqual(code, 200, r)
+            e = r["letter"]
+            self.assertEqual((e["kind"], e["by_hand"], e["file"], e["number"], e["month"]), ("index_letter", True, "", "", "2027-01"))
+            self.assertEqual(self.files(), [])                                            # (nothing written, nothing linked)
+            self.assertFalse(r["leases"]["l1"]["index"]["needed"])
+            self.assertEqual([x.get("path") for x in r["property"].get("documents") or []], [])
+            for body in ({"id": "o1", "lease_id": "l1", "month": "2026-12", "by_hand": True}, {"id": "o1", "lease_id": "l1", "month": "x", "by_hand": True}):
+                self.assertEqual(self.call("/api/properties/index_letter", body)[0], 400)
+            self.assertEqual(self.call("/api/properties/index_letter", {"id": "o9", "lease_id": "l1", "month": "2027-01", "by_hand": True})[0], 404)
+            self.assertEqual(len(self.app.letters_issued()), 1)
+
+    def test_a_damaged_register_leaves_the_leases_standing(self):
+        import core
+        import price_index
+        series = {"2022-10": 112.0, "2026-09": 123.7}
+        cfg = json.loads(json.dumps(self.app.config))
+        cfg["real_estate"][0]["leases"] = [leases.apply(leases.normalized(dict(json.loads(json.dumps(HOME)), id="l1")), "index", T.TODAY, series)]
+        self.app.save_config(cfg)
+        with open(self.app.store.path("letters.json"), "wb") as f:
+            f.write(b"kein Register")
+        with mock.patch.object(price_index, "known", lambda state: dict(series)):
+            rep = core.build_report(self.app.store, self.app.ledger, self.app.config, {}, T.TODAY, [])
+        self.assertEqual(len(rep["leases"]["o1"]), 1)
+        self.assertEqual(rep["leases"]["o1"][0]["notice"]["month"], "2027-01")             # (nothing told: the hint stands)
+
+    def test_an_index_letter_that_cannot_be_made_makes_nothing(self):
+        import price_index
+        series = {"2022-10": 112.0, "2026-09": 123.7}
+        cfg = json.loads(json.dumps(self.app.config))
+        done = leases.apply(leases.normalized(dict(json.loads(json.dumps(HOME)), id="l1")), "index", T.TODAY, series)
+        cfg["real_estate"][0]["leases"] = [done]
+        self.app.save_config(cfg)
+        with mock.patch.object(price_index, "known", lambda state: dict(series)):
+            for body, want, words in [({"id": "o9", "lease_id": "l1", "month": "2027-01"}, 404, ""), ({"id": "o1", "lease_id": "l9", "month": "2027-01"}, 404, ""),
+                                      ({"id": "o1", "lease_id": "l1", "month": "2027-13"}, 400, ""), ({"id": "o1", "lease_id": "l1", "month": "2026-12"}, 400, "keine Miete nach Index"),
+                                      ({"id": ["o1"], "lease_id": {"a": 1}, "month": 5}, 404, "")]:
+                with self.subTest(body=body):
+                    code, r = self.call("/api/properties/index_letter", body)
+                    self.assertEqual(code, want, r); self.assertIn(words, r.get("error", ""))
+            # too late: the first month it can hold from, in words
+            with mock.patch.object(T, "TODAY", date(2026, 12, 2)):
+                code, r = self.call("/api/properties/index_letter", {"id": "o1", "lease_id": "l1", "month": "2027-01"})
+            self.assertEqual(code, 400, r); self.assertIn("02/2027", r["error"])
+            # more than the index allows
+            cfg = json.loads(json.dumps(self.app.config))
+            cfg["real_estate"][0]["leases"][0]["rents"][-1]["net"] += 0.01
+            self.app.save_config(cfg)
+            code, r = self.call("/api/properties/index_letter", {"id": "o1", "lease_id": "l1", "month": "2027-01"})
+            self.assertEqual(code, 400); self.assertEqual(r["error"], tr("ix_err_more"))
+        self.assertEqual((self.app.letters_issued(), self.files()), ([], []))
+
     def test_never_in_the_demo(self):
         import service as MS
         self.assertIn("/api/properties/invoice", MS.DEMO_NEVER)
+        self.assertIn("/api/properties/index_letter", MS.DEMO_NEVER)
+        self.assertIn("/api/properties/index_letter.pdf", MS.DEMO_GET)
+        self.assertFalse(MS.demo_allowed("POST", "/api/properties/index_letter", {}))
         self.assertTrue({"/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf"} <= MS.DEMO_GET)
         self.assertFalse(MS.demo_allowed("POST", "/api/properties/invoice", {}))
 

@@ -551,6 +551,11 @@ From a lease Kontor writes the standing invoice a rent with VAT needs as a PDF �
 
 The tab **Service charges** on a property's page splits a year's operating costs – from its categories and entered by hand – among its tenants by area, units, persons, consumption or directly, deducts the advances paid and makes the statement as a PDF, with the deadline under Open.
 
+<a id="properties-index-letter"></a>
+### Rent change by index
+
+For a rent stage set by the index Kontor writes the letter to the tenant as a PDF – the index before and now, the change, the calculation to the cent, the new rent and from when (§ 557b BGB) –, kept in the receipt folder and linked to the property.
+
 <a id="tax"></a>
 ## Tax
 

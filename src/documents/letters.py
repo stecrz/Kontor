@@ -22,6 +22,7 @@ from typing import Dict, List, Optional, Tuple
 import leases
 import pdf_write as P
 from service_charges import NAMES as NAMES_SC
+from model import cents
 
 MONTHS_DE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
 FIELDS = ("name", "short", "street", "zip", "city", "register", "management", "tax_number", "vat_id", "bank", "iban", "bic", "email",
@@ -47,10 +48,11 @@ def company(raw) -> Dict[str, str]:
     return out
 
 
-def missing(c: Dict[str, str]) -> List[str]:
-    """What an invoice needs and the company's details lack (the fields' names); empty: it can be made."""
+def missing(c: Dict[str, str], invoice: bool = True) -> List[str]:
+    """What an invoice (else a letter: name and address) needs and the company's details lack (the fields' names); empty: it
+    can be made."""
     out = [f for f in NEEDED if not c.get(f)]
-    if not c.get("tax_number") and not c.get("vat_id"):
+    if invoice and not c.get("tax_number") and not c.get("vat_id"):
         out.append("tax_number")
     return out
 
@@ -480,6 +482,158 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
             "(§ 560 Abs. 4 BGB) " if row["housing"] else "", month_de(adv["from"]), " und ".join(parts), " und ".join(was),
             ", jeweils zuzüglich Umsatzsteuer" if tax else ""))
     let.para("Die Rechnungen und Belege zu dieser Abrechnung können Sie nach Absprache bei uns einsehen.")
+    let.closing()
+    return let.finish()
+
+
+# -- the declaration of a rent changed by the index (§ 557b BGB; a commercial lease: its clause) ------------------------------
+INDEX_NAME = "Verbraucherpreisindex für Deutschland (VPI, %s, Statistisches Bundesamt)"
+INDEX_PREVIEW = "VORSCHAU – nicht versandt"
+
+
+def _points(v: float) -> str:
+    """An index value as reckoned with: one decimal at least (124.5 -> 124,5), more where it has them (a value chained onto the
+    base of 2020 from a newer base year) -- so the calculation shown can be worked out again."""
+    t = ("%.4f" % v).rstrip("0")
+    return (t + "0" if t.endswith(".") else t).replace(".", ",")
+
+
+def _signed(v: float, unit: str) -> str:
+    return ("+" if v > 0 else "–" if v < 0 else "±") + ("%.2f" % abs(v)).replace(".", ",") + unit
+
+
+housing = leases.housing
+
+
+def index_figures(lease: dict, month: str, series: Dict[str, float], made: date) -> Dict[str, object]:
+    """What a declaration of the rent set by the index from month states -- checked as the clause and the law ask it:
+    ValueError "index_letter.clause" (the lease has no index clause), ".none" (no rent set by the index from month), ".base"
+    (the index it was measured against is unknown), ".threshold" (the change does not reach the threshold), ".more" (the
+    rent asked is more than the index allows), ".wait" (the rent before it holds shorter than the lease asks -- § 557b Abs. 2
+    BGB: a year), ".late <month>" (made today, it can change the rent from that month only -- § 557b Abs. 3 BGB), ".rebase
+    <month>" (the net rent was agreed anew from that month, after the base: the base is to be moved). For a home § 557b BGB
+    holds whatever the lease says (leases.clause)."""
+    a = lease.get("adjust") or {}
+    if a.get("kind") != "index":
+        raise ValueError("index_letter.clause")
+    st = leases.index_stage(lease, month)
+    if st is None:
+        raise ValueError("index_letter.none")
+    r, prev = st
+    ix = leases.clause(lease)
+    base_month, base_value, moved = leases.index_base(lease, r, series)
+    if not base_value:
+        raise ValueError("index_letter.base")
+    if moved:
+        raise ValueError("index_letter.rebase %s" % moved)
+    now_month, now_value = r["index_month"], float(r["index_value"])
+    if base_month and leases.month_key(now_month) <= leases.month_key(base_month):
+        raise ValueError("index_letter.none")
+    pct, pts = (now_value / base_value - 1) * 100, now_value - base_value
+    if ix.get("threshold_points") is not None:
+        reached = abs(pts) >= ix["threshold_points"] - 1e-9
+    else:
+        reached = abs(pct) >= (ix.get("threshold_percent") or 0) - 1e-9 and abs(pct) > 1e-9
+    if not reached:
+        raise ValueError("index_letter.threshold")
+    allowed = leases.index_net(prev["net"], base_value, now_value, ix["factor_percent"])
+    if cents(r["net"]) > allowed:
+        raise ValueError("index_letter.more")
+    rows = lease["rents"]                            # (the net rent before it held since its first stage: a changed advance
+    i = rows.index(prev)                             # alone changes nothing -- § 557b Abs. 2 BGB, apart from §§ 559-560)
+    while i > 0 and cents(rows[i - 1]["net"]) == cents(prev["net"]):
+        i -= 1
+    if ix["min_months"] and leases.month_key(r["from"]) - leases.month_key(rows[i]["from"]) < ix["min_months"]:
+        raise ValueError("index_letter.wait")
+    first = leases.told_from(lease, made)
+    if leases.month_key(r["from"]) < leases.month_key(first) and leases.NOTICE[ix["effective"]]:
+        raise ValueError("index_letter.late %s" % first)
+    since = prev["from"] if leases.month_key(prev["from"]) >= leases.month_key(lease["start"]) else lease["start"]   # (a first rent
+    before, after = leases.rent_in(lease, since), leases.rent_in(lease, r["from"])                                     # before the start)
+    if before is None or after is None:
+        raise ValueError("index_letter.none")
+    return {"month": r["from"], "base_month": base_month, "base_value": float(base_value), "index_month": now_month, "index_value": now_value,
+            "change_percent": pct, "change_points": pts, "factor": ix["factor_percent"], "threshold_percent": ix.get("threshold_percent"),
+            "threshold_points": ix.get("threshold_points"), "effective": ix["effective"], "net_before": prev["net"], "net": r["net"],
+            "allowed": allowed, "change": cents(r["net"] - prev["net"]), "before": before, "after": after,
+            "difference": cents(after["gross"] - before["gross"]), "taxable": lease["vat"] == "taxable",
+            "rate": lease["vat_rate"] if lease["vat"] == "taxable" else 0, "newest": now_month == max(series, key=leases.month_key) if series else False}
+
+
+def index_letter(c: Dict[str, str], lease: dict, prop: dict, month: str, made: date, series: Dict[str, float], unit: str = "2020 = 100",
+                 invoice: bool = False, preview: bool = False, fonts=None, logo=None) -> bytes:
+    """The declaration to the tenant of the rent set by the index from month (index_figures: what it states, checked), made on
+    the day made: the index then and now, the change, the rent before and after -- the calculation as the tenant checks it --,
+    from when it is owed and why; invoice: a changed Dauerrechnung follows. ValueError as index_figures, or "index_letter.company"
+    where the company's details lack its name or address, "index_letter.recipient" where the lease lacks the tenant or their
+    address (or they take more than the window holds)."""
+    if missing(c, invoice=False):
+        raise ValueError("index_letter.company")
+    fig = index_figures(lease, month, series, made)
+    up = fig["net"] >= fig["net_before"]
+    home = housing(lease)
+    what = ("Mieterhöhung" if up else "Mietsenkung") + (" nach § 557b BGB (Indexmiete)" if home else " nach der Wertsicherungsklausel")
+    let = Letter(c, made, what, lease.get("tenant") or "", fonts, logo)
+    try:
+        to = recipient(lease, let.fonts[0])
+    except ValueError:
+        raise ValueError("index_letter.recipient") from None
+    let.address(to)
+    let.date_line()
+    let.title((INDEX_PREVIEW + ": " if preview else "") + what)
+    units = ", ".join(u["name"] for u in lease.get("units") or [] if u.get("name"))
+    let.refs([("Bezug", "Mietvertrag" + (" " + lease["contract"] if lease.get("contract") else "") + " (Beginn %s)" % month_de(lease["start"])),
+              ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units)])
+    let.para("Sehr geehrte Damen und Herren,", after=8)
+    base = month_de(fig["base_month"]) if fig["base_month"] else "bei der letzten Festsetzung"
+    said = ["die Miete aus dem oben genannten Mietvertrag ist an den %s gebunden%s. Seit der letzten Festsetzung der Miete ist er von "
+            "%s Punkten (%s) auf %s Punkte (%s%s) %s, um %s Punkte oder %s." % (
+                INDEX_NAME % unit, " (Indexmiete nach § 557b BGB)" if home else "", _points(fig["base_value"]), base, _points(fig["index_value"]),
+                month_de(fig["index_month"]), ", zuletzt veröffentlicht" if fig["newest"] else "", "gestiegen" if fig["change_points"] >= 0 else "gesunken", _points(abs(round(fig["change_points"], 3))),
+                ("%.2f %%" % abs(fig["change_percent"])).replace(".", ","))]           # (two decimals, as the index's change is told)
+    if fig["threshold_points"] is not None:
+        said.append("Die vereinbarte Schwelle von %s Punkten ist erreicht." % _percent(fig["threshold_points"])[:-2])
+    elif fig["threshold_percent"]:
+        said.append("Die vereinbarte Schwelle von %s ist erreicht." % _percent(fig["threshold_percent"]))
+    let.para(" ".join(said), after=6)
+    f = fig["factor"]
+    old, b, n = euro(fig["net_before"]), _points(fig["base_value"]), _points(fig["index_value"])
+    if abs(f - 100) < 1e-9:
+        said = ["Die Nettomiete ändert sich im selben Verhältnis: %s × %s ÷ %s = %s." % (old, n, b, euro(fig["allowed"]))]
+    else:
+        said = ["Nach dem Mietvertrag wird die Veränderung zu %s weitergegeben: %s × (%s + (%s – %s) × %s) ÷ %s = %s."
+                % (_percent(f), old, b, n, b, _percent(f), b, euro(fig["allowed"]))]
+    if cents(fig["net"]) < fig["allowed"]:
+        said.append(("Davon machen wir nur einen Teil geltend: Die Nettomiete beträgt künftig %s." if up else
+                     "Darüber hinaus senken wir die Nettomiete auf %s.") % euro(fig["net"]))
+    let.para(" ".join(said), after=10)
+    after, before = fig["after"], fig["before"]
+    rows = [("Nettomiete bisher", fig["net_before"], "row"), ("Erhöhung" if up else "Senkung", abs(fig["change"]), "row"),
+            ("Nettomiete ab %s" % month_de(fig["month"]), fig["net"], "subtotal")]
+    rows += [(LABELS[k] + " (unverändert)" if after[k] == before[k] else LABELS[k], after[k], "row") for k in leases.PARTS[1:] if after[k]]
+    if fig["taxable"]:
+        rows += [("Zwischensumme (netto)", after["total_net"], "subtotal"), ("zuzüglich Umsatzsteuer %s" % _percent(fig["rate"]), after["vat"], "row"),
+                 ("Gesamtbetrag (brutto) monatlich", after["gross"], "total")]
+    else:
+        rows.append(("Gesamtbetrag monatlich", after["gross"], "total"))
+    let.amounts(rows)
+    start = leases.first_day(fig["month"]).strftime("%d.%m.%Y")
+    if fig["effective"] == "auto":
+        said = ["Nach der Wertsicherungsklausel des Mietvertrags gilt die geänderte Miete ab dem %s." % start]
+        if leases.month_key(fig["month"]) <= leases.month_key("%04d-%02d" % (made.year, made.month)) and fig["difference"]:
+            said.append(("Soweit Sie für die Monate seit dem %s noch die bisherige Miete gezahlt haben, bitten wir, den Unterschied von %s "
+                         "je Monat mit der nächsten Miete nachzuzahlen." if up else
+                         "Soweit Sie für die Monate seit dem %s noch die bisherige Miete gezahlt haben, verrechnen wir den Unterschied von %s "
+                         "je Monat mit der nächsten Miete.") % (start, euro(abs(fig["difference"]))))
+    elif home:
+        said = ["Die geänderte Miete ist ab dem %s zu zahlen (§ 557b Abs. 3 BGB: mit Beginn des übernächsten Monats nach Zugang "
+                "dieser Erklärung)." % start]
+    else:
+        said = ["Die geänderte Miete ist nach dem Mietvertrag ab dem %s zu zahlen." % start]
+    said.append("Bitte passen Sie einen Dauerauftrag entsprechend an.")
+    if invoice:
+        said.append("Eine geänderte Dauerrechnung erhalten Sie gesondert.")
+    let.para(" ".join(said))
     let.closing()
     return let.finish()
 

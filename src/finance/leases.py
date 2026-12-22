@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from decimal import Context, Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from model import cents, part
@@ -33,6 +34,7 @@ KINDS = ("commercial", "housing", "parking", "storage", "other")
 REASONS = ("start", "index", "step", "agreement", "utilities")
 ADJUST = ("none", "index", "steps", "percent")
 EFFECTIVE = ("notice_second", "notice_next", "auto")
+NOTICE = {"notice_second": 2, "notice_next": 1, "auto": 0}      # months from the declaration's month to the first changed one
 PARTS = ("net", "utilities", "heating", "other")
 _MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 
@@ -228,19 +230,14 @@ def index_check(lease: dict, series: Dict[str, float], today: date) -> Optional[
     a = lease.get("adjust") or {}
     if a.get("kind") != "index" or not series:
         return None
-    ix = a["index"]
+    ix = clause(lease)
     newest = max(series, key=month_key)
-    last_ix = next((r for r in reversed(lease["rents"]) if r.get("reason") == "index" and r.get("index_month")), None)
-    if last_ix:
-        base_month = last_ix["index_month"]
-        base_value = series.get(base_month) or last_ix.get("index_value")
-    else:
-        base_month = ix.get("base_month") or ""
-        base_value = series.get(base_month) if base_month else ix.get("base_value")
-        if base_month and base_value is None:
-            base_value = ix.get("base_value")
+    base_month, base_value, start = _base(lease, series, None)
     if not base_value:
         return None
+    moved = _rebased(lease, base_month, start, len(lease["rents"]))
+    if moved:                                        # (the net rent agreed anew since its base: measured from there, not from the base)
+        return {"rebase": moved, "reached": False}
     if base_month and month_key(newest) <= month_key(base_month):
         return None
     now = series[newest]
@@ -249,7 +246,7 @@ def index_check(lease: dict, series: Dict[str, float], today: date) -> Optional[
     reached = (ix.get("threshold_points") is not None and abs(pts) >= ix["threshold_points"] - 1e-9) if ix.get("threshold_points") is not None \
         else abs(pct) >= (ix.get("threshold_percent") or 0) - 1e-9 and abs(pct) > 1e-9
     net = last_change(lease)["net"]
-    new_net = part(net, 100 + pct * ix["factor_percent"] / 100, 100)
+    new_net = index_net(net, base_value, now, ix["factor_percent"])
     # how soon: not before min_months after the rent was last changed (§ 557b Abs. 2 BGB for a home: a year unchanged)
     last_from = last_change(lease)["from"]
     this_month = "%04d-%02d" % (today.year, today.month)
@@ -263,6 +260,116 @@ def index_check(lease: dict, series: Dict[str, float], today: date) -> Optional[
     return {"index_month": newest, "index_value": now, "base_month": base_month, "base_value": base_value,
             "change_percent": round(pct, 2), "change_points": round(pts, 2), "reached": bool(reached),
             "new_net": new_net, "raise_net": cents(new_net - net), "earliest": earliest, "waiting_months": waiting}
+
+
+_EXACT = Context(prec=60)
+
+
+def index_net(net: float, base: float, now: float, factor_percent: float) -> float:
+    """The net rent the index lets it be: net x (base + (now - base) x factor) / base -- computed exactly (the index values as
+    published, one decimal) and only then rounded to the cent, half a cent away from zero; with the whole change passed on,
+    net x now / base, as the tenant checks it with a calculator."""
+    b, n, f = (Decimal(repr(float(x))) for x in (base, now, factor_percent))
+    return part(net, _EXACT.add(b, _EXACT.divide(_EXACT.multiply(_EXACT.subtract(n, b), f), Decimal(100))), b)
+
+
+def index_stage(lease: dict, month: Optional[str] = None) -> Optional[Tuple[dict, dict]]:
+    """The rent set by the index from month (none given: the last one set by it) and the rent before it -- None where there
+    is none (the first rent of a lease is its start, never one set by the index)."""
+    rows = lease["rents"]
+    for i in range(len(rows) - 1, 0, -1):
+        r = rows[i]
+        if r.get("reason") == "index" and r.get("index_month") and r.get("index_value") and (month is None or r["from"] == month):
+            return r, rows[i - 1]
+    return None
+
+
+def housing(lease: dict) -> bool:
+    """Is a home let (any unit of it)? Then § 557b BGB holds for its index clause."""
+    return any(isinstance(u, dict) and u.get("kind") == "housing" for u in lease.get("units") or [])
+
+
+def clause(lease: dict) -> dict:
+    """The index clause as it holds: for a home § 557b BGB, whatever the lease says -- the changed rent owed from the month after
+    next once the tenant has the declaration (Abs. 3: never sooner, never by itself) and the rent a year unchanged before
+    (Abs. 2); otherwise as agreed."""
+    ix = dict(((lease.get("adjust") or {}).get("index") or {}))
+    if housing(lease):
+        ix["effective"] = "notice_second"
+        ix["min_months"] = max(int(ix.get("min_months") or 0), 12)
+    return ix
+
+
+def _base(lease: dict, series: Dict[str, float], stage: Optional[dict]) -> Tuple[str, Optional[float], int]:
+    """The index a rent set by it from stage (none: one set now) is measured against: the month and value of the rent set by the
+    index before it -- its value as it was set, as the tenant was told -- else the base the lease names (its value as the index
+    holds it, else the one typed), also where that base is later (the rent agreed anew and the base moved with it); and from which
+    rent on a change of the net rent would move the base (_rebased)."""
+    rows = lease["rents"]
+    end = rows.index(stage) if stage is not None else len(rows)
+    ix = (lease.get("adjust") or {}).get("index") or {}
+    m0 = ix.get("base_month") or ""
+    i = next((k for k in range(end - 1, 0, -1) if rows[k].get("reason") == "index" and rows[k].get("index_month")), 0)
+    if i and not (m0 and month_key(m0) > month_key(rows[i]["index_month"])
+                  and (stage is None or month_key(m0) < month_key(stage.get("index_month") or stage["from"]))):
+        r = rows[i]
+        return r["index_month"], r.get("index_value") or series.get(r["index_month"]), i + 1
+    return m0, (series.get(m0) if m0 else None) or ix.get("base_value"), 1
+
+
+def _rebased(lease: dict, base_month: str, start: int, end: int) -> str:
+    """The first month the net rent was set anew after its base month otherwise than by the index (agreed, a step) among the
+    rents start..end-1 -- "" where none (or no base month: a base given as a value alone says no month to measure from)."""
+    rows = lease["rents"]
+    if not base_month:
+        return ""
+    for k in range(max(start, 1), end):
+        r = rows[k]
+        if r.get("reason") != "index" and cents(r["net"]) != cents(rows[k - 1]["net"]) and month_key(r["from"]) > month_key(base_month):
+            return r["from"]
+    return ""
+
+
+def index_base(lease: dict, stage: dict, series: Dict[str, float]) -> Tuple[str, Optional[float], str]:
+    """The index the rent set from stage's month was measured against, as index_check measured it (_base): its month and value,
+    and the month the net rent was agreed anew after it ("" where not -- then the base no longer holds)."""
+    m, v, start = _base(lease, series, stage)
+    return m, v, _rebased(lease, m, start, lease["rents"].index(stage))
+
+
+def told_by(lease: dict, month: str) -> Optional[date]:
+    """The last day a declaration of a rent change from month may reach the tenant -- § 557b Abs. 3 BGB: the changed rent is
+    owed from the start of the month after next ("notice_second", for a home always); a lease that says so: from the next
+    ("notice_next") -- None where its clause changes the rent by itself ("auto": the letter only tells of it)."""
+    n = NOTICE[clause(lease).get("effective") or "notice_second"]
+    return first_day(add_months(month, 1 - n)) - timedelta(days=1) if n else None
+
+
+def told_from(lease: dict, today: date) -> str:
+    """The first month a declaration made today can change the rent from (told_by the other way round)."""
+    return add_months(_this_month(today), NOTICE[clause(lease).get("effective") or "notice_second"])
+
+
+def notice(lease: dict, today: date, told=()) -> Optional[dict]:
+    """The rent last set by the index, while the tenant is still to be told of it: no declaration made or noted for it (told:
+    the (month, net) of those) and its month begun at most two months ago (older: set before Kontor knew, told on paper) -- once
+    the day it had to reach the tenant has passed, as "late" (the rent is not owed so: the stage is to be moved). {"month",
+    "net", "before", "by" (the last day it may reach the tenant, "": no such day), "late" (that day passed), "earliest" (the
+    first month a declaration today reaches)}. None: nothing to tell."""
+    a = lease.get("adjust") or {}
+    if a.get("kind") != "index" or (lease.get("end") and month_key(lease["end"]) < month_key(_this_month(today))):
+        return None
+    st = index_stage(lease)
+    if st is None:
+        return None
+    r, prev = st
+    if (r["from"], cents(r["net"])) in {(m, cents(n)) for m, n in told}:
+        return None
+    if month_key(r["from"]) < month_key(_this_month(today)) - 2:
+        return None
+    by = told_by(lease, r["from"])
+    return {"month": r["from"], "net": r["net"], "before": prev["net"], "by": by.isoformat() if by else "",
+            "late": bool(by and today > by), "earliest": told_from(lease, today)}
 
 
 def steps_check(lease: dict, today: date, ahead_days: int = 62) -> List[dict]:
@@ -419,11 +526,23 @@ def wants_index(config: Any, today: date) -> bool:
     return False
 
 
-def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None) -> Dict[str, List[dict]]:
+def told_of(issued: Any) -> Dict[Tuple[str, str], list]:
+    """The declarations of a rent set by the index made so far (the register of letters.json: "issued"), per (property,
+    lease): their (month, net) -- what status and notice take as told. What cannot be read counts as none."""
+    out: Dict[Tuple[str, str], list] = {}
+    for x in issued if isinstance(issued, list) else []:
+        if isinstance(x, dict) and x.get("kind") == "index_letter" and isinstance(x.get("net"), (int, float)) and not isinstance(x.get("net"), bool):
+            out.setdefault((str(x.get("property")), str(x.get("lease"))), []).append((str(x.get("month")), float(x["net"])))
+    return out
+
+
+def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None,
+           told: Optional[Dict[Tuple[str, str], list]] = None) -> Dict[str, List[dict]]:
     """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year (the payments into
     the accounts of the property's area -- the leases of an area reckoned together, so a payer of two leases is counted once),
-    what is late, and what its clause lets change now. A lease that cannot be read stands with its error (the page says
-    which field)."""
+    what is late, what its clause lets change now, and a rent set by the index the tenant is still to be told of (told: the
+    (month, net) of the declarations made, per (property, lease)). A lease that cannot be read stands with its error (the
+    page says which field)."""
     out: Dict[str, List[dict]] = {}
     now = _this_month(today)
     frm = "%04d-01" % (today.year - 1)
@@ -455,6 +574,7 @@ def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict
                                     "open": cents(sum(m["open"] for m in year))},
                            "open": acc["open"], "credit": acc["credit"], "late": acc["late"],
                            "index": None if ended else index_check(lz, series, today),
+                           "notice": None if ended else notice(lz, today, (told or {}).get((pid, lz["id"])) or ()),
                            "steps": [] if ended else steps_check(lz, today),
                            "percent": None if ended else percent_check(lz, today)}
     return out

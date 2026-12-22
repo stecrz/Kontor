@@ -4903,9 +4903,12 @@ class Leases(unittest.TestCase):
         pts = self.lease(adjust={"kind": "index", "index": {"base_month": "2025-04", "threshold_points": 6}})
         self.assertTrue(leases.index_check(pts, series, date(2026, 5, 15))["reached"])
         self.assertFalse(leases.index_check(pts, {"2025-04": 120.0, "2026-04": 125.99}, date(2026, 5, 15))["reached"])
-        # a year unchanged first: the rent set in 2026-01, the index known for May -> not before 2027-01
-        later = self.lease(adjust=ix, rents=[{"from": "2025-05", "net": 1000, "reason": "start"}, {"from": "2026-01", "net": 1010, "reason": "agreement"}])
-        w = leases.index_check(later, series, date(2026, 5, 15))
+        # a year unchanged first: the rent set in 2026-01, the index known for May -> not before 2027-01 (the rent agreed anew after
+        # the base: measured from there -- the base moved to it; not moved, nothing is reckoned from the old one)
+        rows = [{"from": "2025-05", "net": 1000, "reason": "start"}, {"from": "2026-01", "net": 1010, "reason": "agreement"}]
+        self.assertEqual(leases.index_check(self.lease(adjust=ix, rents=rows), series, date(2026, 5, 15)), {"rebase": "2026-01", "reached": False})
+        later = self.lease(adjust={"kind": "index", "index": dict(ix["index"], base_month="2026-01")}, rents=rows)
+        w = leases.index_check(later, dict(series, **{"2026-01": 120.0}), date(2026, 5, 15))
         self.assertEqual((w["earliest"], w["waiting_months"]), ("2027-01", 8))
         # entered: the new stage carries the index it rests on -- the next check counts from there, nothing more to enter
         done = leases.apply(lz, "index", date(2026, 5, 15), series)
@@ -5086,8 +5089,9 @@ class Leases(unittest.TestCase):
             got = leases.index_check(lz2, series, today)
             if got and got["reached"] and leases.month_key(got["earliest"]) > leases.month_key(last["from"]):
                 newest = max(series, key=leases.month_key)
-                pct = (series[newest] / series[base] - 1) * 100
-                self.assertEqual(got["new_net"], part(last["net"], 100 + pct * lz2["adjust"]["index"]["factor_percent"] / 100, 100))
+                from decimal import Decimal as Dc                  # (exactly, as the tenant works it out: net x (b + (n - b) x f) / b --
+                b, n, f = (Dc(repr(x)) for x in (series[base], series[newest], lz2["adjust"]["index"]["factor_percent"]))   # never through a
+                self.assertEqual(got["new_net"], part(last["net"], b + (n - b) * f / 100, b))                              # percentage in floats)
                 done = leases.apply(lz2, "index", today, series)
                 self.assertEqual(done["rents"][-1]["net"], got["new_net"])
                 self.assertEqual(done["rents"][-1]["utilities"], last["utilities"])

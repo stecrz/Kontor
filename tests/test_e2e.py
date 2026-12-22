@@ -15783,6 +15783,82 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_lease_index_letter(self):
+        """Mieterhöhung nach Index (Mieter): a rent stage by index entered -- the card says it is still to be told and by when,
+        Offen names it; the preview opens the PDF marked as such, nothing kept; "Erstellen" only when held: the letter in the
+        receipt folder, linked on the card, told -- the hint under Offen goes. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import leases
+        import price_index
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        folder = os.path.join(home, "Documents", "Kontor-Belege")
+        store = new_store(d)
+        cfg = config_for_test(folder)
+        for a in cfg["areas"]:
+            if a["id"] == F.uid("ga"):
+                a["letterhead"] = {"name": "Alpha Verwaltung GbR", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt"}
+        lz = leases.normalized({"id": "w1", "tenant": "Erika Beispiel", "address": "Parkweg 10\n12345 Musterstadt", "start": "2021-01",
+                                "units": [{"name": "Wohnung 1", "kind": "housing"}], "vat": "exempt",
+                                "rents": [{"from": "2021-01", "net": 800, "utilities": 150, "reason": "start"}],
+                                "adjust": {"kind": "index", "index": {"base_month": "2021-01", "threshold_percent": 5, "effective": "notice_second"}}})
+        lz = leases.apply(lz, "index", TODAY, price_index.known({}))                 # (the index Kontor brings: from January)
+        self.assertEqual(lz["rents"][-1]["from"], "2027-01")
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "address": "Parkweg 10, 12345 Musterstadt", "leases": [lz]}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        files = lambda: sorted(os.path.join(x, f) for x, _, fs in os.walk(folder) for f in fs)
+        box = "[data-ex='properties.leases.index-letter']"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#overview"); self._sign_in(pg, True)
+                until(pg, "!!document.querySelector('a[href^=\"#properties\"]') && document.body.innerText.includes('noch mitzuteilen')", seconds=30)
+                pg.goto(url + "#properties/o1?tab=leases")
+                pg.wait_for_selector(box + " .ls-ix-make", timeout=30000)
+                self.assertIn("Mieterhöhung ab Januar 2027 noch mitteilen – das Schreiben muss bis 30.11.2026 zugehen", pg.inner_text(box))
+                # the preview: the PDF in a new tab; nothing written
+                pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }")
+                pg.click(box + " .ls-ix-preview")
+                until(pg, "window.__opened.length === 1")
+                got = pg.evaluate("fetch(window.__opened[0]).then(async r => [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength])")
+                self.assertEqual(got[:2], [200, "application/pdf"]); self.assertGreater(got[2], 1000)
+                self.assertEqual((app.letters_issued(), files()), ([], []))
+                # a plain click: only the hint to hold
+                pg.click(box + " .ls-ix-make")
+                until(pg, "!!document.querySelector('#toast') && document.querySelector('#toast').textContent.includes('gedrückt halten')")
+                self.assertEqual(app.letters_issued(), [])
+                # held: made, written, linked on the card; told
+                pg.hover(box + " .ls-ix-make"); pg.mouse.down(); pg.wait_for_timeout(1100); pg.mouse.up()
+                until(pg, "!!(LSI.data && LSI.data.w1 && LSI.data.w1.index && LSI.data.w1.index.made.length === 1) && !!document.querySelector(\"[data-ex='properties.leases.index-letter'] a[target='_blank']\")", seconds=30)
+                [e] = app.letters_issued()
+                self.assertEqual((e["kind"], e["month"], e["net"]), ("index_letter", "2027-01", lz["rents"][-1]["net"]))
+                self.assertEqual(files(), [e["file"]])
+                self.assertIn("Mieterhöhung ab Januar 2027 mitgeteilt am 04.11.2026", pg.inner_text(box))
+                self.assertNotIn("noch mitteilen", pg.inner_text(box))
+                href = pg.get_attribute(box + " a[target='_blank']", "href")
+                self.assertEqual(pg.evaluate("fetch(%s).then(r => r.status)" % json.dumps(href)), 200)
+                # the report built anew: told, nothing left under Offen
+                until(pg, "Object.values(S.DATA.leases || {}).every(rows => rows.every(s => !s.notice))", seconds=30)
+                pg.goto(url + "#overview")
+                pg.wait_for_selector("#main", timeout=10000)
+                self.assertNotIn("noch mitzuteilen", pg.inner_text("body"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_letterhead_form(self):
         """Briefkopf (Bereiche): an account of MoneyMoney chosen -- IBAN and BIC its own (locked, shown); the logo chosen at the Mac
         (the picker answered here), taken out again; the colour; saved with the area; the sample opens as a PDF in the letterhead

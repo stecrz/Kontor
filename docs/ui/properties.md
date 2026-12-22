@@ -347,14 +347,17 @@ as above; a red row = late (still open after its day). The month of today counts
 ### properties.leases.hints — Hinweise
 Rückstand: the months late and what is open in all of them. Index clause: the consumer price index (Statistisches Bundesamt) of
 the newest month Kontor knows (while a lease that runs has an index clause, Kontor fetches newer months from the Bundesbank by
-itself, at most once a day, and works the hint out anew when one comes) against its base -- the month of the last rent stage entered by index, else the lease's base month
+itself, at most once a day, and works the hint out anew when one comes; once a stage is entered by index, nothing until a newer
+month is known; the net rent agreed anew after the base: "neu festgesetzt" -- the base month to move there, nothing reckoned until
+then) against its base -- the month of the last rent stage entered by index, else the lease's base month
 (its base value where no index is known for it): change in % (rounded to 0.01) and, when the threshold (in % or in index points)
 is reached, the new net rent = net rent × (100 + change × pass-on %) / 100, rounded half up, the change against today's net rent
 and the earliest month it can count (not before the minimum months after the last stage; from the second month after notice, the
 next, or the month after the index month for "automatisch"); not reached: the change only. A fall past the threshold is shown
 too (the tenant may claim it). Staffel: a step not yet entered that begins within two months or has begun. Fester Satz: the next
 raise = last net rent × (100 + %) / 100, every n months after the last stage, within two months or begun. "Eintragen" enters it as
-a new rent stage (service charges as before) -- nothing changes before the click.
+a new rent stage (service charges as before) -- nothing changes before the click. A stage by index the tenant is still to be told of:
+properties.leases.index-letter.
 
 ### properties.leases.invoice — Dauerrechnung
 The lease's standing invoice (§ 14 UStG): the last one made (number, from which month, made on, "ansehen" opens its PDF) and how
@@ -371,6 +374,29 @@ duty (a PDF suffices from 2027 only for a company with at most €800,000 turnov
 of that month -- net rent, service charge and heating advances, other; with VAT: subtotal, VAT at the lease's rate, gross;
 exempt: the total and § 4 Nr. 12a UStG. The company's details are the area's letterhead as it is that day
 (accounts.areas.letterhead); missing ones are named with a link there.
+
+### properties.leases.index-letter — Mieterhöhung nach Index
+The letter to the tenant on the rent stage last entered by index (reason "index", with its index month and value): shown
+while the lease has such a stage. "… mitgeteilt am" with "ansehen": the letter made for that stage (then nothing more to make).
+"… noch mitteilen – muss bis … zugehen": none made or noted yet and the stage's month begun at most two months ago; the day is
+the last one before the month the notice needs (§ 557b Abs. 3 BGB: the month before the one before the stage's month --
+"notice_second"; "notice_next": the month before; automatic: none). A home: always "notice_second" and a year unchanged, whatever
+the lease says. Past that day: "Zugang … verpasst" with the first month a letter made today can change the rent from -- the stage
+is to be moved under Bearbeiten, no letter until then. "Schon mitgeteilt" notes it as told without a letter (no file, the hint
+goes; "als mitgeteilt vermerkt am"). What keeps the letter from being made (threshold, more than allowed, a year, the base moved,
+the letterhead, the tenant's address) is said before the click, in place of the buttons.
+The letter: index of the base (the month of the stage by index before it, else the lease's base month; its value as the index
+holds it, else the stored base value) and of the stage's index month, the change in points and % (two decimals), the threshold
+reached, the calculation to the cent -- net rent before × new ÷ base (pass-on not 100 %: × (base + (new − base) × pass-on) ÷ base),
+rounded half up only at the end --, a lower net rent than allowed is named as a part claimed; then net rent
+before, the raise or reduction, the new net rent, the unchanged advances, with VAT the subtotal, VAT and gross, else the monthly
+total; from when it is owed (housing: § 557b Abs. 3 BGB; commercial: the lease; automatic: the clause, and the difference per
+month for months already begun); "Dauerrechnung folgt" when the rent has VAT or an invoice was made. Made only when the stage
+holds: the index reaches the threshold, the net rent is no higher than the index allows, the rent before held at least the
+minimum months, the net rent was not agreed anew after the base (else the base month is to be moved to that month), and a letter
+made today still reaches the tenant in time. "zuletzt veröffentlicht" only where no newer month of the index is known. "Vorschau" marks the PDF as a preview, nothing kept;
+"Erstellen" (held) writes it where the invoice goes (never over a file), keeps it in the register, links it to the property;
+the hint under Offen goes.
 
 ### properties.leases.editor — Mietvertrag bearbeiten
 Every field, saved with each change; what cannot be saved stays as typed with the reason below. Mieter, Anschrift, Vertrag (as

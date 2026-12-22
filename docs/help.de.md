@@ -101,7 +101,7 @@ Einnahmen, Investitionen und Finanzierung trennt Kontor in jeder Rechtsform glei
 <a id="letterhead"></a>
 ### Briefkopf
 
-Jede Gesellschaft hat ihren **Briefkopf** – einmal gepflegt unter **Konten & Regeln → Bereiche** beim Bereich, steht er auf jedem Schreiben, das Kontor für sie als PDF erzeugt (bisher die [Dauerrechnung](#properties-invoice)):
+Jede Gesellschaft hat ihren **Briefkopf** – einmal gepflegt unter **Konten & Regeln → Bereiche** beim Bereich, steht er auf jedem Schreiben, das Kontor für sie als PDF erzeugt (bisher die [Dauerrechnung](#properties-invoice) und die [Mieterhöhung nach Index](#properties-index-letter)):
 
 - **Firma, Anschrift, Register, Geschäftsführung, Steuernummer, USt-IdNr.** – unten auf jeder Seite, wie § 14 UStG und bei GmbH und KG das HGB und das GmbH-Gesetz es verlangen.
 - **Bankverbindung**: ein Konto aus MoneyMoney wählen – jedes Schreiben nimmt dann IBAN (und BIC, wo MoneyMoney eine kennt) so, wie MoneyMoney sie gerade führt; den Namen der Bank trägst du ein. Ohne Konto – oder ist es aus MoneyMoney verschwunden – gelten Bank, IBAN und BIC, wie du sie einträgst.
@@ -661,7 +661,7 @@ Unter **Mieter** auf der Seite einer Immobilie stehen ihre Mietverträge – je 
 - **Staffel**: feste Beträge ab festen Monaten – gemeldet zwei Monate vorher.
 - **Fester Satz**: um x % alle n Monate – ebenso.
 
-**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand und solche, deren Miete sich ändern kann oder muss.
+**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Eine Mietstufe nach Index teilst du dem Mieter mit dem [Schreiben zur Mieterhöhung](#properties-index-letter) mit. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand, solche, deren Miete sich ändern kann oder muss, und Mieterhöhungen nach Index, die noch mitzuteilen sind.
 
 <a id="properties-invoice"></a>
 ### Dauerrechnung
@@ -687,6 +687,16 @@ Der Reiter **Nebenkosten** auf der Seite einer Immobilie rechnet die Betriebskos
 7. **Vorschau** zeigt die Abrechnung als PDF ohne Nummer; **Abrechnung erstellen** (gedrückt halten) vergibt die nächste Nummer, legt das PDF im Belegordner ab (*Export/Dokumente*) und hängt es unter **Dokumente** an die Immobilie – wie die [Dauerrechnung](#properties-invoice), mit dem Briefkopf des Bereichs. Hast du außerhalb von Kontor abgerechnet: **Erledigt**.
 
 **Frist**: Die Abrechnung muss dem Mieter bis zum Ende des zwölften Monats nach dem Zeitraum zugehen. Danach kannst du bei Wohnungen keine Nachzahlung mehr fordern, ein Guthaben schuldest du weiter (§ 556 Abs. 3 BGB). Unter „Offen“ in der [Übersicht](#overview) und an der Immobilie stehen die fälligen Abrechnungen, nach Fristablauf als überfällig. Nichts davon ändert etwas in MoneyMoney. Keine Rechtsberatung.
+
+<a id="properties-index-letter"></a>
+### Mieterhöhung nach Index
+
+Eine Indexmiete ändert sich nicht von selbst: Der Mieter muss die Änderung in Textform erhalten (Brief, auch E-Mail) – mit dem Indexstand vorher und jetzt und der neuen Miete oder der Erhöhung in Euro (§ 557b Abs. 3 BGB). Kontor schreibt dir dieses Schreiben als PDF:
+
+1. Ist die Schwelle erreicht, am Hinweis **Eintragen** – die neue Mietstufe steht ab dem frühesten Monat (bei Wohnungen der übernächste nach dem Zugang).
+2. Darunter am Vertrag **Vorschau** ansehen, dann **Erstellen** (gedrückt halten): das PDF kommt in den Belegordner (Ordner wie bei der Dauerrechnung) und an die Immobilie.
+
+Darauf: der Verbraucherpreisindex zur letzten Festsetzung und der zuletzt veröffentlichte, die Veränderung in Punkten und Prozent, die vereinbarte Schwelle, die Rechnung zum Nachrechnen (Nettomiete × neuer Index ÷ alter Index; mit Weitergabe unter 100 % nur dieser Teil der Veränderung), die bisherige und die neue Nettomiete, die unveränderten Vorauszahlungen, mit Umsatzsteuer Netto, Steuer und Brutto, und ab wann sie gilt. Kontor erstellt es nur, wenn die Stufe stimmt: Schwelle erreicht, nicht mehr als der Index erlaubt (weniger geht – „davon machen wir nur einen Teil geltend“), die Miete davor lange genug unverändert (Wohnung: ein Jahr, § 557b Abs. 2 BGB) und noch rechtzeitig. Bis zu welchem Tag es zugehen muss, steht am Vertrag; ist der Tag verstrichen, nennt Kontor den Monat, ab dem ein heutiges Schreiben gilt – dann unter **Bearbeiten** die Stufe auf diesen Monat legen. Hast du es schon anders mitgeteilt (etwa auf Papier, bevor du Kontor nutztest), vermerkt **Schon mitgeteilt** das nur – ohne Schreiben. Bei einer Wohnung gilt § 557b BGB immer, was der Vertrag auch sagt: frühestens ab dem übernächsten Monat, nie automatisch, die Miete davor mindestens ein Jahr unverändert. Bei Gewerbe gilt die Klausel; wirkt sie automatisch, ist das Schreiben eine Mitteilung, und hat der Monat schon begonnen, bittet es um den Unterschied. Sinkt der Index, wird daraus eine Mietsenkung. Wurde die Nettomiete nach dem Basismonat neu vereinbart, misst Kontor nicht mehr von der alten Basis: Es bittet, den Basismonat unter **Bearbeiten** auf den Monat der Vereinbarung zu setzen. Enthält die Miete Umsatzsteuer, kündigt das Schreiben die neue [Dauerrechnung](#properties-invoice) an – die meldet Kontor ab dem Monat der Stufe.
 
 <a id="tax"></a>
 ## Steuer
