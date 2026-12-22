@@ -53,6 +53,7 @@ jobs:
           - {name: "Planung · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans", fixed: "1000"}
           - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations", fixed: "1000"}
           - {name: "Immobilienkalkulation (AfA, Darlehen, Verkauf, Rendite) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_calculations", fixed: "1000", minutes: "60"}
+          - {name: "Abschreibung (Anlagenverzeichnis: Gebäude, Grund und Boden, Inventar, GWG, § 82b, 15-%-Grenze, Aufteilung je Buchung, Verkauf) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_depreciation", fixed: "1000"}
           - {name: "Rechtsformen und Steuern · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_taxes", fixed: "1000"}
           - {name: "Jahreswechsel (10-Tage-Regel: Vorschläge, Wahl, Regeln) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_turn_of_year", fixed: "1000"}
           - {name: "Umsatzsteuer-Voranmeldung (Sätze, Rechnungsdatum, Soll/Ist, Monat/Quartal, Fristverlängerung, abgegeben) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_vat_returns", fixed: "1000"}

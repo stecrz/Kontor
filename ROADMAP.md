@@ -2136,26 +2136,19 @@ Fertig, wenn
   Dauermietrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
   E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
   umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
-- **Abschreibung** genau ist: je Immobilie ein Anlagenverzeichnis – Gebäude (Anteil an Kaufpreis und Nebenkosten; 2,5/2/3 % nach
-  Fertigstellung, degressiv 5 % bei neuen Wohngebäuden mit Baubeginn 10/2023–9/2029, kürzere Restnutzungsdauer mit Gutachten),
-  Grund und Boden nie, nachträgliche Herstellungskosten (erhöhen die Basis), anschaffungsnahe Herstellungskosten (15 % in drei
-  Jahren, netto, als Hinweis mit Rechnung), Einbauküche/Inventar mit eigener Dauer, GWG bis 800 € netto sofort, großer
-  Erhaltungsaufwand auf 2–5 Jahre (§ 82b EStDV, Wohnzwecke), Monat genau ab Übergang bis Verkauf; je Buchung in Kontor änderbar
-  und aufteilbar (Notar: Kaufvertrag zu den Anschaffungskosten, Grundschuld sofort abziehbar) – ohne etwas in MoneyMoney zu
-  ändern; die Steuerübersicht nimmt die AfA daraus (die Kalkulation bleibt der Plan);
 - die **Nebenkostenabrechnung** je Immobilie, Jahr und Mieter entsteht: umlagefähige Kosten aus den Kategorien (je Kategorie
   markiert, BetrKV) und von Hand (WEG-Abrechnung, Ablesedienst), Schlüssel (Fläche, Einheiten, Personen, Verbrauch, direkt),
   Leerstand trägt der Eigentümer, Vorauszahlungen aus Soll/Ist, Umsatzsteuer bei Option, Nachzahlung/Guthaben, neue
   Vorauszahlung als Vorschlag, Frist (12 Monate bei Wohnraum) als Hinweis;
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt mit den Zeilen des Jahres (als Daten), Feststellung
-  je Gesellschafter, Steuerberater-Paket mit Anlagenverzeichnis, Mietverträgen und Abrechnungen; Umsatzsteuer-Voranmeldung mit
+  je Gesellschafter, Steuerberater-Paket mit Mietverträgen und Abrechnungen (das Anlagenverzeichnis steht schon darin); Umsatzsteuer-Voranmeldung mit
   Feld und Zeile je Kennzahl zum Kopieren (Entschieden), § 13b beim Kauf mit Option;
 - die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite
   auf das Eigenkapital;
-- alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, Kosten ohne Abschreibungsart, fehlende Rechnung für die
-  Vorsteuer, Index fällig, Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin;
+- alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, fehlende Rechnung für die Vorsteuer, Index fällig,
+  Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart: schon so);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Als Nächstes (Cashflow und Kategorien)

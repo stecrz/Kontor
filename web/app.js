@@ -328,6 +328,7 @@ const H = {
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
+  abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -480,7 +481,8 @@ window.addEventListener('popstate', () => {
 $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
-Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
+Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
+  lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
@@ -1194,7 +1196,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, AF});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -2120,6 +2122,8 @@ async function openItems(D) {
   const lso = lsOpen();          // (leases: rent late, a change its clause allows now)
   if (lso.late) items.push(['warn', tn('inv_ov_miete_spaet', lso.late), lsHref(lso.ids), '']);
   if (lso.change) items.push(['warn', tn('inv_ov_miete_aendern', lso.change), lsHref(lso.ids), '']);
+  const afo = afaOpen();          // (registers: costs of no clear kind, the 15 % line passed, a base off the plan)
+  if (afo.n) items.push(['warn', tn('inv_ov_afa', afo.n), afo.href, '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
   if (ob.hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob.hits, yr), '#transactions?no_receipt=1', 'receipts']);
@@ -6796,7 +6800,7 @@ function vSteuer() {
     const loans = [...new Set(objs.flatMap(o => Object.keys(P[o].debt_interest)))];
     for (const l of loans) h += `<tr><td>${t('schuldzinsen_0', esc(l))}</td>${objs.map(o => { const v = P[o].debt_interest[l] ?? 0; return `<td class="num${neg(v)}">${F(v)}</td>`; }).join('')}</tr>`;
     // the AfA as the figures beside it (40.000,00); it saves itself when its field is left or confirmed (bind)
-    h += `<tr><td>${t('afa_manuell')}${hq('afa_manuell')}</td>${objs.map(o => LOOSE.has(o) ? '<td></td>' : `<td class="num"><input type="text" inputmode="decimal" class="depreciation" data-obj="${esc(o)}" aria-label="${esc(t('afa_manuell') + ', ' + o)}" value="${P[o].depreciation_source === 'manual' ? esc(F(P[o].depreciation)) : ''}" placeholder="${P[o].depreciation_source === 'calc' ? esc(F(P[o].depreciation)) : ''}"></td>`).join('')}</tr>`;
+    h += `<tr><td>${t('afa_manuell')}${hq('afa_manuell')}</td>${objs.map(o => LOOSE.has(o) ? '<td></td>' : `<td class="num"><input type="text" inputmode="decimal" class="depreciation" data-obj="${esc(o)}" aria-label="${esc(t('afa_manuell') + ', ' + o)}" value="${P[o].depreciation_source === 'manual' ? esc(F(P[o].depreciation)) : ''}" placeholder="${['calc', 'register'].includes(P[o].depreciation_source) ? esc(F(P[o].depreciation)) : ''}"></td>`).join('')}</tr>`;
     h += `<tr class="total"><td>${t('ergebnis_ueberschuss_verlust')}</td>${objs.map(o => `<td class="num ${sg(P[o].result)}">${F(P[o].result)}</td>`).join('')}</tr>`;
     if (ent.share) h += `<tr class="total"><td>${t('davon_anteil_0', pctText(ent.share))}</td>${objs.map(o => `<td class="num ${sg(P[o].share_result)}">${F(P[o].share_result)}</td>`).join('')}</tr>`;
     h += `</tbody></table></div><div id="findings-afa" class="findings"></div>`;
@@ -7023,13 +7027,14 @@ function vImmobilie(id) {
     <label for="im-adresse">${t('objektanschrift_0', hq('objektanschrift'))}</label><input type="text" id="im-adresse" maxlength="300" value="${esc(im.address || '')}" placeholder="${esc(t('objektanschrift_ph'))}">
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div id="iv-err"></div></div>
-  <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['leases', t('ls_tab', (im.leases || []).length)], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
   else if (IM.tab === 'sollist') h += vImmoSollIst(d);
   else if (IM.tab === 'compare') h += `<div id="im-cmp" data-ex="properties.compare"><div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div></div>`;
   else if (IM.tab === 'result') h += invAccount(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)));
   else if (IM.tab === 'leases') h += vImmoLeases(im);
+  else if (IM.tab === 'afa') h += vImmoAfa(im);
   else h += vImmoDokumente(im);
   return h;
 }
@@ -7678,6 +7683,269 @@ function bindImmo(main) {
   if (IM.edit && !IM.res) immoCalc(); else immoChartFit();
   if (IM.tab === 'documents') bindDocs(main, docOwner('property', im));
   if (IM.tab === 'leases') bindLeases(main, im);
+  if (IM.tab === 'afa') bindAfa(main, im);
+}
+// ---------------------------------------------------------------- Abschreibung (depreciation.py)
+// A property's register: what Kontor notices, its settings (each saved when changed), AfA per year, its assets and the bookings of its
+// branch with their kind -- each changeable and splittable here, in Kontor only (MoneyMoney keeps its bookings as they are). Loaded
+// each time the tab is shown and after every change; the tax overview takes its AfA from it.
+const AF = {pid: '', reg: null, year: '', show: 'relevant', open: null, parts: null, extra: null, add: false, err: '', seq: 0};
+const AF_KINDS = ['price', 'acq', 'land', 'building', 'inventory', 'repair', 'expense', 'sale'];
+const AF_HAND = ['price', 'acq', 'land', 'building', 'inventory'];
+const afPct = v => FN(v, Math.round(v * 100) % 10 ? 2 : Math.round(v * 100) % 100 ? 1 : 0);          // 2 -> "2", 2.5 -> "2,5", 66.67 -> "66,67"
+async function afLoad(pid) {
+  const n = ++AF.seq;
+  let reg = null, err = '';
+  try { reg = (await api('/api/properties/depreciation?id=' + encodeURIComponent(pid))).register; } catch (e) { err = e.message; }
+  if (n !== AF.seq) return;          // (asked again meanwhile -- another property, say: the later answer counts)
+  if (AF.pid !== pid) { AF.open = null; AF.add = false; AF.year = ''; }
+  AF.reg = reg; AF.err = err; AF.pid = pid;
+}
+const afOpenOf = id => (((immoData(id) || {}).register || {}).open) || 0;
+const afTabLabel = im => t('dep_tab') + (afOpenOf(im.id) ? ` <span class="pill warn" aria-label="${esc(tn('dep_offen_n', afOpenOf(im.id)))}">${afOpenOf(im.id)}</span>` : '');
+// the properties whose register names something to do (for "Offen" in the overview)
+function afaOpen() {
+  const ids = new Set();
+  for (const d of (S.DATA && S.DATA.real_estate) || []) if (d.register && d.register.open) ids.add(String(d.id));
+  return {n: ids.size, ids, href: ids.size === 1 ? `#properties/${[...ids][0]}?tab=afa` : '#properties'};
+}
+function vImmoAfa(im) {
+  return `<div data-ex="properties.afa" id="af-root">${AF.pid === im.id ? afHtml(im) : `<div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div>`}</div>`;
+}
+function afHtml(im) {
+  const R = AF.reg;
+  let h = (AF.err ? `<div class="banner err" role="alert">${esc(AF.err)}</div>` : '') + afHints(R) + afSettings(im, R);
+  if (!R) return h + `<div class="note">${t('dep_leer')}</div>` + afAddBar('');
+  const ys = Object.keys(R.years).sort(), now = isoToday().slice(0, 4);
+  if (!AF.year || !R.years[AF.year]) AF.year = ys.includes(now) ? now : ys[ys.length - 1] || '';
+  return h + afYears(R, ys) + afAssets(R, ys) + afBookings(R);
+}
+function afHints(R) {
+  if (!R) return '';
+  let h = '';
+  const mism = R.hints.filter(x => x.kind === 'mismatch').length;
+  for (const x of R.hints) {
+    if (x.kind === 'near') {
+      const list = R.bookings.filter(b => x.ids.includes(b.id));
+      h += `<div class="note warn af-near" data-ex="properties.afa.near"><div>${esc(t('dep_h_near', F(x.sum), F(x.limit), ML(R.near.until)))}${hq('afa_near')}</div>
+        <ul class="af-list">${list.map(b => `<li>${FD(b.date)} · ${esc(b.text || CP(b.path))} · ${F(b.amount)}${b.receipts ? '' : ' · ' + t('dep_ohne_beleg')}${R.near.estimated.includes(b.id) ? ' · ' + t('dep_netto_geschaetzt') : ''}</li>`).join('')}</ul>
+        <div class="row tight"><button type="button" class="small hold af-near-go" title="${esc(holdTip(t('dep_near_tip')))}">${t('dep_near_knopf')}</button></div></div>`;
+    } else if (x.kind === 'unclear') h += `<div class="note warn">${esc(tn('dep_h_unclear', x.ids.length))} <button type="button" class="small secondary af-show-open" title="${esc(t('dep_zeigen_tip'))}">${t('dep_zeigen')}</button></div>`;
+    else if (x.kind === 'calc_diff') h += `<div class="note warn">${esc(t('dep_h_calc_diff', F(x.register), F(x.calc)))}</div>`;
+    else if (x.kind !== 'mismatch') h += `<div class="note${x.level === 'warn' ? ' warn' : ''}">${esc(t(`dep_h_${x.kind}`))}</div>`;
+  }
+  if (mism) h += `<div class="note warn">${esc(tn('dep_h_mismatch', mism))} <button type="button" class="small secondary af-show-open" title="${esc(t('dep_zeigen_tip'))}">${t('dep_zeigen')}</button></div>`;
+  if (R.near && !R.near.exceeded) h += `<div class="small muted af-near-stand">${esc(t('dep_near_stand', F(R.near.sum), F(R.near.limit), ML(R.near.until)))}${hq('afa_near')}</div>`;
+  return h;
+}
+// the settings: what is set stands in the field, what counts without it grey as its placeholder (and where it comes from)
+function afSettings(im, R) {
+  const sv = im.depreciation || {}, e = (R && R.settings) || {};
+  const from = {calc: t('dep_aus_kalk'), paid: t('dep_aus_zahlung'), booked: t('dep_aus_buchung'), completed: t('dep_nach_fertig'), assumed: t('dep_angenommen'), life: t('dep_aus_rnd')};
+  const ph = (v, by) => v == null || v === '' ? '' : String(v) + (from[by] ? ' · ' + from[by] : '');
+  const inp = (k, label, help, val, place, type = 'num', w = 110) => `<label for="af-${k}">${label}${help ? hq(help) : ''}</label><input type="text" id="af-${k}" data-af="${k}"${type === 'num' ? ' inputmode="decimal"' : ' maxlength="7"'} value="${esc(val ?? '')}" placeholder="${esc(place)}" style="width:${w}px">`;
+  let h = `<div class="card" data-ex="properties.afa.settings"><div class="immo-form af-set">
+    ${inp('completed', t('dep_fertig'), 'afa_satz', sv.completed, '', 'num', 80)}
+    ${inp('share', t('dep_anteil'), 'afa_anteil', sv.share != null ? afPct(sv.share) : '', e.share != null && sv.share == null ? ph(afPct(e.share) + PCT, e.share_by) : '', 'num', 230)}
+    ${inp('rate', t('dep_satz'), 'afa_satz', sv.rate != null ? afPct(sv.rate) : '', sv.rate == null && e.rate != null ? ph(afPct(e.rate) + PCT, e.rate_by === 'set' ? '' : e.rate_by) : '', 'num', 230)}
+    ${inp('life', t('dep_rnd'), 'afa_satz', sv.life ?? '', '', 'num', 80)}
+    ${inp('from', t('dep_uebergang'), 'afa_uebergang', sv.from || '', sv.from ? '' : ph(e.from || t('dep_jjjj_mm'), e.from ? e.from_by : ''), 'month', 230)}
+    ${inp('sold', t('dep_verkauf'), 'afa_uebergang', sv.sold || '', sv.sold ? '' : ph(e.sold || t('dep_jjjj_mm'), e.sold ? e.sold_by : ''), 'month', 230)}
+    <label for="af-housing">${t('dep_wohnen')}${hq('afa_wohnen')}</label><label class="switch"><input type="checkbox" id="af-housing" data-af="housing" ${e.housing ? 'checked' : ''}><i></i></label>`;
+  if (e.housing || sv.degressive) h += `<label for="af-degressive">${t('dep_degressiv')}${hq('afa_degressiv')}</label><label class="switch"><input type="checkbox" id="af-degressive" data-af="degressive" ${sv.degressive ? 'checked' : ''}><i></i></label>
+    ${inp('construction_start', t('dep_baubeginn'), 'afa_degressiv', sv.construction_start || '', t('dep_jjjj_mm'), 'month', 110)}
+    ${sv.degressive ? inp('linear_from', t('dep_linear_ab'), 'afa_degressiv', sv.linear_from ?? '', '', 'num', 80) : ''}`;
+  return h + '</div></div>';
+}
+function afYears(R, ys) {
+  return `<h3>${t('dep_jahre')}${hq('abschreibung')}</h3><div class="wrap auto" data-ex="properties.afa.years"><table class="plain af-years"><thead><tr><th>${t('re_jahr')}</th><th class="num">${t('dep_gebaeude')}</th><th class="num">${t('dep_inventar')}</th><th class="num">${t('dep_gwg')}</th><th class="num">${t('dep_afa')}</th><th class="num">${t('dep_82b')}</th><th class="num">${t('dep_restwert')}</th></tr></thead><tbody>`
+    + ys.map(y => { const v = R.years[y]; return `<tr${y === AF.year ? ' class="total"' : ''}><td>${y}</td><td class="num">${F(v.building)}</td><td class="num">${F(v.inventory)}</td><td class="num">${F(v.gwg)}</td><td class="num">${F(v.afa)}</td><td class="num">${F(v.spread)}</td><td class="num">${F(v.building_book + v.inventory_book)}</td></tr>`; }).join('')
+    + '</tbody></table></div>';
+}
+// the head of the register with the year shown, and entering by hand what MoneyMoney has no booking of (a purchase before its
+// records, an asset bought privately): kind, name, month, amount, its life for inventory
+function afAddBar(more) {
+  let h = `<div class="toolbar" style="margin-top:14px"><h3 style="margin:0">${t('dep_anlagen')}${hq('abschreibung')}</h3><span class="sp"></span>${more}`
+    + `<button type="button" class="small secondary af-add-toggle" aria-expanded="${AF.add}" title="${esc(t('dep_hand_tip'))}">${t('dep_hand')}</button></div>`;
+  if (AF.add) h += `<div class="row tight af-add" style="align-items:flex-end">
+    <label class="im-ges-f"><span>${t('dep_art')}${hq('afa_hand')}</span><select class="af-add-kind">${AF_HAND.map(k => `<option value="${k}">${t(`dep_k_${k}`)}</option>`).join('')}</select></label>
+    <label class="im-ges-f"><span>${t('dep_bezeichnung')}</span><input type="text" class="af-add-name" maxlength="120" style="width:180px"></label>
+    <label class="im-ges-f"><span>${t('dep_monat')}</span><input type="month" class="af-add-month" placeholder="${esc(t('dep_jjjj_mm'))}" style="width:140px"></label>
+    <label class="im-ges-f"><span>${t('betrag')}</span><input type="text" inputmode="decimal" class="af-add-amount" style="width:110px"></label>
+    <label class="im-ges-f"><span>${t('dep_nutzungsdauer')}</span><input type="text" inputmode="decimal" class="af-add-life" placeholder="10" style="width:70px"></label>
+    <button type="button" class="small af-add-go">${t('hinzufuegen')}</button></div>`;
+  return h;
+}
+// the register of one year: land, the building with each addition, inventory, upkeep spread; what was entered by hand below it
+function afAssets(R, ys) {
+  // (the year chosen: what was there by its end -- a later addition not yet)
+  const y = AF.year, ry = R.years[y] || {}, by = a => String(a.start).slice(0, 4) <= y;
+  const adds = R.building.additions.filter(by), b = Object.assign({}, R.building, {additions: adds, cost: Math.max(0, adds.reduce((n, a) => n + a.cost, 0))});
+  let h = afAddBar(`<label class="small muted" for="af-year">${t('re_jahr')}</label><select id="af-year">${ys.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select>`);
+  h += `<div class="wrap auto" data-ex="properties.afa.assets"><table class="plain af-assets"><thead><tr><th>${t('dep_anlage')}</th><th>${t('dep_zugang')}</th><th class="num">${t('dep_kosten')}</th><th>${t('dep_methode')}</th><th class="num">${t('dep_afa_jahr', y)}</th><th class="num">${t('dep_rest_jahr', y)}</th></tr></thead><tbody>`
+    + `<tr><td>${t('dep_grund')}</td><td>${R.settings.from ? ML(R.settings.from) : ''}</td><td class="num">${F(R.land)}</td><td>${t('dep_keine_afa')}</td><td class="num"></td><td class="num">${F(R.land)}</td></tr>`
+    + b.additions.map(a => `<tr class="ind1"><td>${t(`dep_zugang_${a.what}`)}${a.source !== 'booked' ? ` <span class="tag">${t(`dep_quelle_${a.source}`)}</span>` : ''}</td><td>${ML(a.start)}</td><td class="num">${F(a.cost)}</td><td></td><td></td><td></td></tr>`).join('')
+    + `<tr class="total"><td>${t('dep_gebaeude')}</td><td></td><td class="num">${F(b.cost)}</td><td>${b.method === 'degressive' ? t('dep_m_degressiv') : t('dep_m_linear', afPct(b.rate))}</td><td class="num">${F(ry.building)}</td><td class="num">${F(ry.building_book)}</td></tr>`
+    + R.assets.filter(by).map(a => `<tr><td>${esc(a.name)}${a.source === 'hand' ? ` <span class="tag">${t('dep_quelle_hand')}</span>` : ''}</td><td>${ML(a.start)}</td><td class="num">${F(a.cost)}</td><td>${a.kind === 'gwg' ? t('dep_m_gwg') : t('dep_m_jahre', afPct(a.life))}</td><td class="num">${F(a.afa[y] || 0)}</td><td class="num">${a.book && a.book[y] != null ? F(a.book[y]) : ''}</td></tr>`).join('')
+    + R.spread.filter(s => Object.keys(s.parts)[0] <= y).map(s => `<tr><td>${esc(t('dep_verteilt', s.name))}</td><td></td><td class="num">${F(s.cost)}</td><td>${t('dep_m_82b', s.years)}</td><td class="num">${F(s.parts[y] || 0)}</td><td></td></tr>`).join('')
+    + `<tr class="total"><td>${t('dep_afa_summe')}</td><td></td><td></td><td></td><td class="num">${F(ry.afa)}</td><td></td></tr></tbody></table></div>`;
+  if (R.items.length) h += `<div class="af-items" data-ex="properties.afa.items"><div class="small muted">${t('dep_hand_liste')}</div>${R.items.map(it => { const n = it.name || t(`dep_k_${it.kind}`);
+    return `<span class="chip">${esc(n)} · ${t(`dep_k_${it.kind}`)} · ${ML(it.month)} · ${F(it.amount)}<button type="button" class="icon ghost af-item-del" data-id="${esc(it.id)}" aria-label="${esc(t('dep_hand_weg', n))}" title="${esc(t('dep_hand_weg', n))}">×</button></span>`; }).join('')}</div>`;
+  return h;
+}
+// the bookings of its branch: each with its kind (as its category says, or as set here), split into parts where it is several
+function afBookings(R) {
+  const near = R.near && R.near.exceeded ? R.near.ids : [];
+  const shown = {relevant: b => b.default !== 'expense' || b.set || b.unclear || b.mismatch, open: b => b.unclear || b.mismatch || near.includes(b.id), all: () => true}[AF.show];
+  const list = R.bookings.filter(shown);
+  const seg = ['relevant', 'open', 'all'].map(k => `<button type="button" class="${AF.show === k ? 'on' : ''}" data-show="${k}" aria-pressed="${AF.show === k}">${t(`dep_zeige_${k}`)}</button>`).join('');
+  let h = `<div class="toolbar" style="margin-top:14px"><h3 style="margin:0">${t('dep_buchungen')}${hq('afa_buchungen')}</h3><span class="sp"></span><div class="seg small af-show" role="group" aria-label="${esc(t('dep_buchungen'))}">${seg}</div></div>`;
+  if (!list.length) return h + `<div class="card"><div class="muted">${t('dep_keine_buchungen')}</div></div>`;
+  h += `<div class="wrap auto" data-ex="properties.afa.bookings"><table class="plain af-tx"><thead><tr><th>${t('datum')}</th><th>${t('dep_text')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('dep_art')}${hq('afa_art')}</th><th></th></tr></thead><tbody>`;
+  for (const b of list) {
+    const what = b.text || CP(b.path), split = b.parts.length > 1;
+    const kind = split ? `<span class="tag">${esc(tn('dep_aufgeteilt', b.parts.length))}: ${b.parts.map(p => `${t(`dep_k_${p.kind}`)} ${F(p.amount)}`).join(' · ')}</span>`
+      : `<select class="af-kind" data-id="${b.id}" aria-label="${esc(t('dep_art_von', what))}">${AF_KINDS.map(k => `<option value="${k}" ${k === b.parts[0].kind ? 'selected' : ''}>${t(`dep_k_${k}`)}</option>`).join('')}</select>`;
+    const marks = (b.unclear ? ` <span class="pill warn" title="${esc(t('dep_unklar_tip'))}">${t('dep_unklar')}</span>` : '') + (b.mismatch ? ` <span class="pill warn" title="${esc(t('dep_passt_nicht_tip'))}">${t('dep_passt_nicht')}</span>` : '')
+      + (b.near ? ` <span class="tag">${t('dep_anschaffungsnah')}</span>` : '') + (b.years ? ` <span class="tag">${t('dep_m_82b', b.years)}</span>` : '') + (b.receipts ? ` <span class="tag" title="${esc(tn('dep_belege_n', b.receipts))}">📎</span>` : '');
+    h += `<tr data-id="${b.id}"><td class="nowrap">${FD(b.date)}</td><td class="af-text"><button type="button" class="ghost af-tx-open" data-id="${b.id}" title="${esc(t('dep_umsatz_tip'))}" aria-label="${esc(t('dep_umsatz_ansehen', what))}">${esc(what.length > 70 ? what.slice(0, 69) + '…' : what)}</button></td>`
+      + `<td>${esc(CP(b.path).split(' › ').slice(-2).join(' › '))}</td><td class="num${b.amount < 0 ? ' neg' : ''}">${F(b.amount)}</td><td>${kind}${marks}</td>`
+      + `<td class="nowrap">${b.unclear ? `<button type="button" class="small secondary af-ok" data-id="${b.id}" title="${esc(t('dep_ok_tip'))}" aria-label="${esc(t('dep_ok_von', what))}">${t('dep_ok')}</button> ` : ''}`
+      + `<button type="button" class="small secondary af-split" data-id="${b.id}" aria-expanded="${AF.open === b.id}" title="${esc(t('dep_split_tip'))}" aria-label="${esc(t('dep_split_von', what))}">${t('dep_aufteilen')}</button>`
+      + `${b.set ? ` <button type="button" class="icon ghost af-reset" data-id="${b.id}" aria-label="${esc(t('dep_zurueck_von', what))}" title="${esc(t('dep_zurueck_tip'))}">↺</button>` : ''}</td></tr>`;
+    if (AF.open === b.id) h += `<tr class="af-ed-row"><td colspan="6">${afEditor(b, R.settings.housing && !R.settings.business)}</td></tr>`;
+  }
+  return h + '</tbody></table></div>';
+}
+// a booking split into parts: each its kind and amount (in euros, or "40 %" of the booking; one left empty takes the rest), what it
+// cost without VAT, upkeep spread over years (§ 82b, homes only), inventory's life
+function afEditor(b, housing) {
+  if (!AF.parts) { AF.parts = b.parts.map(p => ({kind: p.kind, amount: FN(Math.abs(p.amount), 2)})); AF.extra = {net: b.net_given ? FN(Math.abs(b.net), 2) : '', years: b.years || '', life: b.life || ''}; }
+  const P = AF.parts, E = AF.extra;
+  let h = `<div class="af-ed" data-id="${b.id}">`;
+  P.forEach((p, i) => {
+    h += `<div class="row tight" style="align-items:flex-end"><label class="im-ges-f"><span>${t('dep_art')}</span><select class="af-p-kind" data-i="${i}">${AF_KINDS.map(k => `<option value="${k}" ${k === p.kind ? 'selected' : ''}>${t(`dep_k_${k}`)}</option>`).join('')}</select></label>`
+      + `<label class="im-ges-f"><span>${t('dep_betrag_pct')}</span><input type="text" inputmode="decimal" class="af-p-amt" data-i="${i}" value="${esc(p.amount)}" placeholder="${esc(t('dep_rest'))}" style="width:120px"></label>`
+      + (P.length > 1 ? `<button type="button" class="icon ghost af-p-del" data-i="${i}" aria-label="${esc(t('dep_teil_weg', i + 1))}" title="${esc(t('dep_teil_weg', i + 1))}">×</button>` : '') + '</div>';
+  });
+  h += `<div class="row tight"><button type="button" class="small secondary af-p-add" title="${esc(t('dep_teil_tip'))}">${t('dep_teil_hinzu')}</button><span class="small muted af-rest"></span></div>`;
+  h += `<div class="row tight" style="align-items:flex-end"><label class="im-ges-f"><span>${t('dep_netto')}${hq('afa_netto')}</span><input type="text" inputmode="decimal" class="af-net" value="${esc(E.net)}" placeholder="${esc(FN(Math.abs(b.net), 2))}" style="width:110px"></label>`;
+  if (housing && P.some(p => p.kind === 'repair')) h += `<label class="im-ges-f"><span>${t('dep_verteilen')}${hq('afa_82b')}</span><select class="af-years">${['', 2, 3, 4, 5].map(n => `<option value="${n}" ${String(E.years) === String(n) ? 'selected' : ''}>${n ? t('dep_n_jahre', n) : t('dep_nicht_verteilen')}</option>`).join('')}</select></label>`;
+  if (P.some(p => p.kind === 'inventory')) h += `<label class="im-ges-f"><span>${t('dep_nutzungsdauer')}</span><input type="text" inputmode="decimal" class="af-life" value="${esc(E.life)}" placeholder="10" style="width:70px"></label>`;
+  return h + `</div><div class="row tight"><button type="button" class="small af-ed-save">${t('uebernehmen')}</button><button type="button" class="small secondary af-ed-cancel">${t('abbrechen')}</button></div></div>`;
+}
+// what is typed in the editor, kept while it is drawn anew (a part added or removed, another kind)
+function afEdSync(root) {
+  const ed = $('.af-ed', root); if (!ed || !AF.parts) return;
+  $$('.af-p-kind', ed).forEach(s => { AF.parts[+s.dataset.i].kind = s.value; });
+  $$('.af-p-amt', ed).forEach(i => { AF.parts[+i.dataset.i].amount = i.value; });
+  const g = c => ($(c, ed) || {}).value;
+  AF.extra = {net: g('.af-net') ?? AF.extra.net, years: g('.af-years') ?? AF.extra.years, life: g('.af-life') ?? AF.extra.life};
+}
+// the parts in cents of the booking's sign: "40 %" of the booking, else the amount typed (with or without its sign); one empty: the rest
+function afParts(b) {
+  const total = Math.round(b.amount * 100), sign = total < 0 ? -1 : 1;
+  const got = AF.parts.map(p => {
+    const s = String(p.amount || '').trim();
+    if (!s) return {kind: p.kind, c: null};
+    const m = s.match(/^(.+?)\s*%$/);
+    const n = numIn(m ? m[1] : s);
+    if (n == null || Number.isNaN(n)) throw new Error(t('dep_keine_zahl'));
+    return {kind: p.kind, c: m ? Math.round(total * n / 100) : sign * Math.round(Math.abs(n) * 100)};
+  });
+  const empty = got.filter(p => p.c == null);
+  if (empty.length > 1) throw new Error(t('dep_ein_rest'));
+  if (empty.length) empty[0].c = total - got.reduce((s, p) => s + (p.c || 0), 0);
+  return got.map(p => ({kind: p.kind, amount: p.c / 100}));
+}
+async function afAct(im, body) {
+  try { await api('/api/properties', Object.assign({id: im.id, wait: true}, body)); AF.err = ''; await loadAll(); await afLoad(im.id); return true; }
+  catch (e) { AF.err = e.message; return false; }
+  finally { afFill(im.id); }
+}
+function afFill(pid) {
+  const root = $('#af-root'), im = immoOf(pid); if (!root || !im || IM.tab !== 'afa' || S.sub !== String(pid) || String(AF.pid) !== String(pid)) return;
+  root.innerHTML = afHtml(im);
+  const tab = $('.tabs button[data-t="afa"]'); if (tab) tab.innerHTML = afTabLabel(im);
+}
+async function afSaveSettings(im, root) {
+  const sv = im.depreciation || {}, out = {};
+  for (const k of ['completed', 'share', 'rate', 'life', 'linear_from']) {
+    const i = $(`[data-af="${k}"]`, root);
+    if (!i) { if (sv[k] != null) out[k] = sv[k]; continue; }
+    const n = numIn(i.value);
+    if (Number.isNaN(n)) { i.classList.add('invalid'); AF.err = t('dep_keine_zahl'); return afFill(im.id); }
+    if (n != null) out[k] = n;
+  }
+  for (const k of ['from', 'sold', 'construction_start']) { const i = $(`[data-af="${k}"]`, root), v = i ? i.value.trim() : sv[k] || ''; if (v) out[k] = v; }
+  const hs = $('[data-af="housing"]', root), dg = $('[data-af="degressive"]', root);
+  // (as shown -- the calculation's where you set none -- once you touched it or chose declining balance, which asks for it)
+  if (hs && (hs.dataset.touched || (dg && dg.checked))) out.housing = hs.checked; else if (sv.housing != null) out.housing = sv.housing;
+  if (dg ? dg.checked : sv.degressive) out.degressive = true;
+  await afAct(im, {action: 'afa_settings', settings: out});
+}
+function bindAfa(main, im) {
+  const root = $('#af-root', main); if (!root) return;
+  if (AF.pid !== im.id || !AF.reg) afLoad(im.id).then(() => afFill(im.id)); else afLoad(im.id).then(() => afFill(im.id));          // (each time: a booking changed meanwhile)
+  root.addEventListener('change', async e => {
+    const x = e.target, cur = immoOf(im.id) || im;
+    if (x.matches('[data-af]')) { if (x.dataset.af === 'housing') x.dataset.touched = '1'; return afSaveSettings(cur, root); }
+    if (x.id === 'af-year') { AF.year = x.value; return afFill(im.id); }
+    if (x.matches('.af-p-kind')) { afEdSync(root); return afFill(im.id); }
+    if (x.matches('.af-kind')) {
+      const b = AF.reg.bookings.find(y => y.id === +x.dataset.id); if (!b) return;
+      const ov = {parts: [{kind: x.value, amount: b.amount}]};
+      if (b.net_given) ov.net = Math.abs(b.net);
+      if (b.life && x.value === 'inventory') ov.life = b.life;
+      if (b.years && x.value === 'repair') ov.years = b.years;
+      return afAct(cur, {action: 'afa_tx', tx_id: b.id, override: ov});
+    }
+  });
+  root.addEventListener('input', e => {
+    if (!e.target.matches('.af-p-amt')) return;
+    const b = AF.reg && AF.reg.bookings.find(y => y.id === AF.open), rest = $('.af-rest', root); if (!b || !rest) return;
+    afEdSync(root);
+    try { const p = afParts(b); rest.textContent = AF.parts.some(q => !String(q.amount || '').trim()) ? t('dep_rest_ist', F(p[AF.parts.findIndex(q => !String(q.amount || '').trim())].amount)) : ''; } catch (err) { rest.textContent = ''; }
+  });
+  root.addEventListener('click', async e => {
+    const x = e.target.closest('button'); if (!x || !root.contains(x)) return;
+    const cur = immoOf(im.id) || im, id = +x.dataset.id, b = AF.reg && AF.reg.bookings.find(y => y.id === id);
+    if (x.dataset.show) { AF.show = x.dataset.show; return afFill(im.id); }
+    if (x.classList.contains('af-show-open')) { AF.show = 'open'; afFill(im.id); const t0 = $('[data-ex="properties.afa.bookings"]', root); if (t0) t0.scrollIntoView({block: 'start', behavior: 'smooth'}); return; }
+    if (x.classList.contains('af-tx-open')) return openDrawer(id);
+    if (x.classList.contains('af-split')) { AF.open = AF.open === id ? null : id; AF.parts = null; AF.extra = null; return afFill(im.id); }
+    if (x.classList.contains('af-ed-cancel')) { AF.open = null; AF.parts = null; return afFill(im.id); }
+    if (x.classList.contains('af-p-add')) { afEdSync(root); AF.parts.push({kind: 'expense', amount: ''}); return afFill(im.id); }
+    if (x.classList.contains('af-p-del')) { afEdSync(root); AF.parts.splice(+x.dataset.i, 1); return afFill(im.id); }
+    if (x.classList.contains('af-ed-save')) {
+      const ob = AF.reg.bookings.find(y => y.id === AF.open); if (!ob) return;
+      afEdSync(root);
+      let ov;
+      try {
+        ov = {parts: afParts(ob)};
+        const net = numIn(AF.extra.net || ''), life = numIn(String(AF.extra.life || ''));
+        if (Number.isNaN(net) || Number.isNaN(life)) throw new Error(t('dep_keine_zahl'));
+        if (net != null) ov.net = Math.abs(net);
+        if (life != null && ov.parts.some(p => p.kind === 'inventory')) ov.life = life;
+        if (AF.extra.years && ov.parts.some(p => p.kind === 'repair')) ov.years = +AF.extra.years;
+      } catch (err) { AF.err = err.message; return afFill(im.id); }
+      if (await afAct(cur, {action: 'afa_tx', tx_id: ob.id, override: ov})) { AF.open = null; AF.parts = null; afFill(im.id); }
+      return;
+    }
+    if (x.classList.contains('af-ok') && b) return afAct(cur, {action: 'afa_tx', tx_id: b.id, override: {ok: true}});
+    if (x.classList.contains('af-reset') && b) return afAct(cur, {action: 'afa_tx', tx_id: b.id, override: null});
+    if (x.classList.contains('af-near-go')) { x.disabled = true; return afAct(cur, {action: 'afa_near', ids: (AF.reg.near || {}).ids || []}); }
+    if (x.classList.contains('af-add-toggle')) { AF.add = !AF.add; return afFill(im.id); }
+    if (x.classList.contains('af-item-del')) return afAct(cur, {action: 'afa_item_remove', item_id: x.dataset.id});
+    if (x.classList.contains('af-add-go')) {
+      const f = $('.af-add', root), v = c => ($(c, f) || {}).value || '';
+      const amount = numIn(v('.af-add-amount')), life = numIn(v('.af-add-life'));
+      if (amount == null || Number.isNaN(amount) || Number.isNaN(life)) { AF.err = t('dep_keine_zahl'); return afFill(im.id); }
+      const item = {kind: v('.af-add-kind'), name: v('.af-add-name').trim(), month: v('.af-add-month').trim(), amount: Math.abs(amount)};
+      if (life != null) item.life = life;
+      if (await afAct(cur, {action: 'afa_item', item})) { AF.add = false; afFill(im.id); }
+    }
+  });
 }
 
 // ---------------------------------------------------------------- Umsaetze & Belege

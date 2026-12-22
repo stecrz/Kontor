@@ -1,0 +1,634 @@
+"""Anlagenverzeichnis je Immobilie: was abgeschrieben wird, wie und wie viel je Jahr -- aus den Buchungen ihres Asts (Kaufpreis,
+Kaufnebenkosten, Herstellungskosten, Inventar, Erhaltung), je Buchung in Kontor änderbar und aufteilbar (real_estate[i].depreciation,
+"tx" nach Buchungs-ID -- nichts in MoneyMoney), dazu von Hand Eingetragenes ("items") und, wo der Kaufpreis nicht gebucht ist, die
+aktive Kalkulation. Die Steuerübersicht (tax.build_tax) nimmt AfA und verteilten Erhaltungsaufwand von hier; die Kalkulation bleibt
+der Plan.
+
+* Gebäude: sein Anteil (Gebäudeanteil) an Kaufpreis und Anschaffungsnebenkosten (Grunderwerbsteuer, Notar und Grundbuch für den
+  Kauf, Makler) plus nachträgliche Herstellungskosten; Grund und Boden nie. Linear nach § 7 Abs. 4 EStG: 2,5 % (fertig vor 1925),
+  2 % (1925-2022), 3 % (ab 2023); kürzere Restnutzungsdauer mit Gutachten (§ 7 Abs. 4 S. 2): 100 % / Jahre; degressiv 5 % vom
+  Restwert (§ 7 Abs. 5a: Wohngebäude, Baubeginn 10/2023-9/2029), der Wechsel zur linearen erlaubt (dann der Restwert mit dem
+  Satz nach Abs. 4). Monatsgenau: ab dem Monat des Übergangs von Nutzen und Lasten bis zum Monat des Verkaufs; spätere Zugänge
+  (nachträgliche Anschaffungs- und Herstellungskosten) ab ihrem Monat, mit demselben Satz auf die erhöhte Basis.
+* Anschaffungsnahe Herstellungskosten (§ 6 Abs. 1 Nr. 1a): Instandsetzung in den drei Jahren nach dem Erwerb über 15 % der
+  Anschaffungskosten des Gebäudes, ohne Umsatzsteuer -- ein Hinweis mit den Buchungen; umgegliedert erst nach dem Klick.
+* Einbauküche, Inventar: eigene Anlage, linear (Standard 10 Jahre); geringwertig bis 800 € netto (§ 6 Abs. 2 i. V. m. § 9 Abs. 1
+  S. 3 Nr. 7 EStG): im Jahr der Anschaffung ganz.
+* Größerer Erhaltungsaufwand (§ 82b EStDV, Gebäude überwiegend zu Wohnzwecken): auf 2-5 Jahre gleich verteilt, der Rest im Jahr
+  des Verkaufs.
+* Netto: der Betrag ohne Umsatzsteuer -- je Buchung von Hand, sonst mit dem Satz ihrer Kategorie herausgerechnet (wie die
+  Voranmeldung, vat.py); Anschaffungskosten sind netto, wo die Vorsteuer zurückkommt (der Bereich meldet sie an), sonst brutto.
+
+Reine Rechnung ohne Datei, Netz oder Uhr; exakt in Brüchen, je Jahr auf den Cent (halber Cent aufgerundet), die Jahre einer
+linearen Anlage zusammen genau ihre Basis.
+"""
+from __future__ import annotations
+
+import math
+import re
+from collections import defaultdict
+from fractions import Fraction
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+KINDS = ("price", "acq", "land", "building", "inventory", "repair", "expense", "sale")
+CAPITAL = ("price", "acq", "land", "building", "inventory")      # what is written off (land: never) -- no expense of the year
+SHARED = ("price", "acq")                                         # split between building and land by the building's share
+ASIDE = CAPITAL + ("sale",)                                       # no income or expense of letting it (sale: § 23 EStG)
+HAND = CAPITAL                                                    # what can be entered by hand (bought before the bookings begin)
+GWG = Fraction(800)                                               # § 6 Abs. 2 EStG, net
+INVENTORY_YEARS = 10                                              # a fitted kitchen (BFH IX R 14/15), furniture
+NEAR = Fraction(15, 100)                                          # § 6 Abs. 1 Nr. 1a EStG
+NEAR_MONTHS = 36
+DEGRESSIVE = Fraction(5, 100)                                     # § 7 Abs. 5a EStG
+SPREAD_YEARS = (2, 3, 4, 5)                                       # § 82b EStDV
+MAX_PARTS = 6
+MAX_ITEMS = 200
+MONTH = re.compile(r"(19|20|21)\d{2}-(0[1-9]|1[0-2])")
+# words of a category below the property's that say what a payment was for (folded: ä -> ae)
+INVENTORY_WORDS = ("einbaukueche", "kueche", "inventar", "moebel", "mobiliar", "ausstattung", "einrichtung")
+REPAIR_WORDS = ("instandhalt", "instandsetz", "reparatur", "renovier", "sanier", "erhaltung", "handwerk", "maler", "schoenheitsrep")
+# what may be either: a notary or the land register for the purchase (its costs) or for the land charge (deductible at once); a
+# refurbishment that may be upkeep or raise the building's standard
+UNCLEAR_WORDS = ("notar", "grundbuch")
+UNCLEAR_REPAIR = ("sanier",)
+
+
+def month(s: Any) -> Optional[int]:
+    """"2024-04" -> a month's number (year * 12 + month - 1); None for anything else."""
+    if not isinstance(s, str) or not MONTH.fullmatch(s):
+        return None
+    return int(s[:4]) * 12 + int(s[5:7]) - 1
+
+
+def month_text(i: int) -> str:
+    return "%04d-%02d" % (i // 12, i % 12 + 1)
+
+
+def cents(q: Fraction) -> Fraction:
+    """To the cent, half a cent away from zero."""
+    s = -1 if q < 0 else 1
+    return s * Fraction(math.floor(abs(q) * 100 + Fraction(1, 2)), 100)
+
+
+def money(x: Any) -> Fraction:
+    """An amount as Kontor holds it (euros, two decimals) exactly."""
+    return Fraction(int(round(float(x) * 100)), 100)
+
+
+def exact(x: Any) -> Fraction:
+    """A number as it is written (72.5 -> 145/2) -- a percentage, a number of years."""
+    return Fraction(repr(float(x)))
+
+
+def eur(q: Optional[Fraction]) -> Optional[float]:
+    return None if q is None else float(cents(q))
+
+
+def rate_for(completed: Optional[int]) -> Optional[Fraction]:
+    """§ 7 Abs. 4 S. 1 Nr. 2 EStG by the year the building was finished: 2.5 % before 1925, 2 % until 2022, 3 % from 2023."""
+    if completed is None:
+        return None
+    return Fraction(25, 1000) if completed < 1925 else Fraction(2, 100) if completed <= 2022 else Fraction(3, 100)
+
+
+def _num(v: Any, lo: float, hi: float, whole: bool = False) -> Optional[float]:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        if not math.isfinite(v) or not lo <= v <= hi:            # (an integer too large for a float: OverflowError)
+            return None
+    except OverflowError:
+        return None
+    if whole and v != int(v):
+        return None
+    return int(v) if whole else float(v)
+
+
+def settings(raw: Any, strict: bool = False) -> dict:
+    """The register's settings of a property (real_estate[i].depreciation) with only what it holds rightly: completed (year), share
+    (building, %), rate (%), life (remaining years, by an appraisal), from / sold (month), housing (mainly let as homes: § 82b,
+    § 7 Abs. 5a), degressive with construction_start (month) and linear_from (year), items (by hand), tx (per booking). strict:
+    a wrong value is an error (ValueError with the key of its text) -- saving; otherwise it is left out -- reading."""
+    raw = raw if isinstance(raw, dict) else {}
+    out: dict = {}
+
+    def bad(code: str) -> None:
+        if strict:
+            raise ValueError(code)
+
+    for key, lo, hi, whole in (("completed", 1600, 2200, True), ("share", 0, 100, False), ("rate", 0.01, 100, False),
+                               ("life", 1, 100, False), ("linear_from", 1900, 2200, True)):
+        v = raw.get(key)
+        if v in (None, ""):
+            continue
+        n = _num(v, lo, hi, whole)
+        if n is None:
+            bad("dep_err_" + key)
+        else:
+            out[key] = n
+    for key in ("from", "sold", "construction_start"):
+        v = raw.get(key)
+        if v in (None, ""):
+            continue
+        if month(v) is None:
+            bad("dep_err_month")
+        else:
+            out[key] = v
+    if isinstance(raw.get("housing"), bool):
+        out["housing"] = raw["housing"]
+    if raw.get("degressive") is True:
+        start = month(out.get("construction_start"))
+        if out.get("housing") is not True or start is None or not month("2023-10") <= start <= month("2029-09"):
+            bad("dep_err_degressive")
+        else:
+            out["degressive"] = True
+    if "from" in out and "sold" in out and month(out["sold"]) < month(out["from"]):
+        bad("dep_err_sold")
+        if not strict:
+            out.pop("sold")
+    items = []
+    for it in raw.get("items") if isinstance(raw.get("items"), list) else []:
+        try:
+            items.append(item(it))
+        except ValueError:
+            bad("dep_err_item")
+    out["items"] = items[:MAX_ITEMS]
+    txs = {}
+    for k, v in (raw.get("tx") if isinstance(raw.get("tx"), dict) else {}).items():
+        if re.fullmatch(r"-?\d{1,18}", str(k)) and isinstance(v, dict):
+            try:
+                txs[str(k)] = override(v, None)
+            except ValueError:
+                bad("dep_err_parts")
+    out["tx"] = txs
+    return out
+
+
+def item(raw: Any) -> dict:
+    """An asset entered by hand: kind (price, acq, land, building, inventory), name, month, amount (what it cost, above zero), life
+    (inventory, years), net (without VAT)."""
+    if not isinstance(raw, dict) or raw.get("kind") not in HAND or month(raw.get("month")) is None:
+        raise ValueError("dep_err_item")
+    amount = _num(raw.get("amount"), 0.01, 1e13)
+    if amount is None:
+        raise ValueError("dep_err_item")
+    out = {"id": str(raw.get("id") or "")[:20], "kind": raw["kind"], "name": " ".join(str(raw.get("name") or "").split())[:120],
+           "month": raw["month"], "amount": round(amount, 2)}
+    if raw.get("life") not in (None, ""):
+        life = _num(raw.get("life"), 1, 100)
+        if life is None:
+            raise ValueError("dep_err_life")
+        out["life"] = life
+    if raw.get("net") not in (None, ""):
+        net = _num(raw.get("net"), 0, amount)
+        if net is None:
+            raise ValueError("dep_err_net")
+        out["net"] = round(net, 2)
+    return out
+
+
+def override(raw: Any, amount: Optional[float]) -> dict:
+    """What you set for one booking: parts (kind and amount each -- together the booking's amount to the cent, each of its sign;
+    checked against the amount when it is given), net (its amount without VAT, as a cost: above zero), years (§ 82b: 2-5), life
+    (inventory, years), near (an acquisition-related production cost: § 6 Abs. 1 Nr. 1a), ok (its kind as Kontor proposed, seen)."""
+    if not isinstance(raw, dict):
+        raise ValueError("dep_err_parts")
+    out: dict = {}
+    parts = raw.get("parts")
+    if parts is not None:
+        if not isinstance(parts, list) or not 1 <= len(parts) <= MAX_PARTS:
+            raise ValueError("dep_err_parts")
+        got = []
+        for p in parts:
+            if not isinstance(p, dict) or p.get("kind") not in KINDS:
+                raise ValueError("dep_err_parts")
+            a = _num(p.get("amount"), -1e13, 1e13)
+            if a is None or round(a, 2) == 0:
+                raise ValueError("dep_err_parts")
+            got.append({"kind": p["kind"], "amount": round(a, 2)})
+        if amount is not None:
+            total = money(amount)
+            if sum(money(p["amount"]) for p in got) != total or any((money(p["amount"]) > 0) != (total > 0) for p in got):
+                raise ValueError("dep_err_sum")
+        out["parts"] = got
+    if raw.get("net") not in (None, ""):
+        n = _num(raw.get("net"), 0, 1e13)
+        if n is None or (amount is not None and n > abs(amount) + 0.005):
+            raise ValueError("dep_err_net")
+        out["net"] = round(n, 2)
+    if raw.get("years") not in (None, ""):
+        y = _num(raw.get("years"), 2, 5, True)
+        if y is None:
+            raise ValueError("dep_err_years")
+        out["years"] = y
+    if raw.get("life") not in (None, ""):
+        life = _num(raw.get("life"), 1, 100)
+        if life is None:
+            raise ValueError("dep_err_life")
+        out["life"] = life
+    for k in ("near", "ok"):
+        if raw.get(k) is True:
+            out[k] = True
+    return out
+
+
+def default_kind(rel: str, purchase: str, text: str) -> Tuple[str, bool]:
+    """(kind, unclear) of a cost by its category below the property's (rel, folded), what report.purchase_kind made of it and its
+    booking's text (folded). unclear: the words leave open what it was for (a notary: the purchase or the land charge?)."""
+    if purchase in ("sale", "sale_costs"):
+        return "sale", False
+    if purchase == "price":
+        return "price", False
+    if purchase == "costs":
+        return ("land" if "erschliess" in rel else "acq"), any(w in rel + " " + text for w in UNCLEAR_WORDS)
+    if purchase == "improvement":
+        return "building", False
+    if any(w in rel for w in INVENTORY_WORDS) and "gebuehr" not in rel:
+        return "inventory", False
+    if any(w in rel for w in REPAIR_WORDS):
+        return "repair", any(w in rel for w in UNCLEAR_REPAIR)
+    return "expense", rel == ""                     # (booked on the property's own category: what for is not said)
+
+
+def calc_facts(inputs: Optional[dict]) -> Optional[dict]:
+    """What the active calculation says about the purchase: price, the closing costs counted to the AfA base, building share,
+    rate or remaining life, the month of the transfer, the kind, its AfA base -- None without one."""
+    if not isinstance(inputs, dict):
+        return None
+    import realestate
+    try:
+        o = realestate.normalize(inputs)
+        realestate.pruefe(o)
+        nk, _ = realestate.nebenkosten_summe(o)
+        price = float(o.get("purchase_price") or 0)
+        share = float(o.get("building_share_percent") or 0)
+        life = o.get("remaining_life_years")
+        life = float(life) if life not in (None, "", 0, "0") and float(life) > 0 else None
+        start = str(o.get("transfer_date") or "")[:7]
+        return {"price": price, "acq": nk, "share": share, "percent": float(o.get("depreciation_percent") or 0), "life": life,
+                "from": start if month(start) is not None else None, "housing": o.get("kind") == "housing",
+                "basis": round(share / 100.0 * (price + nk), 2)}
+    except Exception:                                 # (a calculation that does not pass: no facts from it)
+        return None
+
+
+class _Part:
+    """A part of a booking (or an item by hand, the calculation's purchase): cost -- what it adds to an asset (net where the input
+    tax comes back) --, gross (as paid), net (without VAT), the month it counts from."""
+    __slots__ = ("row", "kind", "cost", "gross", "net", "at", "life", "years", "near", "source", "name")
+
+    def __init__(self, row, kind, cost, net, at, source, name, life=None, years=None, near=False, gross=None):
+        self.row, self.kind, self.cost, self.net, self.at, self.source, self.name = row, kind, cost, net, at, source, name
+        self.life, self.years, self.near, self.gross = life, years, near, cost if gross is None else gross
+
+
+def _linear(adds: List[Tuple[int, Fraction]], rate: Fraction, last: int) -> Tuple[Dict[int, Fraction], Dict[int, Fraction]]:
+    """AfA per year and the cost written off by each year's end: rate x the base reached in a month / 12, month by month up to
+    and including `last`, never more than the base; each year the cumulated amount to the cent less the year before's."""
+    afa: Dict[int, Fraction] = {}
+    done: Dict[int, Fraction] = {}
+    if not adds or rate <= 0:
+        return afa, done
+    by_month: Dict[int, Fraction] = defaultdict(Fraction)
+    for at, a in adds:
+        by_month[at] += a
+    first = min(by_month)
+    base, cum, prev = Fraction(0), Fraction(0), Fraction(0)
+    end = max(last, first)
+    for m in range(first, end + 1):
+        base = max(base + by_month.get(m, 0), cum)            # (a refund never takes back what is written off: no AfA below 0)
+        if m <= last:
+            cum = min(cum + rate * base / 12, base)
+        if m % 12 == 11 or m == end:
+            y = m // 12
+            r = cents(cum)
+            afa[y] = afa.get(y, Fraction(0)) + r - prev
+            done[y] = r
+            prev = r
+    return afa, done
+
+
+def _degressive(adds: List[Tuple[int, Fraction]], last: int, switch: Optional[int], lin_rate: Fraction
+                ) -> Tuple[Dict[int, Fraction], Dict[int, Fraction]]:
+    """§ 7 Abs. 5a: 5 % of what is left at the start of a year (in the year of a sale: its months), each addition in its year
+    for its months -- rounded per year; from the year `switch` linear (§ 7 Abs. 4) on what is left then and what comes after."""
+    afa: Dict[int, Fraction] = {}
+    done: Dict[int, Fraction] = {}
+    if not adds:
+        return afa, done
+    by_year: Dict[int, List[Tuple[int, Fraction]]] = defaultdict(list)
+    for at, a in adds:
+        by_year[at // 12].append((at, a))
+    y0, y_end = min(by_year), max(max(by_year), last // 12)
+    rest, cum = Fraction(0), Fraction(0)
+    for y in range(y0, y_end + 1):
+        if switch is not None and y >= switch:
+            later = [(max(at, y * 12), a) for yy, lst in by_year.items() if yy >= y for at, a in lst]
+            lin, lin_done = _linear(([(y * 12, rest)] if rest > 0 else []) + later, lin_rate, last)
+            carry = Fraction(0)
+            for yy in range(y, y_end + 1):
+                afa[yy] = lin.get(yy, Fraction(0))
+                carry = lin_done.get(yy, carry)
+                done[yy] = cum + carry
+            return afa, done
+        end = min(last, y * 12 + 11)
+        held = max(0, end - y * 12 + 1) if y * 12 <= last else 0
+        a_y = DEGRESSIVE * rest * held / 12
+        for at, a in by_year.get(y, []):
+            a_y += DEGRESSIVE * a * max(0, end - at + 1) / 12
+        a_y = max(Fraction(0), min(cents(a_y), rest + sum(a for _, a in by_year.get(y, []))))
+        afa[y] = a_y
+        rest = max(rest + sum(a for _, a in by_year.get(y, [])) - a_y, Fraction(0))
+        cum += a_y
+        done[y] = cum
+    return afa, done
+
+
+def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int], business: bool = False) -> dict:
+    """The register of one property. raw: its settings (real_estate[i].depreciation); calc: calc_facts of its active calculation;
+    rows: the payments of its branch that are costs or part of its purchase -- each {id, date, amount, path, rel, text, purchase,
+    rate (VAT % in it: 0, 7, 19), deduct (its input tax comes back)}; years: the years asked for (the tax's); business: held by
+    a business (a company, a trading partnership) -- no upkeep spread over years (§ 82b EStDV: only outside one).
+    Returns its settings as they count, assets, AfA and spread upkeep per year, its bookings with their parts, what goes into
+    the tax per booking (parts) and the hints."""
+    s = settings(raw)
+    hints: List[dict] = []
+    txs = s["tx"]
+    parts: List[_Part] = []
+    bookings: List[dict] = []
+    tax_parts: Dict[int, List[Tuple[str, float, bool]]] = {}
+    sale_months = []
+    for r in sorted(rows, key=lambda r: (r["date"], r["id"])):
+        at = month(r["date"][:7])
+        amount = money(r["amount"])
+        kind, unclear = default_kind(r.get("rel") or "", r.get("purchase") or "", r.get("text") or "")
+        if kind == "price" and amount > 0:
+            kind = "sale"                           # (a price received: the property sold, as the investment reads it)
+        ov = txs.get(str(r["id"]))
+        eff = [(kind, amount)]
+        mismatch = False
+        if ov and ov.get("parts"):
+            got = [(p["kind"], money(p["amount"])) for p in ov["parts"]]
+            if sum(a for _, a in got) == amount and all((a > 0) == (amount > 0) for _, a in got):
+                eff = got
+            else:
+                mismatch = True
+        if any(k == "sale" and a > 0 for k, a in eff):
+            sale_months.append(at)
+        gross = -amount
+        if ov and ov.get("net") is not None and not mismatch:      # (set for another amount: what Kontor reads instead)
+            net = money(ov["net"]) * (1 if gross >= 0 else -1)
+            net_given = True
+        else:
+            p = int(r.get("rate") or 0)
+            net = gross - cents(gross * p / (100 + p)) if p else gross
+            net_given = False
+        entry = {"id": r["id"], "date": r["date"], "amount": float(amount), "path": r["path"], "text": r.get("text_shown") or "",
+                 "default": kind, "unclear": unclear and not ov, "parts": [{"kind": k, "amount": float(a)} for k, a in eff],
+                 "set": bool(ov), "net": float(cents(net)), "net_given": net_given, "mismatch": mismatch}
+        for k in ("years", "life", "near"):
+            if ov and ov.get(k) is not None:
+                entry[k] = ov[k]
+        bookings.append(entry)
+        if mismatch:
+            hints.append({"kind": "mismatch", "ids": [r["id"]], "level": "warn"})
+        tp = []
+        for k, a in eff:
+            c = -a
+            n = c * net / gross if gross else Fraction(0)
+            # where the input tax comes back, an asset costs its net amount; the VAT in it is an expense when paid (§ 9b EStG)
+            ak = cents(n) if r.get("deduct") and k in CAPITAL else c
+            spread_n = ov.get("years") if ov and k == "repair" else None
+            parts.append(_Part(r["id"], k, ak, n, at, "booked", r.get("name") or r["path"].split(" / ")[-1],
+                               life=(ov or {}).get("life"), years=spread_n, near=bool(ov and ov.get("near")), gross=c))
+            tp.append([k, float(-ak), False])
+            if ak != c:
+                tp.append(["vat", float(ak - c), False])
+        tax_parts[r["id"]] = tp
+    for it in s["items"]:
+        c = money(it["amount"])
+        parts.append(_Part(None, it["kind"], c, money(it["net"]) if it.get("net") is not None else c, month(it["month"]), "hand",
+                           it.get("name") or "", life=it.get("life")))
+
+    cf = calc
+    housing = s["housing"] if "housing" in s else bool(cf and cf.get("housing"))
+    priced = any(p.kind == "price" for p in parts)
+    from_calc = False
+    if not priced and cf and cf.get("price"):
+        at = month(s.get("from")) or month(cf.get("from"))
+        if at is not None:
+            parts.append(_Part(None, "price", money(cf["price"]), money(cf["price"]), at, "calc", ""))
+            if not any(p.kind == "acq" for p in parts) and cf.get("acq"):
+                parts.append(_Part(None, "acq", money(cf["acq"]), money(cf["acq"]), at, "calc", ""))
+            from_calc = True
+            hints.append({"kind": "from_calc", "level": "info"})
+    # the transfer of benefits and burdens: yours, the calculation's, else the month the price was paid
+    start = month(s.get("from")) if s.get("from") else month(cf.get("from")) if cf and cf.get("from") else None
+    from_source = "set" if s.get("from") else "calc" if start is not None else ""
+    if start is None:
+        paid = [p.at for p in parts if p.kind in SHARED] or [p.at for p in parts if p.kind in CAPITAL]
+        if paid:
+            start, from_source = min(paid), "paid"
+    sold = month(s.get("sold")) if s.get("sold") else (min(sale_months) if sale_months else None)
+    share = exact(s["share"]) / 100 if "share" in s else exact(cf["share"]) / 100 if cf and cf.get("share") else None
+    # the rate: a remaining life (appraisal) first, then yours, by the year it was finished, the calculation's -- else 2 %, named
+    if "life" in s:
+        rate, rate_by = Fraction(1) / exact(s["life"]), "life"
+    elif "rate" in s:
+        rate, rate_by = exact(s["rate"]) / 100, "set"
+    elif "completed" in s:
+        rate, rate_by = rate_for(s["completed"]), "completed"
+    elif cf and cf.get("life"):
+        rate, rate_by = Fraction(1) / exact(cf["life"]), "calc"
+    elif cf and cf.get("percent"):
+        rate, rate_by = exact(cf["percent"]) / 100, "calc"
+    else:
+        rate, rate_by = Fraction(2, 100), "assumed"
+    # § 7 Abs. 5a: a residential building -- bought, only by the end of the year it was finished
+    bought_late = start is not None and "completed" in s and any(p.kind == "price" for p in parts) and start // 12 > s["completed"]
+    degressive = bool(s.get("degressive")) and housing and not bought_late
+    if s.get("degressive") and not degressive:
+        hints.append({"kind": "degressive_off", "level": "warn"})
+
+    last_year = max([int(y) for y in years] + [p.at // 12 for p in parts if p.at is not None] + ([start // 12] if start is not None else []) or [0])
+    last = min(sold, last_year * 12 + 11) if sold is not None else last_year * 12 + 11
+
+    # the building's base: its share of price and closing costs (paid by the end of the year of the transfer: from the transfer),
+    # what comes later -- price or closing costs, production costs -- in its year as if spent at its start (R 7.4 Abs. 9 S. 3 EStR),
+    # never before the transfer; the land the rest
+    adds: List[Tuple[int, Fraction, str, str]] = []
+    land = Fraction(0)
+    pool_first = Fraction(0)
+    pool_later: List[_Part] = []
+    no_share = False
+    def later(at: int) -> int:
+        return at if start is None else max(start, at // 12 * 12)
+    for p in parts:
+        if p.at is None:
+            continue
+        if p.kind in SHARED:
+            if start is not None and p.at // 12 <= start // 12:
+                pool_first += p.cost
+            else:
+                pool_later.append(p)
+        elif p.kind == "land":
+            land += p.cost
+        elif p.kind == "building":
+            adds.append((later(p.at), p.cost, p.source, "near" if p.near else "production"))
+    building_first = None
+    if share is None:
+        no_share = bool(pool_first or pool_later)
+        if no_share:
+            hints.append({"kind": "no_share", "level": "warn"})
+    else:
+        if pool_first > 0:
+            building_first = cents(pool_first * share)
+            land += pool_first - building_first
+            adds.insert(0, (start, building_first, "calc" if from_calc else "booked", "purchase"))
+        for p in pool_later:
+            b = cents(p.cost * share)
+            land += p.cost - b
+            adds.append((later(p.at), b, p.source, "later"))
+    if rate_by == "assumed" and adds:
+        hints.append({"kind": "no_rate", "level": "warn"})
+    adds = [a for a in adds if a[0] is not None and a[0] <= last]
+    simple = [(a[0], a[1]) for a in adds]
+    if degressive:
+        lin = exact(s["rate"]) / 100 if "rate" in s else rate_for(s.get("completed") or 2023)
+        b_afa, b_done = _degressive(simple, last, s.get("linear_from"), lin)
+        method = "degressive"
+    else:
+        b_afa, b_done = _linear(simple, rate, last)
+        method = "linear"
+    building_cost = max(sum((a[1] for a in adds), Fraction(0)), Fraction(0))
+
+    # a refund on inventory: off the asset it was for -- the last one bought by then in the same category
+    path_of = {b["id"]: b["path"] for b in bookings}
+    inv = [p for p in parts if p.kind == "inventory" and p.at is not None]
+    for p in sorted((p for p in inv if p.cost < 0), key=lambda p: p.at):
+        same = [q for q in inv if q.cost > 0 and q.at <= p.at and q.row is not None and path_of.get(q.row) == path_of.get(p.row)]
+        if same:
+            q = max(same, key=lambda q: (q.at, q.row))
+            q.cost, q.net, q.gross = q.cost + p.cost, q.net + p.net, q.gross + p.gross
+            p.cost = Fraction(0)
+    # inventory: each its own, linear over its life; small (net up to 800 €) at once
+    assets = []
+    inv_afa: Dict[int, Fraction] = defaultdict(Fraction)
+    gwg_afa: Dict[int, Fraction] = defaultdict(Fraction)
+    inv_book: Dict[int, Fraction] = defaultdict(Fraction)
+    for p in parts:
+        if p.kind != "inventory" or p.at is None:
+            continue
+        at = max(p.at, start) if start is not None else p.at
+        a = {"kind": "inventory", "name": p.name, "start": month_text(at), "cost": float(cents(p.cost)), "source": p.source,
+             "id": p.row, "afa": {}, "book": {}}
+        if p.cost <= 0 or at > last:
+            continue
+        if p.net <= GWG and not p.life:
+            a["kind"] = "gwg"
+            gwg_afa[at // 12] += cents(p.cost)
+            a["afa"][str(at // 12)] = float(cents(p.cost))
+        else:
+            life = exact(p.life) if p.life else Fraction(INVENTORY_YEARS)
+            a["life"] = float(life)
+            got, done = _linear([(at, p.cost)], 1 / life, last)
+            for y, v in got.items():
+                inv_afa[y] += v
+                a["afa"][str(y)] = float(v)
+            for y in range(at // 12, last_year + 1):
+                d = done.get(y, max([v for k, v in done.items() if k <= y], default=Fraction(0)))
+                a["book"][str(y)] = float(cents(p.cost) - d)
+                inv_book[y] += cents(p.cost) - d
+        assets.append(a)
+
+    # upkeep spread over 2-5 years (§ 82b): equal parts, to the cent, the last one the rest; what is left in the year of a sale
+    spread: Dict[int, Fraction] = defaultdict(Fraction)
+    spreads = []
+    for p in parts:
+        if p.kind != "repair" or not p.years or p.row is None:
+            continue
+        if not housing or business:
+            continue
+        for tp in tax_parts.get(p.row, []):
+            if tp[0] == "repair":
+                tp[2] = True
+        total, n, y0 = p.gross, int(p.years), p.at // 12
+        each = cents(total / n)
+        shares = {y0 + i: (each if i < n - 1 else total - each * (n - 1)) for i in range(n)}
+        if sold is not None and sold // 12 < y0 + n - 1:
+            end_y = max(sold // 12, y0)                 # (paid after the sale: all in its year)
+            keep = {y: v for y, v in shares.items() if y < end_y}
+            keep[end_y] = total - sum(keep.values())
+            shares = keep
+        for y, v in shares.items():
+            spread[y] += v
+        spreads.append({"id": p.row, "name": p.name, "cost": float(total), "years": n, "parts": {str(y): float(v) for y, v in sorted(shares.items())}})
+
+    # acquisition-related production costs (§ 6 Abs. 1 Nr. 1a): repairs within three years of the purchase over 15 % of the
+    # building's cost, without VAT -- named, moved only by your click
+    near = None
+    if start is not None and building_first:
+        end = start + NEAR_MONTHS
+        within = [p for p in parts if p.row is not None and p.at is not None and start <= p.at < end and (p.kind == "repair" or (p.kind == "building" and p.near))]
+        total = sum((p.net for p in within), Fraction(0))
+        limit = cents(building_first * NEAR)
+        pending = sorted({p.row for p in within if p.kind == "repair"})
+        gross_only = [b["id"] for b in bookings if b["id"] in pending and not b["net_given"]]
+        near = {"limit": float(limit), "sum": float(cents(total)), "until": month_text(end - 1), "exceeded": total > limit,
+                "ids": pending, "estimated": gross_only}
+        if total > limit and pending:
+            hints.append({"kind": "near", "ids": pending, "level": "warn", "sum": float(cents(total)), "limit": float(limit)})
+    unclear = [b["id"] for b in bookings if b["unclear"]]
+    if unclear:
+        hints.append({"kind": "unclear", "ids": unclear, "level": "warn"})
+    if cf and not from_calc and building_first is not None and abs(float(building_first) - (cf.get("basis") or 0)) >= 1:
+        hints.append({"kind": "calc_diff", "level": "warn", "register": float(building_first), "calc": cf.get("basis")})
+
+    # the years: from the first asset's to the last asked for
+    first_year = min([a[0] // 12 for a in adds] + [int(a["start"][:4]) for a in assets] + [int(k) for x in spreads for k in x["parts"]]
+                     or [last_year])
+    out_years = {}
+    b_cost_by: Dict[int, Fraction] = defaultdict(Fraction)
+    for at, a in simple:
+        b_cost_by[at // 12] += a
+    reached, written = Fraction(0), Fraction(0)
+    for y in range(first_year, last_year + 1):
+        reached = max(reached + b_cost_by.get(y, 0), Fraction(0))
+        written = b_done.get(y, written)
+        b = b_afa.get(y, Fraction(0))
+        i, g, sp = inv_afa.get(y, Fraction(0)), gwg_afa.get(y, Fraction(0)), spread.get(y, Fraction(0))
+        out_years[str(y)] = {"building": float(b), "inventory": float(i), "gwg": float(g), "afa": float(b + i + g), "spread": float(sp),
+                             "building_book": float(reached - written), "inventory_book": float(inv_book.get(y, Fraction(0)))}
+    building = {"kind": "building", "cost": float(building_cost), "method": method, "rate": float(rate * 100) if not degressive else 5.0,
+                "rate_by": "degressive" if degressive else rate_by, "life": float(Fraction(1) / rate) if rate_by == "life" else None,
+                "additions": [{"start": month_text(at), "cost": float(a), "source": src, "what": what} for at, a, src, what in adds],
+                "afa": {str(y): float(v) for y, v in sorted(b_afa.items())}}
+    return {
+        "settings": {"from": month_text(start) if start is not None else None, "from_by": from_source,
+                     "sold": month_text(sold) if sold is not None else None, "sold_by": "set" if s.get("sold") else "booked" if sold is not None else "",
+                     "share": float(share * 100) if share is not None else None, "share_by": "set" if "share" in s else "calc" if share is not None else "",
+                     "rate": float(rate * 100), "rate_by": rate_by, "housing": housing, "housing_by": "set" if "housing" in s else "calc" if cf else "",
+                     "degressive": degressive, "business": business},
+        "stored": {k: v for k, v in s.items() if k not in ("tx", "items")},
+        "items": s["items"],
+        "building": building,
+        "land": float(land),
+        "assets": assets,
+        "spread": spreads,
+        "near": near,
+        "years": out_years,
+        "bookings": bookings,
+        "tax_parts": tax_parts,
+        "deductible": {b["id"]: b["default"] in ("repair", "expense") for b in bookings},
+        "hints": hints,
+        "open": sum(1 for h in hints if h["level"] == "warn"),
+        "own": bool(rows) or bool(s["items"]) or from_calc,
+    }
+
+
+def summary(reg: dict) -> dict:
+    """What the dataset carries of a register (the page of the property asks for the rest): hints, AfA and spread upkeep per
+    year, the building's and the land's cost, the 15 % check."""
+    return {"hints": [{k: v for k, v in h.items()} for h in reg["hints"]], "open": reg["open"], "near": reg["near"], "land": reg["land"],
+            "building": {k: reg["building"][k] for k in ("cost", "method", "rate", "rate_by")}, "settings": reg["settings"],
+            "years": {y: {"afa": v["afa"], "spread": v["spread"]} for y, v in reg["years"].items()}}

@@ -7879,14 +7879,18 @@ class FeatureTests(_AppBase):
         self.assertEqual(round(pr[F.uid("ga.immo")]["amounts"]["2026-12"]), round(1500000 * 1.02 ** (1 / 12)))
         inv = [z for z in [s for s in gbr["cashflow"]["sections"] if s["name"] == "financing"][0]["rows"] if z["row"] == "Einlagen/Entnahmen Gesellschafter"]
         self.assertTrue(inv); self.assertLess(sum(inv[0]["plan"]["amounts"].values()), 0)
-        # Steuer: AfA aus der Kalkulation, wenn nicht manuell eingetragen
+        # Steuer: AfA aus dem Anlagenverzeichnis, wenn nicht manuell eingetragen -- der Kauf ist nicht gebucht: dessen Werte aus der
+        # Kalkulation (gleiche AfA, als Hinweis genannt)
         code, cfg = self.call("/api/config"); cfg["tax"]["depreciation"] = {}
         self.assertEqual(self.call("/api/config", {"config": cfg}, method="PUT")[0], 200)
         self.call("/api/report", {})
         code, ds = self.call("/api/dataset")
         ent = [e for e in ds["tax"]["entities"] if e["uuid"] == F.uid("ga")][0]
         self.assertEqual(ent["years"]["2026"]["properties_list"]["Parkweg"]["depreciation"], 21882.0)
-        self.assertEqual(ent["years"]["2026"]["properties_list"]["Parkweg"].get("depreciation_source"), "calc")
+        self.assertEqual(ent["years"]["2026"]["properties_list"]["Parkweg"].get("depreciation_source"), "register")
+        reg = [x for x in ds["real_estate"] if x["id"] == iid][0]["register"]
+        self.assertIn("from_calc", [h["kind"] for h in reg["hints"]])
+        self.assertEqual(reg["years"]["2026"]["afa"], 21882.0)
         # Szenario aktiv wechseln -> andere Miete in der Planung; Szenario loeschen
         code, r = self.call("/api/properties", {"action": "calc_activate", "id": iid, "calc_id": k2["id"]})
         code, ds = self.call("/api/dataset"); gbr = ds["areas"][F.uid("ga")]
@@ -7918,6 +7922,87 @@ class FeatureTests(_AppBase):
         # Datei-Dialoge nur am Mac
         code, r = self.call("/api/file/choose", {"kind": "file"})
         self.assertIn(code, (400, 403))
+
+    def test_depreciation_api_and_package(self):
+        """Abschreibung over the service: a property's register read (GET /api/properties/depreciation), its settings, a booking's
+        kind and split, an asset by hand -- each checked (a wrong value: 400 with its text, nothing saved), kept in Kontor only (no
+        write to MoneyMoney); the tax takes the AfA and each part's kind from it (the land charge part of the notary a cost of the
+        property), the package for the tax advisor has the register as a sheet of its own. By hand: (200,000 + 60 % of 6,000) x 75 %
+        = 152,700.00 x 2 % = 3,054.00 for 2026. All names and amounts made up."""
+        from i18n import tr
+        v = "Vermietung\\Parkweg\\"
+        MockBridge.extra_cats = [("Kauf", 2, True, {}), ("Kaufpreis", 3, False, {}), ("Notar", 3, False, {})]
+        extra = [F.tx("ga.kk", date(2026, 1, 5), -200000.0, "Verkäufer", "Kaufpreis", v + "Kauf\\Kaufpreis"),
+                 F.tx("ga.kk", date(2026, 1, 12), -6000.0, "Notarin Muster", "Kaufvertrag und Grundschuld", v + "Kauf\\Notar")]
+        MockBridge.state["txs"] += extra
+        notary = extra[1]["id"]
+        self.login(); self.run_and_wait()
+        code, r = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung \\ Parkweg",
+                                                "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"})
+        self.assertEqual(code, 200); iid = r["property"]["id"]
+        code, r = self.call("/api/properties/depreciation?id=" + iid)
+        self.assertEqual(code, 200)
+        reg = r["register"]
+        self.assertEqual(sorted(h["kind"] for h in reg["hints"]), ["no_share", "unclear"])
+        self.assertNotIn("tax_parts", reg)
+        self.assertEqual({b["id"]: b["default"] for b in reg["bookings"] if b["id"] in (extra[0]["id"], notary)}, {extra[0]["id"]: "price", notary: "acq"})
+        self.assertEqual(self.call("/api/properties/depreciation?id=nichts")[1].get("register"), None)
+
+        def act(body, code=200, error=None):
+            got, res = self.call("/api/properties", dict({"id": iid}, **body))
+            self.assertEqual(got, code, res)
+            if error:
+                self.assertEqual(res["error"], tr(error))
+            return res
+        before = copy.deepcopy(self.app.config["real_estate"][-1].get("depreciation"))
+        act({"action": "afa_settings", "settings": {"share": 150}}, 400, "dep_err_share")
+        act({"action": "afa_settings", "settings": {"housing": True, "degressive": True, "construction_start": "2023-09"}}, 400, "dep_err_degressive")
+        self.assertEqual(self.app.config["real_estate"][-1].get("depreciation"), before)              # nothing saved
+        act({"action": "afa_settings", "settings": {"share": 75, "completed": 1990}})
+        act({"action": "afa_tx", "tx_id": notary, "override": {"parts": [{"kind": "acq", "amount": -3600}, {"kind": "expense", "amount": -2000}]}}, 400, "dep_err_sum")
+        act({"action": "afa_tx", "tx_id": notary, "override": {"parts": [{"kind": "repair", "amount": -6000}], "years": 3}}, 400, "dep_err_years")
+        rent = [t["id"] for t in MockBridge.state["txs"] if t["accountUuid"] == F.uid("priv.giro")][0]
+        act({"action": "afa_tx", "tx_id": rent, "override": {"ok": True}}, 400, "dep_err_tx")          # not one of the property's
+        act({"action": "afa_near", "ids": [notary]}, 400, "dep_err_near")
+        act({"action": "afa_tx", "tx_id": notary, "override": {"parts": [{"kind": "acq", "amount": -3600}, {"kind": "expense", "amount": -2400}]}})
+        act({"action": "afa_item", "item": {"kind": "inventory", "name": "Einbauküche", "month": "2026-03", "amount": 5000}})
+        dep = self.app.config["real_estate"][-1]["depreciation"]
+        self.assertEqual((dep["share"], dep["completed"], dep["tx"][str(notary)]["parts"][1], [(x["id"], x["kind"]) for x in dep["items"]]),
+                         (75, 1990, {"kind": "expense", "amount": -2400.0}, [("h1", "inventory")]))
+        act({"action": "afa_item", "item": {"kind": "repair", "month": "2026-03", "amount": 5}}, 400, "dep_err_item")
+        act({"action": "afa_item_remove", "item_id": "h1"})
+        self.assertEqual(self.app.config["real_estate"][-1]["depreciation"]["items"], [])
+        self.assertFalse([w for b in MockBridge.instances for w in b.written if w[0] == "set"])          # MoneyMoney untouched
+        reg = self.call("/api/properties/depreciation?id=" + iid)[1]["register"]
+        self.assertEqual((reg["building"]["cost"], reg["land"], reg["years"]["2026"]["afa"], reg["hints"]), (152700.0, 50900.0, 3054.0, []))
+        # the tax: AfA from the register (none typed in by hand: the world has one), the land charge part a cost of the property,
+        # the purchase part aside
+        code, cfg = self.call("/api/config"); cfg["tax"]["depreciation"] = {}
+        self.assertEqual(self.call("/api/config", {"config": cfg}, method="PUT")[0], 200)
+        self.call("/api/report", {})
+        code, ds = self.call("/api/dataset")
+        ent = [e for e in ds["tax"]["entities"] if e["uuid"] == F.uid("ga")][0]["years"]["2026"]
+        obj = ent["properties_list"]["Parkweg"]
+        self.assertEqual((obj["depreciation"], obj["depreciation_source"]), (3054.0, "register"))
+        self.assertEqual(obj["kinds"][tr("dep_tax_sofort") % "Notar"], -2400.0)
+        aside = ent["positions"][tr("tax_pos_anschaffung")]
+        self.assertEqual(round(sum(c["amount"] for c in aside["categories"] if c["path"].endswith("Notar")), 2), -3600.0)
+        self.assertEqual(round(sum(p["amount"] for p in ent["positions"].values()), 2), round(sum(c["amount"] for c in ent["categories"]), 2))
+        self.assertEqual([x for x in ds["real_estate"] if x["id"] == iid][0]["register"]["open"], 0)
+        # the package: the register as a sheet of its own
+        got, res = self.call("/api/receipts/tax-package", {"year": "2026", "entity": F.uid("ga")})
+        if got == 409 and res.get("confirm_folder"):                                             # (the world's receipts folder made first)
+            os.makedirs(res["folder"]); got, res = self.call("/api/receipts/tax-package", {"year": "2026", "entity": F.uid("ga")})
+        self.assertEqual(got, 200, res)
+        with zipfile.ZipFile(res["file"]) as z:
+            book = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".xlsx")][0])))
+            names = re.findall(r'<sheet name="([^"]+)"', book.read("xl/workbook.xml").decode())
+            self.assertIn(tr("dep_pkg_blatt"), names)
+            sheet = book.read("xl/worksheets/sheet%d.xml" % (names.index(tr("dep_pkg_blatt")) + 1)).decode()
+        for word in ("Parkweg", tr("dep_grund"), tr("dep_gebaeude"), tr("dep_afa_summe"), tr("dep_m_linear", "2")):
+            self.assertIn(word, sheet)
+        self.assertIn(">3054<", sheet.replace(".0<", "<"))
+        self.assertIn(">50900<", sheet.replace(".0<", "<"))
 
     def test_partners_kept_in_the_area(self):
         """A partnership's partners are kept in its area (Konten & Regeln -> Bereiche): every calculation of its properties takes
@@ -16369,6 +16454,94 @@ class PageLogicBrowserTest(unittest.TestCase):
                 b.close()
         finally:
             app.assistant_stop()
+            self._close(d, app, srv)
+
+    def test_depreciation_register(self):
+        """Abschreibung (a property's register): what is open counted on its tab and under Offen; the building share and the year of
+        completion saved as typed; the notary split 60/40 (purchase contract to the cost, land charge deductible at once) -- kept in
+        Kontor by the booking's id, MoneyMoney's booking as it was; the repairs past the 15 % line moved into the building only by
+        holding the button; reset back to the category's kind. AfA by hand: 203,600 x 75 % = 152,700.00 x 2 % = 3,054.00 a year
+        from January; with the repairs (47,600 from May) 3,054.00 + 634.67 = 3,688.67. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg",
+                               "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        v = "Vermietung\\Parkweg\\"
+        extra = [F.tx("ga.kk", date(2026, 1, 5), -200000.0, "Verkäufer", "Kaufpreis", v + "Kauf\\Kaufpreis"),
+                 F.tx("ga.kk", date(2026, 1, 12), -6000.0, "Notarin Muster", "Kaufvertrag und Grundschuld", v + "Kauf\\Notar"),
+                 F.tx("ga.kk", date(2026, 5, 10), -47600.0, "Malerbetrieb", "Fassade", v + "Instandhaltung")]
+        MockBridge.state["txs"] += extra
+        cats = MockBridge.extra_cats
+        MockBridge.extra_cats = [("Kauf", 2, True, {}), ("Kaufpreis", 3, False, {}), ("Notar", 3, False, {}), ("Instandhaltung", 2, False, {})]
+        self.addCleanup(setattr, MockBridge, "extra_cats", cats)
+        notary, repair = extra[1]["id"], extra[2]["id"]
+        before = copy.deepcopy(extra)
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        dep = lambda: app.config["real_estate"][0].get("depreciation") or {}
+        afa = lambda pg: pg.evaluate("AF.reg && AF.reg.years['2026'] ? AF.reg.years['2026'].afa : null")
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties/o1?tab=afa"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.afa.bookings'] .af-split")
+                # open: no building share (so nothing to write off yet), the notary of no clear kind -- on the tab and under Offen
+                self.assertEqual(sorted(h["kind"] for h in pg.evaluate("AF.reg.hints")), ["no_share", "unclear"])
+                self.assertEqual(pg.inner_text(".tabs button[data-t='afa'] .pill"), "2")
+                self.assertTrue(pg.evaluate("openItems(B()).then(it => it.some(i => i[2] === '#properties/o1?tab=afa' && i[1] === tn('inv_ov_afa', 1)))"))
+                self.assertIn("unklar", pg.inner_text("tr[data-id='%d']" % notary))
+                pg.fill("#af-share", "75"); pg.press("#af-share", "Tab")
+                until(pg, "(immoOf('o1').depreciation || {}).share === 75 && AF.reg && AF.reg.settings.share === 75", seconds=20)
+                self.assertEqual(sorted(h["kind"] for h in pg.evaluate("AF.reg.hints")), ["near", "no_rate", "unclear"])     # now a building: its rate assumed, the 15 % line
+                self.assertIn("2 % · angenommen", pg.get_attribute("#af-rate", "placeholder"))
+                pg.fill("#af-completed", "1990"); pg.press("#af-completed", "Tab")
+                until(pg, "(immoOf('o1').depreciation || {}).completed === 1990 && AF.reg && AF.reg.settings.rate === 2", seconds=20)
+                self.assertEqual(afa(pg), 3090.0)                                # (206,000 x 75 % x 2 %: the notary all to the cost)
+                # the notary split: 60 % to the purchase, the rest (an empty part) deductible at once
+                pg.click(".af-split[data-id='%d']" % notary); pg.wait_for_selector(".af-ed")
+                pg.fill(".af-p-amt[data-i='0']", "60 %"); pg.click(".af-p-add")
+                pg.select_option(".af-p-kind[data-i='1']", "expense")
+                self.assertEqual(pg.input_value(".af-p-amt[data-i='0']"), "60 %")          # (kept while the editor was drawn anew)
+                pg.click(".af-ed-save")
+                until(pg, "!document.querySelector('.af-ed') && AF.reg.bookings.find(b => b.id === %d).parts.length === 2" % notary, seconds=20)
+                self.assertEqual(dep()["tx"][str(notary)]["parts"], [{"kind": "acq", "amount": -3600.0}, {"kind": "expense", "amount": -2400.0}])
+                self.assertEqual(afa(pg), 3054.0)
+                self.assertNotIn("unclear", [h["kind"] for h in pg.evaluate("AF.reg.hints")])
+                # the repairs: 40,000 net (19 %) over 15 % of 152,700 (22,905) within three years -- moved only by holding the button
+                pg.wait_for_selector(".af-near-go")
+                self.assertIn("22.905,00", pg.inner_text("[data-ex='properties.afa.near']"))
+                pg.click(".af-near-go"); pg.wait_for_timeout(300)                # a click is no hold
+                self.assertNotIn(str(repair), dep().get("tx", {}))
+                pg.click(".af-near-go", delay=HELD)
+                until(pg, "AF.reg && !document.querySelector('.af-near-go') && AF.reg.bookings.find(b => b.id === %d).near === true" % repair, seconds=20)
+                self.assertEqual(dep()["tx"][str(repair)], {"parts": [{"kind": "building", "amount": -47600.0}], "near": True})
+                # (in the year of the purchase from the transfer, as costs of a later year from its start: 3,054 + 47,600 x 2 % = 4,006.00)
+                self.assertEqual(afa(pg), 4006.0)
+                self.assertEqual(pg.evaluate("immoData('o1').register.years['2026'].afa"), 4006.0)     # what the tax overview takes
+                # back to the category's kind
+                pg.click(".af-reset[data-id='%d']" % repair)
+                until(pg, "AF.reg && !AF.reg.bookings.find(b => b.id === %d).set" % repair, seconds=20)
+                self.assertNotIn(str(repair), dep().get("tx", {}))
+                self.assertEqual(afa(pg), 3054.0)
+                self.assertEqual([t for t in MockBridge.state["txs"] if t["id"] in (notary, repair) or t["id"] == extra[0]["id"]], before)   # MoneyMoney's as it was
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); wait_shell(pg)
+                pg.evaluate("location.hash = '#properties/o1?tab=afa'"); pg.wait_for_selector(".af-split")
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)          # the iPhone: the tables scroll inside the page
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
             self._close(d, app, srv)
 
     def test_a_long_scenario_name_stays_in_the_row(self):

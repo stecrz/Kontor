@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.18.294 (2026-12-22 15:05)
+- Immobilien: Reiter Abschreibung – Anlagenverzeichnis je Immobilie aus ihren Buchungen (Gebäude, Grund und Boden, Inventar, GWG)
+- Immobilien: Art jeder Buchung änderbar und aufteilbar (z. B. Notar: Kaufvertrag / Grundschuld) – nur in Kontor, MoneyMoney bleibt unverändert
+- Immobilien: AfA-Satz nach Fertigstellung, Restnutzungsdauer, degressiv 5 % (§ 7 Abs. 5a), monatsgenau bis Verkauf; nachträgliche Kosten ab Jahresbeginn
+- Immobilien: anschaffungsnahe Herstellungskosten (15-%-Grenze) als Hinweis, Übernahme per Halten; Erhaltungsaufwand auf 2–5 Jahre (§ 82b)
+- Immobilien: Hinweise zu unklarer Art, fehlendem Gebäudeanteil, Abweichung zur Kalkulation – auch unter Offen
+- Steuer: AfA aus dem Anlagenverzeichnis statt Kalkulation; Kaufpreise und spätere Herstellungskosten zählen; Teile „sofort abziehbar“
+- Steuer: Steuerberater-Paket mit Blatt Anlagenverzeichnis
+
 ## 3.18.293 (2026-12-22 14:45)
 - Bereiche: Briefkopf mit Logo, Farbe, Ort und Grußformel; Bankverbindung aus einem Konto in MoneyMoney
 - Dokumente: Briefvorlage nach DIN 5008 mit der Schrift des Macs eingebettet; „Muster ansehen“ zeigt den Briefkopf

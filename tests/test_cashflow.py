@@ -12,6 +12,7 @@ from unittest import mock
 from collections import defaultdict
 from datetime import date, timedelta
 from types import SimpleNamespace
+from fractions import Fraction
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -1363,8 +1364,11 @@ class Positions(Reconciles):
         # your share of a property's result: to the cent as every share (half a cent up -- round() made 500.02 of 1000.05 x 0.5)
         led = make_ledger([(1, "kk", date(2026, 2, 5), 1800.05, {"cat": "Vermietung\\Parkweg\\Miete"}), (2, "kk", date(2026, 2, 3), -800.0, {"cat": "Vermietung\\Parkweg\\Hausgeld"})])
         areas = [dict(b, share=0.5) if b["name"] == "Muster GbR" else b for b in core.bereiche_for(led, config)]
+        # (its AfA from its register: the purchase is not booked, so the calculation's -- 70 % of 100,000 plus 3.5 % land transfer
+        # tax, 2 %: 1,449.00; -448.95 x 0.5 = -224.475, half a cent away from zero)
         o = next(e for e in tax.build_tax(led, config, TODAY, areas)["entities"] if e["name"] == "Muster GbR")["years"]["2026"]["properties_list"]["Parkweg"]
-        self.assertEqual((o["result"], o["share_result"]), (1000.05, 500.03))
+        self.assertEqual((o["depreciation"], o["depreciation_source"]), (1449.0, "register"))
+        self.assertEqual((o["result"], o["share_result"]), (-448.95, -224.48))
 
     def test_transfer_follows_your_choice(self):
         cfg = {"cashflow": {"positions": {"Haushalt": "living", "Umbuchung / Sparplan": "other_expenses"}}}
@@ -3366,6 +3370,475 @@ class Investments(Reconciles):
         self.assertIsNone(investments.irr([-1000.0] + [0.0] * 11 + [-5.0]))                          # nothing came back
         self.assertIsNone(investments.irr([1000.0] + [0.0] * 12))                                    # nothing went in
         self.assertIsNone(investments.irr([]))
+
+
+class Depreciation(unittest.TestCase):
+    """A property's asset register (depreciation.py) against cases reckoned by hand, to the cent: the building's share of price and
+    closing costs from the transfer, land never; the rate by the year of completion, a remaining life by appraisal; declining
+    balance for new homes with its switch; closing costs paid later and production costs from their month; up to the month of
+    the sale; inventory over ten years, low-value assets (800 € net) at once; maintenance spread (§ 82b) only for homes; the 15 %
+    line within three years named, moved only when set; a booking split into kinds, VAT on assets aside when it comes back; the
+    calculation's purchase where none is booked. All amounts made up."""
+    DEP = __import__("depreciation")
+    BRANCH = "Vermietung / Parkweg"
+
+    def row(self, i, day, amount, below, text="", rate=0, deduct=False):
+        from report import fold_text, purchase_kind
+        path = self.BRANCH + " / " + below
+        return {"id": i, "date": day, "amount": amount, "path": path, "rel": fold_text(below), "purchase": purchase_kind(path, self.BRANCH),
+                "text": fold_text(text), "text_shown": text, "name": text.split(" · ")[0], "rate": rate, "deduct": deduct}
+
+    def build(self, raw, rows, years=range(2020, 2031), calc=None, business=False):
+        reg = self.DEP.build(self.DEP.settings(raw, strict=True), calc, rows, years, business)
+        for b in reg["bookings"]:                                           # every booking's parts in the tax add up to it, to the cent
+            self.assertEqual(round(sum(p[1] for p in reg["tax_parts"][b["id"]]) * 100), round(b["amount"] * 100), b)
+        json.dumps(reg)
+        return reg
+
+    def afa(self, reg, part="building"):
+        return {y: v[part] for y, v in reg["years"].items() if v[part]}
+
+    def test_rate_by_completion(self):
+        r = self.DEP.rate_for
+        self.assertEqual([r(1900), r(1924), r(1925), r(1990), r(2022), r(2023), r(2026)],
+                         [Fraction(5, 200), Fraction(5, 200), Fraction(2, 100), Fraction(2, 100), Fraction(2, 100), Fraction(3, 100), Fraction(3, 100)])
+
+    def test_purchase_split_and_notary(self):
+        """400,000 price, 26,000 land transfer tax, a notary of 6,000 split 4,000 purchase / 2,000 land charge, land register 1,500,
+        agent 14,280; 75 % building, completed 1990 (2 %), price paid in April 2024: building 445,780 x 75 % = 334,335.00, land
+        111,445.00; 2024 nine months 5,015.03 (5,015.025), 2025 6,686.70. The land register is of no clear kind until confirmed."""
+        rows = [self.row(1, "2024-04-02", -400000.0, "Kauf / Kaufpreis", "Verkäufer · Kaufpreis"),
+                self.row(2, "2024-05-10", -26000.0, "Kauf / Grunderwerbsteuer", "Finanzamt · Grunderwerbsteuer"),
+                self.row(3, "2024-04-20", -6000.0, "Kauf / Notar", "Notarin · Kaufvertrag und Grundschuld"),
+                self.row(4, "2024-06-01", -1500.0, "Kauf / Grundbuch", "Amtsgericht · Eintragung"),
+                self.row(5, "2024-04-15", -14280.0, "Kauf / Makler", "Makler · Provision")]
+        raw = {"share": 75, "completed": 1990, "tx": {"3": {"parts": [{"kind": "acq", "amount": -4000}, {"kind": "expense", "amount": -2000}]}}}
+        reg = self.build(raw, rows)
+        self.assertEqual((reg["building"]["cost"], reg["land"], reg["building"]["rate"], reg["building"]["method"]), (334335.0, 111445.0, 2.0, "linear"))
+        self.assertEqual((reg["settings"]["from"], reg["settings"]["from_by"], reg["settings"]["rate_by"]), ("2024-04", "paid", "completed"))
+        self.assertEqual(self.afa(reg), {"2024": 5015.03, "2025": 6686.7, "2026": 6686.7, "2027": 6686.7, "2028": 6686.7, "2029": 6686.7, "2030": 6686.7})
+        self.assertEqual(reg["years"]["2025"]["building_book"], 322633.27)
+        self.assertEqual(reg["tax_parts"][3], [["acq", -4000.0, False], ["expense", -2000.0, False]])
+        self.assertEqual({p["kind"] for b in reg["bookings"] if b["id"] != 3 for p in b["parts"]}, {"price", "acq"})
+        self.assertEqual([(h["kind"], h["ids"]) for h in reg["hints"]], [("unclear", [4])])
+        self.assertEqual(reg["open"], 1)
+        raw["tx"]["4"] = {"ok": True}
+        reg = self.build(raw, rows)
+        self.assertEqual((reg["hints"], reg["open"], reg["building"]["cost"]), ([], 0, 334335.0))
+        # split as 3,000 / 3,000: 1,000 less to the cost, 750 less building -- and a split that no longer adds up is named, not used
+        raw["tx"]["3"]["parts"] = [{"kind": "acq", "amount": -3000}, {"kind": "expense", "amount": -3000}]
+        self.assertEqual(self.build(raw, rows)["building"]["cost"], 333585.0)
+        rows[2]["amount"] = -6500.0
+        reg = self.build(raw, rows)
+        self.assertEqual(([h["kind"] for h in reg["hints"]], reg["building"]["cost"]), (["mismatch"], 336210.0))     # (448,280 x 75 %: the notary all to the cost)
+
+    def test_rate_life_and_rounding(self):
+        """A building of 120,000 by hand (share 100 %), completed 2023 (3 %): 3,600.00 a year; with a remaining life of 33 years
+        (appraisal) 1/33: 3,636.36, then 3,636.37 (7,272.727 rounded as a whole) -- and the sum is the cost, to the cent."""
+        raw = {"share": 100, "completed": 2023, "from": "2023-01", "items": [{"kind": "price", "month": "2023-01", "amount": 120000}]}
+        self.assertEqual(self.afa(self.build(raw, []))["2024"], 3600.0)
+        raw["life"] = 33
+        reg = self.build(raw, [], years=range(2023, 2060))
+        got = self.afa(reg)
+        self.assertEqual((got["2023"], got["2024"], reg["settings"]["rate_by"]), (3636.36, 3636.37, "life"))
+        self.assertEqual(round(sum(got.values()), 2), 120000.0)
+        self.assertEqual(max(int(y) for y in got), 2055)
+        self.assertEqual(reg["years"]["2059"]["building_book"], 0.0)
+
+    def test_declining_balance(self):
+        """§ 7 Abs. 5a: a new home (construction begun 2024-03) of 500,000, 80 % building, from July 2025: 2025 400,000 x 5 % x 6/12
+        = 10,000.00; 2026 390,000 x 5 % = 19,500.00; 2027 18,525.00; straight-line from 2028: 351,975 x 3 % = 10,559.25 a year.
+        Not for others: begun 2023-09, or not a home -- refused when saved, named and straight-line when read."""
+        raw = {"share": 80, "completed": 2025, "from": "2025-07", "housing": True, "degressive": True, "construction_start": "2024-03",
+               "items": [{"kind": "price", "month": "2025-06", "amount": 500000}]}
+        got = self.afa(self.build(raw, []))
+        self.assertEqual([got[y] for y in ("2025", "2026", "2027")], [10000.0, 19500.0, 18525.0])
+        raw["linear_from"] = 2028
+        reg = self.build(raw, [])
+        got = self.afa(reg)
+        self.assertEqual([got[y] for y in ("2025", "2026", "2027", "2028", "2029")], [10000.0, 19500.0, 18525.0, 10559.25, 10559.25])
+        self.assertEqual(reg["building"]["method"], "degressive")
+        for bad in (dict(raw, construction_start="2023-09"), dict(raw, housing=False), dict(raw, construction_start="2029-10")):
+            with self.assertRaises(ValueError) as e:
+                self.DEP.settings(bad, strict=True)
+            self.assertEqual(str(e.exception), "dep_err_degressive")
+        reg = self.DEP.build(self.DEP.settings(dict(raw, housing=False)), None, [], range(2025, 2027))
+        self.assertEqual((reg["building"]["method"], reg["years"]["2026"]["building"]), ("linear", 12000.0))
+
+    def test_later_costs_and_sale(self):
+        """300,000 paid January 2020, 70 % building (210,000, 2 %: 4,200 a year); a notary paid in March 2021: its 2,100 counts in
+        2021 as if paid at its start (R 7.4 Abs. 9 S. 3 EStR: 2021 and 2022 4,242.00 each); sold June 2023 (the first incoming sale
+        booking): six months, 2,121.00 -- then nothing."""
+        rows = [self.row(1, "2020-01-15", -300000.0, "Kaufpreis"), self.row(2, "2021-03-02", -3000.0, "Kaufnebenkosten", "Notar"),
+                self.row(3, "2023-06-30", 500000.0, "Verkauf", "Käufer · Kaufpreis")]
+        reg = self.build({"share": 70, "rate": 2}, rows)
+        self.assertEqual(self.afa(reg), {"2020": 4200.0, "2021": 4242.0, "2022": 4242.0, "2023": 2121.0})
+        self.assertEqual([a["start"] for a in reg["building"]["additions"]], ["2020-01", "2021-01"])
+        self.assertEqual((reg["settings"]["sold"], reg["settings"]["sold_by"], reg["land"]), ("2023-06", "booked", 90900.0))
+        self.assertEqual([a["what"] for a in reg["building"]["additions"]], ["purchase", "later"])
+        self.assertEqual(reg["tax_parts"][3], [["sale", 500000.0, False]])
+        self.assertEqual(self.build({"share": 70, "rate": 2, "sold": "2022-12"}, rows)["years"]["2023"]["building"], 0.0)
+
+    def test_inventory_low_value_and_spread(self):
+        """A fitted kitchen of 11,900 (19 % VAT in it) in March 2024: ten years, 1,190.00 a year, 2024 ten months 991.67; 952 (800.00
+        net) at once; 953 (800.84 net) over ten years: nine months 71.48 (71.475), then 95.30. Maintenance of 10,000 in May 2024 spread over three years (a home):
+        3,333.33, 3,333.33, 3,333.34 -- sold in August 2025: the rest, 6,666.67, in 2025. Not a home: not spread."""
+        rows = [self.row(1, "2024-01-10", -200000.0, "Kaufpreis"),
+                self.row(2, "2024-03-05", -11900.0, "Einbauküche", "Küchenstudio", rate=19),
+                self.row(3, "2024-04-05", -952.0, "Inventar", "Möbelhaus · Leuchten", rate=19),
+                self.row(4, "2024-04-06", -953.0, "Inventar", "Möbelhaus · Regale", rate=19),
+                self.row(5, "2024-05-20", -10000.0, "Instandhaltung", "Dachdecker")]
+        raw = {"share": 80, "rate": 2, "housing": True, "tx": {"5": {"years": 3}}}
+        reg = self.build(raw, rows)
+        kinds = {a["id"]: (a["kind"], a["cost"], a["afa"].get("2024"), a["afa"].get("2025")) for a in reg["assets"]}
+        self.assertEqual(kinds, {2: ("inventory", 11900.0, 991.67, 1190.0), 3: ("gwg", 952.0, 952.0, None), 4: ("inventory", 953.0, 71.48, 95.3)})
+        self.assertEqual((reg["years"]["2024"]["gwg"], reg["years"]["2024"]["inventory"]), (952.0, 1063.15))
+        self.assertEqual(reg["spread"][0]["parts"], {"2024": 3333.33, "2025": 3333.33, "2026": 3333.34})
+        self.assertEqual(reg["tax_parts"][5], [["repair", -10000.0, True]])
+        sold = self.build(dict(raw, sold="2025-08"), rows)
+        self.assertEqual(sold["spread"][0]["parts"], {"2024": 3333.33, "2025": 6666.67})
+        flat = self.build(dict(raw, housing=False), rows)
+        self.assertEqual((flat["spread"], flat["tax_parts"][5]), ([], [["repair", -10000.0, False]]))
+
+    def test_acquisition_related_repairs(self):
+        """Price 250,000, 80 % building from January 2024: 200,000, 15 % = 30,000.00. Repairs net 15,000 (17,850 with 19 %) in June
+        2024 and December 2026 are exactly the line -- nothing named; 100 more net in 2025 passes it: the three named (not the one of
+        January 2027, after 36 months). Moved (near): production costs of the building, each counted from the start of its year
+        (R 7.4 Abs. 9 S. 3 EStR), the hint gone."""
+        rows = [self.row(1, "2024-01-03", -250000.0, "Kaufpreis"),
+                self.row(2, "2024-06-10", -17850.0, "Instandhaltung", "Maler", rate=19),
+                self.row(3, "2026-12-10", -17850.0, "Instandhaltung", "Fenster", rate=19),
+                self.row(4, "2027-01-05", -17850.0, "Instandhaltung", "Dach", rate=19)]
+        raw = {"share": 80, "rate": 2}
+        reg = self.build(raw, rows)
+        self.assertEqual((reg["near"]["limit"], reg["near"]["sum"], reg["near"]["until"], reg["near"]["exceeded"]), (30000.0, 30000.0, "2026-12", False))
+        self.assertEqual(reg["hints"], [])
+        rows.append(self.row(5, "2025-02-01", -119.0, "Instandhaltung", "Glaser", rate=19))
+        reg = self.build(raw, rows)
+        self.assertEqual((reg["near"]["sum"], reg["near"]["exceeded"], reg["near"]["ids"]), (30100.0, True, [2, 3, 5]))
+        self.assertEqual([(h["kind"], h["ids"], h["sum"], h["limit"]) for h in reg["hints"]], [("near", [2, 3, 5], 30100.0, 30000.0)])
+        raw["tx"] = {str(i): {"parts": [{"kind": "building", "amount": rows[k]["amount"]}], "near": True} for i, k in ((2, 1), (3, 2), (5, 4))}
+        reg = self.build(raw, rows)
+        self.assertEqual(reg["hints"], [])
+        self.assertEqual([(a["start"], a["cost"], a["what"]) for a in reg["building"]["additions"]],
+                         [("2024-01", 200000.0, "purchase"), ("2024-01", 17850.0, "near"), ("2025-01", 119.0, "near"), ("2026-01", 17850.0, "near")])
+        # 2024: 4,000 + 17,850 x 2 % = 357.00 -> 4,357.00; 2025: + 119 x 2 % = 2.38 -> 4,359.38
+        self.assertEqual((reg["years"]["2024"]["building"], reg["years"]["2025"]["building"]), (4357.0, 4359.38))
+
+    def test_price_received_amounts_changed_and_choices(self):
+        """A price received in the price's own category is the sale (as the investment reads it): 300,000 paid January 2020, 400,000
+        received June 2023 -- six months of 2023 (2,100.00), then nothing, never a negative AfA; a refund alone never makes the
+        building less than nothing. A split set for another amount (net 1,000 of 1,190) and the booking now 595: Kontor's reading
+        (500 net, 95 VAT back), not the stale net. A small asset with its life set is written off over it (immediate write-off of
+        an asset up to 800 € net is a choice): 952 over five years, nine months 142.80. Upkeep spread (§ 82b) but paid after the
+        sale: all in its year; held by a business: never spread. Declining balance for a building bought after the year it was
+        finished: straight-line, said. A number too large for a float: refused, not an error of the service."""
+        D = self.DEP
+        rows = [self.row(1, "2020-01-15", -300000.0, "Kauf / Kaufpreis", "Verkäufer"), self.row(2, "2023-06-30", 400000.0, "Kauf / Kaufpreis", "Käufer")]
+        reg = self.build({"share": 70, "rate": 2}, rows)
+        self.assertEqual(self.afa(reg), {"2020": 4200.0, "2021": 4200.0, "2022": 4200.0, "2023": 2100.0})
+        self.assertEqual((reg["settings"]["sold"], reg["settings"]["sold_by"], reg["building"]["cost"], reg["land"]), ("2023-06", "booked", 210000.0, 90000.0))
+        self.assertEqual((reg["tax_parts"][2], [b["default"] for b in reg["bookings"]]), ([["sale", 400000.0, False]], ["price", "sale"]))
+        alone = self.build({"share": 80, "rate": 2}, [self.row(1, "2024-03-01", 5000.0, "Modernisierung", "Baufirma · Gutschrift")])
+        self.assertTrue(all(v["building"] >= 0 and v["building_book"] >= 0 for v in alone["years"].values()))
+        # a split set for 1,190 (net 1,000), the booking now 595
+        rows = [self.row(1, "2024-01-03", -100000.0, "Kaufpreis"), self.row(2, "2024-03-01", -1190.0, "Modernisierung", "Baufirma", rate=19, deduct=True)]
+        raw = {"share": 80, "rate": 2, "tx": {"2": {"parts": [{"kind": "building", "amount": -1190.0}], "net": 1000.0}}}
+        self.assertEqual(self.build(raw, rows)["tax_parts"][2], [["building", -1000.0, False], ["vat", -190.0, False]])
+        rows[1]["amount"] = -595.0
+        reg = self.build(raw, rows)
+        b = [x for x in reg["bookings"] if x["id"] == 2][0]
+        self.assertEqual((b["mismatch"], b["net"], b["net_given"], reg["tax_parts"][2]), (True, 500.0, False, [["building", -500.0, False], ["vat", -95.0, False]]))
+        # a small asset: at once, or over the life you set
+        rows = [self.row(1, "2024-01-10", -200000.0, "Kaufpreis"), self.row(3, "2024-04-05", -952.0, "Inventar", "Möbelhaus", rate=19)]
+        self.assertEqual([(a["kind"], a["afa"]) for a in self.build({"share": 80, "rate": 2}, rows)["assets"]], [("gwg", {"2024": 952.0})])
+        a = self.build({"share": 80, "rate": 2, "tx": {"3": {"life": 5}}}, rows)["assets"][0]
+        self.assertEqual((a["kind"], a["life"], a["afa"]["2024"], a["afa"]["2025"]), ("inventory", 5.0, 142.8, 190.4))
+        # upkeep spread: paid after the sale -- all in its year; a business -- not spread
+        rows = [self.row(1, "2020-01-10", -200000.0, "Kaufpreis"), self.row(5, "2024-03-20", -9000.0, "Instandhaltung", "Dachdecker")]
+        raw = {"share": 80, "rate": 2, "housing": True, "tx": {"5": {"years": 3}}}
+        self.assertEqual(self.build(dict(raw, sold="2022-06"), rows)["spread"][0]["parts"], {"2024": 9000.0})
+        firm = self.build(raw, rows, business=True)
+        self.assertEqual((firm["spread"], firm["tax_parts"][5], firm["settings"]["business"]), ([], [["repair", -9000.0, False]], True))
+        # declining balance (§ 7 Abs. 5a): bought by the end of the year it was finished -- else straight-line, said
+        dg = {"share": 80, "completed": 2024, "housing": True, "degressive": True, "construction_start": "2023-11"}
+        self.assertEqual(self.build(dg, [self.row(1, "2024-12-02", -500000.0, "Kaufpreis")])["building"]["method"], "degressive")
+        late = self.build(dg, [self.row(1, "2025-01-10", -500000.0, "Kaufpreis")])
+        self.assertEqual((late["building"]["method"], [h["kind"] for h in late["hints"]]), ("linear", ["degressive_off"]))
+        # a number too large for a float
+        for bad in ({"share": 10 ** 400}, {"completed": 10 ** 400}):
+            with self.assertRaises(ValueError):
+                D.settings(bad, strict=True)
+        with self.assertRaises(ValueError):
+            D.override({"parts": [{"kind": "acq", "amount": 10 ** 400}]}, None)
+        self.assertEqual(D.settings({"share": 10 ** 400, "rate": 2}), {"rate": 2.0, "items": [], "tx": {}})
+
+    def test_the_tax_counts_each_register_once(self):
+        """The tax and its registers (tax._registers): a property only planned (an active calculation, nothing booked) is shown on its
+        page, never counted; one with no area and bookings in two areas: one register over both, its AfA counted once -- in the area
+        that paid its price --, named; two properties whose categories end alike ("Wohnung 1"): each its own bookings by its whole
+        branch, never the other's price twice; a refund of a fitted kitchen off its cost (11,900 - 1,190 = 10,710: eleven months of
+        ten years, 981.75); a notary split -- its payment in the package's group where it counts (Anlage V), a price wholly aside
+        in the purchase's. All made up."""
+        import tax
+        from i18n import tr
+        V = "Vermietung\\"
+        roles = {k: v[2] for k, v in ACCOUNTS.items()}
+        calc = lambda price: [{"id": "k", "active": True, "inputs": {"name": "x", "purchase_price": price, "transfer_date": "2026-01-01", "rent": {"net_rent_month": 1000}}}]
+
+        def run(txs, props):
+            led = make_ledger(txs)
+            config = core.merged_config({"balance": {"roles": roles}, "real_estate": props, "areas": LegalForms.areas("asset_partnership")})
+            regs, got = {}, {}
+            out = tax.build_tax(led, config, TODAY, core.bereiche_for(led, config), roles, registers=regs, collect=got)
+            ents = {e["name"]: e["years"].get("2026", {}).get("properties_list", {}) for e in out["entities"]}
+            return ents, regs, got
+        # only planned
+        ents, regs, _ = run([(1, "kk", date(2026, 2, 1), 900.0, {"cat": V + "Parkweg\\Miete"})],
+                            [{"id": "i1", "name": "Kandidat", "area": "m", "category": V + "Kandidat", "calcs": calc(500000)}])
+        self.assertNotIn("Kandidat", ents["Muster GbR"])
+        self.assertEqual((regs["i1"]["counted"], [h["kind"] for h in regs["i1"]["hints"]]), (False, ["from_calc", "plan_only"]))
+        # no area, bookings in two
+        ents, regs, _ = run([(1, "kk", date(2026, 1, 10), -300000.0, {"cat": V + "Parkweg\\Kauf\\Kaufpreis"}),
+                             (2, "giro", date(2026, 5, 1), -500.0, {"cat": V + "Parkweg\\Instandhaltung"}),
+                             (3, "kk", date(2026, 2, 1), 1000.0, {"cat": V + "Parkweg\\Miete"})],
+                            [{"id": "i1", "name": "Parkweg", "area": "", "category": V + "Parkweg", "depreciation": {"share": 70, "rate": 2}, "calcs": calc(300000)}])
+        r = regs["i1"]
+        self.assertEqual((sorted(b["id"] for b in r["bookings"]), r["owner"], r["building"]["cost"]), ([1, 2], "m", 210000.0))
+        self.assertIn("areas", [h["kind"] for h in r["hints"]])
+        self.assertEqual((ents["Muster GbR"]["Parkweg"]["depreciation"], ents["Muster GbR"]["Parkweg"]["depreciation_source"]), (4200.0, "register"))
+        self.assertEqual((ents["Privat"]["Parkweg"]["depreciation"], ents["Privat"]["Parkweg"]["kinds"]), (0.0, {"Instandhaltung": -500.0}))
+        # two categories ending alike
+        ents, regs, _ = run([(1, "kk", date(2026, 1, 5), -400000.0, {"cat": V + "Berlin\\Wohnung 1\\Kaufpreis"}),
+                             (2, "kk", date(2026, 1, 6), -200000.0, {"cat": V + "Hamburg\\Wohnung 1\\Kaufpreis"})],
+                            [{"id": "a", "name": "Berlin", "area": "m", "category": V + "Berlin\\Wohnung 1", "depreciation": {"share": 50, "rate": 2}},
+                             {"id": "b", "name": "Hamburg", "area": "m", "category": V + "Hamburg\\Wohnung 1", "depreciation": {"share": 50, "rate": 2}, "calcs": calc(250000)}])
+        self.assertEqual({k: ([b["id"] for b in r["bookings"]], r["building"]["cost"]) for k, r in regs.items()}, {"a": ([1], 200000.0), "b": ([2], 100000.0)})
+        self.assertEqual(ents["Muster GbR"]["Wohnung 1"]["depreciation"], 6000.0)
+        # a refund of the kitchen; a notary split -- the package's groups
+        ents, regs, got = run([(1, "kk", date(2026, 1, 5), -100000.0, {"cat": V + "Parkweg\\Kauf\\Kaufpreis"}),
+                               (2, "kk", date(2026, 2, 1), -11900.0, {"cat": V + "Parkweg\\Einbauküche"}),
+                               (3, "kk", date(2026, 3, 1), 1190.0, {"cat": V + "Parkweg\\Einbauküche"}),
+                               (4, "kk", date(2026, 1, 12), -1000.0, {"cat": V + "Parkweg\\Kauf\\Notar"})],
+                              [{"id": "i1", "name": "Parkweg", "area": "m", "category": V + "Parkweg",
+                                "depreciation": {"share": 80, "rate": 2, "tx": {"4": {"parts": [{"kind": "acq", "amount": -600}, {"kind": "expense", "amount": -400}]}}}}])
+        kitchen = regs["i1"]["assets"][0]
+        self.assertEqual((kitchen["cost"], kitchen["afa"]["2026"], regs["i1"]["tax_parts"][3]), (10710.0, 981.75, [["inventory", 1190.0, False]]))
+        o = ents["Muster GbR"]["Parkweg"]
+        self.assertEqual((o["depreciation"], o["kinds"]), (round(80480 * 0.02 + 981.75, 2), {tr("dep_tax_sofort") % "Notar": -400.0}))
+        groups = {t.id: pos for t, what, path, pos, counts in got[("m", 2026)]}
+        self.assertEqual((groups[1], groups[2], groups[3], groups[4]), (tr("tax_pos_anschaffung"),) * 3 + ("Anlage V (Vermietung)",))
+
+    def test_input_tax_back(self):
+        """Where the input tax comes back (the area files VAT, 19 % chosen): building work of 119,000 is 100,000 of cost counted from
+        the start of its year (2024: 4,000 + 2,000), 19,000 deductible at once; without: 119,000."""
+        rows = [self.row(1, "2024-01-03", -250000.0, "Kaufpreis"), self.row(2, "2024-07-01", -119000.0, "Modernisierung", "Baufirma", rate=19, deduct=True)]
+        reg = self.build({"share": 80, "rate": 2}, rows)
+        self.assertEqual(reg["tax_parts"][2], [["building", -100000.0, False], ["vat", -19000.0, False]])
+        self.assertEqual((reg["building"]["cost"], reg["years"]["2024"]["building"]), (300000.0, 4000.0 + 2000.0))
+        rows[1]["deduct"] = False
+        self.assertEqual(self.build({"share": 80, "rate": 2}, rows)["building"]["cost"], 319000.0)
+
+    def test_from_the_calculation(self):
+        """Nothing of the purchase booked: price and closing costs of the active calculation from its transfer (300,000 + 30,000, 70 %:
+        231,000 at 2 %, 4,620.00 a year), said; a price booked that is not the calculation's: both named."""
+        calc = {"price": 300000.0, "acq": 30000.0, "share": 70.0, "percent": 2.0, "life": None, "from": "2024-01", "housing": False, "basis": 231000.0}
+        reg = self.build({}, [], calc=calc)
+        self.assertEqual((reg["building"]["cost"], reg["years"]["2025"]["building"], [h["kind"] for h in reg["hints"]], reg["open"]),
+                         (231000.0, 4620.0, ["from_calc"], 0))
+        self.assertEqual((reg["settings"]["share_by"], reg["settings"]["rate_by"], reg["settings"]["from_by"]), ("calc", "calc", "calc"))
+        reg = self.build({}, [self.row(1, "2024-01-03", -100000.0, "Kaufpreis")], calc=calc)
+        self.assertEqual([(h["kind"], h["register"], h["calc"]) for h in reg["hints"]], [("calc_diff", 70000.0, 231000.0)])
+
+    def test_wrong_values_are_refused(self):
+        S, O, I = self.DEP.settings, self.DEP.override, self.DEP.item
+        for raw, code in (({"share": 101}, "dep_err_share"), ({"completed": "neunzehn"}, "dep_err_completed"), ({"rate": 0}, "dep_err_rate"),
+                          ({"life": 0.5}, "dep_err_life"), ({"from": "2024-13"}, "dep_err_month"), ({"from": "2024-05", "sold": "2024-04"}, "dep_err_sold"),
+                          ({"items": [{"kind": "repair", "month": "2024-01", "amount": 5}]}, "dep_err_item"), ({"tx": {"7": {"parts": []}}}, "dep_err_parts")):
+            with self.subTest(raw=raw), self.assertRaises(ValueError) as e:
+                S(raw, strict=True)
+            self.assertEqual(str(e.exception), code)
+            self.assertIsInstance(S(raw), dict)                               # read: left out, never an error
+        for raw, amount, code in (({"parts": [{"kind": "acq", "amount": -50}, {"kind": "expense", "amount": -40}]}, -100.0, "dep_err_sum"),
+                                  ({"parts": [{"kind": "acq", "amount": -150}, {"kind": "expense", "amount": 50}]}, -100.0, "dep_err_sum"),
+                                  ({"parts": [{"kind": "acq", "amount": -100}] * 7}, None, "dep_err_parts"),
+                                  ({"parts": [{"kind": "kitchen", "amount": -100}]}, -100.0, "dep_err_parts"),
+                                  ({"net": 101}, -100.0, "dep_err_net"), ({"years": 6}, -100.0, "dep_err_years"), ({"years": 2.5}, -100.0, "dep_err_years"),
+                                  ("60 %", -100.0, "dep_err_parts")):
+            with self.subTest(raw=raw), self.assertRaises(ValueError) as e:
+                O(raw, amount)
+            self.assertEqual(str(e.exception), code)
+        self.assertEqual(O({"parts": [{"kind": "acq", "amount": -60.004}, {"kind": "expense", "amount": -39.996}], "net": 84.03, "ok": "ja"}, -100.0),
+                         {"parts": [{"kind": "acq", "amount": -60.0}, {"kind": "expense", "amount": -40.0}], "net": 84.03})
+        with self.assertRaises(ValueError):
+            I({"kind": "price", "month": "2024-01", "amount": 0})
+
+    def test_random_depreciation(self):
+        """Random registers (purchase booked or by hand or from a calculation, closing costs, production costs, repairs, kitchens,
+        small items, sales; random splits, rates, lives, transfers, homes, declining balance, spreads, the 15 % line moved or not):
+        every booking's parts in the tax add up to it; the building is the sum of its additions, land and building the share of
+        price and closing costs to the cent; no AfA below zero, none before the transfer or after the sale; written off in full
+        when nothing is sold and the years reach far enough -- building, inventory and spread upkeep each to the cent; built twice
+        the same; an override sent at random either refused with its code or one that adds up."""
+        for seed in F.fuzz_seeds("Abschreibung"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.random_register(random.Random(seed))
+
+    def random_register(self, rnd):
+        D = self.DEP
+        y0 = rnd.randint(2015, 2026)
+        mon = lambda y, m: "%04d-%02d" % (y, m)
+        start_m = rnd.randint(1, 12)
+        rows, i = [], 0
+
+        def add(below, amount, y, m, text="", rate=0, deduct=False):
+            nonlocal i
+            i += 1
+            rows.append(self.row(i, "%s-%02d" % (mon(y, m), rnd.randint(1, 28)), amount, below, text, rate, deduct))
+            return rows[-1]
+        vat = rnd.random() < 0.3
+        price = round(rnd.uniform(50000, 2000000), rnd.choice([0, 2]))
+        how = rnd.choice(["booked", "booked", "hand", "calc"])
+        if how == "booked":
+            for _ in range(rnd.randint(1, 3)):
+                add(rnd.choice(["Kaufpreis", "Kauf / Kaufpreis"]), -round(price / rnd.randint(1, 3), 2), y0, start_m)
+        for _ in range(rnd.randint(0, 4)):
+            add(rnd.choice(["Kaufnebenkosten", "Kauf / Grunderwerbsteuer", "Kauf / Notar", "Kauf / Grundbuch", "Kauf / Makler"]),
+                -round(rnd.uniform(100, 60000), 2), y0 + rnd.choice([0, 0, 0, 1]), rnd.randint(1, 12))
+        for _ in range(rnd.randint(0, 6)):
+            below, rate = rnd.choice([("Instandhaltung", 19), ("Sanierung", 19), ("Modernisierung", 19), ("Einbauküche", 19), ("Inventar", 19),
+                                      ("Hausgeld", 0), ("", 0), ("Reparatur", 7)])
+            add(below, -round(rnd.choice([rnd.uniform(10, 1200), rnd.uniform(1000, 150000)]), 2), y0 + rnd.randint(0, 6), rnd.randint(1, 12),
+                "Firma " + below, rate, vat and rate > 0)
+        sold = rnd.random() < 0.25
+        if sold:                                         # (in a sale's category, or a price received in the price's own)
+            add(rnd.choice(["Verkauf", "Verkauf", "Kaufpreis", "Kauf / Kaufpreis"]), round(price * rnd.uniform(0.8, 1.6), 2), y0 + rnd.randint(1, 12), rnd.randint(1, 12), "Käufer")
+        for c in [r for r in rows if r["amount"] < 0 and r["rel"] in ("instandhaltung", "einbaukueche", "modernisierung", "inventar")]:
+            if rnd.random() < 0.25:                      # a refund of part of it (upkeep, an asset, building work), in the same or a later month
+                y, m = int(c["date"][:4]), int(c["date"][5:7]) + rnd.randint(0, 24)
+                add(c["path"].split(" / ")[-1], round(-c["amount"] * rnd.uniform(0.01, 0.1), 2), y + (m - 1) // 12, (m - 1) % 12 + 1, "Gutschrift", c["rate"], c["deduct"])
+        raw = {}
+        if rnd.random() < 0.85:
+            raw["share"] = rnd.choice([rnd.randint(1, 100), round(rnd.uniform(10, 95), 2)])
+        r = rnd.random()
+        if r < 0.3:
+            raw["completed"] = rnd.randint(1880, 2026)
+        elif r < 0.45:
+            raw["rate"] = round(rnd.uniform(1, 10), 2)
+        elif r < 0.55:
+            raw["life"] = rnd.randint(10, 60)
+        if rnd.random() < 0.5:
+            raw["from"] = mon(y0, start_m)
+        if rnd.random() < 0.4:
+            raw["housing"] = rnd.random() < 0.7
+        if raw.get("housing") and rnd.random() < 0.4:
+            raw.update(degressive=True, construction_start=mon(rnd.randint(2023, 2029), rnd.randint(1, 12)))
+            if not "2023-10" <= raw["construction_start"] <= "2029-09":
+                raw["construction_start"] = "2024-06"
+            if rnd.random() < 0.5:
+                raw["linear_from"] = y0 + rnd.randint(1, 15)
+        if how == "hand":
+            raw["items"] = [{"kind": "price", "month": mon(y0, start_m), "amount": price}]
+        if rnd.random() < 0.3:
+            raw.setdefault("items", []).append({"kind": rnd.choice(["inventory", "building", "acq", "land"]), "month": mon(y0 + rnd.randint(0, 3), rnd.randint(1, 12)),
+                                                "amount": round(rnd.uniform(100, 40000), 2)})
+        raw["tx"] = {}
+        for b in rows:
+            if rnd.random() < 0.3 and b["amount"] < 0:
+                total = abs(round(b["amount"] * 100))
+                n = rnd.randint(1, 3) if total > 3 else 1
+                cuts = sorted(rnd.sample(range(1, total), n - 1))
+                pieces = [hi - lo for lo, hi in zip([0] + cuts, cuts + [total])]
+                ov = {"parts": [{"kind": rnd.choice(D.KINDS[:-1]), "amount": -c / 100} for c in pieces]}
+                if rnd.random() < 0.3:
+                    ov["net"] = round(abs(b["amount"]) * rnd.uniform(0.5, 1), 2)
+                if rnd.random() < 0.3 and raw.get("housing") and any(p["kind"] == "repair" for p in ov["parts"]):
+                    ov["years"] = rnd.randint(2, 5)
+                raw["tx"][str(b["id"])] = D.override(ov, b["amount"])
+            elif rnd.random() < 0.1:
+                raw["tx"][str(b["id"])] = {"ok": True}
+            elif rnd.random() < 0.3 and b["amount"] < 0 and "instand" in b["rel"]:      # moved past the 15 % line
+                raw["tx"][str(b["id"])] = {"parts": [{"kind": "building", "amount": b["amount"]}], "near": True}
+            elif rnd.random() < 0.08 and b["amount"] < 0:                             # set for another amount: named, not used
+                raw["tx"][str(b["id"])] = D.override({"parts": [{"kind": "acq", "amount": round(b["amount"] * 1.1 - 1, 2)}]}, None)
+            # anything sent: refused with its code, or one that adds up
+            junk = rnd.choice([{"parts": [{"kind": "acq", "amount": b["amount"] * rnd.uniform(0, 2)}]}, {"net": rnd.uniform(-10, abs(b["amount"]) * 2)},
+                               {"years": rnd.randint(0, 8)}, {"parts": "x"}, {"life": rnd.uniform(0, 120)}])
+            try:
+                got = D.override(junk, b["amount"])
+                if "parts" in got:
+                    self.assertEqual(sum(round(p["amount"] * 100) for p in got["parts"]), round(b["amount"] * 100))
+            except ValueError as e:
+                self.assertTrue(str(e).startswith("dep_err_"), e)
+        calc = None
+        if how == "calc" or rnd.random() < 0.3:
+            calc = {"price": price, "acq": round(price * rnd.uniform(0, 0.12), 2), "share": float(rnd.randint(10, 95)), "percent": rnd.choice([2.0, 2.5, 3.0]),
+                    "life": None, "from": mon(y0, start_m), "housing": rnd.random() < 0.5, "basis": 0.0}
+        try:
+            s = D.settings(raw, strict=True)
+        except ValueError as e:
+            self.assertTrue(str(e).startswith("dep_err_"), e)
+            s = D.settings(raw)
+        far = range(y0, y0 + 110)
+        business = rnd.random() < 0.2                    # (held by a company: no upkeep spread, § 82b EStDV)
+        reg = D.build(s, calc, rows, far, business)
+        self.assertEqual(reg, D.build(D.settings(raw), calc, copy.deepcopy(rows), far, business))
+        if business:
+            self.assertEqual((reg["spread"], [p for ps in reg["tax_parts"].values() for p in ps if p[2]]), ([], []))
+        rel = {r["id"]: r["rel"] for r in rows}
+        for b in reg["bookings"]:                        # a price received is the sale
+            if b["amount"] > 0 and "kaufpreis" in rel[b["id"]]:
+                self.assertEqual(b["default"], "sale")
+        json.dumps(reg)
+        for b in reg["bookings"]:
+            self.assertEqual(sum(round(p[1] * 100) for p in reg["tax_parts"][b["id"]]), round(b["amount"] * 100), b)
+            if b["mismatch"]:
+                self.assertEqual(b["parts"], [{"kind": b["default"], "amount": b["amount"]}])
+        self.assertEqual(sorted(i for h in reg["hints"] if h["kind"] == "mismatch" for i in h["ids"]), sorted(b["id"] for b in reg["bookings"] if b["mismatch"]))
+        near = reg["near"]
+        self.assertEqual(any(h["kind"] == "near" for h in reg["hints"]), bool(near and near["exceeded"] and near["ids"]))
+        if near:
+            self.assertEqual(near["limit"], round(near["limit"], 2))
+            self.assertTrue(all(any(p["kind"] == "repair" for p in b["parts"]) for b in reg["bookings"] if b["id"] in near["ids"]))
+        self.assertEqual(reg["open"], sum(1 for h in reg["hints"] if h["level"] == "warn"))
+        bld = reg["building"]
+        self.assertEqual(max(round(sum(a["cost"] for a in bld["additions"]) * 100), 0), round(bld["cost"] * 100))
+        afa = {int(y): v for y, v in reg["years"].items()}
+        for y, v in afa.items():
+            for k in ("building", "inventory", "gwg", "afa", "spread", "building_book", "inventory_book"):
+                self.assertGreaterEqual(v[k], 0, (y, k, v))
+            self.assertEqual(round(v["afa"] * 100), round((v["building"] + v["inventory"] + v["gwg"]) * 100))
+        st = reg["settings"]
+        first = min([D.month(a["start"]) for a in bld["additions"]] or [None]) if bld["additions"] else None
+        if first is not None:
+            self.assertEqual(sum(v["building"] for y, v in afa.items() if y < first // 12), 0)
+        lasting = bld["method"] == "linear" or "linear_from" in s       # (declining without a switch never reaches zero)
+        if st["sold"]:
+            last = int(st["sold"][:4])
+            self.assertEqual(sum(v["afa"] for y, v in afa.items() if y > last), 0, st["sold"])
+            for sp in reg["spread"]:                     # (upkeep spread: up to the sale; paid after it, all in its year)
+                ys = sorted(int(y) for y in sp["parts"])
+                self.assertTrue(ys[-1] <= last or (len(ys) == 1 and ys[0] > last), sp)
+        else:
+            if bld["additions"] and lasting:
+                self.assertEqual(round(sum(v["building"] for v in afa.values()) * 100), round(bld["cost"] * 100))
+                self.assertEqual(afa[max(afa)]["building_book"], 0.0)
+            for a in reg["assets"]:
+                self.assertEqual(round(sum(a["afa"].values()) * 100), round(a["cost"] * 100), a)
+        for sp in reg["spread"]:
+            self.assertEqual(round(sum(sp["parts"].values()) * 100), round(sp["cost"] * 100), sp)
+        # land and building: the share of price and closing costs (by booking, by hand or from the calculation) to the cent
+        share = st["share"]
+        pool = sum(p[1] for b in reg["bookings"] for p in ([(q["kind"], q["amount"]) for q in b["parts"]]) if p[0] in ("price", "acq"))
+        if share is not None and not any(r["deduct"] for r in rows):
+            hand = sum(it["amount"] for it in s["items"] if it["kind"] in ("price", "acq"))
+            calc_part = 0.0
+            if any(h["kind"] == "from_calc" for h in reg["hints"]):
+                calc_part = calc["price"] + (calc["acq"] if not any(p["kind"] == "acq" for b in reg["bookings"] for p in b["parts"]) and not any(it["kind"] == "acq" for it in s["items"]) else 0)
+            land_hand = sum(it["amount"] for it in s["items"] if it["kind"] == "land") + sum(-p["amount"] for b in reg["bookings"] for p in b["parts"] if p["kind"] == "land")
+            shared = [a["cost"] for a in bld["additions"] if a["what"] in ("purchase", "later")]
+            if not st["sold"]:
+                self.assertEqual(round((reg["land"] - land_hand + sum(shared)) * 100), round((-pool + hand + calc_part) * 100))
 
 
 class PropertyLikeADepot(Reconciles):

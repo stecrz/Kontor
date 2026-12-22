@@ -113,7 +113,9 @@ and category, rental per property as on the tax page with each kind and loan (on
 letting), a partnership's result per partner by the shares under Bereiche, privately the share of each asset-managing
 partnership's rental result (part of the sum, to the cent), open points;
 Buchungen: one row per payment, numbered by day; Belege; Umsatzsteuer where the area files VAT returns: each period's codes and
-state, and their total) and "Belege/<Nr>_<Name>" (several for one payment: <Nr>-1, <Nr>-2).
+state, and their total; Anlagenverzeichnis with a property's register: per property land, each addition to the building, the building
+(cost, method, AfA of the year, book value at 31 Dec), inventory and low-value assets, maintenance spread (§ 82b) and the year's AfA
+-- as on its tab Abschreibung, properties.afa) and "Belege/<Nr>_<Name>" (several for one payment: <Nr>-1, <Nr>-2).
 
 ## tax.rental — Vermietung je Objekt
 One column per rental object: each property's category as linked on its page (the object is its last level, e.g. "Parkweg" for
@@ -132,8 +134,9 @@ from letting), a deposit, a loan's repayment and money of the partners – all i
 Modernisierung, Kaution, Tilgung". "Schuldzinsen <loan>" = interest and fees on that loan account (assigned to an object under
 Konten & Regeln → Steuer, else to the property whose loan it is on its page, else to the only object; an early repayment charge
 is no interest here: paid on a sale it is a cost of selling). "AfA (manuell)" = the year's depreciation as a positive amount: the
-value entered here (in the field), else the depreciation of the object's active calculation (matched by the last part of its
-category, else its name; grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +
+value entered here (in the field), else the AfA of the property's asset register (properties.afa -- whose kinds also decide
+what of a booking is left out), else the depreciation of the object's active calculation (matched by the last part of its
+category, else its name; both grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +
 Schuldzinsen − AfA (green surplus, red loss; 0,00 grey). "davon Anteil N %" (companies only) = Ergebnis × the user's share.
 The figures follow an AfA typed in as soon as its field is left.
 

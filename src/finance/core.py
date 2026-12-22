@@ -23,6 +23,7 @@ from mm_bridge import Bridge, MoneyMoneyEmpty, MoneyMoneyError, MoneyMoneyLocked
 from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
 import investments
+import depreciation
 import leases
 import letters
 import price_index
@@ -2443,6 +2444,10 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
                                             json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
                                                        + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
                      lambda: build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, immo_res)))
+    for entry in immobilien:                         # each property's register (depreciation.py): its hints, AfA per year
+        reg = (steuer.get("registers") or {}).get(str(entry.get("id")))
+        if reg:
+            entry["register"] = reg
     # the tax rate of each property's active calculation (all its partners): its account after tax, from the overview's result
     rates = {pid: r["figures"].get("tax_rate") for pid, r in immo_res.items() if r and "error" not in r and r["figures"].get("tax_rate") is not None}
     try:                                             # every investment's account, from the cash flows just built
@@ -3023,6 +3028,8 @@ def _checked_properties(items, report: List[str]) -> List[dict]:
         im = dict(im, calcs=calcs)
         if not isinstance(im.get("loan_accounts", {}), dict):
             im.pop("loan_accounts")
+        if "depreciation" in im:                         # its register: only what it holds rightly (depreciation.settings)
+            im["depreciation"] = depreciation.settings(im["depreciation"])
         out.append(im)
     return out
 

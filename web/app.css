@@ -895,6 +895,9 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .im-sens td.base { background:var(--accent-soft); font-weight:600; } .im-sens td.pos div:last-child { color:var(--pos); } .im-sens td.neg div:last-child { color:var(--neg); }
 .immo-form { display:grid; grid-template-columns:200px 1fr; gap:6px 12px; align-items:center; }
 .immo-form label { color:var(--muted); font-size:12.5px; display:flex; align-items:center; gap:2px; }
+.af-set input { justify-self:start; } .af-list { margin:6px 0; padding-left:18px; } .af-near .row { margin-top:6px; }          /* Abschreibung: its settings, the repairs the 15 % line names */
+.af-items { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; } .af-tx td { vertical-align:middle; } .af-tx .pill, .af-tx .tag { margin-left:4px; }
+.af-assets td:not(:first-child), .af-years td { white-space:nowrap; } .af-assets td:first-child { min-width:160px; } .af-text button.ghost { padding:0; color:var(--fg); text-align:left; font-weight:400; } .af-ed { display:flex; flex-direction:column; gap:6px; padding:4px 0 8px; } .af-near-stand { margin:0 0 10px; }
 .immo-form input, .immo-form select { width:100%; max-width:260px; padding:5px 8px; }
 .immo-form select.b-lh-acc { max-width:440px; }          /* the letterhead's account: as wide as the fields beside it */
 .immo-form input.b-lh-f:disabled { background:var(--sub); color:var(--muted); cursor:default; }   /* (from the account: as MoneyMoney holds it) */

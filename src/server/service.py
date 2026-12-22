@@ -53,6 +53,7 @@ import mac_app
 import mm_categories
 import mm_history
 import realestate
+import depreciation
 import leases
 import letters
 import pdf_fonts
@@ -293,6 +294,142 @@ def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
     return sorted(out, key=lambda c: (c["side"] != "out", c["path"].lower()))
 
 
+def area_registers(app: "App", area_id: str) -> Dict[str, dict]:
+    """The registers (depreciation.build) of the properties of an area (all areas: "") as the tax counts them -- its payments
+    read anew (tax.build_tax of that area only): property id -> register."""
+    import tax as tax_mod
+    if app.ledger is None:
+        return {}
+    areas = bereiche_for(app.ledger, app.config)
+    mine = [b for b in areas if str(b["id"]) == str(area_id)] or areas
+    got: dict = {}
+    tax_mod.build_tax(app.ledger, app.config, date.today(), mine, account_roles(app.ledger, app.config), registers=got)
+    return got
+
+
+def property_register(app: "App", pid: str) -> Optional[dict]:
+    """A property's register as the tax counts it (area_registers), with which of its bookings have a receipt. None: no such
+    property, or nothing to write off."""
+    im = next((x for x in app.config.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+    if im is None or app.ledger is None:
+        return None
+    reg = area_registers(app, str(im.get("area") or "")).get(pid)
+    if reg is None:
+        return None
+    ids = {b["id"] for b in reg["bookings"]}
+    with_receipt: Dict[int, int] = {}
+    for e in Belege(app.store, app.config).entries():
+        if e.get("tx_id") in ids:
+            with_receipt[e["tx_id"]] = with_receipt.get(e["tx_id"], 0) + 1
+    out = {k: v for k, v in reg.items() if k not in ("tax_parts", "deductible")}
+    for b in out["bookings"]:
+        b["receipts"] = with_receipt.get(b["id"], 0)
+    return out
+
+
+def register_rows(app: "App", area_id: str, year: int) -> Optional[Tuple[list, set]]:
+    """The register of each property of an area for the package (Anlagenverzeichnis): land, the building with each addition,
+    inventory, upkeep spread (§ 82b) -- cost, method, AfA of the year and what is left at its end; (rows, bold rows) or None."""
+    regs = area_registers(app, area_id)
+    names = {str(x.get("id")): str(x.get("name") or "") for x in app.config.get("real_estate") or [] if isinstance(x, dict)}
+    eur = money("EUR")
+    rows, bold = [], set()
+    y = str(year)
+    for pid, reg in regs.items():
+        if not reg.get("counted") or str(reg.get("owner")) != str(area_id):
+            continue                                     # (only planned, or counted in another area)
+        nm = names.get(pid, pid)
+        ry = reg["years"].get(y) or {}
+        b = dict(reg["building"], additions=[a for a in reg["building"]["additions"] if a["start"][:4] <= y])
+        b["cost"] = round(max(sum(a["cost"] for a in b["additions"]), 0.0), 2)
+        if not b["additions"] and not ry:
+            continue                                     # (nothing of it by the end of that year)
+        rows.append([nm, tr("dep_grund"), reg["settings"].get("from") or "", Fmt(reg["land"], eur), tr("dep_keine_afa"), None, Fmt(reg["land"], eur)])
+        for a in b["additions"]:
+            rows.append([nm, tr("dep_zugang_%s" % a["what"]) + ("" if a["source"] == "booked" else " (%s)" % tr("dep_quelle_%s" % a["source"])),
+                         a["start"], Fmt(a["cost"], eur), "", None, None])
+        how = tr("dep_m_degressiv") if b["method"] == "degressive" else tr("dep_m_linear", _pct_text(b["rate"]))
+        rows.append([nm, tr("dep_gebaeude"), "", Fmt(b["cost"], eur), how, Fmt(ry.get("building") or 0.0, eur),
+                     Fmt(ry.get("building_book") or 0.0, eur)]); bold.add(len(rows) - 1)
+        for a in [a for a in reg["assets"] if a["start"][:4] <= y]:
+            how = tr("dep_m_gwg") if a["kind"] == "gwg" else tr("dep_m_jahre", _pct_text(a.get("life") or 0))
+            rows.append([nm, a["name"], a["start"], Fmt(a["cost"], eur), how, Fmt(a["afa"].get(y) or 0.0, eur),
+                         Fmt(a["book"][y], eur) if y in a.get("book", {}) else None])
+        for sp in [sp for sp in reg["spread"] if min(sp["parts"]) <= y]:
+            rows.append([nm, tr("dep_verteilt", sp["name"]), "", Fmt(sp["cost"], eur), tr("dep_m_82b", sp["years"]),
+                         Fmt(sp["parts"].get(y) or 0.0, eur), None])
+        rows.append([nm, tr("dep_afa_summe"), "", None, "", Fmt(ry.get("afa") or 0.0, eur), None]); bold.add(len(rows) - 1)
+    return (rows, bold) if rows else None
+
+
+def _pct_text(v: float) -> str:
+    """2.5 -> "2,5" (German) / "2.5"."""
+    return ("%g" % round(float(v), 4)).replace(".", "," if i18n.lang() == "de" else ".")
+
+
+AFA_ACTIONS = ("afa_settings", "afa_tx", "afa_near", "afa_item", "afa_item_remove")
+
+
+def afa_change(app: "App", im: dict, action: str, body: dict, reg: Optional[dict] = None) -> dict:
+    """A property's register settings after a change from its page (afa_*): its settings, the kind or split of one booking,
+    acquisition-related production costs moved after the click, an asset entered by hand -- checked (depreciation.settings,
+    override, item); a wrong value is a ValueError with the key of its text. reg: its register (property_register), read
+    already. MoneyMoney is not touched."""
+    cur = depreciation.settings(im.get("depreciation"))
+    if action == "afa_settings":
+        new = body.get("settings")
+        if not isinstance(new, dict):
+            raise ValueError("dep_err_settings")
+        keep = {k: v for k, v in cur.items() if k in ("items", "tx")}
+        merged = dict(new, **keep)
+        return depreciation.settings(merged, strict=True)
+    if action in ("afa_item", "afa_item_remove"):
+        if action == "afa_item":
+            it = depreciation.item(dict(body.get("item") or {}, id=""))
+            had = [int(m.group(1)) for m in (re.fullmatch(r"h(\d+)", str(x.get("id") or "")) for x in cur["items"]) if m]
+            it["id"] = "h%d" % (max(had or [0]) + 1)
+            if len(cur["items"]) >= depreciation.MAX_ITEMS:
+                raise ValueError("dep_err_item")
+            cur["items"].append(it)
+        else:
+            cur["items"] = [x for x in cur["items"] if str(x.get("id")) != str(body.get("item_id"))]
+        return depreciation.settings(cur, strict=True)
+    if reg is None:
+        reg = property_register(app, str(im.get("id")))
+    books = {b["id"]: b for b in (reg or {}).get("bookings") or []}
+    if action == "afa_tx":
+        try:
+            tid = int(body.get("tx_id"))
+        except (TypeError, ValueError):
+            raise ValueError("dep_err_tx")
+        raw = body.get("override")
+        if raw is None:
+            cur["tx"].pop(str(tid), None)
+            return depreciation.settings(cur, strict=True)
+        if tid not in books:
+            raise ValueError("dep_err_tx")
+        ov = depreciation.override(raw, books[tid]["amount"])
+        kinds = {p["kind"] for p in ov.get("parts") or books[tid]["parts"]}
+        if ov.get("years") and ("repair" not in kinds or not reg["settings"]["housing"] or reg["settings"].get("business")):
+            raise ValueError("dep_err_years")
+        cur["tx"][str(tid)] = ov
+        return depreciation.settings(cur, strict=True)
+    if action == "afa_near":
+        want = {int(x) for x in body.get("ids") or [] if isinstance(x, int) or (isinstance(x, str) and x.lstrip("-").isdigit())}
+        near = ((reg or {}).get("near") or {}).get("ids") or []
+        moved = [i for i in near if i in want and i in books]
+        if not moved:
+            raise ValueError("dep_err_near")
+        for i in moved:
+            ov = dict(cur["tx"].get(str(i)) or {})
+            ov["parts"] = [dict(p, kind="building" if p["kind"] == "repair" else p["kind"]) for p in books[i]["parts"]]
+            ov["near"] = True
+            ov.pop("years", None)
+            cur["tx"][str(i)] = depreciation.override(ov, books[i]["amount"])
+        return depreciation.settings(cur, strict=True)
+    raise ValueError("s_unbekannte_aktion")
+
+
 PACKAGE_STATES = {"running": "ust_st_running", "before": "ust_st_before", "open": "ust_st_open", "overdue": "ust_st_overdue",
                   "filed": "ust_st_filed", "changed": "ust_st_changed"}
 
@@ -483,6 +620,11 @@ def tax_package_file(app: "App", body: dict) -> str:
         sheets[-1].rows.append([tr("s_stp_summe"), sum(p["kz"]["81"] for p in ps), sum(p["kz"]["86"] for p in ps), sum(p["kz"]["48"] for p in ps),
                                 Fmt(round(sum(p["kz"]["66"] for p in ps), 2), eur), Fmt(round(sum(p["kz"]["83"] for p in ps), 2), eur), "", ""])
         sheets[-1].bold_rows.add(len(sheets[-1].rows) - 1)
+    dep = register_rows(app, plan["entity"], year)
+    if dep:                                          # the register of each property of the area (Anlagenverzeichnis)
+        sheets.append(Sheet(tr("dep_pkg_blatt"), [tr("dep_pkg_objekt"), tr("dep_pkg_anlage"), tr("dep_pkg_zugang"), tr("dep_pkg_kosten"),
+                                                  tr("dep_pkg_methode"), tr("dep_pkg_afa", year), tr("dep_pkg_rest", year)], dep[0],
+                            widths=[22, 44, 10, 16, 26, 14, 16], freeze="A2", bold_rows=dep[1], formats=[None, None, None, eur, None, eur, eur]))
     label = "%d_%s" % (year, plan["name"])
     if any(isinstance(a, dict) and a.get("id") != plan["entity"] and _safe(str(a.get("name") or ""), 80) == _safe(plan["name"], 80)
            for a in app.config.get("areas") or []):           # two areas whose names make one file name ("A & B", "A + B"): told apart
@@ -4168,7 +4310,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package",
-                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf"))      # (the demo: the index this version holds, never fetched)
+                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
@@ -6672,6 +6814,11 @@ def make_handler(app: App):
                 self._docs_found(key, im, {str(d["id"]): change})
                 ctype, disp = doc_links.content_type(full)
                 return self._raw(200, data, ctype, {"Content-Disposition": _disposition(disp, os.path.basename(full))})
+            if path == "/api/properties/depreciation":
+                # a property's register: its assets, AfA per year, its bookings with their kind and split, hints (depreciation.py)
+                if not any(isinstance(x, dict) and str(x.get("id")) == q.get("id") for x in app.config.get("real_estate") or []):
+                    return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                return self._json(200, {"register": property_register(app, q.get("id") or "")})
             if path == "/api/properties/invoices":
                 # the Dauermietrechnungen of a property's leases, and from when a new one is due (letters.py)
                 if not any(isinstance(x, dict) and str(x.get("id")) == q.get("id") for x in app.config.get("real_estate") or []):
@@ -8587,6 +8734,26 @@ def make_handler(app: App):
             ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
             return self._json(200, {"ok": True, "investment": iv, "report": ok})
 
+        def _afa_change(self, body: dict):
+            """A property's register (depreciation.py) changed from its page: settings, the kind or split of a booking, moved after
+            the click, an asset entered -- in Kontor only (afa_change). Its register read first (the tax read anew: it takes its
+            time), then the settings read, changed and saved in one go (RULES_LOCK): a change saved meanwhile is not lost."""
+            aktion, pid = str(body.get("action") or ""), str(body.get("id") or "")
+            reg = property_register(app, pid) if aktion in ("afa_tx", "afa_near") else None
+            with RULES_LOCK:
+                cfg = copy.deepcopy(app.config)
+                im = next((x for x in cfg.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+                if im is None:
+                    return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                try:
+                    im["depreciation"] = afa_change(app, im, aktion, body, reg)
+                except ValueError as e:
+                    return self._json(400, {"error": tr(str(e)) if str(e).startswith(("dep_err", "s_")) else tr("dep_err_settings")})
+                app.save_config(cfg)
+            log.info("Property %s: %s", pid, aktion)
+            ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="property") if app.ledger is not None else (False, None)
+            return self._json(200, {"ok": True, "property": im, "report": ok})
+
         def _immobilien(self, path: str, body: dict, local: bool = True):
             if path == "/api/properties/calculate":
                 if not isinstance(body.get("inputs") or {}, dict):
@@ -8601,6 +8768,8 @@ def make_handler(app: App):
                 return self._json(200, res)
             if str(body.get("action") or "") in ("doc_add", "doc_remove"):          # its documents (see there)
                 return self._docs_change("real_estate", body, local, "property", tr("s_immobilie_nicht_gefunden"))
+            if str(body.get("action") or "") in AFA_ACTIONS:                    # its register (see there)
+                return self._afa_change(body)
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("real_estate", [])
             aktion = str(body.get("action") or "")

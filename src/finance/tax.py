@@ -9,7 +9,8 @@ MoneyMoney kategorisiert ist -- je Jahr und Entitaet:
   den Kategorienamen -- beliebig viele je Entitaet, nichts ist fest verdrahtet
 * Schuldzinsen je Darlehenskonto (Zins-/Gebuehrenbuchungen), Objekt-Zuordnung
   ueber tax.property_loans oder automatisch bei genau einem Objekt
-* AfA als manueller Wert je Objekt und Jahr (tax.depreciation), nicht gebucht
+* AfA je Objekt und Jahr: von Hand (tax.depreciation), sonst aus dem Anlagenverzeichnis der Immobilie (depreciation.py: aus den
+  Buchungen ihres Asts, je Buchung aufteilbar), sonst aus der aktiven Kalkulation
 * Privat: Zuordnung der Kategorien zu Steuerpositionen (Anlage N/KAP/V,
   Sonderausgaben, aussergewoehnliche Belastungen, §35a, Spenden, Steuern)
   ueber tax.positions, mit Namensheuristik als Standard
@@ -25,9 +26,10 @@ from datetime import date
 from typing import Callable, Dict, List, Optional, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, foreign_currency, position_of, property_branch, property_part, _is_cost
+from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
+import depreciation
 
 POSITION_HINTS = [
     ("gehalt", "Anlage N (Arbeitslohn)"), ("lohn", "Anlage N (Arbeitslohn)"), ("tantieme", "Anlage N (Arbeitslohn)"),
@@ -301,6 +303,84 @@ def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_ca
     return rows, fx
 
 
+def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Callable, rental: Callable, rental_rel: Callable,
+               vat_mod) -> Dict[int, dict]:
+    """The registers (depreciation.build) of the properties, each once over the areas given (work: build_tax's): its bookings in
+    the area it names (in any, where it names none), found by the branch they are booked in (prop_of: its own category, its further
+    ones, else "Vermietung / ‹Objekt›"). Property (its index in real_estate) -> {im, name (its object as rental() names it), reg,
+    owner (the area whose tax counts its AfA: its own; where it names none, the one that paid its price, else the first with a
+    booking of it), counted}. counted: it has a booking there or what you entered (an asset, the transfer) -- one only planned (its
+    calculation alone) is shown on its page, never in the tax. Its rows: the costs in its categories and what is part of buying it
+    (a refund too), each with what its words say, the VAT in it (the area's rate for the category where it files a VAT return --
+    then the input tax comes back --, else Kontor's proposal) and the text of its booking."""
+    props = [im for im in config.get("real_estate") or [] if isinstance(im, dict)]
+    chosen = st.get("vat_rates") or {}
+    rows: Dict[int, List[dict]] = defaultdict(list)
+    seen: Dict[int, List[str]] = defaultdict(list)          # the areas with a booking of it (any: rent too)
+    named: Dict[int, str] = {}
+    kind_of = {str(e["id"]): e["kind"] for e, _, _, _ in work}
+    for e, _, by_year, _ in work:
+        vat_on = vat_mod.settings(config, e["id"]) is not None
+        for y, lst in by_year.items():
+            for t, what, path in lst:
+                if what != "cat":
+                    continue
+                i = prop_of(path)
+                r = rental(path, t.amount) if i is not None else None
+                if r is None:
+                    continue
+                im = props[i]
+                if str(im.get("area") or "") not in ("", str(e["id"])):
+                    continue
+                if str(e["id"]) not in seen[i]:
+                    seen[i].append(str(e["id"]))
+                named.setdefault(i, r[0])
+                if r[2] not in ("buy", ""):
+                    continue
+                rel, pk = rental_rel(path)
+                text = " · ".join(x for x in (t.name, t.purpose) if x)
+                if r[2] == "" and t.amount >= 0:
+                    # money in, in a category of its rent or costs: its rent -- but a refund of an asset or of upkeep (or one you
+                    # assigned) is the register's
+                    mine = str(t.id) in ((im.get("depreciation") or {}).get("tx") or {} if isinstance(im.get("depreciation"), dict) else {})
+                    if not mine and depreciation.default_kind(rel, pk, fold_text(text))[0] not in ("inventory", "repair", "building"):
+                        continue
+                if vat_on:
+                    _, rate, _ = vat_mod.choice_of(path, chosen, False)
+                    deduct = rate in ("19", "7")
+                else:
+                    rate, deduct = vat_mod.proposed_rate(path), False
+                rows[i].append({"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "path": path, "rel": rel, "purchase": pk,
+                                "text": fold_text(text), "text_shown": text[:160], "name": t.name, "rate": int(rate) if rate in ("19", "7") else 0,
+                                "deduct": deduct, "area": str(e["id"])})
+    out: Dict[int, dict] = {}
+    for i, im in enumerate(props):
+        area = str(im.get("area") or "")
+        if area and area not in kind_of:
+            continue                                   # (its area is not among those asked for)
+        dep = im.get("depreciation") if isinstance(im.get("depreciation"), dict) else {}
+        if area:
+            owner = area
+        else:
+            paid = [r["area"] for r in sorted(rows.get(i, []), key=lambda r: (r["date"], r["id"])) if r["purchase"] == "price" and r["amount"] < 0]
+            owner = paid[0] if paid else (seen[i][0] if seen.get(i) else None)
+        counted = bool(seen.get(i)) or (bool(dep.get("items") or dep.get("from")) and owner is not None)
+        calc = next((k for k in im.get("calcs") or [] if isinstance(k, dict) and k.get("active")), None)
+        business = owner is not None and kind_of.get(owner) not in ("private", "asset_partnership")
+        reg = depreciation.build(dep, depreciation.calc_facts((calc or {}).get("inputs")), rows.get(i, []), years, business)
+        if not reg["own"]:
+            continue
+        if not counted:
+            reg["hints"].append({"kind": "plan_only", "level": "info"})
+        elif not area and len(seen.get(i) or []) > 1:
+            reg["hints"].append({"kind": "areas", "level": "warn"})
+        reg["open"] = sum(1 for h in reg["hints"] if h["level"] == "warn")
+        reg["counted"], reg["owner"] = counted, owner
+        nm = named.get(i) or (norm_cat(str(im["category"])).split(" / ")[-1] if im.get("category") else str(im.get("name") or ""))
+        out[i] = {"im": im, "name": nm, "reg": reg, "owner": owner, "counted": counted}
+    return out
+
+
 def area_rows(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -> Tuple[List[Tuple[Tx, str, str]], list]:
     """entity_rows of one area (bereiche_for), as build_tax reads them, and its accounts in another currency -- for the VAT
     return (vat.py)."""
@@ -312,8 +392,11 @@ def area_rows(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -
 
 
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
-              immo_afa: Optional[Dict[str, Dict[str, float]]] = None, collect: Optional[dict] = None) -> dict:
-    """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt).
+              immo_afa: Optional[Dict[str, Dict[str, float]]] = None, collect: Optional[dict] = None,
+              registers: Optional[dict] = None) -> dict:
+    """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt und die
+    Immobilie kein Anlagenverzeichnis hat). registers: given, it gets property id -> its register as depreciation.build made it
+    (the page of a property and the package read it; the dataset only a summary).
     collect: given, it gets (area id, tax year) -> every payment of that year as (tx, what, path, position, counts) -- what:
     "cat", "interest" or "none"; position: its position as in "positions" (cat only); counts: in tx_ids (the package for the
     tax advisor reads them, the page never: the dataset stays as it is)."""
@@ -351,6 +434,42 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             return None
         return (parts[1] if len(parts) >= 3 else "(allgemein)", parts[-1] if len(parts) >= 2 else tr("tax_ohne_art"),
                 property_part(path, True, amount > 0) if len(parts) >= 2 else "")
+
+    def rental_rel(path: str) -> Tuple[str, str]:
+        """(the levels below a property's category that say what a payment was for, folded; report.purchase_kind of it) -- the
+        same reading as rental()."""
+        b = property_branch(path, branches)
+        if b:
+            return fold_text(below(path, b) or ""), purchase_kind(path, b)
+        if property_branch(path, further):
+            return fold_text(path), purchase_kind(path, True)
+        return fold_text(" / ".join(path.split(" / ")[2:])), purchase_kind(path, True)
+
+    # the property a booking is of (its index in real_estate, for its register): by the branch it is booked in -- its own category,
+    # its further ones --, else in the rental category by the object's name (its category's last level, else its own name)
+    props = [im for im in config.get("real_estate") or [] if isinstance(im, dict)]
+    by_branch: Dict[str, int] = {}
+    by_further: Dict[str, int] = {}
+    by_name: Dict[str, int] = {}
+    for i, im in enumerate(props):
+        if im.get("category"):
+            by_branch[norm_cat(str(im["category"]))] = i
+            for c in im.get("categories") or []:
+                if isinstance(c, str) and norm_cat(c):
+                    by_further.setdefault(norm_cat(c), i)
+        for nm in ([norm_cat(str(im["category"])).split(" / ")[-1]] if im.get("category") else []) + [str(im.get("name") or "")]:
+            if nm:
+                by_name.setdefault(nm, i)
+
+    def prop_of(path: str) -> Optional[int]:
+        b = property_branch(path, by_branch)
+        if b:
+            return by_branch[b]
+        b = property_branch(path, further)
+        if b:
+            return by_further.get(b)
+        parts = path.split(" / ")
+        return by_name.get(parts[1]) if parts[0].lower() == verm and len(parts) >= 3 else None
 
     def area_rental(path: str, amount: float, kind: str) -> Optional[Tuple[str, str, str]]:
         """What a partnership that only manages its assets books for itself as a whole, not below one property: it earns from
@@ -400,7 +519,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         ents.append({"id": b["id"], "name": b["name"], "leaves": b["leaves"], "kind": art,
                      "share": b.get("share") if b.get("share") not in (None, "", 0) else None})
 
-    out = {"years": [], "entities": [], "rental_category": st.get("rental_category") or "Vermietung"}
+    out = {"years": [], "entities": [], "rental_category": st.get("rental_category") or "Vermietung", "registers": {}}
     roles = roles if roles is not None else account_roles(ledger, config)
     rules = year_rules(st)
     all_years = {t.booking_date.year for t in ledger.txs if t.booked} | {today.year}
@@ -423,15 +542,27 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     years = sorted(all_years)
     out["years"] = years
     no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
+    import vat as vat_mod
+    # each property's register once, over all areas; its AfA (and upkeep spread) counts in the area that owns it
+    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod)
+    tx_reg = {b["id"]: x for x in regs_all.values() for b in x["reg"]["bookings"]}
+    for x in regs_all.values():
+        if registers is not None:
+            registers[str(x["im"].get("id"))] = x["reg"]
+        out["registers"][str(x["im"].get("id"))] = depreciation.summary(x["reg"])
     for e, ent, by_year, leaves in work:
+        own: Dict[str, List[dict]] = defaultdict(list)          # object -> its registers counted here (one name may be two)
+        for x in regs_all.values():
+            if x["counted"] and x["owner"] == str(e["id"]):
+                own[x["name"]].append(x["reg"])
         for y in years:
             cats: Dict[str, Dict[str, float]] = defaultdict(lambda: {"amount": 0.0, "count": 0})
-            aside: set = set()                               # a property's price, purchase costs, deposit: no income, no expense
             no_cat = {"amount": 0.0, "count": 0}
             objekte: Dict[str, dict] = {}
             schuldzinsen: Dict[str, float] = defaultdict(float)
             counted: List[int] = []                          # the payments that count for the tax (their receipts: the tax page's)
             sums: Dict[str, float] = defaultdict(float)       # each category's sum in the year: where it counts (area_rental)
+            aside_amt: Dict[str, float] = defaultdict(float)  # ... of a category, what is so (a booking may be split)
             for t, what, path in by_year.get(y, ()):
                 if what == "cat":
                     sums[path] += t.amount
@@ -454,11 +585,37 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 # own, in no sum of income or expenses. Its VAT counts (with the option to tax: the VAT received is income, the
                 # VAT paid to the tax office an expense), as interest booked by category does.
                 r = r or area_rental(path, sums[path], e["kind"])
-                if r and r[2] in RENTAL_ASIDE:
-                    aside.add(path)
+                rec = tx_reg.get(t.id) if r else None
+                split = rec["reg"]["tax_parts"].get(t.id) if rec else None
+                if split is not None:
+                    # a booking of a property with a register: each of its parts where it counts -- an asset's (written off) and a
+                    # sale's beside the income and expenses, upkeep spread over years there by its parts (§ 82b), the rest an
+                    # expense of the year: under its category, a part split off a purchase as "sofort abziehbar", the VAT in an
+                    # asset that comes back as input tax
+                    deductible = rec["reg"]["deductible"].get(t.id)
+                    for kind, amt, spread in split:
+                        if kind in depreciation.ASIDE or spread:
+                            aside_amt[path] += amt
+                            continue
+                        o = objekte.setdefault(r[0], {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
+                        if kind == "vat":
+                            o["kinds"][tr("dep_tax_vorsteuer")] += amt
+                        else:
+                            o["kinds"][r[1] if deductible else tr("dep_tax_sofort") % r[1]] += amt
+                elif r and r[2] in RENTAL_ASIDE:
+                    aside_amt[path] += t.amount
                 elif r:
                     o = objekte.setdefault(r[0], {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
                     o["kinds"][r[1]] += t.amount
+            aside = {p for p, v in aside_amt.items() if abs(v) >= 0.005 or abs(cats[p]["amount"] - v) < 0.005}
+            # what the registers spread over years (§ 82b) and write off: in each year of theirs, if it has bookings or not
+            for name, lst in own.items():
+                for reg in lst:
+                    ry = reg["years"].get(str(y)) or {}
+                    if ry.get("spread") or ry.get("afa"):
+                        o = objekte.setdefault(name, {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
+                        if ry.get("spread"):
+                            o["kinds"][tr("dep_tax_82b")] -= ry["spread"]
             # Schuldzinsen den Objekten zuordnen
             obj_names = list(objekte.keys())
             for loan_name, amt in schuldzinsen.items():
@@ -483,6 +640,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                         afa_val = float(a); afa_quelle = "manual"
                     except (TypeError, ValueError):
                         afa_val = 0.0
+                if not afa_quelle and name in own:
+                    afa_val = round(sum(float((reg["years"].get(str(y)) or {}).get("afa") or 0.0) for reg in own[name]), 2); afa_quelle = "register"
                 if not afa_quelle and name in immo_afa and str(y) in immo_afa[name]:
                     afa_val = abs(float(immo_afa[name][str(y)])); afa_quelle = "calc"
                 einnahmen = round(sum(v for v in o["kinds"].values() if v > 0), 2)
@@ -496,9 +655,16 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             # Positionen (privat) bzw. Kategorien
             positionen: Dict[str, dict] = defaultdict(lambda: {"amount": 0.0, "categories": []})
             for path, v in cats.items():
-                if path in aside:
+                rest = v["amount"] - aside_amt.get(path, 0.0)
+                if path in aside:              # (its part that is no income or expense; the rest of a split one below)
                     pos = tr("tax_pos_anschaffung")
-                elif rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
+                    amt = aside_amt[path] if abs(rest) >= 0.005 else v["amount"]
+                    positionen[pos]["amount"] += amt
+                    positionen[pos]["categories"].append({"path": path, "amount": round(amt, 2), "count": v["count"]})
+                    if abs(rest) < 0.005:
+                        continue
+                    v = {"amount": rest, "count": v["count"]}
+                if rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
                     pos = "Anlage V (Vermietung)"
                 else:
                     pos = _position_for(path, pos_map) if e["kind"] == "private" else path.split(" / ")[0]
@@ -508,8 +674,18 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 pos["amount"] = round(pos["amount"], 2)
                 pos["categories"].sort(key=lambda c: -abs(c["amount"]))
             if collect is not None:
-                pos_of, cset = {c["path"]: k for k, P in positionen.items() for c in P["categories"]}, set(counted)
-                collect[(e["id"], y)] = [(t, what, path, pos_of.get(path, "") if what == "cat" else "", t.id in cset) for t, what, path in by_year.get(y, ())]
+                # each payment in one group: the position where it counts -- of a category split (a register's parts), the
+                # purchase only for a payment that is wholly aside
+                anschaffung, cset = tr("tax_pos_anschaffung"), set(counted)
+                rest_pos = {c["path"]: k for k, P in positionen.items() if k != anschaffung for c in P["categories"]}
+                aside_pos = {c["path"] for c in (positionen[anschaffung]["categories"] if anschaffung in positionen else [])}
+
+                def group_of(t: Tx, path: str) -> str:
+                    rec = tx_reg.get(t.id)
+                    split = rec["reg"]["tax_parts"].get(t.id) if rec else None
+                    wholly = all(k in depreciation.ASIDE or sp for k, _, sp in split) if split is not None else path not in rest_pos
+                    return anschaffung if path in aside_pos and wholly else rest_pos.get(path) or (anschaffung if path in aside_pos else "")
+                collect[(e["id"], y)] = [(t, what, path, group_of(t, path) if what == "cat" else "", t.id in cset) for t, what, path in by_year.get(y, ())]
             ent["years"][str(y)] = {
                 "categories": sorted([{"path": k, "amount": round(v["amount"], 2), "count": v["count"]} for k, v in cats.items()],
                                      key=lambda c: -abs(c["amount"])),
@@ -518,8 +694,10 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 "properties_list": obj_out,
                 "debt_interest": {k: round(v, 2) for k, v in schuldzinsen.items()},
                 "positions": dict(sorted(positionen.items())),
-                "sum_income": round(sum(v["amount"] for k, v in cats.items() if v["amount"] > 0 and k not in aside), 2),
-                "sum_expenses": round(sum(v["amount"] for k, v in cats.items() if v["amount"] < 0 and k not in aside), 2),
+                "sum_income": round(sum(v["amount"] - aside_amt.get(k, 0.0) for k, v in cats.items()
+                                        if v["amount"] - aside_amt.get(k, 0.0) > 0.005), 2),
+                "sum_expenses": round(sum(v["amount"] - aside_amt.get(k, 0.0) for k, v in cats.items()
+                                          if v["amount"] - aside_amt.get(k, 0.0) < -0.005), 2),
             }
         out["entities"].append(ent)
     return out

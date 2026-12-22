@@ -531,6 +531,11 @@ Links to MoneyMoney: rental category and loan accounts for the plan/actual compa
 
 “Add to plan” feeds the plan of the area; the depreciation of the active calculation goes into the tax overview as long as no annual value has been entered there by hand. Excel export per calculation. Documents (purchase contract, appraisal…) are stored as links – the files stay where they are. Simplified: tax per shareholder = share × result × tax rate (no progression, no loss offset), straight-line depreciation.
 
+<a id="properties-depreciation"></a>
+### Depreciation
+
+The tab **Depreciation** on a property's page keeps its asset register from the bookings of its branch – land never written off, the building by its rate from the transfer to the sale, inventory and low-value assets, acquisition-related repairs moved in only by your click; each booking's kind changeable and splittable in Kontor, MoneyMoney unchanged – and the tax overview takes its depreciation from there.
+
 <a id="properties-leases"></a>
 ### Leases
 

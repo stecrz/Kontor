@@ -107,6 +107,75 @@ then still contains the VAT received with the rent, the VAT paid on is not deduc
 does not share it out (which property it was for, the bookings do not tell); adding the VAT category to the one investment it
 belongs to (above, Weitere Kategorien) counts it there as the line Umsatzsteuer.
 
+## properties.afa — Abschreibung
+The property's asset register (tab Abschreibung, the number = its open hints): built from the bookings of its branch (its
+category and below, in its own area -- none set: in any, its AfA counted where its price was paid) plus the assets entered on the tab (Anlage eintragen); the tax overview takes the property's AfA from here once it has bookings or a transfer entered (a value
+typed under Steuer → AfA (manuell) still comes first; without a register: the active calculation's). The calculation stays the
+plan and is never changed by it. Nothing here is written to MoneyMoney: kinds and splits are Kontor's own, saved with the property
+by the booking's id. Hints on top (warn = counted as open, also as a line under Offen on the overview): costs of no clear kind
+(a notary or land register under the closing costs -- purchase contract or land charge? --, "Sanierung", costs booked on the
+property's own category: "Zeigen" filters the bookings), a split that no longer adds up to its booking (the category's kind
+applies until it is set anew), building share missing (no AfA on price and closing costs), year of completion missing (2 %
+assumed), declining balance asked for without housing (or bought after the year it was finished), bookings from several
+areas with none set, the base from the bookings off the active calculation's by 1 € or more
+(both named); info: price not booked -- price and closing costs taken from the active calculation (its transfer month); only planned (no
+booking, no transfer entered): shown here, not counted in the tax.
+Without anything to write off: a note and "Anlage eintragen".
+
+### properties.afa.near — Anschaffungsnahe Herstellungskosten
+Repairs (kind Erhaltungsaufwand) paid within 36 months from the transfer, net of VAT (the net given on the booking, else from its
+category's VAT rate -- then "netto aus dem Steuersatz der Kategorie"), against 15 % of the building's first cost (its share of price
+and closing costs; § 6 Abs. 1 Nr. 1a EStG): above it, each repair is listed (date, payee · purpose, gross amount, "ohne Beleg" when
+no receipt is linked) and "In die AfA übernehmen" (held, not clicked) moves them into the building as production costs
+(tag "anschaffungsnah"; taken back with ↺ on the booking). Below the line a grey line "15-%-Grenze: sum of limit until month".
+
+### properties.afa.settings — Einstellungen
+Each saved when left; grey in an empty field what applies and where it comes from. Fertiggestellt (year): the rate by § 7 Abs. 4
+EStG -- before 1925 2.5 %, 1925–2022 2 %, from 2023 3 %. Gebäudeanteil (%): splits price and closing costs into building and land.
+AfA-Satz (%): own rate (comes before the year). Restnutzungsdauer (years, appraisal): rate = 1 / years, comes first of all.
+Order without them: the calculation's remaining life, then its rate, else 2 % ("angenommen"). Übergang Nutzen und Lasten
+(YYYY-MM): AfA from this month (it counts); empty: the calculation's transfer, else the month the price was paid. Verkauf
+(YYYY-MM): AfA up to and including this month; empty: the first incoming sale booking (a price received too). Überwiegend Wohnzwecke: needed for the
+declining balance and for spreading maintenance (§ 82b EStDV, only outside a business); empty: the calculation's kind (residential). Degressiv 5 % (§ 7
+Abs. 5a EStG, new residential buildings, construction start 10/2023–9/2029; shown with housing): 5 % of the remaining value each
+year (pro rata by month in the first), Baubeginn (YYYY-MM, required), Linear ab (year): from then the remaining value times the
+§ 7 Abs. 4 rate.
+
+### properties.afa.years — AfA je Jahr
+Per year from the first asset to this year (or the sale): Gebäude (building AfA: straight-line by month -- the purchase from the transfer, later
+additions from the start of their year (R 7.4 Abs. 9 EStR) --, cumulative rounded so the cents add up to the cost; or declining), Inventar (straight-line over its life, 10 years unless
+set), GWG (low-value assets, net up to 800 €, at once in the year paid -- with a life set on
+it: over that), AfA = their sum (this is what the tax takes), Verteilt (§ 82b)
+(maintenance spread over 2–5 years: the year's share, deducted as an expense, not AfA), Restbuchwert (building and inventory at
+the year's end, land not included). The selected year is bold.
+
+### properties.afa.assets — Anlagenverzeichnis
+For the year chosen (Jahr), what was there by its end: Grund und Boden (land: the rest of price and closing costs after the building share, never written
+off), each addition to the building (its share of price and closing costs from the transfer; closing costs paid in a later year
+from its start; production costs; acquisition-related production costs -- tag "aus der Kalkulation"/"eingetragen" where not
+booked), Gebäude (total cost, method: linear x % or degressiv 5 %, AfA of the year, value left at its end), inventory and
+low-value assets each with its month, cost, method, AfA, value left; maintenance spread (§ 82b) with its share of the year; AfA des
+Jahres = the sum. Price and closing costs count at the building share; with input tax deducted (area with VAT, the category's
+rate chosen) assets count net and the VAT is deductible at once. "Anlage eintragen": kind (Kaufpreis, Anschaffungsnebenkosten,
+Grund und Boden, Herstellungskosten Gebäude, Einbauküche/Inventar), name, month, amount, life -- for what MoneyMoney has no booking
+of (a purchase before its records).
+
+### properties.afa.items — Eingetragene Anlagen
+The assets entered on the tab, each with kind, month and amount; × removes it.
+
+### properties.afa.bookings — Buchungen der Immobilie
+The bookings of the property's branch (Wichtige = all but plain running costs, or set/unclear; Offene = unclear, outdated split
+or past the 15 % line; Alle): date, payee · purpose (opens the transaction), its category, amount, its kind -- the category's
+by default (Kaufpreis/Kaufnebenkosten/Modernisierung … as the cash flow reads them; kitchen/inventory words: inventory; repair
+words: maintenance; else deductible at once), changed here per booking; tags for a kind the category leaves open ("Passt" confirms it), "Aufteilung veraltet", "anschaffungsnah",
+"auf n Jahre (§ 82b)", 📎 = receipts linked. "Passt" confirms the category's kind; "Aufteilen" opens the editor: parts with kind and
+amount (euros, or "40 %" of the booking; one part left empty takes the rest; together exactly the booking's amount), Netto
+(without VAT; empty: from the category's rate), Verteilen 2–5 years (maintenance, housing only), life for inventory; ↺ goes
+back to the category's kind. In the tax overview each part goes where its kind belongs: price, closing costs, land, production
+costs, inventory and sale aside (investment), maintenance and deductible as expenses of the property (a split part under
+"Kategorie (sofort abziehbar)"), the input tax on assets as "Vorsteuer auf Anschaffungen", spread maintenance only with the
+year's share ("Erhaltungsaufwand verteilt (§ 82b EStDV)").
+
 ## properties.list — Noch keine Investition
 The card shown when there is no investment yet: "Neue Investition" (top right) sets one up -- a property with its calculation,
 or any other kind; participation accounts appear by themselves.
@@ -128,13 +197,13 @@ counts by itself.
 ## properties.object — Objektangaben
 The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Kategorie (its
 branch in MoneyMoney, e.g. Vermietung \ Objekt -- everything below it counts as the property's: its account, Soll/Ist, the
-planning and the AfA under Steuer; empty: nothing linked -- a row "Vorschlag" names the category under a rental context that a
+planning and its asset register (properties.afa) with the AfA under Steuer; empty: nothing linked -- a row "Vorschlag" names the category under a rental context that a
 word of the name names, with **Übernehmen**; it never counts before. Without any, rent and property costs without a category
 count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
 offline account that carries its value in the balance sheet); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
 belongs to it, as properties.parts); Anschrift (the property's address, on the letters for its tenants; empty: its name); "In Planung übernehmen" (on: rent, costs, interest, repayment,
 remaining debt, value and distributions of the active scenario are planned for the area); Notizen -- each saved at once. Tabs below: Kalkulation,
-Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Mieter (N = leases: properties.leases), Dokumente (N = documents linked).
+Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Abschreibung (N = open hints: properties.afa), Mieter (N = leases: properties.leases), Dokumente (N = documents linked).
 
 ## properties.calc — Kalkulation
 Scenario menu ("(aktiv)" = the active one: it counts for planning, the AfA under Steuer and the list). Left the inputs, right the
