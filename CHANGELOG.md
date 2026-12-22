@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.290 (2026-12-22 01:30)
+- Nutzer 2026-12-21: Immobilienverwaltung – Dauermietrechnung (Briefkopf je Gesellschaft, § 14 UStG, neu bei Index/Staffel/geänderten Beträgen)
+
 ## 3.18.289 (2026-12-22 00:03)
 - Nutzer 2026-12-21: Immobilienverwaltung – VPI von selbst aktuell, sobald ein Mietvertrag einem Index folgt
 

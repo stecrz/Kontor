@@ -132,7 +132,7 @@ planning and the AfA under Steuer; empty: nothing linked -- a row "Vorschlag" na
 word of the name names, with **Übernehmen**; it never counts before. Without any, rent and property costs without a category
 count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
 offline account that carries its value in the balance sheet); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
-belongs to it, as properties.parts); "In Planung übernehmen" (on: rent, costs, interest, repayment,
+belongs to it, as properties.parts); Anschrift (the property's address, on the letters for its tenants; empty: its name); "In Planung übernehmen" (on: rent, costs, interest, repayment,
 remaining debt, value and distributions of the active scenario are planned for the area); Notizen -- each saved at once. Tabs below: Kalkulation,
 Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Mieter (N = leases: properties.leases), Dokumente (N = documents linked).
 
@@ -286,6 +286,22 @@ next, or the month after the index month for "automatisch"); not reached: the ch
 too (the tenant may claim it). Staffel: a step not yet entered that begins within two months or has begun. Fester Satz: the next
 raise = last net rent × (100 + %) / 100, every n months after the last stage, within two months or begun. "Eintragen" enters it as
 a new rent stage (service charges as before) -- nothing changes before the click.
+
+### properties.leases.invoice — Dauerrechnung
+The lease's standing invoice (§ 14 UStG): the last one made (number, from which month, made on, "ansehen" opens its PDF) and how
+many before it; "Neue … fällig" when the rent of a month from the last one's on differs from what it names (a new rent stage:
+index, step, agreement, service charges -- with the stage's reason -- within three months ahead; or an amount or the tax of the
+stage it names changed since: "geänderte Beträge", from this month or the last one's own, whichever is later); "Noch keine"
+while none was made. The button opens: Gilt ab (month; default the due one), Grund der Änderung (on the letter beside the number and date of
+the one it replaces; empty: the stage's reason), "Vorschau" (the PDF marked as a preview, no number, nothing kept), "Erstellen"
+(held: the next number of the area's series PREFIX-YEAR-NN, never given twice -- also not one the register lost: the files under
+Rechnungen in the receipt folder and the documents count; the PDF written into the receipt folder, in a folder per area and
+year, never over a file; kept in Kontor's register and linked under Dokumente -- a link that fails is said, the invoice stands).
+Needs the tenant and their address on the lease (at most six lines); a lease with VAT from 2027 on: a line on the e-invoice
+duty (a PDF suffices from 2027 only for a company with at most €800,000 turnover the year before, from 2028 not at all). The amounts: the rent stage
+of that month -- net rent, service charge and heating advances, other; with VAT: subtotal, VAT at the lease's rate, gross;
+exempt: the total and § 4 Nr. 12a UStG. The company's details are the area's letterhead as it is that day
+(accounts.areas.letterhead); missing ones are named with a link there.
 
 ### properties.leases.editor — Mietvertrag bearbeiten
 Every field, saved with each change; what cannot be saved stays as typed with the reason below. Mieter, Anschrift, Vertrag (as

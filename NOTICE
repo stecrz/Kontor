@@ -19,6 +19,14 @@ Foundation License 2; built by python-build-standalone,
 https://github.com/astral-sh/python-build-standalone) to run in. It is not
 part of Kontor and comes under its own licences, which lie in its folder.
 
+The letters Kontor writes (such as a standing rent invoice) are laid out with
+the font metrics of Helvetica and Helvetica-Bold from Adobe's AFM files
+(Copyright (c) 1985, 1987, 1989, 1990 Adobe Systems Incorporated; Helvetica
+is a trademark of Linotype AG and/or its subsidiaries), which may be used,
+copied and distributed for any purpose and without charge; shipped, with
+their notices, in src/documents/pdf_write.py. The fonts themselves are not
+part of Kontor: a PDF reader shows its own.
+
 The balance sheet in today's purchasing power uses the consumer price index
 for Germany (Verbraucherpreisindex, 2020 = 100): source Statistisches
 Bundesamt (Destatis), GENESIS-Online table 61111-0002, Datenlizenz

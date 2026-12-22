@@ -325,12 +325,12 @@ const H = {
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
-  mietvertraege: t('h_mietvertraege'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
+  mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), briefkopf: t('h_briefkopf'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {mietvertraege: 'properties-leases', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', briefkopf: 'properties-invoice', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -1194,7 +1194,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -2671,8 +2671,17 @@ function bereichForm(b, i) {
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
     <label class="b-anteil-row ${form === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${form === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
     <label class="top b-ges-row ${partnership(form) ? '' : 'hidden'}">${t('gesellschafter_0', hq('b_ges'))}</label><div class="b-ges-row ${partnership(form) ? '' : 'hidden'}" data-ex="accounts.areas.partners"><div class="b-ges">${(b.partners || []).map(bGesRow).join('')}</div><button class="small secondary b-ges-add">${t('gesellschafter_hinzufuegen')}</button></div>
+    <label class="top">${t('briefkopf_0', hq('briefkopf'))}</label>${lhBox(b)}
     <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
   </div></div><div class="b-side"><div class="b-mvs"><button class="secondary small b-mv" data-d="-1" title="${t('nach_oben')}">▲</button><button class="secondary small b-mv" data-d="1" title="${t('nach_unten')}">▼</button></div><button class="danger small del">${t('entfernen')}</button></div></div>`;
+}
+// an area's letterhead: its details on the letters Kontor writes for it (letters.py) -- folded while it is empty
+function lhBox(b) {
+  const lh = b.letterhead || {}, any = LH_FIELDS.some(f => String(lh[f] || '').trim());
+  const ph = {short: (lh.name || b.name || ''), signature: (lh.name || b.name || ''), prefix: 'MV', management: t('lh_management_ph')};
+  return `<details class="b-lh" data-ex="accounts.areas.letterhead"${any ? ' open' : ''}><summary>${esc(any ? [lh.name, lh.city].filter(Boolean).join(' · ') || t('briefkopf') : t('briefkopf_leer'))}</summary><div class="immo-form">`
+    + LH_FIELDS.map(f => `<label>${t(`lh_${f}`)}</label><input type="text" class="b-lh-f" data-f="${f}" aria-label="${esc(t(`lh_${f}`))}" maxlength="200" value="${esc(lh[f] || '')}"${ph[f] ? ` placeholder="${esc(ph[f])}"` : ''}>`).join('')
+    + `</div></details>`;
 }
 // a partnership's partners (Konten & Regeln -> Bereiche): the property calculations of the area take them from here; the row that
 // is you sets your share (the field "Anteil" shows it, locked)
@@ -2729,6 +2738,7 @@ function collectBereiche() {
     // (kept also while another form is chosen: it counts only for a partnership, and is there again when you choose one back)
     partners: $$('.b-g', it).map(r => ({name: $('.b-g-name', r).value.trim(), share_percent: numOrNull($('.b-g-anteil', r).value), tax_rate_percent: numOrNull($('.b-g-steuer', r).value), ...($('.b-g-ich', r).checked ? {me: true} : {})}))
       .filter(g => g.name || g.share_percent != null),
+    letterhead: Object.fromEntries($$('.b-lh-f', it).map(x => [x.dataset.f, x.value.trim()]).filter(([, v]) => v)),
     // an account given its area under Konten (locked here): in its area, and wherever it was listed before -- kept as it was
     accounts: $$('.b-k', it).filter(c => c.dataset.fixed ? c.checked || c.dataset.listed : c.checked && !c.disabled).map(c => c.value) }));
   if (cfg.areas.length && !cfg.areas.some(b => b.main_area)) cfg.areas[0].main_area = true;
@@ -6773,7 +6783,7 @@ const catText = p => CP(String(p || '').split('\\').join(' / '));          // a 
 // (a word of its name in a category), else the way to its page
 function invUnlinked() {
   return (S.CFG.real_estate || []).filter(im => !im.category && !(im.categories || []).length).map(im => { const s = (immoData(im.id) || {}).category_suggested;
-    return `<div class="note inv-loose">${esc(t('inv_nicht_verknuepft', im.name))} ${s ? `${esc(t('inv_vorschlag_0', catText(s)))} <button type="button" class="small" data-take="${esc(im.id)}" data-cat="${esc(s)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(s)) + ', ' + im.name)}">${t('uebernehmen')}</button>` : `<a href="#properties/${esc(im.id)}">${t('inv_verknuepfen')}</a>`}</div>`; }).join('');
+    return `<div class="note inv-loose">${esc(t('inv_nicht_verknuepft', im.name))} ${s ? `${esc(t('inv_vorschlag_0', catText(s)))} <button type="button" class="small" data-take="${esc(im.id)}" data-cat="${esc(s)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(s)) + ', ' + im.name)}" title="${esc(t('inv_vorschlag_tip'))}">${t('uebernehmen')}</button>` : `<a href="#properties/${esc(im.id)}">${t('inv_verknuepfen')}</a>`}</div>`; }).join('');
 }
 const invHref = inv => '#properties/' + (inv.kind === 'property' ? inv.property : inv.id);
 // the accounts of MoneyMoney that no investment names but one should (investments.loose: a property's worth, a loan of an area with
@@ -6814,7 +6824,7 @@ async function invTake(x, to, b) {
 function invSetupHtml(inv) {
   const S_ = (inv && inv.setup) || []; if (!S_.some(s => s.state === 'missing' || s.state === 'gone' || s.proposal || (s.proposals || []).length)) return '';
   const L = invLooseList(), take = ref => { const i = L.findIndex(x => x.account === ref && x.to === inv.id); const x = L[i];
-    return x ? `${esc(x.name)} <button type="button" class="small" data-loose="${i}" data-to="${esc(inv.id)}" aria-label="${esc(t('inv_lose_zu_nehmen', x.name, inv.name))}">${t('uebernehmen')}</button>` : ''; };
+    return x ? `${esc(x.name)} <button type="button" class="small" data-loose="${i}" data-to="${esc(inv.id)}" aria-label="${esc(t('inv_lose_zu_nehmen', x.name, inv.name))}" title="${esc(t('inv_lose_nehmen_tip'))}">${t('uebernehmen')}</button>` : ''; };
   const row = (cls, text, more) => `<div class="inv-step ${cls}">${text}${more ? ' ' + more : ''}</div>`;
   const offered = o => o.length ? `${t('vorschlag')}: ${o.join(' · ')}` : '';          // (several: one after the other, each with its button)
   let h = '';
@@ -6965,10 +6975,11 @@ function vImmobilie(id) {
     <label>${t('name')}</label><input type="text" id="im-name" value="${esc(im.name)}">
     <label>${t('bereich_0', hq('area'))}</label><select id="im-bereich">${Object.entries((S.DATA && S.DATA.area_names) || {}).map(([bid, n]) => `<option value="${esc(bid)}" ${im.area === bid ? 'selected' : ''}>${esc(n)}</option>`).join('') || (S.CFG.areas || []).map(b => `<option value="${esc(b.id)}" ${im.area === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
     <label>${t('vermietungskategorie_0', hq('immo_kategorie'))}</label><input type="text" id="im-kat" list="im-kats" value="${esc(im.category || '')}" placeholder="${esc(t('vermietung_objekt'))}"><datalist id="im-kats">${kats.map(c => `<option value="${esc(c.raw)}">`).join('')}</datalist>
-    ${!im.category && d.category_suggested ? `<label>${t('vorschlag')}</label><div class="im-sug">${esc(catText(d.category_suggested))} <button type="button" class="small" id="im-take" data-cat="${esc(d.category_suggested)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(d.category_suggested)))}">${t('uebernehmen')}</button></div>` : ''}
+    ${!im.category && d.category_suggested ? `<label>${t('vorschlag')}</label><div class="im-sug">${esc(catText(d.category_suggested))} <button type="button" class="small" id="im-take" data-cat="${esc(d.category_suggested)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(d.category_suggested)))}" title="${esc(t('inv_vorschlag_tip'))}">${t('uebernehmen')}</button></div>` : ''}
     <label>${t('objektkonto_wert_0', hq('immo_objektkonto'))}</label><select id="im-konto">${acctOptions(im.property_account, x => !x.group)}</select>
     <label>${t('in_planung_uebernehmen_0', hq('immo_planung'))}</label><label class="switch"><input type="checkbox" id="im-plan" ${im.in_planning ? 'checked' : ''}><i></i></label>
     ${invParts({accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []}, im.area, 'property:' + im.id, im.id, invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}
+    <label for="im-adresse">${t('objektanschrift_0', hq('objektanschrift'))}</label><input type="text" id="im-adresse" maxlength="300" value="${esc(im.address || '')}" placeholder="${esc(t('objektanschrift_ph'))}">
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div id="iv-err"></div></div>
   <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['leases', t('ls_tab', (im.leases || []).length)], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -7231,18 +7242,72 @@ function vImmoLeases(im) {
   const st = lsState(im), ls = im.leases || [];
   let h = `<div data-ex="properties.leases"><div class="toolbar"><button id="ls-add" class="small" title="${esc(t('ls_neu_tip'))}">${t('ls_neu')}</button>${hq('mietvertraege')}</div>`;
   if (!ls.length) h += `<div class="card"><div class="muted">${t('ls_keine')}</div></div>`;
-  for (const l of ls) h += lsCard(l, st.find(x => x.id === l.id));
+  for (const l of ls) h += lsCard(l, st.find(x => x.id === l.id), im);
   return h + '</div>';
 }
-function lsCard(l, s) {
+function lsCard(l, s, im) {
   const open = LZ.open === l.id, name = lsName(l);
   const units = (l.units || []).map(u => u.name).filter(Boolean).join(' · ');
   let h = `<div class="card ls-card" data-ls="${esc(l.id)}"><div class="toolbar"><h3 style="margin:0">${esc(name)}</h3>${units ? `<span class="muted">${esc(units)}</span>` : ''}${s && s.ended ? `<span class="tag">${t('ls_beendet')}</span>` : ''}${l.vat === 'taxable' ? `<span class="tag" title="${esc(t('ls_mit_ust_tip'))}">${t('ls_mit_ust')}</span>` : ''}<span class="sp"></span>`
     + `<button type="button" class="small secondary ls-edit" aria-expanded="${open}" title="${esc(t('ls_bearbeiten_tip'))}" aria-label="${esc(t('ls_bearbeiten_0', name))}">${open ? t('ls_zuklappen') : t('bearbeiten')}</button>`
     + `<button type="button" class="small danger ls-del" title="${esc(t('ls_loeschen_tip'))}" aria-label="${esc(t('ls_loeschen_0', name))}">${t('loeschen')}</button></div>`;
-  h += `<div class="ls-state">${lsStateHtml(l, s)}</div>`;
+  h += `<div class="ls-state">${lsStateHtml(l, s)}</div><div class="ls-inv" data-ex="properties.leases.invoice">${lsInvHtml(l, im)}</div>`;
   if (open) h += lsEditor(l);
   return h + '</div>';
+}
+// the Dauermietrechnungen of the property's leases (letters.py): loaded when the tab is shown and after one is made; the form of one
+const LSI = {pid: '', data: null, open: null, month: '', reason: '', err: ''};
+const LH_FIELDS = ['name', 'short', 'street', 'zip', 'city', 'register', 'management', 'tax_number', 'vat_id', 'bank', 'iban', 'bic', 'phone', 'email', 'prefix', 'signature'];
+const lhMissing = lh => { lh = lh || {}; const m = ['name', 'street', 'zip', 'city'].filter(f => !String(lh[f] || '').trim());
+  if (!String(lh.tax_number || '').trim() && !String(lh.vat_id || '').trim()) m.push('tax_number'); return m; };
+async function lsInvLoad(pid) {
+  try { LSI.data = (await api('/api/properties/invoices?id=' + encodeURIComponent(pid))).leases || {}; LSI.pid = pid; } catch (e) { LSI.data = null; }
+}
+function lsInvHtml(l, im) {
+  const inv = im && LSI.pid === im.id && LSI.data ? LSI.data[l.id] : null;
+  if (!inv) return '';
+  const area = (S.CFG.areas || []).find(b => b.id === im.area), miss = lhMissing(area && area.letterhead);
+  const last = inv.issued[0], doc = last && (im.documents || []).find(d => d.number === last.number || d.path === last.file), open = LSI.open === l.id;
+  const why = inv.reason_key ? t(`ls_dr_why_${inv.reason_key}`) : '';
+  let h = '';
+  if (last) h += `<div class="small">${t('ls_dr_letzte', esc(last.number), ML(last.month), FD(last.date))}${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}${inv.issued.length > 1 ? ` <span class="muted">${tn('ls_dr_fruehere', inv.issued.length - 1)}</span>` : ''}</div>`;
+  if (inv.needed) h += `<div class="note warn">${esc(t(last ? 'ls_dr_neu_faellig' : 'ls_dr_noch_keine', ML(inv.due)) + (why ? ' – ' + why : ''))}</div>`;
+  h += `<div class="row tight"><button type="button" class="small secondary ls-inv-toggle" aria-expanded="${open}" title="${esc(t('ls_dr_tip'))}">${t('ls_dr_knopf')}</button>${hq('dauerrechnung')}</div>`;
+  if (!open) return h;
+  if (!area) return h + `<div class="note warn">${esc(t('ls_dr_kein_bereich'))}</div>`;
+  if (miss.length) return h + `<div class="note warn">${esc(t('ls_dr_briefkopf_fehlt', area.name, miss.map(f => t(`lh_${f}`)).join(', ')))} <a href="#accounts/areas">${t('ls_dr_briefkopf_link')}</a></div>`;
+  const mid = `ls-${esc(l.id)}-inv-month`, rid = `ls-${esc(l.id)}-inv-reason`;
+  return h + `<div class="row tight ls-inv-form" style="align-items:flex-end"><label class="im-ges-f" for="${mid}"><span>${t('ls_dr_ab')}</span><input type="month" id="${mid}" class="ls-inv-month" value="${esc(LSI.month || inv.due || isoToday().slice(0, 7))}" style="width:150px"></label>`
+    + (last ? `<label class="im-ges-f" for="${rid}"><span>${t('ls_dr_grund')}</span><input type="text" id="${rid}" class="ls-inv-reason" maxlength="200" value="${esc(LSI.reason)}" placeholder="${esc(why || t('ls_dr_grund_ph'))}" style="width:240px"></label>` : '')
+    + `<button type="button" class="small secondary ls-inv-preview" title="${esc(t('ls_dr_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold ls-inv-make" title="${esc(holdTip(t('ls_dr_erstellen_tip')))}">${t('ls_dr_erstellen')}</button></div>`
+    + (l.vat === 'taxable' && (LSI.month || inv.due || isoToday().slice(0, 7)) >= '2027-01' ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : '')
+    + (LSI.err ? `<div class="err small" role="alert">${esc(LSI.err)}</div>` : '');
+}
+function bindLsInv(main, im) {
+  const fill = () => $$('.ls-card', main).forEach(c => { const l = (im.leases || []).find(x => x.id === c.dataset.ls), box = $('.ls-inv', c); if (l && box) box.innerHTML = lsInvHtml(l, im); });
+  if (LSI.pid !== im.id) { LSI.open = null; LSI.err = ''; LSI.data = null; }
+  lsInvLoad(im.id).then(() => { if (IM.tab === 'leases' && document.body.contains(main)) fill(); });          // (each time: a rent changed meanwhile)
+  const form = (b) => { const c = b.closest('.ls-card'); return {lease: c.dataset.ls, month: ($('.ls-inv-month', c) || {}).value || '', reason: (($('.ls-inv-reason', c) || {}).value || '').trim()}; };
+  const keep = b => { const f = form(b); LSI.month = f.month; LSI.reason = f.reason; return f; };
+  const root = $('[data-ex="properties.leases"]', main); if (!root) return;          // (drawn anew with the tab: one handler each time)
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('.ls-inv-toggle, .ls-inv-preview, .ls-inv-make'); if (!b) return;
+    const c = b.closest('.ls-card'), inv = LSI.data && LSI.data[c.dataset.ls];
+    if (b.classList.contains('ls-inv-toggle')) { LSI.open = LSI.open === c.dataset.ls ? null : c.dataset.ls; LSI.month = ''; LSI.reason = ''; LSI.err = ''; fill(); return; }
+    const f = keep(b), why = f.reason;          // (none typed: Kontor names the reason it sees)
+    if (!f.month) { LSI.err = t('mv_err_month'); fill(); return; }
+    if (b.classList.contains('ls-inv-preview')) {
+      window.open(`/api/properties/invoice.pdf?id=${encodeURIComponent(im.id)}&lease=${encodeURIComponent(f.lease)}&month=${encodeURIComponent(f.month)}&reason=${encodeURIComponent(why)}`, '_blank', 'noopener');
+      return;
+    }
+    b.disabled = true;
+    try {
+      const r = await api('/api/properties/invoice', {id: im.id, lease_id: f.lease, month: f.month, reason: why});
+      LSI.data = r.leases || LSI.data; LSI.open = null; LSI.month = ''; LSI.reason = ''; LSI.err = '';
+      toast(t(r.letter.linked === false ? 'ls_dr_nicht_verknuepft' : 'ls_dr_erstellt', r.letter.number), r.letter.linked === false ? 8000 : 4000);
+      await loadAll(); route();
+    } catch (err) { LSI.err = err.message; fill(); }
+  });
 }
 // what Kontor reads from the lease (drawn anew after each save -- the editor below stays as it is)
 const lsStateHtml = (l, s) => s && s.error ? `<div class="banner err">${esc(lsErr(s.error))}</div>` : s ? lsFigures(s) + lsHints(s, l) : `<div class="muted">${t('berechnung_laeuft')}</div>`;
@@ -7386,6 +7451,7 @@ function bindLeases(main, im) {
     try { await api('/api/properties', {action: 'lease_delete', id, lease_id: l.id, wait: true}); if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } await loadAll(); route(); } catch (e) { toast(e.message, 5000); }
   }));
   bindLsApply(main, im);
+  bindLsInv(main, im);
   const box = $('.ls-edit-box', main); if (!box || !LZ.edit) return;
   const read = el => { let v = el.type === 'checkbox' ? el.checked : el.value; if (el.dataset.num) v = v === '' ? null : numIn(v); return v; };
   box.addEventListener('input', e => {
@@ -7529,7 +7595,7 @@ function bindImmo(main) {
   if (IM.tab === 'compare') immoCompare(im);
   const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   // its fields: saved with every change (leaving a field, a switch, a choice)
-  for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-notiz', 'notes']]) {
+  for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-adresse', 'address'], ['#im-notiz', 'notes']]) {
     // (another area: perhaps other partners -- the result anew)
     const el = $(sel, main); if (el) el.addEventListener('change', () => { if (f === 'area') IM.res = null; invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }

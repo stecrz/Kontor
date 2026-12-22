@@ -2120,10 +2120,11 @@ Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kl
 
 Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Briefkopf, Schrift, Fußzeile mit Bank, Register,
-  Steuernummer, Seite x von y): Dauermietrechnung (§ 14 UStG vollständig, Nummernkreis je Gesellschaft, „ersetzt die vom …“),
-  Mieterhöhung nach Index, Nebenkostenabrechnung; die Angaben der Gesellschaft (Firmierung, Anschrift, Register, Steuernummer,
-  USt-IdNr., Bank aus ihrem Konto in MoneyMoney, Logo) einmal je Bereich gepflegt, jedes Dokument mit den Angaben des Tags, an dem
-  es entsteht; abgelegt im Belegordner, verknüpft an der Immobilie; E-Rechnung (XRechnung/ZUGFeRD) vor der Pflicht 2028;
+  Steuernummer, Seite x von y): Mieterhöhung nach Index, Nebenkostenabrechnung (die Dauermietrechnung steht, ebenso der
+  Briefkopf je Bereich; fehlt: eine fällige Dauerrechnung auch unter „Offen“); dazu im Briefkopf Logo und Bank aus ihrem Konto in
+  MoneyMoney, die eigene Schrift (eingebettet);
+  E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
+  umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
 - **Abschreibung** genau ist: je Immobilie ein Anlagenverzeichnis – Gebäude (Anteil an Kaufpreis und Nebenkosten; 2,5/2/3 % nach
   Fertigstellung, degressiv 5 % bei neuen Wohngebäuden mit Baubeginn 10/2023–9/2029, kürzere Restnutzungsdauer mit Gutachten),
   Grund und Boden nie, nachträgliche Herstellungskosten (erhöhen die Basis), anschaffungsnahe Herstellungskosten (15 % in drei

@@ -151,6 +151,7 @@ einer dort genannten Datei den Abschnitt lesen** (nur ihn, nicht die ganze Datei
 - Alle Texte für den Nutzer stehen in `web/i18n.js` (Schlüssel → [Deutsch, Englisch]); im Code nur `t('schluessel', …)`
   (app.js) bzw. `tr("schluessel", …)` (Python). Keine Texte fest im Code. Platzhalter `{0}` (JS) bzw. `%s` (Python).
 - Texte, die nach MoneyMoney geschrieben werden (Verwendungszwecke), Kategorienamen und Datenschlüssel bleiben unübersetzt.
+  Ebenso die Texte der Dokumente, die Kontor für Dritte erzeugt (Rechnungen, Abrechnungen: `letters.py`) – deutsch im Code.
 - Englisch: Datei- und Modulnamen, Datendateien, API-Endpunkte, URL-Pfade und -Parameter (auch die #-Adressen der Oberfläche und die Anker der Hilfe), Kommandozeilenbefehle, Protokollmeldungen, Code-Kommentare. Deutsch ist nur der Text, den der Nutzer liest.
 - Präfix `mm_` nur für Teile, die direkt mit MoneyMoney sprechen.
 

@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 from test_e2e import MockBridge, config_for_test, patch_today, reset_mock  # noqa: E402
 from service import App, make_handler  # noqa: E402
+import fixtures as F  # noqa: E402
 from fixtures import new_store  # noqa: E402
 import assistant  # noqa: E402
 
@@ -655,7 +656,18 @@ class PageTourTest(unittest.TestCase):
     def setUpClass(cls):
         _playwright()
         cls.dir = tempfile.mkdtemp(prefix="kontor-tour-")
-        store = new_store(cls.dir); store.save("config.json", config_for_test(os.path.join(cls.dir, "Belege")))
+        cfg = config_for_test(os.path.join(cls.dir, "Belege"))
+        for b in cfg["areas"]:                           # a property with a lease and a full letterhead: their controls on the tour too
+            if b["id"] == F.uid("ga"):
+                b["letterhead"] = {"name": "Alpha Verwaltung GbR", "short": "ALPHA", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt",
+                                   "register": "Amtsgericht Musterstadt, GsR 1", "management": "Geschäftsführer: Max Muster", "tax_number": "12/345/67890",
+                                   "bank": "Musterbank", "iban": "DE02100100100006820101", "phone": "0123 456", "email": "post@example.org", "prefix": "MV"}
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "address": "Parkweg 10, 12345 Musterstadt", "documents": [],
+                               "leases": [{"id": "l1", "tenant": "Muster Laden GmbH", "address": "Handelsweg 5\n54321 Beispielstadt", "start": "2026-01",
+                                           "units": [{"name": "Laden EG", "kind": "commercial"}], "vat": "taxable", "vat_rate": 19,
+                                           "rents": [{"from": "2026-01", "net": 9500, "utilities": 500, "reason": "start"}],
+                                           "adjust": {"kind": "steps", "steps": [{"from": "2027-01", "net": 9800}]}}]}]
+        store = new_store(cls.dir); store.save("config.json", cfg)
         reset_mock(); patch_today()
         cls.app = App(store, cls.dir, bridge_factory=MockBridge)
         cls.app.do_run(False, True)

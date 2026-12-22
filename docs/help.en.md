@@ -531,6 +531,11 @@ Links to MoneyMoney: rental category and loan accounts for the plan/actual compa
 
 Under **Tenants** on a property's page: its leases with the rent of each month, what was due and what came in, arrears, and when an index clause, a graduated rent or a fixed raise lets the rent change – entered only by your click.
 
+<a id="properties-invoice"></a>
+### Standing invoice
+
+From a lease Kontor writes the standing invoice a rent with VAT needs as a PDF – numbered per area, with the area's letterhead of the day, kept in the receipt folder and linked to the property; a new one when the rent changes, naming the one it replaces.
+
 <a id="tax"></a>
 ## Tax
 

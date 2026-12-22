@@ -635,6 +635,16 @@ Unter **Mieter** auf der Seite einer Immobilie stehen ihre Mietverträge – je 
 
 **Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand und solche, deren Miete sich ändern kann oder muss.
 
+<a id="properties-invoice"></a>
+### Dauerrechnung
+
+Enthält die Miete Umsatzsteuer, braucht der Mieter eine **Dauerrechnung**, die Monat für Monat gilt. Kontor schreibt sie dir als PDF:
+
+1. Unter **Konten & Regeln → Bereiche** beim Bereich den **Briefkopf** ausfüllen: Firma, Anschrift, Steuernummer oder USt-IdNr. sind nötig; Register, Geschäftsführung (bei GmbH und KG Pflicht auf Geschäftsbriefen), Bank, IBAN, BIC, Telefon, E-Mail, Nummernkreis (z. B. „MV“ → MV-2027-01) und Grußzeile nach Wunsch. Bei der Immobilie die **Anschrift** eintragen, am Mietvertrag Mieter und seine Anschrift.
+2. Am Mietvertrag (Reiter **Mieter**) **Dauerrechnung…** – **Vorschau** zeigt sie ohne Nummer, **Erstellen** (gedrückt halten) vergibt die nächste Nummer, legt das PDF im Belegordner ab (Ordner *Rechnungen*, darin Bereich und Jahr) und hängt es unter **Dokumente** an die Immobilie.
+
+Darauf steht alles, was § 14 UStG verlangt: Name und Anschrift von Vermieter und Mieter, Steuernummer oder USt-IdNr., Datum, fortlaufende Nummer, Objekt und Mieteinheiten, Leistungszeitraum (jeder Kalendermonat ab dem gewählten), Nettomiete und Vorauszahlungen, Steuersatz und Steuerbetrag – oder der Hinweis auf die Steuerbefreiung. Ändert sich die Miete (Index, Staffel, Vereinbarung, Nebenkosten), – oder ändert sich ein Betrag oder der Steuersatz der Stufe, die sie nennt –, meldet Kontor am Vertrag eine neue; sie nennt die, die sie ersetzt, mit Datum und Grund. Jede nimmt den Briefkopf des Tages, an dem sie entsteht – ändert sich die Firmierung, tragen erst die neuen sie. Eine Nummer wird nie zweimal vergeben – auch nicht, wenn Kontors Verzeichnis fehlt: es zählen auch die Dateien unter *Rechnungen* im Belegordner –, eine vorhandene Datei nie überschrieben. Für Leistungen ab 2027 genügt das PDF nur, wenn die Gesellschaft im Vorjahr höchstens 800.000 € umgesetzt hat; ab 2028 verlangt das Gesetz gegenüber Unternehmern das elektronische Format nach EN 16931 (etwa ZUGFeRD), das Kontor noch nicht erzeugt – bis dahin steht der Hinweis am Vertrag.
+
 <a id="tax"></a>
 ## Steuer
 

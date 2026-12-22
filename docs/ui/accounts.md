@@ -37,6 +37,14 @@ scenario). The row "ich" sets **Anteil** (the field then shows it, locked). Savi
 100 %, a row without a name, a share not above 0 and at most 100 %, a tax rate outside 0–100 %, or "ich" twice. Kept while
 another form is chosen, but it counts only for a partnership.
 
+### accounts.areas.letterhead — Briefkopf
+The area's details on the letters Kontor writes for it (the Dauermietrechnung: properties.leases.invoice): Firma, Kurzname (the
+large line at the top, one line; empty: the company), Straße, PLZ, Ort, Register, Geschäftsführung (GmbH, KG: § 35a GmbHG,
+§ 125a HGB), Steuernummer, USt-IdNr., Bank, IBAN, BIC, Telefon,
+E-Mail, Nummernkreis (the prefix of the numbers, e.g. MV → MV-2027-01; capitals, figures and "-" only), Grußzeile (under the
+greeting; empty: the company). Needed for an invoice: company, street, postcode, town and tax number or VAT ID. A letter takes
+them as they are on the day it is made -- one made before keeps its own. Folded while empty.
+
 ## accounts.accounts — Konten
 One row per account of MoneyMoney (no groups): its area, balance-sheet position, source of its history, online/offline,
 display. Above the table: a field "„Nach Aktivität“: ausblenden ohne Bestand und Umsatz seit N Monaten" (default 12; 0 = never

@@ -15617,6 +15617,86 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_lease_invoice(self):
+        """Dauerrechnung (Mieter): none yet -- due from this month; a letterhead without tax number named with a link to Bereiche,
+        completed there and saved; a preview opens the PDF marked as such, nothing kept; "Erstellen" only when
+        held (a plain click says to hold): the first number of the area's series, the PDF in the receipt folder, viewed by its
+        link on the card. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        folder = os.path.join(home, "Documents", "Kontor-Belege")                # (a linked file is handed out from the home folder only)
+        store = new_store(d)
+        cfg = config_for_test(folder)
+        for a in cfg["areas"]:
+            if a["id"] == F.uid("ga"):
+                a["letterhead"] = {"name": "Alpha Verwaltung GbR", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt", "prefix": "MV"}
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "address": "Parkweg 10, 12345 Musterstadt",
+                               "leases": [{"id": "l1", "tenant": "Muster Laden GmbH", "address": "Handelsweg 5\n54321 Beispielstadt", "start": "2026-01",
+                                           "units": [{"name": "Laden EG", "kind": "commercial"}], "vat": "taxable", "vat_rate": 19,
+                                           "rents": [{"from": "2026-01", "net": 9500, "utilities": 500, "reason": "start"}]}]}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        files = lambda: sorted(os.path.join(x, f) for x, _, fs in os.walk(folder) for f in fs)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties/o1?tab=leases"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.leases.invoice'] .ls-inv-toggle", timeout=30000)
+                self.assertIn("Noch keine Dauerrechnung", pg.inner_text("[data-ex='properties.leases.invoice']"))
+                self.assertEqual(pg.evaluate("LSI.data.l1.due"), "2026-11")
+                # the letterhead lacks the tax number: named, with the way to Bereiche -- completed there and saved
+                pg.click(".ls-inv-toggle")
+                pg.wait_for_selector(".ls-inv a[href='#accounts/areas']")
+                self.assertIn("Steuernummer", pg.inner_text(".ls-inv .note.warn:has(a)"))
+                pg.click(".ls-inv a[href='#accounts/areas']")
+                tax = "#bereiche .item:has(details.b-lh[open]) .b-lh-f[data-f='tax_number']"
+                pg.wait_for_selector(tax)
+                pg.fill(tax, "123/456/78901"); pg.click("#save-bereiche")
+                until(pg, "(S.CFG.areas.find(a => (a.letterhead || {}).tax_number) || {letterhead: {}}).letterhead.tax_number === '123/456/78901'", seconds=20)
+                self.assertEqual(next(a for a in app.config["areas"] if a["id"] == F.uid("ga"))["letterhead"]["tax_number"], "123/456/78901")
+                # back at the lease: the form still open as it was left, the month due by default
+                pg.goto(url + "#properties/o1?tab=leases"); pg.wait_for_selector(".ls-inv-make", timeout=30000)
+                self.assertEqual(pg.get_attribute(".ls-inv-toggle", "aria-expanded"), "true")
+                self.assertEqual(pg.input_value(".ls-inv-month"), "2026-11")
+                # the preview: the PDF in a new tab, marked; no number given, nothing written
+                pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }")
+                pg.click(".ls-inv-preview")
+                until(pg, "window.__opened.length === 1")
+                got = pg.evaluate("fetch(window.__opened[0]).then(async r => [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength])")
+                self.assertEqual(got[:2], [200, "application/pdf"]); self.assertGreater(got[2], 1000)
+                self.assertEqual((app.letters_issued(), files()), ([], []))
+                # a plain click: only the hint to hold, nothing made
+                pg.click(".ls-inv-make")
+                until(pg, "!!document.querySelector('#toast') && document.querySelector('#toast').textContent.includes('gedrückt halten')")
+                self.assertEqual(app.letters_issued(), [])
+                # held down: made with the first number, written, linked on the card
+                pg.hover(".ls-inv-make"); pg.mouse.down(); pg.wait_for_timeout(1100); pg.mouse.up()
+                until(pg, "!!(LSI.data && LSI.data.l1 && LSI.data.l1.issued.length === 1) && !!document.querySelector('.ls-inv a[target=\"_blank\"]')", seconds=30)
+                [e] = app.letters_issued()
+                self.assertEqual((e["number"], e["month"], e["gross"]), ("MV-2026-01", "2026-11", 11900.0))
+                self.assertEqual(files(), [e["file"]])
+                self.assertIn("Dauerrechnung Nr. MV-2026-01", pg.inner_text("[data-ex='properties.leases.invoice']"))
+                href = pg.get_attribute(".ls-inv a[target='_blank']", "href")
+                self.assertTrue(href.startswith("/api/properties/file?"), href)
+                self.assertEqual(pg.evaluate("fetch(%s).then(r => r.status)" % json.dumps(href)), 200)
+                self.assertNotIn("Neue Dauerrechnung", pg.inner_text("[data-ex='properties.leases.invoice']"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of

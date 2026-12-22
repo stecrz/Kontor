@@ -1635,14 +1635,28 @@ class LinkedDocuments(unittest.TestCase):
         self.assertEqual({"." + k for k, v in got.items() if v == "view"}, set(self.D.VIEW))
 
     def test_files_are_never_kept_offline(self):
-        """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") is one the iPhone's offline
-        copy never keeps (sw.js NO_CACHE)."""
+        """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") or a file Kontor makes (an
+        invoice's preview, an export) is one the iPhone's offline copy never keeps (sw.js NO_CACHE)."""
         with open(program.path("service.py"), encoding="utf-8") as fh:
             files = set(re.findall(r'"(/api/[a-z_/]+/file)"', fh.read()))
         with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
             no = re.findall(r"'([^']+)'", re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1))
         self.assertTrue({"/api/properties/file", "/api/investments/file", "/api/receipts/file"} <= files, files)
         for p in files:
+            self.assertTrue(any(p.startswith(n) for n in no), "%s: into NO_CACHE (web/sw.js)" % p)
+        # ... and every other answer that is a file rather than JSON (self._raw after the request's path: a preview of an
+        # invoice, an export) -- whatever its name
+        with open(program.path("service.py"), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        raw = set()
+        for i, ln in enumerate(lines):
+            if "self._raw(" not in ln:
+                continue
+            head = next((m for m in (re.match(r'\s*(?:el)?if path(?: ==|\.startswith\() *"(/api/[^"]+)"', lines[j]) for j in range(i, max(i - 60, 0), -1)) if m), None)
+            if head:
+                raw.add(head.group(1))
+        self.assertTrue({"/api/properties/invoice.pdf", "/api/diagnostics", "/api/receipts/file"} <= raw, raw)
+        for p in raw:
             self.assertTrue(any(p.startswith(n) for n in no), "%s: into NO_CACHE (web/sw.js)" % p)
 
 

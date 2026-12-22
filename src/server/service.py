@@ -54,6 +54,7 @@ import mm_categories
 import mm_history
 import realestate
 import leases
+import letters
 import security_names
 import history_import
 import categorize
@@ -112,7 +113,8 @@ def lease_error(e: Exception) -> str:
              "rents.first": tr("mv_err_rents_first"), "vat": tr("mv_err_vat"), "vat.housing": tr("mv_err_vat_housing"),
              "adjust": tr("mv_err_adjust"), "adjust.kind": tr("mv_err_adjust"), "adjust.index.base": tr("mv_err_index_base"),
              "adjust.index.effective": tr("mv_err_adjust"), "adjust.steps": tr("mv_err_steps"), "adjust.index.none": tr("mv_err_nothing"),
-             "adjust.steps.none": tr("mv_err_nothing"), "adjust.percent.none": tr("mv_err_nothing")}
+             "adjust.steps.none": tr("mv_err_nothing"), "adjust.percent.none": tr("mv_err_nothing"),
+             "company": tr("mv_err_company"), "month": tr("mv_err_month"), "recipient": tr("mv_err_recipient")}
     return words.get(k) or tr("mv_err_value")
 
 
@@ -1184,6 +1186,7 @@ OWN_DAMAGE = frozenset((devices_mod.DEVICES_FILE, web_search.WEB_FILE))
 REBUILT = re.compile(r"(?:dataset|transactions|cf-ids|receipt-hints)\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
 TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Touch ID request (random, made by the page)
 TID_LOCK = threading.Lock()
+LETTERS_LOCK = threading.Lock()                     # numbers of the letters Kontor writes: given one at a time (letter_make)
 SETUP_LOCK = threading.Lock()                        # the first password is set once: a second click meanwhile waits for nothing
 
 
@@ -2002,6 +2005,122 @@ class App:
         if built is not None and price_index.known(self.price_state()) != built:
             self._lease_series = None                    # (asked once: the build sets it again)
             self.request_rebuild("price index")
+
+    # -- letters Kontor writes for a company (letters.py): the Dauermietrechnung of a lease ----------------------------------
+    def letters_issued(self) -> List[dict]:
+        """Every letter made so far, in the order made (letters.json): its number, what for, the file -- never one taken out."""
+        d = self.store.load("letters.json", {}) or {}
+        return [x for x in (d.get("issued") if isinstance(d, dict) else None) or [] if isinstance(x, dict)]
+
+    def letter_numbers(self, folder: str) -> List[str]:
+        """Every number given so far: in the register, on the properties' documents -- and in the names of the files under
+        Rechnungen in the receipt folder (one lost from the register, which a damaged or missing letters.json or a backup
+        loaded on another Mac would otherwise give again; an iCloud file not on this Mac counts by its stand-in)."""
+        out = [str(x.get("number") or "") for x in self.letters_issued()]
+        for im in self.config.get("real_estate") or []:
+            for d in (im.get("documents") if isinstance(im, dict) and isinstance(im.get("documents"), list) else None) or []:
+                if isinstance(d, dict) and isinstance(d.get("number"), str):
+                    out.append(d["number"])
+        for _d, _sub, names in os.walk(os.path.join(folder, "Rechnungen")):
+            for n in names:
+                n = n[1:-7] if n.startswith(".") and n.endswith(".icloud") else n
+                out.append(n.split(" ", 1)[0])
+        return out
+
+    def letter_parts(self, pid: str, lid: str) -> Tuple[dict, dict, dict, Dict[str, str]]:
+        """The property, its lease (as read: leases.normalized), its area and the area's details (letters.company) --
+        LookupError (which: "property", "lease") or ValueError (the lease cannot be read)."""
+        im = next((x for x in self.config.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+        if im is None:
+            raise LookupError("property")
+        raw = next((x for x in im.get("leases") or [] if isinstance(x, dict) and str(x.get("id")) == lid), None) if isinstance(im.get("leases"), list) else None
+        if raw is None:
+            raise LookupError("lease")
+        area = next((b for b in self.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == str(im.get("area") or "")), None) or {}
+        return im, leases.normalized(raw), area, letters.company(area.get("letterhead"))
+
+    def letter_state(self, pid: str) -> Dict[str, dict]:
+        """For each lease of the property: its Dauermietrechnungen (newest first), from which month a new one is due (None:
+        the last still holds) and why."""
+        im = next((x for x in self.config.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+        issued = [x for x in self.letters_issued() if x.get("property") == pid and x.get("kind") == "rent_invoice"]
+        out: Dict[str, dict] = {}
+        for raw in ((im or {}).get("leases") if isinstance((im or {}).get("leases"), list) else None) or []:
+            try:
+                lz = leases.normalized(raw)
+            except (ValueError, TypeError):
+                continue
+            mine = [x for x in issued if x.get("lease") == lz["id"]]
+            last = mine[-1] if mine else None
+            try:
+                due = letters.proposal(lz, date.today(), last)
+            except (ValueError, TypeError):                  # (a record changed by hand: as if none)
+                due = letters.proposal(lz, date.today(), None)
+            key = letters.reason_key(lz, due) if due and last else ""
+            out[lz["id"]] = {"issued": list(reversed(mine)), "due": due, "reason": letters.REASONS.get(key, ""), "reason_key": key,
+                             "needed": bool(due) and (lz["vat"] == "taxable" or last is not None)}
+        return out
+
+    def letter_make(self, pid: str, lid: str, month: str, why: str, made: date) -> dict:
+        """Make the Dauermietrechnung of the lease from month on: the next number of its company's series (never one given
+        before), the PDF written into the receipts folder (Rechnungen/<area>/<year>, never over a file), kept in the register
+        and linked to the property as a document. Replaces the lease's last one. LookupError / ValueError: nothing made."""
+        im, lz, area, comp = self.letter_parts(pid, lid)
+        if letters.missing(comp):
+            raise ValueError("company")
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month or ""):
+            raise ValueError("month")
+        with LETTERS_LOCK:
+            issued = self.letters_issued()
+            mine = [x for x in issued if x.get("lease") == lid and x.get("property") == pid and x.get("kind") == "rent_invoice"]
+            last = mine[-1] if mine else None
+            why = (why or letters.reason(lz, month)) if last else ""          # (none typed: the reason Kontor sees)
+            bl = Belege(self.store, self.config)
+            err = bl.ensure_folder()
+            if err:
+                raise OSError(err)
+            no = letters.next_number(comp["prefix"], made.year, self.letter_numbers(bl.folder))
+            replaces = {"number": last.get("number"), "date": last.get("date"), "reason": why} if last else None
+            pdf = letters.rent_invoice(comp, lz, im, month, no, made, replaces)
+            amounts = letters.invoice_lines(lz, month)
+            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
+            folder = os.path.join(bl.folder, "Rechnungen", safe(area.get("name") or comp["name"], 60), str(made.year))
+            os.makedirs(folder, exist_ok=True)
+            full = os.path.join(folder, "%s Dauerrechnung %s.pdf" % (safe(no, 40), safe(lz["tenant"], 60)))
+            fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # (never over a file; yours alone from the start)
+            entry = {"number": no, "kind": "rent_invoice", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
+                     "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
+                     "net": amounts["net"], "vat": amounts["vat"], "gross": amounts["gross"], "rate": amounts["rate"],
+                     "replaces": (last or {}).get("number") or "", "reason": why}
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(pdf)
+                self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
+            except BaseException:
+                _remove_quietly(full)                            # (no number given without its record: the file made just now goes)
+                raise
+        doc = {"title": tr("ls_doc_titel_s") % no, "path": full, "kind": tr("ls_doc_art"), "added": datetime.now().strftime("%Y-%m-%d %H:%M"),
+               "sha": entry["sha"], "number": no}
+        try:
+            doc.update(doc_links.identity(full))
+        except OSError:
+            pass
+        try:                                                     # given and kept: a link that fails says so, and the invoice stands
+            with RULES_LOCK:
+                cfg = copy.deepcopy(self.config)
+                owner = next((x for x in cfg.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+                if owner is not None:
+                    taken = {str(x.get("id")) for x in owner.get("documents") or [] if isinstance(x, dict)}
+                    n = int(datetime.now().timestamp() * 1000 % 10 ** 9)
+                    while "d%d" % n in taken:
+                        n += 1
+                    owner.setdefault("documents", []).append(dict({"id": "d%d" % n}, **doc))
+                    self.save_config(cfg)
+        except Exception as e:
+            log.warning("Letter made, but not linked to property %s (%s)", pid, type(e).__name__)
+            entry = dict(entry, linked=False)
+        log.info("Letter made: Dauerrechnung of property %s, lease %s", pid, lid)
+        return entry
 
     def bericht_status(self) -> dict:
         with self.rebuild_cv:
@@ -3998,7 +4117,8 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package"))      # (the demo: the index this version holds, never fetched)
+                      "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package",
+                      "/api/properties/invoices", "/api/properties/invoice.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
@@ -4015,6 +4135,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
+                        "/api/properties/invoice",                     # (a letter made: a file written into the receipts folder)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -6501,6 +6622,28 @@ def make_handler(app: App):
                 self._docs_found(key, im, {str(d["id"]): change})
                 ctype, disp = doc_links.content_type(full)
                 return self._raw(200, data, ctype, {"Content-Disposition": _disposition(disp, os.path.basename(full))})
+            if path == "/api/properties/invoices":
+                # the Dauermietrechnungen of a property's leases, and from when a new one is due (letters.py)
+                if not any(isinstance(x, dict) and str(x.get("id")) == q.get("id") for x in app.config.get("real_estate") or []):
+                    return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                return self._json(200, {"leases": app.letter_state(q.get("id") or "")})
+            if path == "/api/properties/invoice.pdf":
+                # how it would look -- marked as a preview, no number given, nothing written
+                try:
+                    im, lz, area, comp = app.letter_parts(q.get("id") or "", q.get("lease") or "")
+                    issued = [x for x in app.letters_issued() if x.get("lease") == lz["id"] and x.get("property") == q.get("id") and x.get("kind") == "rent_invoice"]
+                    last = issued[-1] if issued else None
+                    if letters.missing(comp):
+                        raise ValueError("company")
+                    month = q.get("month") or ""
+                    why = (q.get("reason") or (letters.reason(lz, month) if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) else "")) if last else ""
+                    pdf = letters.rent_invoice(comp, lz, im, month, letters.PREVIEW, date.today(),
+                                               {"number": last.get("number"), "date": last.get("date"), "reason": why} if last else None)
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
+                return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
             if path in ("/api/properties/documents", "/api/investments/documents"):
                 # an investment's linked documents as they are now: each file looked for (found again where it was moved or
                 # renamed -- its new path kept), "found" false where it is nowhere Kontor hands it out of
@@ -7705,6 +7848,19 @@ def make_handler(app: App):
                 return self._kategorien(path, body, local)
             if path in ("/api/properties", "/api/properties/calculate"):
                 return self._immobilien(path, body, mac)
+            if path == "/api/properties/invoice":
+                # a Dauermietrechnung made (letter_make): numbered, written, linked -- after the click
+                try:
+                    entry = app.letter_make(str(body.get("id") or ""), str(body.get("lease_id") or ""), str(body.get("month") or ""),
+                                            " ".join(str(body.get("reason") or "").split())[:200], date.today())
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
+                except OSError as e:
+                    return self._json(500, {"error": tr("ls_rechnung_nicht_geschrieben_s") % e})
+                im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
+                return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
             if path == "/api/investments":
                 return self._investments(body, mac)
             if path.startswith("/api/file/"):
@@ -7718,7 +7874,8 @@ def make_handler(app: App):
                 sich = {"kontor_backup": 1, "version": version(), "created": datetime.now().strftime("%Y-%m-%d %H:%M"),
                         "config": app.config, "plan": app.plan_all(), "categories": categorize.load(app.store),
                         "history": st.get("history") or {}, "snapshots": st.get("snapshots") or {}, "depot_days": st.get("depot_days") or {},
-                        "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {}}
+                        "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {},
+                        "letters": app.store.load("letters.json", {}) or {}}
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
@@ -7756,7 +7913,7 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
                 if self._wrong_password(body.get("password")):
                     return
-                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json"]
+                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json"]
                 if body.get("with_password"):
                     dateien.append("auth.json")
                 for name in dateien:
@@ -8398,7 +8555,7 @@ def make_handler(app: App):
                 return self._json(200, {"ok": True, "report": ok})
             if aktion in ("create", "update"):
                 was = sum(self._holds(im), [])                 # (what it named before: only what is new must be free)
-                for k in ("name", "area", "category", "property_account", "notes"):
+                for k in ("name", "area", "category", "property_account", "notes", "address"):
                     if k in body:
                         im[k] = body[k]
                 if "in_planning" in body:
@@ -8446,7 +8603,8 @@ def make_handler(app: App):
                             raise ValueError("lease")
                         lz = leases.normalized(raw)
                         if cur is None:
-                            lz["id"] = "l%d" % (max([int(m.group(1)) for m in (re.fullmatch(r"l(\d+)", str(x.get("id") or "")) for x in lst_l) if m] or [0]) + 1)
+                            had = [str(x.get("id") or "") for x in lst_l] + [str(x.get("lease") or "") for x in app.letters_issued() if x.get("property") == str(im.get("id"))]
+                            lz["id"] = "l%d" % (max([int(m.group(1)) for m in (re.fullmatch(r"l(\d+)", x) for x in had) if m] or [0]) + 1)   # (never one a deleted lease had: its invoices stay its own)
                             lst_l.append(lz)
                         else:
                             lz["id"] = cur["id"]
@@ -8854,6 +9012,15 @@ def day_in(k: Any) -> Optional[date]:
         return None
 
 
+def _letters_form(d: Any) -> bool:
+    """letters.json: the letters Kontor made (letter_make), each with its number."""
+    if not isinstance(d, dict) or not _opt(d.get("issued"), list):
+        return False
+    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and e["number"]
+               and all(_opt(e.get(k), str) for k in ("kind", "area", "property", "lease", "tenant", "month", "date", "file", "sha", "replaces", "reason"))
+               and all(e.get(k) is None or _is_num(e[k]) for k in ("net", "vat", "gross", "rate")) for e in d.get("issued") or [])
+
+
 def _mm_history_form(d: Any) -> bool:
     """mm-history.json: the balances and securities read from MoneyMoney's database."""
     if not isinstance(d, dict) or not _opt(d.get("as_of"), str) or not all(_opt(d.get(k), dict) for k in ("accounts", "opening", "securities", "days")):
@@ -8908,6 +9075,9 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     mmh = part("mm_history_src", "s_teil_mm_verlauf", _mm_history_form)
     if mmh:
         out["mm_history_src"] = mmh
+    let = part("letters", "s_teil_rechnungen", _letters_form)
+    if let and let.get("issued"):
+        out["letters"] = let
     mem = backup.get("memory")                           # each note is checked by the memory itself (memory.merge)
     if mem is not None and not (isinstance(mem, dict) and isinstance(mem.get("notes"), list)):
         raise ValueError(tr("s_sicherung_teil_form") % tr("s_teil_gedaechtnis"))
@@ -8976,6 +9146,14 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
             put("receipts.json", lambda: app.store.save("receipts.json", parts["receipts"])); names.append(tr("s_teil_belegindex"))
         if "mm_history_src" in parts:
             put(MM_HISTORY_FILE, lambda: app.store.save(MM_HISTORY_FILE, parts["mm_history_src"])); names.append(tr("s_teil_mm_verlauf"))
+        if "letters" in parts:                   # the letters made: those of the backup added to those made here (a number never twice)
+            def add_letters(cur: dict) -> None:
+                here = [x for x in cur.get("issued") or [] if isinstance(x, dict)]
+                had = {str(x.get("number")) for x in here}
+                cur["issued"] = [x for x in parts["letters"]["issued"] if x["number"] not in had] + here
+            with LETTERS_LOCK:
+                put("letters.json", lambda: app.store.update("letters.json", add_letters, {}))
+            names.append(tr("s_teil_rechnungen"))
         as_saved = app.store.read_raw("config.json")
 
         def settings_back() -> None:
@@ -9055,7 +9233,7 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|state|transactions|categories|mm-history|assistant-changes|assistant-web|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|assistant|chats)(?=\s|$)")

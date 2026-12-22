@@ -24,6 +24,7 @@ from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_
 import mm_categories
 import investments
 import leases
+import letters
 import price_index
 import realestate
 import categorize
@@ -150,9 +151,11 @@ def _shape(cfg: dict) -> dict:
         for f, kind in (("calcs", list), ("documents", list), ("loan_accounts", dict)):
             if f in im and not isinstance(im[f], kind):
                 im.pop(f)
-        for f in ("property_account", "area", "category", "name", "notes"):     # an account, an area, a name: a text
+        for f in ("property_account", "area", "category", "name", "notes", "address"):     # an account, an area, a name: a text
             if f in im and not isinstance(im[f], str):
                 im.pop(f)
+        if isinstance(im.get("address"), str):            # (the property's address on an invoice: as long as its field holds)
+            im["address"] = im["address"][:300]
         if isinstance(im.get("loan_accounts"), dict):
             im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)}
         for f in ("accounts", "loans", "categories"):   # more of what belongs to it: texts each
@@ -216,6 +219,8 @@ def _shape(cfg: dict) -> dict:
             b.pop("form")
         if b.get("form"):
             b["kind"] = "private" if b["form"] == "private" else "company"
+        if "letterhead" in b:                   # its details for the letters Kontor writes for it (letters.py): lines of text
+            b["letterhead"] = letters.company(b["letterhead"])
         if "partners" in b:                     # a partnership's partners (the property calculations take them from here)
             b["partners"] = [dict({"name": text(g.get("name"))[:200], "share_percent": number(g.get("share_percent")),
                                    "tax_rate_percent": number(g.get("tax_rate_percent"))}, **({"me": True} if g.get("me") is True else {}))

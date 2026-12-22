@@ -74,5 +74,6 @@
  "cash-flow-ring": ["Vorjahresvergleich Ausgaben", "Ring Ausgaben"],
  "cash-flow-heatmap": ["Ausgaben je Monat", "Heatmap"],
  "log": ["Protokoll", "Logdatei", "kontor.log", "Internetverbindung"],
- "properties-leases": ["Mietvertrag Indexmiete Schwelle erreicht", "Miete Rückstand Mieter", "Staffelmiete Erhöhung eintragen"]
+ "properties-leases": ["Mietvertrag Indexmiete Schwelle erreicht", "Miete Rückstand Mieter", "Staffelmiete Erhöhung eintragen"],
+ "properties-invoice": ["Dauerrechnung Mieter erstellen", "Rechnung Miete Umsatzsteuer PDF", "Briefkopf Steuernummer Rechnungsnummer"]
 }

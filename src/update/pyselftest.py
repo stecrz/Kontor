@@ -20,8 +20,8 @@ def parts() -> None:
     only when it needs them are tried in works(); tests/test_python.py keeps both true as the program grows)."""
     class Loaded:
         import kontor                               # first: it puts the folders of the parts on the path (kontor.sources)
-        import access, assistant, auth, categorize, changelog, components, core, demo, doc_links, excel, harden, history_import, i18n, investments, leases, llm_local, mac_app
-        import memory, mirror_worlds, netlog, mm_bridge, mm_categories, mm_history, model, pdf_tables, price_index, pyboot, pyruntime, realestate, receipt_text
+        import access, assistant, auth, categorize, changelog, components, core, demo, doc_links, excel, harden, history_import, i18n, investments, leases, letters, llm_local, mac_app
+        import memory, mirror_worlds, netlog, mm_bridge, mm_categories, mm_history, model, pdf_tables, pdf_write, price_index, pyboot, pyruntime, realestate, receipt_text
         import receipts, report, rules, security_names, service, standby, storage, table_text, tax, tls_cert, update_guard, updates
         import web_reader, web_search, webauthn, devices, qr, vat
 
