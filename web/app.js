@@ -325,12 +325,12 @@ const H = {
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
-  mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), briefkopf: t('h_briefkopf'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
+  mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', briefkopf: 'properties-invoice', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -2675,13 +2675,54 @@ function bereichForm(b, i) {
     <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
   </div></div><div class="b-side"><div class="b-mvs"><button class="secondary small b-mv" data-d="-1" title="${t('nach_oben')}">▲</button><button class="secondary small b-mv" data-d="1" title="${t('nach_unten')}">▼</button></div><button class="danger small del">${t('entfernen')}</button></div></div>`;
 }
-// an area's letterhead: its details on the letters Kontor writes for it (letters.py) -- folded while it is empty
+// an area's letterhead: its details on the letters Kontor writes for it (letters.py) -- folded while it is empty. The bank from
+// an account of MoneyMoney (its IBAN and BIC as read, the fields below locked), the logo a picture on the Mac (chosen there only)
 function lhBox(b) {
-  const lh = b.letterhead || {}, any = LH_FIELDS.some(f => String(lh[f] || '').trim());
-  const ph = {short: (lh.name || b.name || ''), signature: (lh.name || b.name || ''), prefix: 'MV', management: t('lh_management_ph')};
+  const lh = b.letterhead || {}, any = LH_FIELDS.some(f => f !== 'color' && String(lh[f] || '').trim());
+  const ph = {short: (lh.name || b.name || ''), signature: (lh.name || b.name || ''), prefix: 'MV', management: t('lh_management_ph'), place: lh.city || '', closing: t('lh_closing_ph')};
+  const acc = lhAccount(lh.account), mac = S.STATUS.local;
+  const field = f => `<label>${t(`lh_${f}`)}</label><input type="text" class="b-lh-f" data-f="${f}" aria-label="${esc(t(`lh_${f}`))}" maxlength="200" value="${esc(lh[f] || '')}"${ph[f] ? ` placeholder="${esc(ph[f])}"` : ''}>`;
+  const own = S.KONTEN.filter(k => !k.group && k.iban).sort((x, y) => (x.area_id !== b.id) - (y.area_id !== b.id));
+  const listed = !lh.account || own.some(k => lhRef(k) === lh.account);
+  const accSel = `<label>${t('lh_account_0', hq('lh_account'))}</label><select class="b-lh-f b-lh-acc" data-f="account" aria-label="${esc(t('lh_account'))}"><option value="">${t('lh_account_hand')}</option>`
+    + own.map(k => `<option value="${esc(lhRef(k))}"${lhRef(k) === lh.account ? ' selected' : ''}>${esc(k.name)} · ${esc(fmtIban(k.iban).slice(0, 9))}${ELL}</option>`).join('')
+    + (listed ? '' : `<option value="${esc(lh.account)}" selected>${esc(t('lh_account_fehlt', String(lh.account).split('|').slice(1).join('|').trim()))}</option>`) + `</select>`;
+  const bankF = f => { const own = lhOwn(acc, f);           // (the account's own shown, locked; what was typed kept beside it)
+    return `<label>${t(`lh_${f}`)}</label><input type="text" class="b-lh-f b-lh-${f}" data-f="${f}" aria-label="${esc(t(`lh_${f}`))}" maxlength="200" value="${esc(own || lh[f] || '')}" data-typed="${esc(lh[f] || '')}"${own ? ' disabled' : ''}>`; };
+  const logo = `<label>${t('lh_logo_0', hq('lh_logo'))}</label><div class="row tight b-lh-logo"><input type="hidden" class="b-lh-f" data-f="logo" value="${esc(lh.logo || '')}"><span class="small b-lh-logo-name">${esc(lh.logo ? lh.logo.split('/').pop() : t('lh_logo_keins'))}</span>`
+    + (mac ? `<button type="button" class="small secondary b-lh-logo-pick" title="${esc(t('lh_logo_waehlen_tip'))}">${t('datei_waehlen_2')}</button><button type="button" class="ghost small b-lh-logo-del" aria-label="${esc(t('lh_logo_entfernen'))}" title="${esc(t('lh_logo_entfernen'))}"${lh.logo ? '' : ' hidden'}>✕</button>` : '') + `</div>`;
+  const color = `<label>${t('lh_color_0', hq('lh_color'))}</label><div class="row tight"><input type="color" class="b-lh-f" data-f="color" aria-label="${esc(t('lh_color'))}" value="${esc(lh.color || LH_COLOR)}"></div>`;
+  const sample = b.id && (S.CFG.areas || []).some(x => x.id === b.id) ? `<div class="row tight"><a class="small" href="/api/letterhead/sample.pdf?area=${encodeURIComponent(b.id)}" target="_blank" rel="noopener" title="${esc(t('lh_muster_tip'))}">${t('lh_muster')}</a></div>` : '';
   return `<details class="b-lh" data-ex="accounts.areas.letterhead"${any ? ' open' : ''}><summary>${esc(any ? [lh.name, lh.city].filter(Boolean).join(' · ') || t('briefkopf') : t('briefkopf_leer'))}</summary><div class="immo-form">`
-    + LH_FIELDS.map(f => `<label>${t(`lh_${f}`)}</label><input type="text" class="b-lh-f" data-f="${f}" aria-label="${esc(t(`lh_${f}`))}" maxlength="200" value="${esc(lh[f] || '')}"${ph[f] ? ` placeholder="${esc(ph[f])}"` : ''}>`).join('')
-    + `</div></details>`;
+    + ['name', 'short', 'street', 'zip', 'city', 'register', 'management', 'tax_number', 'vat_id'].map(field).join('')
+    + accSel + field('bank') + bankF('iban') + bankF('bic')
+    + ['phone', 'email', 'prefix', 'place', 'closing', 'signature'].map(field).join('') + logo + color
+    + `</div>${sample}</details>`;
+}
+const LH_COLOR = '#1f4e79';          // letters.DEFAULT_COLOR
+const lhRef = k => k.uuid + ' | ' + k.name;
+const lhAccount = ref => { const u = String(ref || '').split('|')[0].trim(); return u ? S.KONTEN.find(k => k.uuid === u && !k.group && k.iban) : null; };
+const lhWas = it => (((S.CFG.areas || []).find(a => a.id === $('.b-id', it).value) || {}).letterhead || {});
+const fmtIban = s => String(s || '').replace(/\s+/g, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+const lhOwn = (acc, f) => !acc ? '' : f === 'iban' ? fmtIban(acc.iban) : f === 'bic' ? (acc.bic || '') : '';   // what the account gives (no BIC in MoneyMoney: none)
+// the letterhead's own controls: an account chosen -- IBAN and BIC its own (locked); a logo chosen at the Mac, or taken out
+function bindLetterhead(box) {
+  box.addEventListener('change', e => {
+    const sel = e.target.closest('.b-lh-acc'); if (!sel) return;
+    const acc = lhAccount(sel.value), it = sel.closest('.b-lh');
+    for (const f of ['iban', 'bic']) {                       // the account's own shown and locked; where it gives none, what was typed
+      const inp = $(`.b-lh-${f}`, it), own = lhOwn(acc, f);
+      if (!inp.disabled) inp.dataset.typed = inp.value;
+      inp.value = own || inp.dataset.typed || ''; inp.disabled = !!own;
+    }
+  });
+  box.addEventListener('click', async e => {
+    const pick = e.target.closest('.b-lh-logo-pick'), off = e.target.closest('.b-lh-logo-del'); if (!pick && !off) return;
+    const it = e.target.closest('.b-lh'), inp = $('.b-lh-f[data-f="logo"]', it), name = $('.b-lh-logo-name', it);
+    if (off) { inp.value = ''; name.textContent = t('lh_logo_keins'); off.hidden = true; return; }
+    toast(t('dateiauswahl_am_mac_geoeffnet'), 4000);
+    try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('lh_logo_prompt')}); if (r.ok) { inp.value = r.path; name.textContent = r.name; $('.b-lh-logo-del', it).hidden = false; } else toast(r.text); } catch (er) { toast(er.message, 5000); }
+  });
 }
 // a partnership's partners (Konten & Regeln -> Bereiche): the property calculations of the area take them from here; the row that
 // is you sets your share (the field "Anteil" shows it, locked)
@@ -2738,7 +2779,7 @@ function collectBereiche() {
     // (kept also while another form is chosen: it counts only for a partnership, and is there again when you choose one back)
     partners: $$('.b-g', it).map(r => ({name: $('.b-g-name', r).value.trim(), share_percent: numOrNull($('.b-g-anteil', r).value), tax_rate_percent: numOrNull($('.b-g-steuer', r).value), ...($('.b-g-ich', r).checked ? {me: true} : {})}))
       .filter(g => g.name || g.share_percent != null),
-    letterhead: Object.fromEntries($$('.b-lh-f', it).map(x => [x.dataset.f, x.value.trim()]).filter(([, v]) => v)),
+    letterhead: Object.fromEntries($$('.b-lh-f', it).map(x => [x.dataset.f, (x.disabled ? x.dataset.typed || '' : x.value).trim()]).filter(([f, v]) => v && !(f === 'color' && v.toLowerCase() === LH_COLOR && !lhWas(it).color))),
     // an account given its area under Konten (locked here): in its area, and wherever it was listed before -- kept as it was
     accounts: $$('.b-k', it).filter(c => c.dataset.fixed ? c.checked || c.dataset.listed : c.checked && !c.disabled).map(c => c.value) }));
   if (cfg.areas.length && !cfg.areas.some(b => b.main_area)) cfg.areas[0].main_area = true;
@@ -7257,7 +7298,7 @@ function lsCard(l, s, im) {
 }
 // the Dauermietrechnungen of the property's leases (letters.py): loaded when the tab is shown and after one is made; the form of one
 const LSI = {pid: '', data: null, open: null, month: '', reason: '', err: ''};
-const LH_FIELDS = ['name', 'short', 'street', 'zip', 'city', 'register', 'management', 'tax_number', 'vat_id', 'bank', 'iban', 'bic', 'phone', 'email', 'prefix', 'signature'];
+const LH_FIELDS = ['name', 'short', 'street', 'zip', 'city', 'register', 'management', 'tax_number', 'vat_id', 'account', 'bank', 'iban', 'bic', 'phone', 'email', 'prefix', 'place', 'closing', 'signature', 'logo', 'color'];
 const lhMissing = lh => { lh = lh || {}; const m = ['name', 'street', 'zip', 'city'].filter(f => !String(lh[f] || '').trim());
   if (!String(lh.tax_number || '').trim() && !String(lh.vat_id || '').trim()) m.push('tax_number'); return m; };
 async function lsInvLoad(pid) {
@@ -11478,7 +11519,7 @@ function bind(main) {
   const et = $('#e-theme', main); if (et) et.addEventListener('change', () => { try { LS.set('kontor.theme', et.value); } catch (e) {} applyTheme(et.value); route(); });
   $$('.pal-sw', main).forEach(b => b.addEventListener('click', () => { try { LS.set('kontor.palette', b.dataset.pal); } catch (e) {} applyTheme(themeGet()); route(); }));
   for (const wl of [$('#w-lang', main), $('#e-lang', main)]) if (wl) wl.addEventListener('change', async () => { if (wl.value === LANG) return; try { await api('/api/language', {language: wl.value}); setLang(wl.value); } catch (e) { wl.value = LANG; toast(e.message, 5000); } });
-  const abr = $('#add-bereich', main); if (abr) { bindBereichKonten(main); bindBereichGes($('#bereiche', main)); abr.addEventListener('click', () => { $('#bereiche').insertAdjacentHTML('beforeend', bereichForm({name: t('neuer_bereich'), id: '', accounts: [], main_area: false}, $$('#bereiche .item').length)); bindDel(main); bindBereichKonten($('#bereiche .item:last-child')); bereichMvState(); }); }
+  const abr = $('#add-bereich', main); if (abr) { bindBereichKonten(main); bindBereichGes($('#bereiche', main)); bindLetterhead($('#bereiche', main)); abr.addEventListener('click', () => { $('#bereiche').insertAdjacentHTML('beforeend', bereichForm({name: t('neuer_bereich'), id: '', accounts: [], main_area: false}, $$('#bereiche .item').length)); bindDel(main); bindBereichKonten($('#bereiche .item:last-child')); bereichMvState(); }); }
   const bli = $('#bereiche', main); if (bli) {
     bereichMvState();
     bli.addEventListener('click', e => {

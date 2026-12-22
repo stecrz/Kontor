@@ -38,12 +38,19 @@ scenario). The row "ich" sets **Anteil** (the field then shows it, locked). Savi
 another form is chosen, but it counts only for a partnership.
 
 ### accounts.areas.letterhead — Briefkopf
-The area's details on the letters Kontor writes for it (the Dauermietrechnung: properties.leases.invoice): Firma, Kurzname (the
-large line at the top, one line; empty: the company), Straße, PLZ, Ort, Register, Geschäftsführung (GmbH, KG: § 35a GmbHG,
-§ 125a HGB), Steuernummer, USt-IdNr., Bank, IBAN, BIC, Telefon,
-E-Mail, Nummernkreis (the prefix of the numbers, e.g. MV → MV-2027-01; capitals, figures and "-" only), Grußzeile (under the
-greeting; empty: the company). Needed for an invoice: company, street, postcode, town and tax number or VAT ID. A letter takes
-them as they are on the day it is made -- one made before keeps its own. Folded while empty.
+The area's details on every document Kontor writes for it (so far the Dauermietrechnung: properties.leases.invoice): Firma,
+Kurzname (the large line at the top where no logo is set, one line; empty: the company), Straße, PLZ, Ort, Register,
+Geschäftsführung (GmbH, KG: § 35a GmbHG, § 125a HGB), Steuernummer, USt-IdNr.; **Konto für die Bankverbindung** (an account of
+MoneyMoney with an IBAN, the area's own first; chosen: IBAN and BIC are that account's as MoneyMoney holds them when a document
+is made – the fields IBAN and BIC then locked, showing them; a BIC only where MoneyMoney holds one, else the one typed; an
+account gone from MoneyMoney: named "(nicht in MoneyMoney gefunden)", the typed ones count), Bank, IBAN, BIC, Telefon, E-Mail,
+Nummernkreis (the prefix of the numbers, e.g. MV → MV-2027-01; capitals, figures and "-" only), Ort für die Datumszeile (empty:
+the town), Grußformel (empty: "Mit freundlichen Grüßen"), Unterschrift (under the greeting; empty: the company), **Logo** (a PNG
+or JPEG on this Mac, chosen at the Mac only; its file name shown; not found or not a picture: the document is made without it),
+**Farbe** (of the two rules round the logo and the one over the footer; default dark blue #1f4e79). "Muster ansehen" (once the
+area is saved) opens a sample PDF of made-up content in the letterhead as saved – nothing kept, no number given. Needed for an
+invoice: company, street, postcode, town and tax number or VAT ID. A document takes them as they are on the day it is made –
+one made before keeps its own. Folded while empty.
 
 ## accounts.accounts — Konten
 One row per account of MoneyMoney (no groups): its area, balance-sheet position, source of its history, online/offline,

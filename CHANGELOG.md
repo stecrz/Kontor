@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.293 (2026-12-22 14:45)
+- Bereiche: Briefkopf mit Logo, Farbe, Ort und Grußformel; Bankverbindung aus einem Konto in MoneyMoney
+- Dokumente: Briefvorlage nach DIN 5008 mit der Schrift des Macs eingebettet; „Muster ansehen“ zeigt den Briefkopf
+- Immobilien: Dauerrechnung im neuen Briefkopf, abgelegt im Belegordner unter Export/Dokumente
+
 ## 3.18.292 (2026-12-22 12:30)
 - Entwicklung: Seiten-Test der Dauerrechnung startet den Browser vor dem Umstellen von HOME
 

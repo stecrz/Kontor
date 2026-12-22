@@ -113,8 +113,17 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Zeilen in den Rändern, nichts übereinander, Seite n von m, gleiche Bytes, ein langes Wort in linearer Zeit; § 14 UStG, Pflichtangaben
   ganz (umbrochen, nie gekürzt), Empfänger nötig, Beträge auf den Cent, Nummernkreis, neue fällig bei Stufe oder geändertem Betrag;
   der Dienst: erst nach dem Klick, Vorschau ohne Nummer, nie über eine Datei, nie eine Nummer zweimal – auch nach verlorenem
-  Verzeichnis (Dateien, Dokumente, iCloud-Platzhalter) –, kein Halbes bei Fehlern, kein Erbe eines gelöschten Vertrags, Sicherung,
-  nie in der Demo; `random_invoices` im Nachtlauf)
+  Verzeichnis (Dateien, Dokumente, iCloud-Platzhalter, der frühere Ordner `Rechnungen`) –, kein Halbes bei Fehlern, kein Erbe eines
+  gelöschten Vertrags, Sicherung, nie in der Demo; die Briefvorlage: eingebettete TrueType-Schrift – nur die benutzten Glyphen samt
+  ihren Teilen, zurückgelesen über ToUnicode, Breiten aus hmtx, cmap 4 und 12, fsType-Matrix, Futura vor Helvetica vor keiner, eine
+  beschädigte Schrift nie mehr als übergangen (300 Fälle), eine Zeichentabelle, die nichts benennt, nie endlos, eine echte Schrift der
+  Maschine mit pdftotext –; Bilder (PNG jeder Farbart und jedes Filters, Transparenz auf das Byte – gefiltert, wie ein Leser es
+  entfiltert –, 6000 Pixel je Seite in Sekunden, Palette über Weiß, JPEG ohne EXIF/XMP/IPTC/Kommentar und was nach seinem Ende steht,
+  was nicht geht, benannt); die Vorlage nach DIN 5008 B auf den Punkt (Logo zwischen den Linien, Absenderzeile, Anschriftfeld, Datum,
+  Linien der Tabelle, Falz- und Lochmarken, Farbe); Muster ohne Nummer und Datei, Bankverbindung aus dem gewählten Konto (nur über
+  seine UUID, nie ein gleichnamiges), das Konto im Paket wie jeder Kontoverweis, Logo nur am Mac gesetzt (vom iPhone, aus Paketen und
+  Sicherungen nie);
+  `random_invoices` und `random_letters` im Nachtlauf)
 - `test_scenarios` (Lebensfälle über Bereiche: Einlagen, Kauf, Darlehen, Auslagen; Monats-/Jahreswechsel, gemischt)
 - `test_worlds` (Zufallswelten: 1–3 Privatpersonen, bis 4 Firmen, Beteiligungen untereinander, Darlehen, PayPal, Miete, Überweisungen zwischen allen – alles geht auf, nichts bleibt unklar; Zeitraum zehn Tage bis vier Jahre mit Ende 2023–2027, je Bereich ruhig, ein Jahr ohne Buchung, konstant, stark schwankend, ein Schub von Hunderten Buchungen, saisonal, Konten, die mitten im Zeitraum beginnen oder enden – ähnlich in `test_rule_worlds` und `test_cashflow`; dazu feste Sonderfälle an jeder Art Tag zwischen jeder Art Bereich; jede Investition jeder Welt: ihre Rechnung geht auf und stimmt mit den Zeilen des Cashflows und dem Wert der Bilanz überein – `check_account`)
 - `test_sequences` (Bearbeitungsfolgen durch den Dienst auf einer Datenwelt: zuordnen, zurücknehmen, Konflikte, Regeln, Bereiche, Einstellungen, Änderungen in MoneyMoney – eigene Kategorien, neue und gelöschte Buchungen, umbenannte Konten, nicht erreichbar –, Abgleiche dazwischen, eine kleine Änderung der Einstellungen (Sprache, Bereiche, Zeitraum), während ein Abgleich speichert – sie bleibt; auch Unsinn: unbekannte oder falsche Umsatz-Nummern, Ordner als Kategorie, dasselbe zweimal, Bereich ohne Konten oder ein Konto in zwei Bereichen, Namen aus Leerzeichen oder Markup, absurde Zahlen und Daten. Nach jedem Schritt: kein Fehler des Dienstes, jeder Monat bis auf den Cent erklärt (jede Abweichung benannt), Vermögen gleich den Kontoständen, die Kontor gelesen hat, nach einem Abgleich gleich MoneyMoney; die Anfragen der Seiten antworten; in MoneyMoney nur Kategorien auf Umsätzen, die zugeordnet oder zurückgenommen wurden – gewählt oder zuvor dort –, Buchungen nur in Offline-Konten und nur im Abgleich)

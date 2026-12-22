@@ -25,7 +25,11 @@ the font metrics of Helvetica and Helvetica-Bold from Adobe's AFM files
 is a trademark of Linotype AG and/or its subsidiaries), which may be used,
 copied and distributed for any purpose and without charge; shipped, with
 their notices, in src/documents/pdf_write.py. The fonts themselves are not
-part of Kontor: a PDF reader shows its own.
+part of Kontor: a PDF reader shows its own. On a Mac the letters are set in
+the Mac's own Futura (else Helvetica): Kontor reads it from macOS's font
+folders and embeds the letters used in the PDF only where the font's own
+embedding permission (OpenType OS/2 fsType) allows it; these fonts belong to
+their makers and are not shipped with Kontor.
 
 The balance sheet in today's purchasing power uses the consumer price index
 for Germany (Verbraucherpreisindex, 2020 = 100): source Statistisches

@@ -9,6 +9,8 @@ import os
 import random
 import re
 import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,7 +25,10 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F            # noqa: E402
 import leases                   # noqa: E402
 import letters as LT            # noqa: E402
+import pdf_fonts as PF         # noqa: E402
 import pdf_write as P           # noqa: E402
+from i18n import tr             # noqa: E402
+from receipts import Belege     # noqa: E402
 
 COMPANY = {"name": "Muster Verwaltung GbR", "short": "MUSTER", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt",
            "register": "Amtsgericht Musterstadt, GsR 123", "tax_number": "123/456/78901", "bank": "Musterbank",
@@ -81,12 +86,13 @@ def pages(pdf: bytes):
     return out
 
 
-def overlaps(ps) -> list:
-    """Text runs of a page that lie over each other (each run's box: its width, from a quarter of its size below the line to
-    four fifths above) -- none on an invoice."""
+def overlaps(ps, fonts=None) -> list:
+    """Text runs of a page that lie over each other (each run's box: its width in the letter's fonts, from a quarter of its size
+    below the line to four fifths above) -- none on an invoice."""
+    fonts = fonts or P.HELVETICA
     out = []
     for n, runs in enumerate(ps, 1):
-        box = [(x, x + P.width(t, size, bold), y - size * 0.25, y + size * 0.8, t) for x, y, t, size, bold in runs if t.strip()]
+        box = [(x, x + P.width(t, size, bold, fonts[1 if bold else 0]), y - size * 0.25, y + size * 0.8, t) for x, y, t, size, bold in runs if t.strip()]
         for i, a in enumerate(box):
             for b in box[i + 1:]:
                 if a[0] < b[1] - 0.01 and b[0] < a[1] - 0.01 and a[2] < b[3] - 0.01 and b[2] < a[3] - 0.01:
@@ -325,6 +331,60 @@ class Invoice(unittest.TestCase):
             self.assertIn("".join(P.clean(v).split()), flat, v)
 
 
+class LogoInPackages(unittest.TestCase):
+    """The logo is a path on this Mac: never in a settings package, never set by one (nor by a save from elsewhere) -- kept as
+    stored; the rest of the letterhead travels."""
+
+    def test_the_logo_stays_on_this_mac(self):
+        import core
+        lh = dict(COMPANY, logo="/Library/Muster/Logo.png", account="u-1 | Giro", color="#7a1f3d")
+        cfg = core.merged_config({"areas": [{"id": "a1", "name": "Muster", "kind": "company", "letterhead": lh}]})
+        pkg = core.export_package(cfg)
+        sent = pkg["config"]["areas"][0]["letterhead"]
+        self.assertNotIn("logo", sent)
+        self.assertEqual((sent["name"], sent["color"]), ("Muster Verwaltung GbR", "#7a1f3d"))
+        # read in here: the logo as stored; one sent along is passed over; an area without one stored gets none
+        evil = json.loads(json.dumps(pkg)); evil["config"]["areas"][0]["letterhead"]["logo"] = "/etc/passwd"
+        got, _u, _r = core.import_package(cfg, evil, None, "replace")
+        self.assertEqual(next(b for b in got["areas"] if b["id"] == "a1")["letterhead"]["logo"], "/Library/Muster/Logo.png")
+        bare = core.merged_config({"areas": [{"id": "a1", "name": "Muster", "kind": "company", "letterhead": dict(COMPANY)}]})
+        got, _u, _r = core.import_package(bare, evil, None, "replace")
+        self.assertFalse(next(b for b in got["areas"] if b["id"] == "a1")["letterhead"].get("logo"))
+        # a save from elsewhere (keep_documents): the same
+        sent_cfg = json.loads(json.dumps(cfg)); sent_cfg["areas"][0]["letterhead"]["logo"] = "/tmp/x.png"
+        self.assertEqual(core.keep_documents(sent_cfg, cfg)["areas"][0]["letterhead"]["logo"], "/Library/Muster/Logo.png")
+        sent_cfg["areas"][0]["letterhead"].pop("logo")
+        self.assertEqual(core.keep_documents(sent_cfg, cfg)["areas"][0]["letterhead"]["logo"], "/Library/Muster/Logo.png")
+        self.assertFalse(core.keep_documents(json.loads(json.dumps(sent_cfg)), bare)["areas"][0]["letterhead"].get("logo"))
+        # a backup read back (at the Mac): the logo as set here, never one the file names
+        import service as MS
+        back = json.loads(json.dumps(cfg)); back["areas"][0]["letterhead"]["logo"] = "/Library/Muster/Scan.jpg"
+        self.assertEqual(MS.restored_config(cfg, back)["areas"][0]["letterhead"]["logo"], "/Library/Muster/Logo.png")
+        self.assertFalse(MS.restored_config(bare, back)["areas"][0]["letterhead"].get("logo"))
+        self.assertEqual(MS.restored_config(cfg, back)["areas"][0]["letterhead"]["name"], "Muster Verwaltung GbR")
+
+    def test_the_account_of_the_bank_travels_like_every_other(self):
+        """letterhead.account is a reference to an account like the others: in a package without UUIDs by its path, read in
+        by it (here: the same account again), one not found named as unresolved."""
+        import core
+        from model import Ledger, accounts_from_export, tx_from_export
+        from test_e2e import MockBridge, reset_mock
+        reset_mock()
+        led = Ledger(accounts_from_export(MockBridge.state["accounts"]), tx_from_export(MockBridge.state["txs"]))
+        a = led.accounts[F.uid("ga.kk")]
+        cfg = core.merged_config({"areas": [{"id": "a1", "name": "Muster", "kind": "company", "accounts": [],
+                                             "letterhead": dict(COMPANY, account="%s | %s" % (a.uuid, a.name))}]})
+        pkg = core.export_package(cfg, "Test", strip_uuids=True, ledger=led)
+        self.assertEqual(pkg["config"]["areas"][0]["letterhead"]["account"], a.path)
+        self.assertNotIn(a.uuid, json.dumps(pkg))
+        got, unresolved, _r = core.import_package(core.merged_config({}), pkg, led, "replace")
+        self.assertEqual(unresolved, [])
+        self.assertEqual(next(b for b in got["areas"] if b["id"] == "a1")["letterhead"]["account"], "%s | %s" % (a.uuid, a.name))
+        gone = json.loads(json.dumps(pkg)); gone["config"]["areas"][0]["letterhead"]["account"] = "Nirgendbank Giro"
+        got, unresolved, _r = core.import_package(core.merged_config({}), gone, led, "replace")
+        self.assertEqual([(u["field"], u["label"]) for u in unresolved], [("areas.letterhead", "Nirgendbank Giro")])
+
+
 # -- the service ----------------------------------------------------------------------------------------------------------------
 import test_e2e as T            # noqa: E402
 
@@ -364,7 +424,8 @@ class Service(T._AppBase):
         self.assertEqual(code, 200, r)
         e = r["letter"]
         self.assertEqual((e["number"], e["month"], e["gross"], e["replaces"]), ("MV-%d-01" % T.TODAY.year, month, 13090.0, ""))
-        self.assertTrue(e["file"].startswith(os.path.join(self.folder, "Rechnungen")))
+        self.assertTrue(e["file"].startswith(os.path.join(self.folder, "Export", "Dokumente") + os.sep))   # (where the tax package goes: not
+        self.assertNotIn(e["file"], [os.path.join(self.folder, x["path"]) for x in Belege(self.app.store, self.app.config).listing()])  # a receipt)
         with open(e["file"], "rb") as f:
             self.assertIn("Dauerrechnung Nr. " + e["number"], text(f.read()))
         self.assertEqual(oct(os.stat(e["file"]).st_mode & 0o777), "0o600")
@@ -410,7 +471,7 @@ class Service(T._AppBase):
         m = self.call("/api/properties/invoices?id=o1")[1]["leases"]["l1"]["due"]
         y = T.TODAY.year                                                         # (Kontor's today in these tests -- not the clock's)
         name = next(b.get("name") for b in self.app.config["areas"] if b.get("id") == self.area)
-        where = os.path.join(self.folder, "Rechnungen", re.sub(r"[^\w .,()-]+", "_", name).strip(" ._"), str(y))
+        where = os.path.join(self.folder, "Export", "Dokumente", re.sub(r"[^\w .,()-]+", "_", name).strip(" ._"), str(y))
         os.makedirs(where)
         squat = os.path.join(where, "MV-%d-01 Dauerrechnung Muster Handel GmbH.pdf" % y)
         with open(squat, "wb") as f:
@@ -526,8 +587,830 @@ class Service(T._AppBase):
     def test_never_in_the_demo(self):
         import service as MS
         self.assertIn("/api/properties/invoice", MS.DEMO_NEVER)
-        self.assertTrue({"/api/properties/invoices", "/api/properties/invoice.pdf"} <= MS.DEMO_GET)
+        self.assertTrue({"/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf"} <= MS.DEMO_GET)
         self.assertFalse(MS.demo_allowed("POST", "/api/properties/invoice", {}))
+
+    # -- the letterhead: its sample, the bank from MoneyMoney, the logo (a picture on this Mac), where documents go ------------
+    def sample(self, area=None):
+        code, data, _h = self.call("/api/letterhead/sample.pdf?area=" + (area or self.area), raw=True)
+        return code, data
+
+    def put(self, lh, at_mac=True):
+        cfg = json.loads(json.dumps(self.app.config))
+        for b in cfg["areas"]:
+            if b.get("id") == self.area:
+                b["letterhead"] = lh
+        if at_mac:
+            return self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")
+        with mock.patch.object(self.srv.RequestHandlerClass, "_at_mac", lambda h, s: False):        # (an added iPhone)
+            return self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")
+
+    def lh(self):
+        return next(b for b in self.app.config["areas"] if b.get("id") == self.area)["letterhead"]
+
+    def test_the_sample_shows_the_letterhead_and_keeps_nothing(self):
+        code, data = self.sample()
+        self.assertEqual(code, 200)
+        s = text(data)
+        for want in ("Muster Verwaltung GbR", "Muster – Rechnung Nr. MV-%d-00" % T.TODAY.year, "Seite 1 von 1", "Steuernummer: 123/456/78901",
+                     LT.euro(LT.sample_figures()["gross"] / 100.0), "IBAN: DE02 1001 0010 0006 8201 01", "Mit freundlichen Grüßen"):
+            self.assertIn(want, s)
+        self.assertEqual((self.app.letters_issued(), self.files()), ([], []))           # (a look: no number, no file)
+        self.assertEqual(self.sample("nirgends")[0], 404)
+        self.put({})                                                                      # (nothing entered yet: still a look, the area's name)
+        code, data = self.sample()
+        name = next(b.get("name") for b in self.app.config["areas"] if b.get("id") == self.area)
+        self.assertEqual(code, 200); self.assertIn(name, text(data))
+
+    def test_the_bank_from_the_account_in_moneymoney(self):
+        """An account chosen: its IBAN as MoneyMoney holds it now (and its BIC where it holds one) -- what was typed only where
+        none is chosen or it is gone."""
+        ref = F.uid("ga.kk") + " | Stadtbank Kontokorrent"
+        self.assertEqual(self.put(dict(COMPANY, account=ref))[0], 200)
+        s = text(self.sample()[1])
+        self.assertIn("IBAN: DE02 7015 0000 0000 5949 37", s)
+        self.assertIn("BIC: MUSTDEXX", s)                                                 # (a bank code there, no BIC: as typed)
+        acc = self.app.ledger.resolve(ref)
+        with mock.patch.object(acc, "bank_code", "STADDEMMXXX"):
+            self.assertIn("BIC: STADDEMMXXX", text(self.sample()[1]))
+            comp = self.app.letter_company(next(b for b in self.app.config["areas"] if b.get("id") == self.area))
+            self.assertEqual((comp["iban"], comp["bic"]), ("DE02701500000000594937", "STADDEMMXXX"))
+        self.put(dict(COMPANY, account="00000000-0000-0000-0000-000000000000 | Weg"))      # (the account gone: as typed)
+        self.assertIn("IBAN: DE02 1001 0010 0006 8201 01", text(self.sample()[1]))
+        # gone, and another account bears its name: never that one's IBAN (the tenant would pay into it) -- as typed
+        self.put(dict(COMPANY, account="00000000-0000-0000-0000-000000000000 | Hausbank Giro"))
+        s = text(self.sample()[1])
+        self.assertIn("IBAN: DE02 1001 0010 0006 8201 01", s); self.assertNotIn("DE02 1203", s)
+        self.put(dict(COMPANY, account=F.uid("ga.kk").upper()))                            # (its UUID alone, in capitals: found)
+        self.assertIn("IBAN: DE02 7015 0000 0000 5949 37", text(self.sample()[1]))
+
+    def test_the_logo_set_at_the_mac_checked_and_drawn(self):
+        home = os.environ["HOME"]
+        logo, bad = os.path.join(home, "Logo.png"), os.path.join(home, "Logo.txt")
+        with open(logo, "wb") as f:
+            f.write(png(40, 10, 6, rgba(40, 10)))
+        with open(bad, "w") as f:
+            f.write("kein Bild")
+        self.assertNotIn(b"/Subtype /Image", self.sample()[1])                              # (none set: the short name)
+        code, r = self.put(dict(COMPANY, logo=bad))
+        self.assertEqual(code, 400); self.assertEqual(r["error"], tr("s_logo_falsch"))
+        code, r = self.put(dict(COMPANY, logo=os.path.join(home, "fehlt.png")))
+        self.assertEqual(code, 400); self.assertEqual(r["error"], tr("s_datei_nicht_gefunden"))
+        self.assertEqual(self.put(dict(COMPANY, logo=logo))[0], 200)
+        self.assertEqual(self.lh()["logo"], logo)
+        data = self.sample()[1]
+        self.assertIn(b"/Subtype /Image", data); self.assertIn(b"/SMask", data)
+        self.assertNotIn("MUSTER", [r[2] for p in pages(data) for r in p])
+        # gone or damaged later: the letter without it (never an error), the path not in the log
+        os.remove(logo)
+        with self.assertLogs(level="WARNING") as cm:
+            code, data = self.sample()
+        self.assertEqual(code, 200); self.assertNotIn(b"/Subtype /Image", data)
+        self.assertFalse(any(home in m for m in cm.output))
+        # from an added iPhone: the logo stays as the Mac set it, whatever comes (a path is chosen at the Mac only)
+        with open(logo, "wb") as f:
+            f.write(png(40, 10, 6, rgba(40, 10)))
+        self.assertEqual(self.put(dict(COMPANY, logo=bad), at_mac=False)[0], 200)
+        self.assertEqual(self.lh()["logo"], logo)
+        self.assertEqual(self.put(dict(COMPANY, name="Muster Neu GbR"), at_mac=False)[0], 200)
+        self.assertEqual((self.lh()["logo"], self.lh()["name"]), (logo, "Muster Neu GbR"))
+        self.assertEqual(self.put(dict(COMPANY, logo=""))[0], 200)                         # (at the Mac: taken away)
+        self.assertNotIn("logo", {k for k, v in self.lh().items() if v})
+
+    def test_numbers_in_the_folder_used_before_still_count(self):
+        """Invoices went to Rechnungen/ in the receipt folder at first: their numbers are taken; a new one goes to Export/Dokumente."""
+        y = T.TODAY.year
+        name = next(b.get("name") for b in self.app.config["areas"] if b.get("id") == self.area)
+        old = os.path.join(self.folder, "Rechnungen", re.sub(r"[^\w .,()-]+", "_", name).strip(" ._"), str(y))
+        os.makedirs(old)
+        with open(os.path.join(old, "MV-%d-04 Dauerrechnung Muster Handel GmbH.pdf" % y), "wb") as f:
+            f.write(b"%PDF")
+        m = self.call("/api/properties/invoices?id=o1")[1]["leases"]["l1"]["due"]
+        code, r = self.call("/api/properties/invoice", {"id": "o1", "lease_id": "l1", "month": m})
+        self.assertEqual((code, r["letter"]["number"]), (200, "MV-%d-05" % y))
+        self.assertEqual(os.path.dirname(r["letter"]["file"]), os.path.join(self.folder, "Export", "Dokumente", os.path.basename(os.path.dirname(old)), str(y)))
+        self.assertEqual(r["letter"]["company"], "Muster Verwaltung GbR")                 # (the name of the day it was made)
+
+
+# -- a TrueType font made here (no font file in the repo): a few glyphs (boxes), a composite one, the tables a reader needs ---
+def _box(x0, y0, x1, y1) -> bytes:
+    """A simple glyph: one contour of four points (all on the curve, coordinates as 16-bit deltas)."""
+    pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    xs, ys, px, py = b"", b"", 0, 0
+    for x, y in pts:
+        xs += struct.pack(">h", x - px); ys += struct.pack(">h", y - py); px, py = x, y
+    return struct.pack(">hhhhh", 1, x0, y0, x1, y1) + struct.pack(">H", 3) + struct.pack(">H", 0) + bytes([1] * 4) + xs + ys
+
+
+def font_tables(name="Muster-Regular", fs_type=0, chars="", upem=1000, fmt12=False, version=4):
+    """The tables of a font: glyph 0 (.notdef), one box per letter of chars (width 400 + 7 per glyph number), "¨" and "Ä" as a
+    composite of "A" and "¨" where both are there. (code point -> glyph) by cmap 4, and 12 where asked (also beyond the BMP)."""
+    chars = "".join(dict.fromkeys(chars or " ?AÄÖÜäöüßHalo€.,-–„“0123456789MusterGbRlEUnchtSiekrw:()/€"))
+    order = [c for c in chars if c != "Ä"]
+    if "A" in order and "Ä" in chars:
+        order.append("\u00a8")
+    glyphs, cmap = [_box(50, 0, 350, 700)], {}
+    for c in order:
+        cmap[c] = len(glyphs)
+        glyphs.append(b"" if c == " " else _box(60, 0, 300 + (len(glyphs) % 50), 600))
+    if "A" in order and "Ä" in chars:                      # composite: A and the dieresis above it
+        cmap["Ä"] = len(glyphs)
+        comp = struct.pack(">hhhhh", -1, 0, 0, 400, 800)
+        comp += struct.pack(">HHhh", 0x0001 | 0x0002 | 0x0020, cmap["A"], 0, 0)
+        comp += struct.pack(">HHhh", 0x0001 | 0x0002, cmap["\u00a8"], 0, 150)
+        glyphs.append(comp)
+    n = len(glyphs)
+    glyf, loca = b"", [0]
+    for g in glyphs:
+        glyf += g + b"\0" * (-len(g) % 4)
+        loca.append(len(glyf))
+    adv = [400 + 7 * i for i in range(n)]
+    head = struct.pack(">IIIIHHqqhhhhHHhhh", 0x00010000, 0x00010000, 0, 0x5F0F3CF5, 0, upem, 0, 0, 0, -200, 900, 900, 0, 3, 2, 1, 0)
+    hhea = struct.pack(">Ihhh", 0x00010000, 800, -200, 0) + struct.pack(">Hhhhhhh", max(adv), 0, 0, 900, 1, 0, 0) + b"\0" * 8 + struct.pack(">hH", 0, n)
+    maxp = struct.pack(">IH", 0x00010000, n) + struct.pack(">13H", 64, 4, 64, 4, 2, 0, 0, 0, 0, 0, 0, 2, 1)
+    os2 = struct.pack(">HhHHH", version, 500, 400, 5, fs_type) + b"\0" * (96 - 10)
+    if version >= 2:
+        os2 = os2[:88] + struct.pack(">h", 700) + os2[90:]
+    hmtx = b"".join(struct.pack(">Hh", a, 0) for a in adv)
+    bmp = sorted((ord(c), g) for c, g in cmap.items() if ord(c) <= 0xFFFF)
+    segs = [(cp, cp, (g - cp) & 0xFFFF) for cp, g in bmp] + [(0xFFFF, 0xFFFF, 1)]
+    sc = len(segs)
+    f4 = struct.pack(">HHH", 4, 0, 0) + struct.pack(">HHHH", 2 * sc, 0, 0, 0)
+    f4 += b"".join(struct.pack(">H", e) for _, e, _ in segs) + b"\0\0" + b"".join(struct.pack(">H", s) for s, _, _ in segs)
+    f4 += b"".join(struct.pack(">H", d) for _, _, d in segs) + b"\0\0" * sc
+    f4 = f4[:2] + struct.pack(">H", len(f4)) + f4[4:]
+    subs = [(3, 1, f4)]
+    if fmt12:
+        groups = sorted((ord(c), g) for c, g in cmap.items())
+        subs.append((3, 10, struct.pack(">HHIII", 12, 0, 16 + 12 * len(groups), 0, len(groups)) + b"".join(struct.pack(">III", cp, cp, g) for cp, g in groups)))
+    cm = struct.pack(">HH", 0, len(subs))
+    off = 4 + 8 * len(subs)
+    body = b""
+    for p, e, t in subs:
+        cm += struct.pack(">HHI", p, e, off + len(body)); body += t
+    cm += body
+    ps = name.encode("utf-16-be")
+    nm = struct.pack(">HHH", 0, 1, 18) + struct.pack(">6H", 3, 1, 0x409, 6, len(ps), 0) + ps
+    post = struct.pack(">IiHhI", 0x00030000, 0, 0, 0, 0) + b"\0" * 16
+    tables = {"head": head, "hhea": hhea, "maxp": maxp, "OS/2": os2, "hmtx": hmtx, "cmap": cm, "loca": struct.pack(">%dI" % len(loca), *loca),
+              "glyf": glyf, "name": nm, "post": post, "prep": b"\xb0\x01", "cvt ": b"\0\x10"}
+    return tables, cmap, adv
+
+
+def sfnt(tables, magic=b"\x00\x01\x00\x00") -> bytes:
+    return _layout([tables], magic)[0]
+
+
+def _layout(fonts, magic=b"\x00\x01\x00\x00", collection=False):
+    """One font (or a collection of them): directories first, then every table on four bytes, offsets from the file's start."""
+    dir_len = [12 + 16 * len(t) for t in fonts]
+    head = 12 + 4 * len(fonts) if collection else 0
+    data_at = head + sum(dir_len)
+    dirs, body = [], b""
+    for t in fonts:
+        d = magic + struct.pack(">HHHH", len(t), 0, 0, 0)
+        for tag in sorted(t):
+            d += struct.pack(">4sIII", tag.encode("latin-1"), 0, data_at + len(body), len(t[tag]))
+            body += t[tag] + b"\0" * (-len(t[tag]) % 4)
+        dirs.append(d)
+    if not collection:
+        return [dirs[0] + body]
+    offs, at = [], head
+    for d in dirs:
+        offs.append(at); at += len(d)
+    return [b"ttcf" + struct.pack(">HHI", 1, 0, len(fonts)) + b"".join(struct.pack(">I", o) for o in offs) + b"".join(dirs) + body]
+
+
+def ttc(fonts) -> bytes:
+    return _layout(fonts, collection=True)[0]
+
+
+EVERY = "".join(chr(i) for i in range(32, 127)) + "ÄÖÜäöüß€„“–·§…"      # (a font with every letter a letter here uses)
+
+
+def face(**k):
+    t, cmap, adv = font_tables(**k)
+    return PF.TrueType(sfnt(t)), cmap, adv
+
+
+# -- reading a PDF back whatever its fonts (Helvetica's WinAnsi, an embedded font's glyphs by its ToUnicode) ------------------
+def _stream_of(objs, n):
+    m = re.match(rb"<< /Length (\d+)(.*?) >>\nstream\n(.*)\nendstream$", objs[n], re.S)
+    assert m and int(m.group(1)) == len(m.group(3)), "stream length of %d" % n
+    return zlib.decompress(m.group(3)) if b"/FlateDecode" in m.group(2) else m.group(3), m.group(2)
+
+
+def any_pages(pdf: bytes):
+    """Per page its text runs [(x, y, text, size, bold)] -- the letters of an embedded font read by its map to Unicode."""
+    objs = objects(pdf)
+    root = int(re.search(rb"/Root (\d+) 0 R", pdf).group(1))
+    tree = int(re.search(rb"/Pages (\d+) 0 R", objs[root]).group(1))
+    kids = [int(k) for k in re.findall(rb"(\d+) 0 R", re.search(rb"/Kids \[(.*?)\]", objs[tree]).group(1))]
+    out = []
+    for k in kids:
+        fonts = {}
+        for fname, fobj in re.findall(rb"/(F[12]) (\d+) 0 R", re.search(rb"/Font << (.*?) >>", objs[k]).group(1)):
+            fo = objs[int(fobj)]
+            if b"/Type0" in fo:
+                tu = int(re.search(rb"/ToUnicode (\d+) 0 R", fo).group(1))
+                cm = _stream_of(objs, tu)[0]
+                fonts[fname] = {int(g, 16): bytes.fromhex(u.decode()).decode("utf-16-be") for g, u in re.findall(rb"<([0-9A-F]{4})> <([0-9A-F]+)>", cm)}
+            else:
+                assert b"/BaseFont /Helvetica" in fo, fo
+                fonts[fname] = None
+        raw = _stream_of(objs, int(re.search(rb"/Contents (\d+) 0 R", objs[k]).group(1)))[0]
+        runs = []
+        for t in re.finditer(rb"BT /(F[12]) ([\d.]+) Tf (-?[\d.]+) (-?[\d.]+) Td (?:\(((?:\\.|[^\\)])*)\)|<([0-9A-F]*)>) Tj ET", raw):
+            f = fonts[t.group(1)]
+            if t.group(6) is not None:
+                h = t.group(6).decode()
+                s = "".join(f[int(h[i:i + 4], 16)] for i in range(0, len(h), 4))
+            else:
+                s = re.sub(rb"\\(.)", rb"\1", t.group(5)).decode("cp1252")
+            runs.append((float(t.group(3)), float(t.group(4)), s, float(t.group(2)), t.group(1) == b"F2"))
+        assert len(runs) == raw.count(b" Tj"), "a text run not read"
+        out.append((runs, raw))
+    return out
+
+
+def any_text(pdf: bytes) -> str:
+    return "\n".join(r[2] for runs, _ in any_pages(pdf) for r in runs)
+
+
+def embedded_fonts(pdf: bytes):
+    """Each embedded font: (its name, the font file as a TrueType face, its widths [gid -> w], its descriptor)."""
+    objs = objects(pdf)
+    out = []
+    for n, o in objs.items():
+        if b"/Subtype /CIDFontType2" in o:
+            desc = objs[int(re.search(rb"/FontDescriptor (\d+) 0 R", o).group(1))]
+            raw, head = _stream_of(objs, int(re.search(rb"/FontFile2 (\d+) 0 R", desc).group(1)))
+            assert int(re.search(rb"/Length1 (\d+)", head).group(1)) == len(raw)
+            w = {int(g): int(v) for g, v in re.findall(rb"(\d+) \[(\d+)\]", re.search(rb"/W \[(.*)\] /CIDToGIDMap /Identity", o).group(1))}
+            out.append((re.search(rb"/BaseFont /([A-Z]{6}\+[\w-]+)", o).group(1).decode(), PF.TrueType(raw, glyphs_only=True), w, desc))
+    return out
+
+
+# -- pictures made here: PNG of every colour type (the lines filtered each way), a JPEG's head ---------------------------------
+def _paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if pa <= pb and pa <= pc else b if pb <= pc else c
+
+
+def png(w, h, ctype, pixels, bits=8, filters=(0, 1, 2, 3, 4), plte=b"", trns=None, interlace=0):
+    """A PNG: pixels as bytes per line (already in the colour type's layout); each line filtered in turn by the filters given."""
+    bpp = max(1, {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ctype, 1) * bits // 8)                  # (a type PNG lacks: as one byte)
+    out, prev = b"", bytes(len(pixels[0]))
+    for y, line in enumerate(pixels):
+        f = filters[y % len(filters)]
+        enc = bytearray()
+        for i, x in enumerate(line):
+            a = line[i - bpp] if i >= bpp else 0
+            b, c = prev[i], (prev[i - bpp] if i >= bpp else 0)
+            enc.append((x - ((0, a, b, (a + b) // 2, _paeth(a, b, c))[f] if f <= 4 else 0)) & 255)   # (a filter PNG lacks: as is)
+        out += bytes([f]) + bytes(enc)
+        prev = line
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    body = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, bits, ctype, 0, 0, interlace))
+    if plte:
+        body += chunk(b"PLTE", plte)
+    if trns is not None:
+        body += chunk(b"tRNS", trns)
+    z = zlib.compress(out)
+    return b"\x89PNG\r\n\x1a\n" + body + chunk(b"IDAT", z[:len(z) // 2]) + chunk(b"IDAT", z[len(z) // 2:]) + chunk(b"IEND", b"")
+
+
+def jpeg(w, h, n=3, adobe=False, sof=0xC0) -> bytes:
+    """The head of a JPEG (what Kontor reads of it: its frame); the rest passes into the PDF as it is."""
+    app = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0"
+    if adobe:
+        app += b"\xff\xee" + struct.pack(">H", 14) + b"Adobe\0\x64\0\0\0\0\x02"
+    frame = bytes([0xFF, sof]) + struct.pack(">HBHHB", 8 + 3 * n, 8, h, w, n) + b"".join(bytes([i + 1, 0x11, 0]) for i in range(n))
+    return b"\xff\xd8" + app + frame + b"\xff\xda\0\x08\x01\x01\0\0\x3f\0" + b"\x12\x34" * 20 + b"\xff\xd9"
+
+
+def unpredict(flat: bytes, colors: int, columns: int) -> bytes:
+    """A stream with PNG predictors (Predictor 15, 8 bits) as a PDF reader undoes them: the pixels' bytes, line after line."""
+    stride, out, prev = colors * columns, bytearray(), bytearray(colors * columns)
+    for y in range(len(flat) // (stride + 1)):
+        f, cur = flat[y * (stride + 1)], bytearray(flat[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = cur[i - colors] if i >= colors else 0
+            b, c = prev[i], (prev[i - colors] if i >= colors else 0)
+            cur[i] = (cur[i] + (0, a, b, (a + b) // 2, _paeth(a, b, c))[f]) & 255
+        out += cur
+        prev = cur
+    return bytes(out)
+
+
+def rgba(w, h, seed=1):
+    rnd = random.Random(seed)
+    return [bytes(rnd.randrange(256) for _ in range(4 * w)) for _ in range(h)]
+
+
+class Fonts(unittest.TestCase):
+    """A TrueType font of the Mac embedded: only where it allows it (fsType), only the letters used (and what they are made of),
+    every letter readable again; the families in their order, a damaged file never more than passed over."""
+
+    def test_an_embedded_font_holds_the_letters_used_and_reads_back(self):
+        reg, cmap, adv = face(name="Muster-Regular")
+        bold = face(name="Muster-Bold")[0]
+        w = P.Writer("Brief", "Muster", fonts=P.embedded((reg, bold)), created="20261221000000")
+        p = w.page()
+        said = "Grüße „Muster“ – 1.234,56 € Ä"
+        p.text(70, 700, said, 11)
+        p.text(500, 680, "Halo", 10, bold=True, align="right")
+        p.text(70, 660, "Ω and ﬁ: none", 10)                                  # letters the font lacks: "?"
+        pdf = w.bytes()
+        self.assertEqual(pdf, w.bytes())                                        # the same input, the same bytes
+        [(runs, raw)] = any_pages(pdf)
+        lacks = "Ω and ﬁ: none"
+        self.assertEqual([r[2] for r in runs], [said, "Halo", "".join(ch if reg.glyph(ch) else "?" for ch in lacks)])
+        self.assertIn("?", runs[2][2])
+        # where a run stands: its width from the font's own metrics (hmtx), right-aligned to the point asked
+        width = sum(adv[cmap[c]] for c in "Halo") * 10 / 1000
+        self.assertAlmostEqual(runs[1][0] + width, 500, places=1)
+        self.assertAlmostEqual(P.width("Halo", 10, True, w.fonts[1]), width)
+        fonts = embedded_fonts(pdf)
+        self.assertEqual(sorted(f[0].split("+")[1] for f in fonts), ["Muster-Bold", "Muster-Regular"])
+        for name, sub, widths, desc in fonts:
+            used = {g for g in widths}
+            self.assertIn(0, used)
+            self.assertIn(b"/FontName /" + name.encode(), desc)
+            for g in range(sub.glyphs):                                         # only the glyphs used (and what they are made of)
+                full = sub.loca[g + 1] - sub.loca[g] > 0
+                need = g in used or g in (cmap["\u00a8"], cmap["A"]) and cmap["Ä"] in used     # (Ä: A and ¨)
+                self.assertEqual(full, need and g != cmap[" "], (name, g))
+            for g, v in widths.items():
+                self.assertEqual(v, round(adv[g] * 1000 / 1000))
+            self.assertTrue(re.match(r"[A-Z]{6}\+", name))
+        self.assertEqual(fonts[0][1].glyphs, reg.glyphs)                         # (numbers kept: glyph n is glyph n)
+
+    def test_letters_beyond_the_basic_map(self):
+        """A font with the full map (format 12) and a letter beyond the BMP: in the PDF and read back as written."""
+        reg = face(name="Weit-Regular", chars=" ?AHalo😀", fmt12=True)[0]
+        self.assertTrue(reg.glyph("😀"))
+        w = P.Writer(fonts=P.embedded((reg, reg)))
+        w.page().text(70, 700, "Halo 😀 A", 12)
+        self.assertEqual(any_text(w.bytes()), "Halo 😀 A")
+
+    def test_what_the_font_allows(self):
+        """OS/2 fsType: installable (0), print (4), edit (8) -- embedded; restricted (2), bitmaps only (0x200) -- not; restricted
+        but print or edit also set (older fonts): the least restrictive counts; no subsetting (0x100): the whole font."""
+        for fs, ok, sub in ((0, True, True), (4, True, True), (8, True, True), (2, False, True), (0x200, False, True), (6, True, True),
+                            (0x10A, True, False), (0x102, False, False), (0x100, True, False)):
+            f = face(fs_type=fs)[0]
+            self.assertEqual((f.embeddable, f.subsettable), (ok, sub), hex(fs))
+        whole = face(fs_type=0x100)[0]
+        w = P.Writer(fonts=P.embedded((whole, whole)))
+        w.page().text(70, 700, "A", 10)
+        sub = embedded_fonts(w.bytes())[0][1]
+        self.assertTrue(all(sub.loca[g + 1] > sub.loca[g] for g in range(sub.glyphs) if g != whole.glyph(" ")))
+
+    def test_the_macs_families_in_their_order(self):
+        """Futura (Medium and Bold) where it may be embedded, else Helvetica, else none (the PDF then in Helvetica, unembedded);
+        a file damaged, with PostScript outlines or forbidding embedding: passed over, never an error."""
+        def lay(d, fam, names, **k):
+            with open(os.path.join(d, fam), "wb") as f:
+                f.write(ttc([font_tables(name=n, **k)[0] for n in names]))
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True)
+        sup = os.path.join(d, "Supplemental"); os.makedirs(sup)
+        self.assertIsNone(PF.system_pair([d, sup]))
+        lay(d, "Helvetica.ttc", ["Helvetica", "Helvetica-Bold", "Helvetica-Light"])
+        self.assertEqual([f.name for f in PF.system_pair([d, sup])], ["Helvetica", "Helvetica-Bold"])
+        lay(sup, "Futura.ttc", ["Futura-Medium", "Futura-MediumItalic", "Futura-Bold"])
+        self.assertEqual([f.name for f in PF.system_pair([d, sup])], ["Futura-Medium", "Futura-Bold"])
+        lay(sup, "Futura.ttc", ["Futura-Medium", "Futura-Bold"], fs_type=2)                    # restricted: the next family
+        self.assertEqual([f.name for f in PF.system_pair([d, sup])], ["Helvetica", "Helvetica-Bold"])
+        lay(sup, "Futura.ttc", ["Futura-Medium"])                                                # (no bold face: the next)
+        self.assertEqual(PF.system_pair([d, sup])[0].name, "Helvetica")
+        with open(os.path.join(d, "Helvetica.ttc"), "wb") as f:                                 # damaged
+            f.write(b"ttcf\0\1\0\0\0\0\0\2\0\0\0\x14\0\0\xff\xff" + b"\0" * 40)
+        self.assertIsNone(PF.system_pair([d, sup]))
+        with open(os.path.join(d, "Helvetica.ttc"), "wb") as f:                                 # PostScript outlines (OTTO)
+            f.write(_layout([font_tables(name="Helvetica")[0], font_tables(name="Helvetica-Bold")[0]], b"OTTO", collection=True)[0])
+        self.assertIsNone(PF.system_pair([d, sup]))
+        with self.assertRaises(PF.FontError):
+            PF.TrueType(sfnt(font_tables()[0], b"OTTO"))
+        # a letter in the font the Mac gives: the font found, the PDF with it
+        lay(sup, "Futura.ttc", ["Futura-Medium", "Futura-Bold"])
+        c = LT.company(COMPANY)
+        pdf = LT.sample(c, date(2026, 12, 21), P.embedded(PF.system_pair([d, sup])))
+        self.assertEqual(sorted(f[0].split("+")[1] for f in embedded_fonts(pdf)), ["Futura-Bold", "Futura-Medium"])
+
+    def test_a_map_that_names_no_letter_is_not_endless(self):
+        """A damaged map: thousands of ranges over one another, or groups of glyphs the font lacks, that name no letter -- read
+        no further than a font has letters (a FontError at once), never for minutes."""
+        tables, _cmap, _adv = font_tables(chars="Ab")
+        many = 30000                                                           # (format 4: all over the whole plane)
+        f4 = struct.pack(">HHH", 4, 0, 0) + struct.pack(">HHHH", 2 * many, 0, 0, 0) + struct.pack(">H", 0xFFFE) * many + b"\0\0"
+        f4 += b"\0\0" * many + struct.pack(">H", 0x8000) * many + b"\0\0" * many         # (delta: past every glyph)
+        f4 = f4[:2] + struct.pack(">H", len(f4) & 0xFFFF) + f4[4:]
+        groups = 20000                                                         # (format 12: glyphs it lacks)
+        f12 = struct.pack(">HHIII", 12, 0, 16 + 12 * groups, 0, groups) + struct.pack(">III", 0, 0x10FFFF, 60000) * groups
+        too_many = struct.pack(">HHIII", 12, 0, 28, 0, 0xFFFFFFF0) + struct.pack(">III", 65, 66, 1)   # (more groups than it holds)
+        for key, sub in (((3, 1), f4), ((3, 10), f12), ((3, 10), too_many)):
+            t = dict(tables, cmap=struct.pack(">HHHHI", 0, 1, key[0], key[1], 12) + sub)
+            at = time.monotonic()
+            with self.assertRaises(PF.FontError):
+                PF.TrueType(sfnt(t))
+            self.assertLess(time.monotonic() - at, 5, key)
+
+    def test_a_damaged_font_is_passed_over(self):
+        """Bytes cut short or changed anywhere: a FontError (or a face that reads) -- never another error; what reads embeds."""
+        good = sfnt(font_tables()[0])
+        rnd = random.Random(7)
+        for i in range(300):
+            bad = bytearray(good)
+            if i % 3 == 0:
+                bad = bad[:rnd.randrange(len(bad))]
+            else:
+                for _ in range(rnd.randint(1, 8)):
+                    bad[rnd.randrange(len(bad))] = rnd.randrange(256)
+            try:
+                f = PF.TrueType(bytes(bad))
+            except PF.FontError:
+                continue
+            w = P.Writer(fonts=P.embedded((f, f)))
+            w.page().text(70, 700, "Halo Äß", 10)
+            try:
+                w.bytes()
+            except PF.FontError:
+                pass
+
+    def test_a_real_font_of_this_machine(self):
+        """A TrueType font found on this machine (macOS: the Mac's own): embedded and read back by Poppler where it is installed."""
+        import glob
+        found = [p for d in PF.FONT_DIRS + ("/usr/share/fonts",) for p in glob.glob(os.path.join(d, "**", "*.tt[fc]"), recursive=True)][:40]
+        faces = []
+        for p in found:
+            try:
+                with open(p, "rb") as f:
+                    faces += [x for x in PF.faces(f.read()) if x.embeddable and x.glyph("ä") and x.glyph("€")]
+            except (OSError, PF.FontError):
+                pass
+            if faces:
+                break
+        if not faces:
+            self.skipTest("no TrueType font here")
+        c = LT.company(COMPANY)
+        pdf = LT.sample(c, date(2026, 12, 21), P.embedded((faces[0], faces[0])))
+        s = any_text(pdf)
+        for want in ("Muster Verwaltung GbR", "Gesamtbetrag", LT.euro(LT.sample_figures()["gross"] / 100.0), "Grüßen"):
+            self.assertIn(want, s)
+        if shutil.which("pdftotext"):
+            d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True)
+            with open(os.path.join(d, "a.pdf"), "wb") as f:
+                f.write(pdf)
+            out = subprocess.run(["pdftotext", "-layout", os.path.join(d, "a.pdf"), "-"], capture_output=True, text=True, timeout=60).stdout
+            self.assertIn("Muster Verwaltung GbR", out)
+            self.assertIn("Mit freundlichen Grüßen", out)
+            self.assertIn(LT.euro(LT.sample_figures()["gross"] / 100.0), out)
+
+
+class Pictures(unittest.TestCase):
+    """A logo: PNG of every colour type and filter (its transparency as a soft mask, undone here line by line to the byte), or
+    a JPEG as it is; what cannot be shown is said (kind, size, interlaced, damaged), never drawn wrong."""
+
+    def test_png_with_transparency_to_the_byte(self):
+        for bits, ctype in ((8, 6), (8, 4), (16, 6), (16, 2), (16, 0)):
+            chans = {0: 1, 2: 3, 4: 2, 6: 4}[ctype]
+            w, h = 7, 11
+            rnd = random.Random(bits * 10 + ctype)
+            lines = [bytes(rnd.randrange(256) for _ in range(w * chans * bits // 8)) for _ in range(h)]
+            img = P.Image.read(png(w, h, ctype, lines, bits=bits))
+            self.assertEqual((img.w, img.h, img.bpc, img.filt), (w, h, 8, b"/FlateDecode"))
+            n_col = chans - (1 if ctype in (4, 6) else 0)
+            self.assertEqual(img.parms, b" /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent 8 /Columns %d >>" % (n_col, w))
+            colour = unpredict(zlib.decompress(img.data), n_col, w)                 # (as a reader undoes the filters)
+            alpha = unpredict(zlib.decompress(img.smask), 1, w) if img.smask else b""
+            step = bits // 8
+            hi = [ln[0::step] for ln in lines]                                      # (16 bits: the high byte)
+            want_c = b"".join(bytes(b for i, b in enumerate(ln) if i % chans < n_col) for ln in hi)
+            self.assertEqual(colour, want_c, (bits, ctype))
+            if ctype in (4, 6):
+                self.assertEqual(alpha, b"".join(ln[chans - 1::chans] for ln in hi))
+            self.assertEqual(img.space, b"/DeviceGray" if n_col == 1 else b"/DeviceRGB")
+            if ctype in (4, 6):
+                self.assertEqual(img.smask_parms, b" /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns %d >>" % w)
+        # quite opaque: a mask that hides nothing (whether it would, only the filters undone tell -- left to the reader)
+        opaque = [bytes([9, 9, 9, 255] * 3)] * 2
+        self.assertEqual(unpredict(zlib.decompress(P.Image.read(png(3, 2, 6, opaque)).smask), 1, 3), b"\xff" * 6)
+        self.assertIsNone(P.Image.read(png(3, 2, 2, [bytes(18)] * 2, bits=16)).smask)        # (16 bits, no transparency: none)
+        # a line of an unknown filter: damaged, said
+        with self.assertRaises(ValueError) as cm:
+            P.Image.read(png(2, 2, 6, rgba(2, 2), filters=(7,)))
+        self.assertEqual(str(cm.exception), "damaged")
+
+    def test_png_as_it_is_and_its_palette_over_white(self):
+        """No transparency of its own: the lines as they are (the reader undoes the filters); a palette's transparent colours
+        mixed with white; one colour standing for "transparent" masked by its value."""
+        lines = [bytes([0, 1, 2, 1]), bytes([2, 2, 0, 1])]
+        raw_png = png(4, 2, 3, lines, plte=bytes([255, 0, 0, 0, 0, 255, 10, 20, 30]), trns=bytes([255, 0, 128]))
+        img = P.Image.read(raw_png)
+        half = bytes((c * 128 + 255 * 127) // 255 for c in (10, 20, 30))         # opaque red; blue quite transparent: white; half
+        self.assertEqual(img.space, b"[/Indexed /DeviceRGB 2 <ff0000ffffff%s>]" % half.hex().encode())
+        self.assertEqual(half, bytes([132, 137, 142]))
+        self.assertIn(b"/Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns 4", img.parms)
+        self.assertEqual(zlib.decompress(img.data)[0], 0)                       # (the filtered lines, as the PNG holds them)
+        grey = P.Image.read(png(3, 1, 0, [bytes([0x80])], bits=1, filters=(0,)))
+        self.assertEqual((grey.space, grey.bpc), (b"/DeviceGray", 1))
+        key = P.Image.read(png(2, 1, 2, [bytes([1, 2, 3, 4, 5, 6])], trns=struct.pack(">3H", 1, 2, 3)))
+        self.assertEqual(key.extra, b" /Mask [1 1 2 2 3 3]")
+
+    def test_jpeg_as_it_is(self):
+        for n, space in ((1, b"/DeviceGray"), (3, b"/DeviceRGB"), (4, b"/DeviceCMYK")):
+            img = P.Image.read(jpeg(640, 200, n))
+            self.assertEqual((img.w, img.h, img.space, img.filt, img.extra), (640, 200, space, b"/DCTDecode", b""))
+            self.assertEqual(img.data, jpeg(640, 200, n))
+        self.assertEqual(P.Image.read(jpeg(10, 10, 4, adobe=True)).extra, b" /Decode [1 0 1 0 1 0 1 0]")
+        self.assertEqual(P.Image.read(jpeg(10, 10, 3, sof=0xC2)).w, 10)                # (progressive)
+
+    def test_what_a_jpeg_tells_of_itself_stays_out(self):
+        """EXIF (where and when it was taken: GPS), XMP, comments, a second picture after its end -- never in a letter; JFIF,
+        Adobe's mark and the colour profile kept, the picture itself byte for byte (restarts and stuffed bytes in its scan)."""
+        seg = lambda m, b: bytes([0xFF, m]) + struct.pack(">H", 2 + len(b)) + b
+        j = jpeg(10, 10, 4, adobe=True)
+        scan = j.index(b"\xff\xda")
+        body = b"\x12\xff\x00\x34\xff\xd0\x56\xff\xff\xd1\x78"                     # (0xFF 0x00, restarts, a fill byte)
+        clean = j[:scan] + seg(0xE2, b"ICC_PROFILE\0\x01\x01ab") + j[scan:scan + 10] + body + b"\xff\xd9"
+        dirty = (j[:2] + seg(0xE1, b"Exif\0\0GPS 48.1N 11.5E\0") + clean[2:scan] + seg(0xFE, b"Kommentar") + seg(0xE1, b"http://ns.adobe.com/xap/1.0/\0x")
+                 + seg(0xED, b"Photoshop 3.0\0IPTC") + seg(0xE2, b"MPF\0\0\0") + clean[scan:] + b"\xff\xd8zweites Bild\xff\xd9")
+        img = P.Image.read(dirty)
+        self.assertEqual(img.data, clean)
+        self.assertEqual((img.space, img.extra), (b"/DeviceCMYK", b" /Decode [1 0 1 0 1 0 1 0]"))
+        for gone in (b"GPS", b"Kommentar", b"xap", b"IPTC", b"MPF", b"zweites"):
+            self.assertNotIn(gone, img.data)
+        w = P.Writer(); w.page().image(img, 10, 10, 10, 10)
+        self.assertNotIn(b"GPS", w.bytes())
+        self.assertEqual(P.Image.read(clean[:-2]).data, clean[:-2])                     # (no end: as far as it goes)
+
+    def test_a_large_logo_with_transparency(self):
+        """What s_logo_falsch says holds for a PNG with transparency too: 6000 pixels a side read (line by line, in a few
+        seconds), every pixel in its place; one more, said and unread."""
+        w, h = 6000, 6000
+        line = bytes(range(256)) * (w * 4 // 256) + bytes(w * 4 % 256)
+        small = png(w, 2, 6, [line] * 2, filters=(0, 2))                       # (the same line again: "Up" gives zeros)
+        flat = b"\0" + line + (b"\2" + bytes(w * 4)) * (h - 1)
+        head = small[:small.index(b"IDAT") - 4].replace(struct.pack(">II", w, 2), struct.pack(">II", w, h), 1)
+        head = head[:29] + struct.pack(">I", zlib.crc32(head[12:29])) + head[33:]      # (IHDR: its checksum anew)
+        z = zlib.compress(flat, 1)
+        big = head + struct.pack(">I", len(z)) + b"IDAT" + z + struct.pack(">I", zlib.crc32(b"IDAT" + z)) + small[-12:]
+        t = time.monotonic()
+        img = P.Image.read(big)
+        self.assertLess(time.monotonic() - t, 60)
+        self.assertEqual((img.w, img.h), (w, h))
+        col = bytes(b for i, b in enumerate(line) if i % 4 < 3)                    # (each line still filtered as it was)
+        self.assertTrue(zlib.decompress(img.data) == b"\0" + col + (b"\2" + bytes(w * 3)) * (h - 1))
+        self.assertTrue(zlib.decompress(img.smask) == b"\0" + line[3::4] + (b"\2" + bytes(w)) * (h - 1))
+        self.assertEqual(unpredict(zlib.decompress(img.data)[:3 * (3 * w + 1)], 3, w)[-3 * w:], col)     # (as a reader shows it)
+        with self.assertRaises(ValueError) as cm:
+            P.Image.read(png(6001, 2, 6, [bytes(6001 * 4)] * 2))
+        self.assertEqual(str(cm.exception), "size")
+
+    def test_what_cannot_be_shown_is_said(self):
+        cases = [(b"GIF89a....", "kind"), (b"%PDF-1.4", "kind"), (b"", "kind"), (None, "size"),
+                 (png(3, 2, 6, rgba(3, 2), interlace=1), "interlaced"), (png(1, 1, 6, [b"\0\0\0\0"], bits=4), "kind"),
+                 (png(1, 1, 5, [b"\0"]), "kind"), (jpeg(10, 10, 3, sof=0xC3), "kind"), (jpeg(0, 10), "size"), (jpeg(7000, 10), "size"),
+                 (b"\x89PNG\r\n\x1a\n" + b"\0\0\0\x0dIHDR" + b"\0" * 5, "damaged"), (png(3, 2, 6, rgba(3, 2))[:60], "damaged"),
+                 (b"\xff\xd8\xff" + b"\0" * 10, "damaged"), (png(7000, 1, 2, [b"\0" * 21000]), "size"),
+                 (b"\x89PNG\r\n\x1a\n" + b"x" * (P.MAX_IMAGE_BYTES), "size")]
+        for data, why in cases:
+            with self.assertRaises(ValueError) as cm:
+                P.Image.read(data)
+            self.assertEqual(str(cm.exception), why, (data or b"")[:20])
+        broken = bytearray(png(5, 5, 6, rgba(5, 5)))
+        broken[-30] ^= 0xFF                                                    # (inside the compressed lines)
+        try:
+            P.Image.read(bytes(broken))
+        except ValueError as e:
+            self.assertIn(str(e), ("damaged",))
+
+    def test_a_picture_on_the_page(self):
+        img = P.Image.read(png(4, 3, 6, rgba(4, 3)))
+        w = P.Writer()
+        p = w.page()
+        p.image(img, 100, 700, 80, 60); p.image(img, 300, 700, 40, 30)            # (twice: in the file once)
+        w.page().image(img, 50, 50, 10, 10)
+        pdf = w.bytes()
+        objs = objects(pdf)
+        ims = [n for n, o in objs.items() if b"/Subtype /Image" in o and b"/SMask" in o]
+        self.assertEqual(len(ims), 1)
+        self.assertEqual(sum(1 for o in objs.values() if b"/Subtype /Image" in o), 2)            # the picture and its mask
+        self.assertEqual(len(re.findall(rb"/XObject << /Im0 %d 0 R >>" % ims[0], pdf)), 2)
+        [(runs, raw), (runs2, raw2)] = any_pages(pdf)
+        self.assertEqual(raw.count(b"/Im0 Do"), 2)
+        self.assertIn(b"q 80 0 0 60 100 700 cm /Im0 Do Q", raw)
+        self.assertEqual(p.pictures, [(100, 700, 80, 60), (300, 700, 40, 30)])
+
+
+class Template(unittest.TestCase):
+    """The letter's template (DIN 5008 B): the logo between its rules, the return line and the address in the window, place and
+    date on the right, subject, references, text, the table with its rules, greeting; the footer in three columns over the rule
+    in the company's colour, page x of y on every page -- nothing over anything, the amounts to the cent."""
+
+    def at(self, mm):
+        return P.PAGE_H - mm * P.MM
+
+    def test_the_sample_in_the_letterhead(self):
+        c = LT.company(dict(COMPANY, color="#7A1F3D", place="Beispielstadt", closing="Beste Grüße", signature="Erika Beispiel",
+                            phone="0123 456", vat_id="DE123456789"))
+        logo = P.Image.read(png(30, 10, 6, rgba(30, 10)))
+        pdf = LT.sample(c, date(2026, 12, 21), logo=logo)
+        [(runs, raw)] = any_pages(pdf)
+        s = "\n".join(r[2] for r in runs)
+        fig = LT.sample_figures()
+        self.assertEqual(fig["net"], sum(fig["rows"]))
+        self.assertEqual(fig["rows"], [150000, 16000, 24550])
+        self.assertEqual((fig["net"], fig["vat"], fig["gross"]), (190550, 36205, 226755))      # 19 % of 1.905,50 = 362,045: half up
+        for want in ("Muster Verwaltung GbR · Musterweg 1 · 12345 Musterstadt", "Muster Mieter GmbH", "Beispielstadt, 21. Dezember 2026",
+                     "Muster – Rechnung Nr. MV-2026-00", "1.905,50 EUR", "362,05 EUR", "2.267,55 EUR", "160,00 EUR", "Beste Grüße",
+                     "Erika Beispiel", "USt-IdNr.: DE123456789", "IBAN: DE02 1001 0010 0006 8201 01", "BIC: MUSTDEXX", "Seite 1 von 1",
+                     "0123 456", "Leistung", "Einzelpreis"):
+            self.assertIn(want, s)
+        self.assertNotIn("MUSTER", [r[2] for r in runs])                         # (a logo: no short name in its place)
+        by = {r[2]: r for r in runs}
+        # the logo centred between the two rules (12 and 38 mm from the top), within 80 x 22 mm
+        self.assertIn(b"q 0.48 0.12 0.24 RG 0.4 w", raw)                        # the rules in the company's colour
+        self.assertEqual(raw.count(b"0.48 0.12 0.24 RG"), 3)                      # (two at the top, one over the footer)
+        m = re.search(rb"q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm /Im0 Do Q", raw)
+        w, h, x, y = (float(v) for v in m.groups())
+        self.assertLessEqual(w, 80 * P.MM + 0.01); self.assertLessEqual(h, 22 * P.MM + 0.01)
+        self.assertAlmostEqual(x + w / 2, (LT.LEFT + P.PAGE_W - LT.RIGHT) / 2, places=1)
+        self.assertGreater(y, self.at(38)); self.assertLess(y + h, self.at(12))
+        # DIN 5008 B: the return line and the address in the window (45-90 mm from the top, from 25 mm), the date on 98.5 mm
+        ret = by["Muster Verwaltung GbR · Musterweg 1 · 12345 Musterstadt"]
+        self.assertAlmostEqual(ret[1], self.at(61), places=1); self.assertEqual(ret[3], 7)
+        for line in LT.SAMPLE_TO:
+            self.assertTrue(self.at(90) < by[line][1] < self.at(62.7), line)
+            self.assertAlmostEqual(by[line][0], LT.LEFT, places=1)
+            self.assertLessEqual(P.width(line, 10), LT.WINDOW)
+        d = by["Beispielstadt, 21. Dezember 2026"]
+        self.assertAlmostEqual(d[1], self.at(98.5), places=1)
+        self.assertAlmostEqual(d[0] + P.width(d[2], 10), P.PAGE_W - LT.RIGHT, places=1)
+        # the subject bold and below the date; the amounts right-aligned on the margin; the total bold
+        self.assertTrue(by["Muster – Rechnung Nr. MV-2026-00"][4]); self.assertLess(by["Muster – Rechnung Nr. MV-2026-00"][1], d[1])
+        for v in ("1.905,50 EUR", "2.267,55 EUR", "245,50 EUR"):
+            self.assertAlmostEqual(by[v][0] + P.width(v, 10, by[v][4]), P.PAGE_W - LT.RIGHT, places=1, msg=v)
+        self.assertTrue(by["2.267,55 EUR"][4] and by["Gesamtbetrag"][4])
+        # the rule over the subtotal, the two beneath the total (across the table); fold and punch marks
+        lines = [tuple(float(v) for v in m.groups()) for m in re.finditer(rb"G ([\d.]+) w ([\d.]+) ([\d.]+) m ([\d.]+) ([\d.]+) l S", raw)]
+        full = [ln for ln in lines if abs(ln[1] - LT.LEFT) < 0.01 and abs(ln[3] - (P.PAGE_W - LT.RIGHT)) < 0.01]
+        sub_y, tot_y = by["1.905,50 EUR"][1], by["2.267,55 EUR"][1]
+        self.assertTrue(any(sub_y < ln[2] < sub_y + 13 for ln in full))
+        under = [ln for ln in full if tot_y - 10 < ln[2] < tot_y]
+        self.assertEqual(len(under), 2, under)
+        self.assertAlmostEqual(abs(under[0][2] - under[1][2]), 1.8, places=1)
+        marks = [ln for ln in lines if ln[1] < 5 * P.MM]
+        self.assertEqual(sorted(round(P.PAGE_H - ln[2], 1) for ln in marks), sorted(round(mm * P.MM, 1) for mm in (105, 148.5, 210)))
+        self.assertEqual(overlaps([runs]), [])
+        # without a logo: the short name between the rules, in one line
+        plain = any_pages(LT.sample(c, date(2026, 12, 21)))[0][0]
+        short = [r for r in plain if r[2] == "MUSTER"]
+        self.assertEqual(len(short), 1); self.assertTrue(self.at(38) < short[0][1] < self.at(12))
+        # what is not set: the city in the date line, the usual greeting, the company signs; the default colour
+        bare = LT.company(dict(COMPANY))
+        s2 = any_text(LT.sample(bare, date(2026, 12, 21)))
+        self.assertIn("Musterstadt, 21. Dezember 2026", s2); self.assertIn("Mit freundlichen Grüßen", s2)
+        self.assertIn(b"0.12 0.31 0.47 RG", any_pages(LT.sample(bare, date(2026, 12, 21)))[0][1])     # (#1f4e79)
+        # an empty letterhead: still a sample (what it holds so far), never an error
+        self.assertIn("Firma", any_text(LT.sample(LT.company({}), date(2026, 12, 21))))
+
+    def test_a_long_letter_flows_onto_pages(self):
+        c = LT.company(COMPANY)
+        let = LT.Letter(c, date(2026, 12, 21), "Lang")
+        let.address(["Muster GmbH", "Weg 1", "12345 Ort"])
+        let.date_line()
+        let.title("Betreff")
+        rows = [(["Posten %d" % i, LT.euro(i * 1.01)], "row") for i in range(1, 120)] + [(["Summe", LT.euro(sum(i * 1.01 for i in range(1, 120)))], "total")]
+        let.table([("Was", 0.6, "left"), ("Betrag", 0.4, "right")], rows)
+        let.closing()
+        ps = any_pages(let.finish())
+        self.assertGreater(len(ps), 2)
+        for i, (runs, raw) in enumerate(ps, 1):
+            self.assertIn("Seite %d von %d" % (i, len(ps)), [r[2] for r in runs])
+            self.assertEqual(overlaps([runs]), [])
+            self.assertEqual(b"/Im0" in raw, False)
+            for x, y, t, size, bold in runs:
+                self.assertGreaterEqual(x, LT.LEFT - 0.01)
+                self.assertLessEqual(x + P.width(t, size, bold), P.PAGE_W - LT.RIGHT + 0.01, t)
+        texts = [r[2] for runs, _ in ps for r in runs]
+        self.assertEqual(sum(1 for t in texts if t.startswith("Posten ")), 119)
+        self.assertEqual(texts.count("Mit freundlichen Grüßen"), 1)
+        last = ps[-1][0]
+        self.assertIn("Muster Verwaltung GbR", [r[2] for r in last])
+
+    def test_the_rent_invoice_on_the_template_with_font_and_logo(self):
+        """The Dauermietrechnung in an embedded font with the logo: what § 14 asks reads back, the amounts to the cent."""
+        reg, bold = face(name="Muster-Regular", chars=EVERY), face(name="Muster-Bold", chars=EVERY)[0]
+        fonts = P.embedded((reg[0], bold))
+        logo = P.Image.read(jpeg(600, 200))
+        pdf = LT.rent_invoice(LT.company(COMPANY), lease(), {"name": "Parkweg", "address": "Parkweg 10, 12345 Musterstadt"}, "2027-01",
+                              "MV-2027-02", date(2026, 12, 21), {"number": "MV-2026-03", "date": "2026-02-01", "reason": "Index"}, fonts, logo)
+        s = " ".join(any_text(pdf).split("\n"))
+        r = leases.rent_in(lease(), "2027-01")
+        for want in ("Dauerrechnung Nr. MV-2027-02", "Muster Handel GmbH", "Steuernummer: 123/456/78901", LT.euro(r["total_net"]),
+                     LT.euro(r["vat"]), LT.euro(r["gross"]), "§ 9 UStG", "Sie ersetzt die Dauerrechnung Nr. MV-2026-03 vom 01.02.2026", "(Index)."):
+            self.assertIn(want, s)
+        self.assertEqual(r["gross"], round(r["total_net"] + r["vat"], 2))
+        self.assertEqual(len(embedded_fonts(pdf)), 2)
+        self.assertIn(b"/Filter /DCTDecode", pdf)
+        self.assertEqual(overlaps([runs for runs, _ in any_pages(pdf)], fonts), [])
+
+    def test_company_details_of_the_template(self):
+        c = LT.company(dict(COMPANY, color="#ABCDEF", logo="  /Library/Muster/Logo.png ", place=" Beispiel stadt ", closing="Herzlich"))
+        self.assertEqual((c["color"], c["logo"], c["place"], c["closing"]), ("#abcdef", "/Library/Muster/Logo.png", "Beispiel stadt", "Herzlich"))
+        for bad in ("blau", "#12345", "#1234567", "#GGGGGG", 5, None, ["#000000"]):
+            self.assertEqual(LT.company(dict(COMPANY, color=bad))["color"], "")
+        for bad in ("/a\nb.png", "/a\x00b.png", "/" + "x" * 1100, 7, ["/a.png"]):
+            self.assertEqual(LT.company(dict(COMPANY, logo=bad))["logo"], "")
+        self.assertEqual(LT.missing(LT.company(dict(COMPANY, logo="", color=""))), [])
+
+
+class RandomLetters(unittest.TestCase):
+    def test_random_letters(self):
+        """Random letterheads (colour, place, greeting, with or without a logo of any kind -- a PNG with transparency to the
+        byte, a JPEG never with what it tells of itself), fonts (Helvetica or one embedded,
+        whatever it allows) and tables: the PDF reads back whole; every amount to the cent (rows, sum, tax, total); each line
+        within the margins, nothing over anything, page x of y on every page; the same input the same bytes."""
+        for seed in F.fuzz_seeds("Briefvorlage"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.random_letter(random.Random(seed))
+
+    def random_letter(self, rnd):
+        words = ["Muster", "Beispiel", "Österreicher", "Weg", "&", "(GbR)", "„Haus“", "–", "Straße", "123", "Ä" * rnd.randint(1, 60), "x" * 30, "€", "Ω"]
+        say = lambda n: " ".join(rnd.choice(words) for _ in range(rnd.randint(1, n)))
+        raw = {f: say(5) for f in LT.FIELDS if rnd.random() < 0.85}
+        raw["color"] = rnd.choice(["#%06x" % rnd.randrange(1 << 24), "", "rot"])
+        c = LT.company(dict(COMPANY, **raw))
+        fonts = None
+        if rnd.random() < 0.6:
+            f = face(name="Zufall-%d" % rnd.randrange(99), fs_type=rnd.choice((0, 4, 8, 0x100)), fmt12=rnd.random() < 0.5,
+                     upem=rnd.choice((1600, 2048, 4096)), chars=EVERY)[0]     # (letters 0.1 to 0.73 em wide)
+            fonts = P.embedded((f, f))
+        logo, secret = None, b"GEHEIM-%d" % rnd.randrange(10 ** 6)
+        kind = rnd.randrange(5)
+        if kind == 1:                       # transparency of its own (or 16 bits): split line by line, each byte in its place
+            bits, ctype = rnd.choice(((8, 6), (8, 4), (16, 6), (16, 4), (16, 2), (16, 0)))
+            chans = {0: 1, 2: 3, 4: 2, 6: 4}[ctype]
+            w, h = rnd.randint(1, 40), rnd.randint(1, 30)
+            lines = [bytes(rnd.randrange(256) for _ in range(w * chans * bits // 8)) for _ in range(h)]
+            logo = P.Image.read(png(w, h, ctype, lines, bits=bits, filters=tuple(rnd.randrange(5) for _ in range(3))))
+            hi = [ln[0::bits // 8] for ln in lines]
+            n_col = chans - (1 if ctype in (4, 6) else 0)
+            self.assertEqual(unpredict(zlib.decompress(logo.data), n_col, w), b"".join(bytes(b for i, b in enumerate(ln) if i % chans < n_col) for ln in hi))
+            if ctype in (4, 6):
+                self.assertEqual(unpredict(zlib.decompress(logo.smask), 1, w), b"".join(ln[chans - 1::chans] for ln in hi))
+        elif kind == 2:                     # what a JPEG tells of itself (EXIF, XMP, IPTC, comments, a second picture): never in it
+            w, h = rnd.randint(1, 900), rnd.randint(1, 900)
+            j = jpeg(w, h, rnd.choice((1, 3, 4)), adobe=rnd.random() < 0.5)
+            seg = lambda m, b: bytes([0xFF, m]) + struct.pack(">H", 2 + len(b)) + b
+            extra = [seg(rnd.choice((0xE1, 0xE2, 0xED, 0xFE, 0xEF)), b"Exif\0\0" + secret) for _ in range(rnd.randint(0, 3))]
+            at = j.index(b"\xff\xda") if rnd.random() < 0.5 else 2
+            logo = P.Image.read(j[:at] + b"".join(extra) + j[at:] + (b"\xff\xd8" + secret if rnd.random() < 0.5 else b""))
+            self.assertEqual(logo.data, j)
+        elif kind == 3:
+            logo = P.Image.read(png(2, 2, 3, [bytes([0, 1]), bytes([1, 0])], plte=bytes(6), trns=bytes([rnd.randrange(256)])))
+        made = date(2027, rnd.randint(1, 12), rnd.randint(1, 28))
+        let = LT.Letter(c, made, say(3), fonts=fonts, logo=logo)
+        try:
+            to = LT.window([say(4) for _ in range(rnd.randint(1, 5))], fonts[0] if fonts else None)
+        except ValueError:
+            to = ["Muster GmbH", "Weg 1"]
+        let.address(to)
+        let.date_line()
+        let.title(say(6))
+        let.refs([(say(1), say(8)) for _ in range(rnd.randint(0, 3))])
+        let.para(say(40))
+        cents = [rnd.randint(-10 ** 7, 10 ** 8) for _ in range(rnd.randint(1, 60))]
+        net = sum(cents)
+        rate = rnd.choice((19, 7, 0))
+        vat = (abs(net) * rate + 50) // 100 * (1 if net >= 0 else -1)
+        rows = [([say(6), LT.euro(x / 100.0)], "row") for x in cents]
+        rows += [(["Zwischensumme", LT.euro(net / 100.0)], "subtotal"), (["USt", LT.euro(vat / 100.0)], "row"), (["Gesamt", LT.euro((net + vat) / 100.0)], "total")]
+        let.table([("", 0.6, "left"), ("", 0.4, "right")], rows)
+        let.closing()
+        pdf = let.finish()
+        ps = any_pages(pdf)
+        texts = [r[2] for runs, _ in ps for r in runs]
+        flat = "".join("".join(texts).split())
+        for x in cents + [net, vat, net + vat]:
+            self.assertIn(LT.euro(x / 100.0).replace(" ", ""), flat)
+        for i, (runs, raw) in enumerate(ps, 1):
+            self.assertIn("Seite %d von %d" % (i, len(ps)), [r[2] for r in runs])
+            self.assertEqual(overlaps([runs], fonts), [])
+            for x, y, t, size, bold in runs:
+                self.assertGreaterEqual(x, 0, t); self.assertLessEqual(x + P.width(t, size, bold, (fonts or P.HELVETICA)[1 if bold else 0]), P.PAGE_W + 0.01, t)
+                self.assertTrue(0 <= y <= P.PAGE_H, t)
+        if logo is not None:
+            self.assertEqual(sum(raw.count(b"/Im0 Do") for _, raw in ps), 1)
+        self.assertNotIn(secret, pdf)
+        if fonts:
+            names = [f[0] for f in embedded_fonts(pdf)]
+            self.assertEqual(len(set(names)), 2 if len(names) == 2 else 1)
 
 
 if __name__ == "__main__":

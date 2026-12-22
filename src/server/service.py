@@ -55,6 +55,8 @@ import mm_history
 import realestate
 import leases
 import letters
+import pdf_fonts
+import pdf_write
 import security_names
 import history_import
 import categorize
@@ -79,7 +81,7 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -1187,6 +1189,9 @@ REBUILT = re.compile(r"(?:dataset|transactions|cf-ids|receipt-hints)\.json|money
 TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Touch ID request (random, made by the page)
 TID_LOCK = threading.Lock()
 LETTERS_LOCK = threading.Lock()                     # numbers of the letters Kontor writes: given one at a time (letter_make)
+LOGO_CACHE: Dict[str, tuple] = {}                    # the last logo read (letter_logo): (its file as it was, the picture)
+LETTERS_DIR = ("Export", "Dokumente")                # where letters go in the receipts folder: <area>/<year> below (letter_make)
+LETTERS_DIRS_BEFORE = (("Rechnungen",),)             # ... and went at first (their numbers still count)
 SETUP_LOCK = threading.Lock()                        # the first password is set once: a second click meanwhile waits for nothing
 
 
@@ -2014,17 +2019,18 @@ class App:
 
     def letter_numbers(self, folder: str) -> List[str]:
         """Every number given so far: in the register, on the properties' documents -- and in the names of the files under
-        Rechnungen in the receipt folder (one lost from the register, which a damaged or missing letters.json or a backup
+        Export/Dokumente (and Rechnungen, where they went before) in the receipt folder (one lost from the register, which a damaged or missing letters.json or a backup
         loaded on another Mac would otherwise give again; an iCloud file not on this Mac counts by its stand-in)."""
         out = [str(x.get("number") or "") for x in self.letters_issued()]
         for im in self.config.get("real_estate") or []:
             for d in (im.get("documents") if isinstance(im, dict) and isinstance(im.get("documents"), list) else None) or []:
                 if isinstance(d, dict) and isinstance(d.get("number"), str):
                     out.append(d["number"])
-        for _d, _sub, names in os.walk(os.path.join(folder, "Rechnungen")):
-            for n in names:
-                n = n[1:-7] if n.startswith(".") and n.endswith(".icloud") else n
-                out.append(n.split(" ", 1)[0])
+        for parts in (LETTERS_DIR,) + LETTERS_DIRS_BEFORE:
+            for _d, _sub, names in os.walk(os.path.join(folder, *parts)):
+                for n in names:
+                    n = n[1:-7] if n.startswith(".") and n.endswith(".icloud") else n
+                    out.append(n.split(" ", 1)[0])
         return out
 
     def letter_parts(self, pid: str, lid: str) -> Tuple[dict, dict, dict, Dict[str, str]]:
@@ -2037,7 +2043,50 @@ class App:
         if raw is None:
             raise LookupError("lease")
         area = next((b for b in self.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == str(im.get("area") or "")), None) or {}
-        return im, leases.normalized(raw), area, letters.company(area.get("letterhead"))
+        return im, leases.normalized(raw), area, self.letter_company(area)
+
+    def letter_company(self, area: dict) -> Dict[str, str]:
+        """The area's details (letters.company) as a letter made now takes them: its bank from the account chosen in MoneyMoney
+        (IBAN, and BIC where MoneyMoney holds one) as read now -- as typed where none is chosen or its UUID is not found (never
+        another account by its name: a tenant would pay into it). The bank's name stays as typed (MoneyMoney names none)."""
+        comp = letters.company(area.get("letterhead"))
+        if comp["account"] and self.ledger is not None:
+            uid = comp["account"].split("|", 1)[0].strip()          # (by its UUID only -- never another account of the same name)
+            a = self.ledger.accounts.get(uid.lower()) or self.ledger.accounts.get(uid) or self.ledger.accounts.get(uid.upper())
+            if a is not None and not a.group and a.iban:
+                comp["iban"] = "".join(a.iban.split()).upper()
+                bic = (a.bank_code or "").strip().upper()
+                if re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", bic):
+                    comp["bic"] = bic
+        return comp
+
+    def letter_look(self, comp: Dict[str, str]) -> Tuple[Any, Any]:
+        """(fonts, logo) of a letter: the Mac's own font, embedded where it allows it (pdf_fonts; none: Helvetica), and the
+        company's logo (none where it is not set, not found or not a picture this can hold -- never in the demo)."""
+        pair = pdf_fonts.system_pair()
+        return (pdf_write.embedded(pair) if pair else None), (self.letter_logo(comp["logo"]) if comp["logo"] and not self.DEMO else None)
+
+    def letter_logo(self, path: str):
+        """The logo at path as the PDF holds it (pdf_write.Image) -- read again only when the file changed; None (logged without
+        its path) when it cannot be read."""
+        try:
+            full = os.path.expanduser(path)
+            if not os.path.isabs(full):
+                raise ValueError("path")
+            st = os.stat(full)
+            if not os.path.isfile(full) or st.st_size > pdf_write.MAX_IMAGE_BYTES:
+                raise ValueError("size")
+            key = (full, st.st_mtime_ns, st.st_size)
+            hit = LOGO_CACHE.get("logo")
+            if hit and hit[0] == key:
+                return hit[1]
+            with open(full, "rb") as f:
+                img = pdf_write.Image.read(f.read(pdf_write.MAX_IMAGE_BYTES + 1))
+            LOGO_CACHE["logo"] = (key, img)
+            return img
+        except (OSError, ValueError) as e:
+            log.warning("Letter without its logo (%s)", type(e).__name__)
+            return None
 
     def letter_state(self, pid: str) -> Dict[str, dict]:
         """For each lease of the property: its Dauermietrechnungen (newest first), from which month a new one is due (None:
@@ -2063,7 +2112,7 @@ class App:
 
     def letter_make(self, pid: str, lid: str, month: str, why: str, made: date) -> dict:
         """Make the Dauermietrechnung of the lease from month on: the next number of its company's series (never one given
-        before), the PDF written into the receipts folder (Rechnungen/<area>/<year>, never over a file), kept in the register
+        before), the PDF written into the receipts folder (Export/Dokumente/<area>/<year>, never over a file), kept in the register
         and linked to the property as a document. Replaces the lease's last one. LookupError / ValueError: nothing made."""
         im, lz, area, comp = self.letter_parts(pid, lid)
         if letters.missing(comp):
@@ -2081,17 +2130,18 @@ class App:
                 raise OSError(err)
             no = letters.next_number(comp["prefix"], made.year, self.letter_numbers(bl.folder))
             replaces = {"number": last.get("number"), "date": last.get("date"), "reason": why} if last else None
-            pdf = letters.rent_invoice(comp, lz, im, month, no, made, replaces)
+            fonts, logo = self.letter_look(comp)
+            pdf = letters.rent_invoice(comp, lz, im, month, no, made, replaces, fonts, logo)
             amounts = letters.invoice_lines(lz, month)
             safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
-            folder = os.path.join(bl.folder, "Rechnungen", safe(area.get("name") or comp["name"], 60), str(made.year))
+            folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
             os.makedirs(folder, exist_ok=True)
             full = os.path.join(folder, "%s Dauerrechnung %s.pdf" % (safe(no, 40), safe(lz["tenant"], 60)))
             fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # (never over a file; yours alone from the start)
             entry = {"number": no, "kind": "rent_invoice", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
                      "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
                      "net": amounts["net"], "vat": amounts["vat"], "gross": amounts["gross"], "rate": amounts["rate"],
-                     "replaces": (last or {}).get("number") or "", "reason": why}
+                     "replaces": (last or {}).get("number") or "", "reason": why, "company": comp["name"]}
             try:
                 with os.fdopen(fd, "wb") as f:
                     f.write(pdf)
@@ -4118,7 +4168,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package",
-                      "/api/properties/invoices", "/api/properties/invoice.pdf"))      # (the demo: the index this version holds, never fetched)
+                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/letterhead/sample.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
@@ -6638,12 +6688,22 @@ def make_handler(app: App):
                     month = q.get("month") or ""
                     why = (q.get("reason") or (letters.reason(lz, month) if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) else "")) if last else ""
                     pdf = letters.rent_invoice(comp, lz, im, month, letters.PREVIEW, date.today(),
-                                               {"number": last.get("number"), "date": last.get("date"), "reason": why} if last else None)
+                                               {"number": last.get("number"), "date": last.get("date"), "reason": why} if last else None,
+                                               *app.letter_look(comp))
                 except LookupError:
                     return self._json(404, {"error": tr("mv_nicht_gefunden")})
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
+            if path == "/api/letterhead/sample.pdf":
+                # how the area's letters look: a letter of made-up content in its letterhead (as it holds so far) -- nothing kept
+                area = next((b for b in app.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == q.get("area")), None)
+                if area is None:
+                    return self._json(404, {"error": tr("s_bereich_nicht_gefunden")})
+                comp = app.letter_company(area)
+                comp["name"] = comp["name"] or str(area.get("name") or "")
+                pdf = letters.sample(comp, date.today(), *app.letter_look(comp))
+                return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Muster.pdf")})
             if path in ("/api/properties/documents", "/api/investments/documents"):
                 # an investment's linked documents as they are now: each file looked for (found again where it was moved or
                 # renamed -- its new path kept), "found" false where it is nowhere Kontor hands it out of
@@ -7563,6 +7623,14 @@ def make_handler(app: App):
                     # has, never a path), never in the demo
                     if not mac or app.DEMO:
                         cfg = keep_documents(cfg, app.config)
+                    # an area's logo (a picture on this Mac, set only there -- above): one that cannot be used is said at once
+                    was_logo = {str(b.get("id")): ((b.get("letterhead") or {}).get("logo") or "") for b in app.config.get("areas") or [] if isinstance(b, dict)}
+                    for b in cfg.get("areas") or []:
+                        lg = ((b.get("letterhead") if isinstance(b, dict) and isinstance(b.get("letterhead"), dict) else None) or {}).get("logo")
+                        if isinstance(lg, str) and lg.strip() and lg.strip() != was_logo.get(str(b.get("id"))):
+                            why = logo_problem(lg.strip())
+                            if why:
+                                return self._json(400, {"error": why})
                     old_b, new_b = app.config.get("receipts") or {}, cfg.get("receipts") or {}
                     # who gets in and how (as under /api/remote): only at the Mac
                     if not mac:
@@ -8751,8 +8819,10 @@ def restored_config(current: dict, incoming: dict) -> dict:
       it stays on, nothing of the backup books by itself: a booking rule that is not here already as it is in the file waits
       for your confirmation under Konten & Regeln (marked for review, like a rule from the assistant), and what you set
       here not to be booked stays so;
-    - the assistant's rights stay as they are here."""
-    cfg = dict(copy.deepcopy(incoming), assistant=copy.deepcopy(current.get("assistant") or {}))
+    - the assistant's rights stay as they are here;
+    - an area's logo (a picture on this Mac, chosen only here) stays as set here: the file never points Kontor at another
+      file of this Mac (core.keep_logos)."""
+    cfg = keep_logos(dict(copy.deepcopy(incoming), assistant=copy.deepcopy(current.get("assistant") or {})), current)
     upd = dict(cfg["updates"]) if isinstance(cfg.get("updates"), dict) else {}
     upd["repo"] = (current.get("updates") or {}).get("repo") or "stecrz/Kontor"
     cfg["updates"] = upd
@@ -9010,6 +9080,23 @@ def day_in(k: Any) -> Optional[date]:
         return date.fromisoformat(k)
     except ValueError:
         return None
+
+
+def logo_problem(path: str) -> str:
+    """Why the file at path cannot be an area's logo ("" when it can): not found, or not a PNG or JPEG this can hold."""
+    full = os.path.expanduser(path)
+    if not os.path.isabs(full) or not os.path.isfile(full):
+        return tr("s_datei_nicht_gefunden")
+    try:
+        if os.path.getsize(full) > pdf_write.MAX_IMAGE_BYTES:
+            raise ValueError("size")
+        with open(full, "rb") as f:
+            pdf_write.Image.read(f.read(pdf_write.MAX_IMAGE_BYTES + 1))
+    except OSError:
+        return tr("s_datei_nicht_gefunden")
+    except ValueError:
+        return tr("s_logo_falsch")
+    return ""
 
 
 def _letters_form(d: Any) -> bool:

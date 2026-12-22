@@ -1,15 +1,19 @@
 """Kontor's own PDFs (letters such as the Dauermietrechnung) -- written here, from nothing but the standard library: A4 pages of
-text, lines and figures in Helvetica and Helvetica-Bold, two of the 14 fonts every PDF reader holds (not embedded), in the
-WinAnsi encoding (German, the euro sign, typographic quotes and dashes; what it cannot hold stands as "?"). Text flows onto as
-many pages as it needs (Flow); the footer of each page can name "page n of m". The same input gives the same bytes (no clock,
-no random name): a document can be checked against itself.
+text, lines, rules in colour and a picture (a logo: PNG or JPEG). The font: a TrueType font of this Mac, embedded with the
+letters used (pdf_fonts.py: only where the font allows it), every letter it holds as it is and readable again (ToUnicode) --
+else Helvetica and Helvetica-Bold, two of the 14 fonts every PDF reader holds (not embedded), in the WinAnsi encoding (German,
+the euro sign, typographic quotes and dashes; what it cannot hold stands as "?"). Text flows onto as many pages as it needs
+(Flow); the footer of each page can name "page n of m". The same input gives the same bytes (no clock, no random name): a
+document can be checked against itself.
 
-The widths of the letters: Adobe's font metrics (AFM) of Helvetica and Helvetica-Bold, as below -- with the notices they ask for."""
+The widths of the letters in Helvetica: Adobe's font metrics (AFM) of Helvetica and Helvetica-Bold, as below -- with the notices
+they ask for."""
 from __future__ import annotations
 
 import hashlib
+import struct
 import zlib
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 # --- widths of the letters 32..255 in WinAnsi (1/1000 of the size) ------------------------------------------------------------
 # Taken from Adobe's font metrics Helvetica and Helvetica-Bold (AFM; checked against phvr8a.afm and phvb8a.afm, whose notices
@@ -53,20 +57,28 @@ BOLD = (278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 27
 
 PAGE_W, PAGE_H = 595.28, 841.89                 # A4 in points (1/72 inch)
 MM = 72 / 25.4
-_FONTS = ("F1", "F2")                           # Helvetica, Helvetica-Bold
+_FONTS = ("F1", "F2")                           # the regular face, the bold one
 _SWAP = {"\u2009": " ", "\u202f": " ", "\u00a0": " ", "\u2011": "-", "\u2212": "-", "\u2010": "-", "\t": " ", "\u2002": " ", "\u2003": " "}
 
 
-def clean(s) -> str:
-    """The text as it can stand in the PDF: no control characters (a line break is a space here), the spaces and hyphens of other
-    widths as the plain ones, every letter WinAnsi holds -- anything else as "?"."""
+def _plain(s) -> str:
+    """The text without control characters (a line break is a space here), the spaces and hyphens of other widths as the
+    plain ones -- for any font."""
     out = []
     for ch in str(s if s is not None else ""):
         ch = _SWAP.get(ch, ch)
         if ch in "\r\n":
             ch = " "
-        if ord(ch) < 32 or ord(ch) == 127:
+        if ord(ch) < 32 or ord(ch) == 127 or 0xD800 <= ord(ch) <= 0xDFFF:
             continue
+        out.append(ch)
+    return "".join(out)
+
+
+def clean(s) -> str:
+    """The text as it can stand in Helvetica (WinAnsi): every letter WinAnsi holds -- anything else as "?"."""
+    out = []
+    for ch in _plain(s):
         try:
             b = ch.encode("cp1252")
         except UnicodeEncodeError:
@@ -77,42 +89,109 @@ def clean(s) -> str:
     return "".join(out)
 
 
-def width(s: str, size: float, bold: bool = False) -> float:
-    """The width of the text in points (after clean)."""
-    w = BOLD if bold else REGULAR
-    return sum(w[b - 32] for b in clean(s).encode("cp1252")) * size / 1000.0
+def _lit(s: str) -> bytes:
+    b = clean(s).encode("cp1252")
+    return b"(" + b.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
 
 
-def fit(s: str, most: float, size: float, bold: bool = False) -> str:
+class Base14:
+    """Helvetica or Helvetica-Bold: in every PDF reader, not embedded; WinAnsi."""
+    embedded = False
+
+    def __init__(self, name: str, widths: Tuple[int, ...]) -> None:
+        self.name, self.widths = name, widths
+
+    def clean(self, s) -> str:
+        return clean(s)
+
+    def width(self, s: str, size: float) -> float:
+        return sum(self.widths[b - 32] for b in clean(s).encode("cp1252")) * size / 1000.0
+
+    def show(self, s: str) -> bytes:
+        return _lit(s)
+
+
+class Embedded:
+    """A TrueType face of this Mac (pdf_fonts.TrueType), embedded with the letters used: each letter by its glyph (Identity-H),
+    readable again by the map from glyphs to letters (ToUnicode). A letter the font lacks stands as "?" (or not at all)."""
+    embedded = True
+
+    def __init__(self, face) -> None:
+        self.face, self.name = face, face.name or "Font"
+        self.used: Dict[int, str] = {}                  # glyph -> the letter it was used for (the first)
+        self._w: Dict[str, float] = {}
+
+    def clean(self, s) -> str:
+        q = "?" if self.face.glyph("?") else ""
+        return "".join(ch if self.face.glyph(ch) or ch == " " and self.face.glyph(" ") else q for ch in _plain(s))
+
+    def _adv(self, ch: str) -> float:
+        w = self._w.get(ch)
+        if w is None:
+            w = self._w[ch] = self.face.advance(self.face.glyph(ch))
+        return w
+
+    def width(self, s: str, size: float) -> float:
+        return sum(self._adv(ch) for ch in self.clean(s)) * size / 1000.0
+
+    def show(self, s: str) -> bytes:
+        gids = []
+        for ch in self.clean(s):
+            g = self.face.glyph(ch)
+            self.used.setdefault(g, ch)
+            gids.append(g)
+        return b"<" + "".join("%04X" % g for g in gids).encode() + b">"
+
+
+HELVETICA = (Base14("Helvetica", REGULAR), Base14("Helvetica-Bold", BOLD))
+
+
+def embedded(pair) -> Tuple[Embedded, Embedded]:
+    """(regular, bold) of a pair of TrueType faces (pdf_fonts.system_pair) -- for one document (each keeps the letters it used)."""
+    return Embedded(pair[0]), Embedded(pair[1])
+
+
+def _font(bold: bool, font) -> object:
+    return font if font is not None else HELVETICA[1 if bold else 0]
+
+
+def width(s: str, size: float, bold: bool = False, font=None) -> float:
+    """The width of the text in points (after the font's clean) -- in Helvetica where no font is given."""
+    return _font(bold, font).width(s, size)
+
+
+def fit(s: str, most: float, size: float, bold: bool = False, font=None) -> str:
     """The text on one line of at most `most` points: as it is where it fits, else cut short with "…" (where the room is fixed:
     a footer, the return line)."""
-    s = clean(s)
-    if width(s, size, bold) <= most + 1e-6:
+    f = _font(bold, font)
+    s = f.clean(s)
+    if f.width(s, size) <= most + 1e-6:
         return s
     lo, hi = 0, len(s)                                      # the longest start that fits with the ellipsis
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if width(s[:mid].rstrip() + "\u2026", size, bold) <= most + 1e-6:
+        if f.width(s[:mid].rstrip() + "\u2026", size) <= most + 1e-6:
             lo = mid
         else:
             hi = mid - 1
-    return s[:lo].rstrip() + "\u2026" if width("\u2026", size, bold) <= most + 1e-6 else ""
+    return f.clean(s[:lo].rstrip() + "\u2026") if f.width("\u2026", size) <= most + 1e-6 else ""
 
 
-def wrap(s: str, most: float, size: float, bold: bool = False) -> List[str]:
+def wrap(s: str, most: float, size: float, bold: bool = False, font=None) -> List[str]:
     """The text in lines of at most `most` points: broken between words; a word longer than a line, between its letters.
     Empty text: one empty line."""
-    words, lines, cur = clean(s).split(" "), [], ""
+    f = _font(bold, font)
+    words, lines, cur = f.clean(s).split(" "), [], ""
     for wd in words:
         trial = (cur + " " + wd) if cur else wd
-        if width(trial, size, bold) <= most + 1e-6:
+        if f.width(trial, size) <= most + 1e-6:
             cur = trial
             continue
         if cur:
             lines.append(cur)
         acc, start = 0.0, 0                                  # (a word longer than a line: as many letters as fit on each, at
         for i, ch in enumerate(wd):                          # least one -- in one pass, so a long one costs no more than its length)
-            cw = width(ch, size, bold)
+            cw = f.width(ch, size)
             if i > start and acc + cw > most + 1e-6:
                 lines.append(wd[start:i]); start, acc = i, 0.0
             acc += cw
@@ -121,47 +200,293 @@ def wrap(s: str, most: float, size: float, bold: bool = False) -> List[str]:
     return lines
 
 
-def _lit(s: str) -> bytes:
-    b = clean(s).encode("cp1252")
-    return b"(" + b.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
-
-
 def _num(v: float) -> bytes:
     t = ("%.2f" % v).rstrip("0").rstrip(".")
     return (t if t not in ("", "-0") else "0").encode()
 
 
+def _rgb(color) -> bytes:
+    """A colour "#rrggbb" (or (r, g, b) of 0..1) as three numbers."""
+    if isinstance(color, str):
+        h = color.lstrip("#")
+        color = tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    return b" ".join(_num(min(1.0, max(0.0, float(c)))) for c in color)
+
+
+# -- pictures (a logo): JPEG as it is, PNG read here ------------------------------------------------------------------------
+MAX_IMAGE_BYTES = 8 * 1024 * 1024               # a larger file is not read
+MAX_SIDE = 6000                                 # pixels on a side
+
+
+class Image:
+    """A picture as the PDF holds it: its size in pixels, colours, the stream and its filter (and the transparency of a PNG as a
+    second picture, its soft mask). ValueError: not a PNG or JPEG this can hold (named in the message: "kind", "size",
+    "interlaced", "damaged")."""
+
+    def __init__(self, w: int, h: int, space: bytes, bpc: int, data: bytes, filt: bytes, parms: bytes = b"", smask: Optional[bytes] = None,
+                 extra: bytes = b"", smask_parms: bytes = b"") -> None:
+        self.w, self.h, self.space, self.bpc, self.data, self.filt, self.parms, self.smask, self.extra = w, h, space, bpc, data, filt, parms, smask, extra
+        self.smask_parms = smask_parms
+
+    @classmethod
+    def read(cls, data: bytes) -> "Image":
+        if not isinstance(data, (bytes, bytearray)) or len(data) > MAX_IMAGE_BYTES:
+            raise ValueError("size")
+        try:
+            if data[:8] == b"\x89PNG\r\n\x1a\n":
+                return cls._png(bytes(data))
+            if data[:3] == b"\xff\xd8\xff":
+                return cls._jpeg(bytes(data))
+        except (struct.error, IndexError, zlib.error, KeyError):
+            raise ValueError("damaged")
+        raise ValueError("kind")
+
+    @classmethod
+    def _jpeg(cls, d: bytes) -> "Image":
+        p, adobe = 2, False
+        while p + 4 <= len(d):
+            if d[p] != 0xFF:
+                raise ValueError("damaged")
+            marker = d[p + 1]
+            if marker == 0xFF:
+                p += 1
+                continue
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                p += 2
+                continue
+            length = struct.unpack_from(">H", d, p + 2)[0]
+            if marker == 0xEE and d[p + 4:p + 9] == b"Adobe":
+                adobe = True
+            if marker in (0xC0, 0xC1, 0xC2):
+                bits, h, w, n = struct.unpack_from(">BHHB", d, p + 4)
+                if bits != 8 or n not in (1, 3, 4):
+                    raise ValueError("kind")
+                if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
+                    raise ValueError("size")
+                space = {1: b"/DeviceGray", 3: b"/DeviceRGB", 4: b"/DeviceCMYK"}[n]
+                return cls(w, h, space, 8, _jpeg_bare(d), b"/DCTDecode", extra=b" /Decode [1 0 1 0 1 0 1 0]" if n == 4 and adobe else b"")
+            if 0xC3 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                raise ValueError("kind")                 # (lossless or arithmetic: not every reader shows it)
+            p += 2 + length
+        raise ValueError("damaged")
+
+    @classmethod
+    def _png(cls, d: bytes) -> "Image":
+        p, ihdr, plte, trns, idat = 8, None, b"", None, []
+        while p + 8 <= len(d):
+            n, kind = struct.unpack_from(">I4s", d, p)
+            body = d[p + 8:p + 8 + n]
+            if len(body) != n:
+                raise ValueError("damaged")
+            if kind == b"IHDR":
+                ihdr = struct.unpack(">IIBBBBB", body[:13])
+            elif kind == b"PLTE":
+                plte = body
+            elif kind == b"tRNS":
+                trns = body
+            elif kind == b"IDAT":
+                idat.append(body)
+            elif kind == b"IEND":
+                break
+            p += 12 + n
+        if not ihdr or not idat:
+            raise ValueError("damaged")
+        w, h, bits, ctype, _comp, _filt, inter = ihdr
+        if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
+            raise ValueError("size")
+        if inter:
+            raise ValueError("interlaced")
+        chans = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ctype)
+        if chans is None or bits not in ((1, 2, 4, 8, 16) if ctype == 0 else (1, 2, 4, 8) if ctype == 3 else (8, 16)):
+            raise ValueError("kind")
+        raw = b"".join(idat)
+        if ctype in (0, 2, 3) and bits <= 8:
+            # as it is: the lines as filtered, undone by the reader (Predictor 15); a palette's transparency over white paper
+            parms = b" /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >>" % (chans, bits, w)
+            if ctype == 3:
+                if not plte or len(plte) % 3:
+                    raise ValueError("damaged")
+                pal = bytearray(plte)
+                for i, a in enumerate((trns or b"")[:len(pal) // 3]):
+                    for k in range(3):
+                        pal[3 * i + k] = (pal[3 * i + k] * a + 255 * (255 - a)) // 255
+                space = b"[/Indexed /DeviceRGB %d <%s>]" % (len(pal) // 3 - 1, pal.hex().encode())
+                return cls(w, h, space, bits, raw, b"/FlateDecode", parms)
+            space = b"/DeviceGray" if ctype == 0 else b"/DeviceRGB"
+            key = b""
+            if trns and len(trns) == 2 * chans:                # (one colour stands for "transparent": masked by its value)
+                vals = struct.unpack(">%dH" % chans, trns)
+                key = b" /Mask [%s]" % b" ".join(b"%d %d" % (v, v) for v in vals)
+            return cls(w, h, space, bits, raw, b"/FlateDecode", parms, extra=key)
+        # transparency of its own (or 16 bits): colour and transparency apart, 8 bits each -- still filtered, undone by the
+        # reader (Predictor 15): a PNG filter predicts each byte from the same byte of the pixel before and of the one above, so
+        # the bytes of each channel (of 16 bits the high one) are lines filtered alike. Line by line, unpacked and packed again
+        # as it goes: never more than a few lines in memory, whatever the picture unpacks to (6000 x 6000 in a few seconds)
+        bpp = chans * bits // 8
+        stride = w * bpp
+        n_col = chans - (1 if ctype in (4, 6) else 0)
+        z, zc, za = zlib.decompressobj(), zlib.compressobj(6), zlib.compressobj(6)
+        colour, alpha, tail, buf, at = [], [], raw, b"", 0
+        for _y in range(h):
+            if len(buf) - at < stride + 1:
+                more = z.decompress(tail, max(stride + 1, 1 << 20))
+                tail = z.unconsumed_tail
+                buf, at = buf[at:] + more, 0
+                if len(buf) < stride + 1:
+                    raise ValueError("damaged")
+            kind, line = buf[at:at + 1], buf[at + 1:at + 1 + stride]
+            at += stride + 1
+            if kind[0] > 4:
+                raise ValueError("damaged")
+            if bits == 16:
+                line = line[0::2]                                # (the high byte)
+            if ctype in (4, 6):
+                px = bytearray(w * n_col)
+                for k in range(n_col):
+                    px[k::n_col] = line[k::chans]
+                colour.append(zc.compress(kind + px))
+                alpha.append(za.compress(kind + line[chans - 1::chans]))     # (always a mask: whether it hides anything,
+                #                                                 only the filters undone would tell)
+            else:
+                colour.append(zc.compress(kind + line))
+        space = b"/DeviceGray" if n_col == 1 else b"/DeviceRGB"
+        parms = b" /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent 8 /Columns %d >>"
+        return cls(w, h, space, 8, b"".join(colour) + zc.flush(), b"/FlateDecode", parms % (n_col, w),
+                   smask=b"".join(alpha) + za.flush() if ctype in (4, 6) else None, smask_parms=parms % (1, w))
+
+
+def _jpeg_bare(d: bytes) -> bytes:
+    """The JPEG as it shows, without what it tells about itself: EXIF, XMP, IPTC and comments (where and when it was taken, by
+    whom, with what, its thumbnail) and whatever follows its end (a second picture) left out -- JFIF, Adobe's mark (how its
+    colours are stored) and the colour profile kept; the rest byte for byte."""
+    out, p = bytearray(d[:2]), 2
+    while p + 2 <= len(d):
+        if d[p] != 0xFF:
+            raise ValueError("damaged")
+        marker = d[p + 1]
+        if marker == 0xFF:
+            p += 1
+            continue
+        if marker == 0xD9:                                   # its end
+            return bytes(out + d[p:p + 2])
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            out += d[p:p + 2]; p += 2
+            continue
+        if p + 4 > len(d):
+            raise ValueError("damaged")
+        end = p + 2 + struct.unpack_from(">H", d, p + 2)[0]
+        seg = d[p:end]
+        if not ((0xE1 <= marker <= 0xEF and marker != 0xEE and not (marker == 0xE2 and seg[4:16] == b"ICC_PROFILE\0")) or marker == 0xFE):
+            out += seg
+        p = end
+        if marker == 0xDA:                                   # a scan: its data up to the next marker (0xFF 0x00 and the restarts
+            q = p                                            # 0xFF 0xD0-0xD7 belong to it)
+            while True:
+                q = d.find(b"\xff", q)
+                if q < 0 or q + 1 >= len(d):
+                    return bytes(out + d[p:])                # (no end: as far as it goes)
+                if d[q + 1] == 0x00 or 0xD0 <= d[q + 1] <= 0xD7 or d[q + 1] == 0xFF:
+                    q += 1 if d[q + 1] == 0xFF else 2
+                    continue
+                break
+            out += d[p:q]; p = q
+    raise ValueError("damaged")
+
+
 class Page:
     """One page: what is drawn on it, in points from its lower left corner."""
 
-    def __init__(self) -> None:
+    def __init__(self, fonts=None, images: Optional[List[Image]] = None) -> None:
+        self.fonts = fonts or HELVETICA
+        self.images = images if images is not None else []          # (the document's: each drawn once in the file)
         self.ops: List[bytes] = []
         self.texts: List[Tuple[float, float, str, float, bool]] = []     # (x, y, text, size, bold) -- for the checks
+        self.pictures: List[Tuple[float, float, float, float]] = []      # (x, y, w, h) -- for the checks
+        self.used: List[int] = []                                      # the pictures on it (their numbers)
 
     def text(self, x: float, y: float, s: str, size: float = 10, bold: bool = False, align: str = "left") -> float:
         """A line of text at x (its left edge; with align "right" its right edge, "center" its middle), baseline y. Its width."""
-        s = clean(s)
-        w = width(s, size, bold)
+        f = self.fonts[1 if bold else 0]
+        s = f.clean(s)
+        w = f.width(s, size)
         x0 = x - w if align == "right" else x - w / 2 if align == "center" else x
         if s:
-            self.ops.append(b"BT /%s %s Tf %s %s Td %s Tj ET" % (_FONTS[bold].encode(), _num(size), _num(x0), _num(y), _lit(s)))
+            self.ops.append(b"BT /%s %s Tf %s %s Td %s Tj ET" % (_FONTS[1 if bold else 0].encode(), _num(size), _num(x0), _num(y), f.show(s)))
             self.texts.append((round(x0, 2), round(y, 2), s, size, bold))
         return w
 
-    def line(self, x1: float, y1: float, x2: float, y2: float, w: float = 0.5, grey: float = 0.0) -> None:
-        self.ops.append(b"q %s G %s w %s %s m %s %s l S Q" % (_num(grey), _num(w), _num(x1), _num(y1), _num(x2), _num(y2)))
+    def line(self, x1: float, y1: float, x2: float, y2: float, w: float = 0.5, grey: float = 0.0, color=None) -> None:
+        """A line of width w: grey (0 black .. 1 white), or in colour ("#rrggbb")."""
+        paint = (_rgb(color) + b" RG") if color else (_num(grey) + b" G")
+        self.ops.append(b"q %s %s w %s %s m %s %s l S Q" % (paint, _num(w), _num(x1), _num(y1), _num(x2), _num(y2)))
+
+    def image(self, img: Image, x: float, y: float, w: float, h: float) -> None:
+        """A picture with its lower left corner at (x, y), w by h points."""
+        if img not in self.images:
+            self.images.append(img)
+        n = self.images.index(img)
+        if n not in self.used:
+            self.used.append(n)
+        self.ops.append(b"q %s 0 0 %s %s %s cm /Im%d Do Q" % (_num(w), _num(h), _num(x), _num(y), n))
+        self.pictures.append((round(x, 2), round(y, 2), round(w, 2), round(h, 2)))
+
+
+def _stream(head: bytes, raw: bytes, compress: bool = True) -> bytes:
+    z = zlib.compress(raw, 9) if compress else raw
+    return b"<< /Length %d%s%s >>\nstream\n" % (len(z), b" /Filter /FlateDecode" if compress else b"", head) + z + b"\nendstream"
+
+
+def _tag(face, used) -> str:
+    """The six capitals before the name of an embedded subset -- from what it holds (the same letters, the same tag)."""
+    h = hashlib.sha256(("%s:%s" % (face.name, sorted(used))).encode()).digest()
+    return "".join(chr(65 + x % 26) for x in h[:6])
+
+
+def _font_objects(add: Callable[[bytes], int], f) -> int:
+    """The objects of one font in the file; the number of the font itself."""
+    if not f.embedded:
+        return add(b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % f.name.encode())
+    face, used = f.face, dict(f.used)
+    used.setdefault(0, "")
+    name = ("%s+%s" % (_tag(face, used), face.name)).encode()
+    raw = face.subset(used)
+    ff = add(_stream(b" /Length1 %d" % len(raw), raw))
+    fl = 32 | (64 if face.italic else 0)                     # (nonsymbolic; italic where it leans)
+    stemv = int(50 + (face.weight / 65.0) ** 2)
+    desc = add(b"<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%s] /ItalicAngle %s /Ascent %d /Descent %d /CapHeight %d /StemV %d /FontFile2 %d 0 R >>"
+               % (name, fl, b" ".join(b"%d" % face.scaled(v) for v in face.bbox), _num(face.italic), face.scaled(face.ascent),
+                  face.scaled(face.descent), face.scaled(face.cap_height), stemv, ff))
+    gids = sorted(used)
+    widths = b" ".join(b"%d [%d]" % (g, int(round(face.advance(g)))) for g in gids)
+    cid = add(b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+              b"/FontDescriptor %d 0 R /DW %d /W [%s] /CIDToGIDMap /Identity >>" % (name, desc, int(round(face.advance(0))), widths))
+    pairs = [(g, ch) for g, ch in sorted(used.items()) if ch]
+    cmap = [b"/CIDInit /ProcSet findresource begin", b"12 dict begin", b"begincmap",
+            b"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def", b"/CMapName /Adobe-Identity-UCS def",
+            b"/CMapType 2 def", b"1 begincodespacerange", b"<0000> <FFFF>", b"endcodespacerange"]
+    for i in range(0, len(pairs), 100):
+        part = pairs[i:i + 100]
+        cmap.append(b"%d beginbfchar" % len(part))
+        cmap.extend(b"<%04X> <%s>" % (g, ch.encode("utf-16-be").hex().upper().encode()) for g, ch in part)
+        cmap.append(b"endbfchar")
+    cmap += [b"endcmap", b"CMapName currentdict /CMap defineresource pop", b"end", b"end"]
+    tou = add(_stream(b"", b"\n".join(cmap)))
+    return add(b"<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>" % (name, cid, tou))
 
 
 class Writer:
-    """Pages, then the PDF: one document, the fonts once, a page tree, a table of where each object starts."""
+    """Pages, then the PDF: one document, the fonts once, a page tree, a table of where each object starts. fonts: (regular,
+    bold) -- Helvetica where none are given (embedded(pdf_fonts.system_pair()) for the Mac's own)."""
 
-    def __init__(self, title: str = "", author: str = "", subject: str = "", created: str = "") -> None:
+    def __init__(self, title: str = "", author: str = "", subject: str = "", created: str = "", fonts=None) -> None:
         self.pages: List[Page] = []
+        self.fonts = tuple(fonts) if fonts else HELVETICA
+        self.images: List[Image] = []
         self.info = {"Title": title, "Author": author, "Subject": subject, "Creator": "Kontor", "Producer": "Kontor"}
         self.created = created                      # "YYYYMMDDHHMMSS" -- given, never the clock: the same input, the same bytes
 
     def page(self) -> Page:
-        p = Page()
+        p = Page(self.fonts, self.images)
         self.pages.append(p)
         return p
 
@@ -172,15 +497,24 @@ class Writer:
             objs.append(b)
             return len(objs)
         cat, tree = add(b""), add(b"")
-        f1 = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-        f2 = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+        pages = self.pages or [Page(self.fonts, self.images)]
+        f1, f2 = (_font_objects(add, f) for f in self.fonts)
+        ims = []
+        for img in self.images:
+            sm = b""
+            if img.smask is not None:
+                sm = b" /SMask %d 0 R" % add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Length %d /Filter /FlateDecode%s >>\nstream\n"
+                                               % (img.w, img.h, len(img.smask), img.smask_parms) + img.smask + b"\nendstream")
+            ims.append(add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d /Length %d /Filter %s%s%s%s >>\nstream\n"
+                           % (img.w, img.h, img.space, img.bpc, len(img.data), img.filt, img.parms, img.extra, sm) + img.data + b"\nendstream"))
         kids = []
-        for p in self.pages or [Page()]:
+        for p in pages:
             raw = b"\n".join(p.ops)
             z = zlib.compress(raw, 9)
             content = add(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(z) + z + b"\nendstream")
-            kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>"
-                            % (tree, _num(PAGE_W), _num(PAGE_H), f1, f2, content)))
+            xo = b" /XObject << %s >>" % b" ".join(b"/Im%d %d 0 R" % (n, ims[n]) for n in p.used) if p.used else b""
+            kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> /Contents %d 0 R >>"
+                            % (tree, _num(PAGE_W), _num(PAGE_H), f1, f2, xo, content)))
         objs[cat - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % tree
         objs[tree - 1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % k for k in kids), len(kids))
         info = {k: v for k, v in self.info.items() if v}
@@ -220,6 +554,9 @@ class Flow:
         self.y = 0.0
         self._new(first_top if first_top is not None else top)
 
+    def font(self, bold: bool = False):
+        return self.w.fonts[1 if bold else 0]
+
     @property
     def measure(self) -> float:
         return self.right - self.left
@@ -250,7 +587,7 @@ class Flow:
         """A paragraph: lines of at most the measure (less the indent), each on the page it fits on -- with keep, all of them on
         one page where they fit on one."""
         lead = leading or size * 1.3
-        lines = wrap(s, self.measure - indent, size, bold)
+        lines = wrap(s, self.measure - indent, size, bold, self.font(bold))
         if keep:
             self.room(min(len(lines) * lead, PAGE_H - self.top - self.bottom))
         for ln in lines:
@@ -265,7 +602,7 @@ class Flow:
         """A row of cells (text, width in points, "left"|"right", bold) from the left margin; a cell's text wraps within its
         width. With rule: a line of that thickness above the row."""
         lead = leading or size * 1.3
-        wrapped = [wrap(t, max(wd - 4, 1), size, b) for t, wd, _, b in cells]
+        wrapped = [wrap(t, max(wd - 4, 1), size, b, self.font(b)) for t, wd, _, b in cells]
         need = max(len(x) for x in wrapped) * lead
         self.room(need + (3 if rule else 0))
         if rule:

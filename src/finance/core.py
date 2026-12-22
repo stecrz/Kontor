@@ -2607,7 +2607,8 @@ def account_tree(ledger: Ledger, config: dict, roles: Optional[Dict[str, str]] =
             continue
         out.append({"uuid": a.uuid, "name": a.name, "path": a.path, "depth": a.path.count(" / "), "group": a.group,
                     "depot": a.portfolio, "manual": ledger.writable(a.uuid, config), "role": roles.get(a.uuid, "") if not a.group else "",
-                    "balance_amount": None if a.group else a.balance, "currency": a.currency, "iban": (rules.norm_iban(a.iban) or None) if not a.group else None, "type_name": a.type, "inactive": a.uuid in inactive, "inactive_auto": a.uuid in inactive_auto, "active_limit": limits.get(a.uuid, 0),
+                    "balance_amount": None if a.group else a.balance, "currency": a.currency, "iban": (rules.norm_iban(a.iban) or None) if not a.group else None,
+                    "bic": (a.bank_code or "").strip().upper() if not a.group and re.fullmatch(r"[A-Za-z]{6}[A-Za-z0-9]{2}(?:[A-Za-z0-9]{3})?", (a.bank_code or "").strip()) else None, "type_name": a.type, "inactive": a.uuid in inactive, "inactive_auto": a.uuid in inactive_auto, "active_limit": limits.get(a.uuid, 0),
                     "role_proposal": suggested.get(a.uuid, "") if not a.group else "", "fetch": kinds.get(a.uuid, {}).get("kind") if not a.group else None,
                     "history_source": verlauf.get(a.uuid) or ("balances" if a.portfolio else "transactions"), "area": bereich_of.get(a.uuid, ""),
                     "area_id": bereich_id.get(a.uuid, ""), "confirmed": a.uuid in confirmed,
@@ -2862,6 +2863,9 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
     for b in cfg.get("areas") or []:
         if isinstance(b, dict):
             b["accounts"] = [fn("areas.accounts", x) for x in (b.get("accounts") or [])]
+            lh = b.get("letterhead")
+            if isinstance(lh, dict) and isinstance(lh.get("account"), str) and lh["account"]:
+                lh["account"] = fn("areas.letterhead", lh["account"])     # (the account its bank comes from)
     bil = cfg.setdefault("balance", {})
     for key in ("hidden_accounts", "always_show"):
         if bil.get(key):
@@ -2918,6 +2922,9 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     for im in (cfg.get("real_estate") or []) + (cfg.get("investments") or []):   # ... and the files you linked to an investment: paths on this Mac
         if isinstance(im, dict):
             im.pop("documents", None)
+    for b in cfg.get("areas") or []:              # ... and an area's logo (a path on this Mac, too)
+        if isinstance(b, dict) and isinstance(b.get("letterhead"), dict):
+            b["letterhead"].pop("logo", None)
     ids = {str(b.get("id")) for b in cfg.get("areas") or [] if isinstance(b, dict)}
     if ids:                                   # rules of companies whose area no longer exists do not travel along
         cfg["companies"] = [g for g in cfg.get("companies") or [] if isinstance(g, dict) and str(g.get("area")) in ids]
@@ -2953,9 +2960,10 @@ def check_file_version(d: dict) -> None:
 
 def keep_documents(cfg: dict, stored: dict) -> dict:
     """Settings as sent or read from a file, with each investment's links to files on this Mac ("documents": a property's,
-    another investment's) as they are stored -- whatever was sent for them (one not there yet gets none): they are set only by
-    "doc_add" (/api/properties, /api/investments: at the Mac by a path, from an added iPhone a file it has, the same one found on
-    the Mac), never by a package and never by settings sent from another device."""
+    another investment's) and each area's logo (letterhead.logo) as they are stored -- whatever was sent for them (one not there
+    yet gets none): they are set only by "doc_add" (/api/properties, /api/investments: at the Mac by a path, from an added iPhone
+    a file it has, the same one found on the Mac) and the logo by settings saved at the Mac, never by a package and never by
+    settings sent from another device."""
     for key in ("real_estate", "investments"):
         if not isinstance(cfg.get(key), list):
             continue
@@ -2970,6 +2978,28 @@ def keep_documents(cfg: dict, stored: dict) -> dict:
                     im.pop("documents", None)
             out.append(im)
         cfg = dict(cfg, **{key: out})
+    return keep_logos(cfg, stored)
+
+
+def keep_logos(cfg: dict, stored: dict) -> dict:
+    """Settings with each area's logo (letterhead.logo: a picture on this Mac, chosen only at the Mac) as stored -- whatever
+    was sent or read for it (an area without one stored gets none): neither another device, a package nor a backup points
+    Kontor at a file of this Mac."""
+    if isinstance(cfg.get("areas"), list):
+        was = {str(b.get("id")): b for b in stored.get("areas") or [] if isinstance(b, dict)}
+        out = []
+        for b in cfg["areas"]:
+            if isinstance(b, dict) and isinstance(b.get("letterhead"), dict):
+                old_lh = (was.get(str(b.get("id"))) or {}).get("letterhead")
+                old = old_lh.get("logo") if isinstance(old_lh, dict) else None
+                lh = dict(b["letterhead"])
+                if isinstance(old, str) and old:
+                    lh["logo"] = old
+                else:
+                    lh.pop("logo", None)
+                b = dict(b, letterhead=lh)
+            out.append(b)
+        cfg = dict(cfg, areas=out)
     return cfg
 
 

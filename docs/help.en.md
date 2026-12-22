@@ -84,6 +84,11 @@ Settings → General → Quit Kontor (only at the Mac, after signing in) stops e
 
 An area is a set of accounts with its own balance sheet, cash flow, plan, tax overview, transactions and receipts – for example “Private” and one per company. Adding a business, a partnership (GbR) or a GmbH: as an area of its own of the type “Company” (“Add area” at the bottom of the list). Suggestion: each top-level account group in MoneyMoney. You can assign, merge or leave out accounts and groups freely. One area is the main area (private); it is preselected on opening. Companies (GbR, GmbH, UG…) get a type and your share – Kontor uses the share for your stake and for tax. Type and main area are prefilled from the names; please check. Use ▲ ▼ to set the order in which the areas appear in the bar at the top. Areas can be added, renamed, deleted, merged or assembled from individual accounts and groups; accounts that belong to no area count nowhere.
 
+<a id="letterhead"></a>
+### Letterhead
+
+Each company's letterhead – kept once under Accounts & rules → Areas: name, address, register, tax number, the bank from an account in MoneyMoney, a logo on this Mac, place, greeting and colour – heads every document Kontor writes for it (DIN 5008, in Futura on the Mac, else Helvetica, embedded where the font allows it), kept under *Export/Dokumente* in the receipt folder; “Muster ansehen” shows a sample.
+
 <a id="accounts"></a>
 ### Each account: area, position, history
 

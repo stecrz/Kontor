@@ -896,6 +896,10 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .immo-form { display:grid; grid-template-columns:200px 1fr; gap:6px 12px; align-items:center; }
 .immo-form label { color:var(--muted); font-size:12.5px; display:flex; align-items:center; gap:2px; }
 .immo-form input, .immo-form select { width:100%; max-width:260px; padding:5px 8px; }
+.immo-form select.b-lh-acc { max-width:440px; }          /* the letterhead's account: as wide as the fields beside it */
+.immo-form input.b-lh-f:disabled { background:var(--sub); color:var(--muted); cursor:default; }   /* (from the account: as MoneyMoney holds it) */
+.immo-form input[type=color] { width:44px; height:26px; padding:2px; }   /* a colour well, as in macOS */
+.b-lh-logo { flex-wrap:nowrap; min-width:0; } .b-lh-logo button { flex:none; white-space:nowrap; } .b-lh-logo-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }   /* a long file name shortened, the buttons in the row */
 .im-sug { font-size:12.5px; } .inv-loose button { margin-left:4px; }
 /* an investment's setup: what is missing or gone, proposals, the optional rest -- above its fields */
 .inv-setup { margin:0 0 12px; padding:0 0 10px; border-bottom:1px solid var(--line); font-size:12.5px; }

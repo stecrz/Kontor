@@ -1883,6 +1883,17 @@ anhängen – nie löschen.
     Kennzahl → Feld je Jahr als Daten (ein neues Formular: nur neue Daten), ein Jahr ohne geprüfte Zuordnung als „ungeprüft“
     gekennzeichnet. Abgelehnt: ERiC mit Registrierung (Nutzer: „zu viel Aufwand“); ELSTER im Fenster der Mac-App fernsteuern
     (Mac-App nur um 127.0.0.1, bräche bei jedem Umbau des Portals).
+  - **Dokumente: Briefkopf, Vorlage, Ablage** (Nutzer, 2026-12-22): Angaben der Gesellschaft je Bereich, einmal gepflegt unter
+    Konten & Regeln → Bereiche – Firmierung, Anschrift, Registergericht und -nummer, Steuernummer, USt-IdNr., Bankverbindung aus
+    einem gewählten Konto in MoneyMoney (IBAN, BIC, Bank), Logo als verknüpfte Bilddatei, Ort für die Datumszeile, Grußzeile; ein
+    Dokument nimmt die Angaben des Tags, an dem es entsteht, erstellte bleiben, wie sie sind. PDF nur mit der Standardbibliothek,
+    DIN A4 im Stil seiner Vorlage (Logo mittig zwischen zwei dünnen Linien, Absenderzeile, Anschriftfeld nach DIN 5008, rechts Ort
+    und Datum; fetter Titel, Bezug, Text, Betragstabelle mit Zwischensumme und doppelt unterstrichenem Gesamtbetrag; Fußzeile in
+    drei Spalten über einer farbigen Linie: Bank | Gesellschaft, Register, Steuernummer | „Seite x von y“); Schrift am Mac
+    Futura, sonst Helvetica, eingebettet, wo die Schrift es erlaubt (fsType). Ablage im Belegordner unter „Export“ (wie das
+    Steuerberater-Paket), an der Immobilie verknüpft; die Dokumentenablage bleibt in iCloud. Die Dokumente selbst
+    (Mieterhöhung, Nebenkostenabrechnung) bauen auf der Vorlage auf, sobald die Mietverträge sie tragen.
+    (umgesetzt in 3.18.293: Briefkopf, Vorlage, Muster, Ablage)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
@@ -2119,10 +2130,10 @@ Plan, Rendite, Vermögensaufbau). Richtig und vollständig vor einfach; was Kont
 Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kleine Version (Entschieden: „Immobilienverwaltung in Kontor“).
 
 Fertig, wenn
-- **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Briefkopf, Schrift, Fußzeile mit Bank, Register,
-  Steuernummer, Seite x von y): Mieterhöhung nach Index, Nebenkostenabrechnung (die Dauermietrechnung steht, ebenso der
-  Briefkopf je Bereich; fehlt: eine fällige Dauerrechnung auch unter „Offen“); dazu im Briefkopf Logo und Bank aus ihrem Konto in
-  MoneyMoney, die eigene Schrift (eingebettet);
+- **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
+  Mieterhöhung nach Index, Nebenkostenabrechnung – auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
+  Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
+  Dauermietrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
   E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
   umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
 - **Abschreibung** genau ist: je Immobilie ein Anlagenverzeichnis – Gebäude (Anteil an Kaufpreis und Nebenkosten; 2,5/2/3 % nach

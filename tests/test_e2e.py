@@ -15698,6 +15698,91 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_letterhead_form(self):
+        """Briefkopf (Bereiche): an account of MoneyMoney chosen -- IBAN and BIC its own (locked, shown); the logo chosen at the Mac
+        (the picker answered here), taken out again; the colour; saved with the area; the sample opens as a PDF in the letterhead
+        (the logo in it), nothing kept. All names made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service
+        import struct
+        import zlib
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        folder = os.path.join(home, "Documents", "Kontor-Belege")
+        logo = os.path.join(home, "Logo Alpha.png")
+        chunk = lambda k, b: struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b) & 0xFFFFFFFF)
+        with open(logo, "wb") as f:                                                           # (a picture of 2 x 1 points, red)
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(b"\0" + bytes([200, 30, 60] * 2))) + chunk(b"IEND", b""))
+        store = new_store(d)
+        cfg = config_for_test(folder)
+        for a in cfg["areas"]:
+            if a["id"] == F.uid("ga"):
+                a["letterhead"] = {"name": "Alpha Verwaltung GbR", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt",
+                                   "tax_number": "123/456/78901", "iban": "DE02100100100006820101", "prefix": "MV"}
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        lh = lambda: next(a for a in app.config["areas"] if a["id"] == F.uid("ga"))["letterhead"]
+        ref = F.uid("ga.kk") + " | Stadtbank Kontokorrent"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                # HOME moved only now: Playwright looks for its browsers under HOME (on GitHub, without PLAYWRIGHT_BROWSERS_PATH)
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+                pick = mock.patch.object(service, "choose_on_mac", lambda folder, prompt: logo); pick.start(); self.addCleanup(pick.stop)   # (its answer)
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#accounts/areas"); self._sign_in(pg, True)
+                it = "#bereiche .item:has(details.b-lh[open])"
+                pg.wait_for_selector(it + " .b-lh-acc", timeout=30000)
+                # the area's own accounts with an IBAN first; chosen: its IBAN (and BIC, where MoneyMoney holds one), locked
+                first = pg.evaluate("[...document.querySelectorAll(%s)].map(o => o.value)" % json.dumps(it + " .b-lh-acc option"))
+                self.assertEqual(first[0], "")
+                self.assertIn(ref, first[1:3])
+                pg.select_option(it + " .b-lh-acc", ref)
+                self.assertTrue(pg.is_disabled(it + " .b-lh-iban"))
+                self.assertFalse(pg.is_disabled(it + " .b-lh-bic"))                    # (MoneyMoney holds no BIC for it: the one typed counts)
+                self.assertEqual(pg.input_value(it + " .b-lh-iban"), "DE02 7015 0000 0000 5949 37")     # (shown: what the PDF prints)
+                pg.select_option(it + " .b-lh-acc", "")                                           # (by hand again: what was typed)
+                self.assertEqual(pg.input_value(it + " .b-lh-iban"), "DE02100100100006820101"); self.assertFalse(pg.is_disabled(it + " .b-lh-iban"))
+                pg.select_option(it + " .b-lh-acc", ref)
+                self.assertEqual(pg.input_value(it + " .b-lh-iban"), "DE02 7015 0000 0000 5949 37")
+                # the logo: chosen at the Mac, its name shown, the way to take it out
+                self.assertTrue(pg.is_hidden(it + " .b-lh-logo-del"))
+                with mock.patch.object(service.sys, "platform", "darwin"):                     # (the picker: at a Mac only)
+                    pg.click(it + " .b-lh-logo-pick")
+                    until(pg, "document.querySelector(%s).textContent === 'Logo Alpha.png'" % json.dumps(it + " .b-lh-logo-name"))
+                self.assertTrue(pg.is_visible(it + " .b-lh-logo-del"))
+                pg.fill(it + " input[type=color]", "#7a1f3d")
+                pg.click("#save-bereiche")
+                until(pg, "(S.CFG.areas.find(a => (a.letterhead || {}).logo) || {letterhead: {}}).letterhead.color === '#7a1f3d'", seconds=20)
+                self.assertEqual((lh()["account"], lh()["logo"], lh()["color"]), (ref, logo, "#7a1f3d"))
+                self.assertEqual(lh()["iban"], "DE02100100100006820101")                   # (what was typed kept: it counts where the account is gone)
+                # the sample: a PDF in the letterhead -- the logo in it, the account's IBAN; nothing kept
+                href = pg.get_attribute(it + " a[href^='/api/letterhead/sample.pdf']", "href")
+                got = pg.evaluate("fetch(%s).then(async r => [r.status, r.headers.get('content-type'), new TextDecoder('latin1').decode(await r.arrayBuffer())])" % json.dumps(href))
+                self.assertEqual(got[:2], [200, "application/pdf"])
+                self.assertIn("/Subtype /Image", got[2]); self.assertTrue(got[2].startswith("%PDF-1.4"))
+                self.assertEqual((app.letters_issued(), [f for _, _, fs in os.walk(folder) for f in fs] if os.path.isdir(folder) else []), ([], []))
+                # taken out: no logo, kept so
+                pg.click(it + " .b-lh-logo-del")
+                self.assertEqual(pg.inner_text(it + " .b-lh-logo-name"), "kein Logo – der Kurzname steht im Kopf")
+                pg.click("#save-bereiche")
+                until(pg, "!(S.CFG.areas.find(a => a.letterhead && a.letterhead.color === '#7a1f3d') || {letterhead: {logo: 'x'}}).letterhead.logo", seconds=20)
+                self.assertFalse(lh().get("logo"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of
