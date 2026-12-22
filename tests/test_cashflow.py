@@ -3629,6 +3629,33 @@ class Depreciation(unittest.TestCase):
         groups = {t.id: pos for t, what, path, pos, counts in got[("m", 2026)]}
         self.assertEqual((groups[1], groups[2], groups[3], groups[4]), (tr("tax_pos_anschaffung"),) * 3 + ("Anlage V (Vermietung)",))
 
+    def test_the_register_takes_a_payments_own_vat(self):
+        """Where the area files a VAT return, the register takes the VAT of a payment as the return counts it: its own (chosen in
+        its side panel) before its category's -- a fitted kitchen of 11,900 with 19 % proposed: 10,000 (the input tax comes back);
+        the same payment "ohne Umsatzsteuer" (a small business's invoice): 11,900, nothing comes back; a plot bought with the
+        option (§ 13b): what was paid, the tax owed on it is deducted again. Without a return: always as paid. All made up."""
+        import tax
+        V = "Vermietung\\"
+        roles = {k: v[2] for k, v in ACCOUNTS.items()}
+
+        def cost(own, files=True):
+            led = make_ledger([(1, "kk", date(2026, 1, 5), -100000.0, {"cat": V + "Parkweg\\Kauf\\Kaufpreis"}),
+                               (2, "kk", date(2026, 2, 1), -11900.0, {"cat": V + "Parkweg\\Einbauküche"})])
+            config = core.merged_config({"balance": {"roles": roles}, "areas": LegalForms.areas("asset_partnership"),
+                                         "tax": dict({"vat": {"m": {"mode": "monthly"}}} if files else {}, vat_of=own),
+                                         "real_estate": [{"id": "i1", "name": "Parkweg", "area": "m", "category": V + "Parkweg",
+                                                          "depreciation": {"share": 80, "rate": 2}}]})
+            regs = {}
+            tax.build_tax(led, config, TODAY, core.bereiche_for(led, config), roles, registers=regs)
+            return [a["cost"] for a in regs["i1"]["assets"]]
+        self.assertEqual(cost({}), [10000.0])
+        self.assertEqual(cost({"2": "none"}), [11900.0])
+        self.assertEqual(cost({"2": "in:7"}), [11121.5])
+        self.assertEqual(cost({"2": "in:13b"}), [11900.0])
+        self.assertEqual(cost({"2": "17"}), [10000.0])          # (a correction: its category's rate)
+        self.assertEqual(cost({}, files=False), [11900.0])
+        self.assertEqual(cost({"2": "in:19"}, files=False), [11900.0])
+
     def test_input_tax_back(self):
         """Where the input tax comes back (the area files VAT, 19 % chosen): building work of 119,000 is 100,000 of cost counted from
         the start of its year (2024: 4,000 + 2,000), 19,000 deductible at once; without: 119,000."""
@@ -6036,6 +6063,9 @@ class TurnOfYear(unittest.TestCase):
                             self.assertEqual(where.get(x[0]), moved.get(x[0]) or x[2].year, (name, x[0]))
 
 
+OLD_CHOICES = ("out:19", "out:7", "out:free", "in:19", "in:7", "none")      # (the choices before 3.18.29x: the fixed random cases)
+
+
 class VatReturn(unittest.TestCase):
     """The VAT return (Umsatzsteuer-Voranmeldung, the user, 2026-12-18) of a partnership that opted for VAT: per month or quarter
     the figures by ELSTER's numbers -- sales at 19 % / 7 % net in whole euros (Kz 81/86), tax-free ones (Kz 48), the input tax by
@@ -6060,7 +6090,19 @@ class VatReturn(unittest.TestCase):
         import vat
         cfg = self.cfg(st, **kw)
         sett = vat.settings(cfg, "m")
-        return vat.build_vat(self.rows(txs, cfg), year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY)
+        return vat.build_vat(self.rows(txs, cfg), year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY,
+                             cfg["tax"].get("vat_of") or {})
+
+    @staticmethod
+    def kz(**got):
+        """Every number of a period: 0 where not given (a base in whole euros, the rest to the cent)."""
+        import vat
+        return {n: got.get("k" + n, 0 if n in vat.WHOLE else 0.0) for n in vat.KZ}
+
+    @staticmethod
+    def exact(**got):
+        """The exact sums of a period: 0 where not given."""
+        return {n: got.get("k" + n, 0.0) for n in ("81", "86", "48", "73", "50", "66", "37", "39")}
 
     def test_due_days_and_holidays(self):
         """Due on the 10th after the period (with the permanent extension a month later); a Saturday, Sunday or public holiday
@@ -6099,15 +6141,15 @@ class VatReturn(unittest.TestCase):
         r = self.vat(txs, st={"vat_rates": {"Vermietung / Wohnung / Miete": "out:free"}}, invoices={4: ["2026-01-15"]})
         jan = r["periods"][0]
         self.assertEqual(jan["key"], "2026-01")
-        self.assertEqual(jan["exact"], {"81": 1000.83, "86": 100.0, "48": 800.0, "66": 19.0})
-        self.assertEqual(jan["kz"], {"81": 1000, "86": 100, "48": 800, "66": 19.0, "83": 178.0})
+        self.assertEqual(jan["exact"], self.exact(k81=1000.83, k86=100.0, k48=800.0, k66=19.0))
+        self.assertEqual(jan["kz"], self.kz(k81=1000, k86=100, k48=800, k66=19.0, k83=178.0))
         self.assertEqual(jan["tax"], {"81": 190.0, "86": 7.0})
         self.assertEqual((jan["no_date"], jan["uncategorized"]), (0, 1))
         self.assertEqual(sorted(x["id"] for x in jan["rows"]), [1, 2, 3, 4])
         for x in jan["rows"]:
             self.assertAlmostEqual(x["net"] + x["vat"], abs(x["amount"]), 2, x)
         self.assertEqual({x["id"]: (x["kz"], x["vat"]) for x in jan["rows"]}, {1: ("81", 190.16), 2: ("86", 7.0), 3: ("48", 0.0), 4: ("66", 19.0)})
-        self.assertTrue(all(p["kz"] == {"81": 0, "86": 0, "48": 0, "66": 0.0, "83": 0.0} for p in r["periods"][1:]))
+        self.assertTrue(all(p["kz"] == self.kz() for p in r["periods"][1:]))
         # an account of the area in another currency: in no figure (named by the service: not_converted)
         import tax
         led = make_ledger(txs, {"kk": "CHF"})
@@ -6205,6 +6247,180 @@ class VatReturn(unittest.TestCase):
                                       "n": "x", "o": {}}})
         self.assertEqual(cfg["tax"]["vat_filed"], {"m": {"2026-01": {"at": "2026-02-09", "kz": jan["kz"]}}})
 
+    def test_purchase_with_option_13b(self):
+        """A plot bought with the option (§ 9 Abs. 3, § 13b Abs. 2 Nr. 3 and Abs. 5 UStG): the buyer owes the tax -- what was paid is
+        the base (Kz 73, whole euros), 19 % of it the tax owed (Kz 74) and deducted as input tax at once (Kz 67), so Kz 83 stays
+        as the rest of the month makes it; in the month of the invoice date (the notarial contract), else the day paid. Chosen for
+        its category or for one payment (also one without a category); a price reduction lowers it. To the cent, by hand."""
+        PRICE = "Vermietung\\Parkweg\\Kaufpreis"
+        txs = [(1, "kk", date(2026, 3, 15), -987654.99, {"cat": PRICE, "name": "Verkäufer"}),
+               (2, "kk", date(2026, 3, 20), -48000.40, {"cat": PRICE, "name": "Verkäufer"}),
+               (3, "kk", date(2026, 2, 1), 1190.0, {"cat": self.RENT}),
+               (4, "kk", date(2026, 4, 2), -5000.50, {"name": "Notar Treuhand"}),
+               (5, "kk", date(2026, 5, 6), 1000.0, {"cat": PRICE, "name": "Verkäufer"})]
+        st = {"vat_rates": {"Vermietung / Parkweg / Kaufpreis": "in:13b"}, "vat_of": {"4": "in:13b"}}
+        r = self.vat(txs, st=st, invoices={1: ["2026-02-20"]})
+        feb, mar, apr, may = r["periods"][1:5]
+        self.assertEqual(feb["kz"], self.kz(k81=1000, k73=987654, k74=187654.26, k67=187654.26, k83=190.0))     # 987654 × 19 %
+        self.assertEqual(mar["kz"], self.kz(k73=48000, k74=9120.0, k67=9120.0))
+        self.assertEqual(apr["kz"], self.kz(k73=5000, k74=950.0, k67=950.0))
+        self.assertEqual((apr["uncategorized"], [x["mark"] for x in apr["rows"]]), (0, ["in:13b"]))
+        self.assertEqual(may["kz"], self.kz(k73=-1000, k74=-190.0, k67=-190.0))
+        one = {x["id"]: (x["day"], x["by"], x["kz"], x["net"], x["vat"]) for p in r["periods"] for x in p["rows"]}
+        self.assertEqual(one[1], ("2026-02-20", "invoice", "73", 987654.99, 187654.45))
+        self.assertEqual(one[2], ("2026-03-20", "booking", "73", 48000.4, 9120.08))
+        self.assertEqual((feb["no_date"], mar["no_date"]), (0, 0))
+        # without the choice the price bears no VAT (Kontor's proposal): in no number
+        plain = self.vat(txs, invoices={1: ["2026-02-20"]})
+        self.assertEqual(plain["periods"][2]["kz"], self.kz())
+        self.assertEqual(plain["periods"][1]["kz"], self.kz(k81=1000, k83=190.0))
+
+    def test_special_prepayment(self):
+        """The special prepayment of the permanent extension (Kz 39): its payment -- by its category (Kontor proposes it by the
+        name) or marked -- is deducted in the year's last return; one paid in December for the next year ("Sondervorauszahlung
+        2027") in that one, one paid late in January for the year before in that one. The reminder in December only while none
+        is marked."""
+        SVZ, FA = "Steuern\\Umsatzsteuer\\Sondervorauszahlung", "Steuern\\Finanzamt"
+        txs = [(1, "kk", date(2026, 2, 10), -1234.56, {"cat": SVZ, "name": "Finanzamt"}),
+               (2, "kk", date(2026, 12, 28), -1500.0, {"cat": SVZ, "name": "Finanzamt", "purpose": "Sondervorauszahlung 2027"}),
+               (3, "kk", date(2026, 3, 1), -100.0, {"cat": FA, "name": "Finanzamt"}),
+               (4, "kk", date(2026, 1, 5), 1190.0, {"cat": self.RENT}),
+               (5, "kk", date(2027, 1, 12), -700.0, {"cat": SVZ, "name": "Finanzamt", "purpose": "USt-Sondervorauszahlung 2026"})]
+        r = self.vat(txs, st={"vat_of": {"3": "in:svz"}}, extension=True)
+        dec = r["periods"][11]
+        self.assertEqual(dec["kz"], self.kz(k39=2034.56, k83=-2034.56))
+        self.assertEqual(sorted((x["id"], x["day"], x["by"], x["kz"], x["vat"]) for x in dec["rows"]),
+                         [(1, "2026-12-31", "svz", "39", 1234.56), (3, "2026-12-31", "svz", "39", 100.0), (5, "2026-12-31", "svz", "39", 700.0)])
+        self.assertFalse(any(p["special"] for p in r["periods"]))
+        self.assertTrue(all(p["kz"]["39"] == 0 for p in r["periods"][:11]))
+        nxt = self.vat(txs, year=2027, st={"vat_of": {"3": "in:svz"}}, extension=True)
+        self.assertEqual(nxt["periods"][11]["kz"]["39"], 1500.0)
+        self.assertEqual(self.vat(txs, year=2025, extension=True)["periods"][11]["special"], True)       # (none marked for 2025)
+        self.assertEqual({c["path"]: (c["side"], c["rate"], c["proposed"]) for c in r["rates"]}["Steuern / Umsatzsteuer / Sondervorauszahlung"],
+                         ("in", "svz", True))
+        q4 = self.vat(txs, st={"vat_of": {"3": "in:svz"}}, mode="quarterly")["periods"][3]
+        self.assertEqual(q4["kz"]["39"], 2034.56)
+        # unmarked, the payment to the tax office bears no VAT
+        self.assertEqual(self.vat(txs, extension=True)["periods"][11]["kz"]["39"], 1934.56)
+
+    def test_corrections_17(self):
+        """A correction under § 17 UStG (one payment marked): in the month it is paid (Abs. 1 S. 7), never in the month its purpose
+        names nor that of an invoice; as uncollectible (Abs. 2 Nr. 1) also in Kz 50 (a sale) or Kz 37 (input tax) -- both already
+        in the numbers above them, so Kz 83 is as without them --, only a reduction of a taxable sale or of input tax."""
+        txs = [(1, "kk", date(2026, 1, 5), 1190.0, {"cat": self.RENT, "purpose": "Miete Januar"}),
+               (2, "kk", date(2026, 2, 3), -119.0, {"cat": self.RENT, "purpose": "Erstattung Miete Januar"}),
+               (3, "kk", date(2026, 3, 4), -1190.0, {"cat": self.RENT, "purpose": "Rücklastschrift Miete März"}),
+               (4, "kk", date(2026, 1, 12), -595.0, {"cat": self.REPAIR}),
+               (5, "kk", date(2026, 3, 10), 238.0, {"cat": self.REPAIR, "purpose": "Gutschrift"}),
+               (6, "kk", date(2026, 3, 11), 119.0, {"cat": self.REPAIR, "purpose": "Gutschrift"})]
+        inv = {4: ["2026-01-10"], 5: ["2026-01-15"], 6: ["2026-01-20"]}
+        rent = {"Vermietung / Parkweg / Miete": "out:19"}
+        plain = self.vat(txs, st={"vat_rates": rent}, invoices=inv)
+        self.assertEqual([x["id"] for x in plain["periods"][0]["rows"]], [2, 1, 4, 5, 6])           # (unmarked: back in January)
+        r = self.vat(txs, st={"vat_rates": rent, "vat_of": {"2": "17", "3": "17u", "5": "17u", "6": "17"}}, invoices=inv)
+        jan, feb, mar = r["periods"][:3]
+        self.assertEqual(jan["kz"], self.kz(k81=1000, k66=95.0, k83=95.0))
+        self.assertEqual(feb["kz"], self.kz(k81=-100, k83=-19.0))
+        self.assertEqual(mar["kz"], self.kz(k81=-1000, k50=-1000, k66=-57.0, k37=-38.0, k83=-133.0))
+        self.assertEqual({x["id"]: (x["day"], x["by"], x.get("also")) for x in mar["rows"]},
+                         {3: ("2026-03-04", "17", "50"), 5: ("2026-03-10", "17", "37"), 6: ("2026-03-11", "17", None)})
+        self.assertEqual(mar["no_date"], 0)
+        # a tax-free rent uncollectible: Kz 48 lowered, Kz 50 asks only for a taxable sale
+        free = [(1, "kk", date(2026, 1, 5), 800.0, {"cat": self.RENT}), (2, "kk", date(2026, 2, 3), -800.0, {"cat": self.RENT, "purpose": "Rücklastschrift"})]
+        f = self.vat(free, st={"vat_rates": {"Vermietung / Parkweg / Miete": "out:free"}, "vat_of": {"2": "17u"}})
+        self.assertEqual(f["periods"][1]["kz"], self.kz(k48=-800))
+        self.assertEqual([x.get("also") for x in f["periods"][1]["rows"]], [None])
+        # paid after all (marked uncollectible, money in): Kz 81 up again, Kz 50 holds only a reduction; input tax the same
+        late = [(1, "kk", date(2026, 4, 2), 1190.0, {"cat": self.RENT, "purpose": "Zahlung nach Mahnung"}),
+                (2, "kk", date(2026, 4, 3), -119.0, {"cat": self.REPAIR, "purpose": "doch bezahlt"})]
+        g = self.vat(late, st={"vat_rates": rent, "vat_of": {"1": "17u", "2": "17u"}})
+        self.assertEqual(g["periods"][3]["kz"], self.kz(k81=1000, k66=19.0, k83=171.0))
+        self.assertEqual([x.get("also") for x in g["periods"][3]["rows"]], [None, None])
+
+    def test_marks_of_one_payment(self):
+        """One payment's own VAT, in place of its category's: another rate or side, none, one without a category counted -- kept
+        as Kontor reads it (junk dropped), never in a settings package, kept when one is read in."""
+        txs = [(1, "kk", date(2026, 1, 5), 1070.0, {"cat": self.RENT}),
+               (2, "kk", date(2026, 1, 6), -119.0, {"cat": self.REPAIR, "name": "Kleinunternehmer"}),
+               (3, "kk", date(2026, 1, 7), -238.0, {"name": "ohne Kategorie"}),
+               (4, "kk", date(2026, 1, 8), -50.0, {"name": "ohne Kategorie"})]
+        r = self.vat(txs, st={"vat_of": {"1": "out:7", "2": "none", "3": "in:19", "4": "17"}})
+        jan = r["periods"][0]
+        self.assertEqual(jan["kz"], self.kz(k86=1000, k66=38.0, k83=32.0))
+        self.assertEqual((jan["uncategorized"], sorted(x["id"] for x in jan["rows"])), (1, [1, 3]))
+        cfg = self.cfg({"vat_of": {"1": "out:7", "2": "x", "abc": "17", "4": None, "5": "17u", "6": "in:13b", "7": "19"}})
+        self.assertEqual(cfg["tax"]["vat_of"], {"1": "out:7", "5": "17u", "6": "in:13b"})
+        self.assertEqual(self.cfg({"vat_of": ["1"]})["tax"]["vat_of"], {})
+        mine = core.merged_config({"tax": {"vat_of": {"1": "17"}, "vat_rates": {"A": "in:13b"}}})
+        pkg = core.export_package(mine)
+        self.assertNotIn("vat_of", pkg["config"]["tax"])
+        self.assertEqual(pkg["config"]["tax"]["vat_rates"], {"A": "in:13b"})
+        other = dict(pkg, config=dict(pkg["config"], tax=dict(pkg["config"]["tax"], vat_of={"1": "none", "2": "17"})))
+        for mode in ("replace", "merge"):
+            self.assertEqual(core.import_package(mine, other, None, mode)[0]["tax"]["vat_of"], {"1": "17"}, mode)
+
+    def test_form_of_each_year(self):
+        """The form of each year as data (vat.FORMS): every number Kontor fills with its line and name, checked against the official
+        form; a line holds at most one number of a kind (two only for base and tax); the order is the form's from the top -- Kz 83
+        below every number it is reckoned from, the lines on § 17 (contained in those above) below theirs; the lines ELSTER's
+        Anleitung names as such; a line taken from another year (its Anleitung names none there) marked as such, each one, never
+        a number of its own. A year without its own form: the newest, every line unchecked. The names of the year's form (2023:
+        § 17 under "Sonstige Angaben"). The link goes to ELSTER only (in the browser)."""
+        import vat
+        from urllib.parse import urlparse
+        self.assertTrue(vat.FORMS)
+        newest = max(vat.FORMS)
+        self.assertGreaterEqual(newest, 2026)
+        for y, f in vat.FORMS.items():
+            with self.subTest(year=y):
+                self.assertIs(f.get("checked"), True)
+                self.assertTrue(f.get("source"))
+                self.assertEqual(set(f["lines"]), set(vat.KZ))
+                for kz, (line, name) in f["lines"].items():
+                    self.assertTrue(isinstance(line, int) and 1 <= line <= 120, (kz, line))
+                    self.assertTrue(isinstance(name, str) and 3 <= len(name) <= 250 and name == name.strip(), (kz, name))
+                by_line = {}
+                for kz, (line, _) in f["lines"].items():
+                    by_line.setdefault(line, []).append(kz)
+                self.assertTrue(all(len(v) == 1 or sorted(v) == ["73", "74"] for v in by_line.values()), by_line)
+                got = vat.form(y)
+                self.assertEqual((got["year"], got["checked"]), (y, True))
+                took = f.get("assumed") or {}
+                if took:
+                    self.assertIn(took["from"], vat.FORMS)
+                    self.assertLess(took["from"], y)
+                    self.assertTrue(set(took["kz"]) < set(vat.KZ))
+                    self.assertTrue(all(f["lines"][k][0] == vat.FORMS[took["from"]]["lines"][k][0] for k in took["kz"]))       # (its line, as it was)
+                self.assertEqual({k: (v["checked"], v.get("from")) for k, v in got["lines"].items()},
+                                 {k: (k not in took.get("kz", ()), took["from"] if k in took.get("kz", ()) else None) for k in vat.KZ})
+                at = {k: got["lines"][k]["line"] for k in got["order"]}
+                self.assertLess(max(at[k] for k in ("81", "86", "73", "74", "66", "67", "39")), at["83"])
+                self.assertLess(max(at["81"], at["86"], at["48"]), at["50"])
+                self.assertLess(at["66"], at["37"])
+                self.assertEqual(at["73"], at["74"])
+                self.assertEqual([got["lines"][k]["line"] for k in got["order"]], sorted(line for line, _ in f["lines"].values()))
+                self.assertEqual(sorted(got["order"]), sorted(vat.KZ))
+        # the lines ELSTER's Anleitung of the year names in so many words (help_ustva_<year>): Kz 48, the input tax of Kz 66 and 67
+        named = {2023: (22, 37, 40), 2024: (22, 37, 40), 2025: (23, 38, 41), 2026: (23, 38, 41)}
+        for y, lines in named.items():
+            self.assertEqual(tuple(vat.FORMS[y]["lines"][k][0] for k in ("48", "66", "67")), lines, y)
+        self.assertEqual({y: vat.FORMS[y]["lines"]["81"][0] for y in named}, {2023: 12, 2024: 12, 2025: 13, 2026: 13})
+        # what 2026's Anleitung names no line for: taken from 2025, marked
+        self.assertEqual(vat.FORMS[2026].get("assumed"), {"from": 2025, "kz": ("39", "83", "50", "37")})
+        self.assertEqual([vat.form(2023)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Sonstige Angaben"] * 2)
+        self.assertEqual([vat.form(2024)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Ergänzende Angaben zu §\u00a017 UStG"] * 2)
+        for y in (newest + 1, newest + 5, min(vat.FORMS) - 1):
+            got = vat.form(y)
+            self.assertEqual((got["year"], got["checked"]), (newest, False), y)
+            self.assertEqual({k: (v["line"], v["name"]) for k, v in got["lines"].items()}, {k: (v["line"], v["name"]) for k, v in vat.form(newest)["lines"].items()})
+            self.assertFalse(any(v["checked"] for v in got["lines"].values()), y)
+        u = urlparse(vat.ELSTER_URL)
+        self.assertEqual((u.scheme, u.hostname), ("https", "www.elster.de"))
+        # the return names its form
+        r = self.vat([(1, "kk", date(2026, 1, 5), 1190.0, {"cat": self.RENT})])
+        self.assertEqual(r["form"], vat.form(2026))
+        self.assertEqual(self.vat([], year=newest + 1)["form"]["checked"], False)
+
     def test_settings_and_proposals(self):
         """An area files a return only with a mode; Soll is the default basis; Kontor's proposal per category by its words --
         your choice wins, a choice it does not know is none."""
@@ -6253,16 +6469,20 @@ class VatReturn(unittest.TestCase):
 
     def test_random_vat_returns(self):
         """Random payments of an area over three years -- sales and costs at random rates (yours or proposed), invoices with and
-        without a date, texts naming a month --, a random mode, basis, extension, figures marked filed and a random day: every
-        number adds up its payments to the cent, each payment counts in exactly one period (the day its rule gives), the whole
-        euros are the cents cut off, Kz 83 is the tax less the input tax, and the state and the day due follow the calendar."""
+        without a date, texts naming a month --, a random mode, basis, extension, figures marked filed and a random day; payments
+        with a VAT of their own (another rate, § 13b, the special prepayment, none, a correction under § 17), categories as a
+        purchase under § 13b or the special prepayment: every number adds up its payments to the cent, each payment counts in
+        exactly one period (the day its rule gives), the whole euros are the cents cut off, Kz 74 = Kz 67 = 19 % of Kz 73, Kz 83 is
+        the tax less the input tax and the special prepayment, and the state and the day due follow the calendar. (What is new
+        since 3.18.29x comes from a random generator of its own: the fixed cases before it stay as they were.)"""
         import vat
         cats = [self.RENT, self.WATER, self.FLAT, self.REPAIR, self.FEE, "Vermietung\\Parkweg\\Strom", "Vermietung\\Parkweg\\Zinsen",
                 "Vermietung\\Parkweg\\Kaution", "Vermietung\\Parkweg\\Steuerberatung"]
         for seed in F.fuzz_seeds("Umsatzsteuer-Voranmeldung"):
             rnd = random.Random(seed)
+            ext = random.Random("Umsatzsteuer-Voranmeldung, je Zahlung %s" % seed)
             sign = {c: rnd.choice([1, -1]) for c in cats}
-            txs, inv, n = [], {}, 0
+            txs, inv, n, marks = [], {}, 0, {}
             for _ in range(rnd.randrange(0, 60)):
                 n += 1
                 c = rnd.choice(cats + [""])
@@ -6274,11 +6494,20 @@ class VatReturn(unittest.TestCase):
                 txs.append((n, rnd.choice(["kk", "kk", "kk", "vd", "giro"]), day, amount, {"cat": c, "purpose": purpose, "name": name}))
                 if rnd.random() < 0.5:
                     inv[n] = [rnd.choice(["", (day - timedelta(days=rnd.randrange(0, 60))).isoformat()]) for _ in range(rnd.choice([1, 1, 2]))]
-            chosen = {norm: rnd.choice(vat.CHOICES + ("19", "in:free")) for norm in (c.replace("\\", " / ") for c in cats) if rnd.random() < 0.4}
+                if ext.random() < 0.3:                          # its own VAT (a junk one: as its category)
+                    marks[str(n)] = ext.choice(vat.MARKS + ("x", "in:free"))
+                if ext.random() < 0.1:                          # the year a special prepayment is for: named (or one too far)
+                    txs[-1][4]["purpose"] = ext.choice(["Sondervorauszahlung %d" % (day.year + ext.choice([-1, 0, 1, 1, 2])), "USt 2025 2026"])
+            chosen = {norm: rnd.choice(OLD_CHOICES + ("19", "in:free")) for norm in (c.replace("\\", " / ") for c in cats) if rnd.random() < 0.4}
+            for norm in (c.replace("\\", " / ") for c in cats):
+                if ext.random() < 0.08:
+                    chosen[norm] = ext.choice(["in:13b", "in:svz"])
             kw = {"mode": rnd.choice(vat.MODES), "basis": rnd.choice(vat.BASES), "extension": rnd.random() < 0.3}
             today = date(2025, 1, 1) + timedelta(days=rnd.randrange(0, 4 * 365))
             with self.subTest(seed=seed), F.case(seed):
-                cfg = self.cfg({"vat_rates": chosen}, **kw)
+                cfg = self.cfg({"vat_rates": chosen, "vat_of": marks}, **kw)
+                mine_ = cfg["tax"].get("vat_of") or {}
+                self.assertEqual(mine_, {k: v for k, v in marks.items() if v in vat.MARKS})       # (junk dropped)
                 rows = self.rows(txs, cfg)
                 side = {}
                 for t, what, path in rows:
@@ -6288,32 +6517,45 @@ class VatReturn(unittest.TestCase):
                 filed = {}
                 seen = {}
                 for year in (2024, 2025, 2026, 2027, 2028):
-                    first = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, {}, today)
+                    first = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, {}, today, marks)
                     for p in first["periods"]:
                         c = rnd.random()
                         if c < 0.2:
                             filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"])}
                         elif c < 0.3:
-                            filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"], **{rnd.choice(vat.KZ): 1.5})}
-                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today)
+                            filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"], **{rnd.choice(vat.KZ_SHOWN): 1.5})}
+                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today, marks)
                     self.assertEqual(len(r["periods"]), 12 if kw["mode"] == "monthly" else 4)
                     for p in r["periods"]:
                         first_day, last_day, due = (date.fromisoformat(p[k]) for k in ("from", "to", "due"))
                         self.assertEqual(first_day.year, year)
                         # the figures: each number its payments to the cent, whole euros cut, Kz 83 = tax - input tax
-                        for kz in ("81", "86", "48"):
-                            exact = round(sum(x["net"] for x in p["rows"] if x["kz"] == kz), 2)
+                        self.assertEqual(set(p["kz"]), set(vat.KZ))
+                        for kz in ("81", "86", "48", "73", "50"):
+                            exact = round(sum(x["net"] for x in p["rows"] if (x["kz"] if kz != "50" else x.get("also")) == kz), 2)
                             self.assertAlmostEqual(p["exact"][kz], exact, 2, kz)
                             self.assertEqual(p["kz"][kz], int(p["exact"][kz]))
                             self.assertLess(abs(p["exact"][kz] - p["kz"][kz]), 1)
-                        self.assertAlmostEqual(p["kz"]["66"], round(sum(x["vat"] for x in p["rows"] if x["kz"] == "66"), 2), 2)
+                        for kz in ("66", "39", "37"):
+                            got = round(sum(x["vat"] for x in p["rows"] if (x["kz"] if kz != "37" else x.get("also")) == kz), 2)
+                            self.assertAlmostEqual(p["kz"][kz], got, 2, kz)
                         self.assertEqual(p["tax"], {"81": round(p["kz"]["81"] * 0.19, 2), "86": round(p["kz"]["86"] * 0.07, 2)})
-                        self.assertAlmostEqual(p["kz"]["83"], round(p["tax"]["81"] + p["tax"]["86"] - p["kz"]["66"], 2), 2)
+                        self.assertEqual((p["kz"]["74"], p["kz"]["67"]), (round(p["kz"]["73"] * 0.19, 2),) * 2)
+                        self.assertAlmostEqual(p["kz"]["83"], round(p["tax"]["81"] + p["tax"]["86"] + p["kz"]["74"] - p["kz"]["66"] - p["kz"]["67"]
+                                                                    - p["kz"]["39"], 2), 2)
+                        self.assertEqual(p["special"], kw["extension"] and kw["mode"] == "monthly" and p["key"].endswith("-12") and not p["exact"]["39"])
+                        self.assertEqual(r["form"], vat.form(year))
                         self.assertEqual(p["no_date"], sum(1 for x in p["rows"] if x["kz"] == "66" and x["by"] == "booking"))
                         for x in p["rows"]:
                             self.assertNotIn(x["id"], seen, x)
                             seen[x["id"]] = x
                             self.assertTrue(first_day.isoformat() <= x["day"] <= last_day.isoformat(), (p["key"], x))
+                            if x["kz"] == "73":                     # (§ 13b: what was paid is the base, the tax on it)
+                                self.assertEqual((x["net"], x["vat"]), (round(-x["amount"], 2), round(round(-x["amount"], 2) * 0.19, 2)), x)
+                                continue
+                            if x["kz"] == "39":                     # (the special prepayment: as paid)
+                                self.assertEqual((x["net"], x["vat"]), (0.0, round(-x["amount"], 2)), x)
+                                continue
                             gross = -x["amount"] if x["kz"] == "66" else x["amount"]          # (costs: what was paid; a refund lowers)
                             self.assertAlmostEqual(x["net"] + x["vat"], gross, 2, x)
                             p_ = vat.PERCENT.get(x["rate"], 0)
@@ -6333,24 +6575,35 @@ class VatReturn(unittest.TestCase):
                         self.assertTrue(all(d.weekday() >= 5 or d in vat.holidays(d.year) for d in (tenth + timedelta(days=i) for i in range((due - tenth).days))))
                 # each payment of a category with VAT in exactly one period, on the day its rule gives; the rest in none
                 for t, what, path in rows:
-                    sd, rate, _ = vat.choice_of(path, chosen, side[path] > 0) if what == "cat" else ("in", "none", True)
+                    mark = mine_.get(str(t.id), "") if what != "interest" else ""
+                    if mark in vat.CHOICES:                         # (the payment's own, else its category's)
+                        sd, rate = mark.split(":") if ":" in mark else ("out" if t.amount > 0 else "in", "none")
+                    else:
+                        sd, rate, _ = vat.choice_of(path, chosen, side[path] > 0) if what == "cat" else ("in", "none", True)
                     out = sd == "out"                                       # (yours, else by the sign of the category's sum)
-                    if what == "cat" and chosen.get(path) in vat.CHOICES:
+                    if what == "cat" and chosen.get(path) in vat.CHOICES and mark not in vat.CHOICES:
                         self.assertEqual((sd, rate), tuple(chosen[path].split(":")) if ":" in chosen[path] else (sd, "none"))
-                    counts = what == "cat" and rate != "none"
-                    self.assertEqual(t.id in seen, counts, (t.id, what, path, rate))
+                    counts = (what == "cat" or (what == "none" and mark in vat.CHOICES)) and rate != "none"
+                    self.assertEqual(t.id in seen, counts, (t.id, what, path, rate, mark))
                     if not counts:
                         continue
                     x = seen[t.id]
+                    self.assertEqual((x["mark"], x.get("also")), (mark, ("37" if x["kz"] == "66" else "50")
+                                                                  if mark == "17u" and x["kz"] in ("81", "86", "66") and (x["vat"] if x["kz"] == "66" else x["net"]) < 0 else None))
                     dates = sorted(d for d in inv.get(t.id) or [] if d)
-                    if not out and dates:
-                        self.assertEqual((x["day"], x["by"], x["kz"]), (dates[-1], "invoice", "66"))
+                    if rate == "svz":                               # the special prepayment: the year's last return (the year named)
+                        self.assertEqual((x["day"], x["by"], x["kz"]), ("%d-12-31" % vat._year_named(t), "svz", "39"))
+                        continue
+                    if mark in ("17", "17u"):                       # a correction: the month paid, nothing moves it
+                        self.assertEqual((x["day"], x["by"]), (t.booking_date.isoformat(), "17"))
+                    elif not out and dates:
+                        self.assertEqual((x["day"], x["by"], x["kz"]), (dates[-1], "invoice", "73" if rate == "13b" else "66"))
                     elif out and kw["basis"] == "soll" and x["by"] == "text":
                         self.assertEqual(x["day"][8:], "01")      # (the service a month or two before -- paid in advance: the month paid)
                         self.assertIn(t.booking_date.year * 12 + t.booking_date.month - int(x["day"][:4]) * 12 - int(x["day"][5:7]), (1, 2))
                     else:
                         self.assertEqual((x["day"], x["by"]), (t.booking_date.isoformat(), "booking"))
-                    self.assertEqual(x["kz"], "66" if not out else {"19": "81", "7": "86", "free": "48"}[rate])
+                    self.assertEqual(x["kz"], "73" if rate == "13b" else "66" if not out else {"19": "81", "7": "86", "free": "48"}[rate])
 
 
 class MockData(Reconciles):

@@ -48,6 +48,7 @@ import service                        # noqa: E402
 import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
 import receipts                       # noqa: E402
+import vat as vat_mod                 # noqa: E402
 from service import App, make_handler  # noqa: E402
 
 PASSWORD = "sehr-geheimes-passwort"
@@ -758,6 +759,7 @@ def check_transaction_list(t, run):
     check_amount_filter(t, run, rows, rnd)
     check_receipt_filter(t, run, rnd)
     check_tax_package(t, run, rnd)
+    check_vat(t, run, random.Random(len(rows) * 7919 + 5))
     check_search_options(t, run, rows, random.Random(len(rows) * 104729 + 11))
 
 
@@ -915,6 +917,58 @@ def check_receipt_filter(t, run, rnd):
         got = run.call("/api/transactions?limit=100000&%s=1%s" % (key, q))[1]
         t.assertEqual([x["id"] for x in got["transactions"]], [x["id"] for x in rows if bool(x["receipts"]) == has], (key, q))
         t.assertEqual(got["hits"], len(got["transactions"]), (key, q))
+
+
+def check_vat(t, run, rnd):
+    """Steuer -> Umsatzsteuer on this world (each area that files a return, a year at random): each period's figures are the sum
+    of its payments -- each at most once in the year, on a day of its period (the special prepayment on the year's last, a
+    correction under § 17 on its own) --, whole euros where the form asks for them, § 13b owed and deducted alike (19 % of Kz 73),
+    Kz 83 what the figures leave; a payment with a VAT of its own counts as that (none: not at all), and its side window shows
+    it; the form's numbers each once in its order, the link ELSTER's."""
+    st = run.app.config.get("tax") or {}
+    own = st.get("vat_of") or {}
+    for area in sorted(st.get("vat") or {}):
+        y = rnd.choice(sorted({run.w.today.year, run.w.today.year - 1, run.w.start.year}))
+        code, r = run.call("/api/vat?entity=%s&year=%d" % (urllib.parse.quote(area), y))
+        t.assertEqual(code, 200, (area, y, r))
+        f = r["form"]
+        t.assertEqual((sorted(f["order"]), f["url"]), (sorted(vat_mod.KZ), vat_mod.ELSTER_URL))
+        t.assertEqual(f["checked"], y in vat_mod.FORMS and bool(vat_mod.FORMS[y].get("checked")), y)
+        seen, last = set(), r["periods"][-1]["to"] if r["periods"] else ""
+        for p in r["periods"]:
+            ex, kz = p["exact"], p["kz"]
+            t.assertEqual(list(kz), list(vat_mod.KZ), p["key"])
+            t.assertEqual({n: kz[n] for n in vat_mod.WHOLE}, {n: int(ex[n]) for n in vat_mod.WHOLE}, p["key"])
+            t.assertEqual(kz["74"], round(kz["73"] * 0.19, 2), p["key"])
+            t.assertEqual(kz["67"], kz["74"], p["key"])
+            t.assertAlmostEqual(kz["83"], round(p["tax"]["81"] + p["tax"]["86"] + kz["74"] - kz["66"] - kz["67"] - kz["39"], 2), 2, p["key"])
+            sums = {n: 0.0 for n in ex}
+            for row in p["rows"]:
+                t.assertNotIn(row["id"], seen, "a payment twice in %s" % y)
+                seen.add(row["id"])
+                t.assertTrue(p["from"] <= row["day"] <= p["to"], (p["key"], row))
+                t.assertEqual(row["mark"], own.get(str(row["id"]), ""), row)
+                t.assertNotEqual(row["mark"], "none", row)
+                if row["by"] == "svz":
+                    t.assertEqual((row["kz"], row["day"]), ("39", last), row)
+                if row["by"] == "17":
+                    t.assertEqual(row["day"], row["date"], row)
+                if row["kz"] == "73":
+                    t.assertEqual(row["vat"], round(row["net"] * 0.19, 2), row)
+                sums[row["kz"]] += row["net"] if row["kz"] in vat_mod.WHOLE else row["vat"]
+                lowers = (row["vat"] if row["kz"] == "66" else row["net"]) < 0          # (Kz 50/37: only a reduction, of a taxable sale or of input tax)
+                t.assertEqual(row.get("also"), ("37" if row["kz"] == "66" else "50") if row["mark"] == "17u" and row["kz"] in ("81", "86", "66") and lowers else None, row)
+                if row.get("also"):
+                    sums[row["also"]] += row["vat"] if row["kz"] == "66" else row["net"]
+            for n, v in sums.items():
+                t.assertLess(abs(v - ex[n]), 0.006, (p["key"], n, v, ex[n]))
+        for i in rnd.sample(sorted(seen), min(4, len(seen))) + rnd.sample(sorted(own), min(3, len(own))):
+            code, det = run.call("/api/transaction?id=%s" % i)
+            if code != 200 or det.get("vat") is None:
+                t.assertNotIn(int(i), seen, i)          # (a payment of the return: its window offers its VAT)
+                continue
+            t.assertIn(det["vat"]["area"], st["vat"], i)
+            t.assertEqual(det["vat"]["mark"], own.get(str(i), ""), i)
 
 
 def check_tax_package(t, run, rnd):

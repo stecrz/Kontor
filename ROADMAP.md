@@ -1882,7 +1882,8 @@ anhängen – nie löschen.
     und dem Namen des Felds und der Zeile, wie das Formular des Jahres sie nennt, dazu ein Link auf das Formular; die Zuordnung
     Kennzahl → Feld je Jahr als Daten (ein neues Formular: nur neue Daten), ein Jahr ohne geprüfte Zuordnung als „ungeprüft“
     gekennzeichnet. Abgelehnt: ERiC mit Registrierung (Nutzer: „zu viel Aufwand“); ELSTER im Fenster der Mac-App fernsteuern
-    (Mac-App nur um 127.0.0.1, bräche bei jedem Umbau des Portals).
+    (Mac-App nur um 127.0.0.1, bräche bei jedem Umbau des Portals). Der Link öffnet nur im Browser des Nutzers, Kontor selbst
+    verbindet sich nicht mit ELSTER. (umgesetzt in 3.18.295)
   - **Dokumente: Briefkopf, Vorlage, Ablage** (Nutzer, 2026-12-22): Angaben der Gesellschaft je Bereich, einmal gepflegt unter
     Konten & Regeln → Bereiche – Firmierung, Anschrift, Registergericht und -nummer, Steuernummer, USt-IdNr., Bankverbindung aus
     einem gewählten Konto in MoneyMoney (IBAN, BIC, Bank), Logo als verknüpfte Bilddatei, Ort für die Datumszeile, Grußzeile; ein
@@ -1894,6 +1895,19 @@ anhängen – nie löschen.
     Steuerberater-Paket), an der Immobilie verknüpft; die Dokumentenablage bleibt in iCloud. Die Dokumente selbst
     (Mieterhöhung, Nebenkostenabrechnung) bauen auf der Vorlage auf, sobald die Mietverträge sie tragen.
     (umgesetzt in 3.18.293: Briefkopf, Vorlage, Muster, Ablage)
+  - **Umsatzsteuer-Voranmeldung vervollständigt** (Nutzer, 2026-12-22): Kopieren in der Reihenfolge des Formulars („damit man es
+    zügig von oben nach unten ausfüllt“); dazu die Kennzahlen, die eine vermögensverwaltende GbR mit Option braucht – § 13b beim
+    Kauf eines Grundstücks mit Option (Bemessungsgrundlage und Steuer, die der Käufer schuldet, als Vorsteuer abziehbar),
+    Berichtigungen (§ 17 UStG), Sondervorauszahlung bei Dauerfristverlängerung; die zugehörige Kategorie oder Buchung lässt sich so
+    kennzeichnen. Damit statt der früheren Empfehlung (Sondervorauszahlung als Betrag je Jahr in den Einstellungen) die
+    Kennzeichnung ihrer Zahlung. Selbst entschieden (zurückzunehmen auf Wunsch): die Vorsteuer aus § 13b voll abziehbar wie bei der
+    Option (gemischte Nutzung bleibt offen, unten); § 17 je Zahlung – im Monat der Zahlung, „uneinbringlich“ zusätzlich in Kz 50
+    bzw. 37, nur die Minderung eines steuerpflichtigen Umsatzes bzw. der Vorsteuer, negativ wie in den Zeilen darüber (das
+    Vorzeichen nennt ELSTERs Anleitung nicht, Fachquellen widersprechen sich – offen, unten); die Sondervorauszahlung im Jahr, das
+    ihr Zweck nennt (auch verspätet im Januar danach gezahlt), sonst dem der Zahlung; je Zahlung auch ein anderer Satz oder „ohne“
+    (etwa die Rechnung eines Kleinunternehmers), der auch fürs Anlagenverzeichnis gilt; Zeilen, die ELSTERs Anleitung des Jahres
+    nicht nennt (2026: Kz 39, 83, 50, 37 – das amtliche Vordruckmuster des BMF lässt sich nicht automatisch abrufen), aus dem
+    Vorjahr übernommen und je Zeile als „ungeprüft“ gekennzeichnet. (umgesetzt in 3.18.295)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
@@ -1917,10 +1931,18 @@ anhängen – nie löschen.
   zweiter Platz (`--parallel 2 --kv-unified`) nötig ist; Vorausraten (draft-mtp) nur, wo es die Datei zum Modell gibt.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
-- Umsatzsteuer, was die Voranmeldung noch nicht kann: die Sondervorauszahlung bei Dauerfristverlängerung (Kz 39 im Dezember), die
-  Aufteilung der Vorsteuer bei gemischter Nutzung (§ 15 Abs. 4 UStG – heute nur je Kategorie: steuerfrei = keine Vorsteuer),
-  Reverse-Charge und Geschäfte in der EU. Empfehlung: die Sondervorauszahlung als Betrag je Jahr in den Einstellungen des Bereichs,
-  die Aufteilung als Prozentsatz je Kategorie – beides erst, wenn ein Fall da ist.
+  Entschieden: Kontor rechnet nur, der Nutzer überträgt (oben, „ELSTER ohne eigene Anbindung“; ERiC mit Registrierung abgelehnt).
+- Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
+  „Umsatzsteuer-Voranmeldung vervollständigt“): die Aufteilung der Vorsteuer bei gemischter Nutzung (§ 15 Abs. 4 UStG – heute nur
+  je Kategorie: steuerfrei = keine Vorsteuer; die Vorsteuer aus § 13b gilt als voll abziehbar), die Berichtigung der Vorsteuer nach
+  § 15a (Wechsel der Nutzung in den zehn Jahren nach dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: die
+  Aufteilung als Prozentsatz je Kategorie bzw. Immobilie – erst, wenn ein Fall da ist.
+- Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
+  (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim
+  nächsten Formular einmal von Hand am PDF des BMF prüfen und in `vat.FORMS` eintragen.
+- Umsatzsteuer bei Soll-Versteuerung aus den Mietverträgen: heute zählt Kontor nur gezahlte Miete (im Monat, den der Zweck nennt);
+  die Mietverträge kennen die fällige Miete. Empfehlung: Umsätze aus der fälligen Miete, Zahlungen nur abgleichen; ausgefallene Miete
+  dann als Berichtigung (§ 17, Kz 50) vorschlagen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
   und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung
@@ -2141,8 +2163,8 @@ Fertig, wenn
   Leerstand trägt der Eigentümer, Vorauszahlungen aus Soll/Ist, Umsatzsteuer bei Option, Nachzahlung/Guthaben, neue
   Vorauszahlung als Vorschlag, Frist (12 Monate bei Wohnraum) als Hinweis;
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt mit den Zeilen des Jahres (als Daten), Feststellung
-  je Gesellschafter, Steuerberater-Paket mit Mietverträgen und Abrechnungen (das Anlagenverzeichnis steht schon darin); Umsatzsteuer-Voranmeldung mit
-  Feld und Zeile je Kennzahl zum Kopieren (Entschieden), § 13b beim Kauf mit Option;
+  je Gesellschafter, Steuerberater-Paket mit Mietverträgen und Abrechnungen (das Anlagenverzeichnis steht schon darin; die
+  Umsatzsteuer-Voranmeldung steht: Feld und Zeile je Kennzahl zum Kopieren, § 13b beim Kauf mit Option, § 17, Sondervorauszahlung);
 - die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite

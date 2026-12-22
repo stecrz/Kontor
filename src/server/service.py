@@ -264,7 +264,7 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
         return None
     sett = vat_mod.settings(app.config, area_id)
     if sett is None:
-        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": []}
+        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year)}
     st = app.config.get("tax") or {}
     rows, fx = tax_mod.area_rows(app.ledger, app.config, area, account_roles(app.ledger, app.config))
     bl = Belege(app.store, app.config)
@@ -273,7 +273,8 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
     for e in bl.entries():
         if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
             invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
-    out = vat_mod.build_vat(rows, year, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today())
+    out = vat_mod.build_vat(rows, year, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
+                            st.get("vat_of") or {})
     out["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
     return out
 
@@ -612,13 +613,18 @@ def tax_package_file(app: "App", body: dict) -> str:
                     widths=[48, 7, 12, 12, 11, 14, 28, 30], freeze="A2", formats=[None, None, None, DATE, DATE, eur, None, None])]
     vr = vat_return(app, plan["entity"], year)
     if vr and vr.get("settings"):                    # an area that files VAT returns: each period's figures as computed, and its state
-        sheets.append(Sheet(tr("s_stp_ust"), [tr("s_stp_zeitraum"), "Kz 81", "Kz 86", "Kz 48", "Kz 66", "Kz 83", tr("s_stp_stand"), tr("s_stp_abgegeben")],
-                            [[p["from"] + " – " + p["to"], p["kz"]["81"], p["kz"]["86"], p["kz"]["48"], Fmt(p["kz"]["66"], eur), Fmt(p["kz"]["83"], eur),
-                              tr(PACKAGE_STATES[p["state"]]), p.get("filed_at") or ""] for p in vr["periods"]],
-                            widths=[24, 12, 12, 12, 14, 14, 14, 12], freeze="A2", formats=[None, INT, INT, INT, eur, eur, None, DATE]))
-        ps = vr["periods"]                           # the periods added up (beside the annual return, which reckons the year anew)
-        sheets[-1].rows.append([tr("s_stp_summe"), sum(p["kz"]["81"] for p in ps), sum(p["kz"]["86"] for p in ps), sum(p["kz"]["48"] for p in ps),
-                                Fmt(round(sum(p["kz"]["66"] for p in ps), 2), eur), Fmt(round(sum(p["kz"]["83"] for p in ps), 2), eur), "", ""])
+        import vat as vat_mod                        # (the numbers in the order of the form: those always shown, the others where not 0)
+        ps = vr["periods"]
+        nums = [n for n in vr["form"]["order"] if n in vat_mod.KZ_SHOWN or any(p["kz"][n] for p in ps)]
+        fmt = lambda n, v: v if n in vat_mod.WHOLE else Fmt(v, eur)
+        sheets.append(Sheet(tr("s_stp_ust"), [tr("s_stp_zeitraum")] + ["Kz " + n for n in nums] + [tr("s_stp_stand"), tr("s_stp_abgegeben")],
+                            [[p["from"] + " – " + p["to"]] + [fmt(n, p["kz"][n]) for n in nums] + [tr(PACKAGE_STATES[p["state"]]), p.get("filed_at") or ""]
+                             for p in ps],
+                            widths=[24] + [12 if n in vat_mod.WHOLE else 14 for n in nums] + [14, 12], freeze="A2",
+                            formats=[None] + [INT if n in vat_mod.WHOLE else eur for n in nums] + [None, DATE]))
+        # the periods added up (beside the annual return, which reckons the year anew)
+        sheets[-1].rows.append([tr("s_stp_summe")] + [sum(p["kz"][n] for p in ps) if n in vat_mod.WHOLE else Fmt(round(sum(p["kz"][n] for p in ps), 2), eur)
+                                                      for n in nums] + ["", ""])
         sheets[-1].bold_rows.add(len(sheets[-1].rows) - 1)
     dep = register_rows(app, plan["entity"], year)
     if dep:                                          # the register of each property of the area (Anlagenverzeichnis)
@@ -5997,7 +6003,28 @@ def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
         return None
     return dict(row, purpose=tx.purpose, name=tx.name, value_date=tx.value_date.isoformat() if tx.value_date else None,
                 booking_text=tx.booking_text, counter_iban=tx.counter_iban, counter_bic=tx.counter_bic, e2e=tx.e2e,
-                mandate=tx.mandate, creditor_id=tx.creditor_id, comment=tx.comment, checkmark=tx.checkmark, booked=tx.booked)
+                mandate=tx.mandate, creditor_id=tx.creditor_id, comment=tx.comment, checkmark=tx.checkmark, booked=tx.booked,
+                vat=vat_payment(app, tx))
+
+
+def vat_payment(app: "App", tx: Tx) -> Optional[dict]:
+    """A payment of an area that files VAT returns, as its return counts it (vat.build_vat): its category's VAT -- yours or Kontor's
+    proposal -- and yours for this payment (tax.vat_of), chosen in its side panel. None: no such area, or a payment no return
+    reads (a transfer, a repayment, interest on a loan account)."""
+    import tax as tax_mod
+    import vat as vat_mod
+    st, roles = app.config.get("tax") or {}, account_roles(app.ledger, app.config)
+    for area in bereiche_for(app.ledger, app.config):
+        if vat_mod.settings(app.config, area["id"]) is None or not any(a.uuid == tx.account_uuid for a in area["leaves"]):
+            continue
+        rows = tax_mod.area_rows(app.ledger, app.config, area, roles)[0]
+        what, path = next(((w, p) for t, w, p in rows if t.id == tx.id), ("", ""))
+        if what not in ("cat", "none"):
+            return None
+        c = next((c for c in vat_mod.category_rates(rows, st.get("vat_rates") or {}) if c["path"] == path), None) if what == "cat" else None
+        return {"area": area["id"], "path": path if c else "", "category": ("none" if c["rate"] == "none" else c["side"] + ":" + c["rate"]) if c else "",
+                "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx)}
+    return None
 
 
 # The transactions' export, column by column, as the page's table names them (web/app.js, UMS_COLS: their keys): the heading's

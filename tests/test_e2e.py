@@ -18747,6 +18747,97 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_vat_form_order_and_a_payment_of_its_own(self):
+        """Steuer → Umsatzsteuer: above the numbers the form of the year (its own, checked) and the link to ELSTER -- opened outside
+        Kontor (a new tab, no referrer); the numbers in the order of the form, each with its line and its name as the form prints
+        it, a line taken from another year marked; a click copies one and selects the next (return copies that), each copied ticked. A payment's own VAT chosen in its side
+        panel (kept in Kontor) moves it to another number and shows as its own in the list of payments; saved, it is typed no
+        longer (the lock empties the page). iPhone: the line under the name, the column hidden, nothing wider than the screen."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        import vat as V
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga = F.uid("ga")
+        app.config.setdefault("tax", {})["vat"] = {ga: {"mode": "monthly", "basis": "soll", "extension": False}}
+        form = V.form(2026)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                ctx = b.new_context(viewport={"width": 1440, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+                pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                pg.evaluate("location.hash = '#tax/vat'"); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                head = pg.inner_text('[data-ex="tax.vatform"]')
+                self.assertIn("Formular %d" % form["year"], head); self.assertNotIn("ungeprüft", head)
+                link = pg.eval_on_selector('[data-ex="tax.vatform"] a', "a => [a.href, a.target, a.rel]")
+                self.assertEqual(link, [V.ELSTER_URL, "_blank", "noopener noreferrer"])
+                jan = SV.vat_return(app, ga, 2026)["periods"][0]
+                want = [kz for kz in form["order"] if kz in V.KZ_SHOWN or jan["kz"][kz]]
+                got = pg.eval_on_selector_all("#st-vat .ust-kz button.ust-copy", "bs => bs.map(b => b.dataset.kz)")
+                self.assertEqual(got, want)
+                cells = pg.eval_on_selector_all("#st-vat .ust-kz tbody tr", "rs => rs.map(r => [r.cells[1].textContent, r.cells[2].firstChild.textContent])")
+                self.assertEqual(cells, [[str(form["lines"][kz]["line"]), form["lines"][kz]["name"]] for kz in want])
+                marked = pg.eval_on_selector_all("#st-vat .ust-kz tbody tr", "rs => rs.filter(r => r.cells[2].querySelector('.pill')).map(r => r.cells[0].textContent)")
+                self.assertEqual(marked, [kz for kz in want if form["lines"][kz].get("from")])          # (a line taken from another year)
+                self.assertIn("83", marked)
+                # from the top: copied, the next selected -- return copies that one
+                first = '#st-vat .ust-kz button.ust-copy[data-kz="%s"]' % want[0]
+                pg.click(first)
+                until(pg, "document.activeElement && document.activeElement.dataset.kz === %r" % want[1])
+                self.assertEqual(pg.evaluate("navigator.clipboard.readText()"), pg.get_attribute(first, "data-v"))
+                pg.keyboard.press("Enter")
+                until(pg, "document.activeElement && document.activeElement.dataset.kz === %r" % want[2])
+                self.assertEqual(pg.evaluate("navigator.clipboard.readText()"), pg.get_attribute('#st-vat .ust-kz button.ust-copy[data-kz="%s"]' % want[1], "data-v"))
+                self.assertEqual(pg.eval_on_selector_all("#st-vat .ust-kz tr.done button", "bs => bs.map(b => b.dataset.kz)"), want[:2])
+                self.assertEqual(pg.eval_on_selector_all("#st-vat .ust-kz .ust-ok", "s => s.map(x => x.textContent.trim())"), ["✓", "✓"] + [""] * (len(want) - 2))
+                # an answer kept from before the form's data (offline at the iPhone): the numbers all the same, in the form's order
+                old = pg.evaluate("""async () => { const r = await api(`/api/vat?entity=${encodeURIComponent(S.steuerEnt)}&year=${encodeURIComponent(S.steuerJahr)}`); delete r.form;
+                    await steuerUst($('#st-vat'), r); return [!!document.querySelector('[data-ex="tax.vatform"]'),
+                    [...document.querySelectorAll('#st-vat .ust-kz button.ust-copy')].map(b => b.dataset.kz), document.querySelector('#st-vat .ust-kz tbody tr').cells[1].textContent]; }""")
+                self.assertEqual(old, [False, want, ""])
+                pg.evaluate("location.hash = '#overview'"); quiet(pg)
+                # a rent of January: 7 % for this one payment, chosen in its side panel
+                rent = next(x for x in jan["rows"] if x["kz"] == "81")
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                pg.evaluate("id => openDrawer(id)", rent["id"]); pg.wait_for_selector("#drawer #dr-vat")
+                self.assertEqual(pg.input_value("#drawer #dr-vat"), "")
+                self.assertTrue(pg.evaluate("(() => { const s = document.querySelector('#drawer #dr-vat').getBoundingClientRect(), d = document.querySelector('#drawer').getBoundingClientRect();"
+                                            " return s.right <= d.right - 8 && s.left >= d.left; })()"), "the choice wider than the side panel")
+                self.assertTrue(pg.eval_on_selector("#drawer #dr-vat", "s => s.options[0].textContent.startsWith('Wie die Kategorie: Einnahme 19 %')"))
+                self.assertEqual(pg.eval_on_selector_all("#drawer #dr-vat option", "os => os.map(o => o.value)"), [""] + list(V.MARKS))
+                pg.select_option("#drawer #dr-vat", "out:7")
+                stored(pg, lambda: (app.config["tax"].get("vat_of") or {}).get(str(rent["id"])) == "out:7")
+                now = {x["id"]: (x["kz"], x["mark"]) for x in SV.vat_return(app, ga, 2026)["periods"][0]["rows"]}
+                self.assertEqual(now[rent["id"]], ("86", "out:7"))
+                until(pg, "!document.querySelector('#drawer #dr-vat').disabled")
+                self.assertEqual(pg.evaluate("[lockKeeps(), DIRTY.on]"), [False, False])          # saved: nothing typed, the lock empties the page
+                pg.keyboard.press("Escape")
+                # one without a category: no correction under § 17 offered (it goes by the category's rate)
+                # (one chosen before stays to be seen and changed)
+                offered = "m => { const x = document.createElement('div'); x.innerHTML = vatPayHTML({category: '', proposed: false, mark: m}); return [...x.querySelectorAll('option')].map(o => o.value); }"
+                self.assertEqual(pg.evaluate(offered, ""), [""] + [m for m in V.MARKS if not m.startswith("17")])
+                self.assertEqual(pg.evaluate(offered, "17u"), [""] + [m for m in V.MARKS if m != "17"])
+                pg.evaluate("location.hash = '#tax/vat'"); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                pg.evaluate("document.querySelectorAll('details.ust-rows').forEach(x => x.open = true)")
+                self.assertIn("Einnahme 7 %", pg.inner_text("#st-vat .ust-pay"))
+                self.assertEqual(pg.locator('#st-vat .ust-pay span[title*="Für diese Zahlung gewählt"]').count(), 1)
+                # the iPhone: the line below the name, the column hidden, nothing wider than the screen
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/vat'"); ph.wait_for_selector("#st-vat .ust-kz"); quiet(ph)
+                got = ph.evaluate("""[document.documentElement.scrollWidth <= innerWidth + 1, getComputedStyle(document.querySelector('.ust-kz td.ust-x')).display,
+                    [...document.querySelectorAll('.ust-kz .ust-m')].some(m => getComputedStyle(m).display === 'block' && /^Zeile \\d+$/.test(m.textContent))]""")
+                self.assertEqual(got, [True, "none", True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_tax_package_on_the_tax_page(self):
         """Steuer → Steuerberater: the year's transactions of the area in groups (a company's all ticked), its invoices and
         documents -- a kind at once, one by one in the list (the kind's box then half ticked) --, what is in it and what is still

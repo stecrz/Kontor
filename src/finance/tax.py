@@ -311,8 +311,8 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
     owner (the area whose tax counts its AfA: its own; where it names none, the one that paid its price, else the first with a
     booking of it), counted}. counted: it has a booking there or what you entered (an asset, the transfer) -- one only planned (its
     calculation alone) is shown on its page, never in the tax. Its rows: the costs in its categories and what is part of buying it
-    (a refund too), each with what its words say, the VAT in it (the area's rate for the category where it files a VAT return --
-    then the input tax comes back --, else Kontor's proposal) and the text of its booking."""
+    (a refund too), each with what its words say, the VAT in it (where the area files a VAT return the payment's own (tax.vat_of),
+    else its category's rate -- then the input tax comes back --, else Kontor's proposal) and the text of its booking."""
     props = [im for im in config.get("real_estate") or [] if isinstance(im, dict)]
     chosen = st.get("vat_rates") or {}
     rows: Dict[int, List[dict]] = defaultdict(list)
@@ -345,8 +345,9 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                     mine = str(t.id) in ((im.get("depreciation") or {}).get("tx") or {} if isinstance(im.get("depreciation"), dict) else {})
                     if not mine and depreciation.default_kind(rel, pk, fold_text(text))[0] not in ("inventory", "repair", "building"):
                         continue
-                if vat_on:
-                    _, rate, _ = vat_mod.choice_of(path, chosen, False)
+                if vat_on:                             # (a payment's own VAT, chosen in its side panel, before its category's)
+                    mark = vat_mod.mark_of(st.get("vat_of") or {}, t)
+                    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in vat_mod.CHOICES else vat_mod.choice_of(path, chosen, False)[1]
                     deduct = rate in ("19", "7")
                 else:
                     rate, deduct = vat_mod.proposed_rate(path), False

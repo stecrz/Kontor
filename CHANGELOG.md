@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.295 (2026-12-22 17:17)
+- Steuer: Umsatzsteuer-Voranmeldung mit Zeile und Feldname des Formulars je Jahr, Link zu ELSTER
+- Steuer: Kopieren in der Reihenfolge des Formulars
+- Steuer: Grundstückskauf mit Option (§ 13b), Berichtigung (§ 17), Sondervorauszahlung
+- Umsätze & Belege: Umsatzsteuer je Zahlung wählbar, gilt auch fürs Anlagenverzeichnis
+
 ## 3.18.294 (2026-12-22 15:05)
 - Immobilien: Reiter Abschreibung – Anlagenverzeichnis je Immobilie aus ihren Buchungen (Gebäude, Grund und Boden, Inventar, GWG)
 - Immobilien: Art jeder Buchung änderbar und aufteilbar (z. B. Notar: Kaufvertrag / Grundschuld) – nur in Kontor, MoneyMoney bleibt unverändert

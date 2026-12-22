@@ -55,6 +55,7 @@ import program
 assert program.SOURCES, "src/ holds the program's parts"          # (on the path now: what the stand-ins take from it)
 from mm_bridge import read_names  # noqa: E402
 from report import FORMS  # noqa: E402
+import vat as vat_mod  # noqa: E402
 
 
 def area_partners(key: str, kind: str, share: Optional[float]) -> dict:
@@ -660,8 +661,29 @@ class World:
             "updates": {"check_mode": "aus"},
             "receipts": {"folder": receipts_dir, "subfolder": "{year}/{entity}", "folder_confirmed": True},
             "ui": {"lock_minutes": 15, "port": 0},
+            "tax": self.vat(),
         }
         return cfg
+
+    def vat(self) -> Dict:
+        """The VAT return (Steuer -> Umsatzsteuer): from each company's key whether it files one, monthly or quarterly, on payments or
+        invoices, with or without the extension; from a category's path its own rate (some), from a payment's number its own
+        VAT (one in nine: another rate, § 13b, the special prepayment, a correction under § 17, none) -- the world stays the one
+        it was."""
+        out: Dict[str, dict] = {"vat": {}, "vat_rates": {}, "vat_of": {}}
+        for k, _name, kind, _share in self.areas:
+            n = sum(map(ord, k))
+            if kind != "private" and n % 3:
+                out["vat"][uid(k)] = {"mode": ("monthly", "quarterly")[n % 2], "basis": ("ist", "soll")[n // 2 % 2], "extension": n % 5 < 2}
+        if not out["vat"]:
+            return {}
+        marks = vat_mod.MARKS
+        for path in self.category_paths().values():
+            n = sum(map(ord, path))
+            if n % 4 == 0:
+                out["vat_rates"][path.replace("\\", " / ")] = vat_mod.CHOICES[n // 4 % len(vat_mod.CHOICES)]
+        out["vat_of"] = {str(x["id"]): marks[x["id"] // 9 % len(marks)] for x in self.txs if x["id"] % 9 == 4}
+        return out
 
     def merged(self) -> List[dict]:
         """Accounts shown as one (Konten & Regeln -> Konten): drawn from the label alone (the world stays the one it was) --

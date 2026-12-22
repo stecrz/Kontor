@@ -324,7 +324,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -483,7 +483,7 @@ $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6613,17 +6613,24 @@ const steuerTurn = ent => { const Y = +S.steuerJahr;
     .filter(r => r.paid === Y || r.other === Y); };
 // the VAT return (Umsatzsteuer-Voranmeldung): for each period of the year the figures by ELSTER's numbers (Kennzahlen), to type in
 // there -- for the areas you file one for (Konten & Regeln → Steuer); Kontor only works them out (vat.py), you file in ELSTER
-const VAT_KZ = [['81', 'ust_kz81'], ['86', 'ust_kz86'], ['48', 'ust_kz48'], ['66', 'ust_kz66'], ['83', 'ust_kz83']];
-const VAT_WHOLE = new Set(['81', '86', '48']);                // (whole euros; the rest euros and cents)
+// the numbers in the order of the year's form (vat.form: its line and name as the official form prints them) -- those always
+// shown, the others where not 0; Kontor's own words for each in the tooltip
+const VAT_KZ = {'81': 'ust_kz81', '86': 'ust_kz86', '48': 'ust_kz48', '73': 'ust_kz73', '74': 'ust_kz74', '50': 'ust_kz50', '66': 'ust_kz66',
+  '67': 'ust_kz67', '37': 'ust_kz37', '39': 'ust_kz39', '83': 'ust_kz83'};
+const VAT_ALWAYS = new Set(['81', '86', '48', '66', '83']);
+const VAT_WHOLE = new Set(['81', '86', '48', '73', '50']);                // (whole euros; the rest euros and cents)
 const vatAreas = () => Object.keys((S.CFG.tax || {}).vat || {});
 const vatLabel = k => /Q/.test(k) ? t('ust_quartal', k.slice(-1), k.slice(0, 4)) : MLL(k);
 const vatShort = k => /Q/.test(k) ? 'Q' + k.slice(-1) : new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(LOCALE, {month: 'long'});          // in the year's list: no year
 const vatShown = (kz, v) => VAT_WHOLE.has(kz) ? F0(v) + ' €' : F(v) + ' €';
 const vatTyped = (kz, v) => VAT_WHOLE.has(kz) ? String(v) : v.toFixed(2).replace('.', ',');          // as ELSTER takes it
-const vatRate = r => ({'19': t('ust_r19'), '7': t('ust_r7'), free: t('ust_frei'), none: t('ust_ohne')})[r] || r;
-// a category's choice: its side and rate ("out:19" …) or none
-const vatChoice = c => c === 'none' ? t('ust_ohne') : t(c.startsWith('out:') ? 'ust_c_out' : 'ust_c_in', vatRate(c.split(':')[1]));
-const VAT_CHOICES = ['out:19', 'out:7', 'out:free', 'in:19', 'in:7', 'none'];
+const vatRate = r => ({'19': t('ust_r19'), '7': t('ust_r7'), free: t('ust_frei'), none: t('ust_ohne'), '13b': t('ust_c_13b'), svz: t('ust_c_svz')})[r] || r;
+// a category's choice: its side and rate ("out:19" …), a plot bought with the option (§ 13b), the special prepayment, or none;
+// one payment's own also a correction under § 17
+const vatChoice = c => c === 'none' ? t('ust_ohne') : c === 'in:13b' ? t('ust_c_13b') : c === 'in:svz' ? t('ust_c_svz')
+  : c === '17' ? t('ust_c_17') : c === '17u' ? t('ust_c_17u') : t(c.startsWith('out:') ? 'ust_c_out' : 'ust_c_in', vatRate(c.split(':')[1]));
+const VAT_CHOICES = ['out:19', 'out:7', 'out:free', 'in:19', 'in:7', 'in:13b', 'in:svz', 'none'];
+const VAT_MARKS = VAT_CHOICES.concat(['17', '17u']);
 const VAT_STATE = {running: 'ust_st_running', before: 'ust_st_before', open: 'ust_st_open', overdue: 'ust_st_overdue', filed: 'ust_st_filed', changed: 'ust_st_changed'};
 // the package for the tax advisor: the year's payments of the area in groups (positions, debt interest, without category -- those
 // that count for the tax chosen at first), their invoices and documents (each kind at once or one by one), what is still to do;
@@ -6686,24 +6693,38 @@ async function steuerUst(box, r) {
   if (cur.uncategorized) notes.push(`${tn('ust_ohne_kategorie', cur.uncategorized)} <a href="#transactions?uncategorized=1&year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('kategorisieren')}</a>`);
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
-  if (cur.special) notes.push(t('ust_sonder'));
-  const was = kz => cur.filed && cur.changed.includes(kz) ? `<div class="small muted">${t('ust_vorher', vatShown(kz, cur.filed[kz]))}</div>` : '';
+  if (cur.special) notes.push(`${t('ust_sonder')} <a href="#transactions?year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('ust_sonder_suchen')}</a>`);
+  const was = kz => cur.filed && cur.changed.includes(kz) ? `<div class="small muted">${t('ust_vorher', vatShown(kz, cur.filed[kz] || 0))}</div>` : '';
+  // the numbers of the form, from its top: copied ones ticked, the next one to copy focused after each click
+  // (an answer kept from before the form's data, offline at the iPhone: the numbers in the form's order, without lines, link or year)
+  const fm = r.form || {lines: {}, order: ['81', '86', '48', '73', '74', '66', '67', '39', '83', '50', '37'].filter(kz => kz in cur.kz)},
+    ln = kz => fm.lines[kz] || null, nums = fm.order.filter(kz => VAT_ALWAYS.has(kz) || cur.kz[kz] || cur.changed.includes(kz));
+  const ck = S.steuerEnt + '|' + cur.key; if (!S.vatCopied || S.vatCopied.key !== ck) S.vatCopied = {key: ck, done: new Set()};
   box.innerHTML = `<div class="wrap auto"><table class="plain ust-t"><thead><tr><th>${t('ust_zeitraum')}</th><th>${t('ust_frist')}</th><th class="num">${t('ust_zahllast')}</th><th>${t('status')}</th></tr></thead><tbody>`
     + P.map(p => `<tr class="${p.key === cur.key ? 'on' : ''}"><td><a href="#" class="ust-p" data-k="${p.key}" aria-label="${esc(vatLabel(p.key))}">${esc(vatShort(p.key))}</a></td><td class="nowrap">${FD(p.due)}</td><td class="num">${F(p.kz['83'])} €</td><td>${pill(p)}</td></tr>`).join('')
     + `</tbody></table></div>`
     + `<h2>${esc(vatLabel(cur.key))} ${pill(cur)}</h2><div class="small muted">${t('ust_frist_am', FD(cur.due))}${cur.filed_at ? ' · ' + t('ust_abgegeben_am', FD(cur.filed_at)) : ''}</div>`
     + (cur.state === 'changed' ? `<div class="banner small warn">${t('ust_geaendert', cur.changed.join(', '))}</div>` : '')
-    + `<div class="wrap auto" data-ex="tax.vatkz"><table class="plain ust-kz"><thead><tr><th>${t('ust_kennzahl')}</th><th></th><th class="num">${t('ust_eintragen')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
-    + VAT_KZ.map(([kz, key]) => `<tr${kz === '83' ? ' class="sum"' : ''}><td class="mono">${kz}</td><td>${t(key)}${kz === '81' || kz === '86' ? `<div class="small muted ust-m">${t('ust_steuer_m', F(cur.tax[kz]) + ' €')}</div>` : ''}${was(kz)}</td><td class="num"><button class="ghost small ust-copy" data-v="${vatTyped(kz, cur.kz[kz])}" title="${esc(t('ust_kopieren_tip'))}" aria-label="${esc(t('ust_kopieren_aria', kz))}">${vatShown(kz, cur.kz[kz])}</button></td><td class="num ust-x">${kz === '81' || kz === '86' ? F(cur.tax[kz]) + ' €' : ''}</td></tr>`).join('')
+    + (r.form ? `<div class="ust-form small" data-ex="tax.vatform">${t('ust_formular', fm.year)}${fm.checked ? '' : ` <span class="pill warn" title="${esc(t('ust_ungeprueft_tip', r.year, fm.year))}">${t('ust_ungeprueft')}</span>`}`
+      + ` · <a href="${esc(fm.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('ust_elster_tip'))}">${t('ust_elster')} ↗</a></div>` : '')
+    + `<div class="wrap auto" data-ex="tax.vatkz"><table class="plain ust-kz"><thead><tr><th>${t('ust_kennzahl')}</th><th class="num ust-x">${t('ust_zeile')}</th><th>${t('ust_feld')}</th><th class="num">${t('ust_eintragen')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
+    + nums.map(kz => { const l = ln(kz), tx = kz === '81' || kz === '86' ? cur.tax[kz] : null, done = S.vatCopied.done.has(kz);
+      return `<tr class="${kz === '83' ? 'sum' : ''}${done ? ' done' : ''}"><td class="mono">${kz}</td><td class="num mono ust-x">${l ? l.line : ''}</td>`
+        + `<td title="${esc(t(VAT_KZ[kz]))}">${l ? esc(l.name) : t(VAT_KZ[kz])}${l && l.from && fm.checked ? `<span class="pill warn ust-u" title="${esc(t('ust_zeile_ungeprueft_tip', fm.year, l.from))}">${t('ust_ungeprueft')}</span>` : ''}${l ? `<div class="small muted ust-m">${t('ust_zeile_n', l.line)}</div>` : ''}${tx != null ? `<div class="small muted ust-m">${t('ust_steuer_m', F(tx) + ' €')}</div>` : ''}${was(kz)}</td>`
+        + `<td class="num"><button class="ghost small ust-copy" data-kz="${kz}" data-v="${vatTyped(kz, cur.kz[kz])}" title="${esc(t('ust_kopieren_tip'))}" aria-label="${esc(t('ust_kopieren_aria', kz))}">${vatShown(kz, cur.kz[kz])}<span class="ust-ok" aria-hidden="true">${done ? ' ✓' : ''}</span></button></td>`
+        + `<td class="num ust-x">${tx != null ? F(tx) + ' €' : ''}</td></tr>`; }).join('')
     + `</tbody></table></div>`
     + notes.map(n => `<div class="note small">${n}</div>`).join('')
     + `<div class="actions">${cur.state === 'filed' ? '' : `<button id="ust-filed" class="${cur.state === 'running' ? 'secondary ' : ''}small" title="${esc(t('ust_abgegeben_tip'))}">${t(cur.state === 'changed' ? 'ust_neu_abgegeben' : 'ust_abgegeben')}</button>`}${cur.filed ? `<button id="ust-undo" class="secondary small">${t('ust_zuruecknehmen')}</button>` : ''}</div><div id="ust-fe" class="findings"></div>`
     + (cur.rows.length ? `<details class="ust-rows" data-ex="tax.vatrows"><summary>${tn('ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
-      + cur.rows.map(x => `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
-        + `<td>${esc(x.name)}<div class="small muted">${esc(CP(x.path))} · ${vatRate(x.rate)}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
+      + cur.rows.map(x => `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
+        + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>` : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
   $$('.ust-p', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.vatPeriod = a.dataset.k; steuerUst(box, r); }));
-  $$('.ust-copy', box).forEach(b => b.addEventListener('click', async () => { await copyText(b.dataset.v); toast(t('ust_kopiert', b.dataset.v)); }));
+  const copies = $$('.ust-copy', box);
+  copies.forEach((b, i) => b.addEventListener('click', async () => { await copyText(b.dataset.v); toast(t('ust_kopiert', b.dataset.v));
+    S.vatCopied.done.add(b.dataset.kz); b.closest('tr').classList.add('done'); $('.ust-ok', b).textContent = ' ✓';
+    if (copies[i + 1]) copies[i + 1].focus(); }));          // (the next field of the form: return or the space bar copies it)
   // filed: the figures as they are now kept with the day -- a later change to them (an invoice date entered, a rate) is then said
   const mark = filed => { const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, all = st.vat_filed = Object.assign({}, st.vat_filed), mine = all[S.steuerEnt] = Object.assign({}, all[S.steuerEnt]);
     if (filed) mine[cur.key] = {at: isoToday(), kz: Object.assign({}, cur.kz)}; else delete mine[cur.key];
@@ -9059,6 +9080,7 @@ async function openDrawer(txId) {
   d.innerHTML = `${CLOSE_BTN}<h2>${esc(u.name)}</h2><div data-ex="transactions.detail">
     <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div class="pre">${esc(u.purpose) || '–'}</div>${txDetails(more)}<div>${t('kategorie')}</div><div>${u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`}${u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : ''}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
     ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
+    ${u.vat ? vatPayHTML(u.vat) : ''}
     <h3>${t('belege_n', mine.length)}</h3>
     ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
     ${attachHTML(free)}</div>`;
@@ -9069,7 +9091,28 @@ async function openDrawer(txId) {
   $$('.bl-note', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const n = prompt(t('notiz_zum_beleg'), ent.note || ''); if (n === null) return; try { await api('/api/receipts/update', {id, note: n}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   $$('.bl-show', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); try { await api('/api/receipts/open', {path: ent.path}); } catch (er) { toast(er.message, 4000); } });
   blMetaBind(d, () => refreshUms(txId));
+  vatPayBind(d, txId);
   const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat, {wait: true}); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
+}
+// A payment of an area that files VAT returns (service.vat_payment): its own VAT for the return -- as its category (the category's
+// shown), another rate or side, a plot bought with the option (§ 13b), the special prepayment, not in the return, or a correction
+// under § 17 (uncollectible: also Kz 50 or 37). Kept in Kontor (tax.vat_of), nothing in MoneyMoney; saved as chosen.
+function vatPayHTML(v) {
+  const cat = v.category ? vatChoice(v.category) + (v.proposed ? ' – ' + t('ust_vorgeschlagen') : '') : t('ust_ohne_kategorie_kurz');
+  return `<div class="row tight dr-vat" data-ex="transactions.vat"><label for="dr-vat">${t('ust_dr')}${hq('steuer_ust_zahlung')}</label>`
+    + `<select id="dr-vat" title="${esc(t('ust_dr_tip'))}"><option value="">${esc(t('ust_wie_kategorie', cat))}</option>`
+    + VAT_MARKS.filter(m => v.category || !m.startsWith('17') || m === v.mark)          // (a correction under § 17 goes by its category's rate: none without one)
+      .map(m => `<option value="${m}"${m === v.mark ? ' selected' : ''}>${esc(vatChoice(m))}</option>`).join('') + `</select><div id="dr-vat-fe" class="findings"></div></div>`;
+}
+function vatPayBind(d, txId) {
+  const sel = $('#dr-vat', d); if (!sel) return;
+  sel.addEventListener('change', () => {
+    const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, mine = st.vat_of = Object.assign({}, st.vat_of);
+    if (sel.value) mine[String(txId)] = sel.value; else delete mine[String(txId)];
+    sel.disabled = true;
+    saveConfig(cfg, $('#dr-vat-fe', d), false, null, true).then(ok => { if (ok) typedSaved(sel.parentElement); })      // saved: typed no longer (the lock empties the page)
+      .finally(() => { sel.disabled = false; });
+  });
 }
 // What a receipt goes to: one transaction (its id) or a selection (their ids -- one file for all: stored once, linked to each)
 const txTarget = to => Array.isArray(to) ? {tx_ids: to} : {tx_id: to};

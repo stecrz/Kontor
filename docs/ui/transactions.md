@@ -180,6 +180,19 @@ a file already in the receipt folder, or a link to a file on the Mac). The field
 for every transaction in MoneyMoney, with a category or without, as for a selection (not for one Kontor only plans); a category
 MoneyMoney shows that Kontor did not set is replaced only after a question.
 
+## transactions.vat — Umsatzsteuer der Zahlung
+In the side panel of a payment of an area that files a VAT return (set under Konten & Regeln → Steuer), below the category: how
+this one payment counts in the return (tax page, tax.vatkz), kept in Kontor only (nothing in MoneyMoney). "Wie die Kategorie: <its
+choice>" (default; "vorgeschlagen" where it is Kontor's proposal, "ohne Kategorie – nicht enthalten" for one without) or one of its
+own: Einnahme/Ausgabe 19 %, 7 %, steuerfrei, "Grundstückskauf mit Option (§ 13b)" (the amount paid is the base of Kz 73, 19 % of it
+Kz 74 and the same as input tax Kz 67, in the month of the invoice date – the notarial contract – else the day paid),
+"Sondervorauszahlung" (Kz 39 in the year's last return – the year its purpose names, the one paid, the next or the one before
+(paid late), else the year paid), "ohne Umsatzsteuer" (in no number), "Berichtigung (§ 17)" (the category's rate, but in the month paid – never the month its
+purpose names or that of an invoice) or "Berichtigung, uneinbringlich (§ 17)" (the same; where it lowers a taxable sale its base
+also in Kz 50, where it lowers input tax that also in Kz 37 – both already contained in the numbers above them; money in later on
+such a sale, or a tax-free one, in neither). A payment without a category counts with a rate of its own; the two corrections are
+offered only with a category (they go by its rate). Not shown for transfers, repayments and interest on a loan account (no return reads them). Saved as chosen.
+
 ## transactions.receiptkind — Belegart und Rechnungsdatum
 Under each receipt in a transaction's side panel. Belegart: "Rechnung" = it proves a payment (invoice, till receipt, notice,
 statement of charges), "Unterlage" = it goes with it but proves nothing (contract, policy, information) – the user's choice, else

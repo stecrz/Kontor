@@ -503,26 +503,30 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
-KEPT_TAX = ("year_of", "year_rules", "vat_filed")      # tax settings of your own payments: never in a package, kept on import
+KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of")      # tax settings of your own payments: never in a package, kept on import
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
 
 
 def _clean_vat(st: dict) -> None:
     """The VAT return's settings (vat.py) as Kontor reads them: per area its mode, basis and extension; per category its side and rate;
-    per area and period the figures you marked filed -- anything else is dropped."""
-    from vat import BASES, CHOICES, KZ, MODES
+    per payment its own (vat_of); per area and period the figures you marked filed (the numbers always shown needed, the others
+    where given) -- anything else is dropped."""
+    from vat import BASES, CHOICES, KZ, KZ_SHOWN, MARKS, MODES
     if "vat" in st:
         st["vat"] = {str(k)[:80]: {"mode": v["mode"], "basis": v.get("basis") if v.get("basis") in BASES else "soll", "extension": v.get("extension") is True}
                      for k, v in st["vat"].items() if isinstance(v, dict) and v.get("mode") in MODES} if isinstance(st["vat"], dict) else {}
     if "vat_rates" in st:
         st["vat_rates"] = {str(k)[:600]: v for k, v in st["vat_rates"].items() if v in CHOICES} if isinstance(st["vat_rates"], dict) else {}
+    if "vat_of" in st:
+        st["vat_of"] = {str(k): v for k, v in st["vat_of"].items() if re.fullmatch(r"[0-9]{1,20}", str(k)) and v in MARKS} \
+            if isinstance(st["vat_of"], dict) else {}
     if "vat_filed" in st:
         def figures(f):
             kz = f.get("kz") if isinstance(f, dict) else None
-            ok = isinstance(kz, dict) and all(isinstance(kz.get(n), (int, float)) and not isinstance(kz.get(n), bool) and math.isfinite(kz[n])
-                                              and abs(kz[n]) < 1e12 for n in KZ)
+            num = lambda n: isinstance(kz.get(n), (int, float)) and not isinstance(kz.get(n), bool) and math.isfinite(kz[n]) and abs(kz[n]) < 1e12
+            ok = isinstance(kz, dict) and all(num(n) for n in KZ_SHOWN)
             at = str(f.get("at") or "")[:10] if ok else ""
-            return {"at": at if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", at) else "", "kz": {n: kz[n] for n in KZ}} if ok else None
+            return {"at": at if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", at) else "", "kz": {n: kz[n] for n in KZ if num(n)}} if ok else None
         out = {}
         for area, per in (st["vat_filed"].items() if isinstance(st["vat_filed"], dict) else ()):
             got = {str(k): figures(f) for k, f in per.items() if _VAT_PERIOD.fullmatch(str(k)) and figures(f)} if isinstance(per, dict) else {}

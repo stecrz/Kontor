@@ -421,7 +421,7 @@ select.st10 { max-width:100%; } select.st10.open { color:var(--warn-fg); font-we
 /* (its table's layout also that of the invoices without an invoice date: .strd-t) */
 /* the VAT return: the overview, the figures by ELSTER's numbers, the payments -- on the iPhone the tax and the number in the line
    below the name instead of columns of their own */
-.ust-t tr.on td { background:var(--accent-soft); } .ust-t td:first-child, .ust-t td:last-child { white-space:nowrap; } .ust-kz .ust-copy { font-weight:600; font-variant-numeric:tabular-nums; }
+.ust-form { margin:10px 0 4px; } .dr-vat select { flex:1 1 240px; min-width:0; max-width:100%; } .ust-kz .ust-u { margin-left:6px; }
 .ust-box { min-width:0; } .ust-areas th { hyphens:auto; -webkit-hyphens:auto; } .ust-areas select, .ust-rates select { max-width:100%; } .ust-m { display:none; } details.ust-rows { margin-top:12px; } details.ust-rows > summary { cursor:pointer; margin-bottom:6px; }
 @media (max-width:700px) { .ust-kz .ust-x, .ust-pay .ust-x { display:none; } .ust-m { display:block; } .ust-t th, .ust-t td { padding-left:6px; padding-right:6px; } }
 /* the package for the tax advisor: its groups and receipts to tick, what is in it and still to do */

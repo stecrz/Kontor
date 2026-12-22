@@ -1737,7 +1737,10 @@ class NothingGoesOut(unittest.TestCase):
                                "sdmx.oecd.org", "api.worldbank.org", "data.worldbank.org", "stats.bis.org",
                                "api.anthropic.com"},              # a question to Claude (tier 4): only with your own API key, asked on a card every time
              # ... the one address the reader itself holds: the only place your key for Claude is ever sent to (web_reader.ask_claude)
-             "web_reader.py": {"api.anthropic.com"}}
+             "web_reader.py": {"api.anthropic.com"},
+             # named only: ELSTER's form of the VAT return, a link the tax page shows -- opened by you in your browser, Kontor never
+             # connects to it (vat.ELSTER_URL; nothing in vat.py opens a connection)
+             "vat.py": {"www.elster.de"}}
     NAMES_ONLY = {"schemas.openxmlformats.org", "purl.oclc.org", "www.apple.com"}      # ... and names of file formats (never opened)
     # other programs started by their name (all of macOS or Apple's tools, git for an update of a clone)
     COMMANDS = {"openssl", "swiftc", "codesign", "open", "launchctl", "/bin/launchctl", "/usr/sbin/sysctl", "ps", "pgrep", "tmutil",
@@ -1792,6 +1795,12 @@ class NothingGoesOut(unittest.TestCase):
         import updates
         self.assertEqual(set(updates.ALLOWED_HOSTS), {"api.github.com", "codeload.github.com", "github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"})
         self.assertEqual(security_names.HOST, "api.openfigi.com")
+        import vat                                                       # ELSTER: only a link, on https, to its form -- vat.py imports nothing that connects
+        self.assertEqual(vat.ELSTER_URL, "https://www.elster.de/eportal/formulare-leistungen/alleformulare/ustvaeru")
+        used = {m.split(".")[0] for n in ast.walk(self.trees["vat.py"]) for m in ([a.name for a in n.names] if isinstance(n, ast.Import) else
+                                                                                [n.module or ""] if isinstance(n, ast.ImportFrom) else [])}
+        self.assertEqual(used & {"urllib", "http", "socket", "ssl", "subprocess", "netlog", "web_reader", "web_search"}, set())
+        self.assertIn("report", used)                                    # (the walk sees vat.py's imports)
         import web_search                                                # the internet search: these hosts and no others (a result of tier 2 or 3: only its own)
         import price_index                                               # the price index: one fixed address, GET, nothing of yours
         req = price_index.request()

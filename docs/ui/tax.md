@@ -71,32 +71,54 @@ day marked filed; after a change a note names the numbers that moved. "Als abgeg
 day (in the settings; never in a settings package, nor replaced by one); after a change "Berichtigung als abgegeben markieren";
 "Nicht abgegeben" takes the mark back.
 
+## tax.vatform — Formular und ELSTER
+Above the numbers: "Formular <year>" = the official form (Vordruckmuster USt 1 A, published by the BMF for each year) whose lines
+and field names the table uses – the year's own, checked against ELSTER's "Anleitung zur Umsatzsteuer-Voranmeldung" of that
+year (vat.FORMS: 2023 to 2026); a year without its own (a new one not yet entered) uses the newest known, marked "ungeprüft" (tooltip: which).
+A line the year's Anleitung does not name (2026: Kz 39, 83, 50, 37 – taken from 2025) carries "ungeprüft" by its name (tooltip:
+from which form) – to be compared in ELSTER. "In ELSTER öffnen ↗" opens ELSTER's form for the return in the
+user's browser (outside Kontor; Kontor itself never connects to ELSTER – no sending, no ERiC, no remote control of the portal).
+
 ## tax.vatkz — Kennzahlen der Voranmeldung
-The figures of the period opened, by ELSTER's numbers: 81 = sales at 19 % net (without the VAT), 86 = sales at 7 % net, 48 =
-tax-free sales without input tax deduction (§ 4 Nr. 8–29 UStG, e.g. a flat let for living) – these three in whole euros (the
-cents cut off, as ELSTER takes them); 66 = input tax from invoices; 83 = the payment due (negative: a refund). Eintragen = the
-value as typed in ELSTER (a click copies it); Steuer = the tax ELSTER works out on 81 (19 %) and 86 (7 %) – at the iPhone below the
-name; Kz 83 = that tax − Kz 66; after a change "abgegeben: <value>" under each number that moved.
+The figures of the period opened, by ELSTER's numbers (Kennzahl), in the order of the form from its top (Zeile = its line on the
+year's form, Feld im Formular = the field's name as the form prints it; Kontor's own short words in the tooltip; at the iPhone the
+line below the name): always 81 = sales at 19 % net (without the VAT), 86 = sales at 7 % net, 48 = tax-free sales without input
+tax deduction (§ 4 Nr. 8–29 UStG, e.g. a flat let for living), 66 = input tax from invoices, 83 = the payment due (negative: a
+refund); only where not 0: 73 = base of a plot bought with the option where the buyer owes the tax (§ 13b Abs. 2 Nr. 3 UStG),
+74 = the tax on it (19 % of Kz 73 in whole euros), 67 = the same deducted as input tax (§ 15 Abs. 1 S. 1 Nr. 4 UStG – assumed fully
+deductible, as with the option), 50 = of the taxable sales above, the base lowered as uncollectible (§ 17 Abs. 2 Nr. 1; only a reduction,
+negative as in the lines above – the sign is Kontor's reading, the Anleitung names none), 37 = of the input tax above, the part
+lowered as uncollectible, 39 = the special prepayment of the permanent extension, deducted (the year's
+last return). 81, 86, 48, 73, 50 in whole euros (the cents cut off, as ELSTER takes them), the rest to the cent. Eintragen = the
+value as typed in ELSTER (a click copies it and selects the next number, so the form is filled from the top: return copies it; a
+copied one shows ✓ until another period or area is opened); Steuer = the tax ELSTER works out on 81 (19 %) and 86 (7 %) – at the
+iPhone below the name; Kz 83 = that tax + Kz 74 − Kz 66 − Kz 67 − Kz 39 (50 and 37 are contained in the numbers above them); after
+a change "abgegeben: <value>" under each number that moved.
+Notes below: "N Ausgaben ohne Rechnungsdatum" (link to Steuer → Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht
+enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
+currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
+(Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year). Not covered: splitting input
+tax of mixed use (§ 15 Abs. 4), the correction of input tax under § 15a, reverse charge other than a plot bought with the option,
+EU trade.
+
+## tax.vatrows — Zahlungen der Voranmeldung
+"N Zahlungen" (folded): every payment counted in the period opened. Datum = the day it counts on (below it "Rechnungsdatum", or
+"gezahlt <day>" for a sale in the month its purpose names or a special prepayment counted on the year's last day, "Berichtigung"
+for a correction under § 17, or orange "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
+and rate – or the payment's own choice (tooltip: chosen for it), "· Kz 50"/"· Kz 37" where it is also counted there (at the iPhone
+also the number and the tax); Kz = the ELSTER number it goes into; Betrag =
+as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this
+column may differ from the tax above by cents).
 What counts: every booked payment of the area's euro accounts with a category, as on the page Steuer (no transfers, repayments,
 portfolios, value bookings; interest on loan accounts never). Each category is income (sales) or expense (input tax) with a rate –
 the user's choice, else Kontor's proposal (accounts.vatrates). Sales: VAT = gross × rate ÷ (100 + rate), net = gross − VAT; input
 tax = paid × rate ÷ (100 + rate); a payment against its category's side is a refund or credit note and lowers it (a month may end
-in a refund). "ohne Umsatzsteuer" counts nowhere, "steuerfrei" as Kz 48.
+in a refund). "ohne Umsatzsteuer" counts nowhere, "steuerfrei" as Kz 48. A payment can have its own VAT (transactions.vat):
+another rate, § 13b, the special prepayment, none, or a correction under § 17 – then it counts in the month paid.
 The month a payment counts in: a sale with Soll in the earlier month its purpose names alone, one or two months before the day
 paid ("Miete Januar" paid 03.02.: January); paid in advance or with no such month, the month paid (§ 13 Abs. 1 Nr. 1 a S. 4
 UStG); with Ist always the month paid. Input tax: the month of the invoice date of its receipts that are invoices (several: the
 latest), without one the month paid.
-Notes below: "N Ausgaben ohne Rechnungsdatum" (link to Steuer → Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht
-enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
-currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
-(Kz 39) is not deducted. Not covered: splitting input tax of mixed use, reverse charge, EU trade.
-
-## tax.vatrows — Zahlungen der Voranmeldung
-"N Zahlungen" (folded): every payment counted in the period opened. Datum = the day it counts on (below it "Rechnungsdatum", or
-"gezahlt <day>" for a sale in the month its purpose names, or orange "ohne Rechnungsdatum" for input tax by the day paid); Zahlung
-= name, below it the category and rate (at the iPhone also the number and the tax); Kz = the ELSTER number it goes into; Betrag =
-as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this
-column may differ from the tax above by cents).
 
 ## tax.package — Paket für den Steuerberater
 Steuer → Steuerberater, for the area and year chosen above. Buchungen = the payments of that tax year (the year each counts in as on

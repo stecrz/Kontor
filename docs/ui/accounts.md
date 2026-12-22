@@ -400,10 +400,13 @@ Saved by itself with every change.
 ## accounts.vatrates — Umsatzsteuer je Kategorie
 Every category of the payments of the areas set to file a return (all years), sales first, each with what it is for the return:
 "Einnahme 19 %", "Einnahme 7 %", "Einnahme steuerfrei" (a sale without input tax deduction, Kz 48), "Ausgabe 19 %", "Ausgabe 7 %"
-(input tax, Kz 66) or "ohne Umsatzsteuer" (in no figure). Empty = Kontor's proposal, shown as "Vorschlag: <choice>": Einnahme or
+(input tax, Kz 66), "Grundstückskauf mit Option (§ 13b)" (the buyer owes the tax: the amount paid in Kz 73, 19 % of it in Kz 74 and
+as input tax in Kz 67), "Sondervorauszahlung" (Kz 39 in the year's last return) or "ohne Umsatzsteuer" (in no figure). One payment
+can have its own (its side panel, transactions.vat). Empty = Kontor's proposal, shown as "Vorschlag: <choice>": Einnahme or
 Ausgabe by the sign of the sum of the category's payments (all years); no VAT for interest, loans, repayments, taxes, insurance,
 Hausgeld, Rücklage, bank and other fees, court fees, wages, donations, public charges (Abwasser, Müll, Grundbesitzabgaben), the
 partners' money, a property's price or deposit; 19 % for tax advice, notary, broker and management; 7 % for water; 19 % for the
 rest. A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
-proposed. A category renamed in MoneyMoney keeps its choice; the same category counts alike in every area. Saved by itself with
+proposed. A category named "Sondervorauszahlung" with payments out is proposed as such; a purchase under § 13b is never proposed.
+A category renamed in MoneyMoney keeps its choice; the same category counts alike in every area. Saved by itself with
 every change.
