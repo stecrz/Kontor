@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.296 (2026-12-22 17:44)
+- Tests: ein wackelnder Seitentest (Sperren nach dem Sprachwechsel) läuft stabil
+
 ## 3.18.295 (2026-12-22 17:17)
 - Steuer: Umsatzsteuer-Voranmeldung mit Zeile und Feldname des Formulars je Jahr, Link zu ELSTER
 - Steuer: Kopieren in der Reihenfolge des Formulars
