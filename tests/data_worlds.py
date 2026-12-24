@@ -55,6 +55,7 @@ import program
 assert program.SOURCES, "src/ holds the program's parts"          # (on the path now: what the stand-ins take from it)
 from mm_bridge import read_names  # noqa: E402
 from report import FORMS  # noqa: E402
+import rental_form  # noqa: E402
 import vat as vat_mod  # noqa: E402
 
 
@@ -661,7 +662,7 @@ class World:
             "updates": {"check_mode": "aus"},
             "receipts": {"folder": receipts_dir, "subfolder": "{year}/{entity}", "folder_confirmed": True},
             "ui": {"lock_minutes": 15, "port": 0},
-            "tax": self.vat(),
+            "tax": dict(self.vat(), **self.rental()),
         }
         return cfg
 
@@ -684,6 +685,14 @@ class World:
                 out["vat_rates"][path.replace("\\", " / ")] = vat_mod.CHOICES[n // 4 % len(vat_mod.CHOICES)]
         out["vat_of"] = {str(x["id"]): marks[x["id"] // 9 % len(marks)] for x in self.txs if x["id"] % 9 == 4}
         return out
+
+    def rental(self) -> Dict:
+        """Steuer -> Anlage V: a line of its own for one category in five, from its path; what the owners' association's statement
+        says of the property in each year, from the year -- the world stays the one it was."""
+        paths = [p.replace("\\", " / ") for p in self.category_paths().values()]
+        rows = rental_form.CHOICES["in"] + rental_form.CHOICES["out"]
+        return {"rental_rows": {p: rows[sum(map(ord, p)) // 5 % len(rows)] for p in paths if sum(map(ord, p)) % 5 == 1},
+                "hoa": {area: {"Objekt": {str(y): {"admin": 10.5 * (y % 4), "reserve": 33.33 * (y % 3), "used": 12.34 * (y % 5)} for y in range(self.start.year, self.today.year + 1)}} for area in (uid(a[0]) for a in self.areas)}}
 
     def merged(self) -> List[dict]:
         """Accounts shown as one (Konten & Regeln -> Konten): drawn from the label alone (the world stays the one it was) --

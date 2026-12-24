@@ -329,7 +329,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
@@ -358,12 +358,12 @@ const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_
 const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'investments', tax: 'tax',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
-  'accounts/tax': 'tax', 'tax/vat': 'tax-vat', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
+  'accounts/tax': 'tax', 'tax/form': 'tax-form', 'tax/vat': 'tax-vat', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
   'settings/backup': 'backup', 'settings/assistant': 'assistant-setup', assistant: 'assistant', log: 'log'};
 // pages with tabs: the title stays, so the line names the tab it is about ("Belege: …")
 const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
   accounts: {areas: 'mod_areas', '': 'mod_accounts', history: 'kontostaende_tab', positions: 'cashflow_positionen', rules: 'nav_auto_regeln', tax: 'steuer'},
-  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, tax: {'': 'steuer_tab_auswertung', vat: 'steuer_tab_ust', advisor: 'steuer_tab_berater'}};
+  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', advisor: 'steuer_tab_berater'}};
 const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + '/' + sub : tab, id = PAGE_HELP[k]; if (id == null) return '';
   const lab = (SUB_LABEL[tab] || {})[sub || ''], txt = t(`page_${k.replace('/', '_')}`);
   return `<span class="hq page-hq" tabindex="0" data-tip="${esc(lab ? t('tab_zu', t(lab), txt) : txt)}"${id ? ` data-help="${id}"` : ''}>?</span>`; };
@@ -489,7 +489,7 @@ $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6654,14 +6654,15 @@ async function steuerPkg(box, r, focus) {
   if (r.error) { box.innerHTML = `<div class="note">${esc(r.error)}</div>`; return; }
   if (!r.groups.length) { box.innerHTML = `<div class="note">${t('stp_leer')}</div>`; return; }
   const key = r.entity + '|' + r.year;
-  if (!S.pkg || S.pkg.key !== key) S.pkg = {key, groups: new Set(r.groups.filter(g => g.on).map(g => g.key)), off: new Set(), open: false};
+  if (!S.pkg || S.pkg.key !== key) S.pkg = {key, groups: new Set(r.groups.filter(g => g.on).map(g => g.key)), off: new Set(), open: false, docs: new Map()};         // (docs: your ticks over Kontor's own -- a lease linked meanwhile is in by itself)
   const P = S.pkg, ids = new Set(r.groups.filter(g => P.groups.has(g.key)).flatMap(g => g.ids));
   const recs = r.receipts.filter(e => ids.has(e.tx_id)), on = e => e.there && !P.off.has(e.id), has = new Set(recs.map(e => e.tx_id));
   const kind = k => recs.filter(e => e.kind === k && e.there), noDate = new Set(recs.filter(e => e.kind === 'invoice' && !e.invoice_date).map(e => e.tx_id));
   const dated = new Set(recs.filter(e => e.kind === 'invoice' && e.invoice_date).map(e => e.tx_id));
   const missing = [...ids].filter(i => !has.has(i)).length, undated = [...noDate].filter(i => !dated.has(i)).length, chosen = recs.filter(on).length;
   const kindBox = (k, label) => { const all = kind(k); return all.length ? `<label class="stp-k"><input type="checkbox" class="stp-kind" data-k="${k}"${all.every(on) ? ' checked' : ''}> ${tn(label, all.length)}</label>` : ''; };      // (some of them: mixed -- a click takes all, as on the Mac)
-  const gone = recs.filter(e => !e.there).length;
+  const picked = d => d.there && (P.docs.has(d.id) ? P.docs.get(d.id) : d.on);
+  const gone = recs.filter(e => !e.there).length, docs = r.documents.filter(picked);
   box.innerHTML = `<div class="wrap auto"><table class="plain stp-t"><thead><tr><th>${t('stp_gruppe')}</th><th class="num">${t('stp_anzahl')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>`
     + r.groups.map(g => `<tr><td><label class="stp-l"><input type="checkbox" class="stp-g" data-k="${esc(g.key)}"${P.groups.has(g.key) ? ' checked' : ''}> ${esc(g.label)}</label></td><td class="num">${g.count}</td><td class="num${g.amount < 0 ? ' neg' : ''}">${F(g.amount)}</td></tr>`).join('')
     + `</tbody></table></div>`
@@ -6670,7 +6671,10 @@ async function steuerPkg(box, r, focus) {
       + recs.map(e => `<tr><td class="nowrap stp-dd">${FD(e.date)}</td><td><label class="stp-l"><input type="checkbox" class="stp-f" data-id="${esc(e.id)}"${on(e) ? ' checked' : ''}${e.there ? '' : ' disabled'}> ${esc(e.file)}</label>`
         + `<div class="small muted"><span class="stp-dm">${FD(e.date)} · </span>${(e.kind === 'invoice' ? t('bl_rechnung') : t('bl_unterlage'))} · ${esc(e.name)}${e.there ? '' : ` <span class="pill warn">${t('stp_fehlt')}</span>`}</div></td>`
         + `<td class="nowrap">${e.kind === 'invoice' ? (e.invoice_date ? FD(e.invoice_date) : `<span class="pill warn">${t('stp_offen')}</span>`) : ''}</td></tr>`).join('') + `</tbody></table></div></details>` : '')
-    + `<div class="stp-sum" data-ex="tax.package"><span>${tn('stp_n_buchungen', ids.size)} · ${tn('stp_n_belege', chosen)}</span>`
+    + (r.documents.length ? `<h2>${t('stp_dokumente')}</h2><div class="wrap auto" data-ex="tax.packagedocs"><table class="plain stp-t"><tbody>`
+      + r.documents.map(d => `<tr><td><label class="stp-l"><input type="checkbox" class="stp-d" data-id="${esc(d.id)}"${picked(d) ? ' checked' : ''}${d.there ? '' : ' disabled'}> ${esc(d.title)}</label>`
+        + `<div class="small muted">${esc([d.property, d.kind].filter(Boolean).join(' · '))}${d.there ? '' : ` <span class="pill warn">${t('stp_fehlt')}</span>`}</div></td></tr>`).join('') + `</tbody></table></div>` : '')
+    + `<div class="stp-sum" data-ex="tax.package"><span>${tn('stp_n_buchungen', ids.size)} · ${tn('stp_n_belege', chosen)}${r.documents.length ? ' · ' + tn('stp_n_dokumente', docs.length) : ''}</span>`
     + (missing ? ` <span class="pill warn">${tn('stp_n_ohne_beleg', missing)}</span>` : '') + (gone ? ` <span class="pill warn">${tn('stp_n_datei_fehlt', gone)}</span>` : '') + (undated ? ` <span class="pill warn">${tn('stp_n_ohne_rdatum', undated)}</span> <a href="#tax">${t('ust_rdatum_eintragen')}</a>` : '') + `</div>`
     + `<div class="actions"><button id="stp-make" class="primary"${ids.size ? '' : ' disabled'} title="${esc(t('stp_erstellen_tip'))}">${t('stp_erstellen')}</button></div>`;
   // a tick drawn anew: the focus stays on it (the keyboard, VoiceOver)
@@ -6678,11 +6682,12 @@ async function steuerPkg(box, r, focus) {
   const offIf = (id, off) => { if (off) P.off.add(id); else P.off.delete(id); };
   $$('.stp-g', box).forEach(c => c.addEventListener('change', () => { if (c.checked) P.groups.add(c.dataset.k); else P.groups.delete(c.dataset.k); again(c); }));
   $$('.stp-kind', box).forEach(c => c.addEventListener('change', () => { kind(c.dataset.k).forEach(e => offIf(e.id, !c.checked)); again(c); }));
+  $$('.stp-d', box).forEach(c => c.addEventListener('change', () => { P.docs.set(c.dataset.id, c.checked); again(c); }));
   $$('.stp-f', box).forEach(c => c.addEventListener('change', () => { offIf(c.dataset.id, !c.checked); again(c); }));
   $$('.stp-kind', box).forEach(c => { const all = kind(c.dataset.k), n = all.filter(on).length; c.indeterminate = n > 0 && n < all.length; });
   const d = $('details.stp-files', box); if (d) d.addEventListener('toggle', () => { P.open = d.open; });
   $('#stp-make', box).addEventListener('click', async ev => { const b = ev.currentTarget; b.disabled = true;
-    try { const x = await belegeApi('/api/receipts/tax-package', {year: r.year, entity: r.entity, groups: [...P.groups], receipts: recs.filter(on).map(e => e.id)}); toast(t('export_erstellt') + x.file, 9000); }
+    try { const x = await belegeApi('/api/receipts/tax-package', {year: r.year, entity: r.entity, groups: [...P.groups], receipts: recs.filter(on).map(e => e.id), documents: docs.map(d => d.id)}); toast(t('export_erstellt') + x.file, 9000); }
     catch (e) { toast(e.message, 6000); } finally { b.disabled = false; } });
   const f = focus && $(focus, box); if (f) f.focus();
 }
@@ -6745,6 +6750,90 @@ async function steuerUst(box, r) {
   const fb = $('#ust-filed', box); if (fb) fb.addEventListener('click', () => { fb.disabled = true; mark(true).finally(() => { fb.disabled = false; }); });
   const ub = $('#ust-undo', box); if (ub) ub.addEventListener('click', () => { ub.disabled = true; mark(false).finally(() => { ub.disabled = false; }); });
 }
+// Steuer → Anlage V: the lines of the form for letting (rental_form.py), an object at a time as the form is: each line in its order with
+// its line number and code, the figure in whole euros copied with a click, what it is made of below it; the owners' association's
+// statement, the line of each category (yours, or Kontor's proposal), a partnership's surplus among its partners
+const formAreas = ents => ents.filter(e => e.kind === 'private' || e.kind === 'asset_partnership');
+function steuerFormShell(ents, years, entLabel) {
+  const fs = formAreas(ents);
+  if (!fs.length) return `<div class="note" data-ex="tax.form">${t('anv_keiner')}</div>`;
+  if (!fs.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = fs[0].uuid;
+  return `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+    <label>${t('bereich')} <select id="st-ent">${fs.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === S.steuerEnt ? 'selected' : ''}>${esc(entLabel(e))}</option>`).join('')}</select></label>
+    <span class="sp"></span>${hq('steuer_form')}</div><div id="st-form" data-ex="tax.form"></div>`;
+}
+async function steuerForm(box, r, focus) {
+  if (!r) r = await api(`/api/tax/forms?entity=${encodeURIComponent(S.steuerEnt)}&year=${encodeURIComponent(S.steuerJahr)}`).catch(e => ({error: e.message}));
+  if (!box.isConnected) return;
+  if (r.error || !r.form) { box.innerHTML = `<div class="note">${esc(r.error || t('anv_keiner'))}</div>`; return; }
+  if (!r.objects.length) { box.innerHTML = `<div class="note">${t('anv_leer')}</div>`; return; }
+  const O = r.objects, fm = r.form, L = fm.lines, cur = O.find(o => o.name === S.formObj) || O[0], general = n => n === '(allgemein)' ? t('anv_allgemein') : n;
+  const typedOf = (o, k) => (o.rows.find(x => x.row === k) || {typed: 0}).typed, wv = v => F0(v) + ' €';
+  const ck = [r.entity, r.year, cur.name].join('|'); if (!S.formCopied || S.formCopied.key !== ck) S.formCopied = {key: ck, done: new Set()};
+  // what a line is made of: a category without the object's own path before it, a loan, the register's parts
+  const short = p => { const parts = p.split(' / '), i = parts.lastIndexOf(cur.name); return CP(i >= 0 && i < parts.length - 1 ? parts.slice(i + 1).join(' / ') : p); };
+  const what = i => i.kind === 'cat' ? short(i.label) : i.kind === 'loan' || i.kind === 'spread' ? i.label : i.kind === 'afa' ? t(`anv_afa_${i.label}`) : i.kind === 'hoa' ? t(`anv_hoa_${i.label}`)
+    : t(i.kind === 'now' ? 'anv_sofort' : 'anv_vorsteuer', short(i.label));
+  const made = x => x.items.length > 1 || x.items.some(i => i.kind !== 'afa') ? `<div class="small muted anv-i">${x.items.map(i => `${esc(what(i))} ${F(i.amount)}`).join(' · ')}</div>` : '';
+  const ln = l => `${t('ust_zeile_n', l.line)}${l.kz ? ` · ${t('ust_kz')} ${l.kz}` : ''}`;
+  const shares = r.partners.length ? `<h2>${t('anv_gesellschafter')}</h2><div class="wrap auto" data-ex="tax.formpartners"><table class="plain anv-p"><tbody>`
+    + r.partners.map(p => `<tr><td>${esc(p.name || '?')} <span class="muted small">${pctText(p.percent / 100)}</span></td><td class="num${p.amount < 0 ? ' neg' : ''}">${F(p.amount)} €</td></tr>`).join('')
+    + `<tr class="total"><td>${t(fm.kind === 'fe' ? 'anv_summe_fe' : 'anv_summe')}</td><td class="num${r.surplus < 0 ? ' neg' : ''}">${wv(r.surplus)}</td></tr></tbody></table></div>` : '';
+  const notes = [];
+  if (cur.open) notes.push(t('anv_offen'));
+  if (cur.no_advances) notes.push(`${t('anv_ohne_umlagen')}${cur.props.length ? ` <a href="#properties/${encodeURIComponent(cur.props[0])}?tab=leases">${t('anv_mietvertrag')}</a>` : ''}`);
+  const mine = (S.CFG.tax || {}).rental_rows || {}, hoa = ((((S.CFG.tax || {}).hoa || {})[r.entity] || {})[cur.name] || {})[String(r.year)] || {};
+  const pick = c => { const v = mine[c.path] || '', opts = (r.choices[c.side] || []).slice(); for (const k of [c.row, v]) if (k && !opts.some(o => o.row === k)) opts.push({row: k, line: L[k].line, name: L[k].name});
+    const label = k => `${L[k].line} · ${L[k].name}`;
+    return `<select class="anv-row" data-path="${esc(c.path)}" aria-label="${esc(t('anv_zeile_von', short(c.path)))}"><option value="">${esc(t('ust_vorschlag', label(v ? c.suggested : c.row)))}</option>${opts.map(o => `<option value="${o.row}"${o.row === v ? ' selected' : ''}>${esc(label(o.row))}</option>`).join('')}</select>`; };
+  // the association's fields stay while you type in one (the other saved just before): only what is around them is drawn anew
+  const act = document.activeElement, held = cur.association && act && act.classList.contains('anv-h') && box.contains(act) && box.dataset.of === ck ? act.closest('.anv-hoa') : null;
+  const root = held ? document.createElement('div') : box; box.dataset.of = ck;
+  root.innerHTML = (O.length > 1 ? `<div class="wrap auto"><table class="plain ust-t"><thead><tr><th>${t('anv_objekt')}</th><th class="num">${t('anv_ueberschuss')}</th></tr></thead><tbody>`
+      + O.map((o, i) => `<tr class="${o === cur ? 'sel' : ''}"><td><a href="#" class="anv-o" data-i="${i}">${esc(general(o.name))}</a>${o.open ? ` <span class="pill warn" title="${esc(t('anv_offen'))}">${t('anv_aufteilen')}</span>` : ''}</td><td class="num${typedOf(o, 'surplus') < 0 ? ' neg' : ''}">${wv(typedOf(o, 'surplus'))}</td></tr>`).join('')
+      + `<tr class="total"><td>${t('anv_summe')}</td><td class="num${r.surplus < 0 ? ' neg' : ''}">${wv(r.surplus)}</td></tr></tbody></table></div>` : '')
+    + `<h2>${esc(general(cur.name))}</h2><div class="ust-form small">${esc(fm.name)} ${r.year}${fm.checked ? '' : ` <span class="pill warn" title="${esc(t('ust_ungeprueft_tip', r.year, fm.year))}">${t('ust_ungeprueft')}</span>`}`
+    + ` · <a href="${esc(fm.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('ust_elster_tip'))}">${t('ust_elster')} ↗</a></div>`
+    + notes.map(n => `<div class="note small">${n}</div>`).join('')
+    + `<div class="wrap auto" data-ex="tax.formlines"><table class="plain ust-kz anv-t"><thead><tr><th class="ust-x">${t('ust_zeile')}</th><th class="ust-x">${t('ust_kz')}</th><th>${t('ust_feld')}</th><th class="num">${t('ust_eintragen')}</th></tr></thead><tbody>`
+    + cur.rows.map(x => { const l = L[x.row], sum = ['sum_income', 'sum_costs', 'surplus'].includes(x.row), done = S.formCopied.done.has(x.row);
+      return `<tr class="${sum ? 'total' : ''}${done ? ' done' : ''}"><td class="mono ust-x nowrap">${l.line}</td><td class="mono ust-x">${l.kz}</td>`
+        + `<td>${esc(l.name)}${!l.checked && fm.checked ? `<span class="pill warn ust-u" title="${esc(t('anv_zeile_ungeprueft_tip'))}">${t('ust_ungeprueft')}</span>` : ''}<div class="small muted ust-m">${ln(l)}</div>${sum ? '' : made(x)}</td>`
+        + `<td class="num"><button class="ghost small ust-copy" data-row="${x.row}" data-v="${x.typed}" title="${esc(t('anv_kopieren_tip'))}" aria-label="${esc(t('anv_kopieren_aria', l.name))}">${wv(x.typed)}<span class="ust-ok" aria-hidden="true">${done ? ' ✓' : ''}</span></button></td></tr>`; }).join('')
+    + `</tbody></table></div>`
+    + (cur.association ? `<h2>${t('anv_hausgeld')} ${hq('steuer_hausgeld')}</h2><div class="anv-hoa" data-ex="tax.formhoa">`
+      + ['admin', 'reserve', 'used'].map(k => `<label for="anv-${k}">${t(`anv_h_${k}`)}</label><input type="text" inputmode="decimal" id="anv-${k}" class="anv-h" data-k="${k}" value="${hoa[k] ? esc(F(hoa[k])) : ''}" placeholder="${F(0)}">`).join('') + `</div><div id="anv-fe" class="findings"></div>` : '')
+    + (cur.categories.length ? `<details class="ust-rows" data-ex="tax.formcats"${S.formCats ? ' open' : ''}><summary>${t('anv_kategorien')}</summary><div class="wrap auto"><table class="plain anv-c"><thead><tr><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('ust_zeile')}</th></tr></thead><tbody>`
+      + cur.categories.map(c => `<tr><td>${esc(short(c.path))}</td><td class="num${c.amount < 0 ? ' neg' : ''}">${F(c.amount)}</td><td>${pick(c)}</td></tr>`).join('') + `</tbody></table></div><div id="anv-ce" class="findings"></div></details>` : '')
+    + shares;
+  $$('.anv-o', root).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.formObj = O[+a.dataset.i].name; steuerForm(box, r, `.anv-o[data-i="${a.dataset.i}"]`); }));
+  const copies = $$('.ust-copy', root);
+  copies.forEach((b, i) => b.addEventListener('click', async () => { await copyText(b.dataset.v); toast(t('ust_kopiert', b.dataset.v));
+    S.formCopied.done.add(b.dataset.row); b.closest('tr').classList.add('done'); $('.ust-ok', b).textContent = ' ✓';
+    if (copies[i + 1]) copies[i + 1].focus(); }));
+  const d = $('details.ust-rows', root); if (d) d.addEventListener('toggle', () => { S.formCats = d.open; });
+  $$('.anv-row', root).forEach(sel => sel.addEventListener('change', () => { const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, all = st.rental_rows = Object.assign({}, st.rental_rows);
+    if (sel.value) all[sel.dataset.path] = sel.value; else delete all[sel.dataset.path];
+    sel.disabled = true; saveConfig(cfg, $('#anv-ce', box), false, null, true, () => steuerForm(box, null, `.anv-row[data-path="${CSS.escape(sel.dataset.path)}"]`)).finally(() => { sel.disabled = false; }); }));
+  if (held) { const at = $('.anv-hoa', root), after = [];
+    for (const el of [...box.children]) if (el !== held) el.remove();
+    for (let el = at.nextSibling; el; el = el.nextSibling) after.push(el);
+    while (root.firstChild !== at) box.insertBefore(root.firstChild, held);
+    box.append(...after); return; }
+  // the association's figures save themselves when a field is left, one after the other; the tax overview's result follows (the report built anew)
+  $$('.anv-h', box).forEach(i => { i.addEventListener('input', () => { DIRTY.on = true; });
+    i.addEventListener('change', () => { if (!i.isConnected) return;
+      const n = numIn(i.value); i.classList.toggle('invalid', Number.isNaN(n) || n < 0);
+      if (Number.isNaN(n) || n < 0) { toast(t('afa_keine_zahl'), 5000); return; }
+      i.value = n ? F(n) : '';
+      const save = () => { const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, all = st.hoa = st.hoa || {}, area = all[r.entity] = all[r.entity] || {}, of = area[cur.name] = area[cur.name] || {}, y = of[String(r.year)] = of[String(r.year)] || {};
+        if (n) y[i.dataset.k] = n; else delete y[i.dataset.k];
+        return saveConfig(cfg, $('#anv-fe', box), false, null, true, () => { DIRTY.on = $$('.anv-h', box).some(x => x.__typed);          // (another one typed in meanwhile)
+          api('/api/report/rebuild', {}).then(() => pollStatus()).catch(e => { if (e.status !== 401) toast(e.message, 6000); });
+          return box.isConnected ? steuerForm(box) : null; }); };
+      S.formSave = (S.formSave || Promise.resolve()).then(save, save); }); });
+  const f = focus && $(focus, box); if (f) f.focus();
+}
 // Konten & Regeln → Steuer: each area's VAT return (none, monthly, quarterly; Soll or Ist; permanent extension) and the VAT of the
 // categories of the areas that file one -- yours, or Kontor's proposal (an empty choice)
 function vatAreasForm() {
@@ -6788,7 +6877,8 @@ function vSteuer() {
     const extra = [String(e.name || '').toLowerCase().includes(kind.toLowerCase()) ? '' : kind, e.share ? t('anteil') + ' ' + pctText(e.share) : ''].filter(Boolean);
     return e.name + (extra.length ? ` (${extra.join(', ')})` : ''); };
   const sg = v => Math.abs(v || 0) < 0.005 ? 'zero' : v < 0 ? 'neg' : 'pos';          // nothing: neutral, neither green nor red
-  const tabs = subTabs('tax', [['', t('steuer_tab_auswertung')], ['vat', t('steuer_tab_ust')], ['advisor', t('steuer_tab_berater')]]);
+  const tabs = subTabs('tax', [['', t('steuer_tab_auswertung')], ['form', t('steuer_tab_form')], ['vat', t('steuer_tab_ust')], ['advisor', t('steuer_tab_berater')]]);
+  if (S.sub === 'form') return tabs + steuerFormShell(ents, years, entLabel);
   if (S.sub === 'vat') return tabs + steuerUstShell(ents, years, entLabel);
   if (S.sub === 'advisor') return tabs + `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
     <label>${t('bereich')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(entLabel(e))}</option>`).join('')}</select></label>
@@ -9281,9 +9371,10 @@ function txDetails(x) {
 // close it first); the one shown: closed, but not by the second click of a double click
 function umsOpen(id, e) {
   const open = $('#drawer').classList.contains('open');
-  if (open && DRW.key === 'tx:' + id) { if (!(e && e.detail > 1)) closeDrawer(); return; }
+  const same = open && DRW.key === 'tx:' + id;
+  if (same && e && e.detail > 1) return;
   if (open && drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
-  openDrawer(id);
+  if (same) closeDrawer(); else openDrawer(id);
 }
 // ↑ / ↓ while a booking of the list is shown in the side panel: the one above (below) it in its place, its row marked and in view
 // -- as Mail or the Finder go through a list beside what they show. Not while typing, nor with the focus in the panel, the
@@ -12352,6 +12443,7 @@ function bind(main) {
   }
   const rd = $('#st-rd', main); if (rd) steuerRd(rd);
   const sv = $('#st-vat', main); if (sv) steuerUst(sv);
+  const sf = $('#st-form', main); if (sf) steuerForm(sf);
   const sp = $('#st-pkg', main); if (sp) steuerPkg(sp);
   const sb = $('#st-belege', main); if (sb) sb.addEventListener('click', async () => { try { const r = await belegeApi('/api/receipts/export', {year: S.steuerJahr, entity: S.steuerEnt}); toast(t('export_erstellt') + r.file, 8000); } catch (e) { toast(e.message, 6000); } });
   // (the AfA saves itself: below, after the settings' own saving -- it sets DIRTY.leave as they do)
@@ -15154,7 +15246,7 @@ document.addEventListener('pointerdown', e => {
   const dr = $('#drawer'); if (!dr.classList.contains('open')) { DRW.closed = null; return; }
   if (dr.contains(e.target) || e.target.closest('#toast, .dlg-back')) return;
   if ((e.shiftKey || cmdOf(e)) && e.target.closest('#ums-rows tr[data-id]') && !e.target.closest('.add-beleg')) return;          // several rows chosen: it shows them (umsPick)
-  if (e.target.closest('#ums-rows tr[data-id], .kz-tx tr[data-id]') && !e.target.closest('input, button, a, td.c-sel')) return;          // a booking: its click shows it in the panel, the one shown closes it (umsOpen; Kategorisieren: kzTxBind)
+  if (e.target.closest('#ums-rows tr[data-id], .kz-tx tr[data-id], .kz-head[data-id]') && !e.target.closest('input, button, a, label, td.c-sel')) return;          // a booking: its click shows it in the panel, the one shown closes it (umsOpen; Kategorisieren: kzTxBind)
   if (drawerDirty()) { if (confirm(t('ungespeicherte_aenderungen_verwerfen'))) drawerAway(); return; }          // (the question took the press)
   DRW.away = DRW.key || '';
 });

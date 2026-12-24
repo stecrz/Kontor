@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.18.302 (2026-12-24 15:52)
+- Steuer: Neuer Reiter „Anlage V“ – je Objekt jede Zeile des Formulars mit Betrag, ein Klick kopiert ihn für ELSTER
+- Steuer: Miete nach Mietvertrag in Miete, Umlagen und Umsatzsteuer aufgeteilt; Zeile je Kategorie änderbar
+- Steuer: Vermögensverwaltende Gesellschaft ab 2025 mit Anlage FE-V-Objekt und Anteil je Gesellschafter
+- Steuer: Hausgeld – Erhaltungsrücklage erst abgezogen, wenn sie ausgegeben wird (Beträge aus der Jahresabrechnung je Objekt und Jahr)
+- Steuer: Paket für den Steuerberater mit Anlage V, Mietverträgen, Nebenkostenabrechnungen und den Dokumenten dazu
+- Steuer: Abschreibung aus einer Kalkulation zählt nur noch im Bereich der Immobilie
+- Kategorisieren: Seitenfenster einer Gruppe mit nur einem Umsatz bleibt nach dem zweiten Klick zu, auch wenn der Dienst langsam antwortet
+
 ## 3.18.301 (2026-12-24 15:17)
 - Anmeldung: Sperren während der Anmeldung lädt die Seite nicht mehr neu, auch vom iPhone mit offener Face-ID-Frage; die gewählte Sprache bleibt
 - Anmeldung: kein „Nicht angemeldet.“ mehr nach Sperren während des Ladens

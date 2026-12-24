@@ -120,6 +120,55 @@ paid ("Miete Januar" paid 03.02.: January); paid in advance or with no such mont
 UStG); with Ist always the month paid. Input tax: the month of the invoice date of its receipts that are invoices (several: the
 latest), without one the month paid.
 
+## tax.form — Anlage V
+Steuer → Anlage V, for the year and area chosen: the official form for income from letting, one per property. Offered for private areas
+and partnerships that only manage their assets (a business has a profit, no income from letting). Which form: "Anlage V"; a
+partnership from 2025 on its own "Anlage FE-V-Objekt". With several properties a table first: each with its "Überschuss" as typed
+(whole €), one clicked is shown below. "Keinem Objekt zugeordnet" ("aufteilen") = costs of the whole area (bank fees, tax advice,
+VAT), which belong proportionally in the properties' forms; with one property they are in its form already. A loan without any property is no
+letting: nothing shown. Nothing is sent: "In ELSTER öffnen ↗" opens ELSTER in the user's browser.
+
+## tax.formlines — Zeilen des Formulars
+The lines of the property's form in its order, only those with an amount, and the sums. "Zeile" and "Kz" = line and code on the form
+of that year (rental_form.FORMS: Anlage V 2023 to 2026, checked against ELSTER's guide; another year: the nearest known, "ungeprüft").
+Anlage FE-V-Objekt: the guide names only the section of some lines – those carry "ungeprüft"; it has no codes here. "Eintragen" = the
+amount as typed: whole €, each line rounded in the user's favour (income down, costs up), the sums from the rounded lines (so the
+result can differ from the exact one by a few €); a click copies it and moves on to the next line, ✓ = copied. The grey text below a
+line = what it is made of, to the cent. All of it is exactly the result of tax.rental ("Ergebnis"), only split differently.
+How a payment finds its line: (1) the line the user chose for its category (tax.formcats), (2) for a cost what the property's
+service charges say of the category, (3) the kind in the asset register, (4) the words in the category's name, its last level first. Rent paid in one sum is split by the
+payer's lease: the rent (homes, commercial, parking apart), the advances for service charges ("Umlagen"), the VAT; it matches the
+whole sum, the rent alone or the advances alone, else in proportion. Without a lease all of it is rent – a note says that the
+advances are not separated. A returned debit comes off the lines the rent went to; a category for parking spaces holds their rent
+alone. A payment whose text names a service charge statement goes to back payments/refunds, one naming only
+months of earlier years to rent for earlier years. VAT received, paid to and refunded by the tax office each stand on their own
+line; "Vorsteuer" = the input VAT within the costs. AfA of the building, AfA of other assets, upkeep deducted at once, upkeep
+spread over 2 to 5 years (§ 82b: this year's total, this year's share, the shares of earlier years by their year) come from the asset
+register; low-value assets stand under other costs. Refunds of costs passed on lower that line; refunds of other costs beyond what was
+paid in the year are other income.
+
+## tax.formhoa — Hausgeld laut Jahresabrechnung
+Only where the property pays an owners' association (with a single property also what is booked for the whole area). Three amounts
+per area, property and year from the association's annual statement, saved when the field is left; they follow a property renamed in
+MoneyMoney: "Davon nicht umlagefähig" moves to the line of costs not passed on; "Davon in die Erhaltungsrücklage" is no
+expense yet (deductible only once the association spends it on upkeep) and lowers the costs, at most by what was paid; "Aus der
+Rücklage für Erhaltung ausgegeben" is upkeep of the year. Reserve and spending change the result here, on the Auswertung tab
+(kinds "Hausgeld" and "Aus der Erhaltungsrücklage bezahlt") and in the package. Empty: all of the Hausgeld counts as costs passed on.
+
+## tax.formcats — Zeile je Kategorie
+Each category of the property with its sum in the year (€, to the cent) and the line it stands on. The first entry is Kontor's
+proposal; another one chosen saves at once and holds for every year. Amounts split by lease or taken
+from the asset register follow their own lines. MoneyMoney's categories stay as they are.
+
+## tax.formpartners — Anteil je Gesellschafter
+Only for a partnership with partners entered under Bereiche: each one's share (%) of the total surplus of all its properties, to the
+cent – the parts add up to the total when the shares make 100 %. Total = "Überschuss gesamt" (Anlage FE-V: line 3).
+
+## tax.packagedocs — Verträge und Abrechnungen
+The files linked to the area's properties, each with its property and kind; "Datei fehlt" = its file
+is not where Kontor may read it. Ticked at first: leases with their addenda (by kind or title) and the service charge statements that
+cover a month of the tax year or were made in it. Ticked ones go into the package's folder "Dokumente".
+
 ## tax.package — Paket für den Steuerberater
 Steuer → Steuerberater, for the area and year chosen above. Buchungen = the payments of that tax year (the year each counts in as on
 the Auswertung tab, with the turn of the year), in groups: each tax position (a company: its top categories; rental: "Anlage V"),
@@ -137,7 +186,10 @@ partnership's rental result (part of the sum, to the cent), open points;
 Buchungen: one row per payment, numbered by day; Belege; Umsatzsteuer where the area files VAT returns: each period's codes and
 state, and their total; Anlagenverzeichnis with a property's register: per property land, each addition to the building, the building
 (cost, method, AfA of the year, book value at 31 Dec), inventory and low-value assets, maintenance spread (§ 82b) and the year's AfA
--- as on its tab Abschreibung, properties.afa) and "Belege/<Nr>_<Name>" (several for one payment: <Nr>-1, <Nr>-2).
+-- as on its tab Abschreibung, properties.afa; with letting also "Anlage V" (or "Anlage FE-V-Objekt"): the lines of tax.formlines per
+property, as typed and exact, and the partners' shares; "Mietverträge": the leases that ran in the year, a row per rent agreed for it;
+"Nebenkostenabrechnungen": the statements covering or made in the year), "Belege/<Nr>_<Name>" (several for one payment: <Nr>-1,
+<Nr>-2) and "Dokumente/<Objekt>_<Titel>" (tax.packagedocs; one whose file could not be read is named in the Übersicht).
 
 ## tax.rental — Vermietung je Objekt
 One column per rental object: each property's category as linked on its page (the object is its last level, e.g. "Parkweg" for
@@ -158,7 +210,7 @@ Konten & Regeln → Steuer, else to the property whose loan it is on its page, e
 is no interest here: paid on a sale it is a cost of selling). "AfA (manuell)" = the year's depreciation as a positive amount: the
 value entered here (in the field), else the AfA of the property's asset register (properties.afa -- whose kinds also decide
 what of a booking is left out), else the depreciation of the object's active calculation (matched by the last part of its
-category, else its name; both grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +
+category, else its name; only in the property's own area; both grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +
 Schuldzinsen − AfA (green surplus, red loss; 0,00 grey). "davon Anteil N %" (companies only) = Ergebnis × the user's share.
 The figures follow an AfA typed in as soon as its field is left.
 

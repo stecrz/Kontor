@@ -22,7 +22,7 @@ import secrets
 import threading
 import zipfile
 from datetime import date, datetime, timedelta
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from storage import Store
 from i18n import tr
@@ -135,6 +135,9 @@ def _plain(v) -> str:
     starting with = + - @) gets an apostrophe in front, so it stays text."""
     v = "" if v is None else str(v)
     return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r", "\n") else v
+
+
+_PACKAGE = threading.Lock()                            # one package written at a time (two at once would share its unfinished file)
 
 
 class Belege:
@@ -629,11 +632,12 @@ class Belege:
         os.chmod(target, 0o600)
         return target
 
-    def export_package(self, label: str, overview: bytes, files: List[Tuple[dict, str]]) -> str:
+    def export_package(self, label: str, overview: Callable[[], bytes], files: List[Tuple[dict, str]], documents: Iterable[Tuple[str, bytes]] = ()) -> str:
         """The package for the tax advisor as one archive in the folder "Export" (tr("s_steuerpaket_zip") % label, an older one of
         that name replaced only once the new one is whole -- a file that cannot be read halfway leaves the older as it was): its
-        overview (a workbook) and the files of the receipts chosen, each under the name given (in the folder of receipts, as the
-        overview names it) -- a file not there (iCloud's placeholder, gone) is left out, its name not used."""
+        overview (a workbook, asked for last) and the files of the receipts chosen, each under the name given (in the folder of
+        receipts, as the overview names it) -- a file not there (iCloud's placeholder, gone) is left out, its name not used --, and
+        the documents (name, content; read one after the other) in a folder of their own."""
         err = self.ensure_folder()
         if err:
             raise OSError(err)
@@ -641,18 +645,21 @@ class Belege:
         os.makedirs(exp_dir, exist_ok=True)
         target = os.path.join(exp_dir, tr("s_steuerpaket_zip") % _safe(label, 80))
         sub, half = tr("s_steuerpaket_belege"), target + ".part"
-        try:
-            with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as z:
-                z.writestr(tr("s_steuerpaket_xlsx") % _safe(label, 80), overview)
-                done: set = set()
-                for e, name in files:
-                    full = self.servable(e)
-                    if full and name.casefold() not in done:
-                        done.add(name.casefold())
-                        z.write(full, "%s/%s" % (sub, name))
-            os.chmod(half, 0o600)
-            os.replace(half, target)
-        finally:
-            if os.path.exists(half):
-                os.remove(half)
+        with _PACKAGE:
+            try:
+                with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as z:
+                    done: set = set()
+                    for e, name in files:
+                        full = self.servable(e)
+                        if full and name.casefold() not in done:
+                            done.add(name.casefold())
+                            z.write(full, "%s/%s" % (sub, name))
+                    for name, data in documents:
+                        z.writestr("%s/%s" % (tr("s_steuerpaket_dokumente"), name), data)
+                    z.writestr(tr("s_steuerpaket_xlsx") % _safe(label, 80), overview())
+                os.chmod(half, 0o600)
+                os.replace(half, target)
+            finally:
+                if os.path.exists(half):
+                    os.remove(half)
         return target

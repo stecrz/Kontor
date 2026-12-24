@@ -561,6 +561,11 @@ For a rent stage set by the index Kontor writes the letter to the tenant as a PD
 
 The figures for the tax return (income and income-related expenses per property, interest on debt, depreciation) – per area (main area = private, each company with your share) and year: rental income per property from the categories `Vermietung › Property › Type` (any number of properties, private ones too), interest on debt per loan (interest and fee bookings in the loan account; mapping loan → property under Accounts & rules → Tax), depreciation, tax positions from category names (adjustable under Accounts & rules → Tax) and transactions without category as items to check. A property's depreciation you enter per year in its column (empty: the depreciation from its calculation under Real estate); it saves itself as soon as you leave the field, and the figures follow at once. Purchase price, costs of purchase and deposit under the rental category count neither as income nor as an expense (the purchase is written off through depreciation, a deposit you owe back) – they stand as a group of their own with the tax positions. A year's receipts can be exported as a ZIP with an overview. No tax advice.
 
+<a id="tax-form"></a>
+### Anlage V per property
+
+Under Tax → Anlage V Kontor lists each line of the German form for rental income per property, ready to copy into ELSTER – for a partnership with each partner's share.
+
 <a id="tax-turn"></a>
 ### Turn of the year (10-day rule)
 

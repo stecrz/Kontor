@@ -16,6 +16,7 @@ Every run: the fixed worlds (data_worlds.FIXED) and a few random ones; the pages
 take turns: Mac dark, iPhone light, Mac light, iPhone dark; one in English). At night (nightly.yml) new random worlds until
 the time is up, pages in every view. A failure names its world ("seed …"; KONTOR_FUZZ_SEED=<number> builds it again)."""
 import base64
+import copy
 import io
 import itertools
 from collections import Counter
@@ -48,6 +49,7 @@ import service                        # noqa: E402
 import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
 import receipts                       # noqa: E402
+import rental_form                    # noqa: E402
 import vat as vat_mod                 # noqa: E402
 from service import App, make_handler  # noqa: E402
 
@@ -760,6 +762,7 @@ def check_transaction_list(t, run):
     check_receipt_filter(t, run, rnd)
     check_tax_package(t, run, rnd)
     check_vat(t, run, random.Random(len(rows) * 7919 + 5))
+    check_forms(t, run, random.Random(len(rows) * 7907 + 3))
     check_search_options(t, run, rows, random.Random(len(rows) * 104729 + 11))
 
 
@@ -969,6 +972,47 @@ def check_vat(t, run, rnd):
                 continue
             t.assertIn(det["vat"]["area"], st["vat"], i)
             t.assertEqual(det["vat"]["mark"], own.get(str(i), ""), i)
+
+
+def check_forms(t, run, rnd):
+    """Steuer -> Anlage V on this world (each area, two of its years): the lines of every object add up to the tax page's result to
+    the cent, what a line is made of to the line, the typed sums to the typed lines, a partnership's shares to its surplus; a
+    category on the line you chose. The same with leases made up for its properties (another split of the rent, the same result)."""
+    app = run.app
+    ents = {e["uuid"]: e for e in ((app.dataset().get("tax") or {}).get("entities") or [])}
+    mine = (app.config.get("tax") or {}).get("rental_rows") or {}
+    cfg = copy.deepcopy(app.config)
+    for im in cfg.get("real_estate") or []:
+        rent = rnd.choice([350.0, 812.5, 1100.0, 99999.99])
+        im["leases"] = [{"id": "l%d" % k, "tenant": "Mieter %d" % k, "units": [{"name": "Einheit", "kind": rnd.choice(["housing", "commercial", "parking"]), "area_sqm": 50}],
+                         "start": "%d-01" % run.w.start.year, "rents": [{"from": "%d-01" % run.w.start.year, "net": rent, "utilities": rnd.choice([0, 88.88])}],
+                         "payers": [{"name": rnd.choice(["Mieter", "GmbH", "a"])}]} for k in range(rnd.randint(1, 2))]
+    leased = type("App", (), {"ledger": app.ledger, "config": cfg})()
+    for area, e in sorted(ents.items()):
+        for y in sorted({run.w.today.year, rnd.randint(run.w.start.year, run.w.today.year)}):
+            code, r = run.call("/api/tax/forms?entity=%s&year=%d" % (urllib.parse.quote(area), y))
+            t.assertEqual(code, 200, (area, y, r))
+            t.assertEqual(r["form"] is None, e["kind"] not in rental_form.ENTITIES, (area, e["kind"]))
+            if r["form"] is None:
+                continue
+            P = ((e.get("years") or {}).get(str(y)) or {}).get("properties_list") or {}
+            for got in (r, service.rental_forms(leased, area, y)):
+                if got["objects"] or not all("ohne Objekt" in n or "without property" in n for n in P):
+                    t.assertAlmostEqual(got["result"], sum(p["result"] for p in P.values()), 2, (area, y))
+                for o in got["objects"]:
+                    rows = {x["row"]: x for x in o["rows"]}
+                    t.assertEqual(o["diff"], 0.0, (area, y, o))
+                    for x in o["rows"]:
+                        if x["items"]:
+                            t.assertAlmostEqual(sum(i["amount"] for i in x["items"]), x["amount"], 2, x)
+                    t.assertEqual(rows["surplus"]["typed"], rows["sum_income"]["typed"] - rows["sum_costs"]["typed"])
+                    t.assertEqual(rows["sum_income"]["typed"], sum(x["typed"] for k, x in rows.items() if k in rental_form.INCOME))
+                    t.assertEqual(rows["sum_costs"]["typed"], sum(x["typed"] for k, x in rows.items() if k in rental_form.COSTS))
+                    for c in o["categories"]:
+                        t.assertEqual(c["own"], rental_form.chosen(c["path"], mine) != "", c)
+                        t.assertEqual(c["row"], rental_form.chosen(c["path"], mine) or c["suggested"], c)
+                if got["partners"] and abs(sum(p["percent"] for p in got["partners"]) - 100) < 1e-9:
+                    t.assertAlmostEqual(sum(p["amount"] for p in got["partners"]), got["surplus"], 2, got["partners"])
 
 
 def check_tax_package(t, run, rnd):

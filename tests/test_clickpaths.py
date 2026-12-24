@@ -155,6 +155,7 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #ums-rows tr:nth-child(-n+6) td.c-sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row (its box, or its column beside it), none
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
+           ".anv-o, "          # Steuer → Anlage V: the property whose lines are shown
            ".kz-toggle, "          # Kategorisieren → Offen: a group's transactions (each a row that shows it in the side panel: do_open)
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all, "          # Kategorisieren: a level; in an open filter a year, an area, all areas
            "#main .fpop-p .amt-dir button")          # both: in the open amount filter all, expenses or income

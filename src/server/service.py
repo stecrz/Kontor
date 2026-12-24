@@ -83,10 +83,10 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
-from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
+from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
@@ -375,6 +375,73 @@ def _pct_text(v: float) -> str:
     return ("%g" % round(float(v), 4)).replace(".", "," if i18n.lang() == "de" else ".")
 
 
+def _rents_a_home(im: dict, lzs: List[dict]) -> bool:
+    """What a property lets where a rent's category does not say it: a home -- by its register or calculation, else its leases."""
+    s = depreciation.settings(im.get("depreciation"))
+    if "housing" in s:
+        return bool(s["housing"])
+    kinds = {u["kind"] for lz in lzs for u in lz.get("units") or []}
+    if kinds:
+        return "housing" in kinds
+    calc = next((k for k in im.get("calcs") or [] if isinstance(k, dict) and k.get("active")), None)
+    facts = depreciation.calc_facts((calc or {}).get("inputs"))
+    return bool(facts["housing"]) if facts and "housing" in facts else True
+
+
+def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
+    """The form for letting of an area and tax year (rental_form.area_forms: Anlage V, a partnership's Anlage FE-V-Objekt): each
+    object's lines from its payments as the tax counts them (tax.build_tax), its leases, register and service charges. "form"
+    None: an area whose form declares no income from letting (a business), None: no such area."""
+    import rental_form
+    import tax as tax_mod
+    import vat as vat_mod
+    from report import area_form
+    if app.ledger is None:
+        return None
+    area = next((b for b in bereiche_for(app.ledger, app.config) if str(b["id"]) == str(area_id)), None)
+    if area is None:
+        return None
+    entity = area_form(area) or ("private" if area.get("kind") == "private" else "company")
+    if entity not in rental_form.ENTITIES:
+        return {"year": year, "entity": area_id, "form": None, "objects": [], "partners": [], "choices": {}}
+    got: dict = {}
+    today = date.today()
+    tax_mod.build_tax(app.ledger, app.config, today, [area], account_roles(app.ledger, app.config), immo_afa_map(app.config, immo_results(app.config, today)), forms=got)
+    st = app.config.get("tax") or {}
+    ims = {str(x.get("id")): x for x in app.config.get("real_estate") or [] if isinstance(x, dict)}
+    vat_on = vat_mod.settings(app.config, area_id) is not None
+    rates, marks = st.get("vat_rates") or {}, st.get("vat_of") or {}
+
+    def vat(t, path: str, brings: bool) -> Optional[int]:
+        """The VAT in a payment as the area's VAT return reads it (None: it files none)."""
+        if not vat_on:
+            return None
+        mark = vat_mod.mark_of(marks, t)
+        rate = (mark.split(":")[1] if ":" in mark else "none") if mark in vat_mod.CHOICES else vat_mod.choice_of(path, rates, brings)[1]
+        return int(rate) if rate in ("19", "7") else 0
+
+    def ctx_of(ids: List[str]) -> dict:
+        mine = [ims[i] for i in ids if i in ims]
+        lzs = [lz for im in mine for lz in property_leases(im)]
+        cats: Dict[str, dict] = {}
+        for im in mine:
+            cats.update(service_charges.settings(im.get("charges"))["cats"])
+        return {"mine": st.get("rental_rows") or {}, "cats": cats, "leases": lzs, "home": _rents_a_home(mine[0], lzs) if mine else True, "vat": vat,
+                "refs": lambda t: tax_mod.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)}
+    out = rental_form.area_forms(got.get((area["id"], year)) or {}, entity, year, i18n._load().get("tax_darlehen_ohne_objekt") or [], ctx_of,
+                                 _partners(app.config, area_id))
+    out.update(year=year, entity=area_id, choices={k: [{"row": r, "name": out["form"]["lines"][r]["name"], "line": out["form"]["lines"][r]["line"]} for r in v]
+                                                   for k, v in rental_form.CHOICES.items()})
+    return out
+
+
+def _partners(config: dict, area_id: str) -> List[dict]:
+    """The partners of an area with a share (areas[].partners)."""
+    area = next((a for a in config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == str(area_id)), {})
+    return [x for x in area.get("partners") or [] if isinstance(x, dict) and isinstance(x.get("share_percent"), (int, float))
+            and not isinstance(x.get("share_percent"), bool) and x["share_percent"] > 0] if isinstance(area.get("partners"), list) else []
+
+
 AFA_ACTIONS = ("afa_settings", "afa_tx", "afa_near", "afa_item", "afa_item_remove")
 
 
@@ -640,6 +707,135 @@ PACKAGE_STATES = {"running": "ust_st_running", "before": "ust_st_before", "open"
                   "filed": "ust_st_filed", "changed": "ust_st_changed"}
 
 
+LEASE_DOC = re.compile(r"mietvertr|pachtvertr|\bnachtrag|\bnachtr(ae|a)ge\b|\bleases?\b|\baddend")          # (a document's kind or title, folded: a lease or what was agreed on later)
+
+
+def _let_properties(app: "App", area_id: str) -> List[dict]:
+    """The properties of an area, as set on their page."""
+    return [im for im in app.config.get("real_estate") or [] if isinstance(im, dict) and str(im.get("area") or "") == str(area_id)]
+
+
+def _statements_of(app: "App", area_id: str, year: int) -> List[dict]:
+    """The service charge statements the tax advisor of a year needs: of a period with a month of that year, or made in it (its
+    balance is paid then: income or expense of that year)."""
+    def of_year(x: dict) -> bool:
+        try:
+            a = leases.month_key(x.get("period"))
+        except (ValueError, TypeError):
+            return str(x.get("date") or "")[:4] == str(year)
+        return str(x.get("date") or "")[:4] == str(year) or a <= leases.month_key("%d-12" % year) and a + 11 >= leases.month_key("%d-01" % year)
+    return [x for x in app.letters_issued() if x.get("kind") == "statement" and str(x.get("area") or "") == str(area_id) and of_year(x)]
+
+
+def package_documents(app: "App", area_id: str, year: int) -> List[dict]:
+    """The documents linked to the area's properties that a package can hold, each by its property and its own id (never a path):
+    title, kind, whether its file is where Kontor may hand it out (doc_links.locate, asked anew each time), and "on" -- chosen at
+    first: the leases with their addenda and the year's service charge statements."""
+    numbers = {str(x.get("number")) for x in _statements_of(app, area_id, year)}
+    out = []
+    for im in _let_properties(app, area_id):
+        for d in im.get("documents") or [] if isinstance(im.get("documents"), list) else []:
+            if not isinstance(d, dict) or not isinstance(d.get("path"), str) or d.get("id") is None:
+                continue
+            words = fold_text("%s %s" % (d.get("kind") or "", d.get("title") or ""))
+            there = doc_links.locate(d, app.store.data_dir, search=False)[0] is not None
+            out.append({"id": "%s:%s" % (im.get("id"), d["id"]), "title": str(d.get("title") or os.path.basename(d["path"])), "kind": str(d.get("kind") or ""),
+                        "property": str(im.get("name") or ""), "there": there,
+                        "on": str(d["number"]) in numbers if d.get("number") else bool(LEASE_DOC.search(words))})
+    return out
+
+
+def _package_files(app: "App", chosen: List[dict], names: Dict[str, str], gone: Dict[str, str]):
+    """The chosen documents (package_documents) one after the other as (name in the package, content), read as handed out anywhere
+    else (doc_links.locate, read) -- one that cannot be read is named in gone (id -> its property and title). names: id -> its name in the package."""
+    docs = {"%s:%s" % (im.get("id"), d.get("id")): d for im in app.config.get("real_estate") or [] if isinstance(im, dict)
+            for d in (im.get("documents") if isinstance(im.get("documents"), list) else []) if isinstance(d, dict)}
+    for x in chosen:
+        full = doc_links.locate(docs[x["id"]], app.store.data_dir, search=False)[0] if x["id"] in docs else None
+        data = doc_links.read(full) if full else None
+        if data is None:
+            gone[x["id"]] = "%s, %s" % (x["property"], x["title"])
+        else:
+            yield names[x["id"]], data
+
+
+def _document_names(app: "App", chosen: List[dict]) -> Dict[str, str]:
+    """Each chosen document's name in the package: its property and title, with its file's ending -- told apart where two are alike."""
+    from receipts import _safe
+    ends = {"%s:%s" % (im.get("id"), d.get("id")): os.path.splitext(str(d.get("path") or ""))[1].lower() for im in app.config.get("real_estate") or [] if isinstance(im, dict)
+            for d in (im.get("documents") if isinstance(im.get("documents"), list) else []) if isinstance(d, dict)}
+    out: Dict[str, str] = {}
+    taken: set = set()
+    for x in chosen:
+        end = ends.get(x["id"], "")
+        end = end if end in doc_links.FILE_EXT else ""
+        stem = "%s_%s" % (_safe(x["property"], 40), _safe(os.path.splitext(x["title"])[0] if x["title"].lower().endswith(end or "\0") else x["title"], 80))
+        name, n = stem + end, 2
+        while name.casefold() in taken:
+            name, n = "%s-%d%s" % (stem, n, end), n + 1
+        taken.add(name.casefold()); out[x["id"]] = name
+    return out
+
+
+def _rental_sheets(app: "App", area_id: str, year: int, names: Dict[str, str]) -> List[Sheet]:
+    """The package's sheets on letting: the form's lines per object (rental_forms), the leases that ran in the year with each
+    rent agreed for it, the service charge statements of the year (names: a document's id -> its file in the package)."""
+    eur, out = money("EUR"), []
+    r = rental_forms(app, area_id, year)
+    if r and r["form"] and r["objects"]:
+        import rental_form
+        lines, rows, bold = r["form"]["lines"], [], []
+        for o in r["objects"]:
+            nm = tr("anv_allgemein") if o["name"] == rental_form.GENERAL else o["name"]
+            for x in o["rows"]:
+                ln = lines[x["row"]]
+                if x["row"] in rental_form.SUMS:
+                    bold.append(len(rows))
+                rows.append([nm, ln["line"], ln["kz"], ln["name"], x["typed"], Fmt(x["amount"], eur),
+                             "" if ln["checked"] else tr("ust_ungeprueft")])
+        if len(r["objects"]) > 1:
+            bold.append(len(rows)); rows.append([tr("anv_summe"), "", "", "", r["surplus"], Fmt(r["result"], eur), ""])
+        rows += [[tr("s_stp_prozent_von", p["name"] or "?", _pct_text(p["percent"])), "", "", tr("anv_gesellschafter"), None, Fmt(p["amount"], eur), ""] for p in r["partners"]]
+        out.append(Sheet(r["form"]["name"], [tr("x_objekt"), tr("ust_zeile"), tr("ust_kz"), tr("ust_feld"), tr("ust_eintragen"), tr("s_stp_genau"), tr("x_hinweis")], rows,
+                         widths=[26, 9, 6, 62, 14, 14, 14], freeze="A2", bold_rows=bold, formats=[None, None, None, None, INT, eur, None]))
+    a, b = leases.month_key("%d-01" % year), leases.month_key("%d-12" % year)
+    rows = []
+    for im in _let_properties(app, area_id):
+        for lz in property_leases(im):
+            first, last = max(a, leases.month_key(lz["start"])), min(b, leases.month_key(lz["end"]) if lz["end"] else b)
+            units = ", ".join(" ".join(x for x in (u["name"] or tr("ls_kind_%s" % u["kind"]), "%s m²" % _pct_text(u["area_sqm"]) if u["area_sqm"] else "") if x) for u in lz["units"])
+            seen = None
+            for m in range(first, last + 1):                 # (each rent agreed for a month of the year, once)
+                rent = leases.rent_in(lz, leases.month_of(m))
+                if rent is None or rent["from"] == seen:
+                    continue
+                seen = rent["from"]
+                rows.append([im.get("name") or "", lz["tenant"], units, lz["start"], lz["end"], rent["from"]] + [Fmt(rent[p], eur) for p in leases.PARTS]
+                            + [Fmt(rent["vat"], eur), Fmt(rent["gross"], eur), Fmt(lz["deposit"], eur), lz["contract"]])
+    if rows:
+        out.append(Sheet(tr("s_stp_mietvertraege"), [tr("x_objekt"), tr("ls_mieter"), tr("sc_einheiten"), tr("ls_beginn"), tr("s_stp_ende"), tr("s_stp_miete_ab"), tr("ls_nettomiete"),
+                                                     tr("ls_reason_utilities"), tr("ls_heizung"), tr("ls_sonstiges"), tr("sc_ust_satz"), tr("s_stp_monat"), tr("ls_kaution"), tr("s_stp_vertrag")],
+                         rows, widths=[22, 26, 30, 10, 10, 10, 13, 13, 13, 13, 12, 13, 13, 40], freeze="A2", formats=[None] * 6 + [eur] * 7 + [None]))
+    docs = {str(d.get("number")): "%s:%s" % (im.get("id"), d.get("id")) for im in _let_properties(app, area_id)
+            for d in (im.get("documents") if isinstance(im.get("documents"), list) else []) if isinstance(d, dict) and d.get("number")}
+    at = {str(im.get("id")): str(im.get("name") or "") for im in _let_properties(app, area_id)}
+    rows = []
+    for x in _statements_of(app, area_id, year):
+        try:
+            k = leases.month_key(x.get("period"))
+            span = "%s – %s" % (leases.month_of(k), leases.month_of(k + 11))
+        except (ValueError, TypeError):
+            span = str(x.get("period") or "")
+        rows.append([str(x.get("number") or ""), str(x.get("date") or ""), at.get(str(x.get("property")), ""), str(x.get("tenant") or ""), span]
+                    + [Fmt(x[k], eur) if isinstance(x.get(k), (int, float)) else None for k in ("total", "prepaid", "balance")]
+                    + [names.get(docs.get(str(x.get("number")), ""), "")])
+    if rows:
+        out.append(Sheet(tr("s_stp_abrechnungen"), [tr("s_stp_nr"), tr("x_datum"), tr("x_objekt"), tr("ls_mieter"), tr("s_stp_zeitraum"), tr("s_stp_abr_kosten"), tr("s_stp_abr_voraus"),
+                                                    tr("s_stp_abr_saldo"), tr("x_datei")],
+                         rows, widths=[14, 11, 22, 26, 18, 14, 16, 22, 48], freeze="A2", formats=[None, DATE, None, None, None, eur, eur, eur, None]))
+    return out
+
+
 def _tax_package(app: "App", area_id: str, year: int) -> Optional[Tuple[dict, list]]:
     """(what a package for the tax advisor of one area and tax year can hold, the payments) -- the year's payments as the tax page
     counts them (tax.build_tax: the year each counts in), in groups: each position, debt interest, without category -- on at first
@@ -671,7 +867,7 @@ def _tax_package(app: "App", area_id: str, year: int) -> Optional[Tuple[dict, li
             "kind": kind_of(e, hints.get(e.get("id"))),
             "invoice_date": e.get("invoice_date") or "", "date": e.get("date") or "", "amount": e.get("amount"), "name": e.get("name") or "",
             "note": e.get("note") or "", "tx_id": e["tx_id"], "there": bool(bl.servable(e))} for e in bl.entries() if e.get("tx_id") in ids]
-    return ({"year": year, "entity": area_id, "name": area["name"], "receipts": rec,
+    return ({"year": year, "entity": area_id, "name": area["name"], "receipts": rec, "documents": package_documents(app, area_id, year),
              "groups": [dict(g, amount=round(g["amount"], 2), count=len(g["ids"])) for g in order]}, rows)
 
 
@@ -684,8 +880,9 @@ def tax_package(app: "App", area_id: str, year: int) -> Optional[dict]:
 def tax_package_file(app: "App", body: dict) -> str:
     """The package for the tax advisor (Steuer → Steuerberater) as an archive in the receipts folder's "Export": the groups of
     payments chosen (groups: their keys; none sent: those that count for the tax) and of their receipts those chosen (receipts:
-    their ids; none sent: all of them) -- its overview a workbook (summary, payments numbered with their receipts' names, receipts),
-    the files named by their payment's number. Returns the archive's path."""
+    their ids; none sent: all of them), the documents of its properties chosen (documents: their ids; none sent: the leases and the
+    year's statements) -- its overview a workbook (summary, payments numbered with their receipts' names, receipts, the form for
+    letting, leases, statements), the files named by their payment's number. Returns the archive's path."""
     from receipts import _safe
     pct = lambda v: ("%g" % round(float(v) * 100, 2)).replace(".", "," if i18n.lang() == "de" else ".")      # (a share: 0.4 -> "40")
     y = str(body.get("year") or "")
@@ -784,8 +981,7 @@ def tax_package_file(app: "App", body: dict) -> str:
                 sm.append([ind + tr("x_afa"), Fmt(-abs(d["depreciation"]), eur), None])
             if d.get("share_result") is not None:
                 sm.append([ind + tr("s_stp_davon_anteil"), Fmt(d["share_result"], eur), None])
-        partners = [x for x in (next((a for a in app.config.get("areas") or [] if isinstance(a, dict) and a.get("id") == plan["entity"]), {}).get("partners") or [])
-                    if isinstance(x, dict) and isinstance(x.get("share_percent"), (int, float)) and x.get("share_percent") > 0]
+        partners = _partners(app.config, plan["entity"])
         if partners and ent.get("kind") == "asset_partnership":         # the result split among the partners (their declaration of it)
             result = round(sum(d["result"] for d in props.values()), 2)
             sm.append(["", None, None]); sm.append([tr("s_stp_gesellschafter"), Fmt(result, eur), None]); bold.append(len(sm) - 1)
@@ -836,11 +1032,24 @@ def tax_package_file(app: "App", body: dict) -> str:
         sheets.append(Sheet(tr("dep_pkg_blatt"), [tr("dep_pkg_objekt"), tr("dep_pkg_anlage"), tr("dep_pkg_zugang"), tr("dep_pkg_kosten"),
                                                   tr("dep_pkg_methode"), tr("dep_pkg_afa", year), tr("dep_pkg_rest", year)], dep[0],
                             widths=[22, 44, 10, 16, 26, 14, 16], freeze="A2", bold_rows=dep[1], formats=[None, None, None, eur, None, eur, eur]))
+    picked = body.get("documents")
+    pick = {str(x) for x in picked} if isinstance(picked, list) else {x["id"] for x in plan["documents"] if x["on"]}
+    docs = [x for x in plan["documents"] if x["id"] in pick]
+    doc_names = _document_names(app, docs)
+    gone: Dict[str, str] = {}
+
+    def overview() -> bytes:                         # (written last: it names the documents whose file could not be read, and no file that is not in it)
+        sheets.extend(_rental_sheets(app, plan["entity"], year, {k: v for k, v in doc_names.items() if k not in gone}))
+        if gone:
+            s0 = sheets[0]
+            s0.rows += [["", None, None], [tr("s_stp_dokumente_fehlen"), None, len(gone)]] + [["        " + x, None, None] for x in gone.values()]
+            s0.bold_rows.add(len(s0.rows) - 1 - len(gone))
+        return workbook(sheets)
     label = "%d_%s" % (year, plan["name"])
     if any(isinstance(a, dict) and a.get("id") != plan["entity"] and _safe(str(a.get("name") or ""), 80) == _safe(plan["name"], 80)
            for a in app.config.get("areas") or []):           # two areas whose names make one file name ("A & B", "A + B"): told apart
         label += "_" + str(plan["entity"])
-    return bl.export_package(label, workbook(sheets), files)
+    return bl.export_package(label, overview, files, _package_files(app, docs, doc_names, gone))
 
 
 def category_doubts(app: "App", limit: int = 300) -> dict:
@@ -4717,7 +4926,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/package",
+                      "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
@@ -7196,6 +7405,10 @@ def make_handler(app: App):
             if path == "/api/vat":                          # the VAT return of an area for each period of a year (the tax page's)
                 y = str(q.get("year") or "")
                 got = vat_return(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
+            if path == "/api/tax/forms":                    # the lines of the form for letting, per object of an area and year (Steuer → Anlage V)
+                y = str(q.get("year") or "")
+                got = rental_forms(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
             if path == "/api/tax/package":                  # what a package for the tax advisor of an area and year can hold (Steuer → Steuerberater)
                 y = str(q.get("year") or "")

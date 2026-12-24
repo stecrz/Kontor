@@ -1909,12 +1909,22 @@ anhängen – nie löschen.
     (etwa die Rechnung eines Kleinunternehmers), der auch fürs Anlagenverzeichnis gilt; Zeilen, die ELSTERs Anleitung des Jahres
     nicht nennt (2026: Kz 39, 83, 50, 37 – das amtliche Vordruckmuster des BMF lässt sich nicht automatisch abrufen), aus dem
     Vorjahr übernommen und je Zeile als „ungeprüft“ gekennzeichnet. (umgesetzt in 3.18.295)
+  - **Anlage V je Objekt, Feststellung, Paket** (Auftrag „die Steuer je Gesellschaft fertig vorbereitet“): Steuer → Anlage V zeigt je
+    Objekt jede Zeile des Formulars zum Kopieren (privat Anlage V, vermögensverwaltende Gesellschaft ab 2025 Anlage FE-V-Objekt), den
+    Anteil je Gesellschafter; das Paket enthält sie, die Mietverträge und Nebenkostenabrechnungen als Blatt und die Dokumente dazu.
+    Selbst entschieden (zurückzunehmen auf Wunsch): dieselben Zahlungen wie die Auswertung, auf den Cent dasselbe Ergebnis, volle Euro
+    je Zeile zu seinen Gunsten; Miete nach Mietvertrag geteilt (Miete, Umlagen, Umsatzsteuer), ohne ihn alles Miete mit Hinweis; je
+    Kategorie ein Vorschlag, änderbar; Kosten ohne Objekt nicht von selbst verteilt (der Schlüssel – Fläche, Miete – ist seine
+    Wahl), bei nur einem Objekt gleich in seinem Formular; Zeilen, die ELSTERs Anleitung zur FE-V-Objekt nur als Abschnitt nennt,
+    „ungeprüft“ (das Formular selbst war nicht abrufbar). **Hausgeld** (bisher offen): was in die Erhaltungsrücklage geht, ist
+    erst abziehbar, wenn die Gemeinschaft es ausgibt (BFH IX R 19/24) – je Bereich, Objekt und Jahr drei Beträge aus der Jahresabrechnung (nicht
+    umlagefähig, in die Rücklage, daraus ausgegeben) statt die Zahlung aufzuteilen; ohne Eintrag wie bisher das ganze Hausgeld; eine
+    eigene Kategorie „…rücklage“ zählt nicht als Ausgabe. Nicht abgebildet: Zurechnung auf Ehegatten, verbilligte Vermietung (§ 21
+    Abs. 2 EStG), Ferienwohnung mit Eigennutzung, § 7b. Dabei behoben: Die AfA aus einer Kalkulation zählte in jedem Bereich mit
+    einer Zahlung für das Objekt – jetzt nur in dem der Immobilie. (umgesetzt in 3.18.302)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut
-  Jahresabrechnung), nicht bei Zahlung; die Steuerübersicht zieht heute das ganze Hausgeld ab. Empfehlung: je Objekt und Jahr ein
-  Feld „davon Rücklage, abzüglich verwendet“ aus der Hausgeldabrechnung (wie das AfA-Feld), statt die Zahlung aufzuteilen.
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
   Kalkulation rechnet netto, das Ist ist brutto, solange die Umsatzsteuer der ganzen GbR keiner Immobilie gehört; Empfehlung:
   Ist netto aus der Zeile Umsatzsteuer, wo sie zugeordnet ist, sonst Hinweis. (2) Vorfälligkeitsentschädigung bei einer
@@ -2157,9 +2167,8 @@ Fertig, wenn
   Dauermietrechnung, die Mieterhöhung nach Index und die Nebenkostenabrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
   E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
   umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
-- die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt mit den Zeilen des Jahres (als Daten), Feststellung
-  je Gesellschafter, Steuerberater-Paket mit Mietverträgen und Abrechnungen (das Anlagenverzeichnis steht schon darin; die
-  Umsatzsteuer-Voranmeldung steht: Feld und Zeile je Kennzahl zum Kopieren, § 13b beim Kauf mit Option, § 17, Sondervorauszahlung);
+- die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
+  Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2025, die Kontor als „ungeprüft“ zeigt, am Formular prüfen;
 - die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite

@@ -1740,7 +1740,7 @@ class NothingGoesOut(unittest.TestCase):
              "web_reader.py": {"api.anthropic.com"},
              # named only: ELSTER's form of the VAT return, a link the tax page shows -- opened by you in your browser, Kontor never
              # connects to it (vat.ELSTER_URL; nothing in vat.py opens a connection)
-             "vat.py": {"www.elster.de"}}
+             "vat.py": {"www.elster.de"}, "rental_form.py": {"www.elster.de"}}
     NAMES_ONLY = {"schemas.openxmlformats.org", "purl.oclc.org", "www.apple.com"}      # ... and names of file formats (never opened)
     # other programs started by their name (all of macOS or Apple's tools, git for an update of a clone)
     COMMANDS = {"openssl", "swiftc", "codesign", "open", "launchctl", "/bin/launchctl", "/usr/sbin/sysctl", "ps", "pgrep", "tmutil",

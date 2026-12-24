@@ -7072,6 +7072,448 @@ class VatReturn(unittest.TestCase):
                     self.assertEqual(x["kz"], "73" if rate == "13b" else "66" if not out else {"19": "81", "7": "86", "free": "48"}[rate])
 
 
+def rf_costs():
+    import rental_form
+    return rental_form.COSTS
+
+
+class RentalForm(unittest.TestCase):
+    """The lines of the form for letting (rental_form.py: Anlage V, a partnership's Anlage FE-V-Objekt from 2025): each payment on
+    one line -- rent split as its lease has it, costs by the register, the service charges and their words, yours first --, the sum
+    of the lines the tax overview's result to the cent, what is typed in whole euros in your favour; the worked examples of
+    ELSTER's guide to Anlage V 2026 to the euro."""
+    TODAY = date(2027, 3, 20)
+    FLAT = "Vermietung\\Wohnung"
+
+    def cfg(self, st=None, im=None, ims=None, form="asset_partnership", areas=None):
+        cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "areas": areas or TurnOfYear.AREAS(form)})
+        cfg["tax"].update(st or {})
+        cfg["real_estate"] = ims if ims is not None else [dict({"id": "w", "name": "Wohnung", "category": self.FLAT, "area": "p"}, **(im or {}))]
+        return core._shape(cfg)
+
+    def forms(self, txs, year=2025, area="p", **kw):
+        """(the answer of the page, the tax overview of the same year) -- every object's lines add up to its result."""
+        import service
+        import tax
+        led, cfg = make_ledger(txs), self.cfg(**kw)
+        app = type("A", (), {"ledger": led, "config": cfg})()
+        r = service.rental_forms(app, area, year)
+        json.dumps(r)
+        over = next(e for e in tax.build_tax(led, cfg, date.today(), core.bereiche_for(led, cfg))["entities"] if e["uuid"] == area)
+        P = (over["years"].get(str(year)) or {}).get("properties_list") or {}
+        if all("Darlehen ohne Objekt" in n for n in P):                          # (a loan alone: nothing let)
+            self.assertEqual((r["objects"], r.get("surplus", 0)), ([], 0))
+            P = {}
+        self.assertEqual(round(sum(o["result"] for o in r["objects"]), 2), round(sum(p["result"] for p in P.values()), 2))
+        for o in r["objects"]:
+            self.assertEqual(o["diff"], 0.0, o)
+            for x in o["rows"]:
+                if x["items"]:
+                    self.assertAlmostEqual(sum(i["amount"] for i in x["items"]), x["amount"], 2, x)
+        return r, P
+
+    @staticmethod
+    def rows(r, name=None, typed=False):
+        """{line: amount} of an object (the first; name: that one)."""
+        o = next(o for o in r["objects"] if name in (None, o["name"]))
+        return {x["row"]: x["typed" if typed else "amount"] for x in o["rows"]}
+
+    @staticmethod
+    def lease(**kw):
+        x = {"id": "l1", "tenant": "Erika Beispiel", "units": [{"name": "1. OG", "kind": "housing", "area_sqm": 60}], "start": "2020-01",
+             "rents": [{"from": "2020-01", "net": 900, "utilities": 100, "heating": 50, "other": 0}], "payers": [{"iban": "DE98"}]}
+        x.update(kw)
+        return x
+
+    def monthly(self, amount, cat, first=1, year=2025, n=12, acc="giro", iban="DE98", day=1, name="Erika Beispiel", purpose="Miete"):
+        return [(first + m, acc, date(year, m + 1, day), amount, {"cat": cat, "iban": iban, "name": name, "purpose": purpose}) for m in range(n)]
+
+    def test_example_of_the_guide(self):
+        """A flat at 900 € and 150 € of advances a month, 200 € back from the statement of the year before; AfA 4,000 €, costs
+        passed on 1,900 €, bank fees 120 €: income 12,400 €, expenses 6,020 €, surplus 6,380 €, 3,190 € each -- on the lines 15, 20,
+        21, 32, 33/35, 73/75, 76/78, 83 and 85."""
+        txs = self.monthly(1050.0, self.FLAT + "\\Miete") + [
+            (20, "giro", date(2025, 6, 10), -200.0, {"cat": self.FLAT + "\\Nebenkostenabrechnung", "name": "Erika Beispiel", "purpose": "Guthaben 2024"}),
+            (21, "giro", date(2025, 3, 10), -1100.5, {"cat": self.FLAT + "\\Wasser"}), (22, "giro", date(2025, 4, 10), -799.5, {"cat": self.FLAT + "\\Müllabfuhr"}),
+            (23, "giro", date(2025, 12, 30), -120.0, {"cat": self.FLAT + "\\Kontoführung"})]
+        r, P = self.forms(txs, st={"depreciation": {"Wohnung": {"2025": 4000}}}, im={"leases": [self.lease()]})
+        self.assertEqual(self.rows(r), {"rent_home": 10800.0, "advances": 1800.0, "settle": -200.0, "sum_income": 12400.0, "afa_building": 4000.0,
+                                        "allocable": 1900.0, "admin": 120.0, "sum_costs": 6020.0, "surplus": 6380.0})
+        self.assertEqual(self.rows(r, typed=True), {k: int(v) for k, v in self.rows(r).items()})
+        f = r["form"]
+        self.assertEqual((f["kind"], f["name"], f["year"], f["checked"]), ("v", "Anlage V", 2025, True))
+        self.assertEqual([(f["lines"][x["row"]]["line"], f["lines"][x["row"]]["kz"]) for x in r["objects"][0]["rows"]],
+                         [("15", "01"), ("20", "04"), ("21", "11"), ("32", ""), ("33/35", "30"), ("73/75", "52"), ("76/78", "48"), ("83", ""), ("85", "")])
+        import rental_form
+        self.assertEqual([x["amount"] for x in rental_form.shares(6380.0, [{"name": "A", "share_percent": 50}, {"name": "B", "share_percent": 50}])], [3190.0, 3190.0])
+        self.assertEqual(P["Wohnung"]["result"], 6380.0)
+        # without its lease the advances cannot be told apart: all of it rent, and that is said
+        r, _ = self.forms(txs, st={"depreciation": {"Wohnung": {"2025": 4000}}})
+        self.assertEqual((self.rows(r)["rent_home"], self.rows(r).get("advances"), r["objects"][0]["no_advances"]), (12600.0, None, True))
+
+    def test_second_example_family(self):
+        """The same flat let to relatives at 270 € and 150 €: lines 19 and 22 -- 3,240 + 1,800 = 5,040; 3,000 AfA, 1,800 passed on,
+        120 bank fees: 4,920, a surplus of 120."""
+        lz = self.lease(rents=[{"from": "2020-01", "net": 270, "utilities": 150}])
+        txs = self.monthly(420.0, self.FLAT + "\\Miete") + [(21, "giro", date(2025, 3, 10), -1800.0, {"cat": self.FLAT + "\\Wasser"}),
+                                                              (23, "giro", date(2025, 12, 30), -120.0, {"cat": self.FLAT + "\\Kontoführung"})]
+        r, _ = self.forms(txs, st={"depreciation": {"Wohnung": {"2025": 3000}}, "rental_rows": {"Vermietung / Wohnung / Miete": "rent_family"}},
+                          im={"leases": [lz]})
+        self.assertEqual(self.rows(r), {"rent_family": 3240.0, "family_advances": 1800.0, "sum_income": 5040.0, "afa_building": 3000.0,
+                                        "allocable": 1800.0, "admin": 120.0, "sum_costs": 4920.0, "surplus": 120.0})
+        self.assertEqual([c["own"] for c in r["objects"][0]["categories"]], [True, False, False])
+
+    def test_rent_split_by_its_lease(self):
+        """One payment by its lease: whole, the rent alone, the advances alone, a part or more of it (in proportion, to the cent), after
+        a raise, paid at the end of the month before, two leases of one payer, a parking space, a shop with VAT, months of an
+        earlier year, no lease of its payer."""
+        import leases
+        import rental_form as rf
+        from types import SimpleNamespace as T
+        home = leases.normalized(self.lease(rents=[{"from": "2020-01", "net": 900, "utilities": 100, "heating": 50}, {"from": "2025-07", "net": 950, "utilities": 120, "heating": 50}]))
+        park = leases.normalized(self.lease(id="l2", units=[{"name": "P1", "kind": "parking"}], rents=[{"from": "2020-01", "net": 60}]))
+        shop = leases.normalized(self.lease(id="l3", units=[{"name": "Laden", "kind": "commercial"}], vat="taxable", payers=[{"name": "Laden GmbH"}],
+                                            rents=[{"from": "2020-01", "net": 2000, "utilities": 300}]))
+        def parts(amount, lzs, day=date(2025, 3, 2), row="rent_home", named=(), rate=None, separate=False, own=False, iban="DE98", name="Erika Beispiel"):
+            got = rf.rent_parts(T(amount=amount, booking_date=day, counter_iban=iban, name=name), amount, row, lzs, list(named), rate, separate, own, 2025)
+            self.assertAlmostEqual(sum(v for _, v in got), amount, 2, got)
+            return got
+        self.assertEqual(parts(1050.0, [home]), [("rent_home", 900.0), ("advances", 150.0)])
+        self.assertEqual(parts(900.0, [home]), [("rent_home", 900.0)])
+        self.assertEqual(parts(150.0, [home]), [("advances", 150.0)])
+        self.assertEqual(parts(500.0, [home]), [("rent_home", 428.57), ("advances", 71.43)])
+        self.assertEqual(parts(500.0, [home], separate=True), [("rent_home", 500.0)])          # (the advances have a category of their own)
+        self.assertEqual(parts(1050.0, [home], separate=True), [("rent_home", 900.0), ("advances", 150.0)])
+        self.assertEqual(parts(1120.0, [home], day=date(2025, 6, 28)), [("rent_home", 950.0), ("advances", 170.0)])      # (July's rent, paid in June)
+        self.assertEqual(parts(1050.0, [home], day=date(2025, 7, 5), named=[(2025, 6)]), [("rent_home", 900.0), ("advances", 150.0)])
+        self.assertEqual(parts(1050.0, [home], named=[(2024, 11), (2024, 12)]), [("arrears", 900.0), ("advances", 150.0)])
+        self.assertEqual(parts(60.0, [home, park], row="rent_home"), [("spaces", 60.0)])
+        self.assertEqual(parts(1110.0, [home, park]), [("rent_home", 900.0), ("advances", 150.0), ("spaces", 60.0)])
+        self.assertEqual(parts(2737.0, [shop], name="Laden GmbH Nord", iban=""), [("rent_other", 2000.0), ("advances", 300.0), ("vat_in", 437.0)])
+        self.assertEqual(parts(2737.0, [shop], name="Laden GmbH", iban="", rate=19), [("rent_other", 2000.0), ("advances", 300.0), ("vat_in", 437.0)])
+        self.assertEqual(parts(2737.0, [shop], name="Laden GmbH", iban="", rate=0), [("rent_other", 2380.0), ("advances", 357.0)])     # (no VAT in it by the return)
+        self.assertEqual(parts(119.0, [home], iban="DE1", name="Fremd", rate=19), [("rent_home", 100.0), ("vat_in", 19.0)])
+        self.assertEqual(parts(700.0, [home], iban="DE1", name="Fremd"), [("rent_home", 700.0)])
+        # paid back: off the lines it came in on -- a returned debit whole, a part of it in proportion
+        self.assertEqual(parts(-1050.0, [home]), [("rent_home", -900.0), ("advances", -150.0)])
+        self.assertEqual(parts(-500.0, [home]), [("rent_home", -428.57), ("advances", -71.43)])
+        self.assertEqual(parts(-300.0, [home], iban="DE1", name="Fremd"), [("rent_home", -300.0)])
+        # a category for the parking space holds its rent alone, whatever else the lease lets
+        both = leases.normalized(self.lease(units=[{"name": "1. OG", "kind": "housing"}, {"name": "P1", "kind": "parking"}]))
+        self.assertEqual(parts(50.0, [both], row="spaces"), [("spaces", 50.0)])
+        self.assertEqual(parts(60.0, [both, park], row="spaces"), [("spaces", 60.0)])
+        self.assertEqual(parts(119.0, [shop], row="spaces", name="Laden GmbH", iban=""), [("spaces", 100.0), ("vat_in", 19.0)])
+        self.assertEqual(parts(1050.0, [home], row="rent_family", own=True), [("rent_family", 900.0), ("family_advances", 150.0)])
+        ended = leases.normalized(self.lease(end="2024-12"))
+        self.assertEqual(parts(1050.0, [ended]), [("rent_home", 900.0), ("advances", 150.0)])          # (paid after its end: as its last month)
+
+    def test_lines_by_words(self):
+        """Kontor's line for a category by the words below its property's: what brings money in, what costs."""
+        import rental_form as rf
+        for rel, brings, want in (
+                ("miete", True, "rent_home"), ("mieteinnahmen gewerbe", True, "rent_other"), ("miete laden", True, "rent_other"), ("garage", True, "spaces"),
+                ("miete stellplaetze", True, "spaces"), ("nebenkosten", True, "advances"), ("heizkostenvorauszahlung", True, "advances"), ("wasser", True, "advances"),
+                ("nebenkostennachzahlung", True, "settle"), ("nachzahlung nebenkosten", True, "settle"), ("miete / nebenkostenabrechnung", True, "settle"),
+                ("nebenkostenerstattung", False, "settle"), ("erstattung an mieter", False, "settle"), ("versicherungsleistung", True, "other_income"), ("zuschuss kfw", True, "other_income"),
+                ("miete angehoerige", True, "rent_family"), ("umsatzsteuer", True, "vat_refund"), ("umsatzsteuer", False, "vat_out"), ("grundsteuer finanzamt", False, "allocable"),
+                ("grundsteuer", False, "allocable"), ("gebaeudeversicherung", False, "allocable"), ("hausgeld", False, "allocable"), ("strom", False, "allocable"),
+                ("nebenkosten", False, "allocable"), ("hausverwaltung", False, "admin"), ("kontofuehrung", False, "admin"), ("reparaturen", False, "upkeep"),
+                ("miete und nebenkosten", True, "rent_home"), ("miete inkl. nk", True, "rent_home"), ("miete / nebenkosten", True, "advances"), ("gartenwohnung / miete", True, "rent_home"),
+                ("wohnung wasserstrasse / miete", True, "rent_home"), ("gartenwohnung", True, "rent_home"), ("wasserstrasse 5", True, "rent_home"), ("garage / miete", True, "spaces"),
+                ("wohnung mit stellplatz / miete", True, "rent_home"), ("wohnung 1 / stellplatz", True, "spaces"), ("mietvorauszahlung", True, "rent_home"), ("untermiete", True, "rent_home"),
+                ("gartenwohnung / reparatur", False, "upkeep"), ("reparatur heizung", False, "upkeep"), ("instandhaltung / heizung", False, "upkeep"), ("wartung heizung", False, "allocable"),
+                ("wartung", False, "upkeep"), ("hausgeld / verwaltung", False, "admin"), ("hausgeld verwaltung", False, "allocable"), ("nebenkosten / sonstiges", False, "allocable"),
+                ("nebenkosten / erstattung", False, "settle"), ("darlehenszinsen", False, "interest"), ("erbbauzinsen", False, "interest"), ("disagio", False, "interest"), ("grundschuld notar", False, "finance"),
+                ("bereitstellungszinsen", False, "finance"), ("leibrente", False, "annuity"), ("steuerberatung", False, "other_costs"), ("fahrtkosten", False, "other_costs"), ("", False, "other_costs")):
+            self.assertEqual(rf.proposed(rel, brings), want, (rel, brings))
+        self.assertEqual(rf.proposed("miete", True, home=False), "rent_other")
+        self.assertEqual(rf.proposed("miete wohnung", True, home=False), "rent_home")
+        # ... what the property's service charges say of a cost comes first
+        self.assertEqual([rf.proposed("hausmeister", False, cat={"kind": k}) for k in ("14", "admin", "upkeep", "")], ["allocable", "admin", "upkeep", "other_costs"])
+        self.assertEqual((rf.proposed("heizkostenabrechnung", False, cat={"kind": "4"}), rf.proposed("heizkostenabrechnung", False)), ("allocable", "settle"))
+        self.assertEqual(rf.proposed("nebenkosten", True, cat={"kind": "admin"}), "advances")         # (a kind is said of costs)
+        self.assertEqual(rf.proposed("miete", True, what="vat"), "vat_refund")
+        self.assertEqual(rf.chosen("A / B / C", {"A": "admin", "A / B": "upkeep", "A / B / C": "unknown"}), "upkeep")
+        self.assertEqual((rf.chosen("A / B", None), rf.chosen("X", {"A": "admin"})), ("", ""))
+
+    def test_register_lines(self):
+        """With a register: the building's AfA (line 33/35), a kitchen over ten years (42/45), a small asset at once under other costs, upkeep
+        at once (55) and spread over five years -- its whole (57), this year's share (58/60), the shares of the years before by their
+        year --, financing apart from the purchase (49/51), a loan's interest (46/48)."""
+        txs = [(1, "giro", date(2024, 1, 5), -200000.0, {"cat": self.FLAT + "\\Kaufpreis"}), (2, "giro", date(2025, 2, 1), -6000.0, {"cat": self.FLAT + "\\Einbauküche"}),
+               (3, "giro", date(2025, 2, 3), -300.0, {"cat": self.FLAT + "\\Möbel"}), (4, "giro", date(2025, 3, 1), -5000.0, {"cat": self.FLAT + "\\Instandhaltung"}),
+               (5, "giro", date(2025, 4, 1), -250.0, {"cat": self.FLAT + "\\Instandhaltung"}), (6, "giro", date(2024, 9, 1), -1000.0, {"cat": self.FLAT + "\\Instandhaltung"}),
+               (7, "giro", date(2024, 1, 9), -1800.0, {"cat": self.FLAT + "\\Kaufnebenkosten\\Notar"}), (8, "giro", date(2025, 5, 9), -90.0, {"cat": self.FLAT + "\\Bereitstellungszinsen"}),
+               (9, "darl", date(2025, 6, 30), -1234.56, {"purpose": "Zinsen", "name": "Bank"}), (10, "giro", date(2025, 1, 2), 900.0, {"cat": self.FLAT + "\\Miete"})]
+        dep = {"share": 75, "completed": 1990, "housing": True, "tx": {"4": {"years": 5}, "6": {"years": 2}}}
+        r, P = self.forms(txs, im={"depreciation": dep, "loan_accounts": {"1": "darl"}})
+        self.assertEqual(self.rows(r), {"rent_home": 900.0, "sum_income": 900.0, "afa_building": 3027.0, "afa_assets": 550.0, "interest": 1234.56, "finance": 90.0, "upkeep": 250.0,
+                                        "spread_total": 5000.0, "spread_now": 1000.0, "spread_1": 500.0, "other_costs": 300.0, "sum_costs": 6951.56, "surplus": -6051.56})
+        self.assertEqual(self.rows(r, typed=True)["interest"], 1235)
+        self.assertEqual((self.rows(r, typed=True)["sum_costs"], self.rows(r, typed=True)["surplus"]), (6952, -6052))
+        f = r["form"]["lines"]
+        self.assertEqual([f[k]["line"] for k in ("afa_assets", "interest", "finance", "upkeep", "spread_total", "spread_now", "spread_1", "other_costs")],
+                         ["42/45", "46/48", "49/51", "55", "57", "58/60", "70/72", "80/82"])
+        self.assertEqual((f["spread_1"]["name"], f["spread_4"]["name"], f["upkeep"]["name"][:4]), ("Erhaltungsaufwendungen aus 2024", "Erhaltungsaufwendungen aus 2021", "2025"))
+        r24, _ = self.forms(txs, 2024, im={"depreciation": dep, "loan_accounts": {"1": "darl"}})
+        self.assertEqual((self.rows(r24)["spread_total"], self.rows(r24)["spread_now"]), (1000.0, 500.0))
+        self.assertEqual(self.rows(self.forms(txs, 2026, im={"depreciation": dep})[0]).get("spread_1"), 1000.0)          # (no booking that year: its share all the same)
+
+    def test_owners_association(self):
+        """Hausgeld 300 € a month, 3,600 € in the year: by the annual statement 700 not passed on, 900 paid into the reserve, 450 spent
+        from it on upkeep -- 2,000 passed on, 700 of administration, 450 of upkeep, and the tax overview's result with it; more
+        reserve than was paid: never more than that. A category of its own for the reserve never counts."""
+        txs = self.monthly(-300.0, self.FLAT + "\\Hausgeld", name="WEG", iban="") + [(30, "giro", date(2025, 1, 2), 9000.0, {"cat": self.FLAT + "\\Miete"})]
+        plain, P0 = self.forms(txs)
+        self.assertEqual((self.rows(plain)["allocable"], P0["Wohnung"]["result"], P0["Wohnung"]["hoa"]), (3600.0, 5400.0, {"admin": 0.0, "reserve": 0.0, "used": 0.0}))
+        hoa = {"hoa": {"p": {"Wohnung": {"2025": {"admin": 700, "reserve": 900, "used": 450}}}}}
+        r, P = self.forms(txs, st=hoa)
+        self.assertEqual({k: v for k, v in self.rows(r).items() if k not in ("rent_home", "sum_income")},
+                         {"upkeep": 450.0, "allocable": 2000.0, "admin": 700.0, "sum_costs": 3150.0, "surplus": 5850.0})
+        self.assertEqual((P["Wohnung"]["result"], P["Wohnung"]["kinds"]["Hausgeld"], P["Wohnung"]["kinds"]["Aus der Erhaltungsrücklage bezahlt"]), (5850.0, -2700.0, -450.0))
+        self.assertEqual((P["Wohnung"]["income_sum"], P["Wohnung"]["deductible_costs"]), (9000.0, -3150.0))
+        r, P = self.forms(txs, st={"hoa": {"p": {"Wohnung": {"2025": {"admin": 700, "reserve": 99999}}}}})
+        self.assertEqual((self.rows(r).get("allocable"), self.rows(r)["sum_costs"], P["Wohnung"]["hoa"]), (None, 0.0, {"admin": 0.0, "reserve": 3600.0, "used": 0.0}))
+        self.assertEqual(self.forms(txs, 2024, st=hoa)[0]["objects"], [])                      # (another year: untouched)
+        r, _ = self.forms(txs, st=dict(hoa, rental_rows={"Vermietung / Wohnung / Hausgeld": "admin"}))          # (on the line you chose: the reserve off that one)
+        self.assertEqual((self.rows(r).get("allocable"), self.rows(r)["admin"], self.rows(r)["sum_costs"]), (None, 2700.0, 3150.0))
+        own = txs + self.monthly(-50.0, self.FLAT + "\\Instandhaltungsrücklage", first=40, name="WEG", iban="")
+        r, P = self.forms(own)
+        self.assertEqual((self.rows(r)["sum_costs"], P["Wohnung"]["result"]), (3600.0, 5400.0))
+
+    def test_owners_association_beside_the_object(self):
+        """Hausgeld booked for the whole partnership beside its single property: what you enter there counts for it, the object's own
+        payments first; with two properties it is of none of them. An object of that name in another area keeps its own figures."""
+        rent = (30, "kk", date(2025, 1, 2), 12000.0, {"cat": self.FLAT + "\\Miete"})
+        txs = self.monthly(-300.0, "Hausgeld", name="WEG", iban="", acc="kk") + [rent]
+        ims = [{"id": "w", "name": "Wohnung", "category": self.FLAT, "area": "m"}]
+        st = {"hoa": {"m": {"Wohnung": {"2025": {"admin": 700, "reserve": 900, "used": 50}}}}}
+        r, P = self.forms(txs, area="m", ims=ims, st=st)
+        self.assertEqual([o["name"] for o in r["objects"]], ["Wohnung"])
+        self.assertEqual({k: v for k, v in self.rows(r).items() if k in rf_costs()}, {"allocable": 2000.0, "admin": 700.0, "upkeep": 50.0})
+        self.assertEqual((P["(allgemein)"]["hoa"], P["Wohnung"]["hoa"], r["surplus"]),
+                         ({"admin": 700.0, "reserve": 900.0, "used": 0.0}, {"admin": 0.0, "reserve": 0.0, "used": 50.0}, 9250))
+        mixed = txs + [(31, "kk", date(2025, 2, 2), -500.0, {"cat": self.FLAT + "\\Hausgeld", "name": "WEG"})]
+        r, P = self.forms(mixed, area="m", ims=ims, st=st)
+        self.assertEqual([(P[n]["hoa"]["reserve"], P[n]["hoa"]["admin"]) for n in ("Wohnung", "(allgemein)")], [(500.0, 0.0), (400.0, 700.0)])
+        self.assertEqual({k: v for k, v in self.rows(r).items() if k in rf_costs()}, {"allocable": 2500.0, "admin": 700.0, "upkeep": 50.0})
+        two = txs + [(32, "kk", date(2025, 2, 2), 700.0, {"cat": "Vermietung\\Lindenhof\\Miete"})]
+        r, P = self.forms(two, area="m", ims=ims, st=st)
+        self.assertEqual((self.rows(r, "(allgemein)")["allocable"], self.rows(r, "Wohnung")["upkeep"]), (3600.0, 50.0))
+        # one bill of the partnership's flat paid privately: its statement and its calculation's AfA do not count there a second time
+        both = txs + [(33, "giro", date(2025, 3, 3), -50.0, {"cat": self.FLAT + "\\Grundsteuer"})]
+        r, P = self.forms(both, area="p", ims=ims, st=st)
+        self.assertEqual((self.rows(r)["sum_costs"], r["surplus"]), (50.0, -50))
+
+    def test_categories_of_two_levels(self):
+        """"Vermietung / Hausgeld": no object named -- the second level says what a payment was for, as the third does with one."""
+        cats = [("Miete", 9000.0), ("Nebenkosten", 1500.0), ("Hausgeld", -3600.0), ("Grundsteuer", -400.0), ("Reparatur", -250.0), ("Instandhaltungsrücklage", -600.0)]
+        txs = [(i, "giro", date(2025, 3, 1 + i), a, {"cat": "Vermietung\\" + c}) for i, (c, a) in enumerate(cats, 1)]
+        r, P = self.forms(txs, ims=[], st={"hoa": {"p": {"(allgemein)": {"2025": {"reserve": 600}}}}})
+        self.assertEqual(self.rows(r), {"rent_home": 9000.0, "advances": 1500.0, "sum_income": 10500.0, "allocable": 3400.0, "upkeep": 250.0, "sum_costs": 3650.0, "surplus": 6850.0})
+        self.assertEqual((r["objects"][0]["association"], P["(allgemein)"]["result"]), (True, 6850.0))
+
+    def test_afa_of_a_calculation(self):
+        """The AfA of a property's active calculation stands on its line as on the tax overview (both read the same one) -- in the area of
+        its property alone: a bill of the partnership's flat paid from your own account does not write it off a second time."""
+        import service
+        import tax
+        calc = {"id": "k", "name": "Plan", "active": True, "inputs": {"name": "Wohnung", "purchase_price": 300000, "transfer_date": "2026-01-01", "rent": {"net_rent_month": 900}}}
+        im = {"id": "w", "name": "Wohnung", "category": self.FLAT, "area": "m", "calcs": [calc]}
+        txs = [(1, "kk", date(2027, 1, 5), 900.0, {"cat": self.FLAT + "\\Miete"}), (2, "giro", date(2027, 1, 6), -50.0, {"cat": self.FLAT + "\\Grundsteuer"})]
+        led = make_ledger(txs)
+        for area, afa in (("m", True), ("p", False)):
+            for mine in ("m", ""):                                              # (without an area of its own: in each, as before)
+                cfg = self.cfg(ims=[dict(im, area=mine)])
+                res = core.immo_results(cfg, date.today())
+                self.assertNotIn("error", res["w"])
+                y = next(j["year"] for j in res["w"]["years"] if j["depreciation"] and j["year"] >= 2027)
+                self.assertEqual(y, 2027)
+                over = tax.build_tax(led, cfg, date.today(), core.bereiche_for(led, cfg), None, core.immo_afa_map(cfg, res))
+                P = next(e for e in over["entities"] if e["uuid"] == area)["years"][str(y)]["properties_list"]["Wohnung"]
+                r = service.rental_forms(type("A", (), {"ledger": led, "config": cfg})(), area, y)
+                self.assertEqual((r["result"], P["depreciation"] > 0), (P["result"], afa or not mine), (area, mine))
+                self.assertEqual(self.rows(r).get("afa_building", 0.0), P["depreciation"], (area, mine))
+
+    def test_partnership_with_vat(self):
+        """A partnership with two properties and the option to tax: from 2025 on its own form (Anlage FE-V-Objekt), one per property;
+        VAT received on its line, paid to and refunded by the tax office each on its own, the input tax in the costs named; its own costs
+        apart (still to be shared out), the surplus among its partners to the cent."""
+        areas = TurnOfYear.AREAS()
+        areas[1]["partners"] = [{"name": "Anna", "share_percent": 33.33}, {"name": "Bernd", "share_percent": 33.33}, {"name": "Clara", "share_percent": 33.34}]
+        shop = self.lease(units=[{"name": "Laden", "kind": "commercial"}], vat="taxable", rents=[{"from": "2020-01", "net": 2000, "utilities": 300}])
+        ims = [{"id": "a", "name": "Parkweg", "category": "Vermietung\\Parkweg", "area": "m", "leases": [shop]}, {"id": "b", "name": "Lindenhof", "category": "Vermietung\\Lindenhof", "area": "m"}]
+        txs = self.monthly(2737.0, "Vermietung\\Parkweg\\Miete", acc="kk") + [
+            (20, "kk", date(2025, 2, 10), -400.0, {"cat": "Umsatzsteuer", "name": "Finanzamt"}), (21, "kk", date(2025, 5, 10), 150.0, {"cat": "Umsatzsteuer", "name": "Finanzamt"}),
+            (22, "kk", date(2025, 3, 3), -1190.0, {"cat": "Vermietung\\Parkweg\\Reparatur"}), (23, "kk", date(2025, 3, 4), -500.0, {"cat": "Vermietung\\Lindenhof\\Grundsteuer"}),
+            (24, "kk", date(2025, 3, 5), 7000.0, {"cat": "Vermietung\\Lindenhof\\Miete"}), (25, "kk", date(2025, 7, 1), -238.0, {"cat": "Steuerberatung"})]
+        st = {"vat": {"m": {"mode": "monthly"}}, "vat_rates": {"Vermietung / Lindenhof / Miete": "out:free"}}
+        r, _ = self.forms(txs, area="m", st=st, ims=ims, areas=areas)
+        self.assertEqual((r["form"]["name"], [o["name"] for o in r["objects"]], [o["open"] for o in r["objects"]]), ("Anlage FE-V-Objekt", ["Lindenhof", "Parkweg", "(allgemein)"], [False, False, True]))
+        self.assertEqual(self.rows(r, "Parkweg"), {"rent_other": 24000.0, "advances": 3600.0, "vat_in": 5244.0, "sum_income": 32844.0, "upkeep": 1190.0, "sum_costs": 1190.0,
+                                                   "input_vat": 190.0, "surplus": 31654.0})
+        self.assertEqual(self.rows(r, "Lindenhof"), {"rent_home": 7000.0, "sum_income": 7000.0, "allocable": 500.0, "sum_costs": 500.0, "surplus": 6500.0})
+        self.assertEqual(self.rows(r, "(allgemein)"), {"vat_refund": 150.0, "sum_income": 150.0, "vat_out": 400.0, "other_costs": 238.0, "sum_costs": 638.0, "input_vat": 38.0, "surplus": -488.0})
+        self.assertEqual((r["result"], r["surplus"], sum(x["amount"] for x in r["partners"])), (37666.0, 37666, 37666.0))
+        self.assertEqual([x["amount"] for x in r["partners"]], [12554.08, 12554.08, 12557.84])
+        # with one property its own costs are the property's; before 2025 a partnership fills in Anlage V
+        one = [t for t in txs if "Lindenhof" not in t[4]["cat"]]
+        r, _ = self.forms(one, area="m", st=st, ims=ims[:1], areas=areas)
+        self.assertEqual(([o["name"] for o in r["objects"]], self.rows(r)["surplus"], self.rows(r)["input_vat"]), (["Parkweg"], 31166.0, 228.0))
+        self.assertEqual(self.forms(one, 2024, area="m", st=st, ims=ims[:1], areas=areas)[0]["form"]["name"], "Anlage V")
+        # a business has a profit, no income from letting; an unknown area: none
+        self.assertEqual(self.forms([], area="m", form="trading_partnership")[0]["form"], None)
+        import service
+        self.assertIsNone(service.rental_forms(type("A", (), {"ledger": make_ledger([]), "config": self.cfg()})(), "nirgends", 2025))
+
+    def test_refunds_and_statement_by_text(self):
+        """A cost's refund beyond what was paid is income of the year (line 31), of the costs passed on it stays theirs (as the guide
+        has it); a statement's balance paid under the rent's category goes to its line by its text; an insurance's payment."""
+        txs = [(1, "giro", date(2024, 5, 1), -300.0, {"cat": self.FLAT + "\\Hausverwaltung"}), (2, "giro", date(2025, 5, 1), 80.0, {"cat": self.FLAT + "\\Hausverwaltung"}),
+               (3, "giro", date(2024, 5, 1), -900.0, {"cat": self.FLAT + "\\Grundsteuer"}), (4, "giro", date(2025, 5, 1), 60.0, {"cat": self.FLAT + "\\Grundsteuer"}),
+               (5, "giro", date(2025, 6, 1), 210.0, {"cat": self.FLAT + "\\Miete", "purpose": "Nachzahlung Nebenkosten 2024"}), (6, "giro", date(2025, 6, 2), 800.0, {"cat": self.FLAT + "\\Miete"}),
+               (7, "giro", date(2025, 6, 3), -90.0, {"cat": self.FLAT + "\\Miete", "purpose": "Guthaben Nebenkostenabrechnung 2024"})]
+        r, _ = self.forms(txs)
+        self.assertEqual(self.rows(r), {"rent_home": 800.0, "settle": 120.0, "other_income": 80.0, "sum_income": 1000.0, "allocable": -60.0, "sum_costs": -60.0, "surplus": 1060.0})
+
+    def test_forms_of_each_year(self):
+        """Each year's form: its lines once each in its order, the years between 2023 (one line fewer) and 2026; another year the nearest
+        one, "ungeprüft"; what the guide does not name of a partnership's form marked line by line."""
+        import rental_form as rf
+        for kind, years in rf.FORMS.items():
+            for y, f in years.items():
+                self.assertEqual(set(f["lines"]), set(rf.ORDER), (kind, y))
+                firsts = [f["lines"][k][0][0] for k in rf.ORDER if k not in f.get("span", ())]
+                self.assertEqual(firsts, sorted(firsts), (kind, y))
+                self.assertEqual(len(set(firsts)), len(firsts), (kind, y))
+                self.assertTrue(f["source"])
+        self.assertEqual([rf.form("private", y)["lines"]["interest"]["line"] for y in (2023, 2024, 2025, 2026)], ["45/47", "46/48", "46/48", "46/48"])
+        self.assertEqual([rf.form("private", y)["lines"]["surplus"]["line"] for y in (2023, 2024)], ["84", "85"])
+        for y, want in ((2022, (2023, False)), (2015, (2023, False)), (2023, (2023, True)), (2026, (2026, True)), (2027, (2026, False)), (2099, (2026, False))):
+            f = rf.form("private", y)
+            self.assertEqual(((f["year"], f["checked"]), any(x["checked"] for x in f["lines"].values())), (want, want[1]), y)
+        fe = rf.form("asset_partnership", 2025)
+        self.assertEqual((fe["kind"], fe["lines"]["rent_home"], fe["lines"]["upkeep"]["line"], fe["lines"]["upkeep"]["checked"]),
+                         ("fe", {"line": "13", "kz": "", "name": rf.NAMES["rent_home"], "checked": True}, "53–71", False))
+        self.assertTrue(all(u.startswith("https://www.elster.de/") for u in rf.ELSTER_URL.values()))
+        self.assertEqual({r for v in rf.CHOICES.values() for r in v} - set(rf.INCOME) - set(rf.COSTS), set())
+        self.assertEqual(rf.typed({"rent_home": 10.99, "settle": -0.01, "admin": 10.01, "allocable": -5.5, "input_vat": 3.99}),
+                         {"rent_home": 10, "settle": -1, "admin": 11, "allocable": -5, "input_vat": 3, "sum_income": 9, "sum_costs": 6, "surplus": 3})
+        self.assertEqual(rf.split(100.0, [("a", 1), ("b", 1), ("c", 1)]), [("a", 33.34), ("b", 33.33), ("c", 33.33)])
+
+    def test_settings_kept_clean(self):
+        """Your lines and what the association's statement says: only what Kontor knows is kept; a renamed category takes its line
+        along; your amounts are never in a package."""
+        cfg = core._shape(core.merged_config({"tax": {"rental_rows": {"A\\B": "admin", "C": "unknown", "D": 3, "": "admin", "E": "afa_building"},
+                                                      "hoa": {"p": {"Wohnung": {"2025": {"reserve": 12.345, "used": -1, "admin": True}, "x": {"reserve": 5}, "2024": {"used": "7"}},
+                                                                    "Haus": {"2025": {"reserve": 10 ** 400, "used": float("nan"), "admin": float("inf")}}, "B": 7}, "m": 3}}}))
+        self.assertEqual((cfg["tax"]["rental_rows"], cfg["tax"]["hoa"]), ({"A / B": "admin"}, {"p": {"Wohnung": {"2025": {"reserve": 12.35}}}}))
+        kz = dict.fromkeys(("81", "86", "48", "66", "83"), 0)
+        filed = core._shape(core.merged_config({"tax": {"vat_filed": {"m": {"2025-01": {"at": "2025-02-10", "kz": dict(kz, **{"81": 10 ** 400})}, "2025-02": {"at": "2025-03-10", "kz": kz}}}}}))
+        self.assertEqual(list(filed["tax"]["vat_filed"]["m"]), ["2025-02"])
+        for junk in ([], "x", 3):
+            c = core._shape(core.merged_config({"tax": {"rental_rows": junk, "hoa": junk}}))
+            self.assertEqual((c["tax"]["rental_rows"], c["tax"]["hoa"]), ({}, {}))
+        got = core.follow_categories({"tax": {"rental_rows": {"A / B": "admin", "Z": "upkeep"}}}, [{"uuid": "1", "path": "A\\B"}, {"uuid": "2", "path": "Z"}],
+                                     [{"uuid": "1", "path": "A\\Neu"}, {"uuid": "2", "path": "Z"}])
+        self.assertEqual(got["tax"]["rental_rows"], {"A / Neu": "admin", "Z": "upkeep"})
+        self.assertIn("hoa", core.KEPT_TAX)
+
+    def test_a_renamed_object_keeps_its_figures(self):
+        """An object renamed in MoneyMoney -- a property's branch wherever it stands, or the level below the rental category --: its AfA,
+        its loans and its association's statement go with it; two names swapped each with theirs; a name another property still has
+        stays with that one; a kind renamed below it, a branch only moved: nothing changes."""
+        cats = lambda *paths: [{"uuid": str(i), "path": p} for i, p in enumerate(paths)]
+        def go(old, new, ims=()):
+            cfg = {"tax": {"depreciation": {"Wohnung": {"2025": 4000}, "Haus": 100}, "property_loans": {"darl": "Wohnung", "_note": "Wohnung"},
+                           "hoa": {"p": {"Wohnung": {"2025": {"reserve": 900}}}, "m": {"Haus": {"2025": {"used": 5}}}}},
+                   "real_estate": [dict(id=str(i), name="x", category=c) for i, c in enumerate(ims)]}
+            got = core.follow_categories(cfg, cats(*old), cats(*new))
+            return None if got is None else (got["tax"]["depreciation"], got["tax"]["property_loans"], got["tax"]["hoa"])
+        flat = "Vermietung\\Wohnung"
+        want = ({"Parkallee": {"2025": 4000}, "Haus": 100}, {"darl": "Parkallee", "_note": "Wohnung"}, {"p": {"Parkallee": {"2025": {"reserve": 900}}}, "m": {"Haus": {"2025": {"used": 5}}}})
+        self.assertEqual(go([flat, flat + "\\Miete"], ["Vermietung\\Parkallee", "Vermietung\\Parkallee\\Miete"]), want)
+        self.assertEqual(go(["Immobilien\\GbR\\Wohnung"], ["Immobilien\\GbR\\Parkallee"], ims=["Immobilien\\GbR\\Wohnung"]), want)
+        got = go([flat, "Vermietung\\Haus"], ["Vermietung\\Haus", flat])
+        self.assertEqual((got[0], got[2]), ({"Haus": {"2025": 4000}, "Wohnung": 100}, {"p": {"Haus": {"2025": {"reserve": 900}}}, "m": {"Wohnung": {"2025": {"used": 5}}}}))
+        self.assertIsNone(go(["A\\Wohnung", "B\\Wohnung"], ["A\\Neu", "B\\Wohnung"], ims=["B\\Wohnung"]))
+        same = go(["A\\Wohnung", "B\\Wohnung"], ["A\\Neu", "B\\Wohnung"], ims=["A\\Wohnung", "B\\Wohnung"])
+        self.assertEqual((sorted(same[0]), same[1]["darl"], sorted(same[2]["p"])), (["Haus", "Wohnung"], "Wohnung", ["Wohnung"]))
+        self.assertIsNone(go([flat, flat + "\\Miete"], [flat, flat + "\\Kaltmiete"]))
+        self.assertEqual(go(["A\\Wohnung"], ["B\\Wohnung"], ims=["A\\Wohnung"])[2]["p"], {"Wohnung": {"2025": {"reserve": 900}}})
+
+    def test_random_rental_forms(self):
+        """Random objects, leases, categories, registers, statements of the association, marks: every object's lines add up to the tax
+        overview's result to the cent, each payment's parts to it; nothing negative that cannot be; the typed sums are the lines'."""
+        import rental_form as rf
+        cats = ["Miete", "Kaltmiete", "Nebenkosten", "Garage", "Hausgeld", "Grundsteuer", "Wasser", "Hausverwaltung", "Reparatur", "Einbauküche", "Kaufpreis", "Kaufnebenkosten\\Notar",
+                "Zinsen", "Umsatzsteuer", "Kaution", "Instandhaltungsrücklage", "Nebenkostenabrechnung", "Versicherung", "Sonstiges", "Bereitstellungszinsen", "Tilgung", "Verkauf"]
+        incomes = {"Miete", "Kaltmiete", "Nebenkosten", "Garage", "Verkauf"}
+        for seed in F.fuzz_seeds("Anlage V"):
+            rnd = random.Random("Anlage V %s" % seed)
+            area, acc = rnd.choice([("p", "giro"), ("m", "kk")])
+            names = rnd.sample(["Wohnung", "Parkweg", "Lindenhof"], rnd.randrange(1, 4))
+            lz = lambda i: self.lease(id="l%d" % i, units=rnd.choice([[], [{"name": "a", "kind": k}] , [{"name": "a", "kind": k}, {"name": "b", "kind": "parking"}]]),
+                                      start="2024-0%d" % rnd.randrange(1, 9), end=rnd.choice(["", "", "2025-10"]), vat=rnd.choice(["exempt", "taxable"]) if k == "commercial" else "exempt",
+                                      rents=[{"from": "2024-01", "net": rnd.randrange(1, 200000) / 100, "utilities": rnd.choice([0, rnd.randrange(0, 40000) / 100]), "heating": rnd.choice([0, 55.5])}],
+                                      payers=[{"iban": "DE9%d" % rnd.randrange(0, 3)}])
+            ims = []
+            for i, n in enumerate(names):
+                if rnd.random() < 0.15:
+                    continue                                                     # (an object by its category alone)
+                ls = []
+                for j in range(rnd.randrange(0, 3)):
+                    k = rnd.choice(["housing", "commercial", "parking", "storage"])
+                    ls.append(lz(j))
+                im = {"id": "w%d" % i, "name": n, "category": "Vermietung\\" + n, "area": rnd.choice([area, area, ""]), "leases": ls}
+                if rnd.random() < 0.6:
+                    im["depreciation"] = {"share": rnd.choice([70, 85.5]), "completed": rnd.choice([1920, 1990, 2024]), "housing": rnd.random() < 0.7, "tx": {}}
+                if rnd.random() < 0.3:
+                    im["charges"] = {"cats": {"Vermietung / %s / %s" % (n, c): {"kind": rnd.choice(["1", "17", "admin", "upkeep", ""]), "key": "area"} for c in ("Grundsteuer", "Hausverwaltung", "Sonstiges")}}
+                ims.append(im)
+            txs = []
+            for n_ in range(1, rnd.randrange(2, 90)):
+                obj, c = rnd.choice(names), rnd.choice(cats)
+                day = date(2024, 1, 1) + timedelta(days=rnd.randrange(0, 1096))
+                leaves = [x for im in ims if im["name"] == obj for x in im["leases"]]
+                amount = round((1 if c in incomes else -1) * rnd.choice([1, 1, 1, 1, -1]) * rnd.uniform(0.01, 9000), 2) or 0.01
+                if leaves and c == "Miete" and rnd.random() < 0.6:
+                    r0 = rnd.choice(leaves)["rents"][0]
+                    amount = round(rnd.choice([r0["net"], r0["net"] + r0["utilities"] + r0["heating"], (r0["net"] + r0["utilities"] + r0["heating"]) * 1.19]), 2) or 0.01
+                txs.append((n_, acc, day, amount, {"cat": rnd.choice(["Vermietung\\%s\\%s" % (obj, c)] * 8 + ["Vermietung\\Gebühren", "Vermietung\\Hausgeld", "Vermietung\\Nebenkosten", "Hausgeld", "Umsatzsteuer", "Steuerberatung", ""]),
+                                                     "iban": rnd.choice(["DE90", "DE91", "DE92", ""]), "name": "Zahler",
+                                                     "purpose": rnd.choice(["", "", "Miete %02d/%d" % (day.month, day.year), "Miete 11/2023", "Nachzahlung Nebenkosten 2024"])}))
+                im = next((x for x in ims if x["name"] == obj), None)
+                if im and im.get("depreciation") and c == "Reparatur" and rnd.random() < 0.5:
+                    im["depreciation"]["tx"][str(n_)] = {"years": rnd.randrange(2, 6)}
+            for i in range(rnd.randrange(0, 4)):
+                txs.append((200 + i, "darl" if acc == "giro" else "vd", date(2025, 1 + i, 28), -round(rnd.uniform(1, 900), 2), {"purpose": "Zinsen", "name": "Bank"}))
+            st = {"rental_rows": {"Vermietung / %s / %s" % (rnd.choice(names), c): rnd.choice(rf.CHOICES["in"] + rf.CHOICES["out"] + ("junk",)) for c in cats if rnd.random() < 0.12},
+                  "hoa": {area: {n: {str(y): {k: round(rnd.uniform(0, 4000), 2) for k in ("admin", "reserve", "used") if rnd.random() < 0.7} for y in (2024, 2025)}
+                                 for n in names + ["(allgemein)"] if rnd.random() < 0.5}},
+                  "depreciation": {n: {"2025": rnd.choice([0, 1234.56])} for n in names if rnd.random() < 0.2}}
+            if area == "m" and rnd.random() < 0.6:
+                st["vat"] = {"m": {"mode": "monthly"}}
+                st["vat_of"] = {str(rnd.randrange(1, 90)): rnd.choice(["in:19", "out:7", "none", "in:13b", "17"]) for _ in range(5)}
+            with self.subTest(seed=seed), F.case(seed):
+                for year in (2024, 2025, 2026):
+                    r, P = self.forms(txs, year, area=area, st=st, ims=[json.loads(json.dumps(x)) for x in ims])       # (the lines against the result: there)
+                    for o in r["objects"]:
+                        got, whole = self.rows(r, o["name"]), self.rows(r, o["name"], True)
+                        self.assertEqual(whole["surplus"], whole["sum_income"] - whole["sum_costs"])
+                        self.assertEqual(whole["sum_income"], sum(v for k, v in whole.items() if k in rf.INCOME))
+                        self.assertEqual(whole["sum_costs"], sum(v for k, v in whole.items() if k in rf.COSTS))
+                        self.assertTrue(all(abs(whole[k] - got[k]) < 1 for k in got if k not in rf.SUMS), (whole, got))
+                        self.assertTrue(all(whole[k] <= got[k] if k in rf.INCOME else whole[k] >= got[k] for k in got if k not in rf.SUMS + rf.NOTES))
+                        self.assertTrue(all(got[k] > 0 for k in ("finance", "annuity", "interest", "upkeep", "admin", "other_costs", "afa_building", "afa_assets") if k in got), got)
+                        self.assertEqual([x["row"] for x in o["rows"]], [k for k in rf.ORDER if k in got])
+                        for c in o["categories"]:
+                            self.assertIn(c["row"], rf.CHOICES["in"] + rf.CHOICES["out"])
+                            self.assertTrue(c["own"] or c["row"] == c["suggested"], c)
+                    if r["partners"]:
+                        self.assertAlmostEqual(sum(x["amount"] for x in r["partners"]), r["surplus"], 2)
+
+
 class MockData(Reconciles):
     def test_every_month_of_the_sample_adds_up(self):
         # the made-up sample of the end-to-end tests (loans with Kontor's bookings, participations, contributions)

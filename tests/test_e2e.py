@@ -4,6 +4,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import re
 import os
 import shutil
@@ -5142,6 +5143,41 @@ class AppTests(_AppBase):
         self.assertIsNone(self.store.load(RC.HINTS, None)); self.assertIsNone(self.store.load("receipts.json", None))
 
 
+    def test_rental_forms_over_the_service(self):
+        """Steuer -> Anlage V over the service: a letting partnership's form per property -- the lines add up to the tax page's result,
+        whole euros typed --, a loan alone is no letting, a business has no such form, a wrong area or year: 404; your line for a
+        category and the owners' association's figures from the settings follow at once, the tax page's result after its rebuild; no
+        settings package carries the figures."""
+        self.login(); self.run_and_wait()
+        ga, gb, priv = F.uid("ga"), F.uid("gb"), F.uid("priv")
+        result = lambda y="2026": next(e for e in self.app.dataset()["tax"]["entities"] if e["uuid"] == ga)["years"][y]["properties_list"]["Parkweg"]["result"]
+        row = lambda r, k: next((x["typed"] for x in r["objects"][0]["rows"] if x["row"] == k), None)
+        code, r = self.call("/api/tax/forms?entity=%s&year=2026" % ga)
+        self.assertEqual((code, r["form"]["name"], [o["name"] for o in r["objects"]], r["objects"][0]["diff"]), (200, "Anlage FE-V-Objekt", ["Parkweg"], 0.0))
+        self.assertEqual((r["objects"][0]["result"], r["surplus"]), (result(), int(result())))
+        self.assertTrue(all(isinstance(x["typed"], int) for x in r["objects"][0]["rows"]))
+        self.assertTrue({"admin", "upkeep"} <= {c["row"] for c in r["choices"]["out"]})
+        self.assertEqual(self.call("/api/tax/forms?entity=%s&year=2023" % ga)[1]["form"]["name"], "Anlage V")          # (its own form from 2025 on)
+        self.assertEqual(self.call("/api/tax/forms?entity=%s&year=2026" % priv)[1]["objects"], [])                      # (only a loan)
+        for bad in ("entity=weg&year=2026", "entity=%s&year=26" % ga, "entity=%s&year=abcd" % ga, "entity=%s" % ga, "year=2026"):
+            self.assertEqual(self.call("/api/tax/forms?" + bad)[0], 404, bad)
+        hg, was = "Vermietung / Parkweg / Hausgeld", row(r, "allocable")
+        cfg = copy.deepcopy(self.app.config)
+        cfg["tax"].update(rental_rows={hg: "admin"}, hoa={ga: {"Parkweg": {"2026": {"reserve": 1000, "used": 300.5}}}})
+        next(a for a in cfg["areas"] if a["id"] == gb)["form"] = "trading_partnership"
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        self.assertEqual(self.app.config["tax"]["hoa"], {ga: {"Parkweg": {"2026": {"reserve": 1000.0, "used": 300.5}}}})
+        self.assertIsNone(self.call("/api/tax/forms?entity=%s&year=2026" % gb)[1]["form"])
+        before = r["objects"][0]["result"]
+        r = self.call("/api/tax/forms?entity=%s&year=2026" % ga)[1]
+        self.assertEqual((row(r, "allocable"), row(r, "admin"), row(r, "upkeep")), (None, was - 1000, 301))          # (the reserve off the line you chose)
+        self.assertEqual(r["objects"][0]["result"], round(before + 1000 - 300.5, 2))
+        self.app.rebuild_report(wait=True, grund="test")
+        self.assertEqual(result(), r["objects"][0]["result"])
+        code, data, hdr = self.call("/api/package/export?name=Test", raw=True)
+        self.assertEqual(code, 200)
+        self.assertNotIn("300.5", data.decode()); self.assertIn("rental_rows", data.decode())
+
     def test_vat_return_over_the_service(self):
         """The VAT return over the service: an area files one only once you set it (else no figures); its year's periods by the
         payments and your rates; a wrong area or year: 404; the rates of the areas asked for (at most 50); marked filed with the
@@ -5319,6 +5355,74 @@ class AppTests(_AppBase):
         self.assertEqual(len(files), 2); self.assertEqual(rows.count("Rechnungsdatum fehlt; Beleg-Datei nicht auf dem Mac<"), 1)
         self.assertIn("dessen Datei nicht auf dem Mac ist", summary)
         self.assertEqual(sum(not e["there"] for e in self.call("/api/tax/package?entity=%s&year=2026" % ga)[1]["receipts"]), 1)
+        # what a letting area adds: the form's lines, the leases that ran in the year with each rent, the year's statements -- and of
+        # the documents linked to its properties the leases and those statements (chosen at first), each read as handed out anywhere
+        # else; one left out stays out, a file gone meanwhile is named, never a file of another area or one not to be handed out
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        docs = []
+        for k, (name, title, kind) in enumerate((("a.pdf", "Mietvertrag Beispiel", "Vertrag"), ("b.pdf", "MV-2026-01", "Nebenkostenabrechnung"), ("c.pdf", "Exposé", ""),
+                                                 ("d.pdf", "Mietvertrag: Beispiel", ""), ("e.kdbx", "Mietvertrag geheim", ""), ("f.pdf", "Nachtrag 1", "")), 1):
+            with open(os.path.join(home, name), "wb") as f:
+                f.write(b"%PDF-1.4 " + name.encode())
+            docs.append(dict({"id": "d%d" % k, "title": title, "kind": kind, "path": os.path.join(home, name)}, **({"number": "MV-2026-01"} if k == 2 else {})))
+        os.remove(os.path.join(home, "f.pdf"))
+        lease = {"id": "l1", "tenant": "Laden Muster GmbH", "units": [{"name": "Laden", "kind": "commercial", "area_sqm": 80}], "start": "2025-11", "vat": "taxable", "deposit": 9000,
+                 "rents": [{"from": "2025-11", "net": 8000, "utilities": 1500}, {"from": "2026-07", "net": 8500, "utilities": 1500}], "contract": "vom 1. Oktober 2025"}
+        self.app.config = dict(self.app.config, real_estate=[
+            {"id": "o1", "name": "Parkweg", "area": ga, "category": "Vermietung\\Parkweg", "documents": docs, "leases": [lease, dict(lease, id="l0", tenant="Vorbei", end="2025-12")]},
+            {"id": "o2", "name": "Fremd", "area": priv, "documents": [dict(docs[0], title="Mietvertrag fremd")]}])
+        self.app.store.save("letters.json", {"issued": [
+            {"number": "MV-2026-01", "kind": "statement", "area": ga, "property": "o1", "lease": "l1", "tenant": "Laden Muster GmbH", "period": "2025-01", "date": "2026-03-01",
+             "costs": 1000.0, "vat": 190.0, "total": 1190.0, "prepaid": 1000.0, "balance": 190.0},
+            {"number": "MV-2024-01", "kind": "statement", "area": ga, "property": "o1", "tenant": "Vorbei", "period": "2023-01", "date": "2024-03-01", "total": 77.77},
+            {"number": "MV-2026-02", "kind": "statement", "area": priv, "property": "o2", "tenant": "Fremd", "period": "2025-01", "date": "2026-03-01", "total": 88.88}]})
+        plan = self.call("/api/tax/package?entity=%s&year=2026" % ga)[1]
+        self.assertEqual([(x["id"], x["there"], x["on"]) for x in plan["documents"]],
+                         [("o1:d1", True, True), ("o1:d2", True, True), ("o1:d3", True, False), ("o1:d4", True, True), ("o1:d5", False, True), ("o1:d6", False, True)])
+        self.assertFalse(home in json.dumps(plan))                                              # (never a path)
+
+        def letting(body):
+            got, res = self.call("/api/receipts/tax-package", dict({"year": "2026", "entity": ga}, **body))
+            self.assertEqual(got, 200, res)
+            with zipfile.ZipFile(res["file"]) as z:
+                book = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".xlsx")][0])))
+                names = re.findall(r'<sheet name="([^"]+)"', book.read("xl/workbook.xml").decode())
+                return ({n: z.read(n) for n in z.namelist() if n.startswith("Dokumente/")},
+                        {n: book.read("xl/worksheets/sheet%d.xml" % k).decode() for k, n in enumerate(names, 1)})
+        files, sheets = letting({})
+        self.assertEqual(files, {"Dokumente/Parkweg_Mietvertrag-Beispiel.pdf": b"%PDF-1.4 a.pdf", "Dokumente/Parkweg_MV-2026-01.pdf": b"%PDF-1.4 b.pdf",
+                                 "Dokumente/Parkweg_Mietvertrag-Beispiel-2.pdf": b"%PDF-1.4 d.pdf"})
+        self.assertEqual(list(sheets)[-3:], ["Anlage FE-V-Objekt", "Mietverträge", "Nebenkostenabrechnungen"])
+        for x in ("dessen Datei nicht auf dem Mac ist", "Dokumente, deren Datei nicht auf dem Mac ist", "Parkweg, Mietvertrag geheim", "Parkweg, Nachtrag 1"):
+            self.assertIn(x, sheets["Übersicht"])
+        form = SV.rental_forms(self.app, ga, 2026)
+        for x in form["objects"][0]["rows"]:
+            self.assertIn(">%s<" % x["typed"], sheets["Anlage FE-V-Objekt"], x)
+        lz = sheets["Mietverträge"]
+        self.assertEqual(lz.count("<row "), 3); self.assertNotIn("Vorbei", lz)                       # (its two rents of the year)
+        for x in ("Laden 80 m²", ">2026-07<", ">11900.0<", ">9000.0<", "vom 1. Oktober 2025"):
+            self.assertIn(x, lz)
+        sc = sheets["Nebenkostenabrechnungen"]
+        self.assertEqual(sc.count("<row "), 2); self.assertIn(">190.0<", sc); self.assertIn(">Parkweg_MV-2026-01.pdf<", sc); self.assertIn("2025-01 – 2025-12", sc)
+        files, sheets = letting({"documents": ["o1:d3", "o2:d1", "nirgends"]})
+        self.assertEqual(files, {"Dokumente/Parkweg_Exposé.pdf": b"%PDF-1.4 c.pdf"}); self.assertNotIn("Dokumente, deren", sheets["Übersicht"])
+        self.assertNotIn("MV-2026-01.pdf", sheets["Nebenkostenabrechnungen"])
+        self.assertEqual(letting({"documents": []})[0], {})
+        # a file that cannot be read when its turn comes: named as missing, and no sheet names it as one in the archive
+        read = SV.doc_links.read
+        with mock.patch.object(SV.doc_links, "read", lambda p: None if p.endswith("b.pdf") else read(p)):
+            files, sheets = letting({})
+        self.assertNotIn("Dokumente/Parkweg_MV-2026-01.pdf", files); self.assertEqual(len(files), 2)
+        self.assertNotIn("MV-2026-01.pdf", sheets["Nebenkostenabrechnungen"]); self.assertIn("MV-2026-01", sheets["Übersicht"])
+        # two asked for at once (the Mac and the iPhone): one after the other, both whole
+        got = []
+        ts = [threading.Thread(target=lambda: got.append(self.call("/api/receipts/tax-package", {"year": "2026", "entity": ga}))) for _ in range(3)]
+        [x.start() for x in ts]; [x.join(60) for x in ts]
+        self.assertEqual([c for c, _ in got], [200, 200, 200], got)
+        with zipfile.ZipFile(got[0][1]["file"]) as z:
+            self.assertIsNone(z.testzip()); self.assertEqual(len([n for n in z.namelist() if n.startswith("Dokumente/")]), 3)
+        self.assertEqual([f for f in os.listdir(os.path.dirname(got[0][1]["file"])) if f.endswith(".part")], [])
         # in English: the archive, its overview and its folder named in English
         self.assertEqual(self.call("/api/language", {"language": "en"})[0], 200)
         try:
@@ -6541,6 +6645,8 @@ class DemoTests(_AppBase):
         self.assertEqual((code, r["settings"]["mode"], len(r["periods"])), (200, "monthly", 12))
         self.assertTrue(any(p["kz"]["81"] > 0 for p in r["periods"]))
         self.assertTrue(self.call("/api/vat/rates?areas=" + gbr)[1]["rates"])
+        code, r = self.call("/api/tax/forms?entity=%s&year=%d" % (gbr, TODAY.year))          # (Anlage V: its own properties)
+        self.assertEqual((code, bool(r["objects"]), {o["diff"] for o in r["objects"]}), (200, True, {0.0}))
         self.app.demo_box.end(d)
 
     def test_made_up_world_never_the_real_one(self):
@@ -11908,6 +12014,11 @@ class DoubtsBrowserTest(unittest.TestCase):
                     self.assertTrue(pg.evaluate("document.querySelector(\".kz-group[data-key*='lindenblatt']\").classList.contains('dr-src')"))          # the group, its own corners
                     self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector(\".kz-group[data-key*='lindenblatt']\")).borderTopLeftRadius"), "12px")
                     pg.click(head + where); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                # ... closed for good, however slow the service answers (it opened again when the answer took longer than 0.8 s)
+                pg.click(head + " .kz-sum"); until(pg, "(%s) === 'tx:%d'" % (shown, lone["id"]))
+                pg.route("**/api/transaction?id=*", lambda x: (pg.wait_for_timeout(1000), x.continue_()))
+                pg.click(head + " .kz-sum"); until(pg, "!document.querySelector('#drawer').classList.contains('open')"); pg.wait_for_timeout(1500); self.assertFalse(pg.evaluate(shown))
+                pg.unroute("**/api/transaction?id=*")
                 pg.click(head + " .kz-toggle"); pg.wait_for_selector(row(lone["id"]))          # its button folds out, opens nothing
                 pg.wait_for_timeout(300); self.assertFalse(pg.evaluate(shown))
                 pg.click(head + " .kz-hname"); until(pg, "(%s) === 'tx:%d'" % (shown, lone["id"]))          # folded out: the same
@@ -18900,6 +19011,90 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_rental_form_on_the_tax_page(self):
+        """Steuer -> Anlage V: the property's lines in the form's order, each figure copied with a click (the next one then in
+        focus), a category's line chosen saves by itself and moves its amount, the proposal again: yours gone; the owners'
+        association's figures save when left and change the result, what is no amount is not saved; two properties: the one
+        clicked opened; an area with only a loan: nothing let. iPhone: in view without scrolling sideways."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, priv, hg = F.uid("ga"), F.uid("priv"), "Vermietung / Parkweg / Hausgeld"
+        tax = lambda: app.config.get("tax") or {}
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                ctx = b.new_context(viewport={"width": 1440, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+                pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                pg.evaluate("location.hash = '#tax/form'"); pg.wait_for_selector("#st-form .note"); quiet(pg)
+                pg.select_option("#st-ent", priv); until(pg, "document.querySelector('#st-form').textContent.includes('Keine Vermietung')")
+                self.assertEqual(sorted(pg.eval_on_selector_all("#st-ent option", "os => os.map(o => o.value)")), sorted([ga, F.uid("gb"), priv]))      # (who lets: no business)
+                pg.select_option("#st-ent", ga); pg.wait_for_selector("#st-form .anv-t"); quiet(pg)
+                typed = lambda k: pg.evaluate("k => (document.querySelector(`#st-form .ust-copy[data-row='${k}']`) || {dataset: {}}).dataset.v ?? null", k)
+                r = SV.rental_forms(app, ga, 2026)
+                want = [(x["row"], str(x["typed"])) for x in r["objects"][0]["rows"]]
+                self.assertEqual([tuple(x) for x in pg.eval_on_selector_all("#st-form .ust-copy", "bs => bs.map(b => [b.dataset.row, b.dataset.v])")], want)
+                self.assertIn("Anlage FE-V-Objekt 2026", pg.inner_text("#st-form")); self.assertIn("Hausgeld 8.800,00", pg.inner_text("#st-form .anv-t"))
+                self.assertTrue(pg.get_attribute("#st-form .ust-form a", "href").startswith("https://www.elster.de/"))
+                pg.click("#st-form .ust-copy >> nth=0"); until(pg, "document.querySelector('#st-form .ust-ok').textContent.includes('✓')")
+                self.assertEqual(pg.evaluate("navigator.clipboard.readText()"), want[0][1])
+                self.assertTrue(pg.evaluate("document.activeElement === document.querySelectorAll('#st-form .ust-copy')[1]"))
+                # the category's line: yours, then the proposal again
+                pg.click("#st-form details.ust-rows > summary")
+                sel = '#st-form select.anv-row[data-path="%s"]' % hg
+                self.assertTrue(pg.eval_on_selector(sel, "s => s.value === '' && s.options[0].textContent.startsWith('Vorschlag: ')"))
+                was = typed("allocable")
+                pg.select_option(sel, "admin"); stored(pg, lambda: tax().get("rental_rows") == {hg: "admin"})
+                until(pg, "!document.querySelector(\"#st-form .ust-copy[data-row='allocable']\")"); self.assertEqual(typed("admin"), was)
+                self.assertTrue(pg.evaluate("document.querySelector('#st-form details.ust-rows').open"))                    # (still open, drawn anew)
+                pg.select_option(sel, ""); stored(pg, lambda: not tax().get("rental_rows")); until(pg, "!!document.querySelector(\"#st-form .ust-copy[data-row='allocable']\")")
+                # the association's statement: 1.000 into the reserve -- the costs less by it, the surplus more
+                before = int(typed("surplus"))
+                pg.fill("#anv-reserve", "1.000"); pg.press("#anv-reserve", "Tab")
+                stored(pg, lambda: tax().get("hoa") == {ga: {"Parkweg": {"2026": {"reserve": 1000.0}}}})
+                until(pg, "document.querySelector(\"#st-form .ust-copy[data-row='surplus']\").dataset.v === '%d'" % (before + 1000))
+                pg.fill("#anv-admin", "abc"); pg.press("#anv-admin", "Tab"); until(pg, "document.querySelector('#anv-admin').classList.contains('invalid')")
+                self.assertEqual(tax().get("hoa"), {ga: {"Parkweg": {"2026": {"reserve": 1000.0}}}})
+                pg.fill("#anv-admin", ""); pg.press("#anv-admin", "Tab")
+                pg.fill("#anv-reserve", ""); pg.press("#anv-reserve", "Tab"); stored(pg, lambda: not tax().get("hoa"))
+                until(pg, "document.querySelector(\"#st-form .ust-copy[data-row='surplus']\").dataset.v === '%d'" % before)
+                until(pg, "!DIRTY.on")
+                # one field left, the next typed in at once: the first saving draws the page anew around it -- nothing typed is lost
+                pg.route("**/api/config", lambda x: (pg.wait_for_timeout(300), x.continue_()))
+                pg.click("#anv-admin"); pg.keyboard.type("700"); pg.keyboard.press("Tab"); pg.keyboard.type("1900,", delay=120)
+                stored(pg, lambda: tax().get("hoa") == {ga: {"Parkweg": {"2026": {"admin": 700.0}}}})
+                until(pg, "document.querySelector(\"#st-form .ust-copy[data-row='admin']\")?.dataset.v === '700'")          # (its line drawn, the cursor still in the field)
+                self.assertEqual(pg.evaluate("[document.activeElement.id, document.activeElement.value, DIRTY.on]"), ["anv-reserve", "1900,", True])
+                pg.keyboard.type("50"); pg.keyboard.press("Tab")
+                stored(pg, lambda: tax().get("hoa") == {ga: {"Parkweg": {"2026": {"admin": 700.0, "reserve": 1900.5}}}})
+                until(pg, "document.querySelector(\"#st-form .ust-copy[data-row='surplus']\").dataset.v === '%d'" % math.floor(before + 1900.5))
+                self.assertEqual(pg.eval_on_selector_all("#st-form .anv-h", "is => is.map(i => i.value)"), ["700,00", "1.900,50", ""])
+                self.assertEqual(pg.eval_on_selector_all("#st-form h2", "hs => hs.length"), pg.evaluate("new Set([...document.querySelectorAll('#st-form h2')].map(h => h.textContent)).size"))
+                # two left one right after the other: both kept
+                pg.evaluate("for (const [k, v] of [['admin', ''], ['reserve', ''], ['used', '12']]) { const i = document.querySelector('#anv-' + k); i.focus(); i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); }")
+                stored(pg, lambda: tax().get("hoa") == {ga: {"Parkweg": {"2026": {"used": 12.0}}}})
+                pg.unroute("**/api/config")
+                pg.fill("#anv-used", ""); pg.press("#anv-used", "Tab"); stored(pg, lambda: not tax().get("hoa")); until(pg, "!DIRTY.on")
+                # the iPhone: in view, a menu below its category
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/form'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", ga); ph.wait_for_selector("#st-form .anv-t"); quiet(ph)
+                ph.evaluate("document.querySelector('#st-form details').open = true")
+                got = ph.evaluate("""[...document.querySelectorAll('#st-form .wrap')].map(w => w.scrollWidth <= w.clientWidth + 1)
+                    .concat([document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#st-form .anv-row').getBoundingClientRect().width > 250])""")
+                self.assertTrue(all(got), got)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_vat_return_on_the_tax_page(self):
         """Steuer → Umsatzsteuer: with no area that files one, a note leads to Konten & Regeln → Steuer; there an area set to
         monthly saves by itself and lists its categories with Kontor's proposed rate, a rate chosen saves (the proposal again:
@@ -19118,6 +19313,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertTrue(pg.evaluate("document.activeElement.matches('#st-pkg input.stp-kind[data-k=\"invoice\"]') && document.activeElement.checked"))
                 pg.uncheck('#st-pkg input.stp-f[data-id="%s"]' % a[2]["id"]); until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('1 Beleg')")
                 # a group out: its transactions out
+                self.assertIsNone(pg.query_selector("#st-pkg .stp-d"))          # (no property with documents: nothing of them)
                 g = plan["groups"][-1]
                 if len(plan["groups"]) > 1 and txs[0]["id"] not in g["ids"]:
                     pg.uncheck('#st-pkg input.stp-g[data-k="%s"]' % g["key"]); until(pg, "document.querySelector('#st-pkg .stp-sum').textContent.includes('%d Buchung')" % (n - g["count"]))
@@ -19131,6 +19327,21 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); pg.evaluate("location.hash = '#tax/advisor'")
                 until(pg, "(document.querySelector('#st-pkg .stp-sum') || {}).textContent && document.querySelector('#st-pkg .stp-sum').textContent.includes('1 Datei fehlt')")
                 self.assertTrue(pg.is_disabled('#st-pkg input.stp-f[data-id="%s"]' % a[2]["id"]))
+                # a lease linked to its property meanwhile: in by itself; one you took out stays out
+                home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+                app.config = dict(app.config, real_estate=[{"id": "o1", "name": "Parkweg", "area": ga, "category": "Vermietung\\Parkweg"}])
+                def link(k):
+                    with open(os.path.join(home, "v%d.pdf" % k), "wb") as f:
+                        f.write(b"%PDF-1.4 v")
+                    cfg = copy.deepcopy(app.config); im = cfg["real_estate"][0]
+                    im.setdefault("documents", []).append({"id": "v%d" % k, "title": "Mietvertrag %d" % k, "kind": "Mietvertrag", "path": os.path.join(home, "v%d.pdf" % k)}); app.config = cfg
+                    pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); pg.evaluate("location.hash = '#tax/advisor'")
+                    until(pg, "document.querySelectorAll('#st-pkg .stp-d').length === %d" % k)
+                ticks = lambda: pg.eval_on_selector_all("#st-pkg .stp-d", "ds => ds.map(d => d.checked)")
+                link(1); self.assertEqual(ticks(), [True])
+                pg.uncheck("#st-pkg .stp-d"); until(pg, "!document.querySelector('#st-pkg .stp-d').checked")
+                link(2); self.assertEqual(ticks(), [False, True])
                 # the iPhone: the groups, the kinds and the receipts in view
                 ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url); self._sign_in(ph)

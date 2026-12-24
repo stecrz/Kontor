@@ -338,6 +338,7 @@ def _shape(cfg: dict) -> dict:
         if "entities" in st:
             st["entities"] = [e for e in st["entities"] if isinstance(e, (str, dict))] if isinstance(st["entities"], list) else []
         _clean_vat(st)
+        _clean_rental(st)
     for im in cfg.get("real_estate") or []:
         if "loan_accounts" in im:
             im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)} if isinstance(im["loan_accounts"], dict) else {}
@@ -503,8 +504,32 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
-KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of")      # tax settings of your own payments: never in a package, kept on import
+KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of", "hoa")      # tax settings of your own payments: never in a package, kept on import
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
+
+
+def _clean_rental(st: dict) -> None:
+    """The settings of the form for letting (rental_form.py) as Kontor reads them: per category the line you chose; per area, object
+    and year what the owners' association's annual statement says (tax.hoa_of) -- anything else is dropped."""
+    from rental_form import CHOICES
+    from tax import HOA_FIELDS
+    if "rental_rows" in st:
+        ok = set(CHOICES["in"]) | set(CHOICES["out"])
+        st["rental_rows"] = {norm_cat(str(k))[:600]: v for k, v in st["rental_rows"].items() if isinstance(v, str) and v in ok and norm_cat(str(k))} \
+            if isinstance(st["rental_rows"], dict) else {}
+    if "hoa" in st:
+        num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x <= 1e9     # (NaN: neither)
+        out: Dict[str, dict] = {}
+        for area, objects in (st["hoa"].items() if isinstance(st["hoa"], dict) else ()):
+            for name, per in objects.items() if isinstance(objects, dict) else ():
+                got = {}
+                for y, v in per.items() if isinstance(per, dict) else ():
+                    mine = {k: round(float(v[k]), 2) for k in HOA_FIELDS if num(v.get(k))} if isinstance(v, dict) else {}
+                    if mine and re.fullmatch(r"(19|20|21)[0-9]{2}", str(y)):
+                        got[str(y)] = mine
+                if got:
+                    out.setdefault(str(area)[:80], {})[str(name)[:200]] = got
+        st["hoa"] = out
 
 
 def _clean_vat(st: dict) -> None:
@@ -523,7 +548,7 @@ def _clean_vat(st: dict) -> None:
     if "vat_filed" in st:
         def figures(f):
             kz = f.get("kz") if isinstance(f, dict) else None
-            num = lambda n: isinstance(kz.get(n), (int, float)) and not isinstance(kz.get(n), bool) and math.isfinite(kz[n]) and abs(kz[n]) < 1e12
+            num = lambda n: isinstance(kz.get(n), (int, float)) and not isinstance(kz.get(n), bool) and abs(kz[n]) < 1e12
             ok = isinstance(kz, dict) and all(num(n) for n in KZ_SHOWN)
             at = str(f.get("at") or "")[:10] if ok else ""
             return {"at": at if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", at) else "", "kz": {n: kz[n] for n in KZ if num(n)}} if ok else None
@@ -550,6 +575,20 @@ def _follow_keys(d: dict, moves: Dict[str, str]) -> Optional[dict]:
         elif key(k) not in follow:
             out[k] = v
     return out
+
+
+def _objects_renamed(cfg: dict, moved: Dict[str, str]) -> Dict[str, str]:
+    """The objects of the tax whose name changed with a category (moved: old canonical path -> new): a property's branch by its last
+    level, else the level below the rental category -- old name -> new. A name another property still has stays with that one."""
+    top = str((cfg.get("tax") or {}).get("rental_category") or "Vermietung").lower()
+    branches = [norm_cat(str(im["category"])) for im in cfg.get("real_estate") or [] if isinstance(im, dict) and im.get("category")]
+    out: Dict[str, str] = {}
+    for p, q in moved.items():
+        a, b = p.split(" / "), q.split(" / ")
+        if (p in branches or (len(a) == len(b) == 2 and a[0].lower() == b[0].lower() == top)) and a[-1] != b[-1]:
+            out[a[-1]] = b[-1]
+    keep = {b.split(" / ")[-1] for b in branches if b not in moved}
+    return {a: b for a, b in out.items() if a not in keep}
 
 
 def follow_categories(config: dict, old: Optional[List[dict]], new: Optional[List[dict]]) -> Optional[dict]:
@@ -585,18 +624,33 @@ def follow_categories(config: dict, old: Optional[List[dict]], new: Optional[Lis
                 out[k] = v
         out.update(follow)
         kf[key] = out
+    renamed = _objects_renamed(cfg, moved)               # (read while the properties still name their old categories)
     for im in cfg.get("real_estate") or []:
         p = norm_cat(str(im.get("category") or "")) if isinstance(im, dict) else ""
         if p and p in moved:
             im["category"] = moved[p].replace(" / ", "\\")
             changed = True
     tax = cfg.get("tax")
+    if renamed and isinstance(tax, dict):                # what you set for an object by its name: AfA, its loans, the association's statement
+        now = _follow_keys(tax["depreciation"], renamed) if isinstance(tax.get("depreciation"), dict) else None
+        if now is not None:
+            tax["depreciation"], changed = now, True
+        for area, per in tax["hoa"].items() if isinstance(tax.get("hoa"), dict) else ():
+            now = _follow_keys(per, renamed) if isinstance(per, dict) else None
+            if now is not None:
+                tax["hoa"][area], changed = now, True
+        for ref, obj in tax["property_loans"].items() if isinstance(tax.get("property_loans"), dict) else ():
+            if not str(ref).startswith("_") and norm_cat(str(obj)) in renamed:
+                tax["property_loans"][ref], changed = renamed[norm_cat(str(obj))], True
     now = _follow_keys(tax["positions"], moved) if isinstance(tax, dict) and isinstance(tax.get("positions"), dict) else None
     if now is not None:                                  # your tax positions (a category or a whole folder)
         tax["positions"], changed = now, True
     now = _follow_keys(tax["vat_rates"], moved) if isinstance(tax, dict) and isinstance(tax.get("vat_rates"), dict) else None
     if now is not None:                                  # ... and your VAT rates (a category each)
         tax["vat_rates"], changed = now, True
+    now = _follow_keys(tax["rental_rows"], moved) if isinstance(tax, dict) and isinstance(tax.get("rental_rows"), dict) else None
+    if now is not None:                                  # ... and your lines of the form for letting
+        tax["rental_rows"], changed = now, True
     return cfg if changed else None
 
 
