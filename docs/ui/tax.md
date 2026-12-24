@@ -131,7 +131,8 @@ letting: nothing shown. Nothing is sent: "In ELSTER öffnen ↗" opens ELSTER in
 ## tax.formlines — Zeilen des Formulars
 The lines of the property's form in its order, only those with an amount, and the sums. "Zeile" and "Kz" = line and code on the form
 of that year (rental_form.FORMS: Anlage V 2023 to 2026, checked against ELSTER's guide; another year: the nearest known, "ungeprüft").
-Anlage FE-V-Objekt: the guide names only the section of some lines – those carry "ungeprüft"; it has no codes here. "Eintragen" = the
+Anlage FE-V-Objekt: 2025 as on the official form; 2026: the guide names no codes and only the section of some lines – those are taken
+over from 2025 and carry "ungeprüft". "Eintragen" = the
 amount as typed: whole €, each line rounded in the user's favour (income down, costs up), the sums from the rounded lines (so the
 result can differ from the exact one by a few €); a click copies it and moves on to the next line, ✓ = copied. The grey text below a
 line = what it is made of, to the cent. All of it is exactly the result of tax.rental ("Ergebnis"), only split differently.

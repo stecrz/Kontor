@@ -4821,7 +4821,7 @@ const I18N = {
 "anv_ohne_umlagen":["Umlagen nicht von der Miete getrennt – mit Mietvertrag und Zahler teilt Kontor sie auf.", "Service charges not separated from the rent – with the lease and its payer Kontor splits them."],
 "anv_mietvertrag":["Mietvertrag eintragen", "Enter the lease"],
 "anv_gesellschafter":["Anteil je Gesellschafter", "Share per partner"],
-"anv_zeile_ungeprueft_tip":["ELSTERs Anleitung nennt hier nur den Abschnitt, nicht die Zeile. Bitte in ELSTER vergleichen.", "ELSTER’s guide only names the section here, not the line. Please compare in ELSTER."],
+"anv_zeile_ungeprueft_tip":["Zeile aus dem Formular des Vorjahres – ELSTERs Anleitung nennt hier nur den Abschnitt. Bitte in ELSTER vergleichen.", "Line from last year’s form – ELSTER’s guide only names the section here. Please compare in ELSTER."],
 "anv_kopieren_tip":["Kopiert den Betrag – danach ist die nächste Zeile ausgewählt (↩ kopiert sie).", "Copies the amount – then the next line is selected (↩ copies it)."],
 "anv_kopieren_aria":["{0} kopieren", "Copy {0}"],
 "anv_kategorien":["Zeile je Kategorie", "Line per category"],

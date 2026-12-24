@@ -1915,8 +1915,8 @@ anhängen – nie löschen.
     Selbst entschieden (zurückzunehmen auf Wunsch): dieselben Zahlungen wie die Auswertung, auf den Cent dasselbe Ergebnis, volle Euro
     je Zeile zu seinen Gunsten; Miete nach Mietvertrag geteilt (Miete, Umlagen, Umsatzsteuer), ohne ihn alles Miete mit Hinweis; je
     Kategorie ein Vorschlag, änderbar; Kosten ohne Objekt nicht von selbst verteilt (der Schlüssel – Fläche, Miete – ist seine
-    Wahl), bei nur einem Objekt gleich in seinem Formular; Zeilen, die ELSTERs Anleitung zur FE-V-Objekt nur als Abschnitt nennt,
-    „ungeprüft“ (das Formular selbst war nicht abrufbar). **Hausgeld** (bisher offen): was in die Erhaltungsrücklage geht, ist
+    Wahl), bei nur einem Objekt gleich in seinem Formular; die Zeilen der FE-V-Objekt 2025 am
+    amtlichen Vordruck geprüft (fragdenstaat.de), 2026 aus ELSTERs Anleitung – was sie nur als Abschnitt nennt, aus 2025, „ungeprüft“. **Hausgeld** (bisher offen): was in die Erhaltungsrücklage geht, ist
     erst abziehbar, wenn die Gemeinschaft es ausgibt (BFH IX R 19/24) – je Bereich, Objekt und Jahr drei Beträge aus der Jahresabrechnung (nicht
     umlagefähig, in die Rücklage, daraus ausgegeben) statt die Zahlung aufzuteilen; ohne Eintrag wie bisher das ganze Hausgeld; eine
     eigene Kategorie „…rücklage“ zählt nicht als Ausgabe. Nicht abgebildet: Zurechnung auf Ehegatten, verbilligte Vermietung (§ 21
@@ -2168,7 +2168,8 @@ Fertig, wenn
   E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
   umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
-  Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2025, die Kontor als „ungeprüft“ zeigt, am Formular prüfen;
+  Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
+  sobald es ihn gibt (der von 2025 erschien im September 2025);
 - die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite

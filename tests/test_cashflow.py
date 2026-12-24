@@ -7378,14 +7378,15 @@ class RentalForm(unittest.TestCase):
 
     def test_forms_of_each_year(self):
         """Each year's form: its lines once each in its order, the years between 2023 (one line fewer) and 2026; another year the nearest
-        one, "ungeprüft"; what the guide does not name of a partnership's form marked line by line."""
+        one, "ungeprüft"; a partnership's form of 2025 as printed, what the guide of 2026 does not name marked line by line."""
         import rental_form as rf
         for kind, years in rf.FORMS.items():
             for y, f in years.items():
                 self.assertEqual(set(f["lines"]), set(rf.ORDER), (kind, y))
-                firsts = [f["lines"][k][0][0] for k in rf.ORDER if k not in f.get("span", ())]
+                firsts = [f["lines"][k][0][0] for k in rf.form("private" if kind == "v" else "asset_partnership", y)["order"]]
                 self.assertEqual(firsts, sorted(firsts), (kind, y))
                 self.assertEqual(len(set(firsts)), len(firsts), (kind, y))
+                self.assertEqual([k for k in rf.form("private" if kind == "v" else "asset_partnership", y)["order"] if k != "input_vat"], [k for k in rf.ORDER if k != "input_vat"])
                 self.assertTrue(f["source"])
         self.assertEqual([rf.form("private", y)["lines"]["interest"]["line"] for y in (2023, 2024, 2025, 2026)], ["45/47", "46/48", "46/48", "46/48"])
         self.assertEqual([rf.form("private", y)["lines"]["surplus"]["line"] for y in (2023, 2024)], ["84", "85"])
@@ -7393,8 +7394,17 @@ class RentalForm(unittest.TestCase):
             f = rf.form("private", y)
             self.assertEqual(((f["year"], f["checked"]), any(x["checked"] for x in f["lines"].values())), (want, want[1]), y)
         fe = rf.form("asset_partnership", 2025)
-        self.assertEqual((fe["kind"], fe["lines"]["rent_home"], fe["lines"]["upkeep"]["line"], fe["lines"]["upkeep"]["checked"]),
-                         ("fe", {"line": "13", "kz": "", "name": rf.NAMES["rent_home"], "checked": True}, "53–71", False))
+        self.assertEqual((fe["kind"], fe["lines"]["rent_home"]), ("fe", {"line": "13", "kz": "110", "name": rf.NAMES["rent_home"], "checked": True}))
+        self.assertTrue(all(x["checked"] for x in fe["lines"].values()))
+        self.assertEqual({k: (fe["lines"][k]["line"], fe["lines"][k]["kz"]) for k in ("vat_refund", "sum_income", "upkeep", "spread_total", "spread_now", "spread_4", "spread_1", "sum_costs", "surplus", "input_vat")},
+                         {"vat_refund": ("26", "121"), "sum_income": ("30", ""), "upkeep": ("53", "147"), "spread_total": ("55", "149"), "spread_now": ("56/58", "150"), "spread_4": ("59/61", ""),
+                          "spread_1": ("68/70", ""), "sum_costs": ("82", ""), "surplus": ("85", "199"), "input_vat": ("86", "197")})
+        self.assertEqual((fe["lines"]["spread_4"]["name"], fe["lines"]["spread_1"]["name"]), ("Erhaltungsaufwendungen aus 2021", "Erhaltungsaufwendungen aus 2024"))
+        later = rf.form("asset_partnership", 2026)          # (its guide names the lines, not all of them, and no numbers)
+        self.assertEqual([k for k in rf.ORDER if not later["lines"][k]["checked"]], [k for k in rf.ORDER if k in rf.FORMS["fe"][2026]["assumed"]])
+        self.assertEqual({k: x["line"] for k, x in later["lines"].items()}, {k: x["line"] for k, x in fe["lines"].items()})
+        self.assertEqual({x["kz"] for x in later["lines"].values()}, {""})
+        self.assertFalse(any(x["checked"] for x in rf.form("asset_partnership", 2027)["lines"].values()))
         self.assertTrue(all(u.startswith("https://www.elster.de/") for u in rf.ELSTER_URL.values()))
         self.assertEqual({r for v in rf.CHOICES.values() for r in v} - set(rf.INCOME) - set(rf.COSTS), set())
         self.assertEqual(rf.typed({"rent_home": 10.99, "settle": -0.01, "admin": 10.01, "allocable": -5.5, "input_vat": 3.99}),
@@ -7506,12 +7516,16 @@ class RentalForm(unittest.TestCase):
                         self.assertTrue(all(abs(whole[k] - got[k]) < 1 for k in got if k not in rf.SUMS), (whole, got))
                         self.assertTrue(all(whole[k] <= got[k] if k in rf.INCOME else whole[k] >= got[k] for k in got if k not in rf.SUMS + rf.NOTES))
                         self.assertTrue(all(got[k] > 0 for k in ("finance", "annuity", "interest", "upkeep", "admin", "other_costs", "afa_building", "afa_assets") if k in got), got)
-                        self.assertEqual([x["row"] for x in o["rows"]], [k for k in rf.ORDER if k in got])
+                        self.assertEqual([x["row"] for x in o["rows"]], [k for k in r["form"]["order"] if k in got])
                         for c in o["categories"]:
                             self.assertIn(c["row"], rf.CHOICES["in"] + rf.CHOICES["out"])
                             self.assertTrue(c["own"] or c["row"] == c["suggested"], c)
                     if r["partners"]:
                         self.assertAlmostEqual(sum(x["amount"] for x in r["partners"]), r["surplus"], 2)
+                entity, y = rnd.choice(["private", "asset_partnership"]), rnd.randrange(2015, 2045)          # the form of any year: each row its own line, none "checked" but in a year Kontor knows
+                f = rf.form(entity, y); ls_ = [x["line"] for x in f["lines"].values()]
+                self.assertEqual((len(set(ls_)), all(re.fullmatch(r"\d+(/\d+)?", x) for x in ls_)), (len(rf.ORDER), True))
+                self.assertEqual((f["kind"], any(x["checked"] for x in f["lines"].values())), ("fe" if entity != "private" and y >= 2025 else "v", y in rf.FORMS[f["kind"]]))
 
 
 class MockData(Reconciles):

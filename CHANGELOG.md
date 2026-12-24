@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.303 (2026-12-24 16:08)
+- Steuer: Anlage FE-V-Objekt 2025 – alle Zeilen und Kennzahlen am amtlichen Vordruck geprüft, kein „ungeprüft“ mehr
+- Steuer: Vorsteuer steht dort wie im Vordruck unter dem Überschuss
+
 ## 3.18.302 (2026-12-24 15:52)
 - Steuer: Neuer Reiter „Anlage V“ – je Objekt jede Zeile des Formulars mit Betrag, ein Klick kopiert ihn für ELSTER
 - Steuer: Miete nach Mietvertrag in Miete, Umlagen und Umsatzsteuer aufgeteilt; Zeile je Kategorie änderbar

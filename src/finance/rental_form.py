@@ -90,30 +90,30 @@ def _v(shift: int) -> Dict[str, tuple]:
             "input_vat": ((83 + s,), "59"), "surplus": ((84 + s,), "")}
 
 
-# Anlage FE-V-Objekt (from 2025): the lines the guide names; "span" where it only names the block they lie in, "assumed" where a
-# line follows from those around it. No numbers (Kennzahlen): the guide names none.
-_FE = {"rent_home": ((13,), ""), "rent_other": ((16,), ""), "rent_family": ((17,), ""), "advances": ((18,), ""), "settle": ((19,), ""),
-       "family_advances": ((20,), ""), "family_settle": ((21,), ""), "arrears": ((23,), ""), "spaces": ((24,), ""), "vat_in": ((25,), ""),
-       "vat_refund": ((26,), ""), "other_income": ((27, 29), ""), "sum_income": ((30,), ""), "afa_building": ((31, 33), ""),
-       "afa_assets": ((40, 43), ""), "interest": ((44, 46), ""), "finance": ((47, 49), ""), "annuity": ((50, 52), ""),
-       "upkeep": ((53, 71), ""), "spread_total": ((53, 71), ""), "spread_now": ((53, 71), ""), "spread_4": ((53, 71), ""), "spread_3": ((53, 71), ""),
-       "spread_2": ((53, 71), ""), "spread_1": ((53, 71), ""), "allocable": ((72, 74), ""), "admin": ((75, 77), ""), "vat_out": ((78,), ""),
-       "other_costs": ((79, 81), ""), "sum_costs": ((82,), ""), "input_vat": ((85, 86), ""), "surplus": ((85, 86), "")}
-_FE_SPAN = ("upkeep", "spread_total", "spread_now", "spread_4", "spread_3", "spread_2", "spread_1", "input_vat", "surplus")
-_FE_ASSUMED = ("vat_refund", "sum_income", "finance", "annuity", "vat_out", "sum_costs")
+# Anlage FE-V-Objekt (from 2025), as the form has them. The shares of earlier years' upkeep have no number of their own there, only
+# their sum (line 71, 155)
+_FE = {"rent_home": ((13,), "110"), "rent_other": ((16,), "111"), "rent_family": ((17,), "112"), "advances": ((18,), "113"), "settle": ((19,), "114"),
+       "family_advances": ((20,), "115"), "family_settle": ((21,), "116"), "arrears": ((23,), "118"), "spaces": ((24,), "119"), "vat_in": ((25,), "120"),
+       "vat_refund": ((26,), "121"), "other_income": ((27, 29), "122"), "sum_income": ((30,), ""), "afa_building": ((31, 33), "140"),
+       "afa_assets": ((40, 43), "143"), "interest": ((44, 46), "144"), "finance": ((47, 49), "145"), "annuity": ((50, 52), "146"),
+       "upkeep": ((53,), "147"), "spread_total": ((55,), "149"), "spread_now": ((56, 58), "150"), "spread_4": ((59, 61), ""), "spread_3": ((62, 64), ""),
+       "spread_2": ((65, 67), ""), "spread_1": ((68, 70), ""), "allocable": ((72, 74), "156"), "admin": ((75, 77), "157"), "vat_out": ((78,), "158"),
+       "other_costs": ((79, 81), "159"), "sum_costs": ((82,), ""), "input_vat": ((86,), "197"), "surplus": ((85,), "199")}
+# what the guide of a later year does not name line by line (only the section, or not at all): taken over from the form of 2025
+_FE_ASSUMED = ("upkeep", "spread_total", "spread_now", "spread_4", "spread_3", "spread_2", "spread_1", "input_vat", "surplus",
+               "vat_refund", "sum_income", "finance", "annuity", "vat_out", "sum_costs")
 
 # "v": Anlage V, checked line by line against the official blank form (formulare-bfinv.de, 034032 of 2023, 2024 and 2025); 2026
-# against ELSTER's guide, which names the same lines as 2025. "fe": Anlage FE-V-Objekt, against ELSTER's guide to the
-# Feststellungserklärung (help_fein_<year>) -- it names the block, not each line.
+# against ELSTER's guide, which names the same lines as 2025. "fe": Anlage FE-V-Objekt, 2025 line by line against the official form;
+# 2026 against ELSTER's guide to the Feststellungserklärung, which names no numbers and not every line ("assumed").
 FORMS: Dict[str, Dict[int, dict]] = {
     "v": {2023: {"checked": True, "source": "Vordruck Anlage V 2023 (formulare-bfinv.de)", "lines": _v(0)},
           2024: {"checked": True, "source": "Vordruck Anlage V 2024 (formulare-bfinv.de)", "lines": _v(1)},
           2025: {"checked": True, "source": "Vordruck Anlage V 2025 (formulare-bfinv.de)", "lines": _v(1)},
           2026: {"checked": True, "source": "ELSTER, Anleitung zur Anlage V 2026 (help_est_ufa_10_2026)", "lines": _v(1)}},
-    "fe": {2025: {"checked": True, "source": "ELSTER, Anleitung zur Feststellungserklärung 2025 (help_fein_2025)", "lines": _FE,
-                  "span": _FE_SPAN, "assumed": _FE_ASSUMED},
-           2026: {"checked": True, "source": "ELSTER, Anleitung zur Feststellungserklärung 2026 (help_fein_2026)", "lines": _FE,
-                  "span": _FE_SPAN, "assumed": _FE_ASSUMED}},
+    "fe": {2025: {"checked": True, "source": "Vordruck Anlage FE-V-Objekt 2025 (2025FEVObj001 bis 004, September 2025; fragdenstaat.de)", "lines": _FE},
+           2026: {"checked": True, "source": "ELSTER, Anleitung zur Feststellungserklärung 2026 (help_fein_2026)",
+                  "lines": {row: (n, "") for row, (n, kz) in _FE.items()}, "assumed": _FE_ASSUMED}},
 }
 # ELSTER's returns the form belongs to (opened in your browser by a link -- Kontor itself never connects to ELSTER)
 ELSTER_URL = {"private": "https://www.elster.de/eportal/formulare-leistungen/alleformulare/est",
@@ -123,8 +123,8 @@ FORM_NAMES = {"v": "Anlage V", "fe": "Anlage FE-V-Objekt"}
 
 def form(entity: str, year: int) -> dict:
     """The form of an entity (its legal form) and year: {"kind": "v" or "fe", "name", "year": the form's year, "checked": whether it
-    is the year's own (else the nearest one Kontor knows, "ungeprüft"), "lines": {row: {"line": "33/35" or "53–71", "kz", "name",
-    "checked": that line itself}}, "order", "url"}."""
+    is the year's own (else the nearest one Kontor knows, "ungeprüft"), "lines": {row: {"line": "33/35", "kz", "name", "checked": that
+    line itself}}, "order", "url"}."""
     kind = "fe" if entity == "asset_partnership" and year >= 2025 else "v"
     known = FORMS[kind]
     own = year in known
@@ -133,11 +133,10 @@ def form(entity: str, year: int) -> dict:
     ok = own and bool(f["checked"])
     lines = {}
     for row, (n, kz) in f["lines"].items():
-        span = row in f.get("span", ())
         name = NAMES[row].replace("{0}", str(year)).replace("{1}", str(year - int(row[-1])) if row.startswith("spread_") and row[-1].isdigit() else "")
-        lines[row] = {"line": ("–" if span else "/").join(str(x) for x in n), "kz": kz, "name": name,
-                      "checked": ok and not span and row not in f.get("assumed", ())}
-    return {"kind": kind, "name": FORM_NAMES[kind], "year": y, "checked": ok, "lines": lines, "order": list(ORDER), "url": ELSTER_URL[entity]}
+        lines[row] = {"line": "/".join(str(x) for x in n), "kz": kz, "name": name,
+                      "checked": ok and row not in f.get("assumed", ())}
+    return {"kind": kind, "name": FORM_NAMES[kind], "year": y, "checked": ok, "lines": lines, "order": sorted(ORDER, key=lambda r: f["lines"][r][0]), "url": ELSTER_URL[entity]}
 
 
 # -- which line a category goes to --------------------------------------------------------------------------------------------
