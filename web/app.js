@@ -125,12 +125,17 @@ function applyStatic() {
 async function syncLang() {
   // after the sign-in: the language chosen on the sign-in page goes to the service, otherwise the page takes Kontor's. From another
   // device too (the service asks for Face ID, as for every change from there) -- where it is not taken (declined, only looking),
-  // the page takes Kontor's: page and service never speak two languages (the demo keeps the choice: it changes nothing)
+  // the page takes Kontor's: page and service never speak two languages (the demo keeps the choice: it changes nothing). Locked
+  // before the answer came -- by a lock, at the Mac and seen by this request, or with its Face ID still asked (an answer after
+  // the lock is not taken: the service may have saved it or not): asked again at the next sign-in, the page as it is -- not the
+  // language the service had before, and not loaded anew behind the sign-in
   let pending = false; try { pending = LS.get('kontor.lang.pending') === '1'; LS.del('kontor.lang.pending'); } catch (e) {}
   const cfg = ((S.CFG || {}).ui || {}).language || 'de';
   if (pending && cfg !== LANG && !OFFLINE.mode) {
     if (!IS_LOCAL && demoOn()) return;
-    try { const r = await api('/api/language', {language: LANG}); S.CFG.ui = Object.assign(S.CFG.ui || {}, {language: r.language}); return; } catch (e) { if (IS_LOCAL) return; }
+    const auth = AUTH.n;
+    try { const r = await api('/api/language', {language: LANG}); S.CFG.ui = Object.assign(S.CFG.ui || {}, {language: r.language}); return; }
+    catch (e) { if (e.stale || auth !== AUTH.n) { try { LS.set('kontor.lang.pending', '1'); } catch (x) {} return; } if (IS_LOCAL) return; }
   }
   if (cfg !== LANG) setLang(cfg);
 }
@@ -1665,8 +1670,10 @@ function findStep(d) {
   if (el) el.scrollIntoView({block: 'center', inline: 'nearest'});
 }
 
+// Locked (or signed in anew) before it is done: this sign-in is over -- nothing more drawn or asked behind the sign-in, no "not
+// signed in" below it (what was asked before the lock is not taken: api), the page not loaded anew (syncLang)
 async function enterApp() {
-  AUTH.n++;
+  const auth = ++AUTH.n;
   if (demoOn() !== DEMO_PAGE && (DEMO_PAGE || $('#main').childElementCount || WIPE.done)) { history.replaceState(null, '', demoOn() ? '#overview' : location.pathname); location.reload(); return; }     // into or out of the demo: anew
   if (!WIPE.fresh) WIPE.fresh = wipeFresh();
   if (SESSION && SESSION.setup_needed) SESSION = Object.assign({}, SESSION, {setup_needed: false});          // signed in: a password is set -- a lock without a new look at the session (idle) shows the sign-in, not the first start's form
@@ -1677,9 +1684,11 @@ async function enterApp() {
   demoUi();
   // nothing on the page yet (signed in after an update, the service still starting): something that turns, not a dark window
   if (!$('#main').childElementCount) $('#main').innerHTML = `<div class="loading"><span class="spin"></span>${t('0_wird_geladen', 'Kontor')}</div>`;
-  await loadAll();
+  try { await loadAll(); } catch (e) { if (auth !== AUTH.n && (e.stale || e.status === 401)) return; throw e; }          // (any other error is said)
+  if (auth !== AUTH.n) return;
   if (!OFFLINE.mode && checkVersion((S.STATUS || {}).version)) return;        // signed in again after an update: the new files first
   await syncLang();
+  if (auth !== AUTH.n) return;
   // straight into the setup, at its first open step: on the very first start (nothing set up yet) and the first time Kontor
   // opens as an app at the Mac (created in step 1 -- the setup goes on here)
   if (demoOn() && DEMO_OFF.has((location.hash.slice(1).split(/[/?]/)[0]))) history.replaceState(null, '', '#overview');

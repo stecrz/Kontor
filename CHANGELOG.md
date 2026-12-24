@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.301 (2026-12-24 15:17)
+- Anmeldung: Sperren während der Anmeldung lädt die Seite nicht mehr neu, auch vom iPhone mit offener Face-ID-Frage; die gewählte Sprache bleibt
+- Anmeldung: kein „Nicht angemeldet.“ mehr nach Sperren während des Ladens
+
 ## 3.18.300 (2026-12-24 14:09)
 - Entwicklung: Nachtlauf – Prüfung der Abschreibung reicht bis zum Ende auch bei 1 % im Jahr, drei gefundene Fälle fest aufgenommen
 

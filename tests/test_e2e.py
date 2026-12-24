@@ -17978,8 +17978,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 ph.wait_for_selector("#login-pw"); self._sign_in(ph)
                 stored(ph, lambda: store.load("config.json")["ui"].get("language") == "en")
                 self.assertFalse(ph.evaluate("IS_LOCAL")); self.assertEqual(ph.evaluate("document.documentElement.lang"), "en")
-                # (not awaited in the page: the sign-in shown again may come with the page loaded anew -- that ended the evaluate once)
-                ph.evaluate("() => { lockNow(); }"); ph.wait_for_selector("#login:not(.hidden)"); self._sign_in(ph)
+                ph.evaluate("lockNow()"); ph.wait_for_selector("#login:not(.hidden)"); self._sign_in(ph)          # (awaited: never loaded anew by it)
                 until(ph, "!!(S.CFG && S.CFG.ui)")           # (the lock emptied the page: the settings are read anew after the sign-in)
                 self.assertEqual(ph.evaluate("[LANG, S.CFG.ui.language]"), ["en", "en"])          # ... and it holds beyond the session
                 ph.evaluate("api('/api/language', {language: 'de'})"); self.assertEqual(store.load("config.json")["ui"]["language"], "de")

@@ -438,6 +438,109 @@ def qr_read(m):
     return raw.decode("utf-8"), {"version": version, "level": level, "mask": mask}
 
 
+class LockWhileSigningIn(unittest.TestCase):
+    """Locked while the page still signs in (enterApp: loadAll, then syncLang) -- one of its requests on its way or its answer not
+    yet taken, the language chosen on the sign-in page being saved (its Face ID still asked, from the iPhone), at the Mac or from
+    the iPhone (the page's side: kontor.testRemote), by ⌘L, at the Mac and seen by the next request or by the request held itself:
+    the sign-in stands, the page is not loaded anew, nothing is drawn behind it, no error below it, the language chosen kept;
+    signed in again, page and service speak the language chosen (it was saved, or it is sent again) or the one they spoke.
+    KONTOR_CLICK_SEEDS fixed cases (3 by hand; nightly.yml: more, and new ones); KONTOR_FUZZ_SEED=<number> walks one again."""
+    ASKS = ["/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories"]
+    # what the review found: the language's Face ID left open by a lock (47 at the Mac, 54 by ⌘L), its request seeing the lock
+    # itself (94 from the iPhone: loaded anew in the language before; 171 at the Mac: the choice lost)
+    FOUND = [47, 54, 94, 171]
+    # one request of the sign-in held -- before it goes out or after its answer came --, let go once the page is locked; or the
+    # language, its Face ID asked in Kontor's own window to tap (as on the iPhone, where Face ID needs a tap), left open
+    HOLD = """([path, when]) => {
+        const real = window.fetch; window.__held = ''; window.__go = null; const gate = new Promise(r => { window.__go = r; });
+        window.fetch = async (u, o) => {
+          if (new URL(String(u), location.href).pathname !== path || window.__held) return real(u, o);
+          if (when === 'faceid') { window.__held = 'faceid';
+            return new Response(JSON.stringify({confirm: 'needed', error: 'Face ID'}), {status: 403, headers: {'Content-Type': 'application/json'}}); }
+          window.__held = 'waiting';
+          if (when === 'request') { await gate; return real(u, o); }
+          const r = await real(u, o); window.__held = 'answered'; await gate; return r; };
+        window.faceConfirm = () => pkTap(() => new Promise(() => {}));
+        const enter = enterApp; window.__entered = 0;
+        window.enterApp = async (...a) => { try { return await enter(...a); } finally { window.__entered++; } };
+        window.addEventListener('beforeunload', () => sessionStorage.setItem('__unload', '1')); }"""
+
+    def test_random_lock_while_signing_in(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright missing")
+        import test_e2e as E
+        import fixtures as F
+        page = E.PageLogicBrowserTest                    # (its service and sign-in)
+        d, store, app, srv = page._open(self)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                try:
+                    first = b.new_page(); first.goto(url); page._sign_in(first, first=True); first.close()
+                    for seed in F.fuzz_seeds("Sperren während der Anmeldung", "KONTOR_CLICK_SEEDS", 3, self.FOUND):
+                        with self.subTest(seed=seed):
+                            self.case(E, b, url, store, app, random.Random(seed), seed)
+                finally:
+                    b.close()
+        finally:
+            page._close(self, d, app, srv)
+
+    def case(self, E, b, url, store, app, rnd, seed):
+        had = rnd.choice(["de", "en"])
+        remote, change = rnd.random() < 0.6, rnd.random() < 0.7
+        chosen = ("en" if had == "de" else "de") if change else had
+        hold = rnd.choice(self.ASKS + (["/api/language"] * 3 if change else []))
+        when = rnd.choice(["request", "answer"] + (["faceid", "faceid"] if remote and hold == "/api/language" else []))
+        how = rnd.choice(["lock", "lock", "elsewhere"] + (["unnoticed"] if when == "request" else []))
+        case = "seed %d: %s, %s, %s gehalten (%s), %s" % (seed, "iPhone" if remote else "Mac", "%s -> %s" % (had, chosen) if change else had,
+                                                       hold, when, how)
+        cfg = copy.deepcopy(app.config); cfg.setdefault("ui", {})["language"] = had; app.save_config(cfg)
+        ctx = b.new_context(viewport={"width": 430 if remote else 1360, "height": 900})
+        ctx.add_init_script("localStorage.getItem('kontor.lang') || localStorage.setItem('kontor.lang', %s)%s"
+                            % (json.dumps(had), "; localStorage.setItem('kontor.testRemote', '1')" if remote else ""))
+        pg = ctx.new_page(); errors, loads = [], []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("load", lambda q: loads.append(q.url))       # (loaded anew -- a new hash or history entry is no load)
+        try:
+            pg.goto(url); pg.wait_for_selector("#login-pw")
+            if change:
+                with pg.expect_navigation(): pg.select_option("#lang-sel", chosen)
+                pg.wait_for_selector("#login-pw")
+            pg.evaluate(self.HOLD, [hold, when]); seen = len(loads)
+            pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn")
+            if when == "faceid":
+                pg.wait_for_selector("#pk-tap button[data-a='no']")
+            else:
+                E.until(pg, "window.__held === %s" % json.dumps("waiting" if when == "request" else "answered"))
+            if how == "lock":
+                pg.evaluate("lockNow()")                 # (awaited: a page loaded anew by it would end it)
+            elif how == "elsewhere":                     # locked at the Mac, seen with the page's next request
+                app.sessions.drop_all(); pg.evaluate("api('/api/status').catch(() => null)")
+            else:                                        # locked at the Mac, seen by the request held itself
+                app.sessions.drop_all(); pg.evaluate("window.__go && window.__go()")
+            pg.wait_for_selector("#login:not(.hidden)")
+            pg.evaluate("window.__go && window.__go()")
+            pg.wait_for_function("() => window.__entered >= 1 || sessionStorage.getItem('__unload') === '1'", timeout=15000)
+            got = pg.evaluate("""() => ({unload: sessionStorage.getItem('__unload'), shell: !$('#shell').classList.contains('hidden'),
+                                       login: !$('#login').classList.contains('hidden'), err: $('#login-err').textContent.trim(),
+                                       drawn: !!$('#main [data-ex]'), data: !!(S.DATA || S.CFG || S.STATUS), tap: !!$('#pk-tap'),
+                                       lang: LANG, pending: localStorage.getItem('kontor.lang.pending')})""")
+            self.assertEqual((got["unload"], len(loads) - seen), (None, 0), case + ": loaded anew behind the sign-in")
+            self.assertEqual((got["shell"], got["login"], got["err"], got["drawn"], got["data"], got["tap"]), (False, True, "", False, False, False), case)
+            self.assertEqual((got["lang"], got["pending"]), (chosen, "1" if change else None), case + ": the language chosen kept")
+            # signed in again: one language on both sides -- the one chosen
+            E.PageLogicBrowserTest._sign_in(pg)
+            E.until(pg, "window.__entered >= 2 && !!(S.CFG && S.CFG.ui && S.STATUS)")
+            self.assertEqual(pg.evaluate("[LANG, S.CFG.ui.language, localStorage.getItem('kontor.lang.pending')]"), [chosen, chosen, None], case)
+            self.assertEqual((store.load("config.json").get("ui") or {}).get("language") or "de", chosen, case)
+            self.assertEqual((len(loads) - seen, errors), (0, []), case)
+        finally:
+            ctx.close()
+
+
 class QrCode(unittest.TestCase):
     def test_reed_solomon_and_bits(self):
         # the classic example ("HELLO WORLD", version 1-M): its data codewords and the error correction that belongs to them
