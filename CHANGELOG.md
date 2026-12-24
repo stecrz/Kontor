@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.300 (2026-12-24 14:09)
+- Entwicklung: Nachtlauf – Prüfung der Abschreibung reicht bis zum Ende auch bei 1 % im Jahr, drei gefundene Fälle fest aufgenommen
+
 ## 3.18.299 (2026-12-24 01:13)
 - Immobilien: Abschreibung nach einer Erstattung, die höher ist als der Restwert – Restbuchwert nie negativ, nie mehr abgeschrieben als gezahlt
 - Immobilien: Verkaufskosten in gleicher Höhe wie eine Wertanpassung zählen nicht mehr als Einzahlung ins Konto der Immobilie – Verkaufserlös stimmt

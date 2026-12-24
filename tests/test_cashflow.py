@@ -3882,7 +3882,7 @@ class Depreciation(unittest.TestCase):
         except ValueError as e:
             self.assertTrue(str(e).startswith("dep_err_"), e)
             s = D.settings(raw)
-        far = range(y0, y0 + 110)
+        far = range(y0, y0 + 150)                        # (until all is written off: up to 15 years declining, then 100 at 1 %, later costs from their own year)
         business = rnd.random() < 0.2                    # (held by a company: no upkeep spread, § 82b EStDV)
         reg = D.build(s, calc, rows, far, business)
         self.assertEqual(reg, D.build(D.settings(raw), calc, copy.deepcopy(rows), far, business))
