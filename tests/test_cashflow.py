@@ -3432,6 +3432,35 @@ class Depreciation(unittest.TestCase):
         reg = self.build(raw, rows)
         self.assertEqual(([h["kind"] for h in reg["hints"]], reg["building"]["cost"]), (["mismatch"], 336210.0))     # (448,280 x 75 %: the notary all to the cost)
 
+    def test_refund_beyond_what_is_left(self):
+        """A refund larger than what is left of the building: no AfA below 0, a book value of 0 -- never less --, and the rest of
+        it off what is paid later: in all, what was paid is written off. 100,000 in January 2020, half building, 2 %: 1,000 a year;
+        48,000 back in 2023 (3,000 written off, 2,000 paid by then): nothing; 11,000 paid in 2025: 13,000 x 2 % = 260 a year, 9,740
+        left at its end. A refund before its costs: 1,000 back in 2023, 11,000 paid in January 2024 -- 10,000 x 2 % = 200. Declining
+        balance: 100,000 in January 2025 -- 5,000, 4,750; 95,000 back in 2027 (9,750 written off, 5,000 paid by then): nothing;
+        14,750 paid in 2028: 10,000 left x 5 % = 500, then 475 -- or straight-line from 2028: 10,000 left x 3 % = 300."""
+        rows = [self.row(1, "2020-01-10", -100000.0, "Kaufpreis"), self.row(2, "2023-05-02", 48000.0, "Modernisierung", "Baufirma · Gutschrift"),
+                self.row(3, "2025-03-04", -11000.0, "Modernisierung", "Baufirma")]
+        raw = {"share": 50, "rate": 2}
+        reg = self.build(raw, rows, years=range(2020, 2075))
+        got = self.afa(reg)
+        self.assertEqual([got.get(str(y), 0.0) for y in range(2020, 2027)], [1000.0, 1000.0, 1000.0, 0.0, 0.0, 260.0, 260.0])
+        self.assertEqual([reg["years"][str(y)]["building_book"] for y in range(2022, 2027)], [47000.0, 0.0, 0.0, 9740.0, 9480.0])
+        self.assertEqual((reg["building"]["cost"], round(sum(got.values()), 2)), (13000.0, 13000.0))
+        reg = self.build(raw, rows[:2])                                     # (nothing paid later: what is written off stays)
+        self.assertEqual((sum(self.afa(reg).values()), reg["building"]["cost"], reg["years"]["2030"]["building_book"]), (3000.0, 2000.0, 0.0))
+        reg = self.build(raw, [self.row(1, "2023-01-03", 1000.0, "Modernisierung", "Gutschrift"), self.row(2, "2024-01-05", -11000.0, "Modernisierung")])
+        self.assertEqual((self.afa(reg)["2024"], reg["years"]["2023"]["building_book"], reg["years"]["2024"]["building_book"]), (200.0, 0.0, 9800.0))
+        raw = {"share": 100, "housing": True, "degressive": True, "construction_start": "2024-03"}
+        rows = [self.row(1, "2025-01-10", -100000.0, "Kaufpreis"), self.row(2, "2027-05-02", 95000.0, "Modernisierung", "Baufirma · Gutschrift"),
+                self.row(3, "2028-03-04", -14750.0, "Modernisierung", "Baufirma")]
+        reg = self.build(raw, rows)
+        self.assertEqual(reg["building"]["method"], "degressive")
+        self.assertEqual(self.afa(reg), {"2025": 5000.0, "2026": 4750.0, "2028": 500.0, "2029": 475.0, "2030": 451.25})
+        self.assertEqual([reg["years"][str(y)]["building_book"] for y in range(2026, 2030)], [90250.0, 0.0, 9500.0, 9025.0])
+        reg = self.build(dict(raw, linear_from=2028), rows)
+        self.assertEqual([self.afa(reg).get(str(y), 0.0) for y in range(2025, 2030)], [5000.0, 4750.0, 0.0, 300.0, 300.0])
+
     def test_rate_life_and_rounding(self):
         """A building of 120,000 by hand (share 100 %), completed 2023 (3 %): 3,600.00 a year; with a remaining life of 33 years
         (appraisal) 1/33: 3,636.36, then 3,636.37 (7,272.727 rounded as a whole) -- and the sum is the cost, to the cent."""
@@ -3541,6 +3570,7 @@ class Depreciation(unittest.TestCase):
         self.assertEqual((reg["tax_parts"][2], [b["default"] for b in reg["bookings"]]), ([["sale", 400000.0, False]], ["price", "sale"]))
         alone = self.build({"share": 80, "rate": 2}, [self.row(1, "2024-03-01", 5000.0, "Modernisierung", "Baufirma · Gutschrift")])
         self.assertTrue(all(v["building"] >= 0 and v["building_book"] >= 0 for v in alone["years"].values()))
+        self.assertEqual((alone["building"]["cost"], self.afa(alone), self.afa(alone, "building_book")), (0.0, {}, {}))
         # a split set for 1,190 (net 1,000), the booking now 595
         rows = [self.row(1, "2024-01-03", -100000.0, "Kaufpreis"), self.row(2, "2024-03-01", -1190.0, "Modernisierung", "Baufirma", rate=19, deduct=True)]
         raw = {"share": 80, "rate": 2, "tx": {"2": {"parts": [{"kind": "building", "amount": -1190.0}], "net": 1000.0}}}
@@ -3705,11 +3735,57 @@ class Depreciation(unittest.TestCase):
         small items, sales; random splits, rates, lives, transfers, homes, declining balance, spreads, the 15 % line moved or not):
         every booking's parts in the tax add up to it; the building is the sum of its additions, land and building the share of
         price and closing costs to the cent; no AfA below zero, none before the transfer or after the sale; written off in full
-        when nothing is sold and the years reach far enough -- building, inventory and spread upkeep each to the cent; built twice
-        the same; an override sent at random either refused with its code or one that adds up."""
+        when nothing is sold and the years reach far enough -- building, inventory and spread upkeep each to the cent (a refund
+        beyond what is left takes nothing back); built twice the same; an override sent at random either refused with its code or
+        one that adds up. And registers of building work and refunds of any size in any order (random_refunds)."""
         for seed in F.fuzz_seeds("Abschreibung"):
             with self.subTest(seed=seed), F.case(seed):
                 self.random_register(random.Random(seed))
+                self.random_refunds(random.Random(seed * 31 + 5))
+
+    def random_refunds(self, rnd):
+        """Building work paid and refunded at random -- refunds before their costs, larger than what is left --, linear, declining,
+        with a switch: each year's book value is what was paid by then less what is written off, never below 0; nothing is
+        written off in a year in which no more is paid by its end than was written off before it; in all, what was paid -- or what
+        was written off before the last refund, where that is more."""
+        y0, rows, paid = rnd.randint(2015, 2026), [], defaultdict(int)
+        for i in range(rnd.randint(1, 8)):
+            c = round(rnd.choice([rnd.uniform(1, 500), rnd.uniform(500, 200000)]), 2) * rnd.choice([-1, -1, 1])
+            y = y0 + rnd.choice([0, rnd.randint(0, 12), rnd.randint(0, 40)])
+            rows.append(self.row(i + 1, "%04d-%02d-%02d" % (y, rnd.randint(1, 12), rnd.randint(1, 28)), c, "Modernisierung", "Baufirma"))
+            paid[y] -= round(c * 100)
+        raw = rnd.choice([{"rate": round(rnd.uniform(1, 10), 2)}, {"life": rnd.randint(10, 60)}, {"housing": True, "degressive": True, "construction_start": "2024-06"}])
+        if raw.get("degressive") and rnd.random() < 0.6:
+            raw["linear_from"] = y0 + rnd.randint(1, 30)
+        if rnd.random() < 0.5:                           # (from the transfer: work paid before it counts from then on)
+            raw["from"] = "%04d-%02d" % (y0, rnd.randint(1, 12))
+        reg = self.DEP.build(self.DEP.settings(raw), None, rows, range(y0, y0 + 200))
+        so_far = written = 0
+        for y in range(y0, y0 + 200):
+            v = reg["years"].get(str(y))
+            so_far += paid[y]
+            if v is None:                                # (before the first asset)
+                self.assertEqual((so_far, written), (0, 0), y)
+                continue
+            a = round(v["building"] * 100)
+            self.assertGreaterEqual(a, 0, (y, v))
+            if so_far <= written:
+                self.assertEqual(a, 0, (y, v))
+            written += a
+            self.assertEqual(round(v["building_book"] * 100), max(so_far - written, 0), (y, v))
+        self.assertEqual(round(reg["building"]["cost"] * 100), max(so_far, 0))
+        if "linear_from" in raw or not raw.get("degressive"):
+            self.written_off(reg["building"], {int(y): v for y, v in reg["years"].items()})
+
+    def written_off(self, bld, afa):
+        """In all what was paid is written off -- where a refund went beyond what was left, what was written off by then (it takes
+        nothing back): more than was paid only then, and nothing after it."""
+        total, cost = round(sum(v["building"] for v in afa.values()) * 100), round(bld["cost"] * 100)
+        if total != cost:
+            back = [int(a["start"][:4]) for a in bld["additions"] if a["cost"] < 0]
+            self.assertTrue(back and total > cost, (total, cost, back))
+            self.assertEqual(total, round(sum(v["building"] for y, v in afa.items() if y <= max(back)) * 100))
+        self.assertEqual(afa[max(afa)]["building_book"], 0.0)
 
     def random_register(self, rnd):
         D = self.DEP
@@ -3848,8 +3924,7 @@ class Depreciation(unittest.TestCase):
                 self.assertTrue(ys[-1] <= last or (len(ys) == 1 and ys[0] > last), sp)
         else:
             if bld["additions"] and lasting:
-                self.assertEqual(round(sum(v["building"] for v in afa.values()) * 100), round(bld["cost"] * 100))
-                self.assertEqual(afa[max(afa)]["building_book"], 0.0)
+                self.written_off(bld, afa)
             for a in reg["assets"]:
                 self.assertEqual(round(sum(a["afa"].values()) * 100), round(a["cost"] * 100), a)
         for sp in reg["spread"]:
@@ -4300,6 +4375,24 @@ class PropertyLikeADepot(Reconciles):
             with self.subTest(root=root, **names):
                 self.assertLife(root, **names)
 
+    def test_what_the_sale_cost_is_never_paid_into_its_account(self):
+        """The notary of the sale cost to the cent what the property's worth was adjusted by the day before (a booking of yours in
+        its account): the price it was sold for stays whole, the notary what selling it cost -- in a category of its own, below
+        the sale or the sale's itself --, never paid into the property (night of 3.18.298: 224,590.68 instead of 229,950.69)."""
+        v = "Vermietung\\Parkweg\\"
+        cfg = {"real_estate": [{"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": "Vermietung\\Parkweg", "property_account": "Haus Parkweg"}]}
+        for costs in ("Hausverkauf\\Notar", "Verkauf\\Notar", "Verkaufskosten", "Verkauf"):
+            txs = [(1, "giro", date(2024, 1, 10), 300000.0, {"cat": "Gehalt"}), (2, "giro", date(2024, 2, 1), -224590.68, {"cat": v + "Kaufpreis"}),
+                   (3, "haus", date(2024, 2, 1), 224590.68, {}), (4, "haus", date(2025, 12, 29), 5360.01, {"purpose": "Wertanpassung"}),
+                   (5, "giro", date(2025, 12, 30), 229950.69, {"cat": v + "Verkauf\\Kaufpreis", "name": "Käufer"}),
+                   (6, "haus", date(2025, 12, 30), -229950.69, {"purpose": "Verkauf"}), (7, "giro", date(2025, 12, 31), -5360.01, {"cat": v + costs})]
+            with self.subTest(costs=costs), mock.patch.dict(ACCOUNTS, self.MORE):
+                self.assertAddsUp(build(txs, cfg))
+                p = invest(txs, cfg)[0]["Parkweg"]
+                self.assertEqual({k: p["lines"][k]["total"] for k in ("price", "proceeds", "sale_costs")},
+                                 {"price": -224590.68, "proceeds": 229950.69, "sale_costs": -5360.01})
+                self.assertEqual((p["value"], p["result"]), (0.0, 0.0))
+
     def test_the_levels_above_the_branch_are_free(self):
         """A group above the branch named like a kind of payment ("Verkauf", "Kauf", "Beteiligungen", "Zinsen") says nothing:
         what a payment was comes from the levels below the branch alone; the branch itself is rent or costs by the sign."""
@@ -4584,6 +4677,10 @@ class PropertyLikeADepot(Reconciles):
                     add(bank, d, c, cat=v + where); want["price"] += c
                     if not sold and rinv.random() < 0.5:              # its account shows what it added
                         add(house, d, -c, purpose="Modernisierung"); value = round(value - c, 2)
+            rsame = random.Random(seed * 37 + 11)
+            if sold and s - value >= 1 and rsame.random() < 0.2:      # selling it cost just what its value was adjusted by before
+                add(bank, end + timedelta(days=rsame.randrange(0, 3)), -round(s - value, 2), cat=v + names["sale_costs"])
+                want["sale_costs"] -= round(s - value, 2)
             if gbr:                                                   # the partnership's own costs, its interest: not the property's
                 for k, cat in enumerate(rnd.sample(["Steuerberatung", "Kontoführung", "Gründungskosten", "Verwaltung\\Notar", "Zinsen"], rnd.randint(0, 3))):
                     c = round(rnd.uniform(1, 2000) * (1 if cat == "Zinsen" else -1), 2)

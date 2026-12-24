@@ -117,6 +117,7 @@ class World:
         self.days = rng.choice((120, 240, 400))
         self.txs, self.truth, self.parties = [], {}, {}
         self.aside = set()                                  # put into a neighbouring category by chance (a drugstore's food): no word can tell
+        self.shop = {}                                      # id -> the counterparty it was made for (whatever town the bank wrote with it)
         self.acc = {"giro": Account(uuid="giro", name="Giro", type="Giro", group=False, indentation=0, balance=0.0, currency="EUR", iban=iban(rng))}
         kinds = [k for k in KINDS if rng.random() < 0.9]
         for kind in kinds:
@@ -194,7 +195,7 @@ class World:
         cat = self.cat[kind]
         self.txs.append(Tx(id=tid, account_uuid="giro", booking_date=day, value_date=None, amount=amount, currency="EUR", name=name,
                            purpose=purpose, booking_text=bt, category_path=cat.replace(" / ", "\\"), counter_iban=ib))
-        self.truth[tid] = cat
+        self.truth[tid], self.shop[tid] = cat, nm
         if aside:
             self.aside.add(tid)
         self.parties.setdefault(categorize.party_key(self.txs[-1]), set()).add(tid)

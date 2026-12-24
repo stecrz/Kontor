@@ -1866,8 +1866,13 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
 
     def pairable(t: Tx) -> bool:
         """A bank booking that may be the other side of a booking in an offline account: no category, or one for saving or a
-        repayment -- never income or an expense."""
-        return not t.category_path or place(norm_cat(t.category_path))[0] in ("saving", "repayment")
+        repayment -- never income or an expense, nor what selling an investment cost (its agent, its notary: spent, never paid
+        into its account -- a value adjustment there of the same amount took it for the sale's price; night of 3.18.298)."""
+        if not t.category_path:
+            return True
+        cat = norm_cat(t.category_path)
+        buy = buy_kind(cat)
+        return not (buy == "sale_costs" or (buy == "sale" and t.amount < 0)) and place(cat)[0] in ("saving", "repayment")
     between_memo: Dict[str, Tuple[Optional[str], bool]] = {}      # per category: it is asked for every payment between areas
 
     def between_position(t: Tx) -> Tuple[str, Optional[str], bool]:

@@ -111,6 +111,10 @@ FOUND_CLICKS += [770299835, 680780824, 143158499, 429045100, 555689388, 82287292
                                 # 3.18.279): a reference made on an investment's page (a colon in its address) led nowhere; one to a row
                                 # far down Umsätze & Belege marked nothing; Kategorisieren's filters changed since; a step's place taken
                                 # after Kontor drew the next address; the iPhone's areas panel left open over a group's toggle
+FOUND_CLICKS += [530915050, 258368548, 168426436, 137276480]     # the night of 3.18.298: a property's tab Dokumente -- its fields and
+                                # "Datei wählen …" without tooltip or "?" (its explanation stood outside the card)
+FOUND_CLICKS += [816183013]     # (that night, under load only): the answer's end arrived just as the page left its conversation -- the
+                                # mark kept the conversation on screen then (none) instead of the answer's, and led nowhere
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}

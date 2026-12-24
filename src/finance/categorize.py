@@ -614,7 +614,7 @@ class Hints:
         self.cents: Dict[int, list] = defaultdict(list)         # amount in cents -> [(tx, category)] a counter-booking can be
         self.own = ledger.own_ibans()
         self.paypal = frozenset(u for u, a in ledger.accounts.items() if paypal_account(a))     # your accounts at PayPal
-        self.paired = set().union(*((getattr(ledger, "_paired", None) or {}).values()))     # the cash flow paired them already
+        self.paired = paired(ledger)                            # the cash flow paired them already
         self._party: dict = {}
         self._mean: Optional[tuple] = None
         self._meant: Dict[int, Any] = {}
@@ -1237,6 +1237,12 @@ def needs_category(t: Tx, banks: Optional[set]) -> bool:
     return t.booked and t.id > 0 and (banks is None or t.account_uuid in banks) and not own_booking(t)
 
 
+def paired(ledger: Ledger) -> frozenset:
+    """The bookings the cash flow paired as the two sides of a transfer (report.build_dataset, per area) -- changed with a report
+    built meanwhile: what rests on them is kept only for these (service.category_hints, open_category_items)."""
+    return frozenset().union(*tuple((getattr(ledger, "_paired", None) or {}).values()))
+
+
 def transfers(ledger: Ledger, area_of: Optional[Dict[str, str]] = None) -> set:
     """Bank bookings that are a transfer whatever their category, so none is needed: the other side is another account of the
     same area (counter IBAN), or the cash flow found the counter-booking (e.g. entered by hand in a manual account; set when
@@ -1250,9 +1256,7 @@ def transfers(ledger: Ledger, area_of: Optional[Dict[str, str]] = None) -> set:
             p = own.get(t.counter_iban) if t.counter_iban else None
             if p is not None and p != t.account_uuid and area_of.get(p) is not None and area_of.get(p) == area_of.get(t.account_uuid):
                 ids.add(t.id)
-    for part in (getattr(ledger, "_paired", None) or {}).values():
-        ids |= part
-    return ids
+    return ids | paired(ledger)
 
 
 def transfers_sig(ids: set) -> str:

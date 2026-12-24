@@ -9315,9 +9315,11 @@ class Browser(unittest.TestCase):
             box = {}
 
             def run():
-                t0 = time.time()
+                t0 = at = time.time()
                 while time.time() - t0 < 30 and not a.ai.up(st["model"], st["context"]):
+                    box["down"] = at * 1000
                     time.sleep(0.005)
+                    at = time.time()
                 box["t"] = time.time() * 1000
             th = threading.Thread(target=run, daemon=True); th.start()
             return box, th
@@ -9325,8 +9327,10 @@ class Browser(unittest.TestCase):
         def check(said, box):
             self.assertTrue(said)
             self.assertEqual(said[0][1], "Modell wird gestartet …", said)          # from the first moment
-            early = [s for at, s in said if at < box["t"] and s != "Modell wird gestartet …"]
-            self.assertEqual(early, [], (said, box["t"]))                         # nothing else before the model runs
+            # nothing else before the model runs: up to the last look that saw it not up yet -- the page is told within a few ms, this
+            # thread looks every 5 ms: the label between its last two looks is right (measured against the later one, it failed now and then)
+            early = [s for at, s in said if at < box["down"] and s != "Modell wird gestartet …"]
+            self.assertEqual(early, [], (said, box))
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()

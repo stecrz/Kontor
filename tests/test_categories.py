@@ -932,6 +932,13 @@ class WordsOfOthers(unittest.TestCase):
                 check_world(self, w, "seed %d (%s)" % (seed, w.describe()))
 
 
+def only_aside(w, u):
+    """Is the suggestion the category of this counterparty's bookings that have one -- and did the world put aside every one of them?
+    (Never of PayPal or Amazon: another shop each time.)"""
+    taught = {t.id for t in w.ledger.txs if t.category_path and w.shop[t.id] == w.shop[u["id"]]}
+    return bool(w.shop[u["id"]] and taught) and taught <= w.aside and u["proposal"] in {w.truth[i] for i in taught}
+
+
 def check_world(test, w, at):
     """What holds in every world: a suggestion is one of your categories, its level fits its chance; never the town or the
     bank's words as a reason, nor a word most counterparties outside its category had; words only, and one word: unsure;
@@ -965,10 +972,12 @@ def check_world(test, w, at):
                 test.assertNotEqual(u["level"], "high", at)
             if u["level"] == "high":
                 sure += 1
-                wrong += u["proposal"] != w.truth[u["id"]] and u["id"] not in w.aside
+                wrong += u["proposal"] != w.truth[u["id"]] and u["id"] not in w.aside and not only_aside(w, u)
     # (a booking the world put aside by chance -- a drugstore's food, World.aside -- no word can tell: wrong there is no fault
     # of the suggestion, and four of them among eight sure ones happen in a night's thousands of worlds; test_suggestions_in_
-    # many_worlds holds how often the sure ones are right, those too; night of 3.18.97)
+    # many_worlds holds how often the sure ones are right, those too; night of 3.18.97. Nor is one that follows all you ever
+    # categorised of that counterparty, where the world put aside just those: both dentist's visits of nine that had a category
+    # -- night of 3.18.298)
     test.assertLessEqual(wrong, max(3, 0.3 * sure), at)
     d = C.doubts(C.empty(), w.ledger, area, h)
     for g in d["groups"]:

@@ -781,6 +781,32 @@ class PageTourTest(unittest.TestCase):
             warnings.warn("%s: %d Texte unter dem Kontrast nach Apples Richtlinien:\n  %s" % (engine, len(low), "\n  ".join(low)))
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_every_tab_of_a_property_explains_its_controls(self):
+        """Each tab of a property, opened by its address, on the Mac and the iPhone: every control has a tooltip or a "?" and a
+        name -- the tour opens the property at one tab only (night of 3.18.298: the fields of Dokumente had none)."""
+        tabs, problems = [], []
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                for device in ("mac", "iphone"):
+                    ctx = b.new_context(**DEVICES[device]); pg = ctx.new_page()
+                    pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", PASSWORD)
+                    pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                    pg.evaluate("location.hash = '#properties/o1'"); settle(pg); pg.wait_for_selector("#main .tabs button[data-t]")
+                    tabs = pg.evaluate("[...document.querySelectorAll('#main .tabs button[data-t]')].map(x => x.dataset.t)")
+                    for tab in tabs:
+                        pg.evaluate("t => { location.hash = '#properties/o1?tab=' + t; }", tab); settle(pg)
+                        pg.wait_for_selector("#main .tabs button.on[data-t='%s']" % tab)
+                        problems += ["%s %s: ohne Tooltip oder „?“: %s" % (device, tab, x) for x in pg.evaluate(EXPLAINED, [None, "#main"])["unexplained"]]
+                        problems += ["%s %s: ohne Namen: %s" % (device, tab, x) for x in pg.evaluate(NAMED)]
+                    ctx.close()
+            finally:
+                b.close()
+        self.assertIn("documents", tabs); self.assertGreater(len(tabs), 6)
+        self.assertEqual(problems, [], "\n".join(problems))
+
     def test_top_bar_makes_room(self):
         """Long names of areas and the assistant's panel beside the page: the title stays whole; the areas move towards the free
         side, then the other names get shorter -- the chosen one stays whole; with room they stand in the middle."""

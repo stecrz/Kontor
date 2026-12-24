@@ -58,7 +58,11 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
        879028555, 526931408, 771236320,   # nights of 3.18.231 and 3.18.261 (account mirrors): a stranger's payment of the amount without IBAN taken for the one naming the other account
        307026456,                   # night of 3.18.261 (categorising): a counterparty's slip in another category voted for that one
        437250288,                   # night of 3.18.278 (property calculation): a follow-up repayment of 0 % on 4.88 € -- the instalment rounded up repaid it at 9 %, not at 8 %
-       120265747]                   # night of 3.18.278 (rule worlds): a volatile company's stranger credited a payment's amount (0.07) -- the worlds no longer build that
+       120265747,                   # night of 3.18.278 (rule worlds): a volatile company's stranger credited a payment's amount (0.07) -- the worlds no longer build that
+       826843128, 899639561,        # night of 3.18.298 (depreciation): a refund beyond what was left of the building -- its book value below 0
+       756581149,                   # ... a refund before its costs was lost, more written off than was paid
+       117376866,                   # night of 3.18.298 (a property like a depot): what the sale cost taken for paid into the property -- a value adjustment of that amount
+       325538112]                   # night of 3.18.298 (suggestions): the only bookings of a counterparty with a category were ones the world put aside by chance
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

@@ -143,7 +143,8 @@ year (pro rata by month in the first), Baubeginn (YYYY-MM, required), Linear ab 
 
 ### properties.afa.years — AfA je Jahr
 Per year from the first asset to this year (or the sale): Gebäude (building AfA: straight-line by month -- the purchase from the transfer, later
-additions from the start of their year (R 7.4 Abs. 9 EStR) --, cumulative rounded so the cents add up to the cost; or declining), Inventar (straight-line over its life, 10 years unless
+additions from the start of their year (R 7.4 Abs. 9 EStR) --, cumulative rounded so the cents add up to the cost; or declining;
+a refund lowers what is still to write off, never the AfA below 0 -- one beyond what is left is taken off what is paid later), Inventar (straight-line over its life, 10 years unless
 set), GWG (low-value assets, net up to 800 €, at once in the year paid -- with a life set on
 it: over that), AfA = their sum (this is what the tax takes), Verteilt (§ 82b)
 (maintenance spread over 2–5 years: the year's share, deducted as an expense, not AfA), Restbuchwert (building and inventory at

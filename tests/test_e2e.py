@@ -2897,6 +2897,32 @@ class AppTests(_AppBase):
         finally:
             categorize.MEANING_MAX, categorize.Hints._means, categorize.Hints._meaning_hint, self.app.tx_meaning = keep
 
+    def test_the_suggestions_follow_the_transfers_the_report_paired(self):
+        """A suggestion "transfer" by the opposite amount on another account of yours, worked out before the report was built: the
+        report pairs that booking with another transfer -- the suggestions are made anew, it is no longer this one's other side
+        (night of 3.18.298: the kept list still said transfer); nothing paired anew: kept as they were."""
+        self.login(); self.run_and_wait()
+        end = time.time() + 30
+        while time.time() < end and (self.app._warm_on or self.app.rebuild_running):         # (worked out ahead in the background: done)
+            time.sleep(0.02)
+        import service as MA
+        made = lambda: self.app.category_hints(categorize.load(self.app.store), {}, MA.account_roles(self.app.ledger, self.app.config))
+        led = self.app.ledger
+        was = getattr(led, "_paired", None)
+        first = made()
+        self.assertEqual(first.paired, categorize.paired(led))
+        self.assertIs(made(), first)
+        other = next(t.id for t in led.txs if t.booked and t.id > 0 and t.id not in first.paired)
+        try:
+            led._paired = dict(was or {}, nacht={other})
+            anew = made()
+            self.assertIsNot(anew, first)
+            self.assertIn(other, anew.paired)
+            self.assertIs(made(), anew)
+            self.assertIn(other, categorize.transfers(led))
+        finally:
+            led._paired = was
+
     def test_while_moneymoney_is_being_written(self):
         """What you do while the background writes into MoneyMoney (each case found by the independent review): withdrawing the
         change being written -- not withdrawn, said so (it is in MoneyMoney a moment later, to be taken back from there); a newer
@@ -14966,6 +14992,39 @@ class PageLogicBrowserTest(unittest.TestCase):
         if first:
             pg.fill("#login-pw2", "sehr-geheimes-passwort")
         pg.click("#login-btn"); wait_shell(pg)
+
+    def test_the_end_of_an_answer_keeps_its_conversation(self):
+        """The assistant's answer ends while its last events are on their way and another conversation is opened, or a new one
+        begun: the mark on the button leads to the answer's own conversation (it led nowhere, the panel stayed empty: a night of
+        3.18.298); nothing opened meanwhile: to it as well."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+                pg.wait_for_selector("#login-pw"); self._sign_in(pg, True); quiet(pg)
+                ends = [{"type": "done", "n": 1}, {"type": "stopped", "n": 1, "why": "user"}, {"type": "error", "n": 1, "text": "x"}]
+                got = pg.evaluate("""async ends => { const real = window.api, out = []; let i = 0;
+                    try { for (const end of ends) for (const next of ['', 'b', 'a']) {
+                        let free; const held = new Promise(go => { free = go; }), job = 'j' + i++, m = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0};
+                        window.api = async (path, ...x) => { if (!String(path).startsWith('/api/assistant/poll?job=' + job + '&')) return real(path, ...x);
+                            await held; return {events: [end], waiting: [], done: true}; };
+                        Object.assign(AS, {conv: 'a', job, busy: true, msgs: [m], wait: []});
+                        const all = asPoll(m, job);
+                        if (next !== 'a') Object.assign(AS, {conv: next, job: null, busy: false, msgs: []});          // (as asOpenChat and a new conversation leave it)
+                        free(); await all; out.push([ASB.job === job, ASB.conv, ASB.state]); } }
+                    finally { window.api = real; Object.assign(AS, {conv: '', job: null, busy: false, msgs: [], wait: []}); }
+                    return out; }""", ends)
+                self.assertEqual(got, [[True, "a", e["type"]] for e in ends for _ in range(3)])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
 
     def test_a_long_list_keeps_its_rows_in_view_at_another_width(self):
         """Umsätze & Belege far down a long list, its frame narrower or wider (a side panel, the window's width): the rows in view

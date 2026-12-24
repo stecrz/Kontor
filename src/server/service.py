@@ -3993,15 +3993,16 @@ class App:
 
     def category_hints(self, kat: dict, area_of: Dict[str, str], roles: Dict[str, str]) -> "categorize.Hints":
         """What the suggestions under Kategorisieren are made of (categorize.Hints) -- kept, made anew when the transactions, your
-        assignments, MoneyMoney's categories, the cash flow positions, the areas or the accounts' positions changed. Only
-        categories that exist in MoneyMoney are suggested (all while none are known); a counter-booking can be on a bank
-        account or an account kept by hand."""
+        assignments, MoneyMoney's categories, the cash flow positions, the areas, the accounts' positions or the transfers the
+        report paired changed (a booking it paired is no other's counter-booking). Only categories that exist in MoneyMoney are
+        suggested (all while none are known); a counter-booking can be on a bank account or an account kept by hand."""
         transfer, is_transfer = transfer_category(self)
         idx = mm_categories.index(self.categories_raw)
         ok = {p for p in idx if mm_categories.assignable(idx, p) is None} if idx else None
         accs = self.ledger.accounts
         counter = {u for u, r in roles.items() if r == "cash" or (r != "ignore" and u in accs and accs[u].offline)}
-        key = (id(self.ledger), hash(tuple((t.id, t.mm_category_path, t.amount, t.booked) for t in self.ledger.txs)), json.dumps(
+        key = (id(self.ledger), hash(tuple((t.id, t.mm_category_path, t.amount, t.booked) for t in self.ledger.txs)),
+               hash(categorize.paired(self.ledger)), json.dumps(
             [kat.get("assignment"), None if ok is None else sorted(ok), transfer, area_of, sorted(counter), sorted(categorize.STANDARD),
              self.config.get("cashflow") or {}], sort_keys=True, default=str))
         from report import POS, position_of

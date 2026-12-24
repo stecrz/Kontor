@@ -284,7 +284,9 @@ class _Part:
 
 def _linear(adds: List[Tuple[int, Fraction]], rate: Fraction, last: int) -> Tuple[Dict[int, Fraction], Dict[int, Fraction]]:
     """AfA per year and the cost written off by each year's end: rate x the base reached in a month / 12, month by month up to
-    and including `last`, never more than the base; each year the cumulated amount to the cent less the year before's."""
+    and including `last`, never more than the base; each year the cumulated amount to the cent less the year before's. The base
+    is what was paid so far, refunds off it, never below what is written off: a refund beyond that brings no AfA below 0, and
+    is taken off what is paid later (in all, what was paid is written off, no more)."""
     afa: Dict[int, Fraction] = {}
     done: Dict[int, Fraction] = {}
     if not adds or rate <= 0:
@@ -293,10 +295,11 @@ def _linear(adds: List[Tuple[int, Fraction]], rate: Fraction, last: int) -> Tupl
     for at, a in adds:
         by_month[at] += a
     first = min(by_month)
-    base, cum, prev = Fraction(0), Fraction(0), Fraction(0)
+    paid, cum, prev = Fraction(0), Fraction(0), Fraction(0)
     end = max(last, first)
     for m in range(first, end + 1):
-        base = max(base + by_month.get(m, 0), cum)            # (a refund never takes back what is written off: no AfA below 0)
+        paid += by_month.get(m, 0)
+        base = max(paid, cum)                                 # (a refund never takes back what is written off: no AfA below 0)
         if m <= last:
             cum = min(cum + rate * base / 12, base)
         if m % 12 == 11 or m == end:
@@ -311,7 +314,8 @@ def _linear(adds: List[Tuple[int, Fraction]], rate: Fraction, last: int) -> Tupl
 def _degressive(adds: List[Tuple[int, Fraction]], last: int, switch: Optional[int], lin_rate: Fraction
                 ) -> Tuple[Dict[int, Fraction], Dict[int, Fraction]]:
     """§ 7 Abs. 5a: 5 % of what is left at the start of a year (in the year of a sale: its months), each addition in its year
-    for its months -- rounded per year; from the year `switch` linear (§ 7 Abs. 4) on what is left then and what comes after."""
+    for its months -- rounded per year; from the year `switch` linear (§ 7 Abs. 4) on what is left then and what comes after.
+    What is left: paid so far less written off -- below 0 after a refund beyond it, then taken off what is paid later (_linear)."""
     afa: Dict[int, Fraction] = {}
     done: Dict[int, Fraction] = {}
     if not adds:
@@ -324,7 +328,7 @@ def _degressive(adds: List[Tuple[int, Fraction]], last: int, switch: Optional[in
     for y in range(y0, y_end + 1):
         if switch is not None and y >= switch:
             later = [(max(at, y * 12), a) for yy, lst in by_year.items() if yy >= y for at, a in lst]
-            lin, lin_done = _linear(([(y * 12, rest)] if rest > 0 else []) + later, lin_rate, last)
+            lin, lin_done = _linear(([(y * 12, rest)] if rest else []) + later, lin_rate, last)
             carry = Fraction(0)
             for yy in range(y, y_end + 1):
                 afa[yy] = lin.get(yy, Fraction(0))
@@ -336,9 +340,10 @@ def _degressive(adds: List[Tuple[int, Fraction]], last: int, switch: Optional[in
         a_y = DEGRESSIVE * rest * held / 12
         for at, a in by_year.get(y, []):
             a_y += DEGRESSIVE * a * max(0, end - at + 1) / 12
-        a_y = max(Fraction(0), min(cents(a_y), rest + sum(a for _, a in by_year.get(y, []))))
+        rest += sum(a for _, a in by_year.get(y, []))
+        a_y = max(Fraction(0), min(cents(a_y), rest))
         afa[y] = a_y
-        rest = max(rest + sum(a for _, a in by_year.get(y, [])) - a_y, Fraction(0))
+        rest -= a_y
         cum += a_y
         done[y] = cum
     return afa, done
@@ -593,12 +598,12 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
         b_cost_by[at // 12] += a
     reached, written = Fraction(0), Fraction(0)
     for y in range(first_year, last_year + 1):
-        reached = max(reached + b_cost_by.get(y, 0), Fraction(0))
+        reached += b_cost_by.get(y, 0)
         written = b_done.get(y, written)
         b = b_afa.get(y, Fraction(0))
         i, g, sp = inv_afa.get(y, Fraction(0)), gwg_afa.get(y, Fraction(0)), spread.get(y, Fraction(0))
         out_years[str(y)] = {"building": float(b), "inventory": float(i), "gwg": float(g), "afa": float(b + i + g), "spread": float(sp),
-                             "building_book": float(reached - written), "inventory_book": float(inv_book.get(y, Fraction(0)))}
+                             "building_book": float(max(reached - written, 0)), "inventory_book": float(inv_book.get(y, Fraction(0)))}
     building = {"kind": "building", "cost": float(building_cost), "method": method, "rate": float(rate * 100) if not degressive else 5.0,
                 "rate_by": "degressive" if degressive else rate_by, "life": float(Fraction(1) / rate) if rate_by == "life" else None,
                 "additions": [{"start": month_text(at), "cost": float(a), "source": src, "what": what} for at, a, src, what in adds],

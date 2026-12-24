@@ -7014,7 +7014,7 @@ function vInvestment(id) {
     ${invParts(parts, area, id, null, inv, mine ? null : inv.account)}
     <label for="iv-notes">${t('notizen')}</label><input type="text" id="iv-notes" value="${esc(mine ? mine.notes || '' : '')}">
     </div><div id="iv-err"></div></div>` + invSkipped(inv) + invAccount(inv)
-    + (mine ? `<div style="margin-top:12px">${docsHtml(docOwner('investment', mine), `<h3>${t('inv_dokumente')}${hq('documents')}</h3>`)}</div>` : '');          // (its documents: of an investment you made)
+    + (mine ? `<div style="margin-top:12px">${docsHtml(docOwner('investment', mine))}</div>` : '');          // (its documents: of an investment you made)
 }
 
 // ---------------------------------------------------------------- Immobilien
@@ -7274,10 +7274,10 @@ function docRows(o) {
       + `<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`; };
   return o.documents.map(row).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`;
 }
-function docsHtml(o, head = '') {
+function docsHtml(o) {
   const mac = S.STATUS.local;
   const named = `<input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" aria-label="${esc(t('doc_titel'))}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" aria-label="${esc(t('doc_art'))}" style="width:160px">`;
-  return `<div class="card" data-ex="properties.documents">${head}<div class="doc-rows">${docRows(o)}</div>`
+  return `<div class="card" data-ex="properties.documents"><h3>${t('inv_dokumente')}${hq('documents')}</h3><div class="doc-rows">${docRows(o)}</div>`
     + (mac ? `<div class="row tight" style="margin-top:10px">${named}<input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" aria-label="${esc(t('pfad_auf_dem_mac'))}" style="min-width:260px;flex:1"><button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button><button id="doc-add" class="small">${t('verknuepfen')}</button></div>`
       // from an added iPhone that may change: a file of its own (iCloud Drive) -- Kontor finds the same one on the Mac
       : S.STATUS.read_only || OFFLINE.mode ? '' : `<div class="row tight" style="margin-top:10px">${named}<input type="file" id="doc-datei" accept="${Object.keys(DOC_EXT).map(e => '.' + e).join(',')}" hidden aria-label="${esc(t('datei_waehlen_2'))}"><button id="doc-pick" class="small secondary" title="${esc(t('doc_vom_iphone_h'))}">${t('datei_waehlen_2')}</button><span id="doc-name" class="small muted"></span><button id="doc-add" class="small" disabled>${t('verknuepfen')}</button></div>`) + '</div>';
@@ -7596,7 +7596,7 @@ function bindLeases(main, im) {
   rows('ls-rent', () => (LZ.edit.rents = LZ.edit.rents || []), () => { const last = (LZ.edit.rents || []).slice(-1)[0] || {}; return {from: '', net: last.net || 0, utilities: last.utilities || 0, heating: last.heating || 0, other: last.other || 0, reason: 'agreement'}; });
 }
 function vImmoDokumente(im) {
-  return `<div class="note">${H.documents}</div>` + docsHtml(docOwner('property', im));
+  return docsHtml(docOwner('property', im));
 }
 function bindDocs(main, o) {
   const doc = e => o.documents.find(x => x.id === e.target.closest('.doc').dataset.id);
@@ -12843,10 +12843,11 @@ function asbTake(o) {
   if (o.job && o.job === ASB.job && ASB_END.includes(ASB.state) && !ASB_END.includes(o.state)) return;
   Object.assign(ASB, {job: o.job || '', conv: o.conv || '', state: o.state || '', why: o.why || ''});
 }
-// an answer this page followed has ended (its last event, or Kontor no longer knows it)
-function asbEnded(job, m) {
+// an answer this page followed has ended (its last event, or Kontor no longer knows it) -- conv: its conversation, not the one on
+// screen by now (its end can arrive just as you open another or begin a new one: the mark then led nowhere, or none came)
+function asbEnded(job, m, conv) {
   if (!job || !ASB_END.includes(m.state)) return;
-  Object.assign(ASB, {job, conv: AS.conv, state: m.state, why: (m.meta || {}).why || '', live: job});
+  Object.assign(ASB, {job, conv, state: m.state, why: (m.meta || {}).why || '', live: job});
   asbSet('ran', job);
 }
 const asbShown = conv => (AS.open || S.tab === 'assistant') && !AS.list && !document.hidden && !!conv && AS.conv === conv;
@@ -13948,6 +13949,7 @@ async function asPoll(m, job, replay) {
   // replay: an answer opened again (asOpenChat) -- its events so far come once more; what they did on the page then (a page
   // opened, transactions shown, figures reloaded) is not done again, only what comes after
   let fails = 0, gone = false, n = 0, since = 0, lost = false, old = !!replay, next = null;
+  const conv = AS.conv;          // (its conversation: another may be on screen by its end)
   const late = () => AS.job !== job && m.state !== 'run';          // the answer is there and the next question is asked: what Kontor still notes of this one arrives here
   // (its message no longer on screen -- another conversation opened, the page locked: the answer goes on at Kontor, the page
   // asks no more; opened again, it is fetched anew from its first event)
@@ -13963,7 +13965,7 @@ async function asPoll(m, job, replay) {
       await new Promise(x => setTimeout(x, Math.min(5000, 1000 * ++fails))); continue;
     }
     if (r.elapsed != null && m.state === 'run') m.t0 = Date.now() - r.elapsed * 1000;          // (its clock from Kontor's own count: right after a reload, from an iPhone)
-    for (const ev of r.events || []) { n = Math.max(n, ev.n || 0); asEvent(m, ev, job, old); }
+    for (const ev of r.events || []) { n = Math.max(n, ev.n || 0); asEvent(m, ev, job, old, conv); }
     if (AS.job === job) { const was = JSON.stringify(AS.wait.map(w => w.id || w.lid)); asWaitTake(job, r.waiting); if (!(r.events || []).length && JSON.stringify(AS.wait.map(w => w.id || w.lid)) !== was) asMsgs(); }          // what waits with it (written here or on another device)
     next = r.next || null;
     old = false;
@@ -13974,7 +13976,7 @@ async function asPoll(m, job, replay) {
   if (!AS.msgs.includes(m)) return;
   if (lost) { m.lost = true; if (AS.job === job) { AS.job = null; AS.busy = false; } asMsgs(); return; }          // (no end of its own: not "done")
   (m.parts || []).forEach(p => { if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // the answer is gone (Kontor restarted, no connection): nothing more is fetched
-  if (m.state === 'run') { m.state = gone ? 'stopped' : 'done'; if (gone) m.meta = {at: asNow().slice(0, 16), why: 'gone'}; asbEnded(job, m); }          // (gone: Kontor no longer knows it -- restarted meanwhile)
+  if (m.state === 'run') { m.state = gone ? 'stopped' : 'done'; if (gone) m.meta = {at: asNow().slice(0, 16), why: 'gone'}; asbEnded(job, m, conv); }          // (gone: Kontor no longer knows it -- restarted meanwhile)
   if (AS.job === job && next && next.job && !gone) {          // what was written meanwhile, asked next: followed as if asked here
     const ids = next.ids || [], um = Object.assign({role: 'user', text: String(next.text || ''), at: next.at || asNow()}, (next.refs || []).length ? {refs: next.refs} : {}, (next.files || []).length ? {files: next.files} : {});
     const m2 = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0};
@@ -13989,7 +13991,7 @@ async function asPoll(m, job, replay) {
 }
 // the tokens of a piece of text: llama.cpp sends them one by one -- those not fetched yet come as one event, c of them
 const asEvN = ev => Number.isInteger(ev.c) && ev.c > 0 ? ev.c : 1;
-function asEvent(m, ev, job, old) {
+function asEvent(m, ev, job, old, conv) {
   const last = m.parts[m.parts.length - 1];
   if (ev.type === 'status') m.status = ev.state;
   else if (ev.type === 'delta') { m.read = null; if (ev.text) m.tok = (m.tok || 0) + asEvN(ev); if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
@@ -14014,7 +14016,7 @@ function asEvent(m, ev, job, old) {
   else if (ev.type === 'done') { m.state = 'done'; m.meta = ev; if (AS.job === job && !ev.next) AS.busy = false; }          // the answer is there: the next question may come (Kontor may still note what was said -- that shows under the answer); next: what was written meanwhile is asked next
   else if (ev.type === 'stopped') { m.state = 'stopped'; m.meta = ev; }
   else if (ev.type === 'error') { m.state = 'error'; m.meta = {at: ev.at}; m.parts.push({k: 'err', text: ev.text || ''}); }
-  if (ev.type === 'done' || ev.type === 'stopped' || ev.type === 'error') asbEnded(job, m);
+  if (ev.type === 'done' || ev.type === 'stopped' || ev.type === 'error') asbEnded(job, m, conv);
   if (ev.type === 'stopped' || ev.type === 'error') m.parts.forEach(p => { if (p.k === 'entry' && p.state === 'queued') p.state = 'declined'; else if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // never decided: nothing was made or fetched
 }
 // a value was entered (or taken back): the figures on the page follow

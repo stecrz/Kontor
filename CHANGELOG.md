@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.299 (2026-12-24 01:13)
+- Immobilien: Abschreibung nach einer Erstattung, die höher ist als der Restwert – Restbuchwert nie negativ, nie mehr abgeschrieben als gezahlt
+- Immobilien: Verkaufskosten in gleicher Höhe wie eine Wertanpassung zählen nicht mehr als Einzahlung ins Konto der Immobilie – Verkaufserlös stimmt
+- Immobilien: Reiter Dokumente mit Überschrift und „?“ statt Erklärtext
+- Kategorisieren: Vorschläge berücksichtigen sofort neu erkannte Umbuchungen
+- KI-Assistent: Endet eine Antwort, während du ein anderes Gespräch öffnest, führt der Hinweis zum richtigen Gespräch
+- Entwicklung: Nachtlauf – gefundene Fälle fest aufgenommen, drei Prüfungen berichtigt (Abschreibung nach Erstattung, Vorschläge ohne Vorbild, Start des Modells)
+
 ## 3.18.298 (2026-12-22 18:27)
 - Immobilien: Mieterhöhung nach Index als Schreiben an den Mieter – PDF im Belegordner, an der Immobilie verknüpft
 - Immobilien: Am Vertrag und unter „Offen“ steht, bis wann das Schreiben zugehen muss; „Schon mitgeteilt“ vermerkt es ohne Schreiben
