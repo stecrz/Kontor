@@ -78,6 +78,7 @@ import price_index
 import web_search
 import netlog
 import plan_names
+from quick_find import Rows
 import standby
 import assistant as assistant_mod
 import demo
@@ -2680,6 +2681,7 @@ class App:
                 ds = build_report(self.store, self.ledger, self.config, st, date.today(), warn, self.categories_raw, progress)
                 self.umsaetze = ds.pop("_transactions", None)
                 self.tx_lists.clear()                    # (the lists cut from the bookings before: of no use, they would only keep those in memory)
+                self._quick_tx = self._quick_rec = None
             except Exception as e:  # pragma: no cover
                 log.exception("Report from last data failed")
                 return False, tr("s_bericht_fehlgeschlagen_s") % e
@@ -3709,6 +3711,7 @@ class App:
             if ums is not None:
                 self.umsaetze = ums
                 self.tx_lists.clear()                    # (as above)
+                self._quick_tx = self._quick_rec = None
             if ledger is not None:
                 held = self.ledger
                 self.set_ledger(ledger, reuse=res.get("status") == "unchanged")
@@ -5481,6 +5484,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
                       "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
+                      "/api/find",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
@@ -6614,6 +6618,8 @@ def search_compile(terms: List[Tuple[str, Any]]) -> List[Tuple[str, Any]]:
 def _amount_fits(amt: Tuple[str, Any], amount: float) -> bool:
     kind, v = amt
     a = abs(round(amount, 2))
+    if a != a:                                         # (a receipt without an amount: none fits)
+        return False
     if kind == "amount":
         sign, x = v
         return not (abs(a - x) >= 0.005 or (sign == "-" and amount >= 0) or (sign == "+" and amount < 0))
@@ -6716,6 +6722,142 @@ def _search_index(app: "App") -> Dict[int, Tuple[str, str, str, str, str]]:
     return idx
 
 
+def _folder() -> Callable[[str], str]:
+    """search_fold for names that come again and again (a category's, an account's): each folded once."""
+    folded: Dict[str, str] = {}
+
+    def fold(x: str) -> str:
+        if x not in folded:
+            folded[x] = search_fold(x)
+        return folded[x]
+    return fold
+
+
+def _search_rec(t: dict, idx: Dict[int, Tuple[str, str, str, str, str]], fold: Callable[[str], str]) -> SearchRec:
+    n, p, bt, c, refs = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")          # (one Kontor only plans: what the list has)
+    return SearchRec(n, p, bt, c, fold(t["category"] or ""), fold(t["account_name"] or ""), refs, t["amount"], t["date"])
+
+
+# -- the quick search (the page's Schnellsuche): the likeliest transactions and receipts for what is typed ---------------------
+QUICK_N, QUICK_LOOK = 7, 60                            # rows sent of each; looked through for the likeliest (the newest that fit)
+QUICK_TIME = 0.5                                       # seconds one search may take (a line of signs that fits nearly everything; the page's own search takes what it needs)
+_QUICK_FIRST = frozenset(("name", "amount"))           # a hit in these comes before one in the purpose, the category ...
+_QUICK_LOCK = threading.Lock()
+
+
+_MONTHS = ("jan(?:uar|uary)?", "feb(?:ruar|ruary)?", "m(?:ä|ae)r(?:z)?|mar(?:ch)?", "apr(?:il)?", "mai|may", "jun[ie]?", "jul[iy]?", "aug(?:ust)?", "sept?(?:ember)?", "okt(?:ober)?|oct(?:ober)?",
+           "nov(?:ember)?", "dez(?:ember)?|dec(?:ember)?")
+_MONTH_RE = re.compile(r"(?<!\S)(?:(\d{1,2})\.? )?(?:%s)\.? ((?:19|20|21)\d{2}|[0-4]\d)(?!\S)" % "|".join("(%s)" % m for m in _MONTHS), re.I)
+
+
+def _month_said(m: "re.Match[str]") -> str:
+    """"März 2026", "12. März 26" as the booking day -- and as text: "Miete März 2026" names its month; without a day also as
+    the words they are: "Jan 20" may be someone's name and an amount."""
+    month, year = next(i for i, x in enumerate(m.groups()[1:13], 1) if x), m.group(14)
+    return '("%s"|datum:%s%02d.%s%s)' % (m.group(0), "%s." % m.group(1) if m.group(1) else "", month, "20" + year if len(year) == 2 else year, "" if m.group(1) else "|(%s)" % m.group(0))
+
+
+def quick_query(q: str, meant: Optional[Callable[[str], str]] = None) -> str:
+    """What is typed there as the transactions page searches it, so that the page opened from it shows the same: a "−" and a "€"
+    apart as one writes them, a day without its year ("12.03.") as the booking day, a year beside other words also as it (the
+    page reads the one as an amount, the other in the texts only), "März 2026" as that month. meant: the word meant by one that
+    stands nowhere ("": as typed). With signs of the page's search in it ("a|b", name:, quotes): as typed."""
+    q = re.sub(r"\s+", " ", (q or "").replace("\u2212", "-")).strip()[:200]
+    q = re.sub(r"(?<=\d) ?(?:€|eur|euro)(?= |$)", "€", q, flags=re.I)
+    terms = search_parse(q)
+    if any(k != "word" or v[1] for k, v in terms):
+        return q
+    out = []
+    for _, (w, _q) in search_parse(_MONTH_RE.sub(lambda m: '"\x02%s"' % m.group(0), q)):
+        if w.startswith("\x02"):                       # (a month by its name: its words together)
+            out.append(_MONTH_RE.sub(_month_said, w[1:]))
+            continue
+        w = (meant(search_fold(w)) if meant else "") or w
+        d = _search_date(w)
+        year = d is not None and not d[3] and d[0] == "" and len(terms) > 1
+        out.append("datum:" + w if d is not None and d[0] == "dm" else "(%s|datum:%s)" % (w, w) if year else w)
+    return " ".join(out) if out != [v[0] for _, v in terms] else q
+
+
+def quick_rows(app: "App") -> Tuple[Rows, list, Rows, list]:
+    """(the transactions as the quick search looks through them, their rows, the same for the receipts, theirs), both newest
+    first -- made once for each state of them. A receipt whose transaction is no longer there has none (tx_id None)."""
+    with _QUICK_LOCK:
+        led, ums, idx = app.ledger, app.umsatzliste(), _search_index(app)
+        got = getattr(app, "_quick_tx", None)
+        if got is None or got[0] is not led or got[1] is not ums:
+            fold = _folder()
+            got = app._quick_tx = (led, ums, Rows([_search_rec(t, idx, fold) for t in ums]))
+        doc = app.store.load_shared("receipts.json", None) or {}
+        rec = getattr(app, "_quick_rec", None)
+        if rec is None or rec[0] is not doc or rec[3] is not ums:
+            there = {t["id"] for t in ums}
+            entries = sorted((e if e.get("tx_id") in there else dict(e, tx_id=None) for e in doc.get("entry_list") or [] if e.get("id")), key=lambda e: str(e.get("date") or ""), reverse=True)
+            rec = app._quick_rec = (doc, entries, Rows([SearchRec(search_fold(receipt_title(e)), search_fold(e.get("note") or ""), search_fold(e.get("name") or ""), "", "", "", "",
+                                                                  float("nan" if e.get("amount") is None else e["amount"]), str(e.get("date") or "")) for e in entries]), ums)
+        return got[2], ums, rec[2], rec[1]
+
+
+def receipt_title(e: dict) -> str:
+    """A receipt's name as you know it: its file's when it was given to Kontor, else the one it has."""
+    return os.path.basename(str(e.get("original") or e.get("path") or ""))
+
+
+def _quick_look(rows: Rows, terms: list, until: float) -> Tuple[List[int], bool, bool]:
+    """(the likeliest rows, whether the first fits by the start of a word in its name or by its amount, whether there are more): all of them fit as on the
+    transactions page; those by name or amount first (a word's start in the name before a part of one), else the newest first."""
+    first = rows.find(terms, lambda r: search_match(terms, r, _QUICK_FIRST) and search_match(terms, r), _QUICK_FIRST, SEARCH_ALL, QUICK_LOOK, until)
+    said = [v for k, v in terms if k == "w" and v.text]
+    begins = lambda r: all((" " + r.name).find(" " + w.text) >= 0 or (w.amt is not None and _amount_fits(w.amt, r.amount)) for w in said)
+    got = sorted(first, key=lambda i: (not begins(rows.recs[i]), i))
+    if len(got) <= QUICK_N:
+        have = set(got)
+        got += [i for i in rows.find(terms, lambda r: search_match(terms, r), SEARCH_ALL, SEARCH_ALL, 2 * QUICK_N + 1, until) if i not in have]
+    return got[:QUICK_N], bool(first) and begins(rows.recs[got[0]]), len(got) > QUICK_N or time.monotonic() > until
+
+
+def quick_find(app: "App", typed: str) -> dict:
+    """The quick search's transactions and receipts for what is typed: only looked up, nothing kept but what makes it fast.
+    q: the search that shows the same on the transactions page. A word that stands nowhere is taken as the one meant (Rows.near)."""
+    q = quick_query(typed)
+    out: Dict[str, Any] = {"q": q, "transactions": [], "receipts": [], "more": False, "named": False, "named_receipts": False}
+    if len(q) < 2:                                     # (a single letter fits nearly everything)
+        return out
+    terms = search_compile(search_parse(q))
+    if not terms:
+        return out
+    txs, ums, recs, entries = quick_rows(app)
+    until = time.monotonic() + QUICK_TIME
+    got, out["named"], out["more"] = _quick_look(txs, terms, until)
+    files, out["named_receipts"], _ = _quick_look(recs, terms, until)
+    if not got and not files and not out["more"]:
+        again = quick_query(typed, lambda w: "" if txs.has(w) or recs.has(w) else txs.near(w) or recs.near(w))
+        if again != q:
+            out["q"], terms = again, search_compile(search_parse(again))
+            (got, _, out["more"]), files = _quick_look(txs, terms, until), _quick_look(recs, terms, until)[0]
+    out["transactions"] = [quick_tx(ums[i]) for i in got]
+    out["receipts"] = [quick_receipt(entries[i]) for i in files]
+    return out
+
+
+def quick_tx(t: dict) -> dict:
+    return dict({k: t.get(k) or "" for k in ("id", "date", "name", "currency", "account_name", "entity")}, amount=t["amount"], purpose=(t.get("purpose") or "")[:120])
+
+
+def quick_receipt(e: dict) -> dict:
+    return {"id": e["id"], "title": receipt_title(e), "tx_id": e.get("tx_id"), "date": e.get("date") or "", "name": e.get("name") or "", "amount": e.get("amount")}
+
+
+def quick_again(app: "App", txs: str, receipts: str) -> dict:
+    """The transactions and receipts opened last on a device (their ids are all it keeps) as they are now; asked as the window
+    opens, so that what makes the search fast is there before the first letter."""
+    rows, ums, _, entries = quick_rows(app)
+    rows.words()
+    want = {int(x) for x in txs.split(",")[:20] if re.fullmatch(r"-?[0-9]{1,18}", x)}
+    files = set(receipts.split(",")[:20]) - {""}
+    return {"transactions": [quick_tx(t) for t in ums if t["id"] in want] if want else [], "receipts": [quick_receipt(e) for e in entries if e["id"] in files]}
+
+
 SORTS = {"date": day_order, "amount": lambda t: (t["amount"], t["date"], t["id"]),
          "name": lambda t: ((t.get("name") or "").lower(), t["date"], t["id"]),
          "account": lambda t: ((t.get("account_name") or "").lower(), t["date"], t["id"]),
@@ -6732,12 +6874,7 @@ def filter_transactions(app: "App", q: dict):
     idx = _search_index(app) if words else {}
     # the search's options (beside its field): the fields its words are searched in, one word enough, whole words, all but its matches
     scope, either, whole, invert = search_scope(q.get("q_in")), q.get("q_any") == "1", q.get("q_whole") == "1", q.get("q_not") == "1"
-    folded: Dict[str, str] = {}                        # (a category's, an account's name: folded once)
-
-    def fold(x: str) -> str:
-        if x not in folded:
-            folded[x] = search_fold(x)
-        return folded[x]
+    fold = _folder()
     # opened from a chart: these categories (and the ones below them) only
     want = None
     if q.get("categories"):
@@ -6798,9 +6935,7 @@ def filter_transactions(app: "App", q: dict):
         if q.get("to") and t["date"] > q["to"]:
             continue
         if words:
-            n, p, bt, c, refs = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")          # (one Kontor only plans: what the list has)
-            r = SearchRec(n, p, bt, c, fold(t["category"] or ""), fold(t["account_name"] or ""), refs, t["amount"], t["date"])
-            if not search_match(words, r, scope, either, whole, invert):
+            if not search_match(words, _search_rec(t, idx, fold), scope, either, whole, invert):
                 continue
         out.append(t)
     key = SORTS.get(str(q.get("sort") or "date"), SORTS["date"])
@@ -7990,6 +8125,8 @@ def make_handler(app: App):
                 return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
+            if path == "/api/find":                          # the quick search: transactions and receipts for what is typed (or those opened last)
+                return self._json(200, quick_find(app, str(q["q"])) if q.get("q") else quick_again(app, str(q.get("tx") or ""), str(q.get("receipts") or "")))
             if path == "/api/transactions/manual":           # the bookings by hand that wait for MoneyMoney
                 return self._json(200, dict(app.by_hand_waiting(), local=self._may_change(s)))
             if path == "/api/transactions/balance":          # the chart above the transactions: these accounts' balance each day
@@ -9475,7 +9612,9 @@ def make_handler(app: App):
                 app.assistant.forget()                   # the assistant is switched off with its settings: model, conversation and entries to take back end
                 app.config = merged_config({})
                 app.ledger, app.ledger_time, app.categories_raw, app.last_result, app.last_run_at, app.umsaetze = None, None, [], None, None, None
-                app.tx_lists.clear()                     # (the transactions page's lists of them too)
+                app.tx_lists.clear()                     # (the transactions page's lists of them too, and what the searches made of them)
+                with _QUICK_LOCK:                        # (one being made now: gone as well)
+                    app._search_idx = app._quick_tx = app._quick_rec = None
                 app.kept.clear()                         # ... and what was worked out from them
                 forget_calculations()
                 app.sessions.drop_all()

@@ -2862,6 +2862,9 @@ class Walk:
         if not self.until("document.activeElement && document.activeElement.id === 'seek-q' && !!SEEK.help", 6):
             return self.problem("die Schnellsuche öffnet nicht mit dem Fokus im Feld")
         ids = self.js("seekItems().map(x => [x.id, x.g, x.t])")
+        # a transaction, too: looked up by the service (its amount as written, its day, its name)
+        some = rnd.random()
+        tx = self.js("async n => { const l = (await api('/api/transactions?limit=300')).transactions; if (!l.length) return null; const u = l[Math.floor(n * l.length)]; return {id: u.id, name: u.name || '', amount: F(u.amount), day: FD(u.date)}; }", some) if rnd.random() < 0.35 else None
         kinds = sorted({g for _, g, _ in ids})
         kind = rnd.choice(kinds)
         iid, _, title = rnd.choice([x for x in ids if x[1] == kind])
@@ -2872,9 +2875,17 @@ class Walk:
             w = max(words, key=len); text = w[:max(3, rnd.randint(3, len(w)))]
         elif way == "Tippfehler" and max(map(len, words)) >= 6 and not re.search(r"\d", max(words, key=len)):
             w = max(words, key=len); i = rnd.randint(2, len(w) - 2); text = w[:i] + w[i + 1] + w[i] + w[i + 2:] if w[i].lower() != w[i + 1].lower() else w[:i] + w[i + 1:]
+        if tx:
+            named = [w for w in tx["name"].split() if len(w) > 2 and w.isalnum()]
+            way = rnd.choice(["Betrag", "Tag", "Name"] if named else ["Betrag", "Tag"])
+            iid, kind, text = "t:%d" % tx["id"], "tx", {"Betrag": tx["amount"], "Tag": tx["day"], "Name": named and rnd.choice(named)}[way]
         self.note("Schnellsuche „%s“ (%s, %s)" % (text[:40], kind, way))
         self.pg.locator("#seek-q").fill(text)
+        if not self.until("!SEEK.due && !seekWaits()", 8):
+            return self.problem("die Schnellsuche bekommt keine Antwort auf „%s“" % text[:40])
         rows = self.js("SEEK.rows.length"); self.check()
+        if tx and not self.js("i => SEEK.rows.some(r => r.id === i || r.id === 'all:tx')", iid):
+            self.problem("die Schnellsuche findet den Umsatz %s nicht unter „%s“ (%s)" % (iid, text[:40], way))
         # its own name typed whole finds it (a name of a sign alone, "–", holds no word to look for)
         if way == "ganz" and self.js("t => seekWords(t).length > 0", title) and not self.js("([i, q]) => seekFind(q).some(g => g.items.some(x => x.id === i))", [iid, title]):
             self.problem("die Schnellsuche findet „%s“ (%s) nicht unter seinem Namen" % (title[:60], iid))
@@ -2882,7 +2893,7 @@ class Walk:
             self.pg.keyboard.press(rnd.choice(["ArrowDown", "ArrowDown", "ArrowUp"]))
         if rows and not self.js("(([l, o]) => !!o && o.top >= l.top - 1 && o.bottom <= l.bottom + 1)([document.querySelector('#seek-list'), document.querySelector('.seek-i[aria-selected=\"true\"]')].map(e => e && e.getBoundingClientRect()))"):
             self.problem("der gewählte Treffer der Schnellsuche ist nicht zu sehen")
-        pick = self.js("(r => r && !r.more && r.g !== 'ask' ? {id: r.id, to: r.to || '', mark: !!r.mark, area: r.area || '', t: r.t} : null)(SEEK.rows.find(r => r.id === SEEK.sel))")
+        pick = self.js("(r => r && !r.more && r.g !== 'ask' && r.g !== 'rec' ? {id: r.id, to: r.to || '', mark: !!r.mark, area: r.area || '', t: r.t} : null)(SEEK.rows.find(r => r.id === SEEK.sel))")
         if not pick or rnd.random() < 0.3:
             how = rnd.choice(["Esc", "daneben"]) if not self.mobile else rnd.choice(["Esc", "Abbrechen"])
             self.note("zu mit " + how)
@@ -2904,9 +2915,12 @@ class Walk:
             self.pg.keyboard.press("Enter")
         else:
             self.pg.locator('.seek-i[aria-selected="true"]').click(timeout=4000)
-        to = (pick["to"] or "#transactions").split("?")[0]
+        panel = pick["id"].startswith("t:")          # (a transaction: its panel over the page one is on)
+        to = before[0] if panel else (pick["to"] or "#transactions").split("?")[0]
         if not self.until("t => !SEEK.open && (location.hash === t || (t.startsWith('#help/') && S.tab === 'help')) && !ROUTE_LIVE && asDrawn()", 12, to):
             self.problem("Schnellsuche: „%s“ führt nicht zu %s (steht auf %s)" % (pick["t"][:40], to, self.js("location.hash")))
+        elif panel and not self.until("i => document.querySelector('#drawer').classList.contains('open') && DRW.key === 'tx:' + i", 8, pick["id"][2:]):
+            self.problem("Schnellsuche: der Umsatz „%s“ (%s) öffnet sich nicht" % (pick["t"][:40], pick["id"]))
         elif pick["mark"] and not self.until("[...document.querySelectorAll('.seek-hit')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })", 8):
             self.problem("Schnellsuche: die Stelle von „%s“ (%s) ist nicht markiert oder nicht zu sehen" % (pick["t"][:40], pick["id"]))
         if pick["area"] and self.js("S.area") != pick["area"]:

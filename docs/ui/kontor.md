@@ -50,5 +50,8 @@ rules, areas, accounts (also by IBAN), investments, leases and tenants, linked d
 sections of the help – in groups, the likeliest first, at most five of each until the rest is shown ("… weitere Treffer"). An
 account's hit shows its balance on the right (as MoneyMoney reported it, in the account's currency). A hit opens its place and marks
 it for a moment; accounts and categories open their transactions, a portfolio its row in the balance sheet. The last entry hands
-what was typed to the assistant as a question. Empty, it shows the places opened last on this device ("Zuletzt geöffnet", gone when
+what was typed to the assistant as a question. Transactions ("Umsätze") are found as on Umsätze & Belege – by name, purpose,
+category, account, IBAN, amount as written ("1.200", "1200,50") and booking day ("12.03.2026", "12.03.", "März 2026", a year beside
+other words): five, those that fit by name or amount first, then the newest; the amount stands on the right; a hit opens the
+transaction's side panel, "Alle unter Umsätze & Belege" the list with the same search. Receipts ("Belege") by file name and note: opened at their transaction. Empty, it shows the places opened last on this device ("Zuletzt geöffnet", gone when
 Kontor is locked). It only looks and jumps: nothing is changed.

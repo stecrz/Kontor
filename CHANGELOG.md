@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.349 (2026-12-25 20:56)
+- Schnellsuche: findet Umsätze nach Name, Zweck, Betrag („1.200“, „1200,50“) und Tag und öffnet genau diesen Umsatz; „Alle unter Umsätze & Belege“ zeigt die ganze Liste
+- Schnellsuche: findet Belege nach Dateiname, Händler, Betrag und Datum und öffnet sie
+
 ## 3.18.348 (2026-12-25 20:48)
 - Umsätze & Belege: Diagramm nennt das Konto, das einen Sprung auslöst („ab hier mit …“), mit Betrag
 

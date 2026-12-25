@@ -26,6 +26,7 @@ def parts() -> None:
         import einvoice_read, receipts, report, rules, security_names, service, service_charges, standby, storage, table_text, tax, tls_cert, update_guard, updates, valuation
         import kept
         import web_reader, web_search, webauthn, devices, qr, vat, vat_rent
+        import quick_find
 
 
 def certificates_and_database() -> dict:
