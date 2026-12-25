@@ -1753,6 +1753,7 @@ class NothingGoesOut(unittest.TestCase):
                 "osascript", "/usr/bin/osascript", "xcode-select", "git", "/bin/sh",
                 "sips", "iconutil", "defaults", "tccutil",          # Kontor's own Mac app: its icon, its address, gone on uninstall
                 "/usr/bin/xattr", "/usr/bin/codesign",              # Kontor's own Python, unpacked: the mark for files from the internet off, signed on this Mac if need be
+                "/usr/bin/fdesetup",                                # is FileVault on? (safety.filevault: read only)
                 "/usr/bin/mdfind"}                                   # Spotlight's index (doc_links.spotlight): a linked file moved, found again -- in the home folder, by its name or size
     # ... and by a path Kontor made up itself (its Touch ID helper, the password window, llama.cpp, Tailscale's own tool, lsof, the receipt reader, the web reader;
     # llm_local: Apple's /bin/ps and /usr/sbin/ioreg too -- what the models take of the Mac, read only while its chart is in view)
