@@ -416,7 +416,7 @@ class Settings(unittest.TestCase):
         pack = core.export_package(core.merged_config({"tax": {"returns": {"a1": {"by": "self", "since": "2020-01-01"}, "a2": {"by": "self", "since": "2020-01-01"}, "a3": {"by": "advisor", "since": "2020-01-01"}}}}))
         for mode in ("replace", "merge"):
             new = core.merged_config(core.import_package(copy.deepcopy(cfg), copy.deepcopy(pack), None, mode)[0])["tax"]["returns"]
-            today = date.today().isoformat()
+            today = core.date.today().isoformat()          # (Kontor's own clock: another test of the same run may have set it to its world's day)
             self.assertEqual(new, {"a1": {"by": "self", "since": "2026-01-01"}, "a2": {"by": "self", "since": today}, "a3": {"by": "advisor", "since": today}}, mode)
 
     def test_old_ticks_go(self):

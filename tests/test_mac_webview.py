@@ -244,7 +244,9 @@ class InTheApp(OnMac):
                   {"key": "-", "mods": "⌘"}, {"key": "0", "mods": "⌘"}, {"key": "plus", "mods": "⌘"}, {"key": "0", "mods": "⌘"},
                   {"key": ",", "mods": "⌘"}, self.seen("location.hash.startsWith('#settings')"),
                   {"js": "window.__old = true; return true;"}, {"key": "r", "mods": "⌘", "pause": 3000},
-                  {"js": UNTIL + "return [await until(() => !window.__old && typeof S !== 'undefined' && S.DATA && !document.querySelector('#shell').classList.contains('hidden')), location.hash.split('/')[0]];"},
+                  {"js": UNTIL + "const shell = () => !document.querySelector('#shell').classList.contains('hidden'); "
+                                 "return [await until(() => !window.__old && typeof S !== 'undefined' && S.DATA && shell(), 300), location.hash.split('/')[0], "
+                                 "{old: !!window.__old, ready: document.readyState, data: typeof S !== 'undefined' && !!S.DATA, shell: shell(), dirty: typeof DIRTY !== 'undefined' && DIRTY.on}];"},
                   {"key": "l", "mods": "⌘"}, self.seen("!document.querySelector('#login').classList.contains('hidden')")]
         out = self.run_app(steps)
         bad = [(i, steps[i], x) for i, x in enumerate(out) if isinstance(x, dict) and x.get("error") or isinstance(x, list) and x and x[0] == "not so"]
@@ -260,7 +262,7 @@ class InTheApp(OnMac):
         self.assertEqual([x[0] for x in g], [(at + 1) % g[0][1], at], (at, g))
         zoom = [out[i]["zoom"] for i, x in enumerate(steps) if x.get("key") in ("-", "0", "plus")]
         self.assertLess(zoom[0], 0.95); self.assertGreater(zoom[2], 1.05); self.assertEqual((zoom[1], zoom[3]), (1, 1))
-        self.assertIn([True, "#settings"], values)
+        self.assertIn([True, "#settings"], [x[:2] for x in values if isinstance(x, list)], values)
 
     def test_typing_and_the_clipboard(self):
         """Typed, chosen, copied, cut, put back, undone -- by the keys, through macOS's clipboard; two IBANs pasted one per line stay
@@ -272,7 +274,9 @@ class InTheApp(OnMac):
             self.at("transactions"), {"key": "f", "mods": "⌘"}, self.seen("document.activeElement === %s" % field),
             {"key": "x"}, {"key": "y"}, {"key": "z"}, self.seen("%s.value === 'xyz'" % field),
             {"key": "a", "mods": "⌘"}, {"key": "c", "mods": "⌘"}, {"clipboard": True}, {"key": "x", "mods": "⌘"}, self.seen("%s.value === ''" % field),
-            {"key": "v", "mods": "⌘"}, {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyzxyz'" % field), {"key": "z", "mods": "⌘"}, self.seen("%s.value === 'xyz'" % field),
+            # (the second only once the first is there: what comes in one turn of the app's loop macOS undoes as one)
+            {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyz'" % field), {"wait": 600}, {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyzxyz'" % field, "%s.value" % field), {"wait": 600}, {"key": "z", "mods": "⌘"},
+            {"js": UNTIL + "return await until(() => %s.value === 'xyz') || ['not so', %s.value];" % (field, field)},
             {"key": "a", "mods": "⌘"}, {"key": "delete"}, self.seen("%s.value === '' && document.querySelector('#ums-rows tr[data-id] td.c-name')" % field),
             # a booking's side window: first a picture while its field is typed in, then outside
             {"js": UNTIL + "const u = UMS.transactions.find(x => x.id > 0); await openDrawer(u.id); window.__tx = u.id; return await until(() => document.querySelector('#drawer.open #dr-ext'));"},
@@ -305,13 +309,14 @@ class InTheApp(OnMac):
         where = "const w = %s; return [Math.round(pageY()), Math.round(w.scrollLeft), w.scrollWidth - w.clientWidth, Math.round(document.querySelector('#main .cf-pair .cf-names').getBoundingClientRect().left - w.getBoundingClientRect().left)];" % wrap
         out = self.run_app([
             self.at("cashflow"), {"js": where}, {"scroll": "#main", "dy": -400}, {"js": where}, {"scroll": "#main", "dy": 2000}, {"js": where},
-            {"js": wrap + ".style.maxWidth = '620px'; await new Promise(r => setTimeout(r, 300)); " + where}, {"scroll": "#main .cf-pair", "dx": 1600}, {"js": where},
+            {"js": wrap + ".style.maxWidth = '620px'; await new Promise(r => setTimeout(r, 300)); " + where}, {"scroll": "#main .cf-pair", "dx": 6000}, {"js": where},
             {"scroll": "#main .cf-pair", "dx": -160}, {"js": where},
             {"js": UNTIL + "asShow(true); await until(() => pageDocked()); await new Promise(r => setTimeout(r, 500)); return pageDocked();"},
             {"js": "pageTo(0); return [Math.round(pageY()), document.querySelector('.as-body').scrollTop, Math.round(scrollY)];"}, {"scroll": "#main", "dy": -300},
             {"js": "return [Math.round(pageY()), document.querySelector('.as-body').scrollTop, Math.round(scrollY)];"}])
         self.assertEqual([x for x in out if isinstance(x, dict) and x.get("error")], [], out)
         start, down, up, narrow, left, right = out[1], out[3], out[5], out[6], out[8], out[10]
+        self.assertGreater(6000, narrow[1], out)                                         # (it opens at the newest months: far enough to come to the first)
         self.assertEqual(start[0], 0); self.assertGreater(down[0], 100, out); self.assertEqual(up[0], 0, out)
         self.assertEqual(down[1:], start[1:], out)                                       # (the table where it was)
         self.assertGreater(narrow[2], 200, out); self.assertEqual(left[1], 0, out); self.assertGreater(right[1], 80, out)

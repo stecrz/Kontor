@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.322 (2026-12-25 16:55)
+- Entwicklung: Tests der Fristen und der Mac-App unabhängig vom Tag und vom Tempo des Rechners
+
 ## 3.18.321 (2026-12-25 16:49)
 - KI-Assistent: kennt die Fristen & Termine – „Was steht nächsten Monat an?“, „Wann endet der Mietvertrag im Parkweg?“
 
