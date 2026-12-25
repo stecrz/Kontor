@@ -2105,6 +2105,14 @@ anhängen – nie löschen.
     Rate, alte Umsatzsteuer ohne gefundene Zahlung), wird genannt, nicht abgezogen; Einlagen werden genannt, nicht verrechnet;
     eine Entnahme zählt für das Jahr, das ihr Zweck nennt, sonst für das der Buchung; ein Verlust gilt als 0 Steuer, nicht als
     Ersparnis. Keine Überweisung, keine Buchung: Verbucht wird über die vorhandenen Regeln. (umgesetzt in dieser Version)
+  - **Gewinnausschüttung der GmbH** (Nutzer: „GmbH getrennt … fehlende Zahlen benennen statt schätzen“): höchstens der Bilanzgewinn
+    (§ 29 GmbHG), je Jahr aus dem Jahresabschluss eingetragen, weniger schon Ausgeschüttetes, und höchstens das verfügbare Geld;
+    ist ein späterer eingetragen, nur der (er enthält den Vortrag).
+    Einbehalten 25 % Kapitalertragsteuer (§ 43a EStG) und 5,5 % Solidaritätszuschlag darauf, fällig am Tag der Auszahlung (§ 44
+    Abs. 1 EStG); je Zeile „Du“ (Anteil am Bereich) und „Übrige“. Selbst entschieden (zurückzunehmen auf Wunsch): Kirchensteuer und
+    Teileinkünfteverfahren nur benannt; laufende Kosten und Steuern der GmbH nicht geschätzt, sondern als Rücklage einzutragen.
+    Gewerbliche Personengesellschaften noch nicht: Ihr Gewinn steht nicht in Kontor, und die Gewerbesteuer wird angerechnet
+    (§ 35 EStG) – sinnvoll erst mit den Buchhaltungsdaten (4.). (umgesetzt in dieser Version)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.
@@ -2312,8 +2320,6 @@ Fertig, wenn
 - Objekte je GbR verknüpft sind und Soll (Kalkulation) und Ist (MoneyMoney) je Jahr nebeneinander stehen: Miete, Kosten, Zinsen, Restschuld;
 - die Steuer-Jahresauswertung je Entität (privat, je GbR, GmbH) aus Kategorien, AfA und Zinsen entsteht und sich gegen den Cashflow abstimmt;
 - AfA aus der Kalkulation kommt und von Hand überschrieben werden kann;
-- die Gewinnausschüttung einer GmbH daneben steht (Bilanzgewinn laut Jahresabschluss, 25 % Kapitalertragsteuer + Soli, gegen das
-  verfügbare Geld) – für die GbR umgesetzt, siehe „Entschieden“, „Ausschüttungsvorschlag je Gesellschaft“;
 - Tests rechnen auf den Cent gegen handgerechnete Tabellen; ohne „Alpha“.
 
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten

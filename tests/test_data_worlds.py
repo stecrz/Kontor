@@ -1264,6 +1264,13 @@ def check_distribution(t, run, area, y, e):
     code, r = run.call("/api/tax/distribution?entity=%s&year=%d" % (urllib.parse.quote(area), y))
     t.assertEqual(code, 200, (area, y, r))
     t.assertEqual(r["partners"] is None, e["kind"] != "asset_partnership", (area, e["kind"]))
+    t.assertEqual(r["corporation"] is None, e["kind"] != "corporation", (area, e["kind"]))
+    if r["corporation"]:
+        g, m = r["corporation"], r["money"]
+        t.assertEqual(g["gross"] is None, g["profit"] is None or g["later"] is not None or not m or m["available"] is None, (area, y))          # (a later profit holds what is left of this one)
+        if g["gross"] is not None:
+            t.assertLessEqual(round(g["gross"] * 100), max(round(m["available"] * 100), 0))
+            t.assertEqual(sum(round(x[k] * 100) for x in g["rows"] for k in ("tax", "surcharge", "net")), round(g["gross"] * 100), (area, y, g))
     if not r["partners"]:
         return
     J, c = ((e.get("years") or {}).get(str(y)) or {}), lambda x: round(x * 100)
