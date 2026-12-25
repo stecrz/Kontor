@@ -309,9 +309,11 @@ def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int
 
 def reminders_of(app: "App") -> dict:
     """What Kontor points out by itself (reminders.py), each kind only while it is switched on: "vat" -- per area that files VAT
-    returns those due, past their day or changed since; "fixed_rate" -- property loans whose fixed rate ends within a year."""
+    returns those due, past their day or changed since; "fixed_rate" -- property loans whose fixed rate ends within a year;
+    "payments" -- those that stand out (payments_unusual, without their bookings); "rent_invoice" -- leases that need a new one."""
     import vat as vat_mod
-    out: Dict[str, list] = {"vat": [], "fixed_rate": []}
+    out: Dict[str, list] = {"vat": [], "fixed_rate": [], "rent_invoice": [],
+                            "payments": [{k: v for k, v in f.items() if k not in ("transactions", "ids")} for f in payments_unusual(app)]}
     today = date.today()
     if reminders.on(app.config, "vat") and app.ledger is not None:
         filed = (app.config.get("tax") or {}).get("vat_filed") or {}
@@ -326,6 +328,8 @@ def reminders_of(app: "App") -> dict:
         ticks = (app.config.get("deadlines") or {}).get("done") or {}          # (ticked off under Fristen: said no more)
         out["fixed_rate"] = [{k: v for k, v in x.items() if k != "debt"} for x in rates_ending(app, today)
                              if "rate:%s:%s:%s" % (x["property"], x["loan"], x["until"]) not in ticks]
+    if reminders.on(app.config, "rent_invoice"):
+        out["rent_invoice"] = invoices_due(app)
     return out
 
 
@@ -1233,6 +1237,61 @@ def category_doubts(app: "App", limit: int = 300) -> dict:
         res = categorize.doubts(kat, app.ledger, bereich_of, hints, None, None, banks, skipped, cut, limit)
         app._doubts = (hints, key, res)
     return res
+
+
+def payments_unusual(app: "App") -> List[dict]:
+    """The payments that stand out (payments.find) of the bank accounts of the areas you categorise, the latest first, each with its
+    bookings -- empty while the hint is switched off (Einstellungen → Allgemein). Kept while nothing they rest on changed."""
+    import payments
+    if app.ledger is None or not reminders.on(app.config, "payments"):
+        return []
+    led, kat, areas, today = app.ledger, categorize.load(app.store), bereiche_for(app.ledger, app.config), date.today()
+    area_of = {a.uuid: b["id"] for b in areas for a in b["leaves"]}
+    roles = account_roles(led, app.config)
+    hints = app.category_hints(kat, area_of, roles)
+    skipped, banks = assign_skipped(app.config, areas), bank_accounts(roles)
+    key = (json.dumps([kat.get("payment_ok") or {}, app.config.get("real_estate") or [], sorted(skipped), sorted(banks)], sort_keys=True, default=str), today)
+    with app._open_lock:
+        cached = getattr(app, "_unusual", None)
+        if cached and cached[0] is hints and cached[1] == key:
+            return cached[2]
+        apart = categorize.transfers(led, area_of)
+        txs = [t for t in led.txs if categorize.needs_category(t, banks) and str(area_of.get(t.account_uuid)) not in skipped and t.id not in apart]
+        cats = {t.id: categorize.effective(kat, t)[0] for t in txs}
+        txs = [t for t in txs if not (cats[t.id] and hints.is_transfer(cats[t.id]))]
+        rent = set()                                         # (the rent of a lease: it tells of its own what is late, leases.status)
+        for im in app.config.get("real_estate") or []:
+            for raw in (im.get("leases") if isinstance(im, dict) and isinstance(im.get("leases"), list) else None) or []:
+                try:
+                    lz = leases.normalized(raw)
+                except (ValueError, TypeError):
+                    continue
+                rent |= {t.id for t in txs if t.amount > 0 and leases.pays(lz, t)}
+        known = {u: a.refresh.date() for u, a in led.accounts.items() if a.refresh is not None and a.refresh.year >= 2005}
+        found = payments.find(txs, area_of, known, today, rent, kat.get("payment_ok") or {})
+        by_id = {t.id: t for t in txs}
+        names = {b["id"]: b["name"] for b in areas}
+        for f in found:
+            its = [by_id[i] for i in f["ids"]]
+            f["area_name"] = names.get(f["area"], "")
+            f["accounts"] = list(dict.fromkeys(led.accounts[t.account_uuid].name for t in reversed(its) if t.account_uuid in led.accounts))
+            f["transactions"] = [{"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "purpose": t.purpose[:400],
+                                  "account": led.accounts[t.account_uuid].name if t.account_uuid in led.accounts else ""} for t in reversed(its)]
+        app._unusual = (hints, key, found)
+    return found
+
+
+def invoices_due(app: "App") -> List[dict]:
+    """The leases whose Dauermietrechnung no longer holds: [{property, name, tenant, month}] -- of an area Kontor made one for before
+    (whoever writes them elsewhere is not told of each)."""
+    made = {str(x.get("area") or "") for x in app.letters_issued() if x.get("kind") == "rent_invoice"}
+    out = []
+    for im in (app.config.get("real_estate") or []) if made else []:
+        if isinstance(im, dict) and im.get("leases") and str(im.get("area") or "") in made:
+            tenants = {str(l.get("id")): str(l.get("tenant") or "") for l in im["leases"] if isinstance(l, dict)}
+            out += [{"property": str(im.get("id")), "name": str(im.get("name") or ""), "tenant": tenants.get(lid, ""), "month": x["due"]}
+                    for lid, x in app.letter_state(str(im.get("id"))).items() if x["needed"]]
+    return sorted(out, key=lambda x: (x["month"], x["name"], x["tenant"]))
 
 
 def id_list(v: Any) -> List[int]:
@@ -4789,6 +4848,7 @@ class App:
                 open_category_items(self, None, None, q.get("minimum"), q.get("limit", 300), q.get("level"), q.get("maximum"), q.get("direction", ""))
                 self.rule_proposals(categorize.load(self.store))
                 category_doubts(self)
+                payments_unusual(self)
             except Exception as e:                       # (locked meanwhile, a file that does not open): the page works it out itself
                 log.debug("Categories not worked out ahead: %s", type(e).__name__)
 
@@ -8128,13 +8188,13 @@ def make_handler(app: App):
                 res["written"] = len((app.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {})      # entered by Kontor (to take back)
                 res["conflicts"] = len(categorize.open_conflicts(kat, app.ledger))      # yours waited, MoneyMoney got another meanwhile (the tab Konflikte)
                 res["rule_proposals"] = len(app.rule_proposals(kat))
-                res["doubts"] = category_doubts(app)["groups_total"]       # categories that make no sense to Kontor (the tab Auffällig)
+                res["doubts"] = category_doubts(app)["groups_total"] + len(payments_unusual(app))       # the tab Auffällig: categories that make no sense to Kontor, payments that stand out
                 res["local"] = self._may_change(s)
                 return self._json(200, res)
             if path == "/api/categories/doubts":
                 if app.ledger is None:
-                    return self._json(200, {"groups": [], "groups_total": 0, "count": 0})
-                return self._json(200, dict(category_doubts(app), local=self._may_change(s)))
+                    return self._json(200, {"groups": [], "groups_total": 0, "count": 0, "payments": []})
+                return self._json(200, dict(category_doubts(app), payments=payments_unusual(app), local=self._may_change(s)))
             if path == "/api/categories/proposals":
                 if app.ledger is None:
                     return self._json(200, {"proposals": []})
@@ -9612,6 +9672,16 @@ def make_handler(app: App):
                                     mine[str(t.id)] = cat
                         kat["doubt_ok"] = dict(list(mine.items())[-categorize.DOUBT_OK_MAX:])
                         categorize.save(app.store, kat)
+                # payments that stand out you looked at ("In Ordnung"): only ones shown -- not told of again (what they rest on is in the key)
+                keys = {x for x in (body.get("payments_ok") if isinstance(body.get("payments_ok"), list) else [])[:2000] if isinstance(x, str)}
+                keys &= {f["key"] for f in payments_unusual(app)} if keys else set()
+                if keys:
+                    with categorize.LOCK:
+                        kat = categorize.load(app.store)
+                        mine = dict(kat.get("payment_ok") or {})
+                        mine.update({k: date.today().isoformat() for k in sorted(keys)})
+                        kat["payment_ok"] = dict(list(mine.items())[-categorize.DOUBT_OK_MAX:])
+                        categorize.save(app.store, kat)
                 return self._json(200, {"ok": True})
             if path == "/api/categories/proposals":
                 # a rule proposal you took over into MoneyMoney (or do not want): not shown again
@@ -10399,9 +10469,10 @@ def _categories_form(d: Any) -> bool:
         if not isinstance(r, dict) or not all(_opt(r.get(k), str) for k in ("id", "category", "iban", "name_is", "purpose_contains", "source")) \
                 or not (r.get("hits") is None or _is_num(r["hits"])):
             return False
-    if not (d.get("doubt_ok") is None or (isinstance(d["doubt_ok"], dict) and len(d["doubt_ok"]) <= categorize.DOUBT_OK_MAX
-                                          and all(isinstance(k, str) and isinstance(v, str) for k, v in d["doubt_ok"].items()))):
-        return False
+    for said in ("doubt_ok", "payment_ok"):
+        if not (d.get(said) is None or (isinstance(d[said], dict) and len(d[said]) <= categorize.DOUBT_OK_MAX
+                                        and all(isinstance(k, str) and isinstance(v, str) for k, v in d[said].items()))):
+            return False
     return d.get("rule_done") is None or (isinstance(d["rule_done"], list) and all(isinstance(x, str) for x in d["rule_done"]))
 
 

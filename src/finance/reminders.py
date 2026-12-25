@@ -8,6 +8,8 @@ Fixed rules on Kontor's own figures -- no model, nothing estimated, nothing sent
               (the tax adviser files them) is told of the running one only, never of a year's worth of missed ones
 * fixed_rate  a property loan whose fixed rate ends within twelve months (its active calculation) and that is not paid off or
               sold by then -- the follow-up is negotiated before
+* payments    payments that stand out: one that rose, one made twice, an income that stayed out, one far higher than ever (payments.py)
+* rent_invoice  a lease whose Dauermietrechnung no longer holds (letters.proposal) -- where Kontor made one for the area before
 * cash        the plan's bank balance falls below zero within twelve months (report.plan_figures "below_zero"; the page's own)
 """
 from __future__ import annotations
@@ -15,7 +17,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-KINDS = ("vat", "fixed_rate", "cash")
+KINDS = ("vat", "fixed_rate", "cash", "payments", "rent_invoice")
 AHEAD_MONTHS = 12                             # a fixed rate that ends within so many months
 
 

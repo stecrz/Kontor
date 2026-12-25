@@ -5,7 +5,7 @@ be asked (it counts in Kontor at once; MoneyMoney closed: it waits and is writte
 "Offen (N)" =
 booked bank-account transactions still needing a category (as of the last report: no category in MoneyMoney – its default
 "Unkategorisiert" counts as none – and no assignment waiting; transfers between accounts of the same area and areas left out of
-categorising not counted); "Auffällig (N)" = groups of transactions whose category makes no sense to Kontor (see categories.doubts);
+categorising not counted); "Auffällig (N)" = groups of transactions whose category makes no sense to Kontor (see categories.doubts) and payments that stand out (categories.doubts.payment);
 "Regeln für MoneyMoney (N)" = number of rule proposals; "Konflikte (N)" only while there are; "Eingetragen" without a count
 (what Kontor wrote and what still waits – no task). The link "Cashflow-Positionen" leads to where each category counts in the cash flow – nothing
 on this page changes a figure except through the category written into MoneyMoney.
@@ -145,6 +145,26 @@ the purpose), category, Kontor's suggestion and currency – never by the IBAN a
 one IBAN). The surest doubt first, at most 300. A group dealt with ("Behalten", "Übernehmen", "Eintragen") fades out at once and
 the rows below move up; the counts in tab and note follow without the page being drawn anew (the figures are rebuilt in the
 background; the list stays, only the tabs follow – a conflict that came of it shows "Konflikte").
+
+### categories.doubts.payment — Zahlung, die auffällt
+Above the categories, only while there are any (heading "Zahlungen"; the categories then under "Kategorien", left out when none is in
+doubt): booked payments on the bank accounts of the areas ticked under "Offen" (all years, no period; no transfers between own
+accounts) that stand out by fixed rules, the latest first, at most 50. The tab count adds them. The head line: the payee or
+payer, grey its area (only with several) and account, at the right the kind, the amount (signed; grey for one that did not come)
+and "Umsätze ▾" (date, account, purpose, amount of the payments it rests on; a click opens one). Kinds:
+- "teurer": a payment every month (26–35 days apart, at least 4 in a row), quarter (3), half year (3) or year (2), always the same
+  amount before (3 months, 2 quarters or half years, 1 year), is higher by at least 2 % and 12 € a year since at most 62 days:
+  "X statt Y im Monat seit … – Z mehr im Jahr" (difference × payments a year).
+- "doppelt?": the same amount (from 10 €) twice to the same payee with the same purpose or the same end-to-end reference, within
+  7 days (21 with a number of at least five digits in the purpose, 1 without a purpose), from any of the accounts, the second at most
+  62 days ago; not when two mandates, when it came back, or when that was so with this payee before.
+- "ausgeblieben": a regular income (4 months, 3 of the others; usually from 50 €) whose next payment is late by more than 10 days
+  (month), 21 (quarter), 30 (half year) or 45 (year) – counted to the day the account was last fetched, not to today – and for at most
+  45 days after that; not when the same payer or the same amount came meanwhile, not the rent of a lease (properties: leases).
+- "ungewöhnlich hoch": a payment of the last 31 days more than 3 times the highest to this payee in the two years before (at least 6)
+  and at least 300 € more.
+"In Ordnung" takes it away for good (categories.json: payment_ok) – a further rise or the next income that stays out is a new one.
+Nothing is changed in MoneyMoney. Switched off: settings.reminders.
 
 ### categories.doubts.group — Auffällige Gegenpartei
 The head line as in categories.open.group, without dates: bold the counterparty, grey accounts and IBAN; at the right, in columns

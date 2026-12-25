@@ -42,11 +42,13 @@ Die Schnellsuche sucht und springt nur – sie ändert nichts, und nichts davon 
 <a id="reminders"></a>
 ### Hinweise von selbst
 
-Unter **Offen** steht als Erinnerung auch jede Frist, die jetzt dran ist, und ein absehbarer Engpass (was später kommt: [Fristen & Termine](#deadlines)):
+Unter **Offen** steht als Erinnerung auch jede Frist, die jetzt dran ist (was später kommt: [Fristen & Termine](#deadlines)), ein absehbarer Engpass und was an Zahlungen auffällt:
 
 - **Umsatzsteuer**: Eine Voranmeldung ist fällig, überfällig, oder ihre Zahlen haben sich seit der Abgabe geändert. Überfällige nennt Kontor erst ab der ersten, die du unter Steuer → Umsatzsteuer als abgegeben markiert hast – gibt dein Steuerberater sie ab und du markierst nichts, erscheint nur die gerade fällige.
 - **Zinsbindung**: Die Zinsbindung eines Immobilienkredits läuft in den nächsten zwölf Monaten aus (nach der aktiven Kalkulation). Ist er bis dahin zurückgezahlt oder die Immobilie verkauft, kommt kein Hinweis.
 - **Zahlungsmittel**: Laut Planung reicht das Geld auf den Konten des angezeigten Bereichs in den nächsten zwölf Monaten nicht – mit dem ersten Monat unter null.
+- **Zahlungen**: Etwas ist teurer geworden, ging doppelt hinaus, blieb aus oder ist ungewöhnlich hoch – [mehr dazu](#categories-payments).
+- **Dauerrechnung**: Die Miete eines Vertrags ändert sich, die letzte Dauerrechnung gilt dann nicht mehr. Das meldet Kontor nur für Bereiche, für die du schon einmal eine Dauerrechnung mit Kontor erstellt hast.
 
 Kontor rechnet das nach festen Regeln aus deinen Zahlen; gebucht oder verschickt wird nichts. Jede Art lässt sich unter **Einstellungen → Allgemein** ausschalten.
 
@@ -445,6 +447,18 @@ Hier findest du falsche Kategorien: grobe Ausreißer, bei denen die Kategorie ni
 Zusammengefasst wird nur, was gleich ist: dieselbe IBAN und derselbe Name der Gegenpartei, dieselbe Kategorie und derselbe Vorschlag. Rechnen etwa ein Kino und ein Restaurant über denselben Zahlungsdienst ab, stehen sie trotz gleicher IBAN getrennt.
 
 Je Gegenpartei stehen zwei Zeilen, jede mit ihrem Knopf und der Prozentzahl, die für die Kategorie spricht, vor der Kategorie: **deine Kategorie** mit **Behalten** – ändert nichts in MoneyMoney und nimmt die Umsätze aus der Liste, solange sie diese Kategorie haben –, darunter **Kontors Vorschlag** (zeig auf die Prozentzahl: die Gründe) mit **Übernehmen** – ersetzt deine Kategorie in MoneyMoney durch ihn, ohne Rückfrage (dafür ist der Reiter da). Die Zeile verschwindet sofort, eingetragen wird im Hintergrund – du arbeitest weiter. Ersetzt wird nur genau die gezeigte Kategorie: Steht in MoneyMoney inzwischen eine andere, trägt Kontor nichts ein und der Umsatz erscheint unter [Konflikte](#categories-conflicts). Gefragt wird nur, wenn für einen der Umsätze schon eine Änderung von dir aussteht. **Andere …** hinter Kontors Vorschlag öffnet eine dritte Zeile mit einem Feld für eine andere Kategorie. Unter „Umsätze“ zeigt ein Klick auf einen Umsatz ihn im Seitenfenster wie unter Umsätze & Belege – mit allem, was MoneyMoney zu ihm weiß; bei nur einem Umsatz genügt ein Klick auf die Zeile der Gegenpartei. Von selbst ändert Kontor nichts.
+
+<a id="categories-payments"></a>
+### Zahlungen, die aus der Reihe fallen
+
+Unter **Kategorisieren → Auffällig** stehen oben Zahlungen, die du dir ansehen solltest:
+
+- **teurer**: Ein regelmäßiger Betrag, der bisher immer gleich war, ist gestiegen – etwa ein Abo, der Strom oder eine Versicherung. Dabei steht, was das im Jahr ausmacht. Ab 2 % und 12 € im Jahr.
+- **doppelt?**: Du hast vielleicht doppelt überwiesen – derselbe Betrag ging innerhalb weniger Tage zweimal mit demselben Verwendungszweck an denselben Empfänger, auch von zwei deiner Konten. Steht eine Rechnungsnummer im Verwendungszweck, gilt das bis zu drei Wochen. Kam das Geld zurück oder ist es bei diesem Empfänger immer so, sagt Kontor nichts.
+- **ausgeblieben**: Ein regelmäßiger Eingang, etwa ein Gehalt, ist längst fällig und nicht gekommen. Kontor geht danach, bis wann MoneyMoney das Konto abgerufen hat. Mieten stehen nicht hier, sondern beim [Mietvertrag](#leases).
+- **ungewöhnlich hoch**: Ein Empfänger bekam mehr als das Dreifache des bisher höchsten Betrags.
+
+**Umsätze ▾** zeigt die Zahlungen, um die es geht. **In Ordnung** nimmt die Zeile dauerhaft aus der Liste; steigt der Betrag später noch einmal, erscheint er neu. Geprüft werden die Bankkonten der Bereiche, die du unter Offen angehakt hast. An deinen Umsätzen ändert Kontor dabei nichts. Ausschalten: **Einstellungen → Allgemein**.
 
 <a id="categories-rules"></a>
 ### Regeln für MoneyMoney

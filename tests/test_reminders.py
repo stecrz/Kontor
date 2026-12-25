@@ -2,13 +2,16 @@
 (The plan's bank balance below zero: test_cashflow.test_random_plans_add_up; random worlds through the service:
 test_data_worlds.check_reminders; the page: test_e2e.test_hints_of_the_overview.)"""
 import os
+import random
 import sys
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import core            # noqa: E402
+import fixtures as F   # noqa: E402
+import payments as PY  # noqa: E402
 import realestate      # noqa: E402
 import reminders as R  # noqa: E402
 import vat             # noqa: E402
@@ -96,6 +99,175 @@ class Switches(unittest.TestCase):
         self.assertEqual(set(core.DEFAULT_CONFIG["reminders"]), set(R.KINDS))
         self.assertTrue(core.merged_config({"reminders": {"cash": "nein"}})["reminders"]["cash"])          # (of the wrong kind: as delivered)
         self.assertFalse(core.merged_config({"reminders": {"cash": False}})["reminders"]["cash"])
+
+
+def tx(day, amount, name="Stromwerk", purpose="Abschlag", iban="", n=[0], **more):
+    from model import Tx
+    n[0] += 1
+    return Tx(id=n[0], account_uuid=more.pop("account", "giro"), booking_date=day, value_date=day, amount=amount, currency=more.pop("currency", "EUR"),
+              name=name, purpose=purpose, counter_iban=iban, **more)
+
+
+class StandsOut(unittest.TestCase):
+    """Payments that stand out (payments.find): one that rose, one made twice, an income that stayed out, one far higher than ever --
+    and, above all, silence where nothing is wrong."""
+    TODAY = date(2026, 12, 20)
+
+    def find(self, txs, today=None, known=None, **kw):
+        today = today or self.TODAY
+        return PY.find(txs, {"giro": "p", "gbr": "g"}, {"giro": known or today, "gbr": known or today}, today, **kw)
+
+    def kinds(self, *a, **kw):
+        return [(f["kind"], f["amount"], f["before"]) for f in self.find(*a, **kw)]
+
+    def monthly(self, amounts, last=date(2026, 12, 3), **kw):
+        return [tx(PY.add_months(last, i - len(amounts) + 1), a, **kw) for i, a in enumerate(amounts)]
+
+    def test_a_regular_expense_that_rose(self):
+        [f] = self.find(self.monthly([-79.0] * 5 + [-92.5] * 2))
+        self.assertEqual({k: f[k] for k in ("kind", "area", "name", "currency", "amount", "before", "per_year", "rhythm", "date")},
+                         {"kind": "raised", "area": "p", "name": "Stromwerk", "currency": "EUR", "amount": 92.5, "before": 79.0, "per_year": 162.0, "rhythm": "month", "date": "2026-11-03"})
+        for amounts in ([-79.0] * 7, [-79.0, -79.0, -92.5], [-92.5] * 4 + [-79.0], [-79.0, -80.0, -79.0, -81.0, -92.5], [-500.0] * 5 + [-509.0], [-5.0] * 5 + [-5.9],
+                        [79.0] * 5 + [92.5], [-79.0] * 5 + [-92.5, -79.0], [-79.0] * 5 + [-92.5] * 4):
+            self.assertEqual(self.kinds(self.monthly(amounts)), [], amounts)
+        # a yearly one: last year's is enough; a quarter's by its own year
+        year = lambda *a: [tx(date(2026 - len(a) + 1 + i, 12, 1 + i), x, "Versicherung", "Beitrag") for i, x in enumerate(a)]
+        self.assertEqual(self.kinds(year(-120.0, -138.0)), [("raised", 138.0, 120.0)]); self.assertEqual(self.kinds(year(-120.0, -120.0)), [])
+        quarter = [tx(PY.add_months(date(2026, 12, 15), -3 * i), a, "Gemeinde", "Grundsteuer") for i, a in enumerate((-150.0, -120.0, -120.0, -120.0))]
+        self.assertEqual([(f["rhythm"], f["per_year"]) for f in self.find(quarter)], [("quarter", 120.0)])
+
+    def test_two_contracts_of_one_payee(self):
+        """Told apart by the mandate, or by their purposes (the months and running numbers in them aside, the contract's own number
+        kept) -- where nothing tells them apart, nothing is said."""
+        a = [tx(PY.add_months(date(2026, 12, 1), -i), -20.0 if i else -26.0, "Versicherer", "Vertrag 7712345 Haftpflicht %02d/2026" % (12 - i)) for i in range(6)]
+        b = [tx(PY.add_months(date(2026, 12, 1), -i), -55.0, "Versicherer", "Vertrag 7799999 Hausrat %02d/2026" % (12 - i)) for i in range(6)]
+        self.assertEqual(self.kinds(a + b), [("raised", 26.0, 20.0)])
+        for t in a + b:
+            t.purpose = "Beitrag"
+        self.assertEqual(self.kinds(a + b), [])
+        for t in a:
+            t.mandate = "M-1"
+        for t in b:
+            t.mandate = "M-2"
+        self.assertEqual(self.kinds(a + b), [("raised", 26.0, 20.0)])
+
+    def test_paid_twice(self):
+        D = date(2026, 12, 14)
+        bill = lambda day, purpose="Rechnung 4711-20889", amount=-238.0, **kw: tx(day, amount, "Dachdecker Muster", purpose, **kw)
+        [f] = self.find([bill(date(2026, 12, 4)), bill(D)])
+        self.assertEqual((f["kind"], f["amount"], f["last"], f["date"]), ("twice", 238.0, "2026-12-04", "2026-12-14"))
+        self.assertEqual(self.kinds([bill(date(2026, 12, 4)), bill(D, account="gbr")]), [("twice", 238.0, None)])            # (from two accounts, two areas)
+        self.assertEqual(self.kinds([bill(D, "Einkauf"), bill(D, "Einkauf")]), [("twice", 238.0, None)])
+        self.assertEqual(self.kinds([bill(D, "", e2e="RE-20889"), bill(D + timedelta(4), "x", e2e="RE-20889")]), [("twice", 238.0, None)])
+        quiet = {"another invoice": [bill(date(2026, 12, 4)), bill(D, "Rechnung 4711-20890")], "another amount": [bill(D), bill(D, amount=-238.5)],
+                 "a month apart": [bill(date(2026, 11, 14)), bill(D)], "no number, ten days apart": [bill(date(2026, 12, 4), "Honorar"), bill(D, "Honorar")],
+                 "no purpose, days apart": [bill(date(2026, 12, 10), ""), bill(D, "")], "small": [bill(D, amount=-9.9), bill(D, amount=-9.9)],
+                 "money back": [bill(date(2026, 12, 4)), bill(D), tx(D + timedelta(2), 238.0, "Bank", "Rueckgabe")],
+                 "long ago": [bill(date(2026, 9, 4)), bill(date(2026, 9, 5))], "two contracts": [bill(D, mandate="A"), bill(D, mandate="B")],
+                 "money in": [bill(date(2026, 12, 4), amount=238.0), bill(D, amount=238.0)],
+                 "no reference given": [bill(D, "a", e2e="NOTPROVIDED"), bill(D, "b", e2e="NOTPROVIDED")]}
+        for what, txs in quiet.items():
+            self.assertEqual(self.kinds(txs), [], what)
+        # so it is with this payee: every week the same, or always two on one day
+        self.assertEqual(self.kinds([bill(D - timedelta(7 * i), "Training") for i in range(20)]), [])
+        self.assertEqual(self.kinds([bill(PY.add_months(D, -i), "Sparplan") for i in range(6) for _ in (1, 2)]), [])
+
+    def test_an_income_that_stayed_out(self):
+        pay = self.monthly([3200.0] * 6, last=date(2026, 11, 2), name="Arbeitgeber", purpose="Gehalt")
+        [f] = self.find(pay)
+        self.assertEqual({k: f[k] for k in ("kind", "amount", "rhythm", "last", "date")}, {"kind": "missing", "amount": 3200.0, "rhythm": "month", "last": "2026-11-02", "date": "2026-12-02"})
+        self.assertEqual(self.kinds(pay, today=date(2026, 12, 12)), [])                                 # (ten days it may be late)
+        self.assertEqual(self.kinds(pay, known=date(2026, 12, 11)), [])                                 # (the bank not asked since)
+        self.assertEqual(PY.find(pay, {}, {}, self.TODAY), [])                                          # (... or not known when)
+        self.assertEqual(self.kinds(pay, today=date(2027, 3, 1)), [])                                   # (the series has ended)
+        self.assertEqual(self.kinds(pay, rent=[t.id for t in pay]), [])                                 # (a lease's)
+        for came in (dict(name="Arbeitgeber", amount=1500.0), dict(name="Holding", amount=3200.0), dict(name="Arbeitgeber AG", amount=3000.0, iban="DE1")):
+            for t in pay:
+                t.counter_iban = came.get("iban", "")
+            more = tx(date(2026, 12, 9), came.pop("amount"), purpose="Lohn", account="gbr", **came)
+            self.assertEqual(self.kinds(pay + [more]), [], came)
+        self.assertEqual(self.kinds(self.monthly([20.0] * 6, last=date(2026, 11, 2))), [])
+        self.assertEqual(self.kinds(self.monthly([3200.0] * 3, last=date(2026, 11, 2))), [])
+        self.assertEqual(self.kinds(self.monthly([-3200.0] * 6, last=date(2026, 11, 2))), [])
+
+    def test_far_higher_than_ever(self):
+        shop = [tx(date(2026, 1, 9) + timedelta(23 * i), -40.0 - i, "Versandhaus", "Bestellung %d" % (1000 + i)) for i in range(12)]
+        self.assertEqual(self.kinds(shop + [tx(date(2026, 12, 10), -900.0, "Versandhaus", "Bestellung 2000")]), [("high", 900.0, 51.0)])
+        for more in (-150.0, -350.0, 900.0):
+            self.assertEqual(self.kinds(shop + [tx(date(2026, 12, 10), more, "Versandhaus", "x")]), [], more)
+        self.assertEqual(self.kinds(shop[:5] + [tx(date(2026, 12, 10), -900.0, "Versandhaus", "x")]), [])
+        self.assertEqual(sorted(self.kinds(shop + [tx(date(2026, 12, 10), -900.0, "Versandhaus", "Anzahlung"), tx(date(2026, 12, 11), -900.0, "Versandhaus", "Anzahlung")]), reverse=True),
+                         [("twice", 900.0, None), ("high", 900.0, 51.0)])                                # (the second: told of once)
+
+    def test_one_you_said_is_fine(self):
+        """Out of the list by its key -- a further rise, the next month that stays out: a key of its own."""
+        rose = self.monthly([-79.0] * 5 + [-92.5])
+        [f] = self.find(rose)
+        self.assertEqual(self.find(rose, ok={f["key"]: "2026-12-20"}), [])
+        again = rose + [tx(date(2027, 1, 3), -92.5)]
+        self.assertEqual(self.find(again, today=date(2027, 1, 5), ok=[f["key"]]), [])
+        self.assertNotEqual(self.find(self.monthly([-79.0] * 5 + [-95.0]))[0]["key"], f["key"])
+        self.assertEqual(self.find(rose)[0]["key"], f["key"])
+
+    def test_random_payments_that_stand_out(self):
+        """Random years of an ordinary account -- regular payments in every rhythm (days shifted by weekends), shops of any amount,
+        two contracts of one payee, transfers between payees of one name -- say nothing; one thing put wrong is found, and it alone,
+        in any order of the bookings."""
+        for seed in F.fuzz_seeds("Zahlungen, die auffallen"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.random_case(random.Random("payments %d" % seed))
+
+    def random_case(self, rnd):
+        today = date(2026, 1, 1) + timedelta(rnd.randint(0, 700))
+        names = ["Stromwerk", "Telefon AG", "Verein", "Versicherer", "Gemeinde", "Streaming", "Fitness", "Bausparkasse", "Schule", "Stiftung", "Zeitung", "Wasserwerk"]
+        rnd.shuffle(names)
+        work = lambda d: d + timedelta(max(0, 7 - d.weekday()) if d.weekday() >= 5 else 0)
+        rows, regular = [], []
+        for n in range(rnd.randint(2, 9)):
+            step = rnd.choice((1, 1, 1, 3, 6, 12)); sign = -1 if rnd.random() < 0.75 else 1
+            amount = round(sign * rnd.choice((rnd.uniform(15, 90), rnd.uniform(60, 3000))), 2)
+            last = today - timedelta(rnd.randint(0, 24)); count = {1: 14, 3: 6, 6: 4, 12: 4}[step]
+            iban = "DE%020d" % n if rnd.random() < 0.6 else ""
+            say = lambda d: rnd.choice(("%s %02d/%d", "%s %02d.%d")) % (names[n], d.month, d.year) if rnd.random() < 0.5 else names[n] + " Beitrag"
+            run = [tx(work(PY.add_months(last - timedelta(3), -step * i)), amount, names[n], "", iban, account=rnd.choice(("giro", "giro", "gbr")) if n % 2 else "giro") for i in range(count)][::-1]
+            for t in run:
+                t.purpose = say(t.booking_date)
+                t.account_uuid = run[0].account_uuid
+            rows += run; regular.append((step, run))
+        day = today - timedelta(700)
+        while day < today:                                          # shops: any day, any amount within their usual
+            day += timedelta(rnd.randint(1, 9))
+            if day <= today:
+                rows.append(tx(day, -round(rnd.uniform(9, 60), 2), rnd.choice(("Supermarkt", "Tankstelle", "Bäcker")), "Karte %d" % rnd.randint(1, 10 ** 6)))
+        mixed = lambda: rnd.sample(rows, len(rows))
+        self.assertEqual(self.find(mixed(), today), [])
+        what = rnd.choice(("raised", "twice", "missing", "high"))
+        out = [(s, r) for s, r in regular if r[0].amount < 0]; inn = [(s, r) for s, r in regular if r[0].amount > 0 and s < 12 and r[0].amount >= 50]
+        if what == "raised" and out:
+            step, run = rnd.choice(out); was = -run[0].amount
+            for t in run[-1:]:
+                t.amount = -round(was * rnd.uniform(1.05, 1.4) + 12.5, 2)
+            want = [("raised", -run[-1].amount, was)]
+        elif what == "missing" and inn:
+            step, run = rnd.choice(inn)
+            late = {1: 10, 3: 21, 6: 30}[step]
+            gone = PY.add_months(run[-1].booking_date, step) + timedelta(late + rnd.randint(1, 45))
+            rows = [t for t in rows if t.amount < 0 or any(t is x for x in run)]            # (the others would be late by then too)
+            got = self.find(mixed(), gone)
+            self.assertEqual([(f["kind"], f["amount"]) for f in got if f["kind"] == "missing"], [("missing", run[-1].amount)])
+            self.assertEqual([f for f in self.find(mixed(), PY.add_months(run[-1].booking_date, step) + timedelta(late)) if f["kind"] == "missing"], [])
+            return
+        elif what == "twice":
+            t = rnd.choice([x for x in rows if x.amount <= -10 and (today - x.booking_date).days <= 60])
+            again = tx(min(today, t.booking_date + timedelta(rnd.randint(0, 6))), t.amount, t.name, t.purpose, t.counter_iban, account=t.account_uuid)
+            rows.append(again); want = [("twice", -t.amount, None)]
+        else:
+            shop = [t for t in rows if t.name == "Supermarkt" and (today - t.booking_date).days <= 700]
+            if len(shop) < 6:
+                return
+            top = max(-t.amount for t in shop)
+            rows.append(tx(today, -round(round(3 * top, 2) + 300, 2), "Supermarkt", "Karte")); want = [("high", round(round(3 * top, 2) + 300, 2), top)]
+        self.assertEqual(self.kinds(mixed(), today), want)
 
 
 if __name__ == "__main__":

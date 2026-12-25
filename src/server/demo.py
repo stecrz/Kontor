@@ -116,7 +116,7 @@ class World:
             t("priv.tr", day(2), plan, "Hausbank", "Übertrag Sparplan", "Umbuchung", GIRO_IBAN)
             t("priv.tr", day(4), -plan, "Broker", "Sparplan Welt-ETF", "Investments\\ETF")
             t("priv.giro", day(3), -410.0, "WEG Lindenstraße 12", "Hausgeld", "Wohnen\\Hausgeld")
-            t("priv.giro", day(5), -96.0, "Versicherung Nord", "Privathaftpflicht und Hausrat", "Versicherungen\\Haftpflicht")
+            t("priv.giro", day(5), -109.0 if self._n(self.today, m) <= 1 else -96.0, "Versicherung Nord", "Privathaftpflicht und Hausrat", "Versicherungen\\Haftpflicht")
             t("priv.giro", day(5), -612.0 if ug < 0 else -735.0, "Krankenkasse", "Beitrag", "Versicherungen\\Krankenversicherung")
             t("priv.giro", day(8), -168.0 - (mo % 3) * 22.0, "Stadtwerke", "Strom und Wärme", "Wohnen\\Nebenkosten")
             for n, amount in ((6, -142.30), (13, -167.85), (20, -121.40), (27, -188.10)):

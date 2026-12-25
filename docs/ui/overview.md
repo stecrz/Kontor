@@ -146,18 +146,17 @@ month, negative. Change: positive (green) = less debt. Below: "getilgt 7.200 €
 … €" = it rose by that much. No split into Geldfluss and Wert; the hover box notes that fewer debts raise the net worth.
 
 ## overview.todo — Offen
-What is open in Kontor, each line leading to where it is done (the whole text: its tooltip); the number beside the title counts the lines. Missing
-when none is. Lines (yellow dot: to look at; grey: for information; blue: news):
+What is open in Kontor, each line leading to where it is done (the whole text: its tooltip); the number beside the title counts the lines. Missing when none is. Lines (yellow dot: to look at; grey: for information; blue: news):
 - "n Buchungen warten auf Freigabe" – bookings the booking rules prepared, waiting for approval under Auto-Buchungen.
 - "n Umsätze ohne Kategorie – zuordnen" – transactions without a category in MoneyMoney in the areas and the period chosen under
   Kategorisieren (not this page's area); the same number as beside "Kategorisieren" in the sidebar.
 - "n Umsätze in MoneyMoney anders kategorisiert als in Kontor" – transactions Kontor entered a category for that carry another
   one in MoneyMoney now (of all areas); leads to Kategorisieren → Konflikte.
 - "n Konten ohne bestätigte Zuordnung (Bereich, Position)" – new accounts (of all areas).
-- "n Konten gehören zu keiner Investition" – accounts with the position Immobilien and loans of an area with a property or an investment of the user's that
-  no investment names (of all areas; Investitionen, below the list, with Kontor's suggestion).
-- "Umsatzsteuer <Bereich>: … fällig am / überfällig seit …", "Zinsbindung endet …", "Zahlungsmittel laut Planung unter null: <Monat>" –
-  Kontor's hints (what each says: settings.reminders).
+- "n Konten gehören zu keiner Investition" – accounts with the position Immobilien and loans of an area with investments that
+  no investment names (Investitionen, below the list).
+- "Umsatzsteuer <Bereich>: … fällig am / überfällig seit …", "Zinsbindung endet …", "Zahlungsmittel laut Planung unter null: <Monat>",
+  "n Zahlungen fallen auf", "Neue Dauerrechnung ab <Monat>: <Mieter>" – Kontor's hints (what each says: settings.reminders).
 - "Überfällig seit …" / "n überfällige Termine" – dates no line above names (deadlines.overdue).
 - "n Investitionen nicht fertig eingerichtet" – investments whose setup misses its account of worth or (a property) its category,
   or names accounts or categories gone from MoneyMoney (Investitionen, "N offen").
