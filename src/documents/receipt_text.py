@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import unicodedata
 import base64
 import binascii
 from datetime import date, timedelta
@@ -686,47 +687,134 @@ def _days(given: List[Any]) -> List[date]:
     return out
 
 
+def _telling(number: str) -> bool:
+    """An invoice number that stands for one invoice alone: at least five letters and digits, three of them digits."""
+    s = re.sub(r"[^0-9A-Za-z]", "", number)
+    return len(s) >= 5 and sum(c.isdigit() for c in s) >= 3
+
+
+def of_mine(fields: Dict[str, Any], mine: Any) -> Dict[str, Any]:
+    """The fields of an electronic invoice, marked where it is to be paid into an account of the user's own (mine: their IBANs): their
+    own invoice (way_differs)."""
+    return dict(fields, own=True) if "credit" in fields and set(fields.get("ibans") or []) & set(mine) else fields
+
+
+def _way_in(fields: Dict[str, Any], counter_iban: str) -> Optional[bool]:
+    """Does the money of an electronic invoice come in (True) or go out? An invoice is paid, a credit note or a balance in your favour
+    paid back ("credit"); one into an account of your own comes in -- but where that account is the other side (one company of yours
+    pays the other): goes out. None: not to be told (a credit note naming your account: a supplier's to you, or yours to a customer)."""
+    if not fields.get("own"):
+        return bool(fields["credit"])
+    return None if fields["credit"] else not _paid_into(fields, counter_iban)
+
+
+def _paid_into(fields: Dict[str, Any], counter_iban: str) -> bool:
+    return str(counter_iban or "").replace(" ", "").upper() in (fields.get("ibans") or [])
+
+
+def way_differs(fields: Dict[str, Any], amount: float, counter_iban: str = "") -> bool:
+    """Does the money of a transaction go the other way than an electronic invoice says (_way_in)? Not told: no."""
+    way = _way_in(fields, counter_iban) if "credit" in fields and amount else None
+    return way is not None and (amount > 0) != way
+
+
+def _dated(number: str) -> bool:
+    """An invoice number that is a day or a year with a running number, whatever stands before it (20260310, 2026/03, RE-2026-001,
+    10.03.26): many issuers have the same one, and a purpose names days -- it says less."""
+    s = re.sub(r"^[A-Za-z]+", "", re.sub(r"[^0-9A-Za-z]", "", number))
+    if not s.isdigit() or len(s) > 8:
+        return False
+    if re.match(r"(?:19|20)\d\d", s) or re.search(r"(?:19|20)\d\d$", s):
+        return True
+    return len(s) == 6 and any(1 <= int(d) <= 31 and 1 <= int(s[2:4]) <= 12 for d in (s[:2], s[4:]))
+
+
+def _number_in(number: str) -> Optional["re.Pattern"]:
+    """An invoice number as a bank's purpose may hold it: its letters and digits in their order, broken by spaces, dashes, slashes or
+    what the number itself has (RE-2026/0001: "RE 2026 0001", "RE20260001"; never 10234 as "102,34"), not inside a longer number or word.
+    None: nothing to look for."""
+    between = "[%s]{0,3}" % re.escape("".join(sorted(set(re.sub(r"[0-9A-Za-z]", "", number)[:40]) | set(" -/_\n\t"))))
+    s = re.sub(r"[^0-9A-Z]", "", unicodedata.normalize("NFKC", number).upper())[:40]
+    if not s or not any(c.isdigit() for c in s):
+        return None
+    edge = lambda c: "[0-9]" if c.isdigit() else "[A-Z]"
+    return re.compile("(?<!%s)" % edge(s[0]) + between.join(s) + "(?!%s)" % edge(s[-1]))
+
+
 def candidates(fields: Dict[str, Any], transactions: List[dict], amount: Optional[float] = None, day: Optional[str] = None,
                name: str = "", limit: int = 5) -> List[dict]:
     """The transactions a receipt may belong to, best first, each with what differs: amount (the total, or as given), date
     (within 60 days), the IBAN of the other side, words of the issuer or name in the transaction. Only real matches count:
-    without an amount within 2 % or a matching IBAN, nothing is offered."""
+    without an amount within 2 %, a matching IBAN or the invoice's number in the purpose, nothing is offered.
+    An electronic invoice (einvoice_read.fields) says more: what is to pay and the whole amount ("totals"), either less its discount
+    ("discounts": amount -> per cent), its "number" (looked for in the purpose, however the bank broke it: _number_in; only beside a
+    fitting amount, IBAN or name -- other issuers have the same one), its "currency" (another one: the amounts are not
+    compared, and it is said) and which way the money goes ("credit"); paid before its day is said, and counts less where it waits for a transfer
+    ("waits"; a card's or a shop's is paid first) -- each with what fits ("fits": amount, discount, iban, number, name)."""
     want = abs(amount) if amount is not None else (abs(fields["total"]) if fields.get("total") is not None else None)
+    wants = [want] if amount is not None or want is None else [abs(x) for x in fields.get("totals") or [want]]
+    off = {} if amount is not None else fields.get("discounts") or {}
+    number = _number_in(fields.get("number") or "")
     days = _days([day]) or _days(fields.get("dates") or [])          # (a day given that is none -- 2026-02-30 -- counts as not given)
-    ibans = set(fields.get("ibans") or [])
     words = _words(name or fields.get("issuer") or "")
+    cur, dated = fields.get("currency") or "EUR", _dated(fields.get("number") or "")
     out = []
     for t in transactions:
         try:
             amt, tday = abs(float(t.get("amount") or 0)), date.fromisoformat(str(t.get("date")))
         except (TypeError, ValueError):
             continue
-        score, diffs = 0, []
-        iban_hit = bool(ibans) and str(t.get("counter_iban") or "").replace(" ", "").upper() in ibans
-        if want is not None and want > 0:
-            gap = round(amt - want, 2)
+        score, diffs, fits = 0, [], []
+        said = number.search(" ".join(str(t.get(k) or "") for k in ("purpose", "name", "e2e")).upper()) if number else None
+        name_hit = bool(words) and bool(words & _words(" ".join(str(t.get(k) or "") for k in ("name", "purpose"))))
+        iban_hit = _paid_into(fields, t.get("counter_iban") or "")
+        named = bool(said) and _telling(fields["number"]) and (iban_hit or name_hit)
+        other = amount is None and "currency" in fields and (t.get("currency") or "EUR") != cur                 # (100 dollars are no 100 euros; a text does not always say which)
+        if want is not None and want > 0 and not other:
+            near = min(wants, key=lambda w: abs(amt - w))
+            gap = round(amt - near, 2)
+            less = off.get("%.2f" % amt)
             if abs(gap) < 0.005:
-                score += 50
-            elif abs(gap) <= max(0.02 * want, 0.05):
+                score += 52 if len(wants) > 1 and abs(amt - wants[0]) < 0.005 else 50          # (what is to pay before the whole amount)
+                fits.append("amount")
+            elif less:                                       # (paid less the discount it grants)
+                score += 45
+                fits.append("discount")
+                diffs.append({"what": "amount", "by": gap, "discount_percent": less})
+            elif abs(gap) <= max(0.02 * near, 0.05):
                 score += 25
                 diffs.append({"what": "amount", "by": gap})
-            elif not iban_hit:
+            elif not (iban_hit or named):
                 continue
             else:
                 diffs.append({"what": "amount", "by": gap})
-        elif not iban_hit:
+        elif not (iban_hit or named):
             continue
+        if other:
+            diffs.append({"what": "currency", "receipt": cur, "transaction": t.get("currency") or "EUR"})
         if days:
             gap_d = min(abs((tday - d).days) for d in days)
-            if gap_d > 60:
+            if gap_d > (400 if named else 60):               # (an invoice named in the purpose: paid late, all the same it)
                 continue
-            score += 20 if gap_d <= 3 else 12 if gap_d <= 14 else 5
-            if gap_d > 3:
-                diffs.append({"what": "date", "days": gap_d})
+            early = "credit" in fields and not _days([day]) and all(tday < d for d in days)          # (an electronic invoice's day is certain)
+            score += 5 if early and fields.get("waits") else 20 if gap_d <= 3 else 12 if gap_d <= 14 else 5
+            if gap_d > 3 or early:
+                diffs.append({"what": "date", "days": gap_d, **({"before": True} if early else {})})
         if iban_hit:
             score += 40
-        if words and words & _words(" ".join(str(t.get(k) or "") for k in ("name", "purpose"))):
+            fits.append("iban")
+        if said and (named or fits or (want and any(d["what"] == "amount" for d in diffs))):                         # (a short number -- 17 -- says something only beside the amount or the IBAN)
+            score += (30 if dated else 60) if _telling(fields["number"]) else 10
+            fits.append("number")
+        if "credit" in fields:                               # (an invoice is paid, a credit note paid back: tells two alike apart, never found by it)
+            way = _way_in(fields, t.get("counter_iban") or "")
+            if way is not None and way_differs(fields, float(t["amount"]), t.get("counter_iban") or ""):
+                diffs.append({"what": "direction", "transaction": "money in" if float(t["amount"]) > 0 else "money out"})
+            else:
+                score += 16 if fits and way is not None else 0
+        if name_hit:
             score += 15
-        out.append({"score": score, "tx": t, "differences": diffs})
+            fits.append("name")
+        out.append({"score": score, "tx": t, "differences": diffs, "fits": fits})
     out.sort(key=lambda c: (c["score"], str(c["tx"].get("date") or "")), reverse=True)          # alike: the newest first
     return out[:limit]

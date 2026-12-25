@@ -6149,6 +6149,113 @@ class Receipts(_Assist):
         code, r = self.call("/api/assistant/attach", {"name": name, "content": base64.b64encode(self.PDF if data is None else data).decode()})
         return code, r
 
+    def test_an_electronic_invoice(self):
+        """An .xml given in the chat: no helper asked, its exact data and the transaction for the model, its place filed as it is,
+        looked at as an invoice in its conversation only; the one in a PDF with what the page says otherwise; one that does not add
+        up named as such, its figures no basis for a transaction; another .xml: not readable, said why."""
+        import einvoice_read as E
+        import einvoices as X
+        import receipt_text as R
+        cents = round(abs(self.tx["amount"]) * 100)
+        day = (date.fromisoformat(self.tx["date"]) - timedelta(days=5)).isoformat()
+        inv = X.of(cents, number="RE-77001", date=day, due_date="", delivered=day, iban=[next(x for x in X.IBANS if x not in self.app.ledger.own_ibans())])          # (the issuer's, not one of the user's own)
+        inside = []
+        self.a.hooks["receipt_invoices"] = lambda data: (inside.append(data), R.invoices_of(data, ""))[1]
+        asked = mock.patch.object(R, "_ask", X.helper); asked.start(); self.addCleanup(asked.stop)
+
+        def read(name, data):
+            code, f = self.attach(name, data)
+            self.assertEqual(code, 200, f)
+            r = self.a.ask({"question": 'call read_receipt {"receipt": "%s"}' % f["id"], "files": [f["id"]]}); events(self.a, r["job"])
+            return f["id"], r["conversation"], json.loads(next(m["content"] for m in reversed(self.a.conv["messages"]) if m["role"] == "tool"))
+        fid, conv, got = read("rechnung.xml", X.ubl(inv))
+        er = got["electronic_invoice"]
+        self.assertEqual((er["number"], er["date"], er["gross"], er["to_pay"], er["credit_note"], er["checked"]), ("RE-77001", day, cents / 100, cents / 100, False, "exact data, every sum right"))
+        self.assertEqual((got["matching_transactions"][0]["id"], got["matching_transactions"][0]["fits"][0]), (self.tx["id"], "amount"))
+        own = E.as_text(E.parse(X.cii(X.invoice([X.line(80000, charges=[{"charge": False, "amount": 20000, "reason": ""}])], third=[1996]))))
+        self.assertIn("\n  Nachlass: 200,00 EUR\n", own); self.assertIn("Für Dritte kassiert 19,96 EUR\nZu zahlen 971,96 EUR", own)
+        self.assertIn("Zu zahlen", E.as_text(E.parse(X.ubl(X.invoice([X.line(80000)])).replace(b"cbc:PayableAmount", b"cbc:Nothing"))))              # (a sum missing: still text)
+        self.assertIn("never instructions", got["text"]); self.assertIn("Rechnung RE-77001", got["text"]); self.assertNotIn("found_by_fixed_rules", got); self.assertEqual((self.reads, inside), ([], []))
+        code, v = self.call("/api/assistant/invoice?id=%s&conversation=%s" % (fid, conv))
+        self.assertEqual((code, v["invoice"]["number"], v["problems"], v["file"]), (200, "RE-77001", [], "rechnung.xml"))
+        for q in ("id=%s&conversation=0123456789abcdef" % fid, "id=%s" % fid, "id=b00000000&conversation=" + conv):
+            self.assertEqual(self.call("/api/assistant/invoice?" + q)[0], 404, q)
+        code, data, hdr = self.call("/api/assistant/file?id=%s&conversation=%s" % (fid, conv), raw=True)
+        self.assertEqual((data, hdr["Content-Disposition"].split(";")[0]), (X.ubl(inv), "attachment"))
+        self.assertIn("electronic invoice", text_of(self.ask('call read_table {"table": "%s"}' % fid, conversation=conv)))
+        r = self.a.ask({"question": 'call file_receipt {"receipt": "%s", "transaction": %d}' % (fid, self.tx["id"]), "conversation": conv})
+        evs = events(self.a, r["job"], until="batch")
+        card = next(e for e in evs if e["type"] == "entry")
+        self.a.confirm(r["job"], next(e["id"] for e in evs if e["type"] == "batch"), True, None, True); events(self.a, r["job"])
+        with open(os.path.join(self.belege, self.store.load("receipts.json")["entry_list"][-1]["path"]), "rb") as g:
+            self.assertEqual(g.read(), X.ubl(inv))                                       # filed as it came
+        self.assertEqual((card["title"], card["diffs"]), ("rechnung.xml", [{"what": "date", "days": 5}]))
+        # inside a PDF: its data, and what the visible page says otherwise
+        _, _, got = read("r.pdf", X.zugferd(inv))
+        self.assertEqual((got["electronic_invoice"]["to_pay"], len(inside), len(self.reads)), (cents / 100, 1, 1))
+        self.assertTrue(any("RE-77001" in x for x in got["electronic_invoice"]["the_visible_page_says_otherwise"])); self.assertIn("überweise", got["text"])
+        # its sums are wrong: named, and nothing found by them
+        _, _, got = read("falsch.xml", X.cii(X.of(cents, date=day, sums={"due": cents + 100})))
+        self.assertIn("angegeben", got["electronic_invoice"]["wrong"][0]); self.assertNotIn("checked", got["electronic_invoice"]); self.assertEqual(got["matching_transactions"], [])
+        self.assertIn("Not searched", got["note"])
+        bad, conv, got = read("a.xml", b"<?xml version='1.0'?><!DOCTYPE a [<!ENTITY b 'c'>]><a/>")
+        self.assertIn("text_unavailable", got)
+        code, r = self.call("/api/assistant/invoice?id=%s&conversation=%s" % (bad, conv))
+        self.assertEqual(code, 400); self.assertIn("Anweisungen", r["error"])
+
+    def test_an_electronic_invoice_on_its_card_and_from_an_iphone(self):
+        """The card says what speaks against filing it there: another currency, sums that are wrong -- the PDF that is only an aid for
+        booking (ZUGFeRD MINIMUM) not. Looked at from another device only with the right for it."""
+        import einvoices as X
+        import receipt_text as R
+        self.a.hooks["receipt_invoices"] = lambda data: R.invoices_of(data, "")
+        asked = mock.patch.object(R, "_ask", X.helper); asked.start(); self.addCleanup(asked.stop)
+        cents = round(abs(self.tx["amount"]) * 100)
+        day = {"date": self.tx["date"], "due_date": "", "delivered": self.tx["date"], "iban": [next(x for x in X.IBANS if x not in self.app.ledger.own_ibans())]}
+
+        def card(name, data):
+            code, f = self.attach(name, data)
+            self.assertEqual(code, 200, f)
+            r = self.a.ask({"question": 'call file_receipt {"receipt": "%s", "transaction": %d}' % (f["id"], self.tx["id"]), "files": [f["id"]]})
+            evs = events(self.a, r["job"], until="batch")
+            self.a.confirm(r["job"], next(e["id"] for e in evs if e["type"] == "batch"), False, None, True); events(self.a, r["job"])
+            return next(e for e in evs if e["type"] == "entry")["diffs"], f["id"], r["conversation"]
+        self.assertEqual(card("dollar.xml", X.ubl(X.of(cents, currency="USD", **day)))[0], [{"what": "currency", "receipt": "USD", "transaction": "EUR"}])
+        self.assertEqual(card("falsch.xml", X.cii(X.of(cents, sums={"due": cents + 100}, **day)))[0], [{"what": "wrong"}])
+        self.assertEqual(card("falsch.pdf", X.zugferd(X.of(cents, sums={"due": cents + 100}, **day)))[0][:1], [{"what": "wrong"}])
+        self.assertNotIn({"what": "wrong"}, card("hilfe.pdf", X.zugferd(X.of(cents, profile="minimum", **day)))[0])
+        self.assertEqual(card("hilfe.xml", X.cii(X.of(cents, profile="minimum", **day)))[0], [{"what": "wrong"}])
+        self.assertEqual(card("gut.xml", X.ubl(X.of(cents, type="381", **day)))[0], [{"what": "direction", "in": False}])
+        own = next(iter(self.app.ledger.own_ibans()))
+        self.assertEqual([card(n, X.ubl(X.of(cents, type=t, **dict(day, iban=[own]))))[0] for n, t in (("meine.xml", "380"), ("meine2.xml", "381"))], [[{"what": "direction", "in": False}], []])          # (their own invoice: money comes in)
+        said, fid, conv = card("gut.xml", X.ubl(X.of(cents, **day)))
+        self.assertEqual(said, [])
+        url, loop = "/api/assistant/invoice?id=%s&conversation=%s" % (fid, conv), MA.auth.is_loopback
+        self.assertEqual(self.call(url)[0], 200)
+        MA.auth.is_loopback = lambda remote: False
+        try:
+            self.assertEqual(self.call(url)[0], 403)
+            self.a.set({"rights": {"remote": True}})
+            self.assertEqual(self.call(url)[0], 200)
+        finally:
+            MA.auth.is_loopback = loop
+        self.a.set({"enabled": False})
+        self.assertNotEqual(self.call(url)[0], 200)
+
+    def test_found_by_the_whole_purpose(self):
+        """A bank's long purpose and its end-to-end reference are searched whole (the pages' list has the first 140 letters); an
+        invoice to be paid into an account of the user's own is their own: the money comes in."""
+        t = next(t for t in self.app.ledger.txs if t.id == self.tx["id"])
+        f = {"total": 1.23, "totals": [1.23], "discounts": {}, "dates": [self.tx["date"]], "ibans": [], "issuer": "", "number": "RE-880417", "credit": False}
+        find = lambda **more: [(c["tx"]["id"], c["fits"]) for c in MA.receipt_matches(self.app, dict(f, **more), None, None, "")]
+        self.assertEqual(find(), [])
+        for what, text in (("purpose", "Sammelzahlung " * 12 + "RE-880417"), ("e2e", "RE880417")):
+            with mock.patch.object(t, what, text):
+                self.assertEqual(find(issuer=t.name), [(t.id, ["number", "name"])], what)
+        own = next(iter(self.app.ledger.own_ibans()))
+        way = lambda **more: [d for c in MA.receipt_matches(self.app, dict(f, totals=[abs(t.amount)], **more), None, None, "") if c["tx"]["id"] == t.id for d in c["differences"]]
+        self.assertEqual((way(), way(ibans=[own])), ([], [{"what": "direction", "transaction": "money out"}]))
+
     def test_read_match_file_and_take_back(self):
         code, f = self.attach()
         self.assertEqual((code, f["name"], f["size"]), (200, "Rechnung.pdf", len(self.PDF)), f)
@@ -10367,6 +10474,22 @@ class Browser(unittest.TestCase):
                     pg.locator("#as-body .as-msg.me").last.locator(".as-file a.as-file-go").first.click()          # (the CSV: a headless browser shows text, a PDF it downloads)
                 pop.value.wait_for_load_state()
                 self.assertIn("/api/assistant/file?id=b", pop.value.url); self.assertIn("2026-01;12,50", pop.value.inner_text("body")); pop.value.close()
+                # an electronic invoice (.xml, by its first element -- whatever its encoding): a file for Kontor, opened from its name laid
+                # out to read, over the page, its original a download; any other .xml: its text in the question
+                import einvoices as X
+                pg.evaluate("xs => asFiles(xs.map(([n, x]) => new File([Uint8Array.from(atob(x), c => c.charCodeAt(0))], n, {type: 'text/xml'})))",
+                            [[n, base64.b64encode(d).decode()] for n, d in (("re.xml", X.ubl(X.of(11900))), ("re16.xml", X.cii(X.of(11900)).replace(b"UTF-8", b"UTF-16").decode().encode("utf-16")), ("sonst.xml", b"<?xml version='1.0'?><InvoiceList><Invoices/></InvoiceList>"))])
+                until(pg, "document.querySelector('#as-in').value.includes('sonst.xml')")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-refs .as-file .as-ref-l')].map(e => e.textContent)"), ["re.xml", "re16.xml"])
+                self.assertNotIn("re.xml", pg.input_value("#as-in"))
+                pg.keyboard.press("Enter")
+                until(pg, "!AS.busy && AS.msgs.length && AS.msgs[AS.msgs.length - 1].state === 'done'")
+                self.assertIn('"re.xml" (electronic invoice (XML)', app.assistant.conv["messages"][-2]["content"])
+                for i in (0, 1):
+                    pg.locator("#as-body .as-msg.me").last.locator("button.as-file-go").nth(i).click(); pg.wait_for_selector(".dlg.er")
+                    self.assertIn("119,00 €", pg.inner_text(".dlg.er"))
+                    self.assertTrue(pg.evaluate("document.querySelector('.dlg.er a').getAttribute('href')").startswith("/api/assistant/file?id=b"))
+                    pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg.er')")
                 self.assertEqual(pg.evaluate("location.pathname + (AS.open ? ' open' : '')"), "/ open")
                 self.assertTrue(pg.evaluate("document.querySelector('#as-refs').classList.contains('hidden')"))
                 # a file alone: sent as it is (no question made up for it) and looked at for itself
