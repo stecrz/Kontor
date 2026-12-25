@@ -2319,8 +2319,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); „31.02.25“ wird als Februar gelesen; eine Liste
   mit Kontenspalte und zwei unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt); in
   `Datum;Saldo;Notiz` wird die Notiz zum Kontonamen (nicht „sicher“, fällt in der Vorschau auf).
-- Belege: Rückgeld mit Minus vor einer Steuerzeile ergibt keine Summe statt der richtigen; „Summe 40 / Trinkgeld 5 / Bezahlt 45“
-  liest 40 („Bezahlt“ ist kein Summenwort).
 - Prüfung vor dem Update, Grenzen: ein Attribut, das ein Teil setzt und ein anderer beschreibt; ein Pfad, den ein Objekt unter
   einem unbekannten Namen hält; Löschen und Anlegen von Ordnern; die 14 Namen, die `pyboot`/`pyruntime` nach außen geben;
   `sys.argv[1:]`, an Ort und Stelle geändert (bewirkt nur Kontor-Befehle). Ein Update aus 3.17 auf 3.18.0 zeigt mehrere Funde
