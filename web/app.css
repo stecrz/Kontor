@@ -935,10 +935,14 @@ input.depreciation { width:110px; text-align:right; font-variant-numeric:tabular
 .b-ges .chk { padding-bottom:4px; } .b-ges-row .b-ges-add { margin-top:6px; }
 .im-ges-ro table { width:auto; margin:2px 0 6px; } .im-ges-ro td, .im-ges-ro th { padding:3px 12px 3px 0; } .im-ges-ro > a { display:inline-block; margin-bottom:12px; }
 .im-sub { margin:14px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
-/* the first years: twelve columns in the card -- smaller, closer, the headings on two lines; where the window is still too narrow the table scrolls sideways and the year stays */
+/* the first years: twelve columns in the card -- small and close, the headings on two lines; where they do not fit on one line a year takes two, at the iPhone three (immoYearsFit), its headings above in the same places */
 table.plain.im-years { font-size:12px; } .im-years th, .im-years td { padding:4px; } table.plain.im-years th, table.plain.im-years th.num { white-space:normal; vertical-align:bottom; line-height:1.15; hyphens:manual; }          /* (the long headings carry their own break: im_k_*) */
 .im-years td.nowrap span { display:block; line-height:1.1; }          /* "(2 Mon.)" below its year */
-table.plain.im-years th:first-child, table.plain.im-years td:first-child { position:sticky; left:0; background:var(--head); z-index:1; } table.plain.im-years tr:hover td:first-child { background:var(--sub); }
+.im-years:is(.two, .three), .im-years:is(.two, .three) :is(thead, tbody) { display:block; min-width:0; }
+.im-years:is(.two, .three) tr { display:grid; grid-template-columns:62px repeat(6, minmax(0, 1fr)); padding:3px 0; border-bottom:1px solid var(--line); } .im-years.three tr { grid-template-columns:54px repeat(4, minmax(0, 1fr)); }
+.im-years:is(.two, .three) tbody tr:last-child { border-bottom:0; } .im-years:is(.two, .three) tbody tr:hover { background:var(--sub); }
+table.plain.im-years:is(.two, .three) :is(th, td) { padding:1px 4px; border-bottom:0; background:none; align-self:end; } .im-years:is(.two, .three) tr > :first-child { grid-row:1 / span 2; align-self:start !important; } .im-years.three tr > :first-child { grid-row:1 / span 3; } .im-years.three td .small, table.plain.im-years.three th { font-size:11px; } table.plain.im-years.three :is(th, td) { padding:1px 3px; }
+.im-years.two td:nth-child(n+8):not(.pos, .neg), .im-years.three td:nth-child(n+6):nth-child(-n+9):not(.pos, .neg) { color:var(--muted); }          /* the second line a shade back: the eye stays in its line */
 /* Vergleich: the scenarios side by side, the one chosen tinted; the sensitivity: each assumption on a row, its steps beside it */
 table.plain.im-cmp { font-size:12.5px; } .im-cmp th, .im-cmp td { padding:4px 8px; } .im-cmp td.num, .im-cmp th.num { min-width:92px; } .im-cmp th.num { white-space:normal; vertical-align:bottom; }
 .im-cmp .im-cur { background:var(--cur); } .im-cmp-h td { padding-top:12px; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }

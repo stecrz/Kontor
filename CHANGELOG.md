@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.337 (2026-12-25 19:26)
+- Investitionen: „Erste Jahre“ ohne Seitwärtsscrollen, bei wenig Platz zwei Zeilen je Jahr (iPhone drei)
+
 ## 3.18.336 (2026-12-25 19:21)
 - Beteiligungen: Firmenwert je Gesellschaft nach wählbarem Verfahren – Stand des Bereichs (wie bisher), Substanzwert mit deinen Marktwerten oder EBITDA × Vielfaches minus Schulden plus Geld (Konten & Regeln → Buchungsregeln)
 - Beteiligungen: Bereinigungen je Gesellschaft (Geschäftsführergehalt, Einmaliges) mit Betrag, Zeitraum und Grund – daraus das bereinigte EBITDA, vorerst aus dem Cashflow

@@ -125,12 +125,17 @@ LISTS = r"""(lists => lists.map(([sel, free]) => {
         const name = first[i] ? first[i].textContent.trim().replace(/[▲▼]/g, '') : i, text = td.textContent.trim().slice(0, 50);
         if (td.getBoundingClientRect().right > right + 1) out.push('Spalte ' + name + ' außerhalb des Bildes: ' + text);
         if (free.some(c => td.classList.contains(c))) return;
+        if (td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).overflowX === 'visible') out.push('Spalte ' + name + ' ragt in die nächste: ' + text);
         for (const e of [td, ...td.querySelectorAll('div, span')]) if (getComputedStyle(e).overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1) { out.push('Spalte ' + name + ' abgeschnitten: ' + e.textContent.trim().slice(0, 50)); break; }
       });
     }
   }
   return {sel, rows: n, wrong: [...new Set(out)].slice(0, 8)}; }))"""
-BIG_LISTS = {"#transactions": [["#ums-table", ["c-purpose"]]], "#bookings": [["[data-ex='bookings.list'] .bk-table", []], [".bk-made .bk-table", []]]}
+BIG_LISTS = {"#transactions": [["#ums-table", ["c-purpose"]]], "#bookings": [["[data-ex='bookings.list'] .bk-table", []], [".bk-made .bk-table", []]],
+             "#properties/o1?tab=calc": [[".im-years", []]]}
+# what a page needs first: a property with something to calculate (nothing saved)
+LIST_FIRST = {"#properties/o1?tab=calc": """async () => { const i = (await api('/api/properties/template')).inputs; Object.assign(i, {name: 'Muster', purchase_price: 4200000, partners: [{name: 'Eigentümer', share_percent: 100, tax_rate_percent: 42}]});
+    i.rent.net_rent_month = 21650; i.loans = [{name: 'Darlehen', amount: 3000000, interest_percent: 3.6, kind: 'annuity', annuity_month: 15000, settlement: 'monthly', deductible: true}]; (S.CFG.real_estate || []).find(o => o.id === 'o1').calcs = [{id: 'k1', name: 'Basis', inputs: i}]; IM.edit = null; await route(); }"""}
 LIST_VIEWS = {"MacBook 1360": {"viewport": {"width": 1360, "height": 820}}, "MacBook 14": {"viewport": {"width": 1512, "height": 860}}, "iPhone": DEVICES["iphone"]}
 
 # the sub-pages of a page: its links (#tab/...) and its tabs (data-next)
@@ -1213,7 +1218,10 @@ class PageTourTest(unittest.TestCase):
                 pg.fill("#login-pw2", PASSWORD)
             pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
             for route, lists in BIG_LISTS.items():
-                pg.evaluate("h => { location.hash = h; }", route); settle(pg); pg.wait_for_selector(lists[0][0] + " tbody tr")
+                pg.evaluate("h => { location.hash = h; }", route); settle(pg)
+                if route in LIST_FIRST:
+                    pg.evaluate(LIST_FIRST[route]); settle(pg)
+                pg.wait_for_selector(lists[0][0] + " tbody tr")
                 pg.evaluate("document.querySelectorAll('#main tr .disc[aria-expanded=false]').forEach(d => d.click())")          # (what is folded away as well)
                 for got in pg.evaluate(LISTS, lists):
                     self.assertGreater(got["rows"], 1, (view, route, got))
