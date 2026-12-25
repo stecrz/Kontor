@@ -10720,6 +10720,74 @@ class Browser(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+    def test_pointing_at_the_page_without_a_right_click(self):
+        """A touch screen has no right click: the crosshair beside "+" steps the chat aside, the next tap on the page -- a figure,
+        a bar -- goes into the chat as its reference. Until then no tap opens anything there; what is no place says so, the bar's
+        button or Escape ends it; with a mouse, on the assistant's own page and on settings there is no crosshair."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-aspoint-")
+        store = new_store(d)
+        store.save("config.json", T.config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(T.ALL_NEW))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge)
+        app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                T.wait_shell(pg); pg.goto(url + "#cashflow"); pg.wait_for_selector("#main .cf-pair table.cf-names")
+                pg.evaluate("asLoad()"); pg.wait_for_function("() => asOn()"); pg.evaluate("asDrawnWait()")
+                self.assertFalse(pg.is_visible("#as-pointing"))
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-point", state="visible")
+                pg.tap("#as-point"); pg.wait_for_selector("#as-pointing"); pg.wait_for_function("() => !document.querySelector('#assist').classList.contains('open')")
+                # a figure: tapped, it opens nothing (its transactions, as else) and stands in the chat
+                row, col, val = pg.evaluate("""(() => { const n = document.querySelector('#main .cf-pair table.cf-names'), v = document.querySelector('#main .cf-pair table.cf-tbl:not(.cf-names)');
+                    const tr = [...n.tBodies[0].rows].find(r => r.getClientRects().length && +r.dataset.depth > 0 && refLabel(r.cells[0]) && [...v.rows[r.rowIndex].cells].some(c => refVal(c)));
+                    const c = [...v.rows[tr.rowIndex].cells].find(c => refVal(c)); c.id = 'ref-cell'; c.scrollIntoView({block: 'center', inline: 'center'});
+                    const h = v.tHead.rows[v.tHead.rows.length - 1], hc = [...h.cells].find(x => refOver(c, x)); return [refLabel(tr.cells[0]), refLabel(hc), refVal(c)]; })()""")
+                pg.evaluate("window.__taps = 0; document.querySelector('#main').addEventListener('click', () => { window.__taps++; }, true)")
+                pg.tap("#ref-cell"); pg.wait_for_selector("#assist.open #as-refs .as-ref")
+                self.assertEqual(pg.inner_text("#as-refs .as-ref-l"), "%s · %s: %s" % (row, col, val))
+                self.assertEqual((pg.query_selector("#as-pointing"), pg.evaluate("document.querySelector('#drawer').classList.contains('open')")), (None, False))
+                # over: a tap on the page is a tap again
+                self.assertEqual(pg.evaluate("window.__taps"), 0)
+                pg.evaluate("asShow(false)"); pg.wait_for_function("() => document.querySelector('#assist').getBoundingClientRect().left >= innerWidth"); pg.tap("#ref-cell")
+                pg.wait_for_function("() => window.__taps >= 1")          # (its row unfolds: the page's own click with it)
+                # a chart: the month under the finger; ended by its button and by Escape -- the chat is back, nothing added
+                pg.goto(url + "#balance"); pg.wait_for_selector("#main #bch svg .bch-hit"); pg.evaluate("asDrawnWait()")
+                pg.evaluate("asShow(true)"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing")
+                was = pg.evaluate("location.hash"); pg.tap("#main #bch svg .bch-hit"); pg.wait_for_function("() => AS.refs.length === 2")
+                self.assertRegex(pg.evaluate("AS.refs[1].text"), r"Stelle in der Grafik: \w+ 20\d\d ")
+                self.assertEqual(pg.evaluate("location.hash"), was)
+                for end in (lambda: pg.tap("#as-pointing button"), lambda: pg.keyboard.press("Escape")):
+                    pg.wait_for_selector("#assist.open #as-point", state="visible"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing"); end()
+                    pg.wait_for_selector("#assist.open"); self.assertIsNone(pg.query_selector("#as-pointing"))
+                self.assertEqual(pg.evaluate("AS.refs.length"), 2)
+                # nowhere to point at: on settings, on the assistant's own page, with a mouse
+                pg.goto(url + "#settings"); pg.wait_for_function("() => S.tab === 'settings'"); pg.evaluate("asShow(true)"); self.assertFalse(pg.is_visible("#as-point"))
+                pg.evaluate("asShow(false)"); pg.goto(url + "#assistant"); pg.wait_for_selector("#as-in"); self.assertFalse(pg.is_visible("#as-point"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            L._open = orig
+            srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=60)
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_ask_about_what_is_right_clicked(self):
         """A right click on a figure, a heading, a chart or a selected text: "ask the AI assistant" puts it above the question; sent,
         it stands before the question in the chat, and a click on it opens that place again and marks it. Charts can be printed

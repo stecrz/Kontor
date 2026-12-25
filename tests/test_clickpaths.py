@@ -750,6 +750,9 @@ class Case:
         # Kategorisieren → Zuordnen: now and then at night a step of its own after the others, drawn from the number and the step
         # alone as above (Walk.walk, do_assign)
         self.assigns = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("assign %d" % seed).random() < 0.4
+        # the crosshair in the chat on the iPhone (a reference without a right click): now and then a step of its own after the others
+        # (Walk.walk, do_point)
+        self.points = self.device == "iphone" and seed not in FOUND_CLICKS
         # "Sync" at the Mac: now and then at night a step of its own after the others, drawn from the number and the step alone as
         # above (Walk.walk, do_sync)
         self.syncs = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("sync %d" % seed).random() < 0.3
@@ -801,6 +804,7 @@ class Walk:
         self.count["✕ auf neuer Zeile"] = 0
         self.count["Schnellsuche: gesprungen"] = self.count["Schnellsuche: geschlossen"] = self.count["Schnellsuche: während die Seite aufgeht"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
+        self.count["Stelle gezeigt"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
@@ -1203,6 +1207,14 @@ class Walk:
                 try:                                     # a sync of its own while Auto-Buchungen is open: its own stream, in the step's line
                     self.tidy()
                     self.do_booked(random.Random("booked way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.points and len(self.problems) < 8 and random.Random("point %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.js("typeof asOn === 'function' && asOn()"):
+                try:                                     # a reference on the iPhone (no right click): its own stream, in the step's line
+                    self.tidy()
+                    self.do_point(random.Random("point way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2213,10 +2225,50 @@ class Walk:
             if now:
                 self.problem("nach der Leertaste auf #%s steht der Fokus auf %s" % (i, now))
 
+    def do_point(self, rnd):
+        """A reference on the iPhone: the crosshair in the chat steps it aside, a tap on the page takes what is tapped as the
+        reference -- it opens and changes nothing there -- and the chat is back with it; or it is ended by its button. No crosshair on
+        a page the assistant never reads."""
+        self.js("asShow(true)")
+        blind = self.js("AS_HIDDEN.includes(S.tab)")
+        if not self.until("!!document.querySelector('#as-point')", 4) or (self.js("getComputedStyle(document.querySelector('#as-point')).display") == "none") != blind:
+            self.problem("das Fadenkreuz im Assistenten %s" % ("steht auf einer Seite, die er nicht liest" if blind else "fehlt"))
+        if blind:
+            return self.tidy()
+        self.settle()
+        refs, was = self.js("AS.refs.length"), self.js("location.hash")
+        self.pg.locator("#as-point").tap(timeout=4000)
+        if not self.until("!!document.querySelector('#as-pointing') && !document.querySelector('#assist').classList.contains('open')", 3):
+            return self.problem("das Fadenkreuz beginnt nichts")
+        self.settle()
+        spots = self.js("""() => [...document.querySelectorAll('#main [data-ex] td, #main [data-ex] th, #main [data-ex] .kpi, #main .ov-card, #main .lc, #main .cf-card, #main button')]
+            .map(el => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [Math.round(x), Math.round(y), r]; })
+            .filter(([x, y, r]) => r.width > 4 && r.height > 4 && x > 4 && x < innerWidth - 4 && y > 70 && y < innerHeight - 90 && !!(document.elementFromPoint(x, y) || document.body).closest('#main')).map(([x, y]) => [x, y])""")
+        if not spots or rnd.random() < 0.2:
+            self.note("Stelle zeigen abgebrochen")
+            self.pg.locator("#as-pointing button").tap(timeout=4000)
+        else:
+            x, y = rnd.choice(spots)
+            self.note("Stelle zeigen bei %d/%d" % (x, y))
+            self.pg.touchscreen.tap(x, y)
+            if not self.until("!document.querySelector('#as-pointing')", 1.5):          # (nothing there a question could refer to: said so)
+                if not self.js("!document.querySelector('#toast').classList.contains('hidden')"):
+                    self.problem("eine Stelle ohne Bezug sagt nichts")
+                self.pg.locator("#as-pointing button").tap(timeout=4000)
+            elif self.js("AS.refs.length") != min(refs + 1, self.js("REF_MAX")) and self.js("AS.refs.length") != refs:
+                self.problem("die gezeigte Stelle steht nicht im Chat")
+        if not self.until("!document.querySelector('#as-pointing') && document.querySelector('#assist').classList.contains('open')", 3):
+            self.problem("nach dem Zeigen kommt der Chat nicht zurück")
+        if self.js("location.hash") != was or self.js("document.querySelector('#drawer').classList.contains('open')"):
+            self.problem("das Zeigen hat auf der Seite etwas geöffnet")
+        self.js("n => { AS.refs = AS.refs.slice(0, n); asRefsDraw(); }", refs)          # (the case's own reference stays the one it knows)
+        self.count["Stelle gezeigt"] += 1
+        self.tidy(); self.settle(); self.check()
+
     def do_ref(self):
         """A reference: a right click on a figure, a row, a heading or a chart -- its menu inside the window; Esc closes it, Enter
         takes its first entry (copy); with the assistant: "Im Chat fragen" puts it before the question, and a click on it later
-        goes back there. (On the iPhone a reference without a right click is still open: ROADMAP.)"""
+        goes back there. (On the iPhone, without a right click: do_point.)"""
         if self.ref and self.rnd.random() < 0.5:
             return self.back_to_ref()
         if self.mobile:

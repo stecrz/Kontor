@@ -2135,7 +2135,6 @@ Fertig, wenn
   ließe das Modell nicht starten oder nur langsam rechnen. Deshalb erst nach einem Lauf am echten Mac festlegen (Probe:
   `tests/mac_sandbox_probe.py` aus 3.17.29, in 3.17.33 durch `tests/test_mac_model.py` ersetzt – holen mit
   `git show 7e7729a:tests/mac_sandbox_probe.py`);
-- am iPhone ein Bezug ohne Rechtsklick geht (langes Drücken öffnet dort schon Zeilen);
 - die Suchfelder der Hilfe- und der Umsatzseite auch nach Bedeutung suchen (heute nur im Assistenten);
 - am Mac mit echten Modellen geprüft (siehe „Am echten Gerät prüfen“).
 
