@@ -199,11 +199,14 @@ choice>" (default; "vorgeschlagen" where it is Kontor's proposal, "ohne Kategori
 own: Einnahme/Ausgabe 19 %, 7 %, steuerfrei, "Grundstückskauf mit Option (§ 13b)" (the amount paid is the base of Kz 73, 19 % of it
 Kz 74 and the same as input tax Kz 67, in the month of the invoice date – the notarial contract – else the day paid),
 "Sondervorauszahlung" (Kz 39 in the year's last return – the year its purpose names, the one paid, the next or the one before
-(paid late), else the year paid), "ohne Umsatzsteuer" (in no number), "Berichtigung (§ 17)" (the category's rate, but in the month paid – never the month its
+(paid late), else the year paid), "ohne Umsatzsteuer" (in no number), "Berichtigung (§ 17)" (the category's rate or its electronic invoice's tax, but in the month paid – never the month its
 purpose names or that of an invoice) or "Berichtigung, uneinbringlich (§ 17)" (the same; where it lowers a taxable sale its base
 also in Kz 50, where it lowers input tax that also in Kz 37 – both already contained in the numbers above them; money in later on
 such a sale, or a tax-free one, in neither). A payment without a category counts with a rate of its own; the two corrections are
 offered only with a category (they go by its rate). Not shown for transfers, repayments and interest on a loan account (no return reads them). Saved as chosen.
+
+Below it, where the payment has an electronic invoice: "Vorsteuer <amount> – aus der E-Rechnung <number>" = the input tax that counts instead of the
+category's rate (gone once the user chooses another rate for the payment), never more than the invoice states; orange = why the payment does not fit it.
 
 ## transactions.vatlease — Miete nach dem Mietvertrag
 Below the payment's Umsatzsteuer, with Soll and a lease in Kontor: "Miete von <tenant> – in der Voranmeldung zählt der Mietvertrag,
@@ -215,15 +218,15 @@ A rate of its own chosen above makes the payment count by itself.
 Under each receipt in a transaction's side panel. Belegart: "Rechnung" = it proves a payment (invoice, till receipt, notice,
 statement of charges), "Unterlage" = it goes with it but proves nothing (contract, policy, information) – the user's choice, else
 what Kontor read from the receipt's text (or its electronic invoice), else (linked to a transaction) Rechnung. Rechnungsdatum (only for a Rechnung): the day the
-invoice was written, optional and only ever entered by the user – orange while empty; "Vorschlag <Datum>" = the date Kontor read
-from the receipt's text or its electronic invoice, entered with a click. The income tax counts the day paid; the invoice date is for the advance VAT and the
+invoice was written, optional and only ever entered by the user – orange while empty; "aus der E-Rechnung" = the date its electronic
+invoice states, which counts until the user enters another; "Vorschlag <Datum>" = the date Kontor read from the receipt's text, entered with a click. The income tax counts the day paid; the invoice date is for the advance VAT and the
 tax adviser (missing ones: tax.invoicedate).
 
 ## transactions.einvoice — E-Rechnung
 Under a receipt that is or holds an electronic invoice (EN 16931: XRechnung as an .xml, ZUGFeRD or Factur-X in a PDF): its number, date,
 gross amount and the VAT in it, exactly as its data say – not read from a picture or a text. The button shows the invoice (transactions.invoiceview).
 Orange "Geht nicht auf" = Kontor worked the sums out again to the cent and they do not match, or something is missing; each problem with
-both amounts – Kontor uses nothing of such an invoice (no date proposed). "Steht im Text der PDF nicht oder anders" = the PDF's visible page
+both amounts – Kontor uses nothing of such an invoice (no date, no input tax). "Steht im Text der PDF nicht oder anders" = the PDF's visible page
 does not say what the data say (number, date, gross, to pay, IBAN); the data are the invoice. "nicht mit den Daten verglichen" = the page's
 text could not be read; "Nur Nummer und Datum ... verglichen" = a long PDF, read in part. "Als E-Rechnung nicht lesbar" = why the file is not read
 (damaged, another kind of .xml, an old format); it stays stored as it is.
