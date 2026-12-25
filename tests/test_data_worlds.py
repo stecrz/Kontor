@@ -46,6 +46,7 @@ import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import core                           # noqa: E402
 import service                        # noqa: E402
+import categorize                     # noqa: E402
 from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
 import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
@@ -763,6 +764,7 @@ def check_transaction_list(t, run):
     check_amount_filter(t, run, rows, rnd)
     check_receipt_filter(t, run, rnd)
     check_tax_package(t, run, rnd)
+    check_filters_together(t, run, random.Random("filters %s" % run.w.label))          # (its own: the checks after it draw as before)
     check_vat(t, run, random.Random(len(rows) * 7919 + 5))
     check_forms(t, run, random.Random(len(rows) * 7907 + 3))
     check_reminders(t, run, random.Random(len(rows) * 6113 + 7))
@@ -907,6 +909,94 @@ def check_search_logic(t, ids, full, every, rnd):
     for _ in range(5):
         q, want, _ = render(build(rnd.randint(1, 3)), None, None)
         t.assertEqual(got(q), want, q)
+
+
+def fits_alone(app, q, x, counts):
+    """One transaction against the page's whole filter, each criterion read by itself -- as service.filter_transactions reads the
+    list criterion by criterion."""
+    ids = lambda v: {int(i) for i in v.split(",")}
+    path = categorize.norm_cat(x.get("category") or "")
+    open_one = x.get("needs", True) and not x.get("transfer")
+    if "ids" in q and x["id"] not in ids(q["ids"]) or "sel" in q and x["id"] not in ids(q["sel"]) or "unsel" in q and x["id"] in ids(q["unsel"]):
+        return False
+    if "categories" in q and not any(path == c or path.startswith(c + " / ") for c in map(categorize.norm_cat, json.loads(q["categories"])) if path) \
+            and not (q.get("with_uncategorized") and not path and open_one and not x.get("other_area")):
+        return False
+    if q.get("counted") and not (x.get("booked_count") and x.get("source") == "moneymoney") or q.get("uncategorized") and (x["category"] or not open_one):
+        return False
+    if not x["date"].startswith(q.get("year", "")) or x["date"] < q.get("from", "") or x["date"] > q.get("to", "9999") or x["entity"] != q.get("entity", x["entity"]):
+        return False
+    if "account" in q and x["account"] not in service.filter_accounts(app, q["account"]) or q.get("without_receipt") and counts.get(x["id"]) \
+            or q.get("with_receipt") and not counts.get(x["id"]):
+        return False
+    if not categorize.amount_fits(x["amount"], categorize.amount_bound(q.get("min")), categorize.amount_bound(q.get("max")), q.get("direction", "")):
+        return False
+    f = service.search_fold
+    n, p, bt, c, refs = service._search_index(app)[0].get(x["id"]) or (f(x["name"]), f(x["purpose"]), "", "", "")
+    rec = service.SearchRec(n, p, bt, c, f(x["category"]), f(x["account_name"]), refs, x["amount"], x["date"])
+    return service.search_match(service.search_compile(service.search_parse(q.get("q", ""))), rec, service.search_scope(q.get("q_in")),
+                                q.get("q_any") == "1", q.get("q_whole") == "1", q.get("q_not") == "1")
+
+
+def check_filters_together(t, run, rnd):
+    """Umsätze & Belege with any filters at once -- area, year, days, account, categories, amount, receipts, chosen rows, words with
+    and without their options: exactly the bookings that fit every one of them alone, in the order of the list."""
+    app = run.app
+    ums = app.umsatzliste()
+    if not ums:
+        return
+    counts = service.Belege(app.store, app.config).counts()
+    for n in range(40):
+        x, y = rnd.choice(ums), rnd.choice(ums)
+        some = lambda: ",".join(str(z["id"]) for z in rnd.sample(ums, min(len(ums), rnd.choice([1, 5, 60]))))
+        words = [w for z in (x, y) for w in (z["name"] or "").split()[:2] + (z["purpose"] or "").split()[:2] + (z["category"] or "").split(" / ") + [z["account_name"] or ""] if w]
+        can = {"ids": some, "sel": some, "unsel": some, "categories": lambda: json.dumps([z["category"].rsplit(" / ", rnd.choice([0, 1]))[0] for z in (x, y)]),
+               "with_uncategorized": lambda: "1", "counted": lambda: "1", "uncategorized": lambda: "1", "year": lambda: x["date"][:4],
+               "from": lambda: min(x["date"], y["date"]), "to": lambda: max(x["date"], y["date"]), "entity": lambda: x["entity"], "account": lambda: x["account"],
+               "without_receipt": lambda: "1", "with_receipt": lambda: "1", "min": lambda: "%.2f" % min(x["amount"], y["amount"]),
+               "max": lambda: "%.2f" % max(x["amount"], y["amount"]), "direction": lambda: rnd.choice(["in", "out"])}
+        q = {k: can[k]() for k in rnd.sample(sorted(can), rnd.choice([0, 0, 1, 1, 2, 3]))}
+        if words and rnd.random() < 0.7:
+            w = rnd.choice(words)
+            q["q"] = rnd.choice([w, w[:4], w[1:], w + " " + rnd.choice(words), '"%s"' % w, "-" + w, "%.2f" % abs(x["amount"]), x["date"], w.upper(), "ä" + w, w + "\u00a0"])
+            for k in ("q_any", "q_whole", "q_not"):
+                if rnd.random() < 0.1:
+                    q[k] = "1"
+            if rnd.random() < 0.15:
+                q["q_in"] = ",".join(rnd.sample(service.SEARCH_FIELDS, 2))
+        t.assertEqual([z["id"] for z in service.filter_transactions(app, q)[0]], [z["id"] for z in ums if fits_alone(app, q, z, counts)], "the filter %s" % q)
+    hits = service.filter_transactions(app, {})[0]
+    t.assertIsNot(hits, ums, "the service's own list given away")
+    # searches as nobody would type them all: words, amounts, days, numbers in fields of their own, joined in every way, brackets in
+    # brackets, each option -- word by word over the list as each booking asked alone
+    f, idx = service.search_fold, service._search_index(app)[0]
+    recs = []
+    for x in ums:
+        n, p, bt, c, refs = idx.get(x["id"]) or (f(x["name"]), f(x["purpose"]), "", "", "")
+        recs.append((x["id"], service.SearchRec(n, p, bt, c, f(x["category"]), f(x["account_name"]), refs, x["amount"], x["date"])))
+    fields = sorted(service.SEARCH_PREFIX)
+
+    def atom():
+        x = rnd.choice(ums)
+        texts = [w for w in ((x["name"] or "") + " " + (x["purpose"] or "") + " " + (x["category"] or "") + " " + (x["account_name"] or "")).split() if w]
+        w, a, (y, m, d) = rnd.choice(texts or ["x"]), abs(x["amount"]), x["date"].split("-")
+        refs = next((r_.refs for i, r_ in recs if i == x["id"]), "")
+        got = rnd.choice([w, w, w[:3], w[-3:], '"%s"' % w.replace('"', ""), "%.2f" % a, "%d" % a, "-%.2f" % a, "+%.2f" % a, ("%.2f" % a).replace(".", ","), ">%d" % a, "<=%.2f" % a, "0",
+                          "0,00", "%s.%s.%s" % (d, m, y), "%s.%s." % (d, m), y, "%s-%s" % (y, m), "<%s.%s" % (m, y), ">=" + x["date"], refs[2:9], refs[:4], "e", "nirgends"]) or "e"
+        return ("-" if rnd.random() < 0.1 else "") + (rnd.choice(fields) + ":" if rnd.random() < 0.2 else "") + got
+
+    def typed(deep):
+        if deep == 0 or rnd.random() < 0.4:
+            return atom()
+        got = rnd.choice([" ", " | ", " ^ ", "|", "^"]).join(typed(deep - 1) for _ in range(rnd.choice([2, 2, 3])))
+        return rnd.choice(["%s", "(%s)", "-(%s)", rnd.choice(fields) + ":(%s)"]) % got
+    for _ in range(80 if len(ums) < 3000 else 20):
+        q = {"q": typed(3), **{k: "1" for k in ("q_any", "q_whole", "q_not") if rnd.random() < 0.2}}
+        if rnd.random() < 0.25:
+            q["q_in"] = ",".join(rnd.sample(service.SEARCH_FIELDS, rnd.choice([1, 2, 5])))
+        words, scope = service.search_compile(service.search_parse(q["q"])), service.search_scope(q.get("q_in"))
+        t.assertEqual([z["id"] for z in service.filter_transactions(app, q)[0]],
+                      [i for i, rec in recs if service.search_match(words, rec, scope, "q_any" in q, "q_whole" in q, "q_not" in q)], "the search %s" % q)
 
 
 def check_receipt_filter(t, run, rnd):

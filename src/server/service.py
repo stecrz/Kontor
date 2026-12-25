@@ -4798,6 +4798,7 @@ class App:
                 open_category_items(self, None, None, q.get("minimum"), q.get("limit", 300), q.get("level"), q.get("maximum"), q.get("direction", ""))
                 self.rule_proposals(categorize.load(self.store))
                 category_doubts(self)
+                _search_index(self)                  # (the search of Umsätze & Belege: its first letter waits for nothing)
             except Exception as e:                       # (locked meanwhile, a file that does not open): the page works it out itself
                 log.debug("Categories not worked out ahead: %s", type(e).__name__)
 
@@ -6590,21 +6591,126 @@ def search_scope(v: Any) -> frozenset:
     return got or SEARCH_ALL
 
 
-def _search_index(app: "App") -> Dict[int, Tuple[str, str, str, str, str]]:
+_search_lock = threading.Lock()
+
+
+def _search_index(app: "App") -> Tuple[Dict[int, Tuple[str, str, str, str, str]], Dict[str, str]]:
     """Per transaction the whole of what a search reads in it (the list on the page keeps only the start of a purpose):
     (name, purpose, booking text, comment, numbers), folded (search_fold; the numbers without spaces, lower case) -- built once
-    per state read from MoneyMoney."""
+    per state read from MoneyMoney, by the first who asks (App._warm, before a page does); from the state before it what a
+    transaction says the same is taken over. With it the other texts folded so far (a category's, an account's name, the texts
+    of a booking only planned): text -> folded, for as long as that state holds."""
     led = app.ledger
+    of = kept.number_of(led)                           # (its number: the state itself is not held by its index)
     got = getattr(app, "_search_idx", None)
-    if got is not None and got[0] is led:
-        return got[1]
-    idx: Dict[int, Tuple[str, str, str, str, str]] = {}
-    for t in (led.txs if led is not None else []):
-        if t.id > 0:
-            idx[t.id] = (search_fold(t.name), search_fold(t.purpose), search_fold(t.booking_text), search_fold(t.comment),
-                         " ".join(x for x in (t.counter_iban, t.counter_bic, t.e2e, t.mandate, t.creditor_id) if x).replace(" ", "").lower())
-    app._search_idx = (led, idx)
-    return idx
+    if got is None or got[0] != of:
+        with _search_lock:
+            got = getattr(app, "_search_idx", None)
+            if got is None or got[0] != of:
+                was, said_was = (got[1], got[3]) if got is not None else ({}, {})
+                idx: Dict[int, Tuple[str, str, str, str, str]] = {}
+                said: Dict[int, tuple] = {}
+                for t in (led.txs if led is not None else []):
+                    if t.id > 0:
+                        says = said[t.id] = (t.name, t.purpose, t.booking_text, t.comment, t.counter_iban, t.counter_bic, t.e2e, t.mandate, t.creditor_id)
+                        idx[t.id] = was[t.id] if said_was.get(t.id) == says else (
+                            search_fold(t.name), search_fold(t.purpose), search_fold(t.booking_text), search_fold(t.comment),
+                            " ".join(x for x in says[4:] if x).replace(" ", "").lower())
+                got = app._search_idx = (of, idx, {}, said)
+    return got[1], got[2]
+
+
+def _searched(app: "App", rows: List[dict], words: List[Tuple[str, Any]], scope: frozenset, either: bool, whole: bool, invert: bool) -> List[dict]:
+    """The rows of the transactions page that fit the search -- the same as search_match of each of them, but word by word over all
+    rows instead of row by row over all words: what a word asks is settled once (which fields, which amounts, which days), and
+    each next word is looked for only where it still matters."""
+    idx, folded = _search_index(app)
+
+    def fold(x: str) -> str:
+        got = folded.get(x)
+        if got is None:
+            got = folded[x] = search_fold(x)
+        return got
+
+    def named(key: str, w: str, some: List[dict], full: bool) -> set:          # (a category, an account: whether its name holds the word, once for each)
+        return {x for x in {t[key] or "" for t in some} if _has(fold(x), w, full)}
+
+    def word(c: _Word, some: List[dict], within: frozenset) -> List[dict]:     # _word_fits of each
+        text, amounts, days = c.text is not None, c.amt if "amount" in within else None, set()
+        near: set = set()
+        if amounts is not None:
+            if amounts[0] == "cmp":
+                near = {a for a in {t["amount"] for t in some} if _amount_fits(amounts, a)}
+            else:
+                lo, hi = abs(amounts[1][1]) - 0.02, abs(amounts[1][1]) + 0.02          # (nothing outside can fit: _amount_fits asks to half a cent)
+                near = {a for a in {t["amount"] for t in some if lo < t["amount"] < hi or -hi < t["amount"] < -lo} if _amount_fits(amounts, a)}
+            text = text and amounts[0] == "number"
+        if c.date is not None and "date" in within and (c.date[3] or within != SEARCH_ALL):
+            days = {d for d in {t["date"] for t in some} if _date_fits(c.date, d)}
+        if not text:
+            return [t for t in some if t["amount"] in near or t["date"] in days]
+        w = c.text
+        cats = named("category", w, some, whole) if "category" in within else set()
+        accs = named("account_name", w, some, whole) if "account" in within else set()
+        ref = c.refs if "refs" in within and not (c.short and "amount" in within) else ""
+        out = []
+        if within == SEARCH_ALL and not whole:                                 # (what one types mostly)
+            for t in some:
+                # (a booking Kontor only plans: what the list has)
+                n, p, bt, k, refs = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")
+                if w in n or w in p or w in bt or w in k or (ref and ref in refs) or (t["category"] or "") in cats or (t["account_name"] or "") in accs \
+                        or t["amount"] in near or t["date"] in days:
+                    out.append(t)
+            return out
+        at = [i for i, f in enumerate(("name", "purpose", "type", "comment")) if f in within]
+        for t in some:
+            r = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")
+            if (t["category"] or "") in cats or (t["account_name"] or "") in accs or t["amount"] in near or t["date"] in days \
+                    or (ref and ref in r[4]) or any(_has(r[i], w, whole) for i in at):
+                out.append(t)
+        return out
+
+    def rest(some: List[dict], got: List[dict]) -> List[dict]:                 # those of some that are not in got
+        if not got:
+            return some
+        ids = set(map(id, got))
+        return [t for t in some if id(t) not in ids]
+
+    def union(terms: List[Tuple[str, Any]], some: List[dict], within: frozenset) -> List[dict]:
+        left = some
+        for x in terms:
+            left = rest(left, fits(x, left, within))
+        return rest(some, left)
+
+    def fits(c: Tuple[str, Any], some: List[dict], within: frozenset) -> List[dict]:          # _fits of each, in their order
+        k, v = c
+        if not some:
+            return []
+        if k == "w":
+            return word(v, some, within)
+        if k == "not":
+            return rest(some, fits(v, some, within))
+        if k == "any":
+            return union(v, some, within)
+        if k == "all":
+            for x in v:
+                some = fits(x, some, within)
+            return some
+        if k == "one":                                 # exactly one of them
+            once: List[dict] = []
+            none = some
+            for x in v:
+                now = fits(x, none, within)
+                once = rest(once, fits(x, once, within)) + now
+                none = rest(none, now)
+            ids = set(map(id, once))
+            return [t for t in some if id(t) in ids]
+        return fits(v[1], some, v[0])                  # ("in"): the word's own field (or a group's)
+
+    if not words:
+        return rows
+    got = fits(("any" if either else "all", words), rows, scope)
+    return rest(rows, got) if invert else got
 
 
 SORTS = {"date": day_order, "amount": lambda t: (t["amount"], t["date"], t["id"]),
@@ -6620,15 +6726,8 @@ def filter_transactions(app: "App", q: dict):
     ums = app.umsatzliste()
     counts = Belege(app.store, app.config).counts()
     words = search_compile(search_parse(q.get("q") or ""))
-    idx = _search_index(app) if words else {}
     # the search's options (beside its field): the fields its words are searched in, one word enough, whole words, all but its matches
     scope, either, whole, invert = search_scope(q.get("q_in")), q.get("q_any") == "1", q.get("q_whole") == "1", q.get("q_not") == "1"
-    folded: Dict[str, str] = {}                        # (a category's, an account's name: folded once)
-
-    def fold(x: str) -> str:
-        if x not in folded:
-            folded[x] = search_fold(x)
-        return folded[x]
     # opened from a chart: these categories (and the ones below them) only
     want = None
     if q.get("categories"):
@@ -6656,44 +6755,51 @@ def filter_transactions(app: "App", q: dict):
     lo, hi = categorize.amount_bound(q.get("min")), categorize.amount_bound(q.get("max"))
     way = q.get("direction") if q.get("direction") in ("in", "out") else ""
     accs = filter_accounts(app, str(q["account"])) if q.get("account") else None
-    out = []
-    for t in ums:
-        if only is not None and t["id"] not in only:
-            continue
-        if (sel is not None and t["id"] not in sel) or t["id"] in unsel:
-            continue
-        if want is not None:
-            k = categorize.norm_cat(t.get("category") or "")
-            none_ok = (q.get("with_uncategorized") == "1" and not k and t.get("needs", True) and not t.get("transfer")
-                       and not t.get("other_area"))          # between two of your areas: not an expense or income
-            if not none_ok and (not k or not any(k == c or k.startswith(c + " / ") for c in want)):
-                continue
-        if q.get("counted") == "1" and (not t.get("booked_count") or t.get("source") != "moneymoney"):
-            continue                                   # as the categories' counts: booked, with MoneyMoney's own category
-        if q.get("year") and not t["date"].startswith(q["year"]):
-            continue
-        if accs is not None and t["account"] not in accs:
-            continue
-        if q.get("entity") and t["entity"] != q["entity"]:
-            continue
-        if q.get("uncategorized") == "1" and (t["category"] or not t.get("needs", True) or t.get("transfer")):
-            continue
-        if q.get("without_receipt") == "1" and counts.get(t["id"]):
-            continue
-        if q.get("with_receipt") == "1" and not counts.get(t["id"]):
-            continue
-        if (lo is not None or hi is not None or way) and not categorize.amount_fits(t["amount"], lo, hi, way):
-            continue
-        if q.get("from") and t["date"] < q["from"]:
-            continue
-        if q.get("to") and t["date"] > q["to"]:
-            continue
-        if words:
-            n, p, bt, c, refs = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")          # (one Kontor only plans: what the list has)
-            r = SearchRec(n, p, bt, c, fold(t["category"] or ""), fold(t["account_name"] or ""), refs, t["amount"], t["date"])
-            if not search_match(words, r, scope, either, whole, invert):
-                continue
-        out.append(t)
+    # each filter that is set goes once over what the ones before it left -- one that is not set costs nothing, whatever the
+    # number of bookings; the words last (they read the most)
+    out = ums
+    if only is not None:
+        out = [t for t in out if t["id"] in only]
+    if sel is not None:
+        out = [t for t in out if t["id"] in sel]
+    if unsel:
+        out = [t for t in out if t["id"] not in unsel]
+    if want is not None:
+        fits: Dict[str, Tuple[str, bool]] = {}         # (a category's: its path, whether it is wanted -- worked out once)
+        for c in {t.get("category") or "" for t in out}:
+            k = categorize.norm_cat(c)
+            fits[c] = (k, bool(k) and any(k == w or k.startswith(w + " / ") for w in want))
+        none_too = q.get("with_uncategorized") == "1"
+        out = [t for t in out if fits[t.get("category") or ""][1] or (
+            none_too and not fits[t.get("category") or ""][0] and t.get("needs", True) and not t.get("transfer")
+            and not t.get("other_area"))]              # between two of your areas: not an expense or income
+    if q.get("counted") == "1":                        # as the categories' counts: booked, with MoneyMoney's own category
+        out = [t for t in out if t.get("booked_count") and t.get("source") == "moneymoney"]
+    if q.get("year"):
+        year = q["year"]
+        out = [t for t in out if t["date"].startswith(year)]
+    if accs is not None:
+        out = [t for t in out if t["account"] in accs]
+    if q.get("entity"):
+        entity = q["entity"]
+        out = [t for t in out if t["entity"] == entity]
+    if q.get("uncategorized") == "1":
+        out = [t for t in out if not t["category"] and t.get("needs", True) and not t.get("transfer")]
+    if q.get("without_receipt") == "1":
+        out = [t for t in out if not counts.get(t["id"])]
+    if q.get("with_receipt") == "1":
+        out = [t for t in out if counts.get(t["id"])]
+    if lo is not None or hi is not None or way:
+        out = [t for t in out if categorize.amount_fits(t["amount"], lo, hi, way)]
+    if q.get("from"):
+        first = q["from"]
+        out = [t for t in out if t["date"] >= first]
+    if q.get("to"):
+        last = q["to"]
+        out = [t for t in out if t["date"] <= last]
+    if words:
+        out = _searched(app, out, words, scope, either, whole, invert)
+    out = list(out) if out is ums else out             # (never the service's own list)
     key = SORTS.get(str(q.get("sort") or "date"), SORTS["date"])
     if key is not SORTS["date"] or q.get("dir") == "asc":           # (the list comes newest first)
         out.sort(key=key, reverse=q.get("dir") != "asc")
@@ -9307,6 +9413,7 @@ def make_handler(app: App):
                 app.config = merged_config({})
                 app.ledger, app.ledger_time, app.categories_raw, app.last_result, app.last_run_at, app.umsaetze = None, None, [], None, None, None
                 app.tx_lists.clear()                     # (the transactions page's lists of them too)
+                app._search_idx = None                   # ... what a search reads in them
                 app.kept.clear()                         # ... and what was worked out from them
                 forget_calculations()
                 app.sessions.drop_all()
