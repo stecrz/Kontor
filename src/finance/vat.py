@@ -30,8 +30,8 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
 from collections import Counter
+from datetime import date, timedelta
 from functools import lru_cache
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
