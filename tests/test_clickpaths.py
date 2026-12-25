@@ -3088,7 +3088,7 @@ class Walk:
         is saved; Esc puts the old figure back; "Rückgängig" puts back exactly what was, "Plan zurücksetzen" untouched."""
         if self.js("!B() || !document.querySelector('#p_model')"):
             return
-        before, way = self.js(self.PLAN_NOW), rnd.choice(["tab", "enter", "beside", "leave", "nonsense", "esc", "choice", "model", "empty", "range", "rule", "rule"])
+        before, way = self.js(self.PLAN_NOW), rnd.choice(["tab", "enter", "beside", "leave", "nonsense", "esc", "choice", "model", "empty", "range", "rule", "rule", "figure", "event", "event"])
         ids = {"p_horizont": ("horizon_months", 1, 60), "p_infl": ("inflation_percent_pa", 0, 8), "p_se": ("income_increase_percent_pa", -3, 6), "p_sa": ("expense_increase_percent_pa", -3, 6), "p_rendite": ("return_percent_pa", -4, 9)}
         fid = rnd.choice(sorted(ids))
         key, lo, hi = ids[fid]
@@ -3135,6 +3135,43 @@ class Walk:
         else:
             if way == "model":
                 self.pg.locator("#p_model button").nth(rnd.randrange(4)).click()
+            elif way == "event":          # a new event as a sentence, or one that stands there: its month, its amount, out
+                lines = self.pg.locator(".ev-line")
+                if lines.count() and rnd.random() < 0.6:
+                    line = lines.nth(rnd.randrange(lines.count()))
+                    rid = line.get_attribute("data-rule")
+                    if line.get_attribute("aria-expanded") != "true":
+                        line.click()
+                    row = self.pg.locator(".ev-row:has(.ev-line[data-rule=%s])" % json.dumps(rid, ensure_ascii=False))
+                    how = rnd.choice(["amount", "month", "active", "del"])
+                    self.note("Ereignis %s: %s" % (rid, how))
+                    if how == "amount":
+                        row.locator(".ev-betrag").fill(typed); row.locator(".ev-betrag").press("Enter")
+                    elif how == "month":
+                        row.locator(".ev-monat").select_option(index=rnd.randrange(row.locator(".ev-monat option").count()))
+                    elif how == "active":
+                        row.locator(".ev-aktiv").click()
+                    else:
+                        row.locator(".ev-del").click()
+                else:
+                    row = self.pg.locator(".ev-new")
+                    row.locator(".ev-art").select_option(rnd.choice(["expense", "income"]))
+                    row.locator(".ev-betrag").fill(typed); row.locator(".ev-text").fill("Ereignis %d" % rnd.randrange(3))
+                    row.locator(".ev-wdh").select_option(rnd.choice(["once", "monthly", "yearly"]))
+                    row.locator(".ev-save").click()
+            elif way == "figure":          # a loan's or an account's figure: typed, or emptied (what stands in grey then applies)
+                boxes = self.pg.locator(".pl-form input[data-pk]:visible")
+                if not boxes.count():
+                    return
+                one = boxes.nth(rnd.randrange(boxes.count()))
+                pk, value = one.get_attribute("data-pk"), rnd.choice([typed, "", "0"])
+                self.note("%s: %s" % (pk, value or "leer"))
+                one.fill(value); one.press("Tab")
+                changed = self.plan_saved(before, pk)
+                shown = self.js("pk => ($$('#main [data-pk]').find(e => e.dataset.pk === pk) || {}).value", pk)
+                same = self.js("([a, b]) => numIn(a) === numIn(b)", [shown, value])          # (an amount is shown with its cents: 5,1 as 5,10)
+                if shown is None or not same:
+                    self.problem("Planung: %s zeigt „%s“ statt „%s“" % (pk, shown, value))
             elif way == "rule":          # a row's own rule, behind its tag: a method (with its amount) or an increase
                 tags = self.pg.locator(".ptable .tag[data-rule]")
                 tag = tags.nth(rnd.randrange(tags.count()))
@@ -3152,7 +3189,7 @@ class Walk:
                     box.locator(".steig-art").select_option(rnd.choice(["", "0"]))
             else:
                 if self.js("!document.querySelector('.pl-more').open"):
-                    self.pg.locator(".pl-more summary").click(position={"x": 4, "y": 6}); self.settle()
+                    self.pg.locator(".pl-params .pl-more summary").click(position={"x": 4, "y": 6}); self.settle()
                 sel = self.pg.locator("#" + rnd.choice(["p_m_in", "p_g_in", "p_m_out", "p_g_out"]))
                 sel.select_option(index=rnd.randrange(sel.locator("option").count()))
             changed = self.plan_saved(before, way)

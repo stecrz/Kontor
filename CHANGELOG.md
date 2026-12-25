@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.359 (2026-12-25 22:10)
+- Planung: Darlehensplan und Wertentwicklung als kompakte Tabellen, was bei Leerlassen gilt grau im Feld
+- Planung: Ereignisse als Satz anlegen und ändern – „Ausgabe 60.000 € für Dach, einmalig im Juni 2027“
+- Planung: Zahlung 0 € bei einem Darlehen heißt „keine Zahlung“ – bisher rechnete Kontor mit dem Durchschnitt
+- Planung: Hinweis, wenn eine Rate im laufenden Monat doppelt steht, weil sie von der Kategorie auf das Darlehenskonto wechselt
+- Planung: kein „Alpha“ mehr
+- Sicherung: Lässt sich die Planung nicht lesen, steht der Eintrag dabei, an dem es liegt
+
 ## 3.18.358 (2026-12-25 22:01)
 - Bilanz, Cashflow: „Bericht“ – Monats- oder Jahresbericht je Bereich als PDF: das Wichtigste, Vermögen, Geldfluss, Immobilien, was ansteht
 - Bericht: Inhalt wählbar, mehrere Bereiche auf einmal, Ablage im Belegordner unter Export/Dokumente
