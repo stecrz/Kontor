@@ -56,6 +56,7 @@ import mm_history
 import realestate
 import reminders
 import deadlines
+import safety
 import depreciation
 import service_charges
 import leases
@@ -310,10 +311,10 @@ def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int
     return out
 
 
-def reminders_of(app: "App") -> dict:
+def reminders_of(app: "App", at_mac: bool = True) -> dict:
     """What Kontor points out by itself (reminders.py), each kind only while it is switched on: "vat" -- per area that files VAT
     returns those due, past their day or changed since, and the input tax in them without an invoice ("missing", where Kontor keeps the area's); "fixed_rate" -- property loans whose fixed rate ends within a year;
-    "payments" -- those that stand out (payments_unusual, without their bookings); "rent_invoice" -- leases that need a new one."""
+    "payments" -- those that stand out (payments_unusual, without their bookings); "rent_invoice" -- leases that need a new one; "safety" -- the state of safety (safety_of)."""
     import vat as vat_mod
     out: Dict[str, list] = {"vat": [], "fixed_rate": [], "rent_invoice": [],
                             "payments": [{k: v for k, v in f.items() if k not in ("transactions", "ids")} for f in payments_unusual(app)]}
@@ -335,6 +336,7 @@ def reminders_of(app: "App") -> dict:
                              if "rate:%s:%s:%s" % (x["property"], x["loan"], x["until"]) not in ticks]
     if reminders.on(app.config, "rent_invoice"):
         out["rent_invoice"] = invoices_due(app)
+    out["safety"] = safety_of(app, at_mac)
     return out
 
 
@@ -456,6 +458,19 @@ def deadlines_change(app: "App", body: dict) -> Tuple[int, dict]:
         app.save_config(dict(copy.deepcopy(app.config), deadlines=kept))
     log.info("Deadlines: %s", act)
     return 200, dict(deadlines_of(app), ok=True)
+
+
+
+
+def safety_of(app: "App", at_mac: bool) -> List[dict]:
+    """The state of safety as "Offen" and Einstellungen → Zugang tell it (safety.py) -- on an iPhone only the wrong sign-ins:
+    what this Mac is asked, and what is put right only there, is told there."""
+    if app.DEMO or not reminders.on(app.config, "safety"):
+        return []
+    kept = app.store.load(safety.FILE, {}) or {}
+    tries = safety.told(safety.count_wrong(kept.get("tries"), app.sessions.wrong()))
+    devices = app.devices.all() if at_mac and app.devices is not None else []
+    return ([tries] if tries else []) + (safety.of_mac(app.mac_safety(), kept.get("backup"), devices, date.today()) if at_mac else [])
 
 
 def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
@@ -2062,6 +2077,8 @@ class App:
             threading.Thread(target=lambda: log.info("Touch ID helper: %s", auth.build_touchid()), name="kontor-touchid", daemon=True).start()
             port = int((self.config.get("ui") or {}).get("port") or 8765)          # Kontor's own app: its address, built if needed
             threading.Thread(target=lambda: log.info("Mac app: %s", mac_app.prepare(port)), name="kontor-mac-app", daemon=True).start()
+        self._mac_safety: Tuple[float, dict] = (0.0, {})          # what this Mac said about its safety, and when (mac_safety)
+        self.mac_safety()
         self.restart_allowed = False        # nur der echte Dienst (serve) startet sich bei neuem Code selbst neu
         self.remote_listening: Optional[Tuple[str, str]] = None     # (Schema, Adresse) des Zugangs fuer andere Geraete
         self.remote_error: Optional[str] = None                     # ... not open for a reason of its own (a line for Einstellungen -> Zugang)
@@ -5369,6 +5386,27 @@ class App:
         a = getattr(self, "_assistant", None)
         return a.meaning_work() if a is not None else None
 
+    def mac_safety(self, anew: bool = False) -> dict:
+        """What this Mac says about its safety (FileVault, Time Machine), at most six hours old -- asked beside the page: until
+        it answered, nothing is said. anew: Time Machine was just told something else."""
+        at, got = self._mac_safety
+        if sys.platform == "darwin" and not self.DEMO and (anew or time.time() - at > 6 * 3600):
+            self._mac_safety = (time.time(), got)
+
+            def ask() -> None:
+                self._mac_safety = (time.time(), {"filevault": safety.filevault(), "destination": safety.destination(), "time_machine": timemachine_status(self.data_dir)})
+            threading.Thread(target=ask, name="kontor-safety", daemon=True).start()
+        return got
+
+    def wrong_kept(self) -> None:
+        """At a sign-in: the wrong ones before it are kept where they are enough to tell -- a few slips are forgotten."""
+        wrong = self.sessions.wrong(take=True)
+        if wrong:
+            try:
+                self.store.update(safety.FILE, lambda d: d.update(tries=safety.told(k := safety.count_wrong(d.get("tries"), wrong)) and k), {})
+            except (OSError, StoreError) as e:               # (never in the way of a sign-in)
+                log.warning("Wrong sign-ins not kept: %s", type(e).__name__)
+
     def conflicts_count(self, kat: Optional[dict] = None) -> int:
         """How many conflicts are open -- kept per state read from MoneyMoney; counted anew with another one, and where the
         categories' state is saved (kat given). Nothing read yet (signed in a moment ago): none known, nothing kept."""
@@ -5421,7 +5459,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/tran
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
                         "/api/properties/invoice", "/api/properties/charges/letter", "/api/properties/index_letter",       # (a letter made: a file written into the receipts folder)
-                        "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
+                        "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open", "/api/safety", "/api/safety/mine",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
                         "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel", "/api/assistant/model/delete",
@@ -7637,6 +7675,7 @@ def make_handler(app: App):
             if self._loopback() and app.exposure_block():
                 return self._refuse_exposed(app.exposure_block() or "exposed", "sign-in", read=False)
             if body.get("demo") is not True:
+                app.wrong_kept()
                 s = app.sessions.create(remote, via, device=device)
                 return self._json(200, {"ok": True, "csrf": s["csrf"]}, self._set_cookie(s["token"]))
             try:
@@ -7924,7 +7963,9 @@ def make_handler(app: App):
                 got = tax_package(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_steuerpaket_kein_bereich")})
             if path == "/api/reminders":                    # what Kontor points out by itself under "Offen": deadlines (reminders.py)
-                return self._json(200, reminders_of(app))
+                return self._json(200, reminders_of(app, self._loopback()))
+            if path == "/api/safety":                       # the state of safety alone (Einstellungen → Zugang: wrong sign-ins)
+                return self._json(200, {"safety": safety_of(app, self._loopback())})
             if path == "/api/deadlines":                    # Fristen & Termine: the dates of the next twelve months (deadlines.py)
                 return self._json(200, deadlines_of(app))
             if path == "/api/vat/rates":                    # the categories of these areas with their VAT (Konten & Regeln → Steuer)
@@ -9306,6 +9347,10 @@ def make_handler(app: App):
             if path == "/api/report/rebuild":
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested")
                 return self._json(200, {"ok": ok, "text": err, "report": app.bericht_status()})
+            if path == "/api/safety/mine":                   # the wrong sign-ins were yours: not told any more
+                app.sessions.wrong(take=True)
+                app.store.update(safety.FILE, lambda d: d.pop("tries", None), {})
+                return self._json(200, {"ok": True})
             if path == "/api/backup":
                 # a complete backup, encrypted with a password of its own (kept nowhere): at the Mac or from an added iPhone (Face ID)
                 st = app.store.load("state.json", {}) or {}
@@ -9317,6 +9362,7 @@ def make_handler(app: App):
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
+                app.store.update(safety.FILE, lambda d: d.update(backup=date.today().isoformat()), {})          # (how long ago the last one is: safety.py)
                 log.info("Encrypted backup of all settings created")
                 return self._json(200, out)
             if path == "/api/backup/restore":
@@ -9337,6 +9383,7 @@ def make_handler(app: App):
                         teile.append(tr("s_teil_gedaechtnis"))
                 except Exception as e:                   # a file that cannot be written: the rest of the backup is restored all the same
                     log.warning("Backup: the assistant's memory not restored in full (%s)", type(e).__name__)
+                app.store.update(safety.FILE, lambda d: d.update(backup=safety.later(d.get("backup"), sich.get("created"), date.today())), {})
                 log.info("Backup restored: %s", ", ".join(teile))
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="backup restored") if app.ledger is not None else (False, None)
                 narrower = ((app.config.get("ui") or {}).get("bind") or "127.0.0.1") != listened      # the backup says: only this Mac
@@ -9351,7 +9398,7 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
                 if self._wrong_password(body.get("password")):
                     return
-                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID]
+                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID, safety.FILE]
                 if body.get("with_password"):
                     dateien.append("auth.json")
                 for name in dateien:
@@ -9425,6 +9472,7 @@ def make_handler(app: App):
                 if not mac:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
                 ok, text = timemachine_set(bool(body.get("exclude")), app.data_dir)
+                app.mac_safety(anew=True)
                 return self._json(200, {"ok": ok, "text": text, "status": timemachine_status(app.data_dir)})
             return self._json(404, {"error": "unknown"})
 

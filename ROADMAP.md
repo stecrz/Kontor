@@ -2141,8 +2141,8 @@ Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe (�
 
 Fertig, wenn
 - **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
-  ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung; je Art abschaltbar, `reminders.py`, `payments.py`): nach jedem Abgleich
-  prüft Kontor (fester Code) auf Auffälliges – als Nächstes die Sicherheitslage (Zugang, Freigaben, Updates) – und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
+  ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung, Sicherheitslage; je Art abschaltbar, `reminders.py`, `payments.py`,
+  `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
 - **Regeln statt Einzelklicks** (siehe Entschieden): Vorschläge aus wiederkehrenden Mustern; Liste der Regeln mit Herkunft,
   Ausführungen, Abschalten; jedes Ergebnis rückgängig zu machen;
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;

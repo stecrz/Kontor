@@ -225,7 +225,7 @@ const H = {
   als_app: t('h_als_app'),
   farben: t('h_farben'),
   dock: t('h_dock'),
-  hinweise: t('h_hinweise'),
+  hinweise: t('h_hinweise'), versuche: t('h_versuche'),
   beenden: t('h_beenden'),
   area: t('ein_bereich_ist_eine_menge'),
   main_area: t('es_gibt_genau_einen_hauptbereich'),
@@ -342,7 +342,7 @@ const H = {
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', zahlungen_auffaellig: 'categories-payments', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -2153,6 +2153,13 @@ function notePage(w) {
 // What is open -- for the overview (a card beside the monthly chart) and the assistant (on an empty conversation, each with what it can do
 // about it): [kind, text, page, what the assistant may be asked to do (or '')]. Kontor's own figures; no model needed.
 const remindOn = k => ((S.CFG || {}).reminders || {})[k] !== false;
+// the state of safety, one line each (safety.py): wrong sign-ins, FileVault off, nothing backs Kontor up, an iPhone not used any more
+function safText(x) {
+  if (x.kind === 'tries') return tn(x.away ? 'saf_versuche_weg' : 'saf_versuche', x.count, FDT(x.last));
+  if (x.kind === 'device') return t('saf_geraet', x.name, FD(x.since));
+  if (x.kind === 'backup') return t(x.why === 'nowhere' ? 'saf_tm_aus' : 'saf_tm_ohne') + (x.last ? t('saf_sicherung_zuletzt', FD(x.last)) : t('saf_sicherung_keine'));
+  return t('saf_filevault');
+}
 async function openItems(D) {
   const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
   const [ob, rem, dl] = await Promise.all([api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})),
@@ -2185,6 +2192,7 @@ async function openItems(D) {
   const pay = rem.payments || [], dr = rem.rent_invoice || [];
   if (pay.length) items.push(['warn', pay.length === 1 ? `${pay[0].name}: ${payText(pay[0])}` : tn('rem_zahlungen', pay.length), '#categories/doubts', '']);
   if (dr.length) items.push(['warn', tn('rem_dauerrechnung', dr.length, ML(dr[0].month), dr[0].tenant || dr[0].name), dr.every(x => x.property === dr[0].property) ? `#properties/${encodeURIComponent(dr[0].property)}?tab=leases` : '#properties', '']);
+  for (const x of rem.safety || []) items.push(['warn', safText(x), {tries: '#settings/access', device: '#settings/access', backup: '#settings/backup'}[x.kind] || '#help/reminders', '']);
   const low = (D.plan_figures || {}).below_zero;
   if (low && remindOn('cash')) items.push(['warn', t('rem_cash', ML(low.month), F0(low.amount)), '#planning', '']);
   // dates past their day that nothing above names (yours, tax returns, special prepayments): one line; a kind switched off stays unsaid
@@ -11625,7 +11633,7 @@ function vEinstellungenAllgemein() {
     ${SHELL ? `<label>${t('dock_label')}${hq('dock')}</label><label class="chk"><select id="e-dock">${[['count', t('dock_anzahl')], ['off', t('dock_aus')]].map(([k, l]) => `<option value="${k}" ${dockGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${S.STATUS.local && !DEMO_PAGE ? `<label>${t('dienst_label')}${hq('beenden')}</label><div class="chk"><button id="quit-go" class="secondary small">${t('kontor_beenden')}</button></div>` : ''}
   </div>
-  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')], ['payments', t('rem_an_zahlungen'), t('rem_an_zahlungen_d')], ['rent_invoice', t('rem_an_dr'), t('rem_an_dr_d')]].map(([k, l, d]) =>
+  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')], ['payments', t('rem_an_zahlungen'), t('rem_an_zahlungen_d')], ['rent_invoice', t('rem_an_dr'), t('rem_an_dr_d')], ['safety', t('rem_an_saf'), t('rem_an_saf_d')]].map(([k, l, d]) =>
     `<label for="e-rem-${k}">${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
   </div>${saveBar()}</div></div>`;          // the device's own take effect at once, the hints are Kontor's settings (saved with every change)
 }
@@ -11752,8 +11760,9 @@ async function vEinstellungenZugang() {
     api('/api/remote').then(x => { S.remoteCache = {t: Date.now(), r: x}; return true; }, e => { S.remoteCache = e.status === 401 ? null : {t: Date.now(), r: null, err: e.message}; return e.status !== 401; })
       .then(draw => { S.remoteLoading = false; if (draw && S.tab === 'settings' && S.sub === 'access' && !DIRTY.on) route(); }); }
   const ts = (r && r.tailscale) || {}, lokal = r ? r.local : S.STATUS.local;
+  const tries = ((await api('/api/safety').catch(() => ({}))).safety || []).find(x => x.kind === 'tries');          // (wrong sign-ins before yours: said here until you say they were)
   const ok = b => `<span class="dot ${b ? 'ok' : 'warn'}"></span>`;
-  let h = `<div data-ex="settings.access"><div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
+  let h = `<div data-ex="settings.access">${tries ? `<div class="banner warn saf-tries" data-ex="settings.access.tries">${esc(safText(tries))} ${hq('versuche')} <button class="small secondary" id="saf-mine">${t('saf_war_ich')}</button></div>` : ''}<div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
     <label>${t('automatische_sperre')}</label><label class="chk">${t('nach_2')} <input type="number" id="e-sperre" min="1" value="${o.lock_minutes ?? 15}" style="width:70px" ${lokal ? '' : `disabled title="${esc(t('nur_am_mac'))}"`}> ${t('minuten_ohne_aktivitaet')}</label>
     <label>Touch ID ${hq('touchid')}</label><label class="chk"><input type="checkbox" id="e-touchid" ${o.touchid !== false ? 'checked' : ''} ${S.STATUS.touchid && lokal ? '' : 'disabled'}> ${t('am_mac_mit_touch_id', S.STATUS.touchid ? '' : t('an_diesem_geraet_nicht_verfuegbar'))}</label>
   </div>
@@ -11807,6 +11816,7 @@ function bindZugang(main) {
     try { const r = await api('/api/remote', Object.assign({action: aktion}, extra)); if (!r.ok) { msg(r.text, 'error'); return; } if (r.restart) return restartWait(r.instance); S.CFG = await api('/api/config'); route(); }
     catch (e) { msg(e.message, 'error'); }
   };
+  const mine = $('#saf-mine', main); if (mine) mine.addEventListener('click', async () => { mine.disabled = true; try { await api('/api/safety/mine', {}); route(); } catch (e) { mine.disabled = false; toast(e.message, 6000); } });
   const on = $('#fz-ein', main); if (on) on.addEventListener('click', () => { on.disabled = true; on.classList.add('busy'); msg(t('fern_zertifikat_wird_geholt'), 'hint'); act('enable').finally(() => { on.disabled = false; on.classList.remove('busy'); }); });
   const onh = $('#fz-ein-http', main); if (onh) onh.addEventListener('click', () => { if (confirm(t('ohne_zertifikat_frage'))) act('enable_http'); });
   const off = $('#fz-aus', main); if (off) off.addEventListener('click', () => { if (confirm(t('zugriff_ausschalten_frage'))) act('disable'); });

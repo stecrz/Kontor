@@ -5,7 +5,8 @@ import os
 import random
 import sys
 import unittest
-from datetime import date, timedelta
+import unittest.mock
+from datetime import date, datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
@@ -14,6 +15,7 @@ import fixtures as F   # noqa: E402
 import payments as PY  # noqa: E402
 import realestate      # noqa: E402
 import reminders as R  # noqa: E402
+import safety as SF    # noqa: E402
 import vat             # noqa: E402
 
 MARK = {"at": "2026-05-10", "kz": {}}
@@ -111,6 +113,84 @@ class Switches(unittest.TestCase):
         self.assertEqual(set(core.DEFAULT_CONFIG["reminders"]), set(R.KINDS))
         self.assertTrue(core.merged_config({"reminders": {"cash": "nein"}})["reminders"]["cash"])          # (of the wrong kind: as delivered)
         self.assertFalse(core.merged_config({"reminders": {"cash": False}})["reminders"]["cash"])
+
+
+class Safety(unittest.TestCase):
+    """The state of safety (safety.py): what is told, and that nothing is told where nothing is wrong or nothing known."""
+    TODAY = date(2026, 12, 25)
+    NOW = datetime(2026, 12, 25, 9, 0).timestamp()
+
+    def of(self, backup=None, devices=(), **mac):
+        return [(x["kind"],) + tuple(v for k, v in x.items() if k != "kind") for x in SF.of_mac(mac, backup, list(devices), self.TODAY)]
+
+    def test_wrong_sign_ins(self):
+        t = self.NOW
+        self.assertIsNone(SF.told(SF.count_wrong(None, [])))
+        self.assertIsNone(SF.told(SF.count_wrong(None, [(t + i, False) for i in range(4)])))
+        five = SF.count_wrong(None, [(t + i * 60, False) for i in range(5)])
+        self.assertEqual(SF.told(five), {"kind": "tries", "count": 5, "last": "2026-12-25 09:04", "away": False})
+        # a slip a day before starts no row; a row once told goes on until it is confirmed, however late the next
+        self.assertEqual(SF.count_wrong({"count": 4, "last": t - 90000, "away": True}, [(t, False)]), {"count": 1, "last": t, "away": False})
+        self.assertEqual(SF.count_wrong(dict(five, away=True), [(t + 9e5, False)])["count"], 6); self.assertTrue(SF.count_wrong(five, [(t + 9e5, True)])["away"])
+        for odd in ("x", 5, [], {"count": "5", "last": t}, {"count": 5}):
+            self.assertEqual(SF.count_wrong(odd, [(t, False)])["count"], 1, odd)
+
+    def test_this_mac_and_its_iphones(self):
+        self.assertEqual(self.of(), [])                                                         # (nothing answered: nothing said)
+        self.assertEqual(self.of(filevault="unknown", time_machine="unknown", destination=None), [])
+        self.assertEqual(self.of(filevault="on", time_machine="backed_up", destination=True), [])
+        self.assertEqual(self.of(filevault="off"), [("filevault",)])
+        self.assertEqual(self.of(time_machine="excluded", destination=True), [("backup", None, "left_out")])
+        self.assertEqual(self.of("2026-01-02", time_machine="backed_up", destination=False), [("backup", "2026-01-02", "nowhere")])
+        self.assertEqual(self.of("2026-06-25", destination=False), []); self.assertEqual(len(self.of("2026-06-24", destination=False)), 1)      # (half a year)
+        old = {"name": "iPhone alt", "changes": True, "added": "2026-01-01 10:00", "used": "2026-09-20 08:00"}
+        self.assertEqual(self.of(devices=[old, dict(old, changes=False), dict(old, used="2026-10-01 08:00"), {"name": "x", "changes": True}]), [("device", "iPhone alt", "2026-09-20")])
+        self.assertEqual(self.of(devices=[dict(old, used=None)]), [("device", "iPhone alt", "2026-01-01")])
+        self.assertEqual([SF.later(a, b, self.TODAY) for a, b in ((None, None), ("2026-02-01", "2026-03-01 10:00"), ("2026-02-01", "2999-01-01"), ("x", 5))],
+                         [None, "2026-03-01", "2026-02-01", None])
+
+    def test_what_macos_answers(self):
+        """The two questions to macOS, as it answers them (its English words; it has no others): anything else is "not known"."""
+        done = lambda out, err="", code=0: lambda *a, **k: unittest.mock.Mock(stdout=out, stderr=err, returncode=code)
+        def gone(*a, **k):
+            raise FileNotFoundError("no such program")
+        for run, want in ((done("FileVault is On.\n"), "on"), (done("FileVault is Off.\n"), "off"), (done("FileVault is On.\nEncryption in progress: Percent completed = 40\n"), "on"),
+                          (done("FileVault is Off, but will be enabled after the next restart.\n"), "unknown"), (done("", "Error", 1), "unknown"), (gone, "unknown")):
+            with unittest.mock.patch.object(SF.subprocess, "run", run):
+                self.assertEqual(SF.filevault(), want)
+        for run, want in ((done("", "tmutil: No destinations configured.\n"), False), (done("tmutil: No destinations configured.\n", code=1), False),
+                          (done("====\nName          : Backup\nKind          : Local\nID            : 0A1B\n"), True), (done("", "not permitted", 80), None), (gone, None)):
+            with unittest.mock.patch.object(SF.subprocess, "run", run):
+                self.assertIs(SF.destination(), want)
+
+    def test_random_safety(self):
+        """Random rows of wrong sign-ins, kept in random parts as the sign-ins between them cut them: the same told as counted in one
+        go; never fewer than LEAST told, never one that ended a day before the next; random Macs: each line has its reason."""
+        for seed in F.fuzz_seeds("Sicherheitslage"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                at, wrong = self.NOW - 1e7, []
+                for _ in range(rnd.randint(0, 25)):
+                    at += rnd.choice((5, 600, 80000, 90000, 5e5)) * rnd.uniform(0.5, 1.5); wrong.append((at, rnd.random() < 0.3))
+                kept, i = None, 0
+                while i < len(wrong):
+                    n = rnd.randint(1, 6); kept, i = SF.count_wrong(kept, wrong[i:i + n]), i + n
+                self.assertEqual(kept, SF.count_wrong(None, wrong))
+                got = SF.told(kept)
+                run, best = 0, 0                              # the row by hand: LEAST with less than a day between each two, then all after
+                for j, (t, _) in enumerate(wrong):
+                    run = run + 1 if j and (t - wrong[j - 1][0] < SF.DAY or run >= SF.LEAST) else 1
+                    best = max(best, run)
+                self.assertEqual(got["count"] if got else 0, run if run >= SF.LEAST else 0); self.assertEqual(bool(got), best >= SF.LEAST)
+                day = lambda: (self.TODAY - timedelta(days=rnd.randint(0, 400))).isoformat()
+                mac = {"filevault": rnd.choice(("on", "off", "unknown")), "time_machine": rnd.choice(("excluded", "backed_up", "unknown")), "destination": rnd.choice((True, False, None))}
+                last, devs = rnd.choice((None, day())), [{"name": "i%d" % k, "changes": rnd.random() < 0.5, "added": day(), "used": rnd.choice((None, day()))} for k in range(rnd.randint(0, 4))]
+                told = SF.of_mac(mac, last, devs, self.TODAY); kinds = [x["kind"] for x in told]
+                self.assertEqual(kinds.count("filevault"), int(mac["filevault"] == "off"))
+                bare = mac["time_machine"] == "excluded" or mac["destination"] is False
+                self.assertEqual(kinds.count("backup"), int(bare and (last is None or (self.TODAY - date.fromisoformat(last)).days > 183)))
+                self.assertEqual([x["name"] for x in told if x["kind"] == "device"],
+                                 [d["name"] for d in devs if d["changes"] and (self.TODAY - date.fromisoformat(d["used"] or d["added"])).days > 90])
 
 
 def tx(day, amount, name="Stromwerk", purpose="Abschlag", iban="", n=[0], **more):
