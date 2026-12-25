@@ -5172,6 +5172,201 @@ class Leases(unittest.TestCase):
         self.assertEqual((got[0]["year"], got[0]["late"], got[0]["rent"]["gross"]), ({"due": 3000.0, "paid": 2000.0, "open": 1000.0}, ["2026-03"], 1000.0))
         self.assertEqual(got[1], {"id": "l2", "tenant": "Kaputt", "error": "month '2026-1'"})
 
+    # -- what the bank's bookings leave open: never a month missing that was paid
+    def test_a_debit_that_went_back_paid_nothing(self):
+        """The bank returns a debit: the month is open again, with or without its fee on top; debited anew it is paid. Any other
+        money sent to the tenant (a deposit, a balance) takes no payment back."""
+        lz = self.lease(start="2026-01", rents=[{"from": "2026-01", "net": 1000, "reason": "start"}], vat="exempt")
+        pay = lambda i, d, a, **m: self.tx(i, d, a, iban="DE0012345678", **m)
+        acc = lambda *txs: leases.account(lz, txs, "2026-01", "2026-02", date(2026, 2, 27), holidays, self.refs)
+        jan, feb = pay(1, date(2026, 1, 5), 1000.0), pay(2, date(2026, 2, 4), 1000.0, purpose="Miete 02/2026")
+        for text, amount in (("Rücklastschrift Miete 02/2026", 1000.0), ("RETOURE SEPA-LASTSCHRIFT", 1003.5), ("Rueckgabe Lastschrift", 1015.0)):
+            a = acc(jan, feb, pay(3, date(2026, 2, 9), -amount, purpose=text))
+            self.assertEqual([(m["paid"], m["late"]) for m in a["months"]], [(1000.0, False), (0.0, True)], text)
+            self.assertEqual((a["credit"], a["returned"]), (0.0, [{"date": "2026-02-04", "amount": 1000.0, "back": "2026-02-09"}]))
+        gone = pay(3, date(2026, 2, 9), -1000.0, purpose="Rücklastschrift")
+        a = acc(jan, feb, gone, pay(4, date(2026, 2, 16), 1000.0))                                        # debited anew
+        self.assertEqual((a["open"], a["late"], len(a["returned"])), (0.0, [], 1))
+        a = acc(jan, feb, gone, pay(4, date(2026, 2, 10), -1000.0, purpose="Rücklastschrift"))             # both went back
+        self.assertEqual((a["paid"], len(a["returned"])), (0.0, 2))
+        for other in (pay(3, date(2026, 2, 9), -1000.0, purpose="Kaution"), pay(3, date(2026, 2, 9), -1015.01, purpose="Rücklastschrift"),
+                      pay(3, date(2026, 2, 9), -999.99, purpose="Rücklastschrift"), pay(3, date(2026, 1, 4), -1000.0, purpose="Rücklastschrift"),
+                      self.tx(3, date(2026, 2, 9), -1000.0, iban="DE99", purpose="Rücklastschrift")):
+            a = acc(jan, feb, other)
+            self.assertEqual((a["paid"], a["returned"]), (2000.0, []), other)
+        late = leases.account(lz, [jan, pay(3, date(2026, 3, 17), -1000.0, purpose="Rücklastschrift")], "2026-01", "2026-03", date(2026, 3, 27), holidays, self.refs)
+        self.assertEqual(late["paid"], 1000.0)                                                              # 71 days on: none of it
+
+    def monthly(self, first, n, day, text, amount=1000.0, i0=1, **more):
+        """A payment a month from the month first on: day days after its first (before it: negative), its text by the month."""
+        out = []
+        for k in range(n):
+            m = leases.add_months(first, k)
+            out.append(self.tx(i0 + k, leases.first_day(m) + timedelta(days=day), amount, iban="DE0012345678", purpose=text(m) if callable(text) else text, **more))
+        return out
+
+    def test_months_before_the_first_booking_known_are_unknown_and_take_no_payment(self):
+        """The account's bookings begin on 28 September: October to December, paid on time as "Miete", are paid -- they used to
+        fill January to March, and three months seemed missing."""
+        lz = self.lease(start="2026-01", rents=[{"from": "2026-01", "net": 1000, "reason": "start"}], vat="exempt")
+        day = date(2026, 12, 23)
+        at = lambda txs, known: leases.account_many([lz], txs, "2025-01", "2026-12", day, holidays, self.refs, [known])[0]
+        paid = self.monthly("2026-10", 3, 0, "Miete")
+        a = at(paid, date(2026, 9, 28))
+        self.assertEqual([m["month"] for m in a["months"] if m["unknown"]], ["2026-%02d" % m for m in range(1, 10)])
+        self.assertEqual((a["late"], a["due"], a["open"]), ([], 3000.0, 0.0))
+        self.assertEqual([m["late"] for m in at(paid[:2], date(2026, 9, 28))["months"]][-3:], [False, False, True])                # December missing: seen
+        self.assertEqual(at(paid[:1] + paid[2:], date(2026, 9, 12))["late"], ["2026-12"])                        # (one of three: the last)
+        # known from 2 November on, November's rent paid on 30 October (not seen): unknown, never missing
+        a = at([self.tx(2, date(2026, 11, 30), 1000.0, iban="DE0012345678", purpose="Miete Dezember")], date(2026, 11, 2))
+        self.assertEqual((a["late"], [m["month"] for m in a["months"] if m["unknown"]][-1]), ([], "2026-11"))
+        # a month before that is known to be paid is; one its payment names as well; nothing known at all: nothing missing
+        a = at([self.tx(1, date(2026, 9, 2), 1000.0, iban="DE0012345678")] + paid, date(2026, 9, 2))
+        self.assertEqual(([m["paid"] for m in a["months"]][-4:], a["credit"]), ([1000.0] * 4, 0.0))
+        for on, want in ((date(2026, 10, 1), "2026-03"), (date(2026, 12, 1), "2026-11")):                       # (later on nothing tells: the first one known)
+            a = at([self.tx(1, on, 1000.0, iban="DE0012345678", purpose="Miete 03/2026")], date(2026, 9, 28))
+            self.assertEqual(([(m["month"], m["paid"]) for m in a["months"] if m["paid"]], a["aside"]), ([(want, 1000.0)], []))
+        self.assertEqual((at([], None)["late"], at([], None)["open"]), ([], 0.0))
+
+    def test_a_text_that_never_changes_names_no_older_month(self):
+        """A standing order that says "Miete ab 06/2024" or "Miete Juni 2025" every month pays each month -- once those months
+        are before the January the account begins with, it used to count for nothing."""
+        for start, text, days in (("2024-06", "Miete ab 06/2024", (date(2026, 12, 23), date(2027, 1, 15))), ("2025-06", "Miete Juni 2025", (date(2026, 12, 23), date(2027, 1, 15))),
+                                  ("2026-01", "Miete bis 12/2026", (date(2026, 3, 20), date(2026, 11, 20)))):
+            lz = self.lease(start=start, rents=[{"from": start, "net": 1000, "reason": "start"}], vat="exempt")
+            for day in days:
+                to = "%04d-%02d" % (day.year, day.month)
+                txs = [t for t in self.monthly(start, 40, 1, text) if t.booking_date <= day]
+                a = leases.account(lz, txs, "%d-01" % (day.year - 1), to, day, holidays, self.refs)
+                self.assertEqual((a["late"], a["open"], a["credit"]), ([], 0.0, 0.0), (text, day))
+                a = leases.account(lz, txs[:-1], "%d-01" % (day.year - 1), to, day, holidays, self.refs)
+                self.assertEqual(a["late"], [to], (text, day))
+        # a single payment that names an older month is that month's, and said so
+        lz = self.lease(start="2024-06", rents=[{"from": "2024-06", "net": 1000, "reason": "start"}], vat="exempt")
+        txs = self.monthly("2026-01", 11, 1, "Miete") + [self.tx(99, date(2026, 12, 2), 1000.0, iban="DE0012345678", purpose="Nachzahlung Miete 11/2025")]
+        a = leases.account(lz, txs, "2026-01", "2026-12", date(2026, 12, 23), holidays, self.refs)
+        self.assertEqual((a["late"], a["aside"]), (["2026-12"], [{"id": 99, "why": "older", "amount": 1000.0}]))
+
+    def test_rent_paid_ahead_at_the_turn_of_the_window(self):
+        """The rent comes on the 20th of the month before, as "Miete": nothing is missing, whatever January the account begins
+        with -- it used to leave December's payment for January out. Paid late, December's stays December's."""
+        for start in ("2024-06", "2025-06", "2026-01"):
+            lz = self.lease(start=start, rents=[{"from": start, "net": 1000, "reason": "start"}], vat="exempt")
+            for day in (date(2026, 12, 23), date(2027, 1, 15), date(2027, 1, 22)):
+                txs = [t for t in self.monthly(start, 40, -12, "Miete") if t.booking_date <= day]
+                a = leases.account(lz, txs, "%d-01" % (day.year - 1), "%04d-%02d" % (day.year, day.month), day, holidays, self.refs)
+                self.assertEqual((a["late"], a["open"], a["credit"]), ([], 0.0, 1000.0 if day.day > 20 else 0.0), (start, day))
+        lz = self.lease(start="2024-06", rents=[{"from": "2024-06", "net": 1000, "reason": "start"}], vat="exempt")
+        txs = self.monthly("2025-09", 3, 1, "Miete") + [self.tx(50, date(2025, 12, 19), 1000.0, iban="DE0012345678", purpose="Miete")] + self.monthly("2026-01", 12, 1, "Miete", i0=60)
+        a = leases.account(lz, txs, "2026-01", "2027-01", date(2027, 1, 15), holidays, self.refs)
+        self.assertEqual((a["late"], a["credit"]), (["2027-01"], 0.0))
+
+    def test_what_a_payment_calls_a_deposit_or_a_balance_is_no_rent(self):
+        lz = self.lease(start="2026-10", rents=[{"from": "2026-10", "net": 800, "utilities": 200, "reason": "start"}], vat="exempt")
+        at = lambda *txs: leases.account(lz, list(txs), "2025-01", "2026-12", date(2026, 12, 23), holidays, self.refs)
+        rent = self.monthly("2026-10", 2, 1, "Miete")
+        for text, why in (("Kaution Wohnung 2", "deposit"), ("Mietkaution 1. Rate", "deposit"), ("Nebenkosten Nachzahlung 2025", "charges"), ("NK-Abrechnung 2025", "charges")):
+            a = at(*rent, self.tx(9, date(2026, 12, 2), 1000.0, iban="DE0012345678", purpose=text))
+            self.assertEqual((a["late"], a["credit"], a["aside"]), (["2026-12"], 0.0, [{"id": 9, "why": why, "amount": 1000.0}]), text)
+        for text in ("Miete und Kaution", "Miete incl. NK", "Nebenkostenvorauszahlung laut Abrechnung", "Nachzahlung Miete Dezember", "NK 12/2026", "Abschlag Nebenkosten Abrechnung"):
+            a = at(*rent, self.tx(9, date(2026, 12, 2), 1000.0, iban="DE0012345678", purpose=text))
+            self.assertEqual((a["late"], a["aside"]), ([], []), text)
+
+    def test_a_payment_goes_to_the_lease_it_is_meant_for(self):
+        """A shop and a parking space of one payer, both open: 119 € is the parking space's rent, whether the payment names the
+        month, the space or nothing; what tells neither goes to the first due, as ever."""
+        shop = self.lease(start="2026-09", rents=[{"from": "2026-09", "net": 1428, "reason": "start"}], vat="exempt")
+        park = self.lease(start="2026-09", tenant="Muster Handel GmbH (Stellplätze)", units=[{"name": "Nr. 7", "kind": "parking"}],
+                          rents=[{"from": "2026-09", "net": 119, "reason": "start"}], vat="exempt")
+        both = self.monthly("2026-09", 3, 1, "Miete", 1547.0)
+        opened = lambda *txs: [sum(m["open"] for m in a["months"]) for a in leases.account_many([shop, park], both + list(txs), "2025-01", "2026-12", date(2026, 12, 23), holidays, self.refs)]
+        pay = lambda amount, text="": self.tx(50, date(2026, 12, 2), amount, iban="DE0012345678", purpose=text)
+        self.assertEqual(opened(), [1428.0, 119.0])
+        for amount, text, want in ((119.0, "Miete 12/2026", [1428.0, 0.0]), (119.0, "", [1428.0, 0.0]), (119.0, "Stellplätze 12/2026", [1428.0, 0.0]),
+                                   (60.0, "Stellplatz", [1428.0, 59.0]), (1428.0, "", [0.0, 119.0]), (1428.0, "Miete 12/2026", [0.0, 119.0]),
+                                   (1547.0, "", [0.0, 0.0]), (1547.0, "Miete 12/2026", [0.0, 0.0]), (100.0, "Miete 12/2026", [1328.0, 119.0]),
+                                   (200.0, "Stellplatz", [1347.0, 0.0]), (200.0, "Laden und Stellplatz", [1228.0, 119.0])):
+            self.assertEqual(opened(pay(amount, text)), want, (amount, text))
+        # two flats alike but for their number; two months of one paid at once
+        one, two = (self.lease(start="2026-10", units=[{"name": "Wohnung %d" % n, "kind": "housing"}], rents=[{"from": "2026-10", "net": 500 + n, "reason": "start"}], vat="exempt") for n in (1, 2))
+        got = lambda amount, text="": [sum(m["open"] for m in a["months"]) for a in leases.account_many([one, two], [pay(amount, text)], "2025-01", "2026-11", date(2026, 12, 2), holidays, self.refs)]
+        self.assertEqual(got(502.0, "Miete Wohnung 2"), [1002.0, 502.0])
+        self.assertEqual(got(1004.0), [1002.0, 0.0])
+
+    def test_the_days_each_leases_accounts_are_known_from(self):
+        """Known from the day the last of the accounts its tenant paid into begins; no payment yet: of all with an IBAN; one kept
+        by hand only where there is no other."""
+        a, b = self.lease(payers=[{"iban": "DE01"}]), self.lease(payers=[{"iban": "DE02"}])
+        txs = [(1, "kk", date(2024, 1, 5), 50.0, {"iban": "DE77"}), (2, "tg", date(2026, 10, 1), 1000.0, {"iban": "DE01"}), (3, "kk", date(2026, 9, 1), 1000.0, {"iban": "DE01"}),
+               (4, "vd", date(2026, 11, 1), 1000.0, {"iban": "DE02"}), (5, "kk", date(2024, 5, 1), 9.0, {"iban": "DE02"})]
+        led = make_ledger(txs)
+        leaves = [led.accounts[k] for k in ("kk", "tg", "vd", "depot")]
+        self.assertEqual(leases.known_days(led, {}, [a, b], leaves, date(2025, 1, 1)), [date(2026, 10, 1), date(2026, 11, 1)])
+        self.assertEqual(leases.known_days(led, {}, [a, b], leaves, date(2024, 1, 1)), [date(2026, 10, 1), date(2024, 1, 5)])
+        self.assertEqual(leases.known_days(led, {}, [self.lease(payers=[])], leaves, date(2025, 1, 1)), [date(2026, 10, 1)])
+        self.assertEqual(leases.known_days(led, {}, [a], [], date(2025, 1, 1)), [None])
+
+    def test_random_paid_on_time_is_never_late(self):
+        """Whoever paid every month's rent in full and in time is never late -- whatever the text says or does not, the day it comes
+        (up to twelve days before the month), since when the lease runs and the accounts are known, one payment for all of a
+        payer's leases or one each, the turn of the year between. And where a month was left out, it is seen: never less than
+        nothing, never more than what is missing -- exactly that where the history reaches back and the rent comes in its month."""
+        for seed in F.fuzz_seeds("Mietverträge: pünktlich gezahlt"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.paid_on_time(random.Random(seed))
+
+    def paid_on_time(self, rnd):
+        today = date(2026, 1, 1) + timedelta(days=rnd.randrange(500))
+        now, frm = "%04d-%02d" % (today.year, today.month), "%04d-01" % (today.year - 1)
+        n, group = rnd.choice((1, 1, 1, 2, 3)), []
+        # due on the third working day, the first, the 15th or at the month's end -- paid up to twelve days before the month, or by then
+        when, day = rnd.choice((({}, rnd.choice((0, 0, 1, 1, 2, -1, -3, rnd.randint(-12, 2)))), ({}, rnd.randint(-12, 2)), ({"due_day": 1}, rnd.randint(-12, 0)),
+                                ({"due_day": 15, "due_workday": False}, rnd.randint(-2, 14)), ({"in_advance": False}, rnd.randint(18, 28))))
+        for k in range(n):
+            first = leases.month_key(now) - rnd.choice((rnd.randint(0, 5), rnd.randint(3, 40)))
+            net = rnd.choice((500, 1000, 1428, 119, 83.33)) + rnd.choice((0, k))
+            rents = [{"from": leases.month_of(first), "net": net, "reason": "start"}]
+            if rnd.random() < 0.3:
+                rents.append({"from": leases.month_of(first + rnd.randint(1, 20)), "net": round(net * 1.05, 2), "reason": "step"})
+            kind = rnd.choice(("commercial", "housing", "parking"))
+            group.append(self.lease(start=leases.month_of(first), rents=rents, vat="exempt", **when, tenant="Mieter %d" % k, units=[{"name": "Einheit %d" % k, "kind": kind}]))
+        style, whole = rnd.choice(("", "Miete", "month", "name", "fixed", "fixed name", "until", "unit")), rnd.random() < 0.5
+        begin = min(leases.month_key(lz["start"]) for lz in group)
+        texts = {"month": lambda m: "Miete %s/%s" % (m[5:], m[:4]), "name": lambda m: "Miete " + MONATE_DE[int(m[5:]) - 1],
+                 "fixed": lambda m: "Miete ab %02d/%d" % (begin % 12 + 1, begin // 12), "fixed name": lambda m: "Miete " + MONATE_DE[begin % 12],
+                 "until": lambda m: "Miete bis 12/%d" % today.year}
+        rows, i = [], 0                                           # (lease or all, month, payment)
+        for k in range(begin, leases.month_key(now) + 2):
+            m = leases.month_of(k)
+            got = [(j, leases.rent_in(lz, m)["gross"]) for j, lz in enumerate(group) if leases.rent_in(lz, m)]
+            for part_ in ([got] if whole else [[x] for x in got]):
+                i += 1
+                text = "Einheit %d" % part_[0][0] if style == "unit" and not whole else texts.get(style, lambda m: style if style != "unit" else "")(m)
+                rows.append(([j for j, _ in part_], m, self.tx(i, leases.first_day(m) + timedelta(days=day), round(sum(g for _, g in part_), 2), iban="DE0012345678", purpose=text)))
+        known = None
+        if rnd.random() < 0.5:                                    # the accounts known from some day on: what came before is not seen
+            known = today - timedelta(days=rnd.randrange(700))
+        seen = [r for r in rows if r[2].booking_date <= today and (known is None or r[2].booking_date >= known)]
+        since = [known] * n if known else None
+        accs = leases.account_many(group, [t for _, _, t in seen], frm, now, today, holidays, self.refs, since)
+        said = style == "fixed name" and day > 14 and len({t.booking_date.strftime("%Y-%m") for _, _, t in seen}) < 3
+        for lz, a in zip(group, accs) if not said else ():        # (paid at the month's end, twice at most, by the next one's name: that one's)
+            self.assertEqual(a["late"], [], (style, day, known, today, lz["start"], a["months"]))
+        # one month left out
+        if n > 1 or not seen:
+            return
+        js, m, t = rnd.choice(seen[-6:])
+        a = leases.account_many(group, [x for _, _, x in seen if x is not t], frm, now, today, holidays, self.refs, since)[0]
+        late = round(sum(x["open"] for x in a["months"] if x["late"]), 2)
+        same = len(group[0]["rents"]) == 1
+        if same:
+            self.assertLessEqual(late, t.amount + 0.005, (style, day, known, today, m))
+        if same and known is None and leases.month_key(m) >= leases.month_key(frm):
+            asked = sum(leases.due_date(group[0], leases.month_of(k), holidays) < today for k in range(begin, leases.month_key(now) + 1))
+            want = leases.due_date(group[0], m, holidays) < today if style in ("month", "name") else asked > len(seen) - 1
+            also = [t.amount] if style == "fixed name" else []           # (once a year it names the month it pays)
+            self.assertIn(late, [t.amount if want else 0] + also, (style, day, known, today, m, a["months"]))
+
     def test_random_leases(self):
         """Random leases (stages, VAT or none, due day, payers shared between leases) and random payments (in full, in part, twice,
         not at all, naming a month or not, from strangers, going out): every month's due is its stage's rent; nothing paid beyond
@@ -5239,6 +5434,18 @@ class Leases(unittest.TestCase):
                                      name=p.get("name") or "Bank", purpose="Miete %s/%s" % (nxt[5:], nxt[:4])))
         txs += ahead
         accs = leases.account_many(group, txs, frm, now, today, holidays, self.refs)
+        whose = leases.payers_of(group)                            # (whose a payment is, looked up at once: as lease by lease)
+        self.assertEqual([whose(t) for t in txs], [[k for k, lz in enumerate(group) if leases.pays(lz, t)] for t in txs])
+        # some payments went back: the account is the one without them, to the cent
+        bad = [t for t in txs if t.amount > 0 and any(leases.pays(lz, t) for lz in group) and rnd2.random() < 0.15]
+        went = [self.tx(10 ** 6 + n, min(today, t.booking_date + timedelta(days=rnd2.randint(0, 9))), -t.amount, iban=t.counter_iban, name=t.name,
+                        purpose=rnd2.choice(("Rücklastschrift", "SEPA Retoure", "Rückgabe"))) for n, t in enumerate(bad)]
+        returned = leases.account_many(group, txs + went, frm, now, today, holidays, self.refs)
+        gone = {id(t) for t, _ in leases.gone_back(whose, txs + went)}
+        self.assertEqual(len(gone), len(bad))
+        self.assertAlmostEqual(sum(t.amount for t in txs if id(t) in gone), sum(t.amount for t in bad), places=2)
+        plain = leases.account_many(group, [t for t in txs if id(t) not in gone], frm, now, today, holidays, self.refs)
+        self.assertEqual([dict(a, returned=None) for a in returned], [dict(a, returned=None) for a in plain])
         for p in {(lz["payers"][0].get("iban") or lz["payers"][0].get("name")) for lz in group}:          # (kept for that month, up to its rent)
             his = [k for k, lz in enumerate(group) if (lz["payers"][0].get("iban") or lz["payers"][0].get("name")) == p]
             came = sum(t.amount for t in ahead if leases.pays(group[his[0]], t))
@@ -5246,7 +5453,9 @@ class Leases(unittest.TestCase):
             self.assertGreaterEqual(sum(accs[k]["credit"] for k in his) + 0.005, min(came, asks), p)
             kept[p] = min(came, asks)
         mine = [t for t in txs if any(leases.pays(lz, t) for lz in group) and t.booking_date >= leases.first_day(frm) - timedelta(days=7)]
-        self.assertAlmostEqual(sum(a["paid"] + a["credit"] for a in accs), sum(t.amount for t in mine), places=2)
+        older = sum(x["amount"] for a in accs for x in a["aside"] if x["why"] == "older")          # (paid the month before the first: named so)
+        self.assertAlmostEqual(sum(a["paid"] + a["credit"] for a in accs) + older, sum(t.amount for t in mine), places=2)
+        self.assertEqual({x["why"] for a in accs for x in a["aside"]} - {"older", "ahead"}, set())
         for lz, a in zip(group, accs):
             for m in a["months"]:
                 r = leases.rent_in(lz, m["month"])
@@ -5258,7 +5467,13 @@ class Leases(unittest.TestCase):
             self.assertEqual(a["late"], [m["month"] for m in a["months"] if m["late"]])
             self.assertAlmostEqual(a["open"], a["due"] - a["paid"], places=2)
             self.assertGreaterEqual(a["credit"], 0)
-        if not named_any:          # first in, first paid: over everything a payer pays, nothing open before a month paid
+        if not named_any:          # first in, first paid: nothing of a lease open before a month of it paid
+            for lz, a in zip(group, accs):
+                last_paid = max((n for n, m in enumerate(a["months"]) if m["paid"] > 0), default=-1)
+                for m in a["months"][:max(last_paid, 0)]:
+                    self.assertEqual(m["open"], 0.0, (lz["tenant"], m))
+        meant = any(a is not b and a["payers"] == b["payers"] for a in group for b in group)          # (a payer of several: also by the amount)
+        if not named_any and not meant:          # ... over everything a payer pays, where nothing tells his leases apart
             for p in {(lz["payers"][0].get("iban") or lz["payers"][0].get("name")) for lz in group}:
                 rows = sorted((m["due"], j, m) for j, (lz, a) in enumerate(zip(group, accs)) if (lz["payers"][0].get("iban") or lz["payers"][0].get("name")) == p for m in a["months"])
                 last_paid = max((n for n, (_, _, m) in enumerate(rows) if m["paid"] > 0), default=-1)

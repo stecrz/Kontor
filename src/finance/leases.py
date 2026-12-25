@@ -443,67 +443,263 @@ def payers_of(group: List[dict]) -> Callable[[Any], List[int]]:
     return of
 
 
+class Back:
+    """A payment that went back (a returned debit) as the one that came in: its amount turned round, for its lease (pays)."""
+
+    def __init__(self, t: Any) -> None:
+        self.amount, self.booking_date = -t.amount, t.booking_date
+        self.counter_iban, self.name = getattr(t, "counter_iban", ""), getattr(t, "name", "")
+
+
+BACK_DAYS = 70                   # a direct debit goes back within eight weeks (its payer may ask that long), and a few days
+BACK_FEE = 15.0                  # what the bank adds to a debit it returns, at most
+# what a bank calls it (fold_text): never any other money sent to a tenant -- a deposit, a balance of the service charges
+_BACK = re.compile(r"ruecklast|rueckgabe|rueckbuch|rueckbelast|rueckueberw|ruecklaeufer|retour|\breturned\b|\brls\b")
+
+
+def _text(t: Any) -> str:
+    return _fold("%s %s" % (getattr(t, "purpose", "") or "", getattr(t, "booking_text", "") or ""))
+
+
+def gone_back(payer: Callable[[Any], List[int]], txs: List[Any]) -> List[Tuple[Any, Any]]:
+    """The tenants' payments that went back, each with the booking that took it: [(payment, return)]. A return is an amount
+    going out to a payer of the leases whose text calls it one; it takes the payment of the same amount before it (the newest),
+    else one it exceeds by no more than a bank's fee -- each payment once. One that fits none takes nothing."""
+    out, taken = [], set()
+    returns = [(t, set(payer(Back(t)))) for t in txs if t.amount < 0]
+    for r, whose in sorted(((t, w) for t, w in returns if w and _BACK.search(_fold(getattr(t, "name", "") or "") + " " + _text(t))),
+                           key=lambda x: (x[0].booking_date, str(x[0].id))):
+        fits = []
+        for t in txs:
+            days = (r.booking_date - t.booking_date).days
+            if t.amount > 0 and 0 <= days <= BACK_DAYS and 0 <= cents(-r.amount - t.amount) <= BACK_FEE and id(t) not in taken and whose & set(payer(t)):
+                fits.append((cents(-r.amount - t.amount), days, str(t.id), t))
+        if fits:
+            t = min(fits, key=lambda x: x[:3])[3]
+            taken.add(id(t))
+            out.append((t, r))
+    return out
+
+
+# a payment its text calls something else than rent: the deposit, the balance of a service charge statement (never where it speaks of
+# the rent as well, or of an advance)
+_RENT = re.compile(r"(?:^|[^a-z])(?:kalt|warm|grund|netto|brutto|monats)?mieten?(?:[^a-z]|$)|vorauszahlung|abschlag")
+_DEPOSIT = re.compile(r"kaution|mietsicherheit|sicherheitsleistung|genossenschaftsanteil")
+_BALANCE = re.compile(r"(?:nebenkosten|betriebskosten|heizkosten|(?:^|[^a-z])(?:nk|bk|hk)(?:[^a-z]|$)).*(?:nachzahl|abrechn)|"
+                      r"(?:nachzahl|abrechn).*(?:nebenkosten|betriebskosten|heizkosten|(?:^|[^a-z])(?:nk|bk|hk)(?:[^a-z]|$))")
+
+
+def not_rent(t: Any) -> str:
+    """What a tenant's payment says it is instead of rent: "deposit", "charges" (a statement's balance) or ""."""
+    text = _text(t)
+    if _RENT.search(text):
+        return ""
+    return "deposit" if _DEPOSIT.search(text) else "charges" if _BALANCE.search(text) else ""
+
+
+# words that tell a payer's leases apart where a payment names one (beside each unit's own name): the kind of its rooms
+_ROOMS = {"parking": ("stellpl", "parkpl", "garage", "tiefgarage", "carport"), "storage": ("lager", "keller"),
+          "commercial": ("laden", "buero", "gewerbe", "praxis", "halle"), "housing": ("wohnung",)}
+
+
 def account(lease: dict, txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> dict:
     """Soll and Ist of one lease (account_many with it alone)."""
     return account_many([lease], txs, frm, to, today, holidays, refs)[0]
 
 
 AHEAD_DAYS = 21                  # a month to come, named without its year, is meant this long before it begins at most
+AHEAD_MOST = 62                  # ... and with its year this long
+_SPAN = re.compile(r"(?:^|[^a-z])(?:ab|seit|bis|since|from|until)[^a-z]")     # "Miete ab 06/2024", "bis 12/2027": one month named so is none paid
+LATE_DAYS = 10                   # a payment up to this many days after a month's due day is that month's, not the next one's paid ahead
+EARLY_DAYS = 7                   # one this many days before a month begins is that month's
+FIRST_DAYS = 62                  # the first rent of a lease is paid this long before it begins at most
 
 
 def months_named(tx, refs) -> List[str]:
     """The months a payment's text names, "YYYY-MM" (refs: tx -> [(year, month)]; none: []). A month to come counts when its
-    year is written too or it begins within AHEAD_DAYS: a standing order that always says "Miete Januar" pays November in
-    November -- not January two months on (nothing is taken as named then)."""
+    year is written too (within AHEAD_MOST) or it begins within AHEAD_DAYS: a standing order that always says "Miete Januar" pays
+    November in November -- not January two months on (nothing is taken as named then). "ab 06/2024" names none either."""
     out = ["%04d-%02d" % ym for ym in refs(tx)] if refs is not None else []
+    if len(set(out)) == 1 and _SPAN.search(_text(tx)):
+        return []
     if out and first_day(min(out)) > tx.booking_date + timedelta(days=AHEAD_DAYS):
         text = "%s %s" % (getattr(tx, "purpose", "") or "", getattr(tx, "booking_text", "") or "")
-        if not re.search(r"(?<!\d)(?:20)?%s(?!\d)" % min(out)[2:4], text):
+        if first_day(min(out)) > tx.booking_date + timedelta(days=AHEAD_MOST) or not re.search(r"(?<!\d)(?:20)?%s(?!\d)" % min(out)[2:4], text):
             return []
     return out
 
 
-def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> List[dict]:
+def _closes(lease: dict, k: int, holidays=None) -> date:
+    """The last day a payment naming no month is taken for month k (month_key) -- from the next day on it may be the next one's."""
+    return due_date(lease, month_of(k), holidays) + timedelta(days=LATE_DAYS)
+
+
+def first_known(lease: dict, frm: str, to: str, day: Optional[date], holidays=None) -> int:
+    """The first month of a lease (month_key; from frm on) whose payments are all seen, the accounts its rent goes to being
+    known from this day on (None: not at all -- the month after to): the time the month before was paid in closes after it."""
+    k, last = max(month_key(frm), month_key(lease["start"])), month_key(to) + 1
+    while k < last and (day is None or day > _closes(lease, k - 1, holidays)):
+        k += 1
+    return k
+
+
+def known_days(ledger, config: dict, group: List[dict], leaves: List[Any], since: date) -> List[Optional[date]]:
+    """Per lease of an area the first day every account its rent goes to is known from: the accounts its tenant paid into since
+    then -- none yet: every account of the area with an IBAN. One kept by hand counts only where there is no other. None: no
+    account with a booking."""
+    here = [a for a in leaves if not getattr(a, "group", False) and not getattr(a, "portfolio", False)]
+    first = {a.uuid: ledger.earliest_tx(a.uuid) for a in here}
+    online = {a.uuid for a in here if ledger.fetch_kind(a.uuid, config)[0] != "offline"}
+    payer, into = payers_of(group), [set() for _ in group]
+    for a in here:
+        for t in ledger.transactions(a.uuid):
+            if t.amount > 0 and t.booking_date >= since:
+                for i in payer(t):
+                    into[i].add(a.uuid)
+    out: List[Optional[date]] = []
+    for got in into:
+        use = got or {a.uuid for a in here if a.iban} or {a.uuid for a in here}
+        days = [first[u] for u in (use & online or use) if first[u]]
+        out.append(max(days) if days else None)
+    return out
+
+
+def _how_often(months: set) -> int:
+    """In how many months (numbers) the same text came -- the same one of another year ("Miete April", every spring) not counted."""
+    kept: List[int] = []
+    for k in sorted(months):
+        if not any(k - j > 1 and (k - j) % 12 in (0, 1, 11) for j in kept):
+            kept.append(k)
+    return len(kept)
+
+
+def _meant(group: List[dict], who: Tuple[int, ...], t: Any, amount: float, targets: List[Tuple[int, str]], want) -> Optional[int]:
+    """Which of its payer's leases a payment is for: the one alone whose rooms its text names, else the one it pays to the cent
+    (its oldest open month, or its oldest two, three ...) where it does not pay all of them so. None: not to be told."""
+    text = " %s " % re.sub(r"[^a-z0-9]+", " ", _text(t))
+    words = []
+    for i in who:
+        ws = set()
+        for u in group[i].get("units") or []:
+            name = re.sub(r"[^a-z0-9]+", " ", _fold(u.get("name") or "")).strip()
+            ws |= set(_ROOMS.get(u.get("kind") or "", ())) | ({name} if len(name) >= 3 else set())
+        words.append(ws)
+    hits = [i for n, i in enumerate(who) if any(" " + w in text for w in words[n] - set().union(*(x for k, x in enumerate(words) if k != n)))]
+    if len(hits) == 1:
+        return hits[0]
+    sums: Dict[Optional[int], float] = {}
+    whole = None
+    for i, m in targets:
+        for key in (None, i):
+            sums[key] = cents(sums.get(key, 0.0) + want(i, m))
+            if sums[key] == amount and sums[key] > 0:
+                if key is None:
+                    return None
+                whole = key if whole is None else whole
+    return whole
+
+
+def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None,
+                 known: Optional[List[Optional[date]]] = None) -> List[dict]:
     """Soll and Ist: each month's rent due (frm..to, months up to today's) against the payments of the tenants. Leases with a
     payer in common are reckoned together: a payment goes to the months its text names (months_named) of the leases it is
-    from, else to the oldest due of them not yet paid in full -- what is left over is credit (of the first lease it is from).
-    Rent paid ahead, its text naming a month to come, is that month's: credit until it begins, never an older month's (the
-    tenant says what a payment is for, § 366 (1) BGB). A payment before frm (a week's grace for rent paid early) or naming only
-    months before it paid older rent: left out. Per lease: {"months": [{month, due, gross, paid, open, late}], "due", "paid",
-    "open", "credit", "late"}"""
+    from, else to the oldest due of them not yet paid in full -- of the lease it is meant for first (_meant) -- what is left
+    over is credit (of the first lease it is from). Rent paid ahead, its text naming a month to come, is that month's: credit
+    until it begins, never an older month's (the tenant says what a payment is for, § 366 (1) BGB). A text that names the same
+    month time after time ("Miete Juni 2025") names none. Left out: a payment that went back
+    (gone_back), one that is no rent by its text (not_rent), one naming only months before frm, and one that paid the month
+    before the first (up to LATE_DAYS after its due day, or until EARLY_DAYS before the first begins while it is not paid).
+    known: per lease the first day its payments are known from (known_days); left out: always. Months before (first_known) that
+    nothing seen has paid are "unknown": never late, in no sum, and no later payment is taken for them.
+    Per lease: {"months": [{month, due, gross, paid, open, late, unknown}], "due", "paid", "open", "credit", "late", "returned":
+    [{date, amount, back}] -- its payments that went back, back: the day --, "aside": [{id, why, amount}] -- its payments no month
+    from the first known on was paid with, or with a part of them only: "deposit", "charges" (a statement's balance), "older" (an
+    older month), "ahead" (a month to come); amount: how much of it (of a payment for several leases at the first of them)}"""
+    txs, payer = list(txs), payers_of(group)
     sched = [[s for s in schedule(lz, frm, to, holidays) if first_day(s["month"]) <= today] for lz in group]
     paid = [{s["month"]: 0.0 for s in sc} for sc in sched]
-    credit = [0.0 for _ in group]
     gross = [{s["month"]: s["gross"] for s in sc} for sc in sched]
     begun = [set(p) for p in paid]                                # (months to come join gross and paid as payments name them)
-    start = first_day(frm) - timedelta(days=7)
-    payer = payers_of(group)
+    credit = [0.0 for _ in group]
+    aside: List[Dict[Any, dict]] = [{} for _ in group]
+    back = gone_back(payer, txs)
+    gone = {id(t) for t, _ in back}
+    start, turn, prior = [], [], []                               # per lease: its first month known, the last day the month before was
+    known = known or [date.min] * len(group)
+    for lz, day in zip(group, known):                             # paid (none before: from when on a payment counts), what is open of that
+        k = first_known(lz, frm, to, day, holidays)
+        r = rent_in(lz, month_of(k - 1))
+        start.append(k)
+        turn.append(_closes(lz, k - 1, holidays) if r or k == month_key(frm) else first_day(month_of(k)) - timedelta(days=FIRST_DAYS + 1))
+        prior.append(r["gross"] if r and day is not None and day <= _closes(lz, k - 2, holidays) else 0.0)
+    want = lambda i, m: cents(gross[i][m] - paid[i][m])
     mine = sorted(((t, who) for t, who in ((t, payer(t)) for t in txs) if who), key=lambda x: (x[0].booking_date, str(x[0].id)))
-    for t, who in mine:
-        named_all = months_named(t, refs)
-        named = [(i, m) for m in named_all for i in who if m in begun[i]]
-        if not named and (t.booking_date < start or (named_all and all(month_key(m) < month_key(frm) for m in named_all))):
+    mine = [(t, tuple(who), months_named(t, refs)) for t, who in mine if id(t) not in gone]
+    again: Dict[tuple, set] = {}                                  # in which months the same text, or the same months named, came
+    said = lambda t, who: ((who, _text(t).strip()), (who, tuple(refs(t)) if refs is not None else ()))
+    for t, who, nm in mine:
+        for key in said(t, who):
+            again.setdefault(key, set()).add(t.booking_date.year * 12 + t.booking_date.month)
+    often = {key: _how_often(ks) for key, ks in again.items()}
+
+    def leave(t: Any, i: int, why: str, amount: float) -> None:
+        x = aside[i].setdefault(t.id, {"id": t.id, "why": why, "amount": 0.0})
+        x["amount"] = cents(x["amount"] + amount)
+
+    def put(t: Any, targets: Iterable[Tuple[int, str]], left: float) -> float:
+        for i, m in targets:
+            take = min(want(i, m), left)
+            if take > 0:
+                paid[i][m] = cents(paid[i][m] + take)
+                left = cents(left - take)
+                if m not in begun[i]:
+                    leave(t, i, "ahead", take)
+        return left
+
+    for t, who, nm in mine:
+        why, times = not_rent(t), max(often[key] for key in said(t, who)) if nm else 0
+        nm, once = nm if times < 3 else [], times == 1             # (three months on the same text: it never changes, and names none)
+        named = [(i, m) for m in nm for i in who if m in begun[i] and (month_key(m) >= start[i] or once and t.booking_date <= turn[i])]
+        if not why and not named and once and nm and all(month_key(m) < month_key(frm) and known[i] and known[i] <= first_day(m) for m in nm for i in who):
+            why = "older"                                         # (a month before the accounts were known: nothing tells -- by its day)
+        if why:
+            for i in who:
+                leave(t, i, why, cents(t.amount) if i == who[0] else 0.0)
             continue
-        rest = sorted(((i, s["month"]) for i in who for s in sched[i] if (i, s["month"]) not in named),
-                      key=lambda x: (next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
         later = []
-        for m in named_all:
+        for m in nm if once else ():
             for i in who:
                 r = rent_in(group[i], m) if first_day(m) > today else None
                 if r is not None:
                     gross[i][m] = r["gross"]
                     paid[i].setdefault(m, 0.0)
                     later.append((i, m))
-        left = cents(t.amount)
-        for i, m in named + later + rest:
-            if left <= 0:
-                break
-            want = cents(gross[i][m] - paid[i][m])
-            if want <= 0:
+        left, now = cents(t.amount), list(who)
+        if not named and not later:                               # (by its day: a month before the first one, or from that on)
+            now = [i for i in who if t.booking_date > turn[i]]
+            for i in who:
+                k = start[i]
+                while i not in now and t.booking_date <= _closes(group[i], k - 1, holidays):
+                    k -= 1
+                if k < start[i] and month_of(k) in begun[i]:
+                    left = put(t, [(i, month_of(k))], left)
+                elif start[i] - 1 <= k and t.booking_date < first_day(month_of(start[i])) - timedelta(days=EARLY_DAYS):
+                    take = min(prior[i], left)
+                    prior[i], left = cents(prior[i] - take), cents(left - take)
+                    if take > 0:
+                        leave(t, i, "older", take)
+            if not now:
+                if left > 0:
+                    leave(t, who[0], "older", left)
                 continue
-            take = min(want, left)
-            paid[i][m] = cents(paid[i][m] + take)
-            left = cents(left - take)
+        rest = sorted(((i, s["month"]) for i in now for s in sched[i] if month_key(s["month"]) >= start[i] and (i, s["month"]) not in named),
+                      key=lambda x: (next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
+        if len(who) > 1 and left > 0:
+            i = _meant(group, who, t, left, [x for x in named or rest if want(*x) > 0], want)
+            if i is not None:
+                named.sort(key=lambda x: x[0] != i)
+                rest.sort(key=lambda x: x[0] != i)
+        left = put(t, named + later + rest, left)
         if left > 0:
             credit[who[0]] = cents(credit[who[0]] + left)
     out = []
@@ -511,13 +707,18 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
         credit[i] = cents(credit[i] + sum(p for m, p in paid[i].items() if m not in begun[i]))
         rows = []
         for s in sc:
-            o = cents(s["gross"] - paid[i][s["month"]])
-            late = o > 0.005 and date.fromisoformat(s["due"]) < today
-            rows.append({"month": s["month"], "due": s["due"], "gross": s["gross"], "paid": paid[i][s["month"]], "open": o, "late": late})
-        tot_due = cents(sum(r["gross"] for r in rows))
-        tot_paid = cents(sum(r["paid"] for r in rows))
+            o = want(i, s["month"])
+            unknown = o > 0.005 and month_key(s["month"]) < start[i]
+            late = o > 0.005 and not unknown and date.fromisoformat(s["due"]) < today
+            rows.append({"month": s["month"], "due": s["due"], "gross": s["gross"], "paid": paid[i][s["month"]], "open": o, "late": late, "unknown": unknown})
+        sure = [r for r in rows if not r["unknown"]]
+        tot_due = cents(sum(r["gross"] for r in sure))
+        tot_paid = cents(sum(r["paid"] for r in sure))
         out.append({"months": rows, "due": tot_due, "paid": tot_paid, "open": cents(tot_due - tot_paid), "credit": credit[i],
-                    "late": [r["month"] for r in rows if r["late"]]})
+                    "late": [r["month"] for r in rows if r["late"]],
+                    "returned": [{"date": t.booking_date.isoformat(), "amount": cents(t.amount), "back": r.booking_date.isoformat()}
+                                 for t, r in back if i in payer(t)],
+                    "aside": [x for x in aside[i].values() if x["amount"] or x["why"] != "ahead"]})
     return out
 
 
@@ -620,15 +821,18 @@ def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict
     for area, items in areas.items():
         b = next((x for x in bereiche if str(x.get("id")) == area), None)
         txs = [t for a in (b["leaves"] if b else []) if not getattr(a, "group", False) for t in ledger.transactions(a.uuid)] if ledger else []
-        accs = account_many([lz for _, _, lz in items], txs, frm, now, today, holidays, refs)
+        group = [lz for _, _, lz in items]
+        known = known_days(ledger, config, group, b["leaves"], first_day(frm) - timedelta(days=62)) if ledger and b else None
+        accs = account_many(group, txs, frm, now, today, holidays, refs, known)
         for (pid, k, lz), acc in zip(items, accs):
             ended = bool(lz["end"]) and month_key(lz["end"]) < month_key(now)
-            year = [m for m in acc["months"] if m["month"].startswith("%04d-" % today.year)]
+            year = [m for m in acc["months"] if m["month"].startswith("%04d-" % today.year) and not m["unknown"]]
             out[pid][k] = {"id": out[pid][k]["id"], "tenant": lz["tenant"], "units": lz["units"], "start": lz["start"], "end": lz["end"],
                            "ended": ended, "vat": lz["vat"], "rent": rent_in(lz, now), "months": acc["months"],
                            "year": {"due": cents(sum(m["gross"] for m in year)), "paid": cents(sum(m["paid"] for m in year)),
                                     "open": cents(sum(m["open"] for m in year))},
-                           "open": acc["open"], "credit": acc["credit"], "late": acc["late"],
+                           "open": acc["open"], "credit": acc["credit"], "late": acc["late"], "returned": acc["returned"],
+                           "aside": acc["aside"],
                            "index": None if ended else index_check(lz, series, today),
                            "notice": None if ended else notice(lz, today, (told or {}).get((pid, lz["id"])) or ()),
                            "steps": [] if ended else steps_check(lz, today),
