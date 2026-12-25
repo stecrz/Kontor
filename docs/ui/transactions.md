@@ -137,18 +137,17 @@ One row per transaction, newest first (booking date, a day's pending ones first,
 Checkbox: selection; the heading's one chooses every match, even unloaded ("–" = some chosen) – what then:
 transactions.selbar. The columns shown are chosen under "Spalten" (transactions.columns); one line each, a longer text ends in "…" (the details
 show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
-while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
+while one account is chosen; on the iPhone two lines a row: transactions.columns). Name = counterparty.
 Verwendungszweck = purpose (its beginning). Umsatzart = the bank's booking text (e.g. "Lastschrift"). Referenz = the
 end-to-end reference ("NOTPROVIDED" left out). IBAN Gegenpartei = the other side's IBAN in groups of four. Kommentar = MoneyMoney's comment (read-only). Betrag =
 € with cents, signed as in MoneyMoney (negative = outflow, red; positive = inflow, green); an account kept in another currency: in
 that currency, its code before the amount ("USD" – never converted); never cut (its column is at least as wide as the widest
-amount shown). Saldo (only when chosen under "Spalten", while one account is chosen and the list is in the order of time; on a
-narrow screen it stands small below the amount) = the account's balance after this booking: today's balance less every booked transaction after it
+amount shown). Saldo (only when chosen under "Spalten", while one account is chosen and the list is in the order of time) = the account's balance after this booking: today's balance less every booked transaction after it
 (newer, or the same day with a higher id), to the cent – as the balance sheet counts an account's history from its bookings; empty
 beside a pending transaction and one Kontor only plans; none for a depot or an account whose history comes from balances (Konten &
-Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in Kontor, waits to
+Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A; "… › B" or B alone = parents left out for want of room); with ⏳ = assigned in Kontor, waits to
 be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank account, pending, or
-one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or "zugeordnet, wird in
+one of Kontor's own bookings); orange "ohne" = no category yet. Hover box: its whole path, "aus MoneyMoney" or "zugeordnet, wird in
 MoneyMoney eingetragen". Beleg = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of one
 area may show "ohne" though it needs none (the filter "ohne Kategorie" leaves it out). Widths: transactions.columns.
 
@@ -165,14 +164,17 @@ of receipts as a whole number; while it is made the button turns, then shows a t
 Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,
 Bereich, Konto, Verwendungszweck, Umsatzart, Referenz, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account, or accounts combined chosen in the menu – then their balance together: the sum of today's
 balances less every booked transaction of any of them after it, a move between them changes nothing; none when one of them has
-none or they are in different currencies; on a narrow screen below the amount), Kategorie, Beleg. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
-Kommentar and Saldo; on a narrow screen also without Konto and Verwendungszweck. Every column in one size; the name bold. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
+none or they are in different currencies; on a narrow screen below the amount), Kategorie, Beleg. On a narrow screen (iPhone) a row has two lines: Beleg below the date, Konto below the name, Kategorie below the amount
+(below the name while the balance stands there); the heading names both, each orders by its own. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
+Kommentar and Saldo; on a narrow screen also without Verwendungszweck. Every column in one size; the name bold. "Standard wiederherstellen" = those columns and the standard widths again. Widths: with none dragged they follow what the
+columns hold (the longest usual texts of all bookings of the area and account – a search moves no column): accounts and names whole, a category
+at least with its last name, the purpose what is left; with more room the long date and the categories' whole paths. Once one is dragged, each takes
 its share of the room (as dragged at the right edge of its heading – wider: the columns after it give way down to their least
 width, beyond that the table grows wider than its room; narrower: first the table down to its room, then the next column takes
-the rest –, else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in
+the rest –), kept on this device; with less room (a narrower window, the side panel open) each gives way in
 proportion to what it has beyond its least width, with more each grows in proportion; a table dragged wider than its room stays as
 much wider in proportion (it scrolls sideways; "Standard wiederherstellen" ends it); otherwise the table scrolls sideways only
-when the least widths of the columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Beleg its heading,
+when the least widths of the columns shown do not fit (e.g. more columns chosen on the iPhone). Least widths: a date its short form, an amount the widest shown, Beleg its heading,
 else a few characters (a heading may end in "…"). Beleg stays at its least width whatever the room (the others share the rest)
 until dragged wider; then it takes its share like the others.
 

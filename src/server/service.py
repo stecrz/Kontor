@@ -40,6 +40,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
@@ -6707,6 +6708,32 @@ def tx_widest(rows: List[dict], key: str) -> List[list]:
     return [[v, c] for c in sorted(lo) for v in sorted({lo[c], hi[c]})]
 
 
+def tx_usual(rows: List[dict]) -> Dict[str, List[str]]:
+    """What the text columns usually hold, so the page makes each wide enough for that: of each its longest texts -- up to six
+    different ones, a wide letter may make a shorter one wider --, of names and categories without the longest of all as far as
+    they are at most a twentieth of the rows with a text (one endless name does not widen the column); "category_end": of the
+    categories' last names alone ("Miete" of "Wohnen / Miete"), what stays in sight when the path does not fit."""
+    out: Dict[str, List[str]] = {}
+    for col, key, over in (("account_name", "account_name", 0.0), ("entity", "entity", 0.0), ("name", "name", 0.05), ("category", "category", 0.05),
+                           ("category_end", "category", 0.05)):
+        n = Counter(str(t.get(key) or "") for t in rows)
+        n.pop("", None)
+        if col == "category_end":
+            ends: Counter = Counter()
+            for path, count in n.items():
+                ends[path.split(" / ")[-1]] += count
+            n = ends
+        spare, got = int(sum(n.values()) * over), out.setdefault(col, [])
+        for text, count in sorted(n.items(), key=lambda x: (-len(x[0]), x[0])):
+            if not got and count <= spare:
+                spare -= count
+                continue
+            got.append(text)
+            if len(got) == 6:
+                break
+    return out
+
+
 def from_balances(app: "App", uuid: str) -> bool:
     """Is this account's history taken from balances (Konten & Regeln) -- its bookings do not make up its balance?"""
     led = app.ledger
@@ -8156,11 +8183,15 @@ def make_handler(app: App):
                     if t.get("currency"):
                         other[t["currency"]] = round(other.get(t["currency"], 0.0) + t["amount"], 2)
                 bal = [dict(currency=t.get("currency"), balance_after=run.get(t["id"])) for t in hits] if run is not None else []
+                accs, area = (filter_accounts(app, str(q["account"])) if q.get("account") else None), q.get("entity")
+                scope = [t for t in ums if (accs is None or t["account"] in accs) and (not area or t["entity"] == area)]
                 lst = {"key": key, "ums": ums, "hits": hits, "run": run, "meta": {
                     "hits": len(hits), "sum": round(sum(t["amount"] for t in hits if not t.get("currency")), 2), "sum_other": other,
                     "hits_other": sum(1 for t in hits if t.get("currency")), "total": len(ums),
                     "years": sorted({t["date"][:4] for t in ums}, reverse=True), "balance_column": run is not None,
-                    "widest": {"amount": tx_widest(hits, "amount"), "balance_after": tx_widest(bal, "balance_after")}}}
+                    "widest": {"amount": tx_widest(hits, "amount"), "balance_after": tx_widest(bal, "balance_after")},
+                    # ... and of all bookings of the area and account, not only the matches: the columns stand still while a search is typed
+                    "usual": tx_usual(scope)}}
                 if q.get("list"):
                     lst["meta"]["list"] = app.tx_lists.put(lst)
             else:

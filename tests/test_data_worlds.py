@@ -1318,6 +1318,17 @@ def check_parts(t, run, rnd):
             if u.get(key) is not None:
                 by.setdefault(u.get("currency") or "", []).append(u[key])
         t.assertEqual(sorted(map(tuple, first["widest"][key])), sorted({(v, c) for c, vs in by.items() for v in (min(vs), max(vs))}), (key, q))
+    # the longest texts the columns usually have: texts of the account's bookings (not only of the matches), the longest first, at most
+    # six; what is longer than the first: none (accounts, areas) or at most a twentieth of the rows with a text (names, categories)
+    acc = re.search(r"&account=([^&]+)", q)
+    base = [u for u in run.call("/api/transactions?limit=100000")[1]["transactions"] if not acc or u["account"] == acc.group(1)]
+    t.assertEqual(sorted(first["usual"]), ["account_name", "category", "category_end", "entity", "name"])
+    for key, few in (("account_name", 0), ("entity", 0), ("name", 0.05), ("category", 0.05), ("category_end", 0.05)):
+        have, us = [x for x in ((u["category"] or "").split(" / ")[-1] if key == "category_end" else u[key] or "" for u in base) if x], first["usual"][key]
+        t.assertEqual(bool(us), bool(have), (key, q)); t.assertTrue(set(us) <= set(have) and len(us) == len(set(us)) <= 6, (key, us))
+        t.assertEqual([len(x) for x in us], sorted((len(x) for x in us), reverse=True))
+        if us:
+            t.assertLessEqual(sum(1 for x in have if len(x) > len(us[0])), len(have) * few, (key, q))
     other = run.call("/api/transactions?offset=0&limit=3&list=%s&year=1901%s" % (tok, q))[1]          # (another filter: none match)
     t.assertNotEqual(other["list"], tok); t.assertEqual(other["hits"], 0)
     for bad in ("0" * 16, "new", "x" * 99, "%00"):

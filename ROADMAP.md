@@ -1839,6 +1839,15 @@ anhängen – nie löschen.
   Zeilen: „Alle“, „12M“ (letzte 12 Monate) und die letzten sechs Jahre, ältere über von–bis. Oder: die Suche konnte „a | b“ schon,
   „Bedingung hinzufügen“ nur Und – jetzt mit der Wahl „und/oder“ („oder“ als Alternative zum Wort davor). (umgesetzt in 3.18.257,
   3.18.258 und 3.18.260)
+- **Große Listen lesbar** (Nutzer, 2026-12-25): In „Umsätze & Belege“ stand am Mac „Hausbank …“, „Vermietung …“ – gerade das
+  Unterscheidende fehlte; am iPhone lagen Kategorie und Beleg außerhalb des Bildes. Die Breiten sollen sich nach dem Inhalt
+  richten, Pfade von vorn gekürzt werden (das letzte Glied bleibt), ohne weniger Dichte, größere Tippflächen oder andere Bedienung;
+  der Rundgang hält fest, dass in diesen Listen bei 1360 und 1512 px und am iPhone nichts Übliches abgeschnitten ist.
+  - **Umsätze & Belege**: Breiten nach den längsten üblichen Texten aller Umsätze von Bereich und Konto (nicht der Treffer – beim
+    Suchen springt nichts): erst Konten und Namen ganz, dann die Kategorie mit ihrem letzten Glied, dann Verwendungszweck, langes
+    Datum, ganzer Pfad. Eine gezogene Breite gilt weiter wie gezogen. Am iPhone zwei Zeilen je Umsatz statt Spalten außerhalb des
+    Bildes. Selbst entschieden (zurückzunehmen auf Wunsch): am Mac bleibt es eine Zeile (zwei wären ein Viertel höher); die
+    Kontenliste bleibt 290 px breit (2026-12-13 so gewünscht) und lässt sich wie bisher ziehen und ausblenden. (umgesetzt in dieser Version)
 - **Suche: Klammern, Und vor Oder, entweder–oder** (Nutzer, 2026-12-19: „Bau auch Klammern für die Oder-Gruppen in der Suche. Und
   bindet stärker als Oder. Es sollte auch ein exklusives Oder geben, also entweder A oder B aber nicht beides“): bisher band „|“
   enger als die Wörter nebeneinander (`a | b c` = (a oder b) und c, wie bei Google). Jetzt wie in Logik und SQL: nebeneinander vor
@@ -2307,7 +2316,7 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Guard (Entwicklung): liest nicht, was nur ein Skript oder die Shell weiß – eine ausgeführte Datei (am Mac auch
   `osascript x.scpt`), eine Pipe an eine Shell, `$G push`, ein Alias; für den Push nach main hält Gits Hook. Die
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
-- Oberfläche: Umsätze am Mac brechen Konto und Kategorie in zwei Zeilen; „Erste Jahre“ einer Immobilie scrollt unter etwa
+- Oberfläche: „Erste Jahre“ einer Immobilie scrollt unter etwa
   1500 px Fensterbreite seitwärts; der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
   gekennzeichnet); Status-Marken („new“, „hidden“) beginnen im Englischen klein.
 - Gedächtnis vom iPhone: Regel und Schnittstelle erlauben, Notizen vom hinzugefügten iPhone vergessen zu lassen, die Seite zeigt

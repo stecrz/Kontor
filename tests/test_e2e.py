@@ -5315,6 +5315,12 @@ class AppTests(_AppBase):
         # the widest values of a column (the page's widths for rows not loaded): of each currency the least and greatest
         self.assertEqual(MS.tx_widest([{"amount": 5}, {"amount": -12.5}, {"amount": 3, "currency": "USD"}, {"amount": None}, {}], "amount"), [[-12.5, ""], [5, ""], [3, "USD"]])
         self.assertEqual(a["widest"]["amount"], MS.tx_widest(whole["transactions"], "amount")); self.assertEqual(a["widest"]["balance_after"], [])
+        # ... and the longest texts its text columns usually have: up to six, the longest first; of names and categories without
+        # those that at most a twentieth of the rows have; a category's last name on its own; of the account's bookings whatever is searched
+        u = MS.tx_usual([{"name": "Ein endlos langer Name, einmal", "account_name": "Giro", "category": "A / B / Miete"}] + [{"name": "Markt", "account_name": "Tagesgeld"}] * 30)
+        self.assertEqual(u, {"account_name": ["Tagesgeld", "Giro"], "entity": [], "name": ["Markt"], "category": ["A / B / Miete"], "category_end": ["Miete"]})
+        self.assertEqual(MS.tx_usual([{"name": "x" * k} for k in range(1, 10)])["name"], ["x" * k for k in range(9, 3, -1)])          # (few rows: none left out)
+        self.assertEqual(self.call("/api/transactions?limit=1&q=miete")[1]["usual"], a["usual"]); self.assertEqual(a["usual"], MS.tx_usual(whole["transactions"]))
         # every match chosen (the heading's checkbox): the ids of all in their order, with amount, currency and date -- not only
         # the rows sent; the selection's Excel file: the chosen ones (sel) or all but those taken out (unsel), of the matches only
         import service as MS
@@ -17005,12 +17011,54 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg); fits(geo(), "Breite kaputt gemerkt")
                 pg.click("#uf-f-cols summary"); pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); quiet(pg)
                 pg.keyboard.press("Escape"); self.assertEqual(geo()["px"], g["px"])
-                # the iPhone: least widths not in the room -- each at its least, the table scrolls; the account below the name
+                # nothing dragged: the widths by what the columns hold -- the usual names whole, the longest account and name with
+                # room to spare for the purpose; less room: a category loses its parents from the front, never its last name (what is
+                # copied is the whole path, its tooltip too); the search moves no column
+                pg.evaluate("document.querySelector('.ums-layout').classList.add('ua-hidden')"); quiet(pg)
+                for width in (1600, 1360, 1280):
+                    pg.set_viewport_size({"width": width, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
+                    fits(geo(), "nach Inhalt %d" % width)
+                    self.assertEqual(pg.evaluate("[...document.querySelectorAll('#ums-table td.c-account, #ums-table td.c-name, #ums-table td.c-category')].filter(td => td.scrollWidth > td.clientWidth + 1).map(td => td.textContent)"), [], width)
+                pg.evaluate("document.querySelector('.ums-layout').classList.remove('ua-hidden')"); pg.wait_for_timeout(300); quiet(pg)
+                paths = "[...document.querySelectorAll('#ums-table td.c-category .cp')].map(e => ({cut: e.dataset.cut, all: e.textContent, tip: e.closest('td').title.split('\\n')[0], end: e.lastChild.textContent, shown: getComputedStyle(e, '::before').content}))"
+                got = pg.evaluate(paths)
+                self.assertTrue([x for x in got if x["cut"] == "0" and " › " in x["all"]] or [x for x in got if x["cut"] != "0"], got)
+                self.assertTrue([x for x in got if x["cut"] not in ("0", "end")], got)                    # (three names deep: the parents gone)
+                for x in got:
+                    self.assertEqual((x["all"], x["shown"]), (x["tip"], "none" if x["cut"] in ("0", "end") else '"… › "')); self.assertTrue(x["all"].endswith(x["end"]))
+                still = geo()["px"]
+                pg.fill("#uf-q", "miete"); until(pg, "S.uf.q === 'miete' && UMS.hits < UMS.total && !document.querySelector('#main.busy')"); quiet(pg)
+                keep = {k: x for k, x in zip(geo()["keys"], geo()["px"])}; self.assertEqual([keep["account"], keep["name"]], still[1:3])
+                pg.fill("#uf-q", ""); until(pg, "!S.uf.q && UMS.hits === UMS.total && !document.querySelector('#main.busy')"); quiet(pg)
+                # the iPhone: rows of two lines instead of columns out of the picture -- the account below the name, the category below
+                # the amount, the receipts below the date; the list no wider than its room
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                 g9 = geo(); fits(g9, "iPhone")
-                self.assertEqual(g9["keys"], ["date", "name", "amount", "category", "receipts"])
-                if sum(g9["mins"]) + 30 > g9["room"]:
-                    self.assertEqual(g9["px"], g9["mins"])
+                self.assertEqual(g9["keys"], ["date", "name", "amount"]); self.assertLessEqual(g9["scroll"], g9["room"])
+                self.assertEqual(pg.evaluate("umsExportCols().get('cols')"), "date,account,name,amount,category,receipts")          # (Excel: the lines below too)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#ums-table thead .th-2')].map(e => e.textContent.trim())"), ["Beleg", "Konto", "Kategorie"])
+                rows = pg.evaluate("""[...document.querySelectorAll('#ums-rows tr[data-id]')].slice(0, 20).map(r => { const u = umsRow(+r.dataset.id), q = s => r.querySelector(s);
+                    return {acc: q('.c-name .ums-account-m').textContent === u.account_name, cat: q('.c-amount .ums-category-m').textContent.trim().startsWith(u.category ? CP(u.category) : ''),
+                            rec: !!q('.c-date .ums-receipts-m .add-beleg') === !u.receipts, right: r.getBoundingClientRect().right <= innerWidth}; })""")
+                self.assertTrue(rows and all(all(x.values()) for x in rows), rows)
+                # a tap in the middle of the date opens the row, not the "add a receipt" below it: that stands at the edge, apart
+                # from the middle by more than a tap is off (the browser takes the nearest thing to press)
+                off = pg.evaluate("Math.min(...[...document.querySelectorAll('#ums-rows .c-date')].filter(td => td.querySelector('.add-beleg')).map(td => { const c = td.getBoundingClientRect(), b = td.querySelector('.add-beleg').getBoundingClientRect(); return c.left + c.width / 2 - b.right; }))")
+                self.assertGreaterEqual(off, 10)
+                pg.click("#ums-rows tr[data-id]:has(.add-beleg) .c-date"); pg.wait_for_selector("#drawer.open"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer.open')"); quiet(pg)
+                pg.click("#ums-table .th-2 [data-sort=category]"); until(pg, "S.uf.sort === 'category'"); quiet(pg)          # sorted by what stands below, too
+                self.assertTrue(pg.evaluate("document.querySelector('#ums-table .th-2 [data-sort=category]').classList.contains('on')"))
+                pg.click("#ums-table [data-sort=date]"); until(pg, "S.uf.sort === 'date'"); quiet(pg)
+                # ... kept before (the account below the name stood unticked): it stays in sight; unticked now: gone
+                pg.evaluate("localStorage.setItem('kontor.umsCols', JSON.stringify({v: 2, on: ['date', 'name', 'amount', 'category', 'receipts']}))"); pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                self.assertTrue(pg.is_visible("#ums-table .ums-account-m"))
+                pg.click("#uf-f-cols summary"); pg.uncheck("#uf-f-cols input[data-col='account']"); until(pg, "!document.querySelector('#ums-table .ums-account-m')"); quiet(pg)
+                self.assertEqual(json.loads(pg.evaluate("localStorage.getItem('kontor.umsCols')"))["on"], ["date", "name", "amount", "category", "receipts"])
+                # turned (wide enough for columns): each its own again, and back
+                pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); pg.keyboard.press("Escape"); quiet(pg)
+                pg.set_viewport_size({"width": 844, "height": 390}); until(pg, "!!document.querySelector('#ums-table td.c-category')"); quiet(pg)
+                fits(geo(), "iPhone quer"); self.assertEqual(geo()["keys"], ["date", "account", "name", "purpose", "amount", "category", "receipts"])
+                pg.set_viewport_size({"width": 390, "height": 844}); until(pg, "!document.querySelector('#ums-table td.c-category')"); quiet(pg)
                 # ... the columns' panel there: across the row, inside the window, over the table (the sticky first header cell, the
                 # tick for all, stood above it); where the window is too low for it, it scrolls inside
                 pg.click("#uf-f-cols summary"); pg.wait_for_selector("#uf-f-cols[open] .fpop-p")
@@ -17403,7 +17451,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertTrue(pg.is_visible("#uf-konto"))
                 pg.click("#ua-show"); until(pg, "!document.querySelector('.ums-layout').classList.contains('ua-hidden')"); self.assertFalse(pg.is_visible("#uf-konto"))
                 pg.click(".ua-row[data-acc='%s']" % giro); until(pg, "S.uf.account === %r && document.querySelector('.ua-row.on')" % giro); quiet(pg)
-                self.assertFalse(pg.query_selector("#ums-table th.ums-bal")); self.assertFalse(pg.query_selector("#ums-table .ums-bal-m"))      # the balance only when chosen (of little use)
+                self.assertFalse(pg.query_selector("#ums-table th.ums-bal")); self.assertFalse(pg.query_selector("#ums-table .ums-balance-m"))      # the balance only when chosen (of little use)
                 pg.click("#uf-f-cols summary"); pg.check("#uf-f-cols input[data-col='balance']"); until(pg, "!!document.querySelector('#ums-table th.ums-bal')"); pg.keyboard.press("Escape"); quiet(pg)
                 self.assertEqual(pg.input_value("#uf-konto"), giro); self.assertEqual(pg.get_attribute(".ua-row.on", "data-acc"), giro)
                 self.assertFalse(pg.is_visible("#ums-table th.ums-acc"))                                 # one account: no account column
@@ -17417,8 +17465,9 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.set_viewport_size({"width": 390, "height": 844}); quiet(pg)
                 self.assertFalse(pg.is_visible(".ums-accounts")); self.assertTrue(pg.is_visible("#uf-konto"))
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q').getBoundingClientRect(), b = document.querySelector('.uf-fb').getBoundingClientRect(); return q.top - b.top < 2 && b.right - q.right < 2 && q.left - b.left < 2; })()"))      # the iPhone: the search on top, as wide as the bar
-                pg.select_option("#uf-konto", giro); pg.wait_for_selector("#ums-table .ums-bal-m"); quiet(pg)            # the balance below the amount
-                self.assertTrue(pg.is_visible("#ums-table .ums-bal-m")); self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
+                pg.select_option("#uf-konto", giro); pg.wait_for_selector("#ums-table .ums-balance-m"); quiet(pg)            # the balance below the amount
+                self.assertTrue(pg.is_visible("#ums-table .c-name .ums-category-m")); self.assertFalse(pg.query_selector("#ums-table .c-amount .ums-category-m"))      # (the category then below the name: one account chosen, its line is free)
+                self.assertTrue(pg.is_visible("#ums-table .ums-balance-m")); self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
                 self.assertEqual(errors, [])
                 b.close()
@@ -20248,9 +20297,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     const ok = w.scrollLeft > 50 && Math.abs(th.getBoundingClientRect().left - td.getBoundingClientRect().left) < 1.5; w.scrollLeft = 0; return ok; }"""
                 # --- Umsätze: date, name with the account below it and the amount in view
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
-                self.assertTrue(pg.evaluate(in_view, "#ums-table")); self.assertTrue(pg.evaluate(with_head, "#ums-table"))
+                self.assertTrue(pg.evaluate(in_view, "#ums-table")); self.assertTrue(pg.evaluate("(w => w.scrollWidth <= w.clientWidth)(document.querySelector('#ums-table').closest('.wrap'))"))          # (no wider than its room: nothing to scroll sideways)
                 # (the account no column of its own at the iPhone, unless chosen: below the name)
-                self.assertEqual(pg.evaluate("[!!document.querySelector('#ums-table td.ums-acc'), getComputedStyle(document.querySelector('#ums-table .ums-acc-m')).display]"), [False, "block"])
+                self.assertEqual(pg.evaluate("[!!document.querySelector('#ums-table td.ums-acc'), getComputedStyle(document.querySelector('#ums-table .ums-account-m')).display]"), [False, "block"])
                 self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.ums-hits .uh-k'); return !document.querySelector('.ums-hits .hq') && n.getClientRects().length === 1; })()"))          # the count in one line, no "?"
                 # --- Auto-Buchungen: the kind below the account, the amount in view -- in both lists
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".bk-made tbody tr"); quiet(pg)

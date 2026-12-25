@@ -110,6 +110,29 @@ DRAWERS = [("#balance", "(k => k ? openHistDrawer(k.uuid) : false)(S.DATA.accoun
            ("#balance", "((B().balance || {}).rows || []).some(x => x.transit) ? openTransitDrawer() : false"),
            ("#cashflow", "cfOpenTx({title: 'Test', months: B().months.slice(-3)})")]
 
+# the big lists, as they come (nothing dragged, no column chosen): what of a row is cut or out of the picture. lists: [selector of
+# the table, columns of free text that may end in "…" (their class)]; a category's path may lose its parents ("… › Miete"), never its
+# last name. Per list: its rows checked and what is wrong.
+LISTS = r"""(lists => lists.map(([sel, free]) => {
+  const out = [], tables = [...document.querySelectorAll(sel)].filter(t => t.getClientRects().length); let n = 0;
+  for (const t of tables) {
+    const w = t.closest('.wrap') || t.parentElement, wr = w.getBoundingClientRect(), right = Math.min(wr.right, innerWidth), first = t.tHead ? [...t.tHead.rows[0].cells] : [];
+    if (w.scrollWidth > w.clientWidth + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + w.clientWidth + ' px Platz');
+    for (const tr of [...t.querySelectorAll('tbody tr')].filter(r => r.getClientRects().length && !r.closest('.vs-pad') && !r.classList.contains('vs-wait')).slice(0, 60)) {
+      n++;
+      [...tr.cells].forEach((td, i) => {
+        if (!td.getClientRects().length) return;
+        const name = first[i] ? first[i].textContent.trim().replace(/[▲▼]/g, '') : i, text = td.textContent.trim().slice(0, 50);
+        if (td.getBoundingClientRect().right > right + 1) out.push('Spalte ' + name + ' außerhalb des Bildes: ' + text);
+        if (free.some(c => td.classList.contains(c))) return;
+        for (const e of [td, ...td.querySelectorAll('div, span')]) if (getComputedStyle(e).overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1) { out.push('Spalte ' + name + ' abgeschnitten: ' + e.textContent.trim().slice(0, 50)); break; }
+      });
+    }
+  }
+  return {sel, rows: n, wrong: [...new Set(out)].slice(0, 8)}; }))"""
+BIG_LISTS = {"#transactions": [["#ums-table", ["c-purpose"]]]}
+LIST_VIEWS = {"MacBook 1360": {"viewport": {"width": 1360, "height": 820}}, "MacBook 14": {"viewport": {"width": 1512, "height": 860}}, "iPhone": DEVICES["iphone"]}
+
 # the sub-pages of a page: its links (#tab/...) and its tabs (data-next)
 SUBPAGES = """tab => [...new Set([...document.querySelectorAll('#main a[href^="#' + tab + '/"], #main [data-next^="#' + tab + '/"], #main [data-next="#' + tab + '"]')]
   .map(a => (a.getAttribute('href') || a.dataset.next).split('?')[0]))]"""
@@ -609,6 +632,26 @@ class CheckerTest(unittest.TestCase):
             got = pg.evaluate(NAMED)
             b.close()
         self.assertEqual(got, ["button#icon", "input#bare", "select#menu", "textarea#note", "rect#shape", "td#empty"])
+
+    def test_finds_what_is_cut_in_a_list(self):
+        """The check of the big lists sees a name that is cut, a column out of the picture and a list that scrolls sideways --
+        and lets a free text end in "…"."""
+        page = """<body style="margin:0"><div class="wrap" style="width:300px; overflow:auto"><table class="t" style="table-layout:fixed; width:%dpx; border-spacing:0">
+            <thead><tr><th>Name</th><th>Zweck</th><th>Konto</th></tr></thead><tbody>%s</tbody></table></div>"""
+        row = '<tr><td style="overflow:hidden; white-space:nowrap">%s</td><td class="c-purpose" style="overflow:hidden; white-space:nowrap">Ein sehr langer Verwendungszweck, der endet</td><td>Giro</td></tr>'
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                pg = b.new_page(viewport={"width": 390, "height": 700})
+                def got(width, *names):
+                    pg.set_content(page % (width, "".join(row % n for n in names)))
+                    return pg.evaluate(LISTS, [["table.t", ["c-purpose"]]])[0]
+                self.assertEqual(got(300, "Markt", "Miete"), {"sel": "table.t", "rows": 2, "wrong": []})
+                self.assertEqual(got(300, "Markt", "Stadtbank Kontokorrent Beispiel")["wrong"], ["Spalte Name abgeschnitten: Stadtbank Kontokorrent Beispiel"])
+                wide = got(600, "Markt")["wrong"]
+                self.assertTrue(any("scrollt seitlich" in x for x in wide), wide); self.assertTrue(any(x.startswith("Spalte Konto außerhalb") for x in wide), wide)
+            finally:
+                b.close()
 
     def test_finds_what_is_unexplained(self):
         sync_playwright = _playwright()
@@ -1159,6 +1202,43 @@ class PageTourTest(unittest.TestCase):
                 b.close()
         self.assertIn("documents", tabs); self.assertGreater(len(tabs), 6)
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def lists(self, browser, engine):
+        """The big lists on the MacBook (1360 and 1512 px) and the iPhone: no usual name cut, no column out of the picture."""
+        problems = []
+        for view, size in LIST_VIEWS.items():
+            ctx = browser.new_context(**size); pg = ctx.new_page()
+            pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+            if pg.is_visible("#login-pw2"):
+                pg.fill("#login-pw2", PASSWORD)
+            pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+            for route, lists in BIG_LISTS.items():
+                pg.evaluate("h => { location.hash = h; }", route); settle(pg); pg.wait_for_selector(lists[0][0] + " tbody tr")
+                for got in pg.evaluate(LISTS, lists):
+                    self.assertGreater(got["rows"], 1, (view, route, got))
+                    problems += ["%s/%s %s %s: %s" % (engine, view, route, got["sel"], x) for x in got["wrong"]]
+            ctx.close()
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_big_lists_whole_chromium(self):
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                self.lists(b, "chromium")
+            finally:
+                b.close()
+
+    def test_big_lists_whole_webkit(self):
+        """Safari's engine and its widths, where it is installed (in GitHub's run with the newest Python)."""
+        with _playwright()() as p:
+            try:
+                b = p.webkit.launch()
+            except Exception:
+                self.skipTest("WebKit nicht installiert")
+            try:
+                self.lists(b, "webkit")
+            finally:
+                b.close()
 
     def test_top_bar_makes_room(self):
         """Long names of areas and the assistant's panel beside the page: the title stays whole; the areas move towards the free

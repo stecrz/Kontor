@@ -106,6 +106,11 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Seite, wird der Abschnitt markiert), gibt es sie nur an manchen Orten, mit Bedingung in `SEEK_IF`. Wörter, nach denen man sucht,
   ohne dass sie dastehen („Dunkelmodus“): `seek_w_<schlüssel>` in i18n.js. `tests/test_seek.py` liest die Beschriftungen aus dem Code
   und von den gezeichneten Seiten und nennt, was fehlt. Eine neue Art von Daten: `seekItems` (Name, wo, Ziel, `mark` = die Stelle).
+- Große Listen: übliche Namen stehen ganz da, keine Spalte außerhalb des Bildes – bei 1360 und 1512 px und am iPhone
+  (`test_tour`, `BIG_LISTS`: eine neue große Liste dort eintragen; frei sind nur Freitexte wie der Verwendungszweck). Breiten aus dem
+  Inhalt aller Zeilen, nicht nur der gezeigten (`umsLevels`, `tx_usual` – beim Scrollen und Suchen springt nichts); ein
+  Kategoriepfad verliert seine oberen Glieder, nie das letzte (`umsPath`: im Dokument bleibt der ganze Pfad, für Kopieren und
+  VoiceOver); am iPhone eine zweite, graue Zeile statt weiterer Spalten.
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben

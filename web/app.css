@@ -1361,7 +1361,7 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
 /* the lists of bookings and transactions at the iPhone: date, name or account and the amount in view without scrolling sideways -- the kind below the
    account, the account below the name, the balance (one account chosen) below the amount, the purpose in one line further right (bookings) or in
    the row's details (transactions) */
-.bk-art-m, .ums-acc-m, .ums-bal-m { display:none; } .wrap.auto.bk-made { max-height:420px; }
+.bk-art-m { display:none; } .wrap.auto.bk-made { max-height:420px; }
 /* a column's heading orders the list (as in Finder): the heading's own look, its chevron only on the column in use */
 .th-sort { all:unset; cursor:pointer; color:inherit; font:inherit; display:inline-flex; gap:3px; align-items:center; white-space:nowrap; }
 .th-sort:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:3px; } .th-sort.on { color:var(--fg); }
@@ -1473,14 +1473,19 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
    a row not loaded yet: a place-holder for a moment */
 #ums-table tbody tr[data-i] { height:var(--ums-rh, auto); }
 #ums-table .vs-pad td { padding:0; border:0; background:none !important; }
-#ums-table tr.vs-wait td { padding:0 9px; background:none !important; }
+#ums-table tr.vs-wait td { padding:0 7px; background:none !important; }
 #ums-table tr.vs-wait td::after { content:''; display:block; width:min(42%, 320px); height:7px; border-radius:4px; background:var(--line); }
-#ums-table th, #ums-table td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#ums-table th, #ums-table td { padding-left:7px; padding-right:7px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #ums-table td > div { overflow:hidden; text-overflow:ellipsis; }
 #ums-table tbody td { font-size:13px; } #ums-table tbody td > .small { font-size:12px; }          /* every column in one size; what stands below a name or an amount smaller */
 #ums-table td.c-name { font-weight:600; } #ums-table td.c-name > div { font-weight:400; }          /* the name bold: the amount has its colour */
 #ums-table th .th-sort { max-width:100%; } #ums-table .th-l { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 #ums-table th.num .th-l { text-align:right; }
+/* a category's path in a column too narrow for it: the first parents out of sight, "… ›" for them (data-cut: how many -- app.js,
+   umsCut; "end": the last name alone) -- without room, but there for copying, printing and VoiceOver */
+.cp i { font-style:normal; } .cp:not([data-cut="0"], [data-cut="end"])::before { content:"… › "; }
+.cp[data-cut="1"] i:nth-child(-n+1), .cp[data-cut="2"] i:nth-child(-n+2), .cp[data-cut="3"] i:nth-child(-n+3), .cp:not([data-cut="0"], [data-cut="1"], [data-cut="2"], [data-cut="3"]) i { font-size:0; }
+#ums-table .th-2 { margin-top:1px; font-size:11px; font-weight:400; } #ums-table th.num .th-2 { display:flex; justify-content:flex-end; }
 #ums-table .c-sel { padding-left:0; padding-right:0; text-align:center; text-overflow:clip; } #ums-table .c-sel input { margin-left:0; margin-right:0; }          /* the box whole in its narrow column (UMS_SEL_W): with the cells' room beside it, it ran over -- cut, with "…" after it */
 #ums-table .d-s, #ums-table.ds-date td.c-date .d-l, #ums-table.ds-value_date td.c-value_date .d-l { display:none; }
 #ums-table.ds-date td.c-date .d-s, #ums-table.ds-value_date td.c-value_date .d-s { display:inline; }
@@ -1495,8 +1500,9 @@ html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-sele
 .hb-form input, .hb-form select, .hb-form textarea { width:100%; box-sizing:border-box; min-width:0; } .hb-form textarea { resize:vertical; font:inherit; }          /* one account chosen: its name in every row says nothing (as in MoneyMoney) */
 @media (max-width: 700px) {
   .bk-table .bk-art { display:none; } .bk-art-m { display:block; } .bk-table .v { white-space:nowrap; } .wrap.auto.bk-made { max-height:none; }
-  #ums-table .ums-acc-m, #ums-table .ums-bal-m { display:block; }          /* the account below the name, the balance below the amount -- where they have no column */
-  #ums-table th, #ums-table td { padding-left:6px; padding-right:6px; }
+  #ums-table th, #ums-table td { padding-left:5px; padding-right:5px; }
+  /* a row's second line: the receipts below the date, the account below the name, category and balance below the amount -- as low as its text */
+  .ums-receipts-m .pill, .ums-category-m .pill { padding:0 6px; font-size:11px; line-height:15px; } .ums-receipts-m .add-beleg { padding:0 3px 0 5px; margin-left:-5px; min-height:0; line-height:15px; border:0; background:none; text-align:left; }
 }
 #drawer .cf-tx-why { margin:2px 0 12px; padding-left:18px; font-size:13px; line-height:1.45; }
 #cf-bridge.cf-plot, #cf-wbridge.cf-plot { margin-top:-4px; min-height:0; }          /* the amount axis close under the title (no heading above it) */
@@ -1597,7 +1603,7 @@ a.dl-go { text-decoration:none; } .dl-go:hover { background:var(--sub); } .dl-go
   .side, .side-scrim, .topbar, #banner, #drawer, #assist, #toast, #seek, .ctx, .hq, .tip, .cf-tip, .bch-tip, button, .seg, select, input, .tabs, .tabs-row, .toolbar, a.more, .print-off { display:none !important; }
   .shell { display:block; min-height:0; } main { padding:0; }
   #main { zoom:var(--print-zoom, 1); }
-  #ums-table { width:100% !important; table-layout:auto; } #ums-table col { width:auto !important; } #ums-table th, #ums-table td { white-space:normal; overflow-wrap:anywhere; } #ums-table .col-rs { display:none; }          /* printed: the page's width, the texts whole */
+  #ums-table { width:100% !important; table-layout:auto; } #ums-table col { width:auto !important; } #ums-table th, #ums-table td { white-space:normal; overflow-wrap:anywhere; } .cp i { font-size:inherit !important; } .cp::before { content:none !important; } #ums-table .col-rs { display:none; }          /* printed: the page's width, the texts whole */
   #ums-table .vs-pad, #ums-table .vs-wait { display:none; } #ums-table tbody tr[data-i] { height:auto; }          /* ... the rows loaded around the view (app.js: umsVirt), each as tall as its text */
   #print-head { display:flex; justify-content:space-between; gap:16px; font-size:10px; color:var(--muted); padding:0 0 8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
   #print-head b { color:var(--fg); font-size:12px; }
