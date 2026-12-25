@@ -1,15 +1,18 @@
 """Fristen & Termine (deadlines.py): the date of each source -- weekends, holidays, the turn of the year, 29 February --, what
-is overdue, what is ticked off, your own dates; the service's request (reading, saving, ticking) and what it keeps to itself.
+is overdue, what is ticked off, your own dates; the service's request (reading, saving, ticking) and what it keeps to itself; the
+calendar file (calendar_file.py) by RFC 5545.
 (Random worlds through the service: test_data_worlds.check_deadlines; the page: test_e2e.test_deadlines_page.)"""
 import copy
 import os
 import random
+import re
 import sys
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import calendar_file as C  # noqa: E402
 import core                # noqa: E402
 import deadlines as D      # noqa: E402
 import leases              # noqa: E402
@@ -18,7 +21,7 @@ import reminders           # noqa: E402
 import report              # noqa: E402
 import service_charges     # noqa: E402
 import vat                 # noqa: E402
-from model import Tx       # noqa: E402
+from model import Tx, fmt_eur  # noqa: E402
 
 GMBH = {"id": "a1", "name": "Muster GmbH", "form": "corporation"}
 FILED = {"2024-01": {"at": "2024-02-10", "kz": {}}}
@@ -385,6 +388,129 @@ class Gather(unittest.TestCase):
             self.assertFalse(any(x["done"] and (x["overdue"] or not x["tick"]) for x in got))
 
 
+def read_calendar(t, raw):
+    """A calendar file read strictly by RFC 5545, by this test's own reader: every line at most 75 octets, whole characters, ended with
+    CRLF; the parts nested; what an event must have once; every text escaped as it must be. The events: [{"UID", "SUMMARY", ...}]."""
+    t.assertTrue(raw.endswith(b"\r\n") and b"\n" not in raw.replace(b"\r\n", b"") and b"\r" not in raw.replace(b"\r\n", b""), "line ends")
+    lines = []
+    for octets in raw[:-2].split(b"\r\n"):
+        t.assertTrue(0 < len(octets) <= 75, octets)
+        line = octets.decode("utf-8")                    # (a character cut in two would not read)
+        t.assertFalse([c for c in line if ord(c) < 32 and c != "\t" or 127 <= ord(c) < 160], line)
+        if line[0] == " ":
+            lines[-1] += line[1:]
+        else:
+            lines.append(line)
+    t.assertEqual((lines[0], lines[1], lines[-1]), ("BEGIN:VCALENDAR", "VERSION:2.0", "END:VCALENDAR"))
+    t.assertEqual(sum(x.startswith("PRODID:") for x in lines), 1)
+    out, now = [], None
+    for x in lines[1:-1]:
+        m = re.fullmatch(r"([A-Z-]+)((?:;[A-Z-]+=[^;:,]+)*):(.*)", x)
+        t.assertTrue(m, x)
+        name, params, v = m.groups()
+        if x == "BEGIN:VEVENT":
+            t.assertIsNone(now)
+            now = {}
+        elif x == "END:VEVENT":
+            t.assertTrue({"UID", "DTSTAMP", "DTSTART", "DTEND", "SUMMARY", "SEQUENCE", "TRANSP"} <= set(now), now)
+            t.assertRegex(now["DTSTAMP"], r"^\d{8}T\d{6}Z$")
+            a, b = (datetime.strptime(now[k], "%Y%m%d").date() for k in ("DTSTART", "DTEND"))
+            t.assertEqual((b - a).days, 1)
+            out.append(dict(now, date=a.isoformat()))
+            now = None
+        elif now is not None:
+            t.assertNotIn(name, now)
+            t.assertEqual(params, ";VALUE=DATE" if name in ("DTSTART", "DTEND") else "")
+            if name in ("SUMMARY", "DESCRIPTION"):
+                t.assertTrue(re.fullmatch(r"(?:[^\\;,]|\\[\\;,n])+", v), v)
+                v = re.sub(r"\\(.)", lambda e: "\n" if e.group(1) == "n" else e.group(1), v)
+            now[name] = v
+    t.assertIsNone(now)
+    t.assertEqual(len({e["UID"] for e in out}), len(out))
+    return out
+
+
+class CalendarFile(unittest.TestCase):
+    """The .ics (calendar_file.py): valid by RFC 5545, by default without a name, a text of yours or a sum; read in again, nothing twice."""
+    TODAY, NOW, MARK = date(2026, 12, 25), datetime(2026, 12, 25, 9, 30, 5), "0f" * 16
+
+    def items(self, *more, today=TODAY, done=None):
+        base = [D.item("vat", "a1:2026-12", date(2027, 1, 11), "Umsatzsteuer-Voranmeldung Dezember 2026", "an das Finanzamt", -1234.5, where="Muster GmbH", area="a1"),
+                D.item("index", "o1:l1:2027-03", date(2027, 1, 29), "Mieterhöhung nach Index möglich", "Muster Laden · ab März", 51.0, per_month=True, where="Lindenhof 1", area="a1", property="o1"),
+                D.item("event", "a1:e1:2027-04", date(2027, 4, 30), "Dach Lindenhof", "geplant", -20000.0, month_only=True, where="Muster GmbH", area="a1")]
+        return D.gather(base + list(more), done, today)
+
+    def own(self, **e):
+        return D.own([dict({"id": "d1", "text": "Heizung", "date": "2027-02-10", "yearly": False, "owner": "property:o1", "added": "2026-01-01"}, **e)], {"property:o1": "Lindenhof 1"}, self.TODAY)
+
+    def file(self, items, names=False, now=NOW, today=TODAY, mark=MARK):
+        return read_calendar(self, C.calendar(C.wanted(items, today), names, now, fmt_eur, mark))
+
+    def test_only_what_and_when_unless_asked_for_more(self):
+        items = self.items(*self.own())
+        raw = C.calendar(C.wanted(items, self.TODAY), False, self.NOW, fmt_eur, self.MARK).decode().replace("\r\n ", "")
+        for word in ("Muster", "Lindenhof", "Laden", "Dach", "Heizung", "1.234", "20.000", "51", "€", "DESCRIPTION", "o1", "d1", "a1"):
+            self.assertNotIn(word, re.sub(r"(UID|DTSTAMP|SEQUENCE):.*", "", raw), word)
+        self.assertEqual([(e["date"], e["SUMMARY"]) for e in self.file(items)], [("2027-01-11", "Umsatzsteuer-Voranmeldung Dezember 2026"), ("2027-01-29", "Mieterhöhung nach Index möglich"),
+                                                                                 ("2027-02-10", "Eigener Termin"), ("2027-04-30", "Geplantes Ereignis (Tag offen)")])          # (only its month is known: at the month's end, said)
+        got = self.file(items, True)
+        self.assertEqual([(e["SUMMARY"], e.get("DESCRIPTION")) for e in got], [("Umsatzsteuer-Voranmeldung Dezember 2026 · Muster GmbH", "an das Finanzamt\n-1.234,50 €"),
+                         ("Mieterhöhung nach Index möglich · Lindenhof 1", "Muster Laden · ab März\n51,00 € im Monat"), ("Heizung · Lindenhof 1", None), ("Dach Lindenhof (Tag offen) · Muster GmbH", "geplant\n-20.000,00 €")])
+        self.assertEqual({e["UID"] for e in got}, {e["UID"] for e in self.file(items)})          # (the one file replaces the other's events)
+
+    def test_what_is_over_done_or_only_a_forecast_stays_out(self):
+        late = D.item("svz", "a1:2026", date(2026, 2, 10), "Sondervorauszahlung 2026", overdue=True)
+        cash = D.item("cash", "a1:2027-05", date(2027, 5, 31), "Geldstand unter null", month_only=True)
+        items = self.items(late, cash, *self.own(), done={"own:d1:2027-02-10": "2026-12-24"})
+        self.assertEqual(len(items), 6)
+        self.assertEqual([e["date"] for e in self.file(items)], ["2027-01-11", "2027-01-29", "2027-04-30"])
+        self.assertEqual([e["date"] for e in self.file(self.items(*self.own(date="2026-12-25")))][0], "2026-12-25")          # (today: still)
+
+    def test_every_character(self):
+        for word in ("a;b,c\\d", "\\n ist kein Umbruch", "Zeile 1\nZeile 2", "\r\nBEGIN:VEVENT", "🏠" * 60, "ä" * 200, "x" * 400, "e\u0301" * 90, "tab\tda", "\x00\x07\x1b\u2028\ufeff\ud800weg", ":;=\"',"):
+            got, = self.file([dict(D.item("own", "d1:2027-02-10", date(2027, 2, 10), word, own="d1"), done=False)], True)
+            self.assertEqual(got["SUMMARY"], re.sub("[\x00-\x08\x0b-\x1f\u2028\ufeff\ud800]", "", word.replace("\r\n", "\n")), word)
+
+    def test_folded_at_75_octets_never_in_a_character(self):
+        rnd = random.Random(5)
+        for _ in range(400):
+            line = "".join(rnd.choice("aB 1äß€🏠\u0301;") for _ in range(rnd.randint(1, 400)))
+            parts = C.fold(line).split("\r\n")
+            self.assertEqual(parts[0] + "".join(p[1:] for p in parts[1:]), line)
+            self.assertTrue(all(len(p.encode()) <= 75 for p in parts) and all(p[0] == " " for p in parts[1:]), parts)
+            self.assertTrue(all(len(p.encode()) >= 72 for p in parts[:-1]), parts)          # (no shorter than it must be)
+
+    def test_read_in_again_nothing_twice(self):
+        """A calendar keeps an event by its UID: the next file moves it, it never adds a second one."""
+        first = {e["UID"]: e for e in self.file(self.items(*self.own()))}
+        later = self.NOW + timedelta(days=40)
+        moved = self.file(self.items(*self.own(date="2027-03-20", text="Anders")), now=later)
+        self.assertEqual({e["UID"] for e in moved}, set(first))
+        self.assertTrue(all(int(e["SEQUENCE"]) > int(first[e["UID"]]["SEQUENCE"]) and e["DTSTAMP"] > first[e["UID"]]["DTSTAMP"] for e in moved))
+        self.assertLess(int(moved[0]["SEQUENCE"]), 2 ** 31)
+        self.assertEqual({e["UID"]: e for e in moved}[next(u for u, e in first.items() if e["date"] == "2027-02-10")]["date"], "2027-03-20")
+        # a loan's or a lease's one date in another month: the same event; a rent still to be told is another matter than the next raise
+        one = lambda kind, key, d=date(2027, 3, 31): self.file([dict(D.item(kind, key, d, "x"), done=False)])[0]["UID"]
+        for kind in ("rate", "loan_end", "index", "lease_end", "invoice", "event"):
+            self.assertEqual(one(kind, "o1:Bank: A:2027-03"), one(kind, "o1:Bank: A:2027-09"), kind)
+            self.assertNotEqual(one(kind, "o1:Bank: A:2027-03"), one(kind, "o1:Bank: B:2027-03"), kind)
+        self.assertNotEqual(one("index", "o1:l1:2027-03"), one("index", "o1:l1:2027-03:tell"))
+        self.assertEqual(one("index", "o1:l1:2027-03:tell"), one("index", "o1:l1:2027-04:tell"))
+        for kind in ("rent", "extra", "vat", "svz", "returns", "charges"):          # (several a lease, a loan, an area: each its own)
+            self.assertNotEqual(one(kind, "o1:l1:2027-03"), one(kind, "o1:l1:2027-09"), kind)
+        # a yearly event each year its own; a date of yours made yearly later: its first day stays the event it was
+        year = lambda d: self.file([dict(D.item("event", "a1:e1:" + d.isoformat()[:7], d, "x", yearly=True), done=False)])[0]["UID"]
+        self.assertNotEqual(year(date(2027, 3, 31)), year(date(2028, 3, 31)))
+        self.assertEqual(year(date(2027, 3, 31)), year(date(2027, 5, 31)))
+        once, twice = self.file(self.own(date="2026-12-26")), self.file(self.own(date="2026-12-26", yearly=True))
+        self.assertEqual([(e["date"], e["UID"] == once[0]["UID"]) for e in twice], [("2026-12-26", True), ("2027-12-26", False)])
+        # another Kontor (the demo, too): another mark, so no event of the one takes the other's place
+        self.assertFalse({e["UID"] for e in self.file(self.items())} & {e["UID"] for e in self.file(self.items(), mark="ab" * 16)})
+        # each year of a yearly one is its own; two loans of one name in one property stay two
+        self.assertEqual([e["date"] for e in self.file(D.gather(self.own(date="2020-12-26", yearly=True), {}, self.TODAY))], ["2026-12-26", "2027-12-26"])
+        self.assertEqual(len(self.file(D.gather([D.item("rate", "o1::2027-03", date(2027, 3, 31), "x"), D.item("rate", "o1::2027-06", date(2027, 6, 30), "x")], {}, self.TODAY))), 2)
+
+
 class Settings(unittest.TestCase):
     def test_what_is_kept(self):
         good = {"id": "d1", "text": "A", "date": "2027-03-01", "yearly": True, "owner": "area:a1", "added": "2026-12-01"}
@@ -400,6 +526,13 @@ class Settings(unittest.TestCase):
         self.assertEqual(cfg["deadlines"], {"own": [], "done": {}})
         self.assertEqual(cfg["tax"]["returns"], {"a1": {"by": "self", "since": ""}, "a4": {"by": "none", "since": ""}})
         self.assertEqual(core.merged_config({})["deadlines"], {"own": [], "done": {}})
+
+    def test_the_mark_of_the_calendar_file(self):
+        mark = "0123456789abcdef" * 2
+        self.assertEqual(core.merged_config({"deadlines": {"own": [], "done": {}, "calendar": mark}})["deadlines"], {"own": [], "done": {}, "calendar": mark})
+        for bad in ("", "x" * 32, mark + "0", 5, None, [mark]):
+            self.assertEqual(D.clean({"calendar": bad}), {"own": [], "done": {}}, bad)
+        self.assertNotIn(mark, repr(core.export_package(core.merged_config({"deadlines": {"calendar": mark}}))))
 
     def test_yours_stay_out_of_a_package(self):
         cfg = core.merged_config({"deadlines": {"own": [{"id": "d1", "text": "Geheim", "date": "2027-03-01"}], "done": {}}})

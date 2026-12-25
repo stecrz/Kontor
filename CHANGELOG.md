@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.338 (2026-12-25 19:33)
+- Fristen & Termine: „In Kalender…“ sichert die Termine als Kalenderdatei (.ics) – ohne Namen und Beträge oder mit; erneut geöffnet entsteht nichts doppelt
+
 ## 3.18.337 (2026-12-25 19:26)
 - Investitionen: „Erste Jahre“ ohne Seitwärtsscrollen, bei wenig Platz zwei Zeilen je Jahr (iPhone drei)
 

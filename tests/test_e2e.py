@@ -20300,6 +20300,21 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # deleted (asked first), its ticks with it
                 pg.locator("#dl .dl-row", has_text="Heizung warten").first.locator(".dl-go").click(); pg.click("[data-dl='delete']"); stored(pg, lambda: len(kept()["own"]) == 1)
                 self.assertFalse([k for k in kept()["done"] if e["id"] in k])
+                # a file for the calendar: iCloud said each time; cancelled: none; without names by default, with them on the other button
+                import test_deadlines as TD
+                pg.click("[data-dl='ics']"); dlg = pg.locator(".dlg"); self.assertIn("Apple", dlg.inner_text()); self.assertEqual(pg.evaluate("document.activeElement.textContent"), "Nur Anlass und Datum")
+                pg.keyboard.press("Escape"); pg.wait_for_selector(".dlg", state="detached"); self.assertEqual(pg.evaluate("document.querySelectorAll('.dlg').length"), 0)
+                files = []
+                for area, label in (("", "Nur Anlass und Datum"), (ga, "Mit Namen und Beträgen")):
+                    pg.select_option("#dl-area", area); pg.click("[data-dl='ics']"); self.assertEqual("Nur" in pg.inner_text(".dlg .muted") or names[ga] in pg.inner_text(".dlg .muted"), bool(area))
+                    with pg.expect_download() as got:
+                        pg.click(".dlg button:has-text('%s')" % label)
+                    self.assertRegex(got.value.suggested_filename, r"^Kontor-Termine-\d{4}-\d\d-\d\d\.ics$")
+                    with open(got.value.path(), "rb") as f:
+                        files.append(TD.read_calendar(self, f.read()))
+                pg.select_option("#dl-area", "")
+                self.assertFalse([e for e in files[0] if "Parkweg" in e["SUMMARY"] or "DESCRIPTION" in e]); self.assertTrue([e for e in files[1] if "Parkweg" in e["SUMMARY"] and "€" in e.get("DESCRIPTION", "")])
+                self.assertLess({e["UID"] for e in files[1]}, {e["UID"] for e in files[0]})
                 # a line leads to its place: the return of that month
                 pg.locator("#dl .dl-go", has_text="Voranmeldung Oktober 2026").click(); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
                 self.assertEqual(pg.evaluate("[S.steuerEnt, S.steuerJahr, S.vatPeriod]"), [ga, "2026", "2026-10"])

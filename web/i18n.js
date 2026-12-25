@@ -5330,5 +5330,16 @@ const I18N = {
 "h_steuer_erklaerungen":["Danach richtet sich die gesetzliche Frist unter Fristen & Termine: ohne Berater der 31. Juli des Folgejahres, mit Berater der letzte Tag im Februar des übernächsten Jahres. Fordert das Finanzamt eine Erklärung früher an, trage den Tag dort als eigenen Termin ein.", "This sets the statutory day under Deadlines & dates: without an adviser 31 July of the following year, with one the last day of February of the year after. If the tax office asks for a return earlier, enter that day there as a date of your own."],
 "dl_vat_kurz":["Umsatzsteuer {0}", "VAT {0}"],
 "dl_limit_kurz":["Sondertilgungsrecht {0}", "Special repayments {0}"],
-"ki_tool_get_deadlines":["Liest Fristen und Termine", "Reads deadlines and dates"]
+"ki_tool_get_deadlines":["Liest Fristen und Termine", "Reads deadlines and dates"],
+"ics_knopf":["In Kalender…", "To calendar…"],
+"ics_tip":["Die Termine dieser Liste als Datei für deinen Kalender sichern", "Save the dates of this list as a file for your calendar"],
+"ics_frage":["Termine als Kalenderdatei sichern", "Save the dates as a calendar file"],
+"ics_hinweis":["Kontor legt nur eine Datei an und sendet nichts. Öffnest du sie in einem Kalender, der über iCloud läuft, überträgt er ihren Inhalt an Apple.", "Kontor only makes a file and sends nothing. If you open it in a calendar that runs over iCloud, it transfers what is in the file to Apple."],
+"ics_hinweis_bereich":["Enthalten sind nur die Termine von „{0}“.", "It holds only the dates of “{0}”."],
+"ics_ohne":["Nur Anlass und Datum", "Only occasion and date"],
+"ics_mit":["Mit Namen und Beträgen", "With names and amounts"],
+"ics_eigener":["Eigener Termin", "Date of your own"],
+"ics_leer":["Kein Termin, der noch kommt – keine Datei.", "No date still to come – no file."],
+"ics_datei":["Termine", "Dates"],
+"ics_tag_offen":["(Tag offen)", "(day open)"]
 };

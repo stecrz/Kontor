@@ -2,7 +2,8 @@
 All deadlines and dates from today to the end of the month twelve months ahead, by month, of every area; the select "Bereich" at
 the top shows one only. Kontor reckons them anew each time from its own data; each source uses the same calculation as its own
 page. Opened from Übersicht (Nächste Termine). A line: day, what it is, area or property, amount if known, and a click leads to
-the place where it is done. A date with a month only ("Sep 27") has no exact day; it stands at the month's end. Amounts: minus =
+the place where it is done. "In Kalender…" saves the dates still to come (not overdue or done ones, not "Geldstand unter null") as
+an .ics file, one with only its month known at the month's end and marked "(Tag offen)". A date with a month only ("Sep 27") has no exact day; it stands at the month's end. Amounts: minus =
 to be paid or owed, no sign = comes in, may still be repaid (Sondertilgungsrecht) or is moved between accounts (Umschichtung); "im
 Monat" = the change of a monthly rent. No amount = not known yet (never estimated).
 

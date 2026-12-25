@@ -2017,7 +2017,11 @@ anhängen – nie löschen.
   - **Der Assistent liest dieselbe Liste** (Werkzeug `get_deadlines`, Recht „Zahlen“); Termine trägt er nicht ein – das macht der
     Nutzer auf der Seite. (umgesetzt in 3.18.321)
   - **Kalender nur als `.ics`-Datei** auf Klick, lokal, ohne Verbindung nach außen; keine Beträge und Namen ohne den Hinweis, dass
-    ein iCloud-Kalender sie zu Apple überträgt. Abgelehnt: ein Abo-Link (Kontor müsste dafür von außen erreichbar sein).
+    ein iCloud-Kalender sie zu Apple überträgt. Abgelehnt: ein Abo-Link (Kontor müsste dafür von außen erreichbar sein). Selbst
+    entschieden: Der Hinweis steht bei jedem Sichern, vorausgewählt ist die Datei ohne Namen, Beträge und eigene Texte; der
+    Geldstand laut Planung bleibt draußen (ändert sich mit jeder Buchung). Steht nur der Monat fest, sagt der Termin „(Tag offen)“.
+    Eine Zufallszahl je Installation geht in die Kennung jedes Termins ein, damit sich Termine zweier Kontors (oder der Demo) in
+    einem gemeinsamen Kalender nicht gegenseitig ersetzen. (umgesetzt in 3.18.338)
   - Selbst entschieden (zurückzunehmen auf Wunsch): kein eigener Punkt im Menü, sondern über die Übersicht erreichbar (ein
     überladenes Menü wollte er nicht); wer die Steuererklärungen abgibt, wird je Bereich gefragt statt geraten – davon hängt die
     gesetzliche Frist ab (§ 149 Abs. 2, 3 AO, ab Steuerjahr 2025 wieder ohne Sonderfristen) –, und ohne Antwort sagt die Seite, was

@@ -72,7 +72,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "not_book": [],      # bookings of the rules you chose not to book: {"key": account|mark, "date", "amount", "account", "kind", "text", "rule", "since"}
     "updates": {"repo": "stecrz/Kontor", "check_mode": "daily"},   # check_mode: daily | weekly | off
     "reminders": {"vat": True, "fixed_rate": True, "cash": True},   # what Kontor points out by itself under "Offen" (reminders.py)
-    "deadlines": {"own": [], "done": {}},     # Fristen & Termine (deadlines.py): your own dates; the ticks (key -> its day). Changed only there
+    "deadlines": {"own": [], "done": {}},     # Fristen & Termine (deadlines.py): your own dates; the ticks (key -> its day); the calendar file's mark. Changed only there
     "assistant": {},     # the assistant (assistant.py: its switch, model, rights): changed only under Einstellungen -> Assistent, at the Mac
     "ui": {"lock_minutes": 15, "touchid": True, "port": 8765, "bind": "127.0.0.1", "tls_cert": "", "tls_key": "", "webapp": False},
 }
@@ -3372,7 +3372,7 @@ def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names
     cfg = copy.deepcopy(config)
     cfg.pop("ui", None)
     cfg["not_book"] = len(cfg.get("not_book") or [])        # only how many (amounts and texts stay out)
-    cfg["deadlines"] = {k: len(v) for k, v in deadlines.clean(cfg.get("deadlines")).items()}
+    cfg["deadlines"] = {k: len(v) for k, v in deadlines.clean(cfg.get("deadlines")).items() if k != "calendar"}
     kfd = cfg.get("cashflow") if isinstance(cfg.get("cashflow"), dict) else {}
     if kfd.get("recipient_to_account"):                                # recipients (names, IBANs): only how many per area
         kfd["recipient_to_account"] = {"Bereich%d" % i: len(m or {}) for i, m in enumerate(kfd["recipient_to_account"].values())}

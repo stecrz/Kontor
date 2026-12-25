@@ -360,7 +360,7 @@ def own(entries: Any, names: Dict[str, str], today: date, areas: Optional[Dict[s
         for d in days:
             if d <= last:
                 out.append(item("own", "%s:%s" % (e["id"], d.isoformat()), d, e["text"], tr("dl_jaehrlich") if e.get("yearly") else "", overdue=d < today,
-                                where=names.get(e.get("owner") or "", ""), own=e["id"], **dict({"area": (areas or {}).get(e.get("owner") or "", "")}, **({what: oid} if known else {}))))
+                                where=names.get(e.get("owner") or "", ""), own=e["id"], yearly=bool(e.get("yearly")), first=d == first, **dict({"area": (areas or {}).get(e.get("owner") or "", "")}, **({what: oid} if known else {}))))
     return out
 
 
@@ -385,7 +385,8 @@ def gather(items: Iterable[dict], done: Any, today: date) -> List[dict]:
 # -- settings (config "deadlines", tax.returns) --------------------------------------------------------------------------------
 def clean(v: Any) -> dict:
     """Your own dates and ticks as Kontor reads them -- anything else is dropped (as they are kept: {"own": [{"id", "text", "date",
-    "yearly", "owner", "added"}], "done": {key: the day it was ticked off}})."""
+    "yearly", "owner", "added"}], "done": {key: the day it was ticked off}, "calendar": the mark in the calendar file's events,
+    made with the first file (calendar_file.uid)})."""
     v = v if isinstance(v, dict) else {}
     mine, have = [], set()
     for e in v.get("own") if isinstance(v.get("own"), list) else []:
@@ -394,7 +395,8 @@ def clean(v: Any) -> dict:
             have.add(got["id"])
             mine.append(got)
     done = {k: d for k, d in v["done"].items() if day_of(d) and len(k) <= 400 and k.partition(":")[0] in TICKS} if isinstance(v.get("done"), dict) else {}
-    return {"own": mine[:MOST_OWN], "done": done}
+    mark = v.get("calendar") if isinstance(v.get("calendar"), str) and re.fullmatch(r"[0-9a-f]{32}", v["calendar"]) else ""
+    return {"own": mine[:MOST_OWN], "done": done, **({"calendar": mark} if mark else {})}
 
 
 def entry(e: dict) -> Optional[dict]:

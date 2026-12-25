@@ -1166,6 +1166,26 @@ def check_deadlines(t, run, rnd):
             t.assertEqual(code, 200, got)
             t.assertEqual([(y["done"], y["overdue"]) for y in got["items"] if y["key"] == x["key"]], [(True, False)], x)
             t.assertEqual(run.call("/api/deadlines", {"action": "done", "key": x["key"], "on": False})[1]["items"], items, x)
+        # the calendar file: valid, the dates still to come and no others, each area's its own; without a name unless asked for
+        import test_deadlines as TD
+        coming = lambda a, xs=items: [x for x in xs if not x["overdue"] and x["kind"] != "cash" and (not a or x["area"] == a)]
+        uids = {}
+        for a in [""] + sorted({x["area"] for x in items if x["area"]}):
+            for names in ("0", "1"):
+                code, raw = run.call("/api/export/deadlines.ics?names=%s&area=%s" % (names, urllib.parse.quote(a)), raw=True)
+                if not coming(a):
+                    t.assertEqual(code, 404, raw)
+                    continue
+                t.assertEqual(code, 200, raw)
+                evs = TD.read_calendar(t, raw)
+                t.assertEqual([e["date"] for e in evs], [x["date"] for x in coming(a)])
+                t.assertEqual(uids.setdefault(a, [e["UID"] for e in evs]), [e["UID"] for e in evs])
+                t.assertLessEqual({e["UID"] for e in evs}, set(uids[""]))
+                if names == "0":
+                    t.assertEqual([(e["SUMMARY"], e.get("DESCRIPTION")) for e in evs],
+                                  [({"own": service.tr("ics_eigener"), "event": service.tr("dl_event")}.get(x["kind"], x["title"]) + (" " + service.tr("ics_tag_offen")) * x["month_only"], None) for x in coming(a)])
+        mark = app.config["deadlines"].get("calendar")
+        t.assertEqual(bool(mark), bool(uids), "made with the first file")
         # one of your own: entered, changed, deleted
         day = (today + timedelta(days=rnd.randint(0, 300))).isoformat()
         new = {"text": " Neu \n <i>é</i> ", "date": day, "yearly": rnd.random() < 0.5, "owner": rnd.choice([o["id"] for o in r["owners"]] + [""])}
@@ -1175,10 +1195,14 @@ def check_deadlines(t, run, rnd):
         t.assertEqual(len(got["own"]), len(r["own"]) + 1)
         got = run.call("/api/deadlines", {"action": "own_save", "entry": dict(mine, date=last.isoformat(), yearly=False)})[1]
         t.assertEqual([x["date"] for x in got["items"] if x.get("own") == mine["id"]], [last.isoformat()])
+        evs = TD.read_calendar(t, run.call("/api/export/deadlines.ics?names=1", raw=True)[1])          # (the ones exported before keep their UID: read in again, none twice)
+        t.assertEqual(set(uids.get("", [])) - {e["UID"] for e in evs}, set())
+        t.assertEqual((len(evs), sum("Neu <i>é</i>" in e["SUMMARY"] for e in evs)), (len(coming("")) + 1, 1))
         t.assertEqual(run.call("/api/deadlines", {"action": "own_save", "entry": dict(mine, date="2026-02-30")})[0], 400)
         got = run.call("/api/deadlines", {"action": "own_delete", "id": mine["id"]})[1]
         t.assertEqual((got["items"], got["own"]), (items, r["own"]))
         t.assertEqual(run.call("/api/deadlines", {"action": "own_delete", "id": mine["id"]})[0], 404)
+        t.assertIn(mark, (None, app.config["deadlines"].get("calendar")), "kept, whatever is changed")
     finally:
         app.save_config(was)
 

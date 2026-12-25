@@ -2241,7 +2241,7 @@ function dlTop() {
   const D = DL.data, areas = [...new Set(D.items.map(x => x.area).filter(a => a && BN(a)))];
   if (!areas.includes(DL.area)) DL.area = '';
   return `<div class="toolbar"><button type="button" class="small" data-dl="new" title="${esc(t('dl_neu_tip'))}">${t('dl_neu')}</button>`
-    + (areas.length > 1 ? `<label>${t('bereich')} <select id="dl-area"><option value="">${t('dl_alle_bereiche')}</option>${areas.map(a => `<option value="${esc(a)}"${a === DL.area ? ' selected' : ''}>${esc(BN(a))}</option>`).join('')}</select></label>` : '') + '</div>'
+    + (areas.length > 1 ? `<label>${t('bereich')} <select id="dl-area"><option value="">${t('dl_alle_bereiche')}</option>${areas.map(a => `<option value="${esc(a)}"${a === DL.area ? ' selected' : ''}>${esc(BN(a))}</option>`).join('')}</select></label>` : '') + `<button type="button" class="small secondary" data-dl="ics" title="${esc(t('ics_tip'))}">${t('ics_knopf')}</button></div>`
     + D.gaps.map(g => `<div class="note" data-ex="deadlines.gaps">${esc(g.text)} <a href="${esc(g.href)}">${t('dl_luecke_oeffnen')}</a></div>`).join('');
 }
 function dlRows() {
@@ -2282,6 +2282,11 @@ async function dlSend(body, focus) {
     finally { DL.queue.shift(); if (b.action !== 'done') DL.saving = false; }
   }
 }
+// a file for your calendar: what goes into it is asked each time, and that iCloud would pass it on is said each time (service: calendar_file.py)
+async function dlFile(b) {
+  const how = await choose(`<b>${t('ics_frage')}</b><div class="muted small">${DL.area ? `${t('ics_hinweis_bereich', esc(BN(DL.area)))} ` : ''}${t('ics_hinweis')}</div>`, [['plain', t('ics_ohne')], ['names', t('ics_mit'), 'secondary']]);
+  if (how) await downloadBy(b, `/api/export/deadlines.ics?names=${how === 'names' ? 1 : 0}&area=${encodeURIComponent(DL.area)}`);
+}
 function bindFristen(main) {
   const box = $('#dl', main); if (!box) return;
   const form = () => { const f = $('.dl-form', box); return f && {text: f.elements.text.value, date: f.elements.date.value, owner: f.elements.owner.value, yearly: f.elements.yearly.checked}; };
@@ -2297,6 +2302,7 @@ function bindFristen(main) {
     if (own) { const x = dlOwn(own.dataset.own); if (x && ((DL.edit || {}).id === x.id || dlLeft())) dlOpen((DL.edit || {}).id === x.id ? DL.edit : {...x}); return; }
     if (!b) return;
     if (b.dataset.dl === 'new' && (DL.saving || dlLeft())) dlOpen({id: '', text: '', date: '', owner: DL.area ? 'area:' + DL.area : '', yearly: false});
+    if (b.dataset.dl === 'ics') dlFile(b);
     if (b.dataset.dl === 'cancel') { DL.edit = null; dlDraw('[data-dl="new"]'); }
     if (b.dataset.dl === 'delete' && confirm(t('dl_loeschen_frage', DL.edit.text))) dlSend({action: 'own_delete', id: DL.edit.id}, '[data-dl="new"]'); });
 }

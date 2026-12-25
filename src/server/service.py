@@ -41,7 +41,7 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
@@ -408,6 +408,23 @@ def deadlines_of(app: "App") -> dict:
     items += deadlines.own(kept["own"], names, today, whose)
     return {"today": today.isoformat(), "until": deadlines.until(today).isoformat(), "items": deadlines.gather(items, kept["done"], today),
             "own": kept["own"], "owners": [{"id": k, "name": v, "area": whose[k]} for k, v in names.items()], "gaps": gaps}
+
+
+def deadlines_file(app: "App", area: str, names: bool) -> Optional[bytes]:
+    """The dates still to come as a calendar file (calendar_file.py), of one area or of all -- None: there is none. Made on a click
+    on the page only; nothing of it is sent, and only the mark in its events is kept."""
+    import calendar_file
+    from model import fmt_eur
+    got = deadlines_of(app)
+    items = calendar_file.wanted((x for x in got["items"] if not area or x["area"] == area), date.fromisoformat(got["today"]))
+    if not items:
+        return None
+    with RULES_LOCK:                          # (this Kontor's mark in its events: made once, then kept -- the next file names them alike)
+        kept = deadlines.clean(app.config.get("deadlines"))
+        if not kept.get("calendar"):
+            kept["calendar"] = secrets.token_hex(16)
+            app.save_config(dict(copy.deepcopy(app.config), deadlines=kept))
+    return calendar_file.calendar(items, names, datetime.now(timezone.utc).replace(tzinfo=None), fmt_eur, kept["calendar"])
 
 
 def deadlines_change(app: "App", body: dict) -> Tuple[int, dict]:
@@ -8036,6 +8053,11 @@ def make_handler(app: App):
                 data = workbook(realestate.sheets(res))
                 return self._raw(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                  {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s-%s.xlsx" % (tr("xf_property"), str(im.get("name") or tr("x_objekt")).replace('"', "").replace("/", "-"), date.today().isoformat()))})
+            if path == "/api/export/deadlines.ics":
+                data = deadlines_file(app, q.get("area") or "", q.get("names") == "1")
+                if data is None:
+                    return self._json(404, {"error": tr("ics_leer")})
+                return self._raw(200, data, "text/calendar; charset=utf-8", {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s.ics" % (tr("ics_datei"), date.today().isoformat()))})
             if path.startswith("/api/export/"):
                 was = path[len("/api/export/"):].replace(".xlsx", "")
                 view = {"open": set((q.get("open") or "").split(",")) - {""}, "dep": set((q.get("dep") or "").split(",")) - {""}, "all": q.get("all") == "1",
