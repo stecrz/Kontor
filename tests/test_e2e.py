@@ -20045,7 +20045,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         import service
         d, store, app, srv = self._open(ALL_NEW)
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
-        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', '').trim()).filter(x => /Fehlversuch|FileVault|gesichert/.test(x))"
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', '').trim()).filter(x => /Fehlversuch|FileVault|Sicherung bekannt/.test(x))"
         try:
             with sync_playwright() as p, mock.patch.object(safety, "LEAST", 3):
                 b = p.chromium.launch()
@@ -20055,17 +20055,28 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate(lines), [])
                 for _ in range(3):
                     app.sessions.fail("127.0.0.1")
-                app.sessions.clear_fails("127.0.0.1"); app.wrong_kept()              # (as the right sign-in after them)
-                self.assertEqual(store.load("safety.json", {})["tries"]["count"], 3)
+                    app.sessions.fail("100.64.0.9")
+                app.sessions.clear_fails("127.0.0.1"); app.sessions.clear_fails("100.64.0.9")
+                self.assertEqual({k: v["count"] for k, v in store.load("safety.json", {})["tries"].items()}, {"mac": 3, "away": 3})
                 app._mac_safety = (time.time(), {"filevault": "off", "destination": False, "time_machine": "backed_up"})
-                pg.reload(); until(pg, "(%s).length === 3" % lines, seconds=20)
+                pg.reload(); until(pg, "(%s).length === 4" % lines, seconds=20)
                 got = pg.evaluate(lines)
                 self.assertRegex(got[0], r"^3 Fehlversuche bei der Anmeldung am Mac, zuletzt \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr$")
-                self.assertEqual(got[1:], ["FileVault ist aus – die Festplatte dieses Macs ist nicht verschlüsselt", "Kontor wird nicht gesichert: Time Machine hat kein Ziel, keine eigene Sicherung bekannt"])
-                self.assertEqual([x["kind"] for x in service.safety_of(app, False)], ["tries"])
-                pg.click(".ov-todo-i:has-text('Fehlversuche')"); pg.wait_for_selector("#saf-mine"); quiet(pg)
+                self.assertRegex(got[1], r"^3 Fehlversuche bei der Anmeldung von anderen Geräten, zuletzt ")
+                self.assertEqual(got[2:], ["FileVault ist aus – die Festplatte dieses Macs ist nicht mit deinem Passwort geschützt", "Keine aktuelle Sicherung bekannt: Time Machine hat kein Ziel"])
+                self.assertEqual([x["kind"] for x in service.safety_of(app, False)], ["tries", "tries"])
+                pg.click(".ov-todo-i:has-text('Fehlversuche')"); pg.wait_for_selector("[data-saf-mine]"); quiet(pg)
                 self.assertIn("3 Fehlversuche", pg.inner_text(".saf-tries"))
-                pg.click("#saf-mine"); until(pg, "!document.querySelector('.saf-tries') && !!document.querySelector('#e-sperre')"); quiet(pg)
+                # one line each; one more since the page was shown stays (too few to tell again), the other line stays as it is
+                app.sessions.fail("127.0.0.1"); app.sessions.clear_fails("127.0.0.1")
+                pg.click(".saf-tries:has-text('am Mac') button.small"); until(pg, "document.querySelectorAll('.saf-tries').length === 1 && !!document.querySelector('#e-sperre')"); quiet(pg)
+                self.assertEqual((app.tries._rows["mac"]["count"], list(store.load("safety.json", {})["tries"])), (1, ["away"]))
+                pg.click("[data-saf-mine]"); until(pg, "!document.querySelector('.saf-tries') && !!document.querySelector('#e-sperre')"); quiet(pg)
+                self.assertEqual(pg.evaluate("api('/api/safety/mine', {away: 'x'}).then(() => 200, e => e.status)"), 400)
+                # the day cannot be written: the backup is made all the same
+                with mock.patch.object(app.store, "update", side_effect=OSError("disk full")):
+                    self.assertTrue(pg.evaluate("api('/api/backup', {password: 'ein erfundenes Passwort'})"))
+                self.assertIsNone(store.load("safety.json", {}).get("backup"))
                 pg.evaluate("api('/api/backup', {password: 'ein erfundenes Passwort'})")
                 self.assertEqual(store.load("safety.json", {}).get("backup"), service.date.today().isoformat())
                 pg.goto(url + "#overview"); until(pg, "(%s).length === 1" % lines, seconds=20)

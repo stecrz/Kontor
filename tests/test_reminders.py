@@ -1,6 +1,7 @@
 """What Kontor points out by itself under "Offen" (reminders.py): VAT returns due, fixed rates that end, each with its switch.
 (The plan's bank balance below zero: test_cashflow.test_random_plans_add_up; random worlds through the service:
 test_data_worlds.check_reminders; the page: test_e2e.test_hints_of_the_overview.)"""
+import copy
 import os
 import random
 import sys
@@ -123,17 +124,83 @@ class Safety(unittest.TestCase):
     def of(self, backup=None, devices=(), **mac):
         return [(x["kind"],) + tuple(v for k, v in x.items() if k != "kind") for x in SF.of_mac(mac, backup, list(devices), self.TODAY)]
 
+    class Kept:
+        """The store as far as the wrong sign-ins need it: closed until opened, and a disk that may fail."""
+        def __init__(self, **files):
+            self.files, self.is_open, self.full, self.writes = files, True, False, 0
+
+        def load(self, name, default=None):
+            return copy.deepcopy(self.files.get(name, default))
+
+        def update(self, name, fn, default=None):
+            if self.full:
+                raise OSError("disk full")
+            d = self.load(name, default); fn(d); self.files[name] = d; self.writes += 1
+
+    def rows(self, tries):
+        return {"away" if x["away"] else "mac": x["count"] for x in tries.told()}
+
     def test_wrong_sign_ins(self):
-        t = self.NOW
-        self.assertIsNone(SF.told(SF.count_wrong(None, [])))
-        self.assertIsNone(SF.told(SF.count_wrong(None, [(t + i, False) for i in range(4)])))
-        five = SF.count_wrong(None, [(t + i * 60, False) for i in range(5)])
-        self.assertEqual(SF.told(five), {"kind": "tries", "count": 5, "last": "2026-12-25 09:04", "away": False})
-        # a slip a day before starts no row; a row once told goes on until it is confirmed, however late the next
-        self.assertEqual(SF.count_wrong({"count": 4, "last": t - 90000, "away": True}, [(t, False)]), {"count": 1, "last": t, "away": False})
-        self.assertEqual(SF.count_wrong(dict(five, away=True), [(t + 9e5, False)])["count"], 6); self.assertTrue(SF.count_wrong(five, [(t + 9e5, True)])["away"])
-        for odd in ("x", 5, [], {"count": "5", "last": t}, {"count": 5}):
-            self.assertEqual(SF.count_wrong(odd, [(t, False)])["count"], 1, odd)
+        t, st = self.NOW, self.Kept(); T = SF.Tries(st)
+        for i in range(4):
+            T.wrong("127.0.0.1", False, t + i * 60)
+        self.assertEqual((T.told(), st.writes), ([], 0))                                       # (too few: nothing said, nothing written)
+        T.wrong("127.0.0.1", False, t + 240)
+        self.assertEqual(T.told(), [{"kind": "tries", "away": False, "count": 5, "at": t + 240, "last": "2026-12-25 09:04"}])
+        self.assertEqual(st.files[SF.FILE], {"tries": {"mac": {"count": 5, "first": t, "last": t + 240}}})          # kept at once, no sign-in needed
+        # a row once told goes on until it is confirmed, however late the next; a right sign-in does not end it; a new start knows it
+        T.right("127.0.0.1", False); T.wrong("127.0.0.1", False, t + 9e5); self.assertEqual((self.rows(T), self.rows(SF.Tries(st))), ({"mac": 6}, {"mac": 6}))
+        # a slip a day before starts no row
+        T = SF.Tries(self.Kept())
+        for i in range(4):
+            T.wrong("x", True, t + i)
+        T.wrong("x", True, t + 90000); self.assertEqual((T.told(), T._rows["away"]["count"]), ([], 1))
+
+    def test_a_right_sign_in_speaks_for_its_own_place(self):
+        """Signing in at the Mac says nothing about tries from elsewhere: four there, a sign-in at the Mac, one more -- told."""
+        T = SF.Tries(self.Kept())
+        for i in range(4):
+            T.wrong("100.64.0.9", True, self.NOW + i); T.wrong("127.0.0.1", False, self.NOW + i)
+        T.right("::1", False); T.right("100.64.0.7", True)                                     # (the Mac's slips gone, those of the other device not)
+        T.wrong("127.0.0.1", False, self.NOW + 9); T.wrong("100.64.0.9", True, self.NOW + 9); self.assertEqual(self.rows(T), {"away": 5})
+        T = SF.Tries(self.Kept())
+        for i in range(4):
+            T.wrong("100.64.0.9", True, self.NOW + i)
+        T.right("100.64.0.9", True); T.wrong("100.64.0.9", True, self.NOW + 9); self.assertEqual(T.told(), [])
+
+    def test_only_those_shown_are_confirmed(self):
+        T = SF.Tries(st := self.Kept()); go = lambda n, at: [T.wrong("100.64.0.9", True, at + i) for i in range(n)]
+        go(5, self.NOW); shown = T.told()[0]; go(6, self.NOW + 60)
+        self.assertEqual((T.mine(True, shown["count"], shown["at"]), self.rows(T)), (5, {"away": 6}))
+        self.assertEqual((T.mine(True, shown["count"], shown["at"]), self.rows(T)), (0, {"away": 6}))          # the same page in another window: what stands there now is new
+        now = T.told()[0]; self.assertEqual((T.mine(False, now["count"], now["at"]), T.mine(True, 99, now["at"]), T.told(), st.files[SF.FILE]), (0, 6, [], {"tries": {}}))
+        go(5, self.NOW + 90); now = T.told()[0]; go(2, self.NOW + 99)
+        self.assertEqual((T.mine(True, now["count"], now["at"]), T.told()), (5, [])); T.right("100.64.0.7", True)
+        go(3, self.NOW + 120); self.assertEqual(self.rows(T), {"away": 5})                     # two that came after it count on
+        for odd in ((None, 5, 1.0), (True, "5", 1.0), (True, 5, None), (True, True, 1.0), (True, 0, 1.0), (1, 5, 1.0)):
+            with self.assertRaises(ValueError):
+                T.mine(*odd)
+
+    def test_before_anyone_signed_in_and_a_disk_that_fails(self):
+        """Closed: they count in memory, what was kept before is added once the data are open. A write that fails harms nothing."""
+        t = self.NOW; st = self.Kept(**{SF.FILE: {"backup": "2026-01-02", "tries": {"mac": {"count": 7, "first": t - 9e6, "last": t - 8e6}}}})
+        st.is_open = False; T = SF.Tries(st)
+        for i in range(3):
+            T.wrong("127.0.0.1", False, t + i * 90000)
+        self.assertEqual((T.told(), st.writes), ([], 0)); st.is_open = True; T.right("127.0.0.1", False)
+        self.assertEqual((self.rows(T), st.files[SF.FILE]["tries"]["mac"]["count"], st.files[SF.FILE]["backup"]), ({"mac": 10}, 10, "2026-01-02"))
+        st.full = True
+        with self.assertLogs("kontor", "WARNING"):
+            T.wrong("127.0.0.1", False, t + 3e5)
+        self.assertEqual((self.rows(T), st.files[SF.FILE]["tries"]["mac"]["count"]), ({"mac": 11}, 10))
+        st.full = False; T.right("127.0.0.1", False); self.assertEqual(st.files[SF.FILE]["tries"]["mac"]["count"], 11)          # (made up for)
+        T.forget(); st.files.clear(); self.assertEqual(T.told(), [])
+        for odd in ("x", 5, [], {"mac": 5}, {"mac": {"count": "5", "first": t, "last": t}}, {"mac": {"count": 5}}, {"away": {"count": 3, "first": t, "last": t}}):
+            T = SF.Tries(self.Kept(**{SF.FILE: {"tries": odd}})); T.wrong("127.0.0.1", False, t); self.assertEqual(T.told(), [], odd)
+        many = SF.Tries(self.Kept())
+        for i in range(1500):
+            many.wrong("127.0.0.1", False, t + i)
+        self.assertEqual(self.rows(many), {"mac": 1500})
 
     def test_this_mac_and_its_iphones(self):
         self.assertEqual(self.of(), [])                                                         # (nothing answered: nothing said)
@@ -164,24 +231,38 @@ class Safety(unittest.TestCase):
                 self.assertIs(SF.destination(), want)
 
     def test_random_safety(self):
-        """Random rows of wrong sign-ins, kept in random parts as the sign-ins between them cut them: the same told as counted in one
-        go; never fewer than LEAST told, never one that ended a day before the next; random Macs: each line has its reason."""
+        """Random wrong and right sign-ins at the Mac and on two devices, confirmations with more coming in meanwhile, new starts of the
+        service: told and kept is what a list by hand says; random Macs: each line has its reason."""
         for seed in F.fuzz_seeds("Sicherheitslage"):
             with self.subTest(seed=seed), F.case(seed):
                 rnd = random.Random(seed)
-                at, wrong = self.NOW - 1e7, []
-                for _ in range(rnd.randint(0, 25)):
-                    at += rnd.choice((5, 600, 80000, 90000, 5e5)) * rnd.uniform(0.5, 1.5); wrong.append((at, rnd.random() < 0.3))
-                kept, i = None, 0
-                while i < len(wrong):
-                    n = rnd.randint(1, 6); kept, i = SF.count_wrong(kept, wrong[i:i + n]), i + n
-                self.assertEqual(kept, SF.count_wrong(None, wrong))
-                got = SF.told(kept)
-                run, best = 0, 0                              # the row by hand: LEAST with less than a day between each two, then all after
-                for j, (t, _) in enumerate(wrong):
-                    run = run + 1 if j and (t - wrong[j - 1][0] < SF.DAY or run >= SF.LEAST) else 1
-                    best = max(best, run)
-                self.assertEqual(got["count"] if got else 0, run if run >= SF.LEAST else 0); self.assertEqual(bool(got), best >= SF.LEAST)
+                # counted against a list by hand: tries at the Mac and from two devices, sign-ins, confirmations, new starts (open or not yet)
+                at, st = self.NOW - 1e7, self.Kept(); T = SF.Tries(st)
+                hand = {"mac": [], "away": []}               # [when, from where] of each row
+                for _ in range(rnd.randint(0, 60)):
+                    at += rnd.choice((5, 600, 80000, 90000)) * rnd.uniform(0.5, 1.5)
+                    where = rnd.choice(("127.0.0.1", "127.0.0.1", "100.64.0.7", "100.64.0.9")); o = "mac" if where == "127.0.0.1" else "away"
+                    what = rnd.choices(("wrong", "right", "mine", "start"), (10, 1, 1, 1))[0]
+                    if what == "wrong":
+                        if len(hand[o]) < SF.LEAST and hand[o] and at - hand[o][-1][0] >= SF.DAY:
+                            hand[o] = []
+                        hand[o].append((at, where)); T.wrong(where, o == "away", at)
+                    elif what == "right":
+                        if len(hand[o]) < SF.LEAST and {w for _, w in hand[o]} <= {where}:
+                            hand[o] = []
+                        T.right(where, o == "away")
+                    elif what == "mine" and len(hand[o]) >= SF.LEAST:
+                        shown = [x for x in T.told() if x["away"] == (o == "away")][0]; more = rnd.randint(0, 7)
+                        hand[o] = [(at + 1 + i, "since") for i in range(more)]
+                        for i in range(more):
+                            T.wrong(where, o == "away", at + 1 + i)
+                        self.assertEqual(T.mine(o == "away", shown["count"], shown["at"]), shown["count"]); at += 8
+                        if o == "mac":
+                            hand[o] = [(t, "127.0.0.1") for t, _ in hand[o]]
+                    elif what == "start":                    # what was too little to tell is gone with the service
+                        T = SF.Tries(st); hand = {k: v if len(v) >= SF.LEAST else [] for k, v in hand.items()}
+                    self.assertEqual(self.rows(T), {k: len(v) for k, v in hand.items() if len(v) >= SF.LEAST})
+                    self.assertEqual({k: v["count"] for k, v in (st.files.get(SF.FILE) or {}).get("tries", {}).items()}, self.rows(T))
                 day = lambda: (self.TODAY - timedelta(days=rnd.randint(0, 400))).isoformat()
                 mac = {"filevault": rnd.choice(("on", "off", "unknown")), "time_machine": rnd.choice(("excluded", "backed_up", "unknown")), "destination": rnd.choice((True, False, None))}
                 last, devs = rnd.choice((None, day())), [{"name": "i%d" % k, "changes": rnd.random() < 0.5, "added": day(), "used": rnd.choice((None, day()))} for k in range(rnd.randint(0, 4))]

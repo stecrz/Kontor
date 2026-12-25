@@ -467,10 +467,10 @@ def safety_of(app: "App", at_mac: bool) -> List[dict]:
     what this Mac is asked, and what is put right only there, is told there."""
     if app.DEMO or not reminders.on(app.config, "safety"):
         return []
-    kept = app.store.load(safety.FILE, {}) or {}
-    tries = safety.told(safety.count_wrong(kept.get("tries"), app.sessions.wrong()))
-    devices = app.devices.all() if at_mac and app.devices is not None else []
-    return ([tries] if tries else []) + (safety.of_mac(app.mac_safety(), kept.get("backup"), devices, date.today()) if at_mac else [])
+    if not at_mac:
+        return app.tries.told()
+    return app.tries.told() + safety.of_mac(app.mac_safety(), (app.store.load(safety.FILE, {}) or {}).get("backup"),
+                                            app.devices.all() if app.devices is not None else [], date.today())
 
 
 def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
@@ -2077,7 +2077,10 @@ class App:
             threading.Thread(target=lambda: log.info("Touch ID helper: %s", auth.build_touchid()), name="kontor-touchid", daemon=True).start()
             port = int((self.config.get("ui") or {}).get("port") or 8765)          # Kontor's own app: its address, built if needed
             threading.Thread(target=lambda: log.info("Mac app: %s", mac_app.prepare(port)), name="kontor-mac-app", daemon=True).start()
-        self._mac_safety: Tuple[float, dict] = (0.0, {})          # what this Mac said about its safety, and when (mac_safety)
+        self.tries = safety.Tries(self.store)                     # the wrong sign-ins (counted before anyone signed in too)
+        self.sessions.on_fail = lambda remote: self.tries.wrong(remote, not auth.is_loopback(remote))
+        self._mac_safety: Tuple[float, dict] = (0.0, {})          # what this Mac said about its safety, and when it was asked (mac_safety)
+        self._mac_asked = 0.0
         self.mac_safety()
         self.restart_allowed = False        # nur der echte Dienst (serve) startet sich bei neuem Code selbst neu
         self.remote_listening: Optional[Tuple[str, str]] = None     # (Schema, Adresse) des Zugangs fuer andere Geraete
@@ -4406,6 +4409,7 @@ class App:
     def _schedule_pass(self) -> bool:
         """One pass of the schedule, waiting at its end until the next is due. True: the service starts anew (the schedule ends)."""
         self.exposure_tick()                         # "tailscale serve"/Funnel: looked at again in the background (EXPOSURE_SECONDS)
+        self.mac_safety()                            # FileVault, Time Machine: the same, every few hours
         if not self.store.is_open:                   # nobody signed in since the start: nothing reads the data -- the schedule waits
             try:
                 if self.restart_if_code_changed():
@@ -5387,25 +5391,27 @@ class App:
         return a.meaning_work() if a is not None else None
 
     def mac_safety(self, anew: bool = False) -> dict:
-        """What this Mac says about its safety (FileVault, Time Machine), at most six hours old -- asked beside the page: until
-        it answered, nothing is said. anew: Time Machine was just told something else."""
-        at, got = self._mac_safety
-        if sys.platform == "darwin" and not self.DEMO and (anew or time.time() - at > 6 * 3600):
-            self._mac_safety = (time.time(), got)
+        """What this Mac says about its safety (FileVault, Time Machine) -- asked beside the page, which never waits for it: every
+        three hours (the schedule) and, while something is wrong, at every look (half a minute apart at least), so that what was
+        put right soon goes. An answer older than six hours says nothing any more. anew: Time Machine was just told something else."""
+        (at, got), now = self._mac_safety, time.time()
+        wrong = got.get("filevault") == "off" or got.get("destination") is False or got.get("time_machine") == "excluded"
+        if sys.platform == "darwin" and not self.DEMO and (anew or abs(now - self._mac_asked) > (30 if wrong else 3 * 3600)):
+            self._mac_asked = now
 
             def ask() -> None:
-                self._mac_safety = (time.time(), {"filevault": safety.filevault(), "destination": safety.destination(), "time_machine": timemachine_status(self.data_dir)})
+                said = {"filevault": safety.filevault(), "destination": safety.destination(), "time_machine": timemachine_status(self.data_dir)}
+                if self._mac_asked == now:                   # (asked anew meanwhile: that answer counts)
+                    self._mac_safety = (now, said)
             threading.Thread(target=ask, name="kontor-safety", daemon=True).start()
-        return got
+        return got if abs(now - at) <= 6 * 3600 else {}
 
-    def wrong_kept(self) -> None:
-        """At a sign-in: the wrong ones before it are kept where they are enough to tell -- a few slips are forgotten."""
-        wrong = self.sessions.wrong(take=True)
-        if wrong:
-            try:
-                self.store.update(safety.FILE, lambda d: d.update(tries=safety.told(k := safety.count_wrong(d.get("tries"), wrong)) and k), {})
-            except (OSError, StoreError) as e:               # (never in the way of a sign-in)
-                log.warning("Wrong sign-ins not kept: %s", type(e).__name__)
+    def backup_made(self, day: Any) -> None:
+        """The day of the last backup is kept (how long ago it is: safety.py) -- a backup made or restored never fails for it."""
+        try:
+            self.store.update(safety.FILE, lambda d: d.update(backup=safety.later(d.get("backup"), day, date.today())), {})
+        except (OSError, StoreError) as e:
+            log.warning("The day of the backup not kept: %s", type(e).__name__)
 
     def conflicts_count(self, kat: Optional[dict] = None) -> int:
         """How many conflicts are open -- kept per state read from MoneyMoney; counted anew with another one, and where the
@@ -7675,7 +7681,7 @@ def make_handler(app: App):
             if self._loopback() and app.exposure_block():
                 return self._refuse_exposed(app.exposure_block() or "exposed", "sign-in", read=False)
             if body.get("demo") is not True:
-                app.wrong_kept()
+                app.tries.right(remote, not auth.is_loopback(remote))
                 s = app.sessions.create(remote, via, device=device)
                 return self._json(200, {"ok": True, "csrf": s["csrf"]}, self._set_cookie(s["token"]))
             try:
@@ -8741,6 +8747,7 @@ def make_handler(app: App):
             except ValueError:
                 return self._json(409, {"error": tr("s_pk_zu_viele")})
             app.sessions.clear_fails(remote)
+            app.tries.right(remote, not auth.is_loopback(remote))
             log.info("Device %s added from %s", dev["id"], remote)
             s = app.sessions.create(remote, "passkey", device=dev["id"])
             return self._json(200, {"ok": True, "csrf": s["csrf"]}, self._set_cookie(s["token"]))
@@ -9347,9 +9354,9 @@ def make_handler(app: App):
             if path == "/api/report/rebuild":
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested")
                 return self._json(200, {"ok": ok, "text": err, "report": app.bericht_status()})
-            if path == "/api/safety/mine":                   # the wrong sign-ins were yours: not told any more
-                app.sessions.wrong(take=True)
-                app.store.update(safety.FILE, lambda d: d.pop("tries", None), {})
+            if path == "/api/safety/mine":                   # the wrong sign-ins the page showed were yours: not told any more
+                n = app.tries.mine(body.get("away"), body.get("count"), body.get("at"))
+                log.info("Wrong sign-ins confirmed as one's own: %d (%s), by %s", n, "other devices" if body.get("away") else "this Mac", self._remote())
                 return self._json(200, {"ok": True})
             if path == "/api/backup":
                 # a complete backup, encrypted with a password of its own (kept nowhere): at the Mac or from an added iPhone (Face ID)
@@ -9362,7 +9369,7 @@ def make_handler(app: App):
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
-                app.store.update(safety.FILE, lambda d: d.update(backup=date.today().isoformat()), {})          # (how long ago the last one is: safety.py)
+                app.backup_made(date.today())
                 log.info("Encrypted backup of all settings created")
                 return self._json(200, out)
             if path == "/api/backup/restore":
@@ -9383,7 +9390,7 @@ def make_handler(app: App):
                         teile.append(tr("s_teil_gedaechtnis"))
                 except Exception as e:                   # a file that cannot be written: the rest of the backup is restored all the same
                     log.warning("Backup: the assistant's memory not restored in full (%s)", type(e).__name__)
-                app.store.update(safety.FILE, lambda d: d.update(backup=safety.later(d.get("backup"), sich.get("created"), date.today())), {})
+                app.backup_made(sich.get("created"))
                 log.info("Backup restored: %s", ", ".join(teile))
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="backup restored") if app.ledger is not None else (False, None)
                 narrower = ((app.config.get("ui") or {}).get("bind") or "127.0.0.1") != listened      # the backup says: only this Mac
@@ -9416,6 +9423,7 @@ def make_handler(app: App):
                 app.config = merged_config({})
                 app.ledger, app.ledger_time, app.categories_raw, app.last_result, app.last_run_at, app.umsaetze = None, None, [], None, None, None
                 app.tx_lists.clear()                     # (the transactions page's lists of them too)
+                app.tries.forget()
                 app.sessions.drop_all()
                 app.demo_box.end()
                 access.write_start(app.data_dir, app.config)      # the access as after a fresh setup (only this Mac) from the next start
