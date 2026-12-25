@@ -1294,9 +1294,8 @@ async function lockConvBack() {
 // (its side panel is closed by then: what was typed there would no longer count). What stays lies under the sign-in, not on
 // screen and out of reach of Tab and VoiceOver: the page (hidden) and its side panel (hidden too -- it stands beside the page).
 function lockScreen() {
-  clearTimeout(MEANT.tm);
   if (!WIPE.locked) { WIPE.locked = true; OFFKEY = null; lockWipe(); }
-  MEANT.got.clear(); MEANT.of = null; MEANT.may = ''; seekForget();          // (the places opened last with the quick search: not beyond the lock)
+  meantForget(); seekForget();          // (the places opened last with the quick search: not beyond the lock)
   $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); sideOpen(false);          // (the menu with it: nothing shut behind the sign-in)
   const d = $('#drawer'); d.classList.remove('open'); d.classList.add('hidden');
 }
@@ -13197,8 +13196,9 @@ function seekAskMean(q, got) {
 // ---- What fits a search by its meaning, though its words do not stand there (/api/find/meaning): made on this Mac by the
 // assistant's small model for it, a moment after the hits of the words and beside them -- never counted among them. For the quick
 // search, the field of Umsätze & Belege and the help's. Kept only while the page stands, the bookings and the assistant's rights are the
-// same (made of only a part of the texts yet: 20 seconds); gone with a lock (lockScreen). here: still wanted.
-const MEANT = {got: new Map(), of: null, may: '', off: 0, tm: 0, busy: null};
+// same (made of only a part of the texts yet: 20 seconds); gone with a lock (meantForget). here: still wanted.
+const meantNone = () => ({got: new Map(), of: null, may: '', off: 0, tm: 0, busy: null}), MEANT = meantNone();
+function meantForget() { clearTimeout(MEANT.tm); Object.keys(MEANT).forEach(k => { delete MEANT[k]; }); Object.assign(MEANT, meantNone()); }
 const meantMay = () => asOn() ? JSON.stringify(AS.st.settings.rights || {}) : '';
 const meantKey = (what, q, rest) => { const may = meantMay(); if (MEANT.of !== S.DATA || MEANT.may !== may) { MEANT.of = S.DATA; MEANT.may = may; MEANT.got.clear(); } return [what, q, rest].join('\n'); };
 const meantGot = key => { const r = asOn() && MEANT.got.get(key); return r && (!r.part || Date.now() - r.at < 20000) ? r : null; };
