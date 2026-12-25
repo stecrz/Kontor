@@ -80,6 +80,7 @@ jobs:
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}
           - {name: "Große Datenmengen (Rechenschritte wachsen höchstens wie die Daten: Abgleich, Bericht, Kategorisieren, jede Anfrage) · feste + neue Fälle", tests: "tests/test_growth.py -k random_growth", fixed: "3", minutes: "60"}
+          - {name: "Große Welt benutzt (100.000 Umsätze: Salden, Suchen, jede Anfrage, nichts Veraltetes nach Änderungen, jede Seite in Chrome) · feste + neue Fälle", tests: "tests/test_growth.py -k random_large_world", fixed: "1", browsers: true, minutes: "45"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "0"}
           - {name: "Gutschriften zu Überweisungen (Kontenspiegel: welche Gutschrift zu welcher Zahlung, Vollsuche) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_credits", fixed: "1000", minutes: "30"}
