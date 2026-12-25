@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.341 (2026-12-25 20:02)
+- Belege: Name, Notiz, Datum und Betrag werden beim Ändern geprüft – ein unbrauchbarer Wert machte sonst Export und Sicherung unlesbar
+- Immobilien: Wird eine Kalkulation aktiviert, die inzwischen auf einem anderen Gerät gelöscht wurde, erscheint eine Meldung – vorher zählte danach keine mehr
+- Nachtlauf: Die zufälligen Bearbeitungsfolgen planen jetzt auch, pflegen Belege, Mietverträge, Anlagenverzeichnis und Nebenkosten, bestätigen und verwerfen Buchungen und ändern vom iPhone aus
+
 ## 3.18.340 (2026-12-25 19:52)
 - Mac-App: ⌘R lädt die Seite neu statt zu synchronisieren (dafür ⇧⌘R)
 - Suchfelder: macOS und iPhone ändern Getipptes nicht mehr („xyz“ wurde „Xyz“)
