@@ -33,11 +33,12 @@ Ein Klick auf eine Grafik öffnet ihre Stelle in Bilanz oder Cashflow. Rechts un
 Mit einem Feld alles durchsuchen, wie mit Spotlight am Mac: **Suchen** oben in der Seitenleiste oder ⇧⌘K, am iPhone oben im Menü. So findest du eine Einstellung, ohne zu wissen, wo sie steht.
 
 - **Was die Schnellsuche findet**: Seiten und ihre Reiter, einzelne Einstellungen und Buchungsregeln (alle Einstellungen durchsuchen, nach dem Namen auf der Seite), Bereiche, Konten (auch über die IBAN), Investitionen, Mieter und Mietverträge, verknüpfte Dokumente, Kategorien, Cashflow-Positionen und Abschnitte dieser Hilfe. Auch mit deinen Worten („Dunkelmodus“, „Handy“), mit einem Tippfehler oder ohne Umlaut (Ubersicht, Uebersicht). Bei mehreren Wörtern müssen alle passen.
-- **Wohin es geht**: Der Treffer öffnet seine Stelle und hebt sie kurz hervor. Ein Konto oder eine Kategorie öffnet die Umsätze dazu; ein Depot die Zeile in der Bilanz, ein Bereich seine Übersicht.
+- **Umsätze und Belege**: nach Name, Verwendungszweck, Kategorie, Betrag („1.200“ oder „1200,50“) und Datum („12.03.2026“, „12.03.“, „März 2026“, „Miete 2026“). Belege nach Dateiname und Notiz. Zuerst kommt, was im Namen oder Betrag passt, dann das Neueste; **Alle unter Umsätze & Belege** zeigt die ganze Liste mit derselben Suche.
+- **Wohin es geht**: Der Treffer öffnet seine Stelle und hebt sie kurz hervor. Ein Umsatz öffnet sich im Seitenfenster, ein Beleg bei seinem Umsatz. Ein Konto oder eine Kategorie öffnet die Umsätze dazu; ein Depot die Zeile in der Bilanz, ein Bereich seine Übersicht.
 - **Tasten**: ↑ ↓ wählen, ↩ öffnet, esc schließt. Der letzte Eintrag stellt deine Eingabe dem [KI-Assistenten](#assistant) als Frage.
-- **Zuletzt geöffnet**: Ohne Eingabe stehen dort die letzten acht Ziele. Gemerkt nur auf diesem Gerät und ohne Namen; beim Sperren und Abmelden verschwinden sie.
+- **Zuletzt geöffnet**: Ohne Eingabe stehen dort die letzten acht Ziele. Gemerkt nur auf diesem Gerät und ohne Namen und Beträge; beim Sperren und Abmelden verschwinden sie.
 
-Die Schnellsuche sucht und springt nur – sie ändert nichts, und nichts davon verlässt den Mac. Einzelne Umsätze suchst du unter [Umsätze & Belege](#receipts).
+Die Schnellsuche sucht und springt nur – sie ändert nichts, und nichts davon verlässt den Mac. Feiner filtern kannst du Umsätze unter [Umsätze & Belege](#receipts).
 
 <a id="reminders"></a>
 ### Hinweise von selbst

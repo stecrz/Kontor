@@ -1634,6 +1634,11 @@ class LinkedDocuments(unittest.TestCase):
         self.assertEqual({"." + k for k in got}, self.D.FILE_EXT)
         self.assertEqual({"." + k for k, v in got.items() if v == "view"}, set(self.D.VIEW))
 
+    def test_searches_are_never_kept_offline(self):
+        """What the quick search was asked and answered: not in the iPhone's offline copy (each letter typed would be an entry)."""
+        with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
+            self.assertIn("'/api/find'", re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1))
+
     def test_files_are_never_kept_offline(self):
         """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") or a file Kontor makes (an
         invoice's preview, an export) is one the iPhone's offline copy never keeps (sw.js NO_CACHE)."""

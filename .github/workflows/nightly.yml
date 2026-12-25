@@ -73,6 +73,7 @@ jobs:
           - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
           - {name: "Briefvorlage (PDF lesbar, Schrift eingebettet, Logo – PNG auf das Byte, JPEG ohne Metadaten –, Beträge auf den Cent, Ränder) · feste + neue Fälle", tests: "tests/test_letters.py -k random_letters", fixed: "1000"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
+          - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}

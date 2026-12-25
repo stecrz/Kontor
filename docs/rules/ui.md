@@ -106,7 +106,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   i18n-Schlüssel in `SEEK_SET` (Adresse → Beschriftungen; was zu einem Abschnitt gehört, in dessen Liste – fehlt es gerade auf der
   Seite, wird der Abschnitt markiert), gibt es sie nur an manchen Orten, mit Bedingung in `SEEK_IF`. Wörter, nach denen man sucht,
   ohne dass sie dastehen („Dunkelmodus“): `seek_w_<schlüssel>` in i18n.js. `tests/test_seek.py` liest die Beschriftungen aus dem Code
-  und von den gezeichneten Seiten und nennt, was fehlt. Eine neue Art von Daten: `seekItems` (Name, wo, Ziel, `mark` = die Stelle).
+  und von den gezeichneten Seiten und nennt, was fehlt. Eine neue Art von Daten: `seekItems` (Name, wo, Ziel, `mark` = die Stelle);
+  was die Seite nicht ganz hat (Umsätze, Belege), sucht der Dienst (`/api/find`, `service.quick_find`): kommt seine Antwort gleich, steht
+  sie eingereiht da, sonst darunter – nichts rückt weg.
 - Große Listen: übliche Namen stehen ganz da, keine Spalte außerhalb des Bildes – bei 1360 und 1512 px und am iPhone
   (`test_tour`, `BIG_LISTS`: eine neue große Liste dort eintragen; frei sind nur Freitexte wie der Verwendungszweck). Breiten aus dem
   Inhalt aller Zeilen, nicht nur der gezeigten (`umsLevels`, `tx_usual` – beim Scrollen und Suchen springt nichts); ein
