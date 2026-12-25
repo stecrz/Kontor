@@ -975,7 +975,10 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .doc .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .doc .p { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media (max-width:600px) { .doc { flex-wrap:wrap; row-gap:2px; } .doc .n { flex-basis:100%; } }          /* (the iPhone: the buttons below the title) */
-.ev-row .row { margin:4px 0; } .ev-row select { max-width:280px; }
+/* planned events: read as a sentence, opened as the same sentence with its fields */
+.ev-line { cursor:pointer; } .ev-line::after { content:" \25BE"; color:var(--muted); } .ev-line[aria-expanded="true"]::after { content:" \25B4"; } .ev-said { color:var(--muted); margin-left:4px; } .ev-line:hover .ev-said { color:var(--fg); } .ev-row.off .ev-line { opacity:.6; }
+.ev-edit { display:flex; flex-wrap:wrap; align-items:center; gap:7px 8px; margin-top:7px; } .ev-say { display:contents; } .ev-c { display:inline-flex; align-items:center; gap:8px; max-width:100%; min-width:0; } .ev-w { color:var(--muted); white-space:nowrap; }
+.ev-say select { max-width:250px; min-width:0; } .ev-betrag { width:110px; text-align:right; } .ev-say .ev-text { width:190px; min-width:0; } .ev-acts { display:inline-flex; align-items:center; gap:12px; margin-left:4px; } .ev-edit .findings { flex:1 0 100%; margin:0; } .ev-edit .findings:empty { display:none; }
 .help-toc a.help-toc-x { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); border-radius:0; color:var(--muted); }          /* the log: below the topics, set apart */
 .tabs-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .tabs-row .tabs-aside { margin-left:auto; }
 .kc-table td { vertical-align:middle; } .kc-m { display:none; }          /* Konflikte: on the iPhone date, account and both categories under the name */
@@ -1685,18 +1688,20 @@ input.invalid { border-color:var(--neg) !important; }
 @media (max-width:700px) { .ptable .edit { flex-wrap:wrap; max-width:200px; } .ptable .edit select { max-width:100%; padding-left:5px; padding-right:2px; font-size:11px; } }          /* iPhone: a row's rule in two lines, nothing cut off */
 /* iPhone: the method's tag on a line of its own below the name (beside it, it was cut off) */
 @media (max-width:700px) { .ptable td > .tag.tipped { display:table; margin:2px 0 1px 15px; white-space:normal; cursor:pointer; } .ptable td > .tag:not(.tipped) { display:inline-block; margin:2px 0 1px 15px; } }
-/* the forms below the plan: month fields as every other field; a planned event's text takes the room left, its repetition and "until" stay together */
+/* the forms below the plan: month fields as every other field; the "?" at the middle of its line */
 [data-ex="planning.params"] .nw { white-space:nowrap; } [data-ex="planning.params"] label .hq { vertical-align:middle; }          /* the "?" at the middle of its line, as the one beside "Planungsmodell" */
-.ev-row .ev-text { flex:1 1 180px; max-width:260px; min-width:0; } .ev-rep { display:inline-flex; gap:12px; align-items:center; }
-/* loans and accounts at the iPhone: each row's fields below its name, each with its column's heading before it -- nothing beyond the card */
+/* loans and accounts: one line each on the Mac; at the iPhone a loan's fields below its name (the two figures side by side), an account's field below its own -- nothing beyond the card */
+.pl-form td { vertical-align:middle; } .pl-form .pl-i input { flex:0 0 auto; width:130px; } .pl-loans td input { width:150px; } .pl-form .findings, .pl-rare { margin:8px 10px; } .pl-form ~ .findings:empty { display:none; }
+.pl-role { color:var(--muted); font-size:12px; margin-left:6px; white-space:nowrap; } .pl-acc td:first-child { width:46%; } .pl-acc .tag[data-rule] { margin-left:0; }
+.pl-acct-edit { flex-wrap:wrap; align-items:flex-end; gap:8px 14px; margin:6px 0 4px; } .pl-acct-edit .pl-i input { width:130px; } .pl-rare > table { margin-top:6px; }
 @media (max-width:700px) {
   table.pl-form thead { display:none; } table.pl-form, table.pl-form tbody { display:block; }
-  table.pl-form tr { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:8px 10px; border-bottom:1px solid var(--line); }
-  table.pl-form td { display:flex; align-items:center; gap:6px; padding:0; border:0; max-width:none; background:none !important; }
-  table.pl-form td:first-child { flex:1 0 100%; font-weight:600; } table.pl-form td:last-child { margin-left:auto; }
-  table.pl-form td[data-l]::before { content:attr(data-l); color:var(--muted); font-size:12px; white-space:nowrap; }
-  table.pl-form td[colspan] { font-weight:400; } table.pl-acc td input[type=number] { width:84px !important; }
-  table.pl-acc td:first-child { flex:1 1 55%; } table.pl-acc td:nth-child(2) { color:var(--muted); }          /* an account's position beside its name */
+  table.pl-form td { display:block; padding:0; border:0; max-width:none; background:none !important; } table.pl-form td:first-child { width:auto; }
+  table.pl-loans tr { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; padding:8px 10px; border-bottom:1px solid var(--line); }
+  table.pl-loans td:first-child, table.pl-loans td.pl-fixed, table.pl-loans td:last-child { grid-column:1 / -1; } table.pl-loans td:first-child { font-weight:600; }
+  table.pl-loans td[data-l]::before { content:attr(data-l); display:block; color:var(--muted); font-size:12px; margin-bottom:2px; } table.pl-loans td input, table.pl-loans td select { width:100%; min-width:0; }
+  table.pl-acc tr { display:block; padding:7px 10px; border-bottom:1px solid var(--line); } table.pl-acc .pl-i { margin-top:4px; } .pl-form .pl-i input { width:112px; } .pl-role { display:none; }          /* (its path names it) */
+  table.pl-loans td:last-child[data-l] { display:flex; align-items:center; gap:10px; } table.pl-loans td:last-child[data-l]::before { margin:0; }
 }
 
 /* Face ID: Safari wants a tap of its own before it asks (pkTap) */
