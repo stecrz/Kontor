@@ -20420,7 +20420,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 for k in ("payments", "rent_invoice"):
                     self.assertTrue(pg.is_checked("#e-rem-" + k)); pg.uncheck("#e-rem-" + k); stored(pg, lambda: app.config["reminders"][k] is False)
                 pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
-                self.assertEqual([x for x in pg.evaluate(lines) if "Sonnenfunk" in x or "fallen auf" in x or "Dauerrechnung" in x], [])
+                # (the hint is gone; its day stays a date like any other -- as with a VAT return)
+                self.assertEqual([x for x in pg.evaluate(lines) if "Sonnenfunk" in x or "fallen auf" in x or "Dauerrechnung" in x], ["Nov 26Dauerrechnung erneuern · Parkweg"])
                 pg.evaluate("location.hash = '#categories/doubts'"); pg.wait_for_selector("#main .tabs"); quiet(pg)
                 self.assertEqual(pg.query_selector_all(".kp-group, .kp-h"), [])
                 self.assertEqual(errors, [])
