@@ -190,6 +190,7 @@ class SeekBrowserTest(unittest.TestCase):
         cls.pw.stop()
         cls.srv.shutdown()
         cls.srv.server_close()
+        cls.app.assistant_stop()                      # (its stand-in models: they went on running after the tests)
         cls.app.stop.set()
         shutil.rmtree(cls.dir, ignore_errors=True)
 

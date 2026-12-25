@@ -188,9 +188,11 @@ class Calculations(unittest.TestCase):
         some = [{"name": "Haus %d" % i, "kind": rnd.choice(["commercial", "housing"]), "purchase_price": rnd.randrange(10 ** 5, 10 ** 6),
                  "transfer_date": "20%02d-0%d-15" % (rnd.randrange(15, 26), rnd.randrange(1, 9)), "horizon_years": rnd.randrange(1, 30),
                  "building_share_percent": rnd.choice([60, 60.0, 75.5]), "rent": {"net_rent_month": rnd.randrange(500, 9000) / 7},
-                 "loans": [{"name": "Darlehen", "amount": rnd.randrange(10 ** 5), "interest_percent": 3.1, "kind": "annuity", "annuity_month": 900}]} for i in range(8)]
+                 "loans": [{"name": "Darlehen", "amount": rnd.randrange(10 ** 5), "interest_percent": 3.1, "kind": "annuity", "annuity_month": 900}],
+                 "notes": {"purchase_price": "Exposé %d" % i} if i % 2 else {}} for i in range(8)]
         plain = lambda x, day: (lambda res: dict({k: res[k] for k in ("figures", "years", "hints", "loan_names", "start")},
-                                                 series_data=realestate.planreihen(res)))(realestate.berechne(copy.deepcopy(x), day))
+                                                 series_data=realestate.planreihen(res),
+                                                 input_notes=dict(realestate.notizen(x))))(realestate.berechne(copy.deepcopy(x), day))
         lang = i18n.lang()
         try:
             for _ in range(60):
@@ -198,6 +200,7 @@ class Calculations(unittest.TestCase):
                 i18n.set_lang(rnd.choice(["de", "en"]))
                 if rnd.random() < 0.2:
                     x["rent"]["net_rent_month"] = rnd.randrange(500, 9000)          # changed where it stands
+                    x["notes"] = {"transfer_date": "Notar, %d" % rnd.randrange(9)}   # (what is written beside the inputs too)
                 got = core.calculated(x, day)
                 self.assertEqual(repr(got), repr(plain(x, day)))
                 got["years"].clear(); got["series_data"]["rent"].clear()            # the reader's own: nothing kept changes with it

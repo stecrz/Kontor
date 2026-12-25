@@ -247,7 +247,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Seitenfenster; etwa jeder zweite Fall geht zwischendurch zurück und vor (`do_back`: Pfeil, ⌘[ ⌘], im Browser dessen Verlauf) –
   die Seite steht, wie sie verlassen wurde (Scroll-Position, wie der Test sie beim Wechsel der Adresse sah – `PLACES`, nicht Kontors
   eigene Notiz –, offene Abschnitte), die Mac-App legt nichts im Verlauf an; ist Auto-Buchungen offen, läuft oft ein Abgleich von selbst, und die Seite muss ihn zeigen
-  (`do_booked`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
+  (`do_booked`); ist Auffällig offen, kommt oft eine doppelt bezahlte Rechnung herein und wird für in Ordnung erklärt (`do_paid`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
   (`KONTOR_CLICK_SEEDS`), auf GitHub nur nachts, so viele, wie passen; Gefundenes nach der Korrektur in `FOUND_CLICKS`. Den Weg eines
   bestandenen Falls zeigt `KONTOR_CLICK_LOG=1` mit `-s`; was sie fanden, hält `FoundTest` fest: Menü am iPhone mit esc und
   Tipp auf die offene Seite, über der Assistenten-Seite, Demo ohne Wertpapiersuche; Skala auch für einen gleichbleibenden,
@@ -286,7 +286,7 @@ Datei nach Klassen in Teilen nebeneinander, geerbte Tests mit, ein roter Teil mi
 - `test_mac_model` (nur im macOS-Lauf, von Hand `python3 tests/test_mac_model.py -v Rules`: das Modell in seiner Abschirmung – kein Netz außer der eigenen Socket-Datei (`Rules`), das echte llama.cpp mit einem winzigen Modell über diese Datei (`RealLlama`, braucht GitHub und Hugging Face))
 - `affected.py` (kein Test): nennt die Testdateien, die eine Änderung betrifft – für den lokalen Lauf vor dem Push (`test_hooks.Affected`; eine neue Testdatei, die Dateien von `web/` liest, gehört in `TEXTS`)
 - `test_components` (Fremdes benannt: jedes Modell der Listen mit Lizenz, jede Bibliothek mit Eintrag – Name, Version, Lizenz, Herkunft, abgeschirmt)
-- `test_reminders` (Hinweise von selbst: fällige Voranmeldungen – ohne je eine Abgabe, ab der ersten Abgabe, Monate nach Quartalen, über den Jahreswechsel –, endende Zinsbindung, getilgt oder verkauft, Unlesbares, die Schalter)
+- `test_reminders` (Hinweise von selbst: fällige Voranmeldungen – ohne je eine Abgabe, ab der ersten Abgabe, Monate nach Quartalen, über den Jahreswechsel –, endende Zinsbindung, getilgt oder verkauft, Unlesbares, die Schalter; `StandsOut`: Zahlungen, die auffallen – je Art was gemeldet wird und was still bleibt, Zufallsjahre ohne Fehlalarm, ein eingebauter Fehler wird gefunden, nur er: `random_payments`)
 - `test_deadlines` (Fristen & Termine: je Quelle der Tag – Wochenende, Feiertag, Jahreswechsel, 29. Februar –, Überfälliges, Haken, eigene Termine, was
   gespeichert wird; die Kalenderdatei nach RFC 5545 mit eigenem, strengem Leser (`read_calendar`) – Zeilenlänge, Zeichen, stabile UID, ohne Namen;
   Zufallswelten: `test_data_worlds.check_deadlines`)
