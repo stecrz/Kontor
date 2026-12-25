@@ -1243,7 +1243,7 @@ def check_forms(t, run, rnd):
         im["leases"] = [{"id": "l%d" % k, "tenant": "Mieter %d" % k, "units": [{"name": "Einheit", "kind": rnd.choice(["housing", "commercial", "parking"]), "area_sqm": 50}],
                          "start": "%d-01" % run.w.start.year, "rents": [{"from": "%d-01" % run.w.start.year, "net": rent, "utilities": rnd.choice([0, 88.88])}],
                          "payers": [{"name": rnd.choice(["Mieter", "GmbH", "a"])}]} for k in range(rnd.randint(1, 2))]
-    leased = type("App", (), {"ledger": app.ledger, "config": cfg})()
+    leased = type("App", (), {"ledger": app.ledger, "config": cfg, "keep": lambda self, name, make, files=(): make()})()          # (nothing kept: worked out)
     for area, e in sorted(ents.items()):
         for y in sorted({run.w.today.year, rnd.randint(run.w.start.year, run.w.today.year)}):
             code, r = run.call("/api/tax/forms?entity=%s&year=%d" % (urllib.parse.quote(area), y))

@@ -17577,7 +17577,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url); self._sign_in(pg, first=True)
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-q"); quiet(pg)
                 # every list answers 0.7 s late; each page drawn: what its search field said
-                pg.evaluate("""() => { window.SLOW = 700; const o = api; api = async (...a) => { if (String(a[0]).startsWith('/api/transactions?')) await new Promise(r => setTimeout(r, window.SLOW)); return o(...a); };
+                pg.evaluate("""() => { window.SLOW = 700; window.OPEN = [0, 0]; const o = api; api = async (...a) => { if (!String(a[0]).startsWith('/api/transactions?')) return o(...a);
+                    OPEN[1] = Math.max(OPEN[1], ++OPEN[0]); try { await new Promise(r => setTimeout(r, window.SLOW)); return await o(...a); } finally { OPEN[0]--; } };
                     window.DRAWN = []; const m = mainSet; mainSet = h => { m(h); const q = document.querySelector('#uf-q'); if (q) DRAWN.push(q.value); }; }""")
                 pg.click("#uf-q"); pg.keyboard.type("ab", delay=20)
                 pg.wait_for_timeout(500)                                   # its search on its way (350 ms after the last letter)
@@ -17591,6 +17592,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                                  ["abcdef", "abcdef", "uf-q", 6, None, 0])
                 self.assertEqual(pg.evaluate("DRAWN"), ["abcdef"])          # drawn once: the list for "ab" dropped
                 self.assertEqual(pg.evaluate("umsQuery().get('q')"), "abcdef")
+                self.assertEqual(pg.evaluate("OPEN"), [0, 1])               # never two searches at once: the next one waits for the one before
                 # drawn anew while a letter waits to be searched: the field keeps it and its cursor, the search follows
                 pg.evaluate("window.SLOW = 0; DRAWN.length = 0; const q = document.querySelector('#uf-q'); q.setSelectionRange(2, 2)")
                 pg.keyboard.type("X")

@@ -9381,11 +9381,11 @@ const UFQ = {timer: 0, typed: null, took: 0, busy: false, field: 'name', neg: fa
 // how long a word typed waits for its next letter before it is searched: hardly at all while a search is there at once -- where
 // the last one took longer (a slow Mac, a phone far away), as long as that one, at most a third of a second
 const ufqWait = () => UFQ.took < 250 ? 60 : Math.min(350, UFQ.took);
-// one search at a time, the next with what stands in the field by then: several at once only slow each other down
+// one search at a time, the next (timer -1: it waits) with what stands in the field by then: several at once only slow each other down
 function ufqRun(uf) {
-  UFQ.timer = 0; if (UFQ.busy) return;
-  if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; UFQ.busy = true; const t0 = performance.now();
-  route().finally(() => { UFQ.took = performance.now() - t0; UFQ.busy = false; if (UFQ.typed !== null && !UFQ.timer) ufqRun(uf); });
+  if (UFQ.busy) { UFQ.timer = -1; return; }
+  UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; UFQ.busy = true; const t0 = performance.now();
+  route().finally(() => { UFQ.took = performance.now() - t0; UFQ.busy = false; if (UFQ.timer === -1) ufqRun(uf); });
 }
 function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
