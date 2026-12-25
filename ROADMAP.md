@@ -2296,8 +2296,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Planung und die Kalkulation einer Immobilie haben Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie
   speichern sich seit 3.18.102 selbst).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
-- MoneyMoney-Brücke: Betrag, Empfänger und Verwendungszweck einer Regelbuchung stehen für die Dauer des Aufrufs als Argument
-  von `osascript` in der Prozessliste des Macs – Empfehlung: über die Standardeingabe; nur am Mac prüfbar.
 - Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
   weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden
   Teil mit Apples Python. Empfehlung: so lassen, bis die Befehle an Kontors eigenes Python weiterreichen.
