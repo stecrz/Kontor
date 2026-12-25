@@ -79,8 +79,9 @@ PY_TEXT = re.compile(r"Traceback|File \"|invalid literal for|could not convert|o
                      r"KeyError|TypeError|AttributeError|IndexError|ZeroDivisionError|division by zero|math domain|"
                      r"is out of range|must be in \d|Invalid isoformat|Expecting value|Unterminated string|Extra data|"
                      r"Invalid control character|Invalid \\\\escape|Stack overflow")
-# what Kontor runs itself: the encryption of its folder, the look whether Time Machine leaves it out (not there on Linux)
-OWN_PROGRAMS = {"openssl": None, "tmutil": "isexcluded"}
+# what Kontor runs itself: the encryption of its folder, the look whether Time Machine leaves it out and whether the disk is encrypted
+# (not there on Linux)
+OWN_PROGRAMS = {"openssl": None, "tmutil": ("isexcluded", "destinationinfo"), "fdesetup": ("status",)}
 SECURITY_HEADERS = {"x-content-type-options": "nosniff", "x-frame-options": "DENY"}
 # requests that act on this Mac (start a program, open a window, go out to the internet, end the session, wipe or move the
 # data): never sent with a session that may do them -- only as attacks that must be refused (no session, another device ...)
@@ -300,7 +301,7 @@ class Attack:
         def popen(proc, args, *a, **kw):            # no program is started by an attack -- but Kontor's own helpers (OWN_PROGRAMS)
             argv = [str(x) for x in args] if isinstance(args, (list, tuple)) else str(args).split()
             prog = os.path.basename(argv[0]) if argv else ""
-            if prog in OWN_PROGRAMS and (OWN_PROGRAMS[prog] is None or argv[1:2] == [OWN_PROGRAMS[prog]]) and self.canary not in " ".join(argv):
+            if prog in OWN_PROGRAMS and (OWN_PROGRAMS[prog] is None or (argv[1:2] and argv[1] in OWN_PROGRAMS[prog])) and self.canary not in " ".join(argv):
                 return real_popen(proc, args, *a, **kw)
             self.started.append((args, self.steps[-1] if self.steps else ""))
             raise FileNotFoundError(2, "no such program in this test", prog)

@@ -505,8 +505,8 @@ DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [.
 # do not add up to nothing (money on its way within a year, +100 then −100: none) -- as the cells' columns are drawn (cols())
 # Kategorisieren (Offen, Auffällig): the head line of a group of one transaction opens that one in the side panel -- its name the stop for
 # the keyboard, the hand on the line, no look of a link; a group of more opens nothing from its head (its rows do)
-KZ_ONE = r"""[...document.querySelectorAll('#main .kz-head')].map(h => { const box = h.closest('.kz-group, .kd-group'); if (!box || typeof KZ !== 'object') return null;
-    const all = box.classList.contains('kd-group') ? (KZ.d || {}).groups : (KZ.open || {}).groups, g = (all || []).find(x => x.key === box.dataset.key); if (!g) return null;
+KZ_ONE = r"""[...document.querySelectorAll('#main .kz-head')].map(h => { const box = h.closest('.kz-group, .kd-group, .kp-group'); if (!box || typeof KZ !== 'object') return null;
+    const all = box.classList.contains('kd-group') ? (KZ.d || {}).groups : box.classList.contains('kp-group') ? ((KZ.d || {}).payments || []).map(f => ({...f, ids: f.ids.concat(0)})) : (KZ.open || {}).groups, g = (all || []).find(x => x.key === box.dataset.key); if (!g) return null;
     const one = g.ids.length === 1, b = h.querySelector('.kz-hname'), cs = getComputedStyle(h);
     const bad = one !== h.hasAttribute('data-id') || one && (h.dataset.id !== String(g.ids[0]) || !b || b.tabIndex !== 0 || b.getAttribute('role') !== 'button' || cs.cursor !== 'pointer'
       || getComputedStyle(b).textDecorationLine !== 'none' || cs.textDecorationLine !== 'none');
@@ -787,6 +787,9 @@ class Case:
         # Kategorisieren → Zuordnen: now and then at night a step of its own after the others, drawn from the number and the step
         # alone as above (Walk.walk, do_assign)
         self.assigns = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("assign %d" % seed).random() < 0.4
+        # the crosshair in the chat on the iPhone (a reference without a right click): now and then a step of its own after the others
+        # (Walk.walk, do_point)
+        self.points = self.device == "iphone" and seed not in FOUND_CLICKS
         # "Sync" at the Mac: now and then at night a step of its own after the others, drawn from the number and the step alone as
         # above (Walk.walk, do_sync)
         self.syncs = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("sync %d" % seed).random() < 0.3
@@ -839,6 +842,7 @@ class Walk:
         self.count["Schnellsuche: gesprungen"] = self.count["Schnellsuche: geschlossen"] = self.count["Schnellsuche: während die Seite aufgeht"] = 0
         self.count["Assistent auf/zu, die Seite bleibt an ihrer Stelle"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
+        self.count["Stelle gezeigt"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
@@ -1251,6 +1255,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.points and len(self.problems) < 8 and random.Random("point %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.js("typeof asOn === 'function' && asOn()"):
+                try:                                     # a reference on the iPhone (no right click): its own stream, in the step's line
+                    self.tidy()
+                    self.do_point(random.Random("point way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.tabs and len(self.problems) < 8 and random.Random("tab %d %d" % (self.c.seed, self.n)).random() < 0.2:
                 try:                                     # Tab through what the step left on the page: its own stream, in the step's line
                     self.do_tab(random.Random("tab way %d %d" % (self.c.seed, self.n)))
@@ -1262,6 +1274,14 @@ class Walk:
                 try:                                     # the quick search over whatever page is open: its own stream, in the step's line
                     self.tidy()
                     self.do_seek(random.Random("seek way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("paid %d %d" % (self.c.seed, self.n)).random() < 0.5 and self.js("location.hash") == "#categories/doubts":
+                try:                                     # a payment that stands out while Auffällig is open: its own stream, in the step's line
+                    self.tidy()
+                    self.do_paid(random.Random("paid way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2253,10 +2273,50 @@ class Walk:
             if now:
                 self.problem("nach der Leertaste auf #%s steht der Fokus auf %s" % (i, now))
 
+    def do_point(self, rnd):
+        """A reference on the iPhone: the crosshair in the chat steps it aside, a tap on the page takes what is tapped as the
+        reference -- it opens and changes nothing there -- and the chat is back with it; or it is ended by its button. No crosshair on
+        a page the assistant never reads."""
+        self.js("asShow(true)")
+        blind = self.js("AS_HIDDEN.includes(S.tab)")
+        if not self.until("!!document.querySelector('#as-point')", 4) or (self.js("getComputedStyle(document.querySelector('#as-point')).display") == "none") != blind:
+            self.problem("das Fadenkreuz im Assistenten %s" % ("steht auf einer Seite, die er nicht liest" if blind else "fehlt"))
+        if blind:
+            return self.tidy()
+        self.settle()
+        refs, was = self.js("AS.refs.length"), self.js("location.hash")
+        self.pg.locator("#as-point").tap(timeout=4000)
+        if not self.until("!!document.querySelector('#as-pointing') && !document.querySelector('#assist').classList.contains('open')", 3):
+            return self.problem("das Fadenkreuz beginnt nichts")
+        self.settle()
+        spots = self.js("""() => [...document.querySelectorAll('#main [data-ex] td, #main [data-ex] th, #main [data-ex] .kpi, #main .ov-card, #main .lc, #main .cf-card, #main button')]
+            .map(el => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [Math.round(x), Math.round(y), r]; })
+            .filter(([x, y, r]) => r.width > 4 && r.height > 4 && x > 4 && x < innerWidth - 4 && y > 70 && y < innerHeight - 90 && !!(document.elementFromPoint(x, y) || document.body).closest('#main')).map(([x, y]) => [x, y])""")
+        if not spots or rnd.random() < 0.2:
+            self.note("Stelle zeigen abgebrochen")
+            self.pg.locator("#as-pointing button").tap(timeout=4000)
+        else:
+            x, y = rnd.choice(spots)
+            self.note("Stelle zeigen bei %d/%d" % (x, y))
+            self.pg.touchscreen.tap(x, y)
+            if not self.until("!document.querySelector('#as-pointing')", 1.5):          # (nothing there a question could refer to: said so)
+                if not self.js("!document.querySelector('#toast').classList.contains('hidden')"):
+                    self.problem("eine Stelle ohne Bezug sagt nichts")
+                self.pg.locator("#as-pointing button").tap(timeout=4000)
+            elif self.js("AS.refs.length") != min(refs + 1, self.js("REF_MAX")) and self.js("AS.refs.length") != refs:
+                self.problem("die gezeigte Stelle steht nicht im Chat")
+        if not self.until("!document.querySelector('#as-pointing') && document.querySelector('#assist').classList.contains('open')", 3):
+            self.problem("nach dem Zeigen kommt der Chat nicht zurück")
+        if self.js("location.hash") != was or self.js("document.querySelector('#drawer').classList.contains('open')"):
+            self.problem("das Zeigen hat auf der Seite etwas geöffnet")
+        self.js("n => { AS.refs = AS.refs.slice(0, n); asRefsDraw(); }", refs)          # (the case's own reference stays the one it knows)
+        self.count["Stelle gezeigt"] += 1
+        self.tidy(); self.settle(); self.check()
+
     def do_ref(self):
         """A reference: a right click on a figure, a row, a heading or a chart -- its menu inside the window; Esc closes it, Enter
         takes its first entry (copy); with the assistant: "Im Chat fragen" puts it before the question, and a click on it later
-        goes back there. (On the iPhone a reference without a right click is still open: ROADMAP.)"""
+        goes back there. (On the iPhone, without a right click: do_point.)"""
         if self.ref and self.rnd.random() < 0.5:
             return self.back_to_ref()
         if self.mobile:
@@ -2974,6 +3034,44 @@ class Walk:
         self.snaps.clear(); self.latest.clear()          # (booked: what the other pages show has changed, as after "Sync")
         if self.ref:
             self.ref["stale"] = True
+        self.settle()
+
+    def do_paid(self, rnd):
+        """Auffällig open and a bill paid twice comes in: drawn anew, the page names it with both payments behind "Umsätze ▾"; "In
+        Ordnung" takes that one alone away, the tab counts one less, and it stays away when the page is drawn anew. Without a new one
+        (the demo, another world): one that is shown."""
+        shown = "[...document.querySelectorAll('#main .kp-group')].map(b => b.dataset.key)"
+        if self.app is not None and self.c.kind == "test" and "payments" in (self.js("Object.keys(S.CFG.reminders || {}).filter(k => S.CFG.reminders[k])") or []):
+            who = "Dachdecker %s" % rnd.choice(["Nord", "Süd", "West"])
+            for n in range(2):
+                T.MockBridge.state["txs"].append(F.tx("priv.giro", T.TODAY - datetime.timedelta(days=rnd.randint(1, 6) + 7 * n), -(300.0 + self.n), who, "Rechnung %d" % (70000 + self.n)))
+            self.note("Rechnung doppelt bezahlt, Auffällig offen")
+            self.app.do_run(None, True)
+            self.js("pollStatus().catch(() => {})")
+            if str(F.uid("priv")) not in {str(x) for x in service.assign_skipped(self.app.config, service.bereiche_for(self.app.ledger, self.app.config))}:
+                self.js("(() => { KZ.doubts = null; route(); })()")
+                if not self.until("([n, a]) => ((KZ.d || {}).payments || []).some(f => f.kind === 'twice' && f.name === n && f.amount === a && f.transactions.length === 2)", 20, [who, 300.0 + self.n]):
+                    self.problem("Auffällig nennt die doppelte Zahlung nicht")
+            self.snaps.clear(); self.latest.clear()      # (booked: what the other pages show has changed, as after "Sync")
+            if self.ref:
+                self.ref["stale"] = True
+            if not self.settle():
+                return
+        keys = self.js(shown)
+        if not keys or self.js("S.STATUS.local === false"):
+            return
+        key, before = rnd.choice(keys), self.js("kzDoubtN(KZ.d)")
+        self.note("In Ordnung: Zahlung %s" % key[:6])
+        tap = self.pg.locator(".kp-group[data-key='%s'] .kp-ok" % key).first
+        tap.tap(timeout=5000) if self.mobile else tap.click(timeout=5000)
+        if not self.until("([k, n]) => !document.querySelector(`.kp-group[data-key='${k}']`) && kzDoubtN(KZ.d) === n", 12, [key, before - 1]):
+            self.problem("In Ordnung: die Zahlung steht noch da oder die Zahl stimmt nicht")
+        self.settle()
+        self.js("route()")
+        if not self.until("n => !!KZ.d && kzDoubtN(KZ.d) === n && !document.querySelector('#main .loading')", 12, before - 1) or key in self.js(shown):
+            self.problem("In Ordnung: nach dem Neuzeichnen wieder da")
+        self.count["Zahlungen in Ordnung"] = self.count.get("Zahlungen in Ordnung", 0) + 1
+        self.snaps.clear(); self.latest.clear()
         self.settle()
 
     def do_new_investment(self, rnd):

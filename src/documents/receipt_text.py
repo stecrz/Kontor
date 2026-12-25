@@ -249,6 +249,11 @@ _DIRECT = re.compile(r"(?i)[\s:*]*(?:%s[\s:*]*)?" % _MONEY)             # betwee
 # what is left (_left)
 _CUT = re.compile(r"(?i)gutschein|gutschrift|rabatt|nachlass|skonto|anzahlung|vorauszahlung|abschlag|abz(?:ü|ue)glich|abzgl"
                   r"|bereits (?:be|ge)zahlt|bereits beglichen|coupon|voucher|discount|down payment|already paid")
+# what a till hands back is no part taken off a sum (Bar 50,00 / Rückgeld -10,00); a tip comes on top of the sum, and what was
+# paid names both together (Summe 40,00 / Trinkgeld 5,00 / Bezahlt 45,00: 45,00 is the payment)
+_CHANGE = re.compile(r"(?i)r(?:ü|ue)ckgeld|wechselgeld|\bzur(?:ü|ue)ck\b|\bchange\b")
+_TIP = re.compile(r"(?i)\b(?:trinkgeld|tips?|gratuity)\b")
+_PAID = re.compile(r"(?i)\b(?:(?:be|ge)zahlt|zahlung|\w*kart(?:e|en\w*)|ec|girocard|maestro|mastercard|visa|v ?pay|amex|debit|credit|card|paid|belastet|charged|summe|gesamt\w*|total|betrag)\b")
 # what may stand between a word naming the total and its amounts (net, tax, what is to pay) -- any other word ends them:
 _SEP = re.compile(r"[\s:;,.()\[\]=+*/|'\"·…_]+|[-–—]+(?=\s|$)")
 _ALSO = re.compile(r"(?i)(?:%s|(?:netto|net|gross|mwst|ust|vat|tax|inkl|incl|zzgl|exkl|excl|mehrwertsteuer|umsatzsteuer|steuer)(?!\w)\.?)" % _MONEY)
@@ -391,7 +396,9 @@ def _taken_off(line: str, n: int, found: List[Tuple[int, int, float]], spans: Li
                 mine.append(found[k])
                 k += 1
             word = _CUT.search(line, at, a)
-            if word:
+            if _CHANGE.search(line, at, a):
+                pass                                     # (handed back at the till: the sum stays the sum)
+            elif word:
                 out.append(((n, word.start()), sum(abs(v) for _, _, v in mine)))
             else:
                 out += [((n, s), -v) for s, _, v in mine if v < 0]
@@ -455,6 +462,25 @@ def _ibans(text: str) -> List[str]:
                 at = end
 
 
+def _with_tip(lines: List[str], total: float, comma: bool) -> float:
+    """The sum with the tip given on top, where the receipt itself says so: a line of the tip behind the sum, then what was paid
+    -- exactly both together, no change handed back (Summe 45,00 / Bezahlt 50,00 / Rückgeld 5,00 names no tip on top)."""
+    if any(_CHANGE.search(ln) for ln in lines):
+        return total
+    seen, tip = False, 0.0
+    for ln in lines:
+        at = 0
+        for a, b, v in _amounts(ln, comma):
+            word = ln[at:a]
+            at = b
+            if tip and _PAID.search(word) and abs(v - total - tip) < 0.005:
+                return v
+            if seen and _TIP.search(word) and 0 < v <= total:
+                tip = v
+            seen = seen or abs(v - total) < 0.005
+    return total
+
+
 def read_fields(text: str) -> Dict[str, Any]:
     """What the text of a receipt says, by fixed rules: the amounts, the total, the dates (newest first), valid IBANs and the
     issuer (its first line with letters). Unknown stays out -- a wrong total is worse than none. The total is what a word
@@ -508,6 +534,8 @@ def read_fields(text: str) -> Dict[str, Any]:
         total = of_top[-1][1] if top == 3 else _left(of_top, cuts)
     elif not said and not unread and guess and plain:
         total = max(plain, key=abs)
+    if total is not None and total > 0 and _TIP.search(text or ""):
+        total = _with_tip(lines, total, comma)
     days = []
     found = [(int(m.group(4)), int(m.group(5)), int(m.group(6))) if m.group(4) else (int(m.group(3)), int(m.group(2)), int(m.group(1)))
              for m in _DATE.finditer(text or "")]

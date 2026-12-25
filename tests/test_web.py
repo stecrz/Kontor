@@ -2802,7 +2802,8 @@ class Privacy(unittest.TestCase):
         cfg = {"areas": [{"name": "Privat"}, {"name": "Beispiel Holding GbR"}],
                "real_estate": [{"name": "Lindenweg 3", "notes": "Mieter Kowalski zahlt pünktlich", "property_account": "u9 | Mietkonto Lindenweg",
                                 "calcs": [{"id": "k1", "name": "Kalkulation Sonnenhof", "inputs": {"name": "Sonnenhof", "partners": [{"name": "Hanna Beispielfrau"}],
-                                                                                                  "loans": [{"name": "Darlehen Kastanienallee", "account": "u7 | Annuitaet Kastanie"}]}}]}],
+                                                                                                  "loans": [{"name": "Darlehen Kastanienallee", "account": "u7 | Annuitaet Kastanie", "note": "Zusage Sparbank Eulenfels"}],
+                                                                                                  "notes": {"purchase_price": "Exposé von Makler Quendelbach"}}}]}],
                "loans": [{"name": "Darlehen Birkenhof", "loan_account": "u5 | Kredit Birkenhof", "source_accounts": ["u1 | Erika Girokonto"], "from_date": "2026-01-01",
                           "booking": {"counterparty": "Bankhaus Lindgruen"}}],
                "companies": [{"area": "b2", "participation": "u6 | Anteil Nordlicht", "counterparty": "Nordlicht Beteiligungen"}],
@@ -2812,7 +2813,7 @@ class Privacy(unittest.TestCase):
         idx = W.own_index(led, cfg, {}, [], [{"path": "Hobby / Segelclub Albatros"}, {"name": "Lebensmittel"}])
         self.assertFalse(idx["empty"])
         for q in ("Erika", "beispiel", "Musterhaus Verwaltung", "Beispiel Holding", "Lindenweg 3", "Kowalski", "Sonnenhof Rendite", "Beispielfrau",
-                  "Zwirnbacher Insolvenz", "Vertrag PV-77812", "Kastanienallee", "Birkenhof", "Bankhaus Lindgruen", "Nordlicht", "Tannenhof", "Segelclub Albatros", "Tarif KV-48A21", "48A21", "DE02120300000000202051",
+                  "Zwirnbacher Insolvenz", "Vertrag PV-77812", "Kastanienallee", "Birkenhof", "Bankhaus Lindgruen", "Nordlicht", "Tannenhof", "Segelclub Albatros", "Tarif KV-48A21", "48A21", "DE02120300000000202051", "Quendelbach Immobilien", "Eulenfels",
                   "850,00 Euro Miete"):
             self.assertTrue(W.privacy_problem(q, idx), q)
         for q in ("Privat versichert", "Girokonto Gebühren", "Holding Struktur", "Lebensmittel Inflation", "Verwaltung Kosten", "Kündigung Vertrag Frist"):     # words for kinds of things

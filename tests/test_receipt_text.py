@@ -69,6 +69,13 @@ TOTALS = [
     ("Brot 2,49\nMilch 1,19\nSumme 3.68\nKarte 3,68", 3.68), ("Tanken 45,00 Liter\nGesamt 80.10 EUR\nMwSt 12,79", 80.1), ("Artikel 19,99\nSumme 19.99", 19.99),
     ("Summe 23.59\nMwSt 3,77", 23.59), ("Summe 24.60\nMwSt 3,93", 24.6), ("Total 18.50\nRow 5, Seats 12,14", 18.5), ("Gesamt 8.05 €\ninkl. MwSt 1,29 €", 8.05),
     ("Endbetrag 31.12 EUR\ndarin MwSt 4,97", 31.12),
+    # the tip on top: what was paid, where the receipt names both together -- else the sum
+    ("Restaurant\nSumme 40,00\nTrinkgeld 5,00\nBezahlt 45,00", 45.0), ("Summe 40,00 Trinkgeld 5,00 Kartenzahlung 45,00", 45.0), ("Zu zahlen 40,00\nMwSt 7% 2,62\nTrinkgeld EUR 5,00\ngirocard EUR 45,00", 45.0),
+    ("Total 40.00\nTip 5.00\nVisa 45.00", 45.0), ("Summe 40,00\nTrinkgeld 5,00", 40.0), ("Summe 40,00\nTrinkgeld ______\nGesamt ______", 40.0),
+    ("Summe 45,00\ndarin Trinkgeld 5,00\nBezahlt 50,00\nRückgeld 5,00", 45.0), ("Summe 40,00\nTrinkgeld 5,00\nBezahlt 40,00", 40.0),
+    ("Trinkgeldkasse 5,00\nSumme 40,00\nKarte 45,00", 40.0), ("Trinkgeld 5,00\nSumme 40,00\nKarte 45,00", 40.0), ("Summe 40,00\nTrinkgeld 5,00\nTisch 45,00", 40.0),
+    # what the till hands back is nothing taken off the sum, with a minus or not
+    ("Summe 40,00\nBar 50,00\nRückgeld -10,00\nMwSt 19% Netto 33,61 Betrag 6,39", 40.0), ("Total 40.00\nCash 50.00\nChange -10.00\nTotal tax 6.39\nTotal net 33.61", 40.0),
     # a fourth review: of two sums of one weight the larger counted, also where something was taken off between them
     ("Shop\nArtikel 1 19,99\nVersand 4,99\nSumme 24,98\nGutschein -10,00\nGesamt 14,98", 14.98),
     ("Hotel Muster\nÜbernachtung 300,00\nGesamtbetrag 300,00 EUR\nAnzahlung -100,00 EUR\nOffener Betrag 200,00 EUR", 200.0),
@@ -204,6 +211,43 @@ class Fields(unittest.TestCase):
                 ("Gesamt 1 150,00 EUR\nZu zahlen 1.150,00 EUR", 1150.0, [1150.0, 150.0])):                # (a word of more weight says it)
             f = R.read_fields(text)
             self.assertEqual((f.get("total"), f.get("amounts")), (total, amounts), text)
+
+    def test_random_receipt_totals(self):
+        """A receipt from a till, drawn at random (items, a voucher, a tip, paid by card or cash with change, the tax table before or
+        after): its total is what was paid for -- the sum less the voucher, with the tip where the receipt names both together --,
+        or none; never another figure of it. Without a voucher it is always found."""
+        import random
+        import fixtures as F
+        for seed in F.fuzz_seeds("Summe aus dem Beleg"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                comma = rnd.random() < 0.8
+                eur = lambda v: ("%.2f" % (v / 100)).replace(".", ",") if comma else "%.2f" % (v / 100)
+                money = lambda v: rnd.choice(("%s", "%s EUR", "EUR %s", "%s €")) % eur(v)
+                items = [rnd.randrange(50, 6000) for _ in range(rnd.randrange(1, 6))]
+                total = sum(items)
+                lines = ["Gasthaus Beispiel"] + ["%s %s" % (rnd.choice(("Suppe", "Saft", "Brot", "Kaffee")), eur(v)) for v in items]
+                lines.append("%s %s" % (rnd.choice(("Summe", "Gesamt", "Total", "Gesamtbetrag", "SUMME")), money(total)))
+                cut = rnd.randrange(1, total) if rnd.random() < 0.25 else 0
+                if cut:
+                    lines += ["%s %s%s" % (rnd.choice(("Gutschein", "Rabatt")), rnd.choice(("", "-")), eur(cut)), "%s %s" % (rnd.choice(("Gesamt", "Zu zahlen", "Endbetrag")), money(total - cut))]
+                owed, may = total - cut, {total - cut}
+                net = round(owed / 1.19)
+                tax = ["19% MwSt " + eur(owed - net), "Netto %s MwSt %s Brutto %s" % (eur(net), eur(owed - net), eur(owed)), "Summe netto " + eur(net)][:rnd.randrange(4)]
+                before = rnd.random() < 0.5
+                lines += tax if before else []
+                tip = rnd.randrange(1, max(2, owed // 5)) if rnd.random() < 0.4 else 0
+                if tip:
+                    lines.append("%s %s" % (rnd.choice(("Trinkgeld", "Trinkgeld:", "Tip")), money(tip)))
+                if rnd.random() < 0.5:
+                    lines.append("%s %s" % (rnd.choice(("Bezahlt", "Karte", "Kartenzahlung", "girocard", "Visa", "Mastercard")), money(owed + tip)))
+                    may = {owed + tip}
+                else:
+                    given = (owed + tip) // 1000 * 1000 + rnd.choice((1000, 2000, 5000))
+                    lines += ["%s %s" % (rnd.choice(("Bar", "Gegeben")), money(given)), "%s %s%s" % (rnd.choice(("Rückgeld", "Zurück", "Wechselgeld")), rnd.choice(("", "-")), eur(given - owed - tip))]
+                lines += [] if before else tax
+                got = R.read_fields("\n".join(lines)).get("total")
+                self.assertIn(None if got is None else round(got * 100), may | ({None} if cut else set()), lines)
 
     def test_after_something_taken_off_the_later_sum_counts(self):
         """Of two sums of one weight (Summe, Gesamt, Betrag) the larger counted -- also where a voucher, a discount or a down
