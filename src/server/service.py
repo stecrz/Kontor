@@ -8331,15 +8331,16 @@ def make_handler(app: App):
                 run = running_balances(app, str(q.get("account") or "")) \
                     if q.get("account") and SORTS.get(str(q.get("sort") or "date"), SORTS["date"]) is SORTS["date"] else None
                 other: Dict[str, float] = {}             # amounts in another currency: never in the sum in euros (Kontor does not convert)
-                for t in hits:
-                    if t.get("currency"):
-                        other[t["currency"]] = round(other.get(t["currency"], 0.0) + t["amount"], 2)
+                euros = [t["amount"] for t in hits if not t.get("currency")]
+                foreign = [t for t in hits if t.get("currency")] if len(euros) < len(hits) else []
+                for t in foreign:
+                    other[t["currency"]] = round(other.get(t["currency"], 0.0) + t["amount"], 2)
                 bal = [dict(currency=t.get("currency"), balance_after=run.get(t["id"])) for t in hits] if run is not None else []
                 lst = {"key": key, "ums": ums, "hits": hits, "run": run, "meta": {
-                    "hits": len(hits), "sum": round(sum(t["amount"] for t in hits if not t.get("currency")), 2), "sum_other": other,
-                    "hits_other": sum(1 for t in hits if t.get("currency")), "total": len(ums),
-                    "years": sorted({t["date"][:4] for t in ums}, reverse=True), "balance_column": run is not None,
-                    "widest": {"amount": tx_widest(hits, "amount"), "balance_after": tx_widest(bal, "balance_after")}}}
+                    "hits": len(hits), "sum": round(sum(euros), 2), "sum_other": other,
+                    "hits_other": len(foreign), "total": len(ums),
+                    "years": sorted({d[:4] for d in {t["date"] for t in ums}}, reverse=True), "balance_column": run is not None,
+                    "widest": {"amount": tx_widest([{"amount": end(euros)} for end in (min, max) if euros] + foreign, "amount"), "balance_after": tx_widest(bal, "balance_after")}}}
                 if q.get("list"):
                     lst["meta"]["list"] = app.tx_lists.put(lst)
             else:
