@@ -82,9 +82,42 @@ def _add(y: int, m: int, n: int) -> Tuple[int, int]:
     return y, m
 
 
+def _formed(obj: Any) -> dict:
+    """The inputs as a copy whose parts are of the kind that is read (a group a group, a list a list of groups); null is
+    left out and gets its default. Anything else: ValueError -- once an error of the service."""
+    wrong = lambda: ValueError(tr("s_objekt_eingaben_ungueltig"))
+
+    def group(d: dict, *keys: str) -> None:
+        for k in keys:
+            if d.get(k) is None:
+                d.pop(k, None)
+            elif not isinstance(d[k], dict):
+                raise wrong()
+
+    def rows(d: dict, *keys: str) -> None:
+        for k in keys:
+            if d.get(k) is None:
+                d.pop(k, None)
+            elif not isinstance(d[k], list) or not all(isinstance(x, dict) for x in d[k]):
+                raise wrong()
+
+    if obj is not None and not isinstance(obj, dict):
+        raise wrong()
+    o = copy.deepcopy(obj or {})
+    group(o, "closing_costs", "rent", "costs", "sale")
+    group(o.get("rent") or {}, "index")
+    rows(o, "loans", "partners")
+    rows(o.get("costs") or {}, "items")
+    for l in o.get("loans") or []:
+        rows(l, "special_repayments")
+    if not all(isinstance(g.get("name") or "", str) for g in o.get("partners") or []):          # (its own, also where the area's count)
+        raise wrong()
+    return o
+
+
 def normalize(obj: dict) -> dict:
     """Eingaben mit Standardwerten auffuellen (veraendert das Original nicht)."""
-    o = copy.deepcopy(obj or {})
+    o = _formed(obj)
     o.setdefault("name", "Objekt")
     o.setdefault("kind", "commercial")
     nk = o.setdefault("closing_costs", {})
@@ -189,6 +222,16 @@ def pruefe(o: dict) -> None:
         if _d(v) is None:
             raise ValueError(tr("s_s_kein_datum_jjjj_mm") % label)
 
+    def text(d, *keys):                                  # a text, or nothing: anything else reached the page and the Excel file as it was
+        if not all(d.get(k) is None or (isinstance(d[k], str) and len(d[k]) <= 200) for k in keys):
+            raise ValueError(tr("s_objekt_eingaben_ungueltig"))
+
+    def switch(d, *keys):
+        if not all(d.get(k) is None or isinstance(d[k], bool) for k in keys):
+            raise ValueError(tr("s_objekt_eingaben_ungueltig"))
+
+    text(o, "name", "kind")
+    switch(o, "tax_refund_in_cashflow")
     num(o.get("purchase_price"), tr("re_kaufpreis"), 0)
     dat(o.get("transfer_date"), tr("s_uebergang"), required=True)
     num(o.get("horizon_years"), tr("re_horizont"), 1, 60)
@@ -224,13 +267,16 @@ def pruefe(o: dict) -> None:
     if items not in (None, "") and (not isinstance(items, list) or len(items) > 100):
         raise ValueError(tr("re_kostenposten_ungueltig"))
     for it in items or []:
-        if not isinstance(it, dict) or not isinstance(it.get("name") or "", str) or len(it.get("name") or "") > 200:
+        if not isinstance(it, dict):
             raise ValueError(tr("re_kostenposten_ungueltig"))
+        text(it, "name")
         num(it.get("amount_pa"), tr("re_kostenposten_n") % (it.get("name") or "?"), 0)
     names = set()
     for i, l in enumerate(o.get("loans") or []):
         if not isinstance(l, dict):
             raise ValueError(tr("s_darlehen_d_ungueltig") % (i + 1))
+        text(l, "name", "maturity_kind", "account", "settlement")
+        switch(l, "deductible")
         label = tr("re_darlehen_n") % (l.get("name") or i + 1)
         if l.get("name") in names:
             raise ValueError(tr("re_name_doppelt") % label)
@@ -263,6 +309,7 @@ def pruefe(o: dict) -> None:
     for g in ges:
         if not isinstance(g, dict):
             raise ValueError(tr("s_gesellschafter_ungueltig"))
+        text(g, "name")
         total += num(g.get("share_percent"), tr("re_ges_anteil") % (g.get("name") or "?"), 0, 100)
         num(g.get("tax_rate_percent"), tr("re_ges_steuersatz") % (g.get("name") or "?"), 0, 100)
     if ges and abs(total - 100.0) > 0.05:
@@ -293,7 +340,7 @@ class _Loan:
         self.betrag = _f(cfg.get("amount"))
         self.rate = _f(cfg.get("interest_percent"))
         self.art = cfg.get("kind") or "annuity"
-        self.abziehbar = bool(cfg.get("deductible", True))
+        self.abziehbar = cfg.get("deductible") is not False                # (nothing said: deductible, as the page shows it)
         self.jaehrlich = (cfg.get("settlement") or "monthly") == "yearly"
         b = _d(cfg.get("begin"))
         self.beginn = (b.year, b.month) if b else start
@@ -415,7 +462,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     ges = [{"name": g.get("name") or "Gesellschafter", "share": _f(g.get("share_percent")) / 100.0, "rate_list": _f(g.get("tax_rate_percent")) / 100.0,
             "me": g.get("me") is True} for g in (o.get("partners") or [])]
     aussch = _f(o.get("distribution_percent")) / 100.0
-    erstattung_cf = bool(o.get("tax_refund_in_cashflow", True))
+    erstattung_cf = o.get("tax_refund_in_cashflow") is not False
     wert_g = _f(o.get("appreciation_percent")) / 100.0
     vk = o.get("sale") or {}
     vk_jahr = int(_f(vk.get("year"))) if vk.get("year") not in (None, "") else None
