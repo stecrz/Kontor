@@ -583,7 +583,7 @@ function toastQuiet(msg, ms) { const t = $('#toast'); if (!t._until || Date.now(
 // (a plain click says to hold). The button's own click handlers stay as they are: its click gets through only after the hold
 // (HELD.ok); a click without any press (VoiceOver, Voice Control, a script of the page) counts as held -- it is no slip of the hand.
 const HOLD_MS = 800;
-const HELD = {btn: null, at: 0, timer: 0, ok: false, keyed: false, keyUntil: 0, downAt: -1e9, after: false, afterUntil: 0, x: 0, y: 0};
+const HELD = {btn: null, at: 0, since: 0, timer: 0, ok: false, keyed: false, keyUntil: 0, downAt: -1e9, after: false, afterUntil: 0, x: 0, y: 0};
 (() => {
   const of = e => (e.target && e.target.closest) ? e.target.closest('button.hold') : null;
   const isKey = e => e.key === 'Enter' || e.key === ' ';
@@ -600,19 +600,23 @@ const HELD = {btn: null, at: 0, timer: 0, ok: false, keyed: false, keyUntil: 0, 
     HELD.ok = true; try { b.click(); } finally { HELD.ok = false; }
     setTimeout(() => b.classList.remove('held'), 700);              // (drawn anew by then, mostly; else it runs back)
   };
-  const begin = b => {
+  // the page busy just then: the times of the press itself count, not when they are handled -- let go after long enough it acts,
+  // though the timer has not come yet; a timer that comes late waits a moment for a release that was earlier (it did nothing then)
+  const release = e => { if (HELD.btn && e.timeStamp - HELD.since >= HOLD_MS) { clearTimeout(HELD.timer); fire(); } else stop(); };
+  const due = () => { if (performance.now() - HELD.at > HOLD_MS + 20) HELD.timer = setTimeout(fire, 40); else fire(); };
+  const begin = (b, e) => {
     if (HELD.btn || b.disabled) return false;
     // a field still being typed in is left first, as a click would leave it: the amount is shown as Kontor reads it before the
     // hold ends (on the iPhone the finger on a button keeps the keyboard's field until it is lifted -- after the booking)
     const a = document.activeElement; if (a && a !== b && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
-    HELD.btn = b; HELD.at = performance.now(); b.style.setProperty('--hold-ms', HOLD_MS + 'ms'); b.classList.add('holding');
-    HELD.timer = setTimeout(fire, HOLD_MS); return true;
+    HELD.btn = b; HELD.at = performance.now(); HELD.since = e.timeStamp; b.style.setProperty('--hold-ms', HOLD_MS + 'ms'); b.classList.add('holding');
+    HELD.timer = setTimeout(due, HOLD_MS); return true;
   };
   document.addEventListener('pointerdown', e => {
     HELD.afterUntil = 0;                                    // a new press: its own click counts
     const b = of(e); if (!b || e.button !== 0) return;
     HELD.downAt = performance.now();
-    if (begin(b)) { HELD.keyed = false; HELD.x = e.clientX; HELD.y = e.clientY; try { b.setPointerCapture(e.pointerId); } catch (er) { /* (no capture: the move out still ends it) */ } }
+    if (begin(b, e)) { HELD.keyed = false; HELD.x = e.clientX; HELD.y = e.clientY; try { b.setPointerCapture(e.pointerId); } catch (er) { /* (no capture: the move out still ends it) */ } }
   }, true);
   document.addEventListener('pointermove', e => {          // off the button while held: let go of it, as on iOS (moved itself -- the
     const b = HELD.btn; if (!b || HELD.keyed) return;       // keyboard going down -- with the finger still: held on)
@@ -621,20 +625,20 @@ const HELD = {btn: null, at: 0, timer: 0, ok: false, keyed: false, keyUntil: 0, 
     if (out && Math.hypot(e.clientX - HELD.x, e.clientY - HELD.y) > m) stop(true);
   }, true);
   const lift = () => { if (HELD.after) { HELD.after = false; HELD.afterUntil = performance.now() + 400; } };
-  document.addEventListener('pointerup', () => { lift(); if (!HELD.keyed) stop(); }, true);
+  document.addEventListener('pointerup', e => { if (!HELD.keyed) release(e); lift(); }, true);
   document.addEventListener('pointercancel', () => { lift(); if (!HELD.keyed) stop(true); }, true);          // (scrolled: no note)
   document.addEventListener('keydown', e => {
     if (!isKey(e)) return;
     if (HELD.keyed) { e.preventDefault(); return; }         // still held after it acted: the key repeating acts on nothing else
     const b = of(e); if (!b) return;
     e.preventDefault(); if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (begin(b)) HELD.keyed = true;
+    if (begin(b, e)) HELD.keyed = true;
   }, true);
   document.addEventListener('keyup', e => {
     if (!isKey(e)) return;
     if (HELD.keyed || of(e)) e.preventDefault();             // (no click of its own at the key's release -- on whatever has the focus now)
     HELD.keyUntil = performance.now() + 150;
-    if (HELD.keyed) { HELD.keyed = false; stop(); }
+    if (HELD.keyed) { release(e); HELD.keyed = false; }
   }, true);
   document.addEventListener('click', e => {
     if (HELD.ok) return;
@@ -1966,7 +1970,7 @@ async function pollStatus(all) {
 // stood in (or saved with Enter), the field keeps the cursor where it was (a new investment's name, selected to be typed over). -> drawn
 (function typedListeners() { const m = $('#main'); m.addEventListener('input', e => { e.target.__typed = true; }); m.addEventListener('change', e => { e.target.__typed = false; }); })();
 async function redrawQuiet() {
-  if ($('#drawer').classList.contains('open') || DIRTY.on) return false;
+  if ($('#drawer').classList.contains('open') || DIRTY.on || HELD.btn) return false;          // (a button being held: drawn anew it would be gone from under the finger, the hold lost)
   const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search)$/.test(a.type))) ? a : null;
   if (f && f.__typed) return false;
   const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
@@ -6324,7 +6328,7 @@ function bindCfCharts(main) {
     if (e.key === 'Escape' && CF.pieSel) { e.preventDefault(); CF.pieSel = null; hide(); cfDrawPie(); }
     else if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-pie]')) { e.preventDefault(); pin(e.target.closest('[data-pie]')); } });
   let last = wrap.clientWidth;
-  CF.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on) return; const w = $('.cf-charts'); if (w && Math.abs(w.clientWidth - last) > 2) { last = w.clientWidth; draw(); } }));
+  CF.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on) return; const w = $('.cf-charts'); if (w && Math.abs(w.clientWidth - last) > 2) { last = w.clientWidth; draw(); drawerKeep(); } }));          // (the figure in the side panel stays marked, however late)
   CF.ro.observe(wrap);
 }
 
@@ -10416,7 +10420,7 @@ function kwWatch(r, wait = 4000) {
     if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r || document.hidden) return;
     let n; try { n = await api('/api/categories/written'); } catch (e) { return; }
     if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r) return;
-    if (n.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join() !== was) return route();
+    if (!HELD.btn && n.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join() !== was) return route();          // (a button being held: at the next look)
     kwWatch(r, Math.min(30000, wait * 2));
   }, wait);
 }

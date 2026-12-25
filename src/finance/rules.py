@@ -762,9 +762,11 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         # entered before the adjustment but dated later changes the value of this day, not of the adjustment's (a night's
         # case, 3.17.89 -- the balance then is the exact value of the earlier day, a cent from this day's by chance)
         return i > 0 and mine[i - 1][1] == mine_top[i - 1] > series.newest(d) and not series.moved(mine[i - 1][0], d)
-    want_now, src_now, unknown_now = series.at(None)
-    if abs(want_now - target.balance) >= 0.005 and not unknown_now and stays(None, round(target.balance - twice, 2), src_now):
-        want_now = round(target.balance - twice, 2)
+    exact_now, src_now, unknown_now = series.at(None)
+    want_now, had = exact_now, round(target.balance - twice, 2)
+    kept = abs(exact_now - target.balance) >= 0.005 and not unknown_now and stays(None, had, src_now)
+    if kept:
+        want_now = had
     preview.update(target=target.uuid, ist=round(target.balance, 2), soll=want_now, source=src_now, diff=round(want_now - target.balance, 2),
                    retro_count=0, back_sum=0.0, open=0, unknown=[], cycle="monthly" if monthly else "daily",
                    begin=start.isoformat() if isinstance(start, date) else None, booked_today=booked_today)
@@ -806,12 +808,18 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
                      group=group, retro=not new)
         t = _emit(res, ledger, p, edits)
         used.add(tag)
+        # made last of all, also for an earlier day: a later day's cent of old no longer stays by itself -- its own booking
+        # planned in this run, not in the next one (a night of 3.18.299: a cent waited again right after "Heute buchen")
+        k = bisect_right(mine_days, day)
+        mine.insert(k, (day, _seq(t))); mine_days.insert(k, day); mine_top[k:] = [_seq(t)] * (len(mine) - k)
         if d is not None:
             posted += t.amount
         preview["open"] += 1
         if p.retro:
             preview["retro_count"] += 1
             preview["back_sum"] = round(preview["back_sum"] + p.amount, 2)
+    if kept and preview["open"] and not stays(None, round(target.balance - twice, 2), src_now):          # (... nor today's: the Soll is the exact value)
+        preview.update(soll=exact_now, diff=round(exact_now - had, 2))
     if unknown_months:
         preview["unknown"] = unknown_months
         res.info.append(tr("s_wert_unbekannt") % (rule, ", ".join(unknown_months[:6]) + (" …" if len(unknown_months) > 6 else ""),

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.304 (2026-12-25 01:27)
+- Auto-Buchungen: Nach „Heute buchen“ oder dem Freigeben wartet kein einzelner Cent mehr nach
+- Knöpfe zum Halten: lang genug gehalten gilt auch, wenn der Mac gerade beschäftigt ist oder die Seite sich im Hintergrund aktualisiert; zu früh losgelassen bewirkt nie etwas
+- Cashflow: Die angeklickte Zelle bleibt umrandet, solange ihr Seitenfenster offen ist – auch wenn sich die Fenstergröße ändert
+- Entwicklung: Nachtlauf – gefundene Fälle fest aufgenommen, drei Prüfungen berichtigt (Zeile beim Einlesen, Suchoptionen unter offenem Filter, Demo auf langsamem Rechner)
+
 ## 3.18.303 (2026-12-24 16:08)
 - Steuer: Anlage FE-V-Objekt 2025 – alle Zeilen und Kennzahlen am amtlichen Vordruck geprüft, kein „ungeprüft“ mehr
 - Steuer: Vorsteuer steht dort wie im Vordruck unter dem Überschuss

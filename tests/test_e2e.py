@@ -11077,6 +11077,9 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["purchase_price"], 1500000)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["amount"], 1200000)
                 self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200}], "always"))
+                # (on the page too, not only in the file: the settings put back below are the page's -- on a slow machine they came
+                # without the price just saved, and the comparison further down showed 0 €)
+                until(pg, "(((S.CFG.real_estate || [])[0] || {}).calcs || []).some(k => (k.inputs || {}).purchase_price === 1500000)")
                 # in a partnership's area naming its partners (kept there): the scenario shows them read-only, "ich" marked, and computes
                 # with them; its own list chosen starts as their copy, the area's chosen back shows them again
                 pg.evaluate("""async () => { const c = JSON.parse(JSON.stringify(S.CFG)), a = c.areas.find(b => b.name === 'Alpha GbR');
@@ -14717,6 +14720,16 @@ class PageFlowsBrowserTest(unittest.TestCase):
             # an address that is no page (a name every object has): the overview
             pg.evaluate("location.hash = '#constructor'")
             until(pg, "S.tab === 'overview' && document.querySelector('#page-title').textContent.startsWith(t('uebersicht'))")
+            # cash flow: the cell in the side panel stays framed when the charts are drawn anew behind it, however late that comes (the
+            # window's width changed; a busy Mac: the page making room came after the panel had marked it)
+            pg.evaluate("location.hash = '#cashflow'"); pg.wait_for_selector("#cf-heat .cf-heat-n.open"); quiet(pg)
+            pg.click("#cf-heat .cf-heat-n.open >> nth=0"); pg.wait_for_selector("#drawer.open #cftx-page"); pg.wait_for_timeout(600)
+            size = pg.viewport_size
+            for width in (size["width"] - 60, size["width"]):
+                pg.evaluate("window.__cell = document.querySelector('.dr-src'); window.__cell.id"); pg.set_viewport_size({"width": width, "height": size["height"]})
+                until(pg, "!document.contains(window.__cell)")
+                until(pg, "document.querySelectorAll('.dr-src').length === 1 && document.querySelector('.dr-src').title === window.__cell.title && DRW.src === document.querySelector('.dr-src')", 3)
+            pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer.open') && !document.querySelector('.dr-src')")
             # tax: the share as it is counted with, not rounded to whole per cent
             pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
             tax = run("const e = S.DATA.tax.entities.find(x => x.share), was = e.share; e.share = 0.125; S.steuerEnt = e.uuid; try { return vSteuer(); } finally { e.share = was; }")
@@ -17815,6 +17828,25 @@ class PageLogicBrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(150); self.assertEqual(pg.evaluate("[window.__n, window.__else]"), [n0 + 1, 0], way)
                     self.assertTrue(pg.evaluate("!!document.querySelector('#hy')"), way); pg.evaluate(back)
                 n0 = n(); pg.click("#hx", delay=HELD); pg.wait_for_timeout(100); self.assertEqual(n(), n0 + 1)          # ... and the next press acts again
+                # the page busy while it is let go (a night of 3.18.299: held long enough, nothing happened -- the browser handed over
+                # the release before the timer): the press's own times count -- long enough: once; too early: nothing, however late the page is
+                busy = "([from, len]) => setTimeout(() => { const end = performance.now() + len; while (performance.now() < end); }, from)"
+                for way in ("mouse", "Enter"):
+                    for held, times in ((ms + 150, 1), (ms // 2, 0)):
+                        n0 = n(); pg.wait_for_timeout(500); pg.mouse.move(210, 210); pg.focus("#hx")
+                        pg.mouse.down() if way == "mouse" else pg.keyboard.down(way)
+                        pg.evaluate(busy, [ms // 4, ms + 200]); time.sleep(held / 1000.0)          # (busy from a quarter of it until well after both)
+                        pg.mouse.up() if way == "mouse" else pg.keyboard.up(way)
+                        pg.wait_for_timeout(ms); self.assertEqual(n() - n0, times, (way, held)); self.assertFalse(holding(), (way, held))
+                # a report done meanwhile draws the page anew in the background -- not while a button of it is held (the button was gone
+                # from under the finger, nothing happened: "Rückgängig" under Eingetragen); put off, drawn at the next look
+                pg.evaluate("location.hash = '#transactions'"); until(pg, "S.tab === 'transactions' && !!document.querySelector('#bl-folder')"); quiet(pg)
+                pg.evaluate("""() => { const b = document.createElement('button'); b.id = 'hm'; b.className = 'hold'; b.textContent = 'Halten'; b.style.cssText = 'position:fixed;left:500px;top:300px;z-index:9999';
+                    window.__m = 0; b.addEventListener('click', () => { window.__m++; }); document.querySelector('#main').appendChild(b); }""")
+                pg.mouse.move(510, 310); pg.mouse.down(); pg.wait_for_timeout(ms // 4)
+                self.assertFalse(pg.evaluate("async () => redrawQuiet()")); pg.wait_for_timeout(ms); pg.mouse.up(); pg.wait_for_timeout(100)
+                self.assertEqual(pg.evaluate("window.__m"), 1)
+                self.assertTrue(pg.evaluate("async () => redrawQuiet()")); self.assertFalse(pg.evaluate("!!document.querySelector('#hm')"))
                 pg.evaluate("window.__plain = 0; const o = document.createElement('button'); o.id = 'hz'; o.style.cssText = 'position:fixed;left:400px;top:200px;z-index:9999'; o.textContent = 'x'; o.onclick = () => { window.__plain++; }; document.body.appendChild(o)")
                 pg.click("#hz"); self.assertEqual(pg.evaluate("window.__plain"), 1); pg.evaluate("document.querySelector('#hz').remove()")          # ... and a click right after, elsewhere
                 pg.keyboard.press("Escape"); pg.evaluate("document.querySelector('#hx').remove()")

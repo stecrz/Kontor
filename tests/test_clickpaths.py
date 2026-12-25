@@ -115,6 +115,9 @@ FOUND_CLICKS += [530915050, 258368548, 168426436, 137276480]     # the night of 
                                 # "Datei wählen …" without tooltip or "?" (its explanation stood outside the card)
 FOUND_CLICKS += [816183013]     # (that night, under load only): the answer's end arrived just as the page left its conversation -- the
                                 # mark kept the conversation on screen then (none) instead of the answer's, and led nowhere
+FOUND_CLICKS += [206592213, 194420796, 654109755]     # the night of 3.18.299: the search's options pressed under a filter's open panel
+                                # (the walk's own); a button held long enough did nothing (the page busy as it was let go); the running
+                                # line fed without what Kontor sends first (the walk's own; nine more alike)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -2223,7 +2226,10 @@ class Walk:
     def read_line_case(self):
         """The running line of an answer, fed a random run of its events (as the page gets them): "Liest ein … N %" stands in
         it exactly while the newest of them is how far the model has read (below 100) -- after a step (a lookup) behind its name,
-        never a figure left over from the step before, once the model writes or the next step begins."""
+        never a figure left over from the step before, once the model writes or the next step begins. First of them, as Kontor
+        sends them, what the answer is at (Job.status, always before the first of the others): now and then the model starting
+        first -- the line says that and nothing else --, then "thinking". (A night of 3.18.299: fed without it, the page went by
+        how it last knew the model -- not running yet: "Modell wird gestartet …", as it should.)"""
         labels = ["Schlägt in der Hilfe nach · Umsätze & Belege", "Liest diese Seite", "Sucht Umsätze · <Miete> \"2026\"", "Rechnet · 1+1"]
         seq, pct = [], None
         for _ in range(self.rnd.randint(4, 24)):
@@ -2235,6 +2241,9 @@ class Walk:
                 pct = None
                 seq.append({"type": "think", "text": "x "} if k == "think" else {"type": "delta", "text": "Wort "} if k == "delta"
                            else {"type": "tool", "label": self.rnd.choice(labels), "kind": "read"})
+        seq.insert(0, {"type": "status", "state": "thinking"})
+        if random.Random("model starting %d %d" % (self.c.seed, self.n)).random() < 0.4:          # (drawn apart: the walk stays as it was)
+            seq.insert(0, {"type": "status", "state": "loading"})
         # per event: the line, and the step it names (thoughts before it in the same run, a step last), else ""
         got = self.js("""seq => { const m = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0}, out = [];
             for (const ev of seq) {
@@ -2246,7 +2255,12 @@ class Walk:
             }
             return out; }""", seq)
         head, tail = self.js("t('ki_liest', '@@')").split("@@")          # in the page's language ("Reading… N%" in English)
+        at = {"loading": self.js("t('ki_laedt_modell')"), "thinking": self.js("t('ki_denkt')")}
         for ev, (line, step) in zip(seq, got):
+            if ev["type"] == "status" or line.endswith(at["loading"]):
+                if ev["type"] != "status" or line != at[ev["state"]]:
+                    return self.problem("die Zeile der Antwort stimmt nicht: „%s“ nach %s" % (line[-70:], json.dumps(ev, ensure_ascii=False)))
+                continue
             reading = ev["pct"] if ev["type"] == "reading" and ev["pct"] < 100 else None
             liest = head + str(reading) + tail if reading is not None else ""
             want = step + (" · " + liest if liest else "") if step else liest
@@ -2707,10 +2721,17 @@ class Walk:
                 break
             last = now
             self.pg.wait_for_timeout(80)
+        # now and then the page is busy while it is let go: held long enough or too early by the press's own times, not by when the
+        # page comes to it (a night of 3.18.299; drawn apart: the way stays as it was)
+        busy = way in ("early", "mouse", "touch", "space", "enter") and random.Random("hold busy %d %d" % (self.c.seed, self.n)).random() < 0.4
+        if busy:
+            self.note("Seite beim Loslassen beschäftigt")
         self.js("""(() => { const b = document.querySelector('[data-cp]'); window.__holdHits = 0; window.__holdElse = [];
+            if (%s) b.addEventListener(%s, () => setTimeout(() => { const end = performance.now() + 700; while (performance.now() < end); }, %d), {once: true});
             if (!b.__holdOn) { b.__holdOn = true; b.addEventListener('click', () => { window.__holdHits++; }); }          // (once: a button that stays is held again later)
             if (!window.__holdElseOn) { window.__holdElseOn = true; addEventListener('click', e => { if (e.isTrusted && window.__holdElse && !(e.target.closest && e.target.closest('[data-cp]'))) window.__holdElse.push((e.target.id ? '#' + e.target.id : e.target.tagName) + ' „' + (e.target.textContent || '').trim().slice(0, 30) + '“'); }); }
-            document.querySelector('#toast').classList.add('hidden'); })()""")
+            document.querySelector('#toast').classList.add('hidden'); })()""" % ("true" if busy else "false", "'keydown'" if way in ("space", "enter") else "'pointerdown'",
+                                                                                  ms // 4 if way == "early" else ms - 150))
         loc = self.pg.locator("[data-cp='1']").first
         if way in ("space", "enter"):
             key = " " if way == "space" else "Enter"
@@ -2728,7 +2749,7 @@ class Walk:
             box = loc.bounding_box()
             self.pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             self.pg.mouse.down(); self.pg.wait_for_timeout({"click": 40, "early": ms // 2}.get(way, ms + 250)); self.pg.mouse.up()
-        self.pg.wait_for_timeout(150 if way != "touch" else 500)
+        self.pg.wait_for_timeout((150 if way != "touch" else 500) + (700 if busy else 0))
         hits, held = self.js("window.__holdHits"), way in ("mouse", "touch", "space", "enter")
         if hits:                                          # (it wrote or took back: what the pages show changes with it, as for Zuordnen)
             self.snaps.clear(); self.latest.clear()
@@ -2846,6 +2867,11 @@ class Walk:
         else:
             word = " ".join(pre + ('"%s"' % x if any(c.isspace() or c in "|:^()" for c in x) or x.startswith("-") else x) for x in (" ".join(p.split()) for p in v.split('"')) if x)
         self.note("Suchoption: %s %s %r" % (k, "enthält nicht" if neg else "enthält", v))          # (und/oder: noted once chosen below)
+        if self.js("!!document.querySelector('#main details.fpop[open]:not(#uf-f-qopt)')"):          # another filter's panel still open lies over
+            self.note("anderer Filter zu")                                  # it (a night of 3.18.299): closed by a press on the search, as a user goes on
+            (self.pg.locator("#uf-q").tap if self.mobile else self.pg.locator("#uf-q").click)(position={"x": 24, "y": 8}, timeout=5000)
+            if not self.until("!document.querySelector('#main details.fpop[open]:not(#uf-f-qopt)')", 3):
+                return self.problem("ein offener Filter bleibt offen, wenn daneben in die Suche gedrückt wird")
         if not self.js("document.querySelector('#uf-f-qopt').open"):
             (self.pg.locator("#uf-f-qopt > summary").tap if self.mobile else self.pg.locator("#uf-f-qopt > summary").click)(timeout=5000)
             if not self.until("document.querySelector('#uf-f-qopt').open", 5):
@@ -3594,6 +3620,12 @@ class FoundTest(_Kontor, unittest.TestCase):
             app.assistant_stop(); app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
 
+    def wait_asked(self, pg, asked, seconds=20):
+        end = time.time() + seconds
+        while not asked.is_set() and time.time() < end:
+            pg.wait_for_timeout(20)
+        self.assertTrue(asked.is_set(), "the page never asked")
+
     def test_demo_after_requests_of_the_locked_session(self):
         # the night of 3.17.98 (11 demo cases, step 0): the way into the demo locks the real Kontor first; what the overview had
         # asked just before (open items, the assistant's status, the offline copy) came back 401 on a slow runner -- the session
@@ -3605,12 +3637,13 @@ class FoundTest(_Kontor, unittest.TestCase):
         c.kind, c.device, c.assistant, c.lang = "demo", "mac", False, "de"
         d = tempfile.mkdtemp(prefix="kontor-found-")
         app, store, day = self.world(c, d)
-        locked, refused = threading.Event(), []
+        locked, asked, refused = threading.Event(), threading.Event(), []
         base_handler = make_handler(app)
 
         class Held(base_handler):
             def do_GET(self):
                 if urlsplit(self.path).path in ("/api/transactions", "/api/assistant/status", "/api/offline/verifier") and not locked.is_set():
+                    asked.set()
                     if locked.wait(10) and self._session() is None:
                         refused.append(urlsplit(self.path).path)
                 return super().do_GET()
@@ -3631,7 +3664,12 @@ class FoundTest(_Kontor, unittest.TestCase):
                 errors = []
                 pg.on("pageerror", lambda e: errors.append("Skriptfehler: %s" % e))
                 pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-                self.sign_in(pg, base, c, errors)
+                enter = self.demo_in                                          # locked only once one of them is on its way (a night of 3.18.299: on a
+                self.demo_in = lambda pg, errors: (self.wait_asked(pg, asked), enter(pg, errors))          # slow runner the page had asked none yet -- no race)
+                try:
+                    self.sign_in(pg, base, c, errors)
+                finally:
+                    del self.demo_in
                 self.assertTrue(refused)                                      # the race happened ...
                 self.assertTrue(pg.evaluate("demoOn() && DEMO_PAGE"))         # ... the demo stands ...
                 self.assertEqual(errors, [])                                  # ... and its 401s are no fault

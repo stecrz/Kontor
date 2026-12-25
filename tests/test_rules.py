@@ -480,6 +480,21 @@ class RoundingTests(unittest.TestCase):
             # ... and in the order they came in (September first): Kontor's last adjustment set that balance -- it stays
             led = make_ledger(dict(raw, **{"priv.bet.ga": 617.28}), [pay, dict(sept, id=octo["id"]), dict(octo, id=sept["id"])])
             self.assertEqual([p.amount for p in plan_all(led, cfg, today).proposals if p.kind == "value" and p.booking_date >= date(2026, 10, 1)], [], cycle)
+        # a cent of old that stays (617.28 in October), and earlier days to book whose sum is nothing (deleted in MoneyMoney):
+        # made last, they end the October cent's stay -- booked in the same run, nothing waits again right after (a night of 3.18.299)
+        early = [F.tx("ga.kk", date(2026, 8, 3), 100.0, "Kunde", "Rechnung"), F.tx("ga.kk", date(2026, 9, 3), -100.0, "Kunde", "Storno")]
+        pay = F.tx("ga.kk", date(2026, 10, 1), 1234.57, "Kunde", "Rechnung")
+        for cycle in ("daily", "monthly"):
+            cfg["companies"][0].update(retroactive_from="all", cycle=cycle)
+            octo = F.tx("priv.bet.ga", date(2026, 10, 1), 617.28, "Alpha GbR", "Anteilswertanpassung · #kontor-wert-20261001-1")
+            led = make_ledger(dict(raw, **{"priv.bet.ga": 617.28}), early + [pay, octo])
+            res = plan_all(led, cfg, today)
+            value = [(p.booking_date, p.amount) for p in res.proposals if p.kind == "value"]
+            days = [date(2026, 8, 3), date(2026, 9, 3), date(2026, 10, 1)] if cycle == "daily" else [date(2026, 8, 31), date(2026, 9, 30), date(2026, 10, 31)]
+            self.assertEqual(value, list(zip(days, [50.0, -50.0, 0.01])), cycle)
+            self.assertEqual([pv["soll"] for pv in res.preview], [617.29], cycle)                  # the Soll shown: what it is then
+            self.assertAlmostEqual(led.resolve("Beteiligung an Alpha GbR").balance, 617.29, 2)
+            self.assertEqual([p.amount for p in plan_all(led, cfg, today).proposals], [], cycle)     # booked: nothing waits
         cfg["companies"][0].update(retroactive_from="", cycle="daily")
 
 
