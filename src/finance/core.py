@@ -29,13 +29,16 @@ import depreciation
 import leases
 import letters
 import price_index
+import property_years
 import realestate
+import service_charges
 import categorize
 from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store, plain_copy
 from tax import build_tax
+import vat
 from i18n import tr, trn
 
 log = logging.getLogger("kontor.core")
@@ -1884,9 +1887,12 @@ def immo_results(config: dict, today: date) -> Dict[str, dict]:
             log.warning("Property %s: calculation failed (%s)", im.get("id"), type(e).__name__)
             out[str(im.get("id"))] = {"error": str(e)}
             continue
+        o = res["inputs"]
         out[str(im.get("id"))] = {"calc": k.get("id"), "name": k.get("name"), "figures": res["figures"], "years": res["years"],
                                   "hints": res["hints"], "loan_names": res["loan_names"], "start": res["start"],
-                                  "series_data": realestate.planreihen(res)}
+                                  "series_data": realestate.planreihen(res), "partners": realestate.taxed_partners(o),
+                                  "utilities_month": realestate._f(o["rent"].get("utilities_month")),
+                                  "deductible_loans": [str(x.get("name")) for x in o["loans"] if x.get("deductible", True)]}
     return out
 
 
@@ -1900,6 +1906,68 @@ def immo_afa_map(config: dict, results: Dict[str, dict]) -> Dict[str, Dict[str, 
         obj = (norm_cat(im.get("category") or "").split(" / ")[-1] if im.get("category") else "") or str(im.get("name") or "")
         out[obj] = {str(j["year"]): j["depreciation"] for j in r["years"]}
     return out
+
+
+def tax_with_parts(ledger: Ledger, config: dict, today: date, bereiche: List[dict], roles: Dict[str, str],
+                   results: Dict[str, dict]) -> List[dict]:
+    """The tax overview, and with it what each property's result is made of (property_years.from_tax) -- as a list: kept and copied
+    as plain values (_cached, storage.plain_copy)."""
+    forms: dict = {}
+    out = build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, results), forms=forms)
+    return [out, property_years.from_tax(forms, out, config, lambda *a: vat.rate_in(config, *a),
+                                         lambda im: service_charges.settings(im.get("charges"))["cats"])]
+
+
+def property_accounts(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: List[dict], steuer: dict, objekte: Dict[str, dict],
+                      results: Dict[str, dict], anlagen: List[dict], immobilien: List[dict], today: date) -> None:
+    """Each property's account by year (property_years.account) into its entry of the dataset -- from the tax overview, its account
+    and its calculation, as the report just built them. One that fails has none (its page says so), the report stands."""
+    areas = {str(b["id"]): b for b in bereiche}
+    kept = {str(a.get("id")): a for a in config.get("areas") or [] if isinstance(a, dict)}
+    tx_of: Dict[int, Tx] = {}
+    money: Dict[str, dict] = {}
+    from report import foreign_currency          # (as immo_soll_ist)
+    fx = {u: a.name for u, a in ledger.accounts.items() if foreign_currency(a)}
+    fx_paths = {(t.account_uuid, norm_cat(t.category_path)) for t in ledger.txs if t.account_uuid in fx and t.booked and t.category_path}
+
+    def account_of(ref: Any) -> Optional[Account]:
+        try:
+            return ledger.resolve(str(ref)) if ref else None
+        except KeyError:
+            return None
+
+    def foreign(im: dict) -> dict:
+        """What of a property is kept in another currency: its loans, the accounts of its worth, accounts with bookings below it."""
+        def of(*refs: Any) -> List[str]:
+            return sorted({a.name for a in map(account_of, refs) if a is not None and a.uuid in fx})
+        loans = of(*(im.get("loan_accounts") or {}).values(), *(im.get("loans") or []))
+        worth = of(im.get("property_account"), *(im.get("accounts") or []))
+        own = [norm_cat(str(c)) for c in [im.get("category")] + list(im.get("categories") or []) if c]
+        return {"names": sorted({*loans, *worth, *(fx[u] for u, path in fx_paths if property_branch(path, own))}), "loans": loans,
+                "unknown": ["debt"] * bool(loans) + ["value"] * bool(worth)}
+    for im, entry in zip(config.get("real_estate") or [], immobilien):
+        pid = str(im.get("id"))
+        try:
+            r = results.get(pid)
+            res = r if r and "error" not in r else None
+            inv = next((x for x in anlagen if x["kind"] == "property" and str(x.get("property")) == pid), None)
+            aid = str((inv or {}).get("area") or im.get("area") or "")
+            b, form = areas.get(aid), (kept.get(aid) or {}).get("form")
+            if b is not None and aid not in money:           # (the area's money to and from its partners, once for its properties)
+                tx_of = tx_of or {t.id: t for t in ledger.txs}
+                cf = (datasets.get(aid) or {}).get("cashflow") or {}
+                money[aid] = property_years.partner_money(cf, cf.get("cf_ids") or {}, tx_of.get, [a.uuid for a in b["leaves"]])
+            partners = res["partners"] if res else realestate.taxed_partners({"partners": realestate.gesellschafter(kept.get(aid))}) if form in PARTNERSHIPS else None
+            entry["account"] = property_years.account(
+                im, inv, objekte.get(pid), res, today.isoformat(), partners or None,
+                rate=res["figures"].get("tax_rate") if res else sum(p["share"] * p["rate"] for p in partners) if partners else None,
+                vat=None if b is None else vat.settings(config, aid) is not None, money=money.get(aid),
+                whole=sum(1 for x in anlagen if x.get("area") == aid) == 1 if form in PARTNERSHIPS else None,
+                loan_accounts={n: getattr(account_of(ref), "name", None) for n, ref in (im.get("loan_accounts") or {}).items()},
+                sold=investments.sold_in(steuer, pid, today), general=objekte[""]["general"].get(aid, 0.0), foreign=foreign(im) if fx else None,
+                since=((datasets.get(aid) or {}).get("months") or [""])[0])
+        except Exception:
+            log.exception("Property %s: its account by year failed", pid)
 
 
 def immo_for_plan(config: dict, bereich_id: str, results: Dict[str, dict]) -> List[dict]:
@@ -2549,10 +2617,10 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
             entry["error"] = r["error"]
         immobilien.append(entry)
     step(0.76, "Steuer")
-    steuer = _cached(ledger, "tax", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
-                                            json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
-                                                       + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
-                     lambda: build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, immo_res)))
+    steuer, objekte = _cached(ledger, "tax", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
+                                                     json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
+                                                                + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
+                              lambda: tax_with_parts(ledger, config, today, bereiche, roles, immo_res))
     for entry in immobilien:                         # each property's register (depreciation.py): its hints, AfA per year
         reg = (steuer.get("registers") or {}).get(str(entry.get("id")))
         if reg:
@@ -2560,10 +2628,11 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     # the tax rate of each property's active calculation (all its partners): its account after tax, from the overview's result
     rates = {pid: r["figures"].get("tax_rate") for pid, r in immo_res.items() if r and "error" not in r and r["figures"].get("tax_rate") is not None}
     try:                                             # every investment's account, from the cash flows just built
-        anlagen = investments.build(ledger, config, datasets, bereiche, roles, steuer, rates)
+        anlagen = investments.build(ledger, config, datasets, bereiche, roles, steuer, rates, today)
     except Exception:  # pragma: no cover
         log.exception("Investments failed")
         anlagen = []
+    property_accounts(ledger, config, datasets, bereiche, steuer, objekte, immo_res, anlagen, immobilien, today)
     try:                                             # what MoneyMoney has that no investment names yet, and each one's setup
         lose = investments.loose(ledger, config, bereiche, roles)
         investments.setup(anlagen, config, lose, categories)

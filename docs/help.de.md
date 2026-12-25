@@ -664,9 +664,29 @@ Ergebnis: Monats- und Jahrestabelle (Miete, Kosten, Zinsen, Tilgung, AfA, steuer
 
 **Vergleich** stellt alle Szenarien eines Objekts nebeneinander – Annahmen und Ergebnis, das gewählte mit dem, was du gerade eingibst, auch ungespeichert. Darunter die **Sensitivität** des gewählten Szenarios: Wie ändert sich die Rendite (IRR nach oder vor Steuern, Vervielfachung, Cashflow), wenn nur eine Annahme anders kommt – Anschlusszins, Leerstand, Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis? Grün ist besser, rot schlechter als deine Annahme. So siehst du, woran die Rechnung hängt, bevor du kaufst oder neu finanzierst.
 
-Verknüpfungen mit MoneyMoney: Kategorie (der Ast der Immobilie) und Darlehenskonten für den Soll/Ist-Vergleich je Jahr, Objektkonto für den Wert in der Bilanz. Ohne Kategorie ist nichts verknüpft: Kontor schlägt die Kategorie unter Vermietung, Immobilien oder Objekt vor, die ein Wort aus dem Namen der Immobilie trägt – etwa „Vermietung › Parkweg“ für „Parkweg 12“; eine Hausnummer muss passen, eine Kategorie für mehrere Immobilien wird für keine vorgeschlagen. Sie zählt erst, wenn du sie mit **Übernehmen** festlegst. Ohne passende Kategorie zählen Mieteingänge und Objektkosten, an Wörtern wie „Miete“ oder „Hausgeld“ erkannt, geschätzt zur Immobilie, die Name oder Verwendungszweck nennen, sonst zur einzigen des Bereichs – nicht, solange du Miete unter einer eigenen Kategorie ohne Immobilie buchst.
+Verknüpfungen mit MoneyMoney: Kategorie (der Ast der Immobilie) und Darlehenskonten für die [Rechnung je Jahr](#properties-account) mit Soll/Ist, Objektkonto für den Wert in der Bilanz. Ohne Kategorie ist nichts verknüpft: Kontor schlägt die Kategorie unter Vermietung, Immobilien oder Objekt vor, die ein Wort aus dem Namen der Immobilie trägt – etwa „Vermietung › Parkweg“ für „Parkweg 12“; eine Hausnummer muss passen, eine Kategorie für mehrere Immobilien wird für keine vorgeschlagen. Sie zählt erst, wenn du sie mit **Übernehmen** festlegst. Ohne passende Kategorie zählen Mieteingänge und Objektkosten, an Wörtern wie „Miete“ oder „Hausgeld“ erkannt, geschätzt zur Immobilie, die Name oder Verwendungszweck nennen, sonst zur einzigen des Bereichs – nicht, solange du Miete unter einer eigenen Kategorie ohne Immobilie buchst.
 
 „In Planung übernehmen“ speist die Planung des Bereichs; die AfA für die Steuerübersicht kommt aus dem [Anlagenverzeichnis](#properties-depreciation) der Immobilie (ohne gebuchten Kauf aus der aktiven Kalkulation), solange dort kein Jahreswert von Hand steht. Excel-Export je Kalkulation. Unter **Dokumente** verknüpfst du einzelne Dateien (Kaufvertrag, Gutachten …), alles optional – keine Ordner: Deine Ablage am Mac bleibt, wie sie ist, und darf sich ändern. Die Dateien bleiben, wo sie sind (auch in iCloud Drive). Wird eine verschoben oder umbenannt – auch am iPhone in iCloud Drive –, findet Kontor sie wieder, sobald du die Dokumente öffnest, wie ein Alias im Finder; dafür läuft nichts im Hintergrund. Eine gelöschte oder auf ein anderes Laufwerk gebrachte Datei steht als **nicht gefunden** da: dann neu verknüpfen. **Ansehen** zeigt PDFs und Bilder direkt in Kontor, Office-Dateien lädt es herunter, alles andere öffnest du am Mac. Am Mac wählst du eine beliebige Datei; am iPhone tippst du auf **Datei wählen …** und nimmst eine aus iCloud Drive: Das iPhone schickt nur Name, Größe und einen Fingerabdruck des Inhalts (die Datei bleibt dort), Kontor sucht dieselbe Datei auf dem Mac und verknüpft sie, bestätigt mit Face ID. Eine Datei, die nur auf dem iPhone liegt oder noch nicht auf dem Mac angekommen ist, findet es nicht – dann am Mac verknüpfen. Ansehen kannst du alle auch vom iPhone – sofern sie in deinem Benutzerordner oder auf einem Laufwerk liegen, nicht versteckt, nicht in der Library (außer iCloud Drive und anderen Cloud-Ordnern, auch nicht die einer Sicherung) und nicht in Kontors Datenordner. Dasselbe gibt es auf der Seite jeder anderen Investition, die du angelegt hast (etwa einer Beteiligung); Dateien zu einer Buchung hängst du als [Beleg](#receipts) an. Vereinfacht gerechnet: Steuer je Gesellschafter = Anteil × Ergebnis × Steuersatz (keine Progression, kein Verlustausgleich), AfA linear.
+
+<a id="properties-account"></a>
+### Rechnung je Immobilie: Ergebnis je Jahr, Soll/Ist
+
+Der Reiter **Rechnung** zeigt je Jahr, was eine Immobilie gebracht hat und bringen soll – von der Miete bis zur Rendite auf dein Eigenkapital. Über jeder Spalte steht, was sie ist:
+
+- **Ist**: gebucht. **bis heute**: das laufende Jahr, die Abschreibung schon fürs ganze Jahr.
+- **mit Plan**: das laufende Jahr mit dem Plan der Monate, die noch kommen.
+- **Plan**: aus der aktiven Kalkulation. Nach einem Verkauf steht keiner mehr da.
+
+**Ergebnis (Steuer)** ist auf den Cent das Ergebnis unter [Steuer](#tax), mit der Steuer je Gesellschafter und dem Ergebnis nach Steuern; **Cashflow**, Wert und Restschuld stimmen mit Cashflow und Bilanz. Beides kann in einem Jahr auseinanderliegen: Die Januarmiete vom 30. Dezember, eine über Jahre verteilte Reparatur oder die Rücklage der Eigentümergemeinschaft zählen steuerlich anders, als sie gezahlt wurden.
+
+**Soll / Ist** ist der Vergleich: für jedes Jahr Kalkulation und Buchungen nebeneinander, mit der Abweichung; grün ist besser als geplant. Beim laufenden Jahr zählt der restliche Plan mit, sonst fehlte die halbe Miete. **Excel** sichert beide Tabellen auf den Cent.
+
+Was die Buchungen nicht sagen, steht als **unbekannt** da, und unter der Tabelle, was fehlt:
+
+- **Umlagefähig**: sobald du unter [Nebenkosten](#properties-charges) je Kategorie entschieden hast.
+- **Steuer**: Den Satz nennt die Kalkulation, sonst die Gesellschafter des Bereichs.
+- **Umsatzsteuer**: Die Kalkulation rechnet netto. Das Ist auch, sobald die Zahlungen ans Finanzamt zur Immobilie gehören – unter ihrer Kategorie oder oben als weitere Kategorie – und für den Bereich die [Umsatzsteuer](#tax-vat) eingerichtet ist.
+- **Ausschüttungen** zählen, wenn sie unter der Kategorie der Immobilie gebucht sind oder die Gesellschaft nur diese eine Anlage hat.
 
 <a id="properties-depreciation"></a>
 ### Abschreibung

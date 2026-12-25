@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
+import test_worlds                    # noqa: E402  (the module: its cases do not run here again)
 import core                           # noqa: E402
 import service                        # noqa: E402
 from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
@@ -546,6 +547,29 @@ def check_after_tax(t, run):
             t.assertAlmostEqual(x["result_after_tax"], x["result"] + x["tax"]["total"], 2)
 
 
+def check_property_years(t, run):
+    """Each property's account by year (its tab Rechnung) on this world: to the cent the tax overview's result, its investment
+    account's cash, worth and debt and its calculation's plan (test_worlds.check_years) -- an object two properties of an area
+    share is said and not known; its Excel holds the same years and figures."""
+    from model import norm_cat
+    d = run.app.dataset()
+    config = run.app.config
+    calcs = core.immo_results(config, run.w.today)
+    props = config.get("real_estate") or []
+    name = lambda im: (norm_cat(str(im.get("category") or "")).split(" / ")[-1] or im.get("name"), str(im.get("area") or ""))
+    for im, e in zip(props, d.get("real_estate") or []):
+        inv = next(x for x in d["investments"] if x["id"] == "property:%s" % im["id"])
+        shared = sum(1 for x in props if name(x) == name(im)) > 1
+        ent = next((x for x in (d.get("tax") or {}).get("entities") or [] if str(x["uuid"]) == inv["area"]), None) or {"years": {}}
+        obj = {} if shared else {y: v["properties_list"][name(im)[0]] for y, v in ent["years"].items() if name(im)[0] in (v.get("properties_list") or {})}
+        calc = calcs.get(str(im["id"]))
+        calc = calc if calc and "error" not in calc else None
+        t.assertIn("account", e, im["name"])
+        t.assertEqual("shared" in {h["kind"] for h in e["account"]["hints"]}, shared, im["name"])
+        test_worlds.check_years(t, e["account"], inv, obj, calc, im["name"], None if shared or calc is None else calc["figures"]["tax_rate"])
+        test_worlds.check_years_excel(t, e["account"], im["name"])
+
+
 def check_requests(t, run, ds):
     for path in get_requests(run.w, ds):
         raw = "/export/" in path or "/package/" in path
@@ -594,6 +618,7 @@ def check_requests(t, run, ds):
     check_doubt_groups(t, run)
     check_investment_links(t, run)
     check_after_tax(t, run)
+    check_property_years(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):

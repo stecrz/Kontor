@@ -8401,6 +8401,13 @@ class FeatureTests(_AppBase):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             self.assertEqual(sum(1 for n in z.namelist() if n.startswith("xl/worksheets/sheet")), 4)
         self.assertEqual(self.call("/api/export/property.xlsx?id=nix", raw=True)[0], 404)
+        # ... and its account by year (tab Rechnung): the years and Soll/Ist, two sheets
+        code, data, hdr = self.call("/api/export/property.xlsx?id=%s&table=account" % iid, raw=True)
+        self.assertEqual(code, 200); self.assertIn("spreadsheetml", hdr["Content-Type"])
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertEqual(sum(1 for n in z.namelist() if n.startswith("xl/worksheets/sheet")), 2)
+            self.assertIn("2026 bis heute", z.read("xl/worksheets/sheet1.xml").decode("utf-8"))
+        self.assertEqual(self.call("/api/export/property.xlsx?id=nix&table=account", raw=True)[0], 404)
         # Dokumente: Verknuepfung zu einer Datei (bleibt liegen), fehlende Datei abgewiesen, Status
         doc = os.path.join(self.dir, "Kaufvertrag.pdf")
         with open(doc, "wb") as f:
@@ -16224,6 +16231,77 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("button[data-loose-hide='0']")
                 until(pg, "!S.DATA.investments_loose.some(x => x.name === 'Immobilie Lindenstraße') && !!document.querySelector('.iv-show')", seconds=20)
                 self.assertEqual([r.split("|")[0].strip() for r in app.config["investments_hidden"]], [F.uid("priv.immo")])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_property_statement(self):
+        """Rechnung (a property's account by year): every column says what it is, the figures are the server's; Soll/Ist on the same
+        tab with each year's difference, better green and worse red; the Excel holds it; what is unknown says why, with the way to
+        where it is set; without a calculation what was booked. On the iPhone the labels stay when the table is scrolled sideways,
+        the page itself never scrolls. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        house = {"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "property_account": F.uid("ga.immo") + " | Immobilie Parkweg",
+                 "loan_accounts": {"Verkäuferdarlehen": F.uid("ga.vd") + " | Verkäuferdarlehen"}}
+        cfg["real_estate"] = [dict(house, calcs=[{"id": "k", "name": "Basis", "active": True, "inputs": GA_EINGABEN}]), dict(house, id="o2", name="Ohne Plan", category="Vermietung\\Lindenhof", loan_accounts={}, property_account="")]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        heads = "[...document.querySelectorAll('table.iy thead th')].slice(1).map(x => x.innerText.replace(/\\s+/g, ' '))"
+        row = "k => { const r = [...document.querySelectorAll('table.iy tbody tr')].find(r => r.cells[0].innerText.trim() === k); return r && [...r.cells].slice(1).map(c => c.innerText); }"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties/o1?tab=account"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.account'] table.iy")
+                self.assertEqual(pg.evaluate(heads)[:5], ["2024 Ist", "2025 Ist", "2026 bis heute", "2026 mit Plan", "2027 Plan"])
+                self.assertEqual(pg.evaluate(row, "Mieteinnahmen")[:4], ["28.500", "114.000", "104.500", "114.300"])
+                self.assertEqual(pg.evaluate(row, "davon umlagefähig")[:3], ["unbekannt"] * 3)
+                self.assertEqual(pg.get_attribute(".note a[href='#properties/o1?tab=charges']", "href"), "#properties/o1?tab=charges")
+                # Soll/Ist: the same tab, the running year with the rest of its plan against the calculation
+                pg.click("#iy-seg button[data-v='compare']")
+                pg.wait_for_selector("[data-ex='properties.account.compare'] table.iy")
+                self.assertEqual(pg.evaluate(heads), ["2026 Soll", "2026 mit Plan", "Δ"])
+                self.assertEqual(pg.evaluate(row, "Mieteinnahmen"), ["117.600", "114.300", "-3.300"])
+                tone = "k => [...document.querySelectorAll('table.iy tbody tr')].find(r => r.cells[0].innerText.trim() === k).cells[3].className"
+                self.assertIn("neg", pg.evaluate(tone, "Mieteinnahmen")); self.assertIn("pos", pg.evaluate(tone, "Kosten"))
+                self.assertNotRegex(pg.evaluate(tone, "Tilgung"), "pos|neg")
+                with pg.expect_download() as got:
+                    pg.click("[data-xlsx][data-table='account']")
+                self.assertTrue(got.value.suggested_filename.endswith(".xlsx"))
+                with zipfile.ZipFile(got.value.path()) as z:
+                    self.assertIn("2026 mit Plan", z.read("xl/worksheets/sheet2.xml").decode("utf-8"))
+                # the way it asks for: the tab named in the link opens
+                pg.click(".note a[href='#properties/o1?tab=charges']")
+                until(pg, "IM.tab === 'charges'")
+                # the former address of Soll/Ist leads there still; without a calculation: only what was booked, said
+                pg.evaluate("location.hash = '#properties/o1?tab=sollist'"); pg.wait_for_selector("[data-ex='properties.account.compare']")
+                pg.evaluate("location.hash = '#properties/o2?tab=account'")
+                until(pg, "S.sub === 'o2' && /Ohne aktive Kalkulation/.test(document.querySelector('#main').innerText)")
+                self.assertEqual(pg.evaluate("document.querySelectorAll('table.iy .iy-p').length"), 0)
+                phone = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                ph = phone.new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url + "#properties/o1?tab=account"); self._sign_in(ph, False)
+                ph.wait_for_selector("table.iy")
+                at = "() => { const w = document.querySelector('table.iy').closest('.wrap'), c = w.querySelector('tbody tr:nth-child(2) td'); return [w.scrollLeft, c.getBoundingClientRect().left - w.getBoundingClientRect().left, document.documentElement.scrollWidth - innerWidth]; }"
+                left, label, wider = ph.evaluate(at)
+                self.assertGreater(left, 0)                      # (the running year in view)
+                self.assertLess(abs(label), 3); self.assertLessEqual(wider, 0)
+                self.assertTrue(ph.evaluate("() => { const h = document.querySelector('table.iy th'); h.scrollIntoView({block: 'center'}); const r = h.getBoundingClientRect(); return document.elementFromPoint(r.right - 4, r.top + r.height / 2) === h; }"),
+                                "a year's head lies over the labels' column")
                 self.assertEqual(errors, [])
                 b.close()
         finally:

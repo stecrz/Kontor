@@ -2687,6 +2687,14 @@ class Tools(_Assist):
         self.assertEqual(re_["calculated_vs_actual"][0]["rent_actual"], im["target_actual"][0]["rent_actual"])
         y31 = self.tool("get_real_estate", {"property": "Parkweg", "year": "2031"})["properties"][0]["years"]
         self.assertEqual((len(y31), y31[0]["cashflow"]), (1, next(j for j in im["years"] if j["year"] == 2031)["cashflow"]))
+        # ... and its statement (tab Rechnung): booked, to date, with the plan of the months left -- also of a year before the calculation
+        st = {(y["year"], y["status"]): y for y in re_["statement"]}
+        acc = {r["key"]: r for r in im["account"]["rows"]}
+        self.assertEqual((st[(2025, "booked")]["rent"], st[(2025, "booked")]["recoverable"]), (acc["rent"]["a"]["2025"], "unknown"))
+        self.assertEqual((st[(2026, "booked to date")]["result"], st[(2026, "booked to date + plan of the months left")]["result"]), (acc["result"]["a"]["2026"], acc["result"]["t"]))
+        y25 = self.tool("get_real_estate", {"property": "Parkweg", "year": "2025"})["properties"][0]
+        self.assertEqual(([y["year"] for y in y25["statement"]], y25["years"]), ([2025], []))
+        self.assertIn("year: %s to %s" % (im["years"][0]["year"], im["years"][-1]["year"]), self.tool("get_real_estate", {"property": "Parkweg", "year": "1999"})["error"])
         self.assertIn("No property named", self.tool("get_real_estate", {"property": "Schloss"})["error"])
         self.assertLess(len(json.dumps(self.tool("get_real_estate", {"property": "park"}))), A.MAX_RESULT)
         # what is open -- the same counts as the overview's list; nothing about folders or keys

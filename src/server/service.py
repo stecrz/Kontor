@@ -52,6 +52,7 @@ import i18n
 import mac_app
 import mm_categories
 import mm_history
+import property_years
 import realestate
 import reminders
 import deadlines
@@ -562,16 +563,6 @@ def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
     tax_mod.build_tax(app.ledger, app.config, today, [area], account_roles(app.ledger, app.config), immo_afa_map(app.config, immo_results(app.config, today)), forms=got)
     st = app.config.get("tax") or {}
     ims = {str(x.get("id")): x for x in app.config.get("real_estate") or [] if isinstance(x, dict)}
-    vat_on = vat_mod.settings(app.config, area_id) is not None
-    rates, marks = st.get("vat_rates") or {}, st.get("vat_of") or {}
-
-    def vat(t, path: str, brings: bool) -> Optional[int]:
-        """The VAT in a payment as the area's VAT return reads it (None: it files none)."""
-        if not vat_on:
-            return None
-        mark = vat_mod.mark_of(marks, t)
-        rate = (mark.split(":")[1] if ":" in mark else "none") if mark in vat_mod.CHOICES else vat_mod.choice_of(path, rates, brings)[1]
-        return int(rate) if rate in ("19", "7") else 0
 
     def ctx_of(ids: List[str]) -> dict:
         mine = [ims[i] for i in ids if i in ims]
@@ -579,7 +570,8 @@ def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
         cats: Dict[str, dict] = {}
         for im in mine:
             cats.update(service_charges.settings(im.get("charges"))["cats"])
-        return {"mine": st.get("rental_rows") or {}, "cats": cats, "leases": lzs, "home": _rents_a_home(mine[0], lzs) if mine else True, "vat": vat,
+        return {"mine": st.get("rental_rows") or {}, "cats": cats, "leases": lzs, "home": _rents_a_home(mine[0], lzs) if mine else True,
+                "vat": lambda t, path, brings: vat_mod.rate_in(app.config, area_id, t, path, brings),
                 "refs": lambda t: tax_mod.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)}
     out = rental_form.area_forms(got.get((area["id"], year)) or {}, entity, year, i18n._load().get("tax_darlehen_ohne_objekt") or [], ctx_of,
                                  _partners(app.config, area_id))
@@ -7945,14 +7937,18 @@ def make_handler(app: App):
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == q.get("id")), None)
                 if not im:
                     return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                file = {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s-%s.xlsx" % (tr("xf_property"), str(im.get("name") or tr("x_objekt")).replace('"', "").replace("/", "-"), date.today().isoformat()))}
+                if q.get("table") == "account":                  # its account by year (tab Rechnung) -- also without a calculation
+                    acc = next((x.get("account") for x in app.dataset().get("real_estate") or [] if str(x.get("id")) == str(im.get("id"))), None)
+                    if not acc:
+                        return self._json(404, {"error": tr("iy_fehlt")})
+                    return self._raw(200, workbook(property_years.sheets(acc)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file)
                 kalks = im.get("calcs") or []
                 k = next((x for x in kalks if str(x.get("id")) == q.get("calculation")), None) or next((x for x in kalks if x.get("active")), kalks[0] if kalks else None)
                 if not k:
                     return self._json(404, {"error": tr("s_keine_kalkulation")})
                 res = realestate.berechne(property_inputs(app.config, im, k.get("inputs") or {}), date.today())
-                data = workbook(realestate.sheets(res))
-                return self._raw(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                 {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s-%s.xlsx" % (tr("xf_property"), str(im.get("name") or tr("x_objekt")).replace('"', "").replace("/", "-"), date.today().isoformat()))})
+                return self._raw(200, workbook(realestate.sheets(res)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file)
             if path.startswith("/api/export/"):
                 was = path[len("/api/export/"):].replace(".xlsx", "")
                 view = {"open": set((q.get("open") or "").split(",")) - {""}, "dep": set((q.get("dep") or "").split(",")) - {""}, "all": q.get("all") == "1",

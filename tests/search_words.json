@@ -78,6 +78,7 @@
  "cash-flow-ring": ["Vorjahresvergleich Ausgaben", "Ring Ausgaben"],
  "cash-flow-heatmap": ["Ausgaben je Monat", "Heatmap"],
  "log": ["Protokoll", "Logdatei", "kontor.log", "Internetverbindung"],
+ "properties-account": ["Soll Ist Vergleich Immobilie Jahr", "Ergebnis nach Steuern Immobilie je Gesellschafter", "Rendite Eigenkapital Immobilie pro Jahr"],
  "properties-depreciation": ["Abschreibung Gebäude Grund und Boden", "Notarrechnung aufteilen Grundschuld", "anschaffungsnahe Herstellungskosten 15 Prozent"],
  "properties-leases": ["Mietvertrag Indexmiete Schwelle erreicht", "Miete Rückstand Mieter", "Staffelmiete Erhöhung eintragen"],
  "properties-invoice": ["Dauerrechnung Mieter erstellen", "Rechnung Miete Umsatzsteuer PDF", "Briefkopf Steuernummer Rechnungsnummer"],

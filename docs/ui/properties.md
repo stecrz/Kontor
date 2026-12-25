@@ -312,17 +312,54 @@ as shown, to the cent); DSCR (as in Kennzahlen, "–" without debt service);
 NKM/Monat = net cold rent per month that year after index increases, before vacancy. Then
 per loan "<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its balance at year end (negative, as a debt).
 
-## properties.target — Soll/Ist
-Each calendar year with a scenario year and transactions: Soll = active scenario, Ist = MoneyMoney (booked), Δ = Ist − Soll,
-whole €; green = better than planned (more rent, less cost or interest, less remaining debt), red = worse, plain = equal. Miete Ist = positive transactions of the rental category and below (service charge advances
-included; Soll excludes them). Kosten Soll = costs + reserve; Ist = negative transactions of that category (without the purchase and sale: categories named as its
-price, purchase costs, sale or selling costs or as building work that raises its value, e.g. "… › Kaufpreis", "… › Kaufnebenkosten",
-"… › Verkauf", "… › Modernisierung", "… › Anbau", are an investment; nor its deposit, its loan's repayment, its VAT and money of
-its partners -- read below its category only, as in the cash flow). Zinsen Ist = interest and fee bookings on the linked loan
-accounts (an early repayment charge included), plus interest booked by category below the property's. Restschuld Ist = what is owed on the linked loan accounts at 31 Dec (this year: today),
-above zero like Soll; empty without linked loan accounts. This year is incomplete. Accounts kept in another currency than
-the euro are in none of the Ist figures (Kontor does not convert): their bookings are left out, and with a linked loan account
-of that kind Restschuld Ist is "–" (unknown); the note below the table names them.
+## properties.account — Rechnung
+The property's account by calendar year (tab Rechnung), whole €, money out and debt below zero. Each column says what it is: Ist
+= booked; bis heute = the running year as booked (its AfA for the whole year); mit Plan = booked to date + the active
+calculation's months after this one (not in December; the AfA not again); Plan (tinted) = the active calculation. After a booked
+sale no plan. Wider than the page: opens at the running year. "–" = nothing, "unbekannt" = not known (never estimated; notes below
+the table say why and where to set it). Tag "netto": rent and costs without VAT (Ergebnis below). Excel: this table to the cent and Soll/Ist.
+Notes below: no active calculation; tax rate unknown; costs not yet decided under Nebenkosten; a planned loan without its
+account; withdrawals of the partners booked to no investment while the area has several; amounts of the area assigned to no
+property under Steuer (tax advice, VAT); the result booked in another area; two properties of one name under Steuer; accounts in
+another currency; the cash flow's first month (what was paid before it counts in the result only); sold since.
+
+### properties.account.result — Ergebnis (Steuer)
+The property's object under Steuer, to the cent, by the year a payment counts in for tax.
+- Mieteinnahmen: income below its category (service charges included; a deposit is none). Plan: net rent + service charge advances.
+- Kosten: expenses deductible in the year (purchase, building work written off, repayment and the association's reserve are not in
+  it; spent from that reserve is). Plan: non-recoverable + advances (they pass through) + purchase costs deductible at once.
+- davon umlagefähig: the categories decided as passed on to the tenants under Nebenkosten ("unbekannt" while one of that year is
+  open), of Hausgeld what its statement passes on; Plan: the advances. davon sofort abziehbare Kaufkosten, davon verteilte
+  Erhaltung (§ 82b: the year's part).
+- Umsatzsteuer (only if any): paid to or refunded by the tax office for the property. With VAT set up for the area and these
+  payments below its category or added to it: Miete and Kosten net, the VAT they contained stands in this row, the result is the
+  same. Otherwise gross, with a note (the calculation is net).
+- Zinsen, each loan below (its name in the calculation, else its account; "nach Kategorie gebucht"); Abschreibung: the tab's.
+- Ergebnis = sum of these. Steuer = −Ergebnis × share × tax rate, all partners, each below (rates of the active calculation, else
+  of the area's partners); a loss saves tax (+). Computed, not the tax office's bill. Ergebnis nach Steuern = both.
+
+### properties.account.cash — Cashflow
+By the year it was paid, rows of the area's cash flow (tab Ergebnis has the same payments). Miete weniger Kosten (VAT included),
+Rücklage (own reserve category and the part of the Hausgeld that went into the reserve), Zinsen, Tilgung (without what paid a loan
+off on the sale); Cashflow vor Ausschüttung = their sum; Ausschüttungen: withdrawals of the partners -- booked below the
+property's category, or all of the partnership's if this is its only investment; Cashflow = after them. Plan: the calculation's
+(its tax refund option not in it).
+
+### properties.account.money — Kauf, Verkauf, Darlehen
+Rows only where there is something: Kauf mit Nebenkosten (improvements included), Verkauf abzüglich Kosten, Darlehen ausgezahlt,
+Darlehen abgelöst (from the month of the sale). Eigenes Geld = Cashflow vor Ausschüttung + these: − put in, + got back; the same as
+under Ergebnis. Einlagen der Gesellschafter: what the partners paid in (for information, not in the sum).
+
+### properties.account.wealth — Vermögen
+Wert (its account) and Restschuld (−) at the year's end, the running year today, as in the balance sheet; Eigenkapital = both.
+Vermögensaufbau = Cashflow + Tilgung (no change in value). Rendite auf das Eigenkapital = Vermögensaufbau ÷ your own money in it at
+the start of the year (cost so far − debt then + cash flow kept so far, in the year of purchase what it took beyond the loans) -- as
+the calculation reckons it; "unbekannt" without the purchase in the data.
+
+### properties.account.compare — Soll/Ist
+The same rows for each year with a scenario year and bookings: Soll = active calculation, Ist (the running year: mit Plan, booked
++ the plan of the months left; in December bis heute), Δ = Ist − Soll; green = better than planned, red = worse, plain where more is
+neither (repayment, reserve, distributions, purchase, AfA). Rendite: Δ in percentage points. Opens at the latest year.
 
 ## properties.leases — Mieter
 The property's leases (tab Mieter, N = leases): one card each -- tenant, its units, tags "beendet" (its end has passed) and "mit
