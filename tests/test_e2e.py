@@ -3485,7 +3485,7 @@ class AppTests(_AppBase):
         self.assertFalse([w for b in MockBridge.instances for w in b.written if w[0] == "set" and w[2] is not None])
 
     def test_positions_taken_over_for_setup(self):
-        """The setup's step "Cashflow-Positionen" is needed, though Kontor fills them with its proposals: "Übernehmen und weiter"
+        """The setup's step "Cashflow-Positionen" is needed, though Kontor fills them with its proposals: the bar's "Weiter"
         (confirmed) takes them over as they stand -- nothing else changes, no new report; anything but true is no confirmation;
         a stored value that is no switch opens the step again instead of failing."""
         self.login(); self.run_and_wait()
@@ -11317,12 +11317,13 @@ class BrowserTest(unittest.TestCase):
                 pos_row = "#setup-needed .srow[data-step='categories']"
                 self.assertEqual(pg.get_attribute(pos_row + " .n", "aria-label"), "4, offen")           # needed, though Kontor proposes them
                 self.assertIn("categories", pg.evaluate("setupMissing().map(m => m.id)"))
-                # "Übernehmen und weiter" takes them over as they stand and leads to the booking rules; the step is done then
-                pg.click(pos_row + " a button"); pg.wait_for_selector("#kp-next")
-                self.assertIn("Buchungsregeln", pg.inner_text("#kp-next")); self.assertTrue(pg.evaluate("document.querySelector('#kp-save').disabled"))
-                pg.click("#kp-next"); until(pg, "location.hash === '#accounts/rules'")
+                # the bar's "Weiter" takes them over as they stand and, the last needed step, leads back; the step is done then
+                pg.click(pos_row + " a button"); pg.wait_for_selector(".kp-table")
+                self.assertIn("Schritt 4 von 4", pg.inner_text("#setup-bar")); self.assertIn("Vorschläge prüfen", pg.inner_text("#setup-bar")); self.assertTrue(pg.evaluate("document.querySelector('#kp-save').disabled"))
+                pg.click("#setup-next"); until(pg, "location.hash === '#setup'")
                 until(pg, "S.CFG.cashflow.positions_confirmed === true")
                 self.assertIs(store.load("config.json")["cashflow"]["positions_confirmed"], True)
+                pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#main .tabs button")
                 self.assertEqual(pg.eval_on_selector_all("#main .tabs button", "bs => bs.map(b => b.textContent.trim())")[:2], ["Bereiche", "Konten"])
                 pg.click("#nav a[href='#setup']"); pg.wait_for_selector(".setup-list")
                 self.assertEqual(pg.get_attribute(pos_row + " .n", "aria-label"), "eingerichtet")
@@ -14407,7 +14408,9 @@ class BackForwardBrowserTest(unittest.TestCase):
         except ImportError:
             self.skipTest("playwright fehlt")
         d = tempfile.mkdtemp(prefix="kontor-nav-")
-        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        store = new_store(d); cfg = config_for_test(os.path.join(d, "Belege"))
+        # the setup finished: its bar goes once its way is left, and a page left at its end is then that much shorter
+        cfg.setdefault("ui", {})["setup_done"] = True; store.save("config.json", cfg); store.save("state.json", dict(ALL_NEW))
         reset_mock(); patch_today()
         app = App(store, d, bridge_factory=MockBridge)
         app.do_run(False, True)
@@ -14777,9 +14780,10 @@ class PageFlowsBrowserTest(unittest.TestCase):
         def check(pg, app, store, dialogs):
             pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("#save-konten"); pg.click("#save-konten")      # every account confirmed
             until(pg, "!!S.DATA && !(S.DATA.accounts_new || []).length", 90)
-            pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_selector("#kp-next"); pg.click("#kp-next")      # the positions taken over
-            until(pg, "S.CFG.cashflow.positions_confirmed && location.hash === '#accounts/rules'"); quiet(pg)
-            pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-done")
+            pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-needed")
+            pg.click(".srow.next button"); pg.wait_for_selector(".kp-table"); quiet(pg); pg.click("#setup-next")      # the positions taken over
+            until(pg, "S.CFG.cashflow.positions_confirmed && location.hash === '#setup'"); quiet(pg)
+            pg.wait_for_selector("#setup-done")
             self.assertFalse(pg.evaluate("setupMissing().length > 0 || document.querySelector('#setup-done').disabled"))
             pg.click("#setup-done")
             until(pg, "location.hash === '#overview' && S.tab === 'overview' && SCROLL.key === 'overview/'")
@@ -14866,11 +14870,12 @@ class PageFlowsBrowserTest(unittest.TestCase):
             pg.click("#save-konten"); pg.wait_for_selector("#save-anyway")
             self.assertNotIn("/api/report/rebuild", pg.evaluate("window.__calls"))
             pg.click("#save-anyway"); until(pg, "window.__calls.includes('/api/report/rebuild')"); quiet(pg)
-            # ... and "Speichern und weiter" (while Kontor is set up): saved anyway, the report anew, then on to the next step
-            pg.evaluate("void (window.__calls = [])")
-            pg.click("button[data-savenext='#accounts/history']"); pg.wait_for_selector("#save-anyway")
+            # ... and the setup's "Weiter": saved anyway, the report anew, then on to the next step
+            pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-needed"); pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("#save-konten"); quiet(pg)
+            pg.evaluate("void (window.__calls = [], DIRTY.on = true)")                              # (something changed: else it only goes on)
+            pg.click("#setup-next"); pg.wait_for_selector("#save-anyway")
             self.assertEqual(pg.evaluate("[location.hash, window.__calls.includes('/api/report/rebuild')]"), ["#accounts", False])
-            pg.click("#save-anyway"); until(pg, "location.hash === '#accounts/history' && window.__calls.includes('/api/report/rebuild')", 60)
+            pg.click("#save-anyway"); until(pg, "location.hash === '#accounts/positions' && window.__calls.includes('/api/report/rebuild')", 60)
             pg.evaluate("void (api = window.__api0)"); quiet(pg)
             self.assertEqual(dialogs, [])
         self._page(check)
@@ -19071,7 +19076,8 @@ class LockEmptiesTest(unittest.TestCase):
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
             "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
             "SEEK": ["run"],          # (the quick search: its count of jumps, so that one on its way ends)
-            "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
+            "NAV": ["n", "run"],          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
+            "WALK": ["on"]}               # (on the way through the setup: yes or no)
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
         if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);
         if (d > 5) return '…'; if (v instanceof Node) return 'node';
@@ -21508,8 +21514,8 @@ class BrowserWizardTest(unittest.TestCase):
                 self.assertIn("Konten gelesen", pg.query_selector("#w-findings").inner_text())
                 self.assertNotIn("Belegordner", pg.query_selector("#w-findings").inner_text())
                 self.assertNotIn("Keine Bereiche", pg.query_selector("#w-findings").inner_text())
-                self.assertTrue(pg.query_selector(".setup-nav a.next[href='#accounts/areas']"))           # the setup's way on: one slim line
-                self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.setup-nav'), h = document.querySelector('#main h2'); return n.classList.contains('below') && !!(h.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !document.querySelector('details.conn-fold'); })()"))   # below the open connection, not on top
+                self.assertEqual(pg.get_attribute("#setup-next", "title"), "Weiter: Bereiche")           # the setup's way on: one slim bar under the title
+                self.assertFalse(pg.evaluate("!!document.querySelector('details.conn-fold')"))             # the connection open on the page: it is this step
                 self.assertTrue(pg.is_visible(".steps"))                                                   # just checked: the connection stays in view
                 # step 1 is checked every few seconds only while the connection is not there yet: connected, MoneyMoney is left alone
                 n0 = len([r for r in reqs if "/api/status?fresh=1" in r]); pg.wait_for_timeout(3500)
@@ -21520,7 +21526,7 @@ class BrowserWizardTest(unittest.TestCase):
                 pg.hover(".steps .hq"); pg.wait_for_selector(".tip")
                 box = pg.evaluate("(() => { const r = document.querySelector('.tip').getBoundingClientRect(); return [r.top, r.left, r.right, window.innerWidth]; })()")
                 self.assertGreaterEqual(box[0], 0); self.assertGreaterEqual(box[1], 0); self.assertLessEqual(box[2], box[3])
-                pg.click(".setup-nav a.next"); pg.wait_for_selector("#save-bereiche")
+                pg.click("#setup-next"); pg.wait_for_selector("#save-bereiche")
                 self.assertEqual(len(pg.query_selector_all("#bereiche .item")), 3)          # Vorschlag: jede Gruppe der obersten Ebene
                 names = lambda: pg.evaluate("[...document.querySelectorAll('#bereiche .item .b-name')].map(i => i.value)")
                 self.assertEqual(names()[0], "Privat")                                       # Hauptbereich zuerst
@@ -21547,13 +21553,13 @@ class BrowserWizardTest(unittest.TestCase):
                 # Privat: kein Anteil; Gesellschaft: Anteil sichtbar
                 self.assertTrue(pg.evaluate("[...document.querySelectorAll('#bereiche .item')].find(i => i.querySelector('.b-name').value === 'Privat').querySelector('.b-anteil-row').classList.contains('hidden')"))
                 self.assertFalse(pg.evaluate("[...document.querySelectorAll('#bereiche .item')].find(i => i.querySelector('.b-name').value === 'Alpha GbR').querySelector('.b-anteil-row').classList.contains('hidden')"))
-                # "Speichern und weiter": speichert, wartet mit Ladeanzeige auf die Auswertung, dann erst Positionen & Verlauf
-                pg.click("button[data-savenext='#accounts']")
+                # the bar's "Weiter": speichert, wartet mit Ladeanzeige auf die Auswertung, dann erst die Konten
+                pg.click("#setup-next")
                 pg.wait_for_selector(".busy-ov", timeout=30000)        # (after the save: on a busy machine that alone took over 5 s)
                 pg.wait_for_selector("#save-konten", timeout=30000)
                 self.assertIsNone(pg.query_selector(".busy-ov"))
                 self.assertFalse(self.__class__ is None or app.bericht_status()["running"])
-                self.assertTrue(pg.query_selector("button[data-savenext='#accounts/history']")); self.assertTrue(pg.query_selector("button[data-next='#setup']"))
+                self.assertEqual((pg.inner_text("#setup-bar a"), pg.get_attribute("#setup-back", "title")), ("Schritt 3 von 4", "Zurück: Bereiche"))
                 # Schritt 4: Kontostaende aus MoneyMoney (Finder zeigen, Datei ziehen) -- MoneyMoney laeuft im Test
                 pg.goto("http://127.0.0.1:%d/#accounts/history" % port); pg.wait_for_selector("#mmh-drop")
                 self.assertEqual(pg.inner_text(".tabs button.on"), "Kontostände")                     # a tab of "Konten & Regeln"
@@ -21595,7 +21601,7 @@ class BrowserWizardTest(unittest.TestCase):
                 self.assertEqual(len(cfg["companies"]), 2)
                 # Bericht erstellen -> Uebersicht mit Kennzahlen
                 pg.click("#nav a[href='#setup']"); pg.wait_for_selector(".setup-list")
-                self.assertIsNone(pg.query_selector("#w-report"))      # Auswertung existiert schon ("Speichern und weiter" hat auf sie gewartet)
+                self.assertIsNone(pg.query_selector("#w-report"))      # Auswertung existiert schon ("Weiter" hat auf sie gewartet)
                 self.assertEqual(pg.get_attribute("#setup-needed .srow[data-step='areas'] .n", "aria-label"), "eingerichtet")
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_einrichtung.png"), full_page=True)
                 pg.click("#nav a[href='#overview']"); pg.wait_for_selector(".ov-grid .ov-plot svg", timeout=20000)

@@ -95,6 +95,7 @@ jobs:
           - {name: "Einstellungen 3 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "3/3"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true}
+          - {name: "Einrichtung (Zufallswege durch alle Schritte, Mac und iPhone, MoneyMoney zu, neue Konten) · feste + neue Fälle", tests: "tests/test_setup.py -k random_ways", fixed: "20", browsers: true, minutes: "60"}
           - {name: "Anmeldung vom iPhone (Face ID von selbst, Sperren, App-Wechsel, Abbrechen, Symbol) · feste + neue Fälle", tests: "tests/test_passkeys.py -k sign_in_paths", fixed: "100", browsers: true, minutes: "30"}
           - {name: "Sperren während der Anmeldung (jede ihrer Anfragen, Sprache, Mac und iPhone) · feste + neue Fälle", tests: "tests/test_passkeys.py -k random_lock_while_signing_in", fixed: "200", browsers: true, minutes: "15"}
           - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100"}

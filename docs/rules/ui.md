@@ -113,6 +113,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   VoiceOver); am iPhone eine zweite, graue Zeile statt weiterer Spalten. Viele fast gleiche Zeilen (Raten eines Darlehens): eine Zeile
   mit Zeitraum und Summe, die sich aufklappt (`bkGroups`, `BK_GROUP`) – nie, was der Nutzer einzeln ansehen soll; ist darin etwas zu
   prüfen, beginnt sie aufgeklappt.
+- Einrichtung: Den Weg von Schritt zu Schritt zeigt auf jeder Zielseite nur die Leiste unter dem Titel (`setupBar`, app.js) – keine
+  eigenen Knöpfe „weiter“ auf der Seite. Ein neuer Schritt ist ein Eintrag in `MODULES` (`href`, `d`: wozu, `waits`: was offen ist)
+  und in `App.setup_steps` (service.py: die eine Stelle, die sagt, was erledigt ist; auch für „Einrichtung prüfen“); muss „Weiter“
+  dort erst etwas tun (speichern, lesen), setzt die Seite beim Zeichnen `WALK.take`. `test_setup` prüft jeden Schritt (`PAGES`).
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben
