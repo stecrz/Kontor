@@ -16408,6 +16408,112 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_lease_rent_reminder(self):
+        """Zahlungserinnerung (Mieter): October's rent paid in part -- Offen and the card say what is missing since when; a payment
+        that might be it is looked at first; the preview opens the PDF, nothing kept; "Erstellen" only when held: the letter in
+        the receipt folder, stage and day to pay by on the card, a quiet line under Offen; taken back, noted by hand; paid, the
+        whole is gone by itself. What was typed stays when the page is drawn anew. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import leases
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        folder = os.path.join(home, "Documents", "Kontor-Belege")
+        store = new_store(d)
+        cfg = config_for_test(folder)
+        for a in cfg["areas"]:
+            if a["id"] == F.uid("ga"):
+                a["letterhead"] = {"name": "Alpha Verwaltung GbR", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt", "iban": "DE02701500000000594937"}
+        payer = "DE02300209000106531065"
+        lz = leases.normalized({"id": "w1", "tenant": "Erika Beispiel", "address": "Parkweg 10\n12345 Musterstadt", "start": "2026-08",
+                                "units": [{"name": "Wohnung 1", "kind": "housing"}], "vat": "exempt", "payers": [{"iban": payer}],
+                                "rents": [{"from": "2026-08", "net": 800, "utilities": 150, "reason": "start"}]})
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "address": "Parkweg 10, 12345 Musterstadt", "leases": [lz]}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        add = lambda day, amount, iban, text, name="Erika Beispiel": MockBridge.state["txs"].append(F.tx("ga.kk", day, amount, name, text, "", iban))
+        for m, amount in ((8, 950.0), (9, 950.0), (10, 400.0)):
+            add(date(2026, m, 2), amount, payer, "Miete")
+        add(date(2026, 10, 12), 550.0, "DE02100100100006820102", "Ueberweisung", "Unbekannt")
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        files = lambda: sorted(os.path.join(x, f) for x, _, fs in os.walk(folder) for f in fs)
+        box, card = "[data-ex='properties.leases.reminder']", ".ls-card[data-ls='w1']"
+        state = "(((S.DATA.leases || {}).o1 || [])[0] || {}).reminder"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#overview"); self._sign_in(pg, True)
+                until(pg, "document.body.innerText.includes('Erika Beispiel: Miete Okt 26 fehlt zum Teil seit 06.10.2026 – Zahlungserinnerung')", seconds=30)
+                pg.goto(url + "#properties/o1?tab=leases")
+                pg.wait_for_selector(box + " .ls-rr-toggle", timeout=30000)
+                self.assertIn("Miete Oktober 2026 seit 06.10.2026 nicht vollständig: 550,00 € offen – Zahlungserinnerung", pg.inner_text(card))
+                self.assertIn("Bankabruf: Stadtbank Kontokorrent 04.11.2026", pg.inner_text(box))
+                pg.click(box + " .ls-rr-toggle")
+                self.assertIn("12.10.2026 · 550,00 € · Unbekannt · Ueberweisung", pg.inner_text(box))
+                self.assertTrue(pg.is_disabled(box + " .ls-rr-make"))                        # the payment not looked at yet
+                self.assertEqual(pg.locator(box + " option[value='business']").count(), 0)   # a home: no 9 points, no flat sum
+                self.assertEqual(pg.locator(box + " [data-rf='flat']").count(), 0)
+                pg.select_option(box + " [data-rf='interest']", "consumer"); pg.fill(box + " [data-rf='costs']", "1,80")
+                pg.evaluate("route()")                                                       # (drawn anew by itself: what was chosen stays)
+                pg.wait_for_selector(box + " .ls-rr-preview", timeout=30000)
+                self.assertEqual((pg.input_value(box + " [data-rf='interest']"), pg.input_value(box + " [data-rf='costs']")), ("consumer", "1,80"))
+                # the preview: the PDF in a new tab; nothing written
+                pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }")
+                pg.click(box + " .ls-rr-preview")
+                until(pg, "window.__opened.length === 1")
+                got = pg.evaluate("fetch(window.__opened[0]).then(async r => [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength])")
+                self.assertEqual(got[:2], [200, "application/pdf"]); self.assertGreater(got[2], 1000)
+                self.assertIn("costs=1.8", pg.evaluate("window.__opened[0]"))
+                self.assertEqual((app.letters_issued(), files()), ([], []))
+                # looked at; a plain click: only the hint to hold; held: made, written, linked
+                pg.check(box + " .ls-rr-seen")
+                until(pg, "!document.querySelector(\"[data-ex='properties.leases.reminder'] .ls-rr-make\").disabled")
+                pg.click(box + " .ls-rr-make")
+                until(pg, "!!document.querySelector('#toast') && document.querySelector('#toast').textContent.includes('gedrückt halten')")
+                self.assertEqual(app.letters_issued(), [])
+                pg.hover(box + " .ls-rr-make"); pg.mouse.down(); pg.wait_for_timeout(1100); pg.mouse.up()
+                until(pg, "!!document.querySelector(\"[data-ex='properties.leases.reminder'] .ls-rr-undo\") && !!document.querySelector(\"[data-ex='properties.leases.reminder'] a[target='_blank']\")", seconds=30)
+                [e] = app.letters_issued()
+                self.assertEqual((e["kind"], e["level"], e["open"], e["costs"], e["total"]), ("rent_reminder", 0, 550.0, 1.8, 554.75))       # (2.95 of interest)
+                self.assertEqual(files(), [e["file"]])
+                self.assertIn("Zahlungserinnerung vom 04.11.2026, zu zahlen bis 19.11.2026", pg.inner_text(box))
+                self.assertEqual(pg.locator(box + " .ls-rr-toggle").count(), 0)              # nothing more to make before that day
+                self.assertEqual(pg.evaluate("fetch(%s).then(r => r.status)" % json.dumps(pg.get_attribute(box + " a[target='_blank']", "href"))), 200)
+                until(pg, state + ".state === 'waiting'", seconds=30)
+                pg.goto(url + "#overview")
+                until(pg, "document.body.innerText.includes('Erika Beispiel: Zahlungserinnerung vom 04.11.2026, Frist bis 19.11.2026')", seconds=30)
+                # not sent: taken back; noted as reminded without a letter
+                pg.goto(url + "#properties/o1?tab=leases")
+                pg.click(box + " .ls-rr-undo", timeout=30000)
+                pg.wait_for_selector(box + " .ls-rr-told", timeout=30000)
+                self.assertTrue(app.letters_issued()[0]["void"])
+                pg.click(box + " .ls-rr-told")
+                until(pg, "document.querySelector(\"[data-ex='properties.leases.reminder']\").innerText.includes('Zahlungserinnerung vermerkt am 04.11.2026')", seconds=30)
+                self.assertEqual((len(app.letters_issued()), files()), (2, [e["file"]]))
+                # paid: gone by itself, from the card and from Offen
+                add(date(2026, 11, 4), 550.0, payer, "Rest Oktober")
+                app.do_run(False, True)
+                until(pg, "loadAll().then(() => %s === null)" % state, seconds=30)
+                pg.goto(url + "#overview"); pg.wait_for_selector("#main", timeout=10000)
+                self.assertNotIn("Erika Beispiel", pg.inner_text("#main"))
+                pg.goto(url + "#properties/o1?tab=leases")
+                pg.wait_for_selector(card + " .ls-state", timeout=30000)
+                until(pg, "LSI.data && LSI.data.w1 && LSI.data.w1.reminder === null", seconds=30)
+                self.assertEqual(pg.inner_text(box).strip(), "")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_lease_index_letter(self):
         """Mieterhöhung nach Index (Mieter): a rent stage by index entered -- the card says it is still to be told and by when,
         Offen names it; the preview opens the PDF marked as such, nothing kept; "Erstellen" only when held: the letter in the

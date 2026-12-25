@@ -335,14 +335,14 @@ const H = {
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
-  mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
+  mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -1224,7 +1224,11 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
+<<<<<<< HEAD
 const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL, STEPS});
+=======
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL});
+>>>>>>> 85a6445 (WIP letter)
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -2168,6 +2172,8 @@ async function openItems(D) {
   if (lo) items.push(['warn', tn('inv_ov_lose', lo), '#properties', '']);
   if (inc) items.push(['warn', tn('inv_ov_offen', inc), '#properties', '']);
   const lso = lsOpen();          // (leases: rent late, a change its clause allows now)
+  for (const x of lso.remind.slice(0, 3)) items.push([x.kind, x.text, x.href, '']);          // (each tenant by name, up to three)
+  if (lso.remind.length > 3) items.push(['warn', t('inv_ov_rr_viele', lso.remind.length), lsHref(lso.ids), '']);
   if (lso.late) items.push(['warn', tn('inv_ov_miete_spaet', lso.late), lsHref(lso.ids), '']);
   if (lso.change) items.push(['warn', tn('inv_ov_miete_aendern', lso.change), lsHref(lso.ids), '']);
   if (lso.tell) items.push(['warn', tn('inv_ov_miete_mitteilen', lso.tell), lsHref(lso.ids), '']);
@@ -7670,12 +7676,13 @@ const LS_KINDS = ['commercial', 'housing', 'parking', 'storage', 'other'], LS_RE
 const lsName = l => (l && l.tenant) || t('ls_ohne_mieter');
 // the open items of every property's leases, for the overview: rent late, a raise its clause allows, a step due
 function lsOpen() {
-  const out = {late: 0, change: 0, tell: 0, ids: new Set()};
+  const out = {late: 0, change: 0, tell: 0, remind: [], ids: new Set()};
   for (const [pid, rows] of Object.entries((S.DATA && S.DATA.leases) || {})) for (const s of rows) {
     if (s.error) continue;
-    const late = (s.late || []).length > 0, change = !!((s.index && s.index.reached) || (s.steps || []).length || s.percent), tell = !!s.notice;
+    const rr = rrLine(s, pid), late = (s.late || []).length > 0 && !rr, change = !!((s.index && s.index.reached) || (s.steps || []).length || s.percent), tell = !!s.notice;
     out.late += late; out.change += change; out.tell += tell;
-    if (late || change || tell) out.ids.add(pid);
+    if (rr) out.remind.push(rr);
+    if (late || rr || change || tell) out.ids.add(pid);
   }
   return out;
 }
@@ -7694,10 +7701,25 @@ function lsCard(l, s, im) {
   let h = `<div class="card ls-card" data-ls="${esc(l.id)}"><div class="toolbar"><h3 style="margin:0">${esc(name)}</h3>${units ? `<span class="muted">${esc(units)}</span>` : ''}${s && s.ended ? `<span class="tag">${t('ls_beendet')}</span>` : ''}${l.vat === 'taxable' ? `<span class="tag" title="${esc(t('ls_mit_ust_tip'))}">${t('ls_mit_ust')}</span>` : ''}<span class="sp"></span>`
     + `<button type="button" class="small secondary ls-edit" aria-expanded="${open}" title="${esc(t('ls_bearbeiten_tip'))}" aria-label="${esc(t('ls_bearbeiten_0', name))}">${open ? t('ls_zuklappen') : t('bearbeiten')}</button>`
     + `<button type="button" class="small danger ls-del" title="${esc(t('ls_loeschen_tip'))}" aria-label="${esc(t('ls_loeschen_0', name))}">${t('loeschen')}</button></div>`;
-  h += `<div class="ls-state">${lsStateHtml(l, s)}</div><div class="ls-inv" data-ex="properties.leases.invoice">${lsInvHtml(l, im)}</div>`
+  h += `<div class="ls-state">${lsStateHtml(l, s)}</div><div class="ls-rr" data-ex="properties.leases.reminder">${lsRrHtml(l, im)}</div><div class="ls-inv" data-ex="properties.leases.invoice">${lsInvHtml(l, im)}</div>`
     + `<div class="ls-ix" data-ex="properties.leases.index-letter">${lsIxHtml(l, im)}</div>`;
   if (open) h += lsEditor(l);
   return h + '</div>';
+}
+// rent in arrears (arrears.py: a lease's "reminder"): what is missing since when, in words; what the next letter is called; and
+// the line under Offen -- while a letter's day to pay by is still to come a quiet one, none while a transfer may be on its way
+const rrStage = n => n > 1 ? t('rr_stage_n', n) : t(`rr_stage_${n > 0 ? 1 : 0}`);
+const rrSince = d => FD(new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + 1)).toISOString());          // (the day after it had to be paid)
+const rrSum = ms => ms.reduce((a, m) => a + Math.round(m.open * 100), 0) / 100;
+const rrMissing = ms => ms.length > 1 ? t('rr_fehlen', ms.length, MLL(ms[0].month), rrSince(ms[0].due), F(rrSum(ms)))
+  : t(ms[0].paid ? 'rr_fehlt_teil' : 'rr_fehlt', MLL(ms[0].month), rrSince(ms[0].due), F(ms[0].open));
+function rrLine(s, pid) {
+  const r = s.reminder; if (!r || !['due', 'waiting'].includes(r.state)) return null;
+  const who = s.tenant || t('ls_ohne_mieter'), href = `#properties/${pid}?tab=leases`;
+  if (r.state === 'waiting') return {kind: 'neutral', text: t('inv_ov_rr_frist', who, rrStage(r.last.level), FD(r.last.date), FD(r.last.until)), href};
+  const ms = r.months.filter(m => m.state === 'due'), since = rrSince(ms[0].due);
+  const what = ms.length > 1 ? t('inv_ov_rr_n', ms.length, since) : t(ms[0].paid ? 'inv_ov_rr_teil' : 'inv_ov_rr_1', ML(ms[0].month), since);
+  return {kind: 'warn', text: t(r.why === 'stale' ? 'inv_ov_rr_alt' : 'inv_ov_rr', who, what, rrStage(r.level)), href};
 }
 // the Dauermietrechnungen of the property's leases (letters.py): loaded when the tab is shown and after one is made; the form of one
 const LSI = {pid: '', data: null, open: null, month: '', reason: '', err: ''};
@@ -7750,18 +7772,98 @@ function lsIxHtml(l, im) {
     + `<button type="button" class="small secondary ls-ix-preview" title="${esc(t('ix_vorschau_tip'))}" aria-label="${esc(t('ix_vorschau_0', what))}">${t('vorschau')}</button>`
     + `<button type="button" class="small hold ls-ix-make" title="${esc(holdTip(t('ix_erstellen_tip')))}" aria-label="${esc(t('ix_erstellen_0', what))}">${t('ls_dr_erstellen')}</button>${told}${hq('indexbrief')}</div>` + err;
 }
+// the reminder of rent in arrears (arrears.py, letters.reminder_letter): what is missing, the last letter with its date and the day to
+// pay by, when the bank was asked, what keeps a letter from being made -- and its form: which months, until when, interest and
+// costs only as chosen, the payments that might belong to it to look at first. What is chosen stays when the page is drawn anew.
+const LRR = {open: null, err: {}, f: {}};
+const rrForm = (l, r) => { const k = r.level + '|' + r.months.filter(m => m.state === 'due').map(m => `${m.month}:${m.open}`).join() + '|' + r.candidates.map(c => c.id).join();
+  if (LRR.f.id !== l.id || LRR.f.key !== k) LRR.f = {id: l.id, key: k, off: [], until: r.until, interest: 'none', costs: '', flat: false, seen: false};
+  return LRR.f; };
+function lsRrHtml(l, im) {
+  const inv = im && LSI.pid === im.id && LSI.data ? LSI.data[l.id] : null, r = inv && inv.reminder;
+  if (!r) return '';
+  const due = r.months.filter(m => m.state === 'due'), what = rrStage(r.level), last = r.last, open = LRR.open === l.id, id = p => `ls-${esc(l.id)}-rr-${p}`;
+  const doc = last && last.file && (im.documents || []).find(d => d.path === last.file);
+  let h = '';
+  if (last) h += `<div class="small">${esc(t(last.by_hand ? 'rr_zuletzt_hand' : 'rr_zuletzt', rrStage(last.level), FD(last.date), FD(last.until)))}${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}`
+    + ` <button type="button" class="ghost small ls-rr-undo" data-rr="${esc(last.id)}" title="${esc(t(last.by_hand ? 'rr_vermerk_zurueck_tip' : 'rr_zurueck_tip'))}" aria-label="${esc(t(last.by_hand ? 'rr_vermerk_zurueck_0' : 'rr_zurueck_0', rrStage(last.level), FD(last.date)))}">${t(last.by_hand ? 'rr_vermerk_zurueck' : 'rr_zurueck')}</button></div>`;
+  if (r.state === 'waiting') h += `<div class="muted small">${esc(t('rr_laeuft'))}</div>`;
+  else if (r.state === 'early') h += `<div class="muted small">${esc(t('rr_unterwegs', FD(r.months.filter(m => m.state === 'early').map(m => m.sure).sort()[0])))}</div>`;
+  if (r.termination) h += `<div class="note">${esc(t(`rr_kuendigung_${r.termination.clause}`, F(r.termination.open)))}</div>`;
+  if (r.error) h += `<div class="note warn">${esc(r.error)}</div>`;
+  if (r.never_paid && r.state !== 'blocked') h += `<div class="muted small">${esc(t('rr_nie_gezahlt'))}</div>`;
+  const asked = (r.accounts || []).map(a => `${a.name} ${FD(a.as_of.slice(0, 10))}, ${a.as_of.slice(11, 16)}`).join(' · ');
+  const seen = asked ? `<div class="muted small">${esc([t('rr_stand', asked)].concat((r.beside || []).map(a => t(`rr_daneben_${a.what}`, a.name, FD(a.day)))).join(' – '))}</div>` : '';
+  const told = `<button type="button" class="small secondary ls-rr-told" title="${esc(t('rr_schon_tip'))}" aria-label="${esc(t('rr_schon_0', what))}">${t('rr_schon')}</button>`;
+  const err = LRR.err[l.id] ? `<div class="err small" role="alert">${esc(LRR.err[l.id])}</div>` : '';
+  if (!due.length) return h + (r.why ? seen : '') + err;          // (asked too long ago: which account, and when)
+  h += seen;
+  if (r.error) return h + `<div class="row tight">${told}${hq('mahnung')}</div>` + err;
+  h += `<div class="row tight"><button type="button" class="small secondary ls-rr-toggle" aria-expanded="${open}" title="${esc(t('rr_tip'))}">${esc(t('rr_knopf', what))}</button>${told}${hq('mahnung')}</div>`;
+  if (!open) return h + err;
+  const f = rrForm(l, r), home = (l.units || []).some(u => u.kind === 'housing');
+  const lab = (p, w, x, k) => `<label class="im-ges-f" for="${id(p)}"><span>${t(w)}${k ? ' ' + hq(k) : ''}</span>${x}</label>`;
+  h += '<div data-ex="properties.leases.reminder-form">';
+  if (r.months.length > 1) h += `<fieldset class="ls-rr-months"><legend class="small muted">${t('rr_monate')}</legend>${due.map(m => `<label class="small nw"><input type="checkbox" class="ls-rr-month" value="${esc(m.month)}"${f.off.includes(m.month) ? '' : ' checked'}> ${esc(t('rr_monat', MLL(m.month), F(m.open)))}</label>`).join(' ')}</fieldset>`;
+  h += `<div class="row tight ls-rr-form" style="align-items:flex-end">${lab('until', 'rr_bis', `<input type="date" id="${id('until')}" data-rf="until" value="${esc(f.until)}" style="width:150px">`)}`
+    + lab('interest', 'rr_zinsen', `<select id="${id('interest')}" data-rf="interest">${['none', 'consumer'].concat(home ? [] : ['business']).map(k => `<option value="${k}"${f.interest === k ? ' selected' : ''}>${t(`rr_zinsen_${k}`)}</option>`).join('')}</select>`, 'rr_zinsen')
+    + lab('costs', 'rr_auslagen', `<input type="text" inputmode="decimal" id="${id('costs')}" data-rf="costs" value="${esc(f.costs)}" placeholder="0" style="width:90px"${f.flat ? ' disabled' : ''}>`, 'rr_auslagen')
+    + (home ? '' : lab('flat', 'rr_pauschale', `<label class="switch"><input type="checkbox" id="${id('flat')}" data-rf="flat"${f.flat ? ' checked' : ''}><i></i></label>`, 'rr_pauschale')) + '</div>';
+  if (r.candidates.length) h += `<div class="note warn ls-rr-cand"><div>${esc(tn('rr_kandidaten', r.candidates.length))}</div><ul>${r.candidates.map(c => `<li><b>${FD(c.date)} · ${F(c.amount)} €</b> · ${esc([c.name, c.purpose].filter(Boolean).join(' · '))} (${esc(c.account)} – ${esc(t(`rr_why_${c.why}`))})</li>`).join('')}</ul>`
+    + `<label class="small"><input type="checkbox" class="ls-rr-seen"${f.seen ? ' checked' : ''}> ${esc(tn('rr_geprueft', r.candidates.length))}</label>${r.candidates.some(c => ['name', 'amount', 'rent', 'lease'].includes(c.why)) ? `<div class="small">${esc(t('rr_geprueft_tip'))}</div>` : ''}</div>`;
+  return h + `<div class="row tight"><button type="button" class="small secondary ls-rr-preview" title="${esc(t('rr_vorschau_tip'))}" aria-label="${esc(t('rr_vorschau_0', what))}">${t('vorschau')}</button>`
+    + `<button type="button" class="small hold ls-rr-make" title="${esc(holdTip(t('rr_erstellen_tip')))}" aria-label="${esc(t('rr_erstellen_0', what))}"${r.candidates.length && !f.seen ? ' disabled' : ''}>${t('ls_dr_erstellen')}</button></div></div>` + err;
+}
+// a click in the reminder's block: the form opened, the letter seen first, made after the hold, noted without one, or the last taken back
+async function lsRrClick(b, im, fill) {
+  const c = b.closest('.ls-card'), l = (im.leases || []).find(x => x.id === c.dataset.ls), r = ((LSI.data || {})[c.dataset.ls] || {}).reminder;
+  const has = k => b.classList.contains(`ls-rr-${k}`); if (!l || !r) return;
+  if (has('toggle')) { LRR.open = LRR.open === l.id ? null : l.id; LRR.err = {}; fill(); return; }
+  const at = {id: im.id, lease_id: l.id}; let what = rrStage(has('undo') ? r.last.level : r.level);
+  if (has('undo')) at.undo = b.dataset.rr;
+  else if (has('told')) at.by_hand = true;
+  else {
+    const f = rrForm(l, r), on = r.months.filter(m => m.state === 'due' && !f.off.includes(m.month)), costs = String(f.costs).trim() ? numIn(f.costs) : 0;
+    if (!on.length) { LRR.err = {[l.id]: t('rr_err_months')}; fill(); return; }
+    if (costs === null || Number.isNaN(costs)) { LRR.err = {[l.id]: t('rr_err_costs')}; fill(); return; }
+    if (has('preview')) {
+      window.open('/api/properties/reminder.pdf?' + new URLSearchParams({id: im.id, lease: l.id, months: on.map(m => m.month).join(), until: f.until, interest: f.interest, costs: f.flat ? '' : costs || '', flat: f.flat ? '1' : ''}), '_blank', 'noopener');
+      return;
+    }
+    Object.assign(at, {months: on.map(m => m.month), until: f.until, interest: f.interest, costs: f.flat ? 0 : costs, flat: f.flat, open: rrSum(on), seen: f.seen ? r.candidates.map(x => x.id) : []});
+  }
+  b.disabled = true;
+  try {
+    const x = await api('/api/properties/reminder', at), e = x.letter;
+    LSI.data = x.leases || LSI.data; LRR.err = {}; LRR.open = null; LRR.f = {}; what = rrStage(e.level);
+    toast(t(at.undo ? 'rr_zurueckgenommen' : at.by_hand ? 'rr_vermerkt' : e.linked === false ? 'rr_nicht_verknuepft' : 'rr_erstellt', what), e.linked === false ? 8000 : 4000);
+    await loadAll(); route();
+  } catch (e) { LRR.err = {[l.id]: e.message}; await lsInvLoad(im.id); fill(); }          // (what changed meanwhile is shown at once)
+}
+function lsRrInput(e, im, fill) {
+  const x = e.target, c = x.closest('.ls-card'); if (!x.closest('.ls-rr') || !c || LRR.f.id !== c.dataset.ls) return;
+  const f = LRR.f, again = e.type === 'change' && (x.dataset.rf === 'flat' || x.classList.contains('ls-rr-seen'));
+  if (x.classList.contains('ls-rr-month')) f.off = x.checked ? f.off.filter(m => m !== x.value) : [...new Set([...f.off, x.value])];
+  else if (x.classList.contains('ls-rr-seen')) f.seen = x.checked;
+  else if (x.dataset.rf) f[x.dataset.rf] = x.type === 'checkbox' ? x.checked : x.value;
+  if (again) { const k = x.id; fill(); const n = k ? document.getElementById(k) : $('.ls-rr-seen', $(`.ls-card[data-ls="${CSS.escape(c.dataset.ls)}"]`)); if (n) n.focus({preventScroll: true}); }
+}
 function bindLsInv(main, im) {
   const fill = () => $$('.ls-card', main).forEach(c => {
-    const l = (im.leases || []).find(x => x.id === c.dataset.ls), box = $('.ls-inv', c), ix = $('.ls-ix', c);
+    const l = (im.leases || []).find(x => x.id === c.dataset.ls), box = $('.ls-inv', c), ix = $('.ls-ix', c), rr = $('.ls-rr', c);
+    if (l && rr) rr.innerHTML = lsRrHtml(l, im);
     if (l && box) box.innerHTML = lsInvHtml(l, im);
     if (l && ix) ix.innerHTML = lsIxHtml(l, im);
   });
-  if (LSI.pid !== im.id) { LSI.open = null; LSI.err = ''; LSI.data = null; LSX.err = {}; }
+  if (LSI.pid !== im.id) { LSI.open = null; LSI.err = ''; LSI.data = null; LSX.err = {}; LRR.open = null; LRR.err = {}; LRR.f = {}; }
   lsInvLoad(im.id).then(() => { if (IM.tab === 'leases' && document.body.contains(main)) fill(); });          // (each time: a rent changed meanwhile)
   const form = (b) => { const c = b.closest('.ls-card'); return {lease: c.dataset.ls, month: ($('.ls-inv-month', c) || {}).value || '', reason: (($('.ls-inv-reason', c) || {}).value || '').trim()}; };
   const keep = b => { const f = form(b); LSI.month = f.month; LSI.reason = f.reason; return f; };
   const root = $('[data-ex="properties.leases"]', main); if (!root) return;          // (drawn anew with the tab: one handler each time)
+  for (const ev of ['input', 'change']) root.addEventListener(ev, e => lsRrInput(e, im, fill));
   root.addEventListener('click', async e => {
+    const rr = e.target.closest('.ls-rr-toggle, .ls-rr-preview, .ls-rr-make, .ls-rr-told, .ls-rr-undo');
+    if (rr) { await lsRrClick(rr, im, fill); return; }
     const x = e.target.closest('.ls-ix-preview, .ls-ix-make, .ls-ix-told');
     if (x) {          // the letter on the rent set by the index: seen first, made after the hold -- or noted as told on paper
       const c = x.closest('.ls-card'), ix = ((LSI.data || {})[c.dataset.ls] || {}).index; if (!ix) return;
@@ -7819,7 +7921,9 @@ function lsFigures(s) {
 // graduated rent or a fixed raise due -- each with "Eintragen"
 function lsHints(s, l) {
   const out = [];
-  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
+  const rr = s.reminder;
+  if (rr && ['due', 'waiting'].includes(rr.state)) out.push(['warn', rrMissing(rr.months.filter(m => m.state !== 'early')) + (rr.state === 'due' ? ' – ' + rrStage(rr.level) : ''), '']);          // (rent in arrears: arrears.py; the letter below)
+  else if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
   if ((s.late || []).length) for (const b of (s.returned || []).slice(-3)) out.push(['', t('ls_zurueckgebucht', FD(b.date), F(b.amount), FD(b.back)), '']);
   const ix = s.index;
   if (ix && ix.rebase) out.push(['', t('ls_index_neue_basis', ML(ix.rebase)), '']);          // (agreed anew since its base: the base to move first)

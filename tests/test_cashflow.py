@@ -5209,7 +5209,7 @@ class Leases(unittest.TestCase):
         a, b = leases.account_many(two, txs + [pay(4, date(2026, 1, 20), 1000.0, 9)], "2026-01", "2026-01", date(2026, 1, 27), holidays, self.refs)
         self.assertEqual([x["paid"] for x in (a, b)], [1000.0, 1000.0])
         led = make_ledger([(1, "tg", date(2026, 1, 5), 1000.0, {"iban": "DE01", "name": "Muster"}), (2, "vd", date(2026, 3, 6), 1000.0, {"iban": "DE02", "name": "Muster"})])
-        self.assertEqual(leases.known_days(led, {}, two, [led.accounts[k] for k in ("tg", "vd")], date(2025, 1, 1)), [date(2026, 1, 5), date(2026, 3, 6)])
+        self.assertEqual(leases.known_days(led, {}, two, [led.accounts[k] for k in ("tg", "vd")], [date(2025, 1, 1)] * 2), [date(2026, 1, 5), date(2026, 3, 6)])
 
     def monthly(self, first, n, day, text, amount=1000.0, i0=1, **more):
         """A payment a month from the month first on: day days after its first (before it: negative), its text by the month."""
@@ -5308,17 +5308,21 @@ class Leases(unittest.TestCase):
         self.assertEqual(got(1004.0), [1002.0, 0.0])
 
     def test_the_days_each_leases_accounts_are_known_from(self):
-        """Known from the day the last of the accounts its tenant paid into begins; no payment yet: of all with an IBAN; one kept
+        """Known from the day the last of the accounts its tenant paid into begins; before the first payment: of all with an IBAN; one kept
         by hand only where there is no other."""
         a, b = self.lease(payers=[{"iban": "DE01"}]), self.lease(payers=[{"iban": "DE02"}])
         txs = [(1, "kk", date(2024, 1, 5), 50.0, {"iban": "DE77"}), (2, "tg", date(2026, 10, 1), 1000.0, {"iban": "DE01"}), (3, "kk", date(2026, 9, 1), 1000.0, {"iban": "DE01"}),
                (4, "vd", date(2026, 11, 1), 1000.0, {"iban": "DE02"}), (5, "kk", date(2024, 5, 1), 9.0, {"iban": "DE02"})]
         led = make_ledger(txs)
         leaves = [led.accounts[k] for k in ("kk", "tg", "vd", "depot")]
-        self.assertEqual(leases.known_days(led, {}, [a, b], leaves, date(2025, 1, 1)), [date(2026, 10, 1), date(2026, 11, 1)])
-        self.assertEqual(leases.known_days(led, {}, [a, b], leaves, date(2024, 1, 1)), [date(2026, 10, 1), date(2024, 1, 5)])
-        self.assertEqual(leases.known_days(led, {}, [self.lease(payers=[])], leaves, date(2025, 1, 1)), [date(2026, 10, 1)])
-        self.assertEqual(leases.known_days(led, {}, [a], [], date(2025, 1, 1)), [None])
+        self.assertEqual(leases.known_days(led, {}, [a, b], leaves, [date(2025, 1, 1)] * 2), [date(2026, 10, 1), date(2026, 11, 1)])
+        self.assertEqual(leases.known_days(led, {}, [a, b], leaves, [date(2024, 1, 1)] * 2), [date(2026, 10, 1), date(2024, 5, 1)])
+        # (which account it was before the first payment seen, on 1 May, nothing tells: "tg", too, only from October 2026 on; known
+        # for years, it would show a payment -- so then from the day the one paid into begins)
+        more = make_ledger(txs + [(6, "tg", date(2023, 1, 1), 1.0, {"iban": "DE77"})])
+        self.assertEqual(leases.known_days(more, {}, [b], [more.accounts[k] for k in ("kk", "tg")], [date(2024, 1, 1)] * 2), [date(2024, 1, 5)])
+        self.assertEqual(leases.known_days(led, {}, [self.lease(payers=[])], leaves, [date(2025, 1, 1)] * 2), [date(2026, 10, 1)])
+        self.assertEqual(leases.known_days(led, {}, [a], [], [date(2025, 1, 1)] * 2), [None])
 
     def test_random_paid_on_time_is_never_late(self):
         """Whoever paid every month's rent in full and in time is never late -- whatever the text says or does not, the day it comes
@@ -5392,6 +5396,36 @@ class Leases(unittest.TestCase):
             with self.subTest(seed=seed), F.case(seed):
                 self.random_case(random.Random(seed))
 
+    def answered(self, rnd, lz, frm, today):
+        """A letter's sum with interest and costs paid: every month, whatever the first one looked at, stands as if the rent alone had
+        been paid -- the interest is no rent, and what paid older months pays no newer one."""
+        now = "%04d-%02d" % (today.year, today.month)
+        ms = [m for m in (leases.add_months(frm, k) for k in range(24)) if m <= now and leases.rent_in(lz, m) and leases.rent_in(lz, m)["gross"] > 0]
+        if len(ms) < 3:
+            return
+        p = lz["payers"][0]
+        at = lambda n, m, amount, text="": self.tx(n, leases.first_day(m) + timedelta(days=3), amount, iban=p.get("iban") or "", name=p.get("name") or "Bank", purpose=text)
+        k = rnd.randrange(len(ms) - 1)
+        asked = ms[k:k + rnd.randint(1, 3)]
+        day = leases.first_day(asked[-1]) + timedelta(days=25)
+        if day > today:
+            return
+        txs = [at(n, m, leases.rent_in(lz, m)["gross"], "Miete %s/%s" % (m[5:], m[:4])) for n, m in enumerate(ms) if m not in asked and (m < asked[0] or rnd.random() < 0.6)]
+        rest = {m: leases.rent_in(lz, m)["gross"] for m in asked}
+        extra, total = rnd.randint(1, 4000) / 100, round(sum(rest.values()), 2)
+        text = rnd.choice(("Miete " + ", ".join("%s/%s" % (m[5:], m[:4]) for m in asked),) * 3 + ("Miete %s/%s" % (asked[0][5:], asked[0][:4]),))
+        letter = {"date": day, "total": round(total + extra, 2), "extra": extra, "months": rest}
+        pay = lambda amount: self.tx(999, day, amount, iban=p.get("iban") or "", name=p.get("name") or "Bank", purpose=text)
+        whole = "Miete " + ", ".join("%s/%s" % (m[5:], m[:4]) for m in asked)
+        for start in {frm, rnd.choice(ms), asked[-1], leases.add_months(asked[-1], 1)}:
+            if start > now:
+                continue
+            got = leases.account_many([lz], txs + [pay(letter["total"])], start, now, today, holidays, self.refs, None, [[letter]])[0]
+            want = leases.account_many([lz], txs + [self.tx(999, day, total, iban=p.get("iban") or "", name=p.get("name") or "Bank", purpose=whole)],
+                                       start, now, today, holidays, self.refs)[0]
+            self.assertEqual([(m["month"], m["paid"]) for m in got["months"]], [(m["month"], m["paid"]) for m in want["months"]], (start, asked, text))
+            self.assertEqual(got["credit"], want["credit"])
+
     def random_case(self, rnd):
         mk = leases.month_of
         today = date(2026, rnd.randint(1, 12), rnd.randint(1, 28))
@@ -5454,12 +5488,17 @@ class Leases(unittest.TestCase):
         bad = [t for t in txs if t.amount > 0 and any(leases.pays(lz, t) for lz in group) and rnd2.random() < 0.15]
         went = [self.tx(10 ** 6 + n, min(today, t.booking_date + timedelta(days=rnd2.randint(0, 9))), -t.amount, iban=t.counter_iban, name=t.name,
                         purpose=rnd2.choice(("Rücklastschrift", "SEPA Retoure", "Rückgabe"))) for n, t in enumerate(bad)]
+        self.assertAlmostEqual(sum(x for a in accs for x in a["spare"].values()) + sum(x["amount"] for a in accs for x in a["aside"] if x["why"] == "ahead"),
+                               sum(a["credit"] for a in accs), places=2)          # (what no month was open for: the credit, payment by payment)
+        for a in accs:
+            self.assertTrue(all(x[1] > 0 for x in a["shared"].values()))
         returned = leases.account_many(group, txs + went, frm, now, today, holidays, self.refs)
         gone = {id(t) for t, _ in leases.gone_back(whose, txs + went)}
         self.assertEqual(len(gone), len(bad))
         self.assertAlmostEqual(sum(t.amount for t in txs if id(t) in gone), sum(t.amount for t in bad), places=2)
         plain = leases.account_many(group, [t for t in txs if id(t) not in gone], frm, now, today, holidays, self.refs)
         self.assertEqual([dict(a, returned=None) for a in returned], [dict(a, returned=None) for a in plain])
+        self.answered(random.Random(repr((group, now, 2))), group[0], frm, today)
         for p in {(lz["payers"][0].get("iban") or lz["payers"][0].get("name")) for lz in group}:          # (kept for that month, up to its rent)
             his = [k for k, lz in enumerate(group) if (lz["payers"][0].get("iban") or lz["payers"][0].get("name")) == p]
             came = sum(t.amount for t in ahead if leases.pays(group[his[0]], t))
@@ -6756,7 +6795,9 @@ class TurnOfYear(unittest.TestCase):
                                 ("Beitrag 1.2027", d, [(2027, 1)]), ("Abschlag 2027-01", d, [(2027, 1)]), ("Zinsen Q4 2026", j, [(2026, 10), (2026, 11), (2026, 12)]),
                                 ("Zinsen 4. Quartal", j, [(2026, 10), (2026, 11), (2026, 12)]), ("Miete Dezember", j, [(2026, 12)]),
                                 ("Rechnung vom 31.12.2026", j, []), ("Kd-Nr 12345 01.2026.7", d, []), ("Rechnung 2027-01-05", j, []),
-                                ("Mainz Maibaum", d, []), ("Jahresbeitrag 2027", d, []), ("Miete Januar 2015", d, []), ("", d, [])):
+                                ("Mainz Maibaum", d, []), ("Jahresbeitrag 2027", d, []), ("Miete Januar 2015", d, []), ("", d, []),
+                                ("Miete 11/2026,12/2026", d, [(2026, 11), (2026, 12)]), ("11.2026,12.2026,1.2027", d, [(2026, 11), (2026, 12), (2027, 1)]),
+                                ("2026-11,2026-12", d, [(2026, 11), (2026, 12)]), ("12/2026,50", d, []), ("Rechnung vom 1.12.2026,12.12.2026", d, [])):
             self.assertEqual(tax.period_refs(text, day), want, text)
         for day, side in ((date(2026, 12, 21), ""), (date(2026, 12, 22), "dec"), (date(2026, 12, 31), "dec"), (date(2027, 1, 10), "jan"),
                           (date(2027, 1, 11), ""), (date(2026, 6, 30), "")):

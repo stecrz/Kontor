@@ -1278,6 +1278,22 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual([f for f in files if re.search(r"(\.orig|\.rej|\.bak|\.swp|~)$", f)], [])
 
 
+class MergeMarkTests(unittest.TestCase):
+    def test_no_mark_of_a_conflict_left(self):
+        """A conflict settled by half leaves its marks in the file -- in a stylesheet the browser says nothing, only the rule after
+        them is gone. In no file of the repo a line of them ("=======" alone only beside the others: it also underlines a heading)."""
+        import subprocess
+        names = subprocess.run(["git", "ls-files"], cwd=program.ROOT, capture_output=True, text=True).stdout.split("\n")
+        left = []
+        for name in filter(None, names):
+            try:
+                with open(os.path.join(program.ROOT, name), encoding="utf-8") as f:
+                    left += ["%s:%d" % (name, n) for n, line in enumerate(f, 1) if re.match("(<{7}|>{7}|[|]{7})( |$)", line)]
+            except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+                continue                    # (a picture, a font; deleted, not yet committed)
+        self.assertEqual(left, [])
+
+
 class BrowserWaitTests(unittest.TestCase):
     """wait_for_function only with a function: an expression is run with eval on every poll, which Kontor's CSP refuses
     (default-src 'self') -- the first look passes, a second one fails, so a test turns red only when the page is slow."""
