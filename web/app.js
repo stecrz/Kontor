@@ -7812,7 +7812,7 @@ function lsFigures(s) {
   </tbody></table>`;
   const ms = (s.months || []).slice().reverse();
   if (ms.length) h += `<details class="ls-months" data-keep="ls-months" data-ex="properties.leases.months"${keepOpen('ls-months')}><summary>${tn('ls_monate', ms.length)}</summary><table class="plain"><thead><tr><th>${t('ls_monat')}</th><th>${t('ls_faellig')}</th><th class="num">${t('ls_soll')}</th><th class="num">${t('ls_bezahlt')}</th><th class="num">${t('ls_offen')}</th></tr></thead><tbody>`
-    + ms.map(m => `<tr class="${m.late ? 'neg' : ''}"><td>${ML(m.month)}</td><td>${FD(m.due)}</td><td class="num">${F(m.gross)}</td><td class="num">${F(m.paid)}</td><td class="num">${m.open ? F(m.open) : ''}</td></tr>`).join('') + '</tbody></table></details>';
+    + ms.map(m => `<tr class="${m.late ? 'neg' : ''}"><td>${ML(m.month)}</td><td>${FD(m.due)}</td><td class="num">${F(m.gross)}</td>${m.unknown ? `<td class="num muted" colspan="2" title="${esc(t('ls_unbekannt_tip'))}">${t('unbekannt')}</td>` : `<td class="num">${F(m.paid)}</td><td class="num">${m.open ? F(m.open) : ''}</td>`}</tr>`).join('') + '</tbody></table></details>';
   return h;
 }
 // what needs a look: rent late; the index far enough from its base (the new rent and from when, entered by a click); a step of a
@@ -7820,6 +7820,7 @@ function lsFigures(s) {
 function lsHints(s, l) {
   const out = [];
   if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
+  if ((s.late || []).length) for (const b of (s.returned || []).slice(-3)) out.push(['', t('ls_zurueckgebucht', FD(b.date), F(b.amount), FD(b.back)), '']);
   const ix = s.index;
   if (ix && ix.rebase) out.push(['', t('ls_index_neue_basis', ML(ix.rebase)), '']);          // (agreed anew since its base: the base to move first)
   else if (ix && ix.reached) out.push(['warn', t(ix.change_percent >= 0 ? 'ls_index_erhoehen' : 'ls_index_senken', FN(ix.change_percent, 2), ML(ix.base_month || ix.index_month), ML(ix.index_month), F(ix.new_net), F(Math.abs(ix.raise_net)), ML(ix.earliest)), 'index']);
