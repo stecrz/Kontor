@@ -214,10 +214,27 @@ A rate of its own chosen above makes the payment count by itself.
 ## transactions.receiptkind — Belegart und Rechnungsdatum
 Under each receipt in a transaction's side panel. Belegart: "Rechnung" = it proves a payment (invoice, till receipt, notice,
 statement of charges), "Unterlage" = it goes with it but proves nothing (contract, policy, information) – the user's choice, else
-what Kontor read from the receipt's text, else (linked to a transaction) Rechnung. Rechnungsdatum (only for a Rechnung): the day the
+what Kontor read from the receipt's text (or its electronic invoice), else (linked to a transaction) Rechnung. Rechnungsdatum (only for a Rechnung): the day the
 invoice was written, optional and only ever entered by the user – orange while empty; "Vorschlag <Datum>" = the date Kontor read
-from the receipt's text, entered with a click. The income tax counts the day paid; the invoice date is for the advance VAT and the
+from the receipt's text or its electronic invoice, entered with a click. The income tax counts the day paid; the invoice date is for the advance VAT and the
 tax adviser (missing ones: tax.invoicedate).
+
+## transactions.einvoice — E-Rechnung
+Under a receipt that is or holds an electronic invoice (EN 16931: XRechnung as an .xml, ZUGFeRD or Factur-X in a PDF): its number, date,
+gross amount and the VAT in it, exactly as its data say – not read from a picture or a text. The button shows the invoice (transactions.invoiceview).
+Orange "Geht nicht auf" = Kontor worked the sums out again to the cent and they do not match, or something is missing; each problem with
+both amounts – Kontor uses nothing of such an invoice (no date proposed). "Steht im Text der PDF nicht oder anders" = the PDF's visible page
+does not say what the data say (number, date, gross, to pay, IBAN); the data are the invoice. "nicht mit den Daten verglichen" = the page's
+text could not be read; "Nur Nummer und Datum ... verglichen" = a long PDF, read in part. "Als E-Rechnung nicht lesbar" = why the file is not read
+(damaged, another kind of .xml, an old format); it stays stored as it is.
+
+## transactions.invoiceview — Ansicht der E-Rechnung
+An electronic invoice laid out to read: issuer and customer, number, dates, time of the service, each line (quantity, unit price, VAT
+rate, net and its own allowances and charges), allowances and charges, net, VAT per rate, gross, what was paid before, what the issuer
+collects for others (not part of its own amounts and tax), what is to pay, IBAN, payment terms, notes, names of files inside it (not
+opened). All from the file, read anew; the warning on top names sums that do not add up. "Menge mal Preis ergibt …" at a line = its net
+is not its quantity at its unit price; allowed (gross prices, insurance), so the invoice counts all the same. "Original herunterladen" =
+the file itself.
 
 ## transactions.rowmenu — Rechtsklick auf einen Umsatz
 The menu of a row (right click or ctrl-click; above the assistant's entries): Details = the row's details (as a click); Auswählen /

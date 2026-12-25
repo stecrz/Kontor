@@ -7058,6 +7058,14 @@ class DemoTests(_AppBase):
         code, r = self.call("/api/receipts/upload", {"content": base64.b64encode(b"%PDF-1.4 demo").decode(), "file_name": "Beleg.pdf", "tx_id": tid})
         self.assertEqual(code, 200, r)
         self.assertTrue(any(f.endswith(".pdf") for f in self._files(d.data_dir)))
+        # an electronic invoice as .xml needs no helper of the Mac: read and shown here too -- one in a PDF is not
+        import einvoices as X
+        inv = X.invoice([X.line(100000)])
+        for name, data, want in (("r.xml", X.ubl(inv), 200), ("r.pdf", X.zugferd(inv), 400)):
+            code, r = self.call("/api/receipts/upload", {"content": base64.b64encode(data).decode(), "file_name": name, "tx_id": tid})
+            code, got = self.call("/api/receipts/invoice?id=" + r["entry"]["id"])
+            self.assertEqual(code, want, got)
+        self.assertIn("Demo", got["error"])
         # settings it keeps: where receipts lie, access, the assistant -- whatever a page sends
         cfg = self.call("/api/config")[1]
         cfg["receipts"] = {"folder": self.dir}; cfg["ui"]["remote_read_only"] = False; cfg["assistant"] = {"enabled": False}
@@ -21385,6 +21393,132 @@ class TransitPanelBrowserTest(unittest.TestCase):
             srv.shutdown(); srv.server_close()
             app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
+
+
+class EInvoiceTests(_AppBase):
+    """An electronic invoice given as a receipt (einvoice_read; made up in tests/einvoices.py): stored as it is, its facts beside the
+    receipt, shown as an invoice -- through the service and in the page. The receipt reader is the tests' stand-in."""
+
+    def setUp(self):
+        import einvoices
+        import receipts
+        import receipt_text
+        self.X = einvoices
+        for what in (mock.patch.object(receipt_text, "_ask", einvoices.helper), mock.patch.object(receipts, "READS_HERE", True)):
+            what.start(); self.addCleanup(what.stop)
+        super().setUp()
+
+    def upload(self, tx, name, data):
+        code, r = self.call("/api/receipts/upload", {"tx_id": tx, "file_name": name, "content": base64.b64encode(data).decode(), "create_folder": True})
+        self.assertEqual(code, 200, r)
+        return r["entry"]["id"]
+
+    def hint(self, rid):
+        for _ in range(100):
+            e = next(e for e in self.call("/api/receipts")[1]["entry_list"] if e["id"] == rid)
+            if "hint" in e:
+                return e["hint"]
+            time.sleep(0.05)
+        self.fail("never read")
+
+    def test_as_a_receipt(self):
+        X = self.X
+        self.login(); self.run_and_wait()
+        tx = self.call("/api/transactions?q=supermarkt")[1]["transactions"][0]["id"]
+        inv = X.invoice([X.line(100000, name="Dach & <b>First</b>"), X.line(20000, 7)], prepaid=1000)
+        for name, data in (("r.xml", X.cii(inv)), ("r2.xml", X.ubl(inv)), ("r.pdf", X.zugferd(inv))):
+            rid = self.upload(tx, name, data)
+            code, back, hdr = self.call("/api/receipts/file?id=" + rid, raw=True)
+            self.assertEqual((code, back, hdr["Content-Disposition"].split(";")[0]), (200, data, "inline" if name.endswith("pdf") else "attachment"))      # the original; an .xml is never opened as a page
+            h = self.hint(rid)
+            self.assertEqual((h["kind"], h["date"]), ("invoice", "2026-03-10"))
+            self.assertEqual({k: h["einvoice"][k] for k in ("number", "gross", "tax", "due", "problems", "differs")},
+                             {"number": "RE-2026-0001", "gross": 140400, "tax": 20400, "due": 139400, "problems": [], "differs": []}, name)
+            code, r = self.call("/api/receipts/invoice?id=" + rid)
+            self.assertEqual((code, r["problems"], r["pdf"], r["invoice"]["sums"]["gross"], r["invoice"]["lines"][0]["name"]), (200, [], name.endswith("pdf"), "1404.00", "Dach & <b>First</b>"))
+        rid = self.upload(tx, "falsch.xml", X.cii(X.invoice([X.line(100000)], sums={"due": 119001})))
+        self.assertEqual((self.hint(rid)["date"], self.hint(rid)["einvoice"]["problems"]), ("", ["Zu zahlen: nachgerechnet 1.190,00, angegeben 1.190,01."]))
+        # what is none: refused with why, the receipt there all the same
+        for name, data, said in (("x.xml", b"<a/>", "keine E-Rechnung"), ("b.xml", X.ubl(inv).replace(b"<Invoice", b"<!DOCTYPE a [<!ENTITY b 'c'>]><Invoice", 1), "Anweisungen"), ("p.pdf", X.pdf([], ["Hallo"]), "keine E-Rechnung"),
+                                 ("t.txt", b"hallo", "keine E-Rechnung")):
+            rid = self.upload(tx, name, data)
+            code, r = self.call("/api/receipts/invoice?id=" + rid)
+            self.assertEqual(code, 400); self.assertIn(said, r["error"], name)
+        self.assertEqual(self.call("/api/receipts/invoice?id=nope")[0], 404); self.assertEqual(self.call("/api/receipts/invoice")[0], 404)
+        self.csrf = None; self.jar.clear()
+        self.assertEqual(self.call("/api/receipts/invoice?id=" + rid)[0], 401)
+
+    def test_in_the_page(self):
+        """Uploaded in a transaction's panel: its line comes by itself once read; "ansehen" shows it as an invoice -- its texts as
+        texts --, closed with Escape, the panel still there; one that does not add up says so. iPhone: in view."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        X = self.X
+        self.app.do_run(False, True)
+        inv = X.invoice([X.line(100000, name="<img src=x onerror=window.hit=1>", text="</td><script>window.hit=1</script>"), X.line(20000, 7, qty="2.5", unit="HUR", price="80.00")],
+                        terms="#SKONTO#TAGE=14#PROZENT=2.00#", number="RE\"><b>1</b>", notes=["javascript:alert(1) https://example.com/x"], prepaid=500)
+        inv["seller"]["name"] = "Muster <i>& Söhne</i>"
+        import einvoice_read as E
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+            errors, asked = [], []
+            pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("request", lambda r: asked.append(r.url))
+            pg.goto("http://127.0.0.1:%d/" % self.port)
+            pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+            pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-rows tr"); quiet(pg)
+            tx = next(t["id"] for t in self.app.umsatzliste() if t["name"] == "Baumarkt")
+            pg.evaluate("id => openDrawer(id)", tx); pg.wait_for_selector("#dr-pick")
+            pg.on("dialog", lambda d: d.accept())                                                 # (the receipts folder: made)
+            pg.evaluate("([id, x]) => uploadFiles(id, [new File([Uint8Array.from(atob(x), c => c.charCodeAt(0))], 'rechnung.xml')])", [tx, base64.b64encode(X.ubl(inv)).decode()])
+            pg.wait_for_selector("#drawer .er-line .er-open")                                     # (read in the background: there by itself)
+            self.assertIn("1.404,00 €, darin 204,00 € USt", pg.inner_text("#drawer .er-line"))
+            self.assertEqual(pg.inner_text("#drawer .bl-hint"), "Vorschlag 10.03.2026")
+            pg.click("#drawer .beleg .er-open"); pg.wait_for_selector(".dlg.er")                  # "ansehen"
+            said = pg.inner_text(".dlg.er")
+            for text in ("Muster <i>& Söhne</i>", 'Rechnung RE"><b>1</b>', "<img src=x onerror=window.hit=1>", "</td><script>window.hit=1</script>", "2,5 Std.", "1.200,00 €", "USt 19 % auf 1.000,00 €", "1.404,00 €", "−5,00 €", "1.399,00 €",
+                         "2 % Skonto bei Zahlung innerhalb von 14 Tagen", "DE02 1203 0000 0000 2020 51", "javascript:alert(1) https://example.com/x"):
+                self.assertIn(text, said)
+            self.assertEqual(pg.evaluate("[window.hit || 0, document.querySelectorAll('.dlg.er img, .dlg.er script, .dlg.er i, .dlg.er b').length, [...document.querySelectorAll('.dlg.er a')].map(a => a.getAttribute('href').split('=')[0])]"),
+                             [0, 0, ["/api/receipts/file?id"]])                                    # no markup of the file, no link but to the file itself
+            self.assertTrue(all(u.startswith("http://127.0.0.1:%d/" % self.port) or u.startswith(("data:", "blob:")) for u in asked))
+            pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg')")
+            self.assertTrue(pg.evaluate("document.querySelector('#drawer').classList.contains('open')")); self.assertTrue(pg.evaluate("document.activeElement.classList.contains('er-open')"))
+            # one that does not add up: said in the panel and on top of the invoice, no date proposed
+            pg.evaluate("([id, x]) => uploadFiles(id, [new File([Uint8Array.from(atob(x), c => c.charCodeAt(0))], 'falsch.pdf')])",
+                        [tx, base64.b64encode(X.zugferd(X.invoice([X.line(100000)], number="F-2", sums={"gross": 119100}))).decode()])
+            until(pg, "document.querySelectorAll('#drawer .er-line').length === 2")
+            self.assertIn("Brutto: nachgerechnet 1.190,00, angegeben 1.191,00.", pg.inner_text("#drawer .er-bad")); self.assertEqual(pg.eval_on_selector_all("#drawer .bl-hint", "bs => bs.map(b => b.title.includes('E-Rechnung')).sort()"), [False, True])       # (that one's date: from the page's text, not from its data)
+            pg.set_viewport_size({"width": 390, "height": 844})
+            pg.locator("#drawer .er-line .er-open").first.click(); pg.wait_for_selector(".dlg.er")
+            self.assertIn("angegeben 1.191,00", pg.inner_text(".dlg.er .er-bad"))
+            self.assertTrue(pg.evaluate("(() => { const r = document.querySelector('.dlg.er').getBoundingClientRect(), b = document.querySelector('.er-body'); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && b.scrollWidth <= b.clientWidth + 1; })()"))
+            # the keyboard: Tab goes round inside it, the invoice itself one of its stops (scrolled with the arrows), Enter closes it
+            stops = []
+            for _ in range(4):
+                stops.append(pg.evaluate("(e => !e.closest('.dlg.er') ? 'outside' : e.className === 'er-body' ? 'invoice' : e.tagName)(document.activeElement)")); pg.keyboard.press("Tab")
+            self.assertEqual(stops, ["BUTTON", "invoice", "A", "BUTTON"])
+            pg.focus(".dlg.er button[data-v='']"); pg.keyboard.press("Enter"); until(pg, "!document.querySelector('.dlg')")
+            pg.locator("#drawer .er-line .er-open").first.click(); pg.wait_for_selector(".dlg.er")
+            pg.click(".dlg.er button[data-v='']"); until(pg, "!document.querySelector('.dlg')")
+            # a line's own discount, one that is not its quantity at its price, what is collected for others, a discount already negative (added back)
+            own = X.invoice([X.line(390000, qty="10", price="410.00", charges=[{"charge": False, "amount": 20000, "reason": "Treue <b>"}]), X.line(8000, price="67.23")], third=[1996], number="F-3",
+                            charges=[{"charge": False, "amount": -23, "reason": "Korrektur", "cat": "S", "rate": X.Decimal(19)}])
+            html = pg.evaluate("([v, f]) => { const d = document.createElement('div'); d.innerHTML = erHTML(Object.assign({id: 'x'}, v), f); return d.innerText; }",
+                               [{"invoice": E.shown(E.parse(X.cii(own))), "problems": [], "pdf": False}, "/x"])
+            for text in ("Abzug: Treue <b> −200,00 €", "Menge mal Preis ergibt 67,23 €", "Für Dritte kassiert", "19,96 €", "Abzug: Korrektur", "0,23 €"):
+                self.assertIn(text, html)
+            self.assertNotIn("−-", html); self.assertNotIn("−0,23", html); self.assertEqual(html.count("Menge mal Preis"), 1)
+            # an .xml that is no invoice: once read, "ansehen" is the file itself; a PDF whose page nobody could read: said
+            pg.evaluate("([id, x]) => uploadFiles(id, [new File([x], 'sonst.xml')])", [tx, "<a>x</a>"])
+            until(pg, "[...document.querySelectorAll('#drawer .er-bad')].some(e => e.textContent.includes('nicht lesbar'))")
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('#drawer .beleg [data-see]')].map(e => e.tagName).sort()"), ["A", "A", "BUTTON"])
+            pg.evaluate("([id, x]) => uploadFiles(id, [new File([Uint8Array.from(atob(x), c => c.charCodeAt(0))], 'bild.pdf')])", [tx, base64.b64encode(X.zugferd(X.invoice([X.line(100)]), text=["."])).decode()])
+            until(pg, "document.querySelector('#drawer').innerText.includes('nicht mit den Daten verglichen')")
+            self.assertEqual(errors, [])
+            b.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

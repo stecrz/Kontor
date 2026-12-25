@@ -629,8 +629,9 @@ class Program(unittest.TestCase):
         # 32: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last;
         # 39: Apple's Hardened Runtime -- the helpers' _harden_helper/_settle/_harden/_starts their own program, just built, to
         # its check (each a rule of "harden"); llm_local.harden_runtime/_hardened_first the sandbox's level to _probe. codesign
-        # itself is CHECKED -- harden.sign/plain/info look at the path themselves (_program): nothing in harden.py hands on)
-        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 39, h["functions"])
+        # itself is CHECKED -- harden.sign/plain/info look at the path themselves (_program): nothing in harden.py hands on;
+        # 40: receipt_text.invoices_of, the electronic invoice inside a PDF: like pictures_of only the data folder to the same helper)
+        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 40, h["functions"])
         self.assertNotIn("src/update/harden.py", h["functions"])
         self.assertIn("run", h["functions"]["src/access/tls_cert.py"]); self.assertIn("_git", h["functions"]["src/update/updates.py"])
 
