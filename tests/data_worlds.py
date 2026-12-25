@@ -686,6 +686,7 @@ class World:
             "tax": dict(self.vat(), returns=self.returns(), **self.rental()),
             "deadlines": self.own_dates(),
         }
+        cfg["tax"]["distribution"] = {uid(k): {"months": 1 + sum(map(ord, k)) % 12, "reserve": [0, 1234.56][sum(map(ord, k)) % 2]} for k, *_ in self.areas if sum(map(ord, k)) % 3}
         return cfg
 
     def vat(self) -> Dict:

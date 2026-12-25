@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.368 (2026-12-26 00:17)
+- Steuer → Ausschüttung: je Gesellschafter Anteil am Ergebnis, Steuer darauf und ein Vorschlag, der sie deckt
+- Verfügbares Geld: Kontostände abzüglich Raten, Umsatzsteuer, geplanter Ereignisse und deiner Rücklage – reicht es nicht, steht da, was jedem fehlt
+- Ausschüttungsvorschlag: Entnahmen des Jahres werden angerechnet; Kontor überweist und bucht nichts
+
 ## 3.18.367 (2026-12-26 00:04)
 - Planung: Hieß ein Konto zwischendurch wie ein anderes, übernimmt es dessen Wertentwicklung nicht mehr
 - Umsätze & Belege: am iPhone stehen die Spaltennamen auf einer Linie, auch mit nur einem gewählten Konto
