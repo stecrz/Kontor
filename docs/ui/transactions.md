@@ -205,6 +205,12 @@ also in Kz 50, where it lowers input tax that also in Kz 37 – both already con
 such a sale, or a tax-free one, in neither). A payment without a category counts with a rate of its own; the two corrections are
 offered only with a category (they go by its rate). Not shown for transfers, repayments and interest on a loan account (no return reads them). Saved as chosen.
 
+## transactions.vatlease — Miete nach dem Mietvertrag
+Below the payment's Umsatzsteuer, with Soll and a lease in Kontor: "Miete von <tenant> – in der Voranmeldung zählt der Mietvertrag,
+nicht diese Zahlung" – the payment is matched to that lease (the link), whose rent is in the return month by month (tax.vatrent). Or
+"Sieht nach der Miete von <tenant> aus – nicht zusätzlich gezählt": the name or amount fits, but the lease does not name this payer.
+A rate of its own chosen above makes the payment count by itself.
+
 ## transactions.receiptkind — Belegart und Rechnungsdatum
 Under each receipt in a transaction's side panel. Belegart: "Rechnung" = it proves a payment (invoice, till receipt, notice,
 statement of charges), "Unterlage" = it goes with it but proves nothing (contract, policy, information) – the user's choice, else

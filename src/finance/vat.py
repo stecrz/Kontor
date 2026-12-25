@@ -7,7 +7,9 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
 * Umsätze: 19 % -> Kz 81, 7 % -> Kz 86 (je die Bemessungsgrundlage ohne Umsatzsteuer, aus dem Bruttobetrag herausgerechnet),
   steuerfrei ohne Vorsteuerabzug (§ 4 Nr. 8-29 UStG, etwa Wohnraummiete) -> Kz 48; im Monat der Zahlung (Ist-Versteuerung) bzw.
   dem früheren Monat, für den der Verwendungszweck sie nennt ("Miete Januar", am 03.02. gezahlt: Januar), sonst dem der Zahlung
-  (Soll-Versteuerung: Kontor kennt nur Zahlungen; im Voraus gezahlt zählt sie im Monat der Zahlung, § 13 Abs. 1 Nr. 1 a S. 4 UStG).
+  (Soll-Versteuerung; im Voraus gezahlt zählt sie im Monat der Zahlung, § 13 Abs. 1 Nr. 1 a S. 4 UStG).
+* Miete mit Mietvertrag in Kontor bei Soll-Versteuerung: nach dem Vertrag, Monat für Monat -- die Zahlungen werden nur abgeglichen
+  (vat_rent.py: dort steht, wie); alles andere zählt nach der Zahlung. Wechsel der Versteuerung: tax.vat[...].since (basis_in).
 * Vorsteuer mit 19 % oder 7 % -> Kz 66, im Monat des Rechnungsdatums ihres Belegs (mehrere: das späteste), ohne eines im Monat der
   Zahlung -- gezählt und gemeldet.
 * Kz 81 und 86: volle Euro (die Cent abgerundet, wie ELSTER sie nimmt); die Steuer darauf rechnet ELSTER (19 % bzw. 7 %); Kz 83 =
@@ -30,6 +32,7 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
 """
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
@@ -46,6 +49,7 @@ MARKS = CHOICES + ("17", "17u")
 PERCENT = {"19": 19, "7": 7}
 MODES = ("monthly", "quarterly")
 BASES = ("soll", "ist")
+_MONTH_KEY = re.compile(r"(?:19|20|21)[0-9]{2}-(?:0[1-9]|1[0-2])")
 KZ = ("81", "86", "48", "73", "74", "50", "66", "67", "37", "39", "83")      # every number Kontor fills
 KZ_SHOWN = ("81", "86", "48", "66", "83")           # always on the page (and in each set of figures marked filed); the rest where not 0
 WHOLE = ("81", "86", "48", "73", "50")              # a base in whole euros (the cents cut off, as ELSTER takes it); the rest to the cent
@@ -126,7 +130,19 @@ def settings(config: dict, area_id: str) -> Optional[dict]:
     v = ((config.get("tax") or {}).get("vat") or {}).get(area_id)
     if not isinstance(v, dict) or v.get("mode") not in MODES:
         return None
-    return {"mode": v["mode"], "basis": v.get("basis") if v.get("basis") in BASES else "soll", "extension": v.get("extension") is True}
+    out = {"mode": v["mode"], "basis": v.get("basis") if v.get("basis") in BASES else "soll", "extension": v.get("extension") is True}
+    if _MONTH_KEY.fullmatch(str(v.get("since") or "")):
+        out["since"] = v["since"]                    # the month the basis holds from (before it: the other one) -- none: always
+    return out
+
+
+def basis_in(sett: dict, m: int) -> str:
+    """The basis for what is performed in month m (year * 12 + month - 1): the one you chose -- before the month it holds from the
+    other one (§ 20 UStG: what was performed under the one stays with it, nothing twice, nothing left out)."""
+    s = sett.get("since")
+    if s and m < int(s[:4]) * 12 + int(s[5:]) - 1:
+        return "ist" if sett["basis"] == "soll" else "soll"
+    return sett["basis"]
 
 
 @lru_cache(maxsize=8192)            # (by its words alone; asked for every booking of a property)
@@ -162,7 +178,6 @@ def _year_named(t: Tx) -> int:
     """The year a special prepayment is for: the one its purpose names alone -- the year paid, the next ("Sondervorauszahlung
     2027" paid in December 2026) or the one before (paid late: "Sondervorauszahlung 2026" in January 2027) --, else the year
     paid."""
-    import re
     got = {int(y) for y in re.findall(r"(?<![0-9])(20[0-9]{2})(?![0-9])", "%s %s" % (t.purpose, t.booking_text))}
     y = t.booking_date.year
     return got.pop() if len(got) == 1 and next(iter(got)) in (y - 1, y, y + 1) else y
@@ -239,10 +254,12 @@ def _text_month(t: Tx) -> Optional[date]:
 
 
 def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: dict, invoices: Dict[int, List[str]], filed: dict,
-              today: date, marks: Optional[dict] = None) -> dict:
+              today: date, marks: Optional[dict] = None, rent=None) -> dict:
     """The VAT return of one area for each period of the year. rows: tax.entity_rows; chosen: tax.vat_rates (category -> rate);
     invoices: transaction id -> the invoice dates of its invoices ("": one without); filed: tax.vat_filed[area] (period -> {"at",
-    "kz"}) -- the figures as they were when you marked it filed; marks: tax.vat_of (a payment's own VAT)."""
+    "kz"}) -- the figures as they were when you marked it filed; marks: tax.vat_of (a payment's own VAT); rent: the area's leases
+    (vat_rent.book) -- what they say goes into each month, the payments they explain count no more by themselves."""
+    soll_in = lambda d: basis_in(sett, d.year * 12 + d.month - 1) == "soll"
     side: Dict[str, float] = {}
     for t, what, path in rows:
         if what == "cat":
@@ -251,13 +268,15 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     first_paid = min((t.booking_date for t, _, _ in rows), default=None)      # (before it: no return to file -- "before")
     key_of = lambda d: next((k for k, a, b in plan if a <= d <= b), None)
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
-                                "uncategorized": 0} for k, _, _ in plan}
+                                "uncategorized": 0, "by_payment": 0} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
     of_path: Dict[str, Tuple[str, str, bool]] = {}            # (a category's choice, worked out once: the same for each of its payments)
     for t, what, path in rows:
         if what == "interest":
             continue
         mark = mark_of(marks or {}, t)
+        if rent is not None and t.id in rent.taken and t.id not in rent.loose:
+            continue
         if what == "none" and mark not in CHOICES:
             k = key_of(t.booking_date)
             if k:
@@ -279,11 +298,11 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             day, by = plan[-1][2], "svz"
         elif fix:
             pass
-        elif out and sett["basis"] == "soll":
+        elif out and (sett["basis"] == "soll" or sett.get("since")):
             if not 1 <= (t.booking_date.year - year) * 12 + t.booking_date.month <= 14:       # (its text names one of the two months before at most:
                 continue                                       # paid outside the year and the two months after it, it is none of this year's -- not read)
-            m = _text_month(t)
-            if m:
+            m = None if rent is not None and t.id in rent.by_day else _text_month(t)
+            if m and soll_in(m):
                 day, by = m, "text"
         elif not out:
             got = sorted(d for d in invoices.get(t.id) or [] if d)
@@ -320,6 +339,16 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             row["also"] = "37" if row["kz"] == "66" else "50"
             per[k]["exact"][row["also"]] += row["vat"] if row["kz"] == "66" else row["net"]
         per[k]["rows"].append(row)
+        if rent is not None and out and row["kz"] in ("81", "86", "48") and not mark and t.id not in rent.by_day and soll_in(date.fromisoformat(row["day"])) and rent.rental(path):
+            per[k]["by_payment"] += 1                         # (a rent no lease in Kontor explains)
+    index = lambda d: d.year * 12 + d.month - 1
+    for k, a, b in plan if rent is not None else ():
+        for m in range(index(a), index(b) + 1):
+            for row in rent.rows.get(m, ()):
+                per[k]["exact"][row["kz"]] += row["net"]
+                if row.get("also"):
+                    per[k]["exact"][row["also"]] += row["net"]
+                per[k]["rows"].append(row)
     out_periods = []
     for k, first, last in plan:
         p = per[k]
@@ -335,11 +364,12 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         changed = [n for n in KZ if was is not None and abs(float(was.get(n) or 0) - kz[n]) > 0.004]
         state = ("changed" if changed else "filed") if was is not None else "running" if today <= last else \
             "before" if first_paid is None or last < first_paid else "overdue" if today > due else "open"
-        p["rows"].sort(key=lambda r: (r["day"], r["id"]))
+        p["rows"].sort(key=lambda r: (r["day"], r["id"] or 0))
+        more = {"rent": dict(rent.view(index(first), index(last), last, was is not None), by_payment=p["by_payment"])} if rent is not None else {}
         out_periods.append({"key": k, "from": first.isoformat(), "to": last.isoformat(), "due": due.isoformat(), "state": state,
                             "filed_at": mine.get("at", "") if was is not None else "", "filed": was, "changed": changed, "kz": kz, "tax": tax, "exact": ex,
                             "rows": p["rows"], "no_date": p["no_date"], "uncategorized": p["uncategorized"],
-                            "special": sett["extension"] and sett["mode"] == "monthly" and last.month == 12 and not ex["39"]})   # (Kz 39: none marked)
+                            "special": sett["extension"] and sett["mode"] == "monthly" and last.month == 12 and not ex["39"], **more})   # (Kz 39: none marked)
     rates = sorted(({**c, "amount": round(c["amount"], 2)} for c in cats.values()), key=lambda c: (c["side"] != "out", -abs(c["amount"])))
     return {"year": year, "settings": sett, "periods": out_periods, "rates": rates, "form": form(year)}
 

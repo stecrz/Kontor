@@ -348,6 +348,11 @@ def config(world: World, real: Dict, receipts_dir: str) -> Dict:
         "cashflow": {"category_to_account": {"Investments\\ETF": u("priv.depot", "Depot")}},
         "real_estate": [{"id": "im1", "name": "Parkweg", "area": uid("gbr"), "category": "Vermietung\\Parkweg", "property_account": u("gbr.immo", names["gbr.immo"]),
                          "loan_accounts": {}, "in_planning": False, "documents": [], "notes": "",
+                         # (its one tenant: 9,500 a month with 19 % VAT, as paid -- the return counts by it, tax.vat below)
+                         "leases": [{"id": "l1", "tenant": "Mieter Parkweg", "start": _months_back(world.purchase, -1).isoformat()[:7],
+                                     "units": [{"name": "Ladenfläche", "kind": "commercial", "area_sqm": 520}], "vat": "taxable", "vat_rate": 19,
+                                     "rents": [{"from": _months_back(world.purchase, -1).isoformat()[:7], "net": 7183.19, "utilities": 800, "reason": "start"}],
+                                     "payers": [{"name": "Mieter Parkweg"}]}],
                          "calcs": [{"id": "k1", "name": "Basis", "created": world.purchase.isoformat() + " 10:00", "active": True, "inputs": {
                              "name": "Parkweg", "kind": "commercial", "purchase_price": 1500000, "transfer_date": world.purchase.isoformat(), "horizon_years": 20,
                              "closing_costs": {"transfer_tax_percent": 3.5, "notary": 7500, "land_register": 3000},

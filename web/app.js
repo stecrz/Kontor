@@ -334,15 +334,15 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
-  ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
+  ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -496,7 +496,7 @@ HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6842,6 +6842,42 @@ async function steuerPkg(box, r, focus) {
     catch (e) { toast(e.message, 6000); } finally { b.disabled = false; } });
   const f = focus && $(focus, box); if (f) f.focus();
 }
+// the rent by the leases in the return opened (Soll: vat_rent.py): per tenant what was agreed, paid and still missing -- the name
+// leads to the lease --, what is overdue, to be given up as uncollectible with a click (tax.vat_lost: only then § 17 lowers the
+// return, and it can be taken back), and what to look at (a payer no lease names, a lease that cannot be read ...)
+const vatLeaseLink = (x, text) => `<a href="#properties/${encodeURIComponent(x.property)}?tab=leases">${text || esc(x.tenant || t('ls_ohne_mieter'))}</a>`;
+const vatClaim = k => k[0] === 's' ? t('ust_rv_abrechnung', k.endsWith('-01') ? k.slice(1, 5) : ML(k.slice(1))) : MLL(k);
+const VAT_ROW = {rent: 'ust_by_rent', statement: 'ust_by_statement', settled: 'ust_by_settled', ahead: 'ust_by_ahead', late: 'ust_by_late', paid: 'ust_by_paid', back: 'ust_by_back',
+  lost: 'ust_by_lost', credit: 'ust_by_credit', credit_paid: 'ust_by_credit_paid', refund: 'ust_by_refund', offset: 'ust_by_offset', agreed: 'ust_by_agreed'};
+const VAT_UNUSED = {payer: 'ust_rv_ohne_payer', rate: 'ust_rv_ohne_rate', error: 'ust_rv_ohne_error'};
+function vatRentHTML(R) {
+  if (!R) return '';
+  const sum = k => R.tenants.reduce((n, x) => n + Math.round(x[k] * 100), 0) / 100, num = v => `<td class="num${v < 0 ? ' neg' : ''}">${F(v)}</td>`;
+  const claims = (list, btn) => `<div class="wrap auto"><table class="plain ust-pay ust-owed"><tbody>` + list.map(([x, i]) => `<tr><td>${vatLeaseLink(x)}<div class="small muted">${esc(vatClaim(x.key))} · ${t('ust_rv_faellig', FD(x.due))}${x.proposed ? ` <span class="pill warn">${t('ust_rv_vorschlag')}</span>` : ''}</div></td><td class="num">${F(x.open)}</td><td class="num">${btn(x, i)}</td></tr>`).join('') + `</tbody></table></div>`;
+  // those Kontor proposes in view, those only late folded away (the page long otherwise, and no reason to give them up yet)
+  const owed = R.owed.map((x, i) => [x, i]), now = owed.filter(([x]) => x.proposed), later = owed.filter(([x]) => !x.proposed);
+  const lose = (x, i) => `<button type="button" class="small secondary ust-lose" data-i="${i}" title="${esc(t('ust_rv_aufgeben_tip', vatLabel(x.at)))}" aria-label="${esc(t('ust_rv_aufgeben_aria', x.tenant, vatClaim(x.key)))}">${t('ust_rv_aufgeben')}</button>`;
+  return (R.tenants.length ? `<h2>${t('ust_rv_titel')} ${hq('steuer_ust_miete')}</h2><div class="wrap auto" data-ex="tax.vatrent"><table class="plain ust-pay ust-rent"><thead><tr><th>${t('ls_mieter')}</th><th class="num">${t('ls_soll')}</th><th class="num">${t('ust_rv_gezahlt')}</th><th class="num">${t('ust_rv_differenz')}</th></tr></thead><tbody>`
+      + R.tenants.map(x => `<tr><td>${vatLeaseLink(x)}<div class="small muted">${esc(x.object)}${x.unknown ? ' · ' + t('ust_rv_unbekannt', F(x.unknown)) : ''}${x.lost ? ' · ' + t('ust_rv_aufgegeben', F(x.lost)) : ''}</div></td>${num(x.due)}${num(x.paid)}${num(x.diff)}</tr>`).join('')
+      + (R.tenants.length > 1 ? `<tr class="total"><td>${t('summe_label')}</td>${num(sum('due'))}${num(sum('paid'))}${num(sum('diff'))}</tr>` : '') + `</tbody></table></div>` : '')
+    + (R.owed.length || R.lost.length ? `<div data-ex="tax.vatlost"><h2>${t('ust_rv_offen')} ${hq('steuer_ust_ausfall')}</h2>`
+      + (now.length ? claims(now, lose) : '')
+      + (later.length ? `<details class="ust-rows" data-keep="ust-owed"${keepOpen('ust-owed')}><summary>${tn(now.length ? 'ust_rv_weitere' : 'ust_rv_n_offen', later.length)}</summary>${claims(later, lose)}</details>` : '')
+      + (R.lost.length ? `<div class="small muted ust-lost-h">${t('ust_rv_berichtigt')}</div>` + claims(R.lost.map((x, i) => [x, i]), (x, i) => `<button type="button" class="small secondary ust-keep" data-i="${i}" title="${esc(t('ust_rv_zurueck_tip'))}" aria-label="${esc(t('ust_rv_zurueck_aria', x.tenant, vatClaim(x.key)))}">${t('ust_rv_zurueck')}</button>`) : '')
+      + `<div id="ust-le" class="findings"></div></div>` : '');
+}
+function vatRentNotes(R) {
+  const out = [], one = new Map(), lk = (x, k) => vatLeaseLink(x, t(k));
+  for (const x of R.fits) { const k = x.property + '|' + x.lease; if (!one.has(k)) one.set(k, []); one.get(k).push(x); }
+  for (const l of one.values()) out.push(`${tn('ust_rv_passt', l.length, esc(l[0].tenant), esc([...new Set(l.map(x => x.name))].join(', ')))} ${lk(l[0], 'ust_rv_zahler')}`);
+  for (const x of R.unused) out.push(`${t(VAT_UNUSED[x.why], esc(x.tenant || t('ls_ohne_mieter')))} ${lk(x, 'ust_rv_vertrag')}`);
+  for (const x of R.clash) out.push(`${t('ust_rv_satz', esc(x.tenant), vatRate(x.rate), vatRate(x.category))} ${lk(x, 'ust_rv_vertrag')}`);
+  for (const x of R.cut) out.push(`${t('ust_rv_ab', esc(x.tenant), MLL(x.from))} <a href="#properties/${encodeURIComponent(x.property)}?tab=afa">${t('ust_rv_uebergang')}</a>`);
+  for (const x of R.sold) out.push(`${t('ust_rv_verkauft', esc(x.tenant), MLL(x.month))} <a href="#properties/${encodeURIComponent(x.property)}?tab=afa">${t('ust_rv_verkauf')}</a>`);
+  for (const x of R.aside) out.push(`${t('ust_rv_kaution', esc(x.name), FD(x.date), F(x.amount) + ' €')} <a href="#" class="ust-tx" data-id="${x.id}">${t('ust_rv_zahlung')}</a>`);
+  if (R.by_payment) out.push(`${tn('ust_rv_nach_zahlung', R.by_payment)} <a href="#properties">${t('ust_rv_anlegen')}</a>`);
+  return out;
+}
 function steuerUstShell(ents, years, entLabel) {
   const vs = ents.filter(e => vatAreas().includes(e.uuid));
   if (!vs.length) return `<div class="note" data-ex="tax.vat">${t('ust_keiner')} <a href="#accounts/tax">${t('ust_einstellen')} →</a></div>`;
@@ -6863,6 +6899,8 @@ async function steuerUst(box, r) {
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
   if (cur.special) notes.push(`${t('ust_sonder')} <a href="#transactions?year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('ust_sonder_suchen')}</a>`);
+  if (cur.rent) notes.push(...vatRentNotes(cur.rent));
+  const byLease = cur.rows.some(x => VAT_ROW[x.by]);
   const was = kz => cur.filed && cur.changed.includes(kz) ? `<div class="small muted">${t('ust_vorher', vatShown(kz, cur.filed[kz] || 0))}</div>` : '';
   // the numbers of the form, from its top: copied ones ticked, the next one to copy focused after each click
   // (an answer kept from before the form's data, offline at the iPhone: the numbers in the form's order, without lines, link or year)
@@ -6873,7 +6911,7 @@ async function steuerUst(box, r) {
     + P.map(p => `<tr class="${p.key === cur.key ? 'on' : ''}"><td><a href="#" class="ust-p" data-k="${p.key}" aria-label="${esc(vatLabel(p.key))}">${esc(vatShort(p.key))}</a></td><td class="nowrap">${FD(p.due)}</td><td class="num">${F(p.kz['83'])} €</td><td>${pill(p)}</td></tr>`).join('')
     + `</tbody></table></div>`
     + `<h2>${esc(vatLabel(cur.key))} ${pill(cur)}</h2><div class="small muted">${t('ust_frist_am', FD(cur.due))}${cur.filed_at ? ' · ' + t('ust_abgegeben_am', FD(cur.filed_at)) : ''}</div>`
-    + (cur.state === 'changed' ? `<div class="banner small warn">${t('ust_geaendert', cur.changed.join(', '))}</div>` : '')
+    + (cur.state === 'changed' ? `<div class="banner small warn">${t(cur.by_rent ? 'ust_geaendert_miete' : 'ust_geaendert', cur.changed.join(', '))}</div>` : '')
     + (r.form ? `<div class="ust-form small" data-ex="tax.vatform">${t('ust_formular', fm.year)}${fm.checked ? '' : ` <span class="pill warn" title="${esc(t('ust_ungeprueft_tip', r.year, fm.year))}">${t('ust_ungeprueft')}</span>`}`
       + ` · <a href="${esc(fm.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('ust_elster_tip'))}">${t('ust_elster')} ↗</a></div>` : '')
     + `<div class="wrap auto" data-ex="tax.vatkz"><table class="plain ust-kz"><thead><tr><th>${t('ust_kennzahl')}</th><th class="num ust-x">${t('ust_zeile')}</th><th>${t('ust_feld')}</th><th class="num">${t('ust_eintragen')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
@@ -6883,13 +6921,16 @@ async function steuerUst(box, r) {
         + `<td class="num"><button class="ghost small ust-copy" data-kz="${kz}" data-v="${vatTyped(kz, cur.kz[kz])}" title="${esc(t('ust_kopieren_tip'))}" aria-label="${esc(t('ust_kopieren_aria', kz))}">${vatShown(kz, cur.kz[kz])}<span class="ust-ok" aria-hidden="true">${done ? ' ✓' : ''}</span></button></td>`
         + `<td class="num ust-x">${tx != null ? F(tx) + ' €' : ''}</td></tr>`; }).join('')
     + `</tbody></table></div>`
-    + notes.map(n => `<div class="note small">${n}</div>`).join('')
+    + (notes.length ? `<div data-ex="tax.vatnotes">${notes.map(n => `<div class="note small">${n}</div>`).join('')}</div>` : '')
+    + vatRentHTML(cur.rent)
     + `<div class="actions">${cur.state === 'filed' ? '' : `<button id="ust-filed" class="${cur.state === 'running' ? 'secondary ' : ''}small" title="${esc(t('ust_abgegeben_tip'))}">${t(cur.state === 'changed' ? 'ust_neu_abgegeben' : 'ust_abgegeben')}</button>`}${cur.filed ? `<button id="ust-undo" class="secondary small">${t('ust_zuruecknehmen')}</button>` : ''}</div><div id="ust-fe" class="findings"></div>`
-    + (cur.rows.length ? `<details class="ust-rows" data-keep="ust-rows" data-ex="tax.vatrows"${keepOpen('ust-rows')}><summary>${tn('ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
-      + cur.rows.map(x => `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
+    + (cur.rows.length ? `<details class="ust-rows" data-keep="ust-rows" data-ex="tax.vatrows"${keepOpen('ust-rows')}><summary>${tn(byLease ? 'ust_posten' : 'ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t(byLease ? 'ust_posten_kopf' : 'st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
+      + cur.rows.map(x => VAT_ROW[x.by] ? `<tr><td class="nowrap">${x.id == null ? ML(x.day.slice(0, 7)) : FD(x.day)}</td><td>${vatLeaseLink(x, esc(x.name))}<div class="small muted">${x.month ? esc(vatClaim(x.month)) + ' · ' : ''}${t(VAT_ROW[x.by])} · ${vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`
+        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
         + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>` : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
   $$('.ust-p', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.vatPeriod = a.dataset.k; steuerUst(box, r); }));
+  $$('.ust-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
   const copies = $$('.ust-copy', box);
   copies.forEach((b, i) => b.addEventListener('click', async () => { await copyText(b.dataset.v); toast(t('ust_kopiert', b.dataset.v));
     S.vatCopied.done.add(b.dataset.kz); b.closest('tr').classList.add('done'); $('.ust-ok', b).textContent = ' ✓';
@@ -6898,6 +6939,14 @@ async function steuerUst(box, r) {
   const mark = filed => { const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, all = st.vat_filed = Object.assign({}, st.vat_filed), mine = all[S.steuerEnt] = Object.assign({}, all[S.steuerEnt]);
     if (filed) mine[cur.key] = {at: isoToday(), kz: Object.assign({}, cur.kz)}; else delete mine[cur.key];
     return saveConfig(cfg, $('#ust-fe', box), false, null, true, () => steuerUst(box)); };
+  // rent given up as uncollectible (§ 17): kept for the lease with the month it is taken back in -- or taken back again
+  const lose = (x, at) => { const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, all = st.vat_lost = Object.assign({}, st.vat_lost), k = x.property + '|' + x.lease, mine = all[k] = Object.assign({}, all[k]);
+    if (at) mine[x.key] = at; else delete mine[x.key];
+    if (!Object.keys(mine).length) delete all[k];
+    return saveConfig(cfg, $('#ust-le', box), false, null, true, () => steuerUst(box)); };
+  $$('.ust-lose, .ust-keep', box).forEach(b => b.addEventListener('click', () => { b.disabled = true;
+    const off = b.classList.contains('ust-keep'), x = cur.rent[off ? 'lost' : 'owed'][+b.dataset.i];
+    lose(x, off ? '' : x.at).finally(() => { b.disabled = false; }); }));
   const fb = $('#ust-filed', box); if (fb) fb.addEventListener('click', () => { fb.disabled = true; mark(true).finally(() => { fb.disabled = false; }); });
   const ub = $('#ust-undo', box); if (ub) ub.addEventListener('click', () => { ub.disabled = true; mark(false).finally(() => { ub.disabled = false; }); });
 }
@@ -6987,6 +7036,8 @@ async function steuerForm(box, r, focus) {
 }
 // Konten & Regeln → Steuer: each area's VAT return (none, monthly, quarterly; Soll or Ist; permanent extension) and the VAT of the
 // categories of the areas that file one -- yours, or Kontor's proposal (an empty choice)
+// (the month the basis holds from: what was performed before it stays with the other one -- empty: always this one)
+const vatSince = i => { const v = i.value.trim(), ok = !v || /^\d{4}-(0[1-9]|1[0-2])$/.test(v); i.classList.toggle('invalid', !ok); if (!ok) throw new Error(t('monat_ungueltig')); return v ? {since: v} : {}; };
 function vatAreasForm() {
   const st = S.CFG.tax || {}, mine = st.vat || {}, areas = (S.CFG.areas || []).filter(b => !privateArea(b));
   if (!areas.length) return `<span class="muted small">${t('ust_keine_gesellschaft')}</span>`;
@@ -6994,7 +7045,7 @@ function vatAreasForm() {
   return `<div class="wrap auto"><table class="plain ust-areas"><thead><tr><th>${t('bereich')}</th><th>${t('ust_voranmeldung_kurz')}</th><th>${t('ust_versteuerung')}</th><th>${t('ust_dfv')}</th></tr></thead><tbody>`
     + areas.map(b => { const v = mine[b.id] || {}; return `<tr data-vat-area="${esc(b.id)}"><td>${esc(b.name)}</td>`
       + `<td>${sel('vat-mode', t('ust_voranmeldung_kurz') + ', ' + b.name, v.mode || '', [['', t('ust_m_keine')], ['monthly', t('ust_m_monthly')], ['quarterly', t('ust_m_quarterly')]])}</td>`
-      + `<td>${sel('vat-basis', t('ust_versteuerung') + ', ' + b.name, v.basis || 'soll', [['soll', t('ust_b_soll')], ['ist', t('ust_b_ist')]])}</td>`
+      + `<td>${sel('vat-basis', t('ust_versteuerung') + ', ' + b.name, v.basis || 'soll', [['soll', t('ust_b_soll')], ['ist', t('ust_b_ist')]])}<label class="small vat-since-l">${t('ust_b_seit')} <input type="month" class="vat-since" value="${esc(v.since || '')}" aria-label="${esc(t('ust_b_seit_aria', b.name))}" title="${esc(t('ust_b_seit_tip'))}"></label></td>`
       + `<td><input type="checkbox" class="vat-ext"${v.extension ? ' checked' : ''} aria-label="${esc(t('ust_dfv') + ', ' + b.name)}" title="${esc(t('ust_dfv_tip'))}"></td></tr>`; }).join('')
     + `</tbody></table></div>`;
 }
@@ -7746,7 +7797,7 @@ function lsEditor(l) {
   </div>`;
   h += `<h4>${t('ls_einheiten_0', hq('ls_einheiten'))}</h4>` + (e.units || []).map((u, i) => `<div class="row tight">${f(t('name'), txt(`units.${i}.name`, u.name, 160, ' maxlength="100"'))}${f(t('ls_art'), sel(`units.${i}.kind`, u.kind || 'commercial', LS_KINDS.map(k => [k, t(`ls_kind_${k}`)])))}${f(t('ls_flaeche'), num(`units.${i}.area_sqm`, u.area_sqm, 90))}${del('ls-unit-del', i, t('ls_einheit_entfernen', u.name || ''))}</div>`).join('')
     + `<div class="row tight"><button type="button" class="small secondary ls-unit-add" title="${esc(t('ls_einheit_tip'))}">${t('ls_einheit_hinzu')}</button></div>`;
-  h += `<h4>${t('ls_staffeln_0', hq('ls_staffeln'))}</h4>` + (e.rents || []).map((r, i) => `<div class="row tight">${f(t('ls_ab'), mon(`rents.${i}.from`, r.from))}${f(t('ls_nettomiete'), num(`rents.${i}.net`, r.net, 100))}${f(t('ls_nk'), num(`rents.${i}.utilities`, r.utilities, 90))}${f(t('ls_heizung'), num(`rents.${i}.heating`, r.heating, 90))}${f(t('ls_sonstiges'), num(`rents.${i}.other`, r.other, 90))}${f(t('ls_grund'), sel(`rents.${i}.reason`, r.reason || 'agreement', LS_REASONS.map(k => [k, t(`ls_reason_${k}`)])))}${f(t('notiz'), txt(`rents.${i}.note`, r.note, 140, ' maxlength="200"'))}${(e.rents || []).length > 1 ? del('ls-rent-del', i, t('ls_staffel_entfernen', r.from || '')) : ''}</div>`).join('')
+  h += `<h4>${t('ls_staffeln_0', hq('ls_staffeln'))}</h4>` + (e.rents || []).map((r, i) => `<div class="row tight">${f(t('ls_ab'), mon(`rents.${i}.from`, r.from))}${f(t('ls_nettomiete'), num(`rents.${i}.net`, r.net, 100))}${f(t('ls_nk'), num(`rents.${i}.utilities`, r.utilities, 90))}${f(t('ls_heizung'), num(`rents.${i}.heating`, r.heating, 90))}${f(t('ls_sonstiges'), num(`rents.${i}.other`, r.other, 90))}${f(t('ls_grund'), sel(`rents.${i}.reason`, r.reason || 'agreement', LS_REASONS.map(k => [k, t(`ls_reason_${k}`)])))}${i ? f(t('ls_vereinbart_0', hq('ls_vereinbart')), mon(`rents.${i}.agreed`, r.agreed)) : ''}${f(t('notiz'), txt(`rents.${i}.note`, r.note, i ? 96 : 140, ' maxlength="200"'))}${(e.rents || []).length > 1 ? del('ls-rent-del', i, t('ls_staffel_entfernen', r.from || '')) : ''}</div>`).join('')
     + `<div class="row tight"><button type="button" class="small secondary ls-rent-add" title="${esc(t('ls_staffel_tip'))}">${t('ls_staffel_hinzu')}</button></div>`;
   h += `<h4>${t('ls_zahler_0', hq('ls_zahler'))}</h4>` + (e.payers || []).map((p, i) => `<div class="row tight">${f(t('ls_iban'), txt(`payers.${i}.iban`, p.iban, 230, ' maxlength="40" autocomplete="off"'))}${f(t('name'), txt(`payers.${i}.name`, p.name, 180, ' maxlength="100"'))}${del('ls-payer-del', i, t('ls_zahler_entfernen', p.name || p.iban || ''))}</div>`).join('')
     + `<div class="row tight"><button type="button" class="small secondary ls-payer-add" title="${esc(t('ls_zahler_tip'))}">${t('ls_zahler_hinzu')}</button></div>`;
@@ -7768,9 +7819,14 @@ function lsEditor(l) {
 // the lease as typed, saved (checked by Kontor -- not saved, what was typed stays and the error says which field)
 // (the editor is drawn anew only where its fields change -- a row added or removed, another kind of adjustment, VAT on or off --,
 // never under what is being typed; what was typed stays in LZ.edit as typed, the order of its rows too)
-async function lsSave(id, redraw) {
+// (one after the other: of two fields left quickly, the first one's save must not arrive last -- it would bring the second one's old value back)
+function lsSave(id, redraw) {
+  const lease = LZ.edit, save = () => lsSaveNow(id, lease, redraw);
+  return LZ.saving = (LZ.saving || Promise.resolve()).then(save, save);
+}
+async function lsSaveNow(id, lease, redraw) {
   try {
-    await api('/api/properties', {action: 'lease_save', id, lease: LZ.edit, wait: true});
+    await api('/api/properties', {action: 'lease_save', id, lease, wait: true});
     LZ.err = '';
     await loadAll();
   } catch (e) {
@@ -7826,7 +7882,7 @@ function bindLeases(main, im) {
   $$('.ls-del', main).forEach(b => b.addEventListener('click', async () => {
     const l = lease(b); if (!l) return;
     if (!confirm(t('ls_loeschen_frage', lsName(l)))) return;
-    try { await api('/api/properties', {action: 'lease_delete', id, lease_id: l.id, wait: true}); if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } await loadAll(); route(); } catch (e) { toast(e.message, 5000); }
+    try { await LZ.saving; await api('/api/properties', {action: 'lease_delete', id, lease_id: l.id, wait: true}); if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } await loadAll(); route(); } catch (e) { toast(e.message, 5000); }
   }));
   bindLsApply(main, im);
   bindLsInv(main, im);
@@ -9708,7 +9764,8 @@ function vatPayHTML(v) {
   return `<div class="row tight dr-vat" data-ex="transactions.vat"><label for="dr-vat">${t('ust_dr')}${hq('steuer_ust_zahlung')}</label>`
     + `<select id="dr-vat" title="${esc(t('ust_dr_tip'))}"><option value="">${esc(t('ust_wie_kategorie', cat))}</option>`
     + VAT_MARKS.filter(m => v.category || !m.startsWith('17') || m === v.mark)          // (a correction under § 17 goes by its category's rate: none without one)
-      .map(m => `<option value="${m}"${m === v.mark ? ' selected' : ''}>${esc(vatChoice(m))}</option>`).join('') + `</select><div id="dr-vat-fe" class="findings"></div></div>`;
+      .map(m => `<option value="${m}"${m === v.mark ? ' selected' : ''}>${esc(vatChoice(m))}</option>`).join('') + `</select><div id="dr-vat-fe" class="findings"></div></div>`
+    + (v.lease ? `<div class="small muted" data-ex="transactions.vatlease">${t(v.lease.fits ? 'ust_dr_passt' : 'ust_dr_miete', vatLeaseLink(v.lease))}</div>` : '');
 }
 function vatPayBind(d, txId) {
   const sel = $('#dr-vat', d); if (!sel) return;
@@ -11674,7 +11731,7 @@ function collectSettings() {
       property_loans: Object.fromEntries($$('.e-obj').map(i => [i.dataset.ref, i.value.trim()]).filter(([, v]) => v)),
       positions: Object.fromEntries($$('.pos-row').map(r => [$('.p-kat', r).value.trim(), $('.p-pos', r).value.trim()]).filter(([k, v]) => k && v)) });
   if ($('tr[data-vat-area]')) cfg.tax.vat = Object.fromEntries($$('tr[data-vat-area]').filter(r => $('.vat-mode', r).value)
-      .map(r => [r.dataset.vatArea, {mode: $('.vat-mode', r).value, basis: $('.vat-basis', r).value, extension: $('.vat-ext', r).checked}]));
+      .map(r => [r.dataset.vatArea, Object.assign({mode: $('.vat-mode', r).value, basis: $('.vat-basis', r).value, extension: $('.vat-ext', r).checked}, vatSince($('.vat-since', r)))]));
   if ($('tr[data-ret-area]')) cfg.tax.returns = Object.fromEntries($$('tr[data-ret-area]').filter(r => $('.ret-by', r).value).map(r => { const by = $('.ret-by', r).value, was = ((S.CFG.tax || {}).returns || {})[r.dataset.retArea];
       return [r.dataset.retArea, {by, since: (was || {}).by === by && was.since || isoToday()}]; }));          // (from the day chosen on: what was due before is not told as missed)
   const vrBox = $('#vat-rates');          // (the rates once listed: an empty choice -- Kontor's proposal -- takes yours away)

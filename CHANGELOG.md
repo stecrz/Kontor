@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.18.327 (2026-12-25 18:20)
+- Umsatzsteuer: Bei Soll-Versteuerung zählt die Miete aus dem Mietvertrag in ihrem Monat – auch wenn sie noch nicht gezahlt ist; Ist-Versteuerung unverändert
+- Umsatzsteuer: Je Mieter Soll, gezahlt und Differenz, mit Sprung zum Mietvertrag
+- Umsatzsteuer: Ausgefallene Miete als Vorschlag (Kennzahl 50) – erst nach deinem Klick, zurücknehmbar; zahlt der Mieter doch, zählt es von selbst wieder
+- Umsatzsteuer: Weicht ein schon abgegebener Zeitraum vom Mietvertrag ab, steht er auf „geändert“ mit dem Grund
+- Umsatzsteuer: Miete ohne Mietvertrag oder ohne Zahler zählt wie bisher nach der Zahlung, mit Hinweis
+- Konten & Regeln: Steuer – „ab“ Monat beim Wechsel von Ist- zu Soll-Versteuerung
+- Mieter: Mietstufe mit „Vereinbart“ für rückwirkend geänderte Miete
+- Mieter: Schnell nacheinander geänderte Felder eines Mietvertrags überholen sich beim Speichern nicht mehr – vorher konnte ein alter Wert zurückkommen
+
 ## 3.18.326 (2026-12-25 17:55)
 - Entwicklung: Zwischenstände eines Chats liegen auf GitHub und gehen nicht mehr verloren, wenn das Nutzungslimit erreicht ist
 - Entwicklung: Arbeiten viele Chats gleichzeitig, kommen Änderungen schneller bei dir an – nach fremden Versionen wird nur noch kurz nachgeprüft, ob beides zusammenpasst

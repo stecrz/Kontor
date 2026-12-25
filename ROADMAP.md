@@ -1950,6 +1950,24 @@ anhängen – nie löschen.
     eigene Kategorie „…rücklage“ zählt nicht als Ausgabe. Nicht abgebildet: Zurechnung auf Ehegatten, verbilligte Vermietung (§ 21
     Abs. 2 EStG), Ferienwohnung mit Eigennutzung, § 7b. Dabei behoben: Die AfA aus einer Kalkulation zählte in jedem Bereich mit
     einer Zahlung für das Objekt – jetzt nur in dem der Immobilie. (umgesetzt in 3.18.302)
+  - **Umsatzsteuer bei Soll-Versteuerung aus den Mietverträgen** (bisher offen; der Nutzer stimmt der Empfehlung zu): Umsatz ist die
+    Miete, die der Mietvertrag nennt, Zahlungen werden nur abgeglichen; ausgefallene Miete schlägt Kontor als Berichtigung (§ 17,
+    Kz 50) vor, eingetragen erst nach dem Klick. Grund: Bei Soll-Versteuerung entsteht die Steuer mit dem Monat der Leistung (§ 13
+    Abs. 1 Nr. 1a UStG), auch ohne Zahlung – nach Zahlungen gerechnet fehlte genau die Miete, die nicht kam. Hergeleitet aus Gesetz,
+    UStAE und BFH: Teilleistung je Monat, nicht nach Fälligkeit (UStAE 13.4); im Voraus Gezahltes im Monat der Zahlung (S. 4); zu viel
+    Gezahltes zählt, bis es zurückgezahlt ist (UStAE 10.1 Abs. 3); uneinbringlich erst, wenn mit dem Geld nicht mehr zu rechnen ist,
+    spätere Zahlung zählt wieder (§ 17 Abs. 2 Nr. 1); beim Wechsel von Ist zu Soll bleibt, was davor geleistet wurde, bei der
+    Zahlung (BFH V R 58/01) – dafür „ab“ Monat an der Versteuerung. Selbst entschieden (zurückzunehmen auf Wunsch): Nachforderung der
+    Nebenkostenabrechnung im Monat der Abrechnung, Guthaben, wenn es ausgezahlt oder verrechnet ist (ohne eigene Quelle hergeleitet
+    aus § 17 Abs. 1 S. 8); Vorschlag „uneinbringlich“ ab 90 Tagen Rückstand oder nach Vertragsende, berichtigt nur in einem noch nicht
+    abgegebenen Zeitraum; Satz und Steuerfreiheit nach dem Vertrag, nicht nach der Kategorie (Abweichung als Hinweis); eine Zahlung,
+    die nach der Miete aussieht, aber von einem nicht genannten Zahler kommt, zählt nicht zusätzlich und wird genannt; Miete ohne
+    Vertrag oder mit einem Vertrag ohne Zahler zählt wie bisher nach der Zahlung, mit Hinweis. Abgegebene Zeiträume bleiben, wie sie
+    sind; weicht der Vertrag davon ab, stehen sie auf „geändert“ mit dem Grund. Rückwirkend geänderte Miete: der Unterschied im
+    Monat der Einigung (§ 17 Abs. 1 S. 8) – dafür „Vereinbart“ an der Mietstufe; ohne Eintrag wie der Vertrag Monat für Monat. Nennt
+    eine Zahlung keinen Monat, zahlt sie die älteste fällige Miete (§ 366 Abs. 2 BGB, wie im Reiter Mieter): Wer einen Monat im
+    Rückstand ist, aber weiter zahlt, wird nicht vorgeschlagen – seine Miete ist nicht uneinbringlich; aufgeben lässt sie sich unter
+    „weitere offene Posten“. (umgesetzt in 3.18.327)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 - **Schnellsuche wie Spotlight** (Nutzer, 2026-12-25 – „Heute sucht nur jede Seite für sich …, ⌘K öffnet den Assistenten – wer etwas
   sucht, muss wissen, wo es steht“): Ein Feld in der Seitenleiste (am iPhone oben im Menü) und ein freies Tastenkürzel, ⌘K bleibt
@@ -2018,9 +2036,6 @@ anhängen – nie löschen.
 - Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
   (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim
   nächsten Formular einmal von Hand am PDF des BMF prüfen und in `vat.FORMS` eintragen.
-- Umsatzsteuer bei Soll-Versteuerung aus den Mietverträgen: heute zählt Kontor nur gezahlte Miete (im Monat, den der Zweck nennt);
-  die Mietverträge kennen die fällige Miete. Empfehlung: Umsätze aus der fälligen Miete, Zahlungen nur abgleichen; ausgefallene Miete
-  dann als Berichtigung (§ 17, Kz 50) vorschlagen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
   und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung

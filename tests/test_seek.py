@@ -31,7 +31,7 @@ NO_SETTING = {
     "steuersatz": "a partner's tax rate, a column of Gesellschafter", "alle_abstand": "the word before a number", "die_letzten": "the word before a number",
     "nach_2": "the word before a number", "ph_passwort_wiederholen": "the second field of Neues Passwort", "neu_in_0": "what a version brings: the changelog",
     "zugeordnet": "the folded part of a list", "l_aktiv": "each rule's own switch", "gegenpartei": "a field of each rule", "kategorie": "a field of each rule",
-    "art": "a field of each rule"}
+    "art": "a field of each rule", "ust_b_seit": "the word before a month, part of Versteuerung (found by its words)"}
 
 
 def source() -> str:

@@ -532,7 +532,8 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
-KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of", "hoa")      # tax settings of your own payments: never in a package, kept on import
+KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of", "vat_lost", "hoa")      # tax settings of your own payments: never in a package, kept on import
+_LOST_MONTH = "(?:19|20|21)[0-9]{2}-(?:0[1-9]|1[0-2])"
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
 
 
@@ -561,13 +562,23 @@ def _clean_rental(st: dict) -> None:
 
 
 def _clean_vat(st: dict) -> None:
-    """The VAT return's settings (vat.py) as Kontor reads them: per area its mode, basis and extension; per category its side and rate;
-    per payment its own (vat_of); per area and period the figures you marked filed (the numbers always shown needed, the others
-    where given) -- anything else is dropped."""
-    from vat import BASES, CHOICES, KZ, KZ_SHOWN, MARKS, MODES
+    """The VAT return's settings (vat.py) as Kontor reads them: per area its mode, basis (from a month on: since) and extension; per
+    category its side and rate; per payment its own (vat_of); per lease the claims you gave up as uncollectible (vat_lost: the
+    property's and the lease's id -> the month of the rent, or "s" and the first month of a statement's period -> the month it was
+    given up in); per area and period the figures you marked filed (the numbers always shown needed, the others where given) --
+    anything else is dropped."""
+    from vat import CHOICES, KZ, KZ_SHOWN, MARKS, settings as vat_settings
     if "vat" in st:
-        st["vat"] = {str(k)[:80]: {"mode": v["mode"], "basis": v.get("basis") if v.get("basis") in BASES else "soll", "extension": v.get("extension") is True}
-                     for k, v in st["vat"].items() if isinstance(v, dict) and v.get("mode") in MODES} if isinstance(st["vat"], dict) else {}
+        read = {str(k)[:80]: vat_settings({"tax": {"vat": {str(k): v}}}, str(k)) for k, v in st["vat"].items()} if isinstance(st["vat"], dict) else {}
+        st["vat"] = {k: v for k, v in read.items() if v is not None}
+    if "vat_lost" in st:
+        lost = {}
+        for lease, per in (st["vat_lost"].items() if isinstance(st["vat_lost"], dict) else ()):
+            got = {str(k): v for k, v in per.items() if re.fullmatch("s?" + _LOST_MONTH, str(k)) and re.fullmatch(_LOST_MONTH, str(v))} \
+                if isinstance(per, dict) else {}
+            if got:
+                lost[str(lease)[:120]] = got
+        st["vat_lost"] = lost
     if "vat_rates" in st:
         st["vat_rates"] = {str(k)[:600]: v for k, v in st["vat_rates"].items() if v in CHOICES} if isinstance(st["vat_rates"], dict) else {}
     if "vat_of" in st:
@@ -1857,7 +1868,8 @@ def portfolio_summary(ledger: Ledger, bereiche: List[dict]) -> List[dict]:
 # ---------------------------------------------------------------------------
 
 def immo_active(im: dict) -> Optional[dict]:
-    kalks = im.get("calcs") or []
+    kalks = im.get("calcs")
+    kalks = [k for k in kalks if isinstance(k, dict)] if isinstance(kalks, list) else []
     if not kalks:
         return None
     return next((k for k in kalks if k.get("active")), kalks[0])

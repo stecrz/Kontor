@@ -69,7 +69,8 @@ an invoice date entered, a rate or a category changed: a corrected return is due
 Below it the period opened (the first to do – geändert, überfällig, offen –, else the last one over): its state, the day due, the
 day marked filed; after a change a note names the numbers that moved. "Als abgegeben markieren" keeps the figures of now with the
 day (in the settings; never in a settings package, nor replaced by one); after a change "Berichtigung als abgegeben markieren";
-"Nicht abgegeben" takes the mark back.
+"Nicht abgegeben" takes the mark back. Where the return was filed by the payments and only the leases move it now, the note says so
+("Abgegeben war die Miete nach der Zahlung, jetzt zählt sie nach dem Mietvertrag …").
 
 ## tax.vatform — Formular und ELSTER
 Above the numbers: "Formular <year>" = the official form (Vordruckmuster USt 1 A, published by the BMF for each year) whose lines
@@ -94,15 +95,53 @@ value as typed in ELSTER (a click copies it and selects the next number, so the 
 copied one shows ✓ until another period or area is opened); Steuer = the tax ELSTER works out on 81 (19 %) and 86 (7 %) – at the
 iPhone below the name; Kz 83 = that tax + Kz 74 − Kz 66 − Kz 67 − Kz 39 (50 and 37 are contained in the numbers above them); after
 a change "abgegeben: <value>" under each number that moved.
-Notes below: "N Ausgaben ohne Rechnungsdatum" (link to Steuer → Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht
-enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
+Not covered: splitting input tax of mixed use (§ 15 Abs. 4), the correction of input tax under § 15a, reverse charge other than a
+plot bought with the option, EU trade.
+
+## tax.vatnotes — Hinweise zur Voranmeldung
+Below the numbers, each only where it applies: "N Ausgaben ohne Rechnungsdatum" (link to Steuer →
+Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
 currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
-(Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year). Not covered: splitting input
-tax of mixed use (§ 15 Abs. 4), the correction of input tax under § 15a, reverse charge other than a plot bought with the option,
-EU trade.
+(Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year).
+Notes about the leases (tax.vatrent), each with a link: a payment that looks like a tenant's rent but comes from a payer the lease
+does not name (not counted on top – enter the payer in the lease), a lease without a payer, with a rate no number fits or not
+readable (its rent counts by the payment), a lease whose rate differs from its category's (the lease counts), rent counted only from
+the property's first booking (the lease began long before: enter the transfer in the register, tab AfA), the rent of the month the
+property was sold (not paid here by a tenant who paid the month before: the buyer's, not counted), the part of a payment that is a
+deposit by its purpose ("Miete … und Kaution": not taxed; "Zahlung ansehen" opens it), rent received without a lease in Kontor (counted by the payment).
+
+## tax.vatrent — Miete nach Mietvertrag
+Only for an area taxed by what was agreed (Soll) with leases (properties, tab Mieter): per lease of the period opened Soll = the
+rent its lease states for these months, gross (net rent, utilities, heating and VAT; the balance a service charge statement made in
+these months claims on top), Gezahlt = what was paid for these months so far, whenever it came, Differenz = Soll − Gezahlt. The name
+leads to the lease. Below it the property; "… vor der ersten Buchung – unbekannt" = due before the area's first booking in Kontor
+(paid or not is not known); "davon … uneinbringlich" = given up (tax.vatlost). The return (Kz 81, 86, 48) counts the Soll, not the
+payments (vat_rent.py): a month's rent with the month it is for, whenever due or paid (§ 13 Abs. 1 Nr. 1a UStG); paid before that
+month: in the month received, as far as received; paid too much: when received, less again when paid back; a debit returned changes
+nothing – the rent is owed again (also when the bank's name stands on it: found by its amount). A payment belongs to the lease whose
+payer it is from and pays the month its text names, else the oldest rent due, then a statement, then the months ahead; "Nachzahlung"
+pays the rent still open, a balance of a statement not made in Kontor counts when paid. What a tenant pays into a category that is
+no letting (a bill of yours) is no rent: by itself. A service charge statement: a balance owed counts in the month of the statement,
+a credit lowers the month it is paid out in or kept from the rent of. A rent stage with "Vereinbart" (properties.leases.editor):
+the difference for the months before counts in the month it was agreed in ("Miete rückwirkend geändert"). After a change from Ist to Soll ("ab" under accounts.vat) the
+months before stay taxed as they are paid.
+
+## tax.vatlost — Offene Miete
+What is overdue at the end of the period opened (until today, if it still runs): tenant, month, day due, the amount open (gross).
+"Vorschlag" = overdue for 90 days or more, or of a lease that has ended; the others folded ("N weitere offene Posten"). "Uneinbringlich"
+(only you decide; possible while the period is not marked filed) takes the open part back in this period: Kz 81 or 86 lower by its
+net amount, the same as a reduction in Kz 50 (§ 17 Abs. 2 Nr. 1 UStG; tax-free rent only lowers Kz 48). Being late is not enough –
+the money must no longer be expected. What the tenant pays after all counts again in the month paid ("doch noch gezahlt").
+"In diesem Zeitraum als uneinbringlich berichtigt": those given up in it, "Zurücknehmen" drops the correction. Kept in Kontor's
+settings (tax.vat_lost), nothing in MoneyMoney.
 
 ## tax.vatrows — Zahlungen der Voranmeldung
-"N Zahlungen" (folded): every payment counted in the period opened. Datum = the day it counts on (below it "Rechnungsdatum", or
+"N Zahlungen" – "N Posten" where rent counts by its lease – (folded): every payment counted in the period opened, and each rent by
+its lease: the tenant (link to the lease), the month it is for and why it counts here – "nach Mietvertrag" (the month's rent, less
+what was paid before), "im Voraus gezahlt", "uneinbringlich" (also Kz 50), "doch noch gezahlt", "zu viel gezahlt",
+"zurückgezahlt", "nach der Zahlung (Ist)" (a month before the change to Soll), "Saldo der Abrechnung", "Vorauszahlung mit der
+Abrechnung erledigt", "Guthaben ausgezahlt/verrechnet", "Miete rückwirkend geändert", "Erstattung". The payments of the rent
+are not listed (never counted twice). For the payments: Datum = the day it counts on (below it "Rechnungsdatum", or
 "gezahlt <day>" for a sale in the month its purpose names or a special prepayment counted on the year's last day, "Berichtigung"
 for a correction under § 17, or orange "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
 and rate – or the payment's own choice (tooltip: chosen for it), "· Kz 50"/"· Kz 37" where it is also counted there (at the iPhone
@@ -115,8 +154,8 @@ the user's choice, else Kontor's proposal (accounts.vatrates). Sales: VAT = gros
 tax = paid × rate ÷ (100 + rate); a payment against its category's side is a refund or credit note and lowers it (a month may end
 in a refund). "ohne Umsatzsteuer" counts nowhere, "steuerfrei" as Kz 48. A payment can have its own VAT (transactions.vat):
 another rate, § 13b, the special prepayment, none, or a correction under § 17 – then it counts in the month paid.
-The month a payment counts in: a sale with Soll in the earlier month its purpose names alone, one or two months before the day
-paid ("Miete Januar" paid 03.02.: January); paid in advance or with no such month, the month paid (§ 13 Abs. 1 Nr. 1 a S. 4
+The month a payment counts in (rent of a lease: tax.vatrent): a sale with Soll in the earlier month its purpose names alone, one or
+two months before the day paid ("Miete Januar" paid 03.02.: January); paid in advance or with no such month, the month paid (§ 13 Abs. 1 Nr. 1 a S. 4
 UStG); with Ist always the month paid. Input tax: the month of the invoice date of its receipts that are invoices (several: the
 latest), without one the month paid.
 

@@ -8,7 +8,8 @@ A lease (config: real_estate[i].leases[j]):
   "area_sqm": 0}], "contract": "Mietvertrag vom … samt Nachträgen …" (its reference, as an invoice names it),
   "start": "2026-05", "end": "" (the last month; empty: open-ended),
   "rents": [{"from": "2026-05", "net": 0, "utilities": 0, "heating": 0, "other": 0, "reason": "start|index|step|agreement|utilities",
-             "note": "", "index_month": "", "index_value": null}],          -- the rent as it changed: the truth for every month
+             "note": "", "index_month": "", "index_value": null,            -- the rent as it changed: the truth for every month
+             "agreed": ""}],           -- (a change agreed later than it holds from: the month it was agreed in, for the VAT)
   "vat": "taxable|exempt" (taxable: the landlord opted, § 9 UStG -- never a home; exempt: § 4 Nr. 12 UStG), "vat_rate": 19,
   "due_day": 3, "due_workday": true (the n-th working day of the month, else the n-th day), "in_advance": true,
   "payers": [{"iban": "", "name": ""}],                                     -- who pays it (any of them)
@@ -105,6 +106,9 @@ def normalized(lease: dict) -> dict:
         row = {"from": r["from"], "reason": reason, "note": str(r.get("note") or "")[:500]}
         for p in PARTS:
             row[p] = cents(_num(r.get(p), 0) or 0.0)
+        if r.get("agreed"):
+            month_key(r["agreed"])
+            row["agreed"] = r["agreed"]             # (a change agreed later than it holds from: its VAT is that month's -- vat_rent.py)
         if r.get("index_month"):
             month_key(r["index_month"])
             row["index_month"] = r["index_month"]
@@ -443,6 +447,13 @@ def payers_of(group: List[dict]) -> Callable[[Any], List[int]]:
     return of
 
 
+def by_iban(group: List[dict], tx, who: List[int]) -> List[int]:
+    """Of several leases a payment is from (payers_of) those that name its very IBAN -- none does: all of them (two tenants of
+    one surname, each with an IBAN of their own, stay apart)."""
+    iban = _norm_iban(getattr(tx, "counter_iban", "")) if len(who) > 1 else ""
+    return [i for i in who if iban and any(p.get("iban") == iban for p in group[i].get("payers") or [])] or who
+
+
 def account(lease: dict, txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> dict:
     """Soll and Ist of one lease (account_many with it alone)."""
     return account_many([lease], txs, frm, to, today, holidays, refs)[0]
@@ -480,6 +491,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     payer = payers_of(group)
     mine = sorted(((t, who) for t, who in ((t, payer(t)) for t in txs) if who), key=lambda x: (x[0].booking_date, str(x[0].id)))
     for t, who in mine:
+        who = by_iban(group, t, who)
         named_all = months_named(t, refs)
         named = [(i, m) for m in named_all for i in who if m in begun[i]]
         if not named and (t.booking_date < start or (named_all and all(month_key(m) < month_key(frm) for m in named_all))):

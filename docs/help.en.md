@@ -596,6 +596,11 @@ Each receipt is an invoice or a document; the invoice date is optional, Kontor s
 
 For a company that opted for VAT, Kontor works out the monthly or quarterly VAT return by ELSTER's codes – to copy into ELSTER – with the day it is due and whether you filed it.
 
+<a id="tax-vat-rent"></a>
+### Accrual and cash taxation
+
+With accrual taxation the VAT return counts the rent each lease states, month by month, and only matches the payments; rent that will never come is taken back with a click (code 50).
+
 <a id="tax-package"></a>
 ### Package for the tax advisor
 

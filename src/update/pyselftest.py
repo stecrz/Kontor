@@ -23,7 +23,7 @@ def parts() -> None:
         import access, assistant, auth, categorize, changelog, components, core, deadlines, demo, depreciation, doc_links, excel, hand_queue, harden, history_import, i18n, investments, leases, letters, llm_local, mac_app
         import memory, mirror_worlds, netlog, mm_bridge, mm_categories, mm_history, model, pdf_fonts, pdf_tables, pdf_write, plan_names, price_index, pyboot, pyruntime, realestate, receipt_text, reminders, rental_form
         import receipts, report, rules, security_names, service, service_charges, standby, storage, table_text, tax, tls_cert, update_guard, updates
-        import web_reader, web_search, webauthn, devices, qr, vat
+        import web_reader, web_search, webauthn, devices, qr, vat, vat_rent
 
 
 def certificates_and_database() -> dict:

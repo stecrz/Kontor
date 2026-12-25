@@ -670,15 +670,21 @@ class World:
     def vat(self) -> Dict:
         """The VAT return (Steuer -> Umsatzsteuer): from each company's key whether it files one, monthly or quarterly, on payments or
         invoices, with or without the extension; from a category's path its own rate (some), from a payment's number its own
-        VAT (one in nine: another rate, § 13b, the special prepayment, a correction under § 17, none) -- the world stays the one
-        it was."""
+        VAT (one in nine: another rate, § 13b, the special prepayment, a correction under § 17, none); some change their basis in
+        a month, rent of the leases given up as uncollectible (_leases) -- the world stays the one it was."""
         out: Dict[str, dict] = {"vat": {}, "vat_rates": {}, "vat_of": {}}
         for k, _name, kind, _share in self.areas:
-            n = sum(map(ord, k))
-            if kind != "private" and n % 3:
-                out["vat"][uid(k)] = {"mode": ("monthly", "quarterly")[n % 2], "basis": ("ist", "soll")[n // 2 % 2], "extension": n % 5 < 2}
+            n, of = sum(map(ord, k)), sum(map(ord, self.label))
+            lets = any(p["area"] == k for p in self.properties) and of % 4 != 0          # (an area with leases: most of them file one, most by what was agreed)
+            if kind != "private" and (n % 3 or lets):
+                out["vat"][uid(k)] = {"mode": ("monthly", "quarterly")[n % 2], "basis": ("ist", "soll")[of % 5 > 0 if lets else n // 2 % 2], "extension": n % 5 < 2}
+                if lets and of % 3 == 0:
+                    out["vat"][uid(k)]["since"] = "%04d-%02d" % (self.today.year, 1 + of % 12)
         if not out["vat"]:
             return {}
+        if sum(map(ord, self.label)) % 4 < 2:
+            out["vat_lost"] = {"dw%d|%s" % (i, x): {"%04d-01" % self.today.year: "%04d-%02d" % (self.today.year, self.today.month)}
+                               for i in range(len(self.properties)) for x in ("l1", "l2")}
         marks = vat_mod.MARKS
         for path in self.category_paths().values():
             n = sum(map(ord, path))
@@ -726,13 +732,34 @@ class World:
             out.append({"id": "dw%d" % i, "name": rnd.choice(["", "", "Zusammen %d" % (i + 1)]), "accounts": [self.ref(k) for k in keys]})
         return out
 
+    def _leases(self, p: dict) -> List[dict]:
+        """The leases of a property (tab Mieter; the VAT by what was agreed): its tenant's -- as it pays, a little more or less, or without a
+        payer --, and one of a tenant who never pays, taxable or not, ended or not: from the world's name (it stays the one it was)."""
+        n, first = sum(map(ord, self.label)), date(self.today.year, 1, 1)
+        if n % 5 == 4:
+            return []
+        net = round(p["price"] * 0.0063 / 1.19 * (1.0, 1.0, 1.04, 0.97)[n % 4], 2)
+        start = "%04d-%02d" % ((p["buy"].year, p["buy"].month) if n % 3 else (first.year, 1))
+        lease = lambda i, tenant, x, vat, payers, end="": {"id": i, "tenant": tenant, "start": start, "end": end, "vat": vat, "payers": payers,
+                                                           "units": [{"name": "Einheit " + i, "kind": "commercial" if vat == "taxable" else "housing", "area_sqm": 80}],
+                                                           "rents": [{"from": start, "net": round(x * 0.9, 2), "utilities": round(x - round(x * 0.9, 2), 2), "reason": "start"}]}
+        tenant = self.payee("tenant")
+        out = [lease("l1", tenant, net, "taxable", [{"name": tenant}] if n % 7 else [])]
+        if n % 3 == 1 and self.today.month > 3:                  # another rent from two months ago on, agreed this month
+            out[0]["rents"].append(dict(out[0]["rents"][0], **{"from": "%04d-%02d" % (first.year, self.today.month - 2), "net": round(net * 0.95, 2), "reason": "agreement",
+                                                               "agreed": "%04d-%02d" % (first.year, self.today.month)}))
+        if n % 2:
+            out.append(lease("l2", self.nm("Ohne Zahlung e. K.", "Zahlungsunwillige Handelsgesellschaft für Waren aller Art mit beschränkter Haftung"), round(net / 7, 2),
+                             "taxable" if n % 3 else "exempt", [{"name": "Niemand Unbekannt"}], "%04d-%02d" % (first.year, max(1, self.today.month - 2)) if n % 4 == 1 and not n % 3 else ""))
+        return out
+
     def _property(self, i: int, p: dict) -> dict:
         name = self.nm("Lindenhof", "Wohn- und Geschäftshaus Lindenhof 3–7 mit Hinterhaus")
         price = p["price"]
         # a loan's fixed rate that ends: from the property's own figures (not the world's chance), three months ago to 21 months ahead
         ends = self.today.year * 12 + self.today.month - 1 + int(price) // 1000 % 25 - 3
         return {"id": "dw%d" % i, "name": name, "area": uid(p["area"]), "category": "Vermietung\\Objekt", "property_account": self.ref(p["account"]),
-                "loan_accounts": {}, "in_planning": False, "documents": [], "notes": "",
+                "loan_accounts": {}, "in_planning": False, "documents": [], "notes": "", "leases": self._leases(p),
                 "calcs": [{"id": "k1", "name": self.nm("Basis", "Basisrechnung mit vorsichtigen Annahmen zur Mietentwicklung"), "created": p["buy"].isoformat() + " 10:00",
                            "active": True, "inputs": {
                                "name": name, "kind": "commercial", "purchase_price": price, "transfer_date": p["buy"].isoformat(), "horizon_years": 20,

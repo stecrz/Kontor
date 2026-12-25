@@ -393,7 +393,9 @@ Saved by itself with every change.
 
 ## accounts.vat — Umsatzsteuer-Voranmeldung
 One row per company area (the private one files none): Voranmeldung – keine (default), monatlich, vierteljährlich; Versteuerung –
-Soll (vereinbart; default: a sale counts in the month its text names, else the month paid) or Ist (vereinnahmt: the month paid);
+Soll (vereinbart; default: rent with a lease in Kontor by the lease, month by month – tax.vatrent –, any other sale in the month its
+text names, else the month paid) or Ist (vereinnahmt: the month paid); "ab" (only for an area with a return, usually empty) = the
+first month of this basis after a change: what was performed before it counts by the other one;
 Fristverlängerung = Dauerfristverlängerung (due a month later). An area with a return gets the tab Steuer → Umsatzsteuer (tax.vat).
 Saved by itself with every change.
 

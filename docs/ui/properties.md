@@ -404,8 +404,10 @@ the hint under Offen goes.
 Every field, saved with each change; what cannot be saved stays as typed with the reason below. Mieter, Anschrift, Vertrag (as
 invoices will name them); Beginn, Ende (empty: open-ended); Umsatzsteuer (exempt, § 4 Nr. 12 UStG, or with VAT and its rate --
 not for homes only); Fällig am (day 1–28, Werktag, im Voraus); Kaution; Einheiten (name, kind, m²); Miete je Stufe (from a month:
-net rent, service charge advance, heating, other, reason, note -- the first no later than the start, no two in one month); Zahler
-(IBAN, name); Mietanpassung: none, Index (base month, base value, threshold % or points, pass-on %, months at least, effective),
+net rent, service charge advance, heating, other, reason, note -- the first no later than the start, no two in one month;
+Vereinbart, from the second stage on: only for a change that reaches back, the month it was agreed in -- the VAT on the difference of
+the months before counts there, tax.vatrent; empty: each month as the stage says); Zahler (IBAN, name -- a payment whose IBAN a lease
+names is that lease's, whatever the name); Mietanpassung: none, Index (base month, base value, threshold % or points, pass-on %, months at least, effective),
 Staffel (month and net rent per step) or fester Satz (% every n months).
 
 ## properties.charges — Nebenkosten

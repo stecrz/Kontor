@@ -270,11 +270,12 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
 
 def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int, dict]]:
     """The VAT return of one area for each period of each of these years (vat.build_vat), its payments read once -- from its payments (tax.area_rows), your rates,
-    the invoice dates of its receipts that are invoices (the kind yours, else as its text proposes it; a date only as you entered it
+    its leases (by what they say, where the area is taxed by what was agreed: vat_rent.book), the invoice dates of its receipts that are invoices (the kind yours, else as its text proposes it; a date only as you entered it
     -- one left empty stays empty, the payment then counts by the day booked and the page says so). None: no such area;
     {"settings": None}: it files none."""
     import tax as tax_mod
     import vat as vat_mod
+    import vat_rent
     from receipts import kind_of
     area = next((b for b in bereiche_for(app.ledger, app.config) if b["id"] == area_id), None) if app.ledger is not None else None
     if area is None:
@@ -290,8 +291,16 @@ def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int
     for e in bl.entries():
         if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
             invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
+    rent = vat_rent.book(rows, app.config, area_id, sett, app.letters_issued(), date.today())
     out = {y: vat_mod.build_vat(rows, y, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
-                                st.get("vat_of") or {}) for y in years}
+                                st.get("vat_of") or {}, rent) for y in years}
+    for y, got in out.items():
+        moved = [p for p in got["periods"] if p["state"] == "changed"]
+        if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
+            by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, y, sett, st.get("vat_rates") or {}, invoices,
+                                                                        (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})["periods"]}
+            for p in moved:
+                p["by_rent"] = not by_paid[p["key"]]
     for got in out.values():
         got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
     return out
@@ -7018,21 +7027,25 @@ def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
 
 def vat_payment(app: "App", tx: Tx) -> Optional[dict]:
     """A payment of an area that files VAT returns, as its return counts it (vat.build_vat): its category's VAT -- yours or Kontor's
-    proposal -- and yours for this payment (tax.vat_of), chosen in its side panel. None: no such area, or a payment no return
-    reads (a transfer, a repayment, interest on a loan account)."""
+    proposal -- and yours for this payment (tax.vat_of), chosen in its side panel; "lease": the rent it was matched to, taxed by its
+    lease and not by the payment ("fits": it looks like it, from a payer the lease does not name). None: no such area, or a payment
+    no return reads (a transfer, a repayment, interest on a loan account)."""
     import tax as tax_mod
     import vat as vat_mod
+    import vat_rent
     st, roles = app.config.get("tax") or {}, account_roles(app.ledger, app.config)
     for area in bereiche_for(app.ledger, app.config):
-        if vat_mod.settings(app.config, area["id"]) is None or not any(a.uuid == tx.account_uuid for a in area["leaves"]):
+        sett = vat_mod.settings(app.config, area["id"])
+        if sett is None or not any(a.uuid == tx.account_uuid for a in area["leaves"]):
             continue
         rows = tax_mod.area_rows(app.ledger, app.config, area, roles)[0]
         what, path = next(((w, p) for t, w, p in rows if t.id == tx.id), ("", ""))
         if what not in ("cat", "none"):
             return None
         c = next((c for c in vat_mod.category_rates(rows, st.get("vat_rates") or {}) if c["path"] == path), None) if what == "cat" else None
+        rent = vat_rent.book(rows, app.config, area["id"], sett, app.letters_issued(), date.today())
         return {"area": area["id"], "path": path if c else "", "category": ("none" if c["rate"] == "none" else c["side"] + ":" + c["rate"]) if c else "",
-                "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx)}
+                "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx), "lease": rent.lease_of(tx.id) if rent else None}
     return None
 
 

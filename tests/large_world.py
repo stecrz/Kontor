@@ -288,6 +288,8 @@ class LargeWorld(D.World):
         cfg = D.World.config(self, receipts_dir)
         cfg["balance"]["months_back"] = 0
         cfg["cashflow"] = {"category_to_account": {"Sparen & Anlegen\\Depot": self.ref("priv.depot"), "Sparen & Anlegen\\Tagesgeld": self.ref("priv.tg")}}
+        for area in sorted({p["area"] for p in cfg["real_estate"]}):          # (taxed by what was agreed: every rent of ten years matched, vat_rent.py)
+            cfg["tax"].setdefault("vat", {})[area] = {"mode": "monthly", "basis": "soll"}
         return cfg
 
     def merged(self) -> List[dict]:
@@ -304,7 +306,7 @@ class LargeWorld(D.World):
         if p.get("loan_account"):
             out["loan_accounts"] = {"Kaufpreisdarlehen": self.ref(p["loan_account"])}
         start, key, j = D.month_end(p["buy"]) + timedelta(1), p["area"], int(p["account"][-1])
-        out["leases"] = [{"id": "m%d" % k, "tenant": "Mieter %d.%d" % (i, k), "start": start.strftime("%Y-%m"),
+        out["leases"] = [{"id": "m%d" % k, "tenant": "Mieter %d.%d" % (i, k), "start": start.strftime("%Y-%m"), "vat": "exempt" if k else "taxable",
                           "units": [{"name": "Einheit %d" % (k + 1), "kind": "commercial" if k == 0 else "housing", "area_sqm": 60 + 20 * k}],
                           "rents": [{"from": start.strftime("%Y-%m"), "net": self.rent(p, k) - 150.0, "utilities": 150.0}],
                           "payers": [{"iban": self.ibans["tenant.%s.%d.%d" % (key, j, k)], "name": "Mieter %d.%d" % (i, k)}]} for k in range(self.units)]

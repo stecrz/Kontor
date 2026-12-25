@@ -931,7 +931,8 @@ def check_vat(t, run, rnd):
     of its payments -- each at most once in the year, on a day of its period (the special prepayment on the year's last, a
     correction under § 17 on its own) --, whole euros where the form asks for them, § 13b owed and deducted alike (19 % of Kz 73),
     Kz 83 what the figures leave; a payment with a VAT of its own counts as that (none: not at all), and its side window shows
-    it; the form's numbers each once in its order, the link ELSTER's."""
+    it; the form's numbers each once in its order, the link ELSTER's. With leases and taxed by what was agreed: the rent in the
+    return is each tenant's, no payment the leases explain counts by itself, what is owed less what is paid is what is missing."""
     st = run.app.config.get("tax") or {}
     own = st.get("vat_of") or {}
     for area in sorted(st.get("vat") or {}):
@@ -941,7 +942,7 @@ def check_vat(t, run, rnd):
         f = r["form"]
         t.assertEqual((sorted(f["order"]), f["url"]), (sorted(vat_mod.KZ), vat_mod.ELSTER_URL))
         t.assertEqual(f["checked"], y in vat_mod.FORMS and bool(vat_mod.FORMS[y].get("checked")), y)
-        seen, last = set(), r["periods"][-1]["to"] if r["periods"] else ""
+        seen, matched, last = set(), set(), r["periods"][-1]["to"] if r["periods"] else ""
         for p in r["periods"]:
             ex, kz = p["exact"], p["kz"]
             t.assertEqual(list(kz), list(vat_mod.KZ), p["key"])
@@ -950,7 +951,23 @@ def check_vat(t, run, rnd):
             t.assertEqual(kz["67"], kz["74"], p["key"])
             t.assertAlmostEqual(kz["83"], round(p["tax"]["81"] + p["tax"]["86"] + kz["74"] - kz["66"] - kz["67"] - kz["39"], 2), 2, p["key"])
             sums = {n: 0.0 for n in ex}
+            rent = p.get("rent") or {"tenants": [], "owed": [], "lost": [], "fits": []}
+            t.assertEqual(p.get("rent") is not None, r["settings"]["basis"] == "soll" or bool(r["settings"].get("since")), p["key"])
+            for x in rent["tenants"]:
+                t.assertAlmostEqual(x["due"] - x["paid"], x["diff"], 2, (p["key"], x))
+                t.assertTrue(0 <= x["paid"] <= x["due"] + 0.004 and 0 <= x["lost"] <= x["diff"] + 0.004, (p["key"], x))
+            t.assertTrue(all(x["open"] > 0 and x["at"][:7] <= p["to"][:7] for x in rent["owed"]), rent["owed"])
+            matched |= {x["id"] for x in rent["fits"]} | {row["id"] for row in p["rows"] if row.get("lease") and row["id"] is not None}
             for row in p["rows"]:
+                if row.get("lease"):                                            # (the rent of a lease, by month or as it was paid)
+                    t.assertTrue(p["from"] <= row["day"] <= p["to"], (p["key"], row))
+                    t.assertAlmostEqual(row["amount"], row["net"] + row["vat"], 2, row)
+                    t.assertEqual((row["mark"], row.get("also")), ("", "50" if row["by"] == "lost" and row["kz"] != "48" else None), row)
+                    t.assertIn(row["kz"], ("81", "86", "48"), row)
+                    sums[row["kz"]] += row["net"]
+                    if row.get("also"):
+                        sums["50"] += row["net"]
+                    continue
                 t.assertNotIn(row["id"], seen, "a payment twice in %s" % y)
                 seen.add(row["id"])
                 t.assertTrue(p["from"] <= row["day"] <= p["to"], (p["key"], row))
@@ -969,6 +986,9 @@ def check_vat(t, run, rnd):
                     sums[row["also"]] += row["vat"] if row["kz"] == "66" else row["net"]
             for n, v in sums.items():
                 t.assertLess(abs(v - ex[n]), 0.006, (p["key"], n, v, ex[n]))
+        t.assertFalse(seen & matched, "a payment of a lease counted by itself too")
+        for i in rnd.sample(sorted(matched), min(3, len(matched))):
+            t.assertTrue((run.call("/api/transaction?id=%s" % i)[1].get("vat") or {}).get("lease"), i)
         for i in rnd.sample(sorted(seen), min(4, len(seen))) + rnd.sample(sorted(own), min(3, len(own))):
             code, det = run.call("/api/transaction?id=%s" % i)
             if code != 200 or det.get("vat") is None:

@@ -19721,6 +19721,102 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_vat_by_the_leases(self):
+        """Steuer → Umsatzsteuer with Soll and leases: per tenant what is agreed, paid and missing (the name leads to the lease); rent
+        overdue for long proposed as uncollectible, the rest folded -- given up with a click it lowers the return (Kz 81 and 50) and
+        can be taken back; the notes name a lease without a payer; a return filed by the payments says why it changed; the payment's
+        side panel says that the lease counts. Konten & Regeln: the month a basis holds from saves by itself, one that is none is
+        refused. iPhone: nothing wider than the screen."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga = F.uid("ga")
+        lease = lambda i, tenant, net, start, payer: {"id": i, "tenant": tenant, "start": start, "vat": "taxable", "units": [{"name": "Laden " + i, "kind": "commercial", "area_sqm": 80}],
+                                                      "rents": [{"from": start, "net": net, "reason": "start"}], "payers": [{"name": payer}] if payer else []}
+        cfg = copy.deepcopy(app.config)
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg 7", "area": ga, "category": "Vermietung\\Parkweg", "leases": [
+            lease("l1", "Feinkost Beispiel GmbH", 7983.19, "2026-01", "Mieter"), lease("l2", "Blumenladen Muster", 1000, "2026-05", "Blumen"), lease("l3", "Ohne Zahler", 100, "2026-01", "")]}]
+        cfg.setdefault("tax", {}).update(vat={ga: {"mode": "monthly", "basis": "soll", "extension": False}},
+                                         vat_filed={ga: {"2026-05": {"at": "2026-06-09", "kz": {"81": 7983, "86": 0, "48": 0, "66": 0.0, "83": 1516.77}}}})
+        app.save_config(cfg)
+        per = lambda i: SV.vat_return(app, ga, 2026)["periods"][i]
+        self.assertEqual([(p["kz"]["81"], p["kz"]["50"]) for p in (per(0), per(9))], [(7983, 0), (8983, 0)])
+        self.assertEqual((per(4)["state"], per(4).get("by_rent")), ("changed", True))
+        lost = lambda: (app.config["tax"].get("vat_lost") or {})
+        cells = "sel => [...document.querySelectorAll(sel)].map(r => [...r.cells].map(c => c.firstChild ? (c.firstChild.textContent || '') : ''))"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                pg.evaluate("location.hash = '#tax/vat'"); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                pg.click('#st-vat a.ust-p[data-k="2026-05"]'); until(pg, "document.querySelector('#st-vat h2').textContent.includes('Mai 2026')")
+                self.assertIn("jetzt zählt sie nach dem Mietvertrag (Kennzahl 81, 83)", pg.inner_text("#st-vat .banner"))
+                pg.click('#st-vat a.ust-p[data-k="2026-10"]'); until(pg, "document.querySelector('#st-vat h2').textContent.includes('Oktober 2026')")
+                self.assertEqual(pg.evaluate(cells, ".ust-rent tbody tr"), [["Feinkost Beispiel GmbH", "9.500,00", "9.500,00", "0,00"], ["Blumenladen Muster", "1.190,00", "0,00", "1.190,00"],
+                                                                           ["Summe", "10.690,00", "9.500,00", "1.190,00"]])
+                self.assertIn("Ohne Zahler: Mietvertrag ohne Zahler", pg.inner_text("#st-vat"))
+                # May, June and July proposed, the later ones folded
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('[data-ex=\"tax.vatlost\"] > .wrap .ust-lose')].map(b => b.getAttribute('aria-label'))"),
+                                 ["Blumenladen Muster, %s 2026: uneinbringlich" % m for m in ("Mai", "Juni", "Juli")])
+                self.assertEqual(pg.inner_text('[data-ex="tax.vatlost"] details > summary'), "3 weitere offene Posten")
+                pg.click('[data-ex="tax.vatlost"] .ust-lose')
+                stored(pg, lambda: lost() == {"o1|l2": {"2026-05": "2026-10"}})
+                until(pg, "document.querySelector('.ust-keep')")
+                self.assertEqual((per(9)["kz"]["81"], per(9)["kz"]["50"]), (7983, -1000))
+                self.assertEqual(pg.get_attribute('#st-vat button.ust-copy[data-kz="50"]', "data-v"), "-1000")
+                pg.evaluate("document.querySelector('details.ust-rows[data-keep=\"ust-rows\"]').open = true")
+                self.assertIn("Mai 2026 · uneinbringlich · 19 % · Kz 50", pg.inner_text('[data-ex="tax.vatrows"]'))
+                self.assertIn("Feinkost Beispiel GmbH", pg.inner_text('[data-ex="tax.vatrows"]'))
+                pg.click(".ust-keep"); stored(pg, lambda: lost() == {}); until(pg, "!document.querySelector('.ust-keep')")
+                self.assertEqual((per(9)["kz"]["81"], per(9)["kz"]["50"]), (8983, 0))
+                # to the lease: a rent lowered for months gone by, with the month it was agreed in -- only from the second stage on
+                pg.click(".ust-rent tbody tr:nth-child(2) a"); pg.wait_for_selector('.ls-card[data-ls="l2"]'); quiet(pg)
+                pg.click('.ls-card[data-ls="l2"] .ls-edit'); pg.wait_for_selector('[data-lf="rents.0.from"]')
+                self.assertEqual(pg.locator('[data-lf="rents.0.agreed"]').count(), 0)
+                pg.click(".ls-rent-add"); pg.wait_for_selector('[data-lf="rents.1.agreed"]')
+                # (the first field's save held up on its way: it must not arrive after the others and bring their old values back)
+                pg.evaluate("() => { const f0 = fetch; let n = 0; window.fetch = async (...a) => { if (String((a[1] || {}).body).includes('\"lease_save\"') && !n++) await new Promise(r => setTimeout(r, 900)); return f0(...a); }; }")
+                pg.fill('[data-lf="rents.1.from"]', "2026-08"); pg.fill('[data-lf="rents.1.net"]', "800"); pg.fill('[data-lf="rents.1.agreed"]', "2026-10"); pg.press('[data-lf="rents.1.agreed"]', "Tab")
+                stage = lambda: app.config["real_estate"][0]["leases"][1]["rents"][1:]
+                stored(pg, lambda: stage() and (stage()[0]["from"], stage()[0]["net"], stage()[0].get("agreed")) == ("2026-08", 800.0, "2026-10"))
+                pg.wait_for_timeout(1100); quiet(pg)
+                self.assertEqual((stage()[0]["from"], stage()[0]["net"], stage()[0].get("agreed")), ("2026-08", 800.0, "2026-10"))
+                self.assertEqual([per(i)["exact"]["81"] for i in (7, 8, 9)], [8983.19, 8983.19, 8383.19])     # (October: 800 and twice 200 less)
+                pg.click(".ls-rent-del[data-i='1']"); stored(pg, lambda: not stage())
+                # the payment's side panel: the lease counts
+                paid = next(t for t in app.ledger.txs if t.name == "Mieter" and t.booking_date.isoformat()[:7] == "2026-10")
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                pg.evaluate("id => openDrawer(id)", paid.id); pg.wait_for_selector("#drawer #dr-vat")
+                self.assertIn("Miete von Feinkost Beispiel GmbH – in der Voranmeldung zählt der Mietvertrag", pg.inner_text('#drawer [data-ex="transactions.vatlease"]'))
+                pg.keyboard.press("Escape")
+                # the month the basis holds from
+                pg.evaluate("location.hash = '#accounts/tax'"); pg.wait_for_selector("tr[data-vat-area]"); quiet(pg)
+                since = 'tr[data-vat-area="%s"] input.vat-since' % ga
+                self.assertEqual((pg.is_visible(since), pg.is_visible('tr[data-vat-area="%s"] input.vat-since' % F.uid("gb"))), (True, False))
+                pg.fill(since, "2026-07"); pg.press(since, "Tab")
+                stored(pg, lambda: app.config["tax"]["vat"][ga].get("since") == "2026-07")
+                self.assertEqual([per(i)["kz"]["81"] for i in (5, 6)], [7983, 8983])                       # (June by the payment, July by the leases)
+                pg.eval_on_selector(since, "i => { i.type = 'text'; i.value = '2026-13'; i.dispatchEvent(new Event('change', {bubbles: true})); }")
+                until(pg, "document.querySelector('input.vat-since').classList.contains('invalid')")
+                self.assertEqual(app.config["tax"]["vat"][ga].get("since"), "2026-07")
+                pg.fill(since, ""); pg.press(since, "Tab")
+                stored(pg, lambda: app.config["tax"]["vat"][ga] == {"mode": "monthly", "basis": "soll", "extension": False})
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/vat'"); ph.wait_for_selector("#st-vat .ust-rent"); quiet(ph)
+                ph.evaluate("document.querySelectorAll('details.ust-rows').forEach(x => x.open = true)")
+                self.assertTrue(all(ph.evaluate("""[...document.querySelectorAll('#st-vat .wrap')].map(w => w.scrollWidth <= w.clientWidth + 1).concat([document.documentElement.scrollWidth <= innerWidth + 1])""")))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_hints_of_the_overview(self):
         """Offen points out by itself: a VAT return due (its area and period opened with a click, also while the page showed
         another), one past its day once returns are marked filed, a fixed rate that ends (its calculation opened), the plan's
