@@ -60,6 +60,8 @@ FOUND_CLICKS += [552234862]     # 3.17.96 (by hand, iPhone, WebKit, under load -
 FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKit; under load only): the same on a page change from the
                                 # balance or the cash flow -- the new page drawn inside an observer's callback (WebKit runs a finished
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
+FOUND_CLICKS += [198859429]     # (by hand, iPhone, before its release): a tap in the middle of a transaction's date took the "add a
+                                # receipt" below it instead of opening the row
 FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
                                 # left at their content's height after the grid got its height)
 FOUND_CLICKS += [1000006, 1000044]     # 3.18.14 (nights of 3.18.3, WebKit): the same on the monthly cash flow; and a chart was drawn at
@@ -315,6 +317,17 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   if (least <= room && w.scrollWidth > Math.max(room, wide) + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least + (over > 1 ? ', gezogen auf ' + wide : ''));
   if (least <= room && Math.abs(t.offsetWidth - wide) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz' + (over > 1 ? ', gezogen auf ' + wide : ''));
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
+  // a category's path as much as its room holds: the parents left out from the front, its last name whole unless it alone is too
+  // long ('end'); nothing dragged and room for it: no usual account or name cut (longer than a column gets for its own sake: may be)
+  t.querySelectorAll('.cp').forEach(e => { const box = e.closest('div, td'), cs = getComputedStyle(box), room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (e.dataset.cut !== 'end' && e.children.length && e.getBoundingClientRect().width > room + 1.5) out.push('Kategorie abgeschnitten: ' + e.dataset.path.slice(0, 60) + ' (' + e.dataset.cut + ')');
+    if (e.textContent !== CP(e.dataset.path)) out.push('Kategorie nicht ganz: ' + e.textContent.slice(0, 60)); });
+  if (!Object.keys(kw).length && UMS.usual) { const lv = umsLevels(g.keys.map(k => UMS_COL[k]), t, g.mins), need = lv[1].reduce((a, b) => a + b, 0) + UMS_SEL_W;
+    if (need <= room) t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-account').forEach(td => { if (td.scrollWidth > td.clientWidth + 1 && textW(td.textContent, 13) <= UMS_CAP.account) out.push('Konto abgeschnitten: ' + td.textContent.slice(0, 60)); }); }
+  // on a narrow screen what is chosen stands in the second line, no column out of the picture for it
+  if (umsNarrow()) { const b = umsBelow(), r0 = t.querySelector('#ums-rows tr[data-id]');
+    if (r0) for (const k of [...b.date, ...b.name, ...b.amount]) if (!r0.querySelector('.ums-' + k + '-m')) out.push('zweite Zeile ohne ' + k);
+    if (['account', 'category', 'receipts', 'balance'].some(k => th.includes(k))) out.push('eigene Spalte am iPhone: ' + th.join(', ')); }
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-date, tbody tr:nth-child(-n+30) td.c-value_date').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Datum abgeschnitten: ' + td.innerText.trim()); });          // (the short form where the long one does not fit)
   const tops = hs.map(x => { const r = document.createRange(); r.selectNodeContents(x.querySelector('.th-l') || x); const q = r.getClientRects()[0]; return q ? q.top : null; }), tv = tops.filter(v => v !== null);
   if (tv.length && Math.max(...tv) - Math.min(...tv) > 0.6) out.push('Spaltennamen nicht auf einer Linie: ' + th.map((k, i) => k + ' ' + Math.round(tops[i] * 10) / 10).join(', '));
@@ -3849,6 +3862,20 @@ class FoundTest(_Kontor, unittest.TestCase):
                   const over = [...f.querySelectorAll('button, label')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > g.left && r.left < g.right; });
                   return [f.scrollWidth - f.clientWidth, over.map(e => e.textContent)]; })()""")
                 self.assertEqual(head, [0, []])
+                # the eye by the keyboard (GitHub's run of 3.18.314: its box was not drawn at all, no key reached it): Tab stops there and
+                # shows it, Space shows the hidden rows and takes them away again, the focus stays on it
+                self.assertEqual(pg.evaluate(TT.KEYS), [])
+                eye = "[document.activeElement.id, S.alleB, getComputedStyle(document.querySelector('.th-hid')).outlineStyle, document.querySelectorAll('.bil-tbl tbody tr').length]"
+                pg.evaluate("document.querySelector('.bil-tbl .th-first button').focus()")
+                for _ in range(8):
+                    pg.keyboard.press("Tab")
+                    if pg.evaluate("document.activeElement.id") == "alle-zeilen":
+                        break
+                off = pg.evaluate(eye); self.assertEqual(off[:3], ["alle-zeilen", False, "solid"])
+                pg.keyboard.press("Space"); T.until(pg, "S.alleB && document.querySelector('.th-hid.on')"); TT.settle(pg)
+                on = pg.evaluate(eye); self.assertEqual(on[:3], ["alle-zeilen", True, "solid"]); self.assertGreater(on[3], off[3])
+                pg.keyboard.press("Space"); T.until(pg, "!S.alleB && !document.querySelector('.th-hid.on')"); TT.settle(pg)
+                self.assertEqual(pg.evaluate(eye), off)
                 ctx.close()
                 ctx = b.new_context(viewport={"width": 1280, "height": 800}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
                 pg = ctx.new_page()

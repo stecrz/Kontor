@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.328 (2026-12-25 18:33)
+- Umsätze & Belege: Spalten so breit wie ihr Inhalt, Konten und Namen ganz lesbar
+- Umsätze & Belege: Kategorien von vorn gekürzt („… › Hausgeld“)
+- Umsätze & Belege: am iPhone zwei Zeilen je Umsatz, nichts mehr außerhalb des Bildes
+
 ## 3.18.327 (2026-12-25 18:20)
 - Umsatzsteuer: Bei Soll-Versteuerung zählt die Miete aus dem Mietvertrag in ihrem Monat – auch wenn sie noch nicht gezahlt ist; Ist-Versteuerung unverändert
 - Umsatzsteuer: Je Mieter Soll, gezahlt und Differenz, mit Sprung zum Mietvertrag

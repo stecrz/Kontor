@@ -8617,7 +8617,7 @@ const UMS_KEEP = 6000, UMS_MAX_PX = 15e6;          // rows kept loaded at most; 
 // until measured anew); y, x: where its frame stood
 // (x: sideways, the table wider than its room -- kept for every list, the columns are the same);
 // busy: parts on their way; miss: parts that failed one after the other; back: where a step gone back to left it -- NAV)
-const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, hw: 0, ctx: '', y: 0, x: 0, cols: null, shown: null, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
+const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, hw: 0, ctx: '', y: 0, x: 0, cols: null, below: {date: [], name: [], amount: []}, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
 const UV = umsFresh();
 function umsForget() { clearTimeout(UV.timer); cancelAnimationFrame(UV.raf); for (const k of Object.keys(UV)) delete UV[k]; Object.assign(UV, umsFresh()); }
 const umsRow = id => UV.byId.get(id);          // a row loaded, by its booking's id
@@ -8706,7 +8706,7 @@ function umsVirt(full) {
   const tbl = $('#ums-table'), box = $('#ums-rows'), wrap = tbl && tbl.closest('.wrap'); if (!box || !wrap || !UV.cols) return;
   if (tbl.dataset.list !== UV.list) return;          // (another list on its way: this one stays as drawn until the page shows that one)
   fillWin(wrap);
-  const n = UMS.hits, ctx = [Math.round(wrap.clientWidth), UV.cols.map(c => c.k).join(), umsNarrow()].join('|');
+  const n = UMS.hits, ctx = [Math.round(wrap.clientWidth), UV.cols.map(c => c.k).join(), JSON.stringify(UV.below)].join('|');
   if (ctx !== UV.ctx) { UV.ctx = ctx; UV.hw = UV.h || UV.hw; UV.h = 0; tbl.style.removeProperty('--ums-rh'); }          // another width or other columns: the rows' height measured anew
   // (meanwhile as it was: the room above and below the rows drawn is that height's -- taken as one row's, 34 px, the rows in view were
   // those of another place, the room drawn for them shorter, the list's frame scrolled back by it: rows drawn above the view, none in it)
@@ -8789,15 +8789,17 @@ function umsTh(key, label) {
 // The list's columns. Which show is chosen per device ("Spalten"; Datum, Name and Betrag always -- a row says nothing without them;
 // the balance only when chosen); unchosen, a narrow screen leaves out the account (it stands below the name) and the purpose; the
 // balance chosen stands below the amount there. All in one size: the name bold, the amount in its colour (what matters most).
-// Each column takes its share of the width (dragged at its heading's edge; kept as shares, so a wider window or the side panel
-// widens or narrows all alike), never less than its least width -- the table scrolls sideways only when the least widths of the
-// columns shown do not fit. A date narrower than its long form: the year with two digits. Amounts are never cut: their least
-// width is that of the widest shown.
+// The widths come from what the columns hold (umsLevels: the usual names whole, a category at least with its last name, the purpose
+// what is left); once one was dragged at its heading's edge, each takes its share of the width as dragged (kept as shares, so a
+// wider window or the side panel widens or narrows all alike) -- never less than its least width: the table scrolls sideways only
+// when the least widths of the columns shown do not fit. A date narrower than its long form: the year with two digits. Amounts are
+// never cut: their least width is that of the widest shown. On a narrow screen (the iPhone) a row has two lines instead of columns
+// out of view: the account below the name, category and balance below the amount, the receipts below the date (umsBelow).
 const UMS_COLS = [
   {k: 'date', l: 'datum', must: 1, min: 'date', w: 112, sort: 'date'},
   {k: 'value_date', l: 'wertstellung', min: 'date', w: 112, off: 1, extra: 1},
   {k: 'entity', l: 'bereich', min: 56, w: 110, off: 1},
-  {k: 'account', l: 'konto_2', min: 56, w: 150, sort: 'account', cls: 'ums-acc', narrow: 1},
+  {k: 'account', l: 'konto_2', min: 56, w: 150, sort: 'account', cls: 'ums-acc', below: 'name'},
   {k: 'name', l: 'name', must: 1, min: 84, minN: 112, w: 190, sort: 'name', cls: 'ums-name'},          // (on a narrow screen the name says most: wider)
   {k: 'purpose', l: 'verwendungszweck', min: 56, w: 300, cls: 'ums-purpose', narrow: 1},
   {k: 'booking_text', l: 'buchungstext', min: 56, w: 130, off: 1, extra: 1},
@@ -8805,9 +8807,9 @@ const UMS_COLS = [
   {k: 'counter_iban', l: 'iban_gegenseite', min: 84, w: 220, off: 1, extra: 1},
   {k: 'comment', l: 'kommentar_mm', min: 56, w: 200, off: 1, extra: 1},
   {k: 'amount', l: 'betrag', must: 1, min: 64, w: 112, sort: 'amount', num: 1},
-  {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', narrow: 1, off: 1},
-  {k: 'category', l: 'kategorie', min: 64, w: 170, sort: 'category'},
-  {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1, fix: 1},          // (its heading says what the "＋" is: whole -- and no wider, until dragged)
+  {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', below: 'amount', off: 1},
+  {k: 'category', l: 'kategorie', min: 64, w: 170, sort: 'category', below: 'amount'},
+  {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1, fix: 1, below: 'date'},          // (its heading says what the "＋" is: whole -- and no wider, until dragged)
 ];
 const UMS_COL = Object.fromEntries(UMS_COLS.map(c => [c.k, c])), UMS_SEL_W = 30;
 // the filter without the list's order: which bookings match (another order: the same ones)
@@ -8885,7 +8887,8 @@ async function umsSelQuery() {
   }
   o.set('sel', ids.join(',')); return o;
 }
-const umsNarrow = () => matchMedia('(max-width: 700px)').matches;
+const UMS_NARROW = matchMedia('(max-width: 700px)'), umsNarrow = () => UMS_NARROW.matches;
+UMS_NARROW.addEventListener('change', () => { if (S.tab === 'transactions' && !PRINT.on) softRoute(); });          // (the iPhone turned: rows of two lines become columns, and back)
 const UMS_OVER_MAX = 20;          // (a table twenty times its room: no more -- a stored value beyond it is no drag of the user's)
 // {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged, over: the table dragged wider than its
 // room -- by this factor (it scrolls sideways; narrower or wider room: as much wider in proportion)}
@@ -8893,56 +8896,90 @@ function umsColState() {
   let s = null; try { s = JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (x) { /* none or unreadable: as standard */ }
   s = s && typeof s === 'object' ? s : {};
   const w = s.w && typeof s.w === 'object' ? s.w : {};
-  if (s.v !== 2) delete w.receipts;          // (kept before Beleg stayed at its least width: a share of the room then, never dragged on purpose)
+  if (!(s.v >= 2)) delete w.receipts;          // (kept before Beleg stayed at its least width: a share of the room then, never dragged on purpose)
   const over = +s.over > 1 && +s.over <= UMS_OVER_MAX && Object.keys(w).length ? +s.over : 0;
-  return {on: Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null, w, ...(over ? {over} : {})};
+  const on = Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null;
+  if (on && !(s.v >= 3) && umsNarrow() && !on.includes('account')) on.push('account');          // (kept before: below the name on a narrow screen it stood unticked)
+  return {on, w, ...(over ? {over} : {})};
 }
-function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({v: 2, ...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w, ...(st.over > 1 ? {over: st.over} : {})} : {})})); } catch (x) { /* storage blocked */ } }
+function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({v: 3, ...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w, ...(st.over > 1 ? {over: st.over} : {})} : {})})); } catch (x) { /* storage blocked */ } }
 const umsColChosen = (c, st = umsColState()) => !!c.must || (st.on ? st.on.includes(c.k) : !(c.off || (c.narrow && umsNarrow())));
 const umsOneAcc = f => !!(f.account && !umsMembers(f) && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);          // (accounts combined: which of them, in the column)
 // the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
-const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || (UMS.balance_column && !umsNarrow())) && (c.k !== 'account' || !umsOneAcc(f))); };
-const umsBalBelow = () => !!UMS.balance_column && umsNarrow() && umsColChosen(UMS_COL.balance);          // chosen, on a narrow screen: below the amount
-// the Excel export's columns: those the table shows, in its order (the balance below the amount on a narrow screen: after it) --
-// with the account whose balance they are (the selection's export names only its rows)
+const umsColsUsed = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || UMS.balance_column) && (c.k !== 'account' || !umsOneAcc(f))); };
+const umsColsShown = (f = S.uf) => { const n = umsNarrow(); return umsColsUsed(f).filter(c => !(n && c.below)); };
+// on a narrow screen no columns of their own: what stands in a row's second line -- {date: [...], name: [...], amount: [...]}, their
+// keys (one below an amount: with the balance there the category goes below the name, where one account chosen leaves the room)
+function umsBelow(f = S.uf) {
+  const out = {date: [], name: [], amount: []}; if (!umsNarrow()) return out;
+  const cs = umsColsUsed(f).filter(c => c.below), bal = cs.some(c => c.k === 'balance');
+  for (const c of cs) out[bal && c.k === 'category' ? 'name' : c.below].push(c.k);
+  return out;
+}
+// the Excel export's columns: those the table shows, in its order (on a narrow screen also what stands below) -- with the account whose balance they are (the selection's export names only its rows)
 function umsExportCols() {
-  const ks = umsColsShown().map(c => c.k); if (umsBalBelow()) ks.splice(ks.indexOf('amount') + 1, 0, 'balance');
+  const ks = umsColsUsed().map(c => c.k);
   const p = new URLSearchParams({cols: ks.join(',')}); if (ks.includes('balance') && S.uf.account) p.set('balance_of', S.uf.account);
   return p;
 }
 const FDs = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // the date with the year in two digits
 const umsDate = d => d ? `<span class="d-l">${FD(d)}</span><span class="d-s">${FDs(d)}</span>` : '';
+// a category's path in a column too narrow for it: its parents go, from the front ("… › Parkweg › Hausgeld", "… › Hausgeld", at
+// last "Hausgeld" alone), its last name stays -- by data-cut (app.css: the parents left out take no room), so that what is copied,
+// printed or read aloud is the whole path. umsCut says how many go in a room: by the widths of what would stand there, kept
+// per path (UMSC.paths: emptied with the lock)
+function umsCut(path, px, room) {
+  const key = px + path, kept = UMSC.paths; let ws = kept.get(key);
+  if (!ws) {
+    const ps = CP(path).split(' › '), dots = textW('… › ', px);
+    ws = ps.map((_, i) => (i ? dots : 0) + textW(ps.slice(i).join(' › '), px)); if (kept.size > 4000) kept.clear(); kept.set(key, ws);
+  }
+  const i = ws.findIndex(w => w <= room); return i >= 0 ? String(i) : ws.length > 1 ? 'end' : '0';
+}
+const umsCutRoom = col => { const g = UMSC.geo, i = g ? g.keys.indexOf(col) : -1; return i < 0 ? 1e6 : g.px[i] - g.pad; };          // (not measured yet: umsFit sets it once it is)
+function umsPath(path, px, col, less) {
+  const ps = CP(path).split(' › '), end = ps.pop();
+  return `<span class="cp" data-cut="${umsCut(path, px, umsCutRoom(col) - less)}" data-px="${px}" data-col="${col}" data-less="${less}" data-path="${esc(path)}">${ps.map(p => `<i>${esc(p)} › </i>`).join('')}${esc(end)}</span>`;
+}
+const umsCat = (u, px, col) => u.category ? umsPath(u.category, px, col, u.source === 'waiting' ? 20 : 0) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`;
+const umsCatTip = u => esc([u.category ? CP(u.category) : '', QUELLE_TIP[u.source] || ''].filter(Boolean).join('\n'));          // the path whole, and where it is from
+const umsReceipts = u => u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`;
+// the second line of a cell on a narrow screen: what of umsBelow stands there
+function umsLine2(col, u) {
+  const ks = UV.below[col]; if (!ks.length) return '';
+  const one = {account: () => esc(u.account_name), category: () => umsCat(u, 12, col), balance: () => u.balance_after == null ? '' : FCur(u.balance_after, u.currency), receipts: () => umsReceipts(u)};
+  return ks.map((k, i) => `<div class="small muted ums-${k}-m"${k === 'category' ? ` title="${umsCatTip(u)}"` : ''}>${one[k]()}</div>`).join('');
+}
 // every cell in the text's own colour -- grey only a pending row (as MoneyMoney shows it: app.css, tr.pending)
-function umsCell(c, u, shown) {
+function umsCell(c, u) {
   switch (c.k) {
-    case 'date': return `<td class="small c-date"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${umsDate(u.date)}</td>`;
+    case 'date': return `<td class="small c-date"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${umsDate(u.date)}${umsLine2('date', u)}</td>`;
     case 'value_date': return `<td class="small c-value_date">${umsDate(u.value_date)}</td>`;
     case 'entity': return `<td class="small c-entity">${esc(BN(u.entity))}</td>`;
     case 'account': return `<td class="small ums-acc c-account">${esc(u.account_name)}</td>`;
-    case 'name': return `<td class="ums-name c-name">${esc(u.name)}${shown.has('account') || umsOneAcc(S.uf) ? '' : `<div class="small muted ums-acc-m">${esc(u.account_name)}</div>`}</td>`;
+    case 'name': return `<td class="ums-name c-name">${esc(u.name)}${umsLine2('name', u)}</td>`;
     case 'purpose': return `<td class="small ums-purpose c-purpose">${esc(u.purpose)}</td>`;
     case 'booking_text': return `<td class="small c-booking_text">${esc(u.booking_text)}</td>`;
     case 'e2e': return `<td class="small mono c-e2e">${esc(u.e2e)}</td>`;
     case 'counter_iban': return `<td class="small mono c-counter_iban">${esc(/^[A-Z]{2}\d{2}/.test(u.counter_iban || '') ? IBAN_FMT(u.counter_iban) : u.counter_iban)}</td>`;
     case 'comment': return `<td class="small c-comment">${esc(u.comment)}</td>`;
-    case 'amount': return `<td class="num c-amount ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${shown.has('_balBelow') && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>`;
+    case 'amount': return `<td class="num c-amount ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${umsLine2('amount', u)}</td>`;
     case 'balance': return `<td class="num small ums-bal c-balance${u.balance_after < 0 ? ' neg' : ''}">${u.balance_after == null ? '' : FCur(u.balance_after, u.currency)}</td>`;
-    case 'category': return `<td class="small c-category" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td>`;
-    default: return `<td class="num c-receipts">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td>`;
+    case 'category': return `<td class="small c-category" title="${umsCatTip(u)}">${umsCat(u, 13, 'category')}</td>`;
+    default: return `<td class="num c-receipts">${umsReceipts(u)}</td>`;
   }
 }
 function umsTable(f) {
-  const cols = umsColsShown(f), shown = new Set(cols.map(c => c.k)), st = umsColState();
-  if (umsBalBelow()) shown.add('_balBelow');
-  const head = cols.map(c => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span></th>`).join('');
+  const cols = umsColsShown(f), st = umsColState(), below = umsBelow(f), what = c => c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`;
+  const head = cols.map(c => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${what(c)}${(below[c.k] || []).map(k => `<div class="th-2">${what(UMS_COL[k])}</div>`).join('')}<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span></th>`).join('');
   // the rows where the list stood (umsVirt: then those in view), the room of the others above and below them
-  UV.cols = cols; UV.shown = shown;
+  UV.cols = cols; UV.below = below;
   const n = UMS.hits, a = n ? Math.min(Math.max(0, UV.first), n - 1) : 0, b = n ? Math.min(n - 1, UV.last >= a ? UV.last : a + 60) : -1;
   return `<div class="wrap" data-ex="transactions.table"><table class="plain${umsOneAcc(f) ? ' one-acc' : ''}" id="ums-table" data-list="${esc(UV.list)}" aria-rowcount="${n + 1}"${UV.h ? ` style="--ums-rh:${UV.h}px"` : ''}><colgroup><col style="width:${UMS_SEL_W}px">${cols.map(c => `<col data-c="${c.k}" style="width:${st.w[c.k] || c.w}px">`).join('')}</colgroup><thead><tr aria-rowindex="1"><th class="c-sel"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${head}</tr></thead>`
     + umsRoom('top', a * umsSlot()) + `<tbody id="ums-rows">${b >= a ? umsTrs(a, b) : ''}</tbody>` + umsRoom('end', umsRest(a, b)) + '</table></div>';
 }
 // a row of the list (i: its place in it -- VoiceOver says it, of all rows, not only of those drawn)
-const umsTr = (u, i) => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}" data-i="${i}" aria-rowindex="${i + 2}" data-dr-row><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${UV.cols.map(c => umsCell(c, u, UV.shown)).join('')}</tr>`;
+const umsTr = (u, i) => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}" data-i="${i}" aria-rowindex="${i + 2}" data-dr-row><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${UV.cols.map(c => umsCell(c, u)).join('')}</tr>`;
 // the widths: room enough for all as dragged (or as standard) -- each wider in proportion; less room -- each gives way in proportion
 // to what it has beyond its least width (a wide text column gives more, a date keeps its long form longer; the widths as dragged
 // come back exactly in the room they were dragged in); the least widths of all not in the room: each at its least width, the table
@@ -8957,8 +8994,41 @@ function umsFitWidths(room, w, mins, fixed = []) {
   free.forEach((i, j) => { px[i] = fp[j]; });
   return px;
 }
+// the widths by what the columns hold (nothing dragged yet): steps from the least widths on, each reached in full before the next
+// begins -- the names and accounts whole; a category with its last name; some of the purpose; the date long; the category's
+// path whole --, what the room has beyond them the purpose's (without it: the texts' in proportion). Between two steps all go together, so
+// a window drawn wider widens every column evenly, none jumps. usual: the longest texts a column usually has (the service: tx_usual,
+// of all the account's bookings, not of the matches -- the columns stand still while a search is typed; offline: of the rows here)
+const UMS_CAP = {name: 240, account: 230, entity: 180, end: 200, path: 330};          // (no text column wider for its own sake)
+function umsLevels(cols, tbl, mins) {
+  const pad = umsPad(tbl), n = umsNarrow(), us = UMS.usual || {}, rows = UMS.transactions || [], below = UV.below;
+  const own = {account: u => u.account_name, name: u => u.name, entity: u => u.entity, category: u => u.category, end: u => (u.category || '').split(' / ').pop()};
+  const wide = (k, key, px, w = 400, say = x => x) => Math.min(UMS_CAP[k] || 240, Math.max(0, ...(us[key] || rows.map(own[k]).filter(Boolean)).map(x => textW(say(x), px, w)))) ;
+  const acc = px => wide('account', 'account_name', px), end = px => Math.max(wide('end', 'category_end', px) + ((us.category || []).some(c => c.includes(' / ')) ? textW('… › ', px) : 0), textW(t('ohne'), px) + 16);
+  const path = px => Math.max(end(px), wide('path', 'category', px, 400, CP));
+  const good = cols.map((c, i) => Math.ceil(Math.max(mins[i], c.k === 'account' ? acc(13) + pad + 2 : c.k === 'entity' ? wide('entity', 'entity', 13, 400, BN) + pad + 2
+    : c.k === 'name' ? Math.max(wide('name', 'name', 13, 600), below.name.includes('account') ? acc(12) : 0) + pad + 2 : 0)));
+  const step = f => (a => a.map((x, i) => Math.ceil(Math.max(x, f(cols[i], x) || 0)))), text = (w, c) => ({purpose: w, comment: w * 0.7, e2e: w * 0.6, counter_iban: w * 1.1, booking_text: w * 0.6})[c.k];
+  const cat = f => c => c.k === 'category' ? f(13) + pad + 2 : n && c.k === 'amount' && below.amount.includes('category') ? f(12) + pad + 2 : 0;
+  const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), 13) + pad + 5), out = [mins, good];
+  for (const f of [c => cat(end)(c) || text(70, c), c => text(120, c), c => c.min === 'date' ? long : 0, c => cat(path)(c) || text(180, c)]) out.push(step(f)(out[out.length - 1]));
+  return out;
+}
+function umsFitContent(room, cols, levels) {
+  const sum = a => a.reduce((x, y) => x + y, 0), at = levels.findIndex(l => sum(l) > room), last = levels[levels.length - 1];
+  let px;
+  if (at === 0) return levels[0].slice();          // (the least widths not in the room: the table scrolls sideways)
+  if (at > 0) { const a = levels[at - 1], b = levels[at], k = (room - sum(a)) / (sum(b) - sum(a)); px = a.map((x, i) => x + (b[i] - x) * k); }
+  else {
+    const free = ['purpose'].concat(['name', 'account', 'category', 'comment', 'booking_text', 'entity']).filter(k => cols.some(c => c.k === k)), to = free[0] === 'purpose' ? ['purpose'] : free;
+    const w = cols.map((c, i) => to.includes(c.k) ? last[i] : 0), W = sum(w) || 1; px = last.map((x, i) => x + (room - sum(last)) * w[i] / W);
+  }
+  const fp = px.map(Math.floor), least = levels[0]; const rest = Math.round(room - sum(fp));          // whole pixels; what is left of the room to the purpose (without it: to the one with most beyond its least)
+  if (rest > 0) { const sl = fp.map((x, i) => x - least[i]), at = cols.findIndex(c => c.k === 'purpose'); fp[at < 0 ? sl.indexOf(Math.max(...sl)) : at] += rest; }
+  return fp;
+}
 const umsFixed = (cols, st = umsColState()) => cols.map(c => !!c.fix && !(+st.w[c.k] > 0));          // at its least width: not dragged wider
-const UMSC = {ro: null, geo: null};
+const UMSC = {ro: null, geo: null, paths: new Map()};
 const UMS_ZERO = s => String(s).replace(/\d/g, '0');          // (the table's digits are all as wide as a 0)
 function umsPad(tbl) { const td = $('tbody td.c-name', tbl) || $('thead th.c-name', tbl), cs = td ? getComputedStyle(td) : null; return cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 18; }
 // the least widths: what a column needs to say anything -- a date its short form, an amount its widest shown (never cut), the
@@ -8976,7 +9046,8 @@ function umsFit() {
   const tbl = $('#ums-table'), wrap = tbl && tbl.closest('.wrap'); if (!tbl || !wrap || PRINT.on) return;
   const cs = $$('col[data-c]', tbl), cols = cs.map(c => UMS_COL[c.dataset.c]), st = umsColState(), room = wrap.clientWidth - UMS_SEL_W;
   if (!cols.length || room < 20) return;
-  const mins = umsMins(cols, tbl), px = umsFitWidths(Math.round(room * (st.over || 1)), cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins, umsFixed(cols, st));
+  const mins = umsMins(cols, tbl), dragged = cols.some(c => +st.w[c.k] > 0);
+  const px = dragged ? umsFitWidths(Math.round(room * (st.over || 1)), cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins, umsFixed(cols, st)) : umsFitContent(Math.round(room), cols, umsLevels(cols, tbl, mins));
   umsSetWidths(tbl, cols, px, mins);
 }
 function umsSetWidths(tbl, cols, px, mins) {
@@ -8985,7 +9056,8 @@ function umsSetWidths(tbl, cols, px, mins) {
   const td = $('tbody td.c-date', tbl) || $('tbody td', tbl), base = td ? parseFloat(getComputedStyle(td).fontSize) || 13 : 13;          // (in the cells' size, not the heading's)
   const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), base) + umsPad(tbl) + 4);
   cols.forEach((c, i) => { if (c.min === 'date') tbl.classList.toggle('ds-' + c.k, px[i] < long); });          // too narrow for the long date: the short one
-  UMSC.geo = {keys: cols.map(c => c.k), px, mins};
+  UMSC.geo = {keys: cols.map(c => c.k), px, mins, pad: umsPad(tbl)};
+  $$('.cp', tbl).forEach(e => { const cut = umsCut(e.dataset.path, +e.dataset.px, umsCutRoom(e.dataset.col) - +e.dataset.less); if (e.dataset.cut !== cut) e.dataset.cut = cut; });
 }
 // dragging the edge of a heading: the column wider or narrower, as far as dragged. Wider: while the table is as wide as its room,
 // the columns to its right give way (from the next on, none below its least width) -- beyond what they can give, the table grows
