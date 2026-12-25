@@ -366,6 +366,43 @@ class StreamError(ModelError):
     """llama.cpp's error in the middle of an answer it had begun (the last piece of its stream): the request itself was taken."""
 
 
+class Stuck(ModelError):
+    """The model said nothing for far longer than it ever took between two pieces: it hangs (llama.cpp #22450) -- ended, started
+    anew with the next request."""
+
+
+# How long an answer may say nothing. llama.cpp tells how far it has read after every batch, then streams word by word: a model that
+# works is silent for seconds, on a slow Mac for a minute. So: SILENT_TIMES its longest silence in this answer, never less than
+# SILENT_LEAST -- SILENT_FIRST before its first piece. SILENT_LONG: where it tells nothing while it reads (a picture, a request
+# without return_progress), and for the second try after one that hung: a slow model is never ended twice for being slow.
+SILENT_FIRST, SILENT_LEAST, SILENT_LONG, SILENT_TIMES = 300, 180, 900, 10
+SILENT_STOPPED = 60                                      # stopped by you while silent for that long: ended too, or the next question would hang
+
+
+class Silence:
+    """The silence of one answer, on its connection's own time limit."""
+
+    def __init__(self, sock: Any, told: bool):
+        self.sock, self.told, self.gap, self.at, self.limit = sock, told, 0.0, time.monotonic(), 0.0
+        self._set(SILENT_FIRST if told else SILENT_LONG)
+
+    def _set(self, seconds: float) -> None:
+        if seconds != self.limit:
+            self.limit = seconds
+            self.sock.settimeout(seconds)
+
+    def heard(self) -> None:
+        now = time.monotonic()
+        self.gap, self.at = max(self.gap, now - self.at), now
+        if self.told:
+            self._set(min(SILENT_LONG, max(SILENT_LEAST, SILENT_TIMES * self.gap)))
+
+    def hangs(self) -> bool:
+        """Silent up to its limit -- or, stopped meanwhile, long enough that it cannot be reading."""
+        quiet = time.monotonic() - self.at
+        return quiet >= self.limit * 0.99 or (self.told and quiet >= max(SILENT_STOPPED, SILENT_TIMES * self.gap))
+
+
 # How a family of models wants to be asked -- its maker's recommendation on the model card, not one setting for all of them
 # (a model asked with other values answers worse than it can). "think": the sampling while it thinks before it answers,
 # "plain": without thinking; "levels": how much it thinks where its chat template knows levels of its own (Kontor's effort ->
@@ -1804,16 +1841,26 @@ class LocalAI:
             except subprocess.TimeoutExpired:
                 pass
 
-    def chat(self, body: dict, cancel: threading.Event) -> Iterator[dict]:
+    def _ended_stuck(self, quiet: "Silence") -> None:
+        """The model hangs: its process ended at once (one that hangs does not listen when asked to) -- ensure starts it anew."""
+        log.warning("Assistant: the model said nothing for %d s (its longest silence before: %.1f s) -- ended", time.monotonic() - quiet.at, quiet.gap)
+        p = self.proc
+        if p is not None and p.poll() is None:
+            p.kill()
+        self.stop()
+
+    def chat(self, body: dict, cancel: threading.Event, patient: bool = False) -> Iterator[dict]:
         """One answer of the model as its stream of pieces (OpenAI's chat format). Only ever the model Kontor started: over
         its socket file (_connect), with the key of that start."""
         if self.state != "ready" or self.proc is None or self.proc.poll() is not None:
             raise ModelError(tr("s_ki_laeuft_nicht"))
-        conn = self._connect(900)
+        conn, quiet = self._connect(SILENT_LONG), None
         self._conn, self.busy, self.last_used = conn, True, time.time()
         try:
-            conn.request("POST", "/v1/chat/completions", json.dumps(body).encode("utf-8"),
+            sent = json.dumps(body)
+            conn.request("POST", "/v1/chat/completions", sent.encode("utf-8"),
                          {"Content-Type": "application/json", "Authorization": "Bearer " + self.key, "Accept": "text/event-stream"})
+            quiet = Silence(conn.sock, bool(body.get("return_progress")) and not patient and '"image_url"' not in sent)
             resp = conn.getresponse()
             if resp.status != 200:
                 raw = resp.read(4000).decode("utf-8", "replace")
@@ -1825,6 +1872,7 @@ class LocalAI:
             for raw in resp:
                 if cancel.is_set():
                     raise Cancelled()
+                quiet.heard()
                 line = raw.strip()
                 if not line.startswith(b"data:"):
                     continue
@@ -1851,9 +1899,13 @@ class LocalAI:
                 raise Cancelled()
             if isinstance(e, (AttributeError, ValueError)) and not isinstance(e, http.client.HTTPException):
                 raise
+            if quiet is not None and isinstance(e, socket.timeout):
+                raise Stuck(tr("s_ki_haengt"))
             raise ModelError(tr("s_ki_antwortet_nicht") % str(e)[:200])
         finally:
             self._conn, self.busy, self.last_used = None, False, time.time()
+            if quiet is not None and quiet.hangs():
+                self._ended_stuck(quiet)
             try:
                 conn.close()
             except OSError:

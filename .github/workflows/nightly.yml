@@ -47,6 +47,8 @@ jobs:
           - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Buchungsregeln 4 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Abruf in MoneyMoney (Konten in zufälliger Reihenfolge, Änderung während des Lesens) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_fetches", fixed: "1000", minutes: "30"}
+          - {name: "Nachrichten während einer Antwort des Assistenten · feste + neue Fälle", tests: "tests/test_assistant.py -k random_meanwhile", fixed: "100", minutes: "30"}
+          - {name: "Hängendes Modell (wie lange es still sein darf, schnelle und langsame Macs) · feste + neue Fälle", tests: "tests/test_assistant.py -k random_silences", fixed: "1000", minutes: "10"}
           - {name: "Modell laden (Abbruch, Fortsetzen, Quelle weg, Bildteil) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_downloads", fixed: "1000", minutes: "30"}
           - {name: "Cashflow · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_add_up", fixed: "1000"}
           - {name: "Sparen je Bank (Depots, Festgeld, Sparpläne bei mehreren Banken) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_saving_by_bank", fixed: "1000"}
