@@ -736,7 +736,7 @@ def distribution(app: "App", area_id: str, year: int, today: Optional[date] = No
     """What a partnership that lets property can pay its partners for their tax of a year (Steuer → Ausschüttung, distributions.py):
     its result as the tax page has it, the partners from the area, what they took out from its bookings (the cash flow's rows of
     the partners), its money and what is due from the report with its planning. Only read: nothing is paid or booked.
-    "partners" None: an area that is none ("form" says what it is); None: no such area."""
+    A corporation (distributions.payout): its profit instead. Neither ("partners" and "corporation" None): "form" says what it is; None: no such area."""
     import tax as tax_mod
     if app.ledger is None:
         return None
@@ -745,13 +745,11 @@ def distribution(app: "App", area_id: str, year: int, today: Optional[date] = No
     if area is None:
         return None
     form = area_form(area)
-    out: dict = {"year": year, "entity": area_id, "form": form, "partners": None}
-    if form != "asset_partnership":
+    out: dict = {"year": year, "entity": area_id, "form": form, "partners": None, "corporation": None}
+    if form not in ("asset_partnership", "corporation"):
         return out
     today, st, sett = today or date.today(), app.config.get("tax") or {}, distributions.settings(app.config, area_id)
     roles = account_roles(app.ledger, app.config)
-    got = tax_mod.build_tax(app.ledger, app.config, today, [area], roles, immo_afa_map(app.config, immo_results(app.config, today)))["entities"]
-    years = got[0]["years"] if got else {}
     b, money = _funds_plan(app, area_id), None
     if b is not None:
         owed, unpaid = _vat_owed(app, area_id, today)
@@ -759,6 +757,18 @@ def distribution(app: "App", area_id: str, year: int, today: Optional[date] = No
         money.update(vat_unpaid=unpaid, vat_special=_vat_special(app, area_id, today, sett["months"]), events_now=_events_now(b, app.plan_for(area_id)),
                      skipped=[a.name for a in area["leaves"] if roles.get(a.uuid) == "cash" and foreign_currency(a)])
     payments, put_in, since = _withdrawals(app, area, areas, b, roles)
+    if form == "corporation":
+        typed = (st.get("profit") or {}).get(str(area_id)) or {}
+        mine = typed.get(str(year)) or {}
+        # (what is left of a year's profit is carried forward into the next one's: with a later one known, only that is still to pay out)
+        later = min((int(y) for y, v in typed.items() if int(y) > year and v.get("profit") is not None), default=None)
+        got = distributions.payout(None if later else mine.get("profit"), mine.get("paid") or 0.0, area.get("share") or None, money["available"] if money else None)
+        # (what the profit was paid out in: the year after, for a payment before it the user types it in all the same)
+        since = [x for x in payments or () if x["date"][:4] == str(year + 1)]
+        return dict(out, corporation=dict(got, profit=mine.get("profit"), paid=mine.get("paid"), share=area.get("share") or None, later=later), money=money, settings=sett,
+                    since=round(-sum(x["amount"] for x in since), 2))
+    got = tax_mod.build_tax(app.ledger, app.config, today, [area], roles, immo_afa_map(app.config, immo_results(app.config, today)))["entities"]
+    years = got[0]["years"] if got else {}
     choices = st.get("partner_of") or {}
     learned = distributions.learn(payments or [], choices)
     spans = {y: _partner_spans(app.config, area_id, y) for y in (year, year - 1)}

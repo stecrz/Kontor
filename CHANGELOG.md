@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.371 (2026-12-26 00:49)
+- Steuer → Ausschüttung für die GmbH: aus dem Bilanzgewinn, höchstens das verfügbare Geld
+- GmbH-Ausschüttung: Kapitalertragsteuer und Soli abgezogen, netto für dich und die übrigen Gesellschafter
+
 ## 3.18.370 (2026-12-26 00:39)
 - Assistent: Eine E-Rechnung in den Chat gezogen – er liest sie exakt und findet den Umsatz über Betrag, Skonto, IBAN und Rechnungsnummer
 - Assistent: Die Karte zum Ablegen sagt, wenn die Rechnung nicht aufgeht, eine andere Währung hat oder das Geld in die falsche Richtung fließt
