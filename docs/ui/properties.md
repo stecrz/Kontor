@@ -330,6 +330,15 @@ USt" (the landlord opted for VAT, § 9 UStG). "Mietvertrag hinzufügen" makes on
 opens its editor; "Bearbeiten" opens and closes it; "Löschen" asks first and removes it from Kontor (nothing changes in
 MoneyMoney). A lease that cannot be read shows which field is wrong instead of its figures.
 
+### properties.leases.unclaimed — Miete ohne Mietvertrag
+Only while there is any and the property has a lease that can be read: incoming payments since January of last year on the accounts
+of the property's area, booked in a rent category below the property's own (rent, parking, service charge advances or back
+rent, as Steuer → Anlage V reads the category: your line there, else its words; no deposit, VAT, grant or purchase), whose payer
+belongs to no lease of the area. One line per payer (IBAN, else name), the latest first: how many payments, the day and the
+amount of the last one. "Gehört zu …": a lease of the property -- the payer (IBAN, else name) is added to it and its Soll/Ist
+worked out anew -- or "Neuer Mietvertrag": one begun with the payer, from the month of their first payment, without a rent yet.
+Nothing changes in MoneyMoney.
+
 ### properties.leases.rent — Miete und Jahr
 Miete netto = the stage in force this month: net rent + service charge advance + heating + other (each named beside it), VAT on
 all of it where the lease carries VAT (rate of the lease, rounded half up to the cent), "seit" = the month that stage began; Miete
@@ -347,7 +356,7 @@ without nationwide holidays -- or the n-th day; of the month itself when paid in
 as above; a red row = late (still open after its day). The month of today counts once it has begun.
 
 ### properties.leases.hints — Hinweise
-Rückstand: the months late and what is open in all of them. Index clause: the consumer price index (Statistisches Bundesamt) of
+Rückstand: the months late (three or more in a row as from–to) and what is open in all of them. Index clause: the consumer price index (Statistisches Bundesamt) of
 the newest month Kontor knows (while a lease that runs has an index clause, Kontor fetches newer months from the Bundesbank by
 itself, at most once a day, and works the hint out anew when one comes; once a stage is entered by index, nothing until a newer
 month is known; the net rent agreed anew after the base: "neu festgesetzt" -- the base month to move there, nothing reckoned until

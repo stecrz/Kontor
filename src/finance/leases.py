@@ -634,3 +634,61 @@ def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict
                            "steps": [] if ended else steps_check(lz, today),
                            "percent": None if ended else percent_check(lz, today)}
     return out
+
+
+def unclaimed(ledger, config: dict, bereiche: List[dict], today: date) -> Dict[str, List[dict]]:
+    """Rent no lease claims, per property that has leases: the payments since January of last year booked in a category of rent
+    below the property's own (rental_form: your line, else by its words -- deposits, VAT, purchase and grants are none) from someone
+    who is a payer of no lease of the area -- by payer, the latest first: [{name, iban, count, sum, amount, first, last, ids}]
+    (amount: the last one). Changes nothing: whose rent it is, you say (a payer added to a lease)."""
+    from model import norm_cat
+    from report import below, fold_text, property_branch, property_part
+    import rental_form
+    ims = [im for im in (config.get("real_estate") if isinstance(config, dict) and isinstance(config.get("real_estate"), list) else []) if isinstance(im, dict)]
+    mine = ((config if isinstance(config, dict) else {}).get("tax") or {}).get("rental_rows") or {}
+    lzs: Dict[str, List[dict]] = {}
+    letting: Dict[str, str] = {}                         # a property's category -> the property, where it has leases
+    for im in ims:
+        got = []
+        for raw in im["leases"] if isinstance(im.get("leases"), list) else []:
+            try:
+                got.append(normalized(raw))
+            except (ValueError, TypeError):
+                continue
+        lzs.setdefault(str(im.get("area") or ""), []).extend(got)
+        if got and im.get("category"):
+            letting[norm_cat(str(im["category"]))] = str(im.get("id"))
+    branches = {norm_cat(str(im["category"])) for im in ims if im.get("category")}
+    rent: Dict[str, str] = {}
+
+    def property_of(path: str) -> str:                   # the property whose rent a category is ("": none's)
+        if path not in rent:
+            b = property_branch(path, branches)
+            rel = fold_text(below(path, b) or "") if b else ""
+            row = rental_form.chosen(path, mine) or (rental_form.proposed(rel, True) if rel else "")
+            rent[path] = letting.get(b, "") if b and row in rental_form.RENT + ("advances", "arrears", "family_advances") \
+                and not property_part(path, b, True) else ""
+        return rent[path]
+    out: Dict[str, List[dict]] = {}
+    since = date(today.year - 1, 1, 1)
+    for b in bereiche if ledger else []:
+        area = str(b.get("id"))
+        if not lzs.get(area):
+            continue
+        by: Dict[Tuple[str, str], list] = {}
+        for a in b["leaves"]:
+            for t in [] if getattr(a, "group", False) else ledger.transactions(a.uuid):
+                if t.amount <= 0 or not t.category_path or not since <= t.booking_date <= today:
+                    continue
+                pid = property_of(norm_cat(t.category_path))
+                if pid and not any(pays(lz, t) for lz in lzs[area]):
+                    by.setdefault((pid, _norm_iban(t.counter_iban) or _fold(t.name)), []).append(t)
+        for (pid, _), its in by.items():
+            its.sort(key=lambda t: (t.booking_date, t.id))
+            last = its[-1]
+            out.setdefault(pid, []).append({"name": (last.name or "").strip()[:200], "iban": _norm_iban(last.counter_iban)[:34], "count": len(its),
+                                            "sum": cents(sum(t.amount for t in its)), "amount": cents(last.amount), "first": its[0].booking_date.isoformat(),
+                                            "last": last.booking_date.isoformat(), "ids": [t.id for t in its[-200:]]})
+    for rows in out.values():
+        rows.sort(key=lambda r: (r["last"], r["sum"], r["name"], r["iban"]), reverse=True)
+    return out

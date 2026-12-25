@@ -2245,13 +2245,10 @@ Fertig, wenn
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite
   auf das Eigenkapital;
-- alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, fehlende Rechnung für die Vorsteuer, Index fällig,
-  Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart und fällige
-  Nebenkostenabrechnung: schon so);
+- alles, was Kontor nicht selbst zuordnen kann, unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Zahlung ohne
+  Vertrag, Index fällig, Kosten ohne Abschreibungsart und fällige Nebenkostenabrechnung: schon so; fehlt: die fehlende Rechnung
+  für die Vorsteuer);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
-
-## Als Nächstes (Cashflow und Kategorien)
-- Kategorisieren je Empfänger in einem Schritt.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
 - Später: Assistent mit vorbereiteten Beispielfragen in der Demo; Firmenwert der UG aus EBITDA, sobald es die gibt.

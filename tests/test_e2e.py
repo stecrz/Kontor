@@ -16277,11 +16277,15 @@ class PageLogicBrowserTest(unittest.TestCase):
                                "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
         store.save("config.json", cfg)
         reset_mock(); patch_today()
+        for mo in (8, 9, 10):                              # (someone who rents a parking space there: a payer of no lease)
+            MockBridge.state["txs"].append(F.tx("ga.kk", date(2026, mo, 3), 60.0, "Gerda Beispiel", "Stellplatz 4", "Vermietung\\Parkweg\\Mieteinnahmen", counter_iban="DE02100100100006820102"))
         app = App(store, d, bridge_factory=MockBridge)
         app.do_run(False, True)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        loose = "[...document.querySelectorAll('.ls-lo')].map(x => [x.querySelector('.ls-lo-who').textContent, x.querySelector('.ls-lo-n').textContent, x.querySelector('.ls-lo-sum').textContent])"
+        gerda = ["Gerda Beispiel DE02100100100006820102", "3 Eingänge · zuletzt 03.10.2026", "60,00 €"]
         lease = lambda: (app.config["real_estate"][0].get("leases") or [None])[0]
         try:
             with sync_playwright() as p:
@@ -16309,9 +16313,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                 until(pg, "S.CFG.real_estate[0].leases[0].start === '2026-01' && !document.querySelector('.ls-err .error')", seconds=20)
                 pg.fill(f("rents.0.net"), "9500"); pg.dispatch_event(f("rents.0.net"), "change")
                 until(pg, "S.CFG.real_estate[0].leases[0].rents[0].net === 9500", seconds=20)
+                # rent no lease claims: the tenant's own and the parking space's, each by its payer
+                until(pg, "document.querySelectorAll('.ls-lo').length === 2", seconds=20)
+                got = pg.evaluate(loose); self.assertIn(gerda, got); self.assertEqual([x[2] for x in got if x != gerda], ["9.500,00 €"])
                 pg.click(".ls-payer-add"); pg.wait_for_selector(f("payers.0.name"))
                 pg.fill(f("payers.0.name"), "Mieter"); pg.dispatch_event(f("payers.0.name"), "change")
                 until(pg, "(S.CFG.real_estate[0].leases[0].payers || []).length === 1", seconds=20)
+                until(pg, "document.querySelectorAll('.ls-lo').length === 1", seconds=20)
+                self.assertEqual(pg.evaluate(loose), [gerda])
                 # Soll/Ist of 2026 (January to November): the tenant's 9,500 € on the 5th of each month into the partnership's account
                 until(pg, "((S.DATA.leases || {}).o1 || [])[0] && S.DATA.leases.o1[0].year.paid === 104500", seconds=30)
                 self.assertEqual(pg.evaluate("S.DATA.leases.o1[0].year"), {"due": 104500, "paid": 104500, "open": 0})
@@ -16330,15 +16339,29 @@ class PageLogicBrowserTest(unittest.TestCase):
                 item = pg.locator(".ov-todo-i", has_text="Miete kann oder muss angepasst werden")
                 self.assertEqual(item.inner_text().replace("›", "").strip(), "1 Mietvertrag: Miete kann oder muss angepasst werden")
                 self.assertEqual(item.get_attribute("href"), "#properties/o1?tab=leases")
+                other = pg.locator(".ov-todo-i", has_text="Miete ohne Mietvertrag")
+                self.assertEqual((other.inner_text().replace("›", "").strip(), other.get_attribute("href")), ("Miete ohne Mietvertrag: Gerda Beispiel – zuordnen", "#properties/o1?tab=leases"))
                 item.click(); pg.wait_for_selector("[data-ex='properties.leases.hints'] .ls-apply[data-what='index']")
                 pg.click(".ls-apply[data-what='index']")
                 until(pg, "S.CFG.real_estate[0].leases[0].rents.length === 2", seconds=20)
                 last = lease()["rents"][-1]
                 self.assertEqual((last["from"], last["reason"], last["net"], last["index_month"]), ("2027-01", "index", ix["new_net"], ix["index_month"]))
                 until(pg, "!((S.DATA.leases.o1[0].index || {}).reached) && !document.querySelector('.ls-apply')", seconds=30)
+                # the parking space's payer: a new lease begun with them -- then given to the tenant's instead
+                pg.select_option(".ls-lo-to", "+")
+                until(pg, "(S.CFG.real_estate[0].leases || []).length === 2 && !document.querySelector('.ls-lo') && !!document.querySelector('.ls-edit-box')", seconds=20)
+                new = app.config["real_estate"][0]["leases"][1]
+                self.assertEqual((new["tenant"], new["start"], new["payers"], new["rents"][0]["net"]), ("Gerda Beispiel", "2026-08", [{"iban": "DE02100100100006820102", "name": ""}], 0.0))
+                until(pg, "S.DATA.leases.o1.length === 2 && S.DATA.leases.o1[1].credit === 180", seconds=20)
+                pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ls-card[data-ls='%s'] .ls-del" % new["id"])
+                until(pg, "(S.CFG.real_estate[0].leases || []).length === 1 && document.querySelectorAll('.ls-lo').length === 1", seconds=20)
+                pg.select_option(".ls-lo-to", lid)
+                until(pg, "(S.CFG.real_estate[0].leases[0].payers || []).length === 2 && !document.querySelector('.ls-lo')", seconds=20)
+                self.assertEqual(lease()["payers"], [{"iban": "", "name": "Mieter"}, {"iban": "DE02100100100006820102", "name": ""}])
                 # deleted after asking: gone from Kontor
                 pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ls-del")
                 until(pg, "(S.CFG.real_estate[0].leases || []).length === 0", seconds=20)
+                self.assertFalse(pg.evaluate("!!document.querySelector('.ls-loose')"))          # (no lease at all: nothing said)
                 self.assertEqual(app.config["real_estate"][0]["leases"], [])
                 self.assertEqual(errors, [])
                 b.close()
