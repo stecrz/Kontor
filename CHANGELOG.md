@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.357 (2026-12-25 21:51)
+- Steuer: Anteile der Gesellschafter mit Datum – ein Wechsel mitten im Jahr teilt das Steuerjahr am richtigen Tag
+- Bereiche: „Anteile geändert“ hebt die bisherigen Anteile mit ihrem letzten Tag auf
+- Steuerberater-Paket: nennt für frühere Jahre deinen Anteil von damals
+- Internetsuche: Namen der Gesellschafter gehen nie mit hinaus
+
 ## 3.18.356 (2026-12-25 21:35)
 - Immobilie: neuer Reiter „Rechnung“ (statt „Soll/Ist“) – je Jahr Miete, Kosten, Zinsen je Darlehen, Abschreibung, Ergebnis, Steuer je Gesellschafter, Cashflow, Restschuld, Vermögensaufbau und Rendite auf das Eigenkapital: gebucht für vergangene Jahre, das laufende mit dem restlichen Plan, künftige aus der aktiven Kalkulation
 - Immobilie: Soll/Ist je Jahr im Reiter „Rechnung“, jetzt mit allen Zeilen und der Abweichung

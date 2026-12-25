@@ -82,6 +82,7 @@ NIGHT_TESTS = ("tests/test_fuzz.py tests/test_cashflow.py tests/test_scenarios.p
 
 # (one line each from here on: two chats that add a file at the same time do not meet in one line)
 NIGHT_TESTS += " tests/test_quick_find.py"
+NIGHT_TESTS += " tests/test_partners.py"
 
 
 def tests_on_github():

@@ -27,11 +27,12 @@ from functools import cache, lru_cache
 from typing import Callable, Dict, List, Optional, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, _is_cost
+from report import ASSET_ROLES, COST_WORDS, PARTNERSHIPS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 import depreciation
 import kept
+import partners
 
 POSITION_HINTS = [
     ("gehalt", "Anlage N (Arbeitslohn)"), ("lohn", "Anlage N (Arbeitslohn)"), ("tantieme", "Anlage N (Arbeitslohn)"),
@@ -608,7 +609,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     for b in bereiche or []:
         art = area_form(b) or ("private" if b.get("kind") == "private" else "company")
         ents.append({"id": b["id"], "name": b["name"], "leaves": b["leaves"], "kind": art,
-                     "share": b.get("share") if b.get("share") not in (None, "", 0) else None})
+                     "share": b.get("share") if b.get("share") not in (None, "", 0) else None,
+                     "of": next((x for x in config.get("areas") or [] if isinstance(x, dict) and str(x.get("id")) == str(b["id"])), {}) if art in PARTNERSHIPS else {}})
 
     out = {"years": [], "entities": [], "rental_category": st.get("rental_category") or "Vermietung", "registers": {}}
     roles = roles if roles is not None else account_roles(ledger, config)
@@ -617,7 +619,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     work = []
     for e in ents:
         leaves = [a for a in e["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
-        ent = {"name": e["name"], "uuid": e["id"], "kind": e["kind"], "share": e["share"], "years": {}}
+        e["marked"] = partners.marked(e["of"])
+        ent = {"name": e["name"], "uuid": e["id"], "kind": e["kind"], "share": e["share"], "marked": e["marked"], "years": {}}
         rows, fx = entity_rows(ledger, leaves, roles, transfer_cat, cost_words)
         if fx:
             ent["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]
@@ -663,6 +666,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             no_cat = {"amount": 0.0, "count": 0}
             objekte: Dict[str, dict] = {}
             schuldzinsen: Dict[str, float] = defaultdict(float)
+            sp = partners.spans(e["of"], y) if e["of"] else []                 # (the year's partners -- more than one span: they changed in it)
+            when: Dict[str, Dict[date, float]] = defaultdict(lambda: defaultdict(float))         # object -> what was booked on which day
+            owed: Dict[str, Dict[date, float]] = defaultdict(lambda: defaultdict(float))         # ... the interest per loan
             counted: List[int] = []                          # the payments that count for the tax (their receipts: the tax page's)
             sums: Dict[str, float] = defaultdict(float)       # each category's sum in the year: where it counts (area_rental)
             aside_amt: Dict[str, float] = defaultdict(float)  # ... of a category, what is so (a booking may be split)
@@ -678,6 +684,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     counted.append(t.id)
                 if what == "interest":
                     schuldzinsen[path] += t.amount
+                    owed[path][t.booking_date] += t.amount
                     continue
                 if what == "none":
                     no_cat["amount"] += t.amount; no_cat["count"] += 1
@@ -697,6 +704,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 def took(label: str, kind: str, amt: float) -> None:
                     o = objekte.setdefault(r[0], {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
                     o["kinds"][label] += amt
+                    when[r[0]][t.booking_date] += amt
                     if any(w in rel for w in HOA_WORDS):
                         hoa_paid[r[0]][label] += amt
                     if forms is not None:
@@ -739,6 +747,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     target = tr("tax_darlehen_ohne_objekt")
                 o = objekte.setdefault(target, {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
                 o["debt_interest"][loan_name] = round(amt, 2)
+                for d, a in owed[loan_name].items():
+                    when[target][d] += a
             # of what was paid to the owners' association: its reserve is no expense yet, what it spent from it is one (tax.hoa) --
             # with a single object what is booked for the whole area is its own too (as in its form: rental_form.merged)
             hoa_used: Dict[str, Dict[str, float]] = {}
@@ -774,13 +784,24 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                                  "debt_interest": o["debt_interest"], "depreciation": afa_val, "depreciation_source": afa_quelle, "income_sum": einnahmen,
                                  "deductible_costs": werbung, "loan_interest": zinsen, "result": ergebnis,
                                  "share_result": part(ergebnis, e["share"]) if e["share"] else None}       # (a share: as everywhere, half a cent up)
+                if sp:                             # a partnership: by its partners of the year (partners.py)
+                    if afa_quelle == "register" and len(sp) > 1:
+                        for reg in own.get(name, []):
+                            for d, v in depreciation.at_once(reg, y).items():
+                                when[name][d] -= v
+                    cut = partners.split(ergebnis, sp, y, when[name], [(a, b, -v) for reg in own.get(name, []) for a, b, v in depreciation.windows(reg, y)]
+                                         if afa_quelle == "register" and len(sp) > 1 else ())
+                    if len(sp) > 1:
+                        obj_out[name]["split"] = cut
+                    if e["marked"]:                # (your share: the row that is you, as it was then -- none: you were no partner)
+                        obj_out[name]["share_result"] = partners.yours(sp, cut)["amount"]
                 if any(any(w in fold_text(k) for w in HOA_WORDS) for k in o["kinds"]) or name in hoa_used:
                     obj_out[name]["hoa"] = hoa_used.get(name) or dict.fromkeys(HOA_FIELDS, 0.0)
                 if forms is not None:
                     ry = [reg["years"].get(str(y)) or {} for reg in own.get(name, [])]
                     ids = list(dict.fromkeys(own_ids.get(name, []) + [str(props[i].get("id")) for i in (prop_of(m[1]) for m in made[name]) if i is not None]))
                     forms.setdefault((e["id"], y), {})[name] = {
-                        "props": ids, "parts": made[name], "interest": dict(o["debt_interest"]), "hoa": hoa_used.get(name), "result": ergebnis,
+                        "props": ids, "parts": made[name], "interest": dict(o["debt_interest"]), "hoa": hoa_used.get(name), "result": ergebnis, "split": obj_out[name].get("split"),
                         "spread": [{"origin": min(int(k) for k in sp["parts"]), "amount": sp["parts"][str(y)], "total": sp["cost"], "name": sp["name"]}
                                    for reg in own.get(name, []) for sp in reg["spread"] if str(y) in sp["parts"]],
                         "afa": {k: round(sum(float(r_.get(k) or 0.0) for r_ in ry), 2) for k in ("building", "inventory", "gwg")}
@@ -819,7 +840,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     wholly = all(k in depreciation.ASIDE or sp for k, _, sp in split) if split is not None else path not in rest_pos
                     return anschaffung if path in aside_pos and wholly else rest_pos.get(path) or (anschaffung if path in aside_pos else "")
                 collect[(e["id"], y)] = [(t, what, path, group_of(t, path) if what == "cat" else "", t.id in cset) for t, what, path in by_year.get(y, ())]
+            # what falls to each partner of the income from letting (a loan alone: nothing let)
+            lets = e["kind"] == "asset_partnership" and any(n != tr("tax_darlehen_ohne_objekt") for n in obj_out)
             ent["years"][str(y)] = {
+                "partners": partners.of_objects(sp, obj_out.values()) if lets else [],
+                **({"yours": {k: v for k, v in partners.yours(sp).items() if k in ("percent", "steps")}} if e["marked"] else {}),
                 "categories": sorted([{"path": k, "amount": round(v["amount"], 2), "count": v["count"]} for k, v in cats.items()],
                                      key=lambda c: -abs(c["amount"])),
                 "uncategorized_flag": {"amount": round(no_cat["amount"], 2), "count": no_cat["count"]},

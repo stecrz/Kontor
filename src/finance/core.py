@@ -22,6 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from mm_bridge import Bridge, MoneyMoneyEmpty, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
 from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
+import partners
 import plan_names
 import investments
 import deadlines
@@ -234,10 +235,14 @@ def _shape(cfg: dict) -> dict:
             b["kind"] = "private" if b["form"] == "private" else "company"
         if "letterhead" in b:                   # its details for the letters Kontor writes for it (letters.py): lines of text
             b["letterhead"] = letters.company(b["letterhead"])
+        people = lambda lst: [dict({"name": text(g.get("name"))[:200], "share_percent": number(g.get("share_percent")),
+                                    "tax_rate_percent": number(g.get("tax_rate_percent"))}, **({"me": True} if g.get("me") is True else {}))
+                              for g in dicts(lst)][:100]
+        if "partners_before" in b:              # ... and those before a change, each list with the last day it held (partners.py)
+            b["partners_before"] = sorted(({"until": x["until"] if partners.day(x.get("until")) else "", "partners": people(x.get("partners"))}
+                                           for x in dicts(b["partners_before"])), key=lambda x: x["until"], reverse=True)[:partners.BEFORE_MAX]
         if "partners" in b:                     # a partnership's partners (the property calculations take them from here)
-            b["partners"] = [dict({"name": text(g.get("name"))[:200], "share_percent": number(g.get("share_percent")),
-                                   "tax_rate_percent": number(g.get("tax_rate_percent"))}, **({"me": True} if g.get("me") is True else {}))
-                             for g in dicts(b["partners"])][:100]
+            b["partners"] = people(b["partners"])
             me = [g for g in b["partners"] if g.get("me")]
             if len(me) == 1 and b.get("form") in PARTNERSHIPS and me[0]["share_percent"] is not None:
                 b["share"] = round(me[0]["share_percent"] / 100.0, 6)        # your share: the row that is you, kept in one place
@@ -1295,19 +1300,32 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
         sh = b.get("share")                    # your part of it: more than nothing, at most all of it
         if sh is not None and valid_share(sh) is None:
             add("error", tr("s_bereich_s_anteil") % b.get("name"))
-        ges = (b.get("partners") or []) if b.get("form") in PARTNERSHIPS else []
-        for g in ges:
-            if not g.get("name"):
-                add("error", tr("s_bereich_ges_name") % b.get("name"))
-            if g.get("share_percent") is None or not 0 < g["share_percent"] <= 100:
-                add("error", tr("s_bereich_ges_anteil") % (b.get("name"), g.get("name") or "?"))
-            if g.get("tax_rate_percent") is not None and not 0 <= g["tax_rate_percent"] <= 100:
-                add("error", tr("s_bereich_ges_steuer") % (b.get("name"), g.get("name") or "?"))
-        total = sum(g.get("share_percent") or 0 for g in ges)
-        if ges and abs(total - 100.0) > 0.05:
-            add("error", tr("s_bereich_ges_summe") % (b.get("name"), total))
-        if sum(1 for g in ges if g.get("me")) > 1:
-            add("error", tr("s_bereich_ges_ich") % b.get("name"))
+        before = [x for x in b.get("partners_before") or [] if isinstance(x, dict)] if b.get("form") in PARTNERSHIPS else []
+        days = [x.get("until") for x in before]
+        if before and not b.get("partners"):
+            add("error", tr("s_bereich_ges_heute") % b.get("name"))
+        for i, d in enumerate(days):
+            if partners.day(d) is None:
+                add("error", tr("s_bereich_ges_datum") % b.get("name"))
+            elif partners.day(d) >= date.today():
+                add("error", tr("s_bereich_ges_zukunft") % (b.get("name"), "%s.%s.%s" % (d[8:], d[5:7], d[:4])))
+            elif d in days[:i]:
+                add("error", tr("s_bereich_ges_doppelt") % (b.get("name"), "%s.%s.%s" % (d[8:], d[5:7], d[:4])))
+        for ges in ([b.get("partners") or []] if b.get("form") in PARTNERSHIPS else []) + [x.get("partners") or [] for x in before]:
+            for g in ges:
+                if not g.get("name"):
+                    add("error", tr("s_bereich_ges_name") % b.get("name"))
+                if g.get("share_percent") is None or not 0 < g["share_percent"] <= 100:
+                    add("error", tr("s_bereich_ges_anteil") % (b.get("name"), g.get("name") or "?"))
+                if g.get("tax_rate_percent") is not None and not 0 <= g["tax_rate_percent"] <= 100:
+                    add("error", tr("s_bereich_ges_steuer") % (b.get("name"), g.get("name") or "?"))
+            total = sum(g.get("share_percent") or 0 for g in ges)
+            if ges and abs(total - 100.0) > partners.TOLERANCE + 1e-9:
+                add("error", tr("s_bereich_ges_summe") % (b.get("name"), total))
+            if sum(1 for g in ges if g.get("me")) > 1:
+                add("error", tr("s_bereich_ges_ich") % b.get("name"))
+        if any(not x.get("partners") for x in before):
+            add("error", tr("s_bereich_ges_leer") % b.get("name"))
         for r in b.get("accounts") or []:
             ref(tr("s_chk_bereich") % b.get("name"), r)
     bereiche = bereiche_for(ledger, config)

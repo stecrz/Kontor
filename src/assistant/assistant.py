@@ -3651,7 +3651,9 @@ class Assistant:
                 continue
             cats = lambda lst: [{"category": c.get("path"), "amount": _num(c.get("amount")), "transactions": c.get("count")} for c in (lst or [])[:10]]
             unc = y.get("uncategorized_flag") or {}
-            out.append({"area": e.get("name"), "kind": e.get("kind"), "your_share": e.get("share"),
+            mine = y.get("yours")                          # (a partnership's partners: your share as it was in the year -- a change in it: each part)
+            share = e.get("share") if not mine else mine["percent"] / 100 if mine.get("percent") is not None else mine["steps"]
+            out.append({"area": e.get("name"), "kind": e.get("kind"), "your_share": share,
                         "income": _num(y.get("sum_income")), "expenses": _num(y.get("sum_expenses")),
                         "positions": [{"position": n, "amount": _num(pz.get("amount")), "categories": cats(pz.get("categories"))} for n, pz in (y.get("positions") or {}).items()],
                         "rental_properties": [{"property": n, "rental_income": _num(v.get("income_sum")), "deductible_costs": _num(v.get("deductible_costs")),

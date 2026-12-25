@@ -18990,6 +18990,20 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.select_option(alpha + " .b-art", "asset_partnership")
                 self.assertTrue(pg.is_visible(alpha + " .b-ges-add")); self.assertTrue(pg.is_disabled(alpha + " .b-anteil"))
                 self.assertEqual(pg.evaluate("collectBereiche().areas[1].partners.length"), 2)
+                # ... the shares changed: the list as it stands goes below with its last day to fill in; the one above is put right, only
+                # its "ich" sets the share; a row added below stays below; taken out again
+                old = alpha + " .b-gv"
+                pg.click(alpha + " .b-gv-add"); self.assertEqual(pg.evaluate("document.activeElement.className"), "b-gv-until")
+                pg.fill(old + " .b-gv-until", "2025-06-30"); pg.fill(g(1, ".b-g-anteil").replace(".b-g:", ".b-ges-now .b-g:"), "55")
+                pg.fill(g(2, ".b-g-anteil").replace(".b-g:", ".b-ges-now .b-g:"), "45")
+                pg.check(old + " .b-g:nth-child(2) .b-g-ich"); self.assertFalse(pg.is_checked(old + " .b-g:nth-child(1) .b-g-ich"))
+                self.assertEqual(pg.input_value(alpha + " .b-anteil"), "55"); self.assertTrue(pg.is_checked(alpha + " .b-ges-now .b-g:nth-child(1) .b-g-ich"))
+                pg.click(old + " .b-ges-add"); self.assertEqual([len(pg.query_selector_all(x + " .b-g")) for x in (alpha + " .b-ges-now", old)], [2, 3])
+                saved = pg.evaluate("collectBereiche().areas[1]")
+                self.assertEqual([x["share_percent"] for x in saved["partners"]], [55, 45])
+                self.assertEqual(saved["partners_before"], [{"until": "2025-06-30", "partners": [{"name": "Ich", "share_percent": 60, "tax_rate_percent": None},
+                                                                                                    {"name": "Bert", "share_percent": 40, "tax_rate_percent": 30, "me": True}]}])
+                pg.click(old + " .b-gv-del"); self.assertEqual(pg.evaluate("collectBereiche().areas[1].partners_before"), [])
                 pg.click("#add-bereich"); new = "#bereiche .item:last-child"
                 pg.fill(new + " .b-name", "Neue Holding GmbH"); self.assertEqual(pg.input_value(new + " .b-art"), "corporation")
                 pg.fill(new + " .b-name", "Muster GmbH & Co. KG"); self.assertEqual(pg.input_value(new + " .b-art"), "trading_partnership")
