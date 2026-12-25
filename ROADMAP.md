@@ -2049,8 +2049,9 @@ anhängen – nie löschen.
   § 15a (Wechsel der Nutzung in den zehn Jahren nach dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: die
   Aufteilung als Prozentsatz je Kategorie bzw. Immobilie – erst, wenn ein Fall da ist.
 - Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
-  und 2027 (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“; alle übrigen stehen in ELSTERs Anleitung zu 2027 wie 2026) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim
-  nächsten Formular einmal von Hand am PDF des BMF prüfen und in `vat.FORMS` eintragen.
+  und 2027 (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“; alle übrigen stehen in ELSTERs Anleitung zu 2027 wie
+  2026) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim nächsten Formular einmal von Hand am PDF des BMF prüfen
+  und in `vat.FORMS` eintragen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
   und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung
