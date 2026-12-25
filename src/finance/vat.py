@@ -95,7 +95,7 @@ _OTHER_2023 = {"50": "Sonstige Angaben: Minderung der Bemessungsgrundlage",
 # between Kz 69 and Verrechnung five lines: the sum, 39 and 83 (ELSTER's help on the extension: lines 48 and 49 in 2023), 50, 37.
 # From 2025 every line from 12 on one further down (the Kleinunternehmer's date in line 12: Verrechnung 52 -> 53, Vorsteuer 37 ->
 # 38); 2026 as 2025 in every line its Anleitung names -- it names none from line 48 on, so 39, 83, 50 and 37 are 2025's
-# ("assumed": each marked "ungeprüft" until checked). 2027: no form published yet -- "ungeprüft", 2026's lines.)
+# ("assumed": each marked "ungeprüft" until checked); 2027 as 2026, word for word where it names a line.)
 FORMS: Dict[int, dict] = {
     2023: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2023 (help_ustva_2023)",
            "lines": _lines(_OTHER_2023, k81=12, k86=13, k48=22, k73=30, k74=30, k66=37, k67=40, k39=48, k83=49, k50=50, k37=51)},
@@ -104,6 +104,9 @@ FORMS: Dict[int, dict] = {
     2025: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2025 (help_ustva_2025)",
            "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52)},
     2026: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2026 (help_ustva_2026)",
+           "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52),
+           "assumed": {"from": 2025, "kz": ("39", "83", "50", "37")}},
+    2027: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2027 (help_ustva_2027)",
            "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52),
            "assumed": {"from": 2025, "kz": ("39", "83", "50", "37")}},
 }

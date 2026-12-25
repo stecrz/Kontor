@@ -7031,12 +7031,13 @@ class VatReturn(unittest.TestCase):
                 self.assertEqual([got["lines"][k]["line"] for k in got["order"]], sorted(line for line, _ in f["lines"].values()))
                 self.assertEqual(sorted(got["order"]), sorted(vat.KZ))
         # the lines ELSTER's Anleitung of the year names in so many words (help_ustva_<year>): Kz 48, the input tax of Kz 66 and 67
-        named = {2023: (22, 37, 40), 2024: (22, 37, 40), 2025: (23, 38, 41), 2026: (23, 38, 41)}
+        named = {2023: (22, 37, 40), 2024: (22, 37, 40), 2025: (23, 38, 41), 2026: (23, 38, 41), 2027: (23, 38, 41)}
         for y, lines in named.items():
             self.assertEqual(tuple(vat.FORMS[y]["lines"][k][0] for k in ("48", "66", "67")), lines, y)
-        self.assertEqual({y: vat.FORMS[y]["lines"]["81"][0] for y in named}, {2023: 12, 2024: 12, 2025: 13, 2026: 13})
-        # what 2026's Anleitung names no line for: taken from 2025, marked
-        self.assertEqual(vat.FORMS[2026].get("assumed"), {"from": 2025, "kz": ("39", "83", "50", "37")})
+        self.assertEqual({y: vat.FORMS[y]["lines"]["81"][0] for y in named}, {2023: 12, 2024: 12, 2025: 13, 2026: 13, 2027: 13})
+        # what the Anleitung names no line for from 2026 on: taken from 2025, marked
+        for y in (2026, 2027):
+            self.assertEqual(vat.FORMS[y].get("assumed"), {"from": 2025, "kz": ("39", "83", "50", "37")})
         self.assertEqual([vat.form(2023)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Sonstige Angaben"] * 2)
         self.assertEqual([vat.form(2024)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Ergänzende Angaben zu §\u00a017 UStG"] * 2)
         for y in (newest + 1, newest + 5, min(vat.FORMS) - 1):

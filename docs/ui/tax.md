@@ -75,8 +75,8 @@ day (in the settings; never in a settings package, nor replaced by one); after a
 ## tax.vatform — Formular und ELSTER
 Above the numbers: "Formular <year>" = the official form (Vordruckmuster USt 1 A, published by the BMF for each year) whose lines
 and field names the table uses – the year's own, checked against ELSTER's "Anleitung zur Umsatzsteuer-Voranmeldung" of that
-year (vat.FORMS: 2023 to 2026); a year without its own (a new one not yet entered) uses the newest known, marked "ungeprüft" (tooltip: which).
-A line the year's Anleitung does not name (2026: Kz 39, 83, 50, 37 – taken from 2025) carries "ungeprüft" by its name (tooltip:
+year (vat.FORMS: 2023 to 2027); a year without its own (a new one not yet entered) uses the newest known, marked "ungeprüft" (tooltip: which).
+A line the year's Anleitung does not name (from 2026: Kz 39, 83, 50, 37 – taken from 2025) carries "ungeprüft" by its name (tooltip:
 from which form) – to be compared in ELSTER. "In ELSTER öffnen ↗" opens ELSTER's form for the return in the
 user's browser (outside Kontor; Kontor itself never connects to ELSTER – no sending, no ERiC, no remote control of the portal).
 
