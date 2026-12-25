@@ -21,6 +21,7 @@ import atexit
 import base64
 import bisect
 import binascii
+import collections
 import copy
 import functools
 import hashlib
@@ -60,6 +61,7 @@ import realestate
 import reminders
 import deadlines
 import depreciation
+import distributions
 import service_charges
 import leases
 import letters
@@ -99,7 +101,7 @@ from core import (DEFAULT_CONFIG, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
-from report import MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, area_form, no_nan, plan_settings
+from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, area_form, foreign_currency, no_nan, pays_vat, plan_settings, shareholder_ids
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, plain_copy, _names as storage_names, _remove as _remove_quietly
@@ -689,6 +691,222 @@ def _share_steps(p: dict) -> str:
                    tr("anteil_bis", _pct_text(x["percent"]), day(x["until"])) if ends else tr("anteil_ab", _pct_text(x["percent"]), day(x["from"])))
         before = x
     return ", ".join(out)
+
+
+def distribution(app: "App", area_id: str, year: int, today: Optional[date] = None) -> Optional[dict]:
+    """What a partnership that lets property can pay its partners for their tax of a year (Steuer → Ausschüttung, distributions.py):
+    its result as the tax page has it, the partners from the area, what they took out from its bookings (the cash flow's rows of
+    the partners), its money and what is due from the report with its planning. Only read: nothing is paid or booked.
+    "partners" None: an area that is none ("form" says what it is); None: no such area."""
+    import tax as tax_mod
+    if app.ledger is None:
+        return None
+    areas = bereiche_for(app.ledger, app.config)
+    area = next((b for b in areas if str(b["id"]) == str(area_id)), None)
+    if area is None:
+        return None
+    form = area_form(area)
+    out: dict = {"year": year, "entity": area_id, "form": form, "partners": None}
+    if form != "asset_partnership":
+        return out
+    today, st, sett = today or date.today(), app.config.get("tax") or {}, distributions.settings(app.config, area_id)
+    roles = account_roles(app.ledger, app.config)
+    got = tax_mod.build_tax(app.ledger, app.config, today, [area], roles, immo_afa_map(app.config, immo_results(app.config, today)))["entities"]
+    years = got[0]["years"] if got else {}
+    b, money = _funds_plan(app, area_id), None
+    if b is not None:
+        owed, unpaid = _vat_owed(app, area_id, today)
+        money = distributions.funds(b, owed, sett["months"], sett["reserve"], _loan_payments(app, area, b, roles), _capital_accounts(app.ledger))
+        money.update(vat_unpaid=unpaid, vat_special=_vat_special(app, area_id, today, sett["months"]), events_now=_events_now(b, app.plan_for(area_id)),
+                     skipped=[a.name for a in area["leaves"] if roles.get(a.uuid) == "cash" and foreign_currency(a)])
+    payments, put_in, since = _withdrawals(app, area, areas, b, roles)
+    choices = st.get("partner_of") or {}
+    learned = distributions.learn(payments or [], choices)
+    spans = {y: _partner_spans(app.config, area_id, y) for y in (year, year - 1)}
+
+    def of(y: int) -> Tuple[dict, List[dict]]:
+        people = partners.of_objects(spans[y], ((years.get(str(y)) or {}).get("properties_list") or {}).values())
+        mine = [dict(x) for x in payments or () if x["year"] == y]
+        # (someone who took money out without a part in the year: named all the same)
+        distributions.assign(mine, people or partners.of_year(spans[y], [0.0] * len(spans[y])), choices, learned)
+        whole = payments is not None and (since is None or since <= "%d-01" % y)
+        return distributions.result(y, people, mine if whole else None, money["available"] if money else None, today), mine
+    J = years.get(str(year)) or {}
+    res, mine = of(year)
+    before, _ = of(year - 1)
+    late = 0.0 if before["tax"] is None or before["taken"] is None else round(sum(max(p["tax"] - p["taken"], 0.0) for p in before["partners"]) - before["unassigned"], 2)
+    out.update(res, running=year == today.year, objects=[{"name": k, "result": v["result"]} for k, v in (J.get("properties_list") or {}).items()],
+               result=round(sum(v["result"] for v in (J.get("properties_list") or {}).values()), 2), open=J.get("uncategorized_flag"),
+               afa=round(sum(v.get("depreciation") or 0.0 for v in (J.get("properties_list") or {}).values()), 2),
+               money=money, settings=sett, payments=sorted(mine, key=lambda x: (x["date"], x["id"])), put_in=round(put_in.get(year, 0.0), 2), since=since,
+               names=[p["name"] for p in partners.of_year(spans[year], [0.0] * len(spans[year]))], before=late if late > 0.005 else None)
+    return out
+
+
+def _funds_plan(app: "App", area_id: str) -> Optional[dict]:
+    """The area's figures with its planning, over at least the months a distribution looks ahead -- settings the planning cannot be
+    calculated with: by the standard (as App.dataset shows it). A loan's row says where you entered its payment ("payment")."""
+    plan = dict(app.plan_for(area_id) or {})
+    try:
+        plan["horizon_months"] = max(int(float(plan.get("horizon_months") or 24)), distributions.MONTHS_MAX)
+    except (TypeError, ValueError, OverflowError):
+        plan["horizon_months"] = 24
+    b = _plan_run(app, area_id, plan) or _plan_run(app, area_id, {})
+    if b is None:
+        return None
+    loans = plan.get("loans") if isinstance(plan.get("loans"), dict) else {}
+    named = {r["id"]: r["name"] for r in b["balance"]["rows"] if not r["group"]}
+    for sec in b["cashflow"]["sections"]:
+        for z in sec["rows"]:
+            mine = loans.get(named.get(z.get("account")))
+            entered = mine.get("payment") if isinstance(mine, dict) else None
+            if sec["name"] == "financing" and isinstance(entered, (int, float)) and entered > 0 and z.get("plan"):
+                z["plan"]["payment"] = float(entered)
+    return b
+
+
+def _capital_accounts(ledger) -> Set[str]:
+    """The partners' capital accounts: what is paid from them is a withdrawal. A partner's loan is none -- it is owed, and paid back
+    by its own rate like any other."""
+    return {u for u in shareholder_ids(ledger) if not re.search(r"darlehen|kredit", ledger.accounts[u].name.lower())}
+
+
+def _loan_payments(app: "App", area: dict, b: dict, roles: Dict[str, str]) -> Dict[str, List[Tuple[date, float]]]:
+    """What left an area's cash accounts for its loans, each booking with its day: those behind the cash flow's rows of interest and
+    repayment (distributions.loan_rates: by the loan's account, else "row " and the row). A payment that came back (the same amount
+    within a month) is none."""
+    ids = (app.store.load_shared("cf-ids.json", {}) or {}).get(str(area["id"])) or {}
+    of: Dict[int, str] = {}
+    for z in next((s["rows"] for s in b["cashflow"]["sections"] if s["name"] == "financing"), []):
+        if z.get("kind") in ("interest", "repayment", "drawdown"):         # (a rate that came back stands as money taken up)
+            for lst in (ids.get("financing\u001f" + z["row"]) or {}).values():
+                of.update({i: z.get("account") or "row " + z["row"] for i in lst})
+    cash = {a.uuid for a in area["leaves"] if roles.get(a.uuid) == "cash" and not foreign_currency(a)}
+    out: Dict[str, List[Tuple[date, float]]] = collections.defaultdict(list)
+    for t in sorted((t for t in app.ledger.txs if t.id in of and t.account_uuid in cash and t.booked), key=lambda t: (t.booking_date, t.amount > 0)):
+        paid = out[of[t.id]]
+        if t.amount < 0:
+            paid.append((t.booking_date, round(-t.amount, 2)))
+        else:
+            back = [x for x in paid if abs(x[1] - t.amount) < 0.005 and (t.booking_date - x[0]).days <= 31]
+            if back:
+                paid.remove(back[-1])
+    return out
+
+
+def _events_now(b: dict, plan: dict) -> List[dict]:
+    """Your planned events of the running month that take money from the accounts (an expense, a transfer to somewhere else than another
+    of them): whether they are paid already nobody can tell -- named, not deducted."""
+    leaves, month, out = [r for r in b["balance"]["rows"] if not r["group"]], b["actual_until"], []
+
+    def cash(ref) -> bool:                       # (none named, or one that is gone: the accounts -- as the planning takes it)
+        r = next((r for r in leaves if isinstance(ref, str) and ref and (ref.split("|")[0].strip() == r["id"] or ref.split("|")[-1].strip() == r["name"])), None)
+        return r is None or r["role"] == "cash"
+    for ev in plan.get("events") if isinstance(plan.get("events"), list) else []:
+        if not (isinstance(ev, dict) and ev.get("active", True) and isinstance(ev.get("amount"), (int, float)) and _event_months(ev, [month])):
+            continue
+        kind = ev.get("kind") or "reallocation"
+        if kind == "expense" or (kind != "income" and cash(ev.get("date_from")) and not cash(ev.get("after"))):
+            out.append({"text": str(ev.get("text") or ""), "amount": round(float(ev["amount"]), 2)})
+    return out
+
+
+VAT_EARLY = 25         # days before its day a payment of another amount than the return's can be this return's
+VAT_LATE = 31          # days after its day a return without a payment still counts as owed; later it is only named
+
+
+def _vat_owed(app: "App", area_id: str, today: date) -> Tuple[List[dict], List[dict]]:
+    """The VAT an area still has to pay, by period: the running one as far as it goes, each one ended whose payment is not booked
+    (_vat_paid). One changed since you filed it: what it is more than was paid. Not deducted but named, as the
+    second: one past its day by more than VAT_LATE days that "Offen" does not ask for (reminders.vat_due) -- it may have been paid
+    from elsewhere, or set off. A refund is not counted."""
+    import vat as vat_mod
+    if vat_mod.settings(app.config, area_id) is None:
+        return [], []
+    periods = [p for y in (today.year - 1, today.year) for p in (vat_return(app, area_id, y) or {"periods": []})["periods"]
+               if p["state"] != "before" and p["from"] <= today.isoformat()]
+    due = reminders.vat_due(periods, ((app.config.get("tax") or {}).get("vat_filed") or {}).get(area_id))
+    look = {x["key"] for k in ("overdue", "open") for x in due[k]}
+    paid = _vat_paid(app, area_id, periods)
+    owed: List[dict] = []
+    unpaid: List[dict] = []
+    for p in periods:
+        now, was = round(p["kz"]["83"], 2), round(float((p["filed"] or {}).get("83") or 0.0), 2)
+        if p["key"] in paid:
+            amount = round(now - (now if paid[p["key"]] is None else paid[p["key"]]), 2) if p["state"] == "changed" else 0.0
+        else:
+            amount = now if p["state"] != "filed" else was
+        if amount > 0.005:
+            late = p["due"] < (today - timedelta(days=VAT_LATE)).isoformat() and p["key"] not in look
+            (unpaid if late else owed).append({"key": p["key"], "due": p["due"], "amount": amount, "running": p["state"] == "running"})
+    return owed, unpaid
+
+
+def _vat_paid(app: "App", area_id: str, periods: List[dict]) -> Dict[str, Optional[float]]:
+    """The periods (vat.build_vat) whose payment is booked, with its amount -- each payment covers one, after its end: first those of exactly the
+    amount (as filed, or as it is), the nearest to its day first -- the same rent has the same VAT every month --, then a payment
+    of another amount that names the VAT (and no other year), from VAT_EARLY days before the day -- the special prepayment of 10
+    February is none for January, due in March -- up to VAT_LATE days after it (None: you filed
+    something else than Kontor has)."""
+    out = [(t.booking_date, round(-t.amount, 2), t.purpose if pays_vat(path, t.name, t.purpose) else None, t.id)
+           for t, _, path in tax_rows(app, area_id)[0] if t.amount < 0]
+    ended = [p for p in periods if p["state"] != "running"]
+    day = date.fromisoformat
+    amounts = lambda p: {round(p["kz"]["83"], 2)} | ({round(float(p["filed"].get("83") or 0.0), 2)} if p["filed"] else set())
+    pairs = [(abs((d - day(p["due"])).days), 0, p["key"], i) for p in ended for d, v, _, i in out if v > 0.005 and d > day(p["to"]) and v in amounts(p)]
+    pairs += [(abs((d - day(p["due"])).days), 1, p["key"], i) for p in ended for d, v, text, i in out
+              if max(day(p["to"]), day(p["due"]) - timedelta(days=VAT_EARLY)) < d <= day(p["due"]) + timedelta(days=VAT_LATE)
+              and v not in amounts(p) and text is not None and distributions.year_named(text, d.year) in (d.year, int(p["to"][:4]))]
+    done: Dict[str, Optional[float]] = {}
+    used: Set[int] = set()
+    paid = {i: v for _, v, _, i in out}
+    for _, other, key, i in sorted(pairs, key=lambda x: (x[1], x[0], x[2], x[3])):
+        if key not in done and i not in used:
+            done[key] = None if other else paid[i]
+            used.add(i)
+    return done
+
+
+def _vat_special(app: "App", area_id: str, today: date, months: int) -> bool:
+    """Whether the special prepayment of the permanent extension (1/11 of the year before, due 10 February) falls into the next
+    months: Kontor does not work it out, so it is named."""
+    import vat as vat_mod
+    sett = vat_mod.settings(app.config, area_id)
+    return bool(sett and sett["extension"] and sett["mode"] == "monthly" and any((today.month - 1 + k) % 12 == 1 for k in range(0 if today.day <= 10 else 1, months + 1)))
+
+
+def _withdrawals(app: "App", area: dict, areas: List[dict], b: Optional[dict], roles: Dict[str, str]) -> Tuple[Optional[List[dict]], Dict[int, float], Optional[str]]:
+    """What left an area's cash accounts to its partners -- the bookings behind the cash flow's rows of the partners and of their
+    capital accounts --, each with the year it is for (distributions.year_named); per year what the partners put in, which is
+    only named; and the first month the report reads, where you limited it (what was before is not known). None: no report."""
+    if b is None:
+        return None, {}, None
+    rows = (app.store.load_shared("cf-ids.json", {}) or {}).get(str(area["id"])) or {}
+    equity = _capital_accounts(app.ledger)
+    ids: Dict[int, str] = {}                      # booking -> the capital account it was paid from ("" none)
+    for z in next((s["rows"] for s in b["cashflow"]["sections"] if s["name"] == "financing"), []):
+        capital = z.get("account") in equity and z.get("kind") in ("repayment", "drawdown")
+        if capital or z.get("group") == FIN_GROUPS["partners"][0]:
+            for lst in (rows.get("financing\u001f" + z["row"]) or {}).values():
+                ids.update({i: app.ledger.accounts[z["account"]].name if capital else "" for i in lst})
+    cash = {a.uuid for a in area["leaves"] if roles.get(a.uuid) == "cash" and not foreign_currency(a)}
+    # (an account of your own area, the main one: the money went to you -- another private area is someone else's)
+    iban = lambda v: (v or "").replace(" ", "").upper()
+    own = {iban(a.iban) for x in areas if x.get("main_area") and x.get("kind") == "private" for a in x["leaves"] if a.iban}
+    out, back = [], []
+    for t in app.ledger.txs:
+        if t.id not in ids or t.account_uuid not in cash or not t.booked:
+            continue
+        x = {"id": t.id, "date": t.booking_date.isoformat(), "name": t.name, "purpose": t.purpose, "category": t.category_path, "amount": t.amount, "capital": ids[t.id],
+             "iban": iban(t.counter_iban), "mine": iban(t.counter_iban) in own if t.counter_iban else False,
+             "year": distributions.year_named("%s %s" % (t.purpose, t.booking_text), t.booking_date.year)}
+        (out if t.amount < 0 else back).append(x)
+    out, back = distributions.sent_back(out, back)
+    put_in: Dict[int, float] = collections.defaultdict(float)
+    for x in back:
+        put_in[int(x["date"][:4])] += x["amount"]
+    limited = int((app.config.get("balance") or {}).get("months_back") or 0) > 0
+    return out, put_in, b["months"][0] if limited and b["months"] else None
 
 
 AFA_ACTIONS = ("afa_settings", "afa_tx", "afa_near", "afa_item", "afa_item_remove")
@@ -5526,7 +5744,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/find",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
+                      "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/distribution", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
@@ -8214,6 +8432,10 @@ def make_handler(app: App):
             if path == "/api/tax/forms":                    # the lines of the form for letting, per object of an area and year (Steuer → Anlage V)
                 y = str(q.get("year") or "")
                 got = rental_forms(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
+            if path == "/api/tax/distribution":             # what a partnership can pay its partners for their tax of a year (Steuer → Ausschüttung)
+                y = str(q.get("year") or "")
+                got = distribution(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
             if path == "/api/tax/package":                  # what a package for the tax advisor of an area and year can hold (Steuer → Steuerberater)
                 y = str(q.get("year") or "")

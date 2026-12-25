@@ -1382,7 +1382,13 @@ _TX_HINTS = [(f, re.compile(rx), pp, pc) for f, rx, pp, pc in TX_HINTS]
 # the tax office: wage tax is part of staff costs (a company), VAT a position of its own, the rest taxes (or a refund)
 _TAX_OFFICE = re.compile(r"finanzamt|steuerkasse|bundeskasse|stadtkasse|gemeindekasse")
 _WAGE_TAX = re.compile(r"lohnsteuer|\blst\b|lohnst")
-_VAT = re.compile(r"umsatzsteuer|\bust\b|ustva|ust-va|ust-vz|ust-voranmeldung|vorsteuer")
+_VAT = re.compile(r"umsatzsteuer|\bums\.? ?st\b|\bumsatzst\b|\bust\b|ustva|ust-va|ust-vz|ust-voranmeldung|vorsteuer")
+
+
+def pays_vat(category: str, name: str, text: str) -> bool:
+    """Whether a payment is one of VAT to the tax office: its category says so, or it goes there and its text does -- not every bill
+    "incl. VAT"."""
+    return bool(_VAT.search(fold_text(category)) or (_TAX_OFFICE.search(fold_text(name)) and _VAT.search(fold_text(text))))
 
 
 # A booking that moves money into or out of an account with balances only (a depot, a fixed deposit, a P2P account), by what
