@@ -4495,7 +4495,7 @@ const I18N = {
 "rem_an_dr_d":["neu nötig, weil sich die Miete ändert – wo du sie mit Kontor schreibst", "needed anew because the rent changes – where you write them with Kontor"],
 "rem_an_saf":["Sicherheit", "Security"],
 "rem_an_saf_d":["Fehlversuche bei der Anmeldung, FileVault aus, keine Sicherung, unbenutztes iPhone mit Änderungsrecht", "wrong sign-ins, FileVault off, no backup, an unused iPhone that may make changes"],
-"saf_versuche":["{0} Fehlversuch bei der Anmeldung am Mac, zuletzt {1}|{0} Fehlversuche bei der Anmeldung am Mac, zuletzt {1}", "{0} wrong sign-in at the Mac, last {1}|{0} wrong sign-ins at the Mac, last {1}"],
+"saf_versuche":["{0} Fehlversuch bei der Anmeldung am Mac, zuletzt {1}|{0} Fehlversuche bei der Anmeldung am Mac, zuletzt {1}", "{0} wrong sign-in on the Mac, last {1}|{0} wrong sign-ins on the Mac, last {1}"],
 "saf_versuche_weg":["{0} Fehlversuch bei der Anmeldung von einem anderen Gerät, zuletzt {1}|{0} Fehlversuche bei der Anmeldung, auch von einem anderen Gerät, zuletzt {1}", "{0} wrong sign-in from another device, last {1}|{0} wrong sign-ins, also from another device, last {1}"],
 "saf_war_ich":["Das war ich", "That was me"],
 "h_versuche":["So oft hintereinander wurde ein falsches Passwort eingegeben oder ein iPhone abgewiesen. Warst du es nicht: Passwort ändern und unter „Geräte“ entfernen, was du nicht kennst.", "So many times in a row a wrong password was entered or an iPhone refused. If it was not you: change the password and remove what you do not know under “Devices”."],
