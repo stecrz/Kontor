@@ -571,6 +571,11 @@ The tab **Service charges** on a property's page splits a year's operating costs
 
 For a rent stage set by the index Kontor writes the letter to the tenant as a PDF – the index before and now, the change, the calculation to the cent, the new rent and from when (§ 557b BGB) –, kept in the receipt folder and linked to the property.
 
+<a id="properties-reminder"></a>
+### Payment reminder and formal reminder
+
+When a rent is missing Kontor writes the letter to the tenant as a PDF – first the payment reminder, once its date has passed the formal reminder –, offered only when the bank was asked recently and payments that might match were looked at; interest and costs only if you choose them, and Kontor sends nothing.
+
 <a id="tax"></a>
 ## Tax
 
