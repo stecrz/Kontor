@@ -19990,6 +19990,47 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_a_calculation_overtaken_by_a_change(self):
+        """A property's calculation still under way while its area changes: its answer comes after the change and is dropped -- the
+        result shown is the new area's, with its partners. (The old one
+        stayed otherwise: with a result there, nothing asks for it anew.)"""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        cfg = copy.deepcopy(app.config)
+        area = next(a for a in cfg["areas"] if a["name"] == "Alpha GbR")
+        area["partners"] = [{"name": "Ich", "share_percent": 40, "tax_rate_percent": 42, "me": True}, {"name": "Bert", "share_percent": 60, "tax_rate_percent": None}]
+        import realestate
+        inputs = realestate.normalize({"name": "Parkweg", "transfer_date": "2026-01-01", "purchase_price": 500000, "partners_from_area": True})
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("priv"), "calcs": [{"id": "k1", "name": "Basis", "active": True, "inputs": inputs}]}]
+        app.save_config(cfg)
+        shown = "(IM.res && IM.res.inputs.partners.map(g => g.name).join())"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.goto(url + "#properties/o1?tab=calc"); until(pg, "!!IM.res"); quiet(pg)
+                # one answer kept back by hand: asked for the old area, given out only while the new one is being saved
+                pg.evaluate("""() => { const real = window.fetch; window.held = null; window.asked = 0;
+                    window.fetch = async (u, o) => { const r = await real(u, o);
+                      if (String(u).includes('/api/properties/calculate') && ++window.asked === 1) await new Promise(ok => { window.held = ok; });
+                      return r; }; }""")
+                pg.evaluate("void immoCalc()"); until(pg, "!!window.held")
+                pg.evaluate("""() => { const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o);
+                      if (String(u).endsWith('/api/properties') && window.held) { window.held(); window.held = null; await new Promise(ok => setTimeout(ok, 300)); }
+                      return r; }; }""")
+                pg.select_option("#im-bereich", label="Alpha GbR"); pg.wait_for_selector("#im-ges.im-ges-ro")
+                until(pg, shown + " === 'Ich,Bert'"); quiet(pg)
+                self.assertEqual((pg.evaluate(shown), pg.evaluate("window.asked"), errors), ("Ich,Bert", 2, []))
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_amount_axis_wheel_and_drag(self):
         """The amount axis of the balance sheet's charts, large and small, and of an account's history: the wheel makes the value range
         wider or closer around the pointer, dragging moves it (the value taken hold of stays under the pointer), a click makes it
