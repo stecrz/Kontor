@@ -67,6 +67,8 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
        13495586, 529645357, 713054698,   # night of 3.18.299 (depreciation): declining, then 1 % a year -- longer than the 110 years the test asked for
        593357220, 48780093, 355774929]   # night of 3.18.310 (planning): a loan called after the other area -- its name ties it to the payments there, the figures booked are others
 
+FOUND_ACCOUNTING: List[int] = []                      # tests/test_accounting.py
+
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:
     """The cases of a random test, one after the other: the fixed ones 0 .. KONTOR_FUZZ_SEEDS-1 (default 40; nightly.yml: 1000

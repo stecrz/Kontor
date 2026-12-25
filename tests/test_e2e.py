@@ -10069,7 +10069,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("document.querySelector('#bereich-seg .on').textContent"), "Alpha GbR")
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_uebersicht_gbr.png"), full_page=True)
                 pg.click("#bereich-seg button:nth-child(1)"); pg.wait_for_timeout(300)
-                for tab in ("balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts", "settings", "help"):
+                for tab in ("balance", "cashflow", "planning", "properties", "tax", "accounting", "transactions", "bookings", "categories", "accounts", "settings", "help"):
                     pg.click("#nav a[href='#%s']" % tab); pg.wait_for_timeout(400)
                     self.assertTrue(pg.query_selector("#main").inner_html().strip(), tab)
                     self.assertTrue(tab == "help" or pg.query_selector("#page-title .page-hq[data-tip]"), tab)          # beside every title: what the page does

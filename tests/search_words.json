@@ -42,6 +42,8 @@
  "tax-vat": ["Umsatzsteuer-Voranmeldung", "Vorsteuer", "ELSTER Kennzahl", "Dauerfristverlängerung", "Sondervorauszahlung", "Grundstückskauf mit Option", "Berichtigung § 17", "uneinbringlich"],
  "tax-vat-rent": ["Soll-Versteuerung", "Ist-Versteuerung", "ausgefallene Miete", "uneinbringlich Umsatzsteuer Miete"],
  "tax-package": ["Steuerberater", "Steuerpaket", "Paket für den Steuerberater"],
+ "accounting": ["Buchhaltung", "BWA laden", "SuSa", "Summen- und Saldenliste", "Wertenachweis"],
+ "accounting-check": ["SuSa Abweichung", "Abstimmung SuSa", "Betrag nicht lesbar", "Minus bedeutet"],
  "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz", "Suchoptionen"],
  "by-hand": ["Buchung von Hand", "Bargeld eintragen", "Auslage eintragen"],
  "rules": ["Buchungsregeln", "Regeln Offline-Konten"],

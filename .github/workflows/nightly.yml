@@ -84,6 +84,12 @@ jobs:
           - {name: "Monats- und Jahresbericht in Datenwelten (ganzes Kontor: jede Zahl, jede Frist wie auf den Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k data_worlds", fixed: "0"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
           - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
+          - {name: "Buchhaltungsdateien: Summen- und Saldenlisten (CSV, Excel, PDF; verlesene Zahlen, ohne Seite, Summen) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_trial_balances", fixed: "1000"}
+          - {name: "Buchhaltungsdateien: SuSa anderer Programme (mehrere Saldospalten, nur Bewegungen, Vormonat, Vorjahr, Summen mit Nummer) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_shapes", fixed: "3000"}
+          - {name: "Buchhaltungsdateien: beliebige Spaltenfolgen und Überschriften (SuSa) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_columns", fixed: "3000"}
+          - {name: "Buchhaltungsdateien: beliebige Spaltenfolgen und Überschriften (BWA, Wertenachweis) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_headings", fixed: "3000"}
+          - {name: "Buchhaltungsdateien: BWA und Wertenachweis (CSV, Excel, PDF; mehrere Zeiträume) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_statements", fixed: "1000"}
+          - {name: "Buchhaltungsdateien: laden, ändern, löschen, Sicherung in beliebiger Folge · feste + neue Fälle", tests: "tests/test_accounting.py -k random_books", fixed: "300"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen, Konten um null, sehr viele Bereiche) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}

@@ -52,6 +52,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import fixtures as F                  # noqa: E402
+import accounting_files               # noqa: E402
+import accounting_worlds as AW        # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
 import doc_links                      # noqa: E402
@@ -829,6 +831,8 @@ class Attack:
         packages, the assistant's memory; and a backup -- taken back whole, refused when one byte of it is changed."""
         rnd = self.rnd
         kind = rnd.choice(["receipt", "receipt", "balances", "remove", "backup", "memory", "package"])
+        if self.seed not in FOUND and random.Random("accounting %d %d" % (self.seed, len(self.steps))).random() < 0.25:
+            return self.accounting()                     # (a stream of its own: a case a night found goes on as it did)
         name = rnd.choice(self.strings[:60] + ["Beleg.pdf", "../Beleg.pdf", "..", "x/../../y.pdf", "a" * 300 + ".pdf", ".pdf", "\x00.pdf"])
         txs = [x["id"] for x in self.w.txs]
         if kind == "receipt":
@@ -869,6 +873,65 @@ class Attack:
                                                        "check": True}, refused_ok=True)
         else:
             self.backup()
+
+    def accounting(self):
+        """Bookkeeping files with hostile names, contents and corrections: each refused or kept, listed and read again; every file of the
+        folder belongs to an entry, none lies elsewhere."""
+        rnd, books = self.rnd, self.run.app.books
+        areas = list(service.accounting_areas(self.run.app)) + [self.plausible(), self.value()]
+        ids = [e["id"] for e in books.entries()] + [self.value(), "../config", "0" * 16]
+        what = rnd.choice(["upload", "upload", "update", "delete", "backup"])
+        said = {k: v for k, v in (("kind", rnd.choice(["susa", "bwa", "proof", self.value()])), ("from", rnd.choice(["2026-01", self.value()])), ("to", rnd.choice(["2026-10", "9999-99", self.value()])))
+                if rnd.random() < 0.4}
+        if what == "upload":
+            rows = self.susa()
+            raw, name = rnd.choice([(AW.as_csv(rows, encoding="utf-8"), "SuSa.csv"), (AW.as_excel(rows), "SuSa.xlsx"), (self.mutate(AW.as_excel(rows)), "a.xlsx"), (self.mutate(AW.as_csv(rows, encoding="utf-8")), "a.csv"),
+                                    (self.zip_bomb(), "b.xlsx"), (self.entity_xml(), "c.xlsx"), (os.urandom(rnd.randint(1, 3000)), rnd.choice(["d.csv", "d.xlsx", "d.pdf"])), (b"", "e.csv")])
+            body = {"area": rnd.choice(areas), "name": rnd.choice([name, name, self.value()]), **said,
+                    "file": base64.b64encode(raw).decode() if rnd.random() < 0.9 else rnd.choice(["!!!", "a", self.value()])}
+        elif what == "update":
+            ref = ["side", "sheet", "columns", self.value()] + [u["src"] for e in books.entries()[:3] for u in (books.read(e["id"]) or {}).get("unsure", [])]
+            cols = ["0-1", "0+1-2", "0+1-2~ab12cd", "9~000000"] + [c["id"] for e in books.entries()[:3] for c in (books.read(e["id"]) or {}).get("which_columns", [])]
+            body = {"id": rnd.choice(ids), **({"area": rnd.choice(areas)} if rnd.random() < 0.3 else {}), **said,
+                    "fixes": rnd.choice([self.value(), {str(rnd.choice(ref)): rnd.choice([None, 1, -1, "1", rnd.choice(cols), 10 ** 6, {"v": self.value()}, {"out": True}, {"v": 1.5, "no": self.value()}, self.value()]) for _ in range(rnd.randint(1, 6))}])}
+        elif what == "delete":
+            body = {"id": rnd.choice(ids)}
+        else:                                            # a backup without a password, its bookkeeping part not of Kontor's making
+            part = books.export()
+            for _ in range(rnd.randint(1, 3)):
+                x = rnd.choice(part["files"]) if part.get("files") and isinstance(part["files"], list) else part
+                if isinstance(x, dict):
+                    x[rnd.choice(list(x) or ["files"])] = self.value()
+            r = self.send("POST", "/api/backup/restore", {"backup": {"kontor_backup": 1, "version": "3.0.0", "config": copy.deepcopy(self.run.app.config), "accounting": rnd.choice([part, self.value()])}, "wait": True})
+            self.answered(r, "restore a backup with hostile bookkeeping")
+        if what != "backup":
+            self.post_checked("/api/accounting/" + what, body)
+        self.accounting_whole("accounting %s" % what)
+
+    def susa(self):
+        """A made-up trial balance, a hostile text now and then in place of a cell."""
+        rnd = self.rnd
+        co, month = AW.Company(rnd.randrange(10 ** 6)), rnd.randint(1, 12)
+        rows = AW.trial_balance(co, month, rnd, bal="marked", opening="marked")[0] if rnd.random() < 0.6 else AW.other_shape(co, month, rnd)[0]
+        if self.rnd.random() < 0.5:
+            for _ in range(self.rnd.randint(1, 8)):
+                x = self.rnd.choice(rows)
+                if x:
+                    x[self.rnd.randrange(len(x))] = ("t", self.rnd.choice(self.strings))
+        return rows
+
+    def accounting_whole(self, what):
+        books = self.run.app.books
+        ids = [e["id"] for e in books.entries()]
+        self.t.assertEqual(len(ids), len(set(ids)), what)
+        for i in ids:
+            self.t.assertRegex(i, r"\A[0-9a-f]{16}\Z", what)
+            r = self.send("GET", "/api/accounting/file?id=" + i)
+            self.answered(r, what); self.t.assertEqual(r.code, 200, "%s: %s" % (what, r))
+        folder = os.path.join(self.run.dir, "accounting")
+        there = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        self.t.assertEqual({n.split(".")[0] for n in there}, set(ids), "%s: %s" % (what, there))
+        self.t.assertTrue(all(n.endswith(".enc") for n in there), "%s: kept unencrypted: %s" % (what, there))
 
     def post_checked(self, path, body, refused_ok=False):
         self.note("upload %s" % path)
@@ -1133,6 +1196,8 @@ class Attack:
         self.note("parsers ×%d" % n)
         for _ in range(n):
             kind = rnd.choice(["cbor", "der", "assertion", "registration", "xlsx", "csv", "balances", "fields", "backup", "b64u", "einvoice", "einvoice"])
+            if self.seed not in FOUND and rnd.random() < 0.08:          # (the cases found before this one stay as they were)
+                kind = "accounting"
             t0 = time.monotonic()
             what = "parser %s" % kind
             try:
@@ -1174,6 +1239,17 @@ class Attack:
                                                                                                                  "Datum;Konto;Saldo\n31.12.2025;Giro;1.000,00\n".encode() * rnd.randint(1, 500)]))
                 elif kind == "fields":
                     receipt_text.read_fields("\n".join(rnd.choice(self.strings) for _ in range(rnd.randint(1, 30))))
+                elif kind == "accounting":           # a bookkeeping file whose table is not one, or not whole: read, said what is not sure, and the same again once kept
+                    rows = self.susa()
+                    raw = rnd.choice([lambda x: AW.as_csv(x, encoding="utf-8"), AW.as_excel])(rows)
+                    raw = self.mutate(raw) if rnd.random() < 0.6 else raw
+                    table = table_text.read_xlsx(raw) if raw[:2] == b"PK" else table_text.read_csv(raw)
+                    fixes = rnd.choice([None, {"side": 1}, {"0:9": {"v": 100}}, {"0:5": {"out": True}}, {"side": self.value(), "0:7": self.value()}])
+                    got = accounting_files.read(table, rnd.choice(self.strings[:40]), rnd.choice(["", "susa", "bwa", "proof"]), fixes)
+                    json.dumps(got)
+                    again = accounting_files.unpack(json.loads(json.dumps(accounting_files.pack(table))))
+                    self.t.assertEqual(json.dumps(accounting_files.read(again, "", got["kind"] or "", fixes)), json.dumps(accounting_files.read(table, "", got["kind"] or "", fixes)), what)
+                    accounting_files.unpack(rnd.choice([self.value(), {"v": 1, "sheets": self.value()}]))
                 elif kind == "backup":
                     b = copy.deepcopy(backup)
                     k = rnd.choice(list(b))

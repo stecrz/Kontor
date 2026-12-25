@@ -130,7 +130,7 @@ DEFAULTS["claude"] = web_search.claude_settings()           # questions to Claud
 DEFAULTS["memory"] = True                          # what it was told to remember (memory.py): used with every question
 DEFAULTS["meaning_paused"] = False                 # your "Pause" of what is made searchable by meaning in the background: kept until "Resume" (a restart too)
 DEMO_SETTINGS = ("enabled", "rights", "speech_filter", "save_chats", "memory")       # what the demo's panel is told of the settings (status)
-PAGES = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts", "deadlines", "help")
+PAGES = ("overview", "balance", "cashflow", "planning", "properties", "tax", "accounting", "transactions", "bookings", "categories", "accounts", "deadlines", "help")
 # its text is read only from these pages -- never settings, log, setup (nor its own conversation under "assistant")
 PLAN_LIMITS = {"horizon_months": (1, 240), "inflation_percent_pa": (-5, 20), "income_increase_percent_pa": (-20, 50), "expense_increase_percent_pa": (-20, 50),
                "return_percent_pa": (-20, 30)}     # the planning's assumptions the assistant may propose, and their bounds
@@ -8232,7 +8232,7 @@ TOOLS: List[dict] = [
           {"text": {"type": "string"}, "area": {"type": "string"}, "account": {"type": "string"}, "year": {"type": "string"}, "from": {"type": "string", "description": "YYYY-MM-DD"},
            "to": {"type": "string", "description": "YYYY-MM-DD"}, "direction": {"type": "string", "enum": ["in", "out"]}, "uncategorized": {"type": "boolean"},
            "category": {"type": "string", "description": "Category name or part of it"}, "receipt": {"type": "string", "enum": ["with", "without"]}}),
-    _tool("show_chart", "navigate", "show", "Draws a chart in the chat from Kontor's own figures (trend, comparison, composition); you choose only what to show. what: balance = month-end values (items: net_worth, assets, liabilities or names of positions/accounts; default net worth); cashflow = the cash flow by its lines (items: income, expenses, surplus, investing, financing, interest, value_changes, bank_balance_change, net_worth_change; default income, expenses, surplus); cashflow_rows = rows or categories of the cash flow (items: their names, required); breakdown = composition of one period's expenses or income, or of the assets at a month's end (section, by).",
+    _tool("show_chart", "navigate", "show", "Draws a chart in the chat from Kontor's own figures; you choose only what to show. what: balance = month-end values (items: net_worth, assets, liabilities, names of positions/accounts; default net_worth); cashflow = its lines (items: income, expenses, surplus, investing, financing, interest, value_changes, bank_balance_change, net_worth_change; default the first three); cashflow_rows = its rows or categories (items: names, required); breakdown = composition of a period's expenses or income, or of a month's assets (section, by).",
           {"what": {"type": "string", "enum": ["balance", "cashflow", "cashflow_rows", "breakdown"]}, "area": _AREA,
            "items": {"type": "array", "items": {"type": "string"}, "description": "What to show, at most 6 (see what)"},
            "from": {"type": "string", "description": "YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM (breakdown of assets: that month's end)"},

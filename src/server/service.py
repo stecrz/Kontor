@@ -48,6 +48,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
 import access
+import accounting
 import auth
 import harden
 import i18n
@@ -115,7 +116,7 @@ WEB_DIR = os.path.join(HERE, "web")
 MAX_BODY = 2 * 1024 * 1024
 MAX_UPLOAD = 90 * 1024 * 1024      # Base64 eines 60-MB-Belegs
 MAX_RESTORE = 64 * 1024 * 1024     # a backup to restore (with everything the assistant was told to remember)
-MAX_SPEECH = 28 * 1024 * 1024      # a dictated recording (base64 of at most 20 MB of WAV: ten minutes), a receipt given to the assistant (20 MB)
+MAX_SPEECH = 28 * 1024 * 1024      # a dictated recording (base64 of at most 20 MB of WAV: ten minutes), a receipt given to the assistant (20 MB), a bookkeeping file
 MAX_DEPTH = 64                     # levels of a request's JSON at most (no page sends a tenth of that)
 _HALF_PAIR = re.compile("[\ud800-\udfff]")
 # Python's own words in an error (a value no check of Kontor's expected): the page says it in Kontor's words (said)
@@ -1996,6 +1997,27 @@ def kontor_bookings(ledger) -> List[dict]:
     return out
 
 
+def accounting_areas(app: "App") -> Dict[str, str]:
+    """{id: name} of the companies whose bookkeeping can be loaded: every active area that is not private."""
+    if app.ledger is not None:
+        return {b["id"]: b["name"] for b in bereiche_for(app.ledger, app.config) if b["kind"] != "private"}
+    names = (app.store.load_shared("dataset.json", {}) or {}).get("area_names") or {}         # (before the first sync of this run)
+    return {str(b.get("id")): b.get("name") or names.get(str(b.get("id"))) or "" for b in app.config.get("areas") or []
+            if isinstance(b, dict) and b.get("active", True) and area_form(b) != "private" and (b.get("name") or names.get(str(b.get("id"))))}
+
+
+def accounting_state(app: "App") -> dict:
+    """What the page Buchhaltung shows: the companies, their files (accounting.Books.listing) -- one whose heading names another of your
+    companies says so."""
+    areas = accounting_areas(app)
+    rows = app.books.listing()
+    for e in rows:
+        other = accounting.named_in(e.pop("title", ""), areas)
+        if other and other != e["area"]:
+            e["other"] = other
+    return {"areas": [{"id": k, "name": v} for k, v in areas.items()], "files": rows, "max_mb": accounting.MAX_FILE >> 20, "pdf": reads_here() and not app.DEMO}
+
+
 def bind_allowed(addr: str) -> bool:
     try:
         ip = ipaddress.ip_address(addr)
@@ -2036,7 +2058,7 @@ CORE_DOCS = ("config.json", "state.json", "auth.json")      # read at every sign
 # the internet search (web_search.py: while it does not read, nothing goes out -- gone, the counts would start at 0)
 OWN_DAMAGE = frozenset((devices_mod.DEVICES_FILE, web_search.WEB_FILE))
 # what Kontor builds anew by itself (from MoneyMoney, the notes, the receipts' text): set aside without a note on the page -- nothing to restore
-REBUILT = re.compile(r"(?:dataset|transactions|cf-ids|receipt-hints)\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
+REBUILT = re.compile(r"(?:dataset|transactions|cf-ids|receipt-hints)\.json|accounting/[0-9a-f]{16}\.read\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
 TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Touch ID request (random, made by the page)
 TID_LOCK = threading.Lock()
 LETTERS_LOCK = threading.Lock()                     # numbers of the letters Kontor writes: given one at a time (letter_make)
@@ -2400,6 +2422,15 @@ class App:
         if self.store.encrypted:
             access.change_password(self.data_dir, self.store.master, password)
         self.store.save("auth.json", auth.with_offline(auth.hash_password(password), password))
+
+    # -- the companies' bookkeeping files (accounting.py) ------------------------------------------------------------------------
+    def page_layout(self, data: bytes) -> dict:
+        """A PDF's words and where they stand -- by the Mac's own helper, in its sandbox."""
+        return receipt_text.layout_of(data, self.store.data_dir)
+
+    @property
+    def books(self) -> "accounting.Books":
+        return accounting.Books(self.store, self.page_layout)
 
     # -- assistant (a language model on this Mac; assistant.py) --------------------------------------------------------------
     @property
@@ -5657,11 +5688,13 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
+                      "/api/accounting", "/api/accounting/file", "/api/accounting/original",
                       "/api/area_reports", "/api/area_report.pdf",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
+                       "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete",      # (its own files; a PDF is not read there)
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
                        "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
@@ -5755,6 +5788,9 @@ class DemoApp(App):
         if a.hooks.get("receipt_text") is not _demo_no_helper:
             a.hooks.update(receipt_text=_demo_no_helper, receipt_layout=_demo_no_helper, receipt_pictures=_demo_no_helper)
         return a
+
+    def page_layout(self, data: bytes) -> dict:
+        return _demo_no_helper(data)
 
     def assistant_peer(self) -> Optional["assistant_mod.Assistant"]:
         """The real Kontor's assistant: its model is the one the demo's assistant asks (assistant.Assistant) -- none while nobody
@@ -8541,6 +8577,22 @@ def make_handler(app: App):
                 y = str(q.get("year") or "")
                 got = rental_forms(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
+            if path == "/api/accounting":                   # the companies' bookkeeping files (the page Buchhaltung)
+                return self._json(200, dict(accounting_state(app), local=self._may_change(s)))
+            if path == "/api/accounting/file":              # one of them: what it says, what of it is still open
+                try:
+                    got = accounting.view(app.books.of(str(q.get("id") or "")), app.books.read(str(q.get("id") or "")))
+                except accounting.Refused as e:
+                    return self._json(404, {"error": str(e)})
+                return self._json(200, got)
+            if path == "/api/accounting/original":          # ... and the file as it came
+                try:
+                    e, data = app.books.of(str(q.get("id") or "")), app.books.original(str(q.get("id") or ""))
+                except accounting.Refused as err:
+                    return self._json(404, {"error": str(err)})
+                if data is None:
+                    return self._json(404, {"error": tr("s_bu_original_fehlt")})
+                return self._raw(200, data, "application/octet-stream", {"Content-Disposition": _disposition("attachment", e["name"])})
             if path == "/api/tax/package":                  # what a package for the tax advisor of an area and year can hold (Steuer → Steuerberater)
                 y = str(q.get("year") or "")
                 got = tax_package(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
@@ -8995,7 +9047,7 @@ def make_handler(app: App):
                 return self._json(401, {"error": tr("s_nicht_angemeldet")})
             try:
                 body = {} if u.path == "/api/history/mm-import" else self._body(
-                    65536 if before else MAX_UPLOAD if u.path == "/api/receipts/upload" else MAX_SPEECH if u.path in ("/api/assistant/transcribe", "/api/assistant/attach")
+                    65536 if before else MAX_UPLOAD if u.path == "/api/receipts/upload" else MAX_SPEECH if u.path in ("/api/assistant/transcribe", "/api/assistant/attach", "/api/accounting/upload")
                     else MAX_RESTORE if u.path in ("/api/backup/restore", "/api/assistant/memory/import") else MAX_BODY)
             except (ValueError, json.JSONDecodeError) as e:
                 return self._json(400, {"error": tr("s_ungueltige_anfrage_s") % e})
@@ -9978,6 +10030,8 @@ def make_handler(app: App):
                 return self._investments(body, mac)
             if path == "/api/deadlines":
                 return self._json(*deadlines_change(app, body))
+            if path.startswith("/api/accounting/"):
+                return self._buchhaltung(path, body)
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
             if path == "/api/report/rebuild":
@@ -9990,11 +10044,14 @@ def make_handler(app: App):
                         "config": app.config, "plan": app.plan_all(), "categories": categorize.load(app.store),
                         "history": st.get("history") or {}, "snapshots": st.get("snapshots") or {}, "depot_days": st.get("depot_days") or {},
                         "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {},
-                        "letters": app.store.load("letters.json", {}) or {}}
+                        "letters": app.store.load("letters.json", {}) or {}, "accounting": app.books.export()}
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
-                log.info("Encrypted backup of all settings created")
+                without = sich["accounting"].get("left_out") or 0
+                log.info("Encrypted backup of all settings created%s", " (%d bookkeeping files only as read, not the file itself: too large together)" % without if without else "")
+                if without:                              # (beside the encrypted part, for the page to say)
+                    out["files_left_out"] = without
                 return self._json(200, out)
             if path == "/api/backup/restore":
                 if not mac:
@@ -10036,7 +10093,8 @@ def make_handler(app: App):
                 for name in storage_names(app.data_dir):             # ... and a file once set aside as damaged (App.unlock)
                     if storage_damaged in name:
                         _remove_quietly(os.path.join(app.data_dir, name))
-                app.assistant.delete_chats(everything=True)          # the saved conversations go with the data
+                app.books.forget_all()                               # the companies' bookkeeping files go with the data
+                app.assistant.delete_chats(everything=True)          # ... and the saved conversations
                 app.store.delete(assistant_mod.CHANGES_FILE)         # ... and the log of what the assistant changed
                 app.assistant.memory.forget_all(quiet=True, reset=True)      # ... and what it was told to remember (nothing listed as forgotten: the list goes too)
                 app.store.delete(assistant_mod.web_search.WEB_FILE)  # ... and your keys for the internet search (Tavily, Claude)
@@ -10155,6 +10213,36 @@ def make_handler(app: App):
             if neustart:
                 app.request_restart()
             return self._json(200, {"ok": True, "restart": neustart and app.restart_allowed, "instance": app.instance, "info": app.remote_info()})
+
+        def _buchhaltung(self, path: str, body: dict):
+            """The bookkeeping files of the companies (accounting.Books): one added, what you say about one, one deleted."""
+            text = lambda k: str(body.get(k) or "") if body.get(k) is None or isinstance(body.get(k), str) else "?"
+            fid = text("id")
+            if path in ("/api/accounting/upload", "/api/accounting/update") and (path.endswith("upload") or body.get("area") is not None) and text("area") not in accounting_areas(app):
+                raise ValueError(tr("s_bu_gesellschaft"))
+            if path == "/api/accounting/upload":
+                try:
+                    data = base64.b64decode(str(body.get("file") or ""), validate=True)
+                except (binascii.Error, ValueError):
+                    raise ValueError(tr("s_dateiinhalt_unlesbar"))
+                try:
+                    e = app.books.add(text("area"), text("name"), data, text("kind"), text("from"), text("to"))
+                except receipt_text.TextUnavailable as err:
+                    raise ValueError(str(err))
+                log.info("Bookkeeping file stored (%s, %s, %d KB)", e["sum"]["kind"] or "kind unknown", os.path.splitext(e["name"])[1].lower(), len(data) // 1024)
+                fid = e["id"]
+            elif path == "/api/accounting/update":
+                if not isinstance(body.get("fixes", {}), (dict, type(None))):
+                    raise ValueError(tr("s_bu_angabe"))
+                app.books.change(fid, *(None if body.get(k) is None else text(k) for k in ("kind", "from", "to", "area")), fixes=accounting.fixes_in(body.get("fixes")))
+                log.info("Bookkeeping file changed: %s", ", ".join(k for k in ("kind", "from", "to", "area", "fixes") if body.get(k) is not None) or "nothing")
+            elif path == "/api/accounting/delete":
+                app.books.remove(fid)
+                log.info("Bookkeeping file deleted, with everything read from it")
+                return self._json(200, dict(accounting_state(app), ok=True, local=True))
+            else:
+                return self._json(404, {"error": "unknown"})
+            return self._json(200, dict(accounting_state(app), ok=True, local=True, id=fid, file=accounting.view(app.books.of(fid), app.books.read(fid))))
 
         def _belege(self, path: str, body: dict, local: bool):
             bl = Belege(app.store, app.config)
@@ -11284,6 +11372,9 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     let = part("letters", "s_teil_rechnungen", _letters_form)
     if let and let.get("issued"):
         out["letters"] = let
+    books = part("accounting", "s_teil_buchhaltung", accounting.backup_form)
+    if books and books["files"]:
+        out["accounting"] = books["files"]
     mem = backup.get("memory")                           # each note is checked by the memory itself (memory.merge)
     if mem is not None and not (isinstance(mem, dict) and isinstance(mem.get("notes"), list)):
         raise ValueError(tr("s_sicherung_teil_form") % tr("s_teil_gedaechtnis"))
@@ -11362,6 +11453,9 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
             with LETTERS_LOCK:
                 put("letters.json", lambda: app.store.update("letters.json", add_letters, {}))
             names.append(tr("s_teil_rechnungen"))
+        if "accounting" in parts:                # the companies' bookkeeping files: those of the backup added to those here
+            app.books.take(parts["accounting"], put)
+            names.append(tr("s_teil_buchhaltung"))
         as_saved = app.store.read_raw("config.json")
 
         def settings_back() -> None:
@@ -11441,10 +11535,10 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
-                          r"|start\.json(?:\.tmp)?|tls|assistant|chats)(?=\s|$)")
+                          r"|start\.json(?:\.tmp)?|tls|accounting|assistant|chats)(?=\s|$)")
 
 
 def _disposition(kind: str, name: str) -> str:

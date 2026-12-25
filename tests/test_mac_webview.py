@@ -114,7 +114,7 @@ class OnMac(unittest.TestCase):
 
     def test_pages_open_without_script_errors(self):
         steps = list(self.SIGN_IN)
-        for page in ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts", "settings", "help"):
+        for page in ("overview", "balance", "cashflow", "planning", "properties", "tax", "accounting", "transactions", "bookings", "categories", "accounts", "settings", "help"):
             steps.append({"js": "location.hash = '#%s'; " % page
                           + "for (let i = 0; i < 150 && (!document.querySelector('#main').childElementCount || document.querySelector('#main .loading')); i++) await new Promise(r => setTimeout(r, 100)); "
                           + "await new Promise(r => setTimeout(r, 400)); return [location.hash, window.__errors.slice()];"})

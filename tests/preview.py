@@ -8,6 +8,7 @@ switched on with the tests' stand-in for llama.cpp (no model, nothing downloaded
 All names, accounts and amounts come from tests/fixtures.py and are made up."""
 import argparse
 import json
+import random
 import os
 import sys
 import tempfile
@@ -24,7 +25,7 @@ from service import App, make_handler                  # noqa: E402
 from http.server import ThreadingHTTPServer            # noqa: E402
 from playwright.sync_api import sync_playwright        # noqa: E402
 
-PAGES = ["#overview", "#balance", "#cashflow", "#planning", "#properties", "#tax", "#transactions", "#bookings", "#categories",
+PAGES = ["#overview", "#balance", "#cashflow", "#planning", "#properties", "#tax", "#accounting", "#transactions", "#bookings", "#categories",
          "#setup", "#accounts", "#accounts/positions", "#accounts/rules", "#settings", "#settings/moneymoney", "#settings/assistant", "#settings/updates", "#assistant",
          "#log", "#help"]
 SIZES = {"mac": dict(viewport={"width": 1360, "height": 820}), "iphone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)}
@@ -36,6 +37,28 @@ def device_storage(ctx, items: dict) -> None:
     Kontor's, and a script still at work on it then ends with "Execution context was destroyed"."""
     ctx.add_init_script("(items => { try { for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v); } catch (e) {} })(%s)"
                         % json.dumps(items))
+
+
+def accounting_files(app: App) -> list:
+    """Made-up bookkeeping files of two companies (Buchhaltung): their ids -- a trial balance with lines that did not read, an
+    income statement, a trial balance with two balances (routes "#accounting/0" to "#accounting/2")."""
+    import accounting_worlds as W
+    from service import accounting_areas
+    areas = list(accounting_areas(app))
+    if not areas:
+        return ["0"] * 3
+    c, out, how = W.Company(7), [], dict(bal="marked", opening="marked")
+    rows, _ = W.trial_balance(c, 10, random.Random(3), **how)
+    at = [i for i, r in enumerate(rows) if r and r[0] and r[0][0] == "a"][3:12:4]           # two figures not readable (on a crumpled print)
+    rows = [[("t", "1.2?4,56") if i in at and v and v[0] == "c" else v for v in r] for i, r in enumerate(rows)]
+    out.append(app.books.add(areas[0], "SuSa Oktober 2026.csv", W.as_csv(rows))["id"])
+    rows, _ = W.trial_balance(c, 9, random.Random(3), personal=True, **how)
+    app.books.add(areas[0], "SuSa September 2026.xlsx", W.as_excel(rows))
+    rows, _ = W.income_statement(c, 10, W.Company(8, 2025))
+    out.append(app.books.add(areas[0], "BWA 2026-10.xlsx", W.as_excel(rows))["id"])
+    text = "Summen- und Saldenliste August 2026\nKonto;Bezeichnung;Saldo A;Saldo B\n1200;Bank;18.500,00;21.250,00\n1400;Forderungen;7.900,00;6.400,00\n8400;Erlöse 19 % USt;-26.400,00;-27.650,00\n"
+    out.append(app.books.add(areas[-1], "SuSa August 2026.csv", text.encode("utf-8"))["id"])
+    return out
 
 
 def main() -> None:
@@ -57,6 +80,7 @@ def main() -> None:
     T.reset_mock(); T.patch_today()
     app = App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True)
     TA.install(app, speech=True)
+    books = accounting_files(app)
     TA.L.physical_ram = lambda: 32 * 2 ** 30          # the model list as on a MacBook with 32 GB
     srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -82,7 +106,7 @@ def main() -> None:
                     device_storage(ctx, {"kontor.lang": a.lang, "kontor.theme": "light" if theme == "hell" else "dark",   # dark is the default
                                          "kontor.palette": a.palette})
                     pg = ctx.new_page()
-                    for route in a.routes or PAGES:
+                    for route in [{"#accounting/%d" % i: "#accounting/" + b for i, b in enumerate(books)}.get(r, r) for r in a.routes or PAGES]:
                         pg.goto(url + route); pg.wait_for_timeout(1500)
                         if a.js:
                             pg.evaluate("() => { %s }" % a.js); pg.wait_for_timeout(300)

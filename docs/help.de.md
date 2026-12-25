@@ -864,6 +864,28 @@ Darunter die Belege dieser Buchungen: **Rechnungen** und **Unterlagen** (Verträ
 
 **Paket erstellen** legt ein ZIP in den Ordner „Export“ deines Belegordners (am Mac zeigt der Finder es gleich an; ein neues ersetzt das vorige desselben Jahres und Bereichs – erst, wenn es vollständig ist). Darin eine Excel-Übersicht mit drei Blättern (dazu je nach Bereich weitere) – **Übersicht** (Summe je Gruppe und Kategorie, Vermietung je Objekt mit Einnahmen und Werbungskosten je Art, Schuldzinsen je Darlehen, AfA und Ergebnis – bei einer vermögensverwaltenden Gesellschaft das Ergebnis je Gesellschafter nach den Anteilen unter Bereiche –, privat der Anteil am Ergebnis jeder vermögensverwaltenden Gesellschaft (von einer Kapitalgesellschaft zählt nur, was sie ausschüttet), offene Punkte), **Buchungen** (jede mit Nummer, Buchungstag, Steuerjahr, Konto, Name, Verwendungszweck, Kategorie, Position, Betrag, Rechnungsdatum, ihren Belegen und Hinweisen wie „Beleg fehlt“) und **Belege** – bei einer Gesellschaft mit Voranmeldung dazu **Umsatzsteuer** (die Kennzahlen jedes Zeitraums, ob abgegeben, und ihre Summe), mit einer Immobilie das **Anlagenverzeichnis** (je Objekt Grund und Boden, Zugänge, Gebäude, Inventar, AfA und Restbuchwert des Jahres), die [Anlage V](#tax-form) je Objekt, die **Mietverträge** des Jahres (Mieter, Einheiten, Miete je Stufe, Kaution) und die **Nebenkostenabrechnungen**. Daneben die gewählten Verträge und Abrechnungen in einem eigenen Ordner und der Ordner „Belege“ mit den gewählten Dateien, benannt nach der Nummer ihrer Buchung und ihrem ursprünglichen Namen (`007_Rechnung.pdf`, mehrere: `007-1_…`, `007-2_…`) – so findet der Steuerberater zu jeder Zeile den Beleg. Nichts verlässt den Mac: das Paket gibst du selbst weiter. Keine Steuerberatung.
 
+<a id="accounting"></a>
+## Buchhaltung
+
+Unter **Buchhaltung** lädst du, was der Steuerberater für eine Gesellschaft liefert: die **Summen- und Saldenliste** (SuSa), die **BWA** und den **Wertenachweis** (Kontennachweis zum Abschluss) – als CSV, Excel oder PDF, je Gesellschaft und Zeitraum. Oben die Gesellschaft wählen (jeder Bereich, der nicht privat ist), dann die Dateien hineinziehen oder auswählen, auch mehrere auf einmal.
+
+Kontor erkennt Art und Zeitraum aus der Datei, sonst aus ihrem Namen; steht nur das Ende darin, gilt der Beginn des Jahres. Beides lässt sich in der Datei ändern, ebenso die Gesellschaft – nennt die Überschrift eine andere deiner Gesellschaften, sagt Kontor es. Gibt es zu einem Zeitraum zwei Dateien derselben Art, zählt die zuletzt geladene; die andere steht grau als „ersetzt“ da.
+
+Am besten eignet sich die SuSa mit Eröffnungssaldo, Soll, Haben und Saldo als CSV oder Excel: Dann prüft Kontor jede Zeile an sich selbst. Eine PDF liest dein Mac mit seiner eigenen Texterkennung, abgeschirmt; ein Scan geht auch, muss aber eher geprüft werden.
+
+Alles bleibt auf deinem Mac: Datei und Gelesenes liegen verschlüsselt in Kontors Datenordner und kommen mit in die Sicherung (passen sehr viele Dateien nicht hinein, fehlen zuerst die ältesten Originale – Kontor sagt es; was in ihnen steht, ist trotzdem dabei). **Original laden** speichert die Datei, wie sie war, **Löschen** entfernt sie mit allem, was daraus gelesen wurde.
+
+<a id="accounting-check"></a>
+### Prüfen, was gelesen wurde
+
+Kontor erfindet keine Zahl. Was es nicht sicher liest, zählt nirgends mit und steht unter **Zu prüfen** – mit Zeile und Grund: Der Betrag ist nicht lesbar, die Zeile geht nicht auf (Eröffnung + Soll − Haben ist nicht der Saldo), Soll oder Haben fehlt, ein Konto steht mehrmals da (jede Zeile, die du übernimmst, zählt mit – eine Summe der anderen also weglassen). Trage den Betrag ein und wähle Soll oder Haben, dann **Übernehmen** – oder **Weglassen**, wenn die Zeile nicht zählt. ↺ nimmt beides zurück. Bei einem Scan, der sich nicht selbst beweist, bestätigst du alle gelesenen Beträge auf einmal: Knopf gedrückt halten.
+
+**Abstimmung:** In einer vollständigen SuSa ist Soll gleich Haben. Geht die SuSa nicht auf, steht die Abweichung mit dem genauen Betrag da – so groß ist, was fehlt oder falsch gelesen ist. Dazu prüft Kontor jede Summe, die die Datei selbst nennt, gegen die Zeilen darüber; bei der BWA die Rechnung vom Umsatz bis zum Betriebsergebnis, je Spalte.
+
+**Saldo steht in:** Manche Dateien zeigen mehrere Stände (Vormonat, Vorjahr) oder nur, was gebucht wurde. Sagen die Überschriften nicht, welche Spalte der Endstand ist, fragt Kontor einmal – neben jeder Möglichkeit steht, was sie für ein Konto ergäbe. Fehlt der Anfangsbestand ganz, enthält die Datei keine Salden: dann die SuSa mit Eröffnungswert und Saldo ausgeben lassen. **Blatt:** Hat eine Excel-Datei ein Blatt je Monat, zählt das mit dem neuesten Zeitraum; die anderen lädst du als eigene Datei, wenn du sie brauchst. Beträge in TEUR oder einer anderen Währung zählen nicht – sie sind gerundet oder kein Euro.
+
+**Minus bedeutet:** Manche Listen haben nur eine Spalte mit Vorzeichen, und nichts in der Datei sagt, ob das Minus Haben oder Soll ist. Dann fragt Kontor einmal, statt zu raten – meist bedeutet es Haben.
+
 <a id="receipts"></a>
 ## Umsätze & Belege
 

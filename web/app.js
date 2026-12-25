@@ -80,7 +80,7 @@ if (SHELL) {
     .observe(document.body, {subtree: true, attributes: true, attributeFilter: ['disabled']});
 }
 // pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
-const ALPHA_TABS = new Set(['properties', 'tax']);
+const ALPHA_TABS = new Set(['properties', 'tax', 'accounting']);
 const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_tip')}">${t('alpha')}</em>`;
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
@@ -340,6 +340,7 @@ const H = {
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   bericht: t('h_bericht'),
+  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -347,6 +348,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+  bu_dateien: 'accounting', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
   bericht: 'report',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
@@ -366,7 +368,7 @@ const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkoste
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
-const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', deadlines: 'deadlines', properties: 'investments', tax: 'tax',
+const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', deadlines: 'deadlines', properties: 'investments', tax: 'tax', accounting: 'accounting',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
   'accounts/tax': 'tax', 'tax/form': 'tax-form', 'tax/vat': 'tax-vat', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
@@ -1300,7 +1302,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL, STEPS, WALK});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL, STEPS, WALK});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -7632,6 +7634,160 @@ function vSteuer() {
   return h;
 }
 
+// ---------------------------------------------------------------- Buchhaltung
+// The companies' bookkeeping files (accounting.py): the accountant's trial balance, income statement and statement of values, per company
+// and period -- what Kontor read, whether it adds up, and what it could not read for sure (never a guess: those lines wait here).
+const BU = {ent: null, r: null, file: null, typed: {}};          // typed: what you entered for a line and did not take over yet, by file and line
+const BU_TYPES = '.csv,.txt,.xlsx,.xlsm,.pdf';
+const buKind = k => k ? t(`bu_${k}`) : t('bu_art_offen');
+// "Januar – Oktober 2026", "Oktober 2026", over the turn of a year both in full
+const buPeriod = (a, b) => !b ? t('bu_ohne_zeitraum') : !a || a === b ? MLL(b) : a.slice(0, 4) === b.slice(0, 4) ? `${MONATE_LANG[+a.slice(5) - 1]} – ${MLL(b)}` : `${MLL(a)} – ${MLL(b)}`;
+const buSH = v => v == null ? '–' : Math.abs(v) < 0.005 ? F(0) : `${F(Math.abs(v))} ${t(v < 0 ? 'bu_h' : 'bu_s')}`;          // debit and credit as the accountant writes them
+const buAreas = () => (BU.r && BU.r.areas) || [];
+const buFiles = ent => ((BU.r && BU.r.files) || []).filter(f => ent == null ? !buAreas().some(a => a.id === f.area) : f.area === ent);
+// how a file stands, the most pressing first: [class, text, tooltip]
+function buState(f) {
+  const area = id => (buAreas().find(a => a.id === id) || {}).name || '';
+  const out = f.broken ? ['err', t('bu_st_kaputt')] : !f.kind ? ['warn', t('bu_st_art')] : f.money ? ['err', t('bu_st_einheit', f.money), t('bu_einheit', f.money)] : f.empty ? ['err', t('bu_st_leer')] : f.other ? ['warn', t('bu_st_andere', area(f.other)), t('bu_st_andere_tip', area(f.other))]
+    : !f.to ? ['warn', t('bu_st_zeitraum')] : f.ask ? ['warn', f.ask === 'sheet' ? t('bu_st_blatt') : f.ask === 'columns' ? t('bu_st_spalte') : t('bu_st_seite')] : f.unsure ? ['warn', tn('bu_st_offen', f.unsure, f.unsure)]
+    : f.people ? ['neutral', t('bu_st_personen'), t('bu_personen')] : Math.abs(f.diff || 0) >= 0.005 ? ['err', t('bu_st_abweichung', F(Math.abs(f.diff)))]
+    : f.sums_wrong ? ['err', tn('bu_st_summen', f.sums_wrong, f.sums_wrong)] : f.kind === 'bwa' && f.cols_wrong ? ['err', tn('bu_st_summen', f.cols_wrong, f.cols_wrong)]
+    : f.kind === 'bwa' ? (f.cols_ok ? ['ok', t('bu_st_ok')] : ['neutral', t('bu_st_ungeprueft'), t('bu_st_ungeprueft_tip')])
+    : f.kind === 'proof' && !f.sums ? ['neutral', t('bu_st_ungeprueft'), t('bu_st_ungeprueft_tip')] : ['ok', t('bu_st_ok')];
+  return `<span class="pill ${out[0]}"${out[2] ? ` title="${esc(out[2])}"` : ''}>${esc(out[1])}</span>`;
+}
+const buOff = () => BU.r && BU.r.local ? '' : t('disabled_title_mac_oder_iphone') + ' disabled';
+function buTable(files) {
+  return `<div class="wrap auto" data-ex="accounting.files"><table class="plain bu-t"><thead><tr><th>${t('zeitraum')}</th><th>${t('art')}</th><th>${t('bu_datei')}</th><th>${t('bu_stand')}</th></tr></thead><tbody>`
+    + files.map(f => `<tr${f.replaced ? ' class="muted"' : ''}><td><a href="#accounting/${esc(f.id)}">${esc(buPeriod(f.from, f.to))}</a></td><td>${esc(buKind(f.kind))}</td>`
+      + `<td><span class="bu-n">${esc(f.name)}</span><div class="small muted">${t('bu_geladen', FD(f.at.slice(0, 10)))}</div></td>`
+      + `<td>${f.replaced ? `<span class="pill neutral" title="${esc(t('bu_ersetzt_tip'))}">${t('bu_ersetzt')}</span>` : buState(f)}</td></tr>`).join('') + `</tbody></table></div>`;
+}
+async function vBuchhaltung(id) {
+  if (id) {
+    try { [BU.r, BU.file] = await Promise.all([api('/api/accounting'), api('/api/accounting/file?id=' + encodeURIComponent(id))]); }
+    catch (e) { if (e.status !== 404) throw e; return `<div class="banner err">${esc(e.message)}</div><a href="#accounting">${t('bu_alle')}</a>`; }
+    return buFileHtml(BU.file);
+  }
+  BU.r = await api('/api/accounting'); BU.file = null;
+  const areas = buAreas(), loose = buFiles(null);
+  if (!areas.length && !loose.length) return `<div class="card" data-ex="accounting.files"><div class="v s">${t('bu_keine_gesellschaft')}</div><div class="d"><a href="#accounts/areas">${t('bu_bereiche')}</a></div></div>`;
+  if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.area) || areas[0]) || {}).id || null;
+  const mine = areas.length ? buFiles(BU.ent) : [];
+  let h = areas.length ? `<div class="toolbar"><label>${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+    <span class="sp"></span>${hq('bu_dateien')}</div>` : '';
+  if (mine.length) h += buTable(mine);
+  if (areas.length) h += `<div class="drop" id="bu-drop" data-ex="accounting.files">${t(mine.length ? 'datei_hierher_ziehen' : 'bu_noch_keine')}<br><button id="bu-pick" class="small" style="margin-top:8px" ${buOff()}>${t('datei_waehlen')}</button></div>`;
+  if (loose.length) h += `<h2>${t('bu_ohne_gesellschaft')}</h2>` + buTable(loose);
+  return h;
+}
+const buMany = f => new Set(f.unsure.map(u => u.sheet)).size > 1;          // (a page or sheet named only where there are several)
+const BU_WHY = ['figure', 'sum', 'side', 'double', 'group', 'account', 'columns', 'differs', 'scan'];
+// a line whose amount was read and only needs a look: what "all" takes over (not one of several lines of an account, a sum, one without its side)
+const buSure = u => !u.fixed && u.v != null && !['double', 'group', 'account', 'side'].includes(u.why);
+// one line that Kontor could not read for sure: why, what stood there, what you say it is
+function buOpenRow(u, susa, kind) {
+  const set = u.set || null, mine = BU.typed[BU.file.id + ' ' + u.src] || {}, v = set && !set.out ? set.v : u.v, done = !!u.fixed, off = buOff();
+  const side = mine.sh != null ? mine.sh : v == null || (u.why === 'side' && !set) ? '' : v < 0 ? '-1' : '1', shown = mine.v != null ? mine.v : v == null ? '' : F(susa ? Math.abs(v) : v);
+  const why = t(`bu_w_${BU_WHY.includes(u.why) ? u.why : 'figure'}`) + (u.text ? ` „${u.text}“` : '');
+  const what = [u.no, u.name].filter(Boolean).join(' '), lab = x => esc(`${x}, ${what || t('bu_zeile', u.row)}`), only = kind === 'proof' && ['double', 'columns'].includes(u.why);
+  const field = done || only ? '' : (u.why === 'account' ? `<input type="text" class="bu-no" inputmode="numeric" maxlength="9" value="${esc(mine.no || '')}" placeholder="${esc(t('bu_konto'))}" aria-label="${lab(t('bu_konto'))}"> ` : '')
+    + `<input type="text" class="bu-v" inputmode="decimal" value="${esc(shown)}" aria-label="${lab(t('betrag'))}" ${off}>`
+    + (susa ? ` <select class="bu-sh" aria-label="${lab(t('bu_seite'))}" ${off}>${side ? '' : '<option value="" selected>–</option>'}<option value="1"${side === '1' ? ' selected' : ''}>${t('bu_s')}</option><option value="-1"${side === '-1' ? ' selected' : ''}>${t('bu_h')}</option></select>` : '');
+  const said = !done ? field : set && set.out || only ? `<span class="muted">${t('bu_weggelassen')}</span>` : susa ? buSH(v) : F(v);
+  return `<tr data-src="${esc(u.src)}"${done ? ' class="muted"' : ''}><td>${esc(what || '–')}<div class="small muted">${esc((buMany(BU.file) && u.sheet ? u.sheet + ', ' : '') + t('bu_zeile', u.row) + ': ' + why)}</div></td><td class="num nowrap">${said}</td>`
+    + `<td><div class="btns">${done ? `<button class="icon ghost bu-undo" title="${esc(t('bu_zuruecknehmen'))}" aria-label="${lab(t('bu_zuruecknehmen'))}" ${off}>↺</button>`
+      : (only ? '' : `<button class="small bu-take" aria-label="${lab(t('bu_uebernehmen'))}" ${off}>${t('bu_uebernehmen')}</button> `) + `<button class="small secondary bu-out" aria-label="${lab(t('bu_weglassen'))}" ${off}>${t('bu_weglassen')}</button>`}</div></td></tr>`;
+}
+function buFileHtml(f) {
+  const susa = f.kind === 'susa', off = buOff(), areas = buAreas(), named = areas.find(a => a.id === ((BU.r.files || []).find(x => x.id === f.id) || {}).other);
+  const cols = f.which_columns || f.columns_of || [], asked = f.which_sheet || f.which_columns;
+  const from = f.by === 'you' ? t('bu_von_dir') : f.by === 'name' ? t('bu_aus_name') : f.by === 'file' ? t('bu_aus_datei') : t('bu_bitte_angeben');
+  let h = `<div class="toolbar"><a href="#accounting" class="small">${t('bu_alle')}</a><h2 style="margin:0" class="bu-n">${esc(f.name)}</h2><span class="sp"></span><button id="bu-orig" class="small secondary">${t('bu_original')}</button><button id="bu-del" class="small secondary" ${off}>${t('loeschen')}</button></div>
+  <div class="card" data-ex="accounting.file"><div class="immo-form" id="bu-form">
+    <label for="bu-area">${t('bu_gesellschaft')}</label><div><select id="bu-area" ${off}>${areas.some(a => a.id === f.area) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${areas.map(a => `<option value="${esc(a.id)}"${a.id === f.area ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>${named ? ` <span class="pill warn">${esc(t('bu_st_andere', named.name))}</span>` : ''}</div>
+    <label for="bu-kind">${t('art')}</label><select id="bu-kind" ${off}>${(f.said.kind || f.kind) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${['susa', 'bwa', 'proof'].map(k => `<option value="${k}"${k === f.kind ? ' selected' : ''}>${esc(buKind(k))}</option>`).join('')}</select>
+    <label for="bu-from">${t('zeitraum')}${hq('bu_zeitraum')}</label><div class="bu-per"><input type="month" id="bu-from" value="${esc(f.from || '')}" placeholder="JJJJ-MM" aria-label="${esc(t('von'))}" ${off}> – <input type="month" id="bu-to" value="${esc(f.to || '')}" placeholder="JJJJ-MM" aria-label="${esc(t('bis'))}" ${off}> <span class="small ${f.to ? 'muted' : 'neg'}">${esc(from + (f.assumed && f.by !== 'you' ? ', ' + t('bu_beginn_angenommen') : ''))}</span></div>
+    ${(f.sheets || []).length > 1 ? `<label for="bu-sheet">${t('bu_blatt')}${hq('bu_blatt')}</label><select id="bu-sheet" ${off}>${f.which_sheet ? `<option value="" selected>${t('waehlen')}</option>` : ''}${f.sheets.map(x => `<option value="${x.i}"${!f.which_sheet && x.i === f.sheet ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+    ${cols.length ? `<label for="bu-col">${t('bu_spalte')}${hq('bu_spalte')}</label><select id="bu-col" ${off}><option value=""${f.which_columns ? ' selected' : ''}>${t('waehlen')}</option>${cols.map(x => `<option value="${esc(x.id)}"${!f.which_columns && x.id === f.columns_by ? ' selected' : ''}>${esc(x.label + (x.v == null ? '' : ` · ${x.name ? x.name + ' ' : ''}${buSH(x.v)}`))}</option>`).join('')}</select>` : ''}
+    ${susa && (f.which_side || f.side) ? `<label for="bu-side">${t('bu_minus')}${hq('bu_minus')}</label><select id="bu-side" ${off}><option value=""${f.side ? '' : ' selected'}>${t('waehlen')}</option><option value="1"${f.side === 1 ? ' selected' : ''}>${t('bu_haben')}</option><option value="-1"${f.side === -1 ? ' selected' : ''}>${t('bu_soll')}</option></select>` : ''}
+  </div></div>`;
+  if (f.money) return h + `<div class="note">${esc(t('bu_einheit', f.money))}</div>`;
+  if (f.scan) h += `<div class="note">${t('bu_scan')}</div>`;
+  if (f.people_only) h += `<div class="note">${t('bu_personen')}</div>`;
+  if (asked) h += `<div class="note">${t(f.which_sheet ? 'bu_blatt_frage' : 'bu_spalte_frage')}</div>`;
+  if ((f.left || []).length) h += `<div class="note">${esc(t('bu_spalten_ohne', f.left.join(' · ')))}</div>`;
+  if (f.empty) return h + `<div class="note">${t(f.kind ? 'bu_nichts_erkannt' : 'bu_art_unbekannt')}</div>`;
+  if (susa && !f.people_only && f.lines.length) {
+    const c = f.checks, d = c.diff;
+    h += `<h2>${t('bu_abstimmung')} ${hq('bu_abstimmung')}</h2><div class="cards bu-sums" data-ex="accounting.checks"><div class="card"><div class="l">${t('bu_soll')}</div><div class="v s">${F(c.debit)} €</div></div><div class="card"><div class="l">${t('bu_haben')}</div><div class="v s">${F(c.credit)} €</div></div>
+      <div class="card"><div class="l">${t('bu_abweichung')}</div><div class="v s ${Math.abs(d) < 0.005 ? '' : 'neg'}">${F(d)} €</div></div>${c.sums ? `<div class="card"><div class="l">${t('bu_summen')}</div><div class="v s ${c.sums === c.sums_equal ? '' : 'neg'}">${t('bu_n_von_m', c.sums_equal, c.sums)}</div></div>` : ''}</div>`
+      + (c.sums_wrong.length ? `<ul class="small" data-ex="accounting.checks">${c.sums_wrong.map(x => `<li>${esc(t('bu_summe_falsch', x.label || t('bu_zeile', x.row), F(Math.abs(x.by))))}</li>`).join('')}</ul>` : '');
+  }
+  const open = f.unsure.filter(u => !(f.which_side && u.why === 'side')), todo = open.filter(u => !u.fixed), sure = todo.filter(buSure);
+  if (open.length) h += `<h2>${t('bu_zu_pruefen')}${todo.length ? ` <span class="pill warn">${todo.length + (f.unsure_more || 0)}</span>` : ''} ${hq('bu_pruefen')}</h2>`
+    + (sure.length > 1 ? `<div class="actions"><button id="bu-all" class="small secondary hold" title="${esc(holdTip(t('bu_alle_uebernehmen_tip')))}" ${off}>${tn('bu_alle_uebernehmen', sure.length, sure.length)}</button></div>` : '')
+    + `<div class="wrap auto" data-ex="accounting.open"><table class="plain bu-open"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('betrag')}</th><th></th></tr></thead><tbody>${open.map(u => buOpenRow(u, susa, f.kind)).join('')}</tbody></table></div>`;
+  const cells = v => v.map(x => `<td class="num${x < -0.005 ? ' neg' : ''}">${x == null ? '–' : F(x)}</td>`).join(''), heads = (f.cols || []).map(c => `<th class="num">${esc(buPeriod(c.from, c.to))}</th>`).join('');
+  const what = t('bu_gelesen');
+  if (susa && (f.lines.length || f.personal)) h += `<details class="bu-gap" data-ex="accounting.lines" data-keep="bu-lines"${keepOpen('bu-lines')}><summary>${what} · ${tn('bu_n_konten', f.lines.length, f.lines.length)}${f.personal ? ' · ' + tn('bu_n_personen', f.personal, f.personal) : ''}</summary><div class="wrap auto"><table class="plain"><thead><tr><th>${t('bu_konto')}</th><th>${t('bezeichnung')}</th><th class="num">${t('saldo')}</th></tr></thead><tbody>${f.lines.map(x => `<tr><td>${esc(x.no)}</td><td>${esc(x.name)}</td><td class="num nowrap">${buSH(x.b)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  if (f.kind === 'bwa') h += `<div class="wrap auto bu-gap" data-ex="accounting.lines"><table class="plain"><thead><tr><th>${what}</th>${heads}</tr></thead><tbody>${f.rows.map(x => `<tr><td>${esc(x.label)}</td>${cells(x.v)}</tr>`).join('')}
+    <tr class="total"><td>${t('bu_rechnung')}${hq('bu_abstimmung')}</td>${f.cols.map(c => `<td class="num">${c.ok ? `<span class="pill ok">${t('bu_st_ok')}</span>` : c.wrong.length ? `<span class="pill err" title="${esc(c.wrong.map(x => t('bu_summe_falsch', (f.rows.find(r => r.key === x.key) || {}).label || x.key, F(Math.abs(x.by)))).join('\n'))}">${t('bu_st_abweichung', F(Math.abs(c.wrong[0].by)))}</span>` : `<span class="pill neutral" title="${esc(t('bu_st_ungeprueft_tip'))}">${t('bu_st_ungeprueft')}</span>`}</td>`).join('')}</tr></tbody></table></div>`;
+  if (f.kind === 'proof') h += `<details class="bu-gap" data-ex="accounting.lines" data-keep="bu-lines"${keepOpen('bu-lines')}><summary>${what} · ${tn('bu_n_konten', f.lines.length, f.lines.length)}${f.checks.sums ? ' · ' + t('bu_summen') + ' ' + t('bu_n_von_m', f.checks.sums_equal, f.checks.sums) : ''}</summary><div class="wrap auto"><table class="plain"><thead><tr><th>${t('bu_konto')}</th><th>${t('bezeichnung')}</th>${heads}</tr></thead><tbody>${f.lines.map((x, i) => `${x.pos && x.pos !== (f.lines[i - 1] || {}).pos ? `<tr class="sub"><td colspan="${2 + f.cols.length}">${esc(x.pos)}</td></tr>` : ''}<tr><td>${esc(x.no)}</td><td>${esc(x.name)}</td>${cells(x.v)}</tr>`).join('')}</tbody></table></div></details>`;
+  return h;
+}
+async function buUpload(files) {
+  const ent = BU.ent, max = (BU.r && BU.r.max_mb) || 15, auth = AUTH.n; let last = null, n = 0;
+  for (const f of files) {
+    if (f.size > max * 1024 * 1024) { toast(t('bu_zu_gross', f.name, max), 6000); continue; }
+    toast(t('lade') + f.name + ELL, 60000);
+    try {
+      const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
+      if (auth !== AUTH.n) return;          // (locked meanwhile: nothing more is sent, and no file's name stands over the sign-in)
+      last = await api('/api/accounting/upload', {area: ent, name: f.name, file: b64}); n++;
+      if (auth !== AUTH.n) return;
+      toast(`${buKind(last.file.kind)} · ${buPeriod(last.file.from, last.file.to)}`, 4000);
+    } catch (e) { if (auth !== AUTH.n || e.stale) return; toast(f.name + ': ' + e.message, 7000); }
+  }
+  if (S.tab !== 'accounting') return;
+  // one file with something left to say or to check: straight to it
+  const x = n === 1 && last ? last.files.find(y => y.id === last.id) : null;
+  if (x && files.length === 1 && (!x.kind || x.empty || !x.to || x.ask || x.unsure || x.other)) go('#accounting/' + x.id); else await route();
+}
+function buBind(main) {
+  const es = $('#bu-ent', main); if (es) es.addEventListener('change', () => { BU.ent = es.value; route(); });
+  const pick = $('#bu-pick', main); if (pick) pick.addEventListener('click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', BU_TYPES); inp.removeAttribute('capture'); inp.onchange = () => { if (inp.files.length) buUpload([...inp.files]); }; inp.click(); });
+  const dz = $('#bu-drop', main); if (dz && BU.r.local) { dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); }); dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+    dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); const fs = [...((e.dataTransfer || {}).files || [])]; if (fs.length) buUpload(fs); }); }
+  const f = BU.file; if (!f || S.sub !== f.id) return;
+  const say = async (body, typed) => { try { await api('/api/accounting/update', Object.assign({id: f.id}, body)); delete BU.typed[typed]; } catch (e) { toast(e.message, 6000); } if (S.tab === 'accounting' && S.sub === f.id) await route(); };
+  const on = (sel, fn) => { const el = $(sel, main); if (el) el.addEventListener('change', () => fn(el)); };
+  on('#bu-area', el => { if (el.value) { BU.ent = el.value; say({area: el.value}); } });
+  on('#bu-kind', el => { if (el.value) say({kind: el.value}); });
+  on('#bu-sheet', el => { if (el.value !== '') say({fixes: {sheet: +el.value}}); });
+  on('#bu-col', el => say({fixes: {columns: el.value || null}}));
+  on('#bu-side', el => say({fixes: {side: el.value ? +el.value : null}}));
+  const month = el => { const v = el.value.trim(), m = /^(\d{1,2})[./](\d{4})$/.exec(v); return m ? `${m[2]}-${m[1].padStart(2, '0')}` : v; };          // (Safari: a plain text field)
+  const per = () => { const a = month($('#bu-from', main)), b = month($('#bu-to', main)); if (!b && a) return; say({from: a, to: b}); };          // (the end alone: the start is January)
+  on('#bu-from', per); on('#bu-to', per);
+  const o = $('#bu-orig', main); if (o) o.addEventListener('click', () => downloadBy(o, '/api/accounting/original?id=' + encodeURIComponent(f.id)));
+  const d = $('#bu-del', main); if (d) d.addEventListener('click', async () => { if (!confirm(t('bu_loeschen_frage', f.name))) return; try { await api('/api/accounting/delete', {id: f.id}); go('#accounting'); } catch (e) { toast(e.message, 6000); } });
+  const all = $('#bu-all', main); if (all) all.addEventListener('click', () => { const fixes = {}; for (const u of f.unsure) if (buSure(u)) fixes[u.src] = {v: u.v}; say({fixes}); });
+  $$('.bu-open tbody tr', main).forEach(tr => {
+    const src = tr.dataset.src, b = (c, fn) => { const x = $(c, tr); if (x) x.addEventListener('click', fn); };
+    const key = f.id + ' ' + src, keep = () => { BU.typed[key] = {v: ($('.bu-v', tr) || {}).value, sh: ($('.bu-sh', tr) || {}).value, no: ($('.bu-no', tr) || {}).value}; };          // (kept while the page is drawn anew)
+    $$('input, select', tr).forEach(x => x.addEventListener('input', keep));
+    b('.bu-undo', () => say({fixes: {[src]: null}})); b('.bu-out', () => say({fixes: {[src]: {out: true}}}, key));
+    const take = () => { const v = numIn($('.bu-v', tr).value), sh = $('.bu-sh', tr), no = $('.bu-no', tr);
+      if (v == null || isNaN(v)) { toast(t('bu_betrag_fehlt'), 4000); $('.bu-v', tr).focus(); return; }
+      if (sh && v < 0) { toast(t('bu_ohne_minus'), 5000); $('.bu-v', tr).focus(); return; }
+      if (sh && !sh.value && v) { toast(t('bu_seite_fehlt'), 4000); sh.focus(); return; }
+      if (no && !/^\d{3,9}$/.test(no.value.trim())) { toast(t('bu_konto_fehlt'), 4000); no.focus(); return; }
+      say({fixes: {[src]: Object.assign({v: sh ? v * +sh.value : v}, no ? {no: no.value.trim()} : {})}}, key); };          // (what was typed is forgotten only once it is taken)
+    b('.bu-take', take); $$('input', tr).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); take(); } }));
+  });
+}
+
 // ---------------------------------------------------------------- Investitionen
 // Every investment's account (investments.py): what was paid for it, what it cost and brought, its worth and debt, the result --
 // the same table for a property (its tab "Ergebnis") and an equity stake (a page of its own: #properties/account:<uuid>).
@@ -13481,7 +13637,7 @@ function seekAsk(q) {
 }
 
 // ---------------------------------------------------------------- Steuerung
-const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
+const TITLES = {accounting: t('buchhaltung'), overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 // the page drawn anew by what the keyboard just worked (a switch, a menu, a column's heading): the new one of it has the focus
 // again -- lost, the next Tab began at the top of the page. Told by its id, or by its kind and what it carries (data-…); none, or
 // more than one alike: nothing. (Fields typed in: ufqHeld and redrawQuiet.)
@@ -13568,6 +13724,7 @@ async function route() {
     else if (S.tab === 'planning') h = planError() + vKapitalfluss(true);          // (settings that cannot be calculated: Kontor's standard is shown, and said)
     else if (S.tab === 'bookings') h = vBuchungen(await api('/api/runs'));
     else if (S.tab === 'tax') h = vSteuer();
+    else if (S.tab === 'accounting') h = await vBuchhaltung(S.sub);
     else if (S.tab === 'properties') h = vImmobilien(S.sub);
     else if (S.tab === 'setup') h = await vEinrichtung();
     else if (S.tab === 'accounts') h = await vKontenRegeln();
@@ -14050,6 +14207,8 @@ function bind(main) {
     startRun(false, freigabe);
   });
 
+  if (S.tab === 'accounting') buBind(main);
+
   // Steuer
   const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { S.steuerJahr = e.target.value; route(); });
   const se = $('#st-ent', main); if (se) se.addEventListener('change', e => { S.steuerEnt = e.target.value; route(); });
@@ -14371,7 +14530,7 @@ function bind(main) {
   for (const [id, url] of [['#diag2', '/api/diagnostics'], ['#diag3', '/api/diagnostics?names=1']]) { const d = $(id, main); if (d) d.addEventListener('click', () => downloadBy(d, url)); }
   const bks = $('#bk-save', main); if (bks) bks.addEventListener('click', async () => {
     const pw = $('#bk-pw', main).value; if (pw.length < 8) return toast(t('sicherungspasswort_mind_8'), 5000); if (pw !== $('#bk-pw2', main).value) return toast(t('passwoerter_ungleich'), 5000);
-    try { const r = await api('/api/backup', {password: pw}); const name = t('sicherung_datei', isoToday()); saveJson(r, name); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(savedNote(t('sicherung_erstellt'), name), 6000); } catch (e) { toast(e.message, 6000); }
+    try { const r = await api('/api/backup', {password: pw}); const name = t('sicherung_datei', isoToday()); saveJson(r, name); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(savedNote(t('sicherung_erstellt') + (r.files_left_out ? ' ' + tn('sicherung_ohne_dateien', r.files_left_out, r.files_left_out) : ''), name), r.files_left_out ? 12000 : 6000); } catch (e) { toast(e.message, 6000); }
   });
   // Kontor beenden (only at the Mac): asked first; the service ends once nothing is half done -- then this page says so
   const qg = $('#quit-go', main); if (qg) qg.addEventListener('click', async () => {

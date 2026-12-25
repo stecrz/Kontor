@@ -16,7 +16,7 @@ import assistant as A  # noqa: E402
 
 FOLDER = os.path.join(ROOT, *A.SCREEN_DIR)
 # every page of the menu, the side panels (drawer) and the assistant's own panel
-FILES = {"kontor", "overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts",
+FILES = {"kontor", "overview", "balance", "cashflow", "planning", "properties", "tax", "accounting", "transactions", "bookings", "categories", "accounts",
          "setup", "settings", "help", "log", "assistant", "drawer", "deadlines"}
 
 

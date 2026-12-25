@@ -53,7 +53,7 @@ class StoreDamaged(StoreError):
 # Schluessel
 # ---------------------------------------------------------------------------
 
-ENC_DIRS = ("chats",)                              # folders in the data folder whose files belong to the store (saved conversations)
+ENC_DIRS = ("accounting", "chats")                 # folders in the data folder whose files belong to the store (bookkeeping files, saved conversations)
 
 
 def _names(data_dir: str) -> list:
