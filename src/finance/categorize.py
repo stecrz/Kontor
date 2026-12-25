@@ -749,8 +749,8 @@ class Hints:
         """What the counterparty's past says: in this area where it has any there, else in all; amounts compared only in the
         transaction's currency. Categories counted (Counter): all of it (prior), per amount, per word of the purpose, per
         side of the split by amount. less: as if this transaction of it (its row; in this area and direction) had no category
-        (Kategorisieren → Auffällig) -- taken off what was counted once: the whole past read anew for each took 25 s at
-        100,000 transactions, four times that at twice as many."""
+        (Kategorisieren → Auffällig) -- taken off what was counted once: the whole past read anew for each of its
+        bookings is every one of them against every other."""
         for scope in (area, None):
             same, other = self._lot(kind, key, scope, sign), self._lot(kind, key, scope, -sign)
             if same is not None and (less is None or len(same.rows) > 1):

@@ -130,7 +130,10 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten;
   ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf;
   `check_quick`: die abgekürzten Wege der Neuberechnung – Texte falten, Kategoriezweige, Buchungen je Kategorie, Zellen der Excel-Dateien, Kopien – gegen den
-  ausgeschriebenen Weg, mit Zufallswerten)
+  ausgeschriebenen Weg, mit Zufallswerten; `Large`: die große Welt benutzt – 100.000 Umsätze im Nachtlauf (`random_large_world`), 4.000 je Push: Salden und
+  Umsätze je Konto aus MoneyMoneys Zeilen nachgerechnet, zufällige Suchen und Filter gegen die Zeile für Zeile, jede Anfrage mit einer
+  Antwort, die nicht mit den Umsätzen wächst, nach neuer Buchung, Zuordnung und Einstellung nichts Veraltetes, jede Seite gezeichnet,
+  die Liste bis zum letzten Umsatz gescrollt)
 - `test_kept` (was der Dienst Ausgerechnetes behält, `kept.py`: jede Änderung an Daten, Zuordnungen, Einstellungen, Sprache wirkt
   sofort – auch während der Bericht noch gerechnet wird oder etwas hin- und zurückgestellt wird –, wer liest, ändert nichts daran,
   nichts davon auf der Platte, mit dem Zurücksetzen weg). Neue Anfrage über `App.keep`: in `kept_requests` eintragen, dann vergleicht

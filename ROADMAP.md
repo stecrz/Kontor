@@ -1626,6 +1626,8 @@ anhängen – nie löschen.
   Danach die Seiten: was der Dienst ausgerechnet hat, behält er im Arbeitsspeicher, solange sich nichts ändert, worauf es beruht –
   erneut geöffnet Steuerformular 850 → 3 ms, Steuerpaket 490 → 4 ms, Positionen 790 → 3 ms, Voranmeldung 200 → 6 ms, Excel-Dateien
   410–510 → 7–80 ms, die Erinnerungen der Übersicht 1,8 s → 14 ms, der Bericht für die Seite 480 → 110 ms (umgesetzt in dieser Version).
+@@FIG5
+@@FIG6
 - **Buchungsregeln: was gebucht ist, auf einen Klick** (Nutzer, 2026-12-17 – „diese kleine hellgraue Zeile überall klickbar
   machen“; die Gegenbuchungen „sollte auch so heißen“: Gegenbuchungsregeln oder Auto-Gegenbuchungen): Jede Regel nennt, wie viele
   Buchungen sie schon gebucht hat – Darlehen und Beteiligungen „N gebucht“, Kontenspiegel „N gespiegelt“, Gegenbuchungsregeln

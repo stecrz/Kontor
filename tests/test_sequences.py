@@ -897,6 +897,9 @@ class Sequence:
             return
         few = self.few_pages()
         app.writing_done(60)
+        index = service._search_index(app)[::2]                # (what a search reads: taken over from the state before, transaction by transaction)
+        app._search_idx = None
+        self.t.assertTrue(index == service._search_index(app)[::2], "the search reads what a transaction said before")
         for _ in range(20):
             before = self.state()
             now = {p: self.call(p) for p in few}
