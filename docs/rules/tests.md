@@ -80,7 +80,8 @@ Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedac
   (`tests/data_worlds.py`) aus der Kennung ableiten, nicht aus dem Zufall der Welt – sonst ändern sich alle festen Fälle.
 - **Bedienung** (Knöpfe, Umschalter, Seitenfenster, Dialoge): `tests/test_clickpaths.py` – neue Bedienelemente in `TOGGLES` bzw.
   die Schritte (`do_*`), damit die Zufallsklicks sie treffen; die Prüfung nach jedem Schritt (Überlappung, Abschneiden, Zustand
-  beim erneuten Öffnen) gilt dann von selbst.
+  beim erneuten Öffnen) gilt dann von selbst. Ein neues Feld der Planung: ein Weg in `do_plan` (tippen, wählen, zurücknehmen; der
+  gespeicherte Wert steht danach im Feld).
 - **Was etwas ändert** (Zuordnen, Zurücknehmen, Regeln, Buchen, Einstellungen): `tests/test_sequences.py` (Bearbeitungsfolgen) bzw.
   `tests/test_settings_values.py` (jeder Wert jeder Einstellung).
 - **Rechenlogik**: `tests/test_fuzz.py`, `tests/test_cashflow.py` (`random_*`), `tests/test_scenarios.py`, `tests/test_worlds.py`,

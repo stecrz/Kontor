@@ -1992,6 +1992,11 @@ anhängen – nie löschen.
   längerer Arbeit eine stündliche geplante Aufgabe im Chat, die von selbst weitermacht. (umgesetzt in 3.18.326)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Planung: der Rest des laufenden Monats.** Der Plan beginnt beim heutigen Stand und plant ab dem nächsten Monat; was im
+  laufenden noch aussteht (Gehalt, Miete, Raten), fehlt – kurz nach Monatsbeginn liegt der Geldstand aller Planmonate um bis zu
+  einen Monat Einnahmen oder Ausgaben daneben. Heute steht das am Endstand, am tiefsten Geldstand und in der Hilfe. Empfehlung:
+  je Zeile den Plan des laufenden Monats abzüglich des schon Gebuchten als „noch erwartet“ rechnen, als eigene Planspalte neben
+  dem Ist (die Spalte des laufenden Monats bleibt reines Ist – Entschieden: „der laufende Monat trägt seinen Stand im Kopf“).
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
   Kalkulation rechnet netto, das Ist ist brutto, solange die Umsatzsteuer der ganzen GbR keiner Immobilie gehört; Empfehlung:
   Ist netto aus der Zeile Umsatzsteuer, wo sie zugeordnet ist, sonst Hinweis. (2) Vorfälligkeitsentschädigung bei einer
@@ -2192,14 +2197,6 @@ Fertig, wenn
 - der Assistent eigene Werkzeuge für BWA/SuSa, Lohnabrechnungen, Bewertung und Kennzahlen hat;
 - Tests mit erfundenen Exporten; ohne „Alpha“.
 
-## 5. Planung
-Ziel: Eine glaubwürdige Vorschau auf Vermögen und Liquidität.
-
-Fertig, wenn
-- die Planung aus den Ist-Zahlen fortschreibt (je Cashflow-Position, Budgets aus MoneyMoney), Darlehen und Immobilien einbezieht und Ereignisse kennt;
-- jede Zahl ihre Herkunft zeigt (Ist, Plan, Annahme); nichts wird geschätzt, ohne es so zu kennzeichnen;
-- Tests prüfen Fortschreibung, Zinseszins und Grenzen; Hilfe und Bilder aktuell; ohne „Alpha“.
-
 ## Investitionen (Nutzer, 2026-12-13)
 Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben Rechnung: was hineinging, was zurückkam, was sie wert ist.
 Die Seite und die Rechnung gibt es (`investments.py`; Jahre als Spalten statt aufklappbar – alles auf einen Blick).
@@ -2272,8 +2269,8 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   Stand und Anmeldedaten zugleich beschädigt, sperrt die Anmeldung („Schlüssel passt nicht“) – ein falscher Schlüssel sieht gleich aus.
 - Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
   Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
-- Planung und die Kalkulation einer Immobilie haben Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie
-  speichern sich seit 3.18.102 selbst).
+- Die Kalkulation einer Immobilie hat Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie speichern sich
+  seit 3.18.102 selbst, die Planung auch).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
 - MoneyMoney-Brücke: Betrag, Empfänger und Verwendungszweck einer Regelbuchung stehen für die Dauer des Aufrufs als Argument
   von `osascript` in der Prozessliste des Macs – Empfehlung: über die Standardeingabe; nur am Mac prüfbar.
@@ -2288,12 +2285,10 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   Seite. Bekannt: die Belegsumme bleibt leer, wo zwischen Summenwort und Betrag ein anderes Wort steht; ein fremder Name mit Tag
   und Monat ohne Jahr geht bei der Internetsuche hinaus (der Filter kennt nur eigene Namen); „Merk dir das, ne?“ gilt als Nein;
   steht das geänderte Wort einer Notiz in einer Frage von dir, gilt es als gesagt.
-- Planung (Alpha): Ob eine Rate „Nach Kategorie“ zum Darlehen einer Kalkulation gehört, ordnet Kontor nur zu, wo es eindeutig ist
+- Planung: Ob eine Rate „Nach Kategorie“ zum Darlehen einer Kalkulation gehört, ordnet Kontor nur zu, wo es eindeutig ist
   (ein Darlehen, oder alle mit demselben Auszahlungsmonat); sonst plant es aus der Kalkulation und nennt unter dem Darlehensplan,
   dass die Rate doppelt stehen kann. Mit mehreren Darlehen erscheint dieser Hinweis oft – Empfehlung: eine gemeinsame Zuordnung
-  ab dem Monat, in dem alle Raten laufen (in 300 Zufallsfällen nie still falsch, 67 statt 105 Hinweise). Im Monat des Wechsels
-  von der Kategorie aufs Darlehenskonto steht die Rate doppelt, bis der Monat danach abgeschlossen ist. Eine Sicherung mit
-  Planeinträgen falscher Art wird abgelehnt, ohne den Eintrag zu nennen.
+  ab dem Monat, in dem alle Raten laufen (in 300 Zufallsfällen nie still falsch, 67 statt 105 Hinweise).
 - Kontostände aus einer Datei mit Komma als Trennzeichen: eine vollständige Zeile unter einer Kopfzeile, die jede Spalte benennt,
   gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); „31.02.25“ wird als Februar gelesen; eine Liste
   mit Kontenspalte und zwei unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt); in
