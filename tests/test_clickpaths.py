@@ -250,6 +250,21 @@ PLAN_KEPT = r"""(() => { const out = [], kept = k => LS.get(PLAN_KEYS[k]) === '1
   const bp = document.querySelector('#bch-plan');
   if (bp && (bp.classList.contains('on') !== !!S.bchPlan || bp.getAttribute('aria-pressed') !== String(!!S.bchPlan))) out.push('Knopf der Bilanz-Grafik ' + on(bp.classList.contains('on')) + ', es gilt ' + on(S.bchPlan));
   return out; })()"""
+# the planning's outlook: as wide and tall as drawn for its room, its lowest cash the one the service names (in today's money too: a
+# smaller figure of the same month, or an earlier low), every event that counts marked, and the plan's end the end of its rows
+PLAN_OUTLOOK = r"""(() => { const box = document.querySelector('#plo-plot'), svg = document.querySelector('#plo-svg'), D = S.DATA && S.tab === 'planning' ? B() : null;
+  if (!box || !D || !D.plan_figures || document.querySelector('#main .loading')) return D && (D.plan_months || []).length && document.querySelector('#main .ptable') && !box ? ['Planung ohne Vorschau'] : [];
+  const out = [], vb = (svg.getAttribute('viewBox') || '').split(' ').map(Number), r = svg.getBoundingClientRect(), d = PLO.d, low = D.plan_figures.lowest_cash, z = d.months.length - 1;
+  if (!vb[3] || Math.abs(r.width - vb[2]) > 1 || Math.abs(r.height - vb[3]) > 1) out.push('Vorschau ' + Math.round(r.width) + ' × ' + Math.round(r.height) + ' px, gezeichnet ' + vb.slice(2).join(' × '));
+  if (Math.abs(vb[2] - Math.max(260, box.clientWidth)) > 1) out.push('Vorschau für ' + vb[2] + ' px gezeichnet, Platz ' + box.clientWidth);
+  if (d.months[z] !== D.plan_months[D.plan_months.length - 1]) out.push('Vorschau endet ' + d.months[z] + ', der Plan ' + D.plan_months[D.plan_months.length - 1]);
+  if (!S.real && (d.months[d.low] !== low.month || Math.abs(d.cash[d.low] - low.amount) > 0.005)) out.push('tiefster Geldstand ' + d.months[d.low] + ', der Dienst nennt ' + low.month);
+  if (d.cash.slice(d.ist).some(v => v < d.cash[d.low])) out.push('tiefster Geldstand ist nicht der tiefste');
+  if (d.events.length !== D.plan_events.length) out.push(d.events.length + ' Ereignisse markiert, ' + D.plan_events.length + ' zählen');
+  if (svg.querySelectorAll('.pl-low').length !== 1) out.push('tiefster Geldstand nicht markiert');
+  if (/NaN|undefined|Infinity/.test(svg.innerHTML + document.querySelector('#plo-stats').textContent)) out.push('Vorschau mit ungültigen Zahlen');
+  svg.querySelectorAll('text').forEach(x => { const q = x.getBoundingClientRect(); if (q.width && (q.left < r.left - 1 || q.right > r.right + 1)) out.push('Vorschau: „' + x.textContent + '“ ragt hinaus'); });
+  return out.slice(0, 4); })()"""
 # the marked element is one of the two: which state it switches
 PLAN_PRESS = r"""(() => { const e = document.querySelector('[data-cp]'); return !e ? null : e.id === 'bch-plan' ? 'bchPlan' : e.querySelector && e.querySelector('#planan') ? 'plan' : null; })()"""
 # Umsätze & Belege, the account list beside the transactions: hidden as the device keeps it; hidden, no edge before the list (it starts
@@ -1009,6 +1024,13 @@ class Walk:
             self.problem("Empfohlene Kategorien: %s" % x)
         for x in self.js(PLAN_KEPT):
             self.problem("Plan: %s" % x)
+        # (drawn at once at the page's width; a width that changed: with the next frame)
+        got = self.js(PLAN_OUTLOOK)
+        if got:
+            self.pg.wait_for_timeout(300)
+            got = self.js(PLAN_OUTLOOK)
+        for x in got:
+            self.problem("Vorschau der Planung: %s" % x)
         # Investitionen in whatever state the path left them (an account of no investment, one not set up, a tab of a property):
         # every control explained by a tooltip or a "?" -- as the tour asks of its one state (3.18.284: the buttons beside an
         # account of no investment had none)

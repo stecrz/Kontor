@@ -3615,7 +3615,8 @@ class Assistant:
                           **({"plan_setting": {k: setting[k] for k in ("interest_percent_pa", "model", "payment") if setting.get(k) not in (None, "")}} if setting else {})})
         return {"area": (ds.get("area_names") or {}).get(key), "plan_months": [pm[0], pm[-1]] if pm else [],
                 "parameters": {k: v for k, v in plan.items() if not isinstance(v, (dict, list))},
-                "model": plan.get("model") or "own", "defaults": plan.get("defaults") or {}, "key_figures_next_12_months": b.get("plan_figures") or {},
+                "model": plan.get("model") or "own", "defaults": plan.get("defaults") or {}, "key_figures_next_12_months": {k: v for k, v in (b.get("plan_figures") or {}).items() if k != "lowest_cash"},
+                "lowest_planned_bank_balance": (b.get("plan_figures") or {}).get("lowest_cash"),          # (of the whole plan, not of twelve months)
                 "events": [{k: e.get(k) for k in ("text", "month", "amount", "kind", "recurrence", "date_to", "active")} for e in (plan.get("events") or [])[:30]],
                 "rows": rows, "liabilities": loans, "planned_net_worth": {m: _num((proj.get("net_worth") or {}).get(m)) for m in ends},
                 "planned_bank_balance": {m: _num((proj.get("cash") or {}).get(m)) for m in ends},

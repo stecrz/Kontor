@@ -18672,7 +18672,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.evaluate("plan({row: 'expenses/Wohnen', month: '%s', value: ''})" % pm[2]); until(pg, "!(B().plan.rows || {})['expenses/Wohnen']")
                 # in today's money a cell takes no value of your own; its tooltip names the figure shown and where to change it
                 pg.wait_for_selector(cell + ".editable"); nominal = pg.inner_text(cell).strip()
-                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".legend .pill")
+                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".pl-legend .pill")
                 self.assertEqual(pg.eval_on_selector_all("td.plan.editable", "e => e.length"), 0)
                 tip, real = pg.get_attribute(cell, "data-tip"), pg.inner_text(cell).strip()
                 self.assertNotEqual(real, nominal); self.assertIn("In heutiger Kaufkraft: " + real, tip); self.assertIn("ausschalten", tip); self.assertNotIn("Doppelklick", tip)
@@ -18776,6 +18776,85 @@ class PageLogicBrowserTest(unittest.TestCase):
             self._close(d, app, srv)
 
 
+class PlanningPageTest(unittest.TestCase):
+    """The page Planung as it is worked with: the outlook on top (actual and plan in one course, the lowest cash, the events)."""
+
+    _page = PageFlowsBrowserTest._page
+
+    @staticmethod
+    def _open(pg, app, store, plan=None):
+        """The planning of the main area with these settings; -> (area, its plan as saved now)."""
+        P = pg.evaluate("S.DATA.main_area")
+        if plan:
+            store.save("plan.json", {"areas": {P: plan}}); app.rebuild_report(wait=True, grund="t")
+            pg.reload(); wait_shell(pg)
+        pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
+        return P, lambda: (app.plan_all()["areas"].get(P) or {})
+
+    def test_the_outlook(self):
+        """Net worth and cash in one course: solid what was, dashed the plan; the figures above it are the table's last month and
+        the lowest cash the service names; events that count are marked, one switched off is not; a month shows its figures and
+        says whether they are actual or planned; a click takes the table there; in today's money the plan's figures change."""
+        ev = lambda i, text, kind, amount, month, **kw: dict({"id": i, "text": text, "kind": kind, "amount": amount, "month": month, "recurrence": "once", "active": True}, **kw)
+        plan = {"horizon_months": 24, "events": [ev("e1", "Dach", "expense", 60000.0, "2027-06"), ev("e2", "Erbe", "income", 30000.0, "2028-02"), ev("e3", "aus", "expense", 9.0, "2027-08", active=False)]}
+        num = "s => +document.querySelector(s).textContent.replace(/[^0-9−-]/g, '').replace('−', '-')"
+
+        def check(pg, app, store, dialogs):
+            self._open(pg, app, store, plan)
+            pg.wait_for_selector("#plo-svg .pl-low")
+            # above the parameters and the table; both courses with an actual and a planned part
+            self.assertTrue(pg.evaluate("(() => { const y = s => document.querySelector(s).getBoundingClientRect().top; return y('.pl-out') < y('#p_model') && y('#p_model') < y('.ptable'); })()"))
+            self.assertEqual(pg.evaluate("['.bch-nw:not(.plan):not(.run)', '.bch-nw.plan', '.bch-nw.run'].map(c => document.querySelectorAll('#plo-svg path' + c).length)"), [4, 4, 4])          # (two courses, each part a line and its edge)
+            self.assertEqual(pg.evaluate("['plan', 'run'].map(c => [...document.querySelectorAll('#plo-svg .bch-nw.' + c)].some(x => getComputedStyle(x).strokeDasharray !== 'none'))"), [True, True])
+            end, nw, cash, low = pg.evaluate("(() => { const D = B(), m = D.plan_months[D.plan_months.length - 1], pr = D.balance.projection; return [m, pr.net_worth[m], pr.cash[m], D.plan_figures.lowest_cash]; })()")
+            at = "#plo-stats .k:nth-child(%d) .v"
+            self.assertEqual([pg.evaluate(num, at % i) for i in (1, 2, 3)], [round(nw), round(cash), round(low["amount"])])
+            self.assertEqual(low["month"], "2027-06"); self.assertLess(low["amount"], 0)
+            self.assertIn("neg", pg.get_attribute(at % 3, "class")); self.assertIn("Jun 27", pg.inner_text("#plo-stats .k:nth-child(3)"))
+            # what the net worth at the end is made of: from the actual state to the plan's, to the cent
+            tip = pg.get_attribute("#plo-stats .k:nth-child(1)", "data-tip").split("\n")
+            self.assertTrue(tip[0].startswith("Ist ") and tip[-1].startswith("= Plan Ende"), tip)
+            cents = lambda line: int(re.sub(r"[^0-9]", "", re.search(r"[-−]?[0-9.]+,[0-9]{2} €", line).group(0))) * (-1 if re.search(r"[-−] ?[0-9.]+,", line) else 1)
+            self.assertLessEqual(abs(sum(cents(x) for x in tip[:-1]) - cents(tip[-1])), len(tip), tip)
+            # the events that count, by name; the one switched off not
+            self.assertEqual(pg.eval_on_selector_all("#plo-svg .pl-ev", "e => e.length"), 2)
+            self.assertEqual(pg.eval_on_selector_all("#plo-svg .pl-evt", "e => e.map(x => x.textContent)"), ["Dach", "Erbe"])
+            # a month under the pointer: its figures, planned or actual, its event; a click takes the table there
+            place = "m => { const r = document.querySelector('#plo-svg').getBoundingClientRect(); return [r.left + PLO.geo.x(PLO.d.months.indexOf(m)), r.top + 60]; }"
+            pg.mouse.move(*pg.evaluate(place, "2027-06"))
+            until(pg, "!document.querySelector('#plo-tip').classList.contains('hidden')")
+            tip = pg.inner_text("#plo-tip")
+            for want in ("Juni 2027", "Plan", "Dach", "−60.000 €", "-" + "{:,}".format(abs(round(low["amount"]))).replace(",", ".") + " €"):
+                self.assertIn(want, tip)
+            pg.mouse.move(*pg.evaluate(place, "2025-03")); until(pg, "document.querySelector('#plo-tip').textContent.includes('März 2025')")
+            self.assertIn("Ist", pg.inner_text("#plo-tip")); self.assertNotIn("Plan", pg.inner_text("#plo-tip"))
+            pg.mouse.click(*pg.evaluate(place, "2028-02")); until(pg, "(() => { const w = document.querySelector('.wrap.snap').getBoundingClientRect(), c = document.querySelector('.ptable th[data-key=\"2028-02\"]').getBoundingClientRect(); return c.left > w.left && c.right < w.right; })()")
+            pg.mouse.move(2, 2); until(pg, "document.querySelector('#plo-tip').classList.contains('hidden')")
+            # in today's money: the plan's end smaller, said
+            pg.evaluate("S.real = true; route()"); until(pg, "S.tab === 'planning' && !!PLO.d && Math.round(PLO.d.nw[PLO.d.nw.length - 1]) < %d" % round(nw))
+            until(pg, "document.querySelector('#plo-stats .v') && document.querySelector('.pl-out').textContent.includes(t('planwerte_in_heutiger_kaufkraft'))")
+            # years: at least the last 36 months of what is known, the same plan
+            pg.evaluate("S.real = false; S.mode = 'years'; route()"); until(pg, "PLO.d && PLO.d.months[PLO.d.months.length - 1] === '%s' && document.querySelector('#modus-seg [data-m=years], #modus-seg .on') && S.mode === 'years'" % end)
+            self.assertEqual(pg.evaluate("[PLO.d.months[PLO.d.low], PLO.d.events.length]"), ["2027-06", 2])
+        self._page(check)
+
+    def test_the_outlook_on_the_iphone(self):
+        """As wide as the screen, nothing to scroll sideways; a tap shows a month's figures, a tap elsewhere closes them."""
+        def check(pg, app, store, dialogs):
+            self._open(pg, app, store)
+            pg.wait_for_selector("#plo-svg .pl-low")
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            pg.evaluate("document.querySelector('.pl-out').scrollIntoView({block: 'center'})")
+            x, y = pg.evaluate("(() => { const r = document.querySelector('#plo-svg').getBoundingClientRect(); return [r.left + PLO.geo.x(PLO.d.months.length - 3), r.top + 60]; })()")
+            pg.touchscreen.tap(x, y); until(pg, "!document.querySelector('#plo-tip').classList.contains('hidden')")
+            self.assertIn("Plan", pg.inner_text("#plo-tip"))
+            box, tip = pg.evaluate("['#plo-plot', '#plo-tip'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.right]; })")
+            self.assertTrue(tip[0] >= box[0] - 1 and tip[1] <= box[1] + 1, (box, tip))
+            x, y = pg.evaluate("(() => { const r = document.querySelector('#plo-stats').parentNode.getBoundingClientRect(); return [r.left + 5, r.top + 5]; })()")
+            pg.touchscreen.tap(x, y); until(pg, "document.querySelector('#plo-tip').classList.contains('hidden')")
+        self._page(check, phone=True)
+
+
 class LockEmptiesTest(unittest.TestCase):
     """Locked, nothing of Kontor's data stays in the page -- held against every top-level part of web/app.js that changes while
     the page runs: lockWipe empties it (back to what it held before the first sign-in), or it is named in NO_DATA with the reason
@@ -18799,6 +18878,7 @@ class LockEmptiesTest(unittest.TestCase):
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
             "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
             "SEEK": ["run"],          # (the quick search: its count of jumps, so that one on its way ends)
+            "PLO": ["ro"],
             "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
         if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);
@@ -18996,7 +19076,7 @@ class LockEmptiesTest(unittest.TestCase):
                 pg.press(cell + " input", "Escape"); pg.wait_for_selector(cell + ":not(:has(input))"); self.assertFalse(keeps())
                 pg.fill("#p_infl", "7"); self.assertTrue(keeps()); pg.fill("#p_infl", "2"); self.assertFalse(keeps())          # back to what it was: no input
                 pg.evaluate("route()"); pg.wait_for_selector("#p_model"); self.assertFalse(keeps())
-                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".legend .pill"); self.assertFalse(keeps())          # a switch acts at once: no input
+                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".pl-legend .pill"); self.assertFalse(keeps())          # a switch acts at once: no input
                 pg.click("label.switch:has(#realan)"); pg.wait_for_selector(cell + ".editable")
                 pg.fill(".ev-row:last-child .ev-text", "Urlaub"); self.assertTrue(keeps())
                 self.assertEqual(lock_and_back(), [True, True, True])

@@ -1631,7 +1631,16 @@ input.invalid { border-color:var(--neg) !important; }
 #help-body a.app-jump::after { content:"\2009\2197"; font-weight:400; opacity:.7; }
 #help-body a.app-jump:hover, #help-body a[href^="#help/"]:hover { text-decoration:underline; text-decoration-color:currentColor; }
 /* Planung: the plan's key figures (three, not stretched over the page), a rule of a row's own (marked), the question before replacing */
-.plan-kpis { max-width:660px; margin:0 0 12px; } .plan-kpis .k.tipped { text-decoration:none; } .plan-kpis .k.tipped .l { text-decoration:underline dotted var(--faint); text-underline-offset:3px; }
+.pl-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(max(100px, (100% - 70px) / 6), 1fr)); gap:10px 14px; margin:2px 0 10px; } .pl-stats > .kpis { display:contents; }          /* (six in a line, three at the iPhone) */
+.pl-stats .k { background:none; border:0; border-radius:0; padding:0; min-width:0; } .pl-stats .k.tipped { text-decoration:none; } .pl-stats .k.tipped .l { text-decoration:underline dotted var(--faint); text-underline-offset:3px; }
+.pl-stats .k .v { font-size:17px; white-space:nowrap; } .pl-stats .k .v.neg { color:var(--neg); } .pl-stats .k .s { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+@media (max-width:700px) { .pl-stats .k .v { font-size:14px; } }
+.pl-out { padding-bottom:10px; } .pl-plot { min-height:220px; } .pl-plot .bch-tip { top:0; }
+.pl-ttl { font-size:11.5px; font-weight:600; fill:var(--fg); }
+.pl-minus .lc-area { opacity:.3; }
+.pl-ev, .pl-legend .e { fill:var(--fg); stroke:var(--head); stroke-width:1; } .pl-evl { stroke:var(--fg); opacity:.22; stroke-dasharray:1 3; } .pl-evb { stroke:var(--fg); stroke-width:3; stroke-linecap:round; opacity:.55; } .pl-evt { font-size:10.5px; fill:var(--muted); }
+.pl-low { fill:var(--head); stroke:var(--fg); stroke-width:1.8; } .pl-lowt { font-size:11px; font-weight:600; fill:var(--fg); text-anchor:middle; font-variant-numeric:tabular-nums; paint-order:stroke; stroke:var(--head); stroke-width:3px; stroke-linejoin:round; } .pl-low.neg { stroke:var(--neg); } .pl-lowt.neg { fill:var(--neg); }
+.pl-legend { align-items:center; } .pl-legend path:not(.e) { stroke:var(--fg); stroke-width:2; fill:none; } .pl-legend path.p { stroke-dasharray:4 3; opacity:.7; } .pl-legend em { font-style:normal; }
 @media (min-width:701px) { .ptable td:first-child { max-width:540px; } }          /* a row's rule beside its name: method, amount, increase, ✓, ↺ never cut off */
 .ptable td.tipped { text-decoration:none; cursor:default; } .ptable td.tipped.editable { cursor:cell; }          /* every plan figure explains itself: not underlined each */
 .tag.own { color:var(--fg); box-shadow:inset 0 0 0 1px var(--line-2); }
