@@ -138,7 +138,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `test_area_report` (Monats- und Jahresbericht je Bereich: das PDF zurückgelesen – jede Zeile gegen Bilanz, Cashflow, Mietverträge und
   Restschuld, jede Tabelle geht in jeder Spalte auf, jeder Betrag der Sätze ist einer der Zahlen, Unbekanntes „unbekannt“, höchstens
   zwei Seiten, nichts übereinander, Abgewähltes nirgends; ein Monat von Hand gerechnet; Zufallsläufe aus `test_worlds` und erfundenen
-  Bereichen jeder Größe mit eigenem Nachtjob; der Dienst: Vorschau ohne Spur, alle Bereiche oder keiner, Mieten früherer Zeiträume)
+  Bereichen jeder Größe mit eigenem Nachtjob; in den Datenwelten (`check_data_world`: was der Dienst
+  ausgibt, samt jeder Frist aus „Fristen & Termine“; eigener Nachtjob); der Dienst: Vorschau ohne Spur, alle Bereiche oder keiner, Mieten früherer Zeiträume)
 - `test_letters` (Kontors eigene PDFs und die Dauermietrechnung: das PDF zurückgelesen – Querverweistabelle, Längen, Text in WinAnsi,
   Zeilen in den Rändern, nichts übereinander, Seite n von m, gleiche Bytes, ein langes Wort in linearer Zeit; § 14 UStG, Pflichtangaben
   ganz (umbrochen, nie gekürzt), Empfänger nötig, Beträge auf den Cent, Nummernkreis, neue fällig bei Stufe oder geändertem Betrag;

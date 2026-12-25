@@ -4,6 +4,7 @@ unknown balances stand as "unbekannt", never as the balance carried back; the se
 two A4 pages, nothing over anything, nothing outside the margins -- in worlds of bookings and in made-up areas of every size. The
 service (only closed periods, the preview keeps nothing, made after the click, never over a file, never in the demo). All names
 and amounts are made up."""
+import itertools
 import json
 import os
 import random
@@ -1024,6 +1025,12 @@ def check_data_world(t, run, ds):
                 t.assertEqual(said, want, at)
 
 
+def few(name):
+    """Random data worlds: each is a whole Kontor -- four by hand and on a push, at night as many as fit."""
+    got = F.fuzz_seeds(name)
+    return got if DW.at_night() else itertools.islice(got, 4)
+
+
 class InDataWorlds(unittest.TestCase):
     """The reports a whole Kontor gives out, on the data worlds (data_worlds.py) -- synced, asked over http."""
 
@@ -1040,7 +1047,7 @@ class InDataWorlds(unittest.TestCase):
                 self.world(data_worlds.World(name))
 
     def test_random_data_worlds(self):
-        for seed in DW.seeds("Berichte in Datenwelten"):
+        for seed in few("Berichte in Datenwelten"):
             with self.subTest(seed=seed), F.case(seed):
                 self.world(data_worlds.World(seed=seed))
 
