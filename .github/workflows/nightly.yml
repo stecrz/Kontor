@@ -47,6 +47,8 @@ jobs:
           - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Buchungsregeln 4 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Abruf in MoneyMoney (Konten in zufälliger Reihenfolge, Änderung während des Lesens) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_fetches", fixed: "1000", minutes: "30"}
+          - {name: "Nachrichten während einer Antwort des Assistenten · feste + neue Fälle", tests: "tests/test_assistant.py -k random_meanwhile", fixed: "100", minutes: "30"}
+          - {name: "Hängendes Modell (wie lange es still sein darf, schnelle und langsame Macs) · feste + neue Fälle", tests: "tests/test_assistant.py -k random_silences", fixed: "1000", minutes: "10"}
           - {name: "Modell laden (Abbruch, Fortsetzen, Quelle weg, Bildteil) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_downloads", fixed: "1000", minutes: "30"}
           - {name: "Cashflow · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_add_up", fixed: "1000"}
           - {name: "Sparen je Bank (Depots, Festgeld, Sparpläne bei mehreren Banken) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_saving_by_bank", fixed: "1000"}
@@ -59,7 +61,7 @@ jobs:
           - {name: "Jahreswechsel (10-Tage-Regel: Vorschläge, Wahl, Regeln) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_turn_of_year", fixed: "1000"}
           - {name: "Vorsteuer aus der E-Rechnung (mehrere Sätze, Gutschrift, Teilzahlung, Skonto, Anzahlung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_einvoice_input_tax", fixed: "1000", minutes: "20"}
           - {name: "E-Rechnungen mit Anzahlungen (vorher, am Tag danach, in Teilen gezahlt: nie mehr als ausgewiesen) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_advances", fixed: "1000", minutes: "20"}
-          - {name: "Umsatzsteuer-Voranmeldung (Sätze, Rechnungsdatum, Soll/Ist, Monat/Quartal, Fristverlängerung, abgegeben) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_vat_returns", fixed: "1000"}
+          - {name: "Umsatzsteuer-Voranmeldung (Sätze, Rechnungsdatum, Soll/Ist, Monat/Quartal, Fristverlängerung, abgegeben, fehlende Rechnung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_vat_returns", fixed: "1000"}
           - {name: "Umsatzsteuer: Miete um den Jahreswechsel (früh oder spät gezahlt, jede Zahlung in genau einem Jahr) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_sales_paid", fixed: "1000", minutes: "20"}
           - {name: "Umsatzsteuer aus den Mietverträgen (früh, spät, in Teilen, nie gezahlt, zurückgebucht, uneinbringlich, Wechsel Ist/Soll; alle pünktlich: Soll = Zahlungen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_agreed", fixed: "1000"}
           - {name: "Umsatzsteuer aus den Mietverträgen, gemischt (ohne Angabe, zu viel, erstattet, Abrechnung, ohne Kategorie, mehrere Verträge, Unbekannte: jede Zahlung einmal) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_mixed", fixed: "1000"}
@@ -67,14 +69,17 @@ jobs:
           - {name: "Umsatzsteuer aus Mietverträgen neben E-Rechnungen (keine Kennzahl der einen Seite ändert die der anderen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside", fixed: "1000", minutes: "20"}
           - {name: "Anlage V (Zeilen je Objekt, Miete nach Mietvertrag, Hausgeld, § 82b, Umsatzsteuer, Anteile) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_rental_forms", fixed: "1000", minutes: "60"}
           - {name: "Belegart und Rechnungsdatum aus dem Text des Belegs (nie ein falsches Datum) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_hints", fixed: "1000"}
+          - {name: "Summe aus dem Text des Belegs (Gutschein, Trinkgeld, Rückgeld, Steuertabelle – nie eine falsche) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_totals", fixed: "1000"}
           - {name: "Belegart und Rechnungsdatum setzen (einzeln, mehrere auf einmal, gelesen dazwischen) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_edits", fixed: "1000"}
           - {name: "E-Rechnungen (CII, UBL: erzeugt und auf den Cent zurückgelesen) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_read_back", fixed: "1000", minutes: "20"}
           - {name: "E-Rechnungen mit falschem Betrag (nie still verwendet) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_wrong_amounts", fixed: "1000", minutes: "20"}
           - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}
           - {name: "Immobilie wie ein Depot (Kauf, Verkauf, Kosten, Umsatzsteuer, Ast unter beliebiger Gruppe) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_lives", fixed: "1000"}
           - {name: "Investitionen einrichten (Konten ohne Investition, Vorschläge, Schritte) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_setups", fixed: "1000"}
-          - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
+          - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Miete ohne Vertrag, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
           - {name: "Mietkonto (wer pünktlich zahlt, ist nie im Rückstand: Texte, Zahltage, Beginn der Buchungen, mehrere Verträge) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_paid_on_time", fixed: "1000"}
+          - {name: "Sicherheitslage (Fehlversuche, Sicherung, FileVault, unbenutztes iPhone) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_safety", fixed: "1000", minutes: "5"}
+          - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
           - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
           - {name: "Briefvorlage (PDF lesbar, Schrift eingebettet, Logo – PNG auf das Byte, JPEG ohne Metadaten –, Beträge auf den Cent, Ränder) · feste + neue Fälle", tests: "tests/test_letters.py -k random_letters", fixed: "1000"}

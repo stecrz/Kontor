@@ -852,6 +852,10 @@ body.as-page .as-head { border-bottom:0; padding:0 10px 4px 16px; } body.as-page
 .as-mic > *, .as-add > *, .as-go > *, .as-x > * { pointer-events:none; }          /* the click lands on the button, whatever is drawn in it */
 .as-add { flex:none; width:30px; height:30px; padding:0; border:0; border-radius:15px; background:none; color:var(--muted); display:inline-flex; align-items:center; justify-content:center; }
 .as-add:hover { color:var(--fg); background:none; filter:none; }
+/* pointing at a place of the page instead of a right click: only where there is none (a touch screen), beside a page the assistant reads */
+.as-add.as-point { display:none; margin-left:-4px; } @media (hover:none) { body:not(.as-page):not(.as-blind) .as-field:not(.dict) .as-point { display:inline-flex; } }
+.as-pointing { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:70; display:flex; align-items:center; gap:12px; width:max-content; max-width:calc(100vw - 24px); padding:8px 8px 8px 16px; border:1px solid var(--line); border-radius:14px; background:var(--head); box-shadow:var(--shadow); font-size:13.5px; }
+.as-pointing button { flex:none; } body:has(> .as-pointing) .toast { bottom:calc(76px + env(safe-area-inset-bottom)); }
 .as-go.hidden { display:none; }
 .as-mic.rec { background:var(--neg); border-color:var(--neg); color:#fff; animation:asrec 1.4s ease-in-out infinite; } .as-mic .as-rec-t { font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
 .as-mic.busy { opacity:1; } .as-mic.start { cursor:default; filter:none; transform:none; } .as-mic .spin { margin:0; } @keyframes asrec { 50% { box-shadow:0 0 0 5px color-mix(in srgb, var(--neg) 28%, transparent); } } @media (prefers-reduced-motion: reduce) { .as-mic.rec { animation:none; } }
@@ -938,6 +942,12 @@ textarea { width:100%; min-height:90px; font-family:ui-monospace, Menlo, monospa
 input.depreciation { width:110px; text-align:right; font-variant-numeric:tabular-nums; }          /* Steuer: the AfA as the figures beside it */
 #im-result td.nowrap { white-space:nowrap; } .im-kpis .k.tipped { text-decoration:none; } .im-kpis .k.tipped .l { text-decoration:underline dotted var(--faint); text-underline-offset:3px; }          /* a figure that explains itself: its name underlined, as the plan's key figures */
 /* a partner's fields, each with its name above it: once above the first row in a wide window (as a table's heading), at every row where the row breaks (the iPhone) */
+/* an input with the note on where it comes from: ✎ shows with the pointer or the keyboard (always where there is no pointer, or a note), its text below */
+.im-f { display:grid; grid-template-columns:minmax(0, 260px) 26px; justify-content:start; align-items:center; gap:0 2px; min-width:0; }
+button.im-note { padding:2px 6px; opacity:0; } :is(.im-f, [data-kp]):is(:hover, :focus-within) .im-note, .im-note.on { opacity:1; } @media (hover:none) { button.im-note { opacity:.5; } }
+.im-note-t { grid-column:1; min-width:0; margin-top:2px; font-size:11.5px; color:var(--muted); cursor:text; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.im-f input.im-note-i { grid-column:1; margin-top:3px; font-size:12px; padding:3px 8px; } [data-kp] :is(.im-note-t, .im-note-i) { flex:0 0 100%; max-width:282px; margin-top:-6px; }
+[data-kp] .im-ges-f:first-child { flex:0 1 160px; min-width:0; } [data-kp] .im-ges-f:first-child input { width:100%; min-width:0; } #im-kposten [data-kp] > button { margin-left:-8px; } @media (max-width:600px) { [data-kp] .im-ges-f:first-child { flex:1 1 90px; } }
 .im-ges-f { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); } #im-ges .row, #im-kposten .row, .b-ges .row { align-items:flex-end; }
 @media (min-width:601px) { #im-ges .row:not(:first-child) .im-ges-f span, #im-kposten .row:not(:first-child) .im-ges-f span, .b-ges .row:not(:first-child) .im-ges-f span { display:none; } }
 .b-ges .chk { padding-bottom:4px; } .b-ges-row .b-ges-add { margin-top:6px; }
@@ -1342,6 +1352,10 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
 .kd-cmp { row-gap:6px; margin:8px 0 2px; } .kd-row:not(.kd-other-row) { align-items:baseline; } .kd-l { grid-column:1; } .kd-row > button { grid-column:2; white-space:nowrap; }          /* (a wrapping category: its choice by its first line) */
 .kd-p { grid-column:3; justify-self:end; margin-left:0; white-space:nowrap; }
 .kd-c { grid-column:4 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; min-width:0; } .kd-c > b { min-width:0; overflow-wrap:anywhere; } .kd-c > .kd-other { padding-left:0; white-space:nowrap; }          /* ("Andere …" after Kontor's suggestion: another category instead) */
+.ls-loose { display:grid; grid-template-columns:minmax(0, 1fr) max-content max-content max-content; gap:6px 14px; align-items:center; } .ls-loose > h3 { grid-column:1 / -1; margin:0 0 2px; }          /* (rent no lease claims: who, how often, how much, whose) */
+.ls-lo { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; align-items:center; } .ls-lo-who { min-width:0; overflow-wrap:anywhere; } .ls-lo-sum { justify-self:end; font-weight:600; color:var(--pos); } .ls-loose-box:not(:empty) { margin-bottom:12px; }
+@media (max-width:700px) { .ls-loose { grid-template-columns:minmax(0, 1fr) max-content; } .ls-lo { row-gap:4px; margin-bottom:6px; } .ls-lo-who { grid-column:1; } .ls-lo-who > .small { display:block; white-space:nowrap; } .ls-lo-sum { grid-column:2; grid-row:1; align-self:start; } .ls-lo-n { grid-column:1; } .ls-lo-go { grid-column:2; justify-self:end; } .ls-lo-to { max-width:46vw; } }
+.kp-row > button { grid-column:1; } .kp-row > .kd-c { grid-column:2 / -1; } .kp-list + .kp-h { margin-top:22px; }          /* (a payment that stands out: seen, and what about it) */
 .kd-other-row .kd-c { grid-column:2 / -1; align-items:center; flex-wrap:nowrap; } .kd-kat { flex:0 1 420px; min-width:0; } .kd-change { flex:none; }          /* (the field where the buttons stand, "Eintragen" behind it) */
 @media (max-width:700px) {          /* the label above, the choice and percentage before the category */
   .kd-list { grid-template-columns:max-content max-content minmax(0, 1fr) max-content max-content; } .kd-cmp { row-gap:2px; } .kd-row + .kd-row { margin-top:6px; }
@@ -1359,7 +1373,7 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
 .row-going { opacity:0; transition:opacity .5s ease-out; pointer-events:none; }          /* a row you dealt with: fades out (rowDone), then the rows below move up */
 .row-gone { max-height:0 !important; padding-block:0 !important; border-width:0 !important; margin-top:-8px; box-shadow:none !important; overflow:hidden;
   transition:max-height .4s ease-in-out, padding .4s ease-in-out, margin .4s ease-in-out, border-width .4s ease-in-out; }
-.kz-group, .kd-group { isolation:isolate; } :is(.kz-group, .kd-group) .num.neg { color:var(--neg); } :is(.kz-group, .kd-group) .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; }
+.kz-group, .kd-group, .kp-group { isolation:isolate; } :is(.kz-group, .kd-group, .kp-group) .num.neg { color:var(--neg); } :is(.kz-group, .kd-group, .kp-group) .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; }
 /* a group's head line (Offen and Auffällig): name, accounts and IBAN on the left; dates, count, sum and "Umsätze" at the right, each
    in a column down the page -- the card, its contents and its head take the list's columns (subgrid), counted from the end (the same
    rules for both lists); the lines below and the transactions span the card without widening its columns (contain) */

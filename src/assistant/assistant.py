@@ -71,7 +71,7 @@ import valuation
 from decimal import ROUND_HALF_UP, Decimal
 from model import fmt_eur, has_mark, norm_cat
 from report import COMPANY_ROWS, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, position_row
-from llm_local import CATALOG, EMBED, EMBED_CONTEXT, EMBED_IDS, PICTURE_TOKENS, SANDBOXES, SPEECH, Cancelled, LoadMeter, LocalAI, ModelError, StreamError, SPEECH_IDS, SPEECH_CONTEXT, MAX_AUDIO, fit, physical_ram
+from llm_local import CATALOG, EMBED, EMBED_CONTEXT, EMBED_IDS, PICTURE_TOKENS, SANDBOXES, SPEECH, Cancelled, LoadMeter, LocalAI, ModelError, StreamError, Stuck, SPEECH_IDS, SPEECH_CONTEXT, MAX_AUDIO, fit, physical_ram
 from llm_local import tuning as model_tuning
 from llm_local import AWAKE
 from storage import StoreError, StoreLocked, selftest
@@ -3748,6 +3748,8 @@ class Assistant:
                 else:
                     pick = ys[:1]
                 e["years"] = [{k: j.get(k) for k in ykeys if j.get(k) is not None} for j in pick]
+                if one and p_.get("input_notes"):         # (the user's own words on where an assumption comes from)
+                    e["input_notes"] = {k: str(v)[:200] for k, v in list(p_["input_notes"].items())[:40]}
                 if one and not wanted:
                     e["calculated_vs_actual"] = (p_.get("target_actual") or [])[-6:]
             if (one or wanted) and p_.get("account"):             # (what was booked, its tax and wealth -- also without a calculation)
@@ -4648,7 +4650,7 @@ class Assistant:
     def _help_folded(self, lang: str, secs: list) -> list:
         """The sections' titles and lines as search_help compares them (memory's folding: ä as ae, no punctuation), made once."""
         if (self._help_fold or (None, None))[0] is not secs:
-            self._help_fold = (secs, [(_fold_text(s["title"]), [_fold_text(p) for p in s["parts"]]) for s in secs])
+            self._help_fold = (secs, [(_fold_text(s["title"]), [_fold_text(_without_links(p)) for p in s["parts"]]) for s in secs])
         return self._help_fold[1]
 
     def _screen(self) -> Dict[str, dict]:
@@ -4697,7 +4699,7 @@ class Assistant:
         if not words:
             raise ToolError("Give a few words to look for.")
         secs = self._help_sections()
-        docs = {str(i): {"id": str(i), "text": s["title"] + " " + " ".join(s["parts"])} for i, s in enumerate(secs)}
+        docs = {str(i): {"id": str(i), "text": s["title"] + " " + _without_links(" ".join(s["parts"]))} for i, s in enumerate(secs)}
         lang = i18n.lang()
         if (self._help_ix or (None, None))[0] != lang:
             self._help_ix = (lang, memory_mod._Index(docs.values()))
@@ -6752,6 +6754,9 @@ class Assistant:
             if ai is self.ai:
                 self.quick_warm()
                 self._unprime(job, quick)                    # (on its own model, a quick explanation leaves the chat's base where it is)
+                if not ai.up(st["model"], st["context"]):    # it hung over the base package and was ended meanwhile: started anew
+                    job.status("loading")
+                    ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
             job.status("thinking")
             pictures = self._pictures(conv, ctx.get("files"), st) if ctx.get("files") else []
             if pictures and not (ai.caps or {}).get("vision"):     # a model that reads no pictures (or its picture part is missing): their text only
@@ -6823,7 +6828,7 @@ class Assistant:
             ctx["added_room"] = question_limit(st["context"]) - len(question)      # what may come in while it runs: as much as a question may hold
             if not quick:                                    # written while the model started or read: with the question
                 said += self._take_added(job, ctx, turn[0], unnoticed if may_look else None)
-            retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
+            retried = nudged = cut = limit = ran_out = hung = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
             fresh = size = 0                                 # tokens read anew in this answer (not kept from before); the largest request
             seen: Dict[Tuple[str, str], int] = {}
@@ -6852,7 +6857,7 @@ class Assistant:
                 wrote = 0                                        # this step's pieces of thought and text, until llama.cpp says how many tokens it wrote
                 read = -1                                        # how far this step's request is read (percent), as last shown
                 try:
-                    for piece in ai.chat(body, job.cancel):
+                    for piece in ai.chat(body, job.cancel, patient=hung):
                         read = _reading(job, piece.get("prompt_progress"), read)
                         t = piece.get("timings")
                         if isinstance(t, dict):
@@ -6888,16 +6893,25 @@ class Assistant:
                             c["name"] += f.get("name") or ""
                             c["args"] += f.get("arguments") or ""
                 except ModelError as e:
+                    tokens += wrote                                      # (written, though thrown away: they took their time)
+                    if isinstance(e, Stuck) and not hung:                # it hung: started anew, this step once more (what it had written is no answer)
+                        thought += think_told if think_told is not None else think_n
+                        hung, steps = True, steps - 1
+                        if text or mind:
+                            job.emit("reset")                            # (before the notice: it takes back only what stands last)
+                        self._said(job, "ki_haengt")
+                        _again(job, ai, st)
+                        continue
                     if pictures and not isinstance(e, StreamError):      # the model did not take the picture (or fell over at it): on without it, from its text
                         # (an error in the middle of an answer it had begun: the picture was taken -- said as it is)
                         log.warning("Assistant: the model did not take the picture (%s)", str(e)[:200])
                         thought += think_told if think_told is not None else think_n
                         fixed -= len(pictures) * PICTURE_TOKENS * 3
                         pictures, steps = [], steps - 1
-                        self._said(job, "ki_bild_fehler")
-                        turn[0]["content"] += "\n[Kontor: the picture could not be shown to you after all -- go by what read_receipt or read_table read of it]"
                         if text or mind:
                             job.emit("reset")
+                        self._said(job, "ki_bild_fehler")
+                        turn[0]["content"] += "\n[Kontor: the picture could not be shown to you after all -- go by what read_receipt or read_table read of it]"
                         ai.settle()                          # (a model that fell over: gone for good, then started anew)
                         _again(job, ai, st)
                         continue
@@ -7354,6 +7368,11 @@ def _fold_text(text: str) -> str:
     """A line of the help as _hits compares it: folded, Kontor's name taken out -- it stands in nearly every section, and it is
     no Konto (a search for it finds it as KONTOR, see _hits)."""
     return re.sub(r"(?<!\S)kontors?(?!\S)", "KONTOR", memory_mod._fold(text))
+
+
+def _without_links(text: str) -> str:
+    """The help's text without the addresses of its links: `[Sicherung](#backup)` says "Sicherung", not "backup"."""
+    return re.sub(r"\]\(#[\w-]*\)", "]", text)
 
 
 def _hits(folded: str, word: str) -> int:

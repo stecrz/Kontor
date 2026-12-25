@@ -213,6 +213,7 @@ RULES = {"src/server/service.py": ("bind_allowed", "_sec_headers", "_host_ok", "
 CHECKED: Dict[str, Tuple[str, ...]] = {
     "src/access/storage.py": ("encrypt", "decrypt", "_openssl_run", "_pass_mode"),     # openssl with fixed commands; the key goes in as a value (over a pipe)
     "src/moneymoney/mm_bridge.py": ("_call",),                                           # one fixed script, only the listed commands of MoneyMoney
+    "src/access/safety.py": ("filevault", "destination"),                              # two fixed questions to macOS, read only: is the disk encrypted, does Time Machine know a disk
     "src/access/auth.py": ("touchid_verify", "touchid_unseal", "_helper_line"),     # Kontor's own helper; the text is what its window says, the rest base64/hex Kontor made
     "kontor.py": ("service_answers", "stop_service"),                     # 127.0.0.1 only; launchctl with Kontor's own label
     "src/server/standby.py": ("listen",),                               # the page while Kontor is quit: 127.0.0.1 only, the port a number
