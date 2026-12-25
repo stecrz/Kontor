@@ -2593,9 +2593,10 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         pacht = leases.status(ledger, config, bereiche, today, price_index.known((state or {}).get(price_index.STATE)), holidays,
                               lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date),
                               leases.told_of(reg.get("issued") if isinstance(reg, dict) else None))
+        fremd = leases.unclaimed(ledger, config, bereiche, today)
     except Exception:  # pragma: no cover
         log.exception("Leases failed")
-        pacht = {}
+        pacht, fremd = {}, {}
     for bid, ds in datasets.items():
         if "error" not in ds:
             log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s), %d bookings, %.1f s", str(bid)[:8],
@@ -2634,6 +2635,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "investments": anlagen,
         "investments_loose": lose,
         "leases": pacht,
+        "rent_unclaimed": fremd,
         "budgets": budgets,
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "categories", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),

@@ -337,12 +337,12 @@ const H = {
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
-  ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
+  ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', zahlungen_auffaellig: 'categories-payments', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -2171,6 +2171,7 @@ async function openItems(D) {
   if (lso.late) items.push(['warn', tn('inv_ov_miete_spaet', lso.late), lsHref(lso.ids), '']);
   if (lso.change) items.push(['warn', tn('inv_ov_miete_aendern', lso.change), lsHref(lso.ids), '']);
   if (lso.tell) items.push(['warn', tn('inv_ov_miete_mitteilen', lso.tell), lsHref(lso.ids), '']);
+  if (lso.loose.length) items.push(['warn', tn('inv_ov_miete_los', lso.loose.length, lso.loose[0].name || lso.loose[0].iban), lsHref(lso.lids), '']);
   const afo = afaOpen();          // (registers: costs of no clear kind, the 15 % line passed, a base off the plan)
   if (afo.n) items.push(['warn', tn('inv_ov_afa', afo.n), afo.href, '']);
   const nko = nkOpen();          // (service charge statements due: a period ended, none made)
@@ -7623,12 +7624,17 @@ const LS_ERR = {lease: 'mv_err_lease', units: 'mv_err_units', 'units.kind': 'mv_
   'vat.housing': 'mv_err_vat_housing', adjust: 'mv_err_adjust', 'adjust.kind': 'mv_err_adjust', 'adjust.index.base': 'mv_err_index_base',
   'adjust.index.effective': 'mv_err_adjust', 'adjust.steps': 'mv_err_steps'};
 const lsErr = k => t(LS_ERR[String(k || '').split(' ')[0]] || 'mv_err_value');
+// months one after the other as one: "Jan 25 – Mär 25, Jun 25" (two: each by itself)
+const mlRuns = ms => { const n = m => +m.slice(0, 4) * 12 + +m.slice(5, 7), out = [];
+  for (const m of ms) { const l = out[out.length - 1]; if (l && n(m) === n(l[l.length - 1]) + 1) l.push(m); else out.push([m]); }
+  return out.map(l => l.length > 2 ? `${ML(l[0])} – ${ML(l[l.length - 1])}` : l.map(ML).join(', ')).join(', '); };
 const lsState = im => ((S.DATA && S.DATA.leases) || {})[im.id] || [];
 const LS_KINDS = ['commercial', 'housing', 'parking', 'storage', 'other'], LS_REASONS = ['start', 'index', 'step', 'agreement', 'utilities'];
 const lsName = l => (l && l.tenant) || t('ls_ohne_mieter');
 // the open items of every property's leases, for the overview: rent late, a raise its clause allows, a step due
 function lsOpen() {
-  const out = {late: 0, change: 0, tell: 0, ids: new Set()};
+  const out = {late: 0, change: 0, tell: 0, loose: [], ids: new Set(), lids: new Set()};
+  for (const [pid, rows] of Object.entries((S.DATA && S.DATA.rent_unclaimed) || {})) if (rows.length) { out.loose.push(...rows); out.lids.add(pid); }
   for (const [pid, rows] of Object.entries((S.DATA && S.DATA.leases) || {})) for (const s of rows) {
     if (s.error) continue;
     const late = (s.late || []).length > 0, change = !!((s.index && s.index.reached) || (s.steps || []).length || s.percent), tell = !!s.notice;
@@ -7643,8 +7649,20 @@ function vImmoLeases(im) {
   const st = lsState(im), ls = im.leases || [];
   let h = `<div data-ex="properties.leases"><div class="toolbar"><button id="ls-add" class="small" title="${esc(t('ls_neu_tip'))}">${t('ls_neu')}</button>${hq('mietvertraege')}</div>`;
   if (!ls.length) h += `<div class="card"><div class="muted">${t('ls_keine')}</div></div>`;
+  h += `<div class="ls-loose-box">${lsLooseHtml(im)}</div>`;
   for (const l of ls) h += lsCard(l, st.find(x => x.id === l.id), im);
   return h + '</div>';
+}
+// rent no lease claims (leases.unclaimed), one line per payer: whose it is, chosen here -- the payer goes to that lease, or a new one begins with them
+const lsLoose = id => ((S.DATA && S.DATA.rent_unclaimed) || {})[id] || [];
+function lsLooseHtml(im) {
+  const rows = lsLoose(im.id), ls = im.leases || [];
+  if (!rows.length) return '';
+  return `<div class="card ls-loose" data-ex="properties.leases.unclaimed"><h3>${t('ls_los_titel')}${hq('ls_los')}</h3>` + rows.map((r, i) => {
+    const who = r.name || r.iban || t('ohne_namen');
+    return `<div class="ls-lo" data-i="${i}"><span class="ls-lo-who"><b>${esc(who)}</b>${r.iban ? ` <span class="small muted">${esc(r.iban)}</span>` : ''}</span><span class="small muted ls-lo-n">${tn('ls_los_n', r.count, FD(r.last))}</span><span class="num pos ls-lo-sum">${F(r.amount)} €</span>
+      <span class="ls-lo-go"><select class="ls-lo-to" aria-label="${esc(t('ls_los_wem', who))}"><option value="">${t('ls_los_wahl')}</option>${ls.map(l => `<option value="${esc(l.id)}">${esc(lsName(l))}</option>`).join('')}<option value="+">${t('ls_los_neu')}</option></select></span></div>`;
+  }).join('') + '</div>';
 }
 function lsCard(l, s, im) {
   const open = LZ.open === l.id, name = lsName(l);
@@ -7777,7 +7795,7 @@ function lsFigures(s) {
 // graduated rent or a fixed raise due -- each with "Eintragen"
 function lsHints(s, l) {
   const out = [];
-  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
+  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, mlRuns(s.late), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
   const ix = s.index;
   if (ix && ix.rebase) out.push(['', t('ls_index_neue_basis', ML(ix.rebase)), '']);          // (agreed anew since its base: the base to move first)
   else if (ix && ix.reached) out.push(['warn', t(ix.change_percent >= 0 ? 'ls_index_erhoehen' : 'ls_index_senken', FN(ix.change_percent, 2), ML(ix.base_month || ix.index_month), ML(ix.index_month), F(ix.new_net), F(Math.abs(ix.raise_net)), ML(ix.earliest)), 'index']);
@@ -7861,8 +7879,25 @@ function lsRefresh(id) {
     $('h3', c).textContent = lsName(l);
     const box = $('.ls-state', c); box.innerHTML = lsStateHtml(l, st.find(x => x.id === l.id)); bindLsApply(box, im);
   }
+  const lo = $('.ls-loose-box', main); if (lo) { lo.innerHTML = lsLooseHtml(im); bindLsLoose(lo, im); }
   const tab = $('.tabs button[data-t="leases"]', main); if (tab) tab.textContent = t('ls_tab', (im.leases || []).length);
   const er = $('.ls-err', main); if (er) er.innerHTML = LZ.err ? `<div class="error">${esc(LZ.err)}</div>` : '';
+}
+// a payer of rent no lease claims given to one (or a new one begun with them)
+function bindLsLoose(root, im) {
+  $$('.ls-lo-to', root).forEach(sel => sel.addEventListener('change', async () => {
+    const r = lsLoose(im.id)[+sel.closest('.ls-lo').dataset.i], to = sel.value; if (!r || !to) return;
+    const payer = r.iban ? {iban: r.iban, name: ''} : {iban: '', name: r.name}, l = (im.leases || []).find(x => x.id === to), m = r.first.slice(0, 7);
+    const lz = l ? {...l, payers: (l.payers || []).filter(p => p.iban || p.name).concat(payer)}
+      : {tenant: r.name, units: [{name: '', kind: 'commercial'}], start: m, rents: [{from: m, net: 0, reason: 'start'}], vat: 'exempt', payers: [payer]};
+    sel.disabled = true;
+    try {
+      const got = await api('/api/properties', {action: 'lease_save', id: im.id, lease: lz, wait: true});
+      if (!l) { const n = got.property.leases[got.property.leases.length - 1]; LZ.open = n.id; LZ.edit = JSON.parse(JSON.stringify(n)); LZ.err = ''; }
+      else if (LZ.open === l.id) LZ.edit = JSON.parse(JSON.stringify(got.property.leases.find(x => x.id === l.id)));
+      await loadAll(); await route();
+    } catch (e) { sel.disabled = false; sel.value = ''; toast(e.message, 5000); }
+  }));
 }
 // "Eintragen": the change Kontor proposes entered as a new rent stage
 function bindLsApply(root, im) {
@@ -7892,6 +7927,7 @@ function bindLeases(main, im) {
       const f = document.getElementById(`ls-${l.id}-tenant`); if (f) f.focus();
     } catch (e) { toast(e.message, 5000); }
   });
+  bindLsLoose(main, im);
   $$('.ls-edit', main).forEach(b => b.addEventListener('click', () => {
     const l = lease(b); if (!l) return;
     if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } else { LZ.open = l.id; LZ.edit = JSON.parse(JSON.stringify(l)); }

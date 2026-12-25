@@ -150,14 +150,14 @@ What is open in Kontor, each line leading to where it is done (the whole text: i
 - "n Buchungen warten auf Freigabe" – bookings the booking rules prepared, waiting for approval under Auto-Buchungen.
 - "n Umsätze ohne Kategorie – zuordnen" – transactions without a category in MoneyMoney in the areas and the period chosen under
   Kategorisieren (not this page's area); the same number as beside "Kategorisieren" in the sidebar.
-- "n Umsätze in MoneyMoney anders kategorisiert als in Kontor" – transactions Kontor entered a category for that carry another
-  one in MoneyMoney now (of all areas); leads to Kategorisieren → Konflikte.
+- "n Umsätze in MoneyMoney anders kategorisiert als in Kontor" – another category there now (all areas); to Kategorisieren → Konflikte.
 - "n Konten ohne bestätigte Zuordnung (Bereich, Position)" – new accounts (of all areas).
 - "n Konten gehören zu keiner Investition" – accounts with the position Immobilien and loans of an area with investments that
   no investment names (Investitionen, below the list).
 - "Umsatzsteuer <Bereich>: … fällig am / überfällig seit …", "Zinsbindung endet …", "Zahlungsmittel laut Planung unter null: <Monat>",
   "n Zahlungen fallen auf", "Neue Dauerrechnung ab <Monat>: <Mieter>" – Kontor's hints (what each says: settings.reminders).
 - "Überfällig seit …" / "n überfällige Termine" – dates no line above names (deadlines.overdue).
+- Leases (properties.leases.hints, .unclaimed): in arrears, rent can or must change, to be told, "Miete ohne Mietvertrag".
 - "n Investitionen nicht fertig eingerichtet" – investments whose setup misses its account of worth or (a property) its category,
   or names accounts or categories gone from MoneyMoney (Investitionen, "N offen").
 - "Kategorie „X“ gemischt? n große Einzelzahlungen" / "n Kategorien gemischt? …" – categories with payments far larger than

@@ -68,7 +68,7 @@ jobs:
           - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}
           - {name: "Immobilie wie ein Depot (Kauf, Verkauf, Kosten, Umsatzsteuer, Ast unter beliebiger Gruppe) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_lives", fixed: "1000"}
           - {name: "Investitionen einrichten (Konten ohne Investition, Vorschläge, Schritte) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_setups", fixed: "1000"}
-          - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
+          - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Miete ohne Vertrag, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
           - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
           - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}

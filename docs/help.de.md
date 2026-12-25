@@ -455,7 +455,7 @@ Unter **Kategorisieren → Auffällig** stehen oben Zahlungen, die du dir ansehe
 
 - **teurer**: Ein regelmäßiger Betrag, der bisher immer gleich war, ist gestiegen – etwa ein Abo, der Strom oder eine Versicherung. Dabei steht, was das im Jahr ausmacht. Ab 2 % und 12 € im Jahr.
 - **doppelt?**: Du hast vielleicht doppelt überwiesen – derselbe Betrag ging innerhalb weniger Tage zweimal mit demselben Verwendungszweck an denselben Empfänger, auch von zwei deiner Konten. Steht eine Rechnungsnummer im Verwendungszweck, gilt das bis zu drei Wochen. Kam das Geld zurück oder ist es bei diesem Empfänger immer so, sagt Kontor nichts.
-- **ausgeblieben**: Ein regelmäßiger Eingang, etwa ein Gehalt, ist längst fällig und nicht gekommen. Kontor geht danach, bis wann MoneyMoney das Konto abgerufen hat. Mieten stehen nicht hier, sondern beim [Mietvertrag](#leases).
+- **ausgeblieben**: Ein regelmäßiger Eingang, etwa ein Gehalt, ist längst fällig und nicht gekommen. Kontor geht danach, bis wann MoneyMoney das Konto abgerufen hat. Mieten stehen nicht hier, sondern beim [Mietvertrag](#properties-leases).
 - **ungewöhnlich hoch**: Ein Empfänger bekam mehr als das Dreifache des bisher höchsten Betrags.
 
 **Umsätze ▾** zeigt die Zahlungen, um die es geht. **In Ordnung** nimmt die Zeile dauerhaft aus der Liste; steigt der Betrag später noch einmal, erscheint er neu. Geprüft werden die Bankkonten der Bereiche, die du unter Offen angehakt hast. An deinen Umsätzen ändert Kontor dabei nichts. Ausschalten: **Einstellungen → Allgemein**.
@@ -709,13 +709,15 @@ Unter **Mieter** auf der Seite einer Immobilie stehen ihre Mietverträge – je 
 
 **Soll/Ist** je Monat seit Januar des Vorjahres: Kontor nimmt die Eingänge auf den Konten des Bereichs, die von einem Zahler kommen. Eine Zahlung gilt dem Monat, den ihr Verwendungszweck nennt („Miete 03/2026“), sonst dem ältesten noch offenen; was übrig bleibt, ist Guthaben. Nennt sie einen Monat, der noch kommt („Miete Januar“ am 28. Dezember), bleibt sie für ihn: Guthaben bis dahin, nie für einen älteren offenen. Zahlt jemand für mehrere Verträge, zählt jede Zahlung nur einmal. Rückstand ist, was nach dem Fälligkeitstag offen ist.
 
+**Miete ohne Mietvertrag**: Steht eine Zahlung in einer Mietkategorie der Immobilie, aber keiner deiner Verträge kennt den Zahler, erscheint sie oben unter **Mieter** – etwa weil der Mieter die Bank gewechselt hat, das Jobcenter zahlt oder ein Vertrag noch fehlt. Bei **Gehört zu …** wählst du den Mieter: Kontor merkt sich den Zahler an diesem Vertrag und rechnet Soll/Ist sofort neu. **Neuer Mietvertrag** legt einen mit diesem Zahler an; Miete und Einheiten trägst du ein. In MoneyMoney ändert sich nichts.
+
 **Mietanpassung** – Kontor meldet, wann die Miete sich ändern kann oder muss, und ändert nichts von selbst:
 
 - **Index**: Die Miete folgt dem Verbraucherpreisindex (VPI) – Basismonat oder Basiswert, Schwelle in Prozent oder Indexpunkten, Weitergabe (z. B. 80 %), frühestens nach so vielen Monaten unveränderter Miete (bei Wohnungen ein Jahr, § 557b BGB), wirksam ab dem übernächsten Monat nach der Erklärung, dem nächsten oder automatisch. Ist die Schwelle erreicht, nennt Kontor die neue Nettomiete, die Erhöhung und den frühesten Monat; gesunken über die Schwelle auch das. Neuere Monate des VPI holt Kontor selbst bei der Bundesbank, solange ein laufender Vertrag einen Index hat (höchstens einmal am Tag, auf demselben Weg wie für die [Bilanz](#balance-sheet)); kommt ein neuer Monat, rechnet es den Hinweis neu.
 - **Staffel**: feste Beträge ab festen Monaten – gemeldet zwei Monate vorher.
 - **Fester Satz**: um x % alle n Monate – ebenso.
 
-**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Eine Mietstufe nach Index teilst du dem Mieter mit dem [Schreiben zur Mieterhöhung](#properties-index-letter) mit. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand, solche, deren Miete sich ändern kann oder muss, und Mieterhöhungen nach Index, die noch mitzuteilen sind.
+**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Eine Mietstufe nach Index teilst du dem Mieter mit dem [Schreiben zur Mieterhöhung](#properties-index-letter) mit. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand, solche, deren Miete sich ändern kann oder muss, Mieterhöhungen nach Index, die noch mitzuteilen sind, und Mieten ohne Mietvertrag.
 
 <a id="properties-invoice"></a>
 ### Dauerrechnung

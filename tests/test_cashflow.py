@@ -5172,6 +5172,41 @@ class Leases(unittest.TestCase):
         self.assertEqual((got[0]["year"], got[0]["late"], got[0]["rent"]["gross"]), ({"due": 3000.0, "paid": 2000.0, "open": 1000.0}, ["2026-03"], 1000.0))
         self.assertEqual(got[1], {"id": "l2", "tenant": "Kaputt", "error": "month '2026-1'"})
 
+    def world(self, txs, **config):
+        """The ledger, settings and areas leases.unclaimed reads: txs (their category as MoneyMoney's path) on one account of the area "g"."""
+        ledger = SimpleNamespace(transactions=lambda uuid: txs if uuid == "u" else [])
+        return ledger, config, [{"id": "g", "leaves": [SimpleNamespace(uuid="u", group=False)]}, {"id": "h", "leaves": []}]
+
+    def test_rent_no_lease_claims(self):
+        """By payer, the latest first: only rent of a property that has leases -- not a deposit, a grant, a cost paid back, VAT, another
+        property's or a tenant's of any lease of the area; a category you gave a line of its own on the form counts by it."""
+        def t(i, day, amount, path, iban="", name="x"):
+            return SimpleNamespace(id=i, booking_date=day, amount=amount, counter_iban=iban, name=name, purpose="", booking_text="", category_path=path)
+        d = lambda m, day=3: date(2026, m, day)
+        rent = "Vermietung\\Parkweg\\Mieteinnahmen"
+        txs = [t(1, d(1), 900.0, rent, "DE11", "Alt"), t(2, d(3), 950.0, rent, "DE 11", "Neu"), t(3, d(2), 60.0, "Vermietung\\Parkweg\\Stellplätze", "", "Gerda  Beispiel"),
+               t(4, d(2), 1428.0, rent, "DE0012345678"), t(5, d(2), 3000.0, "Vermietung\\Parkweg\\Kaution", "DE12"), t(6, d(2), 80.0, "Vermietung\\Parkweg\\Umsatzsteuer", "DE13"),
+               t(7, d(2), 70.0, "Vermietung\\Parkweg\\Zuschuss", "DE14"), t(8, d(2), 700.0, "Vermietung\\Bahnweg\\Miete", "DE15"), t(9, d(2), -900.0, rent, "DE16"),
+               t(10, date(2024, 12, 31), 900.0, rent, "DE17"), t(11, d(9), 900.0, rent, "DE18"), t(12, d(2), 40.0, "Vermietung\\Parkweg\\Nebenkosten", "DE19", "Laden"),
+               t(13, d(2), 40.0, "", "DE20"), t(14, d(2), 15.0, "Sonstiges\\Miete", "DE21")]
+        im = {"id": "o1", "area": "g", "category": "Vermietung\\Parkweg", "leases": [self.lease()]}
+        other = {"id": "o2", "area": "g", "category": "Vermietung / Bahnweg"}
+        got = leases.unclaimed(*self.world(txs, real_estate=[im, other]), date(2026, 6, 30))
+        self.assertEqual(got, {"o1": [
+            {"name": "Neu", "iban": "DE11", "count": 2, "sum": 1850.0, "amount": 950.0, "first": "2026-01-03", "last": "2026-03-03", "ids": [1, 2]},
+            {"name": "Gerda  Beispiel", "iban": "", "count": 1, "sum": 60.0, "amount": 60.0, "first": "2026-02-03", "last": "2026-02-03", "ids": [3]},
+            {"name": "Laden", "iban": "DE19", "count": 1, "sum": 40.0, "amount": 40.0, "first": "2026-02-03", "last": "2026-02-03", "ids": [12]}]})
+        mine = {"tax": {"rental_rows": {"Vermietung / Parkweg / Zuschuss": "rent_other", "Vermietung / Parkweg / Stellplätze": "other_income"}}}
+        got = leases.unclaimed(*self.world(txs, real_estate=[im, other], **mine), date(2026, 6, 30))
+        self.assertEqual([r["ids"] for r in got["o1"]], [[1, 2], [7], [12]])
+        # a lease of another property of the area claims its payer everywhere there; no lease that can be read: nothing said
+        other["leases"] = [self.lease(payers=[{"iban": "DE11"}, {"name": "Beispiel"}, {"name": "Laden"}])]
+        self.assertEqual(leases.unclaimed(*self.world(txs, real_estate=[im, other]), date(2026, 6, 30)),
+                         {"o2": [{"name": "x", "iban": "DE15", "count": 1, "sum": 700.0, "amount": 700.0, "first": "2026-02-03", "last": "2026-02-03", "ids": [8]}]})
+        for bad in ({}, {"real_estate": None}, {"real_estate": [dict(im, leases=[{"start": "x"}])]}, {"real_estate": [dict(im, category="")]}, {"real_estate": [dict(im, leases=None)]}):
+            self.assertEqual(leases.unclaimed(*self.world(txs, **bad), date(2026, 6, 30)), {}, bad)
+        self.assertEqual(leases.unclaimed(None, {"real_estate": [im]}, [], date(2026, 6, 30)), {})
+
     def test_random_leases(self):
         """Random leases (stages, VAT or none, due day, payers shared between leases) and random payments (in full, in part, twice,
         not at all, naming a month or not, from strangers, going out): every month's due is its stage's rent; nothing paid beyond
@@ -5247,6 +5282,16 @@ class Leases(unittest.TestCase):
             kept[p] = min(came, asks)
         mine = [t for t in txs if any(leases.pays(lz, t) for lz in group) and t.booking_date >= leases.first_day(frm) - timedelta(days=7)]
         self.assertAlmostEqual(sum(a["paid"] + a["credit"] for a in accs), sum(t.amount for t in mine), places=2)
+        # rent no lease claims: every euro of rent since then is a tenant's or one of its payers', to the cent -- none twice
+        where = {"Miete": True, "Stellplatz": True, "Nebenkosten": True, "Kaution": False, "": False, "Zuschuss": False}
+        for t in txs:
+            t.category_path = "Haus\\%s" % rnd.choice(sorted(where)) if rnd.random() < 0.9 else ""
+        rent = [t for t in txs if t.amount > 0 and t.category_path and where[t.category_path.split("\\")[1]] and t.booking_date >= leases.first_day(frm)]
+        got = leases.unclaimed(*self.world(txs, real_estate=[{"id": "o1", "area": "g", "category": "Haus", "leases": group}]), today).get("o1", [])
+        ids = [i for r in got for i in r["ids"]]
+        self.assertEqual(sorted(ids), sorted(t.id for t in rent if not any(leases.pays(lz, t) for lz in group)))
+        self.assertAlmostEqual(sum(r["sum"] for r in got) + sum(t.amount for t in rent if any(leases.pays(lz, t) for lz in group)), sum(t.amount for t in rent), places=2)
+        self.assertEqual([r["last"] for r in got], sorted((r["last"] for r in got), reverse=True))
         for lz, a in zip(group, accs):
             for m in a["months"]:
                 r = leases.rent_in(lz, m["month"])
