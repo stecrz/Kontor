@@ -88,6 +88,17 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Enter. `test_tour` (`KEYS`) prüft jede Seite. Nie „öffnet die Tastatur“ schreiben: der Nutzer las es als Bildschirmtastatur.
   Steht ein Umsatz der Liste unter Umsätze & Belege im Seitenfenster, gehen ↑/↓ durch die Liste wie in Mail (`umsStep`: Zeile
   markiert und im Bild, der Fokus wandert mit; nicht beim Tippen, mit Fokus im Seitenfenster oder mit ⇧).
+- Fokus: Jedes Bedienelement zeigt ihn, wenn die Tastatur dort steht – die Regel oben in app.css (`:focus-visible`: 2 px in
+  `--accent`) gilt für alles; `outline:none` nur, wo etwas anderes ihn zeigt (Rahmen des Felds, Strich im Diagramm), und auch dann
+  mit 3 : 1 zur Umgebung und zum Zustand ohne Fokus (ausgewählt, offen und fokussiert sehen verschieden aus). In einem Rahmen, der
+  abschneidet: `outline-offset` negativ. Ein Schalter oder Haken, den Kontor selbst zeichnet, wird unsichtbar gemacht
+  (`opacity:0`), nie `display:none` – sonst erreicht ihn keine Taste. Was geschlossen neben dem Fenster liegt (Seitenfenster, Menü
+  am iPhone), ist `visibility:hidden`. Was stehen bleibt, während der Rest scrollt (Titelleiste, Tabellenkopf, Namensspalte), verdeckt
+  den Fokus nicht (`focusClear`). `test_tour` (`FOCUS`) prüft jede Seite, jede Art Bedienelement einmal in allen Farbschemata, der
+  Nachtlauf geht mit Tab durch die Seiten (`do_tab`).
+- Fragen: jede eigene Frage geht durch `dialog()` (`choose`, `askPassword`, app.js) – Enter ist die erste Antwort, Esc bricht ab, Tab
+  bleibt im Fenster, danach steht der Fokus, wo er war; solange sie offen ist, wirkt kein Kürzel der Seite (`cmdFree`). Kein
+  zweites Fenster daneben bauen (`test_tour.StandardsTest`).
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben
@@ -123,6 +134,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   `holdTip`). Kein `confirm()` davor. Einzelnes Zuordnen bleibt ein Klick; Rückfragen, die etwas erklären oder eine Wahl lassen, bleiben Fenster. Browser-Tests
   halten mit `pg.click(sel, delay=HELD)` (`test_e2e`); `test_rules` hält die Liste der Knöpfe, der Nachtlauf hält und klickt sie
   (`do_hold`, `HALF_DONE`).
+- „Bewegung reduzieren“: der Block am Ende von app.css schaltet jeden Übergang aus und ersetzt, was sich bewegt, durch ein ruhiges
+  Bild – nichts davon einzeln daneben. Ein neues `@keyframes`, das etwas verschiebt, bekommt dort seine ruhige Fassung; Scrollen
+  und Gleiten im Skript fragen `glides()` bzw. `calm()`. `test_tour` (`MOTION`, `GLIDES`), der Nachtlauf in jedem fünften Fall.
 - Übergänge nur, wo Apples Bedienelemente sie selbst haben, kurz (≤ 0,25 s) und bei „Bewegung reduzieren“ ohne: Schalter (`.switch`)
   streckt den Knopf beim Drücken, Segment-Knöpfe (`.seg`) gleiten zur neuen Wahl (`seg-glide`, auch wenn der Klick neu zeichnet),
   das Menü eines Rechtsklicks (`ctxMenu`) öffnet am iPhone aus dem Finger. Was sehr oft geschieht, ohne Übergang: eine Seite kommt

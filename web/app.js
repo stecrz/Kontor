@@ -212,6 +212,8 @@ const FDS = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice
 const FDT = d => FD(d) + (d && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(d) ? t('um_0_uhr', d.slice(11, 16)) : '');      // date, with time if known (changelog headings)
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+// "Bewegung reduzieren" on the Mac or iPhone: nothing glides (the styles' part: at the end of app.css)
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, glides = () => calm() ? 'auto' : 'smooth';
 const ROLE = {cash: [t('pos_bankguthaben'), 'var(--c-liq)'], securities: [t('pos_wertpapiere'), 'var(--c-anl)'], term_investments: [t('pos_gebundene_anlagen'), 'var(--c-fest)'], real_estate: [t('immobilien'), 'var(--c-immo)'],
               participations: [t('beteiligungen'), 'var(--c-bet)'], tangibles: [t('sachwerte'), '#8e8e93'], receivables: [t('pos_forderungen'), 'var(--c-ford)'], other: [t('sonstiges'), '#636366'], liabilities: [t('pos_verbindlichkeiten'), 'var(--c-verb)'],
               contingent: [t('role_eventual'), '#a8a29e'], ignore: [t('nicht_bilanzieren'), '#c7c7cc']};
@@ -541,32 +543,41 @@ const S = { tab: 'overview', mode: 'months', plan: false, bchPlan: false, real: 
             DATA: null, CFG: null, KONTEN: [], KATS: [], STATUS: null, steuerJahr: null, steuerEnt: null, proposal: false,
             uf: {entity: '', year: '', account: '', q: '', qin: [], qany: false, qwhole: false, qnot: false, sort: 'date', dir: 'desc', ohne_beleg: false, mit_beleg: false, uncategorized_flag: false, min: '', max: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
 
-function choose(msg, opts) {
-  // Rückfrage mit mehreren Antworten (statt confirm): opts = [[wert, text, klasse], ...]; Abbrechen, Escape oder daneben -> null
+// A question of Kontor's own over the page (instead of confirm() and prompt()), as macOS asks: Enter takes the first answer, Esc or
+// a click beside it none (null) -- also after a click on its words took the focus out of it --, Tab stays inside, and afterwards
+// the focus is back where it was. An Enter still held down from opening it answers nothing. The one place that opens such a
+// window (test_tour, StandardsTest); inside: the answers as buttons (data-v: what each gives) or a form, `first`: what has the focus.
+function dialog(tag, inner, first, value) {
   if (WIPE.locked || !S.csrf) return Promise.resolve(null);          // locked: nothing is asked over the sign-in (an answer that came late) -- as cancelled
   return new Promise(res => {
-    const bg = document.createElement('div'); bg.className = 'dlg-back';
-    bg.innerHTML = `<div class="dlg" role="dialog" aria-modal="true"><div class="dlg-t">${msg}</div><div class="actions">${opts.map(([v, l, c]) => `<button data-v="${esc(v)}" class="${c || ''}">${l}</button>`).join('')}<button data-v="" class="secondary">${t('abbrechen')}</button></div></div>`;
-    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(''); } };
-    const done = v => { bg.remove(); document.removeEventListener('keydown', key, true); res(v || null); };
+    const from = document.activeElement, bg = document.createElement('div'); bg.className = 'dlg-back';
+    bg.innerHTML = `<${tag} class="dlg" role="dialog" aria-modal="true">${inner}</${tag}>`;
+    const done = v => {
+      document.removeEventListener('keydown', key, true); bg.remove();
+      if (!WIPE.locked && from && from !== document.body && from.isConnected && !from.disabled && (!document.activeElement || document.activeElement === document.body)) from.focus({preventScroll: true});
+      res(v || null);
+    };
+    const key = e => {
+      if ($$('.dlg-back').pop() !== bg) return;          // (another one above it)
+      const stop = () => { e.preventDefault(); e.stopPropagation(); }, inside = bg.contains(document.activeElement);
+      if (e.key === 'Escape') { stop(); done(''); }
+      else if (e.key === 'Enter' && (e.repeat || (!inside && !e.isComposing))) { stop(); if (!e.repeat) $('.actions button', bg).click(); }
+      else if (e.key === 'Tab') {
+        const l = $$('button, input, select, textarea, a[href]', bg).filter(x => !x.disabled && x.getClientRects().length), at = l.indexOf(document.activeElement);
+        if (l.length && (at < 0 || at === (e.shiftKey ? 0 : l.length - 1))) { stop(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
+      } else if (!inside && !e.metaKey && !e.ctrlKey) e.stopPropagation();          // (no key of the page behind it: an arrow in a table; the commands: cmdFree)
+    };
     bg.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) done(b.dataset.v); else if (e.target === bg) done(''); });
+    if (value) $('form', bg).addEventListener('submit', e => { e.preventDefault(); done(value(bg)); });
     document.addEventListener('keydown', key, true);
-    document.body.appendChild(bg); const f = bg.querySelector('button'); if (f) f.focus();
+    document.body.appendChild(bg); const f = $(first, bg); if (f) f.focus();
   });
 }
-function askPassword(msg) {
-  // Passwort im Dialog abfragen (nicht per prompt(): dort waere es lesbar); Abbrechen -> null
-  if (WIPE.locked || !S.csrf) return Promise.resolve(null);          // (locked: as choose)
-  return new Promise(res => {
-    const bg = document.createElement('div'); bg.className = 'dlg-back';
-    bg.innerHTML = `<form class="dlg" role="dialog" aria-modal="true"><div class="dlg-t">${msg}</div><input type="password" class="dlg-pw" autocomplete="off" aria-label="${esc(t('passwort'))}" style="width:100%;margin-bottom:12px"><div class="actions"><button type="submit">${t('weiter')}</button><button type="button" data-x class="secondary">${t('abbrechen')}</button></div></form>`;
-    const done = v => { bg.remove(); res(v || null); };
-    bg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); done(bg.querySelector('.dlg-pw').value); });
-    bg.querySelector('[data-x]').addEventListener('click', () => done(''));
-    bg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(''); } });
-    document.body.appendChild(bg); bg.querySelector('.dlg-pw').focus();
-  });
-}
+// several answers: opts = [[value, text, class], ...]
+const choose = (msg, opts) => dialog('div', `<div class="dlg-t">${msg}</div><div class="actions">${opts.map(([v, l, c]) => `<button data-v="${esc(v)}" class="${c || ''}">${l}</button>`).join('')}<button data-v="" class="secondary">${t('abbrechen')}</button></div>`, 'button');
+// the password (not with prompt(): there it could be read)
+const askPassword = msg => dialog('form', `<div class="dlg-t">${msg}</div><input type="password" class="dlg-pw" autocomplete="off" aria-label="${esc(t('passwort'))}" style="width:100%;margin-bottom:12px"><div class="actions"><button type="submit">${t('weiter')}</button><button type="button" data-v="" class="secondary">${t('abbrechen')}</button></div>`,
+  '.dlg-pw', bg => $('.dlg-pw', bg).value);
 // what is said once a file is saved: the caller's note -- and in the Mac app, which has no list of downloads, where the file is
 const savedNote = (said, name) => [said, SHELL ? t('dl_in_downloads', name) : ''].filter(Boolean).join(' ');
 function saveJson(obj, name) {
@@ -689,7 +700,7 @@ const holdTip = s => (s ? String(s).replace(/[\s.]*$/, '. ') : '') + t('halten_t
   };
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.seg > button');
-    if (!b || b.classList.contains('on') || b.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!b || b.classList.contains('on') || b.disabled || calm()) return;
     const sg = b.parentNode, on = sg.querySelector(':scope > button.on'); if (!on || sg.classList.contains('gliding')) return;
     quit(); const r = sg.getBoundingClientRect();
     from = {n: btns(sg).length, left: r.left, top: r.top, on: at(on, sg)};
@@ -933,8 +944,9 @@ function printOne(card) {
 // a small menu of its own at the pointer (a right click, see below); CTX.close: closes the one that is open -- its entries hold
 // what was under the pointer (a figure to copy, a reference for the assistant), so the lock closes it too (lockWipe)
 const CTX = {close: null};
-function ctxMenu(x, y, items, from) {          // items: [label, action], '-' (a line between groups) or {head} (a group's name); from: Esc back to it
+function ctxMenu(x, y, items, from) {          // items: [label, action], '-' (a line between groups) or {head} (a group's name); from: Esc back to it (left out: what had the focus)
   if (CTX.close) CTX.close();
+  if (!from) from = document.activeElement;          // (opened from the keyboard: its button)
   const old = $('#ctx'); if (old) old.remove();
   const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.head ? `<div class="ctx-h" role="presentation"${it.row ? ' data-ex="transactions.rowmenu"' : ''}>${esc(it.head)}</div>` : `<button role="menuitem" data-i="${i}">${esc(it[0])}</button>`).join(''); document.body.appendChild(m);
@@ -1237,7 +1249,7 @@ function lockWipe() {
   // first, whether the page is emptied or stays: nothing of it over the sign-in, nothing from before the lock into it
   AUTH.n++;          // what was asked before is old from here on: its answer is not taken (api) -- nor does it ask anything (choose)
   asQuickClose(); if (CTX.close) CTX.close(); TIP.hide();
-  $$('.dlg-back [data-v=""], .dlg-back [data-x]').forEach(b => b.click()); $$('.dlg-back').forEach(d => d.remove());          // a question still open: cancelled
+  $$('.dlg-back [data-v=""]').forEach(b => b.click()); $$('.dlg-back').forEach(d => d.remove());          // a question still open: cancelled
   const pkq = $('#pk-tap button[data-a="no"]'); if (pkq) { pkq.dataset.lock = '1'; pkq.click(); }          // ... "Mit Face ID bestätigen?" too
   $$('#shell input[type="password"], #drawer input[type="password"]').forEach(f => { f.value = ''; });          // typed and not sent: not kept behind the lock
   $('#toast').textContent = ''; $('#toast').classList.add('hidden');
@@ -1541,11 +1553,13 @@ const keyLive = c => c.where === 'all' || (c.where === 'app' && APP_MODE) || SHE
 const keyShown = c => keyLive(c) && (c.shown !== 'app' || APP_MODE);
 const keyText = c => (c.shift ? '⇧' : '') + '⌘' + c.key.toUpperCase();
 function keyHint(id) { const c = cmds().find(x => x.id === id); return c && keyShown(c) ? ` (${keyText(c)})` : ''; }
-function kontorCmd(id) { const c = cmds().find(x => x.id === id); if (c && c.on) c.run(); return !!(c && c.on); }          // the Mac app's menu
+const cmdFree = c => !!c.on && (c.id === 'lock' || !$('.dlg-back'));          // (a question open: first its answer, as with every window of macOS -- locking always)
+function kontorCmd(id) { const c = cmds().find(x => x.id === id), on = !!c && cmdFree(c); if (on) c.run(); return on; }          // the Mac app's menu
 document.addEventListener('keydown', e => {
   if (!e.metaKey || e.altKey || e.ctrlKey || SHELL) return;          // the Mac app: its menu answers
   const k = (e.key || '').toLowerCase(), c = cmds().find(x => x.key === k && !!x.shift === e.shiftKey);
   if (!c || !keyLive(c)) return;
+  if (!cmdFree(c) && $('.dlg-back')) { e.preventDefault(); return; }
   if (c.id === 'find') { if (findOpen()) e.preventDefault(); return; }          // the page's own search -- else the browser's find
   if (c.id === 'save' && $('#main [data-cmd-s]')) e.preventDefault();          // (not the browser's "save page", also while nothing changed)
   if (c.on) { e.preventDefault(); c.run(); }
@@ -3549,7 +3563,7 @@ function tablePan(w, dx) {
     const sw = $('thead th', w).offsetWidth, max = w.scrollWidth - w.clientWidth, cur = w.scrollLeft;
     const starts = colHeads(w).map(th => Math.round(colX(w, th) - sw));
     const best = starts.reduce((b, v) => Math.abs(v - cur) < Math.abs(b - cur) ? v : b, 0);
-    w.style.scrollSnapType = ''; w.scrollTo({left: Math.max(0, Math.min(max, best)), behavior: 'smooth'});
+    w.style.scrollSnapType = ''; w.scrollTo({left: Math.max(0, Math.min(max, best)), behavior: glides()});
   }, 180);
 }
 const bchLinked = () => !!S.bchLink;
@@ -3788,7 +3802,7 @@ function bchJump(m) {
   // a month before the table's months: show from its year on, then go there
   if (!th) { const D = B(); if (D && S.mode !== 'years' && +m.slice(0, 4) < firstYear(D)) { S.vonJahr = +m.slice(0, 4); route().then(() => bchJump(m)); } return; }
   const sw = $('thead th', w).offsetWidth, target = colX(w, th) - sw - (w.clientWidth - sw - th.offsetWidth) / 2;
-  w.scrollTo({left: snapLeft(w, target), behavior: 'smooth'});
+  w.scrollTo({left: snapLeft(w, target), behavior: glides()});
   const idx = [...th.parentNode.children].indexOf(th);
   $$('tr', w).forEach(tr => { const c = tr.children[idx]; if (c) { c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } });
 }
@@ -4036,7 +4050,7 @@ function bindBilanzChart(main) {
   $$('.th-mv[data-blk]', main).forEach(b => b.addEventListener('click', e => {     // move the table or the large chart up or down
     e.stopPropagation(); const o = bilBlocks(), k = o.indexOf(b.dataset.blk), n = k + +b.dataset.mv; if (k < 0 || n < 0 || n > 2) return;
     [o[k], o[n]] = [o[n], o[k]]; S.blocks = o;
-    Promise.resolve(route()).then(() => { const el = b.dataset.blk === 'chart' ? $('#bch') : $('#main .wrap'); if (el) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); });
+    Promise.resolve(route()).then(() => { const el = b.dataset.blk === 'chart' ? $('#bch') : $('#main .wrap'); if (el) el.scrollIntoView({block: 'nearest', behavior: glides()}); });
   }));
   const vs = $('#view-save', main); if (vs) vs.addEventListener('click', () => {
     // one default each for months and years; the one saved last opens at the start
@@ -5304,7 +5318,7 @@ function cfSetRange(v, b) {
 function cfTableShow(m) {
   const w = $('#main .wrap'), th = w && ($(`thead th[data-key="${m}"]`, w) || $(`thead th[data-key="${m.slice(0, 4)}"]`, w)); if (!th) return;          // years: its year
   const sw = $('thead th', w).offsetWidth, x = colX(w, th);
-  if (x < w.scrollLeft + sw || x + th.offsetWidth > w.scrollLeft + w.clientWidth) w.scrollTo({left: snapLeft(w, x + th.offsetWidth - w.clientWidth), behavior: 'smooth'});
+  if (x < w.scrollLeft + sw || x + th.offsetWidth > w.scrollLeft + w.clientWidth) w.scrollTo({left: snapLeft(w, x + th.offsetWidth - w.clientWidth), behavior: glides()});
 }
 const cfSpanLabel = ms => ms.length > 1 ? ML(ms[0]) + ' – ' + ML(ms[ms.length - 1]) : ML(ms[0]);
 // from a figure in the cash flow to the balance sheet: its month in view, the cell lights up (cash: the position of cash; net
@@ -5325,7 +5339,7 @@ function balFlash(main) {
   // up or down only (scrollIntoView would also move the table sideways -- back to the row's start, away from the month)
   const sc = scrollParentY(w);
   const top = sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top, vh = sc === document.scrollingElement ? innerHeight : sc.clientHeight;
-  sc.scrollBy({top: tr.getBoundingClientRect().top - top - vh / 2, behavior: 'smooth'});
+  sc.scrollBy({top: tr.getBoundingClientRect().top - top - vh / 2, behavior: glides()});
   // then as a click on the cell: once the table stands still, the charts line up with the month (the bank: its area lights up too)
   scrollSettled(w, () => { if (!c.isConnected) return; bchFocus(th.dataset.key, kind === 'nw'); if (kind !== 'nw') bchFlash(tr, c); });
 }
@@ -6301,7 +6315,7 @@ function bindCfCharts(main) {
     const mvb = e.target.closest('[data-cfmv]');
     if (mvb) { const o = cfOrder(), id = mvb.dataset.cfmv, k = o.indexOf(id), n = k + +mvb.dataset.d; if (k < 0 || n < 0 || n >= o.length) return;
       [o[k], o[n]] = [o[n], o[k]]; try { LS.set(CF_ORDER_KEY, JSON.stringify(o)); } catch (x) {}
-      hide(); Promise.resolve(route()).then(() => { const c = $(`.cf-card[data-cfid="${id}"]`); if (c) c.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }); return; }
+      hide(); Promise.resolve(route()).then(() => { const c = $(`.cf-card[data-cfid="${id}"]`); if (c) c.scrollIntoView({block: 'nearest', behavior: glides()}); }); return; }
     const bl = e.target.closest('[data-bal]'); if (bl && !CF.brDragged) { cfToBalance(bl.dataset.bal); return; }
     const fl = e.target.closest('#cf-flow [data-fl]');
     if (fl) { const o = CF.flowOpen || (CF.flowOpen = {}); o[fl.dataset.fl] = !o[fl.dataset.fl]; cfDrawFlow(); return; }
@@ -8106,7 +8120,7 @@ function bindAfa(main, im) {
     const x = e.target.closest('button'); if (!x || !root.contains(x)) return;
     const cur = immoOf(im.id) || im, id = +x.dataset.id, b = AF.reg && AF.reg.bookings.find(y => y.id === id);
     if (x.dataset.show) { AF.show = x.dataset.show; return afFill(im.id); }
-    if (x.classList.contains('af-show-open')) { AF.show = 'open'; afFill(im.id); const t0 = $('[data-ex="properties.afa.bookings"]', root); if (t0) t0.scrollIntoView({block: 'start', behavior: 'smooth'}); return; }
+    if (x.classList.contains('af-show-open')) { AF.show = 'open'; afFill(im.id); const t0 = $('[data-ex="properties.afa.bookings"]', root); if (t0) t0.scrollIntoView({block: 'start', behavior: glides()}); return; }
     if (x.classList.contains('af-tx-open')) return openDrawer(id);
     if (x.classList.contains('af-split')) { AF.open = AF.open === id ? null : id; AF.parts = null; AF.extra = null; return afFill(im.id); }
     if (x.classList.contains('af-ed-cancel')) { AF.open = null; AF.parts = null; return afFill(im.id); }
@@ -9655,9 +9669,15 @@ async function openSelDrawer() {
   $('.close', d).onclick = closeDrawer;
   attachBind(d, ids, tn('n_umsaetze', ids.length));
 }
-function closeDrawer() { $('#drawer').classList.remove('open'); DRW.key = null; }
+// closed, the focus goes back to where it was on the page (a field of text not: the iPhone would bring up its keyboard)
+function closeDrawer() {
+  const d = $('#drawer'), back = d.contains(document.activeElement) && DRW.from && DRW.from.isConnected ? DRW.from : null;
+  d.classList.remove('open'); DRW.key = null;
+  if (back) back.focus({preventScroll: true});
+}
+document.addEventListener('focusin', e => { const c = e.target; if (c.closest('#main')) DRW.from = c.matches('input, textarea, select, [contenteditable]') ? null : c; });
 // which drawer is open; a click on the row that opened it closes it (the click outside closes it first -- it must not reopen)
-const DRW = {key: null, closed: null, src: null, shown: null, key2: null, away: null, rv: 0};          // away: the panel pressed beside (closed as the press ends); rv: drawerReveal's count
+const DRW = {key: null, closed: null, src: null, shown: null, key2: null, away: null, rv: 0, from: null};          // from: what had the focus on the page before the panel; away: the panel pressed beside (closed as the press ends); rv: drawerReveal's count
 // The side panel stands beside the page, like an inspector on the Mac: the page makes room for it whenever it is open (a window too
 // narrow for both: it lies over the page -- CSS). The figure behind it is marked while it is open and stays in view; a row that
 // stands for one thing (data-dr-row: a booking) is marked whole, whichever of its cells was clicked -- the panel is about all of it.
@@ -9677,7 +9697,7 @@ function drawerReveal() {
   // the narrower page (a chart drawn anew): the same figure, found again by its marks, in view
   // (another figure shown meanwhile -- ↑/↓ held in the list: not this one marked again, nor scrolled back to)
   setTimeout(() => { const el = document.contains(src) ? src : srcFind(DRW.key2); if (rv !== DRW.rv || !el || !$('#drawer').classList.contains('open')) return;
-    if (DRW.src === src) DRW.src = el; DRW.shown = el; mark(el); el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'}); }, 320);
+    if (DRW.src === src) DRW.src = el; DRW.shown = el; mark(el); el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: glides()}); }, 320);
 }
 // a figure by what marks it (the nearest element with an id, its tag and data marks) -- to find it again after a redraw
 function srcKey(el) {
@@ -9740,7 +9760,8 @@ function nameControls() {
 // figure, a row or a heading that takes a click and is no button or link itself. A table is one stop for Tab -- its first such
 // cell, or the one left last (thousands of cells as stops of their own would bury everything behind them); the arrow keys
 // move between its cells, Home and End to the ends of the row, Enter or Space act as the click does. Cells are marked once
-// (data-kc) whenever the page draws something; one with a button, link or field inside is reached through that.
+// (data-kc) whenever the page draws something; one with a button, link or field inside is reached through that, and the empty
+// cells beneath a long table's names (freezeNames) take no click (.cf-ph): the names over them do.
 const KEY_SEEN = new WeakSet(), KEY_INNER = 'a[href], button, input, select, textarea, summary, [tabindex]';
 function keyCells() {
   const tables = new Set();
@@ -9777,6 +9798,25 @@ document.addEventListener('keydown', e => {
 document.addEventListener('focusin', e => {          // clicked or tapped: the table's stop is where the user is
   const c = e.target; if (!(c instanceof HTMLElement) || !c.hasAttribute('data-kc') || c.tabIndex === 0) return;
   c.closest('table').querySelectorAll('[data-kc][tabindex="0"]').forEach(x => { x.tabIndex = -1; }); c.tabIndex = 0;
+});
+// What the keyboard moves to is never beneath what stays there while the rest scrolls (WCAG 2.4.11): the browser scrolls it into the
+// window or the table's box, but does not know of the page's title bar, a table's heading and names or the bar at the bottom.
+function focusClear(c) {
+  for (let i = 0; i < 2; i++) {          // (one scroll can uncover it from the names and leave it beneath the heading)
+    const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (r.height > innerHeight / 2) return;
+    const bar = (px, py) => { const e = document.elementFromPoint(px, py); if (!e || c.contains(e) || e.contains(c)) return null;
+      for (let b = e; b && b !== document.body; b = b.parentElement) if (getComputedStyle(b).position === 'sticky' && !b.contains(c)) return b; return null; };
+    const by = (b, dx, dy) => { const w = b.closest('.wrap'), s = w && !w.contains(c) ? null : w || document.scrollingElement; if (s) s.scrollBy({left: dx, top: dy, behavior: 'instant'}); };
+    const names = b => b && b.matches('.cf-names, th:first-child, td:first-child'), left = [bar(r.left + 2, y), bar(x, y)].find(names), top = bar(x, r.top + 2), low = bar(x, r.bottom - 2);
+    if (left) by(left, r.left - left.getBoundingClientRect().right, 0);
+    else if (top) by(top, 0, r.top - top.getBoundingClientRect().bottom - 4);
+    else if (low) by(low, 0, r.bottom - low.getBoundingClientRect().top + 4);
+    else return;
+  }
+}
+document.addEventListener('focusin', e => {
+  const c = e.target; if (!(c instanceof Element) || !c.closest('#main') || !c.matches(':focus-visible')) return;
+  requestAnimationFrame(() => { if (document.activeElement === c) focusClear(c); });
 });
 { let frame = 0; new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; nameControls(); keyCells(); }); }).observe(document.body, {subtree: true, childList: true}); }
 function drawerAgain(key) {
@@ -9841,7 +9881,7 @@ function vRegeln() {
   let h = `<div class="rules-page" data-ex="accounts.rules"><p class="lead">${t('regeln_lead')} <a href="#bookings">${pend ? tn('0_buchungsvorschlaege', pend) : t('nav_auto_buchungen')} →</a></p>`
     + (S.KONTEN.length ? '' : `<div class="note"><b>${t('noch_keine_konten_geladen_unter')}</b></div>`);
   h += `<div class="group" data-ex="accounts.rules.auto"><div class="set-row"><div class="grow"><b>${t('auto_buchen')}</b><div class="small muted">${t(auto ? 'auto_buchen_an' : 'auto_buchen_aus')}${loc ? '' : ' ' + t('nur_am_mac_klammer')}</div></div>`
-    + `<label class="switch${loc ? '' : ' off'}"><input type="checkbox" id="auto-book" ${auto ? 'checked' : ''} ${loc ? '' : 'disabled'}><i></i></label></div></div>`;
+    + `<label class="switch${loc ? '' : ' off'}"><input type="checkbox" id="auto-book" aria-label="${esc(t('auto_buchen'))}" ${auto ? 'checked' : ''} ${loc ? '' : 'disabled'}><i></i></label></div></div>`;
   h += `<section class="rule-sec" data-ex="accounts.rules.loans"><div class="sec-head"><h2>${t('regel_darlehen_titel')}${hq('regel_darlehen_h')}</h2><span class="sp"></span><button id="add-loan" class="secondary small add-rule">${t('darlehen_hinzufuegen')}</button></div>`
     + `<div class="list" id="loans">${(C.loans || []).map((l, i) => loanForm(l, i)).join('')}</div><div class="empty small muted">${t('leer_darlehen')}${more('setup-loans')}</div></section>`;
   const cos = companyAreas();
@@ -10384,12 +10424,12 @@ function bindAuffaellig(main) {
 // a row you dealt with: fades out within half a second, then the rows below move up -- you see it is done (at once where the
 // Mac or iPhone asks for less motion). Its buttons take no second click meanwhile.
 async function rowDone(el) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+  const still = calm(), wait = ms => new Promise(r => setTimeout(r, ms));
   el.classList.add('row-going'); el.setAttribute('aria-hidden', 'true'); el.inert = true;
-  if (!calm) await wait(500);
+  if (!still) await wait(500);
   el.style.maxHeight = el.offsetHeight + 'px'; void el.offsetHeight;
   el.classList.add('row-gone');
-  if (!calm) await wait(400);
+  if (!still) await wait(400);
   el.remove();
 }
 // Auffällig without a group that is done: its counts follow (the tab, the note) -- the rest of the page is not drawn anew
@@ -11951,7 +11991,7 @@ function bindHilfe(main) {
     $$('mark.hm.on', body).forEach(m => m.classList.remove('on'));
     if (ms.length) {
       HELP.i = HELP.i < 0 ? (d > 0 ? 0 : ms.length - 1) : (HELP.i + d + ms.length) % ms.length;
-      ms[HELP.i].classList.add('on'); ms[HELP.i].scrollIntoView({block: 'center', inline: 'nearest', behavior: first ? 'auto' : 'smooth'});
+      ms[HELP.i].classList.add('on'); ms[HELP.i].scrollIntoView({block: 'center', inline: 'nearest', behavior: first ? 'auto' : glides()});
     }
     if (w) $('#help-n', main).textContent = ms.length ? t('find_n', HELP.i + 1, ms.length) + ' · ' + tn('n_abschnitte', HELP.n, HELP.n) : t('find_keine');
   };
@@ -12317,7 +12357,7 @@ function bind(main) {
       const it = b.closest('.item');
       if (+b.dataset.d < 0 && it.previousElementSibling) it.parentNode.insertBefore(it, it.previousElementSibling);
       else if (+b.dataset.d > 0 && it.nextElementSibling) it.parentNode.insertBefore(it.nextElementSibling, it);
-      bereichMvState(); it.classList.remove('moved'); void it.offsetWidth; it.classList.add('moved'); it.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      bereichMvState(); it.classList.remove('moved'); void it.offsetWidth; it.classList.add('moved'); it.scrollIntoView({block: 'nearest', behavior: glides()});
     });
   }
   // saved: the report anew, and what the save said stays below the form (the page is drawn anew with the report). The page
@@ -12617,7 +12657,7 @@ function bind(main) {
     $('#add-loan', rp).addEventListener('click', () => {
       $('#loans', rp).insertAdjacentHTML('beforeend', loanForm({name: t('neues_darlehen'), _new: true, from_date: isoToday(), interest: {model: 'yearly_base', rate_list: [], booking_day: 'with_payment'}, booking: {category_repayment: 'Umbuchung'}}, $$('#loans .item', rp).length));
       bindDel(main); changed();
-      const it = $('#loans', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); const n = $('.f-name', it); n.focus(); n.select();
+      const it = $('#loans', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: glides()}); const n = $('.f-name', it); n.focus(); n.select();
     });
     rp.addEventListener('click', e => {          // "Heute buchen" (held): this participation once at today's value
       const b = e.target.closest('.c-heute'); if (!b || b.disabled) return;
@@ -12677,10 +12717,10 @@ function bind(main) {
       if (e.target.closest('.rule .del')) { setTimeout(changed); return; }
       if (e.target.closest('#add-counter')) {
         $('#counters', rp).insertAdjacentHTML('beforeend', counterForm({_new: true, from_date: isoToday(), direction: 'both'}, $$('#counters .item', rp).length));
-        bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; amTicks(it); it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }
+        bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; amTicks(it); it.scrollIntoView({block: 'nearest', behavior: glides()}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }
       if (e.target.closest('#add-mirror')) {
         $('#mirrors', rp).insertAdjacentHTML('beforeend', mirrorRow({_new: true, from_date: isoToday()}));
-        bindDel(main); changed(); const it = $('#mirrors', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.ap-area, .g-a', it).focus(); return; }
+        bindDel(main); changed(); const it = $('#mirrors', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: glides()}); $('.ap-area, .g-a', it).focus(); return; }
       const gp = e.target.closest('.gb-pick'); if (gp) { ibanMenu(gp); return; }
       const ga = e.target.closest('.gb-acct'); if (ga) { $('.b-ibans', ga.parentElement).focus(); return; }          // the account's name: as the field
     });
@@ -12696,12 +12736,12 @@ function bind(main) {
       const live = rows.filter(r => r.isConnected);
       const twice = r => !!$('.g-a', r).value && !!$('.g-b', r).value && live.findIndex(x => pairOf(x) === pairOf(r)) < live.indexOf(r);
       const bad = live.filter(r => !$('.g-a', r).value || !$('.g-b', r).value || same(r) || twice(r));
-      if (bad.length) { bad.forEach(r => { r.open = true; r.classList.add('invalid'); }); bad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
+      if (bad.length) { bad.forEach(r => { r.open = true; r.classList.add('invalid'); }); bad[0].scrollIntoView({block: 'center', behavior: glides()}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
       // a counter booking with nothing chosen goes; one without its account, the other side's IBANs or its target stops the save
       const gbOf = r => [gbAccts(r).join(), $$('.b-ibans', r).map(x => x.value.trim()).join(''), $('.b-ziel', r).value];
       $$('#counters .item', rp).filter(r => !gbOf(r).some(Boolean) && !$('.b-name', r).value.trim()).forEach(r => r.remove());
       const gbBad = $$('#counters .item', rp).filter(r => !gbOf(r).every(Boolean));
-      if (gbBad.length) { gbBad.forEach(r => { r.open = true; r.classList.add('invalid'); }); gbBad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t('gb_unvollstaendig'), 5000); return; }
+      if (gbBad.length) { gbBad.forEach(r => { r.open = true; r.classList.add('invalid'); }); gbBad[0].scrollIntoView({block: 'center', behavior: glides()}); toast(t('gb_unvollstaendig'), 5000); return; }
       let rules; try { rules = collectRules(true); } catch (e) { toast(e.message, 6000); return; }
       // saved: the form as it was sent is the saved one (what was typed since stays unsaved), the rules it was drawn from are
       // the saved ones -- also after "Trotzdem speichern" (else every later save is refused as changed elsewhere)
@@ -14258,7 +14298,7 @@ async function asMark(mark) {
   if (!hit) return {found: false};
   hit.els.forEach(el => el.classList.add('as-mark'));
   freePlace();
-  (hit.scroll || hit.els[0]).scrollIntoView({block: 'center', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  (hit.scroll || hit.els[0]).scrollIntoView({block: 'center', inline: 'center', behavior: glides()});
   AS.markT = setTimeout(() => $$('.as-mark').forEach(x => x.classList.remove('as-mark')), 12000);
   return {found: true, what: hit.what, label: hit.label, column: hit.column};
 }
@@ -14542,7 +14582,7 @@ function refMarkFig(fig) {          // the figure itself, in its marked card (or
   $$('.as-mark, .as-mark-svg').forEach(x => x.classList.remove('as-mark', 'as-mark-svg')); clearTimeout(AS.markT);
   el.classList.add(el instanceof SVGElement ? 'as-mark-svg' : 'as-mark');
   freePlace();
-  el.scrollIntoView({block: 'center', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  el.scrollIntoView({block: 'center', inline: 'nearest', behavior: glides()});
   if (el.dataset.cftip != null) setTimeout(() => cfShowTip(el), 400);
   AS.markT = setTimeout(() => $$('.as-mark, .as-mark-svg').forEach(x => x.classList.remove('as-mark', 'as-mark-svg')), 12000);
   return true;
@@ -14684,7 +14724,7 @@ function refMarkCol(col) {          // a column by its heading: the heading and 
     $$('.as-mark').forEach(x => x.classList.remove('as-mark')); clearTimeout(AS.markT);
     h.classList.add('as-mark'); [...tbl.tBodies].flatMap(b => [...b.rows]).forEach(r => { const c = [...r.cells].find(x => refOver(x, h)); if (c) c.classList.add('as-mark'); });
     freePlace();
-    h.scrollIntoView({block: 'nearest', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+    h.scrollIntoView({block: 'nearest', inline: 'center', behavior: glides()});
     AS.markT = setTimeout(() => $$('.as-mark').forEach(x => x.classList.remove('as-mark')), 12000);
     return true;
   }

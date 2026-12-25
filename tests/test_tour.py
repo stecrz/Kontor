@@ -139,9 +139,120 @@ KEYS = r"""(async () => { const out = [];
     if (el.matches('#cf-flow .cf-fl-l')) continue;          // (a band's name in the flow chart: the band itself is the stop for what both open)
     if (el.matches('.cf-pie-lab') && document.querySelector('.cf-pie-sl[data-pie="' + el.dataset.pie + '"][tabindex="0"]')) continue;          // (a slice's name without transactions of its own: the slice is the stop)
     if (!el.closest(stop) && !el.querySelector(stop)) out.push(desc(el)); }
+  // a label is a stop only through its box or field: one that is not drawn at all (display: none) no key reaches
+  for (const l of document.querySelectorAll('label')) if (vis(l) && l.control && !l.control.disabled && l.control.type !== 'hidden' && !vis(l.control)) out.push(desc(l) + ' (' + desc(l.control) + ' nicht gezeichnet)');
+  // a window that is closed holds nothing Tab reaches (slid out of the page it would take the focus where nobody sees it)
+  await new Promise(r => setTimeout(r, [...document.querySelectorAll('#drawer:not(.open), #assist:not(.open), .side:not(.open)')].some(x => x.getAnimations().length) ? 300 : 0));
+  for (const R of document.querySelectorAll('#drawer:not(.open), #assist:not(.open), .side:not(.open)')) { const b = R.getBoundingClientRect(); if (b.right > 0 && b.left < innerWidth) continue;
+    const el = [...R.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex="0"]')].find(e => vis(e) && !e.disabled); if (el) out.push(desc(el) + ' (im geschlossenen Fenster ' + desc(R) + ')'); }
   for (const t of document.querySelectorAll('#main table, #drawer.open table')) { const kc = [...t.querySelectorAll('[data-kc]')].filter(vis), n = kc.filter(c => c.tabIndex === 0).length;
     if (kc.length && n !== 1) out.push('table' + (t.className ? '.' + t.className.split(/\s+/)[0] : '') + ': ' + n + ' stops for Tab'); }
   return [...new Set(out)]; })()"""
+
+# the focus can be seen (WCAG 2.4.7, 1.4.11; Human Interface Guidelines, full keyboard access): every control Tab or the arrow keys
+# reach, focused as the keyboard focuses it, shows a mark -- the browser's own ring, or an outline, border, shadow, ground or stroke
+# (its own, a part's, its field's or the one beside a hidden box) that stands out 3 : 1 from what lies next to it and from how it
+# looks without the focus. A ring cut off by a frame around it on three sides or more counts as none. One control of each kind
+# (element, classes, where it stands); with colour schemes given ([[theme, palette], ...]) in each of them, else in the one shown;
+# once: a kind already looked at on another page of this window is left out. Before it a press of Tab: focus as from the keyboard.
+FOCUS = r"""(async ([schemes, once] = [null, false]) => { const out = [];
+  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await frame();
+  const px = document.createElement('canvas'); px.width = px.height = 1; const pen = px.getContext('2d', {willReadFrequently: true}), known = new Map();
+  const rgba = c => { if (known.has(c)) return known.get(c); pen.clearRect(0, 0, 1, 1); pen.fillStyle = '#000'; pen.fillStyle = c; pen.fillRect(0, 0, 1, 1); const d = pen.getImageData(0, 0, 1, 1).data; const v = [d[0], d[1], d[2], d[3] / 255]; known.set(c, v); return v; };
+  const over = (t, b) => [0, 1, 2].map(i => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const vis = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
+  const desc = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id.replace(/\d+/g, '9') : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : el.className && el.className.baseVal ? '.' + el.className.baseVal.split(/\s+/)[0] : '');
+  const ground = el => { const layers = []; for (let a = el; a && a.nodeType === 1; a = a.parentElement) { const b = rgba(getComputedStyle(a).backgroundColor); if (b[3] > 0) layers.push(b); if (b[3] >= 1) break; }
+    let g = document.documentElement.dataset.theme === 'light' ? [255, 255, 255, 1] : [0, 0, 0, 1]; for (let i = layers.length - 1; i >= 0; i--) g = over(layers[i], g); return g; };
+  // what may carry the mark: the control and its ::before/::after, its parts, the one beside it, what it stands in (a field's frame)
+  const around = el => { const l = [[el, ''], [el, '::before'], [el, '::after']];
+    [...el.querySelectorAll('*')].slice(0, 40).forEach(x => l.push([x, '']));
+    if (el.nextElementSibling) l.push([el.nextElementSibling, ''], [el.nextElementSibling, '::before'], [el.nextElementSibling, '::after']);
+    for (let a = el.parentElement, i = 0; a && i < 3 && a.id !== 'main'; a = a.parentElement, i++) l.push([a, ''], [a, '::before']);
+    return l; };
+  const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+  const look = ([x, ps]) => { const c = getComputedStyle(x, ps || null); if (ps && (c.content === 'none' || c.content === 'normal')) return null;
+    return {os: c.outlineStyle, ow: parseFloat(c.outlineWidth) || 0, oc: c.outlineColor, oo: parseFloat(c.outlineOffset) || 0, sh: c.boxShadow, bg: c.backgroundColor,
+      bc: SIDES.map(s => (c['border' + s + 'Style'] === 'none' ? 0 : parseFloat(c['border' + s + 'Width']) || 0) + ' ' + c['border' + s + 'Color']), ap: c.appearance || c.webkitAppearance,
+      st: c.stroke, sw: parseFloat(c.strokeWidth) || 0, fi: c.fill, fo: parseFloat(c.fillOpacity), svg: x instanceof SVGElement && !(x instanceof SVGSVGElement), disp: c.display}; };
+  // how many sides of a ring as far outside as `off` a frame around the control cuts off (a frame that already cuts the control itself there: scrolled, not cut)
+  const cut = (x, off) => { const r = x.getBoundingClientRect(), gone = [0, 0, 0, 0];
+    for (let a = x.parentElement; a && a !== document.documentElement; a = a.parentElement) { const c = getComputedStyle(a); if (c.overflowX === 'visible' && c.overflowY === 'visible' || a === document.body) continue;
+      if (a === document.scrollingElement || a.tagName === 'MAIN') continue;
+      const q = a.getBoundingClientRect(), t = q.top + a.clientTop, l = q.left + a.clientLeft, b = t + a.clientHeight, e = l + a.clientWidth;
+      if (r.top >= t - 0.5 && r.top - off < t - 0.01) gone[0] = 1; if (r.right <= e + 0.5 && r.right + off > e + 0.01) gone[1] = 1;
+      if (r.bottom <= b + 0.5 && r.bottom + off > b + 0.01) gone[2] = 1; if (r.left >= l - 0.5 && r.left - off < l - 0.01) gone[3] = 1; }
+    return gone[0] + gone[1] + gone[2] + gone[3]; };
+  const seen = (x, a, b) => { if (!b) return 0; let best = 0; const el = x[0], g = ground(el.parentElement || el), own = ground(el);
+    const say = q => { if (q > best) best = q; };
+    if (b.os !== 'none' && b.ow >= 1 && !(a && a.os === b.os && a.oc === b.oc && a.ow === b.ow)) { const off = b.oo + b.ow;
+      if (off <= 0.01 || cut(el, Math.max(0.6, b.oo + Math.min(1, b.ow))) < 3) { if (b.os === 'auto') say(21); else { const w = off <= 0.01 ? own : g; say(ratio(over(rgba(b.oc), w), w)); } } }
+    if (b.disp !== 'inline' || b.os === 'none') b.bc.forEach((s, i) => { if (s === (a ? a.bc[i] : '') || /^(checkbox|radio|range|file)$/.test(el.type || '')) return; const w = parseFloat(s), c = over(rgba(s.replace(/^\S+ /, '')), own); if (w < 1) return;
+      const o = a ? over(rgba(a.bc[i].replace(/^\S+ /, '')), own) : own, was = a && parseFloat(a.bc[i]) >= 1 ? ratio(c, o) : 21; say(Math.min(ratio(c, g), was)); });
+    if (b.sh !== 'none' && b.sh !== (a ? a.sh : 'none')) { const old = a ? a.sh : '';
+      for (const m of b.sh.matchAll(/((?:rgba?|color|oklab|oklch|lab|lch)\([^)]*\)|#[0-9a-f]+|[a-z]+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px(\s+inset)?/gi)) if (!old.includes(m[0]) && +m[4] < 4 && (+m[5] >= 1 || m[6] && (Math.abs(+m[2]) >= 1 || Math.abs(+m[3]) >= 1)))
+        { const w = m[6] ? own : g; if (m[6] || cut(el, 1) < 3) say(ratio(over(rgba(m[1]), w), w)); } }
+    if (a && b.bg !== a.bg) { const w = ground(el.parentElement || el); say(ratio(over(rgba(b.bg), w), over(rgba(a.bg), w))); }
+    if (b.svg && b.sw >= 1 && b.st !== 'none' && b.st !== a.st) { const w = b.fi !== 'none' ? over(rgba(b.fi), g) : g; say(Math.max(ratio(over(rgba(b.st), w), w), ratio(over(rgba(b.st), g), g))); }
+    if (b.svg && b.fi !== 'none' && (b.fi !== a.fi || b.fo !== a.fo)) { const f = (s, o) => { const c = rgba(s).slice(); c[3] *= o; return over(c, g); }; say(ratio(f(b.fi, b.fo), a.fi === 'none' ? g : f(a.fi, a.fo))); }
+    return best; };
+  const was = document.activeElement, root = document.documentElement, t0 = root.dataset.theme, p0 = root.dataset.palette, st = document.createElement('style');
+  const pick = () => { const kinds = new Map();
+    for (const R of document.querySelectorAll('#main, .topbar, .side, #drawer.open, #assist.open, .dlg, #ctx, .login'))
+      for (const el of R.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [contenteditable], [tabindex]')) {
+        if (el.disabled || !(el.tabIndex >= 0 || el.hasAttribute('data-kc')) || !vis(el)) continue;
+        const k = desc(el) + ' ' + (el.type || '') + '|' + (el.parentElement ? desc(el.parentElement) : '') + '|' + (el.closest('.side') ? 's' : el.closest('.topbar') ? 't' : el.closest('#drawer') ? 'd' : '');
+        if (once && (window.__focusKinds || (window.__focusKinds = new Set())).has(k)) continue;
+        if (!kinds.has(k)) kinds.set(k, el); }
+    if (once) kinds.forEach((el, k) => window.__focusKinds.add(k));
+    return [...kinds.values()]; };
+  const els = pick(), y = [...document.querySelectorAll('main, .side, #drawer')].map(e => [e, e.scrollTop]), wy = scrollY;
+  for (const s of schemes || [null]) {
+    if (s) { root.dataset.theme = s[0]; if (s[1] && s[1] !== 'neutral') root.dataset.palette = s[1]; else delete root.dataset.palette; }
+    for (const el of els) { if (!el.isConnected || !vis(el)) continue;
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+      const parts = around(el), a = parts.map(look);
+      el.focus({preventScroll: true, focusVisible: true});
+      if (document.activeElement !== el) { out.push((s ? s.join(' ') + ': ' : '') + desc(el) + ' nimmt den Fokus nicht an'); continue; }
+      for (const n of document.getAnimations()) if (isFinite(n.effect.getComputedTiming().endTime)) n.finish();
+      const q = Math.max(...parts.map((x, i) => seen(x, a[i], look(x))));
+      if (q < 3) out.push((s ? s.join(' ') + ': ' : '') + desc(el) + ' in ' + (el.parentElement ? desc(el.parentElement) : '') + (q ? ' ' + Math.round(q * 100) / 100 + ' : 1' : ' nichts') + (el.matches(':focus-visible') ? '' : ' (nicht :focus-visible)')); }
+  }
+  if (schemes) { root.dataset.theme = t0; if (p0) root.dataset.palette = p0; else delete root.dataset.palette; }
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  if (was && was !== document.body && was.isConnected) was.focus({preventScroll: true});
+  y.forEach(([e, v]) => { e.scrollTop = v; }); if (scrollY !== wy) scrollTo(0, wy);
+  await frame();
+  return [...new Set(out)]; })"""
+
+# ... and by script: what scrolls smoothly or runs an animation of its own is noted in window.__glides (set before the page's scripts)
+GLIDES = r"""window.__glides = []; for (const f of ['scrollIntoView', 'scrollTo', 'scrollBy', 'scroll']) { const real = Element.prototype[f];
+  Element.prototype[f] = function (o) { if (o && o.behavior === 'smooth') window.__glides.push(f); return real.apply(this, arguments); }; }
+  { const an = Element.prototype.animate; Element.prototype.animate = function () { window.__glides.push('animate'); return an.apply(this, arguments); }; }"""
+# "Bewegung reduzieren" is respected (WCAG 2.3.3; Human Interface Guidelines, Motion): with it on nothing moves, grows or glides --
+# no transition at all, however short, on no element nor its ::before/::after (a hundredth of a millisecond on "*" makes one of every
+# change: a size read right after it is the old one), no @keyframes in force moves or scales anything. What says that
+# Kontor works or how long to hold stays: the turning wheel (spin), the button filling while it is held. (The page asks for less
+# motion while this runs: pg.emulate_media(reduced_motion="reduce"); the script's own movements: LessMotion.)
+MOTION = r"""(() => { const out = new Set();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return ['nicht gefragt'];
+  const desc = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const ms = v => Math.max(...String(v).split(',').map(x => parseFloat(x) * (/ms/.test(x) ? 1 : 1000) || 0));
+  for (const el of document.querySelectorAll('*')) for (const ps of [null, '::before', '::after']) { const c = getComputedStyle(el, ps);
+    if (ps && (c.content === 'none' || c.content === 'normal')) continue;
+    if (ms(c.transitionDuration) > 0 && c.transitionProperty !== 'none' && !el.closest('.holding')) out.add(desc(el) + (ps || '') + ': Übergang ' + c.transitionProperty + ' ' + c.transitionDuration);
+    if (!ps && c.scrollBehavior === 'smooth') out.add(desc(el) + ': gleitet beim Scrollen'); }
+  const MOVES = /^(transform|translate|scale|rotate|left|right|top|bottom|inset.*|(min-|max-)?(width|height)|margin.*|padding.*|background-position.*|outline-offset|grid.*|font-size|offset.*|stroke-dash.*)$/, rules = new Map();
+  const read = list => { for (const r of list) {
+    if (r instanceof CSSKeyframesRule) rules.set(r.name, [...r.cssRules].flatMap(k => [...k.style].filter(p => MOVES.test(p) && !/^(initial|0%?|)$/.test(k.style.getPropertyValue(p)))));          // (a shorthand names every part: background-position, unset)
+    else if (r instanceof CSSMediaRule) { if (matchMedia(r.conditionText || r.media.mediaText).matches) read(r.cssRules); }
+    else if (r.cssRules) read(r.cssRules); } };
+  for (const s of document.styleSheets) read(s.cssRules);
+  rules.forEach((p, name) => { if (p.length && name !== 'spin') out.add('@keyframes ' + name + ' bewegt: ' + [...new Set(p)].join(', ')); });
+  return [...out]; })()"""
 
 # the overview: each chart has room in its card, its legend below it (WebKit of December 2026 left cards at their content's height
 # after the grid got its height -- the chart 0 px high, the legend over it: nights of 3.18.3); each chart at least its least height
@@ -307,6 +418,93 @@ def _settle(pg, timeout):
     while time.time() < end and pg.evaluate("document.getAnimations().some(a => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime))"):
         pg.wait_for_timeout(50)
     pg.wait_for_timeout(100)
+
+
+def dialogs(pg):
+    """Kontor's own questions, opened over the page as it stands (over an open side window too): Enter takes the first answer --
+    or what was typed --, Esc none, both also after a click on the words took the focus out of the question; Tab stays inside, in
+    both directions; an Enter held down since before answers nothing; afterwards the focus is where it was and nothing behind it
+    changed (the side window still open, no page changed). Returns what is wrong."""
+    out = []
+    pg.evaluate("""() => { window.__q = (how, msg) => { window.__a = 'offen'; (how === 'pw' ? askPassword(msg) : choose(msg, [['a', 'Ersetzen'], ['b', 'Nur neue']])).then(v => { window.__a = v; }); };
+        window.__was = [location.hash, document.querySelector('#drawer').classList.contains('open')];
+        const f = [...document.querySelectorAll('#drawer.open button, #main button, .topbar button')].find(b => b.getClientRects().length && !b.disabled); window.__from = f || null; }""")
+    shut = "!document.querySelector('.dlg-back')"
+
+    def ask(how="choose"):
+        pg.evaluate("how => { if (window.__from && window.__from.isConnected) window.__from.focus({preventScroll: true}); window.__at = document.activeElement; window.__q(how, 'Sollen die Umsätze die Kategorie wechseln?'); }", how)
+
+    def said(what, want):
+        got = pg.evaluate("[%s, window.__a, document.activeElement === window.__at, JSON.stringify(window.__was) === JSON.stringify([location.hash, document.querySelector('#drawer').classList.contains('open')])]" % shut)
+        if got != [True, want, True, True]:
+            out.append("%s: %s" % (what, ", ".join(x for x, bad in (("bleibt offen", not got[0]), ("gibt %r statt %r" % (got[1], want), got[1] != want),
+                                                                  ("der Fokus steht nicht mehr, wo er war", not got[2]), ("die Seite dahinter änderte sich", not got[3])) if bad)))
+            pg.evaluate("document.querySelectorAll('.dlg-back').forEach(b => b.remove())")
+    ask(); pg.keyboard.press("Enter"); said("Enter in der Rückfrage", "a")
+    ask(); pg.keyboard.press("Escape"); said("Esc in der Rückfrage", None)
+    for key, want in (("Enter", "a"), ("Escape", None)):
+        ask(); pg.evaluate("document.activeElement.blur()"); pg.keyboard.press(key); said("%s in der Rückfrage nach einem Klick auf ihren Text" % key, want)
+    ask()
+    for key in ("Tab", "Shift+Tab"):
+        for n in range(4):
+            pg.keyboard.press(key)
+            if not pg.evaluate("!!document.activeElement.closest('.dlg')"):
+                out.append("%s verlässt die Rückfrage" % key); break
+    pg.evaluate("document.querySelector('.dlg button').focus()"); pg.keyboard.down("Enter"); pg.keyboard.up("Enter"); said("Enter nach Tab", "a")
+    ask(); pg.evaluate("document.querySelector('.dlg button').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', repeat: true, bubbles: true, cancelable: true}))")
+    if pg.evaluate(shut):
+        out.append("ein noch gehaltenes Enter beantwortet die Rückfrage")
+    pg.keyboard.press("Escape"); said("Esc danach", None)
+    ask("pw"); pg.keyboard.type("nur-ein-test"); pg.keyboard.press("Enter"); said("Enter in der Passwortfrage", "nur-ein-test")
+    ask("pw"); pg.evaluate("document.activeElement.blur()"); pg.keyboard.press("Escape"); said("Esc in der Passwortfrage", None)
+    return out
+
+
+# what opens on the page over it: a filter's field (details.fpop) and whatever a button says it opens (aria-haspopup: a menu, the
+# choice of a month) -- one of each kind
+OPENERS = r"""(() => { const kinds = new Set(), out = []; document.querySelectorAll('[data-opener]').forEach(e => e.removeAttribute('data-opener'));
+  for (const el of document.querySelectorAll('#main details.fpop > summary, #main [aria-haspopup], #drawer.open [aria-haspopup]')) {
+    if (!el.getClientRects().length || el.disabled || getComputedStyle(el).visibility === 'hidden') continue;
+    const k = el.tagName + el.id + '.' + [...el.classList].join('.') + '|' + (el.parentElement ? [...el.parentElement.classList].join('.') + (el.parentElement.dataset.keep || '') : ''); if (kinds.has(k)) continue;
+    kinds.add(k); el.dataset.opener = String(out.length); out.push(el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + '.' + [...el.classList].slice(0, 2).join('.')); }
+  return out; })()"""
+OPEN_NOW = "!!document.querySelector('#ctx, #cf-mpick, details.fpop[open], .as-pop, .dlg-back')"
+
+
+def layers(pg):
+    """What a button of the page opens over it: Enter on it opens, Esc closes, the focus is on the button again."""
+    out = []
+    for i, name in enumerate(pg.evaluate(OPENERS)):
+        sel = "[data-opener=\"%d\"]" % i
+        if not pg.evaluate("s => { const e = document.querySelector(s); if (e) e.focus({preventScroll: true}); return !!e && document.activeElement === e && !(%s); }" % OPEN_NOW, sel):
+            continue
+        pg.keyboard.press("Enter"); end = time.time() + 3
+        while not pg.evaluate(OPEN_NOW) and time.time() < end:
+            pg.wait_for_timeout(50)
+        if not pg.evaluate(OPEN_NOW):
+            out.append("Enter öffnet nichts: %s" % name); continue
+        pg.keyboard.press("Escape"); pg.wait_for_timeout(30)
+        if pg.evaluate(OPEN_NOW):
+            out.append("Esc schließt nicht, was %s öffnet" % name); pg.mouse.click(2, 2); pg.wait_for_timeout(50)
+        elif not pg.evaluate("s => document.activeElement === document.querySelector(s)", sel):
+            out.append("nach Esc steht der Fokus nicht wieder auf %s" % name)
+    return out
+
+
+def standards(pg, colours_only=False):
+    """The usual standards of using a page, on the page as it stands (as NAMED and KEYS): the focus is visible (FOCUS), Esc closes and
+    Enter confirms in every question and whatever opens over the page (dialogs, layers), less motion is respected (MOTION).
+    colours_only: a page already looked at in the other appearance or language -- there only the focus can look different."""
+    pg.keyboard.press("Tab")                                                # (the focus as the keyboard sets it, not the mouse)
+    out = ["Fokus nicht zu sehen: %s" % x for x in pg.evaluate(FOCUS, [None, False])]
+    if colours_only:
+        return out
+    out += dialogs(pg) + layers(pg)
+    pg.emulate_media(reduced_motion="reduce")
+    out += ["„Bewegung reduzieren“: %s" % x for x in pg.evaluate(MOTION)]
+    pg.emulate_media(reduced_motion="no-preference")
+    pg.evaluate("document.activeElement && document.activeElement.blur()")
+    return out
 
 
 class CheckerTest(unittest.TestCase):
@@ -669,6 +867,86 @@ class ColourSchemes(unittest.TestCase):
                 self.assertTrue(m, key)
 
 
+class StandardsTest(unittest.TestCase):
+    """What the tour's checks of the usual standards find (FOCUS, MOTION, dialogs), on pages made for it -- and the one place in
+    app.js for each of them: a new question, a new movement goes through it, or it is named here."""
+
+    def test_finds_a_focus_nobody_sees(self):
+        """Nothing at all, a tint hardly lighter, a ring in a tint, a ring cut off by the frame around it, a border the sheet
+        sets again: found; a ring, the browser's own, a border, a stroke of a chart's shape, the ring beside a hidden box, the frame
+        around a field: seen."""
+        page = """<html data-theme="light"><head><style>
+          body { background:#f5f5f7; color:#1d1d1f; } button, a, input, span, g { outline:none; }
+          #tint:focus { background:#e8e8ed; } #tint { background:#f5f5f7; border:0; } #soft:focus { outline:3px solid #e8e8ed; }
+          .frame { overflow:hidden; width:80px; height:24px; } #cut { width:80px; height:24px; display:block; border:0; } #cut:focus { outline:2px solid #1d1d1f; outline-offset:1px; }
+          #in:focus { outline:2px solid #1d1d1f; outline-offset:-2px; } #in { width:80px; height:24px; display:block; border:0; background:#fff; }
+          #ring:focus { outline:2px solid #1d1d1f; } #own { outline:revert; } #bord { border:1px solid #d2d2d7; } #bord:focus { border-color:#1d1d1f; } #late { border:1px solid #d2d2d7 !important; } #late:focus { border-color:#1d1d1f; }
+          #shape:focus rect { stroke:#1d1d1f; stroke-width:2; } .sw input { position:absolute; opacity:0; } #sw:focus + i { outline:2px solid #1d1d1f; } .sw i { display:inline-block; width:30px; height:18px; }
+          .field { border:1px solid #d2d2d7; } .field:has(input:focus) { border-color:#1d1d1f; } #box { border:0; } #shadow:focus { box-shadow:0 0 0 2px #1d1d1f; } #blur:focus { box-shadow:0 0 12px 0 #1d1d1f; }
+          </style></head><body><div id="main"><button id="none">a</button><button id="tint">b</button><button id="soft">c</button><div class="frame"><button id="cut">d</button></div><div class="frame"><button id="in">e</button></div>
+          <button id="ring">f</button><button id="own">g</button><input id="bord"><input id="late"><svg width="40" height="20"><g id="shape" tabindex="0"><rect width="30" height="15" fill="#ddd"/></g><g id="plain" tabindex="0"><rect x="30" width="9" height="15"/></g></svg>
+          <label class="sw"><input type="checkbox" id="sw"><i></i></label><span class="field"><input id="box"></span><button id="shadow">h</button><button id="blur">i</button></div></body></html>"""
+        with _playwright()() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600}); pg.set_content(page)
+            pg.keyboard.press("Tab"); got = pg.evaluate(FOCUS, [None, False])
+            # in two schemes: the one that hides the ring is named
+            pg.add_style_tag(content=":root[data-palette=brass] #ring:focus { outline-color:#efefef; }")
+            two = pg.evaluate(FOCUS, [[["light", "neutral"], ["light", "brass"]], False])
+            once = pg.evaluate(FOCUS, [None, True]), pg.evaluate(FOCUS, [None, True])
+            left = pg.evaluate("[document.documentElement.dataset.theme, document.documentElement.dataset.palette || null]")
+            b.close()
+        self.assertEqual([x.split(" ")[0] for x in got], ["button#none", "button#tint", "button#soft", "button#cut", "input#late", "g#plain", "button#blur"])
+        self.assertEqual([x for x in two if "#ring" in x], ["light brass: button#ring in div#main 1.06 : 1"])
+        self.assertEqual((len(once[0]), once[1]), (len(got), []))                                        # (each kind once)
+        self.assertEqual(left, ["light", None])
+
+    def test_finds_what_still_moves(self):
+        page = """<html><head><style>.a { transition:left .2s; } .b::before { content:""; transition:transform .3s; } .c { transition:none; } .d { scroll-behavior:smooth; }
+          @keyframes slide { from { transform:translateY(8px); } } @keyframes fade { from { opacity:0; background:red; } } @keyframes spin { to { transform:rotate(360deg); } }
+          @media (prefers-reduced-motion: reduce) { @keyframes calmed { from { opacity:0; } } .e { transition-duration:.01ms; } .f { transition:none; } } @media (prefers-reduced-motion: no-preference) { @keyframes calmed { from { left:9px; } } }
+          .e { transition-property:left; }</style></head><body><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i><i class="f"></i><i class="a holding"></i></body></html>"""
+        with _playwright()() as p:
+            b = p.chromium.launch(); pg = b.new_page(); pg.set_content(page)
+            self.assertEqual(pg.evaluate(MOTION), ["nicht gefragt"])
+            pg.emulate_media(reduced_motion="reduce"); got = pg.evaluate(MOTION); b.close()
+        self.assertEqual(got, ["i.a: Übergang left 0.2s", "i.b::before: Übergang transform 0.3s", "i.d: gleitet beim Scrollen", "i.e: Übergang left 1e-05s", "@keyframes slide bewegt: transform"])
+
+    def test_one_place_for_questions_and_movement(self):
+        """Every question of Kontor's own opens in dialog() (app.js), so Enter, Esc, Tab and the focus are the same in each and
+        the tour's check holds for all; whatever scrolls or glides asks calm() first."""
+        app = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
+        self.assertEqual(len(re.findall(r"className = 'dlg-back'", app)), 1)
+        self.assertEqual(len(re.findall(r"aria-modal=\"true\"", app)), 1)
+        self.assertNotIn("<dialog", app); self.assertNotIn("showModal", app)
+        self.assertEqual(re.findall(r"behavior: ?['\"]smooth['\"]", app), [])                             # glides() says it
+        self.assertEqual(len(re.findall(r"prefers-reduced-motion", app)), 1)                             # calm(): the one place that asks
+        moves = [m.start() for m in re.finditer(r"\.animate\(", app)]
+        self.assertEqual(len(moves), 1, "a new movement by script: behind calm(), then counted here")     # the segmented control (its click handler asks calm())
+        glide = app[app.index("const glide = (sg, on, a, b)"):]; self.assertIn("|| calm()) return;", glide[:glide.index("})();")])
+
+    def test_nothing_glides_with_less_motion(self):
+        """With "Bewegung reduzieren" the real page: a segmented control, a jump to a row, the side window -- at once."""
+        C = PageTourTest; C.setUpClass()
+        try:
+            with _playwright()() as p:
+                b = p.chromium.launch(); ctx = b.new_context(reduced_motion="reduce", **DEVICES["mac"]); pg = ctx.new_page()
+                pg.add_init_script(GLIDES)
+                pg.goto(C.base); pg.fill("#login-pw", PASSWORD)
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", PASSWORD)
+                pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000); settle(pg)
+                pg.evaluate("location.hash = '#cashflow'"); settle(pg)
+                pg.click("#cf-zeit button:not(.on)"); settle(pg)
+                pg.evaluate("cfOpenTx({title: 'Test', months: B().months.slice(-3)})"); pg.wait_for_selector("#drawer.open")
+                self.assertLess(pg.evaluate("Math.abs(document.querySelector('#drawer').getBoundingClientRect().right - innerWidth)"), 1)      # there at once
+                pg.keyboard.press("Escape"); pg.evaluate("location.hash = '#help/accounts'"); settle(pg)
+                self.assertEqual(pg.evaluate("window.__glides"), [])
+                self.assertEqual(pg.evaluate(MOTION), [])
+                b.close()
+        finally:
+            C.tearDownClass()
+
+
 class PageTourTest(unittest.TestCase):
     """Every page reached from the menu and its sub-pages, in every view."""
 
@@ -743,6 +1021,8 @@ class PageTourTest(unittest.TestCase):
                     problems.append("%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, miss))
                 for miss in pg.evaluate(KEYS):
                     problems.append("%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, miss))
+                once = (device, theme) in (("mac", "dark"), ("iphone", "light")) and lang == "de" and not h.startswith("#help/")          # (the help's topics: one page)
+                problems += ["%s %s: %s" % (view, h, miss) for miss in standards(pg, colours_only=not once)]
                 room = pg.evaluate(END_ROOM)
                 if room:
                     problems.append("%s %s: Raum unter der Seite %s px statt %s px (wie neben ihr) – zuletzt %s in %s" % (view, h, room["room"], room["want"], room["last"], room["parent"]))
@@ -784,11 +1064,14 @@ class PageTourTest(unittest.TestCase):
                         problems.append("%s %s Seitenfenster %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, js[:40], miss))
                     for miss in pg.evaluate(KEYS):
                         problems.append("%s %s Seitenfenster %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, js[:40], miss))
+                    problems += ["%s %s Seitenfenster %s: %s" % (view, h, js[:40], miss) for miss in standards(pg)]
                     for miss in ex["unexplained"]:
                         problems.append("%s %s Seitenfenster %s: Bedienelement ohne Tooltip oder „?“: %s" % (view, h, js[:40], miss))
                     for miss in ex["numbers"]:
                         problems.append("%s %s Seitenfenster %s: Zahl nicht beschrieben (data-ex, docs/ui): %s" % (view, h, js[:40], miss))
-                    pg.evaluate("closeDrawer()")
+                    pg.keyboard.press("Escape")
+                    if pg.evaluate("document.querySelector('#drawer').classList.contains('open')"):
+                        problems.append("%s %s: Esc schließt das Seitenfenster nicht: %s" % (view, h, js[:40])); pg.evaluate("closeDrawer()")
             pages |= seen
             ctx.close()
         self.app.config["ui"]["language"] = "de"
@@ -991,6 +1274,33 @@ class PageTourTest(unittest.TestCase):
                          if any(pal != "neutral" and ("neutral" not in v or q < v["neutral"] * 0.9) for pal, q in v.items())]
                 self.assertEqual(worse, [], "\n".join(worse))
                 self.assertEqual(errors, [])
+            finally:
+                b.close()
+
+    def test_focus_in_every_scheme(self):
+        """The focus is seen in every colour scheme, light and dark: every kind of control on every page of the menu and its
+        sub-pages, measured in each (FOCUS; the tour looks at neutral, on the Mac and the iPhone, with the side windows)."""
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                ctx = b.new_context(**DEVICES["mac"]); pg = ctx.new_page()
+                pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", PASSWORD)
+                pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000); settle(pg)
+                schemes = pg.evaluate("['dark', 'light'].flatMap(t => PALETTES.map(p => [t, p]))")
+                self.assertEqual(len(schemes), 2 * len(pg.evaluate("PALETTES")))
+                todo, seen, bad = pg.evaluate("[...document.querySelectorAll('#nav a[href^=\"#\"]')].map(a => a.getAttribute('href'))"), set(), []
+                while todo:
+                    h = todo.pop(0)
+                    if h in seen or h.startswith("#help/"):
+                        continue
+                    seen.add(h); pg.evaluate("h => { location.hash = h; }", h); settle(pg)
+                    todo += [s for s in pg.evaluate(SUBPAGES, h[1:].split("/")[0]) if s not in seen]
+                    pg.keyboard.press("Tab")
+                    bad += ["%s: %s" % (h, x) for x in pg.evaluate(FOCUS, [schemes, True])]
+                self.assertGreater(len(seen), 25); self.assertGreater(pg.evaluate("window.__focusKinds.size"), 200)
+                self.assertEqual(bad, [], "\n".join(bad))
             finally:
                 b.close()
 

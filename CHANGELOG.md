@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.314 (2026-12-25 14:34)
+- Bedienung: Was per Tastatur den Fokus hat, ist überall deutlich umrandet – auch Schalter, Diagramme, Filter und Tabellenzellen, hell und dunkel, in jedem Farbschema
+- Bedienung: Mit Tab angesprungene Felder rutschen nicht mehr unter Titelleiste, Tabellenkopf oder Namensspalte
+- Bedienung: Jede Frage bestätigt Enter und schließt Esc; danach steht der Fokus wieder dort, wo er war – auch nach Seitenleiste und Kontextmenü
+- Bedienung: Geschlossene Seitenleisten sind mit Tab nicht mehr erreichbar
+- Bedienung: „Bewegung reduzieren“ des Geräts gilt für alle Übergänge
+
 ## 3.18.313 (2026-12-25 14:16)
 - Mieter: Nennt eine Zahlung einen Monat, der noch kommt („Miete Januar“ am 28. Dezember), bleibt sie als Guthaben für ihn – bisher füllte sie den ältesten offenen Monat und sprang erst zum Monatsbeginn um
 - Mieter: Ein Dauerauftrag, der immer denselben Monat ohne Jahr nennt, zahlt jeden Monat – die letzten Zahlungen des Jahres galten sonst ab Januar für den Januar

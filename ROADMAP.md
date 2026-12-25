@@ -917,7 +917,8 @@ anhängen – nie löschen.
   Auf die Frage, ob zu kleine Tippflächen und nicht per Tastatur erreichbare Tabellenzellen umgebaut werden sollen: Das ist keine
   Entscheidung, die er treffen muss – alles soll nach Apples Richtlinien (Human Interface Guidelines) und den sonstigen Standards
   (WCAG) sauber funktionieren; wo das nicht der Fall ist, wird umgebaut. Künftig also nicht fragen, sondern messen, umbauen und
-  als Prüfung im Rundgang festhalten. Stand: „Testwelt ausbauen“ unten, Punkt (3).
+  als Prüfung im Rundgang festhalten. Stand: „Testwelt ausbauen“ unten.
+  (Fokus, Esc/Enter und weniger Bewegung: umgesetzt in 3.18.314)
 - **Apples Richtlinien nicht zu streng – Kontor bleibt technisch und funktional** (Nutzer, 2026-11-28, schränkt den Punkt darüber
   ein): „Ich würde mich dann doch nicht zu stark an Apple Guidelines orientieren, es sollte schließlich schon noch technisch und
   funktional bleiben.“ Anlass war ein missverständlicher Satz des Chats („was ein Klick in einer Tabelle öffnet, öffnet jetzt auch
@@ -2097,10 +2098,9 @@ Fertig, wenn
   Regeln, Bereichen, Immobilien und Listen; die Felder von Planung, Assistent, Cashflow-Positionen, Bereichen zum Zuordnen,
   Sprache, Abruf – gelesen aus dem Code des Dienstes), nachts alle auf drei Jobs verteilt, je Push eine Stichprobe von 30.
   Weiter ausbauen: die übrigen Seiten, die etwas speichern (Immobilien-Kalkulation, Belege, Zugang, Sicherung).
-- Noch offen, in dieser Reihenfolge: (3) Bedienstandards als Rundgang-Prüfung auf
-  jeder Seite wie `NAMED` (Namen) und `KEYS` (Tastatur): sichtbarer Fokus auf jedem Bedienelement, Esc/Enter in jedem Dialog,
-  weniger Bewegung respektiert; (4) dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null,
-  sehr viele Bereiche).
+- Bedienstandards: im Rundgang auf jeder Seite (`tests/test_tour.py`: Namen, Tastatur, sichtbarer Fokus, Esc/Enter in jeder
+  Frage, weniger Bewegung), nachts mit Tab durch die Seiten. Neue Standards kommen dort dazu.
+- Noch offen: dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
 
 ## 3. GbR-Entlastung: Immobilien, Steuer, Umsatzsteuer
 Ziel: Eine vermögensverwaltende GbR lässt sich mit Kontor führen – Objekte, Steuer, Voranmeldung, Nebenkosten, Ausschüttungen –

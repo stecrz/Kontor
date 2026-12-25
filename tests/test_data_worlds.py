@@ -2234,9 +2234,11 @@ class Pages(unittest.TestCase):
                     problems += ["%s %s: Textschlüssel statt Text: %s" % (view, h, k) for k in r["keys"]]
                     # (the odd purpose holds "{0}" and "%s" itself: shown as it is, it is no placeholder left over)
                     problems += ["%s %s: Text mit undefined/NaN/Platzhalter: %s" % (view, h, j) for j in r["junk"] if "zweite Zeile" not in j]
-                    from test_tour import NAMED, KEYS
+                    from test_tour import NAMED, KEYS, standards
                     problems += ["%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, x) for x in pg.evaluate(NAMED)]
                     problems += ["%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, x) for x in pg.evaluate(KEYS)]
+                    # the focus seen, Esc and Enter in every question, less motion (questions on the menu's pages: as they look here)
+                    problems += ["%s %s: %s" % (view, h, x) for x in standards(pg, colours_only="/" in h or lang != "de")]
                     # the areas' bar: a name shortened for lack of room keeps its first letters (27 areas: 26 times "O…"), the
                     # chosen one is whole and in view; it never scrolls -- where the buttons do not fit, a menu with every area
                     problems += ["%s %s: Gesamtcashflow kürzt einen Betrag unter 1.000: %s" % (view, h, x) for x in pg.evaluate(FLOW_SHORT)]

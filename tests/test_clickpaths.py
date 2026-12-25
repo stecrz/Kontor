@@ -695,6 +695,17 @@ def categories_of(rows):
     return out
 
 
+# where the focus is (do_tab): null -- nowhere, or seen; else what is wrong: outside the window, or something else at every point of it
+FOCUS_AT = r"""(async () => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const el = document.activeElement; if (!el || el === document.body || el === document.documentElement) return null;
+  const name = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const l = el.labels && el.labels[0], r = (el.type === 'file' && l || el).getBoundingClientRect(); if (!r.width && !r.height) return name + ' hat den Fokus, ist aber nicht da';
+  const x0 = Math.max(0, r.left), x1 = Math.min(innerWidth, r.right), y0 = Math.max(0, r.top), y1 = Math.min(innerHeight, r.bottom);
+  if (x1 - x0 < 1 || y1 - y0 < 1) return name + ' hat den Fokus außerhalb des Fensters (' + [r.left, r.top, r.right, r.bottom].map(Math.round) + ')';
+  for (const [a, b] of [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9], [.5, .1], [.5, .9]]) { const e = document.elementFromPoint(x0 + (x1 - x0) * a, y0 + (y1 - y0) * b);
+    if (e && (el === e || el.contains(e) || e.contains(el) || (l && l.contains(e)) || e.closest('.tip, #toast, [role=tooltip]'))) return null; }
+  return name + ' hat den Fokus, liegt aber ganz verdeckt'; })()"""
+
+
 class Case:
     """One case: its world, its view and its steps -- all drawn from its number."""
 
@@ -749,6 +760,10 @@ class Case:
         # the window narrower and wide again at the Mac, the list of Umsätze & Belege scrolled down: now and then at night a step of
         # its own after the others, drawn from the number and the step alone as above (Walk.walk, do_width)
         self.widths = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("width %d" % seed).random() < 0.3
+        # "Bewegung reduzieren" on (TT.MOTION after every step, nothing glides by script): now and then at night, drawn from the
+        # number alone as above; and Tab through the page: a step of its own after the others (Walk.walk, do_tab)
+        self.calm = not fixed and seed not in FOUND_CLICKS and random.Random("calm %d" % seed).random() < 0.2
+        self.tabs = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("tab %d" % seed).random() < 0.4
         # "Plan" (the cash flow's switch, the balance sheet chart's button) as the device keeps it when the case starts: the fixed
         # cases and those a night found as before its default turned off (both on -- they walk as they did); at night drawn from
         # the number alone as above: kept on, kept off, or nothing kept (off)
@@ -776,7 +791,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Kontenspiegel auf-/zugeklappt": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Tab": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Kontenspiegel auf-/zugeklappt": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0, "Seitenfenster mit Pfeiltaste": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
@@ -941,6 +956,11 @@ class Walk:
         for e in self.errors:
             self.problem(e)
         self.errors.clear()
+        if self.c.calm:
+            for x in self.js(TT.MOTION)[:3]:
+                self.problem("„Bewegung reduzieren“: %s" % x)
+            for x in self.js("window.__glides.splice(0)")[:3]:
+                self.problem("„Bewegung reduzieren“: gleitet trotzdem (%s)" % x)
         for x in self.js(HALF_DONE)[:3]:
             self.problem("halb fertig geblieben: %s" % x)
         if self.js("[...document.querySelectorAll('#main > div')].some(d => d.classList.contains('fade') || d.getAnimations().some(a => a.animationName === 'fade'))"):
@@ -1177,6 +1197,13 @@ class Walk:
                 try:                                     # a sync of its own while Auto-Buchungen is open: its own stream, in the step's line
                     self.tidy()
                     self.do_booked(random.Random("booked way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.tabs and len(self.problems) < 8 and random.Random("tab %d %d" % (self.c.seed, self.n)).random() < 0.2:
+                try:                                     # Tab through what the step left on the page: its own stream, in the step's line
+                    self.do_tab(random.Random("tab way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2083,6 +2110,8 @@ class Walk:
                 self.problem("der Dialog hat nicht den Fokus auf der ersten Antwort")
             self.settle(); self.check()
             how = self.rnd.choice(["Enter", "Esc", "daneben"])
+            if how != "daneben" and random.Random("dialog words %d %d" % (self.c.seed, self.n)).random() < 0.5:          # (a stream of its own) a click on its words first: they take no focus, and the keys still answer
+                self.js("document.activeElement.blur()"); self.note("Klick auf den Text")
             if how == "Enter":
                 self.pg.keyboard.press("Enter"); want = opts[0][0]
             elif how == "Esc":
@@ -2099,6 +2128,23 @@ class Walk:
         if got != want:
             self.problem("%s im Dialog gab %r statt %r" % (how, got, want))
         self.check()
+
+    def do_tab(self, rnd):
+        """Tab (now and then ⇧Tab) a few stops on, over the page as the last step left it: what has the focus is in the window and
+        not wholly behind a bar that stays there (WCAG 2.4.11), and every kind of control shows it (TT.FOCUS, each kind once a case)."""
+        self.settle()
+        key = "Shift+Tab" if rnd.random() < 0.25 else "Tab"
+        n = rnd.randint(4, 14)
+        self.note("%d-mal %s" % (n, key)); self.count["Tab"] += n
+        if rnd.random() < 0.5:          # from somewhere in the page, not from its start
+            self.js("k => { const l = [...document.querySelectorAll('#main button, #main a[href], #main input, #main select, #main summary, #main [tabindex=\"0\"]')].filter(e => e.getClientRects().length && !e.disabled); if (l.length) l[Math.floor(k * l.length)].focus(); }", rnd.random())
+        for _ in range(n):
+            self.pg.keyboard.press(key); self.pg.wait_for_timeout(20)
+            got = self.js(FOCUS_AT)
+            if got:
+                self.problem("%s: %s" % (key, got)); break
+        for x in self.js(TT.FOCUS, [None, True])[:4]:
+            self.problem("Fokus nicht zu sehen: %s" % x)
 
     def do_ref(self):
         """A reference: a right click on a figure, a row, a heading or a chart -- its menu inside the window; Esc closes it, Enter
@@ -3517,7 +3563,9 @@ class ClickPathTest(_Kontor, unittest.TestCase):
             dev = dict(TT.DEVICES[c.device])
             if c.device == "mac":
                 dev["viewport"] = {"width": c.size[0], "height": c.size[1]}
-            ctx = browsers[c.engine].new_context(color_scheme=c.theme, timezone_id="Europe/Berlin", **dev)
+            ctx = browsers[c.engine].new_context(color_scheme=c.theme, timezone_id="Europe/Berlin", reduced_motion="reduce" if c.calm else "no-preference", **dev)
+            if c.calm:
+                ctx.add_init_script(TT.GLIDES)
             ctx.add_init_script("try { localStorage.setItem('kontor.theme', %s); localStorage.setItem('kontor.lang', %s); } catch (e) {}" % (json.dumps(c.theme), json.dumps(c.lang)))
             # (only while nothing is kept: a "Plan" switched on the walk stays as switched)
             ctx.add_init_script("try { for (const [k, v] of Object.entries(%s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v); } catch (e) {}" % json.dumps(c.plans))
@@ -4161,6 +4209,97 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                     pg.evaluate("document.querySelector('#main tbody td[data-kc]').focus()")
                     pg.keyboard.press("Enter"); T.until(pg, "document.querySelector('#drawer').classList.contains('open')", 6)
                     pg.keyboard.press("Escape"); T.until(pg, shut, 4)
+                    self.assertEqual(errors, [], name)
+                    ctx.close()
+                for b in engines:
+                    b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.assistant_stop(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_focus_stays_in_sight(self):
+        """Tab never leads to where nobody looks (what the first walks with Tab found): a long table's stop is no empty cell beneath
+        its names, a cell the arrow keys reach comes out from under the names and the heading, a control beneath the page's title
+        bar as well; the closed side window and, on the iPhone, the closed menu hold no stop; an open filter still shows that it has
+        the focus, and so does a slice of the pie that is chosen. Closed with its ✕, the side window gives the focus back."""
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.world_seed, c.assistant, c.lang = "random", 832507012, False, "de"
+        d = tempfile.mkdtemp(prefix="kontor-sight-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        shut = "!document.querySelector('#drawer').classList.contains('open')"
+        clear = """(async () => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const c = document.activeElement, r = c.getBoundingClientRect();
+            return [[r.left + 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2]].map(p => { const e = document.elementFromPoint(...p); return !!e && (c.contains(e) || e.contains(c)); }); })()"""
+        try:
+            with sync_playwright() as p:
+                engines = [p.chromium.launch()]
+                try:
+                    engines.append(p.webkit.launch())
+                except Exception:
+                    if F.browser_wanted("webkit"):
+                        raise                  # GitHub's run installs it: there it has to start
+                for b in engines:
+                    name, errors = b.browser_type.name, []
+
+                    def go(h, ready):
+                        pg.evaluate("h => { location.hash = h; }", h)
+                        T.until(pg, "location.hash === %s && !!(%s)" % (json.dumps(h), ready)); TT.settle(pg)
+                    ctx = b.new_context(viewport={"width": 920, "height": 620}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                    pg = ctx.new_page()
+                    pg.on("pageerror", lambda e: errors.append(str(e)))
+                    self.sign_in(pg, base, c)
+                    go("#cashflow", "document.querySelector('#main .cf-pair td.tx[data-kc]')")
+                    self.assertEqual(pg.evaluate("document.querySelectorAll('.cf-ph[data-kc]').length"), 0, name)
+                    # ← far to the left in a row: every cell on the way stands beside the names, not under them
+                    pg.keyboard.press("Tab")
+                    pg.evaluate("""() => { const w = document.querySelector('#main .cf-pair').closest('.wrap'); w.scrollLeft = w.scrollWidth;
+                        const rows = [...w.querySelectorAll('table:not(.cf-names) tr')].map(r => [...r.querySelectorAll('[data-kc]')].filter(x => x.getClientRects().length)).sort((x, y) => y.length - x.length); window.__row = rows[0].length; rows[0][rows[0].length - 1].focus({focusVisible: true}); }""")
+                    row, left = pg.evaluate("[window.__row, document.querySelector('#main .cf-pair').closest('.wrap').scrollLeft]")
+                    self.assertGreater(row, 3, name); self.assertGreater(left, 0, name)          # (it scrolls: else the names cover nothing)
+                    for i in range(row - 1):
+                        pg.keyboard.press("ArrowLeft")
+                        self.assertEqual(pg.evaluate(clear), [True] * 3, "%s: ← %d" % (name, i))
+                    self.assertLess(pg.evaluate("document.querySelector('#main .cf-pair').closest('.wrap').scrollLeft"), left, name)
+                    # up the page: beneath the title bar no control has the focus
+                    pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)"); TT.settle(pg)
+                    for i in range(12):
+                        pg.keyboard.press("Shift+Tab")
+                        got = pg.evaluate(FOCUS_AT)
+                        self.assertIsNone(got, "%s: ⇧Tab %d" % (name, i))
+                    # a control moved beneath the title bar and focused: it comes out from under it
+                    pg.evaluate("""() => { const e = [...document.querySelectorAll('#main button, #main summary')].find(e => { const r = e.getBoundingClientRect(); return r.width && r.top + scrollY > 400 && r.top + scrollY < document.documentElement.scrollHeight - innerHeight; });
+                        scrollTo(0, e.getBoundingClientRect().top + scrollY - 20); e.focus({preventScroll: true, focusVisible: true}); }""")
+                    self.assertEqual(pg.evaluate(clear), [True] * 3, "%s: under the title bar" % name)
+                    # a slice of the pie, chosen: the focus on it shows (its stroke is there either way)
+                    pg.evaluate("document.querySelector('.cf-pie-sl').dispatchEvent(new MouseEvent('click', {bubbles: true}))"); TT.settle(pg)
+                    pg.keyboard.press("Tab")
+                    self.assertEqual([x for x in pg.evaluate(TT.FOCUS, [None, False]) if "cf-pie" in x], [], name)
+                    self.assertTrue(pg.evaluate("!!document.querySelector('.cf-pie-sl.on')"), name)
+                    # the side window: opened by Enter, closed by its ✕ -- the focus is on the cell again, and no Tab leads into it
+                    pg.evaluate("document.querySelector('#main .cf-pair td.tx[data-kc][tabindex=\"0\"], #main table td.tx[data-kc]').focus({focusVisible: true})"); pg.evaluate("document.activeElement.dataset.fig = '1'")
+                    pg.keyboard.press("Enter"); T.until(pg, DRAWER_READY, 6)
+                    pg.evaluate("document.querySelector('#drawer .close').focus()"); pg.keyboard.press("Enter"); T.until(pg, shut, 4); TT.settle(pg)
+                    self.assertTrue(pg.evaluate("document.activeElement === document.querySelector('[data-fig]')"), "%s: after ✕ the focus is not on the cell again" % name)
+                    self.assertEqual(pg.evaluate(TT.KEYS), [], name)
+                    self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#drawer')).visibility"), "hidden", name)
+                    # a filter, open: the focus on its button shows
+                    go("#transactions", "document.querySelector('#main tbody td')")
+                    self.assertGreater(pg.evaluate("(() => { const l = [...document.querySelectorAll('#main details.fpop')].filter(x => x.getClientRects().length); l.forEach(x => { x.open = true; }); return l.length; })()"), 0, name)
+                    pg.keyboard.press("Tab")
+                    self.assertEqual([x for x in pg.evaluate(TT.FOCUS, [None, False]) if x.startswith("summary")], [], name)
+                    ctx.close()
+                    # the iPhone: the menu closed holds no stop, open it does; Esc closes it
+                    ctx = b.new_context(**TT.DEVICES["iphone"]); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                    pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    self.sign_in(pg, base, c)
+                    go("#cashflow", "document.querySelector('#main table')")
+                    self.assertEqual(pg.evaluate(TT.KEYS), [], name + " iPhone")
+                    pg.click("#menu-btn"); T.until(pg, "getComputedStyle(document.querySelector('.side')).visibility === 'visible' && document.querySelector('.side').getBoundingClientRect().left > -1", 4)
+                    pg.keyboard.press("Escape"); T.until(pg, "getComputedStyle(document.querySelector('.side')).visibility === 'hidden'", 4)
                     self.assertEqual(errors, [], name)
                     ctx.close()
                 for b in engines:
