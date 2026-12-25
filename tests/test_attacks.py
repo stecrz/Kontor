@@ -1165,6 +1165,10 @@ class Attack:
                 elif kind == "einvoice":
                     inv = einvoice_read.parse(self.einvoice())
                     json.dumps([einvoice_read.shown(inv), einvoice_read.told(einvoice_read.facts(inv)), einvoice_read.compare(einvoice_read.facts(inv), rnd.choice(self.strings[:60]) * 20)])
+                    facts = einvoice_read.facts(inv); found = einvoice_read.fields(facts)          # what the assistant is told of it, and its transaction looked for
+                    self.t.assertLess(len(json.dumps([einvoice_read.as_text(inv), found])), 20 * einvoice_read.MAX_XML)
+                    self.t.assertEqual(bool(found), einvoice_read.usable(facts), "an electronic invoice used though it does not add up")
+                    receipt_text.candidates(found, [{"id": 1, "date": "2026-01-02", "amount": rnd.choice((-1, 1)) * rnd.randrange(1, 10 ** 6) / 100, "name": rnd.choice(self.strings[:60]), "purpose": rnd.choice(self.strings)[:20000]}])
                 elif kind == "csv":
                     data = rnd.choice([os.urandom(rnd.randint(1, 3000)), ("a;b\n" * rnd.randint(1, 3000)).encode(), b'"' * 5000, b"\xef\xbb\xbf" + b";" * 10000,
                                        "\n".join(";".join(rnd.choice(self.strings[:40]) for _ in range(5)) for _ in range(20)).encode("utf-8", "surrogatepass")])
