@@ -997,9 +997,10 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual((en["monate_einheit"], en["monate"]), ("months", "Months"))          # "Horizon 24 months"
         for k in ("inflationsbereinigt", "ueberschrieben", "alle_bereiche", "alle_konten", "ohne_beleg_2", "ohne_kategorie_2", "ausgeblendete_hier_zeigen",
                   "nach_aktivitaet", "pp_mit_steig", "ev_aktiv", "einmalig", "takt_taeglich", "taeglich", "nie", "rueck_datum", "rueck_alles", "tax_nicht_abziehbar",
-                  "form_private", "keine_wahl", "ja", "nein", "ab_jahr", "ki_leerlauf_n", "speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus"):
+                  "form_private", "keine_wahl", "ja", "nein", "ab_jahr", "ki_leerlauf_n", "schritt_app", "schritt_verlauf", "schritt_liest", "schritt_speichert"):
             self.assertTrue(en[k][0].isupper(), k)
-        self.assertEqual({en[k].split(": ", 1)[1][0] for k in ("speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus")}, {"A", "H"})          # after the colon: as the step is called
+        for k in ("weiter_zu", "zurueck_zu", "schritt_liest", "schritt_speichert"):          # after the colon: the step, as it is called
+            self.assertTrue(cat[k][0].endswith(": {0}") and en[k].endswith(": {0}"), k)
         # "…" stands close in English -- where it is not a word left out ("from … €", "“remember …”"); "%" too
         spaced = {"kz_sicher_tip", "alle_zeilen_tip_n", "woher_die_monatsstaende_kommen_umsaetz", "zielkonto_tip", "h_ki_gedaechtnis"}     # ("anl_tip" quoted “automatic: …” before it was rewritten)
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"[  ]…", v)), sorted(spaced))

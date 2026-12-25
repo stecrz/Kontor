@@ -147,8 +147,8 @@ listed, in its order – also one without transactions yet (no figures; its posi
 only categories with transactions that MoneyMoney no longer lists. Kontor's proposal for one without transactions goes by its
 name, in or out as the nearest category above it with transactions (else in when it or one above it is named like "Einnahmen",
 else out); a folder without any has none (each subcategory on its own). Choices count after "Speichern"; the cash flow is then recalculated. MoneyMoney's
-categories are never changed; Kontor creates none. While the setup is open, the bar has "Übernehmen und weiter: Buchungsregeln"
-(and "Speichern" turns secondary): it saves any choices and takes the positions over as they stand – Kontor's proposals included –,
+categories are never changed; Kontor creates none. On the way through the setup, "Weiter" in its bar (and
+"Speichern" turns secondary) saves any choices and takes the positions over as they stand – Kontor's proposals included –,
 which is what the setup's needed step "Cashflow-Positionen" waits for; it recalculates only if a choice changed.
 
 ### accounts.positions.needs — Empfohlene Kategorien

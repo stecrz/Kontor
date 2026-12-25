@@ -111,6 +111,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Inhalt aller Zeilen, nicht nur der gezeigten (`umsLevels`, `tx_usual` – beim Scrollen und Suchen springt nichts); ein
   Kategoriepfad verliert seine oberen Glieder, nie das letzte (`umsPath`: im Dokument bleibt der ganze Pfad, für Kopieren und
   VoiceOver); am iPhone eine zweite, graue Zeile statt weiterer Spalten.
+- Einrichtung: Den Weg von Schritt zu Schritt zeigt auf jeder Zielseite nur die Leiste unter dem Titel (`setupBar`, app.js) – keine
+  eigenen Knöpfe „weiter“ auf der Seite. Ein neuer Schritt ist ein Eintrag in `MODULES` (`href`, `d`: wozu, `waits`: was offen ist)
+  und in `App.setup_steps` (service.py: die eine Stelle, die sagt, was erledigt ist; auch für „Einrichtung prüfen“); muss „Weiter“
+  dort erst etwas tun (speichern, lesen), setzt die Seite beim Zeichnen `WALK.take`. `test_setup` prüft jeden Schritt (`PAGES`).
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben

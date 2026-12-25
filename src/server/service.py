@@ -9668,7 +9668,7 @@ def make_handler(app: App):
                     cfg = save_positions(app.config, body, app.ledger)
                 except KeyError as e:
                     return self._json(400, {"error": str(e).strip("'\"")})
-                # only taken over as they stand (the setup's "Übernehmen und weiter"): no figure changes, no new report
+                # only taken over as they stand (the setup's "Weiter"): no figure changes, no new report
                 same = ({k: v for k, v in (cfg.get("cashflow") or {}).items() if k != "positions_confirmed"}
                         == {k: v for k, v in (app.config.get("cashflow") or {}).items() if k != "positions_confirmed"})
                 app.save_config(cfg)
