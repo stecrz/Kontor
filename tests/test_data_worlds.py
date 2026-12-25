@@ -45,6 +45,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import core                           # noqa: E402
+import leases                         # noqa: E402
 import service                        # noqa: E402
 from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
 import assistant as A                 # noqa: E402
@@ -1205,6 +1206,31 @@ def check_payments(t, run, rnd):
         app._unusual = None
 
 
+def check_rent_unclaimed(t, ledger, cfg, today):
+    """Rent no lease claims in this world, its properties let to made-up tenants: money in, booked below the property, on its area's
+    accounts, each payment once, by payer to the cent -- every payer given to a lease of its property: nothing left, and all of it theirs."""
+    from model import norm_cat
+    bereiche = core.bereiche_for(ledger, cfg)
+    txs = {tx.id: (b["id"], tx) for b in bereiche for a in b["leaves"] if not getattr(a, "group", False) for tx in ledger.transactions(a.uuid)}
+    ims = {im["id"]: im for im in cfg.get("real_estate") or []}
+    got, seen = leases.unclaimed(ledger, cfg, bereiche, today), set()
+    for pid, rows in got.items():
+        area = [leases.normalized(lz) for im in ims.values() if im.get("area") == ims[pid]["area"] for lz in im["leases"]]
+        for r in rows:
+            its = [txs[i] for i in r["ids"]]
+            t.assertFalse(seen & set(r["ids"]), r); seen |= set(r["ids"])
+            t.assertEqual((r["count"], r["sum"], r["last"]), (len(its), round(sum(tx.amount for _, tx in its), 2), max(tx.booking_date for _, tx in its).isoformat()))
+            for owner, tx in its:
+                t.assertEqual(owner, ims[pid]["area"]); t.assertGreater(tx.amount, 0)
+                t.assertTrue(norm_cat(tx.category_path).startswith(norm_cat(ims[pid]["category"])), (tx.category_path, ims[pid]["category"]))
+                t.assertFalse(any(leases.pays(lz, tx) for lz in area), r)
+    given = copy.deepcopy(cfg)
+    for im in given.get("real_estate") or []:
+        im["leases"][0]["payers"] += [{"iban": r["iban"]} if r["iban"] else {"name": r["name"]} for r in got.get(im["id"], [])]
+    left = leases.unclaimed(ledger, given, bereiche, today)
+    t.assertEqual([r for rows in left.values() for r in rows if r["iban"] or len(r["name"].strip()) >= 3], [])
+
+
 def check_forms(t, run, rnd):
     """Steuer -> Anlage V on this world (each area, two of its years): the lines of every object add up to the tax page's result to
     the cent, what a line is made of to the line, the typed sums to the typed lines, a partnership's shares to its surplus; a
@@ -1219,6 +1245,12 @@ def check_forms(t, run, rnd):
                          "start": "%d-01" % run.w.start.year, "rents": [{"from": "%d-01" % run.w.start.year, "net": rent, "utilities": rnd.choice([0, 88.88])}],
                          "payers": [{"name": rnd.choice(["Mieter", "GmbH", "a"])}]} for k in range(rnd.randint(1, 2))]
     leased = type("App", (), {"ledger": app.ledger, "config": cfg})()
+    check_rent_unclaimed(t, app.ledger, cfg, run.w.today)
+    nobody = copy.deepcopy(cfg)                  # (the same with leases that know no payer yet: all of the rent)
+    for im in nobody.get("real_estate") or []:
+        for lz in im["leases"]:
+            lz["payers"] = []
+    check_rent_unclaimed(t, app.ledger, nobody, run.w.today)
     for area, e in sorted(ents.items()):
         for y in sorted({run.w.today.year, rnd.randint(run.w.start.year, run.w.today.year)}):
             code, r = run.call("/api/tax/forms?entity=%s&year=%d" % (urllib.parse.quote(area), y))
