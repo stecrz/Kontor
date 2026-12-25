@@ -601,16 +601,17 @@ const HELD = {btn: null, at: 0, since: 0, timer: 0, ok: false, keyed: false, key
     setTimeout(() => b.classList.remove('held'), 700);              // (drawn anew by then, mostly; else it runs back)
   };
   // the page busy just then: the times of the press itself count, not when they are handled -- let go after long enough it acts,
-  // though the timer has not come yet; a timer that comes late waits a moment for a release that was earlier (it did nothing then)
+  // though the timer has not come yet; a timer that comes late waits for a release that was earlier (it did nothing then) until the
+  // page has kept up for a moment
   const release = e => { if (HELD.btn && e.timeStamp - HELD.since >= HOLD_MS) { clearTimeout(HELD.timer); fire(); } else stop(); };
-  const due = () => { if (performance.now() - HELD.at > HOLD_MS + 20) HELD.timer = setTimeout(fire, 40); else fire(); };
+  const due = (from, ms) => { const now = performance.now(); if (now - from > ms + 20) HELD.timer = setTimeout(due, 120, now, 120); else fire(); };
   const begin = (b, e) => {
     if (HELD.btn || b.disabled) return false;
     // a field still being typed in is left first, as a click would leave it: the amount is shown as Kontor reads it before the
     // hold ends (on the iPhone the finger on a button keeps the keyboard's field until it is lifted -- after the booking)
     const a = document.activeElement; if (a && a !== b && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
     HELD.btn = b; HELD.at = performance.now(); HELD.since = e.timeStamp; b.style.setProperty('--hold-ms', HOLD_MS + 'ms'); b.classList.add('holding');
-    HELD.timer = setTimeout(due, HOLD_MS); return true;
+    HELD.timer = setTimeout(due, HOLD_MS, HELD.at, HOLD_MS); return true;
   };
   document.addEventListener('pointerdown', e => {
     HELD.afterUntil = 0;                                    // a new press: its own click counts

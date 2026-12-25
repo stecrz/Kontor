@@ -2726,7 +2726,9 @@ class Walk:
         busy = way in ("early", "mouse", "touch", "space", "enter") and random.Random("hold busy %d %d" % (self.c.seed, self.n)).random() < 0.4
         if busy:
             self.note("Seite beim Loslassen beschäftigt")
-        self.js("""(() => { const b = document.querySelector('[data-cp]'); window.__holdHits = 0; window.__holdElse = [];
+        self.js("""(() => { const b = document.querySelector('[data-cp]'); window.__holdHits = 0; window.__holdElse = []; window.__holdFor = 0;
+            let from = 0; addEventListener('pointerdown', e => { from = e.timeStamp; }, {capture: true, once: true});
+            addEventListener('pointerup', e => { window.__holdFor = from ? e.timeStamp - from : 0; }, {capture: true, once: true});
             if (%s) b.addEventListener(%s, () => setTimeout(() => { const end = performance.now() + 700; while (performance.now() < end); }, %d), {once: true});
             if (!b.__holdOn) { b.__holdOn = true; b.addEventListener('click', () => { window.__holdHits++; }); }          // (once: a button that stays is held again later)
             if (!window.__holdElseOn) { window.__holdElseOn = true; addEventListener('click', e => { if (e.isTrusted && window.__holdElse && !(e.target.closest && e.target.closest('[data-cp]'))) window.__holdElse.push((e.target.id ? '#' + e.target.id : e.target.tagName) + ' „' + (e.target.textContent || '').trim().slice(0, 30) + '“'); }); }
@@ -2750,7 +2752,8 @@ class Walk:
             self.pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             self.pg.mouse.down(); self.pg.wait_for_timeout({"click": 40, "early": ms // 2}.get(way, ms + 250)); self.pg.mouse.up()
         self.pg.wait_for_timeout((150 if way != "touch" else 500) + (700 if busy else 0))
-        hits, held = self.js("window.__holdHits"), way in ("mouse", "touch", "space", "enter")
+        # (let go early by this walk's clock -- on a computer under load the browser got it later: held long enough then, by its own times)
+        hits, held = self.js("window.__holdHits"), way in ("mouse", "touch", "space", "enter") or (way == "early" and self.js("window.__holdFor") >= ms)
         if hits:                                          # (it wrote or took back: what the pages show changes with it, as for Zuordnen)
             self.snaps.clear(); self.latest.clear()
             if self.ref:

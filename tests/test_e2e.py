@@ -11709,10 +11709,11 @@ class BrowserTest(unittest.TestCase):
                 # no account with an IBAN: no arrow; every one held already: said so (no empty menu)
                 self.assertEqual(pg.evaluate("""() => { const k = S.KONTEN; S.KONTEN = k.map(x => Object.assign({}, x, {iban: null}));
                     try { return [ibanField('').includes('gb-pick'), ibanAccounts().length]; } finally { S.KONTEN = k; } }"""), [False, 0])
-                pg.evaluate("""() => { const k = S.KONTEN, own = gbAccts(document.querySelector('#counters .item')).map(v => v.split(' | ')[0]);
+                # (what it says read in the same step: another note a moment later may take its place -- 3.18.304 on GitHub)
+                said = pg.evaluate("""() => { const k = S.KONTEN, own = gbAccts(document.querySelector('#counters .item')).map(v => v.split(' | ')[0]);
                     S.KONTEN = k.filter(x => x.group || x.name === 'Hausbank Giro' || own.includes(x.uuid));
-                    try { ibanMenu(document.querySelectorAll('#counters .gb-pick')[1]); } finally { S.KONTEN = k; } }""")
-                self.assertIsNone(pg.query_selector("#ctx")); until(pg, "document.querySelector('#toast').textContent.includes('Kein weiteres Konto mit IBAN')")
+                    try { ibanMenu(document.querySelectorAll('#counters .gb-pick')[1]); const n = document.querySelector('#toast'); return [n.textContent, n.classList.contains('hidden')]; } finally { S.KONTEN = k; } }""")
+                self.assertIsNone(pg.query_selector("#ctx")); self.assertIn("Kein weiteres Konto mit IBAN", said[0]); self.assertFalse(said[1])
                 pg.click("#counters .item summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#counters .item').open"))
                 pg.click("#counters .item summary .r-name"); pg.click("#counters .item .del")
                 pg.click("#mirrors .gk-row .del")
@@ -17838,6 +17839,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                         pg.evaluate(busy, [ms // 4, ms + 200]); time.sleep(held / 1000.0)          # (busy from a quarter of it until well after both)
                         pg.mouse.up() if way == "mouse" else pg.keyboard.up(way)
                         pg.wait_for_timeout(ms); self.assertEqual(n() - n0, times, (way, held)); self.assertFalse(holding(), (way, held))
+                # ... let go early, but handed over only a while after the page came to itself (a computer under load: a click path at
+                # night): the time it was let go counts, nothing happens; never let go: it acts once the page keeps up again
+                late = """(up) => new Promise(done => { const b = document.querySelector('#hx'), at = {bubbles: true, cancelable: true, button: 0, pointerId: 77, clientX: 210, clientY: 210};
+                    b.dispatchEvent(new PointerEvent('pointerdown', at)); const n = window.__n; let off = null;
+                    if (up) setTimeout(() => { off = new PointerEvent('pointerup', at); }, 250);
+                    setTimeout(() => { const end = performance.now() + HOLD_MS; while (performance.now() < end); if (up) setTimeout(() => b.dispatchEvent(off), 80); }, 450);
+                    setTimeout(() => { const got = window.__n - n; if (!up) b.dispatchEvent(new PointerEvent('pointerup', at)); done(got); }, HOLD_MS * 2 + 700); })"""
+                self.assertEqual([pg.evaluate(late, True), pg.evaluate(late, False)], [0, 1]); self.assertFalse(holding())
                 # a report done meanwhile draws the page anew in the background -- not while a button of it is held (the button was gone
                 # from under the finger, nothing happened: "Rückgängig" under Eingetragen); put off, drawn at the next look
                 pg.evaluate("location.hash = '#transactions'"); until(pg, "S.tab === 'transactions' && !!document.querySelector('#bl-folder')"); quiet(pg)

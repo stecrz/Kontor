@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.306 (2026-12-25 02:24)
+- Knöpfe zum Halten: zu früh losgelassen bewirkt auch dann nichts, wenn der Mac so ausgelastet ist, dass das Loslassen spät ankommt
+
 ## 3.18.305 (2026-12-25 01:55)
 - Planung: Rendite und Wertentwicklung in % p.a. ergeben nach zwölf Monaten genau diesen Satz (vorher wurden aus 6 % rund 6,17 %)
 
