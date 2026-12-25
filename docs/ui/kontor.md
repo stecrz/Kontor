@@ -42,3 +42,13 @@ under Auto-Buchungen. Kontor never changes bank accounts, never transfers money 
 approved (and the category of transactions the user assigns under Kategorisieren).
 
 Pages marked "Alpha" (Planung, Immobilien, Steuer, Umsätze & Belege) are still being finished.
+
+## kontor.search — Schnellsuche
+The quick search (⇧⌘K, or "Suchen" at the top of the menu; on the iPhone in the menu): one field over the page, like Spotlight. It finds
+by name and by everyday words, forgiving typing errors and umlauts written otherwise: pages and their tabs, single settings and booking
+rules, areas, accounts (also by IBAN), investments, leases and tenants, linked documents, categories, cash flow positions and
+sections of the help – in groups, the likeliest first, at most five of each until the rest is shown ("… weitere Treffer"). An
+account's hit shows its balance on the right (as MoneyMoney reported it, in the account's currency). A hit opens its place and marks
+it for a moment; accounts and categories open their transactions, a portfolio its row in the balance sheet. The last entry hands
+what was typed to the assistant as a question. Empty, it shows the places opened last on this device ("Zuletzt geöffnet", gone when
+Kontor is locked). It only looks and jumps: nothing is changed.

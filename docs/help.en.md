@@ -27,6 +27,11 @@ A click on a chart opens its place in the balance sheet or the cash flow. At the
 
 ![Overview](img/en/overview.png)
 
+<a id="quick-search"></a>
+### Quick search
+
+One field for everything, like Spotlight: **Search** at the top of the menu or ⇧⌘K finds pages, settings, rules, areas, accounts, investments, tenants, categories, linked documents and help, and jumps there; it changes nothing.
+
 <a id="reminders"></a>
 ### Hints by itself
 
@@ -77,7 +82,7 @@ On the Mac, Kontor builds an app of its own (`Kontor.app` in the program folder;
 
 If the app cannot be built (it needs Apple's command line tools), Kontor shows the way through the browser instead – Safari: File → Add to Dock; Chrome and Edge: “Install as an app”. On the iPhone: in Safari, Share → Add to Home Screen ([Access from iPhone](#iphone)).
 
-**Keyboard shortcuts**: ⌘K shows or hides the assistant, ⌘S saves the booking rules (settings save themselves with every change), ⌘P prints, ⌘R reloads the page. ⌘F searches – in the help and under Transactions & receipts in their own search field (in the help word by word, the way you would say it – “repay a loan”, “forgot password” –, each word in its forms; the search goes straight to the best-fitting section, ↩ or ⌘G to the next match, ⇧↩ or ⇧⌘G to the previous one), elsewhere in the Mac app with a find bar (matches marked and counted; ⌘G and ⇧⌘G or ↩ go to the next and the previous one, esc closes it). Reliably only as an app – a browser mostly keeps these keys for itself: ⌘L locks, ⇧⌘R syncs with MoneyMoney, ⌘1 to ⌘9 open the pages in the order of the menu. The Mac app also has a menu bar, among others with ⌘, for the settings and ⌘+, ⌘− and ⌘0 for the size of the display. Where a shortcut works, the button's tooltip names it. esc closes what is open – side panel, confirmation question, the menu of a right-click and, in a narrow window, the menu on the left.
+**Keyboard shortcuts**: ⇧⌘K opens the [quick search](#quick-search), ⌘K shows or hides the assistant, ⌘S saves the booking rules (settings save themselves with every change), ⌘P prints, ⌘R reloads the page. ⌘F searches – in the help and under Transactions & receipts in their own search field (in the help word by word, the way you would say it – “repay a loan”, “forgot password” –, each word in its forms; the search goes straight to the best-fitting section, ↩ or ⌘G to the next match, ⇧↩ or ⇧⌘G to the previous one), elsewhere in the Mac app with a find bar (matches marked and counted; ⌘G and ⇧⌘G or ↩ go to the next and the previous one, esc closes it). Reliably only as an app – a browser mostly keeps these keys for itself: ⌘L locks, ⇧⌘R syncs with MoneyMoney, ⌘1 to ⌘9 open the pages in the order of the menu. The Mac app also has a menu bar, among others with ⌘, for the settings and ⌘+, ⌘− and ⌘0 for the size of the display. Where a shortcut works, the button's tooltip names it. esc closes what is open – side panel, confirmation question, the menu of a right-click and, in a narrow window, the menu on the left.
 
 <a id="quit"></a>
 ### Quit Kontor

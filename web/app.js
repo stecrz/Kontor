@@ -220,6 +220,7 @@ const ROLE = {cash: [t('pos_bankguthaben'), 'var(--c-liq)'], securities: [t('pos
 const ROLE_OPTS = [['cash', t('pos_bankguthaben')], ['securities', t('pos_wertpapiere')], ['term_investments', t('pos_gebundene_anlagen')], ['real_estate', t('immobilien')], ['participations', t('beteiligungen')], ['tangibles', t('sachwerte')], ['receivables', t('pos_forderungen')], ['other', t('sonstiges')], ['liabilities', t('pos_verbindlichkeiten')], ['contingent', t('avale_buergschaften_nicht_im_nettoverm')], ['ignore', t('nicht_bilanzieren')]];
 // Hilfetexte (Tooltips). Schluessel werden mit hq('schluessel') eingeblendet.
 const H = {
+  schnellsuche: t('h_schnellsuche'),
   als_app: t('h_als_app'),
   farben: t('h_farben'),
   dock: t('h_dock'),
@@ -340,7 +341,7 @@ const H = {
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -372,6 +373,7 @@ const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + 
   return `<span class="hq page-hq" tabindex="0" data-tip="${esc(lab ? t('tab_zu', t(lab), txt) : txt)}"${id ? ` data-help="${id}"` : ''}>?</span>`; };
 const CLOSE_BTN = `<button class="close icon" title="${esc(t('schliessen'))}" aria-label="${esc(t('schliessen'))}">✕</button>`;          // a side panel's ✕
 const ICON = {
+  lens: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   gear: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -1218,9 +1220,9 @@ const WIPE_KEEP = {
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
-  BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
+  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1248,7 +1250,7 @@ function lockWipe() {
   if (!WIPE.fresh) return;
   // first, whether the page is emptied or stays: nothing of it over the sign-in, nothing from before the lock into it
   AUTH.n++;          // what was asked before is old from here on: its answer is not taken (api) -- nor does it ask anything (choose)
-  asQuickClose(); if (CTX.close) CTX.close(); TIP.hide();
+  asQuickClose(); if (CTX.close) CTX.close(); TIP.hide(); seekShut(true);
   $$('.dlg-back [data-v=""]').forEach(b => b.click()); $$('.dlg-back').forEach(d => d.remove());          // a question still open: cancelled
   const pkq = $('#pk-tap button[data-a="no"]'); if (pkq) { pkq.dataset.lock = '1'; pkq.click(); }          // ... "Mit Face ID bestätigen?" too
   $$('#shell input[type="password"], #drawer input[type="password"]').forEach(f => { f.value = ''; });          // typed and not sent: not kept behind the lock
@@ -1284,6 +1286,7 @@ async function lockConvBack() {
 // screen and out of reach of Tab and VoiceOver: the page (hidden) and its side panel (hidden too -- it stands beside the page).
 function lockScreen() {
   if (!WIPE.locked) { WIPE.locked = true; OFFKEY = null; lockWipe(); }
+  seekForget();          // (the places opened last with the quick search: not beyond the lock)
   $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); sideOpen(false);          // (the menu with it: nothing shut behind the sign-in)
   const d = $('#drawer'); d.classList.remove('open'); d.classList.add('hidden');
 }
@@ -1539,6 +1542,7 @@ function cmds() {
     {id: 'save', menu: 'file', key: 's', where: 'all', t: t('mac_m_sichern'), on: !!save && !save.disabled, run: () => { const b = $('#main [data-cmd-s]'); if (b && !b.disabled) b.click(); }},
     {id: 'lock', menu: 'file', key: 'l', where: 'all', shown: 'app', t: t('btn_sperren'), on: inside, run: lockNow},          // (a browser mostly keeps ⌘L: not shown there)
     {id: 'find', menu: 'find', key: 'f', where: 'all', t: t('mac_m_suchen'), on: true, run: findOpen},
+    {id: 'seek', menu: 'find', key: 'k', shift: true, where: 'all', t: t('seek_m'), on: inside && !!S.CFG, run: seekShow},
     {id: 'findNext', menu: 'find', key: 'g', where: 'shell', t: t('find_weiter'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(1)},
     {id: 'findPrev', menu: 'find', key: 'g', shift: true, where: 'shell', t: t('find_zurueck'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(-1)},
     {id: 'assistant', menu: 'view', key: 'k', where: 'all', t: t('ki_assistent'), on: inside && asOn() && S.tab !== 'assistant', run: () => asShow(!AS.open)},
@@ -1554,12 +1558,13 @@ const keyShown = c => keyLive(c) && (c.shown !== 'app' || APP_MODE);
 const keyText = c => (c.shift ? '⇧' : '') + '⌘' + c.key.toUpperCase();
 function keyHint(id) { const c = cmds().find(x => x.id === id); return c && keyShown(c) ? ` (${keyText(c)})` : ''; }
 const cmdFree = c => !!c.on && (c.id === 'lock' || !$('.dlg-back'));          // (a question open: first its answer, as with every window of macOS -- locking always)
-function kontorCmd(id) { const c = cmds().find(x => x.id === id), on = !!c && cmdFree(c); if (on) c.run(); return on; }          // the Mac app's menu
+function kontorCmd(id) { const c = cmds().find(x => x.id === id), on = !!c && cmdFree(c); if (on) { if (c.id !== 'seek') seekShut(); c.run(); } return on; }          // the Mac app's menu
 document.addEventListener('keydown', e => {
   if (!e.metaKey || e.altKey || e.ctrlKey || SHELL) return;          // the Mac app: its menu answers
   const k = (e.key || '').toLowerCase(), c = cmds().find(x => x.key === k && !!x.shift === e.shiftKey);
   if (!c || !keyLive(c)) return;
   if (!cmdFree(c) && $('.dlg-back')) { e.preventDefault(); return; }
+  if (c.id !== 'seek' && c.id !== 'save') seekShut();          // (another command: the quick search gives way)
   if (c.id === 'find') { if (findOpen()) e.preventDefault(); return; }          // the page's own search -- else the browser's find
   if (c.id === 'save' && $('#main [data-cmd-s]')) e.preventDefault();          // (not the browser's "save page", also while nothing changed)
   if (c.on) { e.preventDefault(); c.run(); }
@@ -1583,6 +1588,7 @@ function keysShow() {
   const tip = (el, base, id) => { if (el) el.title = base + hint(id); };
   tip($('#lock-btn'), t('sperren_tip'), 'lock');
   tip($('#assist-btn'), t('ki_tip'), 'assistant');
+  tip($('#seek-btn'), t('seek_tip'), 'seek'); { const c = list.find(x => x.id === 'seek'); $('#seek-key').textContent = c && keyShown(c) ? keyText(c) : ''; }
   tip($('#hist-back'), t('nav_zurueck_tip'), ''); tip($('#hist-fwd'), t('nav_vorwaerts_tip'), '');          // (the key not named: macOS sets it by the keyboard -- the menu "Gehe zu" shows it)
   $$('#nav a[href^="#"]').forEach(a => { const c = list.find(x => x.href === a.getAttribute('href')); a.title = c && keyShown(c) ? `${c.t} (${keyText(c)})` : ''; });
   $$('#main [data-cmd-s]').forEach(b => { if (b.dataset.tip == null) b.dataset.tip = b.title || b.textContent.trim(); b.title = b.dataset.tip + hint('save'); });
@@ -7168,6 +7174,7 @@ function vImmobilien(id) {
     + (loose ? `<div data-ex="properties.unlinked">${loose}</div>` : '')
     + (hid ? `<div class="inv-hidden" data-ex="properties.hidden">${t('inv_ausgeblendet')} ${hid}</div>` : '');
 }
+const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)
 function vImmobilie(id) {
   const im = immoOf(id); if (!im) return `<div class="banner err">${t('immobilie_nicht_gefunden')}</div>`;
   const d = immoData(id) || {};
@@ -7188,7 +7195,7 @@ function vImmobilie(id) {
     <label for="im-adresse">${t('objektanschrift_0', hq('objektanschrift'))}</label><input type="text" id="im-adresse" maxlength="300" value="${esc(im.address || '')}" placeholder="${esc(t('objektanschrift_ph'))}">
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div id="iv-err"></div></div>
-  <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  <div class="tabs">${immoTabs(im).map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
   else if (IM.tab === 'sollist') h += vImmoSollIst(d);
@@ -10692,7 +10699,7 @@ function kbRefresh(eff) {
       rows += `<tr class="kb-sec"><td colspan="4"><div class="kb-h"><b>${esc(t(g))}</b>${how ? ` <span class="small muted">${esc(how)}</span>` : ''}</div></td></tr>`; }
     const names = mine.map(p => `<div>${esc(CP(p))}</div>`).join('');                     // every one of yours, one below the other
     const sub = kt(`kb_${k}_sub`), tip = kt(`kb_${KB_SAME_TIP.includes(k) ? 'more' : k}_tip`) + (have || !cat ? '' : ' ' + t('kb_anlegen'));
-    rows += `<tr class="${have ? 'kb-ok' : cat ? '' : 'kb-par'}"><td class="kb-mark">${!cat ? '' : have ? '✓' : '○'}</td>`
+    rows += `<tr data-k="${k}" class="${have ? 'kb-ok' : cat ? '' : 'kb-par'}"><td class="kb-mark">${!cat ? '' : have ? '✓' : '○'}</td>`
       + `<td${below ? ' class="kb-below"' : ''}>${esc(kt(`kb_${k}`))}${sub ? ` <span class="muted">› ${esc(sub)}</span>` : ''}<span class="hq" tabindex="0" data-tip="${esc(tip)}">?</span></td>`
       + `<td class="kb-need${need === 'n' ? ' kb-n' : ''}">${need ? esc(t({n: 'kb_noetig', k: 'kb_ohne_konto_stufe'}[need] || 'kb_empfohlen_stufe')) : ''}</td>`
       + `<td${have ? ' class="kb-mine"' : ''}>${!cat ? '' : have ? names : esc(t('kb_keine'))}</td></tr>`;
@@ -12000,6 +12007,322 @@ function bindHilfe(main) {
     if (e.key === 'Enter' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g')) { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
   });
   if (S.sub && !NAV.back) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden')) { qi.value = ''; search(''); } setTimeout(() => h.scrollIntoView({block: 'start'}), 30); } }
+}
+
+// ---------------------------------------------------------------- Schnellsuche
+// One field for everything, as Spotlight (⇧⌘K, the field in the menu): pages and their tabs, settings, booking rules, areas,
+// accounts, investments, leases, categories, cash flow positions, linked documents, the help. A hit opens its place and marks it.
+// It only looks and jumps: nothing is changed by it and nothing leaves the Mac. Of what was opened only a short sign of each
+// place stays on this device (seekSeen: no name, no amount) -- until Kontor is locked or signed out (lockScreen).
+// SEEK: open, q (typed), sel (the hit chosen, by its id), moved (chosen by hand: it stays while hits come in), all (groups shown
+// in full), items (what can be found, made when the window opens), of (what they were made from), help, fix (words corrected),
+// rows (as drawn), from (where the focus was), hash (the address it was opened at), run (counts the jumps: the newest wins), at (the pointer's last place), words (all of
+// the items' words, for a mistyped one), els (marked now), tm (the mark's timer)
+const SEEK = {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], help: null, fix: new Map(), rows: [], from: null, hash: '', run: 0, at: '', words: null, tm: 0, els: null};
+const SEEK_LAST = 'kontor.seek', SEEK_LAST_N = 8, SEEK_N = 5;          // the places opened last (this device), how many -- and the hits of a group before "more"
+// The settings and rules by the text they are shown with: address -> i18n keys, each marked where it stands on its page. A list
+// in the list: a part of the page and what belongs to it (not there now: the part is marked instead). seek_w_<key>: words it is
+// also found by. tests/test_seek.py reads the labels from the code: a new one missing here fails there.
+const SEEK_SET = {
+  'settings': ['sprache_label', 'design_label', 'farben_label', 'als_app', 'dock_label', 'dienst_label', ['rem_titel', 'rem_an_vat', 'rem_an_zins', 'rem_an_cash']],
+  'settings/moneymoney': [['verbindung', 'zugriff_erlauben_und_konten_lesen'], 'synchronisierung', ['abgleich_h', 'automatischer_abgleich_0', 'alles_neu_lesen_0', 'umsaetze_lesen_0']],
+  'settings/access': [['am_mac', 'automatische_sperre', 'am_mac_mit_touch_id', ['erweitert_adresse_port', 'adresse_0', 'port', 'tls_zertifikat_optional_0', 'tls_schluessel_optional']],
+    ['passwort', 'altes_passwort', 'neues_passwort'], ['zugriff_vom_iphone', 'pk_geraete', 'pk_anmeldung', 'pk_nur_faceid', 'offline_ansicht_0', 'fern_absichern']],
+  'settings/receipts': ['belegordner_0', 'unterordner_muster_0'],
+  'settings/assistant': [['ki_verwenden', 'ki_programm', 'ki_modelle', 'ki_kurz', ['ki_diktat', 'ki_sp_start', 'ki_mikrofilter'], 'ki_bedeutung', ['ki_aktualisierung', 'ki_auto_suchen', 'ki_auto_laden', 'ki_zuletzt_gesucht'], 'ki_ablage',
+    ['ki_betrieb', 'ki_zustand', 'ki_auslastung', 'ki_kontext', 'ki_leerlauf', 'ki_speichern', 'ki_abschirmung'], ['ki_gedaechtnis', 'ki_g_verwenden', 'ki_g_importieren'],
+    ['ki_rechte', 'ki_r_read', 'ki_r_navigate', 'ki_r_enter_values', 'ki_r_categorize', 'ki_r_book', 'ki_r_rules', 'ki_r_receipts', 'ki_r_remote', ['ki_r_internet', 'ki_tavily', 'ki_claude', 'ki_claude_modell', 'ki_claude_tag', 'ki_vertraut', 'ki_websites']], 'ki_aenderungen']],
+  'settings/updates': [['up_pruefung', 'automatisch_pruefen_0', 'quelle_github_0'], ['vp_titel', 'hd_titel'], 'aenderungen_je_hauptversion'],
+  'settings/backup': ['sicherung_h', 'einstellungspaket', 'datei_laden', 'daten', 'datenschluessel_h', ['zuruecksetzen_h', 'passwort_ebenfalls_zuruecksetzen_einri'], ['deinstallieren_h', 'deinstall_programmordner']],
+  'accounts/areas': ['rechtsform_0', 'hauptbereich_0', 'anteil_0', 'gesellschafter_0', ['briefkopf_0', 'lh_name', 'lh_short', 'lh_street', 'lh_zip', 'lh_city', 'lh_register', 'lh_management', 'lh_tax_number', 'lh_vat_id', 'lh_account', 'lh_bank', 'lh_iban', 'lh_bic',
+    'lh_phone', 'lh_email', 'lh_prefix', 'lh_place', 'lh_closing', 'lh_signature', 'lh_logo', 'lh_color'], 'konten_gruppen_0'],
+  'accounts': ['nach_aktivitaet_ausblenden_ohne_bestan', 'ausgeblendete_hier_zeigen', 'position_0', 'verlauf_0', 'anzeige_0', 'zusammengefasste_konten'],
+  'accounts/history': ['verlauf_aus_mm_h', 'wp_suche_titel', 'depots_wertverlauf_0', 'saldenverlauf_importieren_0'],
+  'accounts/positions': ['kb_titel', 'kategorie_in_moneymoney', 'anl_titel'],
+  'accounts/rules': ['auto_buchen', ['regel_darlehen_titel', 'l_darlehenskonto', 'l_zahlungen_von', 'l_gegen_iban', 'oder_text_enthaelt', 'ausschliessen_wenn_text_enthaelt', 'l_zinsmodell', 'l_zinssaetze', 'zinsbuchung', 'l_zinsbasis', 'l_ab', 'kategorie_tilgung', 'kategorie_zinsen'],
+    ['regel_beteiligungen', 'co_beteiligung', 'co_takt', 'co_rueck', 'co_schwelle'], ['co_gegenkonten', 'gk_konto_a', 'gk_konto_b'], ['regel_gegenbuchungen', 'gb_konto', 'gb_ibans', 'gb_richtung', 'gb_ziel']],
+  'accounts/tax': ['vermietungs_oberkategorie', 'darlehen_objekt', 'kategorie_steuerposition', ['ust_voranmeldung', 'ust_versteuerung', 'ust_dfv'], 'ust_saetze']};
+// folded as the help's search folds, and an umlaut as its vowel: Umsatz finds Umsätze, Bucher and Buecher find Bücher
+const seekFold = s => helpFold(s).replace(/([aou])e/g, '$1');
+const SEEK_IF = {dock_label: () => SHELL, dienst_label: () => S.STATUS.local && !DEMO_PAGE};          // there only in some places
+const seekLabel = k => t(k).replace(/<[^>]*>/g, '').replace(/\{\d+\}/g, '').replace(/\s+/g, ' ').replace(/^[\s:]+|[\s:(…]+$/g, '');
+function seekSets() {
+  const out = [], walk = (route, x, up) => Array.isArray(x) ? (walk(route, x[0], up), x.slice(1).forEach(y => walk(route, y, x[0]))) : out.push({route, k: x, up});
+  for (const [route, list] of Object.entries(SEEK_SET)) list.forEach(x => walk(route, x, ''));
+  return out;
+}
+// where a setting stands on the page drawn: every place shown with its text -- folded away with only one there: unfolded; else
+// (last: nothing more to come) the part it belongs to
+function seekPlace(k, up, last) {
+  const main = $('#main'), want = asNorm(seekLabel(k)); if (!want) return null;
+  const all = $$('label, h2, h3, h4, legend, summary, th, b, .co-l, .as-wk-l', main).map(el => [el, asLabel(el)]);
+  let got = all.filter(([, s]) => s === want); if (!got.length) got = all.filter(([, s]) => s.startsWith(want));
+  let els = got.map(([el]) => el); els = els.filter(el => !els.some(o => o !== el && o.contains(el)));
+  const seen = els.filter(el => el.getClientRects().length && !seekFolds(el).some(d => !d.open));          // (what is folded away has a box all the same)
+  if (seen.length) return seen.slice(0, 40).flatMap(seekBox);
+  if (els.length === 1) { seekFolds(els[0]).forEach(d => { d.open = true; }); if (els[0].getClientRects().length) return seekBox(els[0]); }
+  return last && up ? seekPlace(up, '', true) : null;
+}
+function seekFolds(el) { const out = []; for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) { const s = $(':scope > summary', d); if (!s || !s.contains(el)) out.push(d); } return out; }
+// what is marked with a text: a list's row as a whole, a form's label with its field beside it
+function seekBox(el) {
+  const row = el.closest('.set-row, .as-item, .co-row, summary'); if (row) return [row];
+  const n = el.tagName === 'LABEL' && !el.classList.contains('chk') && el.parentElement.matches('.form, .immo-form') ? el.nextElementSibling : null;
+  if (!n) { el.classList.toggle('seek-row', false); return [el]; }
+  const a = el.getBoundingClientRect(), b = n.getBoundingClientRect(), top = Math.min(a.top, b.top), left = Math.min(a.left, b.left), px = v => Math.round(v) + 'px';          // (one mark over both)
+  el.style.setProperty('--seek-x', px(left - a.left)); el.style.setProperty('--seek-y', px(top - a.top));
+  el.style.setProperty('--seek-w', px(Math.max(a.right, b.right) - left)); el.style.setProperty('--seek-h', px(Math.max(a.bottom, b.bottom) - top));
+  el.classList.add('seek-row'); return [el];
+}
+// what can be found, but the help (seekHelp): {id, g (group), t (title), s (where, what), val, to (address) or run, area, mark
+// (the place on its page), f… (folded: title, where, words, description)}. Made anew when what it was made from is another
+function seekItems() {
+  const D = S.DATA || {}, C = S.CFG || {}, of = [S.DATA, S.CFG, S.KONTEN, S.KATS, S.STATUS && S.STATUS.local, asOn()];
+  if (SEEK.items && of.every((x, i) => x === SEEK.of[i])) return SEEK.items;
+  const out = [], off = tab => demoOn() && DEMO_OFF.has(tab), say = k => I18N[k] ? t(k) : '';
+  const add = (id, g, title, s, to, o = {}) => { title = String(title || '').trim(); if (title) out.push(Object.assign({id, g, t: title, s: s || '', to}, o,
+    {ft: seekFold(title), fs: seekFold(s || ''), fw: seekFold([].concat(o.w || []).filter(Boolean).join(' ')), fd: seekFold(o.d || '')})); };
+  const where = route => { const [tab, sub] = route.split('/'), l = (SUB_LABEL[tab] || {})[sub || '']; return TITLES[tab] + (l ? ' → ' + t(l) : ''); };
+  // pages and their tabs, a property's too
+  for (const tab of Object.keys(TITLES)) {
+    if (off(tab) || (tab === 'assistant' && !asOn())) continue;
+    add('p:' + tab, 'page', TITLES[tab], '', '#' + tab, {icon: tab, d: say('page_' + tab), w: say('seek_w_' + tab)});
+    const subs = Object.entries(SUB_LABEL[tab] || {}).concat(tab === 'categories' ? [['doubts', 'kz_tab_auffaellig']].concat((KZ.conflicts ?? (S.STATUS || {}).category_conflicts) ? [['conflicts', 'kz_tab_konflikte']] : []) : []);
+    for (const [sub, l] of subs) add(`p:${tab}/${sub}`, 'page', t(l), TITLES[tab], '#' + tab + (sub ? '/' + sub : ''), {icon: tab, d: say(`page_${tab}${sub ? '_' + sub : ''}`), w: say(`seek_w_${tab}_${sub}`)});
+  }
+  for (const im of C.real_estate || []) for (const [k, l] of immoTabs(im)) add(`p:im:${im.id}:${k}`, 'page', l.replace(/\s*\(\d*\)?$/, ''), im.name, `#properties/${im.id}?tab=${k}`, {icon: 'properties'});
+  // settings, and what stands in Konten & Regeln by name: areas, booking rules
+  for (const {route, k, up} of seekSets()) if (!off(route.split('/')[0]) && (!SEEK_IF[k] || SEEK_IF[k]()))
+    add(`s:${route}:${k}`, 'set', seekLabel(k), where(route) + (up ? ' · ' + seekLabel(up) : ''), '#' + route, {icon: route.split('/')[0], w: say('seek_w_' + k), mark: last => seekPlace(k, up, last)});
+  const rule = (id, name, up, w, find) => add(id, 'set', name, where('accounts/rules') + ' · ' + seekLabel(up), '#accounts/rules', {icon: 'accounts', w, mark: () => { const d = find(); if (!d) return null; d.open = true; return [$('summary', d)]; }});
+  (C.loans || []).forEach((l, i) => rule('r:loan:' + (l.name || i), l.name, 'regel_darlehen_titel', refName(l.loan_account), () => $$('#loans > details')[i]));
+  companyAreas().forEach(b => rule('r:company:' + b.id, b.name, 'regel_beteiligungen', '', () => $(`.co-card[data-b="${CSS.escape(String(b.id))}"]`)));
+  (C.account_mirrors || []).forEach((m, i) => rule('r:mirror:' + i, gkTitle(m.a, m.b), 'co_gegenkonten', '', () => $$('#mirrors > details')[i]));
+  (C.counter_bookings || []).forEach((c, i) => rule('r:counter:' + (c.name || i), gbTitle(c.name, Array.isArray(c.accounts) ? c.accounts : c.account ? [c.account] : []), 'regel_gegenbuchungen', c.ibans, () => $$('#counters > details')[i]));
+  (C.areas || []).forEach((b, i) => add('s:area:' + b.id, 'set', b.name, where('accounts/areas'), '#accounts/areas', {icon: 'accounts', mark: () => { const n = $(`#bereiche .item[data-i="${i}"] .b-name`); return n && [n.previousElementSibling, n]; }}));
+  // areas, their accounts, investments, leases
+  const forms = Object.fromEntries((C.areas || []).map(b => [String(b.id), b.form]));
+  for (const [k, n] of Object.entries(D.area_names || {})) if ((D.areas || {})[k]) add('b:' + k, 'area', n, forms[k] ? say('form_' + forms[k]) : '', '#overview', {icon: 'overview', area: k});
+  for (const k of S.KONTEN || []) { if (k.group) continue;
+    const inBal = k.depot && (D.areas || {})[k.area_id];          // (a depot holds no transactions of its own: its row in the balance sheet)
+    add('a:' + k.uuid, 'acc', k.name, [BN(k.area_id) || '', k.type_name].filter(Boolean).join(' · '), inBal ? '#balance' : '', Object.assign({icon: 'accounts', w: seekIban(k.iban), d: k.path, val: k.balance_amount == null ? '' : FCur(k.balance_amount, k.currency), neg: k.balance_amount < 0},
+      inBal ? {area: k.area_id, mark: async () => { const hit = await asLocate({text: k.name}); return hit && hit.els; }} : {run: () => seekTx({account: k.uuid}, k.name)})); }
+  const homes = new Set();
+  const inv = (href, name, kind, area, w) => { if (homes.has(href)) return; homes.add(href); add('i:' + href, 'inv', name, [invKind(kind), BN(area) || ''].filter(Boolean).join(' · '), href, {icon: 'properties', w}); };
+  const adr = id => { const im = immoOf(id) || {}; return [im.address, im.notes]; };
+  for (const x of invList()) inv(invHref(x), x.name, x.kind, x.area, x.kind === 'property' ? adr(x.property) : '');
+  for (const im of C.real_estate || []) inv('#properties/' + im.id, im.name, 'property', im.area, adr(im.id));
+  for (const x of C.investments || []) inv('#properties/investment:' + x.id, x.name, x.kind, x.area, x.notes);
+  for (const im of C.real_estate || []) for (const l of im.leases || []) add(`l:${im.id}:${l.id}`, 'lease', lsName(l), [im.name].concat((l.units || []).map(u => u.name)).filter(Boolean).join(' · '), `#properties/${im.id}?tab=leases`,
+    {icon: 'properties', w: [l.address, l.contract].concat((l.units || []).map(u => u.name), (l.payers || []).flatMap(p => [p.name, seekIban(p.iban)])), mark: () => { const c = $(`.ls-card[data-ls="${CSS.escape(String(l.id))}"]`); return c && [c]; }});
+  // files linked to an investment: their row there (looked at from there)
+  const docs = (o, to) => (o.documents || []).forEach(d => add(`d:${o.id}:${d.id}`, 'doc', d.title || String(d.path || '').split('/').pop(), [o.name, d.kind].filter(Boolean).join(' · '), to, {icon: 'transactions', w: String(d.path || '').split('/').pop(),
+    mark: () => { const r = $(`#main .doc[data-id="${CSS.escape(String(d.id))}"]`); return r && [r]; }}));
+  for (const im of C.real_estate || []) docs(im, `#properties/${im.id}?tab=documents`);
+  for (const x of C.investments || []) docs(x, '#properties/investment:' + x.id);
+  // categories (their transactions) and positions of the cash flow (their row; without one: where categories are given a position)
+  for (const k of S.KATS || []) if (!k.default) add('k:' + k.path, 'cat', k.name, CP(k.path.split(' / ').slice(0, -1).join(' / ')), '', {icon: 'categories', run: () => seekTx({kats: [k.path]}, CP(k.path))});
+  const pos = new Map();
+  for (const [k, b] of Object.entries(D.areas || {})) if (b && b.cashflow && b.cashflow.sections) for (const sek of cfSecs(b)) for (const z of sek.rows) { const n = z.mlabel || zLabel(z), p = pos.get(n); if (p) p.areas.add(k); else pos.set(n, {areas: new Set([k])}); }
+  for (const [n, p] of pos) { const area = p.areas.has(S.area) ? S.area : [...p.areas][0];
+    add('c:' + n, 'pos', n, t('kapitalfluss') + (p.areas.has(S.area) || Object.keys(D.areas).length < 2 ? '' : ' · ' + BN(area)), '#cashflow', {icon: 'cashflow', area, mark: async () => { const hit = await asLocate({text: n}); return hit && hit.what === 'row' ? hit.els : null; }}); }
+  for (const [k, , ps] of KB_TREE) { const n = !ps.length ? '' : I18N['pos_' + ps[0]] ? posLabel(ps[0]) : say('kb_' + k); if (n && !pos.has(n)) { pos.set(n, {});
+    add('c:' + n, 'pos', n, where('accounts/positions'), '#accounts/positions', {icon: 'cashflow', mark: () => { const c = $('details.kb'), r = $(`tr[data-k="${k}"]`); if (!c) return null; c.open = true; return [r || $('summary', c)]; }}); } }
+  Object.assign(SEEK, {items: out, of}); SEEK.fix.clear();
+  return out;
+}
+function seekTx(f, title) { ufqDrop(); Object.assign(S.uf, UFQ_STD); if (S.tab !== 'transactions') return umsShow(f, title); umsShow(f, title); return route(); }
+// the help's sections (## and ###), folded once: found and ranked as in the help's own search (helpRank)
+async function seekHelpLoad() {
+  if (HELP.md === null || HELP.lang !== LANG) { const r = await api('/api/help?lang=' + LANG); HELP.md = r.text || ''; HELP.images = r.images || {}; HELP.lang = LANG; }
+  if (SEEK.help && SEEK.help.md === HELP.md) return;
+  const secs = []; let top = '';
+  for (const part of HELP.md.split(/^(?=<a id="[\w-]+"><\/a>\n#{2,3}\s)/m)) {
+    const m = part.match(/^<a id="([\w-]+)"><\/a>\n(#{2,3})\s+(.*)/); if (!m) continue;
+    const name = m[3].replace(/[*`]/g, ''); if (m[2] === '##') top = name;
+    secs.push({a: m[1], name, up: m[2] === '##' ? '' : top, title: helpFold(name), text: helpFold(part.slice(m[0].length).replace(/<[^>]*>|\]\([^)]*\)/g, ' '))});
+  }
+  SEEK.help = {md: HELP.md, secs, words: [...new Set(secs.flatMap(s => (s.title + s.text).split(' ')))].filter(w => w.length > 3)};
+}
+// a word nowhere found is taken as one near it: a letter wrong, missing, too many or two of them swapped (from eight letters on:
+// two) -- also "ue" written as "u" and a word still being typed (compared with the start of the longer one)
+function seekNear(a, b, max) {
+  const n = a.length, m = Math.min(b.length, n + max); if (m < n - max) return 9;
+  let p2 = null, p1 = Array.from({length: m + 1}, (_, j) => j);
+  for (let i = 1; i <= n; i++) { const row = [i]; let low = i;
+    for (let j = 1; j <= m; j++) { let v = Math.min(p1[j] + 1, row[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (p2 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1); row.push(v); if (v < low) low = v; }
+    if (low > max) return 9; p2 = p1; p1 = row; }
+  return Math.min(...p1);
+}
+function seekFix(w, scope, words) {
+  if (w.length < 4 || /\d/.test(w)) return [];
+  const key = scope + w; if (SEEK.fix.has(key)) return SEEK.fix.get(key);
+  let best = w.length >= 8 ? 2 : 1, out = [];
+  for (const x of words()) { const d = seekNear(w, x, best); if (d > best) continue; if (d < best) { best = d; out = []; } if (out.length < 12) out.push(x); }
+  SEEK.fix.set(key, out); return out;
+}
+// how well an item fits: every word typed must stand in it, one at least in its own name or words -- a whole word before a
+// word's start before a part of one, its name before its words before where it stands (below zero: only its description has it)
+const SEEK_RANK = {page: 3, area: 2.5, acc: 2, inv: 2, lease: 2, set: 1, pos: 1, cat: .5, doc: .5, tx: 0, rec: 0, help: -2};
+function seekScore(it, words, whole) {
+  let sum = 0, own = 0;
+  for (const alts of words) { let best = 0;
+    for (const [w, share] of alts) {
+      const v = it.ft.includes(' ' + w + ' ') ? 10 : it.ft.includes(' ' + w) ? 8 : w.length > 2 && it.ft.includes(w) ? 5 : it.fw.includes(' ' + w) ? 4 : w.length > 3 && it.fw.includes(w) ? 3 : it.fd.includes(' ' + w) ? 1.5 : it.fs.includes(' ' + w) ? 1 : 0;
+      if (v * share > best) best = v * share; if (v > own) own = v; }
+    if (!best) return 0; sum += best; }
+  if (own <= 1) return 0;
+  const v = Math.max(.01, sum / words.length + (it.ft.startsWith(whole.trimEnd()) ? 3 : 0) + (it.ft === whole ? 3 : 0) - Math.min(it.ft.length >> 4, 4) / 4 + (SEEK_RANK[it.g] || 0));
+  return own < 2 ? -v : v;
+}
+const seekIban = s => String(s || '').replace(/\s/g, '');
+const seekWords = q => { if (/^[a-z]{2}\d{4}[\da-z]*$/i.test(seekIban(q))) { const n = seekFold(seekIban(q)).trim(); return [[n, n]]; }          // (an IBAN, however it is spaced)
+  const all = helpFold(q).trim().split(' ').filter(Boolean).slice(0, 10), some = all.filter(w => !HELP_STOP.has(w)); return (some.length ? some : all).map(w => [w, helpWords(w)[0] || w].map(x => seekFold(x).trim())); };
+// the hits in groups, the likeliest first: {g, items (best first; as good as another: in Kontor's own order), top}
+function seekFind(q) {
+  const its = seekItems(), typed = seekWords(q), whole = seekFold(q), out = new Map(), weak = []; if (!typed.length) return [];
+  const known = w => its.some(it => it.ft.includes(w) || it.fw.includes(w) || it.fs.includes(' ' + w) || it.fd.includes(' ' + w));
+  const vocab = () => SEEK.words && SEEK.words.of === its ? SEEK.words.list : (SEEK.words = {of: its, list: [...new Set(its.flatMap(it => (it.ft + it.fw).split(' ')))].filter(w => w.length > 2)}).list;
+  const words = typed.map(([w, stem]) => { const alts = [[w, 1]]; if (stem !== w) alts.push([stem, .8]); return known(w) || known(stem) ? alts : alts.concat(seekFix(w, 'i ', vocab).map(x => [x, .6])); });
+  const put = (g, it, v) => { if (!out.has(g)) out.set(g, []); out.get(g).push([v, it]); };
+  for (const it of its) { const v = seekScore(it, words, whole); if (v > 0) put(it.g, it, v); else if (v < 0) weak.push([it, -v]); }
+  if (!out.size) for (const [it, v] of weak) put(it.g, it, v);          // (found only in what describes it: where nothing else is)
+  for (const [it, v] of seekHelp(q, words, whole, out.size > 0)) put('help', it, v);
+  return [...out].map(([g, l]) => { l.sort((a, b) => b[0] - a[0]); return {g, items: l.map(x => x[1]), top: l[0][0]}; }).sort((a, b) => b.top - a.top);
+}
+function seekHelp(q, words, whole, others) {
+  const H = SEEK.help; if (!H) return [];
+  const asked = helpWords(q).map(w => H.secs.some(s => helpCount(s.title + s.text, w)) ? w : seekFix(w, 'h ', () => H.words)[0] || w), got = helpRank([...new Set(asked)], H.secs);
+  const holds = s => asked.every(w => helpCount(s.title + s.text, w));          // (all words -- else only where nothing else is found, the best few)
+  return got.filter((i, n) => holds(H.secs[i]) || (!others && n < 3)).slice(0, 40).map((i, n) => { const s = H.secs[i], it = {id: 'h:' + s.a, g: 'help', t: s.name, s: s.up, to: '#help/' + s.a, icon: 'help', ft: seekFold(s.title), fs: '', fw: '', fd: ''};
+    return [it, (seekScore(it, words, whole) || 2) - n / 100]; });
+}
+// the places opened last on this device: only a number made of each place's id, not what it is -- found again among the items
+const seekSign = id => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < id.length; i++) { const c = id.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
+const seekLast = () => { try { const l = JSON.parse(LS.get(SEEK_LAST) || '[]'); return Array.isArray(l) ? l.filter(x => typeof x === 'string').slice(0, SEEK_LAST_N) : []; } catch (e) { return []; } };
+function seekSeen(id) { const s = seekSign(id); try { LS.set(SEEK_LAST, JSON.stringify([s].concat(seekLast().filter(x => x !== s)).slice(0, SEEK_LAST_N))); } catch (e) { /* storage blocked: none kept */ } }
+function seekForget() { try { LS.del(SEEK_LAST); } catch (e) { /* storage blocked */ } }
+function seekRecent() {
+  const at = new Map(seekItems().map(it => [seekSign(it.id), it])); for (const s of (SEEK.help || {secs: []}).secs) at.set(seekSign('h:' + s.a), {id: 'h:' + s.a, g: 'help', t: s.name, s: [t('hilfe'), s.up].filter(Boolean).join(' · '), to: '#help/' + s.a, icon: 'help'});
+  return seekLast().map(x => at.get(x)).filter(Boolean);
+}
+// The window: over the page (at the top on the iPhone), the field in it, the hits below -- as a combobox with its list: the focus
+// stays in the field, the arrows choose, Enter opens, Esc or a click beside it closes.
+function seekShow() {
+  if (SEEK.open) { seekShut(); return; }
+  if (WIPE.locked || !S.csrf || !S.CFG || $('.dlg-back, #pk-tap')) return;          // (locked, not loaded yet, or a question open: not over it)
+  if (CTX.close) CTX.close(); TIP.hide(); asQuickClose();
+  Object.assign(SEEK, {open: true, q: '', sel: '', moved: false, all: {}, items: null, from: document.activeElement, hash: location.hash});
+  const w = document.createElement('div'); w.id = 'seek'; w.className = 'seek-back';
+  w.innerHTML = `<div class="seek" role="dialog" aria-modal="true" aria-label="${esc(t('seek_titel'))}" data-ex="kontor.search"><div class="seek-top">${ICON.lens}<input type="text" id="seek-q" role="combobox" aria-expanded="false" aria-controls="seek-list" aria-autocomplete="list" aria-label="${esc(t('seek_titel'))}" placeholder="${esc(t('seek_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">`
+    + `${hq('schnellsuche')}<button type="button" class="ghost small" id="seek-x">${t('abbrechen')}</button></div><div id="seek-list" role="listbox" aria-label="${esc(t('seek_treffer'))}"></div><div class="seek-say" id="seek-say" role="status"></div></div>`;
+  document.body.appendChild(w);
+  const q = $('#seek-q', w), list = $('#seek-list', w);
+  q.addEventListener('input', () => { SEEK.q = q.value; SEEK.sel = ''; SEEK.moved = false; SEEK.all = {}; seekDraw(); });
+  $('#seek-x', w).addEventListener('click', () => seekShut());
+  w.addEventListener('mousedown', e => { if (!e.target.closest('input, .hq')) e.preventDefault(); });          // (the field keeps the focus)
+  w.addEventListener('click', e => { const o = e.target.closest('.seek-i'); if (e.target === w) seekShut(); else if (o) seekPick(SEEK.rows[+o.dataset.n]); });
+  list.addEventListener('mousemove', e => { const o = e.target.closest('.seek-i'), at = e.clientX + ',' + e.clientY; if (!o || at === SEEK.at) return; SEEK.at = at; if (o.getAttribute('aria-selected') !== 'true') seekChoose(+o.dataset.n, false); });          // (the pointer moved -- not the list under it)
+  q.focus();          // (within the tap: the iPhone brings up its keyboard only then)
+  seekFit(); seekDraw();
+  seekHelpLoad().then(() => { if (SEEK.open) seekDraw(); }, () => { /* without the help */ });
+}
+// gone -- the focus back where it was (jump: not, another page comes)
+function seekShut(jump) {
+  if (!SEEK.open) return;
+  const w = $('#seek'), from = SEEK.from; if (w) w.remove(); TIP.hide();
+  Object.assign(SEEK, {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], rows: [], from: null, hash: '', words: null}); SEEK.fix.clear();
+  if (!jump && from && from.isConnected && from !== document.body && from.getClientRects().length) from.focus({preventScroll: true});
+}
+// as high as what the keyboard of the iPhone leaves free
+function seekFit() { const w = $('#seek'), v = window.visualViewport; if (w && v) { w.style.setProperty('--vh', Math.round(v.height) + 'px'); w.style.setProperty('--vt', Math.round(v.offsetTop) + 'px'); } }
+if (window.visualViewport) for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, () => { if (SEEK.open) seekFit(); });
+const SEEK_G = {last: 'seek_g_last', page: 'seek_g_page', set: 'seek_g_set', area: 'mod_areas', acc: 'mod_accounts', inv: 'investitionen', lease: 'seek_g_lease', cat: 'kategorien', pos: 'cashflow_positionen', doc: 'seek_g_doc', help: 'hilfe', ask: 'ki_assistent'};
+const seekIcon = tab => { const s = $(`#nav a[href="#${tab === 'log' ? 'settings' : tab}"] svg`); return s ? s.outerHTML : ICON.lens; };
+function seekDraw() {
+  const list = $('#seek-list'); if (!list) return;
+  const q = SEEK.q.trim(), found = q ? seekFind(q) : [], last = q ? [] : seekRecent(), groups = last.length ? [{g: 'last', items: last}] : found.slice();
+  if (q && asOn()) groups.push({g: 'ask', items: [{id: 'ask', g: 'ask', t: t('seek_fragen', q), s: '', icon: 'assistant'}]});
+  const rows = []; let h = '';
+  for (const {g, items} of groups) {
+    const n = SEEK.all[g] || g === 'last' || items.length <= SEEK_N + 1 ? Math.min(items.length, 60) : SEEK_N;
+    h += `<div role="group" aria-labelledby="seek-g-${g}"><div class="seek-h" id="seek-g-${g}">${esc(t(SEEK_G[g]))}</div>`;
+    for (const it of items.slice(0, n)) { h += `<div class="seek-i" role="option" id="seek-o-${rows.length}" data-n="${rows.length}" aria-selected="false">${seekIcon(it.icon)}<span class="seek-t">${esc(it.t)}</span>${it.s ? `<span class="seek-s">${esc(it.s)}</span>` : ''}${it.val ? `<span class="seek-v num${it.neg ? ' neg' : ''}">${esc(it.val)}</span>` : ''}</div>`; rows.push(it); }
+    if (n < items.length && !SEEK.all[g]) { h += `<div class="seek-i seek-more" role="option" id="seek-o-${rows.length}" data-n="${rows.length}" aria-selected="false">${esc(tn('seek_mehr', items.length - n))}</div>`; rows.push({id: 'more:' + g, more: g}); }
+    h += '</div>';
+  }
+  if (q && !found.length) h = `<div class="seek-none">${esc(t('seek_nichts'))}</div>` + h;
+  list.innerHTML = h; SEEK.rows = rows; $('#seek').classList.toggle('any', !!h);
+  $('#seek-q').setAttribute('aria-expanded', rows.length ? 'true' : 'false');
+  $('#seek-say').textContent = !q ? '' : found.length ? tn('seek_n', found.reduce((a, x) => a + x.items.length, 0)) : t('seek_nichts');
+  const at = SEEK.moved ? rows.findIndex(r => r.id === SEEK.sel) : 0;
+  if (!SEEK.moved) list.scrollTop = 0;
+  seekChoose(Math.max(0, at), SEEK.moved);
+}
+function seekChoose(n, show = true) {
+  const q = $('#seek-q'); $$('.seek-i[aria-selected="true"]').forEach(o => o.setAttribute('aria-selected', 'false'));
+  const o = $('#seek-o-' + n); if (!o) { if (q) q.removeAttribute('aria-activedescendant'); SEEK.sel = ''; return; }
+  o.setAttribute('aria-selected', 'true'); q.setAttribute('aria-activedescendant', o.id); SEEK.sel = SEEK.rows[n].id;
+  if (show) { if (n === 0) $('#seek-list').scrollTop = 0; else o.scrollIntoView({block: 'nearest'}); }
+}
+window.addEventListener('keydown', e => {          // before every other answer to a key (Esc closes this window, not what lies below it)
+  if (!SEEK.open || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = SEEK.rows.length, at = SEEK.rows.findIndex(r => r.id === SEEK.sel), own = () => { e.preventDefault(); e.stopPropagation(); }, inField = document.activeElement && document.activeElement.id === 'seek-q';
+  if (e.key === 'Escape') { own(); seekShut(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { own(); if (n) { SEEK.moved = true; seekChoose((at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); } }
+  else if (e.key === 'Enter' && inField) { own(); if (!e.repeat && at >= 0) seekPick(SEEK.rows[at]); }
+  else if (e.key === 'Tab') { own(); const stops = $$('#seek input, #seek .hq, #seek button').filter(x => x.getClientRects().length), i = stops.indexOf(document.activeElement); stops[(i + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus(); }          // (the page below is not reached)
+}, true);
+function seekPick(it) {
+  if (!it) return;
+  if (it.more) { const from = SEEK.rows.findIndex(r => r.id === it.id); SEEK.all[it.more] = true; SEEK.moved = true; seekDraw(); seekChoose(Math.min(from, SEEK.rows.length - 1)); return; }          // (the rest of a group, on from there)
+  seekGo(it);
+}
+// to a hit: its area, its page, its place there -- marked and in view. Whatever you do meanwhile on the page counts more
+async function seekGo(it) {
+  const q = SEEK.q.trim(), run = ++SEEK.run, touch = AS_TOUCH.n; seekShut(true); sideOpen(false);
+  if (it.g === 'ask') { seekAsk(q); return; }
+  seekSeen(it.id);
+  if (it.area && S.area !== it.area && ((S.DATA || {}).areas || {})[it.area]) { S.area = it.area; S.collapsed = {}; bereichSeg(); }
+  if (it.run) { await it.run(); return; }
+  if (location.hash === it.to) await route(); else go(it.to);
+  if (!it.mark) return;
+  const at = it.to.split('?')[0], here = () => run === SEEK.run && AS_TOUCH.n === touch && !WIPE.locked && location.hash.split('?')[0] === at;
+  let drawn = 0;
+  for (let i = 0; i < 300 && drawn < 12; i++) {          // (drawn within 15 seconds; then what comes after it: half a second, or as long as something there still loads -- then the part it belongs to)
+    await new Promise(r => setTimeout(r, 50)); if (!here()) return;
+    if ('#' + S.tab + (S.sub ? '/' + S.sub : '') !== at || ROUTE_LIVE || !asDrawn()) continue;          // (stands, not on its way)
+    if (i > 200 || !$('#main .spin')) drawn++;
+    const els = await it.mark(drawn === 12); if (!here()) return;
+    if (els && els.length) { seekMark(els, here, () => it.mark(false)); return; }
+  }
+}
+function seekMark(els, here, again, left = 3) {
+  SEEK.els = els;
+  const off = keep => $$('.seek-hit').forEach(x => { if (!keep.includes(x)) x.classList.remove('seek-hit', 'seek-row'); });
+  off(els); clearTimeout(SEEK.tm);
+  els.forEach(el => el.classList.add('seek-hit'));
+  const show = () => { const el = els[0]; if (el.isConnected) el.scrollIntoView({block: el.offsetHeight > innerHeight * .6 ? 'start' : 'center', inline: 'nearest'}); };
+  freePlace(); show();
+  // (what is drawn above it a moment later moves it: brought back into view -- the page itself drawn anew: marked there again --, until you scroll or type)
+  const y = () => els[0].getBoundingClientRect().top, y0 = y();
+  for (const ms of [150, 400, 900]) setTimeout(async () => {
+    if (!here() || els !== SEEK.els) return;
+    if (els[0].isConnected) { if (els[0].classList.contains('seek-hit') && Math.abs(y() - y0) > 24) show(); return; }
+    if (!left || ROUTE_LIVE || !asDrawn()) return;
+    const n = await again(); if (n && n.length && here() && els === SEEK.els) seekMark(n, here, again, left - 1);
+  }, ms);
+  SEEK.tm = setTimeout(() => { off([]); SEEK.els = null; }, 2800);
+}
+// the last entry: what was typed as a question, in the conversation open there -- what stands in its field stays
+function seekAsk(q) {
+  if (!q || !asOn()) return;
+  if (S.tab !== 'assistant') asShow(true);
+  if (AS.list) { AS.list = false; asHead(); }          // (the conversation, not the list of them)
+  const own = {refs: [], files: [], pasted: false};
+  if (AS.busy) asQueue(q, own); else asSend(q, own);
+  asGo();
 }
 
 // ---------------------------------------------------------------- Steuerung
@@ -14090,12 +14413,12 @@ async function asSend(text, given) {
 // Shown under the answer while it waits ("Bearbeiten": back into the field); where Kontor took it in, inside the answer.
 // AS.wait: {lid, id (Kontor's, once it took it), job (the answer it waits with), text, at, refs, files (names), raw (the files
 // themselves, until they are sent), pasted, mine (written here), late (no answer took it: asked once the panel is free)}
-async function asQueue(text) {
-  const refs = (AS.refs || []).slice(0, REF_MAX), raw = (AS.files || []).slice(0, AS_FILES_MAX);
+async function asQueue(text, given) {          // given: as asSend's (the quick search: nothing of what stands in the field)
+  const refs = (given ? given.refs : AS.refs || []).slice(0, REF_MAX), raw = (given ? given.files : AS.files || []).slice(0, AS_FILES_MAX);
   text = (text || '').trim(); if (!text && !raw.length && refs.length) text = t('ki_ref_frage');
   if (!text && !raw.length) return;
-  AS.wait.push({lid: ++AS.lid, text, at: asNow(), refs, files: raw.map(f => ({name: f.name})), raw, pasted: !!AS.pasted, mine: true});
-  AS.refs = []; AS.files = []; AS.pasted = false; asRefsDraw(); asMsgs(true);
+  AS.wait.push({lid: ++AS.lid, text, at: asNow(), refs, files: raw.map(f => ({name: f.name})), raw, pasted: given ? !!given.pasted : !!AS.pasted, mine: true});
+  if (!given) { AS.refs = []; AS.files = []; AS.pasted = false; } asRefsDraw(); asMsgs(true);
   asFlush();
 }
 // what waits on this page alone goes on: to the answer running (Kontor keeps it there) -- none runs: asked as a question of its own
@@ -14280,7 +14603,7 @@ function asFind(text, column) {
   }
   return {what: cell ? 'figure' : 'row', label: best.label, els: cell ? [cell, best.name] : [...new Set([best.row, best.vals].filter(Boolean))], column: col, scroll: cell || best.row, exact};
 }
-async function asMark(mark) {
+async function asLocate(mark) {          // ... looked for, opening what hides it (the quick search marks in its own way)
   let hit = asFind(mark.text, mark.column);
   const want = asNorm(mark.text), D = B(), isRow = hit && (hit.what === 'row' || hit.what === 'figure');
   // a row of that very name the tables have but do not show (inside a closed group): it is what is meant, before a card or button of the same name
@@ -14293,6 +14616,10 @@ async function asMark(mark) {
              || (Object.keys((B().balance.equity_ratio || {}).months || {}).length && !(S.posOpen || {})._kennzahlen))) {          // an account: the positions opened -- a key figure (Eigenkapitalquote): those under net worth too (a night of 3.18.146)
     S.posOpen = S.posOpen || {}; B().balance.rows.forEach(r => { if (r.group) S.posOpen[r.role] = true; }); S.posOpen._kennzahlen = true; await route(); hit = asFind(mark.text, mark.column);
   }
+  return hit;
+}
+async function asMark(mark) {
+  const hit = await asLocate(mark);
   $$('.as-mark').forEach(x => x.classList.remove('as-mark'));
   clearTimeout(AS.markT);
   if (!hit) return {found: false};
@@ -15324,6 +15651,8 @@ function bindAssistent(main) {
 }
 
 window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { if (location.hash !== SEEK.hash) seekShut(true); });          // (gone back or forward with the quick search open -- not the page on its way when it was opened)
+$('#seek-btn').addEventListener('click', seekShow);
 document.addEventListener('click', e => { const b = e.target.closest('#modus-seg button'); if (b) { S.mode = b.dataset.m; route(); } });
 document.addEventListener('click', e => {
   const lv = e.target.closest('#cf-ebene button, .cf-lv-btn'); if (lv) { S[S.tab === 'planning' ? 'planEbene' : 'cfEbene'] = +lv.dataset.e; S.cfTog = {}; route(); return; }       // a level: every row as the level has it

@@ -916,7 +916,8 @@ class StandardsTest(unittest.TestCase):
         the tour's check holds for all; whatever scrolls or glides asks calm() first."""
         app = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
         self.assertEqual(len(re.findall(r"className = 'dlg-back'", app)), 1)
-        self.assertEqual(len(re.findall(r"aria-modal=\"true\"", app)), 1)
+        self.assertEqual([m[-35:] for m in re.findall(r"(.*)aria-modal=\"true\"", app) if 'class="seek"' not in m], ['`<${tag} class="dlg" role="dialog" '])          # (the quick search asks nothing: a window of its own, its keys in test_seek)
+        self.assertEqual(app.count('class="seek" role="dialog"'), 1)
         self.assertNotIn("<dialog", app); self.assertNotIn("showModal", app)
         self.assertEqual(re.findall(r"behavior: ?['\"]smooth['\"]", app), [])                             # glides() says it
         self.assertEqual(len(re.findall(r"prefers-reduced-motion", app)), 1)                             # calm(): the one place that asks

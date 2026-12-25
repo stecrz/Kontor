@@ -23,7 +23,7 @@ TEXTS = {
     "docs/rules/": ["test_rules.py"], ".gitignore": ["test_python.py"],
     # the page: the tests in a browser, and every test that reads its files as text (test_hooks.Affected holds the list true)
     "web/": ["test_e2e.py", "test_tour.py", "test_clickpaths.py", "test_ui_docs.py", "test_rules.py", "test_passkeys.py", "test_update_guard.py",
-             "test_netlog.py", "test_findable.py", "test_components.py", "test_memory.py", "test_security.py", "test_cashflow.py", "test_categories.py"],
+             "test_netlog.py", "test_findable.py", "test_components.py", "test_memory.py", "test_security.py", "test_cashflow.py", "test_categories.py", "test_seek.py"],
     ".claude/": ["test_hooks.py"], ".githooks/": ["test_hooks.py"], ".github/": ["test_workflows.py", "test_hooks.py"],
 }
 

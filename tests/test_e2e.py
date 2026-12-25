@@ -18798,6 +18798,7 @@ class LockEmptiesTest(unittest.TestCase):
                   "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
             "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
+            "SEEK": ["run"],          # (the quick search: its count of jumps, so that one on its way ends)
             "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
         if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);

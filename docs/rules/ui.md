@@ -99,6 +99,12 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Fragen: jede eigene Frage geht durch `dialog()` (`choose`, `askPassword`, app.js) – Enter ist die erste Antwort, Esc bricht ab, Tab
   bleibt im Fenster, danach steht der Fokus, wo er war; solange sie offen ist, wirkt kein Kürzel der Seite (`cmdFree`). Kein
   zweites Fenster daneben bauen (`test_tour.StandardsTest`).
+- Schnellsuche (⇧⌘K, `SEEK` in app.js): sucht und springt nur, nie eine Aktion. Eine neue Seite, ein neuer Reiter (`TITLES`,
+  `SUB_LABEL`), Konto, Bereich, Vertrag … ist von selbst darin; eine neue **Einstellung oder ein neues Regelfeld** kommt mit seinem
+  i18n-Schlüssel in `SEEK_SET` (Adresse → Beschriftungen; was zu einem Abschnitt gehört, in dessen Liste – fehlt es gerade auf der
+  Seite, wird der Abschnitt markiert), gibt es sie nur an manchen Orten, mit Bedingung in `SEEK_IF`. Wörter, nach denen man sucht,
+  ohne dass sie dastehen („Dunkelmodus“): `seek_w_<schlüssel>` in i18n.js. `tests/test_seek.py` liest die Beschriftungen aus dem Code
+  und von den gezeichneten Seiten und nennt, was fehlt. Eine neue Art von Daten: `seekItems` (Name, wo, Ziel, `mark` = die Stelle).
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben

@@ -2180,6 +2180,27 @@ class Releases(unittest.TestCase):
                 self.case(seed)
 
 
+# the quick search on a world: every item found by its name (among the hits of its kind), the ids unique, the accounts, areas,
+# properties and categories of the world all there, the window's list with its text as text
+SEEK_ALL = r"""(async () => { const out = [], its = seekItems(), ids = new Set();
+  await seekHelpLoad();
+  for (const x of its) { if (ids.has(x.id)) out.push('doppelt: ' + x.id); ids.add(x.id); if (!x.to && !x.run) out.push('führt nirgendwohin: ' + x.id); if (!SEEK_G[x.g]) out.push('ohne Gruppe: ' + x.id);
+    if ([x.t, x.s].some(s => String(s).split(/[ ·→]+/).some(w => /^[a-z]+(_[a-z0-9]+)+$/.test(w) && w in I18N)) || /\{\d\}|undefined|NaN/.test(x.g === 'cat' || x.g === 'acc' ? '' : x.t + x.s)) out.push('Schlüssel oder Platzhalter statt Text: ' + x.t + ' · ' + x.s); }
+  for (const k of S.KONTEN) if (!k.group && String(k.name || '').trim() && !ids.has('a:' + k.uuid)) out.push('Konto fehlt: ' + k.name);
+  for (const k of Object.keys((S.DATA || {}).areas || {})) if (String(BN(k) || '').trim() && !ids.has('b:' + k)) out.push('Bereich fehlt: ' + k);
+  for (const im of S.CFG.real_estate || []) if (im.name && !its.some(x => x.g === 'inv' && x.t === im.name.trim())) out.push('Objekt fehlt: ' + im.name);
+  for (const k of S.KATS) if (!k.default && String(k.name || '').trim() && !ids.has('k:' + k.path)) out.push('Kategorie fehlt: ' + k.path);
+  const step = Math.max(1, Math.floor(its.length / 250));          // (of many: evenly some)
+  for (let i = 0; i < its.length; i += step) { const x = its[i]; if (!seekWords(x.t).length) continue; if (!seekFind(x.t).some(g => g.g === x.g && g.items.includes(x))) out.push('nicht unter dem eigenen Namen gefunden: ' + x.id + ' ' + x.t); }
+  // the odd names drawn: text, nothing of them an element
+  seekShow(); if (!SEEK.open) return out.concat('öffnet nicht');
+  const f = document.querySelector('#seek-q');
+  for (const x of its.filter(x => /[<>&"{%]/.test(x.t + x.s)).slice(0, 20)) { f.value = x.t; f.dispatchEvent(new Event('input')); const o = [...document.querySelectorAll('#seek .seek-t')].map(e => e.textContent);
+    if (SEEK.rows.some(r => r.id === x.id) && !o.includes(x.t)) out.push('nicht gezeigt, wie es heißt: ' + x.t); if (document.querySelector('#seek-list img, #seek-list b, #seek-list script')) out.push('ein Name als HTML gelesen: ' + x.t); }
+  seekShut(); if (document.querySelector('#seek')) out.push('schließt nicht');
+  return out.slice(0, 12); })()"""
+
+
 class Pages(unittest.TestCase):
     """Every page in the browser on the world's day."""
 
@@ -2250,6 +2271,9 @@ class Pages(unittest.TestCase):
                         got = pg.evaluate("[window.__xss || 0, document.querySelectorAll('img[src=\"x\"]').length, [...document.querySelectorAll('#main b, #drawer b')].filter(b => b.textContent === 'Konto').length]")
                         if got != [0, 0, 0]:
                             problems.append("%s %s: ein Name mit HTML wurde als HTML gelesen %s" % (view, h, got))
+                # the quick search: everything this world holds is found by its own name -- short, long, odd names, dozens of areas,
+                # names twice -- , each item once, none leading nowhere; the names are text in it, too
+                problems += ["%s Schnellsuche: %s" % (view, x) for x in pg.evaluate(SEEK_ALL)]
                 # ... and shown as typed: the booking's text with its "{0}" and "%s" (nothing filled in) -- where the world has it (a
                 # "bare" one builds no odd bookings: a night, 3.17.148)
                 if "odd" in w.kinds and any(x["purpose"] == D.ODD_PURPOSE for x in w.txs):

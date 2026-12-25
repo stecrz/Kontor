@@ -1942,6 +1942,20 @@ anhängen – nie löschen.
     Abs. 2 EStG), Ferienwohnung mit Eigennutzung, § 7b. Dabei behoben: Die AfA aus einer Kalkulation zählte in jedem Bereich mit
     einer Zahlung für das Objekt – jetzt nur in dem der Immobilie. (umgesetzt in 3.18.302)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
+- **Schnellsuche wie Spotlight** (Nutzer, 2026-12-25 – „Heute sucht nur jede Seite für sich …, ⌘K öffnet den Assistenten – wer etwas
+  sucht, muss wissen, wo es steht“): Ein Feld in der Seitenleiste (am iPhone oben im Menü) und ein freies Tastenkürzel, ⌘K bleibt
+  beim Assistenten. Findet Seiten und Reiter, einzelne Einstellungen und Regeln (springt genau dorthin und hebt die Stelle hervor),
+  Bereiche, Konten, Investitionen, Mietverträge und Mieter, Kategorien, Cashflow-Positionen, Hilfe, Umsätze (Name, Zweck, Betrag,
+  Datum), Belege und Dokumente; zuletzt „Den Assistenten fragen: …“. Verzeiht Tippfehler und Umlaut-Schreibweisen; Treffer unter
+  50 ms bei 100.000 Umsätzen. Nur suchen und hinspringen, nichts ändern; gespeichert werden nur die letzten Ziele auf dem Gerät,
+  bis zur Sperre; vor der Anmeldung nichts. Wahlweise auch nach Bedeutung, wenn das Modell dafür geladen ist – Worttreffer zuerst.
+  Je Teil eine kleine Version:
+  1. Fenster, Kürzel, alles außer Umsätzen und Belegen. Selbst entschieden: ⇧⌘K (neben ⌘K; in Apples Listen der Kürzel von Safari
+     und Web-Apps nicht vergeben, am Mac des Nutzers nicht geprüft); von den letzten Zielen bleibt nur eine Prüfzahl auf dem Gerät,
+     kein Name; Gruppen nach ihrem besten Treffer, je Gruppe fünf, der Rest auf Klick; Gleichwertiges in Kontors Reihenfolge; ein
+     Depot führt in die Bilanz (es hat keine eigenen Umsätze), ein Konto und eine Kategorie zu ihren Umsätzen. (umgesetzt in 3.18.317)
+  2. Umsätze und Belege über den Dienst.
+  3. Nach Bedeutung, auch in den Suchfeldern der Hilfe und unter Umsätze & Belege.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die

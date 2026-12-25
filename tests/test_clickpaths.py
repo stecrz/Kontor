@@ -579,7 +579,7 @@ LAYOUT = r"""(() => {
   }
   // 4. covered: something of the same layer lies on a control or a text (what opens above the page, the bar at the top, a column
   // or heading that stays and a tooltip lie above it on purpose)
-  const LAYER = '#drawer, #ctx, .dlg-back, #assist, #toast, .side, .topbar, #find-bar, .as-pop, #cf-mpick, .fpop-p, [id$="-tip"], [role="tooltip"]';
+  const LAYER = '#drawer, #ctx, #seek, .dlg-back, #assist, #toast, .side, .topbar, #find-bar, .as-pop, #cf-mpick, .fpop-p, [id$="-tip"], [role="tooltip"]';
   const LY = new Map(), layer = el => {
     if (LY.has(el)) return LY.get(el);
     let r = document.body;
@@ -797,6 +797,7 @@ class Walk:
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.count["✕ auf neuer Zeile"] = 0
+        self.count["Schnellsuche: gesprungen"] = self.count["Schnellsuche: geschlossen"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
@@ -1204,6 +1205,14 @@ class Walk:
             if self.c.tabs and len(self.problems) < 8 and random.Random("tab %d %d" % (self.c.seed, self.n)).random() < 0.2:
                 try:                                     # Tab through what the step left on the page: its own stream, in the step's line
                     self.do_tab(random.Random("tab way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("seek %d %d" % (self.c.seed, self.n)).random() < 0.2:
+                try:                                     # the quick search over whatever page is open: its own stream, in the step's line
+                    self.tidy()
+                    self.do_seek(random.Random("seek way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2693,6 +2702,77 @@ class Walk:
         if self.ref:
             self.ref["stale"] = True
         self.settle()
+
+    def do_seek(self, rnd):
+        """The quick search (⇧⌘K, or its field in the menu): something of this very world typed in -- whole, its beginning,
+        with a letter wrong --, found; then away with Esc or beside it (the page below as it was), or opened with Enter or a click:
+        its page stands there and its place is marked and in view. The assistant is not asked (do_think)."""
+        before = self.js("[location.hash, S.area]")
+        if self.mobile:
+            self.pg.locator("#menu-btn").tap(timeout=4000)
+            if not self.until("document.querySelector('.side').classList.contains('open')", 3):
+                return self.problem("das Menü öffnet nicht (Schnellsuche)")
+            self.settle(); self.pg.locator("#seek-btn").tap(timeout=4000)
+        elif rnd.random() < 0.5:
+            self.pg.locator("#seek-btn").click(timeout=4000)
+        else:
+            self.pg.keyboard.press("Meta+Shift+K")
+        if not self.until("document.activeElement && document.activeElement.id === 'seek-q' && !!SEEK.help", 6):
+            return self.problem("die Schnellsuche öffnet nicht mit dem Fokus im Feld")
+        ids = self.js("seekItems().map(x => [x.id, x.g, x.t])")
+        kinds = sorted({g for _, g, _ in ids})
+        kind = rnd.choice(kinds)
+        iid, _, title = rnd.choice([x for x in ids if x[1] == kind])
+        words = [w for w in re.split(r"[^\w]+", title) if len(w) > 2]
+        way = rnd.choice(["ganz", "ganz", "Anfang", "Tippfehler"]) if words else "ganz"
+        text = title
+        if way == "Anfang":
+            w = max(words, key=len); text = w[:max(3, rnd.randint(3, len(w)))]
+        elif way == "Tippfehler" and max(map(len, words)) >= 6 and not re.search(r"\d", max(words, key=len)):
+            w = max(words, key=len); i = rnd.randint(2, len(w) - 2); text = w[:i] + w[i + 1] + w[i] + w[i + 2:] if w[i].lower() != w[i + 1].lower() else w[:i] + w[i + 1:]
+        self.note("Schnellsuche „%s“ (%s, %s)" % (text[:40], kind, way))
+        self.pg.locator("#seek-q").fill(text)
+        rows = self.js("SEEK.rows.length"); self.check()
+        # its own name typed whole finds it (a name of a sign alone, "–", holds no word to look for)
+        if way == "ganz" and self.js("t => seekWords(t).length > 0", title) and not self.js("([i, q]) => seekFind(q).some(g => g.items.some(x => x.id === i))", [iid, title]):
+            self.problem("die Schnellsuche findet „%s“ (%s) nicht unter seinem Namen" % (title[:60], iid))
+        for _ in range(rnd.randint(0, 4) if rows else 0):
+            self.pg.keyboard.press(rnd.choice(["ArrowDown", "ArrowDown", "ArrowUp"]))
+        if rows and not self.js("(([l, o]) => !!o && o.top >= l.top - 1 && o.bottom <= l.bottom + 1)([document.querySelector('#seek-list'), document.querySelector('.seek-i[aria-selected=\"true\"]')].map(e => e && e.getBoundingClientRect()))"):
+            self.problem("der gewählte Treffer der Schnellsuche ist nicht zu sehen")
+        pick = self.js("(r => r && !r.more && r.g !== 'ask' ? {id: r.id, to: r.to || '', mark: !!r.mark, area: r.area || '', t: r.t} : null)(SEEK.rows.find(r => r.id === SEEK.sel))")
+        if not pick or rnd.random() < 0.3:
+            how = rnd.choice(["Esc", "daneben"]) if not self.mobile else rnd.choice(["Esc", "Abbrechen"])
+            self.note("zu mit " + how)
+            if how == "Esc":
+                self.pg.keyboard.press("Escape")
+            elif how == "Abbrechen":
+                self.pg.locator("#seek-x").tap(timeout=4000)
+            else:
+                self.pg.mouse.click(4, self.js("innerHeight") - 6)
+            if not self.until("!document.querySelector('#seek') && !SEEK.open", 3):
+                return self.problem("%s schließt die Schnellsuche nicht" % how)
+            if self.js("[location.hash, S.area]") != before:
+                self.problem("die Schnellsuche geschlossen: die Seite ist eine andere")
+            self.tidy(); self.settle(); self.count["Schnellsuche: geschlossen"] += 1
+            return self.check()
+        how = "Enter" if self.mobile or rnd.random() < 0.6 else "Klick"
+        self.note("%s auf „%s“" % (how, pick["t"][:40]))
+        if how == "Enter":
+            self.pg.keyboard.press("Enter")
+        else:
+            self.pg.locator('.seek-i[aria-selected="true"]').click(timeout=4000)
+        to = (pick["to"] or "#transactions").split("?")[0]
+        if not self.until("t => !SEEK.open && (location.hash === t || (t.startsWith('#help/') && S.tab === 'help')) && !ROUTE_LIVE && asDrawn()", 12, to):
+            self.problem("Schnellsuche: „%s“ führt nicht zu %s (steht auf %s)" % (pick["t"][:40], to, self.js("location.hash")))
+        elif pick["mark"] and not self.until("[...document.querySelectorAll('.seek-hit')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })", 8):
+            self.problem("Schnellsuche: die Stelle von „%s“ (%s) ist nicht markiert oder nicht zu sehen" % (pick["t"][:40], pick["id"]))
+        if pick["area"] and self.js("S.area") != pick["area"]:
+            self.problem("Schnellsuche: „%s“ steht im falschen Bereich" % pick["t"][:40])
+        self.count["Schnellsuche: gesprungen"] += 1
+        self.until("!document.querySelector('.seek-hit')", 6)          # (the mark gone by itself: the page then stands as it was led to)
+        if self.settle():
+            self.check()
 
     def do_width(self, rnd):
         """Umsätze & Belege at the Mac, its list scrolled down in its frame (its own stream): the window narrower, once or twice, then

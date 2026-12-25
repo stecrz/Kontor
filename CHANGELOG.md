@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.317 (2026-12-25 15:31)
+- Schnellsuche: neu – Feld in der Seitenleiste oder ⇧⌘K, am iPhone oben im Menü
+- Schnellsuche: findet Seiten, Einstellungen, Regeln, Bereiche, Konten, Investitionen, Mieter, Kategorien, Cashflow-Positionen, Dokumente und Hilfe, springt hin und markiert die Stelle
+- Schnellsuche: verzeiht Tippfehler, zeigt zuletzt Geöffnetes, letzter Eintrag fragt den Assistenten
+
 ## 3.18.316 (2026-12-25 15:16)
 - Bilanz: Das Auge für ausgeblendete Zeilen lässt sich mit der Tastatur erreichen und zeigt den Fokus
 
