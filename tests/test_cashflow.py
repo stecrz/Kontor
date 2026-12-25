@@ -9,7 +9,7 @@ import re
 import sys
 import unittest
 from unittest import mock
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from types import SimpleNamespace
 from fractions import Fraction
@@ -8815,12 +8815,19 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
         kinds = ("account", "payback", "repayment", "interest", "drawdown", "depot", "opening", "correction")
         rows_of = lambda ds: {(s["name"], z["account"], z["kind"]) if z.get("account") and (z["kind"] in kinds or z["row"].startswith("Fremdwährung ")) else (s["name"], z["row"]):
                               {k: v for k, v in z["plan"].items() if k in ("amounts", "method")} for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("plan")}
+        booked = lambda ds: Counter((s["name"], z.get("account") or "", mk, round(x, 2)) for s in ds["cashflow"]["sections"] for z in s["rows"]
+                                    for mk, x in (z.get("amounts") or {}).items() if x and mk <= ds["actual_until"])
         shared = {n for n in names.values() if list(names.values()).count(n) > 1}
         config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **of_now()))
         for n, ds in data.items():
             own = [names[k] for k, v in ACCOUNTS.items() if v[1] == n]
             if shared & set(own) or any(" / " in x or " → " in x for x in own):
                 continue                                     # (loans that share a name share their terms: their plan may differ; the rows: test_plan_names)
+            # a loan now called after the other area ("Beteiligung an Muster GbR"): its name ties its bookings to the payments to that
+            # area (report.tied) -- the figures booked are others then, and the plan made of them. Only there, and nowhere else
+            if booked(ds) != booked(planned[n]):
+                self.assertTrue([k for k, v in ACCOUNTS.items() if v[1] == n and k != "stake" and any(o != n and o in names[k] for o in data)], names)
+                continue
             ds["budgets"] = plans[n]["budgets"]
             report.apply_plan(ds, kept["areas"]["g-" + n], config)
             self.assertEqual(rows_of(ds), rows_of(planned[n]), names)

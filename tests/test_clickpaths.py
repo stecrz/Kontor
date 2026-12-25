@@ -60,6 +60,8 @@ FOUND_CLICKS += [552234862]     # 3.17.96 (by hand, iPhone, WebKit, under load -
 FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKit; under load only): the same on a page change from the
                                 # balance or the cash flow -- the new page drawn inside an observer's callback (WebKit runs a finished
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
+FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again in twenty walks, some under load): back on the overview, it stood
+                                # at the top instead of where it was left -- the cause not found, so every night walks it again
 FOUND_CLICKS += [198859429]     # (by hand, iPhone, before its release): a tap in the middle of a transaction's date took the "add a
                                 # receipt" below it instead of opening the row
 FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.364 (2026-12-25 23:29)
+- Tests: Der Nachtlauf der Planung rechnet mit, dass ein Darlehen mit dem Namen einer anderen Gesellschaft deren Zahlungen zugeordnet wird
+
 ## 3.18.363 (2026-12-25 23:17)
 - Entwicklung: Nach einer roten Prüfung läuft nur noch, was rot war und was sich seither geändert hat – statt alles von vorn
 
