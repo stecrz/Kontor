@@ -7331,17 +7331,20 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
         txs = {x.id: x for x in app.ledger.txs} if more and app.ledger is not None else {}
         areas = ds.get("area_names") or {}
 
-        def cell(c: str, u: dict, extra: dict):
-            cur = money(u.get("currency") or "EUR")          # (no currency named: euros -- another one never shown as euros)
-            if c == "amount":
-                return None if u.get("amount") is None else Fmt(u["amount"], cur)
-            if c == "balance":
-                return None if run.get(u["id"]) is None else Fmt(run[u["id"]], cur)          # (none beside a pending one)
-            if c in extra:
-                return extra[c]
-            return {"date": u["date"], "entity": areas.get(u.get("entity") or "", ""), "account": u["account_name"], "name": u["name"],
-                    "purpose": u["purpose"], "category": u["category"], "receipts": counts.get(u["id"], 0), "id": u["id"]}.get(c, "")
-        rows = [[cell(c, u, extra_columns(txs.get(u["id"]), more) if more else {}) for c in cols] for u in ums]
+        def in_currency(v: Optional[float], u: dict) -> Optional[Fmt]:
+            return None if v is None else Fmt(v, money(u.get("currency") or "EUR"))          # (no currency named: euros -- another one never shown as euros)
+        # each column's own way to its cell (u: the booking as the list has it, extra: its extra_columns)
+        ways: Dict[str, Callable[[dict, dict], Any]] = {
+            "amount": lambda u, extra: in_currency(u.get("amount"), u), "balance": lambda u, extra: in_currency(run.get(u["id"]), u),          # (none beside a pending one)
+            "date": lambda u, extra: u["date"], "entity": lambda u, extra: areas.get(u.get("entity") or "", ""), "account": lambda u, extra: u["account_name"],
+            "name": lambda u, extra: u["name"], "purpose": lambda u, extra: u["purpose"], "category": lambda u, extra: u["category"],
+            "receipts": lambda u, extra: counts.get(u["id"], 0), "id": lambda u, extra: u["id"]}
+        ways.update({c: lambda u, extra, c=c: extra.get(c, "") for c in more})
+        take = [ways[c] for c in cols]
+        rows = []
+        for u in ums:
+            extra = extra_columns(txs.get(u["id"]), more) if more else {}
+            rows.append([f(u, extra) for f in take])
         return [Sheet(tr("s_umsaetze") + (name if bereich else ""), [tr(TX_EXPORT_COLS[c][0]) if TX_EXPORT_COLS[c][0] else "ID" for c in cols], rows,
                       widths=[TX_EXPORT_COLS[c][1] for c in cols], freeze="A2", formats=[TX_EXPORT_COLS[c][2] for c in cols])]
 

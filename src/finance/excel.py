@@ -11,7 +11,8 @@ import io
 import re
 import zipfile
 from datetime import date
-from typing import Any, List, Optional, Sequence
+from functools import lru_cache
+from typing import Any, Dict, List, Optional, Sequence
 from xml.sax.saxutils import escape
 
 _INVALID_SHEET = re.compile(r"[\[\]\*\?/\\:]")
@@ -23,6 +24,7 @@ _EPOCH = date(1899, 12, 30)          # Excel's day 0 (with its 29.02.1900, every
 _ISO_DAY = re.compile(r"(\d{4})-(\d\d)-(\d\d)")
 
 
+@lru_cache(maxsize=256)
 def money(currency: Optional[str]) -> Optional[str]:
     """The format of an amount in its currency: euros with "€", another currency with its code ("USD") -- no currency
     known (or no code): None, the plain number format of the workbook with two decimals."""
@@ -47,10 +49,17 @@ class _Styles:
     def __init__(self) -> None:
         self.custom: List[str] = []          # format codes of their own: numFmtId 164 is the number format, these from 165
         self.xfs: List[tuple] = [(0, 0), (164, 0), (0, 1), (164, 1)]          # (numFmtId, font)
+        self.known: Dict[tuple, int] = {}          # (format, bold) -> its place in xfs
 
     def of(self, fmt: Optional[str], number: bool, bold: bool) -> int:
         if fmt is None or not number:
             return (1 if number else 0) + (2 if bold else 0)
+        n = self.known.get((fmt, bold))
+        if n is None:
+            n = self.known[(fmt, bold)] = self._new(fmt, bold)
+        return n
+
+    def _new(self, fmt: str, bold: bool) -> int:
         nid = _BUILTIN.get(fmt)
         if nid is None:
             if fmt not in self.custom:
@@ -75,6 +84,7 @@ class _Styles:
                 + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>')
 
 
+@lru_cache(maxsize=8192, typed=True)            # (hundreds of thousands of rows are of a few thousand days)
 def _day(v: Any) -> Any:
     """A date as Excel counts it (days since its day 0) -- not a date (or none): as it was."""
     m = _ISO_DAY.fullmatch(str(v)) if isinstance(v, str) else None
@@ -86,6 +96,7 @@ def _day(v: Any) -> Any:
         return v
 
 
+@lru_cache(maxsize=None)            # (at most Excel's 16,384 columns)
 def _col(n: int) -> str:
     s = ""
     n += 1
@@ -93,6 +104,13 @@ def _col(n: int) -> str:
         n, r = divmod(n - 1, 26)
         s = chr(65 + r) + s
     return s
+
+
+def _text(s: str) -> str:
+    """A text as XML has it (looked at first: hardly one has something to write otherwise)."""
+    if _CONTROL.search(s):
+        s = _CONTROL.sub("", s)
+    return escape(s) if "&" in s or "<" in s or ">" in s else s
 
 
 class Sheet:
@@ -147,27 +165,28 @@ class Sheet:
              formats: Sequence[Optional[str]] = ()) -> str:
         styles = styles or _Styles()
         cells = []
+        own = len(formats)
         for j, v in enumerate(values):
-            ref = "%s%d" % (_col(j), idx)
-            fmt = formats[j] if j < len(formats) else None
-            if isinstance(v, Fmt):
-                fmt = v.fmt
-            if fmt == DATE:
-                v = _day(v)
             if v is None or v == "":
                 continue
-            if isinstance(v, bool):
-                v = "ja" if v else "nein"
-            if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
-                continue                                    # not a number: the cell stays empty
-            if isinstance(v, (int, float)):
-                if fmt == INT:          # a whole number as one ("1", not "1.0") -- one that is not: as any number (never shown rounded)
-                    v, fmt = (int(v), fmt) if float(v).is_integer() else (v, None)
-                style = styles.of(fmt, True, bold)
-                cells.append('<c r="%s" s="%d"><v>%s</v></c>' % (ref, style, repr(float(v)) if isinstance(v, float) else v))
-            else:
-                style = 2 if bold else 0
-                cells.append('<c r="%s" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (ref, style, escape(_CONTROL.sub("", str(v)))))
+            kind = type(v)
+            fmt = v.fmt if kind is Fmt else formats[j] if j < own else None
+            if fmt == DATE:
+                v = _day(v)
+                kind = type(v)
+            if kind is bool:
+                v, kind = "ja" if v else "nein", str
+            if kind is str or not isinstance(v, (int, float)):
+                cells.append('<c r="%s%d" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (_col(j), idx, 2 if bold else 0, _text(str(v))))
+                continue
+            if isinstance(v, float):
+                if v != v or v in (float("inf"), float("-inf")):
+                    continue                                    # not a number: the cell stays empty
+                if fmt == INT and v.is_integer():
+                    v = int(v)          # a whole number as one ("1", not "1.0")
+                elif fmt == INT:
+                    fmt = None          # one that is not: as any number (never shown rounded)
+            cells.append('<c r="%s%d" s="%d"><v>%s</v></c>' % (_col(j), idx, styles.of(fmt, True, bold), repr(float(v)) if isinstance(v, float) else v))
         return '<row r="%d"%s>%s</row>' % (idx, attrs, "".join(cells))
 
 
@@ -175,7 +194,7 @@ def workbook(sheets: List[Sheet]) -> bytes:
     styles = _Styles()
     pages = [s.xml(styles) for s in sheets]          # (first: the styles they use)
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:          # (half the time of the usual 6, a tenth larger)
         z.writestr("[Content_Types].xml",
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'

@@ -278,6 +278,19 @@ def plain_rows(r):
             if isinstance(x, dict) else x for k, x in r.__dict__.items()}
 
 
+def grows_too_fast(sizes, seed=1):
+    """The stages too fast over three sizes -- [(bookings, months), ...], each twice the one before -- and over the next one too:
+    what makes the first step up small by chance (which counterparties are large enough by now) does not go on, what pairs
+    every booking with every other does."""
+    got = [counted(n, m, seed) for n, m in sizes[:3]]
+    bad = too_fast(*got)
+    if bad:
+        got.append(counted(*sizes[3], seed))
+        again = too_fast(*got[1:])
+        bad = {k: v + (got[3][k],) for k, v in bad.items() if k in again}
+    return bad
+
+
 class Growth(unittest.TestCase):
     def test_counting(self):
         """What counts as a step, and that a pair loop is found -- beside a fixed part ten times its size."""
