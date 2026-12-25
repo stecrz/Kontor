@@ -39,6 +39,7 @@ import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
 from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
+import core                           # noqa: E402
 import service                        # noqa: E402
 import report                         # noqa: E402
 from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
@@ -797,6 +798,7 @@ class Sequence:
                 if now is not None:
                     self.t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (key, now))
         self.check_open_list()
+        self.check_setup(ds)
         self.check_planning()
         paths = get_requests(self.w, ds)
         for path in paths if every_request else ["/api/status", "/api/dataset", "/api/config", "/api/categories/written",
@@ -849,6 +851,27 @@ class Sequence:
                 continue
             stands = (mine.get("%s/%s" % (k[0], row)) or {}).get("amounts") or {}
             self.t.assertEqual(stands.get(month), v, "planning: %s/%s does not hold its own value; there: %s" % (k[0], row, sorted(mine)))
+
+    def check_setup(self, ds):
+        """The setup's steps after every edit: each finding of the check at exactly one step, no step done with an error, the
+        accounts that wait those of the page Konten, the areas done as soon as some are saved."""
+        app = self.run.app
+        code, r = self.call("/api/setup/steps")
+        self.t.assertEqual(code, 200, r)
+        steps, cfg = r["steps"], app.config
+        for k, s in steps.items():
+            self.t.assertFalse(s["done"] and any(f["severity"] == "error" for f in s["findings"]), "%s done with an error: %s" % (k, s))
+        if app.ledger is None:
+            return
+        want = [(f["severity"], f["text"]) for f in core.check_config(app.ledger, app.categories_raw, cfg) if f["severity"] in ("error", "warning")]
+        self.t.assertEqual(sorted((f["severity"], f["text"]) for s in steps.values() for f in s["findings"]), sorted(want), "the steps against the check")
+        fits = lambda k: not any(f["severity"] == "error" for f in steps[k]["findings"])
+        accounts = [a for a in app.ledger.accounts.values() if not a.group]
+        self.t.assertEqual(steps["accounts"]["open"], len(ds.get("accounts_new") or []), "accounts to confirm")
+        self.t.assertEqual(steps["accounts"]["done"], bool(accounts) and not steps["accounts"]["open"] and fits("accounts"))
+        self.t.assertEqual(steps["connect"]["done"], bool(accounts) and fits("connect"))
+        self.t.assertEqual(steps["areas"]["done"], bool(cfg.get("areas")) and fits("areas"))
+        self.t.assertEqual(steps["rules"]["done"], any(cfg.get(x) for x in service.RULE_SECTIONS) and fits("rules"))
 
     def check_open_list(self):
         """Kategorisieren as the service keeps it -- worked out ahead in the background, kept while nothing it rests on changed --

@@ -1193,17 +1193,22 @@ def _acct_name(ledger, ref: str) -> str:
         return str(ref).split("|")[-1].strip()
 
 
-def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[Dict[str, str]]:
+def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Optional[Dict[str, List[dict]]] = None) -> List[Dict[str, str]]:
+    """What does not fit between the settings and MoneyMoney (accounts and categories gone, values out of range). steps: filled
+    with the same findings by the setup's step whose page settles them (App.setup_steps)."""
     out: List[Dict[str, str]] = []
+    step = "rules"
 
     def add(level, text):
         out.append({"severity": level, "text": text})
+        if steps is not None:
+            steps.setdefault(step, []).append(out[-1])
 
     def ref(label, r, want_offline=False, group_ok=True, want_group=False):
         try:
             a = ledger.resolve(r)
         except KeyError as e:
-            add("error", "%s: %s" % (label, e)); return None
+            add("error", "%s: %s" % (label, e.args[0] if e.args else e)); return None          # (its text -- a KeyError as text puts it in quotes)
         if want_offline and not ledger.writable(a.uuid, config):
             add("error", tr("s_s_s_hat_eine_bankanbindung") % (label, a.path))
         elif not group_ok and a.group:
@@ -1268,6 +1273,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             for d in days[1:]:                                  # a change before the year Kontor books from plays no part
                 if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and not d.endswith("-01-01") and (not first.isdigit() or int(d[:4]) >= int(first)):
                     add("warning", tr("s_zinswechsel_jahresbasis") % (n, "%s.%s.%s" % (d[8:], d[5:7], d[:4]), int(d[:4]) + 1))
+    step = "areas"
     bil = config.get("balance", {}) or {}
     for b in config.get("areas") or []:
         if not isinstance(b, dict):
@@ -1304,8 +1310,11 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             seen_leaf[a.uuid] = b["name"]
         missing = [a.path for a in b["leaves"] if roles.get(a.uuid) == "other"]
         if missing:
+            step = "accounts"
             add("warning", tr("s_s_konten_ohne_position_umsaetze")
                 % (b["name"], "; ".join(missing[:8]) + (" …" if len(missing) > 8 else "")))
+            step = "areas"
+    step = "rules"
     by_id = {b["id"]: b for b in bereiche}
     given = {str(b.get("id")) for b in config.get("areas") or [] if isinstance(b, dict) and b.get("share") not in (None, "")}
     used: Dict[str, str] = {}
@@ -1455,6 +1464,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
                 if any(su == src.uuid for src in srcs) and li == x and (i, x, ln) not in said:
                     said.add((i, x, ln))
                     add("warning", tr("s_gb_darlehen") % (n, x, ln))
+    step = "accounts"
     for k, v in (bil.get("roles") or {}).items():
         if not k.startswith("_"):
             setting(tr("s_position_fuer"), k)
@@ -1475,6 +1485,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         # shown as one only within one area and one position: accounts of several stand apart (each part on its own)
         if len({(area_of.get(a.uuid), roles.get(a.uuid)) for a in found}) > 1:
             add("warning", tr("s_zusammengefasst_getrennt") % ", ".join(a.name for a in found))
+    step = "properties"
     for im in config.get("real_estate") or []:
         n = im.get("name") or "?"
         if im.get("property_account"):
@@ -1494,6 +1505,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             setting(tr("s_chk_investition_konto") % n, r, group_ok=False)
         if iv.get("area") and not any(b["id"] == iv["area"] for b in bereiche):
             add("warning", tr("s_investition_bereich_fehlt") % (n, iv["area"]))
+    step = "categories"
     kfc = config.get("cashflow", {}) or {}
     for k, v in (kfc.get("positions") or {}).items():      # a category gone in MoneyMoney: its entry is ignored (no finding)
         if v not in POS and v != "transfer":
@@ -1510,16 +1522,19 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             try:
                 a = ledger.resolve(v)
             except KeyError as e:
-                add("warning", "%s: %s" % (tr("s_kapitalfluss_ziel_fuer_s") % k, e)); continue
+                add("warning", "%s: %s" % (tr("s_kapitalfluss_ziel_fuer_s") % k, e.args[0] if e.args else e)); continue
             if area not in area_accs or a.uuid not in area_accs[area]:
                 add("warning", tr("s_kapitalfluss_ziel_bereich") % (tr("s_kapitalfluss_ziel_fuer_s") % k, a.name))
+    step = "tax"
     st = config.get("tax", {}) or {}
     for k, v in (st.get("property_loans") or {}).items():
         ref(tr("s_steuer_darlehen_fuer_objekt_s") % v, k)
+    step = "receipts"
     bel = config.get("receipts", {}) or {}
     folder = os.path.expanduser(bel.get("folder") or DEFAULT_CONFIG["receipts"]["folder"])
     if os.path.isdir(folder) and not os.access(folder, os.W_OK):
         add("error", tr("s_belegordner_nicht_beschreibbar_s") % folder)
+    step = "connect"
     for h in ledger.hints:
         add("hint", h)
     return out

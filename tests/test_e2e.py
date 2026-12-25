@@ -67,6 +67,7 @@ def until(pg, js, seconds=15.0):
 
 # a button to hold (what writes to MoneyMoney: HOLD_MS in app.js) pressed long enough -- pg.click(sel, delay=HELD)
 HELD = 1100
+STEP_1 = ".srow[data-step='webapp']"        # the setup's step „App und Design“, wherever it stands on the page
 
 
 def stored(pg, check, seconds=15.0):
@@ -584,9 +585,9 @@ class CoreTests(unittest.TestCase):
                                                    "loans": [F.uid("ga") + " | Alpha GbR"]}],
                                   "real_estate": [{"id": "p", "name": "Linden", "accounts": ["Auch weg"]}]})
         found = [(f["severity"], f["text"]) for f in core.check_config(led, [], chk) if "Investition" in f["text"] and "Alpha" in f["text"] or "Linden" in f["text"] and "Auch" in f["text"]]
-        self.assertEqual(found, [("error", "Investition Linden: Konto: 'Konto „Auch weg“ nicht gefunden.'"),
+        self.assertEqual(found, [("error", "Investition Linden: Konto: Konto „Auch weg“ nicht gefunden."),
                                  ("ok", "Investition Alpha: Konto → Privat / Beteiligungen / Beteiligung an Alpha GbR"),
-                                 ("error", "Investition Alpha: Konto: 'Konto „Gibt es nicht“ nicht gefunden.'"),
+                                 ("error", "Investition Alpha: Konto: Konto „Gibt es nicht“ nicht gefunden."),
                                  ("error", "Investition Alpha: Konto: „Alpha GbR“ ist eine Gruppe."), ("warning", "Investition Alpha: Bereich „weg“ existiert nicht.")])
         # a package: your investments by their id (the package's replaces yours of that id), the hidden ones each once, yours and the package's
         mine = core.merged_config({"investments": [{"id": "iv1", "name": "Alt"}, {"id": "iv2", "name": "Bleibt"}], "investments_hidden": ["a", "b"]})
@@ -11303,23 +11304,24 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Bereiche", pg.query_selector("#main").inner_text())
                 # the steps: only what is set up once -- no "Kategorisieren" (daily work), no "Abgleich" or "Planung" (defaults);
                 # the cash flow positions needed and before the optional booking rules, as in the tabs of Konten & Regeln
-                steps = pg.eval_on_selector_all(".setup-list .srow .t", "es => es.map(e => e.firstChild.textContent.trim())")
+                steps = pg.evaluate("MODULES.map(m => m.t)")
+                self.assertEqual(sorted(steps), sorted(pg.eval_on_selector_all(".setup-list .srow[data-step]", "es => es.map(e => MODULES.find(m => m.id === e.dataset.step).t)")))      # each once
                 self.assertNotIn("Kategorisieren", steps); self.assertNotIn("Abgleich", steps); self.assertNotIn("Planung", steps)
                 self.assertLess(steps.index("Bereiche"), steps.index("Konten")); self.assertEqual(steps.index("Buchungsregeln"), steps.index("Cashflow-Positionen") + 1)
-                pos_row = ".setup-list .srow:nth-child(%d)" % (steps.index("Cashflow-Positionen") + 1)
-                self.assertEqual(pg.inner_text(pos_row + " .pill"), "offen")                       # needed, though Kontor proposes them
-                self.assertTrue(pg.evaluate("setupMissing()"))
+                pos_row = "#setup-needed .srow[data-step='categories']"
+                self.assertEqual(pg.get_attribute(pos_row + " .n", "aria-label"), "4, offen")           # needed, though Kontor proposes them
+                self.assertIn("categories", pg.evaluate("setupMissing().map(m => m.id)"))
                 # "Übernehmen und weiter" takes them over as they stand and leads to the booking rules; the step is done then
                 pg.click(pos_row + " a button"); pg.wait_for_selector("#kp-next")
                 self.assertIn("Buchungsregeln", pg.inner_text("#kp-next")); self.assertTrue(pg.evaluate("document.querySelector('#kp-save').disabled"))
                 pg.click("#kp-next"); until(pg, "location.hash === '#accounts/rules'")
-                until(pg, "positionsConfirmed() && S.CFG.cashflow.positions_confirmed === true")
+                until(pg, "S.CFG.cashflow.positions_confirmed === true")
                 self.assertIs(store.load("config.json")["cashflow"]["positions_confirmed"], True)
                 self.assertEqual(pg.eval_on_selector_all("#main .tabs button", "bs => bs.map(b => b.textContent.trim())")[:2], ["Bereiche", "Konten"])
                 pg.click("#nav a[href='#setup']"); pg.wait_for_selector(".setup-list")
-                self.assertEqual(pg.inner_text(pos_row + " .pill"), "eingerichtet")
+                self.assertEqual(pg.get_attribute(pos_row + " .n", "aria-label"), "eingerichtet")
                 # it stays in the menu until you close it yourself; then it can be shown again
-                if not pg.evaluate("setupMissing()"):
+                if not pg.evaluate("setupMissing().length"):
                     pg.click("#setup-done"); until(pg, "location.hash === '#overview'")
                     until(pg, "document.querySelector('#nav-setup').classList.contains('hidden') && S.CFG.ui.setup_done")
                     pg.goto("http://127.0.0.1:%d/#setup" % port); pg.wait_for_selector("#setup-again"); pg.click("#setup-again"); pg.wait_for_selector("#setup-done")
@@ -13395,7 +13397,7 @@ class WebAppTest(unittest.TestCase):
                 wait_shell(pg)
                 # step 1, in the browser: open, with the way right in it (here not Safari: "open this page in Safari, then ...")
                 pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(".setup-list")
-                first = pg.query_selector(".srow")
+                first = pg.query_selector(STEP_1)
                 self.assertIn("App und Design", first.inner_text()); self.assertNotIn("done", first.get_attribute("class"))
                 if not pg.evaluate("!!INSTALL_PROMPT"):
                     self.assertIn("Diese Seite in Safari öffnen, dann Ablage → Zum Dock hinzufügen", first.inner_text())
@@ -13411,16 +13413,16 @@ class WebAppTest(unittest.TestCase):
                 pg.evaluate("""(() => { const e = new Event('beforeinstallprompt', {cancelable: true});
                     e.prompt = () => { window.__asked = (window.__asked || 0) + 1; return Promise.resolve(); };
                     e.userChoice = Promise.resolve({outcome: 'accepted'}); window.dispatchEvent(e); })()""")
-                pg.wait_for_selector(".srow #webapp-install")
-                self.assertIn("Als App installieren – dann Kontor als App öffnen", pg.query_selector(".srow").inner_text())
+                pg.wait_for_selector(STEP_1 + " #webapp-install")
+                self.assertIn("Als App installieren – dann Kontor als App öffnen", pg.query_selector(STEP_1).inner_text())
                 pg.click("#webapp-install"); until_flag(True)
                 self.assertEqual(pg.evaluate("window.__asked"), 1)
-                pg.wait_for_selector(".srow.done")
-                self.assertIn("dieses Fenster kannst du schließen", pg.query_selector(".srow").inner_text())
+                pg.wait_for_selector(STEP_1 + ".done")
+                self.assertIn("dieses Fenster kannst du schließen", pg.query_selector(STEP_1).inner_text())
                 # once more, with Safari: the browser window shows step 1 open ...
                 cfg = store.load("config.json"); cfg["ui"]["webapp"] = False; app.save_config(cfg)
                 pg.reload(); wait_shell(pg); pg.wait_for_selector(".setup-list")
-                self.assertNotIn("done", pg.query_selector(".srow").get_attribute("class"))
+                self.assertNotIn("done", pg.query_selector(STEP_1).get_attribute("class"))
                 # ... the app, opened for the first time, goes straight to the setup, the step done there, and remembers it ...
                 pg2 = b.new_page(viewport={"width": 1440, "height": 900}); pg2.add_init_script(standalone)
                 pg2.on("pageerror", lambda e: errors.append(str(e)))
@@ -13428,16 +13430,16 @@ class WebAppTest(unittest.TestCase):
                 pg2.fill("#login-pw", "sehr-geheimes-passwort"); pg2.click("#login-btn")
                 wait_shell(pg2); pg2.wait_for_selector(".setup-list")
                 self.assertEqual(pg2.evaluate("location.hash"), "#setup")
-                self.assertIn("done", pg2.query_selector(".srow").get_attribute("class"))
-                self.assertIn("Eigenes Fenster mit Symbol im Dock", pg2.query_selector(".srow").inner_text())
+                self.assertIn("done", pg2.query_selector(STEP_1).get_attribute("class"))
+                self.assertIn("Eigenes Fenster mit Symbol im Dock", pg2.query_selector(STEP_1).inner_text())
                 # done, and still to adjust like every step (appearance, colour scheme): "Anpassen" leads to Einstellungen -> Allgemein
-                self.assertEqual(pg2.eval_on_selector_all(".srow:first-child .a button", "bs => bs.map(b => [b.innerText, b.closest('a').getAttribute('href')])"), [["Anpassen", "#settings"]])
+                self.assertEqual(pg2.eval_on_selector_all(STEP_1 + " .a button", "bs => bs.map(b => [b.innerText, b.closest('a').getAttribute('href')])"), [["Anpassen", "#settings"]])
                 until_flag(True)
                 pg2.evaluate("location.hash = '#settings'"); pg2.wait_for_selector("#webapp-row")
                 self.assertEqual(pg2.inner_text("#webapp-row"), "Läuft als App")
                 # ... and the browser window says so as soon as it looks again (back to it: the status)
-                pg.evaluate("pollStatus()"); pg.wait_for_selector(".srow.done")
-                self.assertIn("dieses Fenster kannst du schließen", pg.query_selector(".srow").inner_text())
+                pg.evaluate("pollStatus()"); pg.wait_for_selector(STEP_1 + ".done")
+                self.assertIn("dieses Fenster kannst du schließen", pg.query_selector(STEP_1).inner_text())
                 # later starts of the app open where it was asked to (the setup only that first time)
                 pg3 = b.new_page(viewport={"width": 1440, "height": 900}); pg3.add_init_script(standalone)
                 pg3.goto("http://127.0.0.1:%d/" % port)
@@ -13970,11 +13972,11 @@ class MacAppBrowserTest(unittest.TestCase):
                     go(); await done; loadAll = keep; return shown; }"""), "Kontor wird geladen …")
                 until(pg, "!document.querySelector('#main .loading') && document.querySelector('#main').childElementCount")
                 # in the browser: the button, in the setup's step 1 and under Einstellungen -> Allgemein
-                pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(".srow #mac-app-open")
-                self.assertIn("Mac-App öffnen – im Dock mit rechter Maustaste", pg.query_selector(".srow").inner_text())
-                buttons = "() => [...document.querySelectorAll('.srow:first-child .a button')].map(b => b.innerText)"
+                pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(STEP_1 + " #mac-app-open")
+                self.assertIn("Mac-App öffnen – im Dock mit rechter Maustaste", pg.query_selector(STEP_1).inner_text())
+                buttons = "() => [...document.querySelectorAll(\"%s .a button\")].map(b => b.innerText)" % STEP_1
                 self.assertEqual(pg.evaluate(buttons), ["Mac-App öffnen"])                      # still to do: only that
-                pg.evaluate("S.CFG.ui = Object.assign({}, S.CFG.ui, {webapp: true}); route()"); until(pg, "document.querySelector('.srow.done')")
+                pg.evaluate("S.CFG.ui = Object.assign({}, S.CFG.ui, {webapp: true}); route()"); until(pg, "document.querySelector(\"%s.done\")" % STEP_1)
                 self.assertEqual(pg.evaluate(buttons), ["Mac-App öffnen", "Anpassen"])          # done (the app ran once): its page too
                 pg.evaluate("S.CFG.ui.webapp = false")
                 pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#webapp-row #mac-app-open")
@@ -14594,9 +14596,9 @@ class PageFlowsBrowserTest(unittest.TestCase):
             pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("#save-konten"); pg.click("#save-konten")      # every account confirmed
             until(pg, "!!S.DATA && !(S.DATA.accounts_new || []).length", 90)
             pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_selector("#kp-next"); pg.click("#kp-next")      # the positions taken over
-            until(pg, "positionsConfirmed() && location.hash === '#accounts/rules'"); quiet(pg)
+            until(pg, "S.CFG.cashflow.positions_confirmed && location.hash === '#accounts/rules'"); quiet(pg)
             pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-done")
-            self.assertFalse(pg.evaluate("setupMissing() || document.querySelector('#setup-done').disabled"))
+            self.assertFalse(pg.evaluate("setupMissing().length > 0 || document.querySelector('#setup-done').disabled"))
             pg.click("#setup-done")
             until(pg, "location.hash === '#overview' && S.tab === 'overview' && SCROLL.key === 'overview/'")
             until(pg, "S.CFG.ui.setup_done === true && document.querySelector('#nav-setup').classList.contains('hidden')")
@@ -20315,7 +20317,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".mode-chip")
                 self.assertNotEqual(pg.evaluate("getComputedStyle(document.querySelector('.mode-chip')).boxShadow"), "none")
                 pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(".setup-list")
-                steps = pg.inner_text(".setup-list")
+                steps = pg.inner_text("#main")
                 self.assertNotIn("manuelle Konten", steps); self.assertNotIn("Saldenverlauf", steps); self.assertIn("Offline-Konten", steps)
                 self.assertEqual(pg.evaluate("t('einrichtung_abschliessen')"), "Einrichtung abschließen")
                 self.assertEqual(errors, [])
@@ -21124,7 +21126,7 @@ class BrowserWizardTest(unittest.TestCase):
                 self.assertIn("Overview", pg.inner_text("#nav")); self.assertEqual(pg.evaluate("document.documentElement.lang"), "en")
                 self.assertEqual(store.load("config.json")["ui"]["language"], "en")
                 pg.goto("http://127.0.0.1:%d/#setup" % port); pg.wait_for_selector(".setup-list")
-                self.assertIn("Historical balances", pg.inner_text(".setup-list"))
+                self.assertIn("Historical balances", pg.inner_text("#setup-optional"))
                 with pg.expect_navigation(): pg.select_option("#w-lang", "de")
                 wait_shell(pg); pg.wait_for_timeout(500)
                 self.assertIn("Übersicht", pg.inner_text("#nav")); self.assertEqual(store.load("config.json")["ui"]["language"], "de")
@@ -21161,8 +21163,8 @@ class BrowserWizardTest(unittest.TestCase):
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
                 wait_shell(pg); pg.wait_for_selector(".setup-list")                            # the very first start: straight into the setup
                 self.assertEqual(pg.evaluate("location.hash"), "#setup")
-                self.assertEqual(pg.query_selector(".srow .n").inner_text().strip(), "1")      # geordnete Liste, Schritt 1 offen
-                self.assertIn("App und Design", pg.query_selector(".srow").inner_text())     # step 1: Kontor as an app, its look
+                self.assertIn("Als Nächstes: MoneyMoney", pg.inner_text(".srow.next")); self.assertEqual(pg.inner_text(".srow.next .n"), "1")      # the next needed step on top
+                self.assertIn("App und Design", pg.inner_text("#setup-optional .srow"))     # the first optional one: Kontor as an app, its look
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_einrichtung_leer.png"), full_page=True)
                 pg.click(".srow a[href='#settings/moneymoney'] button"); pg.wait_for_selector(".steps")
                 self.assertIn("Wofür", pg.evaluate("document.querySelector('.steps .hq').dataset.tip"))      # Erklaerung im Hilfe-Symbol
@@ -21261,7 +21263,7 @@ class BrowserWizardTest(unittest.TestCase):
                 # Bericht erstellen -> Uebersicht mit Kennzahlen
                 pg.click("#nav a[href='#setup']"); pg.wait_for_selector(".setup-list")
                 self.assertIsNone(pg.query_selector("#w-report"))      # Auswertung existiert schon ("Speichern und weiter" hat auf sie gewartet)
-                self.assertIn("eingerichtet", pg.query_selector(".setup-list").inner_text())
+                self.assertEqual(pg.get_attribute("#setup-needed .srow[data-step='areas'] .n", "aria-label"), "eingerichtet")
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_einrichtung.png"), full_page=True)
                 pg.click("#nav a[href='#overview']"); pg.wait_for_selector(".ov-grid .ov-plot svg", timeout=20000)
                 self.assertIn("Vermögensbrücke", pg.query_selector("#main").inner_text())
