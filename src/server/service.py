@@ -22,6 +22,7 @@ import base64
 import bisect
 import binascii
 import copy
+import functools
 import hashlib
 import hmac
 import ipaddress
@@ -50,6 +51,7 @@ import access
 import auth
 import harden
 import i18n
+import kept
 import mac_app
 import mm_categories
 import mm_history
@@ -87,7 +89,7 @@ import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
-from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (ENTRY_LOCK, REPORT_LOCK, day_order, calculated_loans, forget_calculations, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
@@ -95,7 +97,7 @@ from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
-from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
+from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, plain_copy, _names as storage_names, _remove as _remove_quietly
 from excel import DATE, INT, Fmt, Sheet, money, workbook
 from i18n import tr
 
@@ -263,48 +265,87 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
     return res
 
 
-def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
-    """The VAT return of one area and year (vat_returns)."""
-    got = vat_returns(app, area_id, [year])
-    return got[year] if got else None
+RECEIPT_FILES = ("receipts.json", "receipt-hints.json")       # the receipts and what their text proposes (receipts.Belege: entries, hints)
+LETTER_FILES = ("letters.json",)                              # the letters made (App.letters_issued)
 
 
-def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int, dict]]:
-    """The VAT return of one area for each period of each of these years (vat.build_vat), its payments read once -- from its payments (tax.area_rows), your rates,
-    its leases (by what they say, where the area is taxed by what was agreed: vat_rent.book), the invoice dates of its receipts that are invoices (the kind yours, else as its text proposes it; a date only as you entered it
-    -- one left empty stays empty, the payment then counts by the day booked and the page says so). None: no such area;
-    {"settings": None}: it files none."""
+def area_of(app: "App", area_id: str) -> Optional[dict]:
+    """The area (bereiche_for) of this id; None: no such area, nothing read yet."""
+    return next((b for b in bereiche_for(app.ledger, app.config) if str(b["id"]) == str(area_id)), None) if app.ledger is not None else None
+
+
+def tax_rows(app: "App", area_id: str) -> Tuple[list, list]:
+    """What each payment of an area is for the tax (tax.area_rows), kept (App.keep): the VAT return, its rates and the lists
+    of the tax page read the same ones."""
     import tax as tax_mod
+
+    def make() -> Tuple[list, list]:                     # (all it reads, it reads here -- once what it rests on is noted)
+        area = area_of(app, area_id)
+        return tax_mod.area_rows(app.ledger, app.config, area, account_roles(app.ledger, app.config)) if area is not None else ([], [])
+    return app.keep(("tax-rows", str(area_id)), make)
+
+
+def tax_parts(app: "App", what: str, area_id: str) -> dict:
+    """What the tax makes of an area's payments beside its overview (tax.build_tax of that area; "", an unknown one: of all of
+    them), kept (App.keep) -- what: "registers", "charges", "forms" or "collect", as build_tax names them."""
+    import tax as tax_mod
+
+    def make() -> dict:
+        today, got, area = date.today(), {}, area_of(app, area_id)
+        # (only the form for letting takes the AfA of a calculation where a property has no register)
+        afa = immo_afa_map(app.config, immo_results(app.config, today)) if what == "forms" else None
+        tax_mod.build_tax(app.ledger, app.config, today, [area] if area is not None else bereiche_for(app.ledger, app.config),
+                          account_roles(app.ledger, app.config), afa, **{what: got})
+        return got
+    return app.keep(("tax", what, str(area_id) if area_of(app, area_id) is not None else ""), make)
+
+
+def vat_rents(app: "App", area_id: str) -> Any:
+    """The leases of an area against its payments, where it is taxed by what was agreed (vat_rent.book), kept (App.keep): every
+    year of its VAT return and each of its payments read the same ones. None: none is needed, it files none."""
     import vat as vat_mod
     import vat_rent
-    from receipts import kind_of
-    area = next((b for b in bereiche_for(app.ledger, app.config) if b["id"] == area_id), None) if app.ledger is not None else None
-    if area is None:
+
+    def make() -> Any:
+        sett = vat_mod.settings(app.config, area_id)
+        return vat_rent.book(tax_rows(app, area_id)[0], app.config, area_id, sett, app.letters_issued(), date.today()) if sett is not None else None
+    return app.keep(("vat-rent", str(area_id)), make, LETTER_FILES)
+
+
+def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
+    """The VAT return of one area for each period of a year -- from its payments (tax.area_rows), your rates, its leases (by what they
+    say, where the area is taxed by what was agreed: vat_rents), the invoice dates of its receipts that are invoices (the kind yours,
+    else as its text proposes it; a date only as you entered it -- one left empty stays empty, the payment then counts by the day
+    booked and the page says so). Kept (App.keep). None: no such area; {"settings": None}: it files none."""
+    if area_of(app, area_id) is None:
         return None
+    return app.keep(("vat", str(area_id), year), lambda: _vat_return(app, area_id, year), RECEIPT_FILES + LETTER_FILES)
+
+
+def _vat_return(app: "App", area_id: str, year: int) -> dict:
+    import vat as vat_mod
+    from receipts import kind_of
     sett = vat_mod.settings(app.config, area_id)
     if sett is None:
-        return {y: {"year": y, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(y)} for y in years}
+        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year)}
     st = app.config.get("tax") or {}
-    rows, fx = tax_mod.area_rows(app.ledger, app.config, area, account_roles(app.ledger, app.config))
+    rows, fx = tax_rows(app, area_id)
     bl = Belege(app.store, app.config)
     hints = bl.hints()
     invoices: Dict[int, List[str]] = {}
     for e in bl.entries():
         if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
             invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
-    rent = vat_rent.book(rows, app.config, area_id, sett, app.letters_issued(), date.today())
-    out = {y: vat_mod.build_vat(rows, y, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
-                                st.get("vat_of") or {}, rent) for y in years}
-    for y, got in out.items():
-        moved = [p for p in got["periods"] if p["state"] == "changed"]
-        if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
-            by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, y, sett, st.get("vat_rates") or {}, invoices,
-                                                                        (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})["periods"]}
-            for p in moved:
-                p["by_rent"] = not by_paid[p["key"]]
-    for got in out.values():
-        got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
-    return out
+    rent = vat_rents(app, area_id)
+    args = (sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
+    got = vat_mod.build_vat(rows, year, *args, rent)
+    moved = [p for p in got["periods"] if p["state"] == "changed"]
+    if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
+        by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args)["periods"]}
+        for p in moved:
+            p["by_rent"] = not by_paid[p["key"]]
+    got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
+    return got
 
 
 def reminders_of(app: "App") -> dict:
@@ -318,7 +359,7 @@ def reminders_of(app: "App") -> dict:
         for area in bereiche_for(app.ledger, app.config):
             if vat_mod.settings(app.config, area["id"]) is None:
                 continue
-            periods = [p for got in (vat_returns(app, area["id"], [today.year - 1, today.year]) or {}).values() for p in got["periods"]]
+            periods = [p for y in (today.year - 1, today.year) for p in (vat_return(app, area["id"], y) or {"periods": []})["periods"]]
             due = reminders.vat_due(periods, filed.get(area["id"]))
             if any(due.values()):
                 out["vat"].append(dict(due, area=area["id"], name=area["name"]))
@@ -332,7 +373,7 @@ def reminders_of(app: "App") -> dict:
 def rates_ending(app: "App", today: date) -> List[dict]:
     """The property loans whose fixed rate ends within twelve months (reminders.fixed_rates), over their active calculation."""
     return reminders.fixed_rates(app.config.get("real_estate"), immo_active,
-                                 lambda im, inputs: realestate.berechne(property_inputs(app.config, im, inputs), today), today)
+                                 lambda im, inputs: calculated_loans(property_inputs(app.config, im, inputs), today), today)
 
 
 def deadlines_of(app: "App") -> dict:
@@ -361,7 +402,7 @@ def deadlines_of(app: "App") -> dict:
         files_vat = vat_mod.settings(cfg, b["id"]) is not None
         if files_vat:
             def of_vat() -> List[dict]:          # (asked at once, below)
-                years = vat_returns(app, b["id"], [today.year - 1, today.year, today.year + 1]) or {}
+                years = {y: got for y in (today.year - 1, today.year, today.year + 1) for got in [vat_return(app, b["id"], y)] if got}
                 mine = filed.get(b["id"])
                 return deadlines.vat(b, years, mine, today, reminders.on(cfg, "vat")) + deadlines.special_prepayment(b, years, mine, today)
             take("%s · %s" % (tr("dl_q_ust"), b["name"]), "#tax/vat", of_vat)
@@ -385,7 +426,7 @@ def deadlines_of(app: "App") -> dict:
         inputs = (immo_active(im) or {}).get("inputs")
         if isinstance(inputs, dict) and inputs.get("loans"):
             take("%s · %s" % (tr("dl_q_darlehen"), name), at + "?tab=calc",
-                 lambda: deadlines.loans(im, inputs, realestate.berechne(property_inputs(cfg, im, inputs), today), today, ending))
+                 lambda: deadlines.loans(im, inputs, calculated_loans(property_inputs(cfg, im, inputs), today), today, ending))
         if im.get("leases"):
             def of_leases() -> List[dict]:
                 state = app.letter_state(pid)
@@ -395,7 +436,7 @@ def deadlines_of(app: "App") -> dict:
                 return got
             take("%s · %s" % (tr("dl_q_miete"), name), at + "?tab=leases", of_leases)
         take("%s · %s" % (tr("dl_q_nk"), name), at + "?tab=charges", lambda: deadlines.charges(im, due.get(pid) or []))
-    planned, shown = app.plan_all()["areas"], app.dataset().get("areas") or {}
+    planned, shown = app.plan_all()["areas"], app.dataset(shared=True).get("areas") or {}
     for b in areas:
         take("%s · %s" % (tr("dl_q_plan"), b["name"]), "#planning",
              lambda: deadlines.events(b, (planned.get(b["id"]) or {}).get("events"), today, _event_months)
@@ -452,14 +493,13 @@ def deadlines_change(app: "App", body: dict) -> Tuple[int, dict]:
 def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
     """The categories of the payments of these areas (all years), each with its VAT -- yours or Kontor's proposal (vat.category_rates):
     the areas as chosen on the page, before they are saved."""
-    import tax as tax_mod
     import vat as vat_mod
     if app.ledger is None:
         return []
-    roles, chosen, seen, out = account_roles(app.ledger, app.config), (app.config.get("tax") or {}).get("vat_rates") or {}, set(), []
+    chosen, seen, out = (app.config.get("tax") or {}).get("vat_rates") or {}, set(), []
     for area in bereiche_for(app.ledger, app.config):
         if area["id"] in area_ids:
-            for c in vat_mod.category_rates(tax_mod.area_rows(app.ledger, app.config, area, roles)[0], chosen):
+            for c in vat_mod.category_rates(tax_rows(app, area["id"])[0], chosen):
                 if c["path"] not in seen:
                     seen.add(c["path"]); out.append(c)
     return sorted(out, key=lambda c: (c["side"] != "out", c["path"].lower()))
@@ -468,14 +508,9 @@ def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
 def area_registers(app: "App", area_id: str) -> Dict[str, dict]:
     """The registers (depreciation.build) of the properties of an area (all areas: "") as the tax counts them -- its payments
     read anew (tax.build_tax of that area only): property id -> register."""
-    import tax as tax_mod
     if app.ledger is None:
         return {}
-    areas = bereiche_for(app.ledger, app.config)
-    mine = [b for b in areas if str(b["id"]) == str(area_id)] or areas
-    got: dict = {}
-    tax_mod.build_tax(app.ledger, app.config, date.today(), mine, account_roles(app.ledger, app.config), registers=got)
-    return got
+    return tax_parts(app, "registers", area_id)
 
 
 def property_register(app: "App", pid: str) -> Optional[dict]:
@@ -492,10 +527,8 @@ def property_register(app: "App", pid: str) -> Optional[dict]:
     for e in Belege(app.store, app.config).entries():
         if e.get("tx_id") in ids:
             with_receipt[e["tx_id"]] = with_receipt.get(e["tx_id"], 0) + 1
-    out = {k: v for k, v in reg.items() if k not in ("tax_parts", "deductible")}
-    for b in out["bookings"]:
-        b["receipts"] = with_receipt.get(b["id"], 0)
-    return out
+    return dict({k: v for k, v in reg.items() if k not in ("tax_parts", "deductible")},
+                bookings=[dict(b, receipts=with_receipt.get(b["id"], 0)) for b in reg["bookings"]])
 
 
 def register_rows(app: "App", area_id: str, year: int) -> Optional[Tuple[list, set]]:
@@ -552,6 +585,13 @@ def _rents_a_home(im: dict, lzs: List[dict]) -> bool:
 
 
 def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
+    """The form for letting of an area and tax year (_rental_forms), kept (App.keep). None: no such area."""
+    if area_of(app, area_id) is None:
+        return None
+    return app.keep(("rental-forms", str(area_id), year), lambda: _rental_forms(app, area_id, year))
+
+
+def _rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
     """The form for letting of an area and tax year (rental_form.area_forms: Anlage V, a partnership's Anlage FE-V-Objekt): each
     object's lines from its payments as the tax counts them (tax.build_tax), its leases, register and service charges. "form"
     None: an area whose form declares no income from letting (a business), None: no such area."""
@@ -567,9 +607,7 @@ def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
     entity = area_form(area) or ("private" if area.get("kind") == "private" else "company")
     if entity not in rental_form.ENTITIES:
         return {"year": year, "entity": area_id, "form": None, "objects": [], "partners": [], "choices": {}}
-    got: dict = {}
-    today = date.today()
-    tax_mod.build_tax(app.ledger, app.config, today, [area], account_roles(app.ledger, app.config), immo_afa_map(app.config, immo_results(app.config, today)), forms=got)
+    got = tax_parts(app, "forms", str(area["id"]))
     st = app.config.get("tax") or {}
     ims = {str(x.get("id")): x for x in app.config.get("real_estate") or [] if isinstance(x, dict)}
     vat_on = vat_mod.settings(app.config, area_id) is not None
@@ -716,7 +754,6 @@ def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Opti
     """A property's service charge statement of a period (service_charges.statement; none named: the last one ended): its costs
     from its bookings as the tax reads them (tax.build_tax of its area), what its tenants paid, the statements made so far --
     with the periods there are and which of its bookings have a receipt. None: no such property."""
-    import tax as tax_mod
     import vat as vat_mod
     im = next((x for x in app.config.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
     if im is None:
@@ -732,11 +769,7 @@ def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Opti
     vat_on = bool(area_id) and vat_mod.settings(app.config, area_id) is not None
     paid: Dict[str, Optional[Dict[str, float]]] = {lz["id"]: None for lz in lzs}
     if app.ledger is not None:
-        areas = bereiche_for(app.ledger, app.config)
-        got: dict = {}
-        tax_mod.build_tax(app.ledger, app.config, today, [b for b in areas if str(b["id"]) == area_id] or areas,
-                          account_roles(app.ledger, app.config), charges=got)
-        rows = got.get(pid) or []
+        rows = tax_parts(app, "charges", area_id).get(pid) or []
         paid = charges_paid(app, im, lzs, period)
     made: Dict[str, List[dict]] = {}
     for x in app.letters_issued():
@@ -748,8 +781,7 @@ def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Opti
     for e in Belege(app.store, app.config).entries() if ids else []:
         if e.get("tx_id") in ids:
             with_receipt[e["tx_id"]] = with_receipt.get(e["tx_id"], 0) + 1
-    for b in st["bookings"]:
-        b["receipts"] = with_receipt.get(b["id"], 0)
+    st["bookings"] = [dict(b, receipts=with_receipt.get(b["id"], 0)) for b in st["bookings"]]
     st["periods"] = pers
     return st
 
@@ -1003,16 +1035,13 @@ def _tax_package(app: "App", area_id: str, year: int) -> Optional[Tuple[dict, li
     """(what a package for the tax advisor of one area and tax year can hold, the payments) -- the year's payments as the tax page
     counts them (tax.build_tax: the year each counts in), in groups: each position, debt interest, without category -- on at first
     where they count for the tax --, and the receipts linked to them, with their kind and invoice date. None: no such area or year."""
-    import tax as tax_mod
     from receipts import kind_of
     if app.ledger is None:
         return None
     area = next((b for b in bereiche_for(app.ledger, app.config) if b["id"] == area_id), None)
     if area is None:
         return None
-    got: dict = {}
-    tax_mod.build_tax(app.ledger, app.config, date.today(), [area], account_roles(app.ledger, app.config), collect=got)
-    rows = got.get((area_id, year))
+    rows = tax_parts(app, "collect", area_id).get((area_id, year))
     if rows is None:
         return None
     groups: Dict[str, dict] = {}
@@ -1102,7 +1131,7 @@ def tax_package_file(app: "App", body: dict) -> str:
         book.append([nr, t.booking_date.isoformat(), year, names.get(t.account_uuid, ""), t.name, t.purpose, cat, group_of[t.id]["label"],
                      Fmt(round(t.amount, 2), eur), dated[-1] if dated else "", ", ".join(shown), "; ".join(hint)])
     # the summary: the area, the payments in it by group (and category), what the tax page adds, what is still to do
-    ds = app.dataset()
+    ds = app.dataset(shared=True)
     ents = (ds.get("tax") or {}).get("entities") or []
     ent = next((e for e in ents if e.get("uuid") == plan["entity"]), {})
     J = (ent.get("years") or {}).get(str(year)) or {}
@@ -2495,6 +2524,7 @@ class App:
                     self._note_seen(old)
                 return
         self.ledger, self.ledger_time, self.ledger_from_cache = ledger, datetime.now(), False
+        self.kept.clear()                               # what was worked out from the state before holds its bookings in memory
         if not self._save_ledger_cache(ledger):         # the same data as cached (a new day, changed rules, an approval): the
             self._note_seen(ledger)                     # cache stays -- this read's time kept beside it
 
@@ -4415,6 +4445,7 @@ class App:
     @categories_raw.setter
     def categories_raw(self, cats: list) -> None:
         self._categories_raw = cats
+        self._categories_rev = getattr(self, "_categories_rev", 0) + 1          # (what rests on them is worked out anew: keep)
         categorize.set_standard(cats)              # its default category ("Unkategorisiert") counts as none
 
     @staticmethod
@@ -4765,7 +4796,7 @@ class App:
     def warm_categories(self) -> None:
         """After a change (an assignment, a sync, a new report): what Kategorisieren shows is worked out in the background --
         the suggestions, the list as the page last asked for it, the rule proposals, the doubts -- so the page opens at once
-        (each kept while nothing it rests on changes). One at a time; asked again meanwhile, once more after it."""
+        (each kept while nothing it rests on changes) -- and the first page's reminders. One at a time; asked again meanwhile, once more after it."""
         with self._warm_guard:
             self._warm_due = True
             if self._warm_on:
@@ -4783,6 +4814,7 @@ class App:
             try:
                 if self.ledger is None or not self.store.is_open or self.stop.is_set():
                     continue
+                reminders_of(self)                       # (the first page: the VAT returns behind its card are kept, keep)
                 q = dict(self._kz_query)
                 open_category_items(self, None, None, q.get("minimum"), q.get("limit", 300), q.get("level"), q.get("maximum"), q.get("direction", ""))
                 self.rule_proposals(categorize.load(self.store))
@@ -5026,6 +5058,25 @@ class App:
                 log.info("Receipts not read for their kind and invoice date: %s", type(e).__name__)
         threading.Thread(target=run, name="receipt-hints", daemon=True).start()
 
+    @functools.cached_property
+    def kept(self) -> kept.Kept:
+        """What was worked out from the data, while nothing it rests on changed (keep)."""
+        return kept.Kept()
+
+    def keep(self, name: Any, make: Callable[[], Any], files: Tuple[str, ...] = ()) -> Any:
+        """What make works out from the service's data -- the same as the last time while nothing it rests on changed (kept.py):
+        the state read from MoneyMoney with the categories on it and the transfers the report found (changed when a report built
+        meanwhile is done: categorize.paired), MoneyMoney's categories, the settings, the day, the language,
+        the version, and the store's files it reads (files). To be read, never changed; what rests on anything else (a file of
+        the receipts folder, the clock) is no case for it."""
+        led = self.ledger
+        # (the categories on it: _kat_cache is set once all of them are -- asked in between, the result goes with the next question)
+        state = (kept.number_of(led), len(led.txs), led._next_virtual_id, getattr(led, "_cat_rev", 0), (getattr(led, "_kat_cache", None) or (None,))[0],
+                 dict(getattr(led, "_paired", None) or {})) if led is not None else None
+        cfg = self.config
+        base = (state, self.ledger_time, getattr(self, "_categories_rev", 0), kept.Same(cfg), json.dumps(cfg, default=str), date.today(), i18n.lang(), version())
+        return self.kept.get(name, base, tuple(self.store.stamp(f) for f in files), make)
+
     def umsatzliste(self) -> list:
         """Kompakte Umsatzliste des aktuellen Berichts (schreibgeschuetzt): aus dem Speicher, sonst aus transactions.json."""
         if self.umsaetze is None:
@@ -5033,11 +5084,26 @@ class App:
             self.umsaetze = sorted(self.store.load_shared("transactions.json", []) or [], key=day_order, reverse=True)
         return self.umsaetze
 
-    def dataset(self) -> dict:
+    def dataset(self, shared: bool = False) -> dict:
+        """The report with your planning (_planned) and what is due now. shared: the one kept, for who only reads it (an answer,
+        a file made of it) -- else a copy of its own."""
+        ds = self.keep("dataset", self._planned, ("dataset.json", "plan.json"))
+        ds = dict(ds) if shared else plain_copy(ds)
+        if ds.get("empty"):
+            return ds
+        try:                                             # the service charge statements due (its leases, the letters made: read now)
+            ds["charges_due"] = self.charges_due()
+        except Exception:  # pragma: no cover
+            log.exception("Service charges due")
+            ds["charges_due"] = {}
+        return ds
+
+    def _planned(self) -> dict:
+        """The report as saved with each area's planning worked out on it."""
         raw = self.store.load_shared("dataset.json", None)
         if raw is None or "areas" not in raw:
             return {"empty": True, "setup": not self.config_has_rules(), "version": version()}
-        ds = copy.deepcopy(raw)
+        ds = plain_copy(raw)
         cfg = with_property_categories(self.config, self.ledger)
         immo_res = immo_results(cfg, date.today())
         resolve = self.ledger.resolve if self.ledger is not None else None
@@ -5058,13 +5124,13 @@ class App:
                 # The settings shown stay yours (plan_settings reads them without calculating): the page lists your rules,
                 # events and rates as saved, so that what is wrong can be changed there -- not only everything reset.
                 log.exception("Planning for area %s", bid)
-                b = bereiche[bid] = copy.deepcopy(raw["areas"][bid])
+                b = bereiche[bid] = plain_copy(raw["areas"][bid])
                 try:
                     apply_plan(b, {}, cfg, **more)
                     b["plan"] = plan_settings(mine)
                 except Exception as e:                   # not the settings: nothing of the area can be shown
                     log.exception("Planning for area %s without its settings", bid)
-                    b = bereiche[bid] = copy.deepcopy(raw["areas"][bid])
+                    b = bereiche[bid] = plain_copy(raw["areas"][bid])
                     b["error"] = tr("s_planung_fehlgeschlagen") % e
                     return
                 b["plan_error"] = tr("s_planung_nur_standard")
@@ -5080,7 +5146,7 @@ class App:
         for bid in list(bereiche):
             wcfg = self.plan_for(bid).get("appreciation")          # (in another form than names with their settings: none, as apply_plan reads it)
             if isinstance(wcfg, dict) and any(isinstance(v, dict) and v.get("area") for v in wcfg.values()):
-                bereiche[bid] = copy.deepcopy(raw["areas"][bid])
+                bereiche[bid] = plain_copy(raw["areas"][bid])
                 run(bid, fremd)
         # accounts you combined: one row each in the balance sheet, the cash flow and planning -- only shown so (every figure
         # stays per account), after the planning, so the plan of the accounts adds up in it too
@@ -5101,11 +5167,6 @@ class App:
             ds = no_nan(ds)
         ds["setup"] = not self.config_has_rules()
         ds["version"] = version()
-        try:                                             # the service charge statements due (its leases, the letters made: read now)
-            ds["charges_due"] = self.charges_due()
-        except Exception:  # pragma: no cover
-            log.exception("Service charges due")
-            ds["charges_due"] = {}
         ds["positions"] = [{"id": r, "name": role_label(r)} for r in ROLES]
         return ds
 
@@ -7057,20 +7118,18 @@ def vat_payment(app: "App", tx: Tx) -> Optional[dict]:
     proposal -- and yours for this payment (tax.vat_of), chosen in its side panel; "lease": the rent it was matched to, taxed by its
     lease and not by the payment ("fits": it looks like it, from a payer the lease does not name). None: no such area, or a payment
     no return reads (a transfer, a repayment, interest on a loan account)."""
-    import tax as tax_mod
     import vat as vat_mod
-    import vat_rent
-    st, roles = app.config.get("tax") or {}, account_roles(app.ledger, app.config)
+    st = app.config.get("tax") or {}
     for area in bereiche_for(app.ledger, app.config):
         sett = vat_mod.settings(app.config, area["id"])
         if sett is None or not any(a.uuid == tx.account_uuid for a in area["leaves"]):
             continue
-        rows = tax_mod.area_rows(app.ledger, app.config, area, roles)[0]
+        rows = tax_rows(app, area["id"])[0]
         what, path = next(((w, p) for t, w, p in rows if t.id == tx.id), ("", ""))
         if what not in ("cat", "none"):
             return None
         c = next((c for c in vat_mod.category_rates(rows, st.get("vat_rates") or {}) if c["path"] == path), None) if what == "cat" else None
-        rent = vat_rent.book(rows, app.config, area["id"], sett, app.letters_issued(), date.today())
+        rent = vat_rents(app, area["id"])
         return {"area": area["id"], "path": path if c else "", "category": ("none" if c["rate"] == "none" else c["side"] + ":" + c["rate"]) if c else "",
                 "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx), "lease": rent.lease_of(tx.id) if rent else None}
     return None
@@ -7089,7 +7148,7 @@ TX_EXPORT_DEFAULT = ("date", "account", "name", "purpose", "amount", "category",
 def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: Optional[dict] = None, query: Optional[dict] = None) -> List[Sheet]:
     """view (balance sheet): the state of the table on screen -- open positions, open portfolios, hidden rows shown --
     so that the workbook opens like the page; everything else is in it too, collapsed (Excel's outline)."""
-    ds = app.dataset()
+    ds = app.dataset(shared=True)
     if ds.get("empty"):
         raise ValueError(tr("s_noch_keine_daten_zuerst_einen"))
     key = bereich or ds.get("main_area") or ""
@@ -7775,7 +7834,7 @@ def make_handler(app: App):
                         st[k] = dict({x: v for x, v in lr.items() if x != "proposals"}, proposals_n=len(lr.get("proposals") or []))
                 return self._json(200, st)
             if path == "/api/dataset":
-                return self._json(200, app.dataset())
+                return self._json(200, app.dataset(shared=True))
             if path == "/api/config":
                 return self._json(200, app.config)
             if path == "/api/price_index":                # the balance sheet in today's money: the factor of each month (price_index.py)
@@ -8100,7 +8159,7 @@ def make_handler(app: App):
             if path == "/api/categories/positions":
                 if app.ledger is None:
                     return self._json(200, {"categories": [], "positions": [], "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
-                return self._json(200, positions_overview(app.ledger, app.config, app.categories_raw, date.today()))
+                return self._json(200, app.keep("positions", lambda: positions_overview(app.ledger, app.config, app.categories_raw, date.today())))
             if path == "/api/categories/written":
                 return self._json(200, dict(app.categories_written(), local=self._may_change(s)))
             if path == "/api/categories/conflicts":
@@ -9302,6 +9361,8 @@ def make_handler(app: App):
                 app.config = merged_config({})
                 app.ledger, app.ledger_time, app.categories_raw, app.last_result, app.last_run_at, app.umsaetze = None, None, [], None, None, None
                 app.tx_lists.clear()                     # (the transactions page's lists of them too)
+                app.kept.clear()                         # ... and what was worked out from them
+                forget_calculations()
                 app.sessions.drop_all()
                 app.demo_box.end()
                 access.write_start(app.data_dir, app.config)      # the access as after a fresh setup (only this Mac) from the next start
