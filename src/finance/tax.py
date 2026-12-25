@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from datetime import date
+from functools import cache, lru_cache
 from typing import Callable, Dict, List, Optional, Tuple
 
 from model import Ledger, Tx, norm_cat
@@ -248,6 +249,7 @@ def _hoa_apply(objects: Dict[str, dict], names: List[str], paid: Dict[str, Dict[
         used[name] = mine
 
 
+@lru_cache(maxsize=8192)
 def _partner_money(path: str) -> bool:
     """A partnership's money to or from its partners (withdrawals, deposits, their taxes): no case for the turn of the year."""
     low = path.lower()
@@ -489,20 +491,26 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 if isinstance(c, str) and norm_cat(c) and norm_cat(c) not in further:
                     further[norm_cat(c)] = norm_cat(str(im["category"])).split(" / ")[-1]
 
-    def rental(path: str, amount: float) -> Optional[Tuple[str, str, str]]:
-        """(object, kind, part) of a category of a property you let (report.property_part), else None."""
+    # (each category once: rental, prop_of and rental_rel are asked for every booking of every area)
+    @cache
+    def rental_of(path: str, income: bool) -> Optional[Tuple[str, str, str]]:
         b = property_branch(path, branches)
         if b:
-            return branches[b], path.split(" / ")[-1], property_part(path, b, amount > 0)
+            return branches[b], path.split(" / ")[-1], property_part(path, b, income)
         b = property_branch(path, further)
         if b:
-            return further[b], path.split(" / ")[-1], property_part(path, True, amount > 0)
+            return further[b], path.split(" / ")[-1], property_part(path, True, income)
         parts = path.split(" / ")
         if parts[0].lower() != verm:
             return None
         return (parts[1] if len(parts) >= 3 else "(allgemein)", parts[-1] if len(parts) >= 2 else tr("tax_ohne_art"),
-                property_part(path, True, amount > 0) if len(parts) >= 2 else "")
+                property_part(path, True, income) if len(parts) >= 2 else "")
 
+    def rental(path: str, amount: float) -> Optional[Tuple[str, str, str]]:
+        """(object, kind, part) of a category of a property you let (report.property_part), else None."""
+        return rental_of(path, amount > 0)
+
+    @cache
     def rental_rel(path: str) -> Tuple[str, str]:
         """(the levels below a property's category that say what a payment was for, folded; report.purchase_kind of it) -- the
         same reading as rental()."""
@@ -530,6 +538,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             if nm:
                 by_name.setdefault(nm, i)
 
+    @cache
     def prop_of(path: str) -> Optional[int]:
         b = property_branch(path, by_branch)
         if b:

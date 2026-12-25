@@ -345,6 +345,19 @@ def files_not_opening(key: bytes, data_dir: str) -> list:
 # Store
 # ---------------------------------------------------------------------------
 
+PLAIN = frozenset((str, int, float, bool, type(None)))
+
+
+def plain_copy(x: Any) -> Any:
+    """copy.deepcopy, several times faster, for what a JSON document is made of (dictionaries, lists, plain values; a part that
+    stands in two places is copied twice -- as reading the document back would give it). Anything else by copy.deepcopy."""
+    if type(x) is dict:
+        return {k: v if type(v) in PLAIN else plain_copy(v) for k, v in x.items()}
+    if type(x) is list:
+        return [v if type(v) in PLAIN else plain_copy(v) for v in x]
+    return x if type(x) in PLAIN else copy.deepcopy(x)
+
+
 class Store:
     """load/save von JSON-Dokumenten im Datenordner, verschluesselt wenn ein Schluessel vorliegt."""
 
@@ -477,11 +490,12 @@ class Store:
 
     def save(self, name: str, obj: Any) -> None:
         # kompakt und ohne Einrueckung: nutzt den schnellen C-Kodierer (bei grossen Dateien Faktor 5-10)
-        self.write_bytes(name, json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8"))
+        data = json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")
+        self.write_bytes(name, data)
         stamp = self._stamp(name)
         with self._cache_lock:
             if stamp is not None and stamp[1] <= CACHE_MAX_BYTES:
-                self._cache[name] = (stamp, copy.deepcopy(obj))
+                self._cache[name] = (stamp, json.loads(data))          # (as a read of the file gives it, several times faster than a copy of obj)
             else:
                 self._cache.pop(name, None)
 

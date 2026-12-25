@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from decimal import Context, Decimal
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from model import cents, part
 
@@ -421,14 +421,26 @@ def _fold(s: str) -> str:
 def pays(lease: dict, tx) -> bool:
     """Is a payment (into the property's accounts) from this lease's tenant? By the IBAN it came from, else by a payer's name
     in its name -- an amount coming in, never one going out."""
-    if tx.amount <= 0:
-        return False
-    iban = _norm_iban(getattr(tx, "counter_iban", ""))
-    for p in lease.get("payers") or []:
-        if p.get("iban") and iban and p["iban"] == iban:
-            return True
-    nm = _fold(getattr(tx, "name", ""))
-    return any(p.get("name") and len(_fold(p["name"])) >= 3 and _fold(p["name"]) in nm for p in lease.get("payers") or [])
+    return bool(payers_of([lease])(tx))
+
+
+def payers_of(group: List[dict]) -> Callable[[Any], List[int]]:
+    """payment -> the leases (their places in the group) it is from, as pays() has it: the payers folded once, and each
+    counterparty (IBAN and name) looked at once, however many payments it made."""
+    who = [([p["iban"] for p in lz.get("payers") or [] if p.get("iban")],
+            [n for n in (_fold(p["name"]) for p in lz.get("payers") or [] if p.get("name")) if len(n) >= 3]) for lz in group]
+    known: Dict[Tuple[str, str], List[int]] = {}
+
+    def of(tx) -> List[int]:
+        if tx.amount <= 0:
+            return []
+        key = (getattr(tx, "counter_iban", "") or "", getattr(tx, "name", "") or "")
+        got = known.get(key)
+        if got is None:
+            iban, nm = _norm_iban(key[0]), _fold(key[1])
+            got = known[key] = [i for i, (ibans, names) in enumerate(who) if (iban and iban in ibans) or any(n in nm for n in names)]
+        return got
+    return of
 
 
 def account(lease: dict, txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> dict:
@@ -465,10 +477,9 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     gross = [{s["month"]: s["gross"] for s in sc} for sc in sched]
     begun = [set(p) for p in paid]                                # (months to come join gross and paid as payments name them)
     start = first_day(frm) - timedelta(days=7)
-    mine = sorted(((t, [i for i, lz in enumerate(group) if pays(lz, t)]) for t in txs), key=lambda x: (x[0].booking_date, str(x[0].id)))
+    payer = payers_of(group)
+    mine = sorted(((t, who) for t, who in ((t, payer(t)) for t in txs) if who), key=lambda x: (x[0].booking_date, str(x[0].id)))
     for t, who in mine:
-        if not who:
-            continue
         named_all = months_named(t, refs)
         named = [(i, m) for m in named_all for i in who if m in begun[i]]
         if not named and (t.booking_date < start or (named_all and all(month_key(m) < month_key(frm) for m in named_all))):

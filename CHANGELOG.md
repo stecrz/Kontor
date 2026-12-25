@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.324 (2026-12-25 17:18)
+- Tempo: Nach einer neuen Buchung, Zuordnung oder Einstellung rechnet Kontor bei großen Datenmengen zwei- bis viermal so schnell neu, gleiche Zahlen
+- Entwicklung: Werkzeug, das jede Antwort vor und nach einer Tempo-Änderung vergleicht
+
 ## 3.18.323 (2026-12-25 17:04)
 - Schnellsuche: Geöffnet, während eine Seite noch aufgeht, schließt sie sich nicht mehr von selbst
 

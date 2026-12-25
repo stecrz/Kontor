@@ -7,9 +7,11 @@ C does in one call (sorted, sum, set, dict …), as many as the call was given. 
 Three worlds each time, every one with twice the bookings of the one before (tests/large_world.py, small): as many days, or as
 many bookings a day. What the second doubling adds is held against what the first one added -- the fixed part of the work (the
 accounts, the properties, the page) cannot hide what grows too fast."""
+import copy
 import itertools
 import os
 import random
+import re
 import sys
 import threading
 import time
@@ -21,12 +23,16 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import categorize  # noqa: E402
+import core  # noqa: E402
 import data_worlds as D  # noqa: E402
 import fixtures as F  # noqa: E402
+import leases  # noqa: E402
+import report  # noqa: E402
 import service  # noqa: E402
+import storage  # noqa: E402
 import test_data_worlds as T  # noqa: E402
 from large_world import LargeWorld, requests  # noqa: E402
-from model import Account, Ledger, Tx  # noqa: E402
+from model import Account, Ledger, Tx, norm_cat  # noqa: E402
 
 TOOL = 4                                                            # (sys.monitoring's numbers 0 to 2 and 5 have names: debuggers, coverage)
 WHOLE = {sorted, sum, min, max, any, all, list, tuple, set, frozenset, dict, Counter}      # C reads all of what these are given
@@ -169,6 +175,109 @@ def grows_too_fast(sizes, seed=1):
     return bad
 
 
+# -- the plain way: asked anew for each booking, as slow as it is clear -- what the quick ways must say too -------------------
+def plain_branch(cat, branches):
+    return max((c for c in branches if c and (cat == c or cat.startswith(c + " / "))), key=len, default="")
+
+
+def plain_pays(lease, t):
+    def fold(x):
+        return (x or "").lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    iban = "".join((t.counter_iban or "").split()).upper()
+    return t.amount > 0 and any((p.get("iban") and iban and p["iban"] == iban) or (len(fold(p.get("name"))) >= 3 and fold(p["name"]) in fold(t.name))
+                                for p in lease["payers"])
+
+
+def plain_years(ledger, config, im, res, today):
+    """A property's rent, costs, interest and debt per year (core.immo_soll_ist), each year reading every booking."""
+    cat = norm_cat(im["category"]).lower()
+    fx = {u for u, a in ledger.accounts.items() if a.currency != "EUR"}
+    loans = [ledger.resolve(ref).uuid for ref in im["loan_accounts"].values()]
+    transfer, out = report.transfer_check(config), []
+    for y in sorted({y["year"] for y in res["years"]} & {t.booking_date.year for t in ledger.txs}):
+        rent = costs = interest = debt = 0.0
+        for t in ledger.txs:
+            full = norm_cat(t.category_path)
+            if not t.booked or t.booking_date.year != y or not (full.lower() == cat or full.lower().startswith(cat + " / ")) or t.account_uuid in fx:
+                continue
+            part = report.property_part(full, full[:len(cat)], t.amount > 0)
+            if part == "interest":
+                interest += t.amount
+            elif not part and not transfer(t.category_path):
+                rent, costs = (rent + t.amount, costs) if t.amount > 0 else (rent, costs + t.amount)
+        for u in loans:
+            if u not in fx:
+                interest += sum(t.amount for t in ledger.transactions(u) if t.booking_date.year == y and any(w.lower() in t.text.lower() for w in report.COST_WORDS))
+                debt += ledger.balance_at(u, date(y, 12, 31)) if y < today.year else ledger.accounts[u].balance
+        out.append((y, round(rent, 2), round(costs, 2), round(interest, 2), None if not loans or fx & set(loans) else round(-debt, 2)))
+    return out
+
+
+def check_quick(test, seed):
+    """One random case: what is worked out once for many bookings says what asking anew for each of them says."""
+    rnd = random.Random(seed)
+    # a category's property: names of one another's beginning, below one another, with slashes of their own
+    word = lambda: rnd.choice(("Haus", "Haus A", "Haus / A", "Objekte", "A", "A / ", " / A", "/", "Miete", "Zinsen", "Tilgung", "Kaufpreis", "Hausgeld", "Kaution", "Umbuchung"))
+    path = lambda n: " / ".join(word() for _ in range(rnd.randrange(1, n)))
+    branches = {path(4): i for i in range(rnd.randrange(0, 9))}
+    for _ in range(40):
+        cat = rnd.choice(list(branches) or [""]) + rnd.choice(("", " / ", " ", " / " + path(4))) if rnd.random() < 0.7 else path(6)
+        test.assertEqual(report.property_branch(cat, branches), plain_branch(cat, branches), (cat, sorted(branches)))
+    # whose rent a payment is
+    names, ibans = ("Özgür Groß", "OEZGUER GROSS", "Gro", "Al", "Alma", "", "Alma und Ben"), ("DE1", "de 1", "DE2", "")
+    leases_ = [{"payers": [{"name": rnd.choice(names), "iban": rnd.choice(("DE1", "DE2", ""))} for _ in range(rnd.randrange(3))]} for _ in range(4)]
+    of = leases.payers_of(leases_)
+    # a property's years: bookings of its categories, its loan accounts (one may be in another currency)
+    im = {"id": "p", "category": rnd.choice(("Objekte\\Haus A", "Haus A")), "loan_accounts": {"L%d" % i: "loan%d" % i for i in range(rnd.randrange(3))}}
+    if rnd.random() < 0.2:                                                     # (a loan's account gone, its name a group's without an account)
+        im["loan_accounts"]["L9"] = "none"
+    acc = {u: Account(uuid=u, name=u, type="Giro", group=False, indentation=0, balance=rnd.randrange(-10 ** 7, 10 ** 6) / 100, iban="",
+                      currency="USD" if rnd.random() < 0.2 else "EUR") for u in ("giro", "loan0", "loan1")}
+    acc["none"] = Account(uuid="none", name="none", type="", group=True, indentation=0, balance=0.0, currency="EUR", iban="")
+    cats = [im["category"] + "\\" + c for c in ("Miete", "Hausgeld", "Zinsen", "Tilgung", "Kaufpreis", "Kaution", "Umbuchung", "Miete\\Garage")] + \
+           [im["category"], im["category"].upper(), im["category"] + " 2\\Miete", "Wohnen", ""]
+    today = date(2026, rnd.randrange(1, 13), 15)
+    txs = [Tx(id=i + 1, account_uuid=rnd.choice([u for u in acc if u != "none"]), booking_date=date(2021, 1, 1) + timedelta(rnd.randrange(365 * 6)), value_date=None,
+              amount=rnd.choice((-1, 1)) * rnd.randrange(1, 10 ** 6) / 100, currency="EUR", name=rnd.choice(names), counter_iban=rnd.choice(ibans),
+              purpose=rnd.choice(("Darlehenszinsen", "Entgelt", "Rate 7", "")), category_path=rnd.choice(cats), booked=rnd.random() < 0.95) for i in range(150)]
+    ledger = Ledger(acc, sorted(txs, key=lambda t: (t.booking_date, t.id)))
+    for t in ledger.txs:
+        test.assertEqual(of(t), [i for i, lz in enumerate(leases_) if plain_pays(lz, t)], (t, leases_))
+        test.assertEqual([leases.pays(lz, t) for lz in leases_], [plain_pays(lz, t) for lz in leases_])
+    res = {"years": [{"year": y, "rent": 0, "costs": 0, "reserve": 0, "interest": 0, "remaining_debt": 0} for y in range(rnd.randrange(2019, 2024), 2030)]}
+    got = core.immo_soll_ist(ledger, {}, im, res, {}, today, rnd.choice((None, core.bookings_by_category(ledger))))
+    test.assertEqual([(y["year"], y["rent_actual"], y["costs_actual"], y["interest_actual"], y["remaining_debt_actual"]) for y in got],
+                     plain_years(ledger, {}, im, res, today))
+    # copies: equal, and nothing in common that could change with the other
+    leaf = lambda: rnd.choice((1, 2.5, "a", None, True, date(2026, 1, 1), (1, [2])))
+    tree = lambda d: leaf() if d == 0 or rnd.random() < 0.2 else [tree(d - 1) for _ in range(3)] if rnd.random() < 0.5 else {k: tree(d - 1) for k in ("a", 7, "c")}
+    x = {"x": tree(5), "l": [[1], {"y": [2]}]}
+    y = storage.plain_copy(x)
+    test.assertEqual((repr(y), repr(x)), (repr(copy.deepcopy(x)),) * 2)
+    y["l"][0].append(9)
+    y["l"][1]["y"].append(9)
+    test.assertEqual(x["l"], [[1], {"y": [2]}])
+    rows = report.Rows()
+    for i in range(40):
+        rows.cur = rnd.choice((None, i))
+        rows.add(rnd.choice(("income", "expenses")), "g", rnd.choice(("a", "b", "c")), rnd.choice(("2026-01", "2026-02")), rnd.randrange(-999, 999) / 100,
+                 lbl=rnd.choice((None, ("k", "v"))), detail=rnd.choice((None, "Miete", "Kosten")), ord=rnd.choice((None, 1.5)))
+    rows.pairs, rows.reasons = [(1, "a")], {"ignored": {"2026-01": 1.0}}
+    was, twin = repr(copy.deepcopy(rows).__dict__), rows.copy()
+    test.assertEqual(plain_rows(twin), plain_rows(rows))
+    twin.add("income", "g", "a", "2026-01", 5.0, detail="Miete", tx=999)
+    twin.add("valuation", "g", "z", "2026-03", 5.0, lbl=("x",))
+    twin.meta[("valuation", "z")]["lbl"].append("y")
+    twin.pairs.append(1)
+    twin.reasons["ignored"]["2026-01"] = 0
+    test.assertEqual(re.sub(r"0x[0-9a-f]+", "", repr(rows.__dict__)), re.sub(r"0x[0-9a-f]+", "", was))
+
+
+def plain_rows(r):
+    return {k: {a: {b: dict(c) if isinstance(c, dict) else c for b, c in v.items()} if isinstance(v, dict) else v for a, v in x.items()}
+            if isinstance(x, dict) else x for k, x in r.__dict__.items()}
+
+
 class Growth(unittest.TestCase):
     def test_counting(self):
         """What counts as a step, and that a pair loop is found -- beside a fixed part ten times its size."""
@@ -203,6 +312,14 @@ class Growth(unittest.TestCase):
             few, many = asked(500), asked(8000)
         self.assertLess(many, 1.5 * few)
 
+    def test_quick_ways_say_what_plain_ones_say(self):
+        for cat, branches, want in (("A / / B", {"A": 1}, "A"), ("A / B / C", {"A": 1, "A / B": 2, "B": 3}, "A / B"), ("A / Bx", {"A / B": 1}, ""),
+                                    ("A", {"A": 1}, "A"), ("", {"": 1}, ""), (" / A", {"": 1, "A": 2}, "")):
+            self.assertEqual((report.property_branch(cat, branches), plain_branch(cat, branches)), (want, want))
+        for seed in range(30):
+            with self.subTest(seed=seed):
+                check_quick(self, seed)
+
     def test_twice_the_bookings_a_day(self):
         self.assertEqual(grows_too_fast([(2000 * 2 ** i, 24) for i in range(4)]), {})
 
@@ -213,6 +330,8 @@ class Growth(unittest.TestCase):
         """At night: other worlds, larger ones, over other times."""
         for seed in F.fuzz_seeds("Große Datenmengen · Wachstum", "KONTOR_GROWTH_SEEDS", 0, []):
             with self.subTest(seed=seed), F.case(seed):
+                for i in range(200):
+                    check_quick(self, "%d-%d" % (seed, i))
                 rnd = random.Random(seed)
                 n, m, longer = rnd.choice((3000, 5000, 9000, 15000)), rnd.randrange(12, 30), rnd.random() < 0.5
                 got = grows_too_fast([(n * k, m * k if longer else m) for k in (1, 2, 4, 8)], seed)

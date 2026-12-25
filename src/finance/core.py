@@ -34,7 +34,7 @@ import categorize
 from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
-from storage import Store
+from storage import Store, plain_copy
 from tax import build_tax
 from i18n import tr, trn
 
@@ -1916,10 +1916,24 @@ def immo_for_plan(config: dict, bereich_id: str, results: Dict[str, dict]) -> Li
     return out
 
 
-def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict[str, str], today: date) -> List[dict]:
+def bookings_by_category(ledger: Ledger) -> Tuple[Dict[str, List[Tuple[int, Tx]]], Set[int]]:
+    """({category, small letters: its booked transactions with their place in the ledger}, the years with a transaction) -- read
+    once for all properties (immo_soll_ist), never the whole ledger for each year of each of them."""
+    out: Dict[str, List[Tuple[int, Tx]]] = {}
+    years: Set[int] = set()
+    for i, t in enumerate(ledger.txs):
+        years.add(t.booking_date.year)
+        if t.booked:
+            out.setdefault(norm_cat(t.category_path).lower(), []).append((i, t))
+    return out, years
+
+
+def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict[str, str], today: date,
+                  read: Optional[Tuple[Dict[str, List[Tuple[int, Tx]]], Set[int]]] = None) -> List[dict]:
     """Jahresvergleich Kalkulation (Soll) gegen MoneyMoney (Ist): Miete, Kosten, Zinsen, Restschuld. An account kept in another
     currency is in none of them (Kontor does not convert): its bookings are left out, a linked loan account of that kind leaves
-    the remaining debt unknown (None) -- "foreign" names these accounts per year."""
+    the remaining debt unknown (None) -- "foreign" names these accounts per year. read: bookings_by_category, for several
+    properties."""
     from report import foreign_currency          # imported here (as positions_overview does)
     fx = {u for u, a in ledger.accounts.items() if foreign_currency(a)}
     cat = norm_cat(im.get("category") or "").lower()
@@ -1929,49 +1943,57 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
             loans[ln] = ledger.resolve(ref).uuid
         except KeyError:
             pass
-    years = sorted({j["year"] for j in res.get("years", [])} & {t.booking_date.year for t in ledger.txs})
+    by_cat, booked_years = read or bookings_by_category(ledger)
+    years = sorted({j["year"] for j in res.get("years", [])} & booked_years)
     out = []
     cost_words = [w.lower() for w in COST_WORDS]
+    mine: Dict[int, List[Tx]] = {}                       # year -> its bookings below the property's category, in the ledger's order
+    if cat:
+        for _, t in sorted((x for c, xs in by_cat.items() if c == cat or c.startswith(cat + " / ") for x in xs), key=lambda x: x[0]):
+            mine.setdefault(t.booking_date.year, []).append(t)
+    charged: Dict[str, Dict[int, List[float]]] = {}      # loan account -> year -> its interest and fees
+    ends: Dict[str, Dict[str, float]] = {}               # loan account -> its balance at the end of each year
+    for u in {u for u in loans.values() if u not in fx}:
+        got = charged[u] = {}
+        for t in ledger.transactions(u):
+            if any(w in t.text.lower() for w in cost_words):
+                got.setdefault(t.booking_date.year, []).append(t.amount)
+        ends[u] = ledger.month_end_balances(u, [(y, 12) for y in years if y < today.year])
     is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no cost
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)
         miete = kosten = zins_cat = 0.0
         left: Set[str] = set()                          # accounts in another currency left out of this year
-        if cat:
-            for t in ledger.txs:
-                if not t.booked or t.booking_date.year != y:
-                    continue
-                full = norm_cat(t.category_path)
-                cl = full.lower()
-                if cl == cat or cl.startswith(cat + " / "):
-                    # (read below the property's category, as the cash flow: its purchase and sale -- an investment --, a deposit
-                    # owed back, its loan's repayment, its VAT and its partners' money are no rent and no costs; interest booked
-                    # by category is its interest)
-                    part = property_part(full, full[:len(cat)], t.amount > 0)
-                    if part == "interest" and t.account_uuid not in fx:
-                        zins_cat += t.amount
-                        continue
-                    if part:
-                        continue
-                    if is_transfer(t.category_path):
-                        continue                         # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no costs either
-                    if t.account_uuid in fx:
-                        left.add(ledger.accounts[t.account_uuid].name)
-                        continue
-                    if t.amount > 0:
-                        miete += t.amount
-                    else:
-                        kosten += t.amount
+        for t in mine.get(y, ()):
+            # (read below the property's category, as the cash flow: its purchase and sale -- an investment --, a deposit
+            # owed back, its loan's repayment, its VAT and its partners' money are no rent and no costs; interest booked
+            # by category is its interest)
+            full = norm_cat(t.category_path)
+            part = property_part(full, full[:len(cat)], t.amount > 0)
+            if part == "interest" and t.account_uuid not in fx:
+                zins_cat += t.amount
+                continue
+            if part:
+                continue
+            if is_transfer(t.category_path):
+                continue                                 # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no costs either
+            if t.account_uuid in fx:
+                left.add(ledger.accounts[t.account_uuid].name)
+                continue
+            if t.amount > 0:
+                miete += t.amount
+            else:
+                kosten += t.amount
         zins = zins_cat
         rest = 0.0
         for ln, u in loans.items():
             if u in fx:
                 left.add(ledger.accounts[u].name)
                 continue
-            for t in ledger.transactions(u):
-                if t.booking_date.year == y and any(w in t.text.lower() for w in cost_words):
-                    zins += t.amount
-            rest += ledger.balance_at(u, date(y, 12, 31)) if y < today.year else ledger.accounts[u].balance
+            for amount in charged[u].get(y, ()):
+                zins += amount
+            # (a group without an account in it: nothing owed)
+            rest += ends[u].get("%04d-12" % y, 0.0) if y < today.year else ledger.accounts[u].balance
         out.append({"year": y, "rent_target": soll["rent"], "rent_actual": round(miete, 2), "costs_target": soll["costs"] + soll["reserve"],
                     "costs_actual": round(kosten, 2), "interest_target": soll["interest"], "interest_actual": round(zins, 2),
                     # the debt as the calculation counts it: what is owed, above zero (the loan accounts stand below zero)
@@ -2509,6 +2531,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         warnings.append(tr("s_s_ohne_bestaetigte_zuordnung_einrichtu")
                         % (tr("s_ein_konto") if len(neu) == 1 else tr("s_d_konten") % len(neu), ", ".join(k["name"] for k in neu[:5]) + (" …" if len(neu) > 5 else "")))
     immobilien = []
+    read = bookings_by_category(ledger) if any(r and "error" not in r for r in immo_res.values()) else None
     for im in config.get("real_estate") or []:
         r = immo_res.get(str(im.get("id")))
         entry = {"id": im.get("id"), "name": im.get("name"), "area": im.get("area"), "in_planning": bool(im.get("in_planning")),
@@ -2518,7 +2541,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         if r and "error" not in r:
             entry.update({"figures": r["figures"], "years": r["years"], "hints": r["hints"], "loan_names": r["loan_names"], "start": r["start"]})
             try:
-                entry["target_actual"] = immo_soll_ist(ledger, config, im, r, roles, today)
+                entry["target_actual"] = immo_soll_ist(ledger, config, im, r, roles, today, read)
             except Exception as e:  # pragma: no cover
                 entry["target_actual"] = []
                 log.warning("Plan vs. actual %s: %s", im.get("id"), type(e).__name__)
@@ -2526,7 +2549,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
             entry["error"] = r["error"]
         immobilien.append(entry)
     step(0.76, "Steuer")
-    steuer = _cached(ledger, "_tax_cache", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
+    steuer = _cached(ledger, "tax", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
                                             json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
                                                        + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
                      lambda: build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, immo_res)))
@@ -2578,7 +2601,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
                  _bereiche_sig(bereiche), json.dumps([config.get("cashflow"), [im.get("category") for im in config.get("real_estate") or [] if isinstance(im, dict)]],
                                                      sort_keys=True, default=str))
     try:
-        mixed = _cached(ledger, "_mixed_cache", mixed_sig, lambda: mixed_categories(ledger, config, bereiche, bank_accounts(roles),
+        mixed = _cached(ledger, "mixed", mixed_sig, lambda: mixed_categories(ledger, config, bereiche, bank_accounts(roles),
                                                                                      categorize.transfers(ledger, area_of), assign_skipped(config, bereiche),
                                                                                      assign_period(config)))
     except Exception:  # pragma: no cover
@@ -2601,7 +2624,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "leases": pacht,
         "budgets": budgets,
         "warnings": warnings,
-        "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "_katstats_cache", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),
+        "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "categories", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),
                                                                                   lambda: categorize.stats(kat, ledger, bank_accounts(roles), area_of, assign_skipped(config, bereiche), assign_period(config))))[1],
                            positions=len(my_positions(config)), mixed=mixed, transfers=categorize.transfers_sig(tset)),
         "accounts_new": neu,
@@ -2651,13 +2674,14 @@ def _bereiche_sig(bereiche: List[dict]) -> tuple:
     return tuple((b["id"], tuple(a.uuid for a in b["leaves"])) for b in bereiche)
 
 
-def _cached(ledger: Ledger, attr: str, key, fn):
+def _cached(ledger: Ledger, name: str, key, fn):
     """Ergebnis am Ledger zwischenspeichern (gleicher MoneyMoney-Stand + gleiche Eingaben -> gleiches Ergebnis)."""
-    hit = getattr(ledger, attr, None)
+    results = ledger.__dict__.setdefault("_results", {})
+    hit = results.get(name)
     if hit and hit[0] == key:
-        return copy.deepcopy(hit[1])
+        return plain_copy(hit[1])
     val = fn()
-    setattr(ledger, attr, (key, copy.deepcopy(val)))
+    results[name] = (key, plain_copy(val))
     return val
 
 

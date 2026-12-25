@@ -599,6 +599,25 @@ class Rows:
         self.ids: Dict[Tuple[str, str], Dict[str, List[int]]] = defaultdict(lambda: defaultdict(list))   # each row: its bookings
         self.cur: Optional[int] = None                     # the booking being placed (rows added meanwhile hold it)
 
+    def copy(self) -> "Rows":
+        """Its own rows (what follows classify adds to them) -- of plain values, so without copy.deepcopy's bookkeeping."""
+        out = Rows()
+        # (what classify noted beside the rows)
+        out.__dict__.update({k: copy.deepcopy(v) for k, v in self.__dict__.items() if k not in ("vals", "meta", "det", "ids", "cur")})
+        for key, m in self.vals.items():
+            out.vals[key].update(m)
+        out.meta = {key: {k: list(v) if type(v) is list else v for k, v in m.items()} for key, m in self.meta.items()}
+        for key, d in self.det.items():
+            to = out.det[key]
+            for name, m in d.items():
+                to[name].update(m)
+        for key, m in self.ids.items():
+            to_ids = out.ids[key]
+            for mk, lst in m.items():
+                to_ids[mk] = list(lst)
+        out.cur = self.cur
+        return out
+
     def add(self, section: str, group: Optional[str] = None, row: str = "", mk: str = "", amount: float = 0.0, *,
             account: Optional[str] = None, kind: str = "category", nw: bool = True, lbl: Optional[tuple] = None,
             glbl: Optional[tuple] = None, ord: Optional[float] = None, property_name: Optional[str] = None, detail: Optional[str] = None,
@@ -1229,6 +1248,7 @@ def purchase_kind(path: str, in_property: Union[bool, str] = False) -> str:
     return _purchase_kind(path, bool(in_property))
 
 
+@lru_cache(maxsize=8192)            # (asked for every booking of a report, of a few hundred categories)
 def _purchase_kind(path: str, in_property: bool) -> str:
     low = fold_text(path)
     if any(w in low for w in PURCHASE_NOT):
@@ -1414,7 +1434,8 @@ def name_words(text: str) -> Set[str]:
 
 
 def fold_text(s: str) -> str:
-    return (s or "").lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    low = (s or "").lower()
+    return low if low.isascii() else low.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
 
 
 # words that name a property (its street, its place) -- not the common words every rental category or booking has
@@ -1592,10 +1613,16 @@ STRUCTURAL = ("saving", "repayment", "loan_interest", "vat", "partners")
 
 def property_branch(cat: str, branches: Iterable[str]) -> str:
     """The most specific property's category (its branch) a category lies in -- one property's may lie below another's; ""
-    for none."""
-    return max((c for c in branches if c and (cat == c or cat.startswith(c + " / "))), key=len, default="")
+    for none. Read from the category upwards, level by level: as many steps as it has levels, not as there are properties."""
+    end = len(cat)
+    while end > 0:
+        if cat[:end] in branches:
+            return cat[:end]
+        end = cat.rfind(" / ", 0, end + 2)                   # (+2: "A / / B" has a level break at each of its slashes)
+    return ""
 
 
+@lru_cache(maxsize=8192, typed=True)            # (as _purchase_kind: by the category alone, no setting changes it)
 def property_part(path: str, branch: Union[bool, str], income: bool) -> str:
     """What a category in a property's branch is for, by the levels below it -- the one answer the cash flow, the actual
     figures of its calculation and the tax overview read: "buy" (its purchase or sale, building work that raises its value: an
@@ -1843,10 +1870,14 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     ignored_ids: Dict[str, List[int]] = defaultdict(list)      # the bookings behind it (a click on the check row)
 
     pos_memo: Dict[str, Tuple[str, Optional[str]]] = {}
+    buy_memo: Dict[str, str] = {}
 
     def buy_kind(cat: str) -> str:
         """purchase_kind of a category -- in a property's category only the levels below it (they name what it was for)."""
-        return purchase_kind(cat, property_branch(cat, objekte))
+        r = buy_memo.get(cat)
+        if r is None:
+            r = buy_memo[cat] = purchase_kind(cat, property_branch(cat, objekte))
+        return r
 
     def place(cat: str) -> Tuple[str, Optional[str]]:
         """(position, property) of a category: a property's category (and those below it) has its own rows -- unless it is
@@ -2887,13 +2918,13 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                        sort_keys=True, default=str))
     cache = ledger.__dict__.setdefault("_classify_cache", {})
     if ckey in cache:
-        R, inbound, warn_c = copy.deepcopy(cache[ckey])        # Bereich unveraendert (z. B. Verlauf eines anderen Bereichs geaendert)
+        R, inbound, warn_c = cache[ckey][0].copy(), copy.deepcopy(cache[ckey][1]), copy.deepcopy(cache[ckey][2])        # Bereich unveraendert (z. B. Verlauf eines anderen Bereichs geaendert)
     else:
         R, inbound, warn_c = classify(ledger, leaves, roles, config, months, quelle, areas, company, objekte, learned, str(bereich.get("id") or ""), props,
                                        area_form(bereich))
         if len(cache) > 24:
             cache.clear()
-        cache[ckey] = copy.deepcopy((R, inbound, warn_c))
+        cache[ckey] = (R.copy(), copy.deepcopy(inbound), copy.deepcopy(warn_c))
     # bank bookings that are one side of a transfer in this area (Kategorien -> Zuordnen leaves them out)
     ledger.__dict__.setdefault("_paired", {})[str(bereich.get("id"))] = set(getattr(R, "paired", ()) or ())
     step(0.85, tr("x_bilanz"))

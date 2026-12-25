@@ -31,6 +31,7 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
 from __future__ import annotations
 
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 from model import Tx
@@ -128,6 +129,7 @@ def settings(config: dict, area_id: str) -> Optional[dict]:
     return {"mode": v["mode"], "basis": v.get("basis") if v.get("basis") in BASES else "soll", "extension": v.get("extension") is True}
 
 
+@lru_cache(maxsize=8192)            # (by its words alone; asked for every booking of a property)
 def proposed_rate(path: str) -> str:
     """Kontor's proposal for a category's VAT, by its words: none for what bears none, 7 % for water, else 19 %."""
     low = fold_text(path)
@@ -140,6 +142,7 @@ def proposed_rate(path: str) -> str:
     return "7" if any(w in low for w in SEVEN) else "19"
 
 
+@lru_cache(maxsize=8192)
 def proposed_choice(path: str, brings_in: bool) -> str:
     """Kontor's proposal for a category: its side by the sign of its payments' sum, its rate by its words -- the special
     prepayment by its name (never a purchase under § 13b: that only as you choose it)."""

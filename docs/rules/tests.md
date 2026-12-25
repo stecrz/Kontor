@@ -110,6 +110,11 @@ Wachstum höchstens linear. Zwei Werkzeuge, dieselbe erfundene Welt (`tests/larg
   Aufwand (Konten, Immobilien, Seite) nichts. Rot erst, wenn eine vierte, noch größere Welt den Verdacht bestätigt. Neue Anfrage einer Seite: in `large_world.requests` eintragen, dann misst und zählt
   sie von selbst mit.
 
+- **Gleiches Ergebnis** (von Hand, vor jeder Änderung, die nur schneller machen soll): `~/kontor-venv/bin/python
+  .claude/tools/same.py` – der Stand davor (`--base`, sonst `origin/main`) und der hier beantworten dieselben Fragen über Zufallswelten
+  (`--seeds 100-160`) und die große Welt (`--large 20000`): Bericht, Umsätze hinter jeder Zahl, jede Anfrage, jede Excel-Datei – erst
+  so, dann nach einer neuen Buchung, einer Zuordnung und einer geänderten Einstellung. Jeder Unterschied wird genannt.
+
 **Tests werden nie gelöscht oder abgeschwächt.** Ein roter Test zeigt einen Fehler im Programm, bis sicher bewiesen ist, dass der
 Test selbst falsch war (dann mit Grund: `release.py --test-entfernt "<Name>: <warum falsch>"`, steht im Commit). `release.py`
 vergleicht die Namen aller `test_…` mit dem Stand, auf dem die Arbeit beruht; umbenannt oder verschoben mit gleichem Namen zählt
@@ -123,7 +128,9 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `large_world.py` (die große Welt für Tempo und Wachstum, siehe „Große Datenmengen“; ein `data_worlds.World`, also auch für jeden
   anderen Test zu gebrauchen; `requests`: jede Anfrage der Seiten)
 - `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten;
-  ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf)
+  ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf;
+  `check_quick`: die abgekürzten Wege der Neuberechnung – Texte falten, Kategoriezweige, Buchungen je Kategorie, Kopien – gegen den
+  ausgeschriebenen Weg, mit Zufallswerten)
 - `program.py` (wo die Dateien des Programms liegen: `src/<bereich>/` im Suchpfad, `path()`, `files()`; `conftest.py` lädt es für pytest
   und macht auf GitHub einen fehlenden Browser zum Fehler – `KONTOR_BROWSERS`, siehe oben)
 - `test_rules`, `test_cashflow` (Abstimmung je Monat, Zufallsläufe; dazu die Steuer: `TurnOfYear` – Jahreswechsel –, `Leases` – Mietverträge: Miete je Stufe mit Umsatzsteuer, Fälligkeit mit Feiertagen, Soll/Ist auf den Cent, Zahler mehrerer Verträge einmal, Index/Staffel/fester Satz bis zum Eintragen, Zufallsläufe mit eigenem Nachtjob –, `VatReturn` – Umsatzsteuer-Voranmeldung: Kennzahlen auf den Cent, Fristen mit Feiertagen, Vorsteuer nach Rechnungsdatum, Soll/Ist, Quartal = Summe der Monate, abgegeben/geändert; Zufallsläufe mit eigenem Nachtjob; `RentalForm` – Anlage V: die Rechenbeispiele aus ELSTERs Anleitung auf den Euro, Miete nach Mietvertrag geteilt, Hausgeld und Rücklage, § 82b, Umsatzsteuer, Zeilen je Jahr, Summe der Zeilen = Ergebnis der Steuerseite, Zufallsläufe; in jeder Datenwelt `check_forms`; das Paket für den Steuerberater in `test_e2e` – Dienst und Seite – und in jeder Datenwelt `check_tax_package`); in `test_rules` auch der Textkatalog (`CatalogTests`: jeder genutzte Schlüssel mit Deutsch und Englisch, kein Schlüssel, den nichts nutzt, Einzahl/Mehrzahl nur über `tn`/`trn`, was die Seite über Kontor selbst sagt – Netz, Anmeldung, Freigabe –, gleiche Wörter für dasselbe) und `web/app.css` (jedes `var(--x)` hat seine Definition, keine unsichtbar vergrößerte Tippfläche)
