@@ -7661,7 +7661,7 @@ function lsInvHtml(l, im) {
   return h + `<div class="row tight ls-inv-form" style="align-items:flex-end"><label class="im-ges-f" for="${mid}"><span>${t('ls_dr_ab')}</span><input type="month" id="${mid}" class="ls-inv-month" value="${esc(LSI.month || inv.due || isoToday().slice(0, 7))}" style="width:150px"></label>`
     + (last ? `<label class="im-ges-f" for="${rid}"><span>${t('ls_dr_grund')}</span><input type="text" id="${rid}" class="ls-inv-reason" maxlength="200" value="${esc(LSI.reason)}" placeholder="${esc(why || t('ls_dr_grund_ph'))}" style="width:240px"></label>` : '')
     + `<button type="button" class="small secondary ls-inv-preview" title="${esc(t('ls_dr_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold ls-inv-make" title="${esc(holdTip(t('ls_dr_erstellen_tip')))}">${t('ls_dr_erstellen')}</button></div>`
-    + (!inv.e_invoice ? '' : !inv.e_invoice.length ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : `<div class="note warn">${esc(t('ls_dr_erechnung_fehlt', inv.e_invoice.map(k => t(`ls_dr_erechnung_${k}`)).join('; ')))}</div>`)
+    + eInvSays(inv.e_invoice)
     + (LSI.err ? `<div class="err small" role="alert">${esc(LSI.err)}</div>` : '');
 }
 // the letter to the tenant on the rent last set by the index (letters.index_letter): the index then and now, the calculation,
@@ -8485,12 +8485,15 @@ function nkLease(im, st, l) {
 }
 function nkStatus(im, st, l) {
   if (l.made.length) { const m = l.made[l.made.length - 1], doc = (im.documents || []).find(d => d.number === m.number || d.path === m.file);
-    return `<span class="tag ok">${esc(t('sc_erstellt', m.number, FD(m.date)))}</span>${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}`; }
+    return `<span class="tag ok">${esc(t('sc_erstellt', m.number, FD(m.date)))}${m.e_invoice ? ` · ${t('ls_dr_erechnung_ja')}` : ''}</span>${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}`; }
   if (l.status === 'done') return `<span class="tag ok">${esc(t('sc_erledigt_am', FD(l.done)))}</span>`;
   if (l.status === 'due' || l.status === 'overdue') return `<span class="tag warn">${esc(t(l.status === 'overdue' ? 'sc_ueberfaellig' : 'sc_faellig_bis', FD(st.deadline)))}</span>`;
   if (l.status === 'none') return `<span class="tag">${t('sc_ohne_vz')}</span>`;
   return '';
 }
+// is a letter an e-invoice too? (its missing parts as named by the service; none: free of tax, nothing to say)
+const eInvSays = miss => !miss ? '' : !miss.length ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>`
+  : `<div class="note warn">${esc(t('ls_dr_erechnung_fehlt', miss.map(k => t(`ls_dr_erechnung_${k}`)).join('; ')))}</div>`;
 function nkLetter(im, st, l) {
   const area = (S.CFG.areas || []).find(b => b.id === im.area), miss = lhMissing(area && area.letterhead);
   const why = !st.ended ? t('sc_err_running') : st.blocked ? t('sc_err_blocked') : st.over.length ? t('sc_err_over') : l.missing.length ? t('sc_err_missing') : l.prepaid == null ? t('sc_err_prepaid')
@@ -8499,7 +8502,7 @@ function nkLetter(im, st, l) {
   let h = `<div class="row tight" style="margin-top:8px" data-ex="properties.charges.letter">`;
   if (!why) h += `<button type="button" class="small secondary nk-preview" title="${esc(t('sc_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold nk-make" title="${esc(holdTip(t('sc_erstellen_tip')))}">${t(l.made.length ? 'sc_neu_erstellen' : 'sc_erstellen')}</button>`;
   if (!l.made.length && st.ended) h += `<button type="button" class="small secondary nk-done" title="${esc(t('sc_erledigt_tip'))}">${t(done ? 'sc_nicht_erledigt' : 'sc_erledigt')}</button>`;
-  h += hq('nk_abrechnung') + '</div>';
+  h += hq('nk_abrechnung') + '</div>' + (why ? '' : eInvSays(l.e_invoice));
   if (why && st.ended && l.status !== 'none') h += `<div class="muted small">${esc(why)}${miss.length && area && why === t('ls_dr_briefkopf_fehlt', area.name, miss.map(f => t(`lh_${f}`)).join(', ')) ? ` <a href="#accounts/areas">${t('ls_dr_briefkopf_link')}</a>` : ''}</div>`;
   return h;
 }

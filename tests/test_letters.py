@@ -359,7 +359,7 @@ CII = {
     "SpecifiedTradeSettlementPaymentMeans": "TypeCode PayeePartyCreditorFinancialAccount PayeeSpecifiedCreditorFinancialInstitution",
     "PayeePartyCreditorFinancialAccount": "IBANID AccountName", "PayeeSpecifiedCreditorFinancialInstitution": "BICID",
     "SpecifiedTradePaymentTerms": "Description DueDateDateTime",
-    "SpecifiedTradeSettlementHeaderMonetarySummation": "LineTotalAmount TaxBasisTotalAmount TaxTotalAmount GrandTotalAmount DuePayableAmount",
+    "SpecifiedTradeSettlementHeaderMonetarySummation": "LineTotalAmount TaxBasisTotalAmount TaxTotalAmount GrandTotalAmount TotalPrepaidAmount DuePayableAmount",
     "IssueDateTime": "DateTimeString", "StartDateTime": "DateTimeString", "EndDateTime": "DateTimeString", "OccurrenceDateTime": "DateTimeString",
     "DueDateDateTime": "DateTimeString"}
 SEVERAL = {"IncludedNote", "IncludedSupplyChainTradeLineItem", "SpecifiedTaxRegistration"}
@@ -529,12 +529,98 @@ class EInvoice(unittest.TestCase):
         for i in range(3):                                                     # red, green and blue together are the white they are named for
             self.assertAlmostEqual(xyz(b"rXYZ")[i] + xyz(b"gXYZ")[i] + xyz(b"bXYZ")[i], xyz(b"wtpt")[i], places=3)
 
+    SUMS = "SupplyChainTradeTransaction/ApplicableHeaderTradeSettlement/SpecifiedTradeSettlementHeaderMonetarySummation"
+
+    def sums(self, r):
+        return {k.tag.rsplit("}", 1)[1]: k.text for k in r.find("{*}" + self.SUMS.replace("/", "/{*}"))}
+
+    def test_a_service_charge_statement_deducts_what_was_paid(self):
+        """The costs of the period in full with their VAT, the advances paid deducted: the whole in the standard's field for it, the
+        net and the VAT in them as words (§ 14 (5) s. 2 UStG) -- a refund, something to pay, nothing left; a credit among the costs."""
+        import service_charges as SC
+        lz = lease(start="2025-01", rents=[{"from": "2025-01", "net": 900, "utilities": 42.5, "reason": "start"}])
+        def made(paid, *costs, months=12, comp=COMPANY, no="MV-2027-01", **more):
+            z = dict(lz, **more)
+            rows = [{"id": i, "date": "2026-03-01", "amount": -v, "path": "V / Haus / " + n, "rel": n.lower(), "rate": 0} for i, (n, v) in enumerate(costs, 1)]
+            cfg = SC.settings({"area": 100, "cats": {r["path"]: {"kind": "17", "key": "units"} for r in rows}})
+            st = SC.statement(cfg, "2026-01", [z], rows, {"l1": {"2026-%02d" % m: paid for m in range(1, months + 1)}}, {}, date(2027, 2, 1))
+            row = st["leases"][0]
+            return row, LT.charges_statement(LT.company(comp), z, self.PROP, st, row, no, date(2027, 2, 1))
+        end = "SupplyChainTradeTransaction/ApplicableHeaderTradeSettlement/"; line = "SupplyChainTradeTransaction/IncludedSupplyChainTradeLineItem/"
+        row, pdf = made(1121.58, ("Rauchmelder", 176.5), ("Winterdienst", 80.0), ("Erstattung Versicherung", -30.25)); r = self.tree(pdf)
+        self.assertIn("E-Rechnung: ZUGFeRD nach EN 16931, in dieser Datei als factur-x.xml", text(pdf))
+        self.assertEqual(self.sums(r), {"LineTotalAmount": "226.25", "TaxBasisTotalAmount": "226.25", "TaxTotalAmount": "42.99", "GrandTotalAmount": "269.24",
+                                        "TotalPrepaidAmount": "606.96", "DuePayableAmount": "-337.72"})
+        self.assertEqual(sorted(zip(self.at(r, line + "SpecifiedTradeProduct/Name"), self.at(r, line + "SpecifiedLineTradeDelivery/BilledQuantity"),
+                                    self.at(r, line + "SpecifiedLineTradeAgreement/NetPriceProductTradePrice/ChargeAmount"),
+                                    self.at(r, line + "SpecifiedLineTradeSettlement/SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount"))),
+                         [("Erstattung Versicherung", "-1", "30.25", "-30.25"), ("Rauchmelder", "1", "176.50", "176.50"), ("Winterdienst", "1", "80.00", "80.00")])
+        self.assertIn("Gesamtkosten 176,50 EUR, Einheiten: Ihr Anteil 1 von 1", self.at(r, line + "SpecifiedTradeProduct/Description"))
+        self.assertEqual(self.at(r, "ExchangedDocument/IncludedNote/Content"), [
+            "Betriebskostenabrechnung für den Abrechnungszeitraum 01.01.2026 – 31.12.2026",
+            "Abzüglich Ihrer Vorauszahlungen: 510,00 EUR netto zuzüglich 96,96 EUR darauf entfallender Umsatzsteuer (19 %), zusammen 606,96 EUR.",
+            "Das Guthaben enthält 53,97 EUR Umsatzsteuer (19 %) auf 283,75 EUR netto.",
+            "Der Vermieter hat nach § 9 UStG auf die Steuerbefreiung der Vermietung verzichtet."])
+        # a refund: no account to pay into, no day it is due
+        self.assertEqual((self.at(r, end + "SpecifiedTradeSettlementPaymentMeans/TypeCode"), self.at(r, end + "SpecifiedTradePaymentTerms/DueDateDateTime/DateTimeString")), ([], []))
+        self.assertEqual(self.at(r, end + "SpecifiedTradePaymentTerms/Description"), ["Das Guthaben von 337,72 EUR überweisen wir Ihnen in den nächsten Tagen."])
+        self.assertEqual((self.at(r, end + "BillingSpecifiedPeriod/StartDateTime/DateTimeString"), self.at(r, end + "BillingSpecifiedPeriod/EndDateTime/DateTimeString")), (["20260101"], ["20261231"]))
+        # something to pay: when and where to
+        row, pdf = made(1121.58, ("Rauchmelder", 1176.5)); r = self.tree(pdf)
+        self.assertEqual((row["balance"], self.sums(r)["DuePayableAmount"]), (793.08, "793.08"))
+        self.assertEqual((self.at(r, end + "SpecifiedTradeSettlementPaymentMeans/PayeePartyCreditorFinancialAccount/IBANID"), self.at(r, end + "SpecifiedTradePaymentTerms/DueDateDateTime/DateTimeString")),
+                         ([COMPANY["iban"]], ["20270303"]))
+        # nothing paid: nothing deducted; costs and advances the same: nothing left
+        row, pdf = made(0, ("Rauchmelder", 100.0)); r = self.tree(pdf)
+        self.assertEqual((self.sums(r).get("TotalPrepaidAmount"), self.sums(r)["DuePayableAmount"]), (None, "119.00")); self.assertNotIn("Vorauszahlungen:", " ".join(self.at(r, "ExchangedDocument/IncludedNote/Content")))
+        row, pdf = made(1121.58, ("Rauchmelder", 510.05)); r = self.tree(pdf)
+        self.assertEqual((row["balance"], self.sums(r)["DuePayableAmount"]), (0.0, "0.00"))
+        # none: free of tax, something missing, a preview
+        for more in ({"vat": "exempt"}, {"address": "Handelsweg 5\nBeispielstadt"}, {"comp": dict(COMPANY, zip="1234")}):
+            row, pdf = made(100, ("Rauchmelder", 100.0), **more)
+            self.assertEqual(attached(pdf), {}, more); self.assertNotIn("E-Rechnung", text(pdf))
+        self.assertEqual(attached(made(100, ("Rauchmelder", 100.0), no=LT.PREVIEW_SC)[1]), {})
+
     def test_random_e_invoices(self):
         """Random companies, leases and months: the XML is well formed and in order, every text as given, its sums as the standard
-        reckons them (lines = net, net x rate = tax, net + tax = to pay) and to the cent what the lease asks that month."""
+        reckons them (lines = net, net x rate = tax, net + tax = to pay) and to the cent what the lease asks that month; the same
+        for random service charge statements."""
         for seed in F.fuzz_seeds("E-Rechnungen"):
             with self.subTest(seed=seed), F.case(seed):
-                self.random_case(random.Random("e-invoice %d" % seed))
+                self.random_case(random.Random("e-invoice %d" % seed)); self.random_statement(random.Random("statement %d" % seed))
+
+    def random_statement(self, rnd):
+        import service_charges as SC
+        cent = lambda x: Decimal(x).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        lzs = []
+        for i in range(rnd.randint(1, 3)):
+            a = rnd.choice((0, 0, rnd.randint(1, 9)))
+            lzs.append(lease(id="l%d" % i, tenant="Mieter & Co. %d" % i, start="2026-%02d" % (a + 1) if a else "2024-05", end=rnd.choice(("", "", "2026-%02d" % rnd.randint(a + 1, 12))),
+                             address="Weg %d\n%05d Ort" % (i + 1, rnd.randint(1, 99999)), units=[{"name": "Laden %d" % i, "area": rnd.randint(20, 900) / 4, "kind": "commercial"}],
+                             vat="taxable" if rnd.random() < 0.8 else "exempt", vat_rate=rnd.choice((19, 19, 7, 10.5)),
+                             rents=[{"from": "2024-05", "net": 100, "utilities": rnd.randint(0, 50000) / 100, "heating": rnd.choice((0, rnd.randint(0, 9000) / 100)), "reason": "start"}]))
+        rows, cats = [], {}
+        for i in range(rnd.randint(1, 7)):
+            path = "V / Haus / Posten <%d>" % rnd.randint(0, 5)
+            cats[path] = {"kind": rnd.choice(("1", "8", "13", "17", "17")), "key": rnd.choice(("units", "area"))}
+            rows.append({"id": i + 1, "date": "2026-%02d-05" % rnd.randint(1, 12), "amount": -rnd.randint(-20000, 900000) / 100, "path": path, "rel": path.lower(), "rate": rnd.choice((0, 0, 19, 7))})
+        paid = {lz["id"]: {"2026-%02d" % m: rnd.choice((0, 5000, 5000, rnd.randint(0, 70000) / 100)) for m in range(1, 13)} for lz in lzs}
+        st = SC.statement(SC.settings({"area": rnd.choice((None, 5000)), "cats": cats}), "2026-01", lzs, rows, paid, {}, date(2027, 2, 1))
+        for row in st["leases"]:
+            lz = next(x for x in lzs if x["id"] == row["id"])
+            pdf = LT.charges_statement(LT.company(COMPANY), lz, self.PROP, st, row, "MV-2027-01", date(2027, 2, 1))
+            if lz["vat"] != "taxable":
+                self.assertEqual(attached(pdf), {}); continue
+            r = self.tree(pdf); got = {k: Decimal(v) for k, v in self.sums(r).items()}
+            line = "SupplyChainTradeTransaction/IncludedSupplyChainTradeLineItem/"
+            num = lambda path: [Decimal(x) for x in self.at(r, line + path)]
+            lines = num("SpecifiedLineTradeSettlement/SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount")
+            prices, quantities = num("SpecifiedLineTradeAgreement/NetPriceProductTradePrice/ChargeAmount"), num("SpecifiedLineTradeDelivery/BilledQuantity")
+            self.assertEqual(([p * q for p, q in zip(prices, quantities)], min(prices, default=Decimal(0)) >= 0), (lines, True))
+            net, paid_ = sum(lines, Decimal(0)), got.get("TotalPrepaidAmount", Decimal(0))
+            self.assertEqual((got["LineTotalAmount"], got["TaxBasisTotalAmount"], got["TaxTotalAmount"]), (net, net, cent(net * Decimal(str(lz["vat_rate"])) / 100)))
+            self.assertEqual((got["GrandTotalAmount"], got["DuePayableAmount"]), (net + got["TaxTotalAmount"], got["GrandTotalAmount"] - paid_))
+            self.assertEqual((float(got["DuePayableAmount"]), float(paid_)), (row["balance"], row["prepaid"]))
 
     def random_case(self, rnd):
         words = ["Müller", "O'Neil", "A & B", "<Test>", "„Haus“", "Straße", "Łódź", "Co. KG", "]]>", "7a", "&amp;", "\u00a0", "x" * 30, "\u0007"]
@@ -1490,8 +1576,11 @@ class Charges(T._AppBase):
         self.assertEqual((e["number"], e["kind"], e["period"], e["balance"], e["lease"]), ("MV-%d-01" % T.TODAY.year, "statement", "2025-11", -887.28, "l1"))
         self.assertEqual(self.files(), [e["file"]])
         with open(e["file"], "rb") as f:
-            self.assertIn("Betriebskostenabrechnung Nr. " + e["number"], text(f.read()))
-        self.assertEqual(r["charges"]["leases"][0]["status"], "made")
+            made = f.read()
+        self.assertIn("Betriebskostenabrechnung Nr. " + e["number"], text(made))
+        row = r["charges"]["leases"][0]                          # (free of tax: no e-invoice)
+        self.assertEqual((row["e_invoice"], row["made"][0]["e_invoice"], e["e_invoice"], attached(made)), (None, False, False, {}))
+        self.assertEqual(row["status"], "made")
         self.assertTrue(any(d.get("number") == e["number"] for d in r["property"]["documents"]))
         self.assertNotIn("o1", self.call("/api/dataset")[1]["charges_due"])
         # the new advance into the lease, from the month after this one
@@ -1506,6 +1595,33 @@ class Charges(T._AppBase):
         self.assertEqual(code, 200)
         self.assertIn("112,00 EUR für Betriebskosten", text(data))
         self.assertIn("Dezember 2026", text(data))
+
+    def test_a_statement_with_vat_is_an_e_invoice_too(self):
+        """Through the service: a lease with VAT -- said on the tab before, in the file made, kept with it; the tenant's address without
+        a postcode: named there, and the PDF alone."""
+        def lease_is(**more):
+            cfg = json.loads(json.dumps(self.app.config)); cfg["real_estate"][0]["leases"][0].update(vat="taxable", vat_rate=19, units=[{"name": "Laden", "kind": "commercial", "area_sqm": 80}], **more); self.app.save_config(cfg)
+        lease_is()
+        for c in self.call("/api/properties/charges?id=o1")[1]["charges"]["items"]:
+            self.assertEqual(self.act(action="charges_cat", path=c["path"], setting={"kind": ""})[0], 200)
+        self.assertEqual(self.act(action="charges_settings", start=11, area=100)[0], 200)
+        self.assertEqual(self.act(action="charges_item", item={"name": "", "kind": "1", "amount": 600, "rate": 0, "key": "area"})[0], 200)
+        code, r = self.act(action="charges_period", prepaid={"l1": 238})
+        self.assertEqual(code, 200, r)
+        row = r["charges"]["leases"][0]; self.assertEqual((row["e_invoice"], row["costs"], row["vat"], row["balance"]), ([], 399.78, 75.96, 237.74))
+        make = lambda: self.call("/api/properties/charges/letter", {"id": "o1", "lease_id": "l1", "period": "2025-11"})
+        code, r = make(); self.assertEqual(code, 200, r)
+        with open(r["letter"]["file"], "rb") as f:
+            xml = attached(f.read())["factur-x.xml"][0].decode()
+        for want in ("<ram:ID>%s</ram:ID>" % r["letter"]["number"], "<ram:GrandTotalAmount>475.74<", "<ram:TotalPrepaidAmount>238.00<", "<ram:DuePayableAmount>237.74<",
+                     "200,00 EUR netto zuzüglich 38,00 EUR darauf entfallender Umsatzsteuer"):
+            self.assertIn(want, xml)
+        self.assertEqual((r["letter"]["e_invoice"], r["charges"]["leases"][0]["made"][-1]["e_invoice"]), (True, True))
+        lease_is(address="Handelsweg 5\nBeispielstadt")
+        self.assertEqual(self.call("/api/properties/charges?id=o1&period=2025-11")[1]["charges"]["leases"][0]["e_invoice"], ["address"])
+        code, r = make(); self.assertEqual((code, r["letter"]["e_invoice"]), (200, False))
+        with open(r["letter"]["file"], "rb") as f:
+            self.assertEqual(attached(f.read()), {})
 
     def test_statement_with_vat_deducts_the_advances_and_their_vat(self):
         """A shop with VAT: the costs net, their VAT, gross; the advances paid deducted net and with the VAT the standing invoice
