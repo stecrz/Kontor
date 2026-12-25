@@ -5199,6 +5199,12 @@ class Leases(unittest.TestCase):
         self.assertEqual([x["id"] for x in got], ["l1", "l2"])
         self.assertEqual((got[0]["year"], got[0]["late"], got[0]["rent"]["gross"]), ({"due": 3000.0, "paid": 2000.0, "open": 1000.0}, ["2026-03"], 1000.0))
         self.assertEqual(got[1], {"id": "l2", "tenant": "Kaputt", "error": "month '2026-1'"})
+        # reckoned from another month (the report of an earlier period, area_report.py): its months from there on, each as before
+        cfg["real_estate"][0]["leases"][0].update(start="2023-05", rents=[{"from": "2023-05", "net": 1000, "reason": "start"}])
+        config = core.merged_config(dict(cfg, balance={"roles": {k: v[2] for k, v in ACCOUNTS.items()}}))
+        run = lambda **more: leases.status(led, config, core.bereiche_for(led, config), date(2026, 3, 20), {}, holidays, self.refs, **more)["p1"][0]["months"]
+        self.assertEqual((run()[0]["month"], run(since="2022-01")[0]["month"], run(since="2026-02")[0]["month"]), ("2025-01", "2023-05", "2026-02"))
+        self.assertEqual(len(run(since="2022-01")), 35)
 
     # -- what the bank's bookings leave open: never a month missing that was paid
     def test_a_debit_that_went_back_paid_nothing(self):

@@ -2542,6 +2542,15 @@ def with_property_categories(config: dict, ledger: Optional[Ledger]) -> dict:
     return cfg
 
 
+def lease_status(ledger: Ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], issued: Any, since: str = "") -> Dict[str, List[dict]]:
+    """Each property's leases as they stand today (leases.status), with the holidays and what a payment's text names; issued:
+    the letters made (what a tenant was told); since: the first month reckoned (none: January of last year)."""
+    from tax import period_refs
+    from vat import holidays
+    return leases.status(ledger, config, bereiche, today, series, holidays,
+                         lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date), leases.told_of(issued), since)
+
+
 def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today: date, warnings: List[str],
                  categories: Optional[List[dict]] = None, progress: Optional[Callable[[float, str], None]] = None) -> dict:
     # Fortschritt grob nach Laufzeit eines Laufs ohne Zwischenergebnisse gewichtet: Kategorien 5-25 %, Bereiche 25-75 % (nach
@@ -2642,16 +2651,13 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         log.exception("Investment setup failed")
         lose = []
     try:                                             # each property's leases: the rent due and paid, what is late, what may change now
-        from tax import period_refs
-        from vat import holidays
         try:                                                      # (a declaration of a rent set by the index made: told)
             reg = store.load("letters.json", {}) or {}
         except Exception:                                         # (a register that cannot be read: nothing told -- the leases stand)
             log.warning("Letters register unreadable: leases reckoned as if nothing were told")
             reg = {}
-        pacht = leases.status(ledger, config, bereiche, today, price_index.known((state or {}).get(price_index.STATE)), holidays,
-                              lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date),
-                              leases.told_of(reg.get("issued") if isinstance(reg, dict) else None))
+        pacht = lease_status(ledger, config, bereiche, today, price_index.known((state or {}).get(price_index.STATE)),
+                             reg.get("issued") if isinstance(reg, dict) else None)
     except Exception:  # pragma: no cover
         log.exception("Leases failed")
         pacht = {}

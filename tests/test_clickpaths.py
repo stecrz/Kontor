@@ -864,6 +864,7 @@ class Walk:
         self.count["Assistent auf/zu, die Seite bleibt an ihrer Stelle"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
+        self.count["Berichte"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1260,6 +1261,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("report %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() in ("balance", "cashflow"):
+                try:                                     # the report of an area chosen and looked at: its own stream, in the step's line
+                    self.tidy()
+                    self.do_report(random.Random("report way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if len(self.problems) < 8 and random.Random("search %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
                 try:                                     # the search typed on Umsätze & Belege: its own stream, in the step's line
                     self.tidy()
@@ -1514,6 +1523,58 @@ class Walk:
             self.problem("Betragsachse von %s: ein Klick macht den Wertebereich nicht wieder automatisch" % svg)
         if self.settle():
             self.check()
+
+    def do_report(self, rnd):
+        """"Bericht" over balance sheet and cash flow: its window inside the screen, a period, areas and content chosen at random --
+        "Vorschau" and "Erstellen" only while there is something to make, the period one every area chosen has, the preview a PDF --,
+        closed by Esc, its button or a click beside it. Nothing is made (test_e2e, test_area_report)."""
+        if not self.js("!!document.querySelector('#main .ar-open')"):
+            return
+        self.note("Bericht")
+        self.js("document.querySelector('#main .ar-open').click()")
+        if not self.until("!!document.querySelector('.dlg.ar .ar-period')", 10):
+            return self.problem("das Fenster „Bericht“ geht nicht auf")
+        self.settle(); self.check()
+        now = "(() => { const d = document.querySelector('.dlg.ar'), on = c => [...d.querySelectorAll(c)].filter(x => x.checked).map(x => x.value); " \
+              "return {areas: d.querySelector('.ar-area') ? on('.ar-area') : null, parts: on('.ar-part'), period: d.querySelector('.ar-period').value, " \
+              "off: [...d.querySelectorAll('.ar-preview, .ar-make')].map(b => b.disabled), err: d.querySelector('.err').textContent}; })()"
+        periods = self.js("api('/api/area_reports').then(r => r.periods)")
+        for _ in range(rnd.randint(1, 5)):
+            sel = rnd.choice([".dlg.ar [data-k]", ".dlg.ar input", ".dlg.ar input", ".dlg.ar .ar-period"])
+            n = self.js("s => document.querySelectorAll(s).length", sel)
+            if not n:
+                continue
+            if sel.endswith("period"):
+                self.js("i => { const s = document.querySelector('.ar-period'); s.selectedIndex = i % s.options.length; s.dispatchEvent(new Event('change', {bubbles: true})); }", rnd.randrange(400))
+            else:
+                self.js("([s, i]) => document.querySelectorAll(s)[i].click()", [sel, rnd.randrange(n)])
+            st = self.js(now)
+            some = [p for p in st["parts"] if p != "summary"] and (st["areas"] is None or st["areas"])
+            if st["off"] != [not (some and st["period"])] * 2:
+                self.problem("Bericht: Vorschau und Erstellen passen nicht zur Auswahl (%s)" % st)
+            if bool(st["err"]) != (not some):
+                self.problem("Bericht: der Hinweis passt nicht zur Auswahl (%s)" % st)
+            if st["period"] and any(st["period"] not in periods[a]["month"] + periods[a]["year"] for a in st["areas"] or []):
+                self.problem("Bericht: ein Zeitraum, den ein Bereich nicht hat (%s)" % st)
+        self.settle(); self.check()
+        if not self.js(now)["off"][0]:
+            self.js("() => { window.__was = window.open; window.open = u => { window.__pdf = u; return null; }; document.querySelector('.ar-preview').click(); window.open = window.__was; }")
+            got = self.js("fetch(window.__pdf).then(async r => [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength])")
+            if got[:2] != [200, "application/pdf"] or got[2] < 1000:
+                self.problem("die Vorschau des Berichts ist kein PDF (%s)" % got)
+        how = rnd.choice(["Esc", "Schließen", "daneben"])
+        self.note(how)
+        if how == "Esc":
+            self.pg.keyboard.press("Escape")
+        elif how == "Schließen":
+            self.js("document.querySelector('.dlg.ar [data-v=\"\"]').click()")
+        else:
+            self.pg.mouse.click(3, 3) if not self.mobile else self.pg.touchscreen.tap(3, 3)
+        if not self.until("!document.querySelector('.dlg-back')", 3):
+            self.problem("%s schließt das Fenster „Bericht“ nicht" % how)
+            self.js("document.querySelectorAll('.dlg-back').forEach(b => b.remove())")
+        self.count["Berichte"] += 1
+        self.check()
 
     def do_toggle(self):
         """A switch of the view: an area, months or years, a level, a period, a row or section opened or closed."""
