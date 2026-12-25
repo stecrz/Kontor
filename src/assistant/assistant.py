@@ -70,7 +70,7 @@ import table_text
 from decimal import ROUND_HALF_UP, Decimal
 from model import fmt_eur, has_mark, norm_cat
 from report import COMPANY_ROWS, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, position_row
-from llm_local import CATALOG, EMBED, EMBED_CONTEXT, EMBED_IDS, PICTURE_TOKENS, SANDBOXES, SPEECH, Cancelled, LoadMeter, LocalAI, ModelError, StreamError, SPEECH_IDS, SPEECH_CONTEXT, MAX_AUDIO, fit, physical_ram
+from llm_local import CATALOG, EMBED, EMBED_CONTEXT, EMBED_IDS, PICTURE_TOKENS, SANDBOXES, SPEECH, Cancelled, LoadMeter, LocalAI, ModelError, StreamError, Stuck, SPEECH_IDS, SPEECH_CONTEXT, MAX_AUDIO, fit, physical_ram
 from llm_local import tuning as model_tuning
 from llm_local import AWAKE
 from storage import StoreError, StoreLocked, selftest
@@ -6780,7 +6780,7 @@ class Assistant:
             ctx["added_room"] = question_limit(st["context"]) - len(question)      # what may come in while it runs: as much as a question may hold
             if not quick:                                    # written while the model started or read: with the question
                 said += self._take_added(job, ctx, turn[0], unnoticed if may_look else None)
-            retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
+            retried = nudged = cut = limit = ran_out = hung = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
             fresh = size = 0                                 # tokens read anew in this answer (not kept from before); the largest request
             seen: Dict[Tuple[str, str], int] = {}
@@ -6809,7 +6809,7 @@ class Assistant:
                 wrote = 0                                        # this step's pieces of thought and text, until llama.cpp says how many tokens it wrote
                 read = -1                                        # how far this step's request is read (percent), as last shown
                 try:
-                    for piece in ai.chat(body, job.cancel):
+                    for piece in ai.chat(body, job.cancel, patient=hung):
                         read = _reading(job, piece.get("prompt_progress"), read)
                         t = piece.get("timings")
                         if isinstance(t, dict):
@@ -6845,6 +6845,14 @@ class Assistant:
                             c["name"] += f.get("name") or ""
                             c["args"] += f.get("arguments") or ""
                 except ModelError as e:
+                    if isinstance(e, Stuck) and not hung:                # it hung: started anew, this step once more (what it had written is no answer)
+                        thought += think_told if think_told is not None else think_n
+                        hung, steps = True, steps - 1
+                        self._said(job, "ki_haengt")
+                        if text or mind:
+                            job.emit("reset")
+                        _again(job, ai, st)
+                        continue
                     if pictures and not isinstance(e, StreamError):      # the model did not take the picture (or fell over at it): on without it, from its text
                         # (an error in the middle of an answer it had begun: the picture was taken -- said as it is)
                         log.warning("Assistant: the model did not take the picture (%s)", str(e)[:200])

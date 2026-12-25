@@ -64,6 +64,8 @@ Files beside it tell it more (Kontor starts it with an environment of its own, s
   hardened-refuses -> the start fails when it runs as llama-server's hardened twin (llama-server-hardened, Apple's
                 Hardened Runtime: harden.py) -- the program as loaded starts
   hardened-broken  -> as the twin (also while it is made: ...-hardened.new) it does not run at all: every call ends with 1
+  hang       -> an answer to a question with "hänger" stops in the middle and says nothing more (its text: how many times -- one less
+                each time; without a text: every time), until the process is ended
   slowstart  -> /health says "loading" for a moment (its text: for that many seconds)
   nosock     -> an older llama.cpp: its help knows no socket file for --host, and it listens on none
   script.json -> prepared answers (for the help images): [{"q": part of the question, "steps": [{"call": tool, "args": {...}} |
@@ -412,6 +414,16 @@ def main():
                         if slow and k < 4:
                             time.sleep(1)
                 names = {t["function"]["name"] for t in body.get("tools") or []}
+                hang = os.path.join(here, "hang")
+                if noticed is None and "hänger" in q.lower() and os.path.exists(hang):
+                    with open(hang) as f:
+                        left = f.read().strip()
+                    if left != "0":
+                        if left:
+                            with open(hang, "w") as f:
+                                f.write(str(int(left) - 1))
+                        self._send(delta({"content": "Ein Anfang"}))
+                        time.sleep(600)
                 if noticed is not None:
                     if naming and os.path.exists(os.path.join(here, "title-slow")):          # naming that takes a minute (the next question ends it)
                         open(os.path.join(here, "title-slowing"), "w").close()

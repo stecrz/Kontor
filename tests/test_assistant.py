@@ -2290,6 +2290,68 @@ class Tools(_Assist):
         told.check(self)
         self.assertEqual(len(told.jobs), 5)
 
+    def test_a_model_that_hangs(self):
+        """A model that says nothing for far longer than before in this answer hangs: ended, started anew, the question asked once
+        more -- what it had begun to write is no answer, the page is told. Hangs it again, patiently waited for: an error, and the
+        next question finds a new one. Stopped by you while it hangs: ended too; one that works is never ended by a stop."""
+        hang = os.path.join(os.path.dirname(self.a.ai.runtime()["path"]), "hang")
+        kinds = lambda evs, k: [e.get("key") or e.get("state") for e in evs if e["type"] == k]
+        self.ask("Hallo"); pid = self.a.ai.proc.pid
+        with unittest.mock.patch.multiple(L, SILENT_FIRST=20, SILENT_LEAST=1.5, SILENT_LONG=3, SILENT_STOPPED=0.5):
+            try:
+                with open(hang, "w") as f:
+                    f.write("1")
+                evs = self.ask("Hänger, einmal")
+                k = max(i for i, e in enumerate(evs) if e["type"] == "reset")
+                self.assertEqual((text_of(evs[:k]), text_of(evs[k:]), evs[-1]["type"]), ("Ein Anfang", "Antwort: Hänger, einmal", "done"))
+                self.assertEqual((kinds(evs, "notice"), kinds(evs, "status")), (["ki_haengt"], ["thinking", "loading", "thinking"]))
+                new = self.a.ai.proc.pid; self.assertNotEqual(new, pid)
+                self.assertEqual([m["content"].split("\n")[0] for m in self.a.conv["messages"][-2:]], ["Hänger, einmal", "Antwort: Hänger, einmal"])
+                # every time: the second silence is given SILENT_LONG, then said
+                with open(hang, "w") as f:
+                    f.write("")
+                t0 = time.time()
+                evs = self.ask("Hänger, immer")
+                self.assertGreaterEqual(time.time() - t0, 4)
+                self.assertEqual((evs[-1]["type"], evs[-1].get("text")), ("error", A.tr("s_ki_haengt")))
+                self.assertIsNone(self.a.ai.proc)
+                evs = self.ask("Weiter?")
+                self.assertEqual((text_of(evs), kinds(evs, "notice")), ("Antwort: Weiter?", [])); pid = self.a.ai.proc.pid
+                # stopped while it hangs: the next question does not hang with it
+                with unittest.mock.patch.object(L, "SILENT_LEAST", 60):
+                    r = self.a.ask({"question": "Hänger, gestoppt"})
+                    events(self.a, r["job"], until="delta"); time.sleep(0.8)
+                    self.a.stop(r["job"]); evs = events(self.a, r["job"])
+                    self.assertEqual(evs[-1]["type"], "stopped")
+                    evs = self.ask("Und jetzt?")
+                self.assertEqual(text_of(evs), "Antwort: Und jetzt?"); self.assertNotEqual(self.a.ai.proc.pid, pid); pid = self.a.ai.proc.pid
+                # stopped while it writes: the same process answers the next question
+                r = self.a.ask({"question": "slow"}); events(self.a, r["job"], until="delta"); time.sleep(0.8)
+                self.a.stop(r["job"]); events(self.a, r["job"])
+                self.assertEqual(text_of(self.ask("Noch da?")), "Antwort: Noch da?"); self.assertEqual(self.a.ai.proc.pid, pid)
+            finally:
+                os.remove(hang)
+
+    def test_how_long_a_model_may_be_silent(self):
+        """The limit of its silence follows the longest one before it in this answer: a slow Mac is waited for, up to 15 minutes; a
+        request that tells nothing while it is read (a picture) has them from the start."""
+        class Sock:
+            def settimeout(self, s):
+                self.limit = s
+        now = [100.0]
+        with unittest.mock.patch.object(L.time, "monotonic", lambda: now[0]):
+            s, told = Sock(), []
+            q = L.Silence(s, True); self.assertEqual(s.limit, 300)
+            for gap in (2, 0.1, 30, 1, 200, 5):
+                now[0] += gap; self.assertFalse(q.hangs(), gap)
+                q.heard(); told.append(s.limit)
+            self.assertEqual(told, [180, 180, 300, 300, 900, 900])
+            now[0] += 890; self.assertFalse(q.hangs()); now[0] += 5; self.assertTrue(q.hangs())
+            q = L.Silence(s, True); now[0] += 1; q.heard()
+            now[0] += 59; self.assertFalse(q.hangs()); now[0] += 2; self.assertTrue(q.hangs())       # (asked when stopped: 60 s)
+            q = L.Silence(s, False); self.assertEqual(s.limit, 900)
+            now[0] += 700; self.assertFalse(q.hangs()); q.heard(); self.assertEqual(s.limit, 900)
+
     def test_question_and_answer(self):
         evs = self.ask("Hallo Kontor")
         kinds = [e["type"] for e in evs if e["type"] != "delta"]
@@ -5288,6 +5350,37 @@ class Meanwhile(_Assist):
             with self.subTest(seed=seed):
                 import random
                 check_meanwhile(self, self.a, random.Random(seed))
+
+
+class Silences(unittest.TestCase):
+    """How long the model that answers may say nothing before it counts as hanging (llm_local.Silence), on a made-up clock."""
+
+    def test_random_silences(self):
+        """Random Macs, fast and slow (a batch read in 0.05 to 60 seconds, each up to six times slower than another), random answers:
+        one that works never counts as hanging, at no moment of its work; one that stops saying anything always does -- not before
+        ten times its longest silence or three minutes, within 15 minutes. Stopped by the user: only one silent for a minute."""
+        import random
+        import fixtures as F
+        for seed in F.fuzz_seeds("Hängendes Modell"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                now = [rnd.uniform(0, 1e6)]
+                sock = unittest.mock.Mock(settimeout=lambda s: setattr(sock, "limit", s))
+                with unittest.mock.patch.object(L.time, "monotonic", lambda: now[0]):
+                    told = rnd.random() < 0.8
+                    q, batch, word, longest = L.Silence(sock, told), 10 ** rnd.uniform(-1.3, 1.78), 10 ** rnd.uniform(-2, 0.3), 0.0
+                    for base in [batch] * rnd.randint(1, 12) + [word] * rnd.randint(0, 60):
+                        gap = base * rnd.uniform(0.5, 3)
+                        self.assertLess(gap, sock.limit)
+                        now[0] += gap
+                        self.assertFalse(q.hangs() and gap < L.SILENT_STOPPED)
+                        q.heard(); longest = max(longest, gap)
+                    self.assertFalse(q.hangs())
+                    # from here on: nothing any more
+                    self.assertLessEqual(sock.limit, L.SILENT_LONG)
+                    self.assertGreaterEqual(sock.limit, min(L.SILENT_LONG, max(L.SILENT_LEAST, 10 * longest * 0.999)) if told else L.SILENT_LONG)
+                    now[0] += min(sock.limit * 0.98, 59.9 if told else 1e9); self.assertFalse(q.hangs())
+                    now[0] += sock.limit; self.assertTrue(q.hangs())
 
 
 class QuickModel(_Assist):
