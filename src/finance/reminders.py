@@ -8,6 +8,9 @@ Fixed rules on Kontor's own figures -- no model, nothing estimated, nothing sent
               (the tax adviser files them) is told of the running one only, never of a year's worth of missed ones
 * fixed_rate  a property loan whose fixed rate ends within twelve months (its active calculation) and that is not paid off or
               sold by then -- the follow-up is negotiated before
+* payments    payments that stand out: one that rose, one made twice, an income that stayed out, one far higher than ever (payments.py)
+* rent_invoice  a lease whose Dauermietrechnung no longer holds (letters.proposal) -- where Kontor made one for the area before
+* safety      wrong sign-ins, FileVault off, no backup, an iPhone not used any more that may change things (safety.py)
 * cash        the plan's bank balance falls below zero within twelve months (report.plan_figures "below_zero"; the page's own)
 """
 from __future__ import annotations
@@ -15,7 +18,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-KINDS = ("vat", "fixed_rate", "cash")
+KINDS = ("vat", "fixed_rate", "cash", "payments", "rent_invoice", "safety")
 AHEAD_MONTHS = 12                             # a fixed rate that ends within so many months
 
 
@@ -55,6 +58,14 @@ def vat_due(periods: List[dict], filed: Any) -> Dict[str, List[dict]]:
             continue
         out[p["state"]].append({"key": p["key"], "due": p["due"]})
     return out
+
+
+def vat_missing(periods: List[dict], due: Dict[str, List[dict]]) -> Optional[dict]:
+    """The input tax without an invoice in Kontor in the returns to look at (vat_due): {"count", "vat", "key" (the first of them)}; None: none."""
+    keys = {p["key"] for l in due.values() for p in l}
+    got = [p for p in periods if p["key"] in keys and (p.get("no_invoice") or {}).get("count")]
+    return {"count": sum(p["no_invoice"]["count"] for p in got), "vat": round(sum(p["no_invoice"]["vat"] for p in got), 2),
+            "key": min(got, key=lambda p: p["due"])["key"]} if got else None
 
 
 def fixed_rates(properties: Any, active: Callable[[dict], Optional[dict]], calculate: Callable[[dict, dict], dict], today: date) -> List[dict]:

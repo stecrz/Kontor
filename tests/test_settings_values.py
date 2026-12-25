@@ -284,7 +284,8 @@ class Forms(Settings):
         inputs = realestate.normalize(im["calcs"][0]["inputs"])
         inputs["loans"][0].update(initial_repayment_percent=2, followup_rate_percent=4, followup_repayment_percent=2, special_repayments=[{"date": "%d-06" % (year + 1), "amount": 1000}],
                                   special_repayment_max_pa=5000, special_repayment_month=100, special_repayment_from="%d-01" % (year + 1), repayment_free_until="", begin="", maturity="", account="")
-        inputs["costs"]["items"] = [{"name": "Versicherung", "amount_pa": 500}]
+        inputs["costs"]["items"] = [{"name": "Versicherung", "amount_pa": 500, "note": "Angebot vom Mai"}]
+        inputs["notes"] = {"purchase_price": "Exposé"}
         inputs.update(area_sqm=500, units=4, sale={"year": year + 10, "costs_percent": 3, "price_factor": 18, "prepayment_penalty": 1000, "tax_rule": "private"}, remaining_life_years=None)
         ok("/api/properties", {"action": "calc_save", "id": pid, "calc": {"id": "k1", "name": "Basis", "inputs": inputs, "active": True}, "wait": True})
         reg = run.call("/api/properties/depreciation?id=" + pid)[1]["register"]

@@ -292,7 +292,10 @@ class Tenancies(unittest.TestCase):
     def test_the_invoice_to_replace(self):
         for m, want in (("2027-02", ("2027-02-01", False, False)), ("2026-12", ("2026-12-31", True, False)), ("2026-11", ("2026-11-01", False, True)), (None, None)):
             got = self.dates(lease(), due={"l1": m})
-            self.assertEqual(brief(got, "date", "month_only", "overdue"), [want] if want else [])
+            self.assertEqual(brief(got, "date", "month_only", "overdue", "now"), [want + (False,)] if want else [])
+            # its hint is on (Einstellungen → Allgemein): said under "Offen" already, not once more among the next dates
+            got = D.tenancies({"id": "o1", "name": "Lindenhof 1", "area": "a1", "leases": [lease()]}, {}, {}, {"l1": m}, self.TODAY, True)[0]
+            self.assertEqual(brief(got, "date", "month_only", "overdue", "now"), [want + (True,)] if want else [])
 
     def test_one_that_cannot_be_read_is_counted(self):
         self.assertEqual(self.dates({"id": "x"}, None, lease(end="2027-02"))[0]["key"], "lease_end:o1:l1:2027-02")

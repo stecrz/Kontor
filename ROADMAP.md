@@ -2187,8 +2187,9 @@ anhängen – nie löschen.
   § 15a (Wechsel der Nutzung in den zehn Jahren nach dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: die
   Aufteilung als Prozentsatz je Kategorie bzw. Immobilie – erst, wenn ein Fall da ist.
 - Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
-  (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim
-  nächsten Formular einmal von Hand am PDF des BMF prüfen und in `vat.FORMS` eintragen.
+  und 2027 (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“; alle übrigen stehen in ELSTERs Anleitung zu 2027 wie
+  2026) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim nächsten Formular einmal von Hand am PDF des BMF prüfen
+  und in `vat.FORMS` eintragen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - **Planung: der Rest des laufenden Monats.** Der Plan beginnt beim heutigen Stand und plant ab dem nächsten Monat; was im
   laufenden noch aussteht (Gehalt, Miete, Raten), fehlt – kurz nach Monatsbeginn liegt der Geldstand aller Planmonate um bis zu
@@ -2283,9 +2284,9 @@ Ziel: Ein lernender, verlässlicher Mitarbeiter, der die Finanzen kennt, sich er
 Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe („KI-Assistent“) und `CHANGELOG.md`.
 
 Fertig, wenn
-- **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien; je Art abschaltbar,
-  `reminders.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges – gestiegene Ausgaben, ungewöhnliche
-  Umsätze, Sicherheitslage (Zugang, Freigaben, Updates) – und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
+- **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
+  ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung, Sicherheitslage; je Art abschaltbar, `reminders.py`, `payments.py`,
+  `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
 - **Regeln statt Einzelklicks** (siehe Entschieden): Vorschläge aus wiederkehrenden Mustern; Liste der Regeln mit Herkunft,
   Ausführungen, Abschalten; jedes Ergebnis rückgängig zu machen;
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
@@ -2302,10 +2303,6 @@ Fertig, wenn
   ließe das Modell nicht starten oder nur langsam rechnen. Deshalb erst nach einem Lauf am echten Mac festlegen (Probe:
   `tests/mac_sandbox_probe.py` aus 3.17.29, in 3.17.33 durch `tests/test_mac_model.py` ersetzt – holen mit
   `git show 7e7729a:tests/mac_sandbox_probe.py`);
-- **hängendes Modell früher erkennen:** Qwen3.6 35B-A3B kann in llama.cpp nach mehreren Fragen hängen bleiben (dort #22450, keine
-  Abhilfe bekannt); Kontor gibt eine Anfrage ohne Antwort erst nach 15 Minuten auf. Offen: über den Fortschritt, den llama.cpp
-  meldet (Kontor fragt ihn ab und zeigt ihn beim Einlesen), früher erkennen und das Modell von selbst neu starten;
-- am iPhone ein Bezug ohne Rechtsklick geht (langes Drücken öffnet dort schon Zeilen);
 - am Mac mit echten Modellen geprüft (siehe „Am echten Gerät prüfen“).
 
 Bewusst nicht (mit Grund):
@@ -2376,7 +2373,7 @@ Fertig, wenn
   Sondertilgungsgrenze, Anschlusstilgung, AfA bis zum Ende ihrer Basis, Verkauf mit Steuer und Vorfälligkeitsentschädigung,
   Kostenposten), die Gesellschafter einer GbR kommen aus ihrem Bereich (dort einmal gepflegt, die Zeile „ich“ ist der eigene
   Anteil), die Szenarien stehen unter Vergleich nebeneinander, darunter die Sensitivität des gewählten (Anschlusszins, Leerstand,
-  Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis); offen: Notiz oder Quelle je Eingabe;
+  Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis), Notiz oder Quelle an jeder Eingabe – steht;
 - sich an jede Investition einzelne Dateien verknüpfen lassen und Kontor sie zeigt und öffnet – alles optional, keine Ordner
   (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
   Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu
@@ -2396,19 +2393,14 @@ Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
   auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD), die Mieterhöhung nach Index und die Nebenkostenabrechnung;
-  fehlt: eine fällige Dauerrechnung auch unter „Offen“; die Nebenkostenabrechnung mit Umsatzsteuer als E-Rechnung (Pflicht wie dort:
-  ab 2027 bei mehr als 800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG);
+  Dauermietrechnung und die Nebenkostenabrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD: Pflicht ab 2027 bei mehr als
+  800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG) und die Mieterhöhung nach Index; zu prüfen:
+  das BMF-Schreiben vom 15.10.2026 im Wortlaut (die Vorauszahlungen stehen als Summe im Feld dafür und mit ihrer Steuer im
+  Hinweistext – beide Wege erlaubt es nach DIHK und ZDH; das Original war beim Umsetzen nicht erreichbar);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
   sobald es ihn gibt (der von 2025 erschien im September 2025);
-- alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, fehlende Rechnung für die Vorsteuer, Index fällig,
-  Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart und fällige
-  Nebenkostenabrechnung: schon so);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
-
-## Als Nächstes (Cashflow und Kategorien)
-- Kategorisieren je Empfänger in einem Schritt.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
 - Später: Assistent mit vorbereiteten Beispielfragen in der Demo.
@@ -2437,8 +2429,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Die Kalkulation einer Immobilie hat Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie speichern sich
   seit 3.18.102 selbst, die Planung auch).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
-- MoneyMoney-Brücke: Betrag, Empfänger und Verwendungszweck einer Regelbuchung stehen für die Dauer des Aufrufs als Argument
-  von `osascript` in der Prozessliste des Macs – Empfehlung: über die Standardeingabe; nur am Mac prüfbar.
 - Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
   weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden
   Teil mit Apples Python. Empfehlung: so lassen, bis die Befehle an Kontors eigenes Python weiterreichen.
@@ -2458,8 +2448,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); „31.02.25“ wird als Februar gelesen; eine Liste
   mit Kontenspalte und zwei unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt); in
   `Datum;Saldo;Notiz` wird die Notiz zum Kontonamen (nicht „sicher“, fällt in der Vorschau auf).
-- Belege: Rückgeld mit Minus vor einer Steuerzeile ergibt keine Summe statt der richtigen; „Summe 40 / Trinkgeld 5 / Bezahlt 45“
-  liest 40 („Bezahlt“ ist kein Summenwort).
 - Prüfung vor dem Update, Grenzen: ein Attribut, das ein Teil setzt und ein anderer beschreibt; ein Pfad, den ein Objekt unter
   einem unbekannten Namen hält; Löschen und Anlegen von Ordnern; die 14 Namen, die `pyboot`/`pyruntime` nach außen geben;
   `sys.argv[1:]`, an Ort und Stelle geändert (bewirkt nur Kontor-Befehle). Ein Update aus 3.17 auf 3.18.0 zeigt mehrere Funde

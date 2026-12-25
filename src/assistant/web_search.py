@@ -602,6 +602,10 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
             for d in dicts(inp.get("loans")):
                 name(d.get("name"))
                 ref(d.get("account"))
+            notes, costs = inp.get("notes"), inp.get("costs")          # what you wrote beside an input: a seller's offer, a bank's (realestate.notizen)
+            for x in (list(notes.values()) if isinstance(notes, dict) else []) + [
+                    d.get("note") for d in dicts(inp.get("loans")) + dicts(costs.get("items") if isinstance(costs, dict) else None)]:
+                note(x)
     for d in dicts(cfg.get("loans")):                    # booking rules as core.merged_config shapes them: names, accounts, counterparties,
         name(d.get("name"))                              # and what they look for in a booking
         ref(d.get("loan_account"))

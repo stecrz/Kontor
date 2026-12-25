@@ -2290,6 +2290,144 @@ class Tools(_Assist):
         told.check(self)
         self.assertEqual(len(told.jobs), 5)
 
+    def test_a_model_that_hangs(self):
+        """A model that says nothing for far longer than before in this answer hangs: ended, started anew, the question asked once
+        more -- what it had begun to write is no answer, the page is told. Hangs it again, patiently waited for: an error, and the
+        next question finds a new one. Stopped by you while it hangs: ended too; one that works is never ended by a stop."""
+        hang = os.path.join(os.path.dirname(self.a.ai.runtime()["path"]), "hang")
+        kinds = lambda evs, k: [e.get("key") or e.get("state") for e in evs if e["type"] == k]
+        self.ask("Hallo"); pid = self.a.ai.proc.pid
+        with unittest.mock.patch.multiple(L, SILENT_FIRST=20, SILENT_LEAST=1.5, SILENT_LONG=3, SILENT_STOPPED=0.5):
+            try:
+                open(os.path.join(os.path.dirname(hang), "record"), "w").close()
+                with open(hang, "w") as f:
+                    f.write("1")
+                evs = self.ask("Hänger, einmal")
+                k = max(i for i, e in enumerate(evs) if e["type"] == "reset")
+                self.assertEqual((text_of(evs[:k]), text_of(evs[k:]), evs[-1]["type"]), ("Ein Anfang", "Antwort: Hänger, einmal", "done"))
+                self.assertEqual((kinds(evs, "notice"), kinds(evs, "status")), (["ki_haengt"], ["thinking", "loading", "thinking"]))
+                new = self.a.ai.proc.pid; self.assertNotEqual(new, pid)
+                self.assertEqual([m["content"].split("\n")[0] for m in self.a.conv["messages"][-2:]], ["Hänger, einmal", "Antwort: Hänger, einmal"])
+                # ... nor what is kept (and read by the model as its answer once the conversation is opened again)
+                self.assertEqual("".join(x.get("text") or "" for x in self.a.conv["turns"][-1]["parts"] if x.get("k") == "text"), "Antwort: Hänger, einmal")
+                with open(os.path.join(os.path.dirname(hang), "request.json")) as f:
+                    self.assertEqual(json.load(f)["sse_ping_interval"], -1)          # (llama.cpp's own lines in a silent stream: switched off -- and no sign of life)
+                # every time: the second silence is given SILENT_LONG, then said
+                with open(hang, "w") as f:
+                    f.write("")
+                t0 = time.time()
+                evs = self.ask("Hänger, immer")
+                self.assertGreaterEqual(time.time() - t0, 4)
+                self.assertEqual((evs[-1]["type"], evs[-1].get("text")), ("error", A.tr("s_ki_haengt")))
+                self.assertIsNone(self.a.ai.proc)
+                evs = self.ask("Weiter?")
+                self.assertEqual((text_of(evs), kinds(evs, "notice")), ("Antwort: Weiter?", [])); pid = self.a.ai.proc.pid
+                # stopped while it hangs: the next question does not hang with it
+                with unittest.mock.patch.object(L, "SILENT_LEAST", 60):
+                    r = self.a.ask({"question": "Hänger, gestoppt"})
+                    events(self.a, r["job"], until="delta"); time.sleep(0.8)
+                    self.a.stop(r["job"]); evs = events(self.a, r["job"])
+                    self.assertEqual(evs[-1]["type"], "stopped")
+                    evs = self.ask("Und jetzt?")
+                self.assertEqual(text_of(evs), "Antwort: Und jetzt?"); self.assertNotEqual(self.a.ai.proc.pid, pid); pid = self.a.ai.proc.pid
+                # stopped while it writes: the same process answers the next question
+                r = self.a.ask({"question": "slow"}); events(self.a, r["job"], until="delta"); time.sleep(0.8)
+                self.a.stop(r["job"]); events(self.a, r["job"])
+                self.assertEqual(text_of(self.ask("Noch da?")), "Antwort: Noch da?"); self.assertEqual(self.a.ai.proc.pid, pid)
+            finally:
+                os.remove(hang)
+
+    def test_a_model_that_hangs_over_the_base_package(self):
+        """It hangs while it reads the base package, a question waits for that: ended, started anew, the question answered. A quick
+        explanation that ends the reading after a long silence: a model that has just shown that it works is not ended."""
+        rt = os.path.dirname(self.a.ai.runtime()["path"]); mark = os.path.join(rt, "prime-hang")
+        self.ask("Hallo"); pid = self.a.ai.proc.pid
+        with unittest.mock.patch.multiple(L, SILENT_FIRST=20, SILENT_LEAST=1.5, SILENT_LONG=3, SILENT_STOPPED=30):
+            with open(mark, "w"):
+                pass
+            try:
+                self.a.set({"rights": {"book": False}}); self.assertTrue(self.a.prime()); time.sleep(0.3)
+                r = self.a.ask({"question": "Und nun?"}); evs = events(self.a, r["job"])
+            finally:
+                os.remove(mark)
+            self.assertEqual((text_of(evs), evs[-1]["type"]), ("Antwort: Und nun?", "done")); self.assertNotEqual(self.a.ai.proc.pid, pid)
+        pid = self.a.ai.proc.pid
+        with open(os.path.join(rt, "prime-slow"), "w"):
+            pass
+        try:
+            with unittest.mock.patch.object(L, "SILENT_STOPPED", 0.5), unittest.mock.patch.object(L, "SILENT_TIMES", 0.1):
+                self.a.set({"rights": {"book": True}}); self.assertTrue(self.a.prime()); time.sleep(0.2)
+                r = self.a.ask({"question": "kurz", "quick": True}); evs = events(self.a, r["job"])
+            self.assertEqual((evs[-1]["type"], self.a.ai.proc.pid), ("done", pid))
+        finally:
+            os.remove(os.path.join(rt, "prime-slow"))
+
+    def test_an_answer_that_waits_for_another(self):
+        """Two at once on one model (the demo beside Kontor): it writes one at a time. The one that waits is no sign that the model
+        hangs: its silence never ends the model that is writing the other."""
+        self.ask("Hallo"); ai, pid = self.a.ai, self.a.ai.proc.pid
+        with unittest.mock.patch.multiple(L, SILENT_FIRST=0.5, SILENT_LEAST=1, SILENT_LONG=2):
+            r = self.a.ask({"question": "slow"}); events(self.a, r["job"], until="delta")
+            real = ai._connect
+            class Waiting:                                      # a connection on which nothing comes while the first is written
+                def __init__(self, c):
+                    self.c = c
+                def request(self, *a, **k):
+                    self.c.connect()
+                def getresponse(self):
+                    return self.c.sock.recv(1)
+                def __getattr__(self, name):
+                    return getattr(self.c, name)
+            t0 = time.time()
+            with unittest.mock.patch.object(ai, "_connect", lambda s: Waiting(real(s))):
+                try:
+                    for _ in ai.chat({"messages": [], "return_progress": True}, threading.Event()):
+                        pass
+                    self.fail("no answer came")
+                except L.Stuck:
+                    self.fail("the model works: it writes the other answer")
+                except L.ModelError:
+                    pass
+            self.assertGreaterEqual(time.time() - t0, 1.8)
+            self.assertEqual(ai.proc.pid, pid); self.assertFalse(self.a.job.done)
+            self.a.stop(r["job"]); events(self.a, r["job"])
+        self.assertEqual(ai._chats, 0)
+        self.assertEqual(text_of(self.ask("Noch da?")), "Antwort: Noch da?"); self.assertEqual(ai.proc.pid, pid)
+
+    def test_half_an_answer_is_none(self):
+        """The model falls over in the middle of its answer (its process is gone, the stream just ends): an error, never a finished
+        answer -- nothing of it is kept as the assistant's words; the next question finds a new model."""
+        self.ask("Hallo"); before = len(self.a.conv["messages"])
+        r = self.a.ask({"question": "slow"}); events(self.a, r["job"], until="delta")
+        self.a.ai.proc.kill(); evs = events(self.a, r["job"])
+        self.assertEqual(evs[-1]["type"], "error"); self.assertIn(evs[-1]["text"], (A.tr("s_ki_abgebrochen"), evs[-1]["text"] if "antwortet nicht" in evs[-1]["text"] else ""))
+        self.assertFalse([m for m in self.a.conv["messages"][before:] if m["role"] == "assistant"])
+        self.assertEqual(text_of(self.ask("Weiter?")), "Antwort: Weiter?")
+
+    def test_how_long_a_model_may_be_silent(self):
+        """The limit of its silence follows the longest one before it in this answer: a slow Mac is waited for, up to 15 minutes; a
+        request that tells nothing while it is read (a picture) has them from the start."""
+        class Sock:
+            def settimeout(self, s):
+                self.limit = s
+        now = [100.0]
+        with unittest.mock.patch.object(L.time, "monotonic", lambda: now[0]):
+            s, told = Sock(), []
+            q = L.Silence(s, True); self.assertEqual(s.limit, 300)
+            for gap in (2, 0.1, 30, 1, 200, 5):
+                now[0] += gap; self.assertFalse(q.hangs(), gap)
+                q.heard(); told.append(s.limit)
+            self.assertEqual(told, [180, 180, 300, 300, 900, 900])
+            now[0] += 890; self.assertFalse(q.hangs()); now[0] += 5; self.assertTrue(q.hangs())
+            q = L.Silence(s, True); now[0] += 1; q.heard()
+            now[0] += 59; self.assertFalse(q.hangs()); now[0] += 2; self.assertTrue(q.hangs())       # (asked when stopped: 60 s)
+            q = L.Silence(s, False); self.assertEqual(s.limit, 900)
+            now[0] += 700; self.assertFalse(q.hangs()); q.heard(); self.assertEqual(s.limit, 900)
+            # one that waits for another answer: its silence says nothing about the model, up to its own first piece
+            q = L.Silence(s, True, True); self.assertEqual(s.limit, 900)
+            now[0] += 2000; self.assertFalse(q.hangs()); self.assertTrue(q.over()); q.heard(); self.assertEqual((s.limit, q.gap), (180, 0.0))
+            now[0] += 177; self.assertFalse(q.over()); now[0] += 4; self.assertTrue(q.hangs())
+
     def test_question_and_answer(self):
         evs = self.ask("Hallo Kontor")
         kinds = [e["type"] for e in evs if e["type"] != "delta"]
@@ -2673,11 +2811,12 @@ class Tools(_Assist):
         # real estate: nothing calculated yet, then a calculation as the page shows it
         self.assertEqual(self.tool("get_real_estate")["properties"], [])
         code, r = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": T.F.uid("ga"), "category": "Vermietung \\ Parkweg"})
-        self.call("/api/properties", {"action": "calc_save", "id": r["property"]["id"], "calc": {"name": "Basis", "inputs": T.GA_EINGABEN}})
+        self.call("/api/properties", {"action": "calc_save", "id": r["property"]["id"], "calc": {"name": "Basis", "inputs": dict(T.GA_EINGABEN, notes={"purchase_price": "Exposé vom Mai"})}})
         self.app.rebuild_report(wait=True)
         im = self.app.dataset()["real_estate"][0]
         re_ = self.tool("get_real_estate", {"property": "park"})["properties"][0]
         self.assertEqual((re_["property"], re_["area"], re_["calculation"]), ("Parkweg", "Alpha GbR", "Basis"))
+        self.assertEqual(re_["input_notes"], {"purchase_price": "Exposé vom Mai"})          # (where an assumption comes from, in the user's words)
         for k in ("purchase_price", "gross_rental_yield", "irr", "cashflow_year1", "debt_service_month"):
             self.assertEqual(re_["figures"][k], im["figures"][k], k)
         self.assertEqual([y["year"] for y in re_["years"]][:3], [j["year"] for j in im["years"][:3]])
@@ -5317,6 +5456,40 @@ class Meanwhile(_Assist):
                 check_meanwhile(self, self.a, random.Random(seed))
 
 
+class Silences(unittest.TestCase):
+    """How long the model that answers may say nothing before it counts as hanging (llm_local.Silence), on a made-up clock."""
+
+    def test_random_silences(self):
+        """Random Macs, fast and slow (a batch read in 0.05 to 60 seconds, each up to six times slower than another), random answers:
+        one that works never counts as hanging, at no moment of its work; one that stops saying anything always does -- not before
+        ten times its longest silence or three minutes, within 15 minutes. Stopped by the user: only one silent for a minute."""
+        import random
+        import fixtures as F
+        for seed in F.fuzz_seeds("Hängendes Modell"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                now = [rnd.uniform(0, 1e6)]
+                sock = unittest.mock.Mock(settimeout=lambda s: setattr(sock, "limit", s))
+                with unittest.mock.patch.object(L.time, "monotonic", lambda: now[0]):
+                    told, waits = rnd.random() < 0.8, rnd.random() < 0.3
+                    q = L.Silence(sock, told, waits)
+                    if waits:                                    # another answer first, of any length: never a sign of hanging
+                        now[0] += 10 ** rnd.uniform(0, 4); self.assertFalse(q.hangs()); q.heard()
+                    batch, word, longest = 10 ** rnd.uniform(-1.3, 1.78), 10 ** rnd.uniform(-2, 0.3), 0.0
+                    for base in [batch] * rnd.randint(1, 12) + [word] * rnd.randint(0, 60):
+                        gap = base * rnd.uniform(0.5, 3)
+                        self.assertLess(gap, sock.limit)
+                        now[0] += gap
+                        self.assertFalse(q.hangs() and gap < L.SILENT_STOPPED)
+                        q.heard(); longest = max(longest, gap)
+                    self.assertFalse(q.hangs())
+                    # from here on: nothing any more
+                    self.assertLessEqual(sock.limit, L.SILENT_LONG)
+                    self.assertGreaterEqual(sock.limit, min(L.SILENT_LONG, max(L.SILENT_LEAST, 10 * longest * 0.999)) if told else L.SILENT_LONG)
+                    now[0] += min(sock.limit * 0.98, 59.9 if told else 1e9); self.assertFalse(q.hangs())
+                    now[0] += sock.limit; self.assertTrue(q.hangs())
+
+
 class QuickModel(_Assist):
     """A second model only for "Kurz erklären" (right click), chosen under Settings -> Assistant among the models loaded that
     answer and fit beside the chat's in this Mac's memory -- "" from the factory: the chat's model explains, as before. It runs
@@ -6601,7 +6774,7 @@ class Receipts(_Assist):
         self.pdf_pages(A.PICTURES_MAX + 3)
         _, m = self.attach("Viele.pdf", self.PDF + b" viele")
         chat, asked = self.a.ai.chat, []
-        def broken(body, cancel):
+        def broken(body, cancel, **kw):
             said = json.dumps(body.get("messages"))
             asked.append(body)
             if body["messages"][0]["content"] == A.PAGE_SYSTEM and "Page 2 of" in said:
@@ -7616,7 +7789,7 @@ class Entries(_Assist):
         self.assertIn("failed: balances: Depot (OSError)", self.a.conv["messages"][-1]["content"])
         # the model fails after proposing (before the card): nothing waits, nothing made
         real_chat, n = self.a.ai.chat, []
-        def chat(body, cancel):
+        def chat(body, cancel, **kw):
             n.append(1)
             if len(n) > 1:
                 raise A.ModelError("kaputt")
@@ -10739,6 +10912,74 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=60)
             shutil.rmtree(d, ignore_errors=True)
 
+
+    def test_pointing_at_the_page_without_a_right_click(self):
+        """A touch screen has no right click: the crosshair beside "+" steps the chat aside, the next tap on the page -- a figure,
+        a bar -- goes into the chat as its reference. Until then no tap opens anything there; what is no place says so, the bar's
+        button or Escape ends it; with a mouse, on the assistant's own page and on settings there is no crosshair."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-aspoint-")
+        store = new_store(d)
+        store.save("config.json", T.config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(T.ALL_NEW))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge)
+        app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                T.wait_shell(pg); pg.goto(url + "#cashflow"); pg.wait_for_selector("#main .cf-pair table.cf-names")
+                pg.evaluate("asLoad()"); pg.wait_for_function("() => asOn()"); pg.evaluate("asDrawnWait()")
+                self.assertFalse(pg.is_visible("#as-pointing"))
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-point", state="visible")
+                pg.tap("#as-point"); pg.wait_for_selector("#as-pointing"); pg.wait_for_function("() => !document.querySelector('#assist').classList.contains('open')")
+                # a figure: tapped, it opens nothing (its transactions, as else) and stands in the chat
+                row, col, val = pg.evaluate("""(() => { const n = document.querySelector('#main .cf-pair table.cf-names'), v = document.querySelector('#main .cf-pair table.cf-tbl:not(.cf-names)');
+                    const tr = [...n.tBodies[0].rows].find(r => r.getClientRects().length && +r.dataset.depth > 0 && refLabel(r.cells[0]) && [...v.rows[r.rowIndex].cells].some(c => refVal(c)));
+                    const c = [...v.rows[tr.rowIndex].cells].find(c => refVal(c)); c.id = 'ref-cell'; c.scrollIntoView({block: 'center', inline: 'center'});
+                    const h = v.tHead.rows[v.tHead.rows.length - 1], hc = [...h.cells].find(x => refOver(c, x)); return [refLabel(tr.cells[0]), refLabel(hc), refVal(c)]; })()""")
+                pg.evaluate("window.__taps = 0; document.querySelector('#main').addEventListener('click', () => { window.__taps++; }, true)")
+                pg.tap("#ref-cell"); pg.wait_for_selector("#assist.open #as-refs .as-ref")
+                self.assertEqual(pg.inner_text("#as-refs .as-ref-l"), "%s · %s: %s" % (row, col, val))
+                self.assertEqual((pg.query_selector("#as-pointing"), pg.evaluate("document.querySelector('#drawer').classList.contains('open')")), (None, False))
+                # over: a tap on the page is a tap again
+                self.assertEqual(pg.evaluate("window.__taps"), 0)
+                pg.evaluate("asShow(false)"); pg.wait_for_function("() => document.querySelector('#assist').getBoundingClientRect().left >= innerWidth"); pg.tap("#ref-cell")
+                pg.wait_for_function("() => window.__taps >= 1")          # (its row unfolds: the page's own click with it)
+                # a chart: the month under the finger; ended by its button and by Escape -- the chat is back, nothing added
+                pg.goto(url + "#balance"); pg.wait_for_selector("#main #bch svg .bch-hit"); pg.evaluate("asDrawnWait()")
+                pg.evaluate("asShow(true)"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing")
+                was = pg.evaluate("location.hash"); pg.tap("#main #bch svg .bch-hit"); pg.wait_for_function("() => AS.refs.length === 2")
+                self.assertRegex(pg.evaluate("AS.refs[1].text"), r"Stelle in der Grafik: \w+ 20\d\d ")
+                self.assertEqual(pg.evaluate("location.hash"), was)
+                for end in (lambda: pg.tap("#as-pointing button"), lambda: pg.keyboard.press("Escape")):
+                    pg.wait_for_selector("#assist.open #as-point", state="visible"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing"); end()
+                    pg.wait_for_selector("#assist.open"); self.assertIsNone(pg.query_selector("#as-pointing"))
+                self.assertEqual(pg.evaluate("AS.refs.length"), 2)
+                # nowhere to point at: on settings, on the assistant's own page, with a mouse
+                pg.goto(url + "#settings"); pg.wait_for_function("() => S.tab === 'settings'"); pg.evaluate("asShow(true)"); self.assertFalse(pg.is_visible("#as-point"))
+                pg.evaluate("asShow(false)"); pg.goto(url + "#assistant"); pg.wait_for_selector("#as-in"); self.assertFalse(pg.is_visible("#as-point"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            L._open = orig
+            srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=60)
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_ask_about_what_is_right_clicked(self):
         """A right click on a figure, a heading, a chart or a selected text: "ask the AI assistant" puts it above the question; sent,
