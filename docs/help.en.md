@@ -681,6 +681,11 @@ Also per company:
 
 Into the stake account Kontor always books only the difference to the balance in MoneyMoney (purpose with the calculation, e.g. “Anteilswertanpassung: 40 % × 150.000,00 € (Wert Alpha GbR) = 60.000,00 €”, and the mark “#kontor-wert-…”). Payments between you and a company with an equity stake or account mirror count as contributions or withdrawals in the cash flow, and the equity ratio in the balance sheet looks through the companies via the equity stakes.
 
+<a id="rules-value"></a>
+### Company value
+
+For each company you choose what its value is computed from: the balances of its area, its net asset value with your market values, or EBITDA × multiple less debts plus cash; “Calculation” shows every step.
+
 <a id="rules-mirrors"></a>
 ### Account mirrors
 

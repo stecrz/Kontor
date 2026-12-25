@@ -286,7 +286,8 @@ const H = {
   regel_darlehen_h: t('regel_darlehen_h'), regel_gesellschaften_h: t('regel_gesellschaften_h'),
   h_l_name: t('h_l_name'), h_l_aktiv: t('h_l_aktiv'), h_l_art: t('h_l_art'), h_l_text: t('h_l_text'), h_l_excl: t('h_l_excl'), h_l_zinstag: t('h_l_zinstag'),
   h_l_ab: t('h_l_ab'), h_l_gp: t('h_l_gp'), h_l_kt: t('h_l_kt'), h_l_kz: t('h_l_kz'),
-  h_co_anteil: t('h_co_anteil'), h_co_bet: t('h_co_bet'), h_co_gk: t('h_co_gk'), h_gegenbuchungen: t('h_gegenbuchungen'), h_gb_name: t('h_gb_name'), h_gb_konto: t('h_gb_konto'), h_gb_ibans: t('h_gb_ibans'), h_gb_richtung: t('h_gb_richtung'), h_gb_ziel: t('h_gb_ziel'), h_gb_rueck: t('h_gb_rueck'), h_gb_kat: t('h_gb_kat'), h_co_rueck: t('h_co_rueck'), h_co_takt: t('h_co_takt'), h_gk_rueck: t('h_gk_rueck'), h_gk_konto: t('h_gk_konto'), h_gk_kat: t('h_gk_kat'), h_co_schwelle: t('h_co_schwelle'), h_co_gp: t('h_co_gp'),
+  h_co_anteil: t('h_co_anteil'), h_co_bet: t('h_co_bet'), h_fw_verfahren: t('h_fw_verfahren'), h_fw_vielfaches: t('h_fw_vielfaches'), h_fw_zeitraum: t('h_fw_zeitraum'),
+  h_fw_bereinigungen: t('h_fw_bereinigungen'), h_fw_extra: t('h_fw_extra'), h_fw_marktwerte: t('h_fw_marktwerte'), h_co_gk: t('h_co_gk'), h_gegenbuchungen: t('h_gegenbuchungen'), h_gb_name: t('h_gb_name'), h_gb_konto: t('h_gb_konto'), h_gb_ibans: t('h_gb_ibans'), h_gb_richtung: t('h_gb_richtung'), h_gb_ziel: t('h_gb_ziel'), h_gb_rueck: t('h_gb_rueck'), h_gb_kat: t('h_gb_kat'), h_co_rueck: t('h_co_rueck'), h_co_takt: t('h_co_takt'), h_gk_rueck: t('h_gk_rueck'), h_gk_konto: t('h_gk_konto'), h_gk_kat: t('h_gk_kat'), h_co_schwelle: t('h_co_schwelle'), h_co_gp: t('h_co_gp'),
   method: t('12_6_monate_durchschnitt_der'), plan_modell: t('h_plan_modell'),
   inflation: t('ausgaben_steigen_standardmaessig_mit_d'),
   steig_ein: t('jaehrliche_steigerung_der_einnahmen_z'),
@@ -354,7 +355,8 @@ const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkoste
   darlehen_iban: 'rules-loans', darlehen_konto: 'rules-loans', darlehen_quelle: 'rules-loans', zinsmodell: 'rules-loans', rate_list: 'rules-loans', base_override: 'rules-loans',
   h_l_name: 'rules-loans', h_l_aktiv: 'rules-loans', h_l_art: 'rules-loans', h_l_text: 'rules-loans', h_l_excl: 'rules-loans', h_l_zinstag: 'rules-loans', h_l_ab: 'rules-loans',
   h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors', h_gk_konto: 'rules-mirrors', h_gk_kat: 'rules-mirrors', h_gegenbuchungen: 'rules-counter', h_gb_name: 'rules-counter', h_gb_konto: 'rules-counter', h_gb_ibans: 'rules-counter', h_gb_richtung: 'rules-counter', h_gb_ziel: 'rules-counter', h_gb_rueck: 'rules-counter', h_gb_kat: 'rules-counter',
-  h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
+  h_co_rueck: 'rules-back', h_fw_verfahren: 'rules-value', h_fw_vielfaches: 'rules-value', h_fw_zeitraum: 'rules-value', h_fw_bereinigungen: 'rules-value', h_fw_extra: 'rules-value', h_fw_marktwerte: 'rules-value',
+  h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components', gehaertet: 'hardened',
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
@@ -7380,7 +7382,7 @@ function invAccount(inv) {
     if (l.parts.length > 1 || l.parts.some(p => p.direct)) for (const p of l.parts) h += paid(line(esc(CP(p.name)) + (p.direct ? ` <span class="muted">· ${t('inv_direkt')}</span>` : ''), p.total, y => p.years[y] || 0, 'ind1 small'));
   }
   h += line(t('inv_eigenes_geld'), inv.own.total, y => inv.own.years[y] || 0, 'sub');
-  h += line(t('wert'), inv.value, y => inv.years[y].value) + line(t('restschuld'), invNeg(inv.debt), y => invNeg(inv.years[y].debt)) + line(t('inv_eigenkapital'), inv.equity, y => inv.years[y].equity, 'sub');
+  h += line(t('wert') + fwOpen(inv.company && (S.DATA.valuations || {})[inv.company]), inv.value, y => inv.years[y].value) + line(t('restschuld'), invNeg(inv.debt), y => invNeg(inv.years[y].debt)) + line(t('inv_eigenkapital'), inv.equity, y => inv.years[y].equity, 'sub');
   h += line(t('ergebnis'), inv.result, y => inv.results[y], 'sub', true);
   // after tax (a property with an active calculation): its taxable result under Tax at the calculation's rate -- a loss saves tax
   const taxed = r => r.replace('<tr', '<tr data-ex="properties.result.tax"');
@@ -10449,16 +10451,98 @@ async function coTodayBook(card) {
   } catch (e) { toast(e.message, 5000); }
   finally { card.dataset.busy = ''; if (card.isConnected) coToday(card, false); }
 }
+// How a company is valued (companies[].valuation, valuation.py): the method, below it only what it needs -- what was entered for
+// another one stays in the form, hidden, and is saved with it. fwOf reads a card as Kontor keeps it (valuation.clean): a form left
+// as it was saves nothing new
+const FW_ASSETS = ['real_estate', 'tangibles'], FW_WORTH = [...FW_ASSETS, 'participations', 'securities', 'term_investments', 'receivables', 'other'];
+const fwAccts = (bid, roles) => S.KONTEN.filter(k => !k.group && k.area_id === String(bid) && roles.includes(k.role));
+const fwNum = v => (v == null ? '' : Number.isInteger(v) ? v.toLocaleString(LOCALE) : F(v));
+const fwDel = `<button type="button" class="ghost small fw-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button>`;
+const fwIn = (cls, v, key, more = '') => `<input type="text" class="${cls}" value="${esc(v)}" placeholder="${esc(t(key))}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${more}>`;
+const fwAdj = a => `<div class="row tight fw-adj">${fwIn('a-reason', a.reason || '', 'fw_b_grund', ' maxlength="200"')}<input type="text" class="a-amount num" value="${esc(fwNum(a.amount))}" placeholder="${esc('−' + fwNum(120000))}" aria-label="${esc(t('fw_b_betrag'))}" title="${esc(t('fw_b_betrag'))}">`
+  + `<select class="a-per" aria-label="${esc(t('fw_b_je'))}">${['once', 'month', 'year'].map(k => `<option value="${k}"${(a.per || 'once') === k ? ' selected' : ''}>${t(`fw_je_${k}`)}</option>`).join('')}</select>`
+  + `<span class="fw-span"><input type="month" class="a-from" value="${esc(a.from || '')}" aria-label="${esc(t('fw_b_von'))}" title="${esc(t('fw_b_von'))}"><span class="muted">–</span><input type="month" class="a-to" value="${esc(a.to || '')}" aria-label="${esc(t('fw_b_bis'))}" title="${esc(t('fw_b_bis'))}"></span>${fwDel}</div>`;
+function fwWorth(bid, w) {
+  const list = fwAccts(bid, FW_WORTH), lab = acctLabels(list), id = String(w.account || '').split('|')[0].trim();
+  return `<div class="row tight fw-worth"><select class="w-acct" aria-label="${esc(t('fw_w_konto'))}"><option value="">${t('waehlen')}</option>`
+    + list.map(k => `<option value="${esc(k.uuid === id ? w.account : `${k.uuid} | ${k.name}`)}"${k.uuid === id ? ' selected' : ''}>${esc(lab.get(k.uuid))}</option>`).join('')
+    + (id && !list.some(k => k.uuid === id) ? `<option value="${esc(w.account)}" selected>${esc(t('0_nicht_waehlbar', refName(w.account) || w.account))}</option>` : '') + `</select>`
+    + `<input type="text" class="w-amount num" value="${esc(fwNum(w.amount))}" placeholder="${esc(t('fw_w_betrag'))}" aria-label="${esc(t('fw_w_betrag'))}" title="${esc(t('fw_w_betrag'))}">`
+    + `<input type="date" class="w-from" value="${esc(w.from_date || '')}" aria-label="${esc(t('fw_w_ab'))}" title="${esc(t('fw_w_ab'))}">${fwIn('w-reason', w.reason || '', 'fw_w_grund', ' maxlength="200"')}${fwDel}</div>`;
+}
+function fwRows(bid, v, row) {
+  const m = v.method || 'area', per = v.period || 'rolling12', ye = v.year_end || 12, assets = fwAccts(bid, FW_ASSETS);
+  const all = 'data-ex="accounts.rules.companies.value"', on = k => `${all} data-fwm="${k}"${m === k ? '' : ' hidden'}`;          // (a row only of one method)
+  const month = i => new Date(2000, i, 1).toLocaleDateString(LOCALE, {month: 'long'});
+  return row(t('fw_verfahren'), 'h_fw_verfahren', `<div class="row tight"><select class="c-fw">${['area', 'substance', 'ebitda'].map(k => `<option value="${k}"${m === k ? ' selected' : ''}>${t(`fw_m_${k}`)}</option>`).join('')}`
+      + (['area', 'substance', 'ebitda'].includes(m) ? '' : `<option value="${esc(m)}" selected>${esc(m)}</option>`) + `</select></div>`, all)
+    + row(t('fw_vielfaches'), 'h_fw_vielfaches', `<input type="text" class="fw-x" value="${esc((v.multiples || []).map(x => (x.from_date ? x.from_date + ': ' : '') + fwNumX(x.factor)).join('; '))}" placeholder="${esc(t('fw_vielfaches_ph'))}" aria-label="${esc(t('fw_vielfaches'))}">`, on('ebitda'))
+    + row(t('fw_zeitraum'), 'h_fw_zeitraum', `<div class="row tight"><select class="fw-period">${['rolling12', 'year'].map(k => `<option value="${k}"${per === k ? ' selected' : ''}>${t(`fw_z_${k}`)}</option>`).join('')}</select>`
+      + `<label class="chk small fw-ye${per === 'year' ? '' : ' hidden'}">${t('fw_jahresende')} <select class="fw-year-end">${Array.from({length: 12}, (_, i) => `<option value="${i + 1}"${ye === i + 1 ? ' selected' : ''}>${esc(month(i))}</option>`).join('')}</select></label></div>`, on('ebitda'))
+    + row(t('fw_bereinigungen'), 'h_fw_bereinigungen', `<div class="fw-list" data-l="adjustments">${(v.adjustments || []).map(fwAdj).join('')}</div><button type="button" class="small secondary fw-add" data-add="adjustments">${t('fw_b_neu')}</button>`, on('ebitda'))
+    + row(t('fw_extra'), 'h_fw_extra', assets.length || (v.extra || []).length ? acctMulti('fw-extra-in', v.extra || [], k => assets.includes(k), t('keine_2'), t('fw_extra')) : `<span class="small muted">${t('fw_extra_keine')}</span>`, on('ebitda'))
+    + row(t('fw_marktwerte'), 'h_fw_marktwerte', `<div class="fw-list" data-l="worths">${(v.worths || []).map(w => fwWorth(bid, w)).join('')}</div><button type="button" class="small secondary fw-add" data-add="worths">${t('fw_w_neu')}</button>`, on('substance'));
+}
+const fwNumX = v => (v == null ? '' : v.toLocaleString(LOCALE, {maximumFractionDigits: 6, useGrouping: false}));
+function fwOf(card, amount, strict) {
+  const sel = $('.c-fw', card); if (!sel) return null;
+  const v = {}, val = (s, el) => ($(s, el) || {}).value || '';
+  // (a minus as it is typeset: the same; in a field not shown, of another method: what cannot be read is left out, it stops no saving)
+  const num = (x, how) => { const s = String(x).replace(/^\s*[\u2212\u2013]/, '-').trim(), n = s && sel.value !== how ? numIn(s) : null; return !s ? null : sel.value === how ? amount(s) : Number.isNaN(n) ? null : n; };
+  if (sel.value !== 'area') v.method = sel.value;
+  const ms = val('.fw-x', card).split(';').map(x => x.trim()).filter(Boolean).map(rateIn);
+  const bad = sel.value === 'ebitda' && ms.find(x => !x.ok);
+  if (bad && strict) throw new Error(t('fw_vielfaches_unlesbar', bad.text));
+  if (bad) v.unreadable = bad.text;          // (so there is something to save: saving says what cannot be read)
+  const multiples = ms.filter(x => x.ok).map(x => ({from_date: x.from_date, factor: x.percent})).sort((a, b) => (a.from_date < b.from_date ? -1 : a.from_date > b.from_date ? 1 : 0));
+  if (multiples.length) v.multiples = multiples;
+  if (val('.fw-period', card) === 'year') v.period = 'year';
+  if (val('.fw-year-end', card) !== '12') v.year_end = +val('.fw-year-end', card);
+  const adj = $$('.fw-adj', card).map(x => ({amount: num(val('.a-amount', x), 'ebitda'), per: val('.a-per', x), from: val('.a-from', x), to: val('.a-to', x), reason: val('.a-reason', x).trim()})).filter(a => a.amount != null || a.reason || a.from || a.to);
+  if (adj.length) v.adjustments = adj;
+  const ws = $$('.fw-worth', card).map(x => ({account: val('.w-acct', x), amount: num(val('.w-amount', x), 'substance'), from_date: val('.w-from', x), reason: val('.w-reason', x).trim()})).filter(w => w.account || w.amount != null);
+  if (ws.length) v.worths = ws;
+  const extra = $$('.fw-extra-in:checked', card).map(x => x.value);
+  if (extra.length) v.extra = extra;
+  return Object.keys(v).length ? v : null;
+}
+// the way to a company's value, every line with its amount (Valued.derive) -- beside the rules and an investment's worth
+const fwText = r => (typeof r[1] === 'number' ? tn(...r) : t(r[0], ...r.slice(1)));
+const fwLabel = x => (!x.lbl ? CP(x.name) : x.lbl[0] === 'fw_x_betrieb' ? t(x.lbl[0], t(x.lbl[1])) : fwText(x.lbl.map((a, i) => (i && typeof a === 'string' ? CP(a) : a))));
+const fwValues = () => (location.hash.startsWith('#accounts/rules') && RPV.values) || (S.DATA && S.DATA.valuations) || {};
+const fwOpen = d => (d ? ` <a href="#" class="fw-open" data-fw="${esc(d.area)}" title="${esc(t('fw_herleitung_tip'))}">${t('fw_herleitung')}</a>` : '');
+const fwWhy = d => d.unknown.map(fwText).join('; ');
+const fwMonth = mk => mk.slice(5) + '/' + mk.slice(0, 4);
+function fwDrawer(d) {
+  if (!d || drawerAgain('fw|' + d.area)) return;
+  const el = $('#drawer'), eur = v => (v == null ? `<span class="muted">${t('unbekannt')}</span>` : F(v)), pct = pctText(d.share);
+  const line = (label, v, cls = '', sub = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}${sub ? `<div class="muted">${sub}</div>` : ''}</td><td class="num${typeof v === 'number' && v < 0 ? ' neg' : ''}">${typeof v === 'string' ? v : eur(v)}</td></tr>`;
+  const item = x => line(esc(CP(x.name)) + (x.company && fwValues()[x.company] ? ` <a href="#" class="fw-open" data-fw="${esc(x.company)}" title="${esc(t('fw_herleitung_tip'))}">${t('fw_herleitung')}</a>` : ''), x.amount, 'ind1 small',
+    x.lbl ? [fwText(x.lbl), x.reason, x.book != null ? t('fw_buchwert', F(x.book)) : ''].filter(Boolean).map(esc).join(' · ') : '');
+  const rows = d.lines.map(x => x.k === 'group' ? line(esc(fwLabel(x)), x.amount) + (x.items.length > 1 || x.items[0].name !== fwLabel(x) ? x.items.map(item).join('') : '')
+    : x.k === 'factor' ? line(esc(fwLabel(x)), '× ' + fwNumX(x.factor)) : x.k === 'share' ? line(esc(fwLabel(x)), '× ' + pct)
+    : line(esc(fwLabel(x)), x.amount, x.k === 'sum' ? 'sub' : x.k === 'result' ? 'sub fw-end' : '')).join('');
+  const left = d.left.map(x => line(esc(fwLabel(x)), x.amount) + (x.items || []).map(item).join('')).join('');
+  const table = r => `<div class="wrap auto dr-wrap"><table class="plain small dr-fw"><colgroup><col><col class="c-a"></colgroup><tbody>${r}</tbody></table></div>`;
+  el.innerHTML = `${CLOSE_BTN}<h2>${esc(d.name || '')}</h2><div data-ex="drawer.value"><div class="note">${esc(t(['area', 'substance', 'ebitda'].includes(d.method) ? `fw_m_${d.method}` : 'fw_kein_wert'))} · ${esc(t('fw_stand', FD(d.day)))}`
+    + (d.period && d.source === 'cashflow' ? `<br>${esc(t('fw_aus_cashflow', ...d.period.map(fwMonth)))}` : '') + `</div>`
+    + (d.unknown.length ? `<div class="banner small"><b>${t('fw_kein_wert')}</b>: ${esc(fwWhy(d))}${d.ids.length ? ` <a href="#" id="fw-ids">${t('fw_zu_umsaetzen')}</a>` : ''}</div>` : '')
+    + (rows ? table(rows) : '') + (left ? `<h3>${t('fw_nicht_enthalten')}</h3>${table(left)}` : '') + d.notes.map(n => `<div class="note">${esc(fwText(n))}</div>`).join('') + `</div>`;
+  el.classList.add('open'); $('.close', el).onclick = closeDrawer;
+  const ids = $('#fw-ids', el); if (ids) ids.onclick = e => { e.preventDefault(); umsShow({ids: d.ids}, `${d.name || ''} · ${t(d.unknown.some(r => r[0] === 'fw_u_ohne_kategorie') ? 'cf_ohne_kategorie' : 'pos_taxes')}`); };
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.fw-open'); if (!a) return; e.preventDefault(); e.stopPropagation(); fwDrawer(fwValues()[a.dataset.fw]); }, true);
 function companyCard(b, g) {
   // all settings of a company in one card, folded as a loan's row: its head names the company, its share, the participation account
   // and what is open (rulesPreviewShow); a click unfolds the rest (kept open when the page is drawn anew). No account chosen in
   // advance (choosing one starts the bookings)
   const has = b.share != null && b.share !== '', ok = typeof b.share === 'number' && b.share > 0 && b.share <= 1, bid = String(b.id);          // (a wrong one: named by the check)
-  const row = (label, help, field) => `<div class="co-row"><div class="co-l">${label}${hq(help)}</div><div class="co-f">${field}</div></div>`;
+  const row = (label, help, field, attrs = '') => `<div class="co-row"${attrs ? ' ' + attrs : ''}><div class="co-l">${label}${hq(help)}</div><div class="co-f">${field}</div></div>`;
   return `<details class="co-card" data-b="${esc(bid)}" data-keep="co-${esc(bid)}"${g.review ? ' data-review="1"' : ''}${keepOpen('co-' + bid)}><summary class="co-head"><h3>${esc(b.name)}</h3>${reviewMark(g)}`
     + (has ? `<a class="pill ${ok ? 'neutral' : 'warn'}" href="#accounts/areas">${t('anteil_0', pctText(b.share))}</a>` : `<a class="pill warn" href="#accounts/areas">${t('anteil_fehlt')}</a>`) + hq('h_co_anteil')
     + `<span class="r-target small muted">${g.participation ? '→ ' + esc(refName(g.participation)) : ''}</span><span class="r-pv small"></span></summary>`
     + row(t('co_beteiligung'), 'h_co_bet', `${acctSel('c-bet', g.participation, betCandidate(bid), t('keine_2'))}<div class="pv small" data-pv="b" data-ex="accounts.rules.companies.preview"></div>`)
+    + fwRows(bid, g.valuation || {}, row)
     + row(t('co_takt'), 'h_co_takt', `<div class="row tight"><select class="c-takt"><option value="daily" ${g.cycle !== 'monthly' ? 'selected' : ''}>${t('takt_taeglich')}</option><option value="monthly" ${g.cycle === 'monthly' ? 'selected' : ''}>${t('takt_monatlich')}</option></select>`
       + `<button type="button" class="small secondary hold c-heute${g.cycle === 'monthly' && g.participation ? '' : ' hidden'}" disabled title="${esc(holdTip(t('co_heute_tip')))}">${t('co_heute')}</button></div><div class="small muted c-takt-tip">${taktTip(g.cycle)}</div>`)
     + row(t('co_rueck'), 'h_co_rueck', backField(g.retroactive_from))
@@ -10497,7 +10581,7 @@ function pvDrawer(p, title, i = '') {
 // target, actual and difference of every rule, from /api/rules/preview (the configuration as edited, nothing is saved)
 function rulesPreviewShow(rp, r) {
   const eur = v => `${F(v)} €`;
-  RPV.list = [];
+  RPV.list = []; RPV.values = r.values || {};
   $$('.pv, .r-pv, #mirrors .r-target', rp).forEach(x => { x.innerHTML = ''; x.title = ''; });
   for (const p of r.preview || []) {
     if (p.kind === 'loans') {
@@ -10525,6 +10609,11 @@ function rulesPreviewShow(rp, r) {
     const card = $$('.co-card', rp).find(c => c.dataset.b === String(p.area));
     const el = card && p.kind === 'participation' ? $('[data-pv="b"]', card) : null;
     if (el) { card.dataset.today = p.booked_today ? '1' : ''; if (p.soll == null) card.removeAttribute('data-soll'); else card.dataset.soll = p.soll; coToday(card, !$('#save-rules', rp).disabled); }
+    const val = RPV.values[p.area];
+    if (el && p.soll == null && val && val.unknown.length) {          // by its method there is no value: why, and how far it got
+      el.innerHTML = `<span class="pv-unk">${t('fw_kein_wert')}: ${esc(fwWhy(val))}</span> · ${t('ist')} ${eur(p.ist)} ·${fwOpen(val)}`;
+      const head = $('summary .r-pv', card); if (head) head.innerHTML = `<span class="pv-unk">${t('fw_kein_wert')}</span>`;
+    }
     if (!el || p.soll == null) continue;
     const ok = !p.open;
     // target with its calculation (quiet), actual; no difference -- what is to book is listed under Auto bookings
@@ -10532,8 +10621,8 @@ function rulesPreviewShow(rp, r) {
     let h = `${t('soll')} <b>${eur(p.soll)}</b>` + (b && b.share != null ? ` <span class="pv-calc">${t('co_formel', pctText(b.share), eur(p.source))}</span>` : '')
       + ` · ${t('ist')} ${eur(p.ist)}` + (ok ? ` · <span class="pv-ok">✓ ${t('aktuell')}</span>` : '');
     if (p.open) h += ` · ${pvOpen(p, p.open)}`;
-    if ((p.unknown || []).length) h += ` · <span class="pv-unk">${t('monate_unbekannt_0', p.unknown.join(', '))}</span>`;
-    el.innerHTML = h;
+    if ((p.unknown || []).length) h += ` · <span class="pv-unk">${t('monate_unbekannt_0', p.unknown.length > 6 ? p.unknown.slice(0, 6).join(', ') + ELL : p.unknown.join(', '))}</span>`;
+    el.innerHTML = h + (val ? ` ·${fwOpen(val)}` : '');
     const head = $('summary .r-pv', card);          // ... and folded, in its head as a loan's: what is booked, up to date or what is open
     if (head) head.innerHTML = pvBooked(p, 'gebucht_n') + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`);
   }
@@ -10628,8 +10717,8 @@ function collectRules(strict) {
   });
   cfg.companies = $$('#companies .co-card').map(c => ({ area: c.dataset.b, participation: $('.c-bet', c).value,
     retroactive_from: backValue(c), cycle: $('.c-takt', c).value, threshold: parseFloat($('.c-sw', c).value) || 0.01, counterparty: $('.c-gp', c).value.trim(),
-    ...(c.dataset.review ? {review: true} : {}) }))
-    .filter(g => g.participation || g.counterparty);          // a counterparty alone: the name on mirrored bookings
+    ...(v => (v ? {valuation: v} : {}))(fwOf(c, amount, strict)), ...(c.dataset.review ? {review: true} : {}) }))
+    .filter(g => g.participation || g.counterparty || g.valuation);          // a counterparty alone: the name on mirrored bookings; how it is valued stays entered without its account
   cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {accounts: gbAccts(it), ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
     direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value} : {}, it.dataset.review ? {review: true} : {}));
   cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, $('.g-kat', r).value ? {category: $('.g-kat', r).value} : {}, r.dataset.review ? {review: true} : {}))
@@ -12403,7 +12492,7 @@ const SEEK_SET = {
   'accounts/history': ['verlauf_aus_mm_h', 'wp_suche_titel', 'depots_wertverlauf_0', 'saldenverlauf_importieren_0'],
   'accounts/positions': ['kb_titel', 'kategorie_in_moneymoney', 'anl_titel'],
   'accounts/rules': ['auto_buchen', ['regel_darlehen_titel', 'l_darlehenskonto', 'l_zahlungen_von', 'l_gegen_iban', 'oder_text_enthaelt', 'ausschliessen_wenn_text_enthaelt', 'l_zinsmodell', 'l_zinssaetze', 'zinsbuchung', 'l_zinsbasis', 'l_ab', 'kategorie_tilgung', 'kategorie_zinsen'],
-    ['regel_beteiligungen', 'co_beteiligung', 'co_takt', 'co_rueck', 'co_schwelle'], ['co_gegenkonten', 'gk_konto_a', 'gk_konto_b'], ['regel_gegenbuchungen', 'gb_konto', 'gb_ibans', 'gb_richtung', 'gb_ziel']],
+    ['regel_beteiligungen', 'co_beteiligung', 'fw_verfahren', 'fw_vielfaches', 'fw_zeitraum', 'fw_bereinigungen', 'fw_extra', 'fw_marktwerte', 'co_takt', 'co_rueck', 'co_schwelle'], ['co_gegenkonten', 'gk_konto_a', 'gk_konto_b'], ['regel_gegenbuchungen', 'gb_konto', 'gb_ibans', 'gb_richtung', 'gb_ziel']],
   'accounts/tax': ['vermietungs_oberkategorie', 'darlehen_objekt', 'kategorie_steuerposition', ['ust_voranmeldung', 'ust_versteuerung', 'ust_dfv'], 'dl_einst', 'ust_saetze']};
 // folded as the help's search folds, and an umlaut as its vowel: Umsatz finds Umsätze, Bucher and Buecher find Bücher
 const seekFold = s => helpFold(s).replace(/([aou])e/g, '$1');
@@ -13419,6 +13508,8 @@ function bind(main) {
     rp.addEventListener('change', e => {
       if (!e.target.closest('.rule, .co-card, #mirrors')) return;
       if (e.target.classList.contains('f-modell')) e.target.closest('.form').classList.toggle('no-zins', !e.target.value);
+      if (e.target.classList.contains('c-fw')) $$('[data-fwm]', e.target.closest('.co-card')).forEach(x => { x.hidden = x.dataset.fwm !== e.target.value; });
+      if (e.target.classList.contains('fw-period')) $('.fw-ye', e.target.closest('.co-card')).classList.toggle('hidden', e.target.value !== 'year');
       if (e.target.classList.contains('c-takt')) $('.c-takt-tip', e.target.closest('.co-card')).textContent = taktTip(e.target.value);
       if (e.target.classList.contains('c-bet')) $('summary .r-target', e.target.closest('.co-card')).textContent = e.target.value ? '→ ' + refName(e.target.value) : '';
       if (e.target.closest('#counters .acct-multi')) { const it = e.target.closest('.rule'); $('summary .r-name', it).textContent = gbTitle($('.b-name', it).value, gbAccts(it)); $('.b-name', it).placeholder = gbNames(gbAccts(it)); }
@@ -13443,6 +13534,9 @@ function bind(main) {
         const title = gk ? t('co_gegenkonten') + ': ' + gk : box ? (($('.r-name', box) || $('h3', box) || {}).textContent || '') : t('nav_auto_buchungen');
         (po.classList.contains('pv-booked') ? bookedDrawer : pvDrawer)(RPV.list[+po.dataset.pv] || {}, title, po.dataset.pv); return; }
       if (e.target.closest('.rule .del')) { setTimeout(changed); return; }
+      const fwd = e.target.closest('.fw-del'); if (fwd) { fwd.closest('.row').remove(); changed(); return; }
+      const fwa = e.target.closest('.fw-add');          // a line more: an adjustment, a market value
+      if (fwa) { const l = $('.fw-list', fwa.parentElement); l.insertAdjacentHTML('beforeend', fwa.dataset.add === 'worths' ? fwWorth(fwa.closest('.co-card').dataset.b, {from_date: isoToday()}) : fwAdj({})); $('input, select', l.lastElementChild).focus(); return; }
       if (e.target.closest('#add-counter')) {
         $('#counters', rp).insertAdjacentHTML('beforeend', counterForm({_new: true, from_date: isoToday(), direction: 'both'}, $$('#counters .item', rp).length));
         bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; amTicks(it); it.scrollIntoView({block: 'nearest', behavior: glides()}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }

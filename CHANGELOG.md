@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.336 (2026-12-25 19:21)
+- Beteiligungen: Firmenwert je Gesellschaft nach wählbarem Verfahren – Stand des Bereichs (wie bisher), Substanzwert mit deinen Marktwerten oder EBITDA × Vielfaches minus Schulden plus Geld (Konten & Regeln → Buchungsregeln)
+- Beteiligungen: Bereinigungen je Gesellschaft (Geschäftsführergehalt, Einmaliges) mit Betrag, Zeitraum und Grund – daraus das bereinigte EBITDA, vorerst aus dem Cashflow
+- Beteiligungen: „Herleitung“ zeigt jeden Schritt bis zu deinem Anteil, auch über mehrere Gesellschaften – fehlt etwas, steht „Wert unbekannt“ mit dem Grund da und es wird nichts gebucht
+- KI-Assistent: Nennt Verfahren, Wert und Herleitung einer Beteiligung
+- Demo: Die UG ist nach EBITDA bewertet
+
 ## 3.18.335 (2026-12-25 19:12)
 - Auto-Buchungen: am iPhone zwei Zeilen je Buchung, Text ganz lesbar
 - Auto-Buchungen: viele fast gleiche Raten eines Darlehens in einer Zeile, aufklappbar, zusammen aus- und abwählbar

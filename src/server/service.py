@@ -8997,7 +8997,7 @@ def make_handler(app: App):
                 except Exception as e:          # something unexpected in MoneyMoney or the rules: named, the page stays usable
                     log.warning("Rules preview failed (%s)", type(e).__name__)
                     return self._json(200, {"preview": [], "warnings": [tr("s_regeln_fehler") % type(e).__name__], "bookings": 0})
-                return self._json(200, {"preview": res.preview, "warnings": res.warnings, "waits": res.waits, "bookings": len(res.proposals)})
+                return self._json(200, {"preview": res.preview, "values": res.values, "warnings": res.warnings, "waits": res.waits, "bookings": len(res.proposals)})
             if path == "/api/check":
                 if not app.check_lock.acquire(blocking=False):
                     return self._json(409, {"error": tr("s_die_pruefung_laeuft_bereits_bitte")})

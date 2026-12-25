@@ -445,6 +445,7 @@ class Ledger:
         """A copy for planning: own account balances and booking lists, the same (unchanged) transactions."""
         out = Ledger({u: dataclasses.replace(a) for u, a in self.accounts.items()}, self.txs)
         out._next_virtual_id = self._next_virtual_id
+        out._earnings = self.__dict__.setdefault("_earnings", {})          # (valuation.earnings: kept by content, the same for every copy)
         return out
 
     # -- In-Memory-Buchung (fuer Probelauf und Reihenfolge innerhalb eines Laufs)

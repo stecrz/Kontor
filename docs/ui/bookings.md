@@ -17,7 +17,7 @@ waiting); Datum = the booking date it gets (for loans editable; for a mirrored b
 chosen holds the others, whose days are shown as recalculated for it; approved, it is booked only on the day shown); Konto = the offline account booked into, its area small below;
 Art: "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
 reversed sign); "Zinsen" = one month's interest on the loan account (negative for a debt: it grows; positive for a receivable);
-"Wertanpassung" = participation account: the difference between its target (share × the company's net worth) and its balance on
+"Wertanpassung" = participation account: the difference between its target (share × the company's value) and its balance on
 that day; "Kontenspiegel" = a booking of the source account copied with reversed sign (a payment between two areas: dated on
 the day its money came into the other side's bank account); "Gegenbuchung" = a payment with one of a counter rule's IBANs booked
 with reversed sign into the rule's offline account on the payment's day (e.g. a contribution into a capital account) – never
@@ -42,7 +42,7 @@ The purpose the booking gets in MoneyMoney, shown without Kontor's mark (#kontor
 "Annuität 01.10.2026 von <source account>" (kind of payment, its date); interest "Zinsen 10/2026 · 3 % p.a. auf 1.200.000,00 €"
 (month, rate, base = the debt the interest is computed on: yearly model the debt on 31 Dec of the year before, monthly model the
 debt at the end of the month before); value "Anteilswertanpassung: 40 % × 133.000,00 € (Wert <company>) = 53.200,00 €" (share ×
-company value = the target balance – the amount booked is only the difference to the current balance); mirror "<original text> ·
+company value, "(Wert <company>, Substanzwert)" or "…, EBITDA-Multiplikator)" by a method chosen for it = the target balance – the amount booked is only the difference to the current balance); mirror "<original text> ·
 gespiegelt von <account>"; counter booking "<payment's text> · Gegenbuchung zu <account the payment is on>". Grey line below: the rule's name · the category the booking
 gets (in a row that unfolds: named in that row).
 Tags: "geändert" = changed here, not booked yet; "angepasst" = amount recalculated because another booking was left out or changed

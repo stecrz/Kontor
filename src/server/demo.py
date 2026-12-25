@@ -342,7 +342,11 @@ def config(world: World, real: Dict, receipts_dir: str) -> Dict:
                    "detection": {"counter_iban": SELLER_IBAN}, "from_date": world.first_annuity.isoformat(),
                    "interest": {"model": "yearly_base", "rate_list": [{"from_date": purchase.isoformat(), "percent": 3.0}], "booking_day": "with_payment"},
                    "booking": {"counterparty": "Verkäufer", "category_repayment": "Umbuchung", "category_interest": "Finanzierung\\Zinsen"}}],
-        "companies": [{"area": uid("ug"), "participation": u("priv.bet.ug", names["priv.bet.ug"]), "retroactive_from": "all"},
+        # the UG by what it earns (known once it has twelve full months), the GbR by the state of its accounts
+        "companies": [{"area": uid("ug"), "participation": u("priv.bet.ug", names["priv.bet.ug"]), "retroactive_from": "all",
+                       "valuation": {"method": "ebitda", "multiples": [{"from_date": "", "factor": 4}],
+                                     "adjustments": [{"amount": -1500, "per": "month", "from": world.founded.strftime("%Y-%m"), "to": "",
+                                                      "reason": "Übliches Geschäftsführergehalt"}]}},
                       {"area": uid("gbr"), "participation": u("priv.bet.gbr", names["priv.bet.gbr"]), "retroactive_from": "all"}],
         "balance": {"months_back": 48, "accounts_mapping": mapping},
         "cashflow": {"category_to_account": {"Investments\\ETF": u("priv.depot", "Depot")}},
