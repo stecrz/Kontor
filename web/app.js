@@ -6694,7 +6694,7 @@ function bkGroupRow(g, {pick, ed, cols}) {
   const cats = [...new Set(g.rows.map(r => r.v.category).filter(Boolean))], about = [v.rule, ...cats.map(CP)].filter(Boolean).map(esc).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
   const disc = `<button class="disc" aria-expanded="${open}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}" aria-label="${esc(name + ', ' + count)}">${open ? '▾' : '▸'}</button>`;
   const box = pick ? `<td class="c"><input type="checkbox" class="bk-gon" title="${esc(t('bk_gruppe_on_tip'))}" aria-label="${esc(name + ', ' + count)}"></td>` : '', sign = sum < 0 ? 'neg' : 'pos';
-  return `<tr class="bk-g" data-group="${esc(g.key)}">` + (umsNarrow()
+  return `<tr class="bk-g" data-ex="bookings.list.group" data-group="${esc(g.key)}">` + (umsNarrow()
     ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', ')])}${ed && about ? bkLine2([esc(v.rule || ''), esc(cats.map(c => c.split(' / ').pop()).join(', '))]) : ''}</td>`
     : `${box}<td class="nowrap">${disc}${FD(from)}${from === to ? '' : `<div class="small muted">– ${FD(to)}</div>`}</td><td class="bk-acct">${acctCell(name, v.account_id)}</td><td class="bk-art">${kinds.map(esc).join(', ')}</td><td class="num ${sign}">${F(sum)}</td><td>${count}${pill}${sums ? ` <span class="small muted">${sums}</span>` : ''}${about ? `<div class="small muted">${about}</div>` : ''}</td>${cols > 5 ? '<td></td>' : ''}`) + '</tr>';
 }

@@ -23,16 +23,19 @@ the day its money came into the other side's bank account); "Gegenbuchung" = a p
 with reversed sign into the rule's offline account on the payment's day (e.g. a contribution into a capital account) – never
 booked by Kontor on its own, also in "Vollautomatisch": it always waits here. Betrag = € with cents, green positive, red
 negative; struck through when "entfällt". Last column: pencil (change) and ✕ (do not book – moves it to "Nicht gebucht").
+Many of one loan or participation stand in one row that unfolds: bookings.list.group.
+On the iPhone two lines instead of columns: text and amount; below day, account (its area only when another area has an account of
+that name), kind and – while waiting – the category's last name. In an unfolded row the day and kind lead, the text stands below.
+Leaving out or changing a booking moves every later balance of that account, so Kontor recalculates the list at once (nothing is
+booked by that) and books exactly the amounts shown; if MoneyMoney changed meanwhile, it books nothing and shows the new ones.
+
+### bookings.list.group — Zeile für mehrere Buchungen
 Five or more bookings of one loan (repayment and interest) or value adjustments of one participation, from the same rule, stand in
 one row that unfolds (triangle; a click anywhere on the row): Datum = the first and the last day, Konto = the account, which is not
 repeated below, Betrag = the sum of what is ticked (nothing ticked: of all), Text = "N Buchungen" ("n von N Buchungen" when some are
 unticked), beside it the sum per kind, below the rule · the categories they get. Its checkbox chooses or leaves out all of them (a
 dash: some). It starts folded – unfolded when one of them is to be checked ("prüfen"). Mirrored and counter bookings always stand
 alone: each is another payment.
-On the iPhone two lines instead of columns: text and amount; below day, account (its area only when another area has an account of
-that name), kind and – while waiting – the category's last name. In an unfolded row the day and kind lead, the text stands below.
-Leaving out or changing a booking moves every later balance of that account, so Kontor recalculates the list at once (nothing is
-booked by that) and books exactly the amounts shown; if MoneyMoney changed meanwhile, it books nothing and shows the new ones.
 
 ### bookings.list.text — Text
 The purpose the booking gets in MoneyMoney, shown without Kontor's mark (#kontor-…, added when booked). By default: repayment
