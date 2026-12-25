@@ -62,6 +62,7 @@ import property_years
 import realestate
 import reminders
 import deadlines
+import safety
 import depreciation
 import distributions
 import service_charges
@@ -335,21 +336,24 @@ RECEIPT_FILES = ("receipts.json", "receipt-hints.json")       # the receipts and
 LETTER_FILES = ("letters.json",)                              # the letters made (App.letters_issued)
 
 
-def _vat_invoices(app: "App") -> Tuple[Dict[int, List[str]], Dict[int, List[Optional[dict]]]]:
+def _vat_invoices(app: "App") -> Tuple[Dict[int, List[str]], Dict[int, List[Optional[dict]]], List[Tuple[int, str]]]:
     """Of the receipts that are invoices, per transaction: their dates ("": none) -- and what the electronic ones among them say
-    (vat.build_vat: invoices, einvoices)."""
+    (vat.build_vat: invoices, einvoices). The kind of every receipt at a transaction, too (vat.with_receipt)."""
     from receipts import invoice_date_of, kind_of
     bl = Belege(app.store, app.config)
     hints = bl.hints()
     dates: Dict[int, List[str]] = {}
     facts: Dict[int, List[Optional[dict]]] = {}
+    papers: List[Tuple[int, str]] = []
     for e in bl.entries():
         h = hints.get(e.get("id"))
+        if isinstance(e.get("tx_id"), int):
+            papers.append((e["tx_id"], kind_of(e, h)))
         if isinstance(e.get("tx_id"), int) and kind_of(e, h) == "invoice":
             f = (h or {}).get("einvoice")
             dates.setdefault(e["tx_id"], []).append(invoice_date_of(e, h))
             facts.setdefault(e["tx_id"], []).append(dict(f, dated=not e.get("invoice_date")) if einvoice_read.usable(f) else None)
-    return dates, facts
+    return dates, facts, papers
 
 
 def area_of(app: "App", area_id: str) -> Optional[dict]:
@@ -413,38 +417,47 @@ def _vat_return(app: "App", area_id: str, year: int) -> dict:
         return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year)}
     st = app.config.get("tax") or {}
     rows, fx = tax_rows(app, area_id)
-    invoices, einvoices = _vat_invoices(app)
+    invoices, einvoices, papers = _vat_invoices(app)
+    backed = vat_mod.with_receipt((t for t, _, _ in rows), papers)
     rent = vat_rents(app, area_id)
     args = (sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
-    got = vat_mod.build_vat(rows, year, *args, rent, einvoices)
+    got = vat_mod.build_vat(rows, year, *args, rent, einvoices, backed)
     moved = [p for p in got["periods"] if p["state"] == "changed"]
     if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
         by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args, None, einvoices)["periods"]}
         for p in moved:
             p["by_rent"] = not by_paid[p["key"]]
+    got["receipts"] = any(t.id in invoices for t, _, _ in rows)          # (its invoices are kept in Kontor: a missing one is said on the overview)
     got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
     return got
 
 
-def reminders_of(app: "App") -> dict:
+def reminders_of(app: "App", at_mac: bool = True) -> dict:
     """What Kontor points out by itself (reminders.py), each kind only while it is switched on: "vat" -- per area that files VAT
-    returns those due, past their day or changed since; "fixed_rate" -- property loans whose fixed rate ends within a year."""
+    returns those due, past their day or changed since, and the input tax in them without an invoice ("missing", where Kontor keeps the area's); "fixed_rate" -- property loans whose fixed rate ends within a year;
+    "payments" -- those that stand out (payments_unusual, without their bookings); "rent_invoice" -- leases that need a new one; "safety" -- the state of safety (safety_of)."""
     import vat as vat_mod
-    out: Dict[str, list] = {"vat": [], "fixed_rate": []}
+    out: Dict[str, list] = {"vat": [], "fixed_rate": [], "rent_invoice": [],
+                            "payments": [{k: v for k, v in f.items() if k not in ("transactions", "ids")} for f in payments_unusual(app)]}
     today = date.today()
     if reminders.on(app.config, "vat") and app.ledger is not None:
         filed = (app.config.get("tax") or {}).get("vat_filed") or {}
         for area in bereiche_for(app.ledger, app.config):
             if vat_mod.settings(app.config, area["id"]) is None:
                 continue
-            periods = [p for y in (today.year - 1, today.year) for p in (vat_return(app, area["id"], y) or {"periods": []})["periods"]]
+            years = [vat_return(app, area["id"], y) or {"periods": []} for y in (today.year - 1, today.year)]
+            periods = [p for got in years for p in got["periods"]]
             due = reminders.vat_due(periods, filed.get(area["id"]))
             if any(due.values()):
-                out["vat"].append(dict(due, area=area["id"], name=area["name"]))
+                missing = reminders.vat_missing(periods, due) if any(got.get("receipts") for got in years) else None
+                out["vat"].append(dict(due, area=area["id"], name=area["name"], **({"missing": missing} if missing else {})))
     if reminders.on(app.config, "fixed_rate"):
         ticks = (app.config.get("deadlines") or {}).get("done") or {}          # (ticked off under Fristen: said no more)
         out["fixed_rate"] = [{k: v for k, v in x.items() if k != "debt"} for x in rates_ending(app, today)
                              if "rate:%s:%s:%s" % (x["property"], x["loan"], x["until"]) not in ticks]
+    if reminders.on(app.config, "rent_invoice"):
+        out["rent_invoice"] = invoices_due(app)
+    out["safety"] = safety_of(app, at_mac)
     return out
 
 
@@ -508,7 +521,8 @@ def deadlines_of(app: "App") -> dict:
         if im.get("leases"):
             def of_leases() -> List[dict]:
                 state = app.letter_state(pid)
-                got, bad = deadlines.tenancies(im, series, told, {k: v["due"] for k, v in state.items() if v["needed"] and v["issued"]}, today)
+                got, bad = deadlines.tenancies(im, series, told, {k: v["due"] for k, v in state.items() if v["needed"] and v["issued"]}, today,
+                                               reminders.on(cfg, "rent_invoice"))
                 if bad:
                     gaps.append({"text": tr("dl_vertrag_offen", name), "href": at + "?tab=leases"})
                 return got
@@ -583,6 +597,19 @@ def deadlines_change(app: "App", body: dict) -> Tuple[int, dict]:
         app.save_config(dict(copy.deepcopy(app.config), deadlines=kept))
     log.info("Deadlines: %s", act)
     return 200, dict(deadlines_of(app), ok=True)
+
+
+
+
+def safety_of(app: "App", at_mac: bool) -> List[dict]:
+    """The state of safety as "Offen" and Einstellungen → Zugang tell it (safety.py) -- on an iPhone only the wrong sign-ins:
+    what this Mac is asked, and what is put right only there, is told there."""
+    if app.DEMO or not reminders.on(app.config, "safety"):
+        return []
+    if not at_mac:
+        return app.tries.told()
+    return app.tries.told() + safety.of_mac(app.mac_safety(), (app.store.load(safety.FILE, {}) or {}).get("backup"),
+                                            app.devices.all() if app.devices is not None else [], date.today())
 
 
 def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
@@ -1113,8 +1140,11 @@ def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Opti
     made: Dict[str, List[dict]] = {}
     for x in app.letters_issued():
         if x.get("kind") == "statement" and x.get("property") == pid and x.get("period") == period:
-            made.setdefault(str(x.get("lease")), []).append({k: x.get(k) for k in ("number", "date", "balance", "total", "file")})
+            made.setdefault(str(x.get("lease")), []).append({k: x.get(k) for k in ("number", "date", "balance", "total", "file", "e_invoice")})
     st = service_charges.statement(cfg, period, lzs, rows, paid, made, today, vat_on)
+    comp = app.letter_company(next((a for a in app.config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == area_id), {}))
+    for x in st["leases"]:                                      # does its letter carry its figures as an e-invoice too? (None: free of tax)
+        x["e_invoice"] = letters.e_invoice(comp, next(lz for lz in lzs if lz["id"] == x["id"]))
     ids = {b["id"] for b in st["bookings"]}
     with_receipt: Dict[int, int] = {}
     for e in Belege(app.store, app.config).entries() if ids else []:
@@ -1610,6 +1640,61 @@ def category_doubts(app: "App", limit: int = 300) -> dict:
         res = categorize.doubts(kat, app.ledger, bereich_of, hints, None, None, banks, skipped, cut, limit)
         app._doubts = (hints, key, res)
     return res
+
+
+def payments_unusual(app: "App") -> List[dict]:
+    """The payments that stand out (payments.find) of the bank accounts of the areas you categorise, the latest first, each with its
+    bookings -- empty while the hint is switched off (Einstellungen → Allgemein). Kept while nothing they rest on changed."""
+    import payments
+    if app.ledger is None or not reminders.on(app.config, "payments"):
+        return []
+    led, kat, areas, today = app.ledger, categorize.load(app.store), bereiche_for(app.ledger, app.config), date.today()
+    area_of = {a.uuid: b["id"] for b in areas for a in b["leaves"]}
+    roles = account_roles(led, app.config)
+    hints = app.category_hints(kat, area_of, roles)
+    skipped, banks = assign_skipped(app.config, areas), bank_accounts(roles)
+    key = (json.dumps([kat.get("payment_ok") or {}, app.config.get("real_estate") or [], sorted(skipped), sorted(banks)], sort_keys=True, default=str), today)
+    with app._open_lock:
+        cached = getattr(app, "_unusual", None)
+        if cached and cached[0] is hints and cached[1] == key:
+            return cached[2]
+        apart = categorize.transfers(led, area_of)
+        txs = [t for t in led.txs if categorize.needs_category(t, banks) and str(area_of.get(t.account_uuid)) not in skipped and t.id not in apart]
+        cats = {t.id: categorize.effective(kat, t)[0] for t in txs}
+        txs = [t for t in txs if not (cats[t.id] and hints.is_transfer(cats[t.id]))]
+        rent = set()                                         # (the rent of a lease: it tells of its own what is late, leases.status)
+        for im in app.config.get("real_estate") or []:
+            for raw in (im.get("leases") if isinstance(im, dict) and isinstance(im.get("leases"), list) else None) or []:
+                try:
+                    lz = leases.normalized(raw)
+                except (ValueError, TypeError):
+                    continue
+                rent |= {t.id for t in txs if t.amount > 0 and leases.pays(lz, t)}
+        known = {u: a.refresh.date() for u, a in led.accounts.items() if a.refresh is not None and a.refresh.year >= 2005}
+        found = payments.find(txs, area_of, known, today, rent, kat.get("payment_ok") or {})
+        by_id = {t.id: t for t in txs}
+        names = {b["id"]: b["name"] for b in areas}
+        for f in found:
+            its = [by_id[i] for i in f["ids"]]
+            f["area_name"] = names.get(f["area"], "")
+            f["accounts"] = list(dict.fromkeys(led.accounts[t.account_uuid].name for t in reversed(its) if t.account_uuid in led.accounts))
+            f["transactions"] = [{"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "purpose": t.purpose[:400],
+                                  "account": led.accounts[t.account_uuid].name if t.account_uuid in led.accounts else ""} for t in reversed(its)]
+        app._unusual = (hints, key, found)
+    return found
+
+
+def invoices_due(app: "App") -> List[dict]:
+    """The leases whose Dauermietrechnung no longer holds: [{property, name, tenant, month}] -- of an area Kontor made one for before
+    (whoever writes them elsewhere is not told of each)."""
+    made = {str(x.get("area") or "") for x in app.letters_issued() if x.get("kind") == "rent_invoice"}
+    out = []
+    for im in (app.config.get("real_estate") or []) if made else []:
+        if isinstance(im, dict) and im.get("leases") and str(im.get("area") or "") in made:
+            tenants = {str(l.get("id")): str(l.get("tenant") or "") for l in im["leases"] if isinstance(l, dict)}
+            out += [{"property": str(im.get("id")), "name": str(im.get("name") or ""), "tenant": tenants.get(lid, ""), "month": x["due"]}
+                    for lid, x in app.letter_state(str(im.get("id"))).items() if x["needed"]]
+    return sorted(out, key=lambda x: (x["month"], x["name"], x["tenant"]))
 
 
 def id_list(v: Any) -> List[int]:
@@ -2349,6 +2434,8 @@ class App:
     _price_busy = False
     _lease_series: Optional[Dict[str, float]] = None
     _price_tried: Optional[float] = None              # the last try of this run (price_refresh_soon), kept or not
+    _mac_safety: Tuple[float, dict] = (0.0, {})       # what this Mac said about its safety, and when (mac_safety)
+    _mac_asked = 0.0                                  # ... when it was asked last
     _lease_look_said = 0.0                            # when a failed look of lease_prices was last logged           # the index the last report was built with (lease_prices)
 
     @property
@@ -2383,7 +2470,7 @@ class App:
         self.config = merged_config(store.load("config.json", {}) or {}) if store.is_open else merged_config({"ui": access.start_settings(data_dir)})
         self._open_lock = threading.Lock()
         self.apply_language()
-        self.sessions = auth.Sessions(idle_minutes=int(self.config["ui"].get("lock_minutes", 15)))
+        self.sessions, self.tries = self._watched_sessions()
         self.ledger: Optional[Ledger] = None            # letzter Stand aus MoneyMoney
         self.ledger_time: Optional[datetime] = None
         self.umsaetze, self.tx_lists = None, TxLists()  # the last report's transactions (else transactions.json); the page's lists of them, sent in parts
@@ -3723,7 +3810,7 @@ class App:
             entry = {"number": no, "kind": "statement", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
                      "tenant": lz["tenant"], "period": period, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
                      "costs": row["costs"], "vat": row["vat"], "total": row["total"], "prepaid": row["prepaid"], "balance": row["balance"],
-                     "rate": row["rate"], "company": comp["name"]}
+                     "rate": row["rate"], "company": comp["name"], "e_invoice": letters.e_invoice(comp, lz) == []}
             try:
                 with os.fdopen(fd, "wb") as f:
                     f.write(pdf)
@@ -4966,6 +5053,7 @@ class App:
     def _schedule_pass(self) -> bool:
         """One pass of the schedule, waiting at its end until the next is due. True: the service starts anew (the schedule ends)."""
         self.exposure_tick()                         # "tailscale serve"/Funnel: looked at again in the background (EXPOSURE_SECONDS)
+        self.mac_safety()                            # FileVault, Time Machine: the same, every few hours
         if not self.store.is_open:                   # nobody signed in since the start: nothing reads the data -- the schedule waits
             try:
                 if self.restart_if_code_changed():
@@ -5433,6 +5521,7 @@ class App:
                 self.rule_proposals(categorize.load(self.store))
                 category_doubts(self)
                 filter_transactions(self, {"q": "a"})          # (what a search of Umsätze & Belege reads: its first letter waits for nothing)
+                payments_unusual(self)
             except Exception as e:                       # (locked meanwhile, a file that does not open): the page works it out itself
                 log.debug("Categories not worked out ahead: %s", type(e).__name__)
 
@@ -6004,6 +6093,36 @@ class App:
         a = getattr(self, "_assistant", None)
         return a.meaning_work() if a is not None else None
 
+    def _watched_sessions(self) -> Tuple["auth.Sessions", "safety.Tries"]:
+        """The sessions and the count of the wrong sign-ins (before anyone signed in too); the Mac is asked about its safety."""
+        sessions, tries = auth.Sessions(idle_minutes=int(self.config["ui"].get("lock_minutes", 15))), safety.Tries(self.store)
+        sessions.on_fail = lambda remote: tries.wrong(remote, not auth.is_loopback(remote))
+        self.mac_safety()
+        return sessions, tries
+
+    def mac_safety(self, anew: bool = False) -> dict:
+        """What this Mac says about its safety (FileVault, Time Machine) -- asked beside the page, which never waits for it: every
+        three hours (the schedule) and, while something is wrong, at every look (half a minute apart at least), so that what was
+        put right soon goes. An answer older than six hours says nothing any more. anew: Time Machine was just told something else."""
+        (at, got), now = self._mac_safety, time.time()
+        wrong = got.get("filevault") == "off" or got.get("destination") is False or got.get("time_machine") == "excluded"
+        if sys.platform == "darwin" and not self.DEMO and (anew or abs(now - self._mac_asked) > (30 if wrong else 3 * 3600)):
+            self._mac_asked = now
+
+            def ask() -> None:
+                said = {"filevault": safety.filevault(), "destination": safety.destination(), "time_machine": timemachine_status(self.data_dir)}
+                if self._mac_asked == now:                   # (asked anew meanwhile: that answer counts)
+                    self._mac_safety = (now, said)
+            threading.Thread(target=ask, name="kontor-safety", daemon=True).start()
+        return got if abs(now - at) <= 6 * 3600 else {}
+
+    def backup_made(self, day: Any) -> None:
+        """The day of the last backup is kept (how long ago it is: safety.py) -- a backup made or restored never fails for it."""
+        try:
+            self.store.update(safety.FILE, lambda d: d.update(backup=safety.later(d.get("backup"), day, date.today())), {})
+        except (OSError, StoreError) as e:
+            log.warning("The day of the backup not kept: %s", type(e).__name__)
+
     def conflicts_count(self, kat: Optional[dict] = None) -> int:
         """How many conflicts are open -- kept per state read from MoneyMoney; counted anew with another one, and where the
         categories' state is saved (kat given). Nothing read yet (signed in a moment ago): none known, nothing kept."""
@@ -6063,7 +6182,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/tran
                         "/api/properties/invoice", "/api/properties/charges/letter", "/api/properties/index_letter",       # (a letter made: a file written into the receipts folder)
                         "/api/properties/reminder",                                                  # (likewise)
                         "/api/area_report", "/api/area_report/file",                                 # (a report made: likewise)
-                        "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
+                        "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open", "/api/safety", "/api/safety/mine",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
                         "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel", "/api/assistant/model/delete",
@@ -8644,8 +8763,10 @@ def make_handler(app: App):
             if self._loopback() and app.exposure_block():
                 return self._refuse_exposed(app.exposure_block() or "exposed", "sign-in", read=False)
             if body.get("demo") is not True:
+                app.tries.right(remote, not auth.is_loopback(remote))
                 s = app.sessions.create(remote, via, device=device)
                 return self._json(200, {"ok": True, "csrf": s["csrf"]}, self._set_cookie(s["token"]))
+            app.tries.opened()
             try:
                 s = app.demo_box.open_session(remote, make_handler, via, opened_by=device)
             except ValueError as e:
@@ -8958,7 +9079,9 @@ def make_handler(app: App):
                 got = tax_package(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_steuerpaket_kein_bereich")})
             if path == "/api/reminders":                    # what Kontor points out by itself under "Offen": deadlines (reminders.py)
-                return self._json(200, reminders_of(app))
+                return self._json(200, reminders_of(app, self._loopback()))
+            if path == "/api/safety":                       # the state of safety alone (Einstellungen → Zugang: wrong sign-ins)
+                return self._json(200, {"safety": safety_of(app, self._loopback())})
             if path == "/api/deadlines":                    # Fristen & Termine: the dates of the next twelve months (deadlines.py)
                 return self._json(200, deadlines_of(app))
             if path == "/api/vat/rates":                    # the categories of these areas with their VAT (Konten & Regeln → Steuer)
@@ -9287,13 +9410,13 @@ def make_handler(app: App):
                 res["written"] = len((app.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {})      # entered by Kontor (to take back)
                 res["conflicts"] = len(categorize.open_conflicts(kat, app.ledger))      # yours waited, MoneyMoney got another meanwhile (the tab Konflikte)
                 res["rule_proposals"] = len(app.rule_proposals(kat))
-                res["doubts"] = category_doubts(app)["groups_total"]       # categories that make no sense to Kontor (the tab Auffällig)
+                res["doubts"] = category_doubts(app)["groups_total"] + len(payments_unusual(app))       # the tab Auffällig: categories that make no sense to Kontor, payments that stand out
                 res["local"] = self._may_change(s)
                 return self._json(200, res)
             if path == "/api/categories/doubts":
                 if app.ledger is None:
-                    return self._json(200, {"groups": [], "groups_total": 0, "count": 0})
-                return self._json(200, dict(category_doubts(app), local=self._may_change(s)))
+                    return self._json(200, {"groups": [], "groups_total": 0, "count": 0, "payments": []})
+                return self._json(200, dict(category_doubts(app), payments=payments_unusual(app), local=self._may_change(s)))
             if path == "/api/categories/proposals":
                 if app.ledger is None:
                     return self._json(200, {"proposals": []})
@@ -9795,6 +9918,7 @@ def make_handler(app: App):
             except ValueError:
                 return self._json(409, {"error": tr("s_pk_zu_viele")})
             app.sessions.clear_fails(remote)
+            app.tries.right(remote, not auth.is_loopback(remote))
             log.info("Device %s added from %s", dev["id"], remote)
             s = app.sessions.create(remote, "passkey", device=dev["id"])
             return self._json(200, {"ok": True, "csrf": s["csrf"]}, self._set_cookie(s["token"]))
@@ -10433,6 +10557,10 @@ def make_handler(app: App):
             if path == "/api/report/rebuild":
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested")
                 return self._json(200, {"ok": ok, "text": err, "report": app.bericht_status()})
+            if path == "/api/safety/mine":                   # the wrong sign-ins the page showed were yours: not told any more
+                n = app.tries.mine(body.get("away"), body.get("at"))
+                log.info("Wrong sign-ins confirmed as one's own: %d (%s), by %s", n, "other devices" if body.get("away") else "this Mac", self._remote())
+                return self._json(200, {"ok": True})
             if path == "/api/backup":
                 # a complete backup, encrypted with a password of its own (kept nowhere): at the Mac or from an added iPhone (Face ID)
                 st = app.store.load("state.json", {}) or {}
@@ -10444,6 +10572,7 @@ def make_handler(app: App):
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
+                app.backup_made(date.today())
                 without = sich["accounting"].get("left_out") or 0
                 log.info("Encrypted backup of all settings created%s", " (%d bookkeeping files only as read, not the file itself: too large together)" % without if without else "")
                 if without:                              # (beside the encrypted part, for the page to say)
@@ -10467,6 +10596,7 @@ def make_handler(app: App):
                         teile.append(tr("s_teil_gedaechtnis"))
                 except Exception as e:                   # a file that cannot be written: the rest of the backup is restored all the same
                     log.warning("Backup: the assistant's memory not restored in full (%s)", type(e).__name__)
+                app.backup_made(sich.get("created"))
                 log.info("Backup restored: %s", ", ".join(teile))
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="backup restored") if app.ledger is not None else (False, None)
                 narrower = ((app.config.get("ui") or {}).get("bind") or "127.0.0.1") != listened      # the backup says: only this Mac
@@ -10481,7 +10611,7 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
                 if self._wrong_password(body.get("password")):
                     return
-                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID]
+                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID, safety.FILE]
                 if body.get("with_password"):
                     dateien.append("auth.json")
                 for name in dateien:
@@ -10506,6 +10636,7 @@ def make_handler(app: App):
                     app._search_idx = None
                 app.kept.clear()                         # ... and what was worked out from them
                 forget_calculations()
+                app.tries.forget()
                 app.sessions.drop_all()
                 app.demo_box.end()
                 access.write_start(app.data_dir, app.config)      # the access as after a fresh setup (only this Mac) from the next start
@@ -10562,6 +10693,7 @@ def make_handler(app: App):
                 if not mac:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
                 ok, text = timemachine_set(bool(body.get("exclude")), app.data_dir)
+                app.mac_safety(anew=True)
                 return self._json(200, {"ok": ok, "text": text, "status": timemachine_status(app.data_dir)})
             return self._json(404, {"error": "unknown"})
 
@@ -10850,6 +10982,16 @@ def make_handler(app: App):
                                     mine.pop(str(t.id), None)          # (said again: the newest, the last to go)
                                     mine[str(t.id)] = cat
                         kat["doubt_ok"] = dict(list(mine.items())[-categorize.DOUBT_OK_MAX:])
+                        categorize.save(app.store, kat)
+                # payments that stand out you looked at ("In Ordnung"): only ones shown -- not told of again (what they rest on is in the key)
+                keys = {x for x in (body.get("payments_ok") if isinstance(body.get("payments_ok"), list) else [])[:2000] if isinstance(x, str)}
+                keys &= {f["key"] for f in payments_unusual(app)} if keys else set()
+                if keys:
+                    with categorize.LOCK:
+                        kat = categorize.load(app.store)
+                        mine = dict(kat.get("payment_ok") or {})
+                        mine.update({k: date.today().isoformat() for k in sorted(keys)})
+                        kat["payment_ok"] = dict(list(mine.items())[-categorize.DOUBT_OK_MAX:])
                         categorize.save(app.store, kat)
                 return self._json(200, {"ok": True})
             if path == "/api/categories/proposals":
@@ -11643,9 +11785,10 @@ def _categories_form(d: Any) -> bool:
         if not isinstance(r, dict) or not all(_opt(r.get(k), str) for k in ("id", "category", "iban", "name_is", "purpose_contains", "source")) \
                 or not (r.get("hits") is None or _is_num(r["hits"])):
             return False
-    if not (d.get("doubt_ok") is None or (isinstance(d["doubt_ok"], dict) and len(d["doubt_ok"]) <= categorize.DOUBT_OK_MAX
-                                          and all(isinstance(k, str) and isinstance(v, str) for k, v in d["doubt_ok"].items()))):
-        return False
+    for said in ("doubt_ok", "payment_ok"):
+        if not (d.get(said) is None or (isinstance(d[said], dict) and len(d[said]) <= categorize.DOUBT_OK_MAX
+                                        and all(isinstance(k, str) and isinstance(v, str) for k, v in d[said].items()))):
+            return False
     return d.get("rule_done") is None or (isinstance(d["rule_done"], list) and all(isinstance(x, str) for x in d["rule_done"]))
 
 

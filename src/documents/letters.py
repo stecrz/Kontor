@@ -435,8 +435,8 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
     """The service charge statement of one lease (row: its part of st, service_charges.statement), number no, made on the day
     made: the period and the tenant's time in it, every cost with its total, its key with the building's total and the tenant's
     part, the tenant's share; the VAT where the landlord opted for it; the advances paid deducted, what is owed or refunded and
-    by when; the shares of § 35a EStG for a home; a new advance where one was entered. ValueError where the company's details
-    lack what it needs."""
+    by when; the shares of § 35a EStG for a home; a new advance where one was entered; with tax and everything it needs
+    (e_invoice), the same as XML goes along in it. ValueError where the company's details lack what it needs."""
     if missing(c):
         raise ValueError("company")
     to = recipient(lease, P.HELVETICA[0] if fonts is None else fonts[0])
@@ -446,17 +446,19 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
     let.title("Betriebskostenabrechnung Nr. %s" % no)
     units = ", ".join(u["name"] for u in lease.get("units") or [] if u.get("name"))
     span = "%s – %s" % (_dm(st["from"]), _dm(st["to"], True))
+    structured = row["taxable"] and e_invoice(c, lease) == []
     own = "%s – %s (%d von %d Tagen)" % (_dm(row["from"]), _dm(row["to"], True), row["days"], row["period_days"]) if row["days"] < row["period_days"] else ""
     let.refs([("Bezug", "Mietvertrag" + (" " + lease["contract"] if lease.get("contract") else "") + " (Beginn %s)" % month_de(lease["start"])),
               ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units), ("Abrechnungszeitraum", span),
-              ("Ihr Nutzungszeitraum", own)])
+              ("Ihr Nutzungszeitraum", own),
+              ("E-Rechnung", "%s nach %s, in dieser Datei als %s" % (einvoice.FORMAT, einvoice.LEVEL, einvoice.NAME) if structured else "")])
     let.para("Sehr geehrte Damen und Herren,", after=8)
     let.para("für den Abrechnungszeitraum rechnen wir die Betriebskosten wie folgt ab: je Kostenart die Gesamtkosten des Hauses, "
              "der Verteilerschlüssel mit seiner Gesamtmenge und Ihrem Anteil daran, und Ihr Betrag." +
              (" Nach Fläche, Einheiten und Personen verteilte Kosten tragen Sie für Ihren Nutzungszeitraum." if any(ln["timed"] for ln in row["lines"]) else ""),
              after=10)
     tax = row["taxable"]
-    rows, lines = [], []
+    rows, lines, shares, notes = [], [], [], ["Betriebskostenabrechnung für den Abrechnungszeitraum %s" % span + (", Ihr Nutzungszeitraum %s" % own if own else "")]
     for ln in row["lines"]:                     # (one line per kind of cost: two categories of one kind together)
         # (a category by its kind of § 2 BetrKV -- "other operating costs" by its own name: only what was agreed one by one counts)
         name = ln["name"] if (not str(ln["item"]).startswith("c:") or ln["kind"] == "17") and ln["name"] else NAMES_SC.get(ln["kind"], ln["name"])
@@ -477,6 +479,7 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
         q = lambda v: "–" if v is None else (_de(round(v, 2), 0) + (" " + unit if unit else ""))   # (persons on average: 3,51)
         key = {"area": "Fläche", "units": "Einheiten", "persons": "Personen", "consumption": "Verbrauch", "direct": "Einzelabrechnung"}[ln["key"]]
         rows.append(([name, _de(ln["total"]), "", key, q(None if ln["key"] == "direct" else ln["base_total"]), q(ln["measure"]), _de(ln["amount"])], "row"))
+        shares.append((name, "Gesamtkosten %s, %s" % (euro(ln["total"]), key) + ("" if ln["key"] == "direct" else ": Ihr Anteil %s von %s" % (q(ln["measure"]), q(ln["base_total"]))), ln["amount"]))
     rows.append((["Summe Ihrer Kosten" + (" (netto)" if tax else ""), "", "", "", "", "", _de(row["costs"])], "subtotal"))
     let.table([("Kostenart", 0.25, "left"), ("Gesamtkosten" + (" netto" if tax else ""), 0.16, "right"), ("", 0.03, "left"),   # (room between
                ("Schlüssel", 0.15, "left"), ("Gesamt", 0.13, "right"), ("Ihr Anteil", 0.13, "right"), ("Ihr Betrag", 0.15, "right")], rows)  # a figure and a word)
@@ -497,19 +500,28 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
         bv = row["balance_vat"] or 0.0
         nv, what = round(bal - bv, 2), "Die Nachzahlung" if bal > 0 else "Das Guthaben"
         if nv * bal >= 0 and bv * bal >= 0:
-            let.para("%s enthält %s Umsatzsteuer (%s) auf %s netto." % (what, euro(abs(bv)), _percent(row["rate"]), euro(abs(nv))))
+            notes.append("%s enthält %s Umsatzsteuer (%s) auf %s netto." % (what, euro(abs(bv)), _percent(row["rate"]), euro(abs(nv))))
         else:                                    # (net and VAT of opposite signs: each as it goes into the balance)
             d = 1 if bal > 0 else -1
-            let.para("%s setzt sich zusammen aus %s netto und %s Umsatzsteuer (%s)." % (what, euro(d * nv), euro(d * bv), _percent(row["rate"])))
-    if bal > 0:
-        by = date.fromordinal(made.toordinal() + 30).strftime("%d.%m.%Y")
-        let.para("Bitte überweisen Sie die Nachzahlung von %s bis zum %s%s." % (euro(bal), by, " auf das unten genannte Konto" if c["iban"] else ""))
+            notes.append("%s setzt sich zusammen aus %s netto und %s Umsatzsteuer (%s)." % (what, euro(d * nv), euro(d * bv), _percent(row["rate"])))
+        let.para(notes[-1])
+    due = date.fromordinal(made.toordinal() + 30) if bal > 0 else None
+    if due:
+        pay = "Bitte überweisen Sie die Nachzahlung von %s bis zum %s%s." % (euro(bal), due.strftime("%d.%m.%Y"), " auf das unten genannte Konto" if c["iban"] else "")
     elif bal < 0:
-        let.para("Das Guthaben von %s überweisen wir Ihnen in den nächsten Tagen." % euro(-bal))
+        pay = "Das Guthaben von %s überweisen wir Ihnen in den nächsten Tagen." % euro(-bal)
     else:
-        let.para("Ihre Vorauszahlungen decken Ihre Kosten genau.")
-    let.para("Der Vermieter hat nach § 9 UStG auf die Steuerbefreiung der Vermietung verzichtet." if tax else
-             "Die Vermietung ist nach § 4 Nr. 12 Buchstabe a UStG von der Umsatzsteuer befreit.")
+        pay = "Ihre Vorauszahlungen decken Ihre Kosten genau."
+    let.para(pay)
+    notes.append("Der Vermieter hat nach § 9 UStG auf die Steuerbefreiung der Vermietung verzichtet." if tax else
+                 "Die Vermietung ist nach § 4 Nr. 12 Buchstabe a UStG von der Umsatzsteuer befreit.")
+    let.para(notes[-1])
+    if structured and no != PREVIEW_SC:                               # (a preview shows the line, it carries nothing)
+        if row["prepaid"]:                       # (what the letter's table deducts: the net and the VAT in the advances)
+            notes.insert(1, "Abzüglich Ihrer Vorauszahlungen: %s netto zuzüglich %s darauf entfallender Umsatzsteuer (%s), zusammen %s."
+                         % (euro(round(row["prepaid"] - pv, 2)), euro(pv), _percent(row["rate"]), euro(row["prepaid"])))
+        let.w.attach(einvoice.NAME, einvoice.statement(c, lease, row, shares, no, made, due, notes, pay),
+                     "text/xml", "E-Rechnung (%s, %s)" % (einvoice.FORMAT, einvoice.LEVEL), einvoice.metadata())
     s35 = row.get("s35a") or {}
     if s35:
         let.para("Darin enthalten sind Aufwendungen nach § 35a EStG (Ihr Anteil an den Arbeitskosten), die Sie in Ihrer "

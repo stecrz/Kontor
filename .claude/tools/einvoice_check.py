@@ -54,19 +54,19 @@ def fetched(what, folder):
 
 
 def invoices(folder, n):
-    """n invoices of random made-up companies and leases, as the tests draw them (test_letters.EInvoice), and one with an embedded font."""
+    """n invoices of random made-up companies and leases and as many service charge statements, as the tests draw them
+    (test_letters.EInvoice), and one with an embedded font."""
     sys.path.insert(0, os.path.join(HERE, "tests"))
     import random
     import test_letters as T
     t, made = T.EInvoice("test_random_e_invoices"), []
-    real = T.LT.rent_invoice
-
-    def kept(*a, **kw):
-        made.append(real(*a, **kw))
-        return made[-1]
-    T.LT.rent_invoice = kept
+    for name in ("rent_invoice", "charges_statement"):
+        def kept(*a, real=getattr(T.LT, name), **kw):
+            made.append(real(*a, **kw))
+            return made[-1]
+        setattr(T.LT, name, kept)
     for seed in range(n):
-        t.random_case(random.Random("e-invoice %d" % seed))
+        t.random_case(random.Random("e-invoice %d" % seed)); t.random_statement(random.Random("statement %d" % seed))
     faces = []
     for p in sorted(glob.glob("/usr/share/fonts/**/*Sans-Regular.ttf", recursive=True) + glob.glob("/usr/share/fonts/**/*Sans.ttf", recursive=True)):
         with open(p, "rb") as f:

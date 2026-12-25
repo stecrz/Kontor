@@ -78,7 +78,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "fetch": {"online": [], "offline": []},      # eigene Festlegung: Konto wird von MoneyMoney abgerufen / nicht (sonst erkannt)
     "not_book": [],      # bookings of the rules you chose not to book: {"key": account|mark, "date", "amount", "account", "kind", "text", "rule", "since"}
     "updates": {"repo": "stecrz/Kontor", "check_mode": "daily"},   # check_mode: daily | weekly | off
-    "reminders": {"vat": True, "fixed_rate": True, "cash": True},   # what Kontor points out by itself under "Offen" (reminders.py)
+    "reminders": {"vat": True, "fixed_rate": True, "cash": True, "payments": True, "rent_invoice": True, "safety": True},   # what Kontor points out by itself under "Offen" (reminders.py)
     "deadlines": {"own": [], "done": {}},     # Fristen & Termine (deadlines.py): your own dates; the ticks (key -> its day); the calendar file's mark. Changed only there
     "assistant": {},     # the assistant (assistant.py: its switch, model, rights): changed only under Einstellungen -> Assistent, at the Mac
     "ui": {"lock_minutes": 15, "touchid": True, "port": 8765, "bind": "127.0.0.1", "tls_cert": "", "tls_key": "", "webapp": False},
@@ -1963,6 +1963,7 @@ def calculated(inputs: Any, today: date) -> dict:
         got["partners"] = realestate.taxed_partners(o)
         got["utilities_month"] = realestate._f(o["rent"].get("utilities_month"))
         got["deductible_loans"] = [str(x.get("name")) for x in o["loans"] if x.get("deductible", True)]
+        got["input_notes"] = dict(realestate.notizen(res["inputs"]))          # (where its inputs come from, as written beside them)
         return got
     return _calculations.get([inputs, today.isoformat(), i18n.lang()], make)
 
@@ -2733,6 +2734,8 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
                  "documents": im.get("documents") or [], "notes": im.get("notes") or ""}
         if r and "error" not in r:
             entry.update({"figures": r["figures"], "years": r["years"], "hints": r["hints"], "loan_names": r["loan_names"], "start": r["start"]})
+            if r["input_notes"]:          # (where its inputs come from, as written beside them: the assistant's)
+                entry["input_notes"] = r["input_notes"]
             try:
                 entry["target_actual"] = immo_soll_ist(ledger, config, im, r, roles, today, read)
             except Exception as e:  # pragma: no cover
@@ -2776,9 +2779,10 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
             log.warning("Letters register unreadable: leases reckoned as if nothing were told")
             reg = {}
         pacht = lease_rows(ledger, config, bereiche, today, (state or {}).get(price_index.STATE), reg.get("issued") if isinstance(reg, dict) else None)
+        fremd = leases.unclaimed(ledger, config, bereiche, today)
     except Exception:  # pragma: no cover
         log.exception("Leases failed")
-        pacht = {}
+        pacht, fremd = {}, {}
     for bid, ds in datasets.items():
         if "error" not in ds:
             log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s), %d bookings, %.1f s", str(bid)[:8],
@@ -2818,6 +2822,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "investments_loose": lose,
         "valuations": werte,
         "leases": pacht,
+        "rent_unclaimed": fremd,
         "budgets": budgets,
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "categories", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),

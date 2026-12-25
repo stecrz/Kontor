@@ -228,10 +228,12 @@ def loans(im: dict, inputs: dict, res: dict, today: date, ending: Iterable[dict]
     return out
 
 
-def tenancies(im: dict, series: Dict[str, float], told: dict, letters_due: Dict[str, Optional[str]], today: date) -> Tuple[List[dict], int]:
+def tenancies(im: dict, series: Dict[str, float], told: dict, letters_due: Dict[str, Optional[str]], today: date,
+              named: bool = False) -> Tuple[List[dict], int]:
     """The dates of a property's leases (leases.py): what the index lets the rent rise by and until when the tenant must have the
     letter; a rent set by the index still to be told; the steps and yearly raises to come and the rents already entered; the
-    end; the invoice to be replaced (letters_due: lease -> the month a new one is due from). (items, leases that cannot be read)"""
+    end; the invoice to be replaced (letters_due: lease -> the month a new one is due from; named: the hint
+    "rent_invoice" is on). (items, leases that cannot be read)"""
     pid, out, bad = str(im.get("id") or ""), [], 0
     last, now = until(today), "%04d-%02d" % (today.year, today.month)
     ahead = (last - today).days
@@ -284,7 +286,7 @@ def tenancies(im: dict, series: Dict[str, float], told: dict, letters_due: Dict[
         if m and leases.first_day(m) <= last and not over(m):
             # (replaced from a month that began already: late; a first one, from this month on: this month)
             day = leases.first_day(m) if m > now else month_end(now) if m == now else leases.first_day(m)
-            out.append(item("invoice", key(m), day, tr("dl_rechnung"), say(tr("dl_rechnung_ab", month_long(m))), month_only=m == now, overdue=m < now, **base))
+            out.append(item("invoice", key(m), day, tr("dl_rechnung"), say(tr("dl_rechnung_ab", month_long(m))), month_only=m == now, overdue=m < now, now=named, **base))
     return out, bad
 
 
