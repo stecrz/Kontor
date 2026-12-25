@@ -1592,23 +1592,29 @@ def receipt_tx(app: "App", tid: Any, ums: Optional[dict] = None) -> Optional[dic
     return dict(t, entity_name=names.get(t["entity"], ""))
 
 
+def receipt_mine(app: "App", fields: dict) -> dict:
+    """What a receipt says, an electronic invoice the user wrote taken as theirs (receipt_text.of_mine)."""
+    return receipt_text.of_mine(fields, app.ledger.own_ibans() if app.ledger is not None else ())
+
+
 def receipt_matches(app: "App", fields: dict, amount: Optional[float], day: Optional[str], name: str) -> List[dict]:
-    """The transactions a receipt the assistant was given may belong to (receipt_text.candidates) -- with the other side's IBAN
-    from the ledger (it is not in the list the pages get)."""
-    ibans = {t.id: t.counter_iban for t in app.ledger.txs if t.counter_iban} if app.ledger is not None else {}
-    rows = [dict(t, counter_iban=ibans.get(t["id"], "")) for t in app.umsatzliste() if not t.get("transfer")]
-    return receipt_text.candidates(fields, rows, amount, day, name)
+    """The transactions a receipt the assistant was given may belong to (receipt_text.candidates) -- with the other side's IBAN,
+    the whole purpose and the end-to-end reference from the ledger (the list the pages get has a short purpose, neither of the others)."""
+    whole = {t.id: {"counter_iban": t.counter_iban or "", "purpose": t.purpose, "e2e": t.e2e or ""} for t in app.ledger.txs} if app.ledger is not None else {}
+    rows = [dict(t, **whole.get(t["id"], {})) for t in app.umsatzliste() if not t.get("transfer")]
+    return receipt_text.candidates(receipt_mine(app, fields), rows, amount, day, name)
 
 
 def receipt_place(app: "App", tid: Optional[int], data: bytes = b"", name: str = "") -> dict:
-    """Where a receipt would be filed (for the card): the transaction, the folder shown with ~, whether it is there yet --
-    a receipt of Kontor's with the same bytes: its file, which the click links (same), or that this transaction has it (had)."""
+    """Where a receipt would be filed (for the card): the transaction, the other side's IBAN, the folder shown with ~, whether it is
+    there yet -- a receipt of Kontor's with the same bytes: its file, which the click links (same), or that this transaction has it (had)."""
     tx = receipt_tx(app, tid)
     bl = Belege(app.store, app.config)
     had, same = bl.same_file(data, os.path.splitext(name)[1].lower(), tx) if data else (None, None)
     full = same or os.path.join(bl.folder, bl.subfolder(tx))
     home = os.path.expanduser("~")
-    return {"tx": tx, "folder": "~" + full[len(home):] if full.startswith(home + os.sep) else full, "exists": os.path.isdir(bl.folder),
+    other = next((t.counter_iban or "" for t in app.ledger.txs if t.id == tx["id"]), "") if tx and app.ledger is not None else ""
+    return {"tx": tx, "counter_iban": other, "folder": "~" + full[len(home):] if full.startswith(home + os.sep) else full, "exists": os.path.isdir(bl.folder),
             **({"had": had.get("path")} if had else {"same": True} if same else {})}
 
 
@@ -2350,8 +2356,10 @@ class App:
                     "status": lambda: self.status(True),
                     "receipt_counts": lambda: Belege(self.store, self.config).counts(),
                     "receipt_text": lambda data: receipt_text.text_of(data, self.store.data_dir),
+                    "receipt_invoices": lambda data: receipt_text.invoices_of(data, self.store.data_dir),
                     "receipt_layout": lambda data: receipt_text.layout_of(data, self.store.data_dir),
                     "receipt_pictures": lambda data: receipt_text.pictures_of(data, self.store.data_dir),
+                    "receipt_mine": lambda fields: receipt_mine(self, fields),
                     "receipt_matches": lambda fields, amount, day, name: receipt_matches(self, fields, amount, day, name),
                     "receipt_place": lambda tid, data=b"", name="": receipt_place(self, tid, data, name),
                     "file_receipt": lambda data, name, tid, note: assistant_file_receipt(self, data, name, tid, note),
@@ -5131,7 +5139,7 @@ class App:
             if not files:
                 raise receipt_text.TextFailed(tr("er_keine"))
             inv = einvoice_read.inside(files)
-        return {"invoice": einvoice_read.shown(inv), "problems": einvoice_read.problem_texts(inv["problems"]), "pdf": ext == ".pdf"}
+        return einvoice_read.view(inv, ext == ".pdf")
 
     def reads_text(self) -> bool:
         """Does this Kontor read PDFs and pictures (the receipt reader: on a Mac, never in the demo)?"""
@@ -5493,7 +5501,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
                       "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
-                      "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
+                      "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file", "/api/assistant/invoice",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
@@ -5592,7 +5600,7 @@ class DemoApp(App):
         """Its own assistant -- it starts (and builds) no helper at the Mac: a PDF or a picture is not read in the demo."""
         a = App.assistant.fget(self)
         if a.hooks.get("receipt_text") is not _demo_no_helper:
-            a.hooks.update(receipt_text=_demo_no_helper, receipt_layout=_demo_no_helper, receipt_pictures=_demo_no_helper)
+            a.hooks.update(receipt_text=_demo_no_helper, receipt_invoices=_demo_no_helper, receipt_layout=_demo_no_helper, receipt_pictures=_demo_no_helper)
         return a
 
     def assistant_peer(self) -> Optional["assistant_mod.Assistant"]:
@@ -8217,6 +8225,14 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
                 out = app.assistant.memory_export(version())
                 return self._raw(200, out["text"].encode("utf-8"), "text/markdown; charset=utf-8", {"Content-Disposition": 'attachment; filename="%s"' % out["name"]})
+            if path == "/api/assistant/invoice":                  # an electronic invoice (.xml) given in the chat, laid out to read (assistant.invoice_shown)
+                if not self._assistant_ok(s):
+                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                try:
+                    r = app.assistant.invoice_shown(q.get("id"), q.get("conversation"))
+                except einvoice_read.Unreadable as x:
+                    return self._json(400, {"error": str(x)})
+                return self._json(200, r) if r else self._json(404, {"error": tr("s_ki_datei_weg")})
             if path == "/api/assistant/file":                     # a file given in the chat, opened again from its name: from memory, only in its conversation (assistant.file_shown)
                 if not self._assistant_ok(s):
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})

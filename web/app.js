@@ -10113,16 +10113,18 @@ function blMetaBind(root, after) {
 }
 // The electronic invoice in a receipt, laid out as an invoice: every value of the file as text (esc), nothing of it as markup, no
 // link of it a link, nothing of it loaded; its sums worked out again by Kontor (problems). Read anew from the file each time.
+// (one given in the assistant's chat -- data-chat: its conversation -- from there)
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.er-open'); if (b && b.dataset.er) erOpen(b.dataset.er, b); });
 async function erOpen(id, btn) {
   if ($('.dlg-back')) return;
   btn.disabled = true;
-  const n = AUTH.n, r = await api('/api/receipts/invoice?id=' + encodeURIComponent(id)).catch(er => { toast(er.message, 6000); return null; });
+  const chat = btn.dataset.chat, from = chat ? '/api/assistant/' : '/api/receipts/', which = `?id=${encodeURIComponent(id)}` + (chat ? `&conversation=${encodeURIComponent(chat)}` : '');
+  const n = AUTH.n, r = await api(from + 'invoice' + which).catch(er => { toast(er.message, 6000); return null; });
   btn.disabled = false; if (!r || n !== AUTH.n || WIPE.locked || $('.dlg-back')) return;          // (locked meanwhile: not over the sign-in)
   btn.focus({preventScroll: true});          // (the focus goes back there once it is closed)
-  dialog('div', erHTML(r), '[data-v]'); const box = $('.er-body').parentNode; box.classList.add('er'); box.setAttribute('aria-label', t('er_titel'));
+  dialog('div', erHTML(r, from + 'file' + which), '[data-v]'); const box = $('.er-body').parentNode; box.classList.add('er'); box.setAttribute('aria-label', t('er_titel'));
 }
-function erHTML(r) {
+function erHTML(r, file) {
   const v = r.invoice, s = v.sums, neg = v.credit, cur = v.currency === 'EUR' || !v.currency ? '€' : esc(v.currency), m = x => x === '' ? '–' : F(+x) + ' ' + cur;
   const less = x => (x = -x, (x < 0 ? '−' : '') + F(Math.abs(x)) + ' ' + cur);          // (what is taken off: with its minus -- one taken off already negative adds)
   const lines = x => esc(x).replace(/\n/g, '<br>'), pc = x => FN(+x, +x % 1 ? 2 : 0), num = (x, min) => (+x).toLocaleString(LOCALE, {minimumFractionDigits: min, maximumFractionDigits: 6});
@@ -10149,7 +10151,7 @@ function erHTML(r) {
     + `<div class="kv">${kv('er_empfaenger', esc(v.payee))}${kv('er_f_iban', v.iban.map(x => esc(x.replace(/(.{4})(?=.)/g, '$1 '))).concat(v.bad_iban.map(x => t('er_iban_falsch', esc(x)))).join('<br>'))}${kv('er_vzweck', esc(v.ref))}`
     + `${kv('er_bedingungen', [...v.skonto.map(x => tn('er_skonto', x.days, pc(x.percent)) + (x.base ? ' (' + m(x.base) + ')' : '')), lines(v.terms)].filter(Boolean).join('<br>'))}${kv('er_hinweise', v.notes.map(lines).join('<br><br>'))}`
     + `${kv('er_anhaenge', v.files.map(x => `<span title="${esc(t('er_anhang_tip'))}">${esc(x.name) || '–'}</span>`).join('<br>'))}</div></div>`
-    + `<div class="actions"><a class="small" href="/api/receipts/file?id=${encodeURIComponent(r.id)}" target="_blank">${t(r.pdf ? 'er_pdf' : 'er_original')}</a><button data-v="">${t('schliessen')}</button></div>`;
+    + `<div class="actions"><a class="small" href="${esc(file)}" target="_blank">${t(r.pdf ? 'er_pdf' : 'er_original')}</a><button data-v="">${t('schliessen')}</button></div>`;
 }
 // a receipt just given is read in the background: what it proposes (and an electronic invoice's line) comes into its row by itself --
 // never into a row you are in, never after the panel shows something else
@@ -14392,7 +14394,7 @@ function asEntry(p, ask) {
   if (p.kind === 'receipt') {          // a receipt given in the panel, to be filed: with which transaction, where (the folder under the title), what differs
     const r = (p.rows || [])[0];
     const tx = r ? `<table class="as-e-t as-e-tc"><tbody><tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}">${esc(r.text || '')}</td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr></tbody></table>` : `<div class="muted small">${t('ki_e_ohne_umsatz')}</div>`;
-    const diffs = (p.diffs || []).map(d => `<div class="as-e-fin">${esc(d.what === 'amount' ? t('ki_e_abw_betrag', fmt.format(d.receipt), fmt.format(d.transaction)) : d.what === 'date' ? tn('ki_e_abw_tage', d.days, d.days) : t('ki_e_ungeprueft'))}</div>`).join('');
+    const diffs = (p.diffs || []).map(d => `<div class="as-e-fin">${esc(d.what === 'amount' ? t('ki_e_abw_betrag', fmt.format(d.receipt), fmt.format(d.transaction)) : d.what === 'date' ? tn('ki_e_abw_tage', d.days, d.days) : d.what === 'currency' ? t('ki_e_abw_waehrung', d.receipt, d.transaction) : d.what === 'direction' ? t(d.in ? 'ki_e_abw_ein' : 'ki_e_abw_aus') : d.what === 'wrong' ? t('ki_e_er_falsch') : t('ki_e_ungeprueft'))}</div>`).join('');
     return asCard(p, ask, kind, `${why}${tx}${diffs}${p.note ? `<div class="as-e-why">${esc(p.note)}</div>` : ''}${p.create && p.state === 'queued' ? `<div class="as-e-why">${t('ki_e_ordner_neu')}</div>` : ''}${p.same && p.state === 'queued' ? `<div class="as-e-why">${t('ki_e_schon_da')}</div>` : ''}`, fin, st);
   }
   if (p.kind === 'category') {          // a category for transactions without one: which, how many, the first of them
@@ -15033,6 +15035,8 @@ async function asFiles(files) {
       else { (AS.files = AS.files || []).push(f); given = true; }
       continue;
     }
+    // (an .xml that is an electronic invoice, by its first element: read by Kontor exactly, as a receipt; any other: its text)
+    if (/\.xml$/i.test(f.name || '') && f.size <= AS_FILE_BYTES && (AS.files || []).length < AS_FILES_MAX && await asIsInvoice(f)) { (AS.files = AS.files || []).push(f); given = true; continue; }
     let text = '';
     try { text = f.size <= 4e6 ? await bodyOf(f, 'text') : ''; } catch (e) {}
     if (!text || /[\u0000-\u0008\u000e-\u001f]/.test(text.slice(0, 4000))) { toast(t('ki_datei_kein_text', f.name), 5000); continue; }          // too large, or not text (a PDF, a picture, a spreadsheet file)
@@ -15043,6 +15047,7 @@ async function asFiles(files) {
   if (given) asRefsDraw();
   ta.dispatchEvent(new Event('input')); ta.focus();
 }
+const asIsInvoice = async f => { try { return /^[\s\uFEFF\uFFFD]*<(?:[\w.-]+:)?(?:CrossIndustryInvoice|Invoice|CreditNote)\s[^>]*urn:(?:un:unece:uncefact|oasis:names:specification:ubl)/.test((await bodyOf(f.slice(0, 20000), 'text')).replace(/\0/g, '').replace(/<\?[^]*?\?>|<!--[^]*?-->/g, '')); } catch (e) { return false; } };
 const asFileB64 = f => new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1] || ''); rd.onerror = () => no(rd.error); rd.readAsDataURL(f); });
 // a file given with a question: once Kontor holds it for the conversation, its name opens it again from Kontor's memory (a PDF or a picture
 // in a window of its own, a CSV as text, an Excel table as a download); before it is sent and in a saved conversation: only its name
@@ -15050,7 +15055,8 @@ function asFileChip(f, i) {
   const name = String((f || {}).name || ''), ext = (name.match(/\.(\w+)$/) || [])[1] || '', xl = /^xls[xm]$/i.test(ext);
   const inner = `<span class="as-ref-pg">${esc(ext.toUpperCase())}</span><span class="as-ref-l">${esc(name)}</span>`;
   const at = f && /^b[0-9a-f]{8}$/.test(f.id || '') && f.conv ? `/api/assistant/file?id=${f.id}&conversation=${encodeURIComponent(f.conv)}` : '';
-  return `<span class="as-ref as-file">` + (at ? `<a class="as-ref-go as-file-go" href="${esc(at)}" ${xl ? 'download' : 'target="_blank"'} title="${esc(name + '\n\n' + t(xl ? 'ki_datei_laden_tip' : 'ki_datei_zeigen_tip'))}">${inner}</a>`
+  return `<span class="as-ref as-file">` + (at && /^xml$/i.test(ext) ? `<button type="button" class="as-ref-go as-file-go er-open" data-er="${esc(f.id)}" data-chat="${esc(f.conv)}" title="${esc(name + '\n\n' + t('er_oeffnen_tip'))}">${inner}</button>`
+    : at ? `<a class="as-ref-go as-file-go" href="${esc(at)}" ${xl ? 'download' : 'target="_blank"'} title="${esc(name + '\n\n' + t(xl ? 'ki_datei_laden_tip' : 'ki_datei_zeigen_tip'))}">${inner}</a>`
     : `<span class="as-ref-go still" title="${esc(name)}">${inner}</span>`)
   + (i != null ? `<button type="button" class="as-ref-x" data-f="${i}" title="${esc(t('ki_beleg_weg'))}" aria-label="${esc(t('ki_beleg_weg'))}">${AS_CROSS}</button>` : '') + '</span>';
 }
