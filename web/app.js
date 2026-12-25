@@ -221,6 +221,7 @@ const H = {
   als_app: t('h_als_app'),
   farben: t('h_farben'),
   dock: t('h_dock'),
+  hinweise: t('h_hinweise'),
   beenden: t('h_beenden'),
   area: t('ein_bereich_ist_eine_menge'),
   main_area: t('es_gibt_genau_einen_hauptbereich'),
@@ -337,7 +338,7 @@ const H = {
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -2122,9 +2123,11 @@ function notePage(w) {
 }
 // What is open -- for the overview (a card beside the monthly chart) and the assistant (on an empty conversation, each with what it can do
 // about it): [kind, text, page, what the assistant may be asked to do (or '')]. Kontor's own figures; no model needed.
+const remindOn = k => ((S.CFG || {}).reminders || {})[k] !== false;
 async function openItems(D) {
   const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
-  const ob = await api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({}));
+  const [ob, rem] = await Promise.all([api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})),
+    api('/api/reminders').catch(() => ({}))]);
   const open = ((S.DATA.categories || {}).total || {}).without || 0;           // as in the sidebar: the areas and the period chosen under Kategorisieren
   const lastRun = S.STATUS.last_run, items = [];
   if (lastRun && lastRun.dry_run && proposalsN(lastRun)) items.push(['warn', tn('0_buchungsvorschlaege', proposalsN(lastRun)), '#bookings', 'bookings']);
@@ -2143,6 +2146,13 @@ async function openItems(D) {
   if (afo.n) items.push(['warn', tn('inv_ov_afa', afo.n), afo.href, '']);
   const nko = nkOpen();          // (service charge statements due: a period ended, none made)
   if (nko.n) items.push(['warn', tn(nko.late ? 'inv_ov_nk_spaet' : 'inv_ov_nk', nko.n), nko.href, '']);
+  // what Kontor points out by itself, each kind with its switch (Einstellungen → Allgemein): VAT returns, fixed rates that end, the plan's bank balance
+  for (const v of rem.vat || []) for (const k of ['overdue', 'changed', 'open']) { const l = v[k] || [];
+    if (l.length) items.push(['warn', tn(`rem_vat_${k}`, l.length, v.name, vatLabel(l[0].key), FD(l[0].due)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${l[0].key}`, '']); }
+  const fr = rem.fixed_rate || [];
+  if (fr.length) items.push(['warn', tn('rem_zinsbindung', fr.length, ML(fr[0].until), [fr[0].loan, fr[0].name].filter(Boolean).join(' · ')), fr.every(x => x.property === fr[0].property) ? `#properties/${encodeURIComponent(fr[0].property)}?tab=calc` : '#properties', '']);
+  const low = (D.plan_figures || {}).below_zero;
+  if (low && remindOn('cash')) items.push(['warn', t('rem_cash', ML(low.month), F0(low.amount)), '#planning', '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
   if (ob.hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob.hits, yr), '#transactions?no_receipt=1', 'receipts']);
@@ -11198,7 +11208,10 @@ function vEinstellungenAllgemein() {
     <label>${t('als_app')}${hq('als_app')}</label><div class="chk" id="webapp-row">${webappRow()}</div>
     ${SHELL ? `<label>${t('dock_label')}${hq('dock')}</label><label class="chk"><select id="e-dock">${[['count', t('dock_anzahl')], ['off', t('dock_aus')]].map(([k, l]) => `<option value="${k}" ${dockGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${S.STATUS.local && !DEMO_PAGE ? `<label>${t('dienst_label')}${hq('beenden')}</label><div class="chk"><button id="quit-go" class="secondary small">${t('kontor_beenden')}</button></div>` : ''}
-  </div></div>`;          // both take effect at once (no save button)
+  </div>
+  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')]].map(([k, l, d]) =>
+    `<label for="e-rem-${k}">${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
+  </div>${saveBar()}</div></div>`;          // the device's own take effect at once, the hints are Kontor's settings (saved with every change)
 }
 // Kontor as an app: running as one; at the Mac Kontor's own app (built there, mac_app.py) -- else a button (Chrome, Edge) or
 // the way in Safari (the iPhone, or without the Mac app)
@@ -11481,6 +11494,7 @@ function collectSettings() {
     cfg.schedule = { automatic: $('#e-auto').checked, interval_minutes: Math.max(5, parseInt($('#e-intervall').value) || 30), full_read_days: Math.max(1, parseInt($('#e-voll').value) || 30) };
     cfg.balance = Object.assign(cfg.balance || {}, { months_back: parseInt($('#e-monate').value) || 0 });
   }
+  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries(['vat', 'fixed_rate', 'cash'].map(k => [k, $('#e-rem-' + k).checked]));
   if ($('#e-bl-sub') && subPatternProblem($('#e-bl-sub').value.trim())) { $('#e-bl-sub').classList.add('invalid'); $('#e-bl-sub').focus(); throw new Error(subPatternProblem($('#e-bl-sub').value.trim())); }
   if ($('#e-bl-ordner')) cfg.receipts = Object.assign(cfg.receipts || {}, { folder: $('#e-bl-ordner').value.trim() || '~/Documents/Kontor-Belege', subfolder: $('#e-bl-sub').value.trim() || '{year}',
       folder_confirmed: !!(cfg.receipts || {}).folder_confirmed || $('#e-bl-ordner').value.trim() !== ((S.CFG.receipts || {}).folder || '') });    // ein hier gewählter Ordner gilt als bestätigt
@@ -11960,6 +11974,10 @@ async function route() {
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
   if (S.tab === 'properties' && S.sub && qs) { const want = new URLSearchParams(qs).get('tab'); if (want) IM.tab = want; history.replaceState(null, '', '#properties/' + S.sub); }
+  // (a hint of the overview: the VAT return of its area and period)
+  if (S.tab === 'tax' && S.sub === 'vat' && qs) { const q = new URLSearchParams(qs), k = q.get('period') || '';
+    if (vatAreas().includes(q.get('area'))) { S.steuerEnt = q.get('area'); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { S.steuerJahr = k.slice(0, 4); S.vatPeriod = k; } }
+    history.replaceState(null, '', '#tax/vat'); }
   const demoOff = S.tab !== tab && !!location.hash && demoOn(), toTx = !!qs && S.tab === 'transactions';
   // the step (back and forward, NAV): before a link's filter changes the transactions' -- the step left keeps its own
   const back = navArrive(demoOff ? '#overview' : toTx ? '#transactions' : location.hash || '#overview', y0, toTx);

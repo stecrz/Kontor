@@ -19649,6 +19649,74 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_hints_of_the_overview(self):
+        """Offen points out by itself: a VAT return due (its area and period opened with a click, also while the page showed
+        another), one past its day once returns are marked filed, a fixed rate that ends (its calculation opened), the plan's
+        bank balance below zero -- each kind switched off under Einstellungen → Allgemein, saved at once, gone from the list;
+        nothing below zero, no such line. iPhone: the switches in view."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, gb, priv = F.uid("ga"), F.uid("gb"), F.uid("priv")
+        cfg = copy.deepcopy(app.config)
+        cfg.setdefault("tax", {})["vat"] = {ga: {"mode": "monthly"}, gb: {"mode": "monthly"}}
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": ga, "calcs": [{"id": "k1", "name": "Basis", "active": True, "inputs": {
+            "purchase_price": 300000, "transfer_date": "2020-01-01", "loans": [{"name": "Hausbank", "amount": 200000, "interest_percent": 2, "kind": "annuity",
+                                                                                "initial_repayment_percent": 2, "fixed_rate_until": "2027-03-31"}]}}]}]
+        app.save_config(cfg)
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent)"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                names = {x["id"]: x["name"] for x in app.config["areas"]}
+                got = [x for x in pg.evaluate(lines) if "Umsatzsteuer" in x or "Zinsbindung" in x or "Zahlungsmittel" in x]
+                self.assertEqual(got, ["Umsatzsteuer %s: Oktober 2026 fällig am 10.11.2026›" % names[ga], "Zinsbindung endet Mär 27: Hausbank · Parkweg›"])          # (today: 04.11.2026;
+                # none ever marked filed: the nine before are not named; the other company has no payment yet, nothing to file)
+                # the return of its area and period, though the page stood elsewhere
+                pg.evaluate("S.steuerEnt = '%s'; S.steuerJahr = '2025'; S.vatPeriod = '2025-02'" % gb)
+                pg.click(".ov-todo-i:has-text('%s: Oktober')" % names[ga]); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                self.assertEqual(pg.evaluate("[location.hash, S.steuerEnt, S.steuerJahr, S.vatPeriod, document.querySelector('#st-ent').value, document.querySelector('#st-jahr').value]"),
+                                 ["#tax/vat", ga, "2026", "2026-10", ga, "2026"])
+                self.assertIn("Oktober 2026", pg.inner_text("#st-vat h2"))
+                # marked filed: gone -- and those missing after an earlier one are named
+                july = next(x for x in SV.vat_return(app, ga, 2026)["periods"] if x["key"] == "2026-07")
+                pg.click("#ust-filed"); stored(pg, lambda: "2026-10" in ((app.config["tax"].get("vat_filed") or {}).get(ga) or {}))
+                cfg = copy.deepcopy(app.config); cfg["tax"]["vat_filed"][ga]["2026-07"] = {"at": "2026-08-10", "kz": july["kz"]}; app.save_config(cfg)
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                got = [x for x in pg.evaluate(lines) if "Umsatzsteuer" in x]
+                self.assertEqual(got, ["Umsatzsteuer %s: 2 Voranmeldungen überfällig, die erste seit 10.09.2026›" % names[ga]])
+                pg.click(".ov-todo-i:has-text('Zinsbindung')"); pg.wait_for_selector(".loan-box"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.tab, S.sub, IM.tab]"), ["properties", "o1", "calc"])
+                # the plan's bank balance: a purchase it cannot pay
+                see = "[S.area = '%s', loadAll().then(() => openItems(B())).then(it => it.filter(i => i[2] === '#planning').map(i => i[1]))][1]" % priv
+                self.assertEqual(pg.evaluate(see), [])
+                pg.evaluate("api('/api/plan', {area: '%s', event: {text: 'Dach', kind: 'expense', amount: '9000000', month: '2027-02'}})" % priv)
+                got = pg.evaluate(see); self.assertEqual(len(got), 1); self.assertRegex(got[0], r"^Zahlungsmittel laut Planung unter null: Feb 27 \(-[\d.]+ €\)$")
+                pg.evaluate("S.CFG.reminders = {cash: false}"); self.assertEqual(pg.evaluate("openItems(B()).then(it => it.filter(i => i[2] === '#planning').length)"), 0)
+                pg.evaluate("api('/api/config').then(c => { S.CFG = c; })")
+                # each kind switched off, saved at once
+                for kind, word in (("fixed_rate", "Zinsbindung"), ("vat", "Umsatzsteuer")):
+                    pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#e-rem-" + kind); quiet(pg)
+                    self.assertTrue(pg.is_checked("#e-rem-" + kind))
+                    pg.uncheck("#e-rem-" + kind); stored(pg, lambda: app.config["reminders"][kind] is False)
+                    pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
+                    self.assertFalse([x for x in pg.evaluate(lines) if word in x], word)
+                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True})
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url + "#settings"); self._sign_in(ph); ph.wait_for_selector("#e-rem-cash"); quiet(ph)
+                self.assertEqual(ph.evaluate("[document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#e-rem-vat').checked, document.querySelector('#e-rem-cash').checked]"), [True, False, True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_vat_form_order_and_a_payment_of_its_own(self):
         """Steuer → Umsatzsteuer: above the numbers the form of the year (its own, checked) and the link to ELSTER -- opened outside
         Kontor (a new tab, no referrer); the numbers in the order of the form, each with its line and its name as the form prints

@@ -4280,7 +4280,8 @@ def plan_settings(plan: dict) -> dict:
 def plan_figures(dataset: dict, future: List[str], cash: float, cash_month: str) -> dict:
     """The plan's key figures over its next 12 months: savings rate = surplus ÷ income; interest burden = interest paid on loans
     (financing) ÷ income; runway = the bank balance at the end of the running month ÷ the planned average fall of the bank
-    balance per month (None: it does not fall)."""
+    balance per month (None: it does not fall); below_zero = the first of these months whose planned bank balance is below
+    zero, with it (None: none, or it is so already)."""
     sums = dataset["cashflow"]["sums"]
     nxt = future[:12]
     fin = [z for sek in dataset["cashflow"]["sections"] if sek["name"] == "financing" for z in sek["rows"] if z["kind"] == "interest"]
@@ -4289,10 +4290,13 @@ def plan_figures(dataset: dict, future: List[str], cash: float, cash_month: str)
     interest = round(-sum((z.get("plan") or {}).get("amounts", {}).get(mk, 0.0) for z in fin for mk in nxt), 2)
     change = round(sum(sums[mk]["cash_change"] for mk in nxt) / len(nxt), 2) if nxt else 0.0
     runway = None if change > -0.005 else 0.0 if cash <= 0 else round(cash / -change, 1)
+    planned = dataset["balance"]["projection"]["cash"]
+    below = next((mk for mk in nxt if planned[mk] < -0.005), None) if cash > 0.005 else None      # (below zero already: nothing new to say)
     return {"months": [nxt[0], nxt[-1]] if nxt else [], "n": len(nxt), "income": inc, "surplus": surplus,
             "saving_rate": round(surplus / inc, 4) if inc > 0.005 else None, "interest": interest,
             "interest_rate": round(interest / inc, 4) if inc > 0.005 else None,
-            "cash": round(cash, 2), "cash_month": cash_month, "cash_change_month": change, "runway_months": runway}
+            "cash": round(cash, 2), "cash_month": cash_month, "cash_change_month": change, "runway_months": runway,
+            "below_zero": {"month": below, "amount": round(planned[below], 2)} if below else None}
 
 
 def prev_mk_of(future: List[str], mk: str) -> str:

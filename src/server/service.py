@@ -53,6 +53,7 @@ import mac_app
 import mm_categories
 import mm_history
 import realestate
+import reminders
 import depreciation
 import service_charges
 import leases
@@ -85,7 +86,7 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
 from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -285,6 +286,27 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
     out = vat_mod.build_vat(rows, year, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
                             st.get("vat_of") or {})
     out["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
+    return out
+
+
+def reminders_of(app: "App") -> dict:
+    """What Kontor points out by itself (reminders.py), each kind only while it is switched on: "vat" -- per area that files VAT
+    returns those due, past their day or changed since; "fixed_rate" -- property loans whose fixed rate ends within a year."""
+    import vat as vat_mod
+    out: Dict[str, list] = {"vat": [], "fixed_rate": []}
+    today = date.today()
+    if reminders.on(app.config, "vat") and app.ledger is not None:
+        filed = (app.config.get("tax") or {}).get("vat_filed") or {}
+        for area in bereiche_for(app.ledger, app.config):
+            if vat_mod.settings(app.config, area["id"]) is None:
+                continue
+            periods = [p for y in (today.year - 1, today.year) for p in (vat_return(app, area["id"], y) or {}).get("periods") or []]
+            due = reminders.vat_due(periods, filed.get(area["id"]))
+            if any(due.values()):
+                out["vat"].append(dict(due, area=area["id"], name=area["name"]))
+    if reminders.on(app.config, "fixed_rate"):
+        out["fixed_rate"] = reminders.fixed_rates(app.config.get("real_estate"), immo_active,
+                                                  lambda im, inputs: realestate.berechne(property_inputs(app.config, im, inputs), today), today)
     return out
 
 
@@ -5169,7 +5191,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
+                      "/api/price_index", "/api/reminders", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
@@ -7658,6 +7680,8 @@ def make_handler(app: App):
                 y = str(q.get("year") or "")
                 got = tax_package(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_steuerpaket_kein_bereich")})
+            if path == "/api/reminders":                    # what Kontor points out by itself under "Offen": deadlines (reminders.py)
+                return self._json(200, reminders_of(app))
             if path == "/api/vat/rates":                    # the categories of these areas with their VAT (Konten & Regeln → Steuer)
                 return self._json(200, {"rates": vat_rates(app, [a for a in str(q.get("areas") or "").split(",") if a][:50])})
             if path == "/api/receipts":

@@ -708,6 +708,8 @@ class World:
     def _property(self, i: int, p: dict) -> dict:
         name = self.nm("Lindenhof", "Wohn- und Geschäftshaus Lindenhof 3–7 mit Hinterhaus")
         price = p["price"]
+        # a loan's fixed rate that ends: from the property's own figures (not the world's chance), three months ago to 21 months ahead
+        ends = self.today.year * 12 + self.today.month - 1 + int(price) // 1000 % 25 - 3
         return {"id": "dw%d" % i, "name": name, "area": uid(p["area"]), "category": "Vermietung\\Objekt", "property_account": self.ref(p["account"]),
                 "loan_accounts": {}, "in_planning": False, "documents": [], "notes": "",
                 "calcs": [{"id": "k1", "name": self.nm("Basis", "Basisrechnung mit vorsichtigen Annahmen zur Mietentwicklung"), "created": p["buy"].isoformat() + " 10:00",
@@ -719,7 +721,8 @@ class World:
                                         "index": {"kind": "cpi", "cpi_base": 120.0, "cpi_current": 120.0, "cpi_increase_percent": 2.0, "factor": 1, "threshold_percent": 0}},
                                "costs": {"non_recoverable_pa": round(price * 0.0016, 2), "reserve_pa": round(price * 0.0027, 2), "increase": "cpi"},
                                "loans": [{"name": "Kaufpreisdarlehen", "amount": p["loan"], "interest_percent": 3.0, "kind": "annuity",
-                                          "annuity_month": p["annuity"], "settlement": "yearly"}],
+                                          "annuity_month": p["annuity"], "settlement": "yearly",
+                                          "fixed_rate_until": "%04d-%02d" % (ends // 12, ends % 12 + 1)}],
                                "partners": [{"name": "A", "share_percent": 50, "tax_rate_percent": 42}, {"name": "B", "share_percent": 50, "tax_rate_percent": 42}],
                                "distribution_percent": 50, "tax_refund_in_cashflow": False}}]}
 

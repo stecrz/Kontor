@@ -29,6 +29,18 @@ changes this page.
 - **Zahl im Dock** (only inside the Mac app): the red number on Kontor's Dock icon – how many auto bookings wait for approval ("Wartende Auto-Buchungen", default) or none ("Aus"); for this Mac only.
 - **Dienst** (only at the Mac, not in the demo): "Kontor beenden …" – after a question, the service ends once nothing is half done (a sync, categories being written to MoneyMoney, the report being built); the Mac app quits, the page shows "Kontor ist beendet". Until Kontor is opened again on this Mac (also after a restart of the Mac) only a small page waits at 127.0.0.1 and starts it (`standby.py`); no sync, no rule, no assistant, the data key not in memory, no access from other devices.
 
+### settings.reminders — Hinweise unter „Offen“
+What Kontor points out by itself under "Offen" in the overview and in an empty conversation with the assistant, each kind with its
+switch (all on by default, saved at once, for every device). Fixed rules on Kontor's own figures, no model:
+- **Umsatzsteuer**: VAT returns of every area that files them – "<Zeitraum> fällig am …" (the period has ended), "überfällig seit …"
+  (past its day; only from the first return the user marked filed on – none ever marked: only the running one is named), "Zahlen
+  für … seit der Abgabe geändert" (its figures moved since it was marked filed); several of a kind in one line with their number.
+  The line opens Steuer → Umsatzsteuer, that area and period.
+- **Zinsbindung**: "Zinsbindung endet Mär 27: <Darlehen> · <Immobilie>" – a loan of a property's active calculation whose fixed rate
+  ends in this month or the next twelve; not when it is paid off or the property sold by the end of that year.
+- **Zahlungsmittel**: "Zahlungsmittel laut Planung unter null: Feb 27 (… €)" – the first of the next twelve plan months whose bank
+  balance (of the area shown) is below zero at its end, with that balance; not when it is below zero already.
+
 ## settings.moneymoney — MoneyMoney-Sync
 The connection to MoneyMoney, how current the data is and when Kontor reads. Kontor reads through MoneyMoney's script
 interface only while MoneyMoney runs and is unlocked; it never starts MoneyMoney.

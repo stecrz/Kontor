@@ -69,6 +69,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "fetch": {"online": [], "offline": []},      # eigene Festlegung: Konto wird von MoneyMoney abgerufen / nicht (sonst erkannt)
     "not_book": [],      # bookings of the rules you chose not to book: {"key": account|mark, "date", "amount", "account", "kind", "text", "rule", "since"}
     "updates": {"repo": "stecrz/Kontor", "check_mode": "daily"},   # check_mode: daily | weekly | off
+    "reminders": {"vat": True, "fixed_rate": True, "cash": True},   # what Kontor points out by itself under "Offen" (reminders.py)
     "assistant": {},     # the assistant (assistant.py: its switch, model, rights): changed only under Einstellungen -> Assistent, at the Mac
     "ui": {"lock_minutes": 15, "touchid": True, "port": 8765, "bind": "127.0.0.1", "tls_cert": "", "tls_key": "", "webapp": False},
 }

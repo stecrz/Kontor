@@ -27,6 +27,17 @@ Ein Klick auf eine Grafik öffnet ihre Stelle in Bilanz oder Cashflow. Rechts un
 
 ![Übersicht](img/de/overview.png)
 
+<a id="reminders"></a>
+### Hinweise von selbst
+
+Unter **Offen** weist Kontor auch auf Fristen und auf einen Engpass hin:
+
+- **Umsatzsteuer**: Eine Voranmeldung ist fällig, überfällig, oder ihre Zahlen haben sich seit der Abgabe geändert. Überfällige nennt Kontor erst ab der ersten, die du unter Steuer → Umsatzsteuer als abgegeben markiert hast – gibt dein Steuerberater sie ab und du markierst nichts, erscheint nur die gerade fällige.
+- **Zinsbindung**: Die Zinsbindung eines Immobilienkredits läuft in den nächsten zwölf Monaten aus (nach der aktiven Kalkulation). Ist er bis dahin zurückgezahlt oder die Immobilie verkauft, kommt kein Hinweis.
+- **Zahlungsmittel**: Laut Planung reicht das Geld auf den Konten des angezeigten Bereichs in den nächsten zwölf Monaten nicht – mit dem ersten Monat unter null.
+
+Kontor rechnet das nach festen Regeln aus deinen Zahlen; gebucht oder verschickt wird nichts. Jede Art lässt sich unter **Einstellungen → Allgemein** ausschalten.
+
 <a id="kontor-and-moneymoney"></a>
 ## Was MoneyMoney macht und was Kontor macht
 

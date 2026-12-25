@@ -27,6 +27,11 @@ A click on a chart opens its place in the balance sheet or the cash flow. At the
 
 ![Overview](img/en/overview.png)
 
+<a id="reminders"></a>
+### Hints by itself
+
+Under **To do** Kontor also points out VAT returns due, fixed rates that end and cash falling below zero according to the plan; each kind can be switched off under **Settings → General**.
+
 <a id="kontor-and-moneymoney"></a>
 ## What MoneyMoney does and what Kontor does
 

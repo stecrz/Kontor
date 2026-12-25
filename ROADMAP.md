@@ -393,7 +393,8 @@ anhängen – nie löschen.
   nie ein fest eingebauter Einzelfall. (umgesetzt in 3.17.17: Arbeitsweise im Systemtext, Lese-Werkzeug `get_net_worth_drivers`,
   Fall in der Demo; am Mac prüfen, ob ein echtes Modell die Ursache schließt)
 - **Vorrang** (Nutzer, 2026-11-23): Erst muss das Bestehende verlässlich funktionieren – vor allem PDFs (z. B. ein 30-seitiger
-  Wertenachweis aus DATEV) und Excel sauber lesen, nie eine Zahl erfinden. „Hinweise von selbst“ später, abschaltbar. Der Nutzer
+  Wertenachweis aus DATEV) und Excel sauber lesen, nie eine Zahl erfinden. „Hinweise von selbst“ später, abschaltbar. (die ersten – Voranmeldung,
+  Zinsbindung, Geldstand laut Planung, je mit Schalter – umgesetzt in 3.18.309) Der Nutzer
   lädt keine personenbezogenen Daten hoch; ein Datenschutz-Ausbau ist kein Thema. Später bekommt der Mitgesellschafter einen
   eigenen Kontor (Privates und Gedächtnis getrennt, gemeinsame Bereiche teilbar) – ersetzt beim Punkt „gemeinsame KI“ unter Offen
   das gemeinsame Gedächtnis. (PDF-Tabellen: gemessen und stille Fehler behoben in 3.17.27, siehe CHANGELOG)
@@ -2048,9 +2049,9 @@ Ziel: Ein lernender, verlässlicher Mitarbeiter, der die Finanzen kennt, sich er
 Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe („KI-Assistent“) und `CHANGELOG.md`.
 
 Fertig, wenn
-- **Hinweise von selbst:** nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges – gestiegene Ausgaben, ungewöhnliche
-  Umsätze, Fristen (Voranmeldung, Zinsbindung), Liquidität, offene Kategorien, Sicherheitslage (Zugang, Freigaben, Updates) –
-  und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
+- **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien; je Art abschaltbar,
+  `reminders.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges – gestiegene Ausgaben, ungewöhnliche
+  Umsätze, Sicherheitslage (Zugang, Freigaben, Updates) – und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
 - **Regeln statt Einzelklicks** (siehe Entschieden): Vorschläge aus wiederkehrenden Mustern; Liste der Regeln mit Herkunft,
   Ausführungen, Abschalten; jedes Ergebnis rückgängig zu machen;
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
@@ -2247,15 +2248,14 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   `osascript x.scpt`), eine Pipe an eine Shell, `$G push`, ein Alias; für den Push nach main hält Gits Hook. Die
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
 - Oberfläche: Umsätze am Mac brechen Konto und Kategorie in zwei Zeilen; „Erste Jahre“ einer Immobilie scrollt unter etwa
-  1500 px Fensterbreite seitwärts; der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; am iPhone schließt
-  das Menü nicht beim Tippen auf die abgedunkelte Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
+  1500 px Fensterbreite seitwärts; der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
   gekennzeichnet); Status-Marken („new“, „hidden“) beginnen im Englischen klein.
 - Gedächtnis vom iPhone: Regel und Schnittstelle erlauben, Notizen vom hinzugefügten iPhone vergessen zu lassen, die Seite zeigt
   die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
 - Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen bis zu 0,4 s über der Anmeldung (ohne Daten); am iPhone verlangt die
   Offline-Ansicht nach jeder Sperre wieder das Passwort.
 - Einrichtung: der Weg von Schritt zu Schritt ist je Seite anders gelöst (Knöpfe unten, Knopf oben, schmale Zeile) –
-  vereinheitlichen. iPhone: das Menü schließt nicht beim Tippen auf die abgedunkelte Seite daneben.
+  vereinheitlichen.
 - Tests, die unter Last wackeln: `test_update_install_from_archive` (teilt den Temp-Ordner mit parallelen Läufen),
   `BrowserTest.test_ui` (Zeitgrenze 10 s am Verlaufsfenster), die Bedeutungssuche in `test_memory`.
 

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.309 (2026-12-25 05:47)
+- Übersicht: Unter „Offen“ weist Kontor von selbst auf fällige, überfällige und nach der Abgabe geänderte Umsatzsteuer-Voranmeldungen hin, auf Zinsbindungen, die in den nächsten zwölf Monaten enden, und wenn die Zahlungsmittel laut Planung unter null fallen
+- Einstellungen: Unter Allgemein schaltest du jeden dieser Hinweise einzeln aus
+
 ## 3.18.308 (2026-12-25 04:57)
 - Planung: Benennst du ein Konto oder eine Kategorie in MoneyMoney um – oder in Kontor einen Bereich oder eine Immobilie –, bleiben Regeln, eigene Werte, Darlehensangaben und Wertentwicklung dabei; bisher gingen sie still verloren
 

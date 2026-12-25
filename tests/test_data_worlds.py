@@ -764,6 +764,7 @@ def check_transaction_list(t, run):
     check_tax_package(t, run, rnd)
     check_vat(t, run, random.Random(len(rows) * 7919 + 5))
     check_forms(t, run, random.Random(len(rows) * 7907 + 3))
+    check_reminders(t, run, random.Random(len(rows) * 6113 + 7))
     check_search_options(t, run, rows, random.Random(len(rows) * 104729 + 11))
 
 
@@ -973,6 +974,46 @@ def check_vat(t, run, rnd):
                 continue
             t.assertIn(det["vat"]["area"], st["vat"], i)
             t.assertEqual(det["vat"]["mark"], own.get(str(i), ""), i)
+
+
+def check_reminders(t, run, rnd):
+    """What Kontor points out by itself (the user's hints under "Offen"), with returns marked filed at random: of each area's
+    returns those due now, those past their day only from the first one filed on, those whose figures changed -- as the tax
+    page's states say, oldest first; the loans whose fixed rate ends within twelve months, as they stand in the calculations;
+    a kind switched off says nothing, the others as before; the settings are put back."""
+    app = run.app
+    was = copy.deepcopy(app.config)
+    try:
+        now = run.w.today.year
+        areas = sorted((app.config.get("tax") or {}).get("vat") or {})
+        years = {a: [p for y in (now - 1, now) for p in run.call("/api/vat?entity=%s&year=%d" % (urllib.parse.quote(a), y))[1]["periods"]] for a in areas}
+        filed = {}
+        for a in areas:
+            for p in years[a]:
+                if p["state"] in ("overdue", "open") and rnd.random() < 0.3:          # (one in four of them with other figures: changed since)
+                    filed.setdefault(a, {})[p["key"]] = {"at": p["due"], "kz": dict(p["kz"], **({"66": p["kz"]["66"] + 1.0} if rnd.random() < 0.25 else {}))}
+        app.config.setdefault("tax", {})["vat_filed"] = filed
+        code, r = run.call("/api/reminders")
+        t.assertEqual(code, 200, r)
+        got = {x["area"]: x for x in r["vat"]}
+        for a in areas:
+            mine = [p for y in (now - 1, now) for p in run.call("/api/vat?entity=%s&year=%d" % (urllib.parse.quote(a), y))[1]["periods"]]
+            first = min((p["from"] for p in mine if p["key"] in filed.get(a, {})), default="9999")
+            want = {"overdue": [p["key"] for p in mine if p["state"] == "overdue" and p["from"] > first],
+                    "open": [p["key"] for p in mine if p["state"] == "open"], "changed": [p["key"] for p in mine if p["state"] == "changed"]}
+            x = got.pop(a, {"overdue": [], "open": [], "changed": []})
+            t.assertEqual({k: [p["key"] for p in x[k]] for k in want}, want, a)
+        t.assertEqual(got, {}, "an area that files none")
+        m0 = "%04d-%02d" % (now, run.w.today.month)
+        m1 = "%04d-%02d" % (now + 1, run.w.today.month)
+        ends = sorted((l["fixed_rate_until"], im["id"]) for im in app.config.get("real_estate") or [] for c in im["calcs"] if c.get("active")
+                      for l in c["inputs"]["loans"] if m0 <= l["fixed_rate_until"] <= m1)
+        t.assertEqual(sorted((x["until"], x["property"]) for x in r["fixed_rate"]), ends)
+        off = rnd.choice(("vat", "fixed_rate", "cash"))
+        app.config["reminders"] = {off: False}
+        t.assertEqual(run.call("/api/reminders")[1], dict(r, **({off: []} if off in r else {})), off)
+    finally:
+        app.config = was
 
 
 def check_forms(t, run, rnd):

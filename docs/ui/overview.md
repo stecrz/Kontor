@@ -154,6 +154,8 @@ when nothing is open. Lines (yellow dot: to look at; grey: for information; blue
 - "n Konten ohne bestätigte Zuordnung (Bereich, Position)" – new accounts (of all areas).
 - "n Konten gehören zu keiner Investition" – accounts with the position Immobilien and loans of an area with a property or an investment of the user's that
   no investment names (of all areas; Investitionen, below the list, with Kontor's suggestion).
+- "Umsatzsteuer <Bereich>: … fällig am / überfällig seit …", "Zinsbindung endet …", "Zahlungsmittel laut Planung unter null: <Monat>" –
+  Kontor's hints by itself (what each says: settings.reminders).
 - "n Investitionen nicht fertig eingerichtet" – investments whose setup misses its account of worth or (a property) its category,
   or names accounts or categories gone from MoneyMoney (Investitionen, "N offen").
 - "Kategorie „X“ gemischt? n große Einzelzahlungen" / "n Kategorien gemischt? …" – categories with payments far larger than

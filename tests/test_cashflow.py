@@ -2028,6 +2028,10 @@ class PlanAddsUp(unittest.TestCase):
         """Every plan month: a position is the sum of its categories (suggestion and value, to the cent), each section the sum of
         its rows, the bank balance the month before plus the change, the net worth the month before plus its change."""
         sums, pm = ds["cashflow"]["sums"], ds["plan_months"]
+        # what the overview points out: the first of the next 12 months whose bank balance is below zero, unless it is so already
+        cash, now = ds["balance"]["projection"]["cash"], ds["plan_figures"]["cash"]
+        low = [mk for mk in pm[:12] if cash[mk] < 0] if now > 0 else []
+        self.assertEqual(ds["plan_figures"]["below_zero"], {"month": low[0], "amount": cash[low[0]]} if low else None)
         for sek in ds["cashflow"]["sections"]:
             for z in sek["rows"]:
                 ds_ = [d for d in z.get("details") or [] if d.get("plan")]
@@ -2215,6 +2219,18 @@ class PlanRules(PlanAddsUp):
         poor = plan_ds({"rows": {"income/Arbeitseinkommen": {"method": "none"}}})["plan_figures"]
         self.assertIsNone(poor["saving_rate"])
         self.assertEqual(poor["runway_months"], round(poor["cash"] / -poor["cash_change_month"], 1))
+
+    def test_the_first_month_below_zero(self):
+        """"Offen" points it out: the first plan month whose bank balance falls below zero -- within twelve months, and not
+        where the balance is below zero already."""
+        self.assertIsNone(plan_ds({"inflation_percent_pa": 0})["plan_figures"]["below_zero"])
+        big = lambda amount, month: {"inflation_percent_pa": 0, "events": [{"text": "Dach", "kind": "expense", "amount": amount, "month": month}]}
+        base = plan_ds({"inflation_percent_pa": 0, "horizon_months": 36})
+        for month, seen in (("2026-09", True), ("2027-06", True), ("2027-07", False)):
+            ds = plan_ds(dict(big(10 ** 6, month), horizon_months=36))
+            left = round(base["balance"]["projection"]["cash"][month] - 10 ** 6, 2)
+            self.assertEqual(ds["balance"]["projection"]["cash"][month], left)
+            self.assertEqual(ds["plan_figures"]["below_zero"], {"month": month, "amount": left} if seen else None, month)
 
     def test_the_running_month_is_never_the_month_a_year_before(self):
         """"As last year" on the second day of a month: nothing of the running month is booked yet, and the plan month a year on
