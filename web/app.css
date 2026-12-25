@@ -1726,6 +1726,8 @@ input.invalid { border-color:var(--neg) !important; }
 
 /* touch: no enlarged hit targets on the iPhone -- fields, menus, buttons and checkboxes keep the Mac's sizes, so as much as
    possible stays in view (the user, 2026-12-01; the 44 pt of 3.17.143 taken back, see ROADMAP.md "Entschieden"). */
+.ls-card ~ .ls-card { margin-top:12px; } .ls-rr:not(:empty) { margin:6px 0 10px; } .ls-rr-cand ul { margin:4px 0; padding-left:18px; } .ls-rr .row { margin:6px 0; } .ls-rr-months { border:0; margin:8px 0; padding:0; display:flex; flex-wrap:wrap; gap:4px 14px; } .ls-rr-months legend { padding:0; margin-bottom:4px; } .ls-rr-form .switch { height:32px; display:inline-flex; align-items:center; }
+
 /* "Bewegung reduzieren" (macOS, iOS: Bedienungshilfen): nothing moves, grows or glides -- every transition at once, every animation
    without its movement (a colour or a fade that shows where something is stays). What is no ornament stays: the wheel that says
    Kontor works, the button that fills while it is held. New movement needs nothing here -- but a new @keyframes that moves something

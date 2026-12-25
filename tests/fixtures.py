@@ -64,7 +64,8 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
        117376866,                   # night of 3.18.298 (a property like a depot): what the sale cost taken for paid into the property -- a value adjustment of that amount
        325538112,                   # night of 3.18.298 (suggestions): the only bookings of a counterparty with a category were ones the world put aside by chance
        629202913,                   # night of 3.18.299 (rule worlds): earlier month ends booked, a later one's cent of old waited only in the next run
-       13495586, 529645357, 713054698]   # night of 3.18.299 (depreciation): declining, then 1 % a year -- longer than the 110 years the test asked for
+       13495586, 529645357, 713054698,   # night of 3.18.299 (depreciation): declining, then 1 % a year -- longer than the 110 years the test asked for
+                     964166461, 434312713, 651358927]        # review of the payment reminder: rent paid into an account known only from days before it was due -- nothing said so
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:
