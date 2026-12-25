@@ -2778,6 +2778,33 @@ class PlanSavingTargets(PlanAddsUp):
             nw = ds["balance"]["net_worth"][last]
             self.assertEqual([round(proj["net_worth"][m] - nw, 2) for m in pm[:3]], [-500.0, -1000.0, -1500.0] if name == "external" else [0.0] * 3, name)
 
+    def test_a_rate_a_year_is_that_rate_after_a_year(self):
+        """Wertentwicklung and Rendite in % p.a.: after twelve plan months an account without payments has changed by exactly the
+        rate (a twelfth of it each month on the balance made 6.17 % of 6 %), after twenty-four by it twice, compounded; with a
+        fixed "Basis" by the rate of that amount, the same sum every month; a loss as a gain; -100 % leaves nothing, never less."""
+        txs = [(1, "giro", date(2025, 1, 5), 200000.0, {"cat": "Gehalt"}), (2, "auto", date(2025, 1, 6), 18000.0, {"purpose": "Stand"}),
+               (3, "depot", date(2025, 1, 7), 12345.67, {"purpose": "Stand"})]
+
+        def run(plan):
+            ds = plan_ds(dict({"horizon_months": 24, "defaults": {"income": {"method": "none"}, "expenses": {"method": "none"}}}, **plan), txs=txs)
+            self.assertPlanAddsUp(ds)
+            pm, proj = ds["plan_months"], ds["balance"]["projection"]
+            at = lambda i, id_: next(x for x in proj["rows"] if x.get("id") == id_)["amounts"][pm[i]]
+            now = lambda id_: next(x for x in ds["balance"]["rows"] if x.get("id") == id_)["amounts"][ds["actual_until"]]
+            return at, now
+        for pct in (6, -6, 0.5, 100):
+            at, now = run({"appreciation": {"Auto": {"percent_pa": pct}}})
+            self.assertNotEqual(now("auto"), 0.0)
+            for i, years in ((11, 1), (23, 2)):
+                self.assertAlmostEqual(at(i, "auto"), now("auto") * (1 + pct / 100.0) ** years, delta=0.12, msg=(pct, years))
+        at, now = run({"appreciation": {"Auto": {"percent_pa": 6, "base": 10000}}})
+        self.assertEqual([round(at(i, "auto") - now("auto"), 2) for i in (0, 11, 23)], [50.0, 600.0, 1200.0])
+        at, now = run({"return_percent_pa": 6})                                        # every portfolio without an entry of its own
+        self.assertNotEqual(now("depot"), 0.0)
+        self.assertAlmostEqual(at(11, "depot"), now("depot") * 1.06, delta=0.12); self.assertEqual(at(11, "auto"), now("auto"))
+        at, now = run({"appreciation": {"Auto": {"percent_pa": -100}}})
+        self.assertEqual((at(0, "auto"), at(23, "auto")), (0.0, 0.0))
+
 
 class StatementGroups(Reconciles):
     def test_loan_taken_up_repaid_and_interest(self):
@@ -7831,6 +7858,27 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
         self.assertEqual(report._shares([10.0, 20.0], -1000.0), [0.5, 0.5])                 # (all against it: equal parts of all)
         self.assertEqual(report._shares([-1.0, -3.0]), [0.25, 0.75])
 
+    def assertGrowsByItsRate(self, ds, plan):
+        """Every plan month of the car and the portfolio: the month before, less what is planned out of the bank into it, then its
+        yearly rate's twelfth root on that -- or a twelfth of the rate on its fixed amount --, to the cent (reckoned here apart)."""
+        proj, pm = ds["balance"]["projection"], ds["plan_months"]
+        paid = [z for sek in ds["cashflow"]["sections"] if sek["name"] == "investing" for z in sek["rows"] if z["kind"] in ("account", "category", "payback")]
+        for id_, name in (("auto", "Auto"), ("depot", "Depot")):
+            row = next((x for x in proj["rows"] if x.get("id") == id_), None)
+            was = next((x for x in ds["balance"]["rows"] if x.get("id") == id_), None)
+            if row is None or was is None:
+                continue
+            own = (plan.get("appreciation") or {}).get(name)
+            pct, base = (own["percent_pa"], own["base"]) if own else (plan.get("return_percent_pa", 0) if id_ == "depot" else 0, "")
+            b = was["amounts"][ds["actual_until"]] or 0.0
+            for m in pm:
+                for z in paid:
+                    if z.get("account") == id_:
+                        b = round(b - z["plan"]["amounts"].get(m, 0.0), 2)
+                b += base * pct / 1200.0 if base != "" else b * ((1 + pct / 100.0) ** (1 / 12.0) - 1)
+                self.assertAlmostEqual(row["amounts"][m], b, delta=0.011, msg=(name, m, pct, base))
+                b = row["amounts"][m]
+
     def test_random_plans_add_up(self):
         """Random rules on every level (a planning model, positions, categories), values of your own on positions and categories,
         budgets: every plan month still adds up -- positions as the sums of their categories, sections, bank balance, net worth."""
@@ -7870,8 +7918,14 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                                 r["categories"] = cats
                             plan["rows"][sek["name"] + "/" + z["row"]] = r
                     ds["budgets"] = {c: rnd.choice([40.0, 400.0]) for c in ("Lebensmittel", "Wohnen", "Wohnen / Miete", "Gehalt") if rnd.random() < 0.5}
+                    gr = random.Random("growth %d %s" % (seed, name))          # (drawn apart: the worlds and plans stay as they were)
+                    if gr.random() < 0.5:
+                        plan["return_percent_pa"] = gr.choice([-20, 3, 6.25, 40])
+                    if gr.random() < 0.6:
+                        plan["appreciation"] = {n: {"percent_pa": gr.choice([-100, -7.5, 0, 2, 6, 150]), "base": gr.choice(["", "", 5000, -1200.5])} for n in ("Auto", "Depot") if gr.random() < 0.7}
                     report.apply_plan(ds, plan, config)
                     self.assertPlanAddsUp(ds)
+                    self.assertGrowsByItsRate(ds, plan)
 
 
 

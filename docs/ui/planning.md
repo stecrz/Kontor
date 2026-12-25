@@ -149,7 +149,8 @@ One row per account of the area except bank accounts (also liabilities and hidde
 so two accounts of one name each have their own): "Konto" (its path, without the name of the area chosen above),
 "Position" (its balance-sheet position), "% p.a." (yearly change in value), "Basis (€)" (a fixed amount the percentage
 applies to; empty, grey "Saldo" = the projected balance itself), "Kopplung an Bereich" (another area), "Anteil" (0–1, empty = 1). Per plan month:
-balance + (Basis or balance) × % ÷ 12. Coupled: the balance = Anteil × that area's planned net worth (a participation at its share).
+balance × (1 + %)^(1/12) -- after twelve months exactly the rate --, with a Basis balance + Basis × % ÷ 12 (the same sum
+each month). Coupled: the balance = Anteil × that area's planned net worth (a participation at its share).
 Without an entry: portfolios, securities and term investments change by "Rendite Wertpapiere/Anlagen" (Parameter), other accounts
 stay; an account of a property calculation grows as the calculation's object value does, from what the account shows at the end of the
 last actual month (a value set by hand stays the starting point). These changes have no payment: they show as Wertänderungen in

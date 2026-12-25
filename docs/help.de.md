@@ -553,7 +553,7 @@ Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidit
 ![Planung](img/de/planning.png)
 
 - **Darlehen**: Zins auf den fortgeschriebenen Restsaldo, Tilgung = Rate − Zins.
-- **Wertentwicklung** je Konto in % p.a.; Beteiligungen wahlweise gekoppelt an das geplante Nettovermögen der Gesellschaft (Anteil × Nettovermögen).
+- **Wertentwicklung** je Konto in % p.a. (nach zwölf Monaten genau dieser Satz); Beteiligungen wahlweise gekoppelt an das geplante Nettovermögen der Gesellschaft (Anteil × Nettovermögen).
 - **Ereignisse**: einmalige oder wiederkehrende Umschichtungen, Einnahmen und Ausgaben – z. B. ein Darlehen auf einen Schlag aus dem Depot zurückzahlen.
 - **Immobilien**: aktive Kalkulationen fließen mit Miete, Kosten, Zins, Tilgung, Restschuld und Objektwert ein. Läuft die Rate eines ihrer Darlehen über eine Kategorie (etwa „Zinsen“), plant Kontor sie dort und nicht noch einmal aus der Kalkulation – aber nur, wo eindeutig ist, wessen Rate die Kategorie enthält. Sonst (etwa bei mehreren Darlehen, die in verschiedenen Monaten ausgezahlt wurden) kommt die Rate aus der Kalkulation und kann doppelt stehen – nie ohne einen Hinweis unter dem Darlehensplan, der sagt, was zu tun ist: Enthält die Zeile „Nach Kategorie“ die Rate, stelle ihre Regel um (etwa auf „keine“). Ein getilgtes Darlehen bekommt keine Raten aus seiner Kalkulation mehr.
 - Der Plan reicht immer bis Dezember; „inflationsbereinigt“ zeigt Planwerte in heutiger Kaufkraft – eigene Werte trägst du bei ausgeschaltetem Schalter ein (als Betrag ihres Monats).

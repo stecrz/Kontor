@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.305 (2026-12-25 01:55)
+- Planung: Rendite und Wertentwicklung in % p.a. ergeben nach zwölf Monaten genau diesen Satz (vorher wurden aus 6 % rund 6,17 %)
+
 ## 3.18.304 (2026-12-25 01:27)
 - Auto-Buchungen: Nach „Heute buchen“ oder dem Freigeben wartet kein einzelner Cent mehr nach
 - Knöpfe zum Halten: lang genug gehalten gilt auch, wenn der Mac gerade beschäftigt ist oder die Seite sich im Hintergrund aktualisiert; zu früh losgelassen bewirkt nie etwas

@@ -2210,9 +2210,7 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   Stand und Anmeldedaten zugleich beschädigt, sperrt die Anmeldung („Schlüssel passt nicht“) – ein falscher Schlüssel sieht gleich aus.
 - Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
   Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
-- Planung (Alpha): Rendite und Wertentwicklung „% p.a.“ rechnen je Monat ein Zwölftel auf den laufenden Stand (6 % ergeben nach
-  zwölf Monaten 6,17 %) – Empfehlung: (1+r)^(1/12) je Monat, wie die Steigerungen. Planregeln, eigene Werte und Darlehensangaben
-  hängen an Namen: ein in MoneyMoney umbenanntes Konto oder eine umbenannte Kategorie verliert sie still.
+- Planung (Alpha): Planregeln, eigene Werte und Darlehensangaben hängen an Namen: ein in MoneyMoney umbenanntes Konto oder eine umbenannte Kategorie verliert sie still.
 - Planung und die Kalkulation einer Immobilie haben Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie
   speichern sich seit 3.18.102 selbst).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.

@@ -4151,7 +4151,9 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         # Wertentwicklung / Kalkulation / Beteiligung an anderem Bereich
         for uuid, (pct, basis) in growth_of.items():
             if uuid in bal and pct and uuid not in immo_wert:
-                bal[uuid] = round(bal[uuid] + exact_part(basis if basis is not None else bal[uuid], pct, 1200), 2)
+                # on the balance the rate compounds to exactly itself in a year, as every increase here (a twelfth each month made
+                # 6.17 % of 6 %); on a fixed amount the same sum every month -- twelve of them are the rate of it
+                bal[uuid] = round(bal[uuid] + (exact_part(basis, pct, 1200) if basis is not None else exact_part(bal[uuid], _plan_factor("rolling12", pct, 0) - 1)), 2)
         for uuid, series in immo_wert.items():
             if uuid in bal and mk in series:
                 bal[uuid] = round(float(series[mk]), 2)
