@@ -335,6 +335,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
+  erechnung: t('h_erechnung'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
@@ -498,6 +499,7 @@ HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
+  erechnung: 'e-invoices',
   ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
@@ -569,7 +571,7 @@ function dialog(tag, inner, first, value) {
       if (e.key === 'Escape') { stop(); done(''); }
       else if (e.key === 'Enter' && (e.repeat || (!inside && !e.isComposing))) { stop(); if (!e.repeat) $('.actions button', bg).click(); }
       else if (e.key === 'Tab') {
-        const l = $$('button, input, select, textarea, a[href]', bg).filter(x => !x.disabled && x.getClientRects().length), at = l.indexOf(document.activeElement);
+        const l = $$('button, input, select, textarea, a[href], [tabindex="0"]', bg).filter(x => !x.disabled && x.getClientRects().length), at = l.indexOf(document.activeElement);
         if (l.length && (at < 0 || at === (e.shiftKey ? 0 : l.length - 1))) { stop(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
       } else if (!inside && !e.metaKey && !e.ctrlKey) e.stopPropagation();          // (no key of the page behind it: an arrow in a table; the commands: cmdFree)
     };
@@ -7000,7 +7002,7 @@ async function steuerRd(box, tries = 0) {
     + (r.reading ? `<div class="small muted">${tn('strd_liest', r.reading)}</div>` : '')
     + (props.length ? `<div class="actions"><button id="strd-all" class="secondary small" title="${esc(t('strd_alle_tip'))}">${t('strd_alle')}</button></div>` : '')
     + `<div class="wrap auto"><table class="plain st10-t strd-t"><thead><tr><th class="st10-d">${t('datum')}</th><th>${t('beleg')}</th><th class="num">${t('betrag')}</th><th>${t('bl_rdatum')}</th></tr></thead><tbody>`
-    + rows.map(e => `<tr data-id="${esc(e.id)}"><td class="nowrap st10-d">${FD(e.date)}</td><td><a href="/api/receipts/file?id=${encodeURIComponent(e.id)}" target="_blank" title="${esc(t('ansehen'))}">${esc(file(e))}</a><div class="small muted"><span class="st10-dm">${FD(e.date)} · </span>${esc(e.name || '')}</div></td>`
+    + rows.map(e => `<tr data-id="${esc(e.id)}"><td class="nowrap st10-d">${FD(e.date)}</td><td>${blView(e, esc(file(e)), ` title="${esc(t('ansehen'))}"`)}<div class="small muted"><span class="st10-dm">${FD(e.date)} · </span>${esc(e.name || '')}</div></td>`
       + `<td class="num${e.amount < 0 ? ' neg' : ''}">${typeof e.amount === 'number' ? F(e.amount) : ''}</td><td class="nowrap st10-y"><div class="bl-meta">${blKindSel(e)}${blDate(e)}</div></td></tr>`).join('')
     + `</tbody></table></div>`;
   // drawn anew once saved -- while you are on in another row (tabbed on from the date), only when you leave the list
@@ -10053,6 +10055,12 @@ function umsReveal(j) {
 // beside the empty field, entered with a click; left empty, the tax page names it (tax.invoicedate)
 const blKind = e => e.kind || (e.hint && e.hint.kind) || (e.tx_id != null ? 'invoice' : 'document');
 const blHint = e => (!e.invoice_date && e.hint && e.hint.date) || '';
+const blEr = e => (e.hint && e.hint.einvoice) || null;          // an electronic invoice (EN 16931): what it says of itself (einvoice_read.told)
+const erOk = e => { const f = blEr(e); return !!f && !f.error && !f.problems.length; };          // (one Kontor uses: every sum right)
+const blXml = e => /\.xml$/i.test(e.path);
+// a receipt to look at: its file -- an electronic invoice that is only an .xml, which nobody can read as it is, laid out by Kontor
+const blView = (e, text, more) => blXml(e) && !(blEr(e) || {}).error ? `<button class="ghost small er-open" data-er="${esc(e.id)}"${more || ''}>${text}</button>`
+  : `<a href="/api/receipts/file?id=${encodeURIComponent(e.id)}" target="_blank" class="small"${more || ''}>${text}</a>`;
 function blKindSel(e) {
   const k = blKind(e);
   return `<select class="bl-kind" data-id="${esc(e.id)}" aria-label="${esc(t('bl_art') + ', ' + e.path.split('/').pop())}" title="${esc(t('bl_art_tip'))}">${[['invoice', t('bl_rechnung')], ['document', t('bl_unterlage')]].map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -10061,9 +10069,21 @@ function blDate(e) {
   if (blKind(e) !== 'invoice') return '';
   const p = blHint(e);
   return `<input type="date" class="bl-date${e.invoice_date ? '' : ' open'}" data-id="${esc(e.id)}" value="${esc(e.invoice_date || '')}" aria-label="${esc(t('bl_rdatum') + ', ' + e.path.split('/').pop())}" title="${esc(t('bl_rdatum_tip'))}">`
-    + (p ? `<button class="ghost small bl-hint" data-id="${esc(e.id)}" data-d="${esc(p)}" title="${esc(t('bl_vorschlag_tip'))}">${t('bl_vorschlag', FD(p))}</button>` : '');
+    + (p ? `<button class="ghost small bl-hint" data-id="${esc(e.id)}" data-d="${esc(p)}" title="${esc(t(erOk(e) ? 'er_vorschlag_tip' : 'bl_vorschlag_tip'))}">${t('bl_vorschlag', FD(p))}</button>` : '');
 }
-const blMeta = e => `<div class="bl-meta small" data-ex="transactions.receiptkind">${blKindSel(e)}${blDate(e)}</div>`;
+const blMeta = e => `<div class="bl-meta small" data-id="${esc(e.id)}" data-ex="transactions.receiptkind">${blKindSel(e)}${blDate(e)}${erLine(e)}</div>`;
+// ... and of an electronic invoice its number, day and amounts, a way to look at it, and what is wrong with it: sums that do not add
+// up (then Kontor uses nothing of it), a PDF whose visible text says something else
+const erSum = (c, cur) => c == null ? '–' : F(c / 100) + ' ' + (!cur || cur === 'EUR' ? '€' : esc(cur));
+function erLine(e) {
+  const f = blEr(e); if (!f) return '';
+  const bad = (h, list) => `<div class="er-bad">${h}${list.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
+  if (f.error) return `<div class="er-line" data-ex="transactions.einvoice"><div class="er-bad">${t('er_unlesbar')} ${esc(f.error)} ${hq('erechnung')}</div></div>`;
+  return `<div class="er-line" data-ex="transactions.einvoice"><button class="secondary small er-open" data-er="${esc(e.id)}" title="${esc(t('er_oeffnen_tip'))}">${t('er_titel')}</button>${hq('erechnung')}`
+    + ` <span class="muted">${f.tax ? t('er_zeile_ust', esc(f.number), FD(f.date), erSum(f.gross, f.currency), erSum(f.tax, f.currency)) : t('er_zeile', esc(f.number), FD(f.date), erSum(f.gross, f.currency))}</span>`
+    + (f.problems.length ? bad(t('er_unbrauchbar'), f.problems) : '') + (f.differs.length ? `<div class="er-bad">${t('er_weicht', esc(f.differs.join(', ')))}</div>` : '')
+    + (f.compared ? `<div class="muted">${esc(f.compared)}</div>` : '') + '</div>';
+}
 // saved as soon as chosen (kind, a proposal taken) -- a date typed once the field is left (or with ↩): a date field reports each
 // digit as a change while typed (the first of the year: 0002), and one half typed reads as none; then `after(el)` draws anew what shows it
 function blMetaBind(root, after) {
@@ -10082,6 +10102,63 @@ function blMetaBind(root, after) {
   });
   $$('button.bl-hint', root).forEach(el => el.addEventListener('click', () => save(el, {invoice_date: el.dataset.d})));
 }
+// The electronic invoice in a receipt, laid out as an invoice: every value of the file as text (esc), nothing of it as markup, no
+// link of it a link, nothing of it loaded; its sums worked out again by Kontor (problems). Read anew from the file each time.
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.er-open'); if (b && b.dataset.er) erOpen(b.dataset.er, b); });
+async function erOpen(id, btn) {
+  if ($('.dlg-back')) return;
+  btn.disabled = true;
+  const n = AUTH.n, r = await api('/api/receipts/invoice?id=' + encodeURIComponent(id)).catch(er => { toast(er.message, 6000); return null; });
+  btn.disabled = false; if (!r || n !== AUTH.n || WIPE.locked || $('.dlg-back')) return;          // (locked meanwhile: not over the sign-in)
+  btn.focus({preventScroll: true});          // (the focus goes back there once it is closed)
+  dialog('div', erHTML(r), '[data-v]'); const box = $('.er-body').parentNode; box.classList.add('er'); box.setAttribute('aria-label', t('er_titel'));
+}
+function erHTML(r) {
+  const v = r.invoice, s = v.sums, neg = v.credit, cur = v.currency === 'EUR' || !v.currency ? '€' : esc(v.currency), m = x => x === '' ? '–' : F(+x) + ' ' + cur;
+  const less = x => (x = -x, (x < 0 ? '−' : '') + F(Math.abs(x)) + ' ' + cur);          // (what is taken off: with its minus -- one taken off already negative adds)
+  const lines = x => esc(x).replace(/\n/g, '<br>'), pc = x => FN(+x, +x % 1 ? 2 : 0), num = (x, min) => (+x).toLocaleString(LOCALE, {minimumFractionDigits: min, maximumFractionDigits: 6});
+  const unit = u => I18N['er_u_' + u] ? t(`er_u_${u}`) : esc(u), span = (a, b) => !a && !b ? '' : a === b || !b ? FD(a) : !a ? FD(b) : FD(a) + ' – ' + FD(b);
+  const party = p => [p.name, p.trade !== p.name ? p.trade : '', ...p.street, [p.country && p.country !== 'DE' ? p.country : '', p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).map(esc).join('<br>');
+  const ids = p => [p.vat_id && t('er_ust_id', esc(p.vat_id)), p.tax_no && t('er_steuer_nr', esc(p.tax_no)), ...[p.contact, p.phone, p.email].map(esc)].filter(Boolean).join('<br>');
+  const kv = (k, x) => x ? `<div>${t(k)}</div><div>${x}</div>` : '', sum = (k, x, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${k}</td><td class="num">${x}</td></tr>`;
+  const qty = x => x.qty === '' ? '' : num(x.qty, 0) + ' ' + unit(x.unit), price = x => x.price === '' ? '' : num(x.price, 2) + (x.per && +x.per !== 1 ? ' ' + t('er_je', num(x.per, 0)) : '');
+  const rate = x => x.rate !== '' && !['AE', 'K', 'E', 'G', 'O'].includes(x.cat) ? pc(x.rate) + PCT : '–';
+  const taxes = v.vat.map(x => I18N['er_cat_' + x.cat] ? `<tr><td colspan="2" class="muted">${t(`er_cat_${x.cat}`, m(x.base))}${x.reason ? '<br>' + lines(x.reason) : ''}</td></tr>` : sum(t('er_summe_satz', pc(x.rate), m(x.base)), m(x.tax))).join('');
+  const part = (k, x) => +x ? sum(t(k), m(x)) : '';
+  return `<div class="er-body" tabindex="0" role="group" aria-label="${esc(t('er_titel'))}" data-ex="transactions.invoiceview">`
+    + (r.problems.length ? `<div class="note warn er-bad">${t('er_unbrauchbar')}${r.problems.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '')
+    + `<div class="er-top"><div>${party(v.seller)}<div class="small muted">${ids(v.seller)}</div></div><div><span class="small muted">${t('er_an')}</span><br>${party(v.buyer) || '–'}<div class="small muted">${ids(v.buyer)}</div></div></div>`
+    + `<h2>${t(neg ? 'er_gutschrift' : 'er_rechnung', esc(v.number))}</h2>${v.self_billed ? `<div class="small muted">${t('er_selbst')}</div>` : ''}`
+    + `<div class="kv">${kv('er_f_date', FD(v.date))}${kv('er_leistung', span(v.from, v.to))}${kv('er_f_due_date', FD(v.due_date))}${kv('er_kundenref', esc(v.buyer_ref))}${kv('er_bestellung', esc(v.order))}${kv('er_vertrag', esc(v.contract))}${kv('er_bezug', v.preceding.map(esc).join(', '))}</div>`
+    + `<table class="plain er-t"><thead><tr><th class="er-x">${t('er_pos')}</th><th>${t('er_was')}</th><th class="num er-x">${t('menge')}</th><th class="num er-x">${t('er_preis')}</th><th class="num er-x">${t('er_ust')}</th><th class="num">${t('er_f_net')}</th></tr></thead><tbody>`
+    + v.lines.map(x => `<tr><td class="er-x">${esc(x.id)}</td><td>${lines(x.name)}${x.text ? `<div class="small muted">${lines(x.text)}</div>` : ''}${x.charges.map(c => `<div class="small muted">${t(c.charge ? 'er_zuschlag' : 'er_abzug')}${c.reason ? ': ' + lines(c.reason) : ''} ${c.charge ? m(c.amount) : less(c.amount)}</div>`).join('')}${x.reckoned ? `<div class="small er-bad">${t('er_menge_preis', m(x.reckoned))}</div>` : ''}${span(x.from, x.to) ? `<div class="small muted">${span(x.from, x.to)}</div>` : ''}`
+      + `<div class="small muted er-m">${[[qty(x), price(x)].filter(Boolean).join(' × '), rate(x)].filter(Boolean).join(' · ')}</div></td>`
+      + `<td class="num er-x">${qty(x)}</td><td class="num er-x">${price(x)}</td><td class="num er-x">${rate(x)}</td><td class="num">${x.net === '' ? '–' : F(+x.net)}</td></tr>`).join('')
+    + `</tbody></table>${v.more_lines ? `<div class="small muted">${tn('er_mehr', v.more_lines)}</div>` : ''}`
+    + `<table class="plain er-s"><tbody>${v.charges.length ? sum(t('er_f_lines'), m(s.lines)) : ''}${v.charges.map(x => sum(t(x.charge ? 'er_zuschlag' : 'er_abzug') + (x.reason ? ': ' + lines(x.reason) : ''), x.charge ? m(x.amount) : less(x.amount))).join('')}`
+    + `${sum(t('er_f_net'), m(s.net))}${taxes}${sum(t('er_f_gross'), m(s.gross), 'er-g')}${+s.prepaid ? sum(t('er_f_prepaid'), less(s.prepaid)) : ''}${s.third ? part('er_f_third', s.third) : ''}${part('er_f_rounding', s.rounding)}${s.due !== s.gross ? sum(t('er_f_due'), m(s.due), 'er-g') : ''}</tbody></table>`
+    + `<div class="kv">${kv('er_empfaenger', esc(v.payee))}${kv('er_f_iban', v.iban.map(x => esc(x.replace(/(.{4})(?=.)/g, '$1 '))).concat(v.bad_iban.map(x => t('er_iban_falsch', esc(x)))).join('<br>'))}${kv('er_vzweck', esc(v.ref))}`
+    + `${kv('er_bedingungen', [...v.skonto.map(x => tn('er_skonto', x.days, pc(x.percent)) + (x.base ? ' (' + m(x.base) + ')' : '')), lines(v.terms)].filter(Boolean).join('<br>'))}${kv('er_hinweise', v.notes.map(lines).join('<br><br>'))}`
+    + `${kv('er_anhaenge', v.files.map(x => `<span title="${esc(t('er_anhang_tip'))}">${esc(x.name) || '–'}</span>`).join('<br>'))}</div></div>`
+    + `<div class="actions"><a class="small" href="/api/receipts/file?id=${encodeURIComponent(r.id)}" target="_blank">${t(r.pdf ? 'er_pdf' : 'er_original')}</a><button data-v="">${t('schliessen')}</button></div>`;
+}
+// a receipt just given is read in the background: what it proposes (and an electronic invoice's line) comes into its row by itself --
+// never into a row you are in, never after the panel shows something else
+function blAwait(d, txId, mine, tries = 0) {
+  const due = mine.filter(e => !e.hint && /\.(pdf|png|jpe?g|heic|gif|xml)$/i.test(e.path)); if (!due.length || tries > 20) return;
+  setTimeout(async () => {
+    const here = () => d.classList.contains('open') && DRW.key === 'tx:' + txId && due.every(e => $(`.bl-meta[data-id="${CSS.escape(e.id)}"]`, d));
+    if (!here()) return;
+    const n = AUTH.n, r = await api('/api/receipts').catch(() => null); if (!r || n !== AUTH.n || !here()) return;
+    const now = mine.map(e => {
+      const x = r.entry_list.find(y => y.id === e.id), el = $(`.bl-meta[data-id="${CSS.escape(e.id)}"]`, d);
+      if (e.hint || !x || !x.hint || !el || el.contains(document.activeElement)) return e;
+      const see = blXml(x) && $(`.beleg[data-id="${CSS.escape(e.id)}"] [data-see]`, d); if (see) see.outerHTML = blView(x, see.innerHTML, ' data-see="1"');          // (one that is no invoice: the file itself)
+      el.outerHTML = blMeta(x); blMetaBind($(`.bl-meta[data-id="${CSS.escape(e.id)}"]`, d), () => refreshUms(txId)); return x;
+    });
+    if (r.reading) blAwait(d, txId, now, tries + 1);
+  }, tries ? 3000 : 700);
+}
 async function openDrawer(txId) {
   // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
   const u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
@@ -10095,7 +10172,7 @@ async function openDrawer(txId) {
     ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
     ${u.vat ? vatPayHTML(u.vat) : ''}
     <h3>${t('belege_n', mine.length)}</h3>
-    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
+    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span>${blView(e, t('ansehen'), ' data-see="1"')}${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
     ${attachHTML(free)}</div>`;
   d.classList.add('open'); DRW.key = 'tx:' + txId; SEL_DR.seq++;          // (a selection's panel asked for just before: this one stays)
   $('.close', d).onclick = closeDrawer;
@@ -10104,6 +10181,7 @@ async function openDrawer(txId) {
   $$('.bl-note', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const n = prompt(t('notiz_zum_beleg'), ent.note || ''); if (n === null) return; try { await api('/api/receipts/update', {id, note: n}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   $$('.bl-show', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); try { await api('/api/receipts/open', {path: ent.path}); } catch (er) { toast(er.message, 4000); } });
   blMetaBind(d, () => refreshUms(txId));
+  if (bl.reading) blAwait(d, txId, mine);
   vatPayBind(d, txId);
   const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat, {wait: true}); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
 }
@@ -10368,7 +10446,7 @@ async function belegeApi(path, body) {
 async function refreshUms(txId) { await route(); if (txId != null) await openDrawer(txId); }
 function pickFiles(to, camera) {
   const inp = $('#file-input'); inp.value = '';
-  if (camera) { inp.setAttribute('accept', 'image/*'); inp.setAttribute('capture', 'environment'); } else { inp.setAttribute('accept', '.pdf,.png,.jpg,.jpeg,.heic,.gif,.txt,.csv,.xlsx,.docx,.eml,.msg,.zip'); inp.removeAttribute('capture'); }
+  if (camera) { inp.setAttribute('accept', 'image/*'); inp.setAttribute('capture', 'environment'); } else { inp.setAttribute('accept', '.pdf,.png,.jpg,.jpeg,.heic,.gif,.txt,.csv,.xlsx,.docx,.eml,.msg,.zip,.xml'); inp.removeAttribute('capture'); }
   inp.onchange = async () => { await uploadFiles(to, inp.files); };
   inp.click();
 }
@@ -12556,14 +12634,16 @@ function helpWords(q) {
 }
 const helpCount = (text, w) => { if (w.length < 4) w = ' ' + w + ' '; let n = 0, i = text.indexOf(w); while (i >= 0) { n++; i = text.indexOf(w, i + 1); } return n; };
 // the sections that fit, best first (indexes): a word in few sections says more than one in many (weighted, 1 on average);
-// in the title 5, in the text as often as it stands there, at most 4 (a long section is not the better for its length)
-function helpRank(words, secs) {
+// in the title 5, in the text as often as it stands there, at most 4 (a long section is not the better for its length); 5 more
+// where a word of the title begins as it is written, of one word alone ("E-Rechnung": its E by itself says nothing, helpWords drops it)
+function helpRank(words, secs, q) {
   if (!words.length) return [];
+  const named = words.length === 1 ? helpFold(q).slice(0, -1) : null;
   const say = {}; let sum = 0;
   for (const w of words) { const df = secs.filter(s => helpCount(s.title + s.text, w)).length; say[w] = Math.log(1 + secs.length / (df || 1)); sum += say[w]; }
   for (const w of words) say[w] *= words.length / (sum || 1);
   const got = secs.map((s, i) => ({i, has: words.filter(w => helpCount(s.title + s.text, w)).length,
-    score: words.reduce((a, w) => a + say[w] * (5 * (helpCount(s.title, w) > 0) + Math.min(helpCount(s.text, w), 4)), 0)}));
+    score: words.reduce((a, w) => a + say[w] * (5 * (helpCount(s.title, w) > 0) + Math.min(helpCount(s.text, w), 4)), 0) + (named && s.title.includes(named) ? 5 : 0)}));
   const most = Math.max(...got.map(g => g.has));
   return most ? got.filter(g => g.has === most).sort((a, b) => b.score - a.score || a.i - b.i).map(g => g.i) : [];
 }
@@ -12584,7 +12664,7 @@ function bindHilfe(main) {
   const unmark = () => $$('mark.hm', body).forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
   const search = q => {
     HELP.q = q; unmark(); body.normalize();
-    const words = helpWords(q), ranked = helpRank(words, secs.map(s => folded.get(s))), shown = new Set(ranked.map(i => secs[i]));
+    const words = helpWords(q), ranked = helpRank(words, secs.map(s => folded.get(s)), q), shown = new Set(ranked.map(i => secs[i]));
     HELP.hits = ranked.map(i => secs[i].a);
     const above = new Set([...shown].map(s => s.up).filter(Boolean));
     for (const s of secs) {
@@ -12810,7 +12890,7 @@ function seekFind(q) {
 }
 function seekHelp(q, words, whole, others) {
   const H = SEEK.help; if (!H) return [];
-  const asked = helpWords(q).map(w => H.secs.some(s => helpCount(s.title + s.text, w)) ? w : seekFix(w, 'h ', () => H.words)[0] || w), got = helpRank([...new Set(asked)], H.secs);
+  const asked = helpWords(q).map(w => H.secs.some(s => helpCount(s.title + s.text, w)) ? w : seekFix(w, 'h ', () => H.words)[0] || w), got = helpRank([...new Set(asked)], H.secs, q);
   const holds = s => asked.every(w => helpCount(s.title + s.text, w));          // (all words -- else only where nothing else is found, the best few)
   return got.filter((i, n) => holds(H.secs[i]) || (!others && n < 3)).slice(0, 40).map((i, n) => { const s = H.secs[i], it = {id: 'h:' + s.a, g: 'help', t: s.name, s: s.up, to: '#help/' + s.a, icon: 'help', ft: seekFold(s.title), fs: '', fw: '', fd: ''};
     return [it, (seekScore(it, words, whole) || 2) - n / 100]; });

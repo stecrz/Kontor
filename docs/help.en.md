@@ -613,6 +613,11 @@ The transaction browser shows all filters at the top at a glance, in three rows:
 
 Link receipts (invoices as PDF, images, e-mails, Office files) to a transaction – by choosing a file, drag & drop or a photo on the iPhone. Kontor stores them as normal files in the receipt folder (default `~/Documents/Kontor-Belege`, subfolders by a pattern, e.g. `{year}` or `{year}/{entity}`), file name `Date_Amount_Name_ID`. A file outside the folder (also in iCloud Drive) stays where it is: Kontor does not copy it but only keeps the reference to it (“Link file on the Mac”) and shows whether it is local or still downloading from iCloud. Existing files in the receipt folder can be assigned to a transaction later (links in it that point outside the folder don't count – add such files like any other file outside). Up to 60 MB per file. The index is stored encrypted in the data folder; the files remain usable without it. Deleting in Kontor never affects files outside the receipt folder. Kontor links a receipt to its transaction only on its side: MoneyMoney gets no reference to it. You can also give a receipt to the [assistant](#assistant) – it looks for the matching transaction and proposes to file it.
 
+<a id="e-invoices"></a>
+### E-invoices
+
+Kontor reads electronic invoices (XRechnung as `.xml`, ZUGFeRD and Factur-X as a PDF with the data inside), works their sums out again, shows them as a readable invoice and keeps the file unchanged.
+
 <a id="by-hand"></a>
 ### Booking by hand
 

@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import einvoice as E            # noqa: E402
+import einvoice_read            # noqa: E402
 import fixtures as F            # noqa: E402
 import leases                   # noqa: E402
 import letters as LT            # noqa: E402
@@ -573,6 +574,12 @@ class EInvoice(unittest.TestCase):
         self.assertEqual([clean(x) for x in self.at(r, "SupplyChainTradeTransaction/ApplicableHeaderTradeAgreement/BuyerTradeParty/Name")], [clean(lz["tenant"])])
         self.assertEqual([clean(x) for x in self.at(r, "SupplyChainTradeTransaction/ApplicableHeaderTradeAgreement/SellerTradeParty/Name")], [clean(c["name"])])
         self.assertEqual([clean(x) for x in self.at(r, "SupplyChainTradeTransaction/ApplicableHeaderTradeAgreement/BuyerTradeParty/PostalTradeAddress/LineOne")], [clean(street)])
+        inv = einvoice_read.parse(attached(pdf)[E.NAME][0])                    # ... and taken in by Kontor as someone else's: nothing wrong with it, to the cent
+        f, cents = einvoice_read.facts(inv), lambda x: round(x * 100)
+        self.assertEqual((f["problems"], f["net"], f["tax"], f["gross"], f["due"]), ([], cents(asked["total_net"]), cents(asked["vat"]), cents(asked["gross"]), cents(asked["gross"])))
+        self.assertEqual((f["number"], f["date"], f["from"], f["to"][:7], f["credit"]), (LT.number(c["prefix"], 2027, 3), "2027-03-01", m + "-01", m, False))
+        self.assertEqual((f["iban"], clean(inv["seller"]["name"])), ([E.iban(c["iban"])] if c.get("iban") else [], clean(c["name"])))
+        self.assertEqual([(v["cat"], float(v["rate"]), v["base"], v["tax"]) for v in f["vat"]], [("S", float(lz["vat_rate"]), f["net"], f["tax"])])
 
 
 # -- the declaration of a rent set by the index (letters.index_letter, leases.notice) ------------------------------------------

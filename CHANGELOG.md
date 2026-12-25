@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.343 (2026-12-25 20:15)
+- Belege: Kontor liest E-Rechnungen – XRechnung als .xml und ZUGFeRD/Factur-X in der PDF – und zeigt sie als ordentliche Rechnung (Knopf „E-Rechnung“ am Beleg)
+- Belege: Nummer, Datum, Brutto und Umsatzsteuer stehen aus den Daten der Rechnung direkt am Beleg; das Rechnungsdatum schlägt Kontor vor
+- Belege: Jede Summe wird auf den Cent nachgerechnet – geht etwas nicht auf, steht es dabei und nichts daraus wird verwendet
+- Belege: Weicht der sichtbare Text einer PDF von den Daten darin ab, weist Kontor darauf hin
+- Belege: Das Original bleibt unverändert im Belegordner und geht mit in das Paket für den Steuerberater
+
 ## 3.18.342 (2026-12-25 20:10)
 - Planung: Vorschau oben – Nettovermögen und Geldstand in einem Verlauf, Ist durchgezogen, Plan gestrichelt; tiefster Geldstand mit Monat, Ereignisse als Rauten
 - KI-Assistent: kennt den tiefsten geplanten Geldstand samt Monat

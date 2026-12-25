@@ -35,11 +35,13 @@ HELPER_BIN = os.path.join(HELPER_DIR, "receipt_ocr")
 SANDBOX = "/usr/bin/sandbox-exec"
 MAX_INPUT = 60 * 1024 * 1024             # as a receipt file (receipts.MAX_FILE)
 MAX_TEXT = 20000
+MAX_PAGES = 10                           # pages whose text is read (receipt_ocr.swift: maxPages)
 SECONDS = 90
 MAX_LAYOUT = 60 * 1024 * 1024            # the words of all pages with their places, as JSON
 LAYOUT_SECONDS = 300                     # many pages, scanned ones through text recognition
 MAX_PICTURES = 80 * 1024 * 1024          # the pictures of all pages, as JSON (60 pages of about 300 KB, in base64)
 MAX_PAGE_PICTURE = 4 * 1024 * 1024       # one of them
+MAX_EMBEDDED = 20 * 1024 * 1024          # the XML of an electronic invoice inside a PDF (einvoice_read.MAX_XML)
 
 
 class TextUnavailable(Exception):
@@ -140,16 +142,16 @@ def _harden_helper(exe: str) -> None:
 
 def _ask(data: bytes, data_dir: str, layout: bool = False, word: str = "") -> Optional[bytes]:
     """The helper's answer to one file (its text, or with layout its words and their places, or with word "pictures" its pages
-    as pictures) -- always the same program, in its sandbox, with nothing handed to it but the file and that one fixed word.
+    as pictures, "invoices" the electronic invoice inside it) -- always the same program, in its sandbox, with nothing handed to it but the file and that one fixed word.
     None when it failed."""
-    word = "layout" if layout else word if word in ("pictures",) else ""
+    word = "layout" if layout else word if word in ("pictures", "invoices") else ""
     if not data or len(data) > MAX_INPUT:
         raise ValueError(tr("s_leere_datei") if not data else tr("s_datei_zu_gross_max_d") % (MAX_INPUT // (1024 * 1024)))
     exe = _helper()
     work = tempfile.mkdtemp(prefix="rcpt-")              # its own folder for this run (not kontor-...: those it may not write)
     try:
         r = subprocess.run([SANDBOX, "-p", _profile(os.path.expanduser("~"), data_dir, work), exe] + ([word] if word else []),
-                           input=data, capture_output=True, timeout=LAYOUT_SECONDS if word else SECONDS, cwd=work,
+                           input=data, capture_output=True, timeout=LAYOUT_SECONDS if word in ("layout", "pictures") else SECONDS, cwd=work,
                            env={"PATH": "/usr/bin:/bin", "TMPDIR": work})
     except subprocess.TimeoutExpired:
         raise TextFailed(tr("s_beleg_text_zeit"))
@@ -206,6 +208,27 @@ def pictures_of(data: bytes, data_dir: str) -> Dict[str, Any]:
             pages.append({"n": n, "jpeg": jpeg})
             last = n
     return {"pages": pages, "count": max(0, out["count"]), "cut": out.get("cut") is True}
+
+
+def invoices_of(data: bytes, data_dir: str) -> Dict[str, Any]:
+    """The electronic invoice inside a PDF (ZUGFeRD, Factur-X: an XML file with one of the names einvoice_read.EMBEDDED) --
+    {"files": [{"name", "data": bytes}], "pages": its pages}; no such file in it: "files" is empty. Taken out on this Mac by the same
+    helper in the same sandbox; what it says is checked (names, sizes). TextUnavailable when it cannot be done;
+    einvoice_read.Unreadable("big"): one is in it, too large to read."""
+    from einvoice_read import EMBEDDED, Unreadable
+    raw = _ask(data, data_dir, word="invoices")
+    try:
+        out = json.loads(raw.decode("utf-8")) if raw is not None and len(raw) <= 4 * MAX_EMBEDDED else None
+        big = out.get("big") is True
+        files = [{"name": f["name"].lower(), "data": base64.b64decode(f["data"], validate=True)} for f in out["files"]]
+        pages = out["pages"]
+    except (ValueError, UnicodeDecodeError, RecursionError, KeyError, TypeError, AttributeError, binascii.Error):
+        raise TextFailed(tr("s_beleg_text_fehler"))
+    if not isinstance(pages, int) or len(files) > 4 or any(f["name"] not in EMBEDDED or len(f["data"]) > MAX_EMBEDDED for f in files):
+        raise TextFailed(tr("s_beleg_text_fehler"))
+    if big:                                                   # (there is one, packed or unpacked larger than Kontor reads: said, not "none in it")
+        raise Unreadable("big")
+    return {"files": files, "pages": max(0, pages)}
 
 
 # -- what a receipt says ---------------------------------------------------------------------------------------------------------

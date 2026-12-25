@@ -4699,11 +4699,13 @@ class Assistant:
         spread = {w: sum(1 for title, parts in folded if _hits(title, w) or any(_hits(p, w) for p in parts)) for w in words}
         say = {w: math.log(1.0 + len(secs) / (spread[w] or 1)) for w in words}
         say = {w: v * len(say) / (sum(say.values()) or 1.0) for w, v in say.items()}
+        # the query as written at the start of a word of the title ("E-Rechnung": its E alone says nothing, _search_words drops it)
+        named = re.compile(r"(?<![a-z0-9])" + re.escape(_fold_text(query).strip())) if len(words) == 1 else None
         scored = []
         for i, s in enumerate(secs):
             title, low = folded[i]
             parts = [(sum(say[w] * _hits(f, w) for w in words), p) for f, p in zip(low, s["parts"])]
-            lit = sum(5 * say[w] for w in words if _hits(title, w)) + sum(min(n, 4) for n, _ in parts)
+            lit = sum(5 * say[w] for w in words if _hits(title, w)) + sum(min(n, 4) for n, _ in parts) + (5 if named and named.search(title) else 0)
             score = lit + 6 * ranked.get(str(i), 0.0) / top
             if score:
                 scored.append((score, s, parts, not lit and not by_words.get(str(i))))

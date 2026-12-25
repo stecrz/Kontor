@@ -10,6 +10,10 @@ the day the invoice was written: both yours to set (update), both proposed from 
 background by the receipt reader on this Mac, only the proposal kept, in receipt-hints.json -- never the text). Without your
 choice the proposal's kind counts (a receipt of a transaction without one: an invoice); an invoice date is only ever yours --
 left empty, it stays empty, and the tax page says where one is missing.
+
+An electronic invoice (an .xml, or the XML inside a ZUGFeRD or Factur-X PDF) is read exactly instead (einvoice_read): what it
+says of itself -- who, which number, when, the amounts, the tax per rate -- is kept beside the proposal ("einvoice"), with what
+does not add up in it and what a PDF's visible text says otherwise. The file itself is never changed: the XML is the original.
 """
 from __future__ import annotations
 
@@ -40,7 +44,7 @@ def pattern_problem(pattern: str) -> Optional[str]:
     if (pattern or "").startswith(("/", "\\", "~")) or ".." in parts:
         return tr("s_muster_im_belegordner")
     return None
-ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".gif", ".txt", ".csv", ".xlsx", ".docx", ".eml", ".msg", ".zip"}
+ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".gif", ".txt", ".csv", ".xlsx", ".docx", ".eml", ".msg", ".zip", ".xml"}
 MAX_FILE = 60 * 1024 * 1024
 
 
@@ -97,7 +101,8 @@ def own_ids(entries: List[dict]) -> List[dict]:
 
 
 KINDS = ("invoice", "document")          # a receipt's kind: it proves a payment -- or goes with one (a contract, information)
-READABLE = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".gif"}      # what the receipt reader reads (receipt_text: a PDF, a picture)
+READABLE = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".gif", ".xml"}      # what is read: a PDF, a picture (receipt_text), an electronic invoice
+EINVOICE = {".pdf", ".xml"}              # ... and what can hold an electronic invoice (einvoice_read; .xml needs no receipt reader)
 HINTS = "receipt-hints.json"             # what their text proposes, by the entry's id (with its path: another file, read anew)
 _READING = threading.Lock()              # one reading at a time; only it writes HINTS
 READS_HERE = sys.platform == "darwin"    # the receipt reader is macOS's (elsewhere nothing is read: no proposals, nothing waits)
@@ -516,54 +521,134 @@ class Belege:
         return {k: v for k, v in got.items() if isinstance(v, dict) and k in paths and v.get("path") == paths[k]}
 
     def hints(self) -> Dict[str, dict]:
-        """{entry id: {"kind", "date"}} -- what the text of each receipt proposes, as read for the file it has now."""
-        return {k: {"kind": v.get("kind") or "", "date": v.get("date") or ""} for k, v in self._kept().items() if not v.get("failed")}
+        """{entry id: {"kind", "date"}} -- what the text of each receipt proposes, as read for the file it has now; of an
+        electronic invoice also what it says of itself ("einvoice": einvoice_read.facts, or {"error": why it is not readable})."""
+        return {k: dict({"kind": v.get("kind") or "", "date": v.get("date") or ""}, **({"einvoice": v["einvoice"]} if v.get("einvoice") else {}))
+                for k, v in self._kept().items() if not v.get("failed")}
 
-    def unread(self, today: Optional[date] = None) -> List[dict]:
-        """The receipts whose text is still to be read: a PDF or a picture (what the reader reads), not read yet -- or one the
-        reader failed on, on fewer than TRIES days and not today."""
+    @staticmethod
+    def _mark(full: str) -> Optional[List[int]]:
+        """What tells a file from another at the same place: its size and when it was written last (None: not there)."""
+        try:
+            st = os.stat(full)
+        except OSError:
+            return None
+        return [st.st_size, st.st_mtime_ns]
+
+    def _due(self, e: dict, v: Optional[dict], day: str, text: bool) -> bool:
+        """Is this receipt still to be read (v: what is kept of it)?"""
+        ext = os.path.splitext(str(e.get("path") or ""))[1].lower()
+        if ext not in READABLE or not (text or ext == ".xml"):
+            return False
+        if v is None:
+            return True
+        if v.get("failed"):
+            if ext == ".pdf" and READS_HERE and not v.get("asked"):        # (failed on before Kontor knew electronic invoices: asked for one once)
+                return True
+            return int(v.get("failed") or 0) < TRIES and str(v.get("at") or "") < day
+        if ext in EINVOICE and "einvoice" not in v:              # read before Kontor knew electronic invoices -- or the PDF could not be asked
+            tried = int(v.get("look") or 0)
+            return (ext == ".xml" or READS_HERE) and (not tried or (tried < TRIES and str(v.get("at") or "") < day))
+        if (v.get("einvoice") or {}).get("compared") == "no" and int(v.get("look") or 0) < TRIES and str(v.get("at") or "") < day and READS_HERE:
+            return True                                          # (its page could not be read: compared on another day)
+        now = self._mark(self.full_path(e)) if v.get("einvoice") and v.get("mark") else None
+        return now is not None and now != v["mark"]              # (its amounts count: another file at its place is read anew)
+
+    def unread(self, today: Optional[date] = None, text: bool = True) -> List[dict]:
+        """The receipts whose text is still to be read: a PDF, a picture or an electronic invoice, not read yet -- or one the
+        reader failed on, on fewer than TRIES days and not today. text: False -- only what needs no receipt reader (.xml)."""
         kept, day = self._kept(), (today or date.today()).isoformat()
-        due = lambda v: v is None or (bool(v.get("failed")) and int(v.get("failed") or 0) < TRIES and str(v.get("at") or "") < day)
-        return [e for e in self.entries() if due(kept.get(e.get("id"))) and os.path.splitext(str(e.get("path") or ""))[1].lower() in READABLE]
+        return [e for e in self.entries() if self._due(e, kept.get(e.get("id")), day, text)]
 
-    def to_read(self, today: Optional[date] = None) -> List[dict]:
+    def to_read(self, today: Optional[date] = None, text: bool = True) -> List[dict]:
         """Of those, the ones whose file is here now (servable: not one iCloud has not loaded, not one moved away) -- what a
         reading would read now ("Kontor liest noch ..." counts these alone)."""
-        return [e for e in self.unread(today) if self.servable(e)]
+        return [e for e in self.unread(today, text) if self.servable(e)]
 
     @staticmethod
     def reading_now() -> bool:
         return _READING.locked()
 
-    def read_hints(self, reader: Callable[[bytes], str], today: Optional[date] = None) -> int:
-        """Reads the text of each receipt to read (to_read; reader: its bytes -> its text) and keeps what it proposes
-        (invoice_hint) -- one after the other, each kept at once. One the reader cannot read (empty, too large): kept as proposing
-        nothing. One it failed on (TextFailed: too long, its error): kept as failed, read again on another day, at most TRIES
-        times. No reader here (TextUnavailable: not a Mac, no developer tools): stops, the rest is read the next time. Only one
-        reading at a time; returns how many were read."""
-        from receipt_text import invoice_hint, TextFailed, TextUnavailable
+    @staticmethod
+    def _read(ext: str, data: bytes, before: dict, reader: Callable[[bytes], str], invoices: Optional[Callable[[bytes], dict]]) -> dict:
+        """What one file proposes: {"kind", "date", "einvoice" (None: it is none; not there: the PDF could not be asked for one)}. An
+        .xml is read as an electronic invoice; a PDF is asked for the one inside it (invoices: receipt_text.invoices_of) and its
+        text compared with it. before: what is kept of it already -- a PDF read before Kontor knew electronic invoices, with none
+        in it, keeps its proposal: its text is not read again."""
+        import einvoice_read as E
+        from receipt_text import MAX_PAGES, MAX_TEXT, TextFailed, TextUnavailable, invoice_hint
+        if ext == ".xml":
+            try:
+                f = E.facts(E.parse(data))
+            except E.Unreadable as x:
+                return {"kind": "", "date": "", "einvoice": {"error": x.code}}
+            return {"kind": "invoice", "date": f["date"] if E.usable(f) else "", "einvoice": f}
+        f: Optional[dict] = None
+        pages, asked = 0, True
+        if ext == ".pdf" and invoices is not None:
+            try:
+                found = invoices(data)
+                pages = found["pages"]
+                if found["files"]:
+                    f = E.facts(E.inside(found["files"]))
+            except E.Unreadable as x:
+                f = {"error": x.code}
+            except (TextFailed, TextUnavailable):             # (its text may be readable all the same)
+                asked = False
+        if f is None and "kind" in before and "einvoice" not in before:
+            got = {"kind": before["kind"], "date": before.get("date") or ""}
+        else:
+            try:
+                text = reader(data)
+            except TextFailed:
+                if f is None:
+                    raise
+                text = ""                                     # (what its data say counts without its text)
+            got = invoice_hint(text)
+            if E.usable(f):
+                cut = pages > MAX_PAGES or len(text) >= MAX_TEXT
+                f["differs"] = E.compare(f, text, cut=cut)
+                if cut or not E.comparable(text):             # (said beside it: nobody compared the whole page with the data)
+                    f["compared"] = "part" if E.comparable(text) else "no"
+                got = {"kind": "invoice", "date": f["date"]}
+        return dict({"kind": got["kind"], "date": got["date"]}, **({"einvoice": f} if asked else {}))
+
+    def read_hints(self, reader: Callable[[bytes], str], today: Optional[date] = None, invoices: Optional[Callable[[bytes], dict]] = None,
+                   text: bool = True) -> int:
+        """Reads each receipt to read (to_read; reader: its bytes -> its text, invoices: a PDF's bytes -> the electronic invoice
+        inside it) and keeps what it proposes (_read) -- one after the other, each kept at once. One the reader cannot read (empty,
+        too large): kept as proposing nothing. One it failed on (TextFailed: too long, its error): kept as failed, read again on
+        another day, at most TRIES times. No reader here (TextUnavailable: not a Mac, no developer tools): only the electronic
+        invoices in an .xml are read, the rest the next time. Only one reading at a time; returns how many were read."""
+        from receipt_text import TextFailed, TextUnavailable
         if not _READING.acquire(blocking=False):
             return 0
         n, day = 0, (today or date.today()).isoformat()
         try:
-            for e in self.to_read(today):
+            for e in sorted(self.to_read(today, text), key=lambda x: not str(x.get("path") or "").lower().endswith(".xml")):       # (they need no reader)
                 full = self.servable(e)
                 if not full:
                     continue
                 before = self._kept().get(e["id"]) or {}
+                mark = self._mark(full)
                 try:
                     with open(full, "rb") as f:
                         data = f.read(MAX_FILE + 1)
-                    got = {"kind": "", "date": ""}
+                    got = {"kind": "", "date": "", "einvoice": None}
                     if 0 < len(data) <= MAX_FILE:
-                        got = invoice_hint(reader(data))
-                    got = {"kind": got["kind"], "date": got["date"]}
+                        got = self._read(os.path.splitext(full)[1].lower(), data, before, reader, invoices)
                 except TextFailed:
-                    got = {"failed": int(before.get("failed") or 0) + 1, "at": day}
+                    got = {"failed": int(before.get("failed") or 0) + 1, "at": day, "asked": True}
                 except TextUnavailable:
                     break
                 except (OSError, ValueError):
                     continue
+                if got.get("einvoice"):
+                    got["mark"] = mark
+                    if got["einvoice"].get("compared") == "no":
+                        got.update(look=(int(before.get("look") or 0) if mark == before.get("mark") else 0) + 1, at=day)
+                elif "kind" in got and "einvoice" not in got:
+                    got.update(look=int(before.get("look") or 0) + 1, at=day)
                 kept = self.store.load(HINTS, {}) or {}
                 live = {x.get("id") for x in (self.store.load("receipts.json", {}) or {}).get("entry_list") or []}
                 by_id = {k: v for k, v in (kept.get("by_id") or {}).items() if k in live}         # (a receipt removed meanwhile: its proposal goes)

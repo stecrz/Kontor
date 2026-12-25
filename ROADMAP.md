@@ -2030,6 +2030,17 @@ anhängen – nie löschen.
     kann, wird genannt statt still zu fehlen; eigene Termine und Haken kommen nie in ein Einstellungspaket. Eine Erklärung für ein
     Jahr vor der Gründung zeigt Kontor trotzdem: Die erste Buchung in MoneyMoney belegt kein Gründungsjahr, und ein Haken zu viel
     kostet nichts, eine fehlende Frist Geld.
+- **Eingehende E-Rechnungen als Beleg** (Nutzer, 2026-12-25 – „Kontor zeigt sie als ordentliche Rechnung“, „geht etwas nicht auf, sagen
+  und nicht verwenden“): XRechnung als `.xml` (CII, UBL) und ZUGFeRD/Factur-X in der PDF, gelesen nur mit der Standardbibliothek und
+  gesichert (kein DOCTYPE, Grenzen; aus PDFs in der Abschirmung des Beleglesers), das Original bleibt unverändert der Beleg (das XML ist
+  das Original), auch im Paket für den Steuerberater. Verwendet für das Rechnungsdatum, den Vorschlag des Umsatzes und die Vorsteuer,
+  immer mit Herkunft „aus der E-Rechnung“; weicht der sichtbare Text der PDF ab: Hinweis. In kleinen Versionen.
+  1. Lesen, nachrechnen, anzeigen, ablegen. Selbst entschieden (zurückzunehmen auf Wunsch): ZUGFeRD 1.0 und die Profile MINIMUM und
+     BASIC WL sind keine E-Rechnung (BMF 15.10.2024: nur Buchungshilfe) – gezeigt, warum, es gilt die PDF; nur die Steuer eines Satzes
+     darf um das abweichen, was Runden je Position oder Stück ausmacht (höchstens 1 €, BR-CO-17); Menge × Preis einer Position wird
+     nur angemerkt (amtliche Beispiele weichen dort ab); Proforma, Test und Gutschrift mit Minus zählen nicht; jede andere Summe
+     stimmt auf den Cent oder die Rechnung zählt nicht; ein nicht lesbares `.xml` bleibt trotzdem abgelegt; Dateien, die in der Rechnung stecken, werden nur genannt, nicht geöffnet.
+     (umgesetzt in 3.18.343)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.
