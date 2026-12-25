@@ -79,6 +79,8 @@ jobs:
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
           - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
           - {name: "Briefvorlage (PDF lesbar, Schrift eingebettet, Logo – PNG auf das Byte, JPEG ohne Metadaten –, Beträge auf den Cent, Ränder) · feste + neue Fälle", tests: "tests/test_letters.py -k random_letters", fixed: "1000"}
+          - {name: "Monats- und Jahresbericht je Bereich (PDF lesbar, jede Zahl wie Bilanz und Cashflow, Tabellen gehen auf, höchstens zwei Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k random_reports", fixed: "1000"}
+          - {name: "Monats- und Jahresbericht in Datenwelten (ganzes Kontor: jede Zahl, jede Frist wie auf den Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k data_worlds", fixed: "0"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
           - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}

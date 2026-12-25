@@ -63,6 +63,8 @@ import depreciation
 import service_charges
 import leases
 import letters
+import area_report
+import area_report_pdf
 import pdf_fonts
 import pdf_write
 import security_names
@@ -94,6 +96,7 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import calculated_loans, forget_calculations
 from core import shape as shape_config
+from core import lease_status          # noqa: E402 (area_report_figures)
 from core import (DEFAULT_CONFIG, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
@@ -119,6 +122,41 @@ _HALF_PAIR = re.compile("[\ud800-\udfff]")
 _PY_WORDS = re.compile(r"invalid literal for|could not convert|object has no attribute|is not subscriptable|object is not iterable|NoneType|"
                        r"unhashable type|unsupported operand|codec can't|not supported between|argument must be|positional argument|"
                        r"required argument|index out of range|is out of range|must be in \d|Invalid isoformat|math domain|division by zero")
+
+
+def clean_name(text: Any, n: int) -> str:
+    """A name as part of a file's name: letters, digits and what is safe beside them, at most n characters -- never a path."""
+    return re.sub(r"[^\w .,()-]+", "_", str(text or "")).strip(" ._")[:n] or "_"
+
+
+def new_document(folder: str, area: str, made: date, stem: str) -> Tuple[int, str]:
+    """A new PDF for a document Kontor writes, in the receipts folder under Export/Dokumente/<area>/<year>: (its open file, its
+    path) -- never over a file (a number after the name instead), yours alone from the start."""
+    folder = os.path.join(folder, *LETTERS_DIR, clean_name(area, 60), str(made.year))
+    os.makedirs(folder, exist_ok=True)
+    full, n = os.path.join(folder, stem + ".pdf"), 1
+    while True:
+        try:
+            return os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), full
+        except FileExistsError:
+            n += 1
+            if n > 99:
+                raise
+            full = os.path.join(folder, "%s (%d).pdf" % (stem, n))
+
+
+def why_not(e: OSError) -> str:
+    """Why a document could not be written -- the system's words without the path (the page may stand on an iPhone); without any:
+    the receipt folder could not be made (Belege.ensure_folder)."""
+    return e.strerror or tr("s_belegordner_nicht_anlegbar")
+
+
+def area_report_error(e: Exception) -> str:
+    """Why no report of an area was made, in words (App.area_report_figures, area_report_pdf.chosen)."""
+    k = str(e.args[0]) if e.args else ""
+    if k == "period" and len(e.args) > 1 and e.args[1]:
+        return tr("br_err_period_s") % e.args[1]
+    return tr({"areas": "br_err_areas", "sections": "br_err_sections"}.get(k, "br_err_period"))
 
 
 def lease_error(e: Exception) -> str:
@@ -412,7 +450,7 @@ def deadlines_of(app: "App") -> dict:
             items.extend(make())
         except Exception as e:          # (one source in trouble takes only its own dates with it -- and the page says which)
             log.warning("Deadlines: a source failed (%s)", type(e).__name__)
-            gaps.append({"text": tr("dl_luecke", what), "href": href})
+            gaps.append({"text": tr("dl_luecke", what), "href": href, "failed": True})
 
     filed, chosen = st.get("vat_filed") or {}, st.get("returns") or {}
     for b in areas:
@@ -2003,6 +2041,7 @@ TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Tou
 TID_LOCK = threading.Lock()
 LETTERS_LOCK = threading.Lock()                     # numbers of the letters Kontor writes: given one at a time (letter_make)
 LOGO_CACHE: Dict[str, tuple] = {}                    # the last logo read (letter_logo): (its file as it was, the picture)
+AREA_REPORTS_SHOWN = 24                              # reports of areas listed as made (the files stay, all of them)
 LETTERS_DIR = ("Export", "Dokumente")                # where letters go in the receipts folder: <area>/<year> below (letter_make)
 LETTERS_DIRS_BEFORE = (("Rechnungen",),)             # ... and went at first (their numbers still count)
 SETUP_LOCK = threading.Lock()                        # the first password is set once: a second click meanwhile waits for nothing
@@ -3034,20 +3073,8 @@ class App:
             err = bl.ensure_folder()
             if err:
                 raise OSError(err)
-            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
-            folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
-            os.makedirs(folder, exist_ok=True)
-            stem = "Mieterhöhung %s %s" % (month, safe(lz["tenant"], 60)) if fig["net"] >= fig["net_before"] else "Mietsenkung %s %s" % (month, safe(lz["tenant"], 60))
-            full, n = os.path.join(folder, stem + ".pdf"), 1                  # (the word first: never read as a number, letter_numbers)
-            while True:
-                try:
-                    fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # (never over a file; yours alone from the start)
-                    break
-                except FileExistsError:
-                    n += 1
-                    if n > 99:
-                        raise
-                    full = os.path.join(folder, "%s (%d).pdf" % (stem, n))
+            what = "Mieterhöhung" if fig["net"] >= fig["net_before"] else "Mietsenkung"      # (the word first: never read as a number, letter_numbers)
+            fd, full = new_document(bl.folder, area.get("name") or comp["name"], made, "%s %s %s" % (what, month, clean_name(lz["tenant"], 60)))
             entry = {"number": "", "kind": "index_letter", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
                      "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
                      "net_before": fig["net_before"], "net": fig["net"], "index_month": fig["index_month"], "index_value": fig["index_value"],
@@ -3084,6 +3111,107 @@ class App:
         log.info("Letter made: index declaration of property %s, lease %s", pid, lid)
         return entry
 
+    # -- the monthly and yearly report of an area as a PDF (area_report.py: its figures, area_report_pdf.py: the paper) ------
+    def area_report_periods(self) -> Dict[str, dict]:
+        """The periods each area can be reported on, newest first: area id -> {"month": [...], "year": [...]} -- closed ones only."""
+        raw = self.store.load_shared("dataset.json", None)
+        areas = raw.get("areas") if isinstance(raw, dict) else None
+        return {str(bid): area_report.periods([ds]) for bid, ds in (areas or {}).items()}
+
+    def area_report_figures(self, ids: Any, period: Any, sections: List[str]) -> List[Tuple[dict, str, Any, dict]]:
+        """What the report of each of these areas says about the period: [(figures, color, logo, area)], in the order asked for
+        -- from the dataset as the pages show it. LookupError: no such area; ValueError: "areas" (none), or "period" with the
+        area's name (no closed month of it in its data)."""
+        if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids):
+            raise ValueError("areas")
+        if not isinstance(period, str):
+            raise ValueError("period")
+        area_report.kind_of(period)                              # (ValueError "period")
+        ds, today = self.dataset(), date.today()
+        data = {str(k): v for k, v in (ds.get("areas") or {}).items()}
+        ids = list(dict.fromkeys(ids))
+        if any(x not in data for x in ids):
+            raise LookupError("area")
+        conf = {str(b.get("id")): b for b in self.config.get("areas") or [] if isinstance(b, dict)}
+        invs = [x for x in ds.get("investments") or [] if isinstance(x, dict)]
+        rent, since, fetched = ds.get("leases") or {}, "%04d-01" % (today.year - 1), self.abruf()
+        rem, dates = (reminders_of(self), deadlines_of(self)) if "due" in sections else ({}, {})
+        out = []
+        for bid in ids:
+            a = data[bid]
+            props = {str(x.get("property")): str(x.get("name") or "") for x in invs if x.get("kind") == "property" and str(x.get("area")) == bid}
+            todo = area_report.due(bid, a, today, rem, ds.get("charges_due"), rent, props, reminders.on(self.config, "cash"),
+                                   dates.get("items"), any(g.get("failed") for g in dates.get("gaps") or [])) if "due" in sections else []
+            ls, frm = rent, since
+            if props and "properties" in sections and period < since[:len(period)] and self.ledger is not None:      # (before the months the pages reckon: reckoned here)
+                frm = max("%04d-01" % (int(period[:4]) - 1), (a.get("months") or [since])[0])
+                ls = lease_status(self.ledger, self.config, bereiche_for(self.ledger, self.config), today,
+                                       price_index.known(self.price_state()), self.letters_issued(), frm)
+            try:
+                fig = area_report.figures(a, period, invs, ls, frm, todo, fetched)
+            except ValueError as e:
+                raise ValueError(str(e), str((a.get("area") or {}).get("name") or (conf.get(bid) or {}).get("name") or ""))
+            comp = letters.company((conf.get(bid) or {}).get("letterhead"))
+            logo = self.letter_logo(comp["logo"]) if comp["logo"] and not self.DEMO else None
+            out.append((fig, comp["color"], logo, dict(conf.get(bid) or {}, id=bid, name=fig["area"]["name"])))
+        return out
+
+    def area_report_pdf(self, ids: Any, period: Any, sections: Any, made: date) -> bytes:
+        """The reports of these areas one after the other in one PDF, to look at: nothing written or kept."""
+        sections = area_report_pdf.chosen(sections)
+        reps = self.area_report_figures(ids, period, sections)
+        return area_report_pdf.build([r[:3] for r in reps], sections, made, self.letter_look({"logo": ""})[0])
+
+    def area_report_make(self, ids: Any, period: Any, sections: Any, made: date) -> List[dict]:
+        """Make the report of each of these areas: a PDF of its own written into the receipts folder
+        (Export/Dokumente/<area>/<year>, never over a file) and kept in the register (letters.json, no number) -- all of them or
+        none. LookupError / ValueError (area_report_figures, area_report_pdf.chosen), OSError: nothing made."""
+        sections = area_report_pdf.chosen(sections)
+        reps = self.area_report_figures(ids, period, sections)
+        fonts = self.letter_look({"logo": ""})[0]
+        pdfs = [area_report_pdf.build([r[:3]], sections, made, fonts) for r in reps]
+        with LETTERS_LOCK:
+            bl = Belege(self.store, self.config)
+            err = bl.ensure_folder()
+            if err:
+                raise OSError(err)
+            entries, files = [], []
+            try:
+                for (fig, _, _, area), pdf in zip(reps, pdfs):
+                    word = "Monatsbericht" if fig["kind"] == "month" else "Jahresbericht"
+                    fd, full = new_document(bl.folder, area["name"], made, "%s %s %s" % (word, period, clean_name(area["name"], 60)))
+                    files.append(full)
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(pdf)
+                    entries.append({"number": "", "kind": "area_report", "area": area["id"], "period": period, "sections": sections,
+                                    "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf)})
+                self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).extend(entries), {})
+            except BaseException:
+                for full in files:
+                    _remove_quietly(full)                        # (kept in the register or not made at all)
+                raise
+        log.info("Report made: %d area(s), %s", len(entries), period)
+        return entries
+
+    def area_report_file(self, e: dict) -> Optional[Tuple[str, bytes]]:
+        """A report made (its entry in the register), to hand out: (its file's name, the file) -- only from where doc_links
+        allows, and only while the file is still the one written then (another one of its name, one changed: None)."""
+        full = doc_links.file_ok(e.get("file"), self.store.data_dir) if e.get("kind") == "area_report" and e.get("sha") else None
+        data = doc_links.read(full) if full else None
+        return (os.path.basename(str(e["file"])), data) if data is not None and doc_links.digest(data) == e["sha"] else None
+
+    def area_reports_made(self) -> List[dict]:
+        """The reports made so far, the newest first (the last AREA_REPORTS_SHOWN): area, period, day, whether its file is still
+        there as written (one of iCloud Drive not on this Mac: there -- not loaded only to be listed, compared when it is looked
+        at) -- never a path."""
+        def there(x: dict) -> bool:
+            full = doc_links.file_ok(x.get("file"), self.store.data_dir)
+            return bool(full) and (doc_links.dataless(full) or self.area_report_file(x) is not None)
+        made = [x for x in self.letters_issued() if x.get("kind") == "area_report"]
+        return [{"area": x.get("area"), "period": x.get("period"), "date": x.get("date"), "sections": x.get("sections"), "sha": x.get("sha"),
+                 "name": os.path.basename(str(x.get("file") or "")), "there": there(x)}
+                for x in made[:-AREA_REPORTS_SHOWN - 1:-1]]
+
     def letter_make(self, pid: str, lid: str, month: str, why: str, made: date) -> dict:
         """Make the Dauermietrechnung of the lease from month on: the next number of its company's series (never one given
         before), the PDF written into the receipts folder (Export/Dokumente/<area>/<year>, never over a file), kept in the register
@@ -3107,7 +3235,7 @@ class App:
             fonts, logo = self.letter_look(comp)
             pdf = letters.rent_invoice(comp, lz, im, month, no, made, replaces, fonts, logo)
             amounts = letters.invoice_lines(lz, month)
-            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
+            safe = clean_name
             folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
             os.makedirs(folder, exist_ok=True)
             full = os.path.join(folder, "%s Dauerrechnung %s.pdf" % (safe(no, 40), safe(lz["tenant"], 60)))
@@ -3204,7 +3332,7 @@ class App:
             no = letters.next_number(comp["prefix"], made.year, self.letter_numbers(bl.folder))
             fonts, logo = self.letter_look(comp)
             pdf = letters.charges_statement(comp, lz, im, st, row, no, made, fonts, logo)
-            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
+            safe = clean_name
             folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
             os.makedirs(folder, exist_ok=True)
             full = os.path.join(folder, "%s Nebenkostenabrechnung %s %s.pdf" % (safe(no, 40), safe(st["from"][:4] if st["start"] == 1 else st["from"], 10),
@@ -5528,6 +5656,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
+                      "/api/area_reports", "/api/area_report.pdf",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
@@ -5546,6 +5675,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/tran
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
                         "/api/properties/invoice", "/api/properties/charges/letter", "/api/properties/index_letter",       # (a letter made: a file written into the receipts folder)
+                        "/api/area_report", "/api/area_report/file",                                 # (a report made: likewise)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -8332,6 +8462,25 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
+            if path == "/api/area_reports":
+                # which periods each area can be reported on, and the reports made (area_report.py)
+                return self._json(200, {"periods": app.area_report_periods(), "made": app.area_reports_made()})
+            if path == "/api/area_report.pdf":
+                # the reports of the areas chosen, to look at -- nothing written or kept
+                try:
+                    pdf = app.area_report_pdf([x for x in (q.get("areas") or "").split(",") if x], q.get("period") or "",
+                                              [x for x in (q.get("sections") or "").split(",") if x], date.today())
+                except LookupError:
+                    return self._json(404, {"error": tr("s_bereich_nicht_gefunden")})
+                except ValueError as e:
+                    return self._json(400, {"error": area_report_error(e)})
+                return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
+            if path == "/api/area_report/file":
+                # a report made, to look at: named by its content, only one of the register, only what doc_links allows (never in the demo)
+                got = next((r for x in app.letters_issued() if q.get("sha") and x.get("sha") == q["sha"] for r in [app.area_report_file(x)] if r), None)
+                if got is None:
+                    return self._json(404, {"error": tr("br_err_file")})
+                return self._raw(200, got[1], "application/pdf", {"Content-Disposition": _disposition("inline", got[0])})
             if path == "/api/letterhead/sample.pdf":
                 # how the area's letters look: a letter of made-up content in its letterhead (as it holds so far) -- nothing kept
                 area = next((b for b in app.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == q.get("area")), None)
@@ -9587,7 +9736,7 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": tr(str(e)) if str(e).startswith("sc_err") else lease_error(e)})
                 except OSError as e:
-                    return self._json(500, {"error": tr("sc_nicht_geschrieben_s") % e})
+                    return self._json(500, {"error": tr("sc_nicht_geschrieben_s") % why_not(e)})
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
                 return self._json(200, {"ok": True, "letter": entry, "property": im,
                                         "charges": property_charges(app, str(body.get("id") or ""), str(body.get("period") or ""))})
@@ -9601,9 +9750,20 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 except OSError as e:
-                    return self._json(500, {"error": tr("ls_rechnung_nicht_geschrieben_s") % e})
+                    return self._json(500, {"error": tr("ls_rechnung_nicht_geschrieben_s") % why_not(e)})
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
                 return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
+            if path == "/api/area_report":
+                # the reports of the areas chosen made (area_report_make): written and kept -- after the click
+                try:
+                    app.area_report_make(body.get("areas"), body.get("period"), body.get("sections"), date.today())
+                except LookupError:
+                    return self._json(404, {"error": tr("s_bereich_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": area_report_error(e)})
+                except OSError as e:
+                    return self._json(500, {"error": tr("br_nicht_geschrieben_s") % why_not(e)})
+                return self._json(200, {"ok": True, "made": app.area_reports_made()})
             if path == "/api/properties/index_letter":
                 # the declaration of a rent set by the index made (letter_index_make): written, kept, linked -- after the click
                 try:
@@ -9614,7 +9774,7 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 except OSError as e:
-                    return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % e})
+                    return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % why_not(e)})
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
                 return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
             if path == "/api/investments":
@@ -10856,14 +11016,15 @@ def logo_problem(path: str) -> str:
 
 def _letters_form(d: Any) -> bool:
     """letters.json: the letters Kontor made (letter_make, statement_make: each with its number; letter_index_make, letter_index_told: the
-    declarations of a rent set by the index -- no number)."""
+    declarations of a rent set by the index, area_report_make: the reports of an area -- no number)."""
     if not isinstance(d, dict) or not _opt(d.get("issued"), list):
         return False
-    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and (e["number"] or e.get("kind") == "index_letter")
-               and all(_opt(e.get(k), str) for k in ("kind", "area", "property", "lease", "tenant", "month", "date", "file", "sha", "replaces", "reason",
+    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and (e["number"] or e.get("kind") in ("index_letter", "area_report"))
+               and all(_opt(e.get(k), str) for k in ("kind", "area", "property", "lease", "tenant", "month", "date", "file", "sha", "replaces", "reason", "period",
                                                      "index_month", "company"))
                and all(e.get(k) is None or _is_num(e[k]) for k in ("net", "vat", "gross", "rate", "net_before", "index_value"))
-               and _opt(e.get("by_hand"), bool) for e in d.get("issued") or [])
+               and _opt(e.get("by_hand"), bool) and _opt(e.get("sections"), list) and all(isinstance(s, str) for s in e.get("sections") or [])
+               for e in d.get("issued") or [])
 
 
 def _mm_history_form(d: Any) -> bool:

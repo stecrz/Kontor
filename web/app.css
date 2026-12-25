@@ -1104,6 +1104,16 @@ pre.up-diff { margin:5px 0 0; background:var(--sub); border:1px solid var(--line
 .dlg { background:var(--head); color:var(--fg); border-radius:var(--radius); box-shadow:0 10px 40px rgba(0,0,0,.25); padding:18px 20px; max-width:540px; width:100%; }
 .dlg-t { line-height:1.45; margin-bottom:12px; }
 .dlg .actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+body:has(.dlg-back) :is(.toast, .tip, .pk-tap) { z-index:2100; }          /* a note, a "?" or Face ID asked for by the window itself: over it */
+/* Bericht (reportDlg): period, areas and content close together, what was made below in a list of its own */
+.dlg.ar { max-width:440px; max-height:calc(100dvh - 32px); overflow-y:auto; }
+.ar fieldset { border:0; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 14px; }
+.ar legend { padding:0; margin-bottom:4px; font-size:12px; color:var(--muted); }
+.ar .actions { margin-bottom:0; }
+.ar-c { display:flex; gap:7px; align-items:baseline; min-width:0; overflow-wrap:anywhere; }
+.ar-made { border-top:1px solid var(--line); margin-top:14px; padding-top:10px; max-height:150px; overflow-y:auto; }
+.ar-row { display:flex; justify-content:space-between; gap:12px; margin-top:4px; }
+.ar-row > :first-child { min-width:0; overflow-wrap:anywhere; } .ar-row > :last-child { flex:none; }
 .ka-table td:last-child select { min-width:170px; }
 
 .row.tight label.chk, .toolbar label.chk { gap:8px; }

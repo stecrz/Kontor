@@ -339,6 +339,7 @@ const H = {
   erechnung: t('h_erechnung'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
+  bericht: t('h_bericht'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -346,6 +347,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+  bericht: 'report',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -510,7 +512,8 @@ const hqEnd = (txt, k) => { const s = String(txt).trim(), i = s.lastIndexOf(' ')
 document.addEventListener('click', e => {
   // with a mouse a click on "?" opens the matching help section; on touch devices the first tap shows the tip, the second opens the help
   const q = e.target.closest('.hq[data-help]'); if (!q || !matchMedia('(hover: hover)').matches) return;
-  e.preventDefault(); e.stopPropagation(); go('#help/' + q.dataset.help);
+  e.preventDefault(); e.stopPropagation(); $$('.dlg-back [data-v=""]').forEach(b => b.click());          // (a window over the page closes: the help opens beneath it)
+  go('#help/' + q.dataset.help);
 }, true);
 // a "?" in a fold's head (a company's card): a tap shows its tip and leaves the fold as it is
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('summary .hq')) e.preventDefault(); });
@@ -555,8 +558,9 @@ const S = { tab: 'overview', mode: 'months', plan: false, bchPlan: false, real: 
 // A question of Kontor's own over the page (instead of confirm() and prompt()), as macOS asks: Enter takes the first answer, Esc or
 // a click beside it none (null) -- also after a click on its words took the focus out of it --, Tab stays inside, and afterwards
 // the focus is back where it was. An Enter still held down from opening it answers nothing. The one place that opens such a
-// window (test_tour, StandardsTest); inside: the answers as buttons (data-v: what each gives) or a form, `first`: what has the focus.
-function dialog(tag, inner, first, value) {
+// window (test_tour, StandardsTest); inside: the answers as buttons (data-v: what each gives) or a form, `first`: what has the focus;
+// `wire`: a window with controls of its own (reportDlg) sets them up.
+function dialog(tag, inner, first, value, wire) {
   if (WIPE.locked || !S.csrf) return Promise.resolve(null);          // locked: nothing is asked over the sign-in (an answer that came late) -- as cancelled
   return new Promise(res => {
     const from = document.activeElement, bg = document.createElement('div'); bg.className = 'dlg-back';
@@ -567,7 +571,7 @@ function dialog(tag, inner, first, value) {
       res(v || null);
     };
     const key = e => {
-      if ($$('.dlg-back').pop() !== bg) return;          // (another one above it)
+      if ($$('.dlg-back').pop() !== bg || $('#ctx, #pk-tap')) return;          // (another one above it, or a menu, or Face ID asked for)
       const stop = () => { e.preventDefault(); e.stopPropagation(); }, inside = bg.contains(document.activeElement);
       if (e.key === 'Escape') { stop(); done(''); }
       else if (e.key === 'Enter' && (e.repeat || (!inside && !e.isComposing))) { stop(); if (!e.repeat) $('.actions button', bg).click(); }
@@ -579,7 +583,7 @@ function dialog(tag, inner, first, value) {
     bg.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) done(b.dataset.v); else if (e.target === bg) done(''); });
     if (value) $('form', bg).addEventListener('submit', e => { e.preventDefault(); done(value(bg)); });
     document.addEventListener('keydown', key, true);
-    document.body.appendChild(bg); const f = $(first, bg); if (f) f.focus();
+    document.body.appendChild(bg); if (wire) wire(bg); const f = $(first, bg); if (f) f.focus();
   });
 }
 // several answers: opts = [[value, text, class], ...]
@@ -891,6 +895,71 @@ async function downloadBy(btn, url, said = '') {
   finally { btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); }
 }
 const xlsxBtn =(was, extra = '') => `<button class="xlsx small" data-xlsx="${was}" ${/\btitle=/.test(extra) ? extra : `${extra} title="${esc(t('excel_tip'))}"`}>Excel</button>`;
+
+// ---------------------------------------------------------------- Bericht (area_report.py): an area's month or year as a PDF
+// Chosen in a window over balance sheet or cash flow: the period (closed ones only, those all areas chosen have), the areas (the
+// one shown first), what it is to hold (all of it, else as last chosen) -- looked at in a tab of its own, made after the hold.
+S.report = {kind: 'month', off: []};
+const AR_PARTS = ['summary', 'wealth', 'cash', 'deviations', 'properties', 'due'];
+const reportBtn = () => `<button type="button" class="small xlsx ar-open" title="${esc(t('br_tip'))}">${t('br_bericht')}</button>`;
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.ar-open'); if (b) reportDlg(); });
+const arPeriod = p => p.length === 4 ? p : MLL(p);
+function arMade(made) {
+  if (!made.length) return '';
+  const row = x => {
+    const what = `${arPeriod(String(x.period))} · ${(S.DATA.areas || {})[x.area] ? BN(x.area) : x.name}`;
+    const name = x.there ? `<a href="/api/area_report/file?sha=${encodeURIComponent(x.sha)}" target="_blank" rel="noopener" aria-label="${esc(t('br_ansehen_0', what))}">${esc(what)}</a>` : `<span>${esc(what)}</span>`;
+    return `<div class="ar-row">${name}<span class="muted small">${esc(t(x.there ? 'br_am' : 'br_weg', FD(x.date)))}</span></div>`;
+  };
+  return `<div class="ar-made"><div class="muted small">${t('br_bisher')}</div>${made.map(row).join('')}</div>`;
+}
+async function reportDlg() {
+  const shut = () => WIPE.locked || !S.csrf || !!$('.dlg-back');          // (locked, or a window open already)
+  if (shut()) return;
+  let got; try { got = await api('/api/area_reports'); } catch (e) { toast(e.message, 6000); return; }
+  if (shut()) return;
+  const ids = Object.keys(S.DATA.areas || {}).filter(k => ((got.periods[k] || {}).month || []).length), area = ids.includes(S.area) ? S.area : ids[0];
+  const tick = (cls, v, txt, yes, tip) => `<label class="ar-c"${tip ? ` title="${esc(tip)}"` : ''}><input type="checkbox" class="${cls}" value="${esc(v)}" ${yes ? 'checked' : ''}> ${esc(txt)}</label>`;
+  const kinds = [['month', t('br_monat')], ['year', t('br_jahr')]].map(([k, txt]) => `<button type="button" data-k="${k}">${txt}</button>`).join('');
+  dialog('div', `<div data-ex="kontor.report"><div class="dlg-t"><b id="ar-t">${t('br_bericht')}</b>${hq('bericht')}</div>
+    <div class="row"><div class="seg small" role="group" aria-label="${esc(t('br_art'))}">${kinds}</div><select class="ar-period" aria-label="${esc(t('zeitraum'))}"></select></div>
+    ${ids.length > 1 ? `<fieldset><legend>${t('br_bereiche')}</legend>${ids.map(k => tick('ar-area', k, BN(k), k === area)).join('')}</fieldset>` : ''}
+    <fieldset><legend>${t('br_inhalt')}</legend>${AR_PARTS.map(k => tick('ar-part', k, t(`br_s_${k}`), !S.report.off.includes(k), k === 'due' ? t('br_due_tip') : '')).join('')}</fieldset>
+    <div class="err small" role="alert"></div>
+    <div class="actions"><button type="button" class="secondary ar-preview" title="${esc(t('br_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="hold ar-make" title="${esc(holdTip(t('br_erstellen_tip')))}">${t('ls_dr_erstellen')}</button><button type="button" data-v="" class="secondary">${t('schliessen')}</button></div>
+    <div class="ar-list">${arMade(got.made)}</div></div>`, '[data-k].on', null, bg => reportWire(bg, got, ids));
+}
+function reportWire(bg, got, ids) {
+  $('.dlg', bg).classList.add('ar'); $('.dlg', bg).setAttribute('aria-labelledby', 'ar-t');
+  const sel = $('.ar-period', bg), say = m => { $('.err', bg).textContent = m || ''; }, on = cls => $$(cls, bg).filter(x => x.checked).map(x => x.value);
+  const draw = () => {          // the periods every area chosen has; the one chosen stays while it is among them
+    const was = sel.value, areas = ids.length > 1 ? on('.ar-area') : ids.slice(0, 1), sections = on('.ar-part'), some = sections.some(p => p !== 'summary');
+    const all = areas.length ? areas.map(k => got.periods[k][S.report.kind]).reduce((a, b) => a.filter(p => b.includes(p))) : [];
+    sel.innerHTML = all.map(p => `<option value="${esc(p)}">${esc(arPeriod(p))}</option>`).join('') || `<option value="">${t('br_kein_zeitraum')}</option>`;
+    if (all.includes(was)) sel.value = was;
+    $$('[data-k]', bg).forEach(b => { const me = b.dataset.k === S.report.kind; b.classList.toggle('on', me); b.setAttribute('aria-pressed', String(me)); });
+    say(!areas.length ? t('br_err_areas') : !some ? t('br_err_sections') : '');
+    $$('.ar-preview, .ar-make', bg).forEach(b => { b.disabled = !sel.value || !some; });
+    return {areas, period: sel.value, sections};
+  };
+  bg.addEventListener('change', e => { if (e.target.matches('.ar-part')) S.report.off = AR_PARTS.filter(k => !on('.ar-part').includes(k)); draw(); });
+  bg.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k) { S.report.kind = b.dataset.k; draw(); return; }
+    const want = draw();
+    if (b.classList.contains('ar-preview')) {
+      window.open(`/api/area_report.pdf?areas=${encodeURIComponent(want.areas.join(','))}&period=${encodeURIComponent(want.period)}&sections=${encodeURIComponent(want.sections.join(','))}`, '_blank', 'noopener');
+      return;
+    }
+    if (!b.classList.contains('ar-make')) return;
+    b.disabled = true;
+    try {
+      const r = await api('/api/area_report', want), n = want.areas.length;
+      $('.ar-list', bg).innerHTML = arMade(r.made); draw(); toast(n === 1 ? t('br_erstellt_1') : t('br_erstellt_n', n), 4000);
+    } catch (er) { draw(); say(er.message); }
+  });
+  draw();
+}
 
 // ---------------------------------------------------------------- Offline (PWA am iPhone, Mac nicht erreichbar)
 const OFFLINE = {mode: false, as_of: null, idle: null};
@@ -3474,7 +3543,7 @@ function vBilanz() {
   S.mrgOpen = S.mrgOpen || {};                          // accounts combined, opened into their accounts
   const ord = bilBlocks(), at = ord.indexOf('table');
   // top: the view (months/years) for chart and table; the table options sit in its header cell (no gap to the chart)
-  const top = `<div class="toolbar" data-ex="balance.toolbar">${viewCtl()}${yearCtl()}<span class="tb-sep"></span>${realCtl()}<span class="sp"></span>${viewBtns()}${xlsxBtn('balance')}</div>`, chart = vBilanzChart(D);
+  const top = `<div class="toolbar" data-ex="balance.toolbar">${viewCtl()}${yearCtl()}<span class="tb-sep"></span>${realCtl()}<span class="sp"></span>${viewBtns()}${reportBtn()}${xlsxBtn('balance')}</div>`, chart = vBilanzChart(D);
   let h = '';                                           // the table (placed above, between or below the charts, see the end)
   const tag = r => (r.offline && !r.group ? `<span class="tag">${t('manuell')}</span>` : '') + (hidden(r) ? `<span class="tag">${t('ausgeblendet')}</span>` : '')
     + (r.projected_before ? `<span class="tag warn" title="${t('vor_0_ist_kein_stand', ML(r.projected_before))}">${t('vor_0_unbekannt', ML(r.projected_before))}</span>` : '');
@@ -5315,7 +5384,7 @@ function vKapitalfluss(editable) {
     + `<button class="cf-lv-btn lv${cfLevel()}" data-e="${nextLv}" title="${esc(t(nextLv ? 'cf_weiter_aufklappen' : 'cf_alles_zuklappen'))}" aria-label="${esc(t(nextLv ? 'cf_weiter_aufklappen' : 'cf_alles_zuklappen'))}"><i>▸</i><span>${levels[cfLevel()]}</span></button>`
     + `<a class="cf-set" href="#accounts/positions" title="${esc(t('cf_positionen_einstellen'))}" aria-label="${esc(t('cf_positionen_einstellen'))}">${ICON.gear}</a></div>`;
   let h = `<div class="toolbar">${viewCtl()}${yearCtl()}<span class="tb-sep"></span>${alleCtl(0)}${editable ? swCtl('realan', S.real, t('inflationsbereinigt'), t('inflationsbereinigt_tip')) : planCtl()}<span class="sp"></span>`
-    + `${xlsxBtn(editable ? 'planning' : 'cashflow')}</div>`;
+    + `${editable ? '' : reportBtn()}${xlsxBtn(editable ? 'planning' : 'cashflow')}</div>`;
   // hatched = plan, faded = the running month: plain to see (it lies ahead), so no legend for it; planning names what you overrode
   if (editable) h += vPlanOutlook(D) + vPlanParams(D);
   if (editable) h += `<div class="legend"><span class="o">${t('ueberschrieben')}</span><label class="chk"><input type="checkbox" id="vorschlag-an" ` + (S.proposal ? 'checked' : '') + `> ${t('vorschlagswerte_zeigen')}</label></div>`;

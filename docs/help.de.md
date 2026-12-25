@@ -400,6 +400,27 @@ Fährst du über eine Säule oder einen Balken, stehen die genauen Beträge da; 
 
 ![Diagramme im Cashflow](img/de/cash_flow_charts.png)
 
+<a id="report"></a>
+### Monatsbericht und Jahresbericht (PDF)
+
+**Bericht** über Bilanz und Cashflow macht aus den Zahlen eines Bereichs ein PDF von ein bis zwei Seiten – für deine Unterlagen, Mitgesellschafter oder die Bank:
+
+1. **Monat** oder **Jahr** wählen. Zur Wahl stehen nur abgeschlossene; vorausgewählt ist der letzte.
+2. Bereiche ankreuzen – mehrere auf einmal gehen, jeder bekommt sein eigenes PDF.
+3. Unter **Inhalt** abwählen, was nicht hinein soll, bevor du ihn weitergibst – etwa die größten Abweichungen oder was ansteht. Dann sagen auch die Sätze, die Hinweise und die offenen Punkte nichts davon.
+4. **Vorschau** ansehen, dann **Erstellen** (gedrückt halten): Das PDF kommt in den Belegordner unter *Export/Dokumente*, nach Bereich und Jahr, und steht unten im Fenster zum Ansehen. Ein früherer Bericht wird nie überschrieben.
+
+Darin steht:
+
+- **Das Wichtigste** – einige Sätze, die Kontor nach festen Regeln aus den Zahlen bildet, nicht der Assistent.
+- **Vermögen und Schulden** – der Stand am Ende des Zeitraums, die Veränderung zum Vormonat und zum Vorjahr, der Verlauf über zwölf Monate.
+- **Geldfluss** – vom Überschuss über die Investitionen bis zur Finanzierung: ein Monat neben dem Durchschnitt der zwölf Monate davor und demselben Monat im Vorjahr, ein Jahr neben dem Vorjahr.
+- **Größte Abweichungen** – die Kategorien, die sich gegenüber diesem Vergleich am meisten verändert haben.
+- **Immobilien** – je Objekt Miete Soll und Ist mit Nebenkosten und Umsatzsteuer (aus den [Mietverträgen](#properties-leases)), Rückstand, Zinsen und Restschuld. Mieter nennt der Bericht nicht.
+- **Was ansteht** – Fristen und offene Punkte, wie sie heute sind, nicht am Ende des Zeitraums: aus [Fristen & Termine](#deadlines), was überfällig ist oder in den nächsten drei Monaten kommt, und was du dort nicht abgehakt hast. Eigene Termine und geplante Ereignisse nennt der Bericht nicht – deine Worte darin sind nicht für andere gedacht.
+
+Alle Zahlen sind dieselben wie auf den Seiten. Ist ein Stand unbekannt – etwa vor den ersten Buchungen, die deine Bank geliefert hat –, steht „unbekannt“ da, und das Nettovermögen steht zusätzlich ohne dieses Konto. Reicht der Platz nicht, stehen kleinere Posten zusammen unter „Übrige“ – die Summen bleiben vollständig. Farbe und Logo kommen aus dem [Briefkopf](#letterhead) des Bereichs.
+
 <a id="categories"></a>
 ## Kategorisieren
 

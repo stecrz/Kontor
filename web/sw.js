@@ -14,7 +14,8 @@ const VERSION = '__VERSION__';
 const SHELL = 'kontor-shell-' + VERSION;
 const DATA = 'kontor-data-enc';
 const SHELL_FILES = ['/', '/i18n.js', '/app.js', '/app.css', '/icon.svg', '/icon-180.png', '/manifest.webmanifest'];
-const NO_CACHE = ['/api/session', '/api/log', '/api/update/', '/api/receipts/file', '/api/properties/file', '/api/properties/invoice', '/api/properties/index_letter', '/api/properties/charges.pdf', '/api/letterhead/', '/api/investments/file', '/api/properties/documents', '/api/investments/documents', '/api/export/', '/api/diagnostics', '/api/package/export', '/api/backup', '/api/touchid', '/api/find', '/api/assistant/'];
+const NO_CACHE = ['/api/session', '/api/log', '/api/update/', '/api/receipts/file', '/api/properties/file', '/api/properties/invoice', '/api/properties/index_letter', '/api/properties/charges.pdf', '/api/letterhead/', '/api/investments/file', '/api/properties/documents', '/api/investments/documents', '/api/export/', '/api/diagnostics', '/api/package/export', '/api/backup', '/api/touchid', '/api/find', '/api/assistant/',
+  '/api/area_report'];
 let lastNetOk = 0;          // letzte erfolgreiche Netzantwort: kurz danach gilt ein grosszuegiges Zeitlimit (Server langsam ≠ weg)
 
 self.addEventListener('install', e => {

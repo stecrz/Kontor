@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.358 (2026-12-25 22:01)
+- Bilanz, Cashflow: „Bericht“ – Monats- oder Jahresbericht je Bereich als PDF: das Wichtigste, Vermögen, Geldfluss, Immobilien, was ansteht
+- Bericht: Inhalt wählbar, mehrere Bereiche auf einmal, Ablage im Belegordner unter Export/Dokumente
+- Bilanz: Stand eines geleerten Depots vor seinem ersten bekannten Stand als unbekannt gekennzeichnet
+- Rechnungen, Schreiben: Fehlermeldung beim Ablegen ohne Dateipfad
+
 ## 3.18.357 (2026-12-25 21:51)
 - Steuer: Anteile der Gesellschafter mit Datum – ein Wechsel mitten im Jahr teilt das Steuerjahr am richtigen Tag
 - Bereiche: „Anteile geändert“ hebt die bisherigen Anteile mit ihrem letzten Tag auf

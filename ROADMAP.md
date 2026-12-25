@@ -2020,6 +2020,16 @@ anhängen – nie löschen.
     Voranmeldung hat – die Steuer steht in eigener Zeile, das Ergebnis bleibt; sonst brutto mit Hinweis, denn die Kalkulation
     rechnet netto. (umgesetzt in 3.18.356)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
+- **Monats- und Jahresbericht je Bereich als PDF** (Nutzer, 2026-12-25): ein bis zwei Seiten, wie ihn ein CFO vorlegt – das Wichtigste in
+  drei bis fünf Sätzen nach festen Regeln (kein Text eines Sprachmodells, damit jeder Satz stimmt), Vermögen und Schulden, Geldfluss mit
+  den größten Abweichungen, Immobilien (Miete Soll/Ist, Rückstände, Zinsen, Restschuld), was ansteht; jede Zahl aus derselben Rechnung wie
+  auf der Seite, auf den Cent, Unbekanntes als „unbekannt“; vor dem Weitergeben wählbar, was hinein soll; mehrere Bereiche auf einmal;
+  Vorauswahl letzter abgeschlossener Monat; Ablage unter Export/Dokumente. Selbst entschieden (zurückzunehmen auf Wunsch): nur
+  abgeschlossene Monate und Kalenderjahre; ein Monat neben dem Durchschnitt der bis zu zwölf Monate davor und dem Vorjahresmonat, ein Jahr
+  neben dem Vorjahr; Abweichungen je Kategorie; ist der Stand eines Kontos unbekannt, zusätzlich das Nettovermögen ohne dieses Konto; Mieter
+  nie genannt; offene Punkte nur zu den gewählten Teilen, aus „Fristen & Termine“ drei Monate voraus, eigene Termine und geplante Ereignisse nie (freier
+  Text, der Namen nennen kann); je Bereich eine Datei, die Vorschau mehrerer in einer; in der Demo nur die
+  Vorschau; „Bericht“ über Bilanz und Cashflow neben „Excel“. (umgesetzt in 3.18.358)
 - **Schnellsuche wie Spotlight** (Nutzer, 2026-12-25 – „Heute sucht nur jede Seite für sich …, ⌘K öffnet den Assistenten – wer etwas
   sucht, muss wissen, wo es steht“): Ein Feld in der Seitenleiste (am iPhone oben im Menü) und ein freies Tastenkürzel, ⌘K bleibt
   beim Assistenten. Findet Seiten und Reiter, einzelne Einstellungen und Regeln (springt genau dorthin und hebt die Stelle hervor),

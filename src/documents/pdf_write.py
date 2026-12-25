@@ -422,6 +422,16 @@ class Page:
         paint = (_rgb(color) + b" RG") if color else (_num(grey) + b" G")
         self.ops.append(b"q %s %s w %s %s m %s %s l S Q" % (paint, _num(w), _num(x1), _num(y1), _num(x2), _num(y2)))
 
+    def shape(self, points: Sequence[Tuple[float, float]], fill: Optional[float] = None, stroke: Optional[float] = None, w: float = 0.5,
+              close: bool = True) -> None:
+        """A drawn shape through these points (a chart's line, a bar): filled and / or drawn round in grey (0 black .. 1 white);
+        close False: an open line."""
+        if len(points) < 2 or (fill is None and stroke is None):
+            return
+        path = b" ".join(b"%s %s %s" % (_num(x), _num(y), b"l" if i else b"m") for i, (x, y) in enumerate(points)) + (b" h" if close else b"")
+        paint = (_num(fill) + b" g " if fill is not None else b"") + (b"%s G %s w 1 j 1 J " % (_num(stroke), _num(w)) if stroke is not None else b"")
+        self.ops.append(b"q " + paint + path + (b" B" if fill is not None and stroke is not None else b" f" if fill is not None else b" S") + b" Q")
+
     def image(self, img: Image, x: float, y: float, w: float, h: float) -> None:
         """A picture with its lower left corner at (x, y), w by h points."""
         if img not in self.images:

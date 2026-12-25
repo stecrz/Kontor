@@ -826,14 +826,14 @@ def by_area(config: Any) -> Tuple[Dict[str, List[dict]], Dict[str, List[Tuple[st
 
 
 def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None,
-           told: Optional[Dict[Tuple[str, str], list]] = None) -> Dict[str, List[dict]]:
-    """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year (the payments into
-    the accounts of the property's area -- the leases of an area reckoned together, so a payer of two leases is counted once),
-    what is late, what its clause lets change now, and a rent set by the index the tenant is still to be told of (told: the
-    (month, net) of the declarations made, per (property, lease)). A lease that cannot be read stands with its error (the
-    page says which field)."""
+           told: Optional[Dict[Tuple[str, str], list]] = None, since: str = "") -> Dict[str, List[dict]]:
+    """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year -- or since the month
+    given, for the report of an earlier period (area_report.py) -- (the payments into the accounts of the property's area -- the
+    leases of an area reckoned together, so a payer of two leases is counted once), what is late, what its clause lets change
+    now, and a rent set by the index the tenant is still to be told of (told: the (month, net) of the declarations made, per
+    (property, lease)). A lease that cannot be read stands with its error (the page says which field)."""
     now = _this_month(today)
-    frm = "%04d-01" % (today.year - 1)
+    frm = since or "%04d-01" % (today.year - 1)
     out, areas = by_area(config)
     for area, items in areas.items():
         b = next((x for x in bereiche if str(x.get("id")) == area), None)

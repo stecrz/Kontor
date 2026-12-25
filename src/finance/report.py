@@ -387,7 +387,7 @@ def balance_history(ledger: Ledger, leaves: List[Account], months: List[Tuple[in
         hist[acc.uuid] = h
         if hinweis:
             warnings.append(hinweis)
-        if src == "balances" and acc.portfolio and anker and first_mk and first_mk < anker[0] and abs(acc.balance) > 0.005 \
+        if src == "balances" and acc.portfolio and anker and first_mk and first_mk < anker[0] and (abs(acc.balance) > 0.005 or abs(h.get(first_mk) or 0) > 0.005) \
                 and (historie_mm_anfang or {}).get(acc.uuid) is None:
             fortgeschrieben[acc.uuid] = anker[0]       # vor diesem Monat kein Stand bekannt: erster Wert rueckwaerts uebernommen
     return hist, warnings, quelle, fortgeschrieben

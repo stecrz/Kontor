@@ -389,4 +389,5 @@ def requests(info: dict) -> List[str]:
     for a in (big, let):
         out += ["/api/vat?entity=%s&year=%s" % (q(a), y), "/api/tax/forms?entity=%s&year=%d" % (q(a), int(y) - 1), "/api/tax/package?entity=%s&year=%d" % (q(a), int(y) - 1)]
     out += ["/api/export/%s.xlsx?area=%s" % (k, q(big)) for k in ("balance", "cashflow", "planning", "tax", "transactions", "accounts")]
+    out += ["/api/area_reports", "/api/area_report.pdf?areas=%s&period=%d&sections=summary,wealth,cash,deviations,properties,due" % (q(home + "," + big), int(y) - 1)]
     return out

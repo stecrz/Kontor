@@ -100,7 +100,8 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Nachtlauf geht mit Tab durch die Seiten (`do_tab`).
 - Fragen: jede eigene Frage geht durch `dialog()` (`choose`, `askPassword`, app.js) – Enter ist die erste Antwort, Esc bricht ab, Tab
   bleibt im Fenster, danach steht der Fokus, wo er war; solange sie offen ist, wirkt kein Kürzel der Seite (`cmdFree`). Kein
-  zweites Fenster daneben bauen (`test_tour.StandardsTest`).
+  zweites Fenster daneben bauen (`test_tour.StandardsTest`); eines mit eigenen Feldern richtet sich über `wire` ein (`reportDlg`), der
+  erste Knopf darin ändert nichts (Enter).
 - Schnellsuche (⇧⌘K, `SEEK` in app.js): sucht und springt nur, nie eine Aktion. Eine neue Seite, ein neuer Reiter (`TITLES`,
   `SUB_LABEL`), Konto, Bereich, Vertrag … ist von selbst darin; eine neue **Einstellung oder ein neues Regelfeld** kommt mit seinem
   i18n-Schlüssel in `SEEK_SET` (Adresse → Beschriftungen; was zu einem Abschnitt gehört, in dessen Liste – fehlt es gerade auf der
