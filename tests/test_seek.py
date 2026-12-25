@@ -29,6 +29,7 @@ IPHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_tou
 NO_SETTING = {
     "name": "the name of a row (an area, a partner, a package): the row is found by it", "anteil_3": "a partner's share, a column of Gesellschafter",
     "steuersatz": "a partner's tax rate, a column of Gesellschafter", "alle_abstand": "the word before a number", "die_letzten": "the word before a number",
+    "fw_jahresende": "the words before the month a financial year ends in, beside EBITDA aus",
     "nach_2": "the word before a number", "ph_passwort_wiederholen": "the second field of Neues Passwort", "neu_in_0": "what a version brings: the changelog",
     "zugeordnet": "the folded part of a list", "l_aktiv": "each rule's own switch", "gegenpartei": "a field of each rule", "kategorie": "a field of each rule",
     "art": "a field of each rule"}
@@ -130,6 +131,7 @@ def world(d: str) -> dict:
                            "documents": [{"id": "d2", "title": "Gesellschaftsvertrag", "path": "/Users/x/Documents/vertrag.pdf", "kind": "Vertrag", "added": "2026-10-01 10:00"}]}]
     cfg["account_mirrors"] = [{"a": F.uid("priv.bet.ga") + " | Beteiligung an Alpha GbR", "b": F.uid("ga.kk") + " | Stadtbank Kontokorrent"}]
     cfg["counter_bookings"] = [{"name": "Umbuchung Sparplan", "accounts": [F.uid("priv.depot") + " | Depot"], "ibans": ["DE02100100100006820101"], "direction": "both"}]
+    cfg["companies"][0]["valuation"] = {"method": "ebitda", "period": "year", "multiples": [{"from_date": "", "factor": 6.5}]}          # (with the fields of a method)
     return cfg
 
 
@@ -146,11 +148,11 @@ HITS = """q => { const f = document.querySelector('#seek-q'); f.value = q; f.dis
 
 
 # the labels and headings a settings page shows: texts of Kontor's own (web/i18n.js, whatever stands for a {0}), not names of the
-# data nor what a tick beside its label says
+# data (an account in a list to tick) nor what a tick beside its label says
 LABELS = r"""() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; });
   const plain = x => asNorm(x.replace(/<[^>]*>/g, '')), quote = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const own = window.OWN || (window.OWN = Object.values(I18N).map(v => plain(v[0]).split(/\{\d+\}/)).filter(x => /[a-zäöü]{3}/.test(x.join(''))).map(x => new RegExp('^' + x.map(quote).join('.*') + '$')));
-  const all = [...document.querySelectorAll('#main label:not(label + label.chk), #main h2, #main h3, #main h4, #main legend')].filter(e => e.getClientRects().length && !e.closest('#cl-list, .cl, table, .md'));
+  const all = [...document.querySelectorAll('#main label:not(label + label.chk), #main h2, #main h3, #main h4, #main legend')].filter(e => e.getClientRects().length && !e.closest('#cl-list, .cl, table, .md') && !(e.closest('.am-list') && S.KONTEN.some(k => asNorm(k.name) === asLabel(e))));
   return [...new Set(all.map(asLabel))].filter(x => x && own.some(r => r.test(x)) && !Object.values(S.DATA.area_names).some(n => asNorm(n) === x)); }"""
 
 
@@ -291,7 +293,7 @@ class SeekBrowserTest(unittest.TestCase):
                  ("teilungserklaerung", "doc", "Teilungserklärung"), ("scan-0815", "doc", "Teilungserklärung"), ("gesellschaftsvertrag", "doc", "Gesellschaftsvertrag"),
                  ("verkäuferdarlehen", "set", "Verkäuferdarlehen"), ("umbuchung sparplan", "set", "Umbuchung Sparplan"),
                  ("arbeitseinkommen", "pos", "Arbeitseinkommen"), ("objektkosten", "pos", "Objektkosten"),
-                 ("dunkelmodus", "set", "Erscheinungsbild"), ("backup", "set", "Sicherung"), ("kennwort", "set", "Passwort"), ("ustva", "page", "Umsatzsteuer"),
+                 ("dunkelmodus", "set", "Erscheinungsbild"), ("backup", "set", "Sicherung"), ("unternehmenswert", "set", "Firmenwert nach"), ("ebitda", "set", "EBITDA aus"), ("geschäftsführergehalt", "set", "Bereinigungen"), ("kennwort", "set", "Passwort"), ("ustva", "page", "Umsatzsteuer"),
                  ("dashboard", "page", "Übersicht"), ("handy", "set", "Zugriff vom iPhone"), ("face id", "help", None),
                  # mistyped, half typed
                  ("bilqnz", "page", "Bilanz"), ("passwrot", "set", "Passwort"), ("hasubank", "acc", "Hausbank Giro"), ("umsatzstuer", "page", "Umsatzsteuer"), ("eins", "page", "Einstellungen"), ("teilungserkl", "doc", "Teilungserklärung")]

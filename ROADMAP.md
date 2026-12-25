@@ -1990,6 +1990,23 @@ anhängen – nie löschen.
   Umsetzung: `release.py --sichern` als einziger Weg dorthin (sucht nach Persönlichem, weil das Repo öffentlich ist; nie
   Force-Push; der Guard sperrt den Push von Hand wie bisher), das Lagebild nennt den eigenen Zwischenstand in einem neuen Klon; bei
   längerer Arbeit eine stündliche geplante Aufgabe im Chat, die von selbst weitermacht. (umgesetzt in 3.18.326)
+- **Firmenwert je Beteiligung nach wählbarem Verfahren** (Auftrag des Nutzers, 2026-12-25): Stand des Bereichs (bleibt Standard, ohne
+  Wahl ändert sich nichts), Substanzwert, EBITDA × Vielfaches minus Nettofinanzschulden; EBITDA vorerst aus dem Cashflow und so
+  gekennzeichnet, später aus BWA/SuSa; Bereinigungen als Liste (Betrag, Zeitraum, Grund); jeder Wert mit Herleitung und Stand, über
+  mehrere Stufen, Kreise erkannt; nichts schätzen; gebucht wird über die bestehende Regel Beteiligung mit ihrer Freigabe; Cash sinkt →
+  der Wert sinkt mit. Fachlich nach Standard (Multiplikatorverfahren mit Brücke vom Unternehmens- zum Eigenkapitalwert). Selbst
+  entschieden (zurückzunehmen auf Wunsch): ein Umsatz ohne Kategorie im Zeitraum macht den Wert unbekannt (er könnte alles sein, das
+  Vielfache vergrößert den Fehler); es zählen nur volle Monate, begrenzt durch den letzten Abruf der Bank; EBITDA nicht über null →
+  unbekannt statt negativ (ein Vielfaches eines Verlusts sagt nichts aus); Kapitalgesellschaft nie unter null (Haftung),
+  Personengesellschaft schon; Immobilien und Sachwerte stecken im Vielfachen, nur ausgewählte zählen zusätzlich (sonst doppelt);
+  Umsatzsteuer bleibt im EBITDA aus dem Cashflow (Ein- und Auszahlungen sind brutto), Lohn-, Kfz- und sonstige Steuern auch,
+  Ertragsteuern und ihre Erstattung nicht (nach Kategorie, sonst nach dem Text der Zahlung; sagt beides nichts, ist der Wert
+  unbekannt); ein Marktwert zählt, bis das Konto auf null steht (sonst zählte nach dem Verkauf beides); im Monatstakt wartet ein
+  Monatsende auf den vollständigen Abruf und wird dann von selbst nachgeholt; ist der heutige Wert unbekannt, wird nichts gebucht,
+  auch kein vergangener Tag; Pakete enthalten keine Bewertung (eigene Zahlen). Nicht abgebildet:
+  latente Steuern im Substanzwert (Hinweis in der Herleitung), Pensionen, normalisiertes Working Capital, Abschläge für Minderheit
+  oder fehlende Handelbarkeit, die Haftsumme eines Kommanditisten (§ 171 HGB – die Rechtsform sagt nicht, wer er ist; Hinweis in
+  der Hilfe). In der Demo rechnet die UG so. (umgesetzt in dieser Version)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
@@ -2180,9 +2197,7 @@ Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehba
 fließt; die Bilanz stimmt mit der des Steuerberaters überein.
 
 Fertig, wenn
-- das Bewertungsverfahren je Beteiligung wählbar ist: Stand des Bereichs (heute), Substanzwert (Vermögen minus Schulden, etwa für
-  Immobilien-GbR), EBITDA × Vielfaches; Bereinigungen per Regel (Geschäftsführergehalt, Sonderkosten, Einmaliges) ergeben das
-  bereinigte EBITDA, Nettofinanzschulden werden abgezogen; jeder Wert mit Herleitung und Stand; über mehrere Stufen;
+- das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);
 - BWA, SuSa und Wertenachweise je Gesellschaft als Datei geladen werden können (CSV, Excel, PDF), lokal und verschlüsselt gespeichert;
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
 - Posten, die auf keinem Bankkonto stehen (Ware, Forderungen und Zahlungsziele, Verbindlichkeiten, Rückstellungen,
@@ -2249,7 +2264,7 @@ Fertig, wenn
 - Kategorisieren je Empfänger in einem Schritt.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
-- Später: Assistent mit vorbereiteten Beispielfragen in der Demo; Firmenwert der UG aus EBITDA, sobald es die gibt.
+- Später: Assistent mit vorbereiteten Beispielfragen in der Demo.
 
 ## Laufend
 - Sicherheit vor allem: nichts in MoneyMoney kaputt machen, keine Daten nach außen.

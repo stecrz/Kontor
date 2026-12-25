@@ -864,7 +864,7 @@ Ein Zinswechsel mitten im Jahr gilt bei Jahresbasis erst ab dem Folgejahr; auch 
 
 Jeder Bereich mit einer Rechtsform außer „Privatperson“ (Konten & Regeln → Bereiche) erscheint als Karte, mit deinem **Anteil** (Gesellschaftsanteil). Der Anteil steht nur dort; die Karte verlinkt hin.
 
-- **Beteiligungskonto**: dein Offline-Konto für diese Gesellschaft – zur Wahl stehen Offline-Konten mit der Position „Beteiligungen“ (Konten & Regeln → Konten); vorausgewählt ist keins, denn sobald du eines wählst und speicherst, beginnen die Buchungen. Kontor hält es auf **Anteil × Wert der Gesellschaft**. Wert = alle Konten ihres Bereichs, also Vermögen minus Schulden (ohne Avale und nicht bilanzierte Konten). Führt die Gesellschaft ein Konto in einer anderen Währung, ist ihr Wert unbekannt – Kontor rechnet nicht um und bucht dann nichts, bis du das Konto aus der Bilanz nimmst („nicht bilanzieren“).
+- **Beteiligungskonto**: dein Offline-Konto für diese Gesellschaft – zur Wahl stehen Offline-Konten mit der Position „Beteiligungen“ (Konten & Regeln → Konten); vorausgewählt ist keins, denn sobald du eines wählst und speicherst, beginnen die Buchungen. Kontor hält es auf **Anteil × Wert der Gesellschaft**. Wert = alle Konten ihres Bereichs, also Vermögen minus Schulden (ohne Avale und nicht bilanzierte Konten) – oder nach einem Verfahren, das du je Gesellschaft wählst, siehe [Firmenwert](#rules-value). Führt die Gesellschaft ein Konto in einer anderen Währung, ist ihr Wert unbekannt – Kontor rechnet nicht um und bucht dann nichts, bis du das Konto aus der Bilanz nimmst („nicht bilanzieren“).
 
 Beteiligung und Kontenspiegel zusammen zählen nichts doppelt, wenn die Kapitalkonten in der Gesellschaft als Schuld geführt sind (Standard für Konten mit „Kapitalkonto“ oder „Gesellschafterdarlehen“ im Namen): Die Forderung ist dein Kapitalkonto, die Beteiligung dein Anteil am Rest – Wertzuwachs und nicht verteilte Überschüsse. Das stimmt auch bei ungleichen Einlagen. Führst du ein Kapitalkonto dagegen außerhalb der Bilanz („nicht bilanzieren“), steckt es schon im Wert der Beteiligung; ein Kontenspiegel dazu zählt dann doppelt, und „Speichern und prüfen“ warnt.
 
@@ -875,6 +875,28 @@ Außerdem je Gesellschaft:
 - **Mindestdifferenz** (kleinere Abweichungen bucht Kontor nicht) und **Gegenpartei** der Buchungen (leer: Name der Gesellschaft).
 
 In das Beteiligungskonto bucht Kontor jeweils nur die Differenz zum Stand in MoneyMoney (Verwendungszweck mit der Rechnung, z. B. „Anteilswertanpassung: 40 % × 150.000,00 € (Wert Alpha GbR) = 60.000,00 €“, und der Markierung „#kontor-wert-…“). Zahlungen zwischen dir und einer Gesellschaft mit Beteiligung oder Kontenspiegel zählen im Cashflow als Einlage bzw. Entnahme, und die Eigenkapitalquote in der Bilanz rechnet über die Beteiligungen durch die Gesellschaften hindurch.
+
+<a id="rules-value"></a>
+### Firmenwert
+
+Wie viel eine Gesellschaft wert ist, rechnet Kontor je Karte unter **Firmenwert nach**:
+
+- **Stand des Bereichs** (Standard) – alle Konten, wie MoneyMoney sie zeigt: Vermögen minus Schulden.
+- **Substanzwert** – dasselbe, aber mit deinen **Marktwerten**: Für ein Konto (etwa die Immobilie) trägst du einen Wert mit Tag und Quelle ein, er zählt ab diesem Tag statt des Kontostandes. Passt für Immobiliengesellschaften. Steuern, die bei einem Verkauf anfielen, sind nicht abgezogen. Steht das Konto später auf null (verkauft), zählt der Marktwert nicht mehr; wurde darauf gebucht, erinnert dich die Herleitung daran, ihn zu prüfen. Hat eine Immobilie der Gesellschaft kein Konto mit Wert, ist der Substanzwert unbekannt.
+- **EBITDA × Vielfaches** – für einen laufenden Betrieb: Ergebnis vor Zinsen, Ertragsteuern und Abschreibungen (EBITDA), nach deinen Bereinigungen, mal Vielfaches = Unternehmenswert. Davon gehen die Schulden ab, Geld, Anlagen, Beteiligungen und Forderungen kommen dazu.
+
+Für EBITDA × Vielfaches stellst du ein:
+
+- **Vielfaches** – etwa aus Branchenzahlen, einem Angebot oder dem letzten Verkauf. Ändert es sich, das neue mit Tag davor: „6; 2026-07-01: 6,5“. Ältere Tage behalten ihr altes.
+- **EBITDA aus** den letzten zwölf vollen Monaten oder dem letzten abgeschlossenen Geschäftsjahr. Kontor nimmt es vorerst aus dem Cashflow des Bereichs – nach Zahlung, einschließlich Umsatzsteuer, nicht aus der Buchhaltung; die Herleitung sagt, von wann bis wann. Unbezahlte Rechnungen und Lager fehlen darin. Lohnsteuer, Kfz-Steuer und Ähnliches sind Aufwand; Körperschaft-, Gewerbe- und Einkommensteuer zählen nicht, auch nicht ihre Erstattung.
+- **Bereinigungen** – was das Ergebnis verzerrt, je mit Grund, Betrag und Monaten: ein übliches Geschäftsführergehalt, das du dir nicht zahlst (−), einmalige Kosten (+), ein einmaliger Erlös (−). „Einmalig“ verteilt den Betrag auf seine Monate. Anschaffungen wie eine Maschine oder ein Fahrzeug sind kein Aufwand: Ordne ihre Kategorie unter [Cashflow-Positionen](#categories-positions) „Sparen & Anlegen“ zu, sonst mindern sie das Ergebnis.
+- **Zusätzlich zählen** – Immobilien und Sachwerte erwirtschaften das Ergebnis mit und stecken im Vielfachen. Was der Betrieb nicht braucht, wählst du hier; seine Mieten und Kosten nimmst du als Bereinigung heraus.
+
+**Herleitung** (neben Soll und Ist, und bei der Investition neben „Wert“) zeigt jeden Schritt bis zu deinem Anteil und was nicht enthalten ist. Hält eine Gesellschaft eine andere, rechnet Kontor von unten nach oben; ein Klick auf die Herleitung führt weiter.
+
+**Unbekannt statt geschätzt**: Fehlen Monate, hat ein Umsatz im Zeitraum keine Kategorie, sagt eine Steuerzahlung nicht, welche Steuer es ist, gilt an dem Tag kein Vielfaches oder ist das bereinigte EBITDA nicht über null, gibt es keinen Wert – Kontor nennt den Grund und bucht nichts, das Beteiligungskonto bleibt, wie es ist. Dasselbe, wenn Gesellschaften sich gegenseitig halten. Buchst du monatlich, wartet ein Monatsende, bis die Bank für den Monat ganz abgerufen ist, und wird dann nachgeholt. Bei einer Kapitalgesellschaft (GmbH, UG, AG) fällt der Wert nie unter null, denn du haftest nicht für ihre Schulden. Bei einer Personengesellschaft schon; bist du Kommanditist (KG, GmbH & Co. KG), haftest du aber nur bis zu deiner Haftsumme, ein negativer Wert überzeichnet dann deinen Verlust.
+
+Wechselst du das Verfahren, bucht Kontor die Differenz wie jede andere Wertanpassung – ab „Buchen ab“, Vergangenes nur nach deiner Freigabe. Entnimmst du Geld, sinkt der Wert um denselben Betrag.
 
 <a id="rules-mirrors"></a>
 ### Kontenspiegel
