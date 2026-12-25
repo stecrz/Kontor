@@ -63,6 +63,10 @@ def area_partners(key: str, kind: str, share: Optional[float]) -> dict:
     """A partnership's partners (Konten & Regeln -> Bereiche) from the area's key, not the world's chance: you with its share, the
     rest one or two others (a tax rate or none); every third names none -- so its property calculations take them, or their own."""
     n = sum(map(ord, key))
+    if kind != "private" and FORMS[1 + n % 4] not in ("asset_partnership", "trading_partnership") and n % 5 < 2:
+        # a corporation that was a partnership: its lists of then stay in the settings and count for nothing
+        two = [{"name": "Ich", "share_percent": 50, "tax_rate_percent": 42, "me": True}, {"name": "Partner A", "share_percent": 50, "tax_rate_percent": None}]
+        return {"partners": two, "partners_before": [{"until": "2025-%02d-20" % (1 + n % 12), "partners": [dict(two[0], share_percent=25), dict(two[1], share_percent=75)]}]}
     if kind == "private" or share is None or FORMS[1 + n % 4] not in ("asset_partnership", "trading_partnership") or n % 3 == 0:
         return {}
     me = round(share * 100, 2)
@@ -72,6 +76,10 @@ def area_partners(key: str, kind: str, share: Optional[float]) -> dict:
     elif rest > 0:
         half = round(rest / 2, 2)
         out += [{"name": "Partner A", "share_percent": half, "tax_rate_percent": 30}, {"name": "Partner B", "share_percent": round(rest - half, 2), "tax_rate_percent": 47.475}]
+    if n % 7 in (1, 2):                 # ... whose shares changed before today, on one or two days -- one of them was another partner
+        days = ["2025-%02d-%02d" % (1 + n % 12, 1 + n % 28), "2024-%02d-15" % (1 + n % 7)][:1 + n % 2]
+        first = [{"name": "Ich", "share_percent": 25, "tax_rate_percent": 35, "me": True}, {"name": "Partner C", "share_percent": 75, "tax_rate_percent": None}]
+        return {"partners": out, "partners_before": [{"until": d, "partners": first if i == 0 else first[1:] + [dict(first[0], me=False, name="Partner D")]} for i, d in enumerate(days)]}
     return {"partners": out}
 
 KINDS = ("long", "large", "empty", "full", "fx", "edge")

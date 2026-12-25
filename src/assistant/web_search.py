@@ -586,6 +586,9 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         name(b.get("name"))
         for x in texts(b.get("accounts")):               # its groups of accounts
             ref(x)
+        for lst in [b] + dicts(b.get("partners_before")):          # a partnership's partners, today's and before
+            for g in dicts(lst.get("partners")):
+                name(g.get("name"))
     for im in dicts(cfg.get("real_estate")):             # properties: name, notes, calculations with their partners and loans
         name(im.get("name"))
         note(im.get("notes"))
