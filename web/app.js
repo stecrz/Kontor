@@ -6670,6 +6670,11 @@ async function bkRecalc(depth = 0) {
 // an account in the lists of bookings with its area below it, small and grey (account names repeat across areas)
 const areaOfAcct = id => { const k = (S.KONTEN || []).find(x => x.uuid === id), a = k && ((S.CFG || {}).areas || []).find(b => String(b.id) === String(k.area_id)); return a ? a.name : ''; };
 const acctCell = (name, id) => { const a = areaOfAcct(id); return esc(name) + (a ? `<div class="small muted">${esc(a)}</div>` : ''); };
+// ... where there is no room for the area below: beside the name, and only where another area has an account of it
+function acctShort(name, id) {
+  const a = (S.KONTEN || []).filter(k => k.name === name).length > 1 ? areaOfAcct(id) : '';
+  return (name || '') + (a ? ` (${a})` : '');
+}
 // Many almost equal bookings stand in one row that unfolds: a loan's instalments and interest, a participation's adjustments --
 // per account and rule, from BK_GROUP on. Mirrored and counter bookings never: each stands for another payment, to be seen
 const BK_GROUP = 5, bkLoan = k => k === 'repayment' || k === 'interest';
@@ -6705,14 +6710,10 @@ const bkIn = g => g.key ? ` data-in="${esc(g.key)}"${BOOK.open.has(g.key) ? '' :
 const bkLine1 = (what, sum, sign) => `<div class="bk-l1"><span>${what}</span><span class="num ${sign}">${sum}</span></div>`;
 const bkLine2 = (parts, acts = '') => `<div class="bk-l2"><span class="small muted">${parts.filter(Boolean).join(' · ')}</span>${acts}</div>`;
 const bkSpan = (a, b) => a === b ? FDS(a) : `<span class="nowrap">${String(a).slice(0, 4) === String(b).slice(0, 4) ? FDS(a).slice(0, LANG === 'en' ? 5 : 6) : FDS(a)} – ${FDS(b)}</span>`;          // "01.01. – 01.11.26"
-function bkAcct(name, id) {
-  const twice = (S.KONTEN || []).filter(k => k.name === name).length > 1, a = twice ? areaOfAcct(id) : '';
-  return esc(name || '') + (a ? ` (${esc(a)})` : '');
-}
 function bkTwo(g, what, sum, sign, day, v, category = '', acts = '') {
   const kind = esc(bkKind(v.kind) || '');
   return g.key ? bkLine1(`${day} · ${kind}`, sum, sign) + bkLine2([what], acts)
-    : bkLine1(what, sum, sign) + bkLine2([day, bkAcct(v.account_name || v.account, v.account_id), kind, esc(String(category || '').split(' / ').pop())], acts);
+    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, esc(String(category || '').split(' / ').pop())], acts);
 }
 function vBuchungen(runs) {
   BOOK.runs = runs;
@@ -9367,6 +9368,14 @@ function ucBlock() {
   return `<div class="ums-chart${on ? '' : ' off'}" data-ex="transactions.chart"><div class="uc-head"><button class="uc-tog" id="uc-toggle" aria-expanded="${on}" aria-controls="uc-plot" title="${esc(t(on ? 'uc_ausblenden' : 'uc_einblenden'))}"><span class="uc-disc" aria-hidden="true"></span>${t('uc_diagramm')}</button>${hq('ums_verlauf')}${out ? `<span class="small muted uc-out">${t('uc_ohne', out)}</span>` : ''}</div>`
     + (on ? `<div class="uc-plot" id="uc-plot">${empty || `<svg class="uc-svg" id="uc-svg" role="img" aria-label="${esc(t('uc_titel'))}"></svg>`}</div>` : '') + '</div>';
 }
+// the days on which accounts begin (their first booking): the sum moves by their whole balance, not by a booking -- the day, what
+// they add together and which; the name with its area where another area has an account of it
+function ucBegins(r) {
+  const by = new Map();
+  (r.begins || []).forEach(b => { const x = by.get(b.day) || {iso: b.day, d: ucDay(b.day), sum: 0, accs: []}; x.sum += b.amount; x.accs.push(b); by.set(b.day, x); });
+  return [...by.values()];
+}
+const ucNames = x => x.accs.length > 1 ? tn('uc_weitere', x.accs.length - 1, acctShort(x.accs[0].name, x.accs[0].uuid)) : acctShort(x.accs[0].name, x.accs[0].uuid);
 const ucDay = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
 const ucIso = d => new Date(d * 864e5).toISOString().slice(0, 10);
 function ucAt(r, d) {          // the balance at the end of day d: that of the last day with bookings up to it, else the one before the start
@@ -9403,24 +9412,50 @@ function ucDraw() {
   for (const [d, v] of r.points) line += `H${f(x(ucDay(d)))}V${f(y(v))}`;
   line += `H${f(x(d1))}`;
   const y0 = Math.max(P.t, Math.min(H - P.b, y(0))), cw = W - P.l - P.r;
+  // where accounts begin and the line visibly jumps for it (by a twelfth of its height at least, most of it theirs -- not where a
+  // transfer from another account evens it out): a dashed line, beside it which -- the largest first, where there is room: on the
+  // side and at the height the line is not
+  const begins = ucBegins(r), seen = Math.max(...vals) - Math.min(...vals), box0 = [];
+  const jumps = b => { const step = ucAt(r, b.d) - ucAt(r, b.d - 1); return seen > 0.005 && Math.abs(step) >= seen / 12 && step * b.sum > 0 && Math.abs(b.sum) >= Math.abs(step) / 2; };
+  const marks = begins.filter(jumps).sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum)).map(b => {
+    const m = {b, x: x(b.d), txt: ''}, after = y(ucAt(r, b.d)), before = y(ucAt(r, b.d - 1)), mid = (P.t + H - P.b) / 2;
+    for (const txt of [t('uc_ab_hier', ucNames(b)), t('uc_mit', ucNames(b))]) {
+      const w = textW(txt, 11, 500);
+      for (const [tx, at] of [[m.x + 6, after], [m.x - 6 - w, before]]) {
+        const ty = at > mid ? P.t + 10 : H - P.b - 6;
+        if (tx < P.l + 2 || tx + w > W - P.r || box0.some(q => Math.abs(q.ty - ty) < 14 && tx < q.tx + q.w + 8 && q.tx < tx + w + 8)) continue;
+        box0.push({tx, ty, w}); return Object.assign(m, {txt, tx, ty});
+      }
+    }
+    return m;
+  });
   g += `<clipPath id="uc-up"><rect x="${P.l}" y="${P.t}" width="${cw}" height="${f(Math.max(0, y0 - P.t))}"/></clipPath><clipPath id="uc-dn"><rect x="${P.l}" y="${f(y0)}" width="${cw}" height="${f(Math.max(0, H - P.b - y0))}"/></clipPath>`
     + `<path class="uc-area" d="${line}V${f(y0)}H${f(x(d0))}Z"/><path class="uc-line" clip-path="url(#uc-up)" d="${line}"/><path class="uc-line neg" clip-path="url(#uc-dn)" d="${line}"/>`
+    + marks.map(m => `<line class="uc-beg" x1="${f(m.x)}" x2="${f(m.x)}" y1="${P.t}" y2="${H - P.b}"/>${m.txt ? `<text class="uc-beg-t" x="${f(m.tx)}" y="${f(m.ty)}">${esc(m.txt)}</text>` : ''}`).join('')
     + `<g class="uc-hover"></g><rect class="bch-hit" x="${P.l}" y="0" width="${cw}" height="${H - P.b}"/>`;
   // its height its own, not its width's (height:auto): one width more -- the page's scroll bar gone -- made it taller until drawn
   // anew, the page too tall by a hair, and the bar came back: the chart and the list narrower by the bar, with nothing to scroll
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px'; svg.innerHTML = g;
-  svg.setAttribute('aria-label', t('uc_aria', FD(r.start), FD(r.end), F(r.opening) + cur, F(vals[vals.length - 1]) + cur));
-  UC.geo = {W, H, P, x, y, d0, d1, span, cur};
+  svg.setAttribute('aria-label', t('uc_aria', FD(r.start), FD(r.end), F(r.opening) + cur, F(vals[vals.length - 1]) + cur)
+    + marks.map(m => m.b).sort((a, b) => a.d - b.d).map(b => t('uc_aria_ab', FD(b.iso), ucNames(b), F(b.sum) + cur)).join(''));
+  UC.geo = {W, H, P, x, y, d0, d1, span, cur, begins};
 }
 function ucHover(e) {
   const svg = $('#uc-svg'), G = UC.geo, r = UC.data, hv = svg && $('.uc-hover', svg); if (!G || !hv) return;
-  if (!e) { hv.innerHTML = ''; return; }
+  svg.classList.remove('hov'); if (!e) { hv.innerHTML = ''; return; }
   const rc = svg.getBoundingClientRect(), px = (e.clientX - rc.left) * G.W / rc.width;
   if (px < G.P.l || px > G.W - G.P.r) { hv.innerHTML = ''; return; }
-  const d = Math.max(G.d0, Math.min(G.d1 - 1, Math.floor(G.d0 + (px - G.P.l) * G.span / (G.W - G.P.l - G.P.r)))), v = ucAt(r, d);
+  // (at a day on which accounts begin, a few pixels beside it too: the larger one of two that close)
+  const beg = G.begins.filter(b => Math.abs(G.x(b.d) - px) <= 5).sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum))[0];
+  const d = beg ? beg.d : Math.max(G.d0, Math.min(G.d1 - 1, Math.floor(G.d0 + (px - G.P.l) * G.span / (G.W - G.P.l - G.P.r)))), v = ucAt(r, d);
   const xi = G.x(d + 0.5), right = xi > G.W * 0.62, txt = FD(ucIso(d)) + ': ' + F(v) + G.cur;
+  // which begin there, each with what it adds: in lines below the day's balance, within the chart
+  const more = beg ? beg.accs.slice(0, 4).map(a => t('uc_ab_hier', acctShort(a.name, a.uuid)) + ': ' + F(a.amount) + G.cur).concat(beg.accs.length > 4 ? [t('uc_mehr', beg.accs.length - 4)] : []) : [];
+  const w = Math.max(0, ...more.map(s => textW(s, 11, 600))), lx = more.length ? Math.max(G.P.l + 2, Math.min(G.W - G.P.r - w, right ? xi - 7 - w : xi + 7)) : 0;
+  svg.classList.add('hov');
   hv.innerHTML = `<line class="bch-cross" x1="${xi.toFixed(1)}" x2="${xi.toFixed(1)}" y1="${G.P.t}" y2="${G.H - G.P.b}"/><circle class="uc-dot${v < 0 ? ' neg' : ''}" cx="${xi.toFixed(1)}" cy="${G.y(v).toFixed(1)}" r="3.5"/>`
-    + `<text class="h-lab" x="${(right ? xi - 7 : xi + 7).toFixed(1)}" y="${G.P.t + 11}" text-anchor="${right ? 'end' : 'start'}">${esc(txt)}</text>`;
+    + `<text class="h-lab" x="${(right ? xi - 7 : xi + 7).toFixed(1)}" y="${G.P.t + 11}" text-anchor="${right ? 'end' : 'start'}">${esc(txt)}</text>`
+    + more.map((s, i) => `<text class="h-lab uc-beg-l" x="${lx.toFixed(1)}" y="${G.P.t + 26 + 14 * i}">${esc(s)}</text>`).join('');
 }
 function ucBind(main) {
   const tg = $('#uc-toggle', main);

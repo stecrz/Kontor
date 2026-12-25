@@ -4618,7 +4618,7 @@ class AppTests(_AppBase):
         # converted); odd ids, a group's id: ignored
         self.assertEqual(curve([depot, giro, "../x", "kaputt", F.uid("priv")])["left_out"], [{"uuid": depot, "name": "Depot", "why": "from", "from": "2026-11"}])
         self.assertEqual((curve([depot])["counted"], curve([depot])["points"], curve([depot])["left_out"]), (0, [], [{"uuid": depot, "name": "Depot", "why": "from", "from": "2026-11"}]))
-        self.assertEqual(curve([]), {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "left_out": []})
+        self.assertEqual(curve([]), {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "begins": [], "left_out": []})
         led.accounts[tr].currency = "USD"
         mixed = curve([giro, tr])
         self.assertEqual((mixed["currency"], mixed["left_out"], mixed["points"]), ("", [{"uuid": tr, "name": "Broker Giro", "why": "currency"}], r["points"]))
@@ -4633,9 +4633,20 @@ class AppTests(_AppBase):
         for d, v in full["points"]:
             day = date.fromisoformat(d)
             self.assertEqual(v, round(sum(led.balance_at(u, day) for u in (giro, tr) if day >= first[u]), 2), d)
+        # what begins after the chart's first day is named, with its first day and its balance that evening -- the first one is the start
+        late = max(first, key=first.get)
+        self.assertEqual(full["begins"], [{"uuid": late, "name": led.accounts[late].name, "day": first[late].isoformat(), "amount": led.balance_at(late, first[late])}] if first[late] > min(first.values()) else [])
+        self.assertEqual(curve([giro, tr], (first[late] + timedelta(days=1)).isoformat())["begins"], [])          # (before the period: no news in it)
         self.assertEqual(service.balance_curve(self.app, [giro])["points"], curve([giro])["points"])
         self.assertIn("/api/transactions/balance", service.DEMO_GET)
         self.app.config["balance"]["months_back"] = 24
+        # only the last months read: an account with nothing on it before its first booking begins there (the seller's loan, paid out on
+        # one day -- the sum falls by it), one with a balance before does not
+        loan = next(u for u, a in led.accounts.items() if a.name == "Verkäuferdarlehen")
+        paid = min(x.booking_date for x in led.transactions(loan)); two = curve([giro, loan])
+        self.assertEqual(led.balance_at(loan, paid - timedelta(days=1)), 0.0)
+        self.assertEqual(two["begins"], [{"uuid": loan, "name": "Verkäuferdarlehen", "day": paid.isoformat(), "amount": led.balance_at(loan, paid)}])
+        self.assertEqual(curve([loan], (paid + timedelta(days=3)).isoformat())["begins"], [])
         at = lambda r, d: next((v for x, v in reversed(r["points"]) if x <= d), r["opening"])          # the chart's balance at the end of day d
         me = lambda mk: (date(int(mk[:4]), int(mk[5:7]), 1) + timedelta(days=31)).replace(day=1) - timedelta(days=1)
         # a depot with balances of yours for August and September: alone from 1 September (August's end known), each known
@@ -12778,6 +12789,61 @@ class WaitsBrowserTest(unittest.TestCase):
                 pg.evaluate("S.STATUS = Object.assign({}, S.STATUS, {last_run: Object.assign({}, S.STATUS.last_run, {warnings: ['Warnung']})}); statusMini()")
                 self.assertTrue(pg.evaluate(dot)); self.assertEqual(pg.inner_text("#nav a[href='#bookings'] .nbadge"), "")
                 self.assertTrue(pg.evaluate("document.querySelector('#menu-btn').classList.contains('has-badge')"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
+
+
+class JumpsInTheChart(unittest.TestCase):
+    """The chart above the transactions where an account begins: the jump is told -- "ab hier mit <account>" beside a dashed line, by
+    how much at the pointer --, not where a transfer evens it out or it is small; nothing is estimated (the line itself unchanged)."""
+
+    def test_the_account_that_begins_is_named(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        marks = "[document.querySelectorAll('.uc-beg').length, [...document.querySelectorAll('.uc-beg-t')].map(x => x.textContent)]"
+        draw = """([data, w]) => { UC.data = Object.assign({currency: '', counted: 3, left_out: []}, data); ucDraw(); const s = document.querySelector('#uc-svg').getBoundingClientRect();
+            return [document.querySelectorAll('.uc-beg').length, [...document.querySelectorAll('.uc-beg-t')].map(x => x.textContent), [...document.querySelectorAll('.uc-beg-t')].every(x => { const r = x.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right && r.top >= s.top - 1 && r.bottom <= s.bottom; })]; }"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1360, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg); quiet(pg)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uc-svg path"); quiet(pg)
+                self.assertEqual(pg.evaluate(marks), [1, ["ab hier mit Verkäuferdarlehen"]])
+                self.assertIn("mit Verkäuferdarlehen: -1.250.000,00 €", pg.get_attribute("#uc-svg", "aria-label"))
+                # the pointer near it: that day, the balance, which account and how much; the label gives way meanwhile
+                at = pg.evaluate("(() => { const s = document.querySelector('#uc-svg').getBoundingClientRect(); return [s.left + +document.querySelector('.uc-beg').getAttribute('x1') + 3, s.top + 60]; })()")
+                pg.mouse.move(*at); said = pg.eval_on_selector_all(".uc-hover text", "ts => ts.map(x => x.textContent)")
+                self.assertEqual(said[1:], ["ab hier mit Verkäuferdarlehen: -1.250.000,00 €"]); self.assertTrue(said[0].startswith("20.11.2025: "), said)
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.uc-beg-t')).opacity"), "0")
+                pg.mouse.move(at[0] + 90, at[1]); self.assertEqual(len(pg.eval_on_selector_all(".uc-hover text", "ts => ts.map(x => x.textContent)")), 1)
+                pg.mouse.move(5, 5); self.assertEqual(pg.evaluate("[document.querySelector('.uc-hover').innerHTML, getComputedStyle(document.querySelector('.uc-beg-t')).opacity]"), ["", "1"])
+                # made up: evened out by a transfer the same day, or small: no mark; several on a day: the largest named, the others counted;
+                # at the right edge the name stands to the left of its line; two close together: both lines, no name over another
+                B = lambda name, day, amount: {"uuid": name, "name": name, "day": day, "amount": amount}
+                base = {"start": "2025-01-01", "end": "2025-12-31", "opening": 1000.0}
+                self.assertEqual(pg.evaluate(draw, [dict(base, points=[["2025-06-01", 1000.0], ["2025-09-01", 400.0]], begins=[B("Tagesgeld", "2025-06-01", 700.0)]), 0]), [0, [], True])
+                self.assertEqual(pg.evaluate(draw, [dict(base, points=[["2025-06-01", 1050.0], ["2025-09-01", 0.0]], begins=[B("Klein", "2025-06-01", 50.0)]), 0]), [0, [], True])
+                self.assertEqual(pg.evaluate(draw, [dict(base, points=[["2025-06-01", -400.0]], begins=[B("Darlehen A", "2025-06-01", -900.0), B("Darlehen B", "2025-06-01", -500.0)]), 0]), [1, ["ab hier mit Darlehen A und 1 weiteren"], True])
+                self.assertEqual(pg.evaluate(draw, [dict(base, points=[["2025-12-20", 5000.0]], begins=[B("Darlehen A", "2025-12-20", 4000.0)]), 0]), [1, ["ab hier mit Darlehen A"], True])
+                got = pg.evaluate(draw, [dict(base, points=[["2025-06-01", 0.0], ["2025-06-04", -1000.0], ["2025-06-07", -2000.0]], begins=[B("Darlehen A", "2025-06-01", -1000.0), B("Darlehen B", "2025-06-04", -1000.0), B("Darlehen C", "2025-06-07", -1000.0)]), 0])
+                self.assertEqual((got[0], got[2]), (3, True)); self.assertLess(len(got[1]), 3)
+                over = """(() => { const r = [...document.querySelectorAll('.uc-beg-t')].map(x => x.getBoundingClientRect()); return r.some((a, i) => r.some((b, k) => k > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)); })()"""
+                self.assertFalse(pg.evaluate(over))
+                # the real figures again, at the iPhone's width: named as well
+                pg.evaluate("UC.key = ''; route()"); quiet(pg)
+                pg.set_viewport_size({"width": 390, "height": 844}); quiet(pg); until(pg, "document.querySelectorAll('.uc-beg-t').length === 1")
+                self.assertIn("mit Verkäuferdarlehen", pg.text_content(".uc-beg-t"))
                 self.assertEqual(errors, [])
                 b.close()
         finally:
