@@ -2023,6 +2023,16 @@ anhängen – nie löschen.
     kann, wird genannt statt still zu fehlen; eigene Termine und Haken kommen nie in ein Einstellungspaket. Eine Erklärung für ein
     Jahr vor der Gründung zeigt Kontor trotzdem: Die erste Buchung in MoneyMoney belegt kein Gründungsjahr, und ein Haken zu viel
     kostet nichts, eine fehlende Frist Geld.
+- **Monats- und Jahresbericht je Bereich als PDF** (Nutzer, 2026-12-25): ein bis zwei Seiten, wie ihn ein CFO vorlegt – das Wichtigste in
+  drei bis fünf Sätzen nach festen Regeln (kein Text eines Sprachmodells, damit jeder Satz stimmt), Vermögen und Schulden, Geldfluss mit
+  den größten Abweichungen, Immobilien (Miete Soll/Ist, Rückstände, Zinsen, Restschuld), was ansteht; jede Zahl aus derselben Rechnung wie
+  auf der Seite, auf den Cent, Unbekanntes als „unbekannt“; vor dem Weitergeben wählbar, was hinein soll; mehrere Bereiche auf einmal;
+  Vorauswahl letzter abgeschlossener Monat; Ablage unter Export/Dokumente. Selbst entschieden (zurückzunehmen auf Wunsch): nur
+  abgeschlossene Monate und Kalenderjahre; ein Monat neben dem Durchschnitt der bis zu zwölf Monate davor und dem Vorjahresmonat, ein Jahr
+  neben dem Vorjahr; Abweichungen je Kategorie; ist der Stand eines Kontos unbekannt, zusätzlich das Nettovermögen ohne dieses Konto; Mieter
+  nie genannt; offene Punkte nur zu den gewählten Teilen, aus „Fristen & Termine“ drei Monate voraus, eigene Termine und geplante Ereignisse nie (freier
+  Text, der Namen nennen kann); je Bereich eine Datei, die Vorschau mehrerer in einer; in der Demo nur die
+  Vorschau; „Bericht“ über Bilanz und Cashflow neben „Excel“. (umgesetzt in dieser Version)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.

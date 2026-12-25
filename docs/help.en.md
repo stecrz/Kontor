@@ -338,6 +338,11 @@ Hovering a column or bar shows the exact amounts; the current month and plan mon
 
 ![Cash flow charts](img/en/cash_flow_charts.png)
 
+<a id="report"></a>
+### Monthly and yearly report
+
+**Report** above balance sheet and cash flow makes a PDF of one or two pages (in German) from an area's figures for a closed month or year – several areas at once, with only the content you choose –, looked at first, then kept in the receipt folder under *Export/Dokumente*.
+
 <a id="categories"></a>
 ## Categorise
 

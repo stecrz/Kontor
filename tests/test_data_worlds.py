@@ -31,6 +31,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -398,6 +399,7 @@ def get_requests(w, ds):
            "/api/assistant/changes", "/api/help", "/api/categories/proposals", "/api/categories/written", "/api/categories/positions",
            "/api/categories/unassigned?min=", "/api/categories/unassigned?year=%s&min=" % year, "/api/offline/verifier", "/api/timemachine", "/api/python",
            "/api/transactions", "/api/transactions?limit=5000", "/api/transactions?q=" + urllib.parse.quote(D.LONG_WORD[:20]),
+           "/api/area_reports",
            "/api/transactions?q=" + urllib.parse.quote("99.999.999,99"), "/api/package/export"]
     for key in ds.get("areas") or {}:
         q = urllib.parse.quote(key)
@@ -544,6 +546,46 @@ def check_after_tax(t, run):
             t.assertEqual((x["result_after_tax"], x["irr_after_tax"]), (None, None))
         else:
             t.assertAlmostEqual(x["result_after_tax"], x["result"] + x["tax"]["total"], 2)
+
+
+def check_area_reports(t, run, ds):
+    """The report of an area as a PDF (area_report.py), a closed month and a closed year of every world at random, several areas in
+    one: one or two pages each, every figure the balance sheet's and the cash flow's, every sentence out of them -- nothing kept."""
+    import test_area_report as AR
+    code, got = run.call("/api/area_reports")
+    t.assertEqual((code, got["made"]), (200, []))
+    t.assertEqual({k for k, v in got["periods"].items() if v["month"]},
+                  {k for k, v in (ds.get("areas") or {}).items() if "error" not in v and [m for m in v.get("months") or [] if m < v["actual_until"]]})
+    rnd = random.Random("area reports %s" % json.dumps(got["periods"], sort_keys=True))
+    with unittest.mock.patch.object(service.pdf_fonts, "system_pair", return_value=None):          # (Helvetica on the Mac too: read back by its widths)
+        for kind in ("month", "year"):
+            some = sorted({p for v in got["periods"].values() for p in v[kind]})
+            if not some:
+                continue
+            period = rnd.choice(some)
+            ids = [k for k, v in got["periods"].items() if period in v[kind]]
+            ids = rnd.sample(ids, min(len(ids), rnd.randint(1, 4)))
+            q = urllib.parse.urlencode({"areas": ",".join(ids), "period": period, "sections": ",".join(AR.ALL)})
+            code, pdf = run.call("/api/area_report.pdf?" + q, raw=True)
+            t.assertEqual(code, 200, pdf[:300])
+            for k, rep, (f, _, _, _) in zip(ids, AR.check_paper(t, pdf, len(ids), period), run.app.area_report_figures(ids, period, AR.ALL)):
+                at = "report %s %s" % (ds["areas"][k]["area"]["name"], period)
+                AR.check_wealth(t, ds["areas"][k], f, rep, at)
+                AR.check_cash(t, ds["areas"][k], f, rep, at)
+                AR.check_sentences(t, ds["areas"][k], f, at)
+                # what Fristen & Termine has of this area within three months: in the report, too, as often and as much
+                due, want, said = run.call("/api/deadlines")[1], {}, {}
+                last = (date.fromisoformat(due["today"]) + timedelta(days=AR.A.AHEAD)).isoformat()
+                for x in due["items"]:
+                    if x["area"] == k and x["kind"] in AR.A.DATED and not x["done"] and (x["overdue"] or x["date"] <= last):
+                        n, amount = want.get(x["kind"], (0, 0))
+                        want[x["kind"]] = (n + 1, amount + abs(AR.A.cents(x["amount"] or 0)))
+                for x in f["due"]:
+                    if x["kind"].startswith("date_"):
+                        n, amount = said.get(x["kind"][5:], (0, 0))
+                        said[x["kind"][5:]] = (n + x["n"], amount + x["amount"])
+                    t.assertNotEqual(x["kind"], "unread", at)
+                t.assertEqual(said, want, at)
 
 
 def check_requests(t, run, ds):
@@ -2214,6 +2256,7 @@ class Figures(unittest.TestCase):
         try:
             ds = check_figures(self, run)
             check_requests(self, run, ds)
+            check_area_reports(self, run, ds)
             check_assistant(self, run, ds)
             check_meaning_work(self, run)
             check_booking_by_hand(self, run)          # last: it changes the world

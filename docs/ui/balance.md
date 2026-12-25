@@ -15,7 +15,7 @@ per year, each the balance at the year end; a year with fewer than twelve months
 The running year's column ("2026", faded, tooltip "Ist + Plan") holds its actual and its plan months and shows the last of them
 with a value – with a plan to December the planned December balance, not today's; plan years (hatched) their planned December.
 The charts plot month ends in both views; only their range buttons differ (months: 6 M, 1 J, 2 J, 3 J; years: 1 J, 3 J, 5 J,
-10 J). "Excel": the table as a spreadsheet.
+10 J). "Excel": the table as a spreadsheet. "Bericht": the area's month or year as a PDF (kontor.report).
 
 ### balance.toolbar.real — Kaufkraft
 The switch "Kaufkraft": every amount of the table and of all charts (with value, change, average per month, highest and lowest)
