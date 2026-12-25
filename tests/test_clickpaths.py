@@ -1222,6 +1222,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("paid %d %d" % (self.c.seed, self.n)).random() < 0.5 and self.js("location.hash") == "#categories/doubts":
+                try:                                     # a payment that stands out while Auffällig is open: its own stream, in the step's line
+                    self.tidy()
+                    self.do_paid(random.Random("paid way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
                 self.moved_aside()
                 self.n += 1
@@ -2915,6 +2923,44 @@ class Walk:
         self.snaps.clear(); self.latest.clear()          # (booked: what the other pages show has changed, as after "Sync")
         if self.ref:
             self.ref["stale"] = True
+        self.settle()
+
+    def do_paid(self, rnd):
+        """Auffällig open and a bill paid twice comes in: drawn anew, the page names it with both payments behind "Umsätze ▾"; "In
+        Ordnung" takes that one alone away, the tab counts one less, and it stays away when the page is drawn anew. Without a new one
+        (the demo, another world): one that is shown."""
+        shown = "[...document.querySelectorAll('#main .kp-group')].map(b => b.dataset.key)"
+        if self.app is not None and self.c.kind == "test" and "payments" in (self.js("Object.keys(S.CFG.reminders || {}).filter(k => S.CFG.reminders[k])") or []):
+            who = "Dachdecker %s" % rnd.choice(["Nord", "Süd", "West"])
+            for n in range(2):
+                T.MockBridge.state["txs"].append(F.tx("priv.giro", T.TODAY - datetime.timedelta(days=rnd.randint(1, 6) + 7 * n), -(300.0 + self.n), who, "Rechnung %d" % (70000 + self.n)))
+            self.note("Rechnung doppelt bezahlt, Auffällig offen")
+            self.app.do_run(None, True)
+            self.js("pollStatus().catch(() => {})")
+            if str(F.uid("priv")) not in {str(x) for x in service.assign_skipped(self.app.config, service.bereiche_for(self.app.ledger, self.app.config))}:
+                self.js("(() => { KZ.doubts = null; route(); })()")
+                if not self.until("([n, a]) => ((KZ.d || {}).payments || []).some(f => f.kind === 'twice' && f.name === n && f.amount === a && f.transactions.length === 2)", 20, [who, 300.0 + self.n]):
+                    self.problem("Auffällig nennt die doppelte Zahlung nicht")
+            self.snaps.clear(); self.latest.clear()      # (booked: what the other pages show has changed, as after "Sync")
+            if self.ref:
+                self.ref["stale"] = True
+            if not self.settle():
+                return
+        keys = self.js(shown)
+        if not keys or self.js("S.STATUS.local === false"):
+            return
+        key, before = rnd.choice(keys), self.js("kzDoubtN(KZ.d)")
+        self.note("In Ordnung: Zahlung %s" % key[:6])
+        tap = self.pg.locator(".kp-group[data-key='%s'] .kp-ok" % key).first
+        tap.tap(timeout=5000) if self.mobile else tap.click(timeout=5000)
+        if not self.until("([k, n]) => !document.querySelector(`.kp-group[data-key='${k}']`) && kzDoubtN(KZ.d) === n", 12, [key, before - 1]):
+            self.problem("In Ordnung: die Zahlung steht noch da oder die Zahl stimmt nicht")
+        self.settle()
+        self.js("route()")
+        if not self.until("n => !!KZ.d && kzDoubtN(KZ.d) === n && !document.querySelector('#main .loading')", 12, before - 1) or key in self.js(shown):
+            self.problem("In Ordnung: nach dem Neuzeichnen wieder da")
+        self.count["Zahlungen in Ordnung"] = self.count.get("Zahlungen in Ordnung", 0) + 1
+        self.snaps.clear(); self.latest.clear()
         self.settle()
 
     def do_new_investment(self, rnd):
