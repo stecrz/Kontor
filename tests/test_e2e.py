@@ -9424,6 +9424,7 @@ class FeatureTests(_AppBase):
         self.call("/api/plan", {"area": P, "row": "income/Arbeitseinkommen", "method": "fix", "amount": "7000"})
         code, sich = self.call("/api/backup", {"password": "sicherung-123"})
         good = MA.backup_decrypt(sich, "sicherung-123")
+        self.assertIn(P, good["plan"]["names"])                      # (the names the planning is written in: in a backup made right after it was saved)
         files = ("config.json", "plan.json", "state.json", "categories.json", "receipts.json", "mm-history.json")
         snap = lambda: {n: self.store.load(n, None) for n in files}
         before = snap()

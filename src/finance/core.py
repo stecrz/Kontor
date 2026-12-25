@@ -22,6 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from mm_bridge import Bridge, MoneyMoneyEmpty, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
 from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
+import plan_names
 import investments
 import depreciation
 import leases
@@ -39,6 +40,8 @@ from i18n import tr, trn
 log = logging.getLogger("kontor.core")
 RUN_LOCK = threading.Lock()
 REPORT_LOCK = threading.Lock()          # building the report (dataset.json): one at a time, beside a run
+ENTRY_LOCK = threading.RLock()          # balances and planning values: read, changed and saved in one go (the pages, the assistant's entries;
+                                        # a new report takes it within REPORT_LOCK: whoever holds it never waits for a report)
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # the program folder (this file: src/<area>/)
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -488,11 +491,29 @@ def category_moves(old: Optional[List[dict]], new: Optional[List[dict]]) -> Dict
 
 def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     """Your planning per category (a position's categories, plan.json) follows a category renamed or moved in MoneyMoney (moves:
-    core.category_moves), as the cash flow's positions do (_follow_keys). True when something changed."""
+    core.category_moves), as the cash flow's positions do (_follow_keys) -- and so do the rows called after one (saving: its path,
+    "<path> → <where it goes>"). True when something changed. (Accounts, areas, properties: plan_names.)"""
     changed = False
+
+    def row_moves(rows: dict) -> Dict[str, str]:
+        out = {}
+        for key in rows:
+            section, _, name = str(key).partition("/")
+            cat, arrow, rest = name.partition(" → ")
+            if section == "investing" and cat in moves:
+                out[key] = "%s/%s%s%s" % (section, moves[cat], arrow, rest)
+        return out
     areas = plan.get("areas") if isinstance(plan, dict) else None
     for area in areas.values() if isinstance(areas, dict) else ():
         rows = area.get("rows") if isinstance(area, dict) else None
+        if isinstance(rows, dict):
+            at = row_moves(rows)
+            if at:
+                there = {at[k]: v for k, v in rows.items() if k in at}
+                now = {at.get(k, k): there.get(at.get(k, k), v) for k, v in rows.items()}
+                rows.clear()
+                rows.update(now)
+                changed = True
         for row in rows.values() if isinstance(rows, dict) else ():
             cats = row.get("categories") if isinstance(row, dict) else None
             if isinstance(cats, dict):
@@ -2583,7 +2604,15 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     # the bookings behind each cash flow row: in a file of their own (large; fetched on a click, not sent with every page)
     ids = {bid: (b.get("cashflow") or {}).pop("cf_ids", {}) for bid, b in (dataset.get("areas") or {}).items() if isinstance(b, dict)}
     store.save("cf-ids.json", ids)
-    store.save("dataset.json", dataset)
+    with ENTRY_LOCK:                                 # your planning follows what is called differently now -- with the report that says so
+        try:
+            plan = store.load("plan.json", None)
+            if plan is not None and plan_names.follow(plan, store.load_shared("dataset.json", None), dataset):
+                store.save("plan.json", plan)
+                log.info("Planning: written in the names of the new report")
+        except Exception:                            # (the report stands; the names plan.json keeps let the next one follow)
+            log.exception("Planning did not follow the names")
+        store.save("dataset.json", dataset)
     t_saved = time.time()
     sig = (ledger._kat_sig, _bereiche_sig(bereiche), tuple(sorted(bank_accounts(roles))), transfer_sig)
     cached = getattr(ledger, "_ums_cache", None)

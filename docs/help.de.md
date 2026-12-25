@@ -546,6 +546,7 @@ Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidit
 - **Steigerung**: Standard (Einnahmen: „Steigerung Einnahmen“, Ausgaben: „Steigerung Ausgaben“ bzw. die Inflation), ohne oder eigene % p.a. (von −100 bis 1000).
 - **Planungsmodell**: Gleichmäßig, Vorsichtig, Wie Vorjahr oder Budget setzt mit einem Klick den Standard des Bereichs (was jedes tut, steht in seinem Tooltip).
 - **Eigene Werte**: Doppelklick auf eine Planzelle, auch bei einer Kategorie; ↩ übernimmt, Esc oder ein Klick daneben ohne Änderung lässt den Vorschlag stehen. Die Regel gilt für die übrigen Monate weiter, ↺ holt den Vorschlag zurück. Ein eigener Wert einer Position verteilt sich auf ihre Kategorien ohne eigenen Wert.
+- **Umbenannt**: Benennst du ein Konto oder eine Kategorie in MoneyMoney um – oder in Kontor einen Bereich oder eine Immobilie –, bleiben Regeln, eigene Werte, Darlehensangaben und Wertentwicklung dabei.
 - **Nachfragen**: Änderst du eine Regel, unter der eigene Werte oder Regeln stehen, listet Kontor sie mit dem neuen Wert – **Behalten** oder **Ersetzen**. Ohne deine Wahl wird nichts ersetzt; dasselbe gilt für Vorschläge des Assistenten.
 - **Nachvollziehbar**: Jede Planzelle zeigt beim Darüberfahren, wie sie entsteht – Grundlage, Steigerung, Ergebnis und woher die Regel kommt; ein Rechtsklick gibt dem Assistenten dasselbe.
 - **Kennzahlen** über die nächsten 12 Planmonate: Sparquote (Überschuss ÷ Einnahmen), Reichweite (Zahlungsmittel ÷ geplanter Rückgang je Monat), Zinslast (Darlehenszinsen ÷ Einnahmen).

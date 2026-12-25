@@ -1,5 +1,5 @@
 """Random sequences of edits through the service (the user, 2026-12-01): assign categories and take them back, change rules,
-areas and settings, MoneyMoney changing in between (your own categories, new and deleted bookings, renamed accounts, not
+areas and settings, values of the planning, MoneyMoney changing in between (your own categories, new and deleted bookings, renamed accounts, not
 reachable), syncs between them -- also what makes no sense and nobody would think of (unknown or negative transactions,
 categories that are not there or are folders, the same twice, an area without accounts or one account in two areas, names of
 nothing but spaces or markup, absurd numbers and dates). After every step:
@@ -99,6 +99,8 @@ class Sequence:
         self.outside = None                         # a folder outside the receipts folder (files linked at the Mac)
         self.back_rnd = random.Random("back %d" % seed)         # its own as well: back to Kontor at the Mac, a fetch without news
         self.race_rnd = random.Random("meanwhile %d" % seed)    # its own as well: a small change of the settings while a sync runs
+        self.plan_rnd = random.Random("planning %d" % seed)     # its own as well: values of the planning, on rows called after an account
+        self.planned = {}                           # (area, section, account, kind) -> (month, the value typed in)
         self.run = Running(self.w)
         self.run.app.mm_ready = lambda: not self.offline_mm     # (as at the Mac: closed, its process is not there)
         self.check_writes(sync=True)
@@ -795,6 +797,7 @@ class Sequence:
                 if now is not None:
                     self.t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (key, now))
         self.check_open_list()
+        self.check_planning()
         paths = get_requests(self.w, ds)
         for path in paths if every_request else ["/api/status", "/api/dataset", "/api/config", "/api/categories/written",
                                                  "/api/categories/unassigned?min="] + self.rnd.sample(paths, min(5, len(paths))):
@@ -803,6 +806,49 @@ class Sequence:
             self.t.assertEqual(code, 200, "%s: %s" % (path, body if not raw else body[:300]))
             if not raw:
                 finite(body, path)
+
+    def account_rows(self, area):
+        """The rows of an area's planning called after an account: (section, account, kind) -> the row (one a category shares: not)."""
+        out = {}
+        for sek in ((area.get("cashflow") or {}).get("sections") or []):
+            for z in sek["rows"]:
+                if sek["name"] in ("investing", "financing") and z.get("account") and z["kind"] in ("account", "payback", "repayment", "interest", "drawdown") and not z.get("details"):
+                    out[(sek["name"], z["account"], z["kind"])] = z["row"]
+        return out
+
+    def planning(self):
+        """A value of your own in the planning, on a row called after an account (as the page saves it)."""
+        ds = self.run.app.dataset()
+        rows = [(key, k, row, a["plan_months"]) for key, a in (ds.get("areas") or {}).items() if "error" not in a and a.get("plan_months")
+                for k, row in sorted(self.account_rows(a).items())]
+        if not rows:
+            return
+        key, k, row, months = self.plan_rnd.choice(rows)
+        month, v = self.plan_rnd.choice(months[:12]), round(self.plan_rnd.uniform(-900, 900), 2)
+        self.note("plan %s/%s %s" % (k[0], row[:30], month))
+        code, r = self.call("/api/plan", {"area": key, "row": "%s/%s" % (k[0], row), "month": month, "value": v})
+        self.t.assertEqual(code, 200, r)
+        self.planned[(key,) + k] = (month, v)
+        if self.plan_rnd.random() < 0.6:            # ... and the account renamed in MoneyMoney (by chance it is hardly ever this one)
+            with self.w.lock:
+                acc = next((x for x in self.w.accounts if x["uuid"] == k[1]), None)
+                if acc is not None:
+                    acc["name"] = self.plan_rnd.choice(ODD_NAMES[1:] + ["Neu benannt", "Neu benannt"]) or "Konto"
+                    self.note("MoneyMoney: its account renamed")
+
+    def check_planning(self):
+        """What you typed into the planning still stands on its account's row, whatever that is called by now (plan_names) -- as long
+        as the account is in that area and has the row."""
+        ds = self.run.app.dataset()
+        for (key, *k), (month, v) in list(self.planned.items()):
+            area = (ds.get("areas") or {}).get(key)
+            row = self.account_rows(area).get(tuple(k)) if area and "error" not in area else None
+            mine = (self.run.app.plan_for(key).get("rows") or {})
+            if row is None:                         # (no row, no account there any more: what becomes of it then is not looked at)
+                self.planned.pop((key, *k))
+                continue
+            stands = (mine.get("%s/%s" % (k[0], row)) or {}).get("amounts") or {}
+            self.t.assertEqual(stands.get(month), v, "planning: %s/%s does not hold its own value; there: %s" % (k[0], row, sorted(mine)))
 
     def check_open_list(self):
         """Kategorisieren as the service keeps it -- worked out ahead in the background, kept while nothing it rests on changed --
@@ -848,6 +894,9 @@ class Sequence:
                     self.check()
                 if self.back_rnd.random() < 0.15:
                     self.check(sync=self.back_to_kontor())
+                if self.plan_rnd.random() < 0.2:
+                    self.planning()
+                    self.check()
                 if self.race_rnd.random() < 0.1:
                     self.meanwhile()
                     self.check()

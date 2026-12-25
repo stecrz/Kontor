@@ -5,7 +5,8 @@ months after the running one – as many as the horizon says, always up to a Dec
 of this area, computed by Kontor from the actual months and the rules; nothing is booked anywhere. Rules stand on three levels: the
 area's default (one for income, one for expenses), a position (a row of the cash flow) and a category of MoneyMoney inside it – the
 deepest level that sets a field counts, method and increase each on its own. A position with categories is the sum of its
-categories. The plan of each area is saved apart (the area switch chooses it); its projected balances also appear in the plan columns
+categories. The plan of each area is saved apart (the area switch chooses it) and follows an
+account, category, area or property that is renamed (rules, own values, loan terms, value per account); its projected balances also appear in the plan columns
 of the balance sheet and the Cashflow page. "Monate / Jahre" changes the table's columns; "inflationsbereinigt" shows plan values in
 today's money. Should an area's plan settings ever not be calculable (an amount beyond every range, kept from an older version),
 only its planning falls back: the figures show Kontor's standard (no rules, no events, the default rates), said in a red line at

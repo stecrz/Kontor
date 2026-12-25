@@ -22,6 +22,7 @@ from model import Ledger, accounts_from_export, norm_cat, part, tx_from_export  
 from tax import period_refs                                         # noqa: E402
 from vat import holidays                                            # noqa: E402
 import core                                                         # noqa: E402
+import plan_names                                                   # noqa: E402
 import report                                                       # noqa: E402
 import investments                                                  # noqa: E402
 import leases                                                       # noqa: E402
@@ -7891,6 +7892,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                 rnd = random.Random(seed)
                 txs, today, _how = self.world(rnd, seed)          # (the diverse worlds: empty years, bursts, volatile, constant ...)
                 data = build(txs, cfg, today=today)
+                plans = {}
                 for name, ds in data.items():
                     rule = lambda: dict(({"method": rnd.choice(methods), "amount": rnd.choice([-500, -12.34, 0, 800])} if rnd.random() < 0.6 else {}),
                                         **({"increase_percent_pa": rnd.choice([0, 1.5, -3, 10])} if rnd.random() < 0.4 else {}))
@@ -7923,9 +7925,55 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                         plan["return_percent_pa"] = gr.choice([-20, 3, 6.25, 40])
                     if gr.random() < 0.6:
                         plan["appreciation"] = {n: {"percent_pa": gr.choice([-100, -7.5, 0, 2, 6, 150]), "base": gr.choice(["", "", 5000, -1200.5])} for n in ("Auto", "Depot") if gr.random() < 0.7}
+                    plans[name] = copy.deepcopy(dict(plan, budgets=ds["budgets"]))
                     report.apply_plan(ds, plan, config)
                     self.assertPlanAddsUp(ds)
                     self.assertGrowsByItsRate(ds, plan)
+                self.assertFollowsNames(random.Random("renamed %d" % seed), txs, today, data, plans)
+
+    def assertFollowsNames(self, rnd, txs, today, planned, plans):
+        """Accounts renamed in MoneyMoney (a new name, two swapped, one that several have, one with the marks rows are called by):
+        the same planning gives the same plan to the cent, row by row and account by account (plan_names) -- after one renaming
+        and after another, and nothing is moved twice."""
+        if rnd.random() < 0.5:                               # (every other world: the reports take most of the time)
+            return
+        def of_now():                                        # (the settings name an account by its id -- here no real one: by its path)
+            return {"companies": [{"area": "Muster GbR", "participation": "Privat / " + names["stake"]}], "cashflow": {"positions": {"Privatentnahme": "ignore"}}}
+        names = {k: v[0] for k, v in ACCOUNTS.items()}
+        whole = lambda data: {"areas": {"g-" + n: d for n, d in data.items()}, "area_names": {"g-" + n: n for n in data}, "real_estate": []}
+
+        def built():
+            led = make_ledger(txs)
+            for k, n in names.items():
+                led.accounts[k].name, led.accounts[k].path = n, "%s / %s" % (ACCOUNTS[k][1], n)
+            return datasets(led, of_now(), today)
+        kept = {"areas": {"g-" + n: {k: v for k, v in p.items() if k != "budgets"} for n, p in plans.items()}}
+        last = whole(built())
+        for _ in range(rnd.choice([1, 1, 2])):
+            how = rnd.choice(["new", "new", "swap", "same", "marks"])
+            a, b = rnd.sample(["giro", "tg", "darl", "kredit", "ford", "auto", "stake", "usd", "depot"] if rnd.random() < 0.8 else ["kk", "vd", "kap"], 2)
+            if how == "swap":
+                names[a], names[b] = names[b], names[a]
+            else:
+                names[a] = {"new": "Konto %d" % rnd.randrange(100, 999), "same": names[b], "marks": names[b] + rnd.choice([" / Tilgung", " → Depot", " / Zinsen"])}[how]
+            data = built()
+            now = whole(copy.deepcopy(data))
+            plan_names.follow(kept, last, now)
+            self.assertFalse(plan_names.follow(kept, last, now) or plan_names.follow(kept, now, now), "moved twice")
+            last = now
+        kinds = ("account", "payback", "repayment", "interest", "drawdown", "depot", "opening", "correction")
+        rows_of = lambda ds: {(s["name"], z["account"], z["kind"]) if z.get("account") and (z["kind"] in kinds or z["row"].startswith("Fremdwährung ")) else (s["name"], z["row"]):
+                              {k: v for k, v in z["plan"].items() if k in ("amounts", "method")} for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("plan")}
+        shared = {n for n in names.values() if list(names.values()).count(n) > 1}
+        config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **of_now()))
+        for n, ds in data.items():
+            own = [names[k] for k, v in ACCOUNTS.items() if v[1] == n]
+            if shared & set(own) or any(" / " in x or " → " in x for x in own):
+                continue                                     # (loans that share a name share their terms: their plan may differ; the rows: test_plan_names)
+            ds["budgets"] = plans[n]["budgets"]
+            report.apply_plan(ds, kept["areas"]["g-" + n], config)
+            self.assertEqual(rows_of(ds), rows_of(planned[n]), names)
+            self.assertEqual({r["id"]: r["amounts"] for r in ds["balance"]["projection"]["rows"]}, {r["id"]: r["amounts"] for r in planned[n]["balance"]["projection"]["rows"]}, names)
 
 
 

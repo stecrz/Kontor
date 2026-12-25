@@ -72,6 +72,7 @@ import components
 import price_index
 import web_search
 import netlog
+import plan_names
 import standby
 import assistant as assistant_mod
 import demo
@@ -83,7 +84,7 @@ import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
-from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
@@ -5534,9 +5535,6 @@ def account_history(app: "App", uuid: str, quelle: Optional[str] = None) -> dict
     return out
 
 
-ENTRY_LOCK = threading.RLock()        # balances and planning values: read, changed and saved in one go (the pages and the assistant's entries)
-
-
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
 
 
@@ -6001,6 +5999,8 @@ def _plan_update(app: "App", body: dict) -> dict:
     faults = _plan_faults(after)
     if faults and not _only_less(after, saved) and len(faults) >= len(_plan_faults(saved)):
         raise ValueError(tr("s_plan_eintrag") % faults[0])
+    shown = app.store.load_shared("dataset.json", None)
+    plan_names.follow(plan_all, shown, shown)            # (which names it is written in goes with it at once: a backup made now follows a renaming, too)
     app.store.save("plan.json", plan_all)
     return {"ok": True, "plan": plan_all["areas"].get(bereich, {})}
 

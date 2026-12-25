@@ -2211,7 +2211,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   Stand und Anmeldedaten zugleich beschädigt, sperrt die Anmeldung („Schlüssel passt nicht“) – ein falscher Schlüssel sieht gleich aus.
 - Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
   Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
-- Planung (Alpha): Planregeln, eigene Werte und Darlehensangaben hängen an Namen: ein in MoneyMoney umbenanntes Konto oder eine umbenannte Kategorie verliert sie still.
 - Planung und die Kalkulation einer Immobilie haben Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie
   speichern sich seit 3.18.102 selbst).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
@@ -2232,8 +2231,7 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   (ein Darlehen, oder alle mit demselben Auszahlungsmonat); sonst plant es aus der Kalkulation und nennt unter dem Darlehensplan,
   dass die Rate doppelt stehen kann. Mit mehreren Darlehen erscheint dieser Hinweis oft – Empfehlung: eine gemeinsame Zuordnung
   ab dem Monat, in dem alle Raten laufen (in 300 Zufallsfällen nie still falsch, 67 statt 105 Hinweise). Im Monat des Wechsels
-  von der Kategorie aufs Darlehenskonto steht die Rate doppelt, bis der Monat danach abgeschlossen ist. Kommt ein gleichnamiges
-  Konto erst dazu, heißen die Zeilen neu – Planwerte unter dem alten Namen hängen dann an keinem Konto. Eine Sicherung mit
+  von der Kategorie aufs Darlehenskonto steht die Rate doppelt, bis der Monat danach abgeschlossen ist. Eine Sicherung mit
   Planeinträgen falscher Art wird abgelehnt, ohne den Eintrag zu nennen.
 - Kontostände aus einer Datei mit Komma als Trennzeichen: eine vollständige Zeile unter einer Kopfzeile, die jede Spalte benennt,
   gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); „31.02.25“ wird als Februar gelesen; eine Liste

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.308 (2026-12-25 04:57)
+- Planung: Benennst du ein Konto oder eine Kategorie in MoneyMoney um – oder in Kontor einen Bereich oder eine Immobilie –, bleiben Regeln, eigene Werte, Darlehensangaben und Wertentwicklung dabei; bisher gingen sie still verloren
+
 ## 3.18.307 (2026-12-25 03:45)
 - Buchung von Hand: Ist MoneyMoney geschlossen oder gesperrt, wartet die Buchung und wird genau einmal angelegt, sobald es wieder läuft; sie steht als „ausstehend“ über der Liste und lässt sich bis dahin verwerfen
 - Buchung von Hand: Steht dieselbe inzwischen in MoneyMoney oder gibt es Konto oder Kategorie dort nicht mehr, bucht Kontor nicht und sagt warum – auch auf der Übersicht unter Offen
