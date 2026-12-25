@@ -106,6 +106,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Seite, wird der Abschnitt markiert), gibt es sie nur an manchen Orten, mit Bedingung in `SEEK_IF`. Wörter, nach denen man sucht,
   ohne dass sie dastehen („Dunkelmodus“): `seek_w_<schlüssel>` in i18n.js. `tests/test_seek.py` liest die Beschriftungen aus dem Code
   und von den gezeichneten Seiten und nennt, was fehlt. Eine neue Art von Daten: `seekItems` (Name, wo, Ziel, `mark` = die Stelle).
+- Einrichtung: Den Weg von Schritt zu Schritt zeigt auf jeder Zielseite nur die Leiste unter dem Titel (`setupBar`, app.js) – keine
+  eigenen Knöpfe „weiter“ auf der Seite. Ein neuer Schritt ist ein Eintrag in `MODULES` (`href`, `d`: wozu, `waits`: was offen ist)
+  und in `App.setup_steps` (service.py: die eine Stelle, die sagt, was erledigt ist; auch für „Einrichtung prüfen“); muss „Weiter“
+  dort erst etwas tun (speichern, lesen), setzt die Seite beim Zeichnen `WALK.take`. `test_setup` prüft jeden Schritt (`PAGES`).
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben

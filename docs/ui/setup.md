@@ -2,8 +2,16 @@
 A guided way through the pages that set Kontor up – not a store of its own: each step opens the page where it is done (Konten &
 Regeln, Einstellungen, Investitionen). Only what is set up once: no daily work (Kategorisieren) and no setting that simply has
 its default and counted as done by itself (Abgleich, Planung – their assumptions are checked on the pages themselves). It stays
-in the menu until the user closes it ("Einrichtung abschließen"); while it is open, the pages it leads to carry a slim line
-"‹ Zurück zur Einrichtung · Weiter zu … ›".
+in the menu until the user closes it ("Einrichtung abschließen").
+
+## setup.bar — Die Leiste auf den Seiten der Einrichtung
+Under the title of every page a step leads to, always in the same place: "Schritt 2 von 4" (a click: back to the page
+Einrichtung), what is still open on this page (e.g. "3 Konten bestätigen"), "eingerichtet" once it is done, or what no longer
+fits ("Zu prüfen: …"), "Zurück" and "Weiter". The needed steps and the optional ones ("Schritt 2 von 8 · optional") are each a
+way of their own, in the order of the tabs. "Weiter" does what a needed step still needs and then goes on: it reads the accounts
+from MoneyMoney, saves the areas, confirms and saves the accounts, takes over the cash flow positions as shown; what keeps it
+from that is said on the page. After the last step it leads back to Einrichtung. The bar comes with the user from the page
+Einrichtung and is gone once the setup is closed or another page is opened (the help may be read in between).
 
 ## setup.progress — Fortschritt
 "2 von 4 erledigt": how many of the needed steps are done (the optional ones are not counted), with a bar.
@@ -22,8 +30,7 @@ agrees with "Einrichtung prüfen". Needed:
   (Kontor proposes one per group on top in MoneyMoney).
 - **Konten**: confirm area, position and history source of every account; done when no account is new.
 - **Cashflow-Positionen**: where each category counts. Needed, though Kontor fills every category with its proposal: done once
-  the user took them over ("Übernehmen und weiter: Buchungsregeln" on that page while the setup is open, or any "Speichern"
-  there) or chose a position of their own.
+  the user took them over ("Weiter" in the bar on that page, or any "Speichern" there) or chose a position of their own.
 Optional:
 - **App und Design**: Kontor in its own window – Kontor's Mac app, or the browser's way to install it (the row says how on this
   device; its button opens the Mac app or installs where that is still to do); "Anpassen" leads to Einstellungen → Allgemein
