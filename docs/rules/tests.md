@@ -173,6 +173,13 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Vertrag auch sagt; zwei Stufen nacheinander, neu vereinbarte Miete nach der Basis (Basis verschieben); Hinweis unter Offen bis
   mitgeteilt oder vermerkt; der Dienst wie bei der Rechnung, ohne Nummer; Sicherung mit Schreiben, beschädigtes Verzeichnis;
   `random_invoices`, `random_letters` und `random_index_letters` im Nachtlauf)
+- `test_arrears` (Mietrückstand: `arrears.py`, `letters.reminder_letter` – spätester Zahlungstag mit Feiertagen aller Länder, fehlt erst,
+  wenn eine pünktliche Überweisung zu sehen wäre, Teilzahlung auf den Cent, mehrere Verträge eines Zahlers, passende Zahlungen vorher
+  gezeigt, Stufen und ihre Fristen, Zinsen je Halbjahr, was Gesetz und Nutzer erlauben, § 543 BGB nie im Brief; Dienst: Vorschau
+  schreibt nichts, nach Zahlung kein Brief, zurückgenommen, vermerkt, nie in der Demo; Basiszinssatz dieses Halbjahrs bekannt – nur
+  nachts; `random_reminders` im Nachtlauf, rechnet Tage und Zinsen auf eigenem Weg nach; `random_paid_rents`: aus den Zahlungen statt aus
+  dem Konto des Vertrags hergeleitet, dass Bezahltes nie angemahnt wird und eine verirrte Zahlung vorher gezeigt wird – auch bei einem Zahler für zwei Mieter, dem
+  Zahler des Nachbarvertrags und falschem Monat im Text)
 - **E-Rechnung** (`test_letters.EInvoice`, nachts `random_e_invoices`, dort auch zurückgelesen mit `einvoice_read`): das XML in der PDF – Reihenfolge wie im amtlichen Schema
   (`CII`), nichts leer, Summen nach den Regeln der EN 16931 und auf den Cent wie der Mietvertrag, PDF/A-3 nur behauptet, wo es stimmt,
   keine in Vorschau und steuerfreier Miete, Fehlendes benannt. Nach einer Änderung an `einvoice.py` oder den PDF-Teilen in `pdf_write.py`

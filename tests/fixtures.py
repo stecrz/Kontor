@@ -61,6 +61,7 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
        120265747,                   # night of 3.18.278 (rule worlds): a volatile company's stranger credited a payment's amount (0.07) -- the worlds no longer build that
        826843128, 899639561,        # night of 3.18.298 (depreciation): a refund beyond what was left of the building -- its book value below 0
        756581149,                   # ... a refund before its costs was lost, more written off than was paid
+       964166461, 434312713, 651358927,        # review of the payment reminder: rent paid into an account known only from days before it was due -- nothing said so
        117376866,                   # night of 3.18.298 (a property like a depot): what the sale cost taken for paid into the property -- a value adjustment of that amount
        325538112,                   # night of 3.18.298 (suggestions): the only bookings of a counterparty with a category were ones the world put aside by chance
        629202913,                   # night of 3.18.299 (rule worlds): earlier month ends booked, a later one's cent of old waited only in the next run

@@ -231,6 +231,17 @@ class DoesNotAddUp(unittest.TestCase):
             data = X.cii(inv); self.assertIn(cut[0], data)
             self.assertIn(want, self.problems(data.replace(*cut)), want)
 
+    def test_a_lines_discount_that_is_no_amount(self):
+        """Said as a problem, and the line shown without a reckoning -- not a crash."""
+        inv = X.invoice([X.line(390000, qty="10", price="410.00", charges=[{"charge": False, "amount": 40000, "reason": "Rabatt"}, {"charge": True, "amount": 20000, "reason": "Fracht"}])])
+        for w in BOTH:
+            for amount in (b">400.00<", b">200.00<"):
+                data = w(inv); self.assertEqual(data.count(amount), 1, (w.__name__, amount))
+                data = data.replace(amount, b">viel<")
+                self.assertIn(["amount", "charge"], self.problems(data), w.__name__)
+                line = E.shown(E.parse(data))["lines"][0]
+                self.assertEqual((line["reckoned"], sorted(c["amount"] for c in line["charges"])[0]), ("", ""))
+
     def test_two_of_one(self):
         """Two totals, two numbers: no other reader may see another amount in the same file -- refused."""
         inv = X.invoice([X.line(100000)])

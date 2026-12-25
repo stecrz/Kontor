@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.18.372 (2026-12-26 00:56)
+- Mieter: Zahlungserinnerung und Mahnung als PDF – Tabelle der offenen Monate, Summe, Zahlungsziel, Bankverbindung; mit Vorschau, Kontor verschickt nichts
+- Mieter: Brief nur bei aktuellem Bankabruf; Zahlungen, die passen könnten, zeigt Kontor vorher
+- Mieter: Verzugszinsen (Verbraucher 5, Unternehmer 9 Prozentpunkte über dem Basiszinssatz) und Mahnkosten nur auf Wunsch
+- Mieter: Stufe und Datum der Briefe am Vertrag, auch per Post oder Mail Geschicktes lässt sich vermerken
+- Mieter: Hinweis, ab wann ein Kündigungsrecht wegen Mietrückstands besteht – nur für dich, nicht im Brief
+- Offen: „Miete … fehlt seit …“ führt zum Brief und erledigt sich, sobald gezahlt ist
+- Belege: E-Rechnung mit unlesbarem Rabatt in einer Position lässt sich öffnen, statt mit einem Fehler abzubrechen
+
 ## 3.18.371 (2026-12-26 00:49)
 - Steuer → Ausschüttung für die GmbH: aus dem Bilanzgewinn, höchstens das verfügbare Geld
 - GmbH-Ausschüttung: Kapitalertragsteuer und Soli abgezogen, netto für dich und die übrigen Gesellschafter

@@ -86,6 +86,8 @@ jobs:
           - {name: "Monats- und Jahresbericht in Datenwelten (ganzes Kontor: jede Zahl, jede Frist wie auf den Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k data_worlds", fixed: "0"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
           - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
+          - {name: "Mietrückstand (Zahlungserinnerung und Mahnung: fällig und Frist, passende Zahlungen, Stufen, Zinsen auf den Cent, PDF lesbar) · feste + neue Fälle", tests: "tests/test_arrears.py -k random_reminders", fixed: "1000"}
+          - {name: "Mietrückstand (nie erinnert, was gezahlt ist: jeder Text, Zahltag, Kontowechsel, erst später bekannte Konten; Verirrtes vorher gezeigt) · feste + neue Fälle", tests: "tests/test_arrears.py -k random_paid_rents", fixed: "1000"}
           - {name: "Buchhaltungsdateien: Summen- und Saldenlisten (CSV, Excel, PDF; verlesene Zahlen, ohne Seite, Summen) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_trial_balances", fixed: "1000"}
           - {name: "Buchhaltungsdateien: SuSa anderer Programme (mehrere Saldospalten, nur Bewegungen, Vormonat, Vorjahr, Summen mit Nummer) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_shapes", fixed: "3000"}
           - {name: "Buchhaltungsdateien: beliebige Spaltenfolgen und Überschriften (SuSa) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_columns", fixed: "3000"}
