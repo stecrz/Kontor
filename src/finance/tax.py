@@ -85,7 +85,9 @@ _MONTHS = {"januar": 1, "jan": 1, "january": 1, "februar": 2, "feb": 2, "februar
            "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9, "oktober": 10, "okt": 10, "october": 10, "oct": 10,
            "november": 11, "nov": 11, "dezember": 12, "dez": 12, "december": 12, "dec": 12}
 _MONTH_RE = re.compile(r"(?<![\w])(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?(?:\s*/?\s*(20\d{2}|\d{2})(?!\d))?(?![\w])", re.I)
-_NUM_RE = re.compile(r"(?<![\d.,/-])(0?[1-9]|1[0-2])\s?[/.]\s?(20\d{2})(?![\d.,])|(?<![\d.,/-])(20\d{2})[-/](0[1-9]|1[0-2])(?![\d-])")
+# (several months, also without a blank between: "11/2026,12/2026" -- but no month in "11/2026,50")
+_NUM_RE = re.compile(r"(?:(?<![\d.,/-])|(?<=\d[/.]20\d\d,))(0?[1-9]|1[0-2])\s?[/.]\s?(20\d{2})(?!\d|[.,]\d(?!\d?[/.]\s?20\d\d))"
+                     r"|(?:(?<![\d.,/-])|(?<=20\d\d[-/]\d\d,))(20\d{2})[-/](0[1-9]|1[0-2])(?![\d-])")
 _QUARTER_RE = re.compile(r"(?<![\w])(?:q\s?([1-4])|([1-4])\s?\.?\s?quartal|quartal\s?([1-4])|([1-4])\s?\.?\s?quarter)(?:\s*/?\s*(20\d{2}))?(?![\w])", re.I)
 
 

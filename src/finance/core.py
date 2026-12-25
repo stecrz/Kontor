@@ -25,6 +25,7 @@ import mm_categories
 import partners
 import plan_names
 import investments
+import arrears
 import deadlines
 import kept
 import depreciation
@@ -2631,11 +2632,23 @@ def with_property_categories(config: dict, ledger: Optional[Ledger]) -> dict:
 
 def lease_status(ledger: Ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], issued: Any, since: str = "") -> Dict[str, List[dict]]:
     """Each property's leases as they stand today (leases.status), with the holidays and what a payment's text names; issued:
-    the letters made (what a tenant was told); since: the first month reckoned (none: January of last year)."""
+    the letters made (what a tenant was told, reminded of and asked for beside the rent); since: the first month reckoned (none: January of last year)."""
     from tax import period_refs
     from vat import holidays
     return leases.status(ledger, config, bereiche, today, series, holidays,
-                         lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date), leases.told_of(issued), since)
+                         lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date), leases.told_of(issued), since,
+                         leases.extras_of(issued), leases.reminded_since(issued, today))
+
+
+def lease_rows(ledger, config: dict, bereiche: List[dict], today: date, prices: Any, issued: Any) -> Dict[str, List[dict]]:
+    """Every lease as it stands today (lease_status), with what there is to remind its tenant of (arrears.states: "reminder") --
+    for the report and, right before a letter is made, for the service. prices: the price index as kept; issued: the letters made."""
+    rows = lease_status(ledger, config, bereiche, today, price_index.known(prices), issued)
+    try:
+        arrears.states(ledger, config, bereiche, today, rows, issued, letters.ibans(config, ledger))
+    except Exception:  # pragma: no cover
+        log.exception("Arrears failed")
+    return rows
 
 
 def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today: date, warnings: List[str],
@@ -2744,8 +2757,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         except Exception:                                         # (a register that cannot be read: nothing told -- the leases stand)
             log.warning("Letters register unreadable: leases reckoned as if nothing were told")
             reg = {}
-        pacht = lease_status(ledger, config, bereiche, today, price_index.known((state or {}).get(price_index.STATE)),
-                             reg.get("issued") if isinstance(reg, dict) else None)
+        pacht = lease_rows(ledger, config, bereiche, today, (state or {}).get(price_index.STATE), reg.get("issued") if isinstance(reg, dict) else None)
     except Exception:  # pragma: no cover
         log.exception("Leases failed")
         pacht = {}

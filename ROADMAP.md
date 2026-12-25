@@ -2020,6 +2020,21 @@ anhängen – nie löschen.
     Zahlungen ans Finanzamt der Immobilie zugeordnet sind (unter ihrer Kategorie oder als weitere Kategorie) und der Bereich eine
     Voranmeldung hat – die Steuer steht in eigener Zeile, das Ergebnis bleibt; sonst brutto mit Hinweis, denn die Kalkulation
     rechnet netto. (umgesetzt in 3.18.356)
+  - **Zahlungserinnerung und Mahnung** (Nutzer, 2026-12-25: „Wichtig ist Richtigkeit vor Komfort: Der Brief wird nur angeboten, wenn
+    die Buchungen aktuell sind … Kontor verschickt nichts.“): zum Mietrückstand ein Brief als PDF auf der Briefvorlage – offene Monate (Soll,
+    gezahlt, offen, fällig am), Summe, Zahlungsziel, Bankverbindung, „falls bereits gezahlt“ –, unter „Offen“ und am Vertrag „Miete … fehlt seit …“,
+    Stufe und Datum am Vertrag, von selbst erledigt, sobald gezahlt ist. Zinsen und Kosten nur, wenn er sie ausdrücklich wählt; keine
+    Mahnpauschale bei Wohnraum; das Kündigungsrecht (§ 543 BGB) nur als Hinweis an ihn, nie im Brief, weil es dort als Drohung stünde.
+    Selbst entschieden (zurückzunehmen auf Wunsch): „fehlt“ erst, wenn eine am letzten Tag aufgegebene Überweisung zu sehen wäre (drei
+    Werktage; pünktlich ist, wer rechtzeitig überweist – BGH VIII ZR 222/15), Feiertage aller Länder zählen als frei, weil Kontor
+    das Land nicht kennt – lieber einen Tag zu spät als einen falschen Brief; der Bankabruf höchstens vom letzten Werktag; kein Brief
+    bei einem Konto, das keine Bank abruft; Frist 14 Tage, bei Mahnungen 10; Stufe je Monat (ein neuer Monat allein beginnt mit der
+    Erinnerung; zusammen mit einem schon erinnerten steht er in dessen Mahnung, als neu benannt); nur Konten des Bereichs, auch das im Briefkopf;
+    zahlt ein Zahler für mehrere Verträge, entscheidet der Name oder die Einheit im Text, wessen Miete es ist; was für einen anderen Vertrag gezählt
+    wurde und hierher passen könnte, steht vor dem Brief; geprüft ab Januar des Vorjahres, Ältere nur, wenn schon angemahnt;
+    zahlt der Mieter genau die Summe mit Zinsen und Kosten, sind diese keine Miete; Auslagen höchstens 25 €; „Schon erinnert“ ohne Brief und „Nicht verschickt“ zum Zurücknehmen; 9 Prozentpunkte nie bei Wohnraum und
+    mit dem Hinweis, dass auch der Vermieter kein Verbraucher sein darf (privat verwaltetes Vermögen, auch in einer GbR, zählt meist als Verbraucher). Der
+    Basiszinssatz ist eine Tabelle im Programm, nie geschätzt: Für Tage nach ihrem Ende rechnet Kontor keine Zinsen. (umgesetzt in dieser Version)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 - **Monats- und Jahresbericht je Bereich als PDF** (Nutzer, 2026-12-25): ein bis zwei Seiten, wie ihn ein CFO vorlegt – das Wichtigste in
   drei bis fünf Sätzen nach festen Regeln (kein Text eines Sprachmodells, damit jeder Satz stimmt), Vermögen und Schulden, Geldfluss mit
@@ -2137,6 +2152,9 @@ anhängen – nie löschen.
   der Hilfe). In der Demo rechnet die UG so. (umgesetzt in 3.18.336)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Basiszinssatz von selbst holen** (für Verzugszinsen in Mahnungen): Er ändert sich zum 1. Januar und 1. Juli; heute steht er als Tabelle im
+  Programm (`arrears.BASE_RATES`), der Nachtlauf wird rot, wenn das laufende Halbjahr fehlt. Empfehlung: bei der Tabelle bleiben – zwei Werte im
+  Jahr rechtfertigen keinen weiteren Weg nach außen; nur wer lange nicht aktualisiert, bekommt für die neuen Tage keine Zinsen.
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Vorfälligkeitsentschädigung bei einer
   Umschuldung (die Immobilie bleibt vermietet): dann Werbungskosten; heute nie Schuldzinsen – Empfehlung: Wahl je Buchung wie
   beim Jahreswechsel. (2) Erträge unter dem Ast, die am Namen Kapitalerträge wären (Zinsen auf die Instandhaltungsrücklage),
@@ -2367,12 +2385,15 @@ Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
   auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD), die Mieterhöhung nach Index und die Nebenkostenabrechnung;
+  Dauermietrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD), die Mieterhöhung nach Index, die Nebenkostenabrechnung,
+  Zahlungserinnerung und Mahnung;
   fehlt: eine fällige Dauerrechnung auch unter „Offen“; die Nebenkostenabrechnung mit Umsatzsteuer als E-Rechnung (Pflicht wie dort:
   ab 2027 bei mehr als 800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
-  sobald es ihn gibt (der von 2025 erschien im September 2025);
+  sobald es ihn gibt (der von 2025 erschien im September 2025); Verzugszinsen und Kosten einer Mahnung, die der Mieter mitzahlt, sind
+  Schadensersatz ohne Umsatzsteuer (UStAE 1.3) – die Voranmeldung zählt sie heute mit der Miete als Umsatz (im Mietkonto sind sie
+  schon getrennt: `leases.extras_of`);
 - alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, fehlende Rechnung für die Vorsteuer, Index fällig,
   Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart und fällige
   Nebenkostenabrechnung: schon so);

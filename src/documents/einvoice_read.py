@@ -552,7 +552,8 @@ def _line_right(x: Dict[str, Any]) -> bool:
     """Is a line's amount its quantity at its price? Two cents may be rounded, and what the figures written leave open: half a unit
     of the last place of the price (at least cents) for each piece, and of a quantity with decimals. True where one of them is not
     there: nothing to work out (as Peppol's R120, wider by what the figures leave open)."""
-    if x["qty"] is None or x["price"] is None or x["net"] is None or (x["per"] is not None and x["per"] <= 0):
+    if x["qty"] is None or x["price"] is None or x["net"] is None or (x["per"] is not None and x["per"] <= 0) \
+            or any(c["amount"] is None for c in x["charges"]):
         return True
     place = lambda v: Decimal(1).scaleb(-max(2, -v.as_tuple().exponent)) / 2
     per = x["per"] or 1

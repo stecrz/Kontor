@@ -38,6 +38,7 @@ Ausgangspunkt: der Commit des letzten Sprungs, `L=$(git log --format=%H --grep='
    - `README.md` als Ganzes gegen den Stand.
    - Verbraucherpreisindex, den Kontor mitliefert (`price_index.py`), auffrischen: `python3 .claude/tools/vpi.py` – Kontor holt neuere
      Monate selbst, die mitgelieferte Reihe ist die Grundlage (und nach einem neuen Basisjahr die neue Basis).
+   - Basiszinssatz (`arrears.BASE_RATES`, § 247 BGB, neu zum 1. Januar und 1. Juli) bis zum laufenden Halbjahr: Bundesbank, nie geraten.
    - Bilder für Hilfe und README neu: `tests/screenshots.py` (de/en, erfundene Daten).
    - `HIGHLIGHTS.md`: Überblick der neuen Hauptversion aus dem Changelog seit `$L` (höchstens sechs Punkte, je eine Zeile bis 150
      Zeichen, keine „Entwicklung“; `HighlightsTests`).

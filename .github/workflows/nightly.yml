@@ -84,6 +84,8 @@ jobs:
           - {name: "Monats- und Jahresbericht in Datenwelten (ganzes Kontor: jede Zahl, jede Frist wie auf den Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k data_worlds", fixed: "0"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
           - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
+          - {name: "Mietrückstand (Zahlungserinnerung und Mahnung: fällig und Frist, passende Zahlungen, Stufen, Zinsen auf den Cent, PDF lesbar) · feste + neue Fälle", tests: "tests/test_arrears.py -k random_reminders", fixed: "1000"}
+          - {name: "Mietrückstand (nie erinnert, was gezahlt ist: jeder Text, Zahltag, Kontowechsel, erst später bekannte Konten; Verirrtes vorher gezeigt) · feste + neue Fälle", tests: "tests/test_arrears.py -k random_paid_rents", fixed: "1000"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen, Konten um null, sehr viele Bereiche) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}
