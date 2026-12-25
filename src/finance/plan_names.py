@@ -9,13 +9,14 @@ A category renamed or moved in MoneyMoney: core.follow_plan."""
 from typing import Any, Callable, Dict, List, Set, Tuple
 
 NAMES = "names"                                          # in plan.json, beside "areas"
-OWN_ROWS = ("", " / Tilgung", " / Zinsen", " / Aufnahme", " / Rückzahlung", " / Anfangssaldo", " / Korrektur Kontostand", " / unbekannt")
+OWN_ROWS = {"investing": ("", " / Rückzahlung"),        # an account's rows by section, as the report calls them (report.classify)
+            "financing": (" / Tilgung", " / Zinsen", " / Aufnahme"),
+            "valuation": ("", " / Anfangssaldo", " / Korrektur Kontostand", " / unbekannt")}
 BETWEEN = "Einlage/Entnahme %s"                          # money to and from another area; " / <account>": booked against that one
-BETWEEN_ROWS = ("", " / Aufnahme", " / Tilgung")
+BETWEEN_ROWS = {"investing": ("",), "financing": ("", " / Aufnahme", " / Tilgung")}
 FOREIGN = "Fremdwährung "                                # into an account in another currency
 PROPERTY = {"income": "%s · Miete", "expenses": "%s · Kosten"}
 CHOSEN = " → "                                           # "<category> → <account>": the account you chose for a recipient
-ACCOUNT_SECTIONS = ("investing", "financing", "valuation")
 PARTS = ("rows", "loans", "appreciation")                # what of an area's planning hangs on names
 
 
@@ -53,29 +54,31 @@ def _read(kept: Any) -> Dict[str, dict]:
 
 def _row_moves(old: dict, new: dict) -> Dict[Tuple[str, str], str]:
     """(section, row's old name) -> its name now, for the rows called after an account, an area or a property. A name that stood
-    for two that are called differently now does not say which was meant: not in it."""
+    for two that are called differently now does not say which was meant: not in it. Only the rows a section has: a car called
+    "Loan / Tilgung" is no repayment of the loan, and its rule goes along."""
     found: Dict[Tuple[str, str], Set[str]] = {}
 
-    def add(was: str, now: str, sections: Tuple[str, ...] = ACCOUNT_SECTIONS) -> None:
-        for s in sections:
-            found.setdefault((s, was), set()).add(now)
+    def add(section: str, was: str, now: str) -> None:
+        found.setdefault((section, was), set()).add(now)
 
     def both(kind: str) -> List[Tuple[Any, Any]]:
         return [(n, new[kind][i]) for i, n in old[kind].items() if i in new[kind]]
     mine = [(a[0], b[0]) for a, b in both("accounts")]
-    for a, b in mine:
-        for tail in OWN_ROWS:
-            add(a + tail, b + tail)
+    for section, tails in OWN_ROWS.items():
+        for a, b in mine:
+            for tail in tails:
+                add(section, a + tail, b + tail)
     for a, b in both("areas"):
-        add(BETWEEN % a, BETWEEN % b)
-        for x, y in mine:
-            for tail in BETWEEN_ROWS:
-                add("%s / %s%s" % (BETWEEN % a, x, tail), "%s / %s%s" % (BETWEEN % b, y, tail))
+        add("investing", BETWEEN % a, BETWEEN % b)
+        for section, tails in BETWEEN_ROWS.items():
+            for x, y in mine:
+                for tail in tails:
+                    add(section, "%s / %s%s" % (BETWEEN % a, x, tail), "%s / %s%s" % (BETWEEN % b, y, tail))
     for a, b in both("foreign"):
-        add(FOREIGN + a, FOREIGN + b)
+        add("investing", FOREIGN + a, FOREIGN + b)
     for a, b in both("properties"):
         for section, form in PROPERTY.items():
-            add(form % a, form % b, (section,))
+            add(section, form % a, form % b)
     return {k: next(iter(v)) for k, v in found.items() if len(v) == 1}
 
 
@@ -131,13 +134,14 @@ def _move_loans(loans: dict, was: dict, now: dict, debts: Set[str]) -> bool:
 
 def _move_growth(growth: dict, was: dict, now: dict) -> bool:
     """An account's growth (or its link to an area) stands under its id, once also under its name or path: from a renaming on under
-    its id, where nothing has to follow any more. By its name first, then its path, as the report reads it (apply_plan)."""
+    its id, where nothing has to follow any more -- also when only another account comes to have that name: it would grow along,
+    and keep it under its next name. By its name first, then its path, as the report reads it (apply_plan)."""
     done: Set[str] = set()
     changed = False
     for at in (1, 2):
         for k in [k for k in growth if k not in was]:
             held = [u for u in was if u in now and was[u][at] == k]
-            if any(now[u][at] != k for u in held):
+            if held and set(held) != {u for u in now if now[u][at] == k}:
                 v = growth.pop(k)
                 for u in held:
                     if u not in done:

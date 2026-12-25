@@ -8813,8 +8813,14 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             self.assertFalse(plan_names.follow(kept, last, now) or plan_names.follow(kept, now, now), "moved twice")
             last = now
         kinds = ("account", "payback", "repayment", "interest", "drawdown", "depot", "opening", "correction")
-        rows_of = lambda ds: {(s["name"], z["account"], z["kind"]) if z.get("account") and (z["kind"] in kinds or z["row"].startswith("Fremdwährung ")) else (s["name"], z["row"]):
-                              {k: v for k, v in z["plan"].items() if k in ("amounts", "method")} for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("plan")}
+        key = lambda s, z: (s["name"], z["account"], z["kind"]) if z.get("account") and (z["kind"] in kinds or z["row"].startswith("Fremdwährung ")) else (s["name"], z["row"])
+        rows_of = lambda ds: {key(s, z): {k: v for k, v in z["plan"].items() if k in ("amounts", "method")} for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("plan")}
+        actual = lambda ds: {key(s, z): (z["row"].startswith("Einlage/Entnahme "), z["amounts"]) for s in ds["cashflow"]["sections"] for z in s["rows"] if any(z["amounts"].values())}
+        # an area's name in an account's name ties it to that area (report.tied): given to another account -- the stake's and a loan's
+        # names swapped --, its bookings count as money to that area and the actual figures are others. Then the rows whose
+        # figures are the same have the same plan; without such a name every figure is the same
+        tied = lambda k, n: {a for a in data if a != ACCOUNTS[k][1] and a.casefold() in n.casefold()}
+        ties = any(tied(k, n) != tied(k, ACCOUNTS[k][0]) for k, n in names.items())
         shared = {n for n in names.values() if list(names.values()).count(n) > 1}
         config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **of_now()))
         for n, ds in data.items():
@@ -8823,6 +8829,12 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                 continue                                     # (loans that share a name share their terms: their plan may differ; the rows: test_plan_names)
             ds["budgets"] = plans[n]["budgets"]
             report.apply_plan(ds, kept["areas"]["g-" + n], config)
+            was, is_ = actual(planned[n]), actual(ds)
+            if ties and was != is_:
+                same = {k for k in was if was[k] == is_.get(k)}
+                self.assertEqual({k: v for k, v in rows_of(ds).items() if k in same}, {k: v for k, v in rows_of(planned[n]).items() if k in same}, names)
+                continue
+            self.assertEqual(is_, was, names)
             self.assertEqual(rows_of(ds), rows_of(planned[n]), names)
             self.assertEqual({r["id"]: r["amounts"] for r in ds["balance"]["projection"]["rows"]}, {r["id"]: r["amounts"] for r in planned[n]["balance"]["projection"]["rows"]}, names)
 

@@ -95,6 +95,30 @@ class Follows(unittest.TestCase):
         a = self.move(plan(appreciation={"Privat / Auto": {"percent_pa": -10}}), before, now)
         self.assertEqual(a["appreciation"], {"a": {"percent_pa": -10}})
 
+    def test_another_one_takes_its_name(self):
+        """Growth stands under "Auto", a loan is called the same for a while and then something else: the growth stays the car's
+        alone (it went to the loan as well, and stayed there). An account gone meanwhile: nothing is guessed."""
+        car, loan = account("a", "Auto", "tangibles"), lambda n: account("k", n, "liabilities")
+        one, same, after = ds([car, loan("Kredit")]), ds([car, loan("Auto")]), ds([car, loan("Autokredit")])
+        for key in ("Auto", "Privat / Auto"):
+            p = plan(appreciation={key: {"percent_pa": -10}})
+            self.assertEqual(self.move(p, one, same)["appreciation"], {"a": {"percent_pa": -10}}, key)
+            plan_names.follow(p, same, after)
+            self.assertEqual(p["areas"]["p"]["appreciation"], {"a": {"percent_pa": -10}}, key)
+        p = plan(appreciation={"Auto": {"percent_pa": -10}})
+        plan_names.follow(p, one, ds([loan("Kredit")]))
+        self.assertEqual(p["areas"]["p"]["appreciation"], {"Auto": {"percent_pa": -10}})
+
+    def test_called_like_another_ones_row(self):
+        """An account called like a row of another one ("Kredit / Zinsen", "Kredit / Tilgung"): a section has only its own rows, so
+        what is set for it goes along with its next name, and the loan's own rows keep theirs."""
+        loan = account("k", "Kredit", "liabilities")
+        for tail, section in ((" / Zinsen", "valuation"), (" / Tilgung", "investing"), (" / Rückzahlung", "valuation"), (" / Anfangssaldo", "investing")):
+            before, now = ds([loan, account("s", "Kredit" + tail, "participations")]), ds([loan, account("s", "Anteil", "participations")])
+            rows = {section + "/Kredit" + tail: {"amount": 1}, "financing/Kredit / Tilgung": {"amount": 2}, "financing/Kredit / Zinsen": {"amount": 3}}
+            self.assertEqual(self.move(plan(rows=rows), before, now)["rows"],
+                             {section + "/Anteil": {"amount": 1}, "financing/Kredit / Tilgung": {"amount": 2}, "financing/Kredit / Zinsen": {"amount": 3}}, tail)
+
     def test_an_area_and_a_property(self):
         """An area renamed in Kontor: the rows of the money to and from it; a property: its rent and its costs (a category there named
         alike in another section: untouched)."""
