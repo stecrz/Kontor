@@ -7389,8 +7389,9 @@ class VatReturn(unittest.TestCase):
         cfg = self.cfg(dict(st or {}, **({"vat_of": marks} if marks else {})))
         rows = self.rows([(i, "kk", d, a, {"cat": self.REPAIR}) for i, d, a in [(999, date(2025, 6, 1), -90000.0)] + txs], cfg)          # (one of the year before: the category's sum stays a cost)
         inv = invoices if invoices is not None else {i: [f["date"] if f else "" for f in fs] for i, fs in ers.items()}
-        r = vat.build_vat(rows, year, vat.settings(cfg, "m"), cfg["tax"].get("vat_rates") or {}, inv, {}, date(2027, 6, 1), marks, einvoices=ers)
+        r = vat.build_vat(rows, year, vat.settings(cfg, "m"), cfg["tax"].get("vat_rates") or {}, inv, {}, date(2027, 6, 1), marks, einvoices=ers, backed=set(ers))
         got = {x["id"]: x for p in r["periods"] for x in p["rows"]}
+        self.assertFalse([i for i, x in got.items() if i in ers and x.get("no_invoice")])          # (it has its invoice)
         return got, round(sum(p["kz"]["66"] for p in r["periods"]), 2), r
 
     def test_input_tax_from_the_electronic_invoice(self):
