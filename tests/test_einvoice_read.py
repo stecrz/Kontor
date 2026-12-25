@@ -134,6 +134,15 @@ class Formats(unittest.TestCase):
         listed = X.invoice([X.line(100000)], prepaid=20000); listed["third"] = [15000, 5000]                        # (what was paid before, item by item, beside its sum)
         got = E.parse(X.ubl(listed)); self.assertEqual((got["problems"], got["sums"]["third"], got["sums"]["due"]), ([], None, Decimal("990.00")))
 
+    def test_a_lines_discount_that_is_no_amount(self):
+        """A line's discount written "1,00": said as a problem, the invoice shown and read out without it."""
+        inv = X.invoice([X.line(390000, qty="10", price="410.00", charges=[{"charge": False, "amount": 20000, "reason": "Rabatt"}])])
+        for make in (X.cii, X.ubl):
+            data = make(inv); self.assertEqual(data.count(b"200.00<"), 1)
+            got = E.parse(data.replace(b"200.00<", b"200,00<"))
+            self.assertIn(["amount", "charge"], [list(p)[:2] for p in E.facts(got)["problems"]])
+            self.assertEqual(E.shown(got)["lines"][0]["charges"][0]["amount"], ""); self.assertFalse(E.usable(E.facts(got)))
+
     def test_a_line_that_is_not_its_quantity_at_its_price(self):
         """No problem of the invoice -- the norm has such lines (gross prices) --, but said at the line; what a short price leaves open is not."""
         for x, want in ((X.line(100000, qty="1", price="10.00"), "10.00"), (X.line(8000, qty="1", price="67.2269"), "67.23"), (X.line(100000, qty="3", price="333.33"), ""), (X.line(133333, qty="4000", price="0.33"), ""),

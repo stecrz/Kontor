@@ -39,7 +39,7 @@ class World:
     """An area m (Muster GbR, account kk) with its leases, payments and statements -- and its returns."""
 
     def __init__(self, lzs=None, **vat_settings):
-        self.txs, self.n, self.statements = [], 0, []
+        self.txs, self.n, self.statements, self.einvoices = [], 0, [], {}
         self.tax = {"vat": {"m": dict({"mode": "monthly", "basis": "soll"}, **vat_settings)}}
         self.properties = [{"id": "p1", "name": "Parkweg", "area": "m", "category": "Vermietung / Parkweg", "leases": lzs if lzs is not None else [lease()]}]
         self.pay(date(2025, 12, 1), -11.9, cat=REPAIR, iban="DE99", name="Handwerk")      # (the area's first booking: before every lease)
@@ -70,7 +70,8 @@ class World:
         cfg = self.config()
         rows, sett = self.rows(cfg), vat.settings(cfg, "m")
         self.book = vat_rent.book(rows, cfg, "m", sett, self.statements, today) if leases_too else None
-        return vat.build_vat(rows, year, sett, cfg["tax"].get("vat_rates") or {}, {}, filed or {}, today, cfg["tax"].get("vat_of") or {}, self.book)["periods"]
+        return vat.build_vat(rows, year, sett, cfg["tax"].get("vat_rates") or {}, {i: [f["date"]] for i, (f,) in self.einvoices.items()}, filed or {}, today,
+                             cfg["tax"].get("vat_of") or {}, self.book, self.einvoices)["periods"]
 
     def net(self, kz="81", **kw):
         """The exact base of a number, month by month."""
@@ -1034,6 +1035,45 @@ class RandomWorlds(unittest.TestCase):
                     for k in rnd.sample(range(start, start + 13), 4):
                         then = view(date((k + 1) // 12, (k + 1) % 12 + 1, 12))
                         self.assertAlmostEqual(then[key(k)]["exact"]["81"], want.get(k, 0) / 100, 1, ("filed", key(k), say()))
+
+    def test_random_rents_beside_electronic_invoices(self):
+        """The rent by the leases and the input tax by the electronic invoices of the costs beside it: neither moves the other -- each
+        number as if there were only the one --, and of each invoice its tax, in the month of its date (an old one too: that month
+        is then to file, though nothing was paid yet)."""
+        for seed in F.fuzz_seeds("Umsatzsteuer aus Mietverträgen neben E-Rechnungen"):
+            rnd = random.Random("E-Rechnungen %s" % seed)
+            lzs = self._leases(rnd)
+            w, today, want = self._world(rnd, lzs), date(2026, 12, 20), {}
+            for lz in lzs:
+                for k in self._months(lz, 2026 * 12 + 10):
+                    if k <= 2026 * 12 + 10 and rnd.random() < 0.8:
+                        w.pay(date(k // 12, k % 12 + 1, rnd.randrange(1, 28)), self._terms(lz, k)[0] / 100, "Miete %s/%s" % (key(k)[5:], key(k)[:4]),
+                              cat=w.cat[lz["id"]], iban=lz["payers"][0]["iban"], name=lz["tenant"])
+            costs = {}
+            for n in range(rnd.randrange(1, 9)):
+                net, day = rnd.randrange(100, 900000), date(2025, 1, 5) + timedelta(days=rnd.randrange(0, 680))
+                rate = rnd.choice([19, 19, 7])
+                tax_ = (net * rate + 50) // 100
+                made = day - timedelta(days=rnd.randrange(0, 60)) if n else date(2024, rnd.randrange(1, 12), 9)          # (the first: older than every booking)
+                w.pay(day, -(net + tax_) / 100, "Rechnung %d" % n, cat=REPAIR, iban="DE9%d" % rnd.randrange(0, 9), name="Handwerk")
+                costs[w.n] = [{"seller": "Musterbau GmbH", "number": "R%d" % n, "date": made.isoformat(), "gross": net + tax_, "due": net + tax_, "prepaid": 0, "tax": tax_, "credit": False,
+                               "currency": "EUR", "country": "DE", "type": "380", "dated": True, "vat": [{"cat": "S", "rate": str(rate), "base": net, "tax": tax_}]}]
+                want[made.isoformat()[:7]] = want.get(made.isoformat()[:7], 0) + tax_
+            with self.subTest(seed=seed), F.case(seed):
+                rents = self._all(w, today)
+                w.einvoices = costs
+                both, invoices = self._all(w, today), self._all(w, today, leases_too=False)
+                own = round(11.9 * 19 / 119 * 100)                              # (the area's first bookings: two repairs without an invoice)
+                want["2024-12"] = want.get("2024-12", 0) + 2 * own
+                for k, p in both.items():
+                    for kz in ("81", "86", "48", "50"):
+                        self.assertAlmostEqual(p["exact"][kz], rents[k]["exact"][kz], 6, (key(k), kz))
+                    self.assertAlmostEqual(p["exact"]["66"], invoices[k]["exact"]["66"], 6, key(k))
+                    self.assertEqual(round(p["exact"]["66"] * 100), want.get(key(k), 0), key(k))
+                    self.assertEqual((p["unfit"], p["reverse"]), (0, 0))
+                    self.assertEqual({t["lease"]: (t["due"], t["paid"]) for t in p["rent"]["tenants"]}, {t["lease"]: (t["due"], t["paid"]) for t in rents[k]["rent"]["tenants"]})
+                    if key(k) < "2024-12":
+                        self.assertEqual(p["state"], "overdue" if want.get(key(k)) else "before", key(k))
 
     def test_random_rents_mixed(self):
         """Whatever comes in: payments that name nothing, too much, refunds, statements, no category, a payer of several leases, someone
