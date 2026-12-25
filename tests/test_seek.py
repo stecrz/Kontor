@@ -476,7 +476,7 @@ class SeekBrowserTest(unittest.TestCase):
           CF.vals = CF.dets = null; S.all = false; return z.mlabel || zLabel(z); }""")
         pg.evaluate("go('#cashflow')"); T.until(pg, "location.hash === '#cashflow' && asDrawn()")
         self.open(pg)
-        pg.keyboard.type(name)
+        pg.keyboard.type(name); T.until(pg, SETTLED)          # (its transactions found too: the rows stand)
         i = pg.evaluate("n => SEEK.rows.findIndex(r => r.id === 'c:' + n)", name); self.assertGreaterEqual(i, 0)
         pg.click(".seek-i[data-n='%d']" % i)
         T.until(pg, "!!document.querySelector('#main .seek-hit') && S.all && document.querySelector('#alle-zeilen').checked")
