@@ -8050,7 +8050,9 @@ async function invSave(id, fields) {
     }
     if (id.startsWith('investment:')) await api('/api/investments', Object.assign({action: 'update', id: id.slice(11), wait: true}, fields));
     else await api('/api/properties', Object.assign({action: 'update', id, wait: true}, fields));
-    await loadAll(); route();
+    await loadAll();
+    if ('area' in fields) immoStale();          // calculated anew with the new area's partners -- only now that it is saved: refused, the result stays
+    route();
   } catch (e) { if (err) err.innerHTML = `<div class="error">${esc(e.message)}</div>`; else toast(e.message, 5000); }
 }
 // the chips of what an investment is made of: one more (its menu), one less (its ✕)
@@ -8102,7 +8104,7 @@ function bindImmo(main) {
   // its fields: saved with every change (leaving a field, a switch, a choice)
   for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-adresse', 'address'], ['#im-notiz', 'notes']]) {
     // (another area: perhaps other partners -- the result anew)
-    const el = $(sel, main); if (el) el.addEventListener('change', () => { if (f === 'area') immoStale(); invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
+    const el = $(sel, main); if (el) el.addEventListener('change', () => { invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }
   bindParts(main, id, {accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []});
   const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', e => { IM.kalk = e.target.value; IM.edit = null; route(); });

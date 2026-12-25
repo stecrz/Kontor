@@ -3793,6 +3793,7 @@ const I18N = {
 "s_ki_laeuft_nicht":["Das Modell läuft nicht.", "The model is not running."],
 "s_ki_seite_von":["Lese Seite %s von %s …", "Reading page %s of %s…"],
 "s_ki_haengt":["Das Modell hängt – es wird bei der nächsten Frage neu gestartet.", "The model hangs – it is started anew with the next question."],
+"s_ki_abgebrochen":["Das Modell ist mitten in der Antwort ausgefallen – bitte noch einmal fragen.", "The model stopped in the middle of its answer – please ask again."],
 "s_ki_antwortet_nicht":["Das Modell antwortet nicht: %s", "The model does not answer: %s"],
 "s_ki_netz":["Keine Verbindung: %s", "No connection: %s"],
 "s_ki_abbruch":["Die Verbindung ist abgebrochen. Bitte noch einmal versuchen – ein begonnener Download geht dort weiter.", "The connection broke off. Please try again – a download that had begun goes on from there."],

@@ -6709,6 +6709,9 @@ class Assistant:
             if ai is self.ai:
                 self.quick_warm()
                 self._unprime(job, quick)                    # (on its own model, a quick explanation leaves the chat's base where it is)
+                if not ai.up(st["model"], st["context"]):    # it hung over the base package and was ended meanwhile: started anew
+                    job.status("loading")
+                    ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
             job.status("thinking")
             pictures = self._pictures(conv, ctx.get("files"), st) if ctx.get("files") else []
             if pictures and not (ai.caps or {}).get("vision"):     # a model that reads no pictures (or its picture part is missing): their text only
@@ -6845,12 +6848,13 @@ class Assistant:
                             c["name"] += f.get("name") or ""
                             c["args"] += f.get("arguments") or ""
                 except ModelError as e:
+                    tokens += wrote                                      # (written, though thrown away: they took their time)
                     if isinstance(e, Stuck) and not hung:                # it hung: started anew, this step once more (what it had written is no answer)
                         thought += think_told if think_told is not None else think_n
                         hung, steps = True, steps - 1
-                        self._said(job, "ki_haengt")
                         if text or mind:
-                            job.emit("reset")
+                            job.emit("reset")                            # (before the notice: it takes back only what stands last)
+                        self._said(job, "ki_haengt")
                         _again(job, ai, st)
                         continue
                     if pictures and not isinstance(e, StreamError):      # the model did not take the picture (or fell over at it): on without it, from its text
@@ -6859,10 +6863,10 @@ class Assistant:
                         thought += think_told if think_told is not None else think_n
                         fixed -= len(pictures) * PICTURE_TOKENS * 3
                         pictures, steps = [], steps - 1
-                        self._said(job, "ki_bild_fehler")
-                        turn[0]["content"] += "\n[Kontor: the picture could not be shown to you after all -- go by what read_receipt or read_table read of it]"
                         if text or mind:
                             job.emit("reset")
+                        self._said(job, "ki_bild_fehler")
+                        turn[0]["content"] += "\n[Kontor: the picture could not be shown to you after all -- go by what read_receipt or read_table read of it]"
                         ai.settle()                          # (a model that fell over: gone for good, then started anew)
                         _again(job, ai, st)
                         continue

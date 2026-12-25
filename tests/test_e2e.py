@@ -20176,8 +20176,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
 
     def test_a_calculation_overtaken_by_a_change(self):
         """A property's calculation still under way while its area changes: its answer comes after the change and is dropped -- the
-        result shown is the new area's, with its partners. (The old one
-        stayed otherwise: with a result there, nothing asks for it anew.)"""
+        result shown is the new area's, with its partners. (The old one stayed otherwise: with a result there, nothing asks for it
+        anew.) The same when something else is entered while the area is still being saved (Face ID, a slow line); and an area that
+        could not be saved leaves the result as it was -- never "Berechnung läuft …" for good."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -20211,6 +20212,19 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.select_option("#im-bereich", label="Alpha GbR"); pg.wait_for_selector("#im-ges.im-ges-ro")
                 until(pg, shown + " === 'Ich,Bert'"); quiet(pg)
                 self.assertEqual((pg.evaluate(shown), pg.evaluate("window.asked"), errors), ("Ich,Bert", 2, []))
+                # the area refused while a calculation is under way: the result stands, nothing hangs
+                pg.evaluate("""() => { const real = window.fetch; window.lets = null; window.refuse = true;
+                    window.fetch = async (u, o) => {
+                      if (String(u).endsWith('/api/properties') && window.refuse) return new Response(JSON.stringify({error: 'nein'}), {status: 400, headers: {'Content-Type': 'application/json'}});
+                      if (String(u).endsWith('/api/properties') && window.slowly) await new Promise(ok => { window.lets = ok; });
+                      return real(u, o); }; IM.res = null; void immoCalc(); }""")
+                pg.select_option("#im-bereich", label="Privat"); until(pg, "document.body.textContent.includes('nein')"); until(pg, shown + " === 'Ich,Bert'"); quiet(pg)
+                self.assertNotIn(pg.evaluate("t('berechnung_laeuft')"), pg.inner_text("#main"))
+                # the area saved slowly, a price entered meanwhile (calculated with the old area): the new area's in the end
+                pg.evaluate("window.refuse = false; window.slowly = true; void route()"); pg.wait_for_selector("#im-bereich"); quiet(pg)
+                pg.select_option("#im-bereich", label="Privat"); until(pg, "!!window.lets")
+                pg.evaluate("void immoCalc()"); until(pg, shown + " === 'Ich,Bert'"); pg.evaluate("window.slowly = false; window.lets()")
+                until(pg, shown + " !== 'Ich,Bert' && !!IM.res"); self.assertEqual(errors, [])
                 b.close()
         finally:
             self._close(d, app, srv)
