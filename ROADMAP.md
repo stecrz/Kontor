@@ -1956,6 +1956,22 @@ anhängen – nie löschen.
      Depot führt in die Bilanz (es hat keine eigenen Umsätze), ein Konto und eine Kategorie zu ihren Umsätzen. (umgesetzt in 3.18.317)
   2. Umsätze und Belege über den Dienst.
   3. Nach Bedeutung, auch in den Suchfeldern der Hilfe und unter Umsätze & Belege.
+- **Fristen & Termine** (Nutzer, 2026-12-25: „Baue in Kontor eine Übersicht aller Fristen und Termine der nächsten zwölf Monate …
+  nichts neu erfinden, dieselbe Rechnung benutzen … ‚Offen‘ bleibt für das, was jetzt zu tun ist – keine doppelten Meldungen“).
+  Entschieden:
+  - **Eine Liste nach Monat**, Überfälliges oben, je Zeile Datum, Anlass, Bereich oder Immobilie, Betrag wenn bekannt, Klick zur
+    Stelle; abhaken nur, wo Kontor es nicht selbst erkennt; in der Übersicht die nächsten drei bis fünf; eigene Termine (Text,
+    Datum, optional jährlich, je Bereich oder Investition). (umgesetzt in 3.18.320)
+  - **Kalender nur als `.ics`-Datei** auf Klick, lokal, ohne Verbindung nach außen; keine Beträge und Namen ohne den Hinweis, dass
+    ein iCloud-Kalender sie zu Apple überträgt. Abgelehnt: ein Abo-Link (Kontor müsste dafür von außen erreichbar sein).
+  - Selbst entschieden (zurückzunehmen auf Wunsch): kein eigener Punkt im Menü, sondern über die Übersicht erreichbar (ein
+    überladenes Menü wollte er nicht); wer die Steuererklärungen abgibt, wird je Bereich gefragt statt geraten – davon hängt die
+    gesetzliche Frist ab (§ 149 Abs. 2, 3 AO, ab Steuerjahr 2025 wieder ohne Sonderfristen) –, und ohne Antwort sagt die Seite, was
+    fehlt; überfällig heißt eine Erklärung erst, wenn ihr Tag nach dieser Antwort liegt; Sondervorauszahlung ohne Betrag, solange das
+    Vorjahr nicht vollständig ist; eine abgehakte Zinsbindung verschwindet auch unter „Offen“; eine Quelle, die nicht rechnen
+    kann, wird genannt statt still zu fehlen; eigene Termine und Haken kommen nie in ein Einstellungspaket. Eine Erklärung für ein
+    Jahr vor der Gründung zeigt Kontor trotzdem: Die erste Buchung in MoneyMoney belegt kein Gründungsjahr, und ein Haken zu viel
+    kostet nichts, eine fehlende Frist Geld.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die

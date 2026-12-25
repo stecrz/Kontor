@@ -387,16 +387,26 @@ def steps_check(lease: dict, today: date, ahead_days: int = 62) -> List[dict]:
     return out
 
 
-def percent_check(lease: dict, today: date) -> Optional[dict]:
-    """With a fixed yearly raise: the next one, once its month has come and it is not yet entered."""
-    a = lease.get("adjust") or {}
+def percent_steps(lease: dict, today: date, ahead_days: int) -> List[dict]:
+    """With a fixed yearly raise: those to come within ahead_days, each on top of the one before -- first the next one not yet
+    entered, which may have begun already (of several begun only this one: entering it brings up the next)."""
+    a, out = lease.get("adjust") or {}, []
     if a.get("kind") != "percent" or not a.get("percent"):
-        return None
+        return []
     last = last_change(lease)
-    nxt = add_months(last["from"], a["every_months"])
-    if first_day(nxt) > today + timedelta(days=62):
-        return None
-    return {"from": nxt, "net": part(last["net"], 100 + a["percent"], 100), "begun": first_day(nxt) <= today}
+    m, net = last["from"], last["net"]
+    while True:
+        m, net = add_months(m, a["every_months"]), part(net, 100 + a["percent"], 100)
+        if first_day(m) > today + timedelta(days=ahead_days):
+            return out
+        begun = first_day(m) <= today
+        if not begun or not out:
+            out.append({"from": m, "net": net, "begun": begun})
+
+
+def percent_check(lease: dict, today: date) -> Optional[dict]:
+    """With a fixed yearly raise: the next one not yet entered -- due soon (within two months) or already begun."""
+    return next(iter(percent_steps(lease, today, 62)), None)
 
 
 def _norm_iban(s: str) -> str:

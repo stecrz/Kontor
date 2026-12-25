@@ -2806,15 +2806,16 @@ class Privacy(unittest.TestCase):
                "loans": [{"name": "Darlehen Birkenhof", "loan_account": "u5 | Kredit Birkenhof", "source_accounts": ["u1 | Erika Girokonto"], "from_date": "2026-01-01",
                           "booking": {"counterparty": "Bankhaus Lindgruen"}}],
                "companies": [{"area": "b2", "participation": "u6 | Anteil Nordlicht", "counterparty": "Nordlicht Beteiligungen"}],
-               "account_mirrors": [{"a": "u8 | Treuhand Tannenhof", "b": "u9 | Mietkonto Lindenweg", "from_date": "2026-01-01"}]}
+               "account_mirrors": [{"a": "u8 | Treuhand Tannenhof", "b": "u9 | Mietkonto Lindenweg", "from_date": "2026-01-01"}],
+               "deadlines": {"own": [{"id": "d1", "text": "Kündigung Zwirnbacher GmbH, Vertrag PV-77812", "date": "2027-03-01"}], "done": {}}}
         cfg = __import__("core").merged_config(cfg)                # (the rules as Kontor keeps them, not as a test names them)
         idx = W.own_index(led, cfg, {}, [], [{"path": "Hobby / Segelclub Albatros"}, {"name": "Lebensmittel"}])
         self.assertFalse(idx["empty"])
         for q in ("Erika", "beispiel", "Musterhaus Verwaltung", "Beispiel Holding", "Lindenweg 3", "Kowalski", "Sonnenhof Rendite", "Beispielfrau",
-                  "Kastanienallee", "Birkenhof", "Bankhaus Lindgruen", "Nordlicht", "Tannenhof", "Segelclub Albatros", "Tarif KV-48A21", "48A21", "DE02120300000000202051",
+                  "Zwirnbacher Insolvenz", "Vertrag PV-77812", "Kastanienallee", "Birkenhof", "Bankhaus Lindgruen", "Nordlicht", "Tannenhof", "Segelclub Albatros", "Tarif KV-48A21", "48A21", "DE02120300000000202051",
                   "850,00 Euro Miete"):
             self.assertTrue(W.privacy_problem(q, idx), q)
-        for q in ("Privat versichert", "Girokonto Gebühren", "Holding Struktur", "Lebensmittel Inflation", "Verwaltung Kosten"):     # words for kinds of things
+        for q in ("Privat versichert", "Girokonto Gebühren", "Holding Struktur", "Lebensmittel Inflation", "Verwaltung Kosten", "Kündigung Vertrag Frist"):     # words for kinds of things
             self.assertEqual(W.privacy_problem(q, idx), "", q)
         # a category whose name holds " / " or "›" (read as look-alikes, mm_bridge.as_read): each part of it still blocks, as the levels do
         from mm_bridge import as_read, read_names

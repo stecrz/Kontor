@@ -19740,7 +19740,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
             "purchase_price": 300000, "transfer_date": "2020-01-01", "loans": [{"name": "Hausbank", "amount": 200000, "interest_percent": 2, "kind": "annuity",
                                                                                 "initial_repayment_percent": 2, "fixed_rate_until": "2027-03-31"}]}}]}]
         app.save_config(cfg)
-        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent)"
+        lines = "[...document.querySelectorAll('.ov-todo-o .ov-todo-i')].map(a => a.textContent)"          # ("Offen"; below it the next dates: test_deadlines_page)
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()
@@ -19784,6 +19784,111 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url + "#settings"); self._sign_in(ph); ph.wait_for_selector("#e-rem-cash"); quiet(ph)
                 self.assertEqual(ph.evaluate("[document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#e-rem-vat').checked, document.querySelector('#e-rem-cash').checked]"), [True, False, True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_deadlines_page(self):
+        """Fristen & Termine: opened from the overview's next dates (none said twice there), by month, what is late on top; who files
+        the tax returns chosen under Konten & Regeln -> Steuer, their days in the list; a date of your own entered, changed with the
+        keyboard, ticked off, taken back, deleted; a line leads to its place (the VAT return of that month); one area only; a tick not
+        kept says so. iPhone: the same list, nothing wider than the screen, a tick there."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, gb = F.uid("ga"), F.uid("gb")
+        cfg = copy.deepcopy(app.config)
+        cfg.setdefault("tax", {})["vat"] = {ga: {"mode": "monthly"}, gb: {"mode": "quarterly"}}
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": ga, "calcs": [{"id": "k1", "name": "Basis", "active": True, "inputs": {
+            "purchase_price": 300000, "transfer_date": "2020-01-01", "loans": [{"name": "Hausbank", "amount": 200000, "interest_percent": 2, "kind": "annuity",
+                                                                                "initial_repayment_percent": 2, "fixed_rate_until": "2027-03-31"}]}}]}]
+        cfg["deadlines"] = {"own": [{"id": "d0", "text": "Alt & <b>offen</b>", "date": "2026-10-30", "yearly": False, "owner": "", "added": "2026-10-01"}], "done": {}}
+        app.save_config(cfg)
+        kept = lambda: app.config["deadlines"]
+        rows = "[...document.querySelectorAll('#dl .dl-row')].filter(r => r.checkVisibility()).map(r => r.querySelector('.dl-n').textContent)"
+        heads = "[...document.querySelectorAll('#dl h2')].map(h => h.textContent)"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("dialog", lambda x: x.accept())
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-next"); quiet(pg)
+                names = {x["id"]: x["name"] for x in app.config["areas"]}
+                # (today: 04.11.2026) October's return and the fixed rate stand under "Offen": next is what comes after them
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.ov-next a.ov-todo-i:not(.ov-next-h)')].map(a => a.textContent)")[0], "10.12.Umsatzsteuer Nov 26 · %s›" % names[ga])
+                self.assertFalse(pg.evaluate("[...document.querySelectorAll('.ov-next a.ov-todo-i:not(.ov-next-h)')].some(a => /Okt|Zinsbindung|Alt/.test(a.textContent))"))
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.ov-todo-o .ov-todo-i')].filter(a => a.textContent.includes('Überfällig')).map(a => a.textContent)"), ["Überfällig seit 30.10.2026: Alt & <b>offen</b>›"])
+                pg.click(".ov-next-h"); pg.wait_for_selector("#dl .dl-row"); quiet(pg)
+                self.assertEqual(pg.evaluate("[location.hash, S.tab, document.querySelector('#nav a.on').getAttribute('href')]"), ["#deadlines", "deadlines", "#overview"])
+                self.assertEqual(pg.evaluate(heads)[:3], ["Überfällig", "November 2026", "Dezember 2026"])
+                self.assertEqual(pg.evaluate(rows)[:3], ["Alt & <b>offen</b>", "Umsatzsteuer-Voranmeldung Oktober 2026", "Umsatzsteuer-Voranmeldung November 2026"])
+                self.assertFalse(any("Steuererklärung" in x for x in pg.evaluate(rows)))
+                # nobody said who files the tax returns: said so, one click from where it is chosen
+                note = pg.locator("#dl .note", has_text="Steuererklärungen fehlen"); self.assertIn(names[ga], note.inner_text())
+                note.locator("a").click(); pg.wait_for_selector("tr[data-ret-area]"); quiet(pg)
+                pg.select_option("tr[data-ret-area='%s'] select.ret-by" % ga, "advisor"); stored(pg, lambda: ((app.config["tax"].get("returns") or {}).get(ga) or {}).get("by") == "advisor")
+                self.assertEqual(app.config["tax"]["returns"][ga]["since"], pg.evaluate("isoToday()"))
+                pg.evaluate("location.hash = '#deadlines'"); pg.wait_for_selector("#dl .dl-row"); quiet(pg)
+                self.assertIn("Mo., 01.03.Steuererklärungen 2025", "".join(pg.locator("#dl .dl-row", has_text="Steuererklärungen 2025").inner_text().split("\n")).replace("\t", ""))
+                self.assertNotIn(names[ga], pg.inner_text("#dl .note"))
+                # a date of your own: without a text refused, what was typed stays; then kept
+                pg.click("[data-dl='new']"); self.assertEqual(pg.evaluate("document.activeElement.name"), "text")
+                pg.fill(".dl-form [name='date']", "2026-12-01"); pg.keyboard.press("Enter")
+                pg.wait_for_selector(".toast, #toast", state="attached"); self.assertEqual(pg.input_value(".dl-form [name='date']"), "2026-12-01"); self.assertEqual(len(kept()["own"]), 1)
+                pg.fill(".dl-form [name='text']", "Heizung prüfen"); pg.select_option(".dl-form [name='owner']", "property:o1"); pg.check(".dl-form [name='yearly']")
+                pg.click(".dl-form button[type='submit']"); stored(pg, lambda: len(kept()["own"]) == 2); pg.wait_for_selector(".dl-form", state="detached")
+                e = kept()["own"][1]; self.assertEqual((e["text"], e["date"], e["yearly"], e["owner"]), ("Heizung prüfen", "2026-12-01", True, "property:o1"))
+                self.assertEqual(pg.evaluate("document.activeElement.dataset.dl"), "new")
+                row = pg.locator("#dl .dl-row", has_text="Heizung prüfen"); self.assertEqual(row.count(), 1); self.assertIn("Parkweg", row.first.inner_text())
+                # opened with the keyboard, changed; Esc leaves one as it was
+                row.first.locator("button.dl-go").focus(); pg.keyboard.press("Enter"); pg.wait_for_selector(".dl-form")
+                pg.fill(".dl-form [name='text']", "verworfen"); pg.keyboard.press("Escape"); pg.wait_for_selector(".dl-form", state="detached"); self.assertEqual(kept()["own"][1]["text"], "Heizung prüfen")
+                row.first.locator("button.dl-go").click(); pg.fill(".dl-form [name='text']", "Heizung warten"); pg.keyboard.press("Enter"); stored(pg, lambda: kept()["own"][1]["text"] == "Heizung warten")
+                self.assertEqual(kept()["own"][1]["id"], e["id"])
+                # ticked off: gone from the late ones, under "Erledigt", there taken back; two at once: both kept
+                pg.wait_for_selector(".dl-form", state="detached"); pg.click("[data-ex='deadlines.overdue'] .dl-tick"); stored(pg, lambda: "own:d0:2026-10-30" in kept()["done"])
+                pg.wait_for_selector("[data-ex='deadlines.overdue']", state="detached"); pg.click("[data-ex='deadlines.done'] summary")
+                pg.click("[data-ex='deadlines.done'] .dl-tick"); stored(pg, lambda: not kept()["done"]); pg.wait_for_selector("[data-ex='deadlines.overdue']")
+                pg.evaluate("[...document.querySelectorAll('#dl .dl-tick')].slice(0, 2).forEach(x => x.click())"); stored(pg, lambda: len(kept()["done"]) == 2)
+                # one that is refused: said, the box as it was
+                quiet(pg); n = pg.locator("#dl .dl-tick:checked").count()
+                pg.evaluate("(() => { const x = document.querySelector('#dl .dl-tick:not(:checked)'); x.dataset.key = 'vat:x:2026-10'; x.click(); })()"); quiet(pg)
+                self.assertEqual(pg.locator("#dl .dl-tick:checked").count(), n)
+                self.assertEqual(len(kept()["done"]), 2)
+                # one area only -- kept while the page is open; a date of your own under the area of its property
+                pg.select_option("#dl-area", ga); self.assertFalse(any("Alt" in x for x in pg.evaluate(rows))); self.assertIn("Zinsbindung endet", pg.evaluate(rows)); self.assertIn("Heizung warten", pg.evaluate(rows))
+                pg.select_option("#dl-area", "")
+                # the service answers late: what is typed meanwhile stays, the place in it too -- after a tick, and in the next date begun before the first is kept
+                pg.evaluate("(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (o && o.method === 'POST' && u === '/api/deadlines') { window.LATE = (window.LATE || 0) + 1; await new Promise(k => { window.LET = k; }); window.LATE = 0; } return r; }; window.REAL = f; })()")
+                late = lambda: pg.wait_for_function("() => window.LATE > 0"); let = lambda: (pg.evaluate("window.LET()"), pg.wait_for_function("() => window.LATE === 0"), quiet(pg))
+                pg.click("[data-dl='new']"); pg.evaluate("document.querySelector('[data-ex=\"deadlines.done\"] .dl-tick').click()"); late()
+                pg.keyboard.type("Pacht "); let(); pg.keyboard.type("zahlen"); self.assertEqual(pg.input_value(".dl-form [name='text']"), "Pacht zahlen")
+                pg.fill(".dl-form [name='date']", "2027-01-15"); pg.click(".dl-form button[type='submit']"); late()
+                pg.click("[data-dl='new']"); pg.keyboard.type("Zweiter "); let(); pg.keyboard.type("Termin")
+                self.assertEqual(pg.evaluate("[document.querySelector('.dl-form [name=text]').value, document.activeElement.name, DL.edit.id]"), ["Zweiter Termin", "text", ""])
+                self.assertEqual([x["text"] for x in kept()["own"]][2:], ["Pacht zahlen"])
+                pg.evaluate("window.fetch = window.REAL")
+                # another one opened over it: asked first (here: no -- it stays; then yes)
+                pg.evaluate("window.confirm = m => { window.ASKED = m; return false; }"); pg.locator("#dl .dl-row", has_text="Pacht zahlen").locator(".dl-go").click()
+                self.assertEqual(pg.evaluate("[window.ASKED, DL.edit.text]"), ["Ungespeicherte Änderungen verwerfen?", "Zweiter Termin"])
+                pg.evaluate("window.confirm = () => true"); pg.locator("#dl .dl-row", has_text="Pacht zahlen").locator(".dl-go").click(); self.assertEqual(pg.input_value(".dl-form [name='text']"), "Pacht zahlen")
+                pg.click("[data-dl='delete']"); stored(pg, lambda: len(kept()["own"]) == 2); pg.wait_for_selector(".dl-form", state="detached")
+                # deleted (asked first), its ticks with it
+                pg.locator("#dl .dl-row", has_text="Heizung warten").first.locator(".dl-go").click(); pg.click("[data-dl='delete']"); stored(pg, lambda: len(kept()["own"]) == 1)
+                self.assertFalse([k for k in kept()["done"] if e["id"] in k])
+                # a line leads to its place: the return of that month
+                pg.locator("#dl .dl-go", has_text="Voranmeldung Oktober 2026").click(); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.steuerEnt, S.steuerJahr, S.vatPeriod]"), [ga, "2026", "2026-10"])
+                pg.evaluate("history.back()"); pg.wait_for_selector("#dl .dl-row")
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda x: errors.append(str(x)))
+                ph.goto(url + "#deadlines"); self._sign_in(ph); ph.wait_for_selector("#dl .dl-row"); quiet(ph)
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                self.assertEqual(ph.evaluate("[...document.querySelectorAll('#dl .dl-row')].filter(r => r.checkVisibility() && [...r.querySelectorAll('.dl-n, .dl-x, .dl-a, .dl-b')].some(x => x.getBoundingClientRect().right > innerWidth + 1)).length"), 0)
+                n = len(kept()["done"]); ph.locator("#dl .dl-tick:not(:checked)").first.tap(); stored(ph, lambda: len(kept()["done"]) == n + 1)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

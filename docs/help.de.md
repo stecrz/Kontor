@@ -15,7 +15,7 @@ Die Startseite: die wichtigsten Grafiken auf einen Blick – ohne Tabellen und o
 - **Vermögensbrücke**: woher die Veränderung des Nettovermögens in diesen zwölf Monaten kam.
 - **Vermögensaufbau**: je Baustein – Beteiligungen, Immobilien (nach ihren Darlehen, wenn sie unter Investitionen verknüpft sind), Liquidität & Anlagen, übrige Schulden – der Wert und die Veränderung in zwölf Monaten, aufgeteilt in Geldfluss (Einlagen, Käufe, Sparen, Tilgung) und Wertänderung. Ist für ein Konto zu Beginn kein Stand bekannt, steht „unbekannt“.
 
-Ein Klick auf eine Grafik öffnet ihre Stelle in Bilanz oder Cashflow. Rechts unten steht unter **Offen**, was zu tun ist (z. B. Umsätze ohne Kategorie, Konten ohne bestätigte Zuordnung, ein verfügbares Update) – ein Klick auf einen Punkt öffnet die Seite, auf der er sich erledigen lässt. Ist nichts offen, fehlt der Kasten, und der Vermögensaufbau nimmt seinen Platz.
+Ein Klick auf eine Grafik öffnet ihre Stelle in Bilanz oder Cashflow. Rechts unten steht unter **Offen**, was zu tun ist (z. B. Umsätze ohne Kategorie, Konten ohne bestätigte Zuordnung, ein verfügbares Update) – ein Klick auf einen Punkt öffnet die Seite, auf der er sich erledigen lässt. Darunter stehen die [nächsten Termine](#deadlines). Gibt es beides nicht, fehlt der Kasten, und der Vermögensaufbau nimmt seinen Platz.
 
 **Hilfe auf jeder Seite**: Das **?** neben dem Seitentitel sagt in einem Satz, was die Seite tut; ein Klick darauf öffnet ihren Abschnitt in dieser Hilfe. Die **?** an Tabellen und Grafiken führen jeweils zu deren eigenem Absatz.
 
@@ -42,13 +42,27 @@ Die Schnellsuche sucht und springt nur – sie ändert nichts, und nichts davon 
 <a id="reminders"></a>
 ### Hinweise von selbst
 
-Unter **Offen** weist Kontor auch auf Fristen und auf einen Engpass hin:
+Unter **Offen** steht als Erinnerung auch jede Frist, die jetzt dran ist, und ein absehbarer Engpass (was später kommt: [Fristen & Termine](#deadlines)):
 
 - **Umsatzsteuer**: Eine Voranmeldung ist fällig, überfällig, oder ihre Zahlen haben sich seit der Abgabe geändert. Überfällige nennt Kontor erst ab der ersten, die du unter Steuer → Umsatzsteuer als abgegeben markiert hast – gibt dein Steuerberater sie ab und du markierst nichts, erscheint nur die gerade fällige.
 - **Zinsbindung**: Die Zinsbindung eines Immobilienkredits läuft in den nächsten zwölf Monaten aus (nach der aktiven Kalkulation). Ist er bis dahin zurückgezahlt oder die Immobilie verkauft, kommt kein Hinweis.
 - **Zahlungsmittel**: Laut Planung reicht das Geld auf den Konten des angezeigten Bereichs in den nächsten zwölf Monaten nicht – mit dem ersten Monat unter null.
 
 Kontor rechnet das nach festen Regeln aus deinen Zahlen; gebucht oder verschickt wird nichts. Jede Art lässt sich unter **Einstellungen → Allgemein** ausschalten.
+
+<a id="deadlines"></a>
+### Fristen & Termine
+
+Was steht nächsten Monat an, was im nächsten Jahr? Alle Fristen und Termine der nächsten zwölf Monate auf einer Seite, nach Monat, Überfälliges oben. Du öffnest sie in der Übersicht über **Nächste Termine**. Jede Zeile nennt Tag, Anlass, Bereich oder Immobilie und den Betrag, soweit er feststeht; ein Klick führt dorthin, wo es erledigt wird.
+
+Kontor rechnet die Termine aus dem, was schon eingetragen ist: Voranmeldungen und Sondervorauszahlung, Steuererklärungen, Zinsbindung, Fälligkeit und Sondertilgung der Immobilienkredite, Mietverträge (Index, Staffel, Ende, Dauerrechnung), Nebenkostenabrechnungen, geplante Ereignisse und den ersten Monat, in dem das Geld laut Planung nicht reicht. Fehlt etwas, steht oben, was und wo du es nachträgst.
+
+- **Steuererklärungen**: Lege unter **Konten & Regeln → Steuer** je Bereich fest, wer sie abgibt. Ohne Berater gilt der 31. Juli des Folgejahres, mit Berater der letzte Tag im Februar des übernächsten Jahres (§ 149 AO), am Wochenende oder bundesweiten Feiertag der nächste Werktag. Fordert das Finanzamt eine Erklärung früher an oder verlängert es die Frist, trage den Tag als eigenen Termin ein. Kontor rechnet ab dem Steuerjahr 2025; gab es die Gesellschaft in einem Jahr noch nicht, hake es ab.
+- **Mieterhöhung nach Index**: Genannt ist der letzte Tag, an dem das Schreiben beim Mieter sein muss, damit die neue Miete ab dem genannten Monat gilt.
+- **Eigene Termine**: Über **Termin hinzufügen** lässt sich ein eigener Termin eintragen – Text, Datum, auf Wunsch jährlich und einem Bereich oder einer Investition zugeordnet. Ein Klick darauf ändert oder löscht ihn.
+- **Abhaken**: Ein Kästchen steht nur dort, wo Kontor nicht selbst erkennt, dass es erledigt ist. Eine Voranmeldung verschwindet, sobald sie als abgegeben markiert ist, eine Nebenkostenabrechnung, sobald sie erstellt ist. Abgehaktes steht ein Jahr lang unter **Erledigt** und lässt sich dort zurücknehmen.
+
+Unter **Offen** steht weiterhin nur, was jetzt zu tun ist; was dort steht, wiederholt „Nächste Termine“ nicht. Eigene Termine und Haken bleiben in Kontor und kommen in kein Einstellungspaket. Feiertage einzelner Länder kennt Kontor nicht. Keine Steuerberatung.
 
 <a id="kontor-and-moneymoney"></a>
 ## Was MoneyMoney macht und was Kontor macht

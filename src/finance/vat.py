@@ -196,14 +196,19 @@ def holidays(y: int) -> set:
             date(y, 10, 3), date(y, 12, 25), date(y, 12, 26)}
 
 
+def working_day(d: date) -> date:
+    """The day a deadline of the tax office ends that would end on d: on a Saturday, Sunday or public holiday the next working
+    day (§ 108 Abs. 3 AO)."""
+    while d.weekday() >= 5 or d in holidays(d.year):
+        d += timedelta(days=1)
+    return d
+
+
 def due_day(last: date, extension: bool) -> date:
     """The day a return is due: the 10th after the period ends (with the permanent extension a month later), on a Saturday, Sunday
     or public holiday the next working day (§ 18 UStG, § 108 Abs. 3 AO)."""
     n = last.year * 12 + last.month + (2 if extension else 1)          # (the month after, as months since year 0, 1-based)
-    d = date((n - 1) // 12, (n - 1) % 12 + 1, 10)
-    while d.weekday() >= 5 or d in holidays(d.year):
-        d += timedelta(days=1)
-    return d
+    return working_day(date((n - 1) // 12, (n - 1) % 12 + 1, 10))
 
 
 def periods(year: int, mode: str) -> List[Tuple[str, date, date]]:

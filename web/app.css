@@ -78,8 +78,8 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:
 .hidden { display:none !important; }
 .muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:ui-monospace, Menlo, monospace; }
 a { color:var(--accent-fg); text-decoration:none; }
-#main a:not(.pill):not(.ov-todo-i), .login a { text-decoration:underline; text-decoration-color:color-mix(in srgb, currentColor 35%, transparent); text-underline-offset:2px; }   /* links in text: underlined (the accent is neutral) */
-#main a:not(.pill):not(.ov-todo-i):hover { text-decoration-color:currentColor; }
+#main a:not(.pill):not(.ov-todo-i):not(.dl-go), .login a { text-decoration:underline; text-decoration-color:color-mix(in srgb, currentColor 35%, transparent); text-underline-offset:2px; }   /* links in text: underlined (the accent is neutral) */
+#main a:not(.pill):not(.ov-todo-i):not(.dl-go):hover { text-decoration-color:currentColor; }
 button, input, select, textarea { font:inherit; color:inherit; }
 button { background:var(--accent); color:var(--accent-ink); border:0; border-radius:var(--radius-s); padding:7px 14px; cursor:pointer; font-weight:600; transition:transform .08s, filter .15s; }
 button:hover { filter:brightness(1.06); } button:active { transform:scale(.98); }
@@ -1565,11 +1565,29 @@ html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-sele
 .ctx button { all:unset; padding:6px 10px; border-radius:6px; font-size:13px; color:var(--fg); cursor:default; } .ctx button:hover, .ctx button:focus-visible { background:var(--accent); color:var(--accent-ink); }
 /* the open points below the overview's charts */
 .ov-todo { padding:12px 14px 10px; display:flex; flex-direction:column; min-height:0; } .ov-todo .ov-head { margin-bottom:4px; } .ov-todo .ov-fig { margin-left:0; }          /* the count beside the title at every width */
-.ov-todo-l { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
+.ov-todo-l { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; } .ov-todo-l > * { flex:none; }          /* more than fits: it scrolls, no line is squeezed */
 .ov-todo-i { display:flex; align-items:center; gap:9px; padding:5px 4px; border-radius:7px; color:var(--fg); text-decoration:none; font-size:13px; min-height:22px; }
 .ov-todo-i:hover { background:var(--group); } .ov-todo-i:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; } .ov-todo-i span:nth-child(2) { flex:1; min-width:0; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; line-height:1.3; }          /* two lines, then cut (the whole text: its tooltip, and the page it leads to) */
 .ov-todo-d { width:8px; height:8px; border-radius:50%; flex:none; background:var(--muted); } .ov-todo-i.warn .ov-todo-d { background:var(--warn-fg); } .ov-todo-i.info .ov-todo-d { background:var(--accent-fg); }
 .ov-todo-c { color:var(--muted); font-size:15px; }
+.ov-todo-o { display:flex; flex-direction:column; flex:1; min-height:0; }
+.ov-next { flex:none; } .ov-todo-o + .ov-next { border-top:1px solid var(--line); margin-top:6px; padding-top:4px; }          /* the next dates: below what is open, always whole */
+.ov-next .ov-todo-i { padding:3px 4px; } .ov-next .ov-next-h { padding-left:0; } .ov-next-h b { flex:1; font-size:15px; } .ov-next .ov-next-d { flex:none; width:44px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ov-next .ov-todo-i span:nth-child(2) { display:block; white-space:nowrap; text-overflow:ellipsis; } .ov-next .ov-next-h span { flex:none; }
+@media (max-width:760px) { .ov-todo { max-height:420px; } }
+/* Fristen & Termine: a list by month, a row a link to where it is done */
+.dl-m { margin:18px 0 4px; } .dl-m.late { color:var(--neg); }
+.dl-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+.dl-row { display:flex; align-items:center; border-bottom:1px solid var(--line); } .dl-k { flex:none; width:26px; text-align:center; } .dl-k input { margin:0; vertical-align:middle; }
+.dl-go { all:unset; box-sizing:border-box; flex:1; min-width:0; display:grid; grid-template-columns:96px minmax(0, 1fr) minmax(0, 24%) 132px 12px; gap:0 12px; align-items:baseline; padding:6px 4px; cursor:pointer; font-size:13px; color:var(--fg); }
+a.dl-go { text-decoration:none; } .dl-go:hover { background:var(--sub); } .dl-go:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:6px; }
+.dl-d { color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; } .dl-row.late .dl-d { color:var(--neg); font-weight:600; }
+.dl-w { overflow-wrap:anywhere; } .dl-n { font-weight:600; } .dl-x, .dl-b { color:var(--muted); } .dl-x { margin-left:6px; } .dl-b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dl-a { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; } .dl-c { color:var(--muted); }
+.dl-form { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0; } .dl-form label { font-size:13px; } .dl-f-text { flex:1 1 280px; display:flex; align-items:center; gap:6px; } .dl-f-text input { flex:1; min-width:0; } .dl-f-b { display:flex; gap:8px; }
+@media (max-width:760px) {          /* the place below what it is, the amount beside it */
+  .dl-go { grid-template-columns:76px minmax(0, 1fr) auto; gap:0 8px; } .dl-c { display:none; } .dl-w { display:contents; } .dl-n { grid-column:2; overflow-wrap:anywhere; } .dl-a { grid-column:3; grid-row:1; } .dl-x, .dl-b { grid-column:2 / -1; margin-left:0; } .dl-b { white-space:normal; } .dl-b:empty { display:none; }
+}
 #print-head { display:none; }
 /* printing (⌘P): the page as shown, without menu, switches and buttons; charts and tables in their colours */
 @media print {

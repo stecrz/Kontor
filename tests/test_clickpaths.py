@@ -161,6 +161,7 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
            ".anv-o, "          # Steuer → Anlage V: the property whose lines are shown
            ".kz-toggle, "          # Kategorisieren → Offen: a group's transactions (each a row that shows it in the side panel: do_open)
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all, "          # Kategorisieren: a level; in an open filter a year, an area, all areas
+           "#main .dl-tick, #main [data-dl='new'], #main [data-dl='cancel'], #main .dl-go[data-own], "          # Fristen & Termine: ticked off, a date of your own begun, opened, left as it was
            "#main .fpop-p .amt-dir button")          # both: in the open amount filter all, expenses or income
 
 # Kontor's own Mac app around the page (mac_app.swift; as in test_e2e): the menu's words and entries go to it, it says where its
@@ -1255,7 +1256,7 @@ class Walk:
 
     def do_page(self):
         """Another page: from the menu (on the iPhone it opens first), or a page's own link to one of its parts."""
-        subs = "[...document.querySelectorAll('#main a[href^=\"#\"], #main .tabs button[data-next]')].filter(a => a.getClientRects().length && (!a.checkVisibility || a.checkVisibility()) && /^#[a-z]+\\/[a-z-]+$/.test(a.getAttribute('href') || a.dataset.next || ''))"
+        subs = "[...document.querySelectorAll('#main a[href^=\"#\"], #main .tabs button[data-next]')].filter(a => a.getClientRects().length && (!a.checkVisibility || a.checkVisibility()) && /^#([a-z]+\\/[a-z-]+|deadlines)$/.test(a.getAttribute('href') || a.dataset.next || ''))"
         if self.rnd.random() < 0.3 and self.pick(subs):
             what = self.js("(e => e && (e.getAttribute('href') || e.dataset.next))(document.querySelector('[data-cp]'))")
             if not what:          # (the page drawn anew meanwhile -- a booking written in the background: the link marked is gone)

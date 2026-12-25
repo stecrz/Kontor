@@ -317,6 +317,12 @@ class DemoBridge:
         return self.world.category_paths().get(category, category)
 
 
+def _ahead(today: date, months: int, day: int = 1) -> str:
+    """The day of the month so many months ahead."""
+    n = today.year * 12 + today.month - 1 + months
+    return date(n // 12, n % 12 + 1, day).isoformat()
+
+
 def config(world: World, real: Dict, receipts_dir: str) -> Dict:
     """The demo's settings: areas, rules, a property with its calculation. From the real settings only what says how Kontor
     looks and works (language, lock, the assistant's model) -- nothing about anyone's money. receipts_dir: in the demo's own
@@ -349,10 +355,15 @@ def config(world: World, real: Dict, receipts_dir: str) -> Dict:
                              "rent": {"net_rent_month": 9500, "utilities_month": 800,
                                       "index": {"kind": "cpi", "cpi_base": 120.0, "cpi_current": 120.0, "cpi_increase_percent": 2.0, "factor": 1, "threshold_percent": 0}},
                              "costs": {"non_recoverable_pa": 2400, "reserve_pa": 4000, "increase": "cpi"},
-                             "loans": [{"name": "Kaufpreisdarlehen", "amount": 1200000, "interest_percent": 3.0, "kind": "annuity", "annuity_month": 6000, "settlement": "yearly"}],
+                             "loans": [{"name": "Kaufpreisdarlehen", "amount": 1200000, "interest_percent": 3.0, "kind": "annuity", "annuity_month": 6000, "settlement": "yearly",
+                                        "fixed_rate_until": _ahead(world.today, 9)[:7], "special_repayment_max_pa": 60000}],
                              "partners": [{"name": "A", "share_percent": 50, "tax_rate_percent": 42}, {"name": "B", "share_percent": 50, "tax_rate_percent": 42}],
                              "distribution_percent": 50, "tax_refund_in_cashflow": False}}]}],
-        "tax": {"vat": {uid("gbr"): {"mode": "monthly"}}},            # (the partnership lets commercially: it files a VAT return)
+        "tax": {"vat": {uid("gbr"): {"mode": "monthly"}},            # (the partnership lets commercially: it files a VAT return)
+                "returns": {uid(k): {"by": by, "since": world.today.isoformat()} for k, by in (("priv", "self"), ("ug", "advisor"), ("gbr", "advisor"))}},
+        "deadlines": {"own": [{"id": "d1", "text": "Gebäudeversicherung vergleichen", "date": _ahead(world.today, 2, 15), "yearly": True, "owner": "property:im1", "added": world.today.isoformat()},
+                              {"id": "d2", "text": "Gesellschafterversammlung", "date": _ahead(world.today, 5, 20), "yearly": False, "owner": "area:" + uid("ug"), "added": world.today.isoformat()}],
+                      "done": {}},
         "updates": {"check_mode": "aus"},
         "receipts": {"folder": receipts_dir, "subfolder": "{year}/{entity}", "folder_confirmed": True},
         "ui": {k: copy.deepcopy(ui_real[k]) for k in ("language", "lock_minutes", "remote_read_only", "theme", "port") if k in ui_real},

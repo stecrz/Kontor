@@ -192,7 +192,7 @@ RULES = {"src/server/service.py": ("bind_allowed", "_sec_headers", "_host_ok", "
          # ... what Kontor keeps back of your own data and how it compares it, what each source is asked and on which hosts, which
          # websites count as yours, what the reader process is shut out of ...
          "src/assistant/web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok", "own_index",
-                           "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "IBAN_LENGTH", "_IBAN_RUN", "_CODE", "_NO_AMOUNT",
+                           "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "DATE_WORDS", "IBAN_LENGTH", "_IBAN_RUN", "_CODE", "_NO_AMOUNT",
                            "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_TERM", "_TERM_MAX", "_date", "_LEET", "_PLAIN_LEAST",
                            "prepare", "prepare_read", "_q", "_month", "_since", "_last", "_req", "link_hits", "user_agent", "NEUTRAL_AGENT",
                            "SOURCES", "LINK_HOSTS", "FEEDS", "_SERIES", "_DATASET", "_LEI", "_QID",
@@ -355,7 +355,7 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     ("trust", "deny", {"src/assistant/web_search.py": ("SHARED", "_SECOND", "ASKED_ALWAYS", "ANYWHERE")}),
     # the filter that keeps your own data out of a lookup and how a lookup is put together: behind the card (see "card")
     ("filter", "card", {"src/assistant/web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok",
-                                          "own_index", "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "IBAN_LENGTH",
+                                          "own_index", "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "DATE_WORDS", "IBAN_LENGTH",
                                           "_IBAN_RUN", "_CODE", "_NO_AMOUNT", "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_TERM",
                                           "_TERM_MAX", "_date", "_LEET",
                                           "_PLAIN_LEAST", "prepare", "prepare_read", "_q", "_month", "_since", "_last", "_SERIES", "_DATASET",

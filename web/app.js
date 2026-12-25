@@ -221,6 +221,7 @@ const ROLE_OPTS = [['cash', t('pos_bankguthaben')], ['securities', t('pos_wertpa
 // Hilfetexte (Tooltips). Schluessel werden mit hq('schluessel') eingeblendet.
 const H = {
   schnellsuche: t('h_schnellsuche'),
+  steuer_erklaerungen: t('h_steuer_erklaerungen'),
   als_app: t('h_als_app'),
   farben: t('h_farben'),
   dock: t('h_dock'),
@@ -359,7 +360,7 @@ const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkoste
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
-const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'investments', tax: 'tax',
+const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', deadlines: 'deadlines', properties: 'investments', tax: 'tax',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
   'accounts/tax': 'tax', 'tax/form': 'tax-form', 'tax/vat': 'tax-vat', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
@@ -494,6 +495,7 @@ $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
+  steuer_erklaerungen: 'deadlines',
   ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
@@ -1222,7 +1224,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -2153,8 +2155,8 @@ function notePage(w) {
 const remindOn = k => ((S.CFG || {}).reminders || {})[k] !== false;
 async function openItems(D) {
   const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
-  const [ob, rem] = await Promise.all([api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})),
-    api('/api/reminders').catch(() => ({}))]);
+  const [ob, rem, dl] = await Promise.all([api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})),
+    api('/api/reminders').catch(() => ({})), api('/api/deadlines').catch(() => ({items: []}))]);
   const open = ((S.DATA.categories || {}).total || {}).without || 0;           // as in the sidebar: the areas and the period chosen under Kategorisieren
   const lastRun = S.STATUS.last_run, items = [];
   if (lastRun && lastRun.dry_run && proposalsN(lastRun)) items.push(['warn', tn('0_buchungsvorschlaege', proposalsN(lastRun)), '#bookings', 'bookings']);
@@ -2180,6 +2182,9 @@ async function openItems(D) {
   if (fr.length) items.push(['warn', tn('rem_zinsbindung', fr.length, ML(fr[0].until), [fr[0].loan, fr[0].name].filter(Boolean).join(' · ')), fr.every(x => x.property === fr[0].property) ? `#properties/${encodeURIComponent(fr[0].property)}?tab=calc` : '#properties', '']);
   const low = (D.plan_figures || {}).below_zero;
   if (low && remindOn('cash')) items.push(['warn', t('rem_cash', ML(low.month), F0(low.amount)), '#planning', '']);
+  // dates past their day that nothing above names (yours, tax returns, special prepayments): one line; a kind switched off stays unsaid
+  const late = (dl.items || []).filter(x => x.overdue && !x.now && !REMIND_KINDS.includes(x.kind));
+  if (late.length) items.push(['warn', tn('dl_ov_spaet', late.length, late[0].title, FD(late[0].date)), '#deadlines', '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
   if (ob.hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob.hits, yr), '#transactions?no_receipt=1', 'receipts']);
@@ -2188,7 +2193,110 @@ async function openItems(D) {
   if (S.STATUS.update && S.STATUS.update.newer) items.push(upFinds(S.STATUS.update).length ? ['warn', t('upd_braucht_freigabe', S.STATUS.update.available), '#settings/updates', ''] : ['info', t('update') + S.STATUS.update.available + t('verfuegbar'), '#settings/updates', '']);
   if (asNewer()) items.push(['info', t('ki_neues_da'), '#settings/assistant', '']);
   if (S.STATUS.python) items.push([S.STATUS.python === 'newer' ? 'info' : 'warn', t(`py_offen_${S.STATUS.python}`), '#settings/updates', '']);
+  // the next dates (the overview's card, below what is open): only what stands nowhere above
+  items.next = (dl.items || []).filter(x => !x.done && !x.overdue && !(x.now && !(x.kind === 'cash' && x.area !== S.area)));
   return items;
+}
+const REMIND_KINDS = ['vat', 'rate', 'cash'];          // dates whose hint has a switch of its own
+// "Nächste Termine": the next three -- five where little else is open; each leads to where it is done, the title to all of them
+function ovNext(items) {
+  const xs = items.next.slice(0, items.length > 3 ? 3 : 5); if (!xs.length) return '';
+  return `<div class="ov-next" data-ex="overview.next"><a class="ov-next-h ov-todo-i" href="#deadlines" title="${esc(t('dl_alle_tip'))}"><b>${t('dl_naechste')}</b><span class="ov-todo-c" aria-hidden="true">›</span></a>`
+    + xs.map(x => { const what = [x.short, x.where].filter(Boolean).join(' · '); return `<a href="${esc(x.own ? '#deadlines' : x.href)}" class="ov-todo-i" title="${esc([dlDay(x), x.title, x.where, x.detail].filter(Boolean).join(' · '))}"><span class="ov-next-d">${esc(x.month_only ? ML(x.date.slice(0, 7)) : x.date.slice(8) + (LANG === 'en' ? '/' : '.') + x.date.slice(5, 7) + (LANG === 'en' ? '' : '.'))}</span><span>${esc(what)}</span><span class="ov-todo-c" aria-hidden="true">›</span></a>`; }).join('') + '</div>';
+}
+
+// ---------------------------------------------------------------- Fristen & Termine
+// The dates of the next twelve months (service: deadlines.py), by month, what passed its day on top; a row leads to where it is
+// done. What Kontor cannot see by itself is ticked off here; your own dates are entered and changed here. No entry in the menu:
+// reached from the overview (its card, "Offen"), the help and the assistant
+const DL = {data: null, edit: null, was: '', form: null, area: '', saving: false, queue: []};          // (was: the date as its form opened; form: the one drawn)
+const dlDay = x => x.month_only ? ML(x.date.slice(0, 7)) : new Date(+x.date.slice(0, 4), +x.date.slice(5, 7) - 1, +x.date.slice(8)).toLocaleDateString(LOCALE, {weekday: 'short', day: '2-digit', month: '2-digit'});
+const dlSum = x => x.amount == null ? '' : (x.per_month ? sgn0(x.amount) : F0(x.amount)) + ' €' + (x.per_month ? ` ${t('dl_je_monat')}` : '');
+const sgn0 = v => (v > 0 ? '+' : '') + F0(v);
+const dlOwn = id => ((DL.data || {}).own || []).find(e => e.id === id);
+async function vFristen() {
+  DL.data = await api('/api/deadlines');
+  if (DL.edit && DL.edit.id && !dlOwn(DL.edit.id)) DL.edit = null;          // (deleted meanwhile in another window)
+  DL.form = DL.edit;
+  return `<div id="dl"><div id="dl-top">${dlTop()}</div><div id="dl-form">${DL.edit ? dlForm() : ''}</div><div id="dl-rows">${dlRows()}</div></div>`;
+}
+function dlRow(x) {
+  const inner = `<span class="dl-d">${esc(x.overdue || x.later ? FD(x.date) : dlDay(x))}</span><span class="dl-w"><span class="dl-n">${esc(x.title)}</span>${x.detail ? ` <span class="dl-x">${esc(x.detail)}</span>` : ''}</span>`
+    + `<span class="dl-b">${esc(x.where)}</span><span class="dl-a">${esc(dlSum(x))}</span><span class="dl-c" aria-hidden="true">›</span>`;
+  const tick = x.tick ? `<input type="checkbox" class="dl-tick" data-key="${esc(x.key)}"${x.done ? ' checked' : ''} aria-label="${esc(t('dl_haken_0', x.title))}" title="${esc(t(x.done ? 'dl_haken_weg_tip' : 'dl_haken_tip'))}">` : '';
+  return `<li class="dl-row${x.overdue ? ' late' : ''}"><span class="dl-k">${tick}</span>` + (x.own ? `<button type="button" class="dl-go" data-own="${esc(x.own)}" title="${esc(t('dl_bearbeiten_tip'))}">${inner}</button>` : `<a class="dl-go" href="${esc(x.href)}">${inner}</a>`) + '</li>';
+}
+// one of your own dates being entered or changed: what is typed is kept (DL.edit), whatever draws the page anew meanwhile
+function dlForm() {
+  const e = DL.edit, owners = (DL.data || {}).owners || [];
+  return `<form class="dl-form card" data-ex="deadlines.own" autocomplete="off"><label class="dl-f-text">${t('dl_was')} <input type="text" name="text" maxlength="200" value="${esc(e.text || '')}" placeholder="${esc(t('dl_was_bsp'))}"></label>
+    <label>${t('datum')} <input type="date" name="date" value="${esc(e.date || '')}"></label>
+    <label>${t('dl_gehoert_zu')} <select name="owner"><option value="">${t('dl_ohne')}</option>${owners.map(o => `<option value="${esc(o.id)}"${o.id === e.owner ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" name="yearly"${e.yearly ? ' checked' : ''}> ${t('dl_jaehrlich')}</label>
+    <span class="dl-f-b"><button type="submit" class="small">${e.id ? t('speichern') : t('hinzufuegen')}</button><button type="button" class="small secondary" data-dl="cancel">${t('abbrechen')}</button>${e.id ? `<button type="button" class="small danger" data-dl="delete">${t('loeschen')}</button>` : ''}</span></form>`;
+}
+function dlTop() {
+  const D = DL.data, areas = [...new Set(D.items.map(x => x.area).filter(a => a && BN(a)))];
+  if (!areas.includes(DL.area)) DL.area = '';
+  return `<div class="toolbar"><button type="button" class="small" data-dl="new" title="${esc(t('dl_neu_tip'))}">${t('dl_neu')}</button>`
+    + (areas.length > 1 ? `<label>${t('bereich')} <select id="dl-area"><option value="">${t('dl_alle_bereiche')}</option>${areas.map(a => `<option value="${esc(a)}"${a === DL.area ? ' selected' : ''}>${esc(BN(a))}</option>`).join('')}</select></label>` : '') + '</div>'
+    + D.gaps.map(g => `<div class="note" data-ex="deadlines.gaps">${esc(g.text)} <a href="${esc(g.href)}">${t('dl_luecke_oeffnen')}</a></div>`).join('');
+}
+function dlRows() {
+  const D = DL.data, all = D.items;
+  const items = DL.area ? all.filter(x => x.area === DL.area) : all;
+  const late = items.filter(x => x.overdue), done = items.filter(x => x.done), open = items.filter(x => !x.overdue && !x.done);
+  // your own dates beyond the list (later than its twelve months, or over and done): kept, and changed here
+  const of = e => D.owners.find(o => o.id === e.owner) || {};
+  const later = D.own.filter(e => !all.some(x => x.own === e.id) && (!DL.area || of(e).area === DL.area)).map(e => ({own: e.id, later: true, date: e.date, title: e.text, detail: e.yearly ? t('dl_jaehrlich') : '', where: of(e).name || '', amount: null}));
+  const list = xs => `<ul class="dl-list">${xs.map(dlRow).join('')}</ul>`;
+  const months = [...new Set(open.map(x => x.date.slice(0, 7)))];
+  let h = '';
+  if (late.length) h += `<section data-ex="deadlines.overdue"><h2 class="dl-m late">${t('dl_ueberfaellig')}</h2>${list(late)}</section>`;
+  if (months.length) h += `<div data-ex="deadlines.list">${months.map(m => `<section><h2 class="dl-m">${esc(MLL(m))}</h2>${list(open.filter(x => x.date.startsWith(m)))}</section>`).join('')}</div>`;
+  else if (!late.length) h += `<div class="card muted">${t('dl_leer')}</div>`;
+  if (later.length) h += `<details class="adv" data-keep="dl-later"${keepOpen('dl-later')} data-ex="deadlines.later"><summary>${t('dl_weitere_0', later.length)}</summary>${list(later)}</details>`;
+  if (done.length) h += `<details class="adv" data-keep="dl-done"${keepOpen('dl-done')} data-ex="deadlines.done"><summary>${t('dl_erledigt_0', done.length)}</summary>${list(done)}</details>`;
+  return h;
+}
+// drawn anew -- but not the form while the same date is in it: what is being typed there, and the place in it, stay
+function dlDraw(focus) {
+  const box = $('#dl'); if (!box) return;
+  const at = document.activeElement, on = !box.contains(at) ? '' : at.dataset.key ? `[data-key="${CSS.escape(at.dataset.key)}"]` : at.id === 'dl-area' ? '#dl-area' : '';
+  $('#dl-top', box).innerHTML = dlTop(); $('#dl-rows', box).innerHTML = dlRows();
+  if (DL.form !== DL.edit) { DL.form = DL.edit; $('#dl-form', box).innerHTML = DL.edit ? dlForm() : ''; }
+  const f = $(focus || on || null, box); if (f) f.focus();
+}
+const dlOpen = e => { DL.edit = e; DL.was = JSON.stringify(e); dlDraw('.dl-form [name="text"]'); const f = $('.dl-form'); if (f) f.scrollIntoView({block: 'nearest'}); };
+const dlLeft = () => !DL.edit || JSON.stringify(DL.edit) === DL.was || confirm(t('ungespeicherte_aenderungen_verwerfen'));          // another one opened over it: asked first
+// one after the other: a tick set while another is being kept waits its turn; a date is saved or deleted once, however often clicked
+async function dlSend(body, focus) {
+  if (body.action !== 'done') { if (DL.saving) return; DL.saving = true; }
+  DL.queue.push([body, focus, DL.edit]); if (DL.queue.length > 1) return;          // (the one on its way takes it next)
+  while (DL.queue.length) {
+    const [b, f, form] = DL.queue[0];
+    try { DL.data = await api('/api/deadlines', b); const over = b.action !== 'done' && DL.edit === form; if (over) DL.edit = null; dlDraw(over ? f : ''); }          // (another date begun meanwhile: its form stays)
+    catch (e) { if (e.status !== 401) toast(e.message, 6000); dlDraw(); }          // (a tick not kept: as it was)
+    finally { DL.queue.shift(); if (b.action !== 'done') DL.saving = false; }
+  }
+}
+function bindFristen(main) {
+  const box = $('#dl', main); if (!box) return;
+  const form = () => { const f = $('.dl-form', box); return f && {text: f.elements.text.value, date: f.elements.date.value, owner: f.elements.owner.value, yearly: f.elements.yearly.checked}; };
+  const keep = () => { const f = form(); if (f && DL.edit) Object.assign(DL.edit, f); };
+  box.addEventListener('input', keep);
+  box.addEventListener('change', e => { keep();
+    if (e.target.id === 'dl-area') { DL.area = e.target.value; dlDraw('#dl-area'); }
+    if (e.target.classList.contains('dl-tick')) dlSend({action: 'done', key: e.target.dataset.key, on: e.target.checked}); });
+  box.addEventListener('submit', e => { e.preventDefault(); keep(); if (DL.edit) dlSend({action: 'own_save', entry: {...DL.edit}}, '[data-dl="new"]'); });
+  box.addEventListener('keydown', e => { if (e.key === 'Escape' && DL.edit && e.target.closest('.dl-form')) { e.stopPropagation(); DL.edit = null; dlDraw('[data-dl="new"]'); } });
+  box.addEventListener('click', e => {
+    const own = e.target.closest('[data-own]'), b = e.target.closest('[data-dl]');
+    if (own) { const x = dlOwn(own.dataset.own); if (x && ((DL.edit || {}).id === x.id || dlLeft())) dlOpen((DL.edit || {}).id === x.id ? DL.edit : {...x}); return; }
+    if (!b) return;
+    if (b.dataset.dl === 'new' && (DL.saving || dlLeft())) dlOpen({id: '', text: '', date: '', owner: DL.area ? 'area:' + DL.area : '', yearly: false});
+    if (b.dataset.dl === 'cancel') { DL.edit = null; dlDraw('[data-dl="new"]'); }
+    if (b.dataset.dl === 'delete' && confirm(t('dl_loeschen_frage', DL.edit.text))) dlSend({action: 'own_delete', id: DL.edit.id}, '[data-dl="new"]'); });
 }
 
 // ---------------------------------------------------------------- Übersicht
@@ -2199,7 +2307,7 @@ async function vUebersicht() {
   if (!D) return S.setup || !S.DATA ? `<div class="card"><div class="v s">${t('willkommen_bei_kontor')}</div><div class="d">${t('die_einrichtung_fuehrt_dich_durch')}</div><div class="actions"><a href="#setup"><button>${t('einrichtung_oeffnen')}</button></a></div></div>` : noArea();
   const items = await openItems(D);
   // beside the monthly chart (lower right): what is open, each line leads where it is done -- the list scrolls if long
-  const todo = items.length ? `<div class="card ov-todo" data-ov="todo" data-ex="overview.todo"><div class="ov-head"><b>${t('ov_offen')}</b><span class="ov-fig"><span class="ov-s">${items.length}</span></span></div><div class="ov-todo-l">${items.map(([k, x, href]) => `<a href="${href}" class="ov-todo-i ${k}" title="${esc(x)}"><i class="ov-todo-d"></i><span>${esc(x)}</span><span class="ov-todo-c" aria-hidden="true">›</span></a>`).join('')}</div></div>` : '';
+  const next = ovNext(items), todo = items.length || next ? `<div class="card ov-todo" data-ov="todo">${items.length ? `<div class="ov-todo-o" data-ex="overview.todo"><div class="ov-head"><b>${t('ov_offen')}</b><span class="ov-fig"><span class="ov-s">${items.length}</span></span></div><div class="ov-todo-l">${items.map(([k, x, href]) => `<a href="${href}" class="ov-todo-i ${k}" title="${esc(x)}"><i class="ov-todo-d"></i><span>${esc(x)}</span><span class="ov-todo-c" aria-hidden="true">›</span></a>`).join('')}</div></div>` : ''}${next}</div>` : '';
   // ex: where the card and its head figure stand in Kontor's description of the page (docs/ui/overview.md)
   const card = (id, title, go, ex, foot = '') => `<div class="card link ov-card" data-ov="${id}" data-ovgo="${go}" ${ex[0]} role="link" tabindex="0" aria-label="${esc(title)}"><div class="ov-head"><b>${esc(title)}</b><span class="ov-fig" id="ov-fig-${id}" ${ex[1] || ''}></span></div><div class="ov-plot" id="ov-${id}"></div>${foot}</div>`;
   const unk = cfDone(D).slice(-12).some(k => Math.abs(((D.cashflow.sums || {})[k] || {}).unclear || 0) >= 0.5);          // grey bars drawn: named too
@@ -6890,6 +6998,15 @@ function vatAreasForm() {
       + `<td><input type="checkbox" class="vat-ext"${v.extension ? ' checked' : ''} aria-label="${esc(t('ust_dfv') + ', ' + b.name)}" title="${esc(t('ust_dfv_tip'))}"></td></tr>`; }).join('')
     + `</tbody></table></div>`;
 }
+// ... and who files the yearly tax returns of each area (tax.returns): their day depends on it (Fristen & Termine) -- not guessed
+function taxReturnsForm() {
+  const mine = (S.CFG.tax || {}).returns || {}, areas = S.CFG.areas || [];
+  if (!areas.length) return `<span class="muted small">${t('dl_keine_bereiche')}</span>`;
+  return `<div class="wrap auto"><table class="plain ust-areas"><thead><tr><th>${t('bereich')}</th><th>${t('dl_wer')}</th></tr></thead><tbody>`
+    + areas.map(b => { const cur = (mine[b.id] || {}).by || ''; return `<tr data-ret-area="${esc(b.id)}"><td>${esc(b.name)}</td><td><select class="ret-by" aria-label="${esc(t('dl_wer') + ', ' + b.name)}">`
+      + [['', t('dl_by_offen')], ['self', t('dl_by_self')], ['advisor', t('dl_by_advisor')], ['none', t('dl_by_none')]].map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('') + '</select></td></tr>'; }).join('')
+    + '</tbody></table></div>';
+}
 // its name at the table's top (label.top: at least a field high) -- beside a line of text in that line instead (else, the page's
 // last row, the room below its end grew by what the name's height left empty: night of 3.18.261)
 const vrTop = (box, on) => { const l = box.previousElementSibling; if (l && l.tagName === 'LABEL') l.classList.toggle('top', on); };
@@ -11351,6 +11468,7 @@ function vEinstellungenSteuer() {
     <label class="top">${t('kategorie_steuerposition')}${hq('steuer_pos')}</label><div class="list" id="tax-positions">${Object.entries(st.positions || {}).filter(([k]) => !k.startsWith('_')).map(([k, v]) => posRow(k, v)).join('')}<button id="add-pos" class="secondary small" style="align-self:flex-start;width:auto">${t('zuordnung_hinzufuegen')}</button></div>
     <label class="top">${t('ust_voranmeldung')}${hq('steuer_ust')}</label><div class="ust-box" data-ex="accounts.vat">${vatAreasForm()}</div>
     <label class="top">${t('ust_saetze')}${hq('steuer_ust_saetze')}</label><div id="vat-rates" class="ust-box" data-ex="accounts.vatrates"></div>
+    <label class="top">${t('dl_einst')}${hq('steuer_erklaerungen')}</label><div class="ust-box" data-ex="accounts.returns">${taxReturnsForm()}</div>
   </div>
   ${saveBar()}</div>`;
 }
@@ -11557,6 +11675,8 @@ function collectSettings() {
       positions: Object.fromEntries($$('.pos-row').map(r => [$('.p-kat', r).value.trim(), $('.p-pos', r).value.trim()]).filter(([k, v]) => k && v)) });
   if ($('tr[data-vat-area]')) cfg.tax.vat = Object.fromEntries($$('tr[data-vat-area]').filter(r => $('.vat-mode', r).value)
       .map(r => [r.dataset.vatArea, {mode: $('.vat-mode', r).value, basis: $('.vat-basis', r).value, extension: $('.vat-ext', r).checked}]));
+  if ($('tr[data-ret-area]')) cfg.tax.returns = Object.fromEntries($$('tr[data-ret-area]').filter(r => $('.ret-by', r).value).map(r => { const by = $('.ret-by', r).value, was = ((S.CFG.tax || {}).returns || {})[r.dataset.retArea];
+      return [r.dataset.retArea, {by, since: (was || {}).by === by && was.since || isoToday()}]; }));          // (from the day chosen on: what was due before is not told as missed)
   const vrBox = $('#vat-rates');          // (the rates once listed: an empty choice -- Kontor's proposal -- takes yours away)
   if (vrBox && vrBox.dataset.loaded) { const vr = cfg.tax.vat_rates = Object.assign({}, (S.CFG.tax || {}).vat_rates);
     $$('select.vat-rate', vrBox).forEach(sel => { if (sel.value) vr[sel.dataset.path] = sel.value; else delete vr[sel.dataset.path]; }); }
@@ -12041,7 +12161,7 @@ const SEEK_SET = {
   'accounts/positions': ['kb_titel', 'kategorie_in_moneymoney', 'anl_titel'],
   'accounts/rules': ['auto_buchen', ['regel_darlehen_titel', 'l_darlehenskonto', 'l_zahlungen_von', 'l_gegen_iban', 'oder_text_enthaelt', 'ausschliessen_wenn_text_enthaelt', 'l_zinsmodell', 'l_zinssaetze', 'zinsbuchung', 'l_zinsbasis', 'l_ab', 'kategorie_tilgung', 'kategorie_zinsen'],
     ['regel_beteiligungen', 'co_beteiligung', 'co_takt', 'co_rueck', 'co_schwelle'], ['co_gegenkonten', 'gk_konto_a', 'gk_konto_b'], ['regel_gegenbuchungen', 'gb_konto', 'gb_ibans', 'gb_richtung', 'gb_ziel']],
-  'accounts/tax': ['vermietungs_oberkategorie', 'darlehen_objekt', 'kategorie_steuerposition', ['ust_voranmeldung', 'ust_versteuerung', 'ust_dfv'], 'ust_saetze']};
+  'accounts/tax': ['vermietungs_oberkategorie', 'darlehen_objekt', 'kategorie_steuerposition', ['ust_voranmeldung', 'ust_versteuerung', 'ust_dfv'], 'dl_einst', 'ust_saetze']};
 // folded as the help's search folds, and an umlaut as its vowel: Umsatz finds Umsätze, Bucher and Buecher find Bücher
 const seekFold = s => helpFold(s).replace(/([aou])e/g, '$1');
 const SEEK_IF = {dock_label: () => SHELL, dienst_label: () => S.STATUS.local && !DEMO_PAGE};          // there only in some places
@@ -12326,7 +12446,7 @@ function seekAsk(q) {
 }
 
 // ---------------------------------------------------------------- Steuerung
-const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
+const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 // the page drawn anew by what the keyboard just worked (a switch, a menu, a column's heading): the new one of it has the focus
 // again -- lost, the next Tab began at the top of the page. Told by its id, or by its kind and what it carries (data-…); none, or
 // more than one alike: nothing. (Fields typed in: ufqHeld and redrawQuiet.)
@@ -12364,6 +12484,10 @@ async function route() {
   if (S.tab === 'tax' && S.sub === 'vat' && qs) { const q = new URLSearchParams(qs), k = q.get('period') || '';
     if (vatAreas().includes(q.get('area'))) { S.steuerEnt = q.get('area'); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { S.steuerJahr = k.slice(0, 4); S.vatPeriod = k; } }
     history.replaceState(null, '', '#tax/vat'); }
+  // (a date of Fristen & Termine: the tax or the planning of its area)
+  if ((S.tab === 'tax' || S.tab === 'planning') && !S.sub && qs) { const a = new URLSearchParams(qs).get('area') || '';
+    if (S.tab === 'planning' ? Object.keys((S.DATA || {}).areas || {}).includes(a) : (((S.DATA || {}).tax || {}).entities || []).some(e => e.uuid === a)) { if (S.tab === 'planning') S.area = a; else S.steuerEnt = a; }
+    history.replaceState(null, '', '#' + S.tab); }
   const demoOff = S.tab !== tab && !!location.hash && demoOn(), toTx = !!qs && S.tab === 'transactions';
   // the step (back and forward, NAV): before a link's filter changes the transactions' -- the step left keeps its own
   const back = navArrive(demoOff ? '#overview' : toTx ? '#transactions' : location.hash || '#overview', y0, toTx);
@@ -12380,7 +12504,7 @@ async function route() {
   }
   if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; S.uf.mit_beleg = !S.uf.ohne_beleg && p.get('with_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
   NAV.at = location.hash; navShow();
-  $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (S.tab === 'log' ? 'settings' : S.tab)));          // the log: reached from the settings (and the help)
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview'}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
@@ -12415,6 +12539,7 @@ async function route() {
     else if (S.tab === 'categories') h = await vKategorien();
     else if (S.tab === 'settings') h = await vEinstellungen();
     else if (S.tab === 'log') h = await vProtokoll();
+    else if (S.tab === 'deadlines') h = await vFristen();
     else if (S.tab === 'help') h = await vHilfe();
     else if (S.tab === 'assistant') h = vAssistent();
     clearTimeout(slow);
@@ -12447,6 +12572,7 @@ async function route() {
     if (S.tab === 'settings' && S.sub === 'access') bindZugang(main);
     if (S.tab === 'settings' && S.sub === 'assistant') bindAssistent(main);
     if (S.tab === 'help') bindHilfe(main);
+    if (S.tab === 'deadlines') bindFristen(main);
     keysShow();
     keyPut(main, held);
     // what was drawn just now (the charts) changed heights above, or the page was still too short for its place -- a browser

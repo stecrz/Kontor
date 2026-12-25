@@ -59,7 +59,7 @@ def vat_due(periods: List[dict], filed: Any) -> Dict[str, List[dict]]:
 
 def fixed_rates(properties: Any, active: Callable[[dict], Optional[dict]], calculate: Callable[[dict, dict], dict], today: date) -> List[dict]:
     """The property loans whose fixed rate ends in this month or one of the next twelve, soonest first: {"property", "name", "loan",
-    "until": "2027-03"}. active: a property's active calculation; calculate: its result (only for a property with such a
+    "until": "2027-03", "debt": what is left of the loan then (None: not calculated)}. active: a property's active calculation; calculate: its result (only for a property with such a
     loan) -- a loan paid off or a property sold by the end of that year needs no follow-up."""
     now, out = today.year * 12 + today.month - 1, []
     for im in properties if isinstance(properties, list) else []:
@@ -76,13 +76,16 @@ def fixed_rates(properties: Any, active: Callable[[dict], Optional[dict]], calcu
             res = calculate(im, inputs)
             years = {j["year"]: j for j in res["years"]}
             sold = max(years) if years and res["figures"]["sold"] else None
+            months = {m["month"]: m["loans"] for m in res.get("months") or []}
         except Exception:                      # (a calculation that cannot be made says so itself: the date stands all the same)
-            years, sold = {}, None
+            years, sold, months = {}, None, {}
         for until, name in ending:
             year = until // 12
             loan = (years.get(year) or {}).get("loans", {}).get(name)
             if (sold is not None and sold <= year) or (loan is not None and abs(loan["balance_amount"]) < 0.5):
                 continue
-            out.append({"property": str(im.get("id") or ""), "name": str(im.get("name") or ""), "loan": name,
-                        "until": "%04d-%02d" % (until // 12, until % 12 + 1)})
+            key = "%04d-%02d" % (until // 12, until % 12 + 1)
+            then = (months.get(key) or {}).get(name)
+            out.append({"property": str(im.get("id") or ""), "name": str(im.get("name") or ""), "loan": name, "until": key,
+                        "debt": -then["balance_amount"] + 0.0 if then else None})
     return sorted(out, key=lambda x: (x["until"], x["name"], x["loan"]))

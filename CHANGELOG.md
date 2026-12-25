@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.320 (2026-12-25 16:26)
+- Fristen & Termine: neue Seite mit allen Fristen der nächsten zwölf Monate, nach Monat, Überfälliges oben – über „Nächste Termine“ in der Übersicht
+- Fristen & Termine: eigene Termine (auf Wunsch jährlich, je Bereich oder Investition), Abhaken, wo Kontor es nicht selbst erkennt
+- Konten & Regeln → Steuer: wer die Steuererklärungen je Bereich abgibt – danach die gesetzliche Frist mit und ohne Berater
+- Übersicht: Kachel „Nächste Termine“ unter „Offen“, ohne Wiederholung
+
 ## 3.18.319 (2026-12-25 16:08)
 - Bedienung: Nach dem Umlegen eines Schalters mit der Leertaste bleibt der Fokus auf ihm – vorher begann Tab wieder oben auf der Seite
 - Bedienung: Mit Tab verschwindet nichts mehr hinter der Leiste mit „Speichern“ am unteren Rand

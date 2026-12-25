@@ -38,7 +38,7 @@ import threading
 import time
 import unicodedata
 from datetime import date, datetime, timedelta
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlparse
 
 import netlog
@@ -140,6 +140,11 @@ GENERIC = {"bank", "banken", "sparkasse", "volksbank", "konto", "konten", "girok
            "kinder", "gebuehren", "umbuchung", "umbuchungen", "transfer", "abonnements", "medien", "drogerie", "essen", "trinken", "kultur",
            "einkaufen", "shopping", "haustiere", "arbeit", "beruf", "sonstige", "allgemein", "privatentnahme", "kapitalertraege", "dividenden",
            "erstattung", "erstattungen", "food", "travel", "health", "insurance", "salary", "rent", "utilities", "other", "misc"}
+# ... nor do these in a date of your own under Fristen & Termine (folded like the above): what one is usually about
+DATE_WORDS = {"termin", "termine", "frist", "fristen", "kuendigung", "kuendigen", "vertrag", "vertraege", "verlaengern", "verlaengerung", "ablauf", "beitrag", "beitraege",
+              "zahlen", "bezahlen", "pruefen", "abgeben", "abgabe", "einreichen", "erneuern", "jaehrlich", "monatlich", "januar", "februar", "april", "august", "september",
+              "oktober", "november", "dezember", "grundsteuer", "gewerbesteuer", "umsatzsteuer", "einkommensteuer", "koerperschaftsteuer", "steuererklaerung", "steuerbescheid",
+              "jahresabschluss", "bilanz", "gesellschafterversammlung", "eigentuemerversammlung", "versammlung", "wartung", "heizung", "notar", "notartermin", "steuerberater"}
 # legal forms and what goes with them: left out when a name is compared (Beispiel GmbH = Beispiel; Müller und Söhne = Müller u. Söhne)
 LEGAL = {"gbr", "egbr", "gmbh", "mbh", "kg", "ug", "ag", "e", "v", "ev", "ohg", "se", "kgaa", "co", "haftungsbeschraenkt", "partg", "partgmbb",
          "eg", "ek", "inc", "ltd", "llc", "plc", "sa", "sarl", "bv", "nv", "und", "i", "gr", "gruendung", "u", "and", "cie"}
@@ -509,9 +514,9 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
     def ref(v: Any) -> None:                             # an account in a rule: "UUID | Name"
         name(str(v).split("|", 1)[1] if "|" in str(v or "") else "" if re.fullmatch(r"[0-9A-Fa-f-]{30,}", str(v or "").strip()) else v)
 
-    def note(v: Any) -> None:                            # free text: its words as whole words only
+    def note(v: Any, usual: Iterable[str] = ()) -> None:      # free text: its words as whole words only
         for t in _fold(v).split():
-            if len(t) >= 5 and t.isalpha() and t not in GENERIC:
+            if len(t) >= 5 and t.isalpha() and t not in GENERIC and t not in usual:
                 phrases.add(t)
         codes(v)
 
@@ -631,6 +636,9 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         name(c.get("category"), own=False)
     for k in ("real_estate", "loans", "companies", "tax", "not_book"):       # the figures you typed in: purchase price, rent, loans, a year's interest base ...
         figures(cfg.get(k), typed=True)
+    for e in dicts((cfg.get("deadlines") or {}).get("own") if isinstance(cfg.get("deadlines"), dict) else None):       # your own dates (on their page, which the model can read)
+        note(e.get("text"), DATE_WORDS)
+        codes(e.get("text"))
     ds = ds if isinstance(ds, dict) else {}
     for v in (ds.get("area_names") or {}).values():
         name(v)

@@ -397,6 +397,11 @@ Soll (vereinbart; default: a sale counts in the month its text names, else the m
 Fristverlängerung = Dauerfristverlängerung (due a month later). An area with a return gets the tab Steuer → Umsatzsteuer (tax.vat).
 Saved by itself with every change.
 
+## accounts.returns — Steuererklärungen
+One row per area: who files its yearly tax returns – "nicht festgelegt" (default: no deadline is shown, the page Fristen & Termine
+says so), "ich selbst" (31 July of the next year), "Steuerberater" (last day of February of the year after that) or "keine
+nötig". Only the deadlines on Fristen & Termine follow from it (deadlines.list). Saved by itself with every change.
+
 ## accounts.vatrates — Umsatzsteuer je Kategorie
 Every category of the payments of the areas set to file a return (all years), sales first, each with what it is for the return:
 "Einnahme 19 %", "Einnahme 7 %", "Einnahme steuerfrei" (a sale without input tax deduction, Kz 48), "Ausgabe 19 %", "Ausgabe 7 %"

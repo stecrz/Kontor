@@ -54,6 +54,7 @@ import mm_categories
 import mm_history
 import realestate
 import reminders
+import deadlines
 import depreciation
 import service_charges
 import leases
@@ -312,9 +313,130 @@ def reminders_of(app: "App") -> dict:
             if any(due.values()):
                 out["vat"].append(dict(due, area=area["id"], name=area["name"]))
     if reminders.on(app.config, "fixed_rate"):
-        out["fixed_rate"] = reminders.fixed_rates(app.config.get("real_estate"), immo_active,
-                                                  lambda im, inputs: realestate.berechne(property_inputs(app.config, im, inputs), today), today)
+        ticks = (app.config.get("deadlines") or {}).get("done") or {}          # (ticked off under Fristen: said no more)
+        out["fixed_rate"] = [{k: v for k, v in x.items() if k != "debt"} for x in rates_ending(app, today)
+                             if "rate:%s:%s:%s" % (x["property"], x["loan"], x["until"]) not in ticks]
     return out
+
+
+def rates_ending(app: "App", today: date) -> List[dict]:
+    """The property loans whose fixed rate ends within twelve months (reminders.fixed_rates), over their active calculation."""
+    return reminders.fixed_rates(app.config.get("real_estate"), immo_active,
+                                 lambda im, inputs: realestate.berechne(property_inputs(app.config, im, inputs), today), today)
+
+
+def deadlines_of(app: "App") -> dict:
+    """Fristen & Termine: the dates of the next twelve months (deadlines.py), each source asked for its own reckoning. {"today",
+    "until", "items", "own" (your dates as kept), "owners" (what one can belong to), "gaps": what the list cannot say -- a
+    source that failed is named, never left out in silence}."""
+    import vat as vat_mod
+    from report import _event_months
+    today, cfg = date.today(), app.config
+    kept = deadlines.clean(cfg.get("deadlines"))
+    st = cfg.get("tax") or {}
+    areas = bereiche_for(app.ledger, cfg) if app.ledger is not None else []
+    props = [im for im in cfg.get("real_estate") or [] if isinstance(im, dict)]
+    items: List[dict] = []
+    gaps: List[dict] = []
+
+    def take(what: str, href: str, make: Callable[[], List[dict]]) -> None:
+        try:
+            items.extend(make())
+        except Exception as e:          # (one source in trouble takes only its own dates with it -- and the page says which)
+            log.warning("Deadlines: a source failed (%s)", type(e).__name__)
+            gaps.append({"text": tr("dl_luecke", what), "href": href})
+
+    filed, chosen = st.get("vat_filed") or {}, st.get("returns") or {}
+    for b in areas:
+        files_vat = vat_mod.settings(cfg, b["id"]) is not None
+        if files_vat:
+            def of_vat() -> List[dict]:          # (asked at once, below)
+                years = vat_returns(app, b["id"], [today.year - 1, today.year, today.year + 1]) or {}
+                mine = filed.get(b["id"])
+                return deadlines.vat(b, years, mine, today, reminders.on(cfg, "vat")) + deadlines.special_prepayment(b, years, mine, today)
+            take("%s · %s" % (tr("dl_q_ust"), b["name"]), "#tax/vat", of_vat)
+        take("%s · %s" % (tr("dl_q_steuer"), b["name"]), "#accounts/tax", lambda: deadlines.tax_returns(b, chosen.get(b["id"]), files_vat, today))
+    open_ = [b for b in areas if b["id"] not in chosen]
+    if open_:
+        gaps.append({"text": tr("dl_steuer_offen", ", ".join(b["name"] for b in open_)), "href": "#accounts/tax"})
+    if app.ledger is None:
+        gaps.append({"text": tr("dl_keine_umsaetze"), "href": "#settings/moneymoney"})
+    owner = {str(im.get("id")): str(im.get("area") or "") for im in props}
+    ending: List[dict] = []
+
+    def of_rates() -> List[dict]:
+        ending.extend(rates_ending(app, today))
+        return deadlines.fixed_rates(ending, owner, reminders.on(cfg, "fixed_rate"))
+    take(tr("dl_rate"), "#properties", of_rates)
+    series, told, due = price_index.known(app.price_state()), leases.told_of(app.letters_issued()), app.charges_due()
+    for im in props:
+        pid, name = str(im.get("id")), str(im.get("name") or "")
+        at = "#properties/%s" % quote(pid, safe="")
+        inputs = (immo_active(im) or {}).get("inputs")
+        if isinstance(inputs, dict) and inputs.get("loans"):
+            take("%s · %s" % (tr("dl_q_darlehen"), name), at + "?tab=calc",
+                 lambda: deadlines.loans(im, inputs, realestate.berechne(property_inputs(cfg, im, inputs), today), today, ending))
+        if im.get("leases"):
+            def of_leases() -> List[dict]:
+                state = app.letter_state(pid)
+                got, bad = deadlines.tenancies(im, series, told, {k: v["due"] for k, v in state.items() if v["needed"] and v["issued"]}, today)
+                if bad:
+                    gaps.append({"text": tr("dl_vertrag_offen", name), "href": at + "?tab=leases"})
+                return got
+            take("%s · %s" % (tr("dl_q_miete"), name), at + "?tab=leases", of_leases)
+        take("%s · %s" % (tr("dl_q_nk"), name), at + "?tab=charges", lambda: deadlines.charges(im, due.get(pid) or []))
+    planned, shown = app.plan_all()["areas"], app.dataset().get("areas") or {}
+    for b in areas:
+        take("%s · %s" % (tr("dl_q_plan"), b["name"]), "#planning",
+             lambda: deadlines.events(b, (planned.get(b["id"]) or {}).get("events"), today, _event_months)
+             + deadlines.cash(b, ((shown.get(b["id"]) or {}).get("plan_figures") or {}).get("below_zero"), today, reminders.on(cfg, "cash")))
+    names = {"area:%s" % b["id"]: b["name"] for b in areas}
+    whose = {k: k.partition(":")[2] for k in names}
+    for kind, xs in (("property", props), ("investment", [x for x in cfg.get("investments") or [] if isinstance(x, dict)])):
+        names.update({"%s:%s" % (kind, x.get("id")): str(x.get("name") or "") for x in xs})
+        whose.update({"%s:%s" % (kind, x.get("id")): str(x.get("area") or "") for x in xs})
+    items += deadlines.own(kept["own"], names, today, whose)
+    return {"today": today.isoformat(), "until": deadlines.until(today).isoformat(), "items": deadlines.gather(items, kept["done"], today),
+            "own": kept["own"], "owners": [{"id": k, "name": v, "area": whose[k]} for k, v in names.items()], "gaps": gaps}
+
+
+def deadlines_change(app: "App", body: dict) -> Tuple[int, dict]:
+    """Fristen & Termine: a date of your own saved (own_save: "entry") or deleted (own_delete: "id"), a date ticked off or
+    taken back (done: "key", "on") -- the answer: the list as it stands then."""
+    act, today = str(body.get("action") or ""), date.today()
+    with RULES_LOCK:                          # (read, changed and saved in one go: nothing saved meanwhile is lost)
+        kept = deadlines.clean(app.config.get("deadlines"))
+        if act == "own_save":
+            e = deadlines.entry(body["entry"]) if isinstance(body.get("entry"), dict) else None
+            if e is None:
+                return 400, {"error": tr("dl_eintrag_ungueltig")}
+            old = next((x for x in kept["own"] if x["id"] == e["id"]), None)
+            if old is None and len(kept["own"]) >= deadlines.MOST_OWN:
+                return 400, {"error": tr("dl_zu_viele", deadlines.MOST_OWN)}
+            if old is None and e["id"]:          # (deleted meanwhile in another window)
+                return 404, {"error": tr("dl_eintrag_weg")}
+            same = old is not None and (old["date"], old["yearly"]) == (e["date"], e["yearly"])
+            e.update(id=old["id"] if old else secrets.token_hex(6), added=old["added"] if same else today.isoformat())
+            kept["own"] = [e if x is old else x for x in kept["own"]] + ([] if old else [e])
+        elif act == "own_delete":
+            left = [x for x in kept["own"] if x["id"] != str(body.get("id"))]
+            if len(left) == len(kept["own"]):
+                return 404, {"error": tr("dl_eintrag_weg")}
+            kept["own"] = left
+            kept["done"] = {k: d for k, d in kept["done"].items() if not k.startswith("own:%s:" % body.get("id"))}
+        elif act == "done":
+            key = body.get("key")
+            if not isinstance(key, str) or len(key) > 400 or key.partition(":")[0] not in deadlines.TICKS:          # (only what Kontor does not see)
+                return 400, {"error": tr("dl_haken_ungueltig")}
+            kept["done"].pop(key, None)
+            if body.get("on") is not False:
+                kept["done"][key] = today.isoformat()
+        else:
+            return 400, {"error": tr("s_unbekannte_aktion")}
+        kept["done"] = deadlines.pruned(kept["done"], kept["own"], today)
+        app.save_config(dict(copy.deepcopy(app.config), deadlines=kept))
+    log.info("Deadlines: %s", act)
+    return 200, dict(deadlines_of(app), ok=True)
 
 
 def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
@@ -5198,7 +5320,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
-                      "/api/price_index", "/api/reminders", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
+                      "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
@@ -5206,7 +5328,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/r
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
-                       "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments",
+                       "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
                        "/api/assistant/ask", "/api/assistant/add", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
                        "/api/assistant/listen", "/api/assistant/transcribe", "/api/assistant/attach", "/api/assistant/chats/delete", "/api/assistant/undo",
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
@@ -7689,6 +7811,8 @@ def make_handler(app: App):
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_steuerpaket_kein_bereich")})
             if path == "/api/reminders":                    # what Kontor points out by itself under "Offen": deadlines (reminders.py)
                 return self._json(200, reminders_of(app))
+            if path == "/api/deadlines":                    # Fristen & Termine: the dates of the next twelve months (deadlines.py)
+                return self._json(200, deadlines_of(app))
             if path == "/api/vat/rates":                    # the categories of these areas with their VAT (Konten & Regeln → Steuer)
                 return self._json(200, {"rates": vat_rates(app, [a for a in str(q.get("areas") or "").split(",") if a][:50])})
             if path == "/api/receipts":
@@ -8679,7 +8803,7 @@ def make_handler(app: App):
                 with RULES_LOCK:                          # read, checked and saved in one go: what a sync follows meanwhile, a booking held back stay
                     seen = body.get("seen")
                     if isinstance(seen, dict):                       # what the page was drawn from: another window's change stays
-                        own = set(RULE_SECTIONS) | {"not_book", "assistant"}       # taken care of on their own (below)
+                        own = set(RULE_SECTIONS) | {"not_book", "deadlines", "assistant"}       # taken care of on their own (below)
                         if app.DEMO:                                 # ... and what the demo keeps as it is, whatever a page shows or sends
                             own |= set(DEMO_FIXED)                   # (its pages are drawn without its folder: never "changed meanwhile")
                         try:
@@ -8696,6 +8820,7 @@ def make_handler(app: App):
                         cfg = {k: v for k, v in cfg.items() if k not in DEMO_FIXED}         # port, address, certificate, access ... as they are
                         cfg.update({k: copy.deepcopy(app.config[k]) for k in DEMO_FIXED if k in app.config})
                     cfg = dict(cfg, not_book=copy.deepcopy(app.config.get("not_book") or []),     # changed only under Auto bookings
+                               deadlines=copy.deepcopy(app.config.get("deadlines") or {}),       # ... under Fristen & Termine
                                assistant=copy.deepcopy(app.config.get("assistant") or {}))       # and only under Einstellungen -> Assistent
                     b = (cfg.get("ui") or {}).get("bind", "127.0.0.1") or "127.0.0.1"
                     if not bind_allowed(b):
@@ -9056,6 +9181,8 @@ def make_handler(app: App):
                 return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
             if path == "/api/investments":
                 return self._investments(body, mac)
+            if path == "/api/deadlines":
+                return self._json(*deadlines_change(app, body))
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
             if path == "/api/report/rebuild":

@@ -24,6 +24,7 @@ from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_
 import mm_categories
 import plan_names
 import investments
+import deadlines
 import depreciation
 import leases
 import letters
@@ -70,6 +71,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "not_book": [],      # bookings of the rules you chose not to book: {"key": account|mark, "date", "amount", "account", "kind", "text", "rule", "since"}
     "updates": {"repo": "stecrz/Kontor", "check_mode": "daily"},   # check_mode: daily | weekly | off
     "reminders": {"vat": True, "fixed_rate": True, "cash": True},   # what Kontor points out by itself under "Offen" (reminders.py)
+    "deadlines": {"own": [], "done": {}},     # Fristen & Termine (deadlines.py): your own dates; the ticks (key -> its day). Changed only there
     "assistant": {},     # the assistant (assistant.py: its switch, model, rights): changed only under Einstellungen -> Assistent, at the Mac
     "ui": {"lock_minutes": 15, "touchid": True, "port": 8765, "bind": "127.0.0.1", "tls_cert": "", "tls_key": "", "webapp": False},
 }
@@ -343,6 +345,10 @@ def _shape(cfg: dict) -> dict:
             st["entities"] = [e for e in st["entities"] if isinstance(e, (str, dict))] if isinstance(st["entities"], list) else []
         _clean_vat(st)
         _clean_rental(st)
+        if "returns" in st:
+            st["returns"] = deadlines.clean_returns(st["returns"])
+    if "deadlines" in cfg:
+        cfg["deadlines"] = deadlines.clean(cfg["deadlines"])
     for im in cfg.get("real_estate") or []:
         if "loan_accounts" in im:
             im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)} if isinstance(im["loan_accounts"], dict) else {}
@@ -3011,6 +3017,7 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     cfg.pop("ui", None)
     cfg.pop("updates", None)
     cfg.pop("not_book", None)                 # decisions about bookings in your MoneyMoney: they stay here
+    cfg.pop("deadlines", None)                # your own dates and ticks, too
     for k in KEPT_TAX:                        # ... and so do your years at the turn of the year (payments, IBANs of who paid) and
         (cfg.get("tax") or {}).pop(k, None)   # the VAT returns you filed (your figures)
     cfg.pop("assistant", None)                # so do the assistant's rights
@@ -3135,7 +3142,7 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
         raise ValueError(tr("s_keine_einstellungsdatei"))
     check_file_version(pkg)
     inc = _shape(copy.deepcopy(pkg["config"]))      # of the wrong kind: dropped before it could replace a setting of yours
-    for k in ("ui", "updates", "not_book", "assistant", "dry_run"):
+    for k in ("ui", "updates", "not_book", "deadlines", "assistant", "dry_run"):
         inc.pop(k, None)
     if isinstance(inc.get("receipts"), dict):      # where your receipts lie: yours
         for k in ("folder", "folder_confirmed"):
@@ -3145,6 +3152,10 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
     if isinstance(inc.get("tax"), dict):           # your years at the turn of the year and the VAT returns you filed: yours (no
         for k in KEPT_TAX:                         # export carries them; one that does never replaces them)
             inc["tax"].pop(k, None)
+        if isinstance(inc["tax"].get("returns"), dict):      # who files the tax returns: chosen here, today (what was due before is
+            mine = (current.get("tax") or {}).get("returns") or {}          # not told as missed) -- the same choice as yours: since when you made it
+            for k, c in inc["tax"]["returns"].items():
+                c["since"] = mine[k]["since"] if (mine.get(k) or {}).get("by") == c["by"] else date.today().isoformat()
     mapping = mapping or {}
     unresolved: List[dict] = []
     report: List[str] = []
@@ -3277,6 +3288,7 @@ def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names
     cfg = copy.deepcopy(config)
     cfg.pop("ui", None)
     cfg["not_book"] = len(cfg.get("not_book") or [])        # only how many (amounts and texts stay out)
+    cfg["deadlines"] = {k: len(v) for k, v in deadlines.clean(cfg.get("deadlines")).items()}
     kfd = cfg.get("cashflow") if isinstance(cfg.get("cashflow"), dict) else {}
     if kfd.get("recipient_to_account"):                                # recipients (names, IBANs): only how many per area
         kfd["recipient_to_account"] = {"Bereich%d" % i: len(m or {}) for i, m in enumerate(kfd["recipient_to_account"].values())}

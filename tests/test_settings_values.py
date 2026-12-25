@@ -47,7 +47,7 @@ PLACES = {("receipts", "folder"), ("ui", "tls_cert"), ("ui", "tls_key")}
 # a key that names one thing of a world (an account, a category, a list's place): the same setting in every world
 SPECIFIC = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-|\\| \| |^dw\d+$|^k\d+$|^b\d+$")
 # the pages that change settings -- what each takes from the request is read from the service's code
-PAGES = ("/api/plan", "/api/assistant/settings", "/api/categories/positions", "/api/categories/areas", "/api/language", "/api/sync")
+PAGES = ("/api/plan", "/api/assistant/settings", "/api/categories/positions", "/api/categories/areas", "/api/language", "/api/sync", "/api/deadlines")
 
 
 def page_fields(path):
@@ -269,6 +269,8 @@ class Found(unittest.TestCase):
                 ("tax.rental_rows", lambda c: c["tax"].__setitem__("rental_rows", {"A": 3, "B": ["admin"], "C": "admin", "D": "afa_building"}), lambda c: c["tax"]["rental_rows"] == {"C": "admin"}),
                 ("tax.hoa", lambda c: c["tax"].__setitem__("hoa", {"m": {"A": {"2025": {"reserve": "x", "admin": -1, "used": 5}, "25": {"used": 5}}, "B": 3, "C": {"2025": []}}, "p": 3}),
                  lambda c: c["tax"]["hoa"] == {"m": {"A": {"2025": {"used": 5.0}}}}),
+                ("tax.returns", lambda c: c["tax"].__setitem__("returns", {"a": 5, "b": {"by": ["self"]}, "c": {"by": "self", "since": 7}}), lambda c: c["tax"]["returns"] == {"c": {"by": "self", "since": ""}}),
+                ("deadlines", lambda c: c.__setitem__("deadlines", 5), lambda c: len(c["deadlines"]["own"]) == 7),          # (changed on its own page only)
                 ("schedule.full_read_days", lambda c: c["schedule"].__setitem__("full_read_days", []), lambda c: c["schedule"]["full_read_days"] == 30),
                 ("dry_run", lambda c: c.__setitem__("dry_run", "no"), lambda c: c["dry_run"] is True),
                 ("a category's account", lambda c: c["cashflow"].setdefault("category_to_account", {}).__setitem__("X\\Y", 2),
@@ -311,6 +313,9 @@ class Found(unittest.TestCase):
                            ("/api/plan", {"area": area, "event": "x"}), ("/api/plan", {"area": area, "appreciation": {"a": {"percent_pa": "NaN"}}}),
                            ("/api/categories/positions", {"positions": "x"}), ("/api/categories/positions", {"accounts": 5}),
                            ("/api/categories/positions", {"positions": {"Lebenshaltung": ["x"]}}),
+                           ("/api/deadlines", {"action": "own_save", "entry": "x"}), ("/api/deadlines", {"action": "own_save", "entry": {"text": ["x"], "date": 5}}),
+                           ("/api/deadlines", {"action": "own_save", "entry": {"text": "x", "date": "2026-02-30"}}), ("/api/deadlines", {"action": ["done"]}),
+                           ("/api/deadlines", {"action": "done", "key": "vat:a:2026-01"}), ("/api/deadlines", {"action": "done", "key": ["own:x"]}),
                            ("/api/assistant/settings", {"check_mode": ["daily"]}), ("/api/assistant/settings", {"sandbox": {"x": 1}})):
             with self.subTest(path=path, body=body):
                 code, r = self.svc.call(path, body)

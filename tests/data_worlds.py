@@ -662,7 +662,8 @@ class World:
             "updates": {"check_mode": "aus"},
             "receipts": {"folder": receipts_dir, "subfolder": "{year}/{entity}", "folder_confirmed": True},
             "ui": {"lock_minutes": 15, "port": 0},
-            "tax": dict(self.vat(), **self.rental()),
+            "tax": dict(self.vat(), returns=self.returns(), **self.rental()),
+            "deadlines": self.own_dates(),
         }
         return cfg
 
@@ -685,6 +686,26 @@ class World:
                 out["vat_rates"][path.replace("\\", " / ")] = vat_mod.CHOICES[n // 4 % len(vat_mod.CHOICES)]
         out["vat_of"] = {str(x["id"]): marks[x["id"] // 9 % len(marks)] for x in self.txs if x["id"] % 9 == 4}
         return out
+
+    def returns(self) -> Dict:
+        """Who files each area's tax returns (Konten & Regeln -> Steuer), from its key: yourself, an adviser, none, not said; since
+        a year ago or since today."""
+        since = (self.today.replace(year=self.today.year - 1, day=1).isoformat(), self.today.isoformat())
+        n = {k: sum(map(ord, k)) for k, _name, _kind, _share in self.areas}
+        return {uid(k): {"by": ("self", "advisor", "none")[v % 4], "since": since[v // 4 % 2]} for k, v in n.items() if v % 4 < 3}
+
+    def own_dates(self) -> Dict:
+        """Dates of your own (Fristen & Termine), from the areas' and properties' keys: past, today, the last day of the list, 29
+        February each year, one long ago each year, one far ahead; with long text, markup, umlauts."""
+        y, own = self.today.year, []
+        owners = ["", "area:" + uid(self.areas[0][0]), "area:weg"] + ["property:dw%d" % i for i in range(len(self.properties))]
+        days = [("%d-02-29" % (y // 4 * 4), True), (self.today.isoformat(), False), ("%d-11-30" % (y - 9), True), ((self.today - timedelta(days=9)).isoformat(), False),
+                ((self.today - timedelta(days=500)).isoformat(), False), ("%d-12-31" % (y + 1), False), ("%d-01-01" % (y + 5), True)]
+        texts = ["Heizung prüfen", "<b>Müller & Söhne</b>; \\ , \"x\"", "Ä" * 200, "Versicherung kündigen"]
+        for i, (d, yearly) in enumerate(days):
+            n = i + len(self.areas) + len(self.properties)
+            own.append({"id": "own%d" % i, "text": texts[n % len(texts)], "date": d, "yearly": yearly, "owner": owners[n % len(owners)], "added": self.start.isoformat()})
+        return {"own": own, "done": {}}
 
     def rental(self) -> Dict:
         """Steuer -> Anlage V: a line of its own for one category in five, from its path; what the owners' association's statement

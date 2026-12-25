@@ -37,6 +37,11 @@ One field for everything, like Spotlight: **Search** at the top of the menu or �
 
 Under **To do** Kontor also points out VAT returns due, fixed rates that end and cash falling below zero according to the plan; each kind can be switched off under **Settings → General**.
 
+<a id="deadlines"></a>
+### Deadlines & dates
+
+All deadlines and dates of the next twelve months on one page, by month – VAT and tax returns, loans, leases, service charge statements, planned events and dates of your own; opened from the overview under **Next dates**.
+
 <a id="kontor-and-moneymoney"></a>
 ## What MoneyMoney does and what Kontor does
 

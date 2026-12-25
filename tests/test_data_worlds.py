@@ -51,6 +51,7 @@ import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
 import receipts                       # noqa: E402
 import rental_form                    # noqa: E402
+import deadlines                      # noqa: E402
 import vat as vat_mod                 # noqa: E402
 from service import App, make_handler  # noqa: E402
 
@@ -393,7 +394,7 @@ def get_requests(w, ds):
     """Every request the pages read with (GET), for this world."""
     year = str(w.today.year)
     out = ["/api/status", "/api/status?fresh=1", "/api/dataset", "/api/config", "/api/accounts", "/api/categories",
-           "/api/sync", "/api/runs", "/api/log", "/api/receipts?files=1", "/api/assistant/status", "/api/assistant/chats",
+           "/api/reminders", "/api/deadlines", "/api/sync", "/api/runs", "/api/log", "/api/receipts?files=1", "/api/assistant/status", "/api/assistant/chats",
            "/api/assistant/changes", "/api/help", "/api/categories/proposals", "/api/categories/written", "/api/categories/positions",
            "/api/categories/unassigned?min=", "/api/categories/unassigned?year=%s&min=" % year, "/api/offline/verifier", "/api/timemachine", "/api/python",
            "/api/transactions", "/api/transactions?limit=5000", "/api/transactions?q=" + urllib.parse.quote(D.LONG_WORD[:20]),
@@ -765,6 +766,7 @@ def check_transaction_list(t, run):
     check_vat(t, run, random.Random(len(rows) * 7919 + 5))
     check_forms(t, run, random.Random(len(rows) * 7907 + 3))
     check_reminders(t, run, random.Random(len(rows) * 6113 + 7))
+    check_deadlines(t, run, random.Random(len(rows) * 6121 + 13))
     check_search_options(t, run, rows, random.Random(len(rows) * 104729 + 11))
 
 
@@ -1014,6 +1016,128 @@ def check_reminders(t, run, rnd):
         t.assertEqual(run.call("/api/reminders")[1], dict(r, **({off: []} if off in r else {})), off)
     finally:
         app.config = was
+
+
+def check_deadlines(t, run, rnd):
+    """Fristen & Termine on this world, with leases, planned events and special repayments made up for it: in order, no key
+    twice, nothing past its day unless overdue or done, nothing beyond the last day; no source fell over (none is left out in
+    silence); each source's dates are its own page's -- the returns' due days (a Sunday, a holiday moved), what "Offen" calls
+    due or overdue, the loans, the statements --; your own dates each on every day they fall on; a tick kept and taken back,
+    a date of your own entered, changed, deleted: the list as before; the settings are put back."""
+    app, today = run.app, run.w.today
+    was = copy.deepcopy(app.config)
+    month = lambda n: "%04d-%02d" % ((today.year * 12 + today.month - 1 + n) // 12, (today.year * 12 + today.month - 1 + n) % 12 + 1)
+    try:
+        cfg = copy.deepcopy(app.config)
+        for im in cfg.get("real_estate") or []:
+            im["charges"] = {"start": rnd.choice([1, 1, 7, 12])}
+            im["leases"] = []
+            for k in range(rnd.randint(1, 3)):
+                first = month(-rnd.randint(1, 60))
+                adjust = rnd.choice([{"kind": "none"}, {"kind": "index", "index": {"base_month": first, "threshold_percent": rnd.choice([0, 5, 10]), "min_months": rnd.choice([0, 12]), "effective": rnd.choice(["notice_second", "notice_next", "auto"])}},
+                                     {"kind": "steps", "steps": [{"from": month(n), "net": rnd.choice([700, 900.5, 1000])} for n in sorted(rnd.sample(range(-3, 20), 3))]},
+                                     {"kind": "percent", "percent": rnd.choice([1.5, 3]), "every_months": rnd.choice([6, 12, 24])}])
+                rents = [{"from": first, "net": rnd.choice([350.0, 812.5, 99999.99]), "utilities": rnd.choice([0, 88.88]), "reason": "start"}]
+                if rnd.random() < 0.4:
+                    rents.append({"from": month(rnd.randint(1, 14)), "net": rnd.choice([400.0, 900.0]), "reason": rnd.choice(["agreement", "step"])})
+                im["leases"].append(dict({"id": "l%d" % k, "tenant": rnd.choice(["Mieter %d" % k, "", "A · B GmbH"]), "units": [{"name": "Einheit %d" % k, "kind": rnd.choice(["housing", "commercial"]), "area_sqm": 50}],
+                                          "start": first, "rents": rents, "adjust": adjust}, **({"end": month(rnd.randint(-1, 14))} if rnd.random() < 0.4 else {})))
+            for c in im["calcs"]:
+                for ln in c["inputs"].get("loans") or []:
+                    ln.update(rnd.choice([{}, {"special_repayment_max_pa": 5000}, {"special_repayments": [{"date": month(rnd.randint(0, 12)) + "-15", "amount": 1000}]}, {"maturity": month(rnd.randint(0, 13)), "maturity_kind": "payback"},
+                                          (lambda m: {"maturity": m, "fixed_rate_until": m, "maturity_kind": rnd.choice(["payback", "open"])})(month(rnd.randint(0, 13)))]))
+        app.config = core.merged_config(cfg)
+        code, r = run.call("/api/deadlines")
+        t.assertEqual(code, 200, r)
+        items, last = r["items"], date.fromisoformat(r["until"])
+        t.assertEqual((r["today"], last), (today.isoformat(), deadlines.until(today)))
+        t.assertEqual([g["text"] for g in r["gaps"] if service.tr("dl_luecke", "").strip(" :–") in g["text"]], [], "a source fell over")
+        t.assertEqual([x["date"] for x in items], sorted(x["date"] for x in items))
+        t.assertEqual(len({x["key"] for x in items}), len(items))
+        for x in items:
+            d = date.fromisoformat(x["date"])
+            t.assertTrue(d >= today or x["overdue"], x)
+            t.assertLessEqual(d, last, x)
+            t.assertTrue(x["title"] and (x["href"].startswith("#") or x.get("own")), x)
+            t.assertFalse(x["done"], x)
+            if x["month_only"]:
+                t.assertEqual((d + timedelta(days=1)).day, 1, x)
+        kind = lambda k: [x for x in items if x["kind"] == k]
+        # the VAT returns: the tax page's periods, each on its due day; "now" those "Offen" names
+        point = {x["area"]: x for x in run.call("/api/reminders")[1]["vat"]}
+        areas = sorted((app.config.get("tax") or {}).get("vat") or {})
+        for a in areas:
+            ps = {p["key"]: p for y in (today.year - 1, today.year, today.year + 1) for p in run.call("/api/vat?entity=%s&year=%d" % (urllib.parse.quote(a), y))[1]["periods"]}
+            mine = {x["key"].split(":")[-1]: x for x in kind("vat") if x["area"] == a}
+            named = {p["key"] for k in ("overdue", "open") for p in point.get(a, {}).get(k) or []}
+            t.assertEqual({k: x["date"] for k, x in mine.items()}, {k: p["due"] for k, p in ps.items() if k in named or p["state"] in ("running", "ahead", "open") and today <= date.fromisoformat(p["due"]) <= last}, a)
+            t.assertEqual({k for k, x in mine.items() if x["now"]}, named, a)
+            for x in mine.values():
+                d = date.fromisoformat(x["date"])
+                t.assertTrue(d.weekday() < 5 and d not in vat_mod.holidays(d.year), x)
+        t.assertEqual({x["area"] for x in kind("vat")} - set(areas), set())
+        # the tax returns: only where you said who files them, the statutory day for that year
+        chosen = app.config["tax"].get("returns") or {}
+        for x in kind("returns"):
+            y = int(x["key"].split(":")[-1])
+            d = date(y + 1, 7, 31) if chosen[x["area"]]["by"] == "self" else date(y + 2, 3, 1) - timedelta(days=1)
+            while d.weekday() > 4 or d in vat_mod.holidays(d.year):
+                d += timedelta(days=1)
+            t.assertEqual(x["date"], d.isoformat(), x)
+        # the loans whose fixed rate ends; the statements due
+        rates = run.call("/api/reminders")[1]["fixed_rate"]
+        t.assertEqual(sorted((x["property"], x["date"][:7]) for x in kind("rate")), sorted((x["property"], x["until"]) for x in rates))
+        # a loan that falls due with something still owed is never left out: under its fixed rate's end that month, else by itself
+        for im in app.config.get("real_estate") or []:
+            inputs = (core.immo_active(im) or {}).get("inputs") or {}
+            for ln in [x for x in inputs.get("loans") or [] if str(x.get("maturity") or "")[:7] and today.strftime("%Y-%m") <= str(x["maturity"])[:7] <= last.strftime("%Y-%m")]:
+                m = str(ln["maturity"])[:7]
+                res = next((x["loans"].get(str(ln.get("name") or "")) for x in realestate.berechne(core.property_inputs(app.config, im, inputs), today)["months"] if x["month"] == m), None)
+                owed = res["special_repayment" if ln.get("maturity_kind") == "payback" else "balance_amount"] if res else 0
+                end = (date(int(m[:4]) + int(m[5:]) // 12, int(m[5:]) % 12 + 1, 1) - timedelta(days=1)).isoformat()
+                there = [x for x in items if x["kind"] in ("loan_end", "rate") and x.get("property") == im["id"] and x["date"] == end and x["key"].split(":")[2] == str(ln.get("name") or "")]
+                if end <= last.isoformat() and owed <= -0.5:
+                    t.assertEqual(len(there), 1, (im["name"], ln, owed))
+        dues = app.charges_due()
+        t.assertEqual(sorted((x["property"], x["date"]) for x in kind("charges")), sorted({(p, x["deadline"]) for p, xs in dues.items() for x in xs}))
+        # your own dates: each day one falls on -- counted anew, day by day
+        for e in r["own"]:
+            first, days = date.fromisoformat(e["date"]), set()
+            for n in range((last - today).days + 1):
+                d = today + timedelta(days=n)
+                feb = e["date"][5:] == "02-29" and (d + timedelta(days=1)).strftime("%m-%d") == "03-01" and d.month == 2
+                if d == first or e["yearly"] and d >= first and (d.isoformat()[5:] == e["date"][5:] or feb):
+                    days.add(d.isoformat())
+            t.assertEqual({x["date"] for x in kind("own") if x["own"] == e["id"] and not x["overdue"]}, days, e)
+        t.assertEqual(sum(1 for x in kind("own") if x["overdue"] and x["own"] == "own3"), 1)
+        of = {o["id"]: o["area"] for o in r["owners"]}          # (each under the area of what it belongs to)
+        kept = {e["id"]: e["owner"] for e in r["own"]}
+        t.assertEqual([x for x in kind("own") if x["area"] != of.get(kept[x["own"]], "")], [])
+        t.assertEqual({o["id"][5:]: o["area"] for o in r["owners"] if o["id"].startswith("area:")}, {a: a for a in (o["id"][5:] for o in r["owners"] if o["id"].startswith("area:"))})
+        # ticked off and taken back; one Kontor sees by itself takes no tick
+        for x in rnd.sample(items, min(4, len(items))):
+            code, got = run.call("/api/deadlines", {"action": "done", "key": x["key"], "on": True})
+            if not x["tick"]:
+                t.assertEqual(code, 400, x)
+                continue
+            t.assertEqual(code, 200, got)
+            t.assertEqual([(y["done"], y["overdue"]) for y in got["items"] if y["key"] == x["key"]], [(True, False)], x)
+            t.assertEqual(run.call("/api/deadlines", {"action": "done", "key": x["key"], "on": False})[1]["items"], items, x)
+        # one of your own: entered, changed, deleted
+        day = (today + timedelta(days=rnd.randint(0, 300))).isoformat()
+        new = {"text": " Neu \n <i>é</i> ", "date": day, "yearly": rnd.random() < 0.5, "owner": rnd.choice([o["id"] for o in r["owners"]] + [""])}
+        got = run.call("/api/deadlines", {"action": "own_save", "entry": new})[1]
+        mine = next(e for e in got["own"] if e not in r["own"])
+        t.assertEqual((mine["text"], mine["date"], mine["owner"]), ("Neu <i>é</i>", day, new["owner"]))
+        t.assertEqual(len(got["own"]), len(r["own"]) + 1)
+        got = run.call("/api/deadlines", {"action": "own_save", "entry": dict(mine, date=last.isoformat(), yearly=False)})[1]
+        t.assertEqual([x["date"] for x in got["items"] if x.get("own") == mine["id"]], [last.isoformat()])
+        t.assertEqual(run.call("/api/deadlines", {"action": "own_save", "entry": dict(mine, date="2026-02-30")})[0], 400)
+        got = run.call("/api/deadlines", {"action": "own_delete", "id": mine["id"]})[1]
+        t.assertEqual((got["items"], got["own"]), (items, r["own"]))
+        t.assertEqual(run.call("/api/deadlines", {"action": "own_delete", "id": mine["id"]})[0], 404)
+    finally:
+        app.save_config(was)
 
 
 def check_forms(t, run, rnd):

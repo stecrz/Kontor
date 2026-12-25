@@ -129,7 +129,7 @@ DEFAULTS["claude"] = web_search.claude_settings()           # questions to Claud
 DEFAULTS["memory"] = True                          # what it was told to remember (memory.py): used with every question
 DEFAULTS["meaning_paused"] = False                 # your "Pause" of what is made searchable by meaning in the background: kept until "Resume" (a restart too)
 DEMO_SETTINGS = ("enabled", "rights", "speech_filter", "save_chats", "memory")       # what the demo's panel is told of the settings (status)
-PAGES = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts", "help")
+PAGES = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts", "deadlines", "help")
 # its text is read only from these pages -- never settings, log, setup (nor its own conversation under "assistant")
 PLAN_LIMITS = {"horizon_months": (1, 240), "inflation_percent_pa": (-5, 20), "income_increase_percent_pa": (-20, 50), "expense_increase_percent_pa": (-20, 50),
                "return_percent_pa": (-20, 30)}     # the planning's assumptions the assistant may propose, and their bounds
