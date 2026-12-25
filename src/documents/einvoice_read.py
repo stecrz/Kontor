@@ -544,7 +544,7 @@ def _check(inv: Dict[str, Any], notes: _Notes) -> None:
 
 def _line_net(x: Dict[str, Any]) -> Decimal:
     """What a line comes to: its quantity at its price (for so many pieces), with its own allowances and charges."""
-    own = sum((c["amount"] if c["charge"] else -c["amount"] for c in x["charges"]), Decimal(0))
+    own = sum((c["amount"] if c["charge"] else -c["amount"] for c in x["charges"] if c["amount"] is not None), Decimal(0))          # (one not readable: said as a problem)
     return x["qty"] * x["price"] / (x["per"] or 1) + own
 
 

@@ -49,6 +49,13 @@ def invoice(lines, **more):
     return inv
 
 
+def of(gross, rate=19, **more):
+    """An invoice of exactly this gross amount (cents) at one rate -- the cent no net amount gives as a line without tax."""
+    net = next(n for n in range(int(gross * 100 / (100 + rate)) + 2, 0, -1) if n + int((Decimal(n) * rate / 100).quantize(Decimal(1), ROUND_HALF_UP)) <= gross)
+    rest = gross - net - int((Decimal(net) * rate / 100).quantize(Decimal(1), ROUND_HALF_UP))
+    return invoice([line(net, rate)] + ([line(rest, 0, cat="Z")] if rest else []), **more)
+
+
 def cents(v):
     return "%s%d.%02d" % ("-" if v < 0 else "", abs(v) // 100, abs(v) % 100)
 

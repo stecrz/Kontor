@@ -7077,6 +7077,336 @@ class VatReturn(unittest.TestCase):
                     self.assertEqual({p["key"]: sorted(x["id"] for x in p["rows"]) for p in got["periods"] if p["rows"]}, want.get(year, {}), year)
                     self.assertEqual(sum(c["count"] for c in got["rates"]), sum(len(v) for v in want.get(year, {}).values()), year)
 
+    # -- electronic invoices (einvoice_read.facts: made up here; cents)
+    @staticmethod
+    def er(gross=119000, tax=19000, number="R1", **more):
+        return dict({"seller": "Musterbau GmbH", "number": number, "date": "2026-03-10", "gross": gross, "due": gross, "prepaid": 0, "tax": tax, "credit": False, "currency": "EUR", "country": "DE",
+                     "type": "380", "dated": True, "vat": [{"cat": "S", "rate": "19", "base": gross - tax, "tax": tax}]}, **more)
+
+    def einv(self, txs, ers, invoices=None, year=2026, st=None, marks=None):
+        """The rows of Kz 66 by payment, and its sum over the year -- txs: (id, day, amount) of repairs."""
+        import vat
+        cfg = self.cfg(dict(st or {}, **({"vat_of": marks} if marks else {})))
+        rows = self.rows([(i, "kk", d, a, {"cat": self.REPAIR}) for i, d, a in [(999, date(2025, 6, 1), -90000.0)] + txs], cfg)          # (one of the year before: the category's sum stays a cost)
+        inv = invoices if invoices is not None else {i: [f["date"] if f else "" for f in fs] for i, fs in ers.items()}
+        r = vat.build_vat(rows, year, vat.settings(cfg, "m"), cfg["tax"].get("vat_rates") or {}, inv, {}, date(2027, 6, 1), marks, einvoices=ers)
+        got = {x["id"]: x for p in r["periods"] for x in p["rows"]}
+        return got, round(sum(p["kz"]["66"] for p in r["periods"]), 2), r
+
+    def test_input_tax_from_the_electronic_invoice(self):
+        """Its tax to the cent -- two rates, none at all --, by its own date; a receipt that is no e-invoice beside it only where
+        what is paid beyond it, at the category's rate; what you chose for the payment goes before it."""
+        day = date(2026, 4, 2)
+        two = self.er(140400, 20400, vat=[{"cat": "S", "rate": "19", "base": 100000, "tax": 19000}, {"cat": "S", "rate": "7", "base": 20000, "tax": 1400}])
+        got, kz, r = self.einv([(1, day, -1404.00)], {1: [two]})
+        self.assertEqual((got[1]["vat"], got[1]["net"], got[1]["day"], got[1]["by"], got[1]["einvoice"]), (204.0, 1200.0, "2026-03-10", "einvoice", {"numbers": ["R1"]})); self.assertEqual(kz, 204.0)
+        self.assertEqual([(p["no_date"], p["unfit"], p["reverse"]) for p in r["periods"] if p["rows"]], [(0, 0, 0)])
+        got, kz, _ = self.einv([(1, day, -1404.00)], {1: [dict(two, dated=False)]}, {1: ["2026-05-04"]})                      # your own date
+        self.assertEqual((got[1]["day"], got[1]["by"], kz), ("2026-05-04", "invoice", 204.0))
+        none = self.er(100000, 0, vat=[{"cat": "E", "rate": "0", "base": 100000, "tax": 0}])                                 # a small business: no tax, whatever the category's rate
+        self.assertEqual(self.einv([(1, day, -1000.0)], {1: [none]})[1], 0.0)
+        self.assertEqual(self.einv([(1, day, -1404.00)], {1: [two, None]})[1], 204.0)                                       # a copy beside it: the amount is exactly the invoice's
+        got, kz, r = self.einv([(1, day, -2000.00)], {1: [two, None]})                                                     # two invoices, one unknown: its part at the category's rate (596.00)
+        self.assertEqual((got[1]["einvoice"], kz, sum(p["unfit"] for p in r["periods"])), ({"numbers": ["R1"], "rest": 59600}, 299.16, 0))
+        got, kz, _ = self.einv([(1, day, -1404.00)], {1: [two]}, marks={"1": "in:19"})
+        self.assertNotIn("einvoice", got[1]); self.assertEqual(kz, 224.17)
+        self.assertEqual(self.einv([(1, day, -1404.00)], {1: [two]}, marks={"1": "none"})[1], 0.0)
+        self.assertEqual(self.einv([(1, day, -1404.00)], {1: [two]}, st={"vat_rates": {self.REPAIR.replace("\\", " / "): "none"}})[1], 0.0)      # a category without VAT stays without
+        # the .xml and the PDF of one invoice: once
+        self.assertEqual(self.einv([(1, day, -1404.00)], {1: [two, dict(two)]})[1], 204.0)
+
+    def test_input_tax_in_parts(self):
+        """Paid in parts, less a discount, with a credit note, a final invoice after advances: the tax's share of what is paid,
+        together to the cent and never more than the invoice states."""
+        d = lambda m, x=1: date(2026, m, x)
+        f = self.er(10000, 1597)
+        got, kz, _ = self.einv([(1, d(3), -33.33), (2, d(4), -33.33), (3, d(5), -33.34)], {i: [f] for i in (1, 2, 3)})
+        self.assertEqual(([got[i]["vat"] for i in (1, 2, 3)], kz), ([5.32, 5.33, 5.32], 15.97))
+        self.assertEqual({x["day"] for x in got.values()}, {"2026-03-10"})
+        self.assertEqual(self.einv([(1, d(3), -1166.20)], {1: [self.er()]})[1], 186.2)                    # 2 % off
+        self.assertEqual(self.einv([(1, d(3), -1190.01)], {1: [self.er()]})[1], 190.0)                    # a cent too much: its tax
+        got, kz, _ = self.einv([(1, d(3), -1300.0)], {1: [self.er()]})                                     # more than the invoice: not its payment
+        self.assertEqual((got[1]["einvoice"], kz), ({"why": "amount", "numbers": ["R1"]}, 190.0))                 # (never more tax than it states)
+        credit = self.er(11900, 1900, "G1", credit=True)
+        self.assertEqual(self.einv([(1, d(3), -1071.0)], {1: [self.er(), credit]})[1], 171.0)             # less a credit note
+        got, kz, _ = self.einv([(1, d(3), 119.0)], {1: [credit]})                                          # one paid back alone: lowers
+        self.assertEqual((got[1]["vat"], kz), (-19.0, -19.0))
+        got, kz, _ = self.einv([(1, d(3), -119.0)], {1: [credit]})                                                 # (money going out for a credit note)
+        self.assertEqual((got[1]["einvoice"], kz), ({"why": "amount", "numbers": ["G1"]}, 0.0))
+        final = self.er(prepaid=59500, due=59500)                                                          # 595 of 1.190 paid before
+        self.assertEqual(self.einv([(1, d(3), -595.0)], {1: [final]})[1], 95.0)
+        rounded = self.er(119003, 19000, due=119005)                                                       # to pay rounded to 5 cents
+        self.assertEqual(self.einv([(1, d(3), -1190.05)], {1: [rounded]})[1], 190.0)
+        self.assertEqual(self.einv([(1, d(3), -1190.0), (2, d(3, 9), -1190.0), (3, d(4), 1190.0)], {i: [self.er()] for i in (1, 2, 3)})[1], 190.0)       # paid twice, one back
+        # 100 collected for others in what is to pay: paid as a whole, the invoice's tax, its share after an advance; in part, nobody knows
+        others = self.er(due=129000)
+        self.assertEqual(self.einv([(1, d(3), -1290.0)], {1: [others]})[1], 190.0); self.assertEqual(self.einv([(1, d(3), -1190.0)], {1: [others]})[1], 190.0)
+        self.assertEqual(self.einv([(1, d(3), -1000.0), (2, d(4), -290.0)], {1: [others], 2: [others]})[1], 190.0)
+        self.assertEqual(self.einv([(1, d(3), -695.0)], {1: [self.er(prepaid=59500, due=69500)]})[1], 95.0)
+        self.assertEqual(self.einv([(1, d(3), -1190.0), (2, d(4), -100.0)], {1: [others], 2: [others]})[1], 190.0)
+        got, kz, _ = self.einv([(1, d(3), -1200.0)], {1: [others]})
+        self.assertEqual((got[1]["einvoice"], kz), ({"why": "amount", "numbers": ["R1"]}, 175.63))
+        # one invoice at two payments whose invoices are not the same: each counts once, what is paid beyond them bears no tax
+        both = {1: [self.er()], 2: [self.er(), self.er(number="R2")]}
+        got, kz, _ = self.einv([(1, d(3), -1190.0), (2, d(4), -2380.0)], both)
+        self.assertEqual(([(x["vat"], x["einvoice"].get("why")) for x in got.values()], kz), ([(190.0, None), (190.0, "amount")], 380.0))
+        got, kz, _ = self.einv([(1, d(3), -595.0), (2, d(4), -1785.0)], both)                               # (the half, then the rest of both)
+        self.assertEqual(([(x["vat"], x["einvoice"].get("why")) for x in got.values()], kz), ([(95.0, None), (285.0, None)], 380.0))
+        # an advance invoice: once it is paid (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG)
+        got = self.einv([(1, d(4, 20), -1190.0)], {1: [self.er(type="386")]})[0]
+        self.assertEqual((got[1]["day"], got[1]["by"], got[1]["vat"]), ("2026-04-20", "advance", 190.0))
+        self.assertEqual(self.einv([(1, d(3, 2), -1190.0)], {1: [self.er(type="386")]})[0][1]["day"], "2026-03-10")          # (paid before it came: with the invoice)
+        for kind, by in (("326", "advance"), ("875", "advance"), ("876", "einvoice"), ("877", "einvoice"), ("380", "einvoice")):          # (the kinds XRechnung has for it: BR-DE-17)
+            self.assertEqual(self.einv([(1, d(4, 20), -1190.0)], {1: [self.er(type=kind)]})[0][1]["by"], by, kind)
+        got = self.einv([(1, d(4, 20), -1195.0)], {1: [self.er(type="386")]})[0]                           # (not its amount: once paid all the same)
+        self.assertEqual((got[1]["day"], got[1]["vat"], got[1]["einvoice"]["why"]), ("2026-04-20", 190.0, "amount"))
+
+    def test_input_tax_never_more_than_stated(self):
+        """Whatever is paid and whatever the category's rate: never more input tax than the invoice states (§ 15 Abs. 1 UStG) -- and a
+        later payment never changes what an earlier one counted (its month may be filed)."""
+        d = lambda m, x=1: date(2026, m, x)
+        seven = self.er(107000, 7000, "R7", vat=[{"cat": "S", "rate": "7", "base": 100000, "tax": 7000}])
+        nothing = lambda cat, gross=100000, **more: self.er(gross, 0, "R0", vat=[{"cat": cat, "rate": "0", "base": gross, "tax": 0}], **more)
+        swiss = self.er(10810, 810, "CH", currency="CHF", country="CH", vat=[{"cat": "S", "rate": "8.1", "base": 10000, "tax": 810}])
+        for paid, ers, want, why in (
+                (92.50, [nothing("O", 10000, currency="USD", country="US")], 0, None), (115.0, [swiss], 0, None), (1005.0, [nothing("E")], 0, None), (1000.5, [nothing("AE")], 0, None), (1000.0, [nothing("S")], 0, None),
+                (1048.60, [seven, None], 68.6, None), (1048.60, [seven], 68.6, None), (2140.0, [seven], 70.0, "amount"),
+                (1070.0, [self.er(), dict(seven, type="384")], 70.0, None), (1000.0, [self.er(), nothing("E")], 0, None),          # (only one of the two is paid)
+                (500.0, [self.er(), nothing("E")], 0, "amount"), (2146.2, [self.er(), nothing("E")], 183.01, "amount"),            # (in part: which one, nobody knows -- the least taxed first)
+                (2146.2, [self.er(skonto=["2"]), nothing("E", skonto=["3", "2"])], 186.2, None), (2180.0, [self.er(skonto=["2"]), nothing("E", skonto=["1"])], 190.0, None),          # (both less 2 %; one less 1 %)
+                (9800.0, [nothing("E", 1000000), self.er(59500, 9500)], 0, "amount"),
+                (1070.0, [dict(seven, currency="CHF")], 70.0, "currency"), (2000.0, [dict(seven, currency="CHF")], 130.84, "currency")):
+            with self.subTest(paid=paid, invoices=[f and f["number"] for f in ers]):
+                got, kz, r = self.einv([(1, d(3, 20), -paid)], {1: ers})
+                self.assertEqual((kz, got[1]["einvoice"].get("why"), sum(p["unfit"] for p in r["periods"])), (want, why, int(bool(why))))
+        self.assertEqual(self.einv([(1, d(3), -1000.5)], {1: [nothing("AE")]})[0][1]["einvoice"], {"numbers": ["R0"], "reverse": True})          # (said whatever is paid)
+        self.assertEqual(self.einv([(1, d(3), -1070.0)], {1: [self.er(), seven]})[0][1]["einvoice"], {"numbers": ["R7"]})
+        got, kz, _ = self.einv([(1, d(3), -1070.0), (2, d(5), -1070.0)], {1: [seven], 2: [seven]})             # paid twice by mistake
+        self.assertEqual(([got[1]["vat"], got[2]["vat"]], [got[i]["einvoice"].get("why") for i in (1, 2)], kz), ([70.0, 0.0], [None, "amount"], 70.0))
+        self.assertEqual(self.einv([(1, d(3), -1070.0), (2, d(5), -1070.0), (3, d(6), 1070.0), (4, d(7), 107.0)], {i: [seven] for i in range(1, 5)})[1], 63.0)          # (that back, then a tenth of the invoice)
+        self.assertEqual(self.einv([(1, d(3), 107.0)], {1: [seven]})[1], -7.0)                                  # (back on an invoice paid without a link to it)
+        self.assertEqual(self.einv([(1, d(3), -1070.0), (2, d(4), 1189.0)], {1: [seven], 2: [seven]})[1], round(70 - 70 - 19.0, 2))          # (more back than was paid: what is left, at the category's rate)
+
+    def test_a_final_invoice_leaves_only_what_is_to_pay(self):
+        """What was paid before a final invoice is counted with the payments of then (by their own invoice, or this one where they are
+        linked to it): paid too much or twice, it gives no more than the tax in what it leaves; one that pays back lowers it."""
+        d = lambda m, x=20: date(2026, m, x)
+        s19, s7 = [{"cat": "S", "rate": "19", "base": 100000, "tax": 19000}], lambda b, t: [{"cat": "S", "rate": "7", "base": b, "tax": t}]
+        adv, final = self.er(59500, 9500, "A1", type="386", date="2026-01-10", vat=[dict(s19[0], base=50000, tax=9500)]), self.er(prepaid=59500, due=59500, vat=s19)
+        for more in ([(2, d(3), -595.0), (3, d(4), -595.0)], [(2, d(3), -1190.0)], [(2, d(3), -700.0)]):
+            got, kz, r = self.einv([(1, d(1), -595.0)] + more, {1: [adv], 2: [final], 3: [final]})
+            self.assertEqual((kz, got[more[-1][0]]["einvoice"].get("why")), (190.0, "amount"), more)
+        self.assertEqual(self.einv([(1, d(1), -300.0), (2, d(2), -295.0), (3, d(3), -595.0)], {i: [final] for i in (1, 2, 3)})[1], 190.0)          # (the advances linked to the final one)
+        year = self.er(prepaid=109000, due=10000)
+        self.assertEqual([self.einv([(1, d(3), -100.0), (2, d(4), -100.0)][:n], {1: [year], 2: [year]})[1] for n in (1, 2)], [15.97, 15.97])
+        # nothing left of it, or less than paid: money back, at its rate -- the category's where it says none
+        a7, f7 = self.er(107000, 7000, "A7", type="386", date="2026-01-10", vat=s7(100000, 7000)), self.er(21400, 1400, "F7", prepaid=107000, due=-85600, vat=s7(20000, 1400))
+        got, kz, _ = self.einv([(1, d(1), -1070.0), (2, d(4), 856.0)], {1: [a7], 2: [f7]})
+        self.assertEqual((got[2]["vat"], got[2]["einvoice"], kz), (-56.0, {"numbers": ["F7"]}, 14.0))
+        zero = self.er(0, 0, "F0", prepaid=11900, due=-11900, vat=[{"cat": "S", "rate": "19", "base": 0, "tax": 0}])
+        got, kz, _ = self.einv([(1, d(1), -119.0), (2, d(4), 119.0)], {1: [self.er(11900, 1900, "A0", type="386", date="2026-01-10")], 2: [zero]})
+        self.assertEqual((got[2]["vat"], got[2]["einvoice"], kz), (-19.0, {"numbers": ["F0"], "rest": -11900}, 0.0))
+        self.assertEqual(self.einv([(1, d(3), -1071.0)], {1: [self.er(), zero]})[1], 171.0)                          # (set off against another one)
+
+    def test_paid_before_or_just_after_the_invoice(self):
+        """What the invoice says was paid before it: by a payment older than it -- also where that is just as much as what is left --, by a
+        card's booked some days later, and by any where nothing is left to pay; paid again it gives nothing."""
+        d = lambda m, x=20: date(2026, m, x)
+        s19 = [{"cat": "S", "rate": "19", "base": 100000, "tax": 19000}]
+        half, adv = self.er(prepaid=59500, due=59500, vat=s19), self.er(59500, 9500, "A1", type="386", date="2026-02-01", vat=[dict(s19[0], base=50000, tax=9500)])
+        for first in ([half], [adv, half], [half, adv], [None, half]):
+            got, kz, _ = self.einv([(1, d(2, 15), -595.0), (2, d(3), -595.0)], {1: first, 2: [half]})
+            self.assertEqual((kz, [x["einvoice"].get("why") for x in got.values()]), (190.0, [None, None]), first)
+        year, days = self.er(prepaid=109000, due=10000, vat=s19), [d(1, k) for k in range(1, 12)]                    # (each part as much as the rest)
+        got, kz, _ = self.einv([(i, x, -100.0 if i else -90.0) for i, x in enumerate(days)] + [(11, d(3), -100.0)], {i: [year] for i in range(12)})
+        self.assertEqual((kz, {x["einvoice"].get("why") for x in got.values()}), (190.0, {None}))
+        shop = self.er(prepaid=119000, due=0, vat=s19)
+        for day in (d(3, 9), d(3, 10), d(3, 12), d(5, 2)):
+            self.assertEqual(self.einv([(1, day, -1190.0)], {1: [shop]})[1], 190.0, day)
+        got, kz, _ = self.einv([(1, d(3, 12), -1190.0), (2, d(3, 14), -1190.0)], {1: [shop], 2: [shop]})
+        self.assertEqual((kz, got[2]["einvoice"]["why"]), (190.0, "amount"))
+        some = self.er(prepaid=35700, due=83300, vat=s19)
+        for day, want in ((d(3, 10), 190.0), (d(3, 14), 190.0), (d(4, 20), 133.0)):                                  # (a month later it is no card's payment of then)
+            self.assertEqual(self.einv([(1, day, -357.0), (2, d(5), -833.0)], {1: [some], 2: [some]})[1], want, day)
+
+    def test_many_invoices_in_one_payment(self):
+        """One payment for many invoices less a credit note at another rate: to the cent; not just what they ask for: the credit note is
+        taken off all the same; and in whatever order they are linked, the same comes out."""
+        d = lambda m, x=20: date(2026, m, x)
+        sevens = lambda n: [self.er(107000, 7000, "L%02d" % i, vat=[{"cat": "S", "rate": "7", "base": 100000, "tax": 7000}]) for i in range(n)]
+        credit = self.er(119000, 19000, "G", credit=True)
+        for n in (2, 6, 7, 13, 40):
+            for cents, want, why in ((n * 1070 - 1190, 70.0 * n - 190, None), (n * 1070 - 1191, 70.0 * n - 190, "amount")):
+                got, kz, _ = self.einv([(1, d(3), -float(cents))], {1: sevens(n) + [credit]})
+                self.assertAlmostEqual(kz, want, delta=0.08); self.assertEqual(got[1]["einvoice"].get("why"), why, (n, cents))
+        for n in (3, 13):                                                    # less the discount each of them grants, rounded one by one
+            many = [dict(x, skonto=["2"], gross=x["gross"] + i, due=x["due"] + i) for i, x in enumerate(sevens(n))]
+            got, kz, _ = self.einv([(1, d(3), -round(sum(x["gross"] for x in many) * 0.98) / 100)], {1: many})
+            self.assertAlmostEqual(kz, 68.6 * n, delta=0.02 * n); self.assertNotIn("why", got[1]["einvoice"])
+        a, b = self.er(595000, 95000, "R0"), self.er(238000, 38000, "R1")
+        for order in ([a, b], [b, a]):
+            self.assertEqual(self.einv([(1, d(4), -4165.0), (2, d(5), -2380.0), (3, d(6), -1785.0)], {1: order, 2: [b], 3: [a]})[1], 1330.0)
+
+    def test_random_advances(self):
+        """Random final invoices after random payments on account -- linked to an invoice of their own, to the final one, to both or to a
+        paper one beside it, half and half too --: together their tax to the cent, nothing to say; paid once more: nothing more."""
+        for seed in F.fuzz_seeds("Anzahlungen und Schlussrechnung"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                txs, ers, want, again = [], {}, 0, []
+                for s in range(rnd.randrange(1, 5)):
+                    rate = rnd.choice([19, 7]); base = rnd.randrange(400, 500000); tax = (2 * base * rate + 100) // 200; g = base + tax
+                    pre = g // 2 if rnd.random() < 0.4 else rnd.randrange(1, g)
+                    vs = lambda b, t: [{"cat": "S", "rate": str(rate), "base": b, "tax": t}]
+                    final = self.er(g, tax, "F%d" % s, vat=vs(base, tax), prepaid=pre, due=g - pre, date="2026-03-10")
+                    cuts = sorted(rnd.sample(range(1, pre), min(pre - 1, rnd.choice([0, 0, 1, 3]))))
+                    for k, (a, b) in enumerate(zip([0] + cuts, cuts + [pre])):
+                        i = len(txs) + 1; txs.append((i, date(2026, 1, 1) + timedelta(days=rnd.randrange(0, 68)), -(b - a) / 100))
+                        mine = round(Fraction((b - a) * rate, 100 + rate)); own = self.er(b - a, mine, "A%d-%d" % (s, k), type="386", vat=vs(b - a - mine, mine), date="2026-01-01")
+                        ers[i] = rnd.choice([[final], [None, final], [own, final], [final, own]])
+                        rnd.shuffle(ers[i])
+                    i = len(txs) + 1; txs.append((i, date(2026, 3, rnd.randrange(25, 29)), -(g - pre) / 100)); ers[i] = [final]; want += tax
+                    if rnd.random() < 0.3:
+                        i += 1; txs.append((i, date(2026, 5, 2), -rnd.choice([pre, g - pre, g]) / 100)); ers[i] = [final]; again.append(i)
+                got, kz, _ = self.einv(txs, ers)
+                what = [(x["amount"], x["vat"], x["einvoice"]) for x in got.values()]
+                self.assertLessEqual(abs(kz * 100 - want), sum(1 for v in ers.values() if len([x for x in v if x]) > 1) + 0.01, what)          # (a part's own invoice: its tax rounded for itself)
+                self.assertEqual({i for i, x in got.items() if x["einvoice"].get("why")}, set(again), what)
+                self.assertEqual([got[i]["vat"] for i in again], [0.0] * len(again), what)
+
+    def test_what_is_not_clear_counts_little_and_is_said(self):
+        """A copy on paper beside the electronic invoice, paid twice; money for others in it, paid in parts and back; a refund of
+        invoices at different rates: never more than stated, and said."""
+        d = lambda m, x=20: date(2026, m, x)
+        nothing = self.er(100000, 0, "R0", vat=[{"cat": "E", "rate": "0", "base": 100000, "tax": 0}])
+        said = lambda got: [x["einvoice"].get("why") for x in got.values()]
+        for f, cents, want in ((self.er(), 1190.0, 190.0), (nothing, 1000.0, 0.0)):
+            got, kz, _ = self.einv([(1, d(3), -cents), (2, d(4), -cents)], {1: [f, None], 2: [f, None]})
+            self.assertEqual((kz, said(got)), (want, [None, "amount"]))
+        got, _, _ = self.einv([(1, d(3), -595.0), (2, d(4), -1190.0)], {1: [self.er(), None], 2: [self.er(), None]})          # (half, then all of it: perhaps its copy)
+        self.assertEqual((said(got), got[2]["einvoice"]["rest"]), ([None, "amount"], 59500))
+        others = self.er(due=129000)
+        got, kz, _ = self.einv([(1, d(3), -50.0), (2, d(4), -1290.0)], {1: [others], 2: [others]})
+        self.assertEqual((kz, said(got)), (190.0, ["amount", "amount"]))
+        self.assertEqual(self.einv([(1, d(3), -1290.0), (2, d(4), 1290.0)], {1: [others], 2: [others]})[1], 0.0)
+        got, kz, _ = self.einv([(1, d(3), -1390.0)], {1: [others, nothing]}); self.assertLess(kz, 190.01); self.assertEqual(said(got), ["amount"])
+        got, kz, _ = self.einv([(1, d(3), -2190.0), (2, d(4), 500.0)], {i: [self.er(), nothing] for i in (1, 2)})
+        self.assertEqual((got[1]["vat"], got[2]["vat"], said(got)), (190.0, -79.83, [None, "amount"]))
+        self.assertEqual(self.einv([(1, d(3), 0.0)], {1: [self.er()]})[1], 0.0)
+
+    def test_money_back_in_the_month_it_comes(self):
+        """A refund on an electronic invoice lowers the input tax in the month it comes, not in the invoice's (§ 17 Abs. 1 S. 8 UStG),
+        a credit note's too: that month may be filed. A date you entered goes before."""
+        import vat
+        txs, ers = [(1, date(2026, 3, 20), -1190.0), (2, date(2026, 5, 6), 119.0)], {1: [self.er()], 2: [self.er()]}
+        got, kz, r = self.einv(txs, ers)
+        self.assertEqual([(got[i]["day"], got[i]["by"], got[i]["vat"]) for i in (1, 2)], [("2026-03-10", "einvoice", 190.0), ("2026-05-06", "refund", -19.0)]); self.assertEqual(kz, 171.0)
+        self.assertEqual({p["key"]: p["kz"]["66"] for p in r["periods"] if p["rows"]}, {"2026-03": 190.0, "2026-05": -19.0}); self.assertEqual(sum(p["no_date"] for p in r["periods"]), 0)
+        cfg = self.cfg({}); rows = self.rows([(i, "kk", day, a, {"cat": self.REPAIR}) for i, day, a in [(999, date(2025, 6, 1), -90000.0)] + txs], cfg)
+        filed = {"2026-03": {"at": "2026-04-09", "kz": next(p["kz"] for p in r["periods"] if p["key"] == "2026-03")}}
+        again = vat.build_vat(rows, 2026, vat.settings(cfg, "m"), {}, {1: ["2026-03-10"], 2: ["2026-03-10"]}, filed, date(2027, 6, 1), einvoices=ers)
+        self.assertEqual(next(p["state"] for p in again["periods"] if p["key"] == "2026-03"), "filed")
+        credit = self.er(11900, 1900, "G1", credit=True, date="2026-04-30")
+        got = self.einv(txs, {1: [self.er()], 2: [credit]})[0]
+        self.assertEqual((got[2]["day"], got[2]["by"], got[2]["vat"]), ("2026-05-06", "refund", -19.0))
+        got = self.einv(txs, {1: [self.er()], 2: [dict(self.er(), dated=False)]}, {1: ["2026-03-10"], 2: ["2026-04-01"]})[0]
+        self.assertEqual((got[2]["day"], got[2]["by"]), ("2026-04-01", "invoice"))
+        seven = self.er(107000, 7000, vat=[{"cat": "S", "rate": "7", "base": 100000, "tax": 7000}])          # marked as a correction (§ 17): its invoice's tax too, not the category's
+        got = self.einv([(1, date(2026, 3, 20), -1070.0), (2, date(2026, 5, 6), 107.0)], {1: [seven], 2: [seven]}, marks={"2": "17u"})[0]
+        self.assertEqual((got[2]["day"], got[2]["by"], got[2]["vat"], got[2]["also"], got[2]["einvoice"]), ("2026-05-06", "17", -7.0, "37", {"numbers": ["R1"]}))
+
+    def test_input_tax_before_the_first_payment(self):
+        """An invoice of January, the area's first payment in February: January has a figure, so it is a return to file."""
+        import vat
+        cfg = self.cfg({}); rows = self.rows([(1, "kk", date(2026, 2, 5), -1190.0, {"cat": self.REPAIR})], cfg)
+        r = vat.build_vat(rows, 2026, vat.settings(cfg, "m"), {}, {1: ["2026-01-20"]}, {}, date(2026, 6, 1), einvoices={1: [self.er(date="2026-01-20")]})
+        self.assertEqual([(p["kz"]["66"], p["state"]) for p in r["periods"][:2]], [(190.0, "overdue"), (0.0, "overdue")])
+
+    def test_input_tax_not_from_every_electronic_invoice(self):
+        """Reverse charge and a purchase from the EU: no input tax of this number, and said; another country's tax: none; another
+        currency or a rate Germany does not have: at most what German law allows, and said."""
+        day = date(2026, 3, 20)
+        for cat in ("AE", "K"):
+            got, kz, r = self.einv([(1, day, -1000.0)], {1: [self.er(100000, 0, vat=[{"cat": cat, "rate": "0", "base": 100000, "tax": 0}])]})
+            self.assertEqual((got[1]["einvoice"], kz, [p["reverse"] for p in r["periods"] if p["rows"]]), ({"numbers": ["R1"], "reverse": True}, 0.0, [1]))
+        at = self.er(120000, 20000, country="AT", vat=[{"cat": "S", "rate": "20", "base": 100000, "tax": 20000}])
+        got, kz, _ = self.einv([(1, day, -1200.0)], {1: [at]})
+        self.assertEqual((got[1]["einvoice"], kz), ({"numbers": ["R1"], "foreign": True}, 0.0))
+        for f, why, want in ((dict(at, country=""), "rate", 190.0), (dict(at, country="DE"), "rate", 190.0), (self.er(currency="CHF"), "currency", 190.0),
+                             (self.er(116000, 16000, vat=[{"cat": "S", "rate": "16", "base": 100000, "tax": 16000}]), "rate", 160.0)):          # (too little stated: no more than that)
+            got, kz, r = self.einv([(1, day, -1190.0)], {1: [f]})
+            self.assertEqual((got[1]["einvoice"], kz, sum(p["unfit"] for p in r["periods"])), ({"why": why, "numbers": ["R1"]}, want, 1))
+        old = self.er(116000, 16000, date="2020-08-01", vat=[{"cat": "S", "rate": "16", "base": 100000, "tax": 16000}])       # (16 % in the second half of 2020)
+        self.assertEqual(self.einv([(1, day, -1160.0)], {1: [old]}, {1: ["2026-03-10"]})[1], 160.0)
+
+    def test_random_einvoice_input_tax(self):
+        """Random invoices with several rates, credit notes, advances paid before, money for others, other currencies, a paper invoice
+        beside them, paid in random parts, less or more, twice, or paid back: what they ask for gives their tax to the cent, one paid in
+        part its share (within half a cent), beyond it nothing -- or the category's rate where a paper invoice is beside it --, never
+        more than they state and leave to pay, a hint where it does not fit; and no payment changes what those before it counted."""
+        for seed in F.fuzz_seeds("Vorsteuer aus der E-Rechnung"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                txs, ers, sets, n = [], {}, [], 0
+                for s in range(rnd.randrange(1, 6)):
+                    fs = []
+                    for k in range(rnd.choice([1, 1, 1, 2, 3])):
+                        vs = []
+                        for rate in rnd.sample([19, 7, 0], rnd.choice([1, 1, 2])):
+                            base = rnd.randrange(1, 500000)
+                            vs.append({"cat": "S" if rate else rnd.choice(["E", "AE", "Z"]), "rate": str(rate), "base": base, "tax": (2 * base * rate + 100) // 200})
+                        g, tax = sum(v["base"] + v["tax"] for v in vs), sum(v["tax"] for v in vs)
+                        pre = rnd.choice([0, 0, 0, 0, rnd.randrange(0, g), g, int(g * 1.3)])
+                        fs.append(self.er(g, tax, "R%d-%d" % (s, k), vat=vs, credit=rnd.random() < 0.15, prepaid=pre, due=g - pre + (rnd.randrange(101, 9999) if rnd.random() < 0.1 else rnd.choice([0, 0, 0, -3, 40])),
+                                          skonto=rnd.choice([[], [], ["2"], ["3", "2.5"]]), type=rnd.choice(["380", "380", "386", "875", "384"]), currency=rnd.choice(["EUR"] * 15 + ["CHF"]), date="2026-01-0%d" % rnd.randrange(1, 10)))
+                    sg = lambda f, v: -v if f["credit"] else v
+                    left = [sg(f, f["gross"] - f["prepaid"]) for f in fs]                      # what each leaves to pay, and the tax in it
+                    due, tax = sum(sg(f, f["due"]) for f in fs), sum(Fraction(x * f["tax"], f["gross"]) for x, f in zip(left, fs))
+                    how = rnd.choice(["due", "due", "less", "part", "part", "over", "twice", "back", "any"])
+                    less = sum(round(sg(f, f["due"]) * (1 - float(f["skonto"][0]) / 100) + 1e-9) if f["skonto"] else sg(f, f["due"]) for f in fs)
+                    whole = {"due": due, "less": less, "part": int(sum(left) * rnd.uniform(0, 1)), "over": int(due * rnd.uniform(1.01, 2)) + (9 if due > 0 else -9), "twice": 2 * due, "back": due, "any": rnd.randrange(-900000, 900000)}[how]
+                    parts = 1 if how in ("due", "less") else 2 if how == "twice" else rnd.choice([1, 1, 2, 3, 7])
+                    cuts = [abs(due)] if how == "twice" else sorted(rnd.randrange(0, abs(whole) + 1) for _ in range(parts - 1))
+                    paid = [(b - a) * (1 if whole > 0 else -1) for a, b in zip([0] + cuts, cuts + [abs(whole)])] + ([-whole] if how == "back" else [])
+                    beside, ids = rnd.random() < 0.15, []
+                    for c, day in zip(paid, sorted(rnd.randrange(15, 330) for _ in paid)):
+                        if c:
+                            n += 1; ids.append(n)
+                            txs.append((n, date(2026, 1, 1) + timedelta(days=day), -c / 100)); ers[n] = fs + ([None] if beside else [])
+                    sets.append((ids, fs, how, left, due, tax, whole, beside))
+                got, kz, r = self.einv(txs, ers)
+                for ids, fs, how, left, due, tax, whole, beside in sets:
+                    mine = [got[i] for i in ids]
+                    for x in mine:
+                        self.assertAlmostEqual(x["net"] + x["vat"], -x["amount"], 2)
+                        if all(v * left[0] > 0 for v in left) and all(f["due"] == f["gross"] - f["prepaid"] for f in fs):          # (an invoice less a credit note at another rate: no bound)
+                            self.assertLessEqual(abs(x["vat"]), abs(x["amount"]) * 19 / 119 + 0.0151 * len(fs), (how, left, x))
+                    if not ids or not all(left):
+                        continue
+                    total, said = round(sum(x["vat"] for x in mine) * 100), [x["einvoice"].get("why") for x in mine]
+                    taxed, exact = any(f["tax"] for f in fs), all(f["due"] == f["gross"] - f["prepaid"] for f in fs)
+                    what = (how, left, due, float(tax), whole, [(x["amount"], x["vat"], x["einvoice"]) for x in mine])
+                    if any(f["currency"] != "EUR" for f in fs):
+                        self.assertEqual(set(said), {"currency"} if taxed or beside else {None}, what)
+                        continue
+                    one = len(fs) == 1 and exact
+                    if how == "due":
+                        self.assertTrue(abs(total - tax) <= 0.5000001 or said == ["amount"], what)          # (one alone asks for the same by chance: said)
+                        if one:
+                            self.assertEqual(said, [None], what)
+                    elif one and how in ("less", "part"):
+                        self.assertLessEqual(abs(total - tax * whole / left[0]), 0.5000001, what); self.assertEqual(set(said), {None}, what)
+                    elif how == "back":
+                        self.assertEqual(total, 0, what)
+                    elif one and not beside and how in ("over", "twice") and left[0] > 0:
+                        self.assertLessEqual(abs(total - tax), 0.5000001, what); self.assertEqual("amount" in said, taxed, what)
+                    if whole > 0 and how != "any" and not beside:
+                        self.assertLessEqual(total, sum(x * f["tax"] / f["gross"] for x, f in zip(left, fs) if x > 0) + 0.5000001, what)          # (never more than stated)
+                # as it was before the last payments: the same for those there were
+                self.assertAlmostEqual(kz, round(sum(x["vat"] for x in got.values()), 2), 2)
+                early = sorted(txs, key=lambda x: (x[1], x[0]))[:rnd.randrange(0, len(txs) + 1)]
+                self.assertEqual({i: x["vat"] for i, x in self.einv(early, ers)[0].items()}, {i: got[i]["vat"] for i, _, _ in early})
+
     def test_random_vat_returns(self):
         """Random payments of an area over three years -- sales and costs at random rates (yours or proposed), invoices with and
         without a date, texts naming a month --, a random mode, basis, extension, figures marked filed and a random day; payments
@@ -7176,7 +7506,7 @@ class VatReturn(unittest.TestCase):
                             moved = [k for k in vat.KZ if abs(mine["kz"][k] - p["kz"][k]) > 0.004]
                             self.assertEqual((p["state"], p["changed"]), ("changed" if moved else "filed", moved))
                         else:
-                            self.assertEqual(p["state"], "running" if today <= last_day else "before" if first_paid is None or last_day < first_paid
+                            self.assertEqual(p["state"], "running" if today <= last_day else "before" if not p["rows"] and (first_paid is None or last_day < first_paid)          # (an invoice of before the first payment counts there: to be filed)
                                              else "overdue" if today > due else "open")
                         # due: a working day, the first from the 10th after the period (a month later with the extension)
                         n_ = last_day.year * 12 + last_day.month + (2 if kw["extension"] else 1)
