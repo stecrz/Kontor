@@ -1008,8 +1008,8 @@ class Sequence:
             body["lease"] = dict(body["lease"], id=lease["id"])
         if kind == "afa_tx" and body["override"] is not None:
             self.t.assertEqual(now["depreciation"]["tx"][str(body["tx_id"])]["parts"], body["override"]["parts"])
-        if kind == "calc_save":                      # (a copy: under the number it got)
-            body["calc"] = dict(body["calc"], id=next(c["id"] for c in reversed(now["calcs"]) if c["name"] == (str(body["calc"]["name"]).strip() or c["name"])))
+        if kind == "calc_save" and not body["calc"].get("id"):          # (a copy: under the number it got -- never by its name, another may bear it)
+            body["calc"] = dict(body["calc"], id=now["calcs"][-1]["id"])
         if kind in ("lease_edit", "lease_save", "afa_settings", "afa_tx", "charges_settings", "charges_cat", "charges_period", "charges_skip", "charges_done", "calc_save", "calc_activate", "update"):
             stands = mine(app.config)
             code, r2 = self.call(path, body)
