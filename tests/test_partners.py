@@ -102,6 +102,7 @@ class SharesOfAYear(unittest.TestCase):
         for a, want in ((area(THREE, ("", HALVES)), "letzter Tag"), (area(THREE, (tomorrow, HALVES)), "Vergangenheit"), (area([], ("2025-06-30", HALVES)), "heutigen"),
                         (area(THREE, ("2025-06-30", HALVES), ("2025-06-30", THREE)), "Zwei frühere"), (area(THREE, ("2025-06-30", [])), "fehlen die Gesellschafter"),
                         (area(THREE, ("2025-06-30", HALVES[:1])), "50.00 %"), (area(THREE, ("2025-06-30", [dict(x, me=True) for x in HALVES])), "ich"),
+                        (area([HALVES[0], dict(HALVES[1], name=" anna")]), "heißen"),
                         (area(THREE, ("2025-06-30", [dict(HALVES[0], tax_rate_percent=101), HALVES[1]])), "Steuersatz")):
             self.assertTrue(any(want in x for x in said(a)), (want, said(a)))
         self.assertEqual(said(dict(area([], ("", [])), form="corporation")), [])                    # (another form: it does not count)

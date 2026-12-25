@@ -600,6 +600,10 @@ For a company that opted for VAT, Kontor works out the monthly or quarterly VAT 
 ### Accrual and cash taxation
 
 With accrual taxation the VAT return counts the rent each lease states, month by month, and only matches the payments; rent that will never come is taken back with a click (code 50).
+<a id="tax-distribution"></a>
+### Distribution to the partners
+
+For a partnership that only lets property, Kontor works out each partner's tax on the own share of the result and proposes what the account can pay out for it, less what was already withdrawn.
 
 <a id="tax-package"></a>
 ### Package for the tax advisor

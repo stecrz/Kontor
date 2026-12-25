@@ -233,6 +233,53 @@ property, as typed and exact, and the partners' shares; "Mietverträge": the lea
 "Nebenkostenabrechnungen": the statements covering or made in the year), "Belege/<Nr>_<Name>" (several for one payment: <Nr>-1,
 <Nr>-2) and "Dokumente/<Objekt>_<Titel>" (tax.packagedocs; one whose file could not be read is named in the Übersicht).
 
+## tax.distribution — Ausschüttung
+Tab "Ausschüttung" of the tax page, for an area whose legal form is an asset-managing partnership ("vermögensverwaltend"): what it
+can pay its partners for the income tax each owes on the own share of the letting result. The partnership pays none itself, and a
+loan's repayment does not lower the result, so tax can fall due on money that is no longer there. Kontor only proposes: it pays and
+books nothing. Notes above the table say what is missing: a partner without a tax rate (no proposal then), transactions without a
+category, withdrawals nobody is assigned to or that Kontor cannot know (fewer months read), an unknown balance, too little money, tax
+of the year before not yet covered, that the running year counts rent up to today but depreciation for the whole year.
+
+## tax.distcards — Ausschüttung: Kennzahlen
+"Steuerliches Ergebnis" = the year's result of all rental objects as on the tab Auswertung (tax.rental; the running year: so far);
+"Steuer der Gesellschafter" = the sum of each partner's tax at the rates entered at the area (an assumption, not a tax
+assessment); "Verfügbar" = tax.distfunds; "Vorschlag" = the sum proposed to be paid out now ("schon durch Entnahmen gedeckt":
+nothing more needed, "kein Geld verfügbar", "keine Steuer zu decken": a loss or rates of 0). "unbekannt": a rate or a balance
+is missing, or Kontor does not know what was withdrawn (no report yet, or it reads too few months).
+
+## tax.distpartners — Ausschüttung je Gesellschafter
+A row per partner with the share of the year (one that changed in it: each part with its days), "Steuer" = share of the result ×
+tax rate, never below 0; "Entnommen" = what was withdrawn for the year (tax.distpaid); "Vorschlag" = what to pay out now;
+"Fehlt" = tax − withdrawn − proposal, never below 0. The proposals never add up to more than what is available.
+
+## tax.diststeps — Rechenweg der Ausschüttung
+The steps per partner, in euros: share; share of the result (a year with a change of the shares split at its day, payments by
+their day); tax rate (assumption); tax. "Verteilt nach Anteilen": the same amount per percent of share for everybody, set by the
+partner with the highest tax per percent of share, so that each can cover the own tax (shares that changed in the year weighted by
+days, in the running year up to today). Less "Schon entnommen" = "Noch nötig" (never below 0). "Vorschlag" = that, if the available money covers it; otherwise the
+money brings all to the same level per percent of share, counting what each already took. Above the table the objects' results.
+
+## tax.distfunds — Verfügbares Geld
+Today's balances of the area's bank accounts (another currency is named, not counted), less: "Rate: <loan>" = interest and repayment
+for the next months: as debited lately and in that rhythm, monthly or quarterly, interest and repayment apart where they differ
+("3 × 200,00 + 1 × 3.000,00, wie zuletzt gezahlt": the last payment, or the middle one of the last three if higher), or as entered in the planning or a
+property calculation ("laut Planung"); this month's too while it is not debited ("davon … diesen Monat noch nicht abgebucht");
+never more than the debt left. "nicht mitgezählt: … (einmalig)" = payments outside a rhythm, e.g. an extra repayment or the
+first of a rate raised a lot (up to a year back; loans by category: 100 days). "(seither ausgeblieben)" = a rate missing for over 20 days. "Umsatzsteuer <period>" = each VAT return
+since the start of last year whose payment is not booked (a payment covers one period; refunds not counted), the running one so
+far; one past its day by over a month that is not asked for under "Offen" is only named ("Keine Zahlung der Umsatzsteuer
+gefunden"). Planned events that cost money, those of this month only named. "Rücklage" = the reserve entered here for this area.
+"Vorausschau" = how many months count (1 to 12, standard 3). Rent still to come, running costs (Hausgeld, insurance) and payouts
+planned in a property calculation are not counted. "Keine regelmäßige Rate bekannt" names loans paid never or only once, or whose rate has ended.
+
+## tax.distpaid — Entnahmen
+Payments from the area's bank accounts to its partners (the cash flow's row "Einlagen/Entnahmen Gesellschafter") that count for the
+year, also through a capital account of a partner: the year the purpose names alone, else the year booked. One whose amount came
+back within a month is left out. "Gesellschafter": recognised by the user's own choice, the IBAN of a payment already assigned (in
+any year; a different name on it counts first), the partner's full name in the recipient, category or capital account, or an account of the user's main area; the menu
+changes it, "keine Entnahme" leaves the payment out. A click on the name opens the transaction. Contributions are only named below.
+
 ## tax.rental — Vermietung je Objekt
 One column per rental object: each property's category as linked on its page (the object is its last level, e.g. "Parkweg" for
 "Muster GbR \ Parkweg"; the levels above it are free) with its further categories named there, the kind the category's last

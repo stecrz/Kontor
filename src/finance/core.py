@@ -352,6 +352,7 @@ def _shape(cfg: dict) -> dict:
         _clean_rental(st)
         if "returns" in st:
             st["returns"] = deadlines.clean_returns(st["returns"])
+        _clean_distribution(st)
     if "deadlines" in cfg:
         cfg["deadlines"] = deadlines.clean(cfg["deadlines"])
     for im in cfg.get("real_estate") or []:
@@ -537,7 +538,7 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
-KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of", "vat_lost", "hoa")      # tax settings of your own payments: never in a package, kept on import
+KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of", "vat_lost", "hoa", "partner_of", "distribution")      # tax settings of your own payments: never in a package, kept on import
 _LOST_MONTH = "(?:19|20|21)[0-9]{2}-(?:0[1-9]|1[0-2])"
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
 
@@ -564,6 +565,17 @@ def _clean_rental(st: dict) -> None:
                 if got:
                     out.setdefault(str(area)[:80], {})[str(name)[:200]] = got
         st["hoa"] = out
+
+
+def _clean_distribution(st: dict) -> None:
+    """The settings of the proposed distributions (distributions.py): per area the months and the reserve kept back, per payment
+    the partner you chose -- anything else is dropped."""
+    import distributions
+    if "distribution" in st:
+        st["distribution"] = distributions.clean(st["distribution"])
+    if "partner_of" in st:
+        st["partner_of"] = {str(k): v[:200] for k, v in st["partner_of"].items() if re.fullmatch(r"[0-9]{1,20}", str(k)) and isinstance(v, str) and v.strip()} \
+            if isinstance(st["partner_of"], dict) else {}
 
 
 def _clean_vat(st: dict) -> None:
@@ -1306,6 +1318,9 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
                 add("error", tr("s_bereich_ges_summe") % (b.get("name"), total))
             if sum(1 for g in ges if g.get("me")) > 1:
                 add("error", tr("s_bereich_ges_ich") % b.get("name"))
+            twice = [g["name"] for i, g in enumerate(ges) if g.get("name") and g["name"].strip().casefold() in [str(x.get("name") or "").strip().casefold() for x in ges[:i]]]
+            if twice:                                # (whose a withdrawal is, is told by the name)
+                add("error", tr("s_bereich_ges_name_doppelt") % (b.get("name"), twice[0]))
         if any(not x.get("partners") for x in before):
             add("error", tr("s_bereich_ges_leer") % b.get("name"))
         for r in b.get("accounts") or []:

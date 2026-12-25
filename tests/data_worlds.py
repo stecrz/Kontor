@@ -670,7 +670,7 @@ class World:
             "updates": {"check_mode": "aus"},
             "receipts": {"folder": receipts_dir, "subfolder": "{year}/{entity}", "folder_confirmed": True},
             "ui": {"lock_minutes": 15, "port": 0},
-            "tax": dict(self.vat(), returns=self.returns(), **self.rental()),
+            "tax": dict(self.vat(), returns=self.returns(), **self.rental(), distribution={uid(k): {"months": 1 + sum(map(ord, k)) % 12, "reserve": [0, 1234.56][sum(map(ord, k)) % 2]} for k, *_ in self.areas if sum(map(ord, k)) % 3}),
             "deadlines": self.own_dates(),
         }
         return cfg
