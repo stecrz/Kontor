@@ -43,6 +43,7 @@ import service                        # noqa: E402
 import report                         # noqa: E402
 from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
+from test_kept import kept_requests   # noqa: E402
 
 FOUND = [444030935, 780602242, 503440098, 899213934, 718516315]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
@@ -770,6 +771,9 @@ class Sequence:
     def check(self, sync=False, every_request=False):
         self.check_writes(sync)
         run, app = self.run, self.run.app
+        if app.ledger is not None:                           # (while the report of the step is still being built: check_kept looks again after it)
+            for p in self.few_pages():
+                self.call(p)
         if sync and self.synced and not self.offline_mm and app.ledger is not None:   # what Kontor read is what MoneyMoney holds (without what it plans)
             with self.w.lock:
                 held = {a["uuid"]: round(a["balance"][0][0], 2) for a in self.w.accounts if not a["group"]}
@@ -797,6 +801,7 @@ class Sequence:
                 if now is not None:
                     self.t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (key, now))
         self.check_open_list()
+        self.check_kept()
         self.check_planning()
         paths = get_requests(self.w, ds)
         for path in paths if every_request else ["/api/status", "/api/dataset", "/api/config", "/api/categories/written",
@@ -850,6 +855,38 @@ class Sequence:
             stands = (mine.get("%s/%s" % (k[0], row)) or {}).get("amounts") or {}
             self.t.assertEqual(stands.get(month), v, "planning: %s/%s does not hold its own value; there: %s" % (k[0], row, sorted(mine)))
 
+    def state(self):
+        """What the service works its pages out from (the look writing by itself or a report finishing meanwhile changes it: a
+        comparison is then made once more)."""
+        app = self.run.app
+        return (json.dumps(categorize.load(app.store), sort_keys=True, default=str), id(app.ledger), app.rebuild_running,
+                tuple((t.id, t.mm_category_path, t.category_path) for t in app.ledger.txs), app.bericht_status().get("as_of"))
+
+    def few_pages(self):
+        paths = kept_requests(self.run.app, self.w.today)
+        return paths[:3] + sorted(paths[3:], key=lambda p: random.Random("%d %s" % (self.seed, p)).random())[:4]
+
+    def check_kept(self):
+        """What the service keeps of its pages (App.keep: the report, the tax, the VAT returns, the positions, what is due) is what
+        it works out now, whatever the steps changed -- the same few pages after every step, so each was kept before it."""
+        app = self.run.app
+        if app.ledger is None:
+            return
+        few = self.few_pages()
+        app.writing_done(60)
+        for _ in range(20):
+            before = self.state()
+            now = {p: self.call(p) for p in few}
+            app.kept.clear()
+            fresh = {p: self.call(p) for p in few}
+            if self.state() != before:
+                app.writing_done(60); self.run.wait_report()
+                continue
+            for p in few:
+                self.t.assertEqual(now[p], fresh[p], "%s: kept is not what it is now" % p)
+            return
+        self.t.fail("the pages kept: what they rest on never stood still for a comparison")
+
     def check_open_list(self):
         """Kategorisieren as the service keeps it -- worked out ahead in the background, kept while nothing it rests on changed --
         is what it works out fresh now, whatever the steps changed (assignments, MoneyMoney, areas, settings, a sync)."""
@@ -859,16 +896,13 @@ class Sequence:
         app.writing_done(60)
         q = "/api/categories/unassigned?min=&max=&level=" + self.rnd.choice(["", "", "high", "low"])
         same = ("groups", "groups_total", "groups_shown", "levels", "open", "assigned", "assigned_sum", "open_sum", "period", "rule_proposals", "doubts")
-        # (what it rests on: the look writing by itself or a report finishing meanwhile changes it -- then once more)
-        state = lambda: (json.dumps(categorize.load(app.store), sort_keys=True, default=str), id(app.ledger), app.rebuild_running,
-                         tuple((t.id, t.mm_category_path) for t in app.ledger.txs), app.bericht_status().get("as_of"))
         for _ in range(20):
-            before = state()
+            before = self.state()
             code, kept = self.call(q)
             with app._open_lock, app._hints_lock, app._proposals_lock:
                 app._open_items = app._hints = app._proposals = app._doubts = None
             code2, fresh = self.call(q)
-            if state() != before:
+            if self.state() != before:
                 app.writing_done(60); self.run.wait_report()
                 continue
             self.t.assertEqual((code, {k: kept.get(k) for k in same}), (code2, {k: fresh.get(k) for k in same}), "Kategorisieren kept is not what it is now")

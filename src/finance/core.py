@@ -25,6 +25,7 @@ import mm_categories
 import plan_names
 import investments
 import deadlines
+import kept
 import depreciation
 import leases
 import letters
@@ -35,7 +36,8 @@ from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store, plain_copy
-from tax import build_tax
+from tax import REGISTERS, build_tax
+import i18n
 from i18n import tr, trn
 
 log = logging.getLogger("kontor.core")
@@ -1871,6 +1873,26 @@ def property_inputs(config: dict, im: Optional[dict], inputs: Any) -> Any:
     return realestate.mit_gesellschaftern(inputs, area if area and area.get("form") in PARTNERSHIPS else None)
 
 
+_calculations = kept.Results(200)
+
+
+def calculated(inputs: Any, today: date) -> dict:
+    """What a property's calculation gives (realestate.berechne) as the report and the planning read it -- worked out once for the
+    same inputs, day and language: every report, every planning, every form for letting asks for all properties again."""
+    def make() -> dict:
+        res = realestate.berechne(inputs, today)
+        got = {k: res[k] for k in ("figures", "years", "hints", "loan_names", "start")}
+        got["series_data"] = realestate.planreihen(res)
+        return got
+    return _calculations.get([inputs, today.isoformat(), i18n.lang()], make)
+
+
+def forget_calculations() -> None:
+    """The program is reset: nothing of its data stays in memory."""
+    _calculations.clear()
+    REGISTERS.clear()
+
+
 def immo_results(config: dict, today: date) -> Dict[str, dict]:
     """id -> Ergebnis der aktiven Kalkulation je Immobilie (fuer Datensatz und Planung)."""
     out: Dict[str, dict] = {}
@@ -1879,14 +1901,12 @@ def immo_results(config: dict, today: date) -> Dict[str, dict]:
         if not k:
             continue
         try:
-            res = realestate.berechne(property_inputs(config, im, k.get("inputs") or {}), today)
+            res = calculated(property_inputs(config, im, k.get("inputs") or {}), today)
         except Exception as e:  # pragma: no cover - fehlerhafte Eingaben duerfen den Bericht nicht stoppen
             log.warning("Property %s: calculation failed (%s)", im.get("id"), type(e).__name__)
             out[str(im.get("id"))] = {"error": str(e)}
             continue
-        out[str(im.get("id"))] = {"calc": k.get("id"), "name": k.get("name"), "figures": res["figures"], "years": res["years"],
-                                  "hints": res["hints"], "loan_names": res["loan_names"], "start": res["start"],
-                                  "series_data": realestate.planreihen(res)}
+        out[str(im.get("id"))] = {"calc": k.get("id"), "name": k.get("name"), **res}
     return out
 
 

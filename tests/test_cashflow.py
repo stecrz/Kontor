@@ -7212,7 +7212,7 @@ class RentalForm(unittest.TestCase):
         import service
         import tax
         led, cfg = make_ledger(txs), self.cfg(**kw)
-        app = type("A", (), {"ledger": led, "config": cfg})()
+        app = type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make()})()          # (nothing kept)
         r = service.rental_forms(app, area, year)
         json.dumps(r)
         over = next(e for e in tax.build_tax(led, cfg, date.today(), core.bereiche_for(led, cfg))["entities"] if e["uuid"] == area)
@@ -7447,7 +7447,7 @@ class RentalForm(unittest.TestCase):
                 self.assertEqual(y, 2027)
                 over = tax.build_tax(led, cfg, date.today(), core.bereiche_for(led, cfg), None, core.immo_afa_map(cfg, res))
                 P = next(e for e in over["entities"] if e["uuid"] == area)["years"][str(y)]["properties_list"]["Wohnung"]
-                r = service.rental_forms(type("A", (), {"ledger": led, "config": cfg})(), area, y)
+                r = service.rental_forms(type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make()})(), area, y)
                 self.assertEqual((r["result"], P["depreciation"] > 0), (P["result"], afa or not mine), (area, mine))
                 self.assertEqual(self.rows(r).get("afa_building", 0.0), P["depreciation"], (area, mine))
 
