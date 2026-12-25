@@ -47,6 +47,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
 import access
+import arrears
 import auth
 import harden
 import i18n
@@ -87,7 +88,7 @@ import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
-from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, lease_rows, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
@@ -126,11 +127,29 @@ def lease_error(e: Exception) -> str:
              "company": tr("mv_err_company"), "month": tr("mv_err_month"), "recipient": tr("mv_err_recipient"),
              "index_letter.clause": tr("ix_err_clause"), "index_letter.none": tr("ix_err_none"), "index_letter.base": tr("ix_err_base"),
              "index_letter.threshold": tr("ix_err_threshold"), "index_letter.more": tr("ix_err_more"), "index_letter.wait": tr("ix_err_wait"),
-             "index_letter.company": tr("ix_err_company"), "index_letter.recipient": tr("ix_err_recipient")}
+             "index_letter.company": tr("ix_err_company"), "index_letter.recipient": tr("ix_err_recipient"),
+             **{"reminder." + x: tr("rr_err_%s" % x) for x in ("none", "payers", "area", "offline", "stale", "letter_account", "company", "iban", "recipient",
+                                                             "months", "seen", "until", "interest", "business", "costs", "flat", "changed", "undo")}}
     if k in ("index_letter.late", "index_letter.rebase"):        # (with the month: from when it can hold / the rent was agreed anew)
         m = (str(e).split(" ") + [""])[1]
         return tr("ix_err_late" if k == "index_letter.late" else "ix_err_rebase") % ("%s/%s" % (m[5:7], m[:4]) if re.fullmatch(r"\d{4}-\d{2}", m) else m)
+    if k == "reminder.offline" and " " in str(e).strip():        # (with the account it is about)
+        return tr("rr_err_offline_s") % str(e).split(" ", 1)[1].strip()
     return words.get(k) or tr("mv_err_value")
+
+
+def reminder_ask(q: Dict[str, str]) -> dict:
+    """What a preview's address asks of a reminder (arrears.figures): months and interest as they stand, the costs as a number --
+    what is none stays as it came (refused by name there)."""
+    out: Dict[str, Any] = {"until": q.get("until") or "", "interest": q.get("interest") or "none", "flat": q.get("flat") == "1"}
+    if q.get("months"):
+        out["months"] = q["months"].split(",")
+    if q.get("costs"):
+        try:
+            out["costs"] = float(q["costs"])
+        except ValueError:
+            out["costs"] = q["costs"]
+    return out
 
 
 def plain_json(obj: Any) -> None:
@@ -693,19 +712,21 @@ def charges_paid(app: "App", im: dict, lzs: List[dict], period: str) -> Dict[str
     area = next((b for b in bereiche_for(app.ledger, app.config) if str(b["id"]) == area_id), None) if app.ledger is not None and area_id else None
     if area is None:
         return {lz["id"]: None for lz in lzs}
-    group, mine = [], []
+    group, mine, asked = [], [], []
+    extras = leases.extras_of(app.letters_issued())
     for x in app.config.get("real_estate") or []:
         if isinstance(x, dict) and str(x.get("area") or "") == area_id:
             for lz in property_leases(x):
                 group.append(lz)
+                asked.append(extras.get((str(x.get("id")), lz["id"])) or [])
                 mine.append(x is im or str(x.get("id")) == str(im.get("id")))
     if not group:
         return {}
     txs = [t for a in area["leaves"] if not getattr(a, "group", False) for t in app.ledger.transactions(a.uuid)]
     today = date.today()
-    known = leases.known_days(app.ledger, app.config, group, area["leaves"], leases.first_day(period) - timedelta(days=62))
+    known = leases.known_days(app.ledger, app.config, group, area["leaves"], [leases.first_day(period) - timedelta(days=62)] * len(group))
     accs = leases.account_many(group, txs, period, "%04d-%02d" % (today.year, today.month), today, holidays,
-                               lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date), known)
+                               lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date), known, asked)
     out: Dict[str, Optional[Dict[str, float]]] = {}
     for lz, acc, own in zip(group, accs, mine):
         if own:
@@ -2773,19 +2794,8 @@ class App:
         return im, leases.normalized(raw), area, self.letter_company(area)
 
     def letter_company(self, area: dict) -> Dict[str, str]:
-        """The area's details (letters.company) as a letter made now takes them: its bank from the account chosen in MoneyMoney
-        (IBAN, and BIC where MoneyMoney holds one) as read now -- as typed where none is chosen or its UUID is not found (never
-        another account by its name: a tenant would pay into it). The bank's name stays as typed (MoneyMoney names none)."""
-        comp = letters.company(area.get("letterhead"))
-        if comp["account"] and self.ledger is not None:
-            uid = comp["account"].split("|", 1)[0].strip()          # (by its UUID only -- never another account of the same name)
-            a = self.ledger.accounts.get(uid.lower()) or self.ledger.accounts.get(uid) or self.ledger.accounts.get(uid.upper())
-            if a is not None and not a.group and a.iban:
-                comp["iban"] = "".join(a.iban.split()).upper()
-                bic = (a.bank_code or "").strip().upper()
-                if re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", bic):
-                    comp["bic"] = bic
-        return comp
+        """The area's details (letters.company) as a letter made now takes them (letters.company_now: its bank as MoneyMoney holds it)."""
+        return letters.company_now(area.get("letterhead"), self.ledger)
 
     def letter_look(self, comp: Dict[str, str]) -> Tuple[Any, Any]:
         """(fonts, logo) of a letter: the Mac's own font, embedded where it allows it (pdf_fonts; none: Helvetica), and the
@@ -2823,6 +2833,9 @@ class App:
         comp = self.letter_company(area)
         issued = [x for x in self.letters_issued() if x.get("property") == pid and x.get("kind") == "rent_invoice"]
         out: Dict[str, dict] = {}
+        behind = self.reminders_now(pid)
+        area = next((b for b in self.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == str((im or {}).get("area") or "")), None) or {}
+        comp = self.letter_company(area)
         for raw in ((im or {}).get("leases") if isinstance((im or {}).get("leases"), list) else None) or []:
             try:
                 lz = leases.normalized(raw)
@@ -2837,7 +2850,8 @@ class App:
             key = letters.reason_key(lz, due) if due and last else ""
             out[lz["id"]] = {"issued": list(reversed(mine)), "due": due, "reason": letters.REASONS.get(key, ""), "reason_key": key,
                              "needed": bool(due) and (lz["vat"] == "taxable" or last is not None), "e_invoice": letters.e_invoice(comp, lz),
-                             "index": self.letter_index_state(pid, lz, bool(mine))}
+                             "index": self.letter_index_state(pid, lz, bool(mine)),
+                             "reminder": self.letter_reminder_state(behind.get(lz["id"]), lz, comp)}
         return out
 
     def letter_index_state(self, pid: str, lz: dict, invoiced: bool) -> Optional[dict]:
@@ -2905,55 +2919,143 @@ class App:
             err = bl.ensure_folder()
             if err:
                 raise OSError(err)
-            safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
-            folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
-            os.makedirs(folder, exist_ok=True)
-            stem = "Mieterhöhung %s %s" % (month, safe(lz["tenant"], 60)) if fig["net"] >= fig["net_before"] else "Mietsenkung %s %s" % (month, safe(lz["tenant"], 60))
-            full, n = os.path.join(folder, stem + ".pdf"), 1                  # (the word first: never read as a number, letter_numbers)
-            while True:
-                try:
-                    fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # (never over a file; yours alone from the start)
-                    break
-                except FileExistsError:
-                    n += 1
-                    if n > 99:
-                        raise
-                    full = os.path.join(folder, "%s (%d).pdf" % (stem, n))
             entry = {"number": "", "kind": "index_letter", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
-                     "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
-                     "net_before": fig["net_before"], "net": fig["net"], "index_month": fig["index_month"], "index_value": fig["index_value"],
-                     "company": comp["name"]}
-            try:
-                with os.fdopen(fd, "wb") as f:
-                    f.write(pdf)
-                self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
-            except BaseException:
-                _remove_quietly(full)                            # (kept in the register or not made at all)
-                raise
-        doc = {"title": tr("ix_doc_titel_s") % ("%s/%s" % (month[5:7], month[:4])), "path": full, "kind": tr("ix_doc_art"),
-               "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "sha": entry["sha"]}
-        try:
-            doc.update(doc_links.identity(full))
-        except OSError:
-            pass
-        try:                                                     # made and kept: a link that fails says so, and the letter stands
-            with RULES_LOCK:
-                cfg = copy.deepcopy(self.config)
-                owner = next((x for x in cfg.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
-                if owner is not None:
-                    taken = {str(x.get("id")) for x in owner.get("documents") or [] if isinstance(x, dict)}
-                    k = int(datetime.now().timestamp() * 1000 % 10 ** 9)
-                    while "d%d" % k in taken:
-                        k += 1
-                    owner.setdefault("documents", []).append(dict({"id": "d%d" % k}, **doc))
-                    self.save_config(cfg)
-        except Exception as e:
-            log.warning("Letter made, but not linked to property %s (%s)", pid, type(e).__name__)
-            entry = dict(entry, linked=False)
+                     "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "net_before": fig["net_before"], "net": fig["net"],
+                     "index_month": fig["index_month"], "index_value": fig["index_value"], "company": comp["name"]}
+            entry = self.letter_keep(bl.folder, area, comp, made, ("Mieterhöhung" if fig["net"] >= fig["net_before"] else "Mietsenkung") + " " + month, pdf, entry)
+        entry = self.letter_link(pid, entry["file"], entry, tr("ix_doc_titel_s") % ("%s/%s" % (month[5:7], month[:4])), tr("ix_doc_art"))
         if self.ledger is not None:
             self.request_rebuild("index letter")             # (the hint under Offen goes)
         log.info("Letter made: index declaration of property %s, lease %s", pid, lid)
         return entry
+
+    def letter_keep(self, folder: str, area: dict, comp: Dict[str, str], made: date, stem: str, pdf: bytes, entry: dict) -> dict:
+        """A letter without a number written into the receipts folder (Export/Dokumente/<area>/<year>/<stem> <tenant>.pdf -- a
+        word first: never read as a number, letter_numbers --, never over a file, yours alone from the start) and kept in the
+        register: both or neither. The entry, its file and digest filled in. Only under LETTERS_LOCK."""
+        safe = lambda t, n: re.sub(r"[^\w .,()-]+", "_", str(t or "")).strip(" ._")[:n] or "_"
+        folder = os.path.join(folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
+        os.makedirs(folder, exist_ok=True)
+        stem = "%s %s" % (stem, safe(entry["tenant"], 60))
+        full, n = os.path.join(folder, stem + ".pdf"), 1
+        while True:
+            try:
+                fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                break
+            except FileExistsError:
+                n += 1
+                if n > 99:
+                    raise
+                full = os.path.join(folder, "%s (%d).pdf" % (stem, n))
+        entry = dict(entry, file=full, sha=doc_links.digest(pdf))
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(pdf)
+            self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
+        except BaseException:
+            _remove_quietly(full)                                # (kept in the register or not made at all)
+            raise
+        return entry
+
+    # -- a reminder of rent in arrears (arrears.py, letters.reminder_letter) ------------------------------------------------------
+    def reminders_now(self, pid: str) -> Dict[str, Optional[dict]]:
+        """What there is to remind each tenant of the property of right now (arrears.state, by the lease's id) -- as the report
+        has it (core.lease_rows), from the bookings and the register as they are."""
+        if self.ledger is None:
+            return {}
+        rows = lease_rows(self.ledger, self.config, bereiche_for(self.ledger, self.config), date.today(), self.price_state(), self.letters_issued())
+        return {r["id"]: r.get("reminder") for r in rows.get(pid) or []}
+
+    def letter_reminder_state(self, st: Optional[dict], lz: dict, comp: Dict[str, str]) -> Optional[dict]:
+        """The state of a lease's arrears as its page shows it: with what keeps a letter from being made, in words ("error": said
+        before the click)."""
+        if st is None:
+            return None
+        why = st["why"]
+        if not why and st["state"] == "due":
+            why = "company" if letters.missing(comp, invoice=False) else "iban" if not comp["iban"] else ""
+            if not why:
+                try:
+                    letters.recipient(lz)
+                except ValueError:
+                    why = "recipient"
+        return dict(st, error=lease_error(ValueError("reminder.%s %s" % (why, st["account"]))) if why else "")
+
+    def letter_reminder_pdf(self, pid: str, lid: str, made: date, ask: dict, preview: bool) -> Tuple[bytes, dict, dict, dict, dict, Dict[str, str]]:
+        """The reminder of the lease's rent in arrears as the PDF and what it rests on: (pdf, figures, property, lease, area,
+        company). LookupError / ValueError as letter_parts, arrears.figures and letters.reminder_letter. A preview asks for no
+        look at the payments that might be the rent first: nothing is made."""
+        im, lz, area, comp = self.letter_parts(pid, lid)
+        st = self.reminders_now(pid).get(lid)
+        if preview and st:
+            ask = dict(ask, seen=[c["id"] for c in st["candidates"]])
+        fig = arrears.figures(lz, st, arrears.told(self.letters_issued(), pid, lid), made, ask)
+        return letters.reminder_letter(comp, lz, im, fig, made, preview, *self.letter_look(comp)), fig, im, lz, area, comp
+
+    def letter_reminder_make(self, pid: str, lid: str, made: date, ask: dict) -> dict:
+        """Make the reminder: written, kept, linked as the declaration by the index (letter_keep, letter_link) -- never sent. The
+        open rent must still be what the page showed (ask["open"]): a payment read meanwhile makes no letter ("reminder.changed").
+        LookupError / ValueError: nothing made."""
+        with LETTERS_LOCK:
+            pdf, fig, im, lz, area, comp = self.letter_reminder_pdf(pid, lid, made, ask, False)
+            shown = ask.get("open")
+            if isinstance(shown, bool) or not isinstance(shown, (int, float)) or not 0 <= shown < 1e12 or \
+                    not abs(shown - fig["open"]) < 0.005:
+                raise ValueError("reminder.changed")
+            bl = Belege(self.store, self.config)
+            err = bl.ensure_folder()
+            if err:
+                raise OSError(err)
+            what = letters.stage(fig["level"])
+            entry = dict(self._reminder_entry(pid, lid, im, lz, made, fig), interest=fig["interest"], costs=fig["costs"], flat=fig["flat"],
+                         total=fig["total"], as_of=fig["as_of"], company=comp["name"])
+            entry = self.letter_keep(bl.folder, area, comp, made, "%s %s" % (what if fig["level"] < 2 else "Mahnung %d" % fig["level"], made.isoformat()), pdf, entry)
+        entry = self.letter_link(pid, entry["file"], entry, tr("rr_doc_titel_s") % (what, made.strftime("%d.%m.%Y")), tr("rr_doc_art"))
+        if self.ledger is not None:
+            self.request_rebuild("rent reminder")            # (the line under Offen says so)
+        log.info("Letter made: rent reminder (level %d) of property %s, lease %s", fig["level"], pid, lid)
+        return entry
+
+    @staticmethod
+    def _reminder_entry(pid: str, lid: str, im: dict, lz: dict, made: date, fig: dict) -> dict:
+        return {"number": "", "kind": "rent_reminder", "id": "r" + secrets.token_hex(6), "area": str(im.get("area") or ""), "property": pid, "lease": lid,
+                "tenant": lz["tenant"], "date": made.isoformat(), "file": "", "sha": "", "level": fig["level"], "until": fig["until"], "open": fig["open"],
+                "months": [{"month": m["month"], "open": m["open"]} for m in fig["months"]]}
+
+    def letter_reminder_told(self, pid: str, lid: str, made: date) -> dict:
+        """The months due now noted as reminded without a letter from Kontor (by phone, on paper): kept in the register, no file --
+        the stage goes on and waits as after a letter. LookupError / ValueError ("reminder.none": nothing due)."""
+        with LETTERS_LOCK:
+            im, lz, _area, comp = self.letter_parts(pid, lid)
+            st = self.reminders_now(pid).get(lid)
+            if st is None or st["state"] != "due":
+                raise ValueError("reminder.none")
+            fig = {"level": st["level"], "until": st["until"], "open": st["open"], "months": [m for m in st["months"] if m["state"] == "due"]}
+            entry = dict(self._reminder_entry(pid, lid, im, lz, made, fig), by_hand=True, company=comp["name"])
+            self.store.update("letters.json", lambda cur: cur.setdefault("issued", []).append(entry), {})
+        if self.ledger is not None:
+            self.request_rebuild("rent reminder")
+        log.info("Rent reminder noted as told: property %s, lease %s", pid, lid)
+        return entry
+
+    def letter_reminder_undo(self, pid: str, lid: str, which: str, made: date) -> dict:
+        """A reminder of the lease taken back (never sent): it stays in the register, marked, and counts no more -- its file and
+        its link stay. ValueError("reminder.undo") where it is none, or a later one names one of its months (that one says so)."""
+        with LETTERS_LOCK:
+            mine = arrears.told(self.letters_issued(), pid, lid)
+            at = next((k for k, x in enumerate(mine) if which and x.get("id") == which), None)
+            if at is None or any(set(arrears.covered(x)) & set(arrears.covered(mine[at])) for x in mine[at + 1:]):
+                raise ValueError("reminder.undo")
+
+            def mark(cur: dict) -> None:
+                for x in cur.get("issued") or []:
+                    if isinstance(x, dict) and x.get("kind") == "rent_reminder" and x.get("id") == which:
+                        x["void"] = made.isoformat()
+            self.store.update("letters.json", mark, {})
+        if self.ledger is not None:
+            self.request_rebuild("rent reminder")
+        log.info("Rent reminder taken back: property %s, lease %s", pid, lid)
+        return dict(mine[at], void=made.isoformat())
 
     def letter_make(self, pid: str, lid: str, month: str, why: str, made: date) -> dict:
         """Make the Dauermietrechnung of the lease from month on: the next number of its company's series (never one given
@@ -2999,10 +3101,11 @@ class App:
         return entry
 
     def letter_link(self, pid: str, full: str, entry: dict, title: str, kind: str) -> dict:
-        """A letter just made linked to its property as a document -- given and kept: a link that fails says so (linked: False),
-        the letter stands."""
-        no = entry["number"]
-        doc = {"title": title, "path": full, "kind": kind, "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "sha": entry["sha"], "number": no}
+        """A letter just made linked to its property as a document (its number, where it has one) -- made and kept: a link that
+        fails says so (linked: False), the letter stands."""
+        doc = {"title": title, "path": full, "kind": kind, "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "sha": entry["sha"]}
+        if entry["number"]:
+            doc["number"] = entry["number"]
         try:
             doc.update(doc_links.identity(full))
         except OSError:
@@ -5338,7 +5441,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
-                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
+                      "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/properties/reminder.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
@@ -5356,7 +5459,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/tran
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
-                        "/api/properties/invoice", "/api/properties/charges/letter", "/api/properties/index_letter",       # (a letter made: a file written into the receipts folder)
+                        "/api/properties/invoice", "/api/properties/charges/letter", "/api/properties/index_letter", "/api/properties/reminder",       # (a letter made: a file written into the receipts folder)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -7959,6 +8062,15 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
+            if path == "/api/properties/reminder.pdf":
+                # the reminder of rent in arrears as it would look -- marked as a preview, nothing written
+                try:
+                    pdf = app.letter_reminder_pdf(q.get("id") or "", q.get("lease") or "", date.today(), reminder_ask(q), True)[0]
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
+                return self._raw(200, pdf, "application/pdf", {"Content-Disposition": _disposition("inline", "Vorschau.pdf")})
             if path == "/api/letterhead/sample.pdf":
                 # how the area's letters look: a letter of made-up content in its letterhead (as it holds so far) -- nothing kept
                 area = next((b for b in app.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == q.get("area")), None)
@@ -9233,6 +9345,25 @@ def make_handler(app: App):
                     return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % e})
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == str(body.get("id"))), None)
                 return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(str(body.get("id") or ""))})
+            if path == "/api/properties/reminder":
+                # the reminder of rent in arrears: made (letter_reminder_make: written, kept, linked -- never sent), noted as told
+                # without a letter, or the last one taken back -- each after a click
+                pid, lid = str(body.get("id") or ""), str(body.get("lease_id") or "")
+                try:
+                    if body.get("undo"):
+                        entry = app.letter_reminder_undo(pid, lid, str(body["undo"]), date.today())
+                    elif body.get("by_hand") is True:
+                        entry = app.letter_reminder_told(pid, lid, date.today())
+                    else:
+                        entry = app.letter_reminder_make(pid, lid, date.today(), body)
+                except LookupError:
+                    return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                except (ValueError, TypeError) as e:
+                    return self._json(400, {"error": lease_error(e)})
+                except OSError as e:
+                    return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % e})
+                im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == pid), None)
+                return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(pid)})
             if path == "/api/investments":
                 return self._investments(body, mac)
             if path == "/api/deadlines":
@@ -10463,13 +10594,16 @@ def logo_problem(path: str) -> str:
 
 def _letters_form(d: Any) -> bool:
     """letters.json: the letters Kontor made (letter_make, statement_make: each with its number; letter_index_make, letter_index_told: the
-    declarations of a rent set by the index -- no number)."""
+    declarations of a rent set by the index, letter_reminder_*: the reminders of rent in arrears -- no number)."""
     if not isinstance(d, dict) or not _opt(d.get("issued"), list):
         return False
-    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and (e["number"] or e.get("kind") == "index_letter")
+    return all(isinstance(e, dict) and isinstance(e.get("number"), str) and (e["number"] or e.get("kind") in ("index_letter", "rent_reminder"))
                and all(_opt(e.get(k), str) for k in ("kind", "area", "property", "lease", "tenant", "month", "date", "file", "sha", "replaces", "reason",
-                                                     "index_month", "company"))
-               and all(e.get(k) is None or _is_num(e[k]) for k in ("net", "vat", "gross", "rate", "net_before", "index_value"))
+                                                     "index_month", "company", "id", "until", "as_of", "void"))
+               and all(e.get(k) is None or _is_num(e[k]) for k in ("net", "vat", "gross", "rate", "net_before", "index_value", "level", "open", "interest",
+                                                                   "costs", "flat", "total"))
+               and _opt(e.get("months"), list) and all(isinstance(m, dict) and isinstance(m.get("month"), str) and _is_num(m.get("open"))
+                                                       for m in e.get("months") or [])
                and _opt(e.get("by_hand"), bool) for e in d.get("issued") or [])
 
 
@@ -10602,7 +10736,7 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
             def add_letters(cur: dict) -> None:
                 here = [x for x in cur.get("issued") or [] if isinstance(x, dict)]
                 key = lambda x: str(x.get("number")) if x.get("number") else \
-                    "|".join(str(x.get(k)) for k in ("kind", "property", "lease", "month", "date", "file", "sha"))   # (no number: what it was)
+                    "|".join(str(x.get(k)) for k in ("kind", "property", "lease", "month", "date", "file", "sha", "id"))   # (no number: what it was)
                 had = {key(x) for x in here}
                 cur["issued"] = [x for x in parts["letters"]["issued"] if key(x) not in had] + here
             with LETTERS_LOCK:
