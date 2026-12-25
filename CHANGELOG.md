@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.347 (2026-12-25 20:42)
+- Nachtlauf: Die Rechen-Zufallswelten haben jetzt auch Konten, die über und unter null laufen oder genau darauf stehen, und sehr viele Bereiche – jeder Kontostand, Vermögen, Geld und Schulden je Monat nachgerechnet
+
 ## 3.18.346 (2026-12-25 20:38)
 - Immobilien: Angaben der falschen Art in Kalkulation, Mietvertrag, Anlagenverzeichnis und Nebenkosten werden mit einer Meldung abgelehnt – vorher scheiterte die Anfrage mit einem Fehler, oder sie wurden so gespeichert
 - Immobilien: Ein Name, der „true“ oder „false“ lautet, bleibt in der Kalkulation ein Name

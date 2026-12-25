@@ -4505,8 +4505,8 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                         self.assertTrue(pg.evaluate("document.activeElement === document.querySelector('[data-fig]')"), "%s: after Esc the focus is not on the cell again (%s)" % (name, key))
                     # the list of transactions: a row opens by the keyboard as well
                     pg.evaluate("location.hash = '#transactions'")
-                    T.until(pg, "location.hash === '#transactions' && !!document.querySelector('#main tbody td[data-kc]')"); TT.settle(pg)
-                    pg.evaluate("document.querySelector('#main tbody td[data-kc]').focus()")
+                    T.until(pg, "location.hash === '#transactions' && !!document.querySelector('#ums-rows td[data-kc]')"); TT.settle(pg)          # (its own rows: the page before has such cells, too)
+                    pg.evaluate("document.querySelector('#ums-rows td[data-kc]').focus()")
                     pg.keyboard.press("Enter"); T.until(pg, "document.querySelector('#drawer').classList.contains('open')", 6)
                     pg.keyboard.press("Escape"); T.until(pg, shut, 4)
                     self.assertEqual(errors, [], name)
