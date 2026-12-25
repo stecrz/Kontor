@@ -199,6 +199,26 @@ class ProposalByHand(unittest.TestCase):
             self.assertEqual(D.settings({"tax": junk if isinstance(junk, dict) else {}}, "m"), {"months": 3, "reserve": 0.0})
         self.assertTrue({"distribution", "partner_of"} <= set(core.KEPT_TAX))                  # (your own payments: never in a package)
 
+    def test_a_corporation(self):
+        """10,000.01 of profit, 60 % yours, money enough: 6,000.01 and 4,000.00 gross; 25 % 1,500.00 and 1,000.00; the surcharge 5.5 %
+        of it 82.50 and 55.00; net 4,417.51 and 2,945.00. The surcharge's fractions of a cent are left out, the tax is rounded."""
+        rows = lambda r: [(x["who"], x["gross"], x["tax"], x["surcharge"], x["net"]) for x in r["rows"]]
+        r = D.payout(10000.01, 0.0, 0.6, 50000.0)
+        self.assertEqual((r["open"], r["gross"], r["short"], rows(r)), (10000.01, 10000.01, False, [("you", 6000.01, 1500.0, 82.5, 4417.51), ("others", 4000.0, 1000.0, 55.0, 2945.0)]))
+        # 100 %: you alone; 333.33 -> 83.3325 = 83.33, 4.58315 = 4.58, 245.42; no share known: one row for all
+        self.assertEqual(rows(D.payout(333.33, 0.0, 1.0, 333.33)), [("you", 333.33, 83.33, 4.58, 245.42)])
+        self.assertEqual(rows(D.payout(333.33, 0.0, None, 333.33)), [("all", 333.33, 83.33, 4.58, 245.42)])
+        # paid out already; more than the profit; too little money; none; a loss
+        self.assertEqual([D.payout(5000.0, p, 1.0, m)[k] for p, m, k in ((2000.0, 9000.0, "gross"), (6000.0, 9000.0, "gross"), (0.0, 1200.0, "gross"), (0.0, 1200.0, "short"), (0.0, -3.0, "gross"))],
+                         [3000.0, 0.0, 1200.0, True, 0.0])
+        self.assertEqual((D.payout(-700.0, 0.0, 1.0, 900.0)["gross"], D.payout(-700.0, 0.0, 1.0, 900.0)["short"]), (0.0, False))
+        # unknown stays unknown
+        r = D.payout(None, 0.0, 0.5, 900.0); self.assertEqual((r["open"], r["gross"], r["rows"]), (None, None, []))
+        r = D.payout(800.0, 0.0, 0.5, None); self.assertEqual((r["open"], r["gross"], r["rows"]), (800.0, None, []))
+        self.assertEqual(D.clean_profit({"m": {"2025": {"profit": -5.555, "paid": -1}, "25": {"profit": 1}, "2024": {"profit": "7"}, "2023": 4}, "n": 3, "o": {"2025": {"paid": 2, "x": 1}}}),
+                         {"m": {"2025": {"profit": round(-5.555, 2)}}, "o": {"2025": {"paid": 2.0}}})
+        self.assertIn("profit", core.KEPT_TAX)
+
     def test_random_distributions(self):
         """Random partners, rates, withdrawals, money: the proposals never add up to more than what is there, no one gets less than
         nothing, every missing cent of tax is named, nothing is held back while someone's need is open; with enough money each tax is
@@ -226,6 +246,17 @@ class ProposalByHand(unittest.TestCase):
                     for k in range(n):
                         if pay[i] > 0 and pay[k] < need[k]:
                             self.assertLessEqual(got[i] - got[k], Fraction(1) / weights[i] + Fraction(1) / weights[k], (i, k))
+                # a corporation: never more than the profit left and the money, the tax and what is paid out make it up to the cent
+                profit, paid_, share, money = rnd.choice([None, rnd.randint(-10 ** 6, 10 ** 8)]), rnd.choice([0, rnd.randint(0, 10 ** 6)]), rnd.choice([None, 1.0, rnd.randint(1, 9999) / 10000]), rnd.choice([None, there])
+                r = D.payout(None if profit is None else profit / 100, paid_ / 100, share, None if money is None else money / 100)
+                self.assertEqual(r["gross"] is None, profit is None or money is None)
+                if r["gross"] is not None:
+                    self.assertEqual(cents(r["gross"]), min(max(profit - paid_, 0), max(money, 0)))
+                    self.assertEqual(sum(cents(x["gross"]) for x in r["rows"]), cents(r["gross"]))
+                    for x in r["rows"]:
+                        g, tax, extra = cents(x["gross"]), cents(x["tax"]), cents(x["surcharge"])
+                        self.assertEqual(cents(x["net"]), g - tax - extra)
+                        self.assertLessEqual(abs(4 * tax - g), 2); self.assertTrue(0 <= 55 * tax - 1000 * extra < 1000, x)
                 if seed % 3 == 0:
                     TheProposal.world(self, rnd)
                 if seed % 3 == 1:
@@ -451,10 +482,30 @@ class TheProposal(unittest.TestCase):
         self.assertEqual(self.get(self.app(txs + taken, area(HALVES)))["before"], 150.0)                              # (Anna took more than her tax: Bernd's 150)
         self.assertIsNone(self.get(self.app(self.txs(), area(HALVES)))["before"])
 
+    def test_a_corporation_s_profit(self):
+        """A GmbH: 9,000 of profit typed in for 2025, 1,000 of it paid out; 4,000 on the account, one rate of 1,500 ahead: 2,500 at
+        most -- 80 % yours: 2,000 gross, 1,472.50 net. No profit typed in: unknown, the money all the same; what went to the
+        shareholders in the year after is named."""
+        a = {"id": "m", "name": "Muster GmbH", "kind": "company", "form": "corporation", "share": 0.8, "accounts": ["Muster GbR"]}
+        st = {"distribution": {"m": {"months": 1}}, "profit": {"m": {"2025": {"profit": 9000, "paid": 1000}}}}
+        r = self.get(self.app(self.txs(), a, st), 2025)
+        c = r["corporation"]
+        self.assertEqual((r["partners"], c["profit"], c["paid"], c["open"], c["gross"], c["short"], c["share"]), (None, 9000.0, 1000.0, 8000.0, 2500.0, True, 0.8))
+        self.assertEqual([(x["who"], x["gross"], x["tax"], x["surcharge"], x["net"]) for x in c["rows"]], [("you", 2000.0, 500.0, 27.5, 1472.5), ("others", 500.0, 125.0, 6.87, 368.13)])
+        r = self.get(self.app(self.txs() + [(100, "kk", date(2026, 2, 1), -300.0, {"cat": self.OUT, "name": "Anna"})], a, st), 2024)
+        self.assertEqual((r["corporation"]["profit"], r["corporation"]["gross"], r["corporation"]["rows"], r["money"]["available"], r["since"]), (None, None, [], 2200.0, 0.0))
+        self.assertEqual(self.get(self.app(self.txs() + [(100, "kk", date(2026, 2, 1), -300.0, {"cat": self.OUT, "name": "Anna"})], a, st), 2025)["since"], 300.0)
+        # 2024's 2,000 left are part of 2025's 9,000: only those are still to pay out; without a later profit, 2024's stand
+        st["profit"]["m"]["2024"] = {"profit": 2000}
+        got = lambda y: (lambda c: (c["profit"], c["open"], c["gross"], len(c["rows"]), c["later"]))(self.get(self.app(self.txs(), a, st), y)["corporation"])
+        self.assertEqual((got(2024), got(2025)), ((2000.0, None, None, 0, 2025), (9000.0, 8000.0, 2500.0, 2, None)))
+        st["profit"]["m"]["2025"] = {"paid": 5}
+        self.assertEqual(got(2024), (2000.0, 2000.0, 2000.0, 2, None))
+
     def test_what_is_missing(self):
         """No partners, no result, an area that is none of these, no such area: said, never guessed."""
         self.assertIsNone(service.distribution(self.app(self.txs(), area(HALVES)), "weg", 2026, C.TODAY))
-        self.assertIsNone(self.get(self.app(self.txs(), dict(area(HALVES), form="corporation")))["partners"])
+        r = self.get(self.app(self.txs(), dict(area(HALVES), form="trading_partnership"))); self.assertEqual((r["partners"], r["corporation"]), (None, None))
         self.assertIsNone(service.distribution(self.app(self.txs(), area(HALVES)), "p", 2026, C.TODAY)["partners"])
         r = self.get(self.app(self.txs(), area([])))
         self.assertEqual((r["partners"], r["names"], r["payout"]), ([], [], None))

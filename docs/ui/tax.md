@@ -195,7 +195,7 @@ property, as typed and exact, and the partners' shares; "Mietverträge": the lea
 <Nr>-2) and "Dokumente/<Objekt>_<Titel>" (tax.packagedocs; one whose file could not be read is named in the Übersicht).
 
 ## tax.distribution — Ausschüttung
-Tab "Ausschüttung" of the tax page, for an area whose legal form is an asset-managing partnership ("vermögensverwaltend"): what it
+Tab "Ausschüttung" of the tax page. A corporation's: tax.corpcards. For an area whose legal form is an asset-managing partnership ("vermögensverwaltend"): what it
 can pay its partners for the income tax each owes on the own share of the letting result. The partnership pays none itself, and a
 loan's repayment does not lower the result, so tax can fall due on money that is no longer there. Kontor only proposes: it pays and
 books nothing. Notes above the table say what is missing: a partner without a tax rate (no proposal then), transactions without a
@@ -233,6 +233,20 @@ far; one past its day by over a month that is not asked for under "Offen" is onl
 gefunden"). Planned events that cost money, those of this month only named. "Rücklage" = the reserve entered here for this area.
 "Vorausschau" = how many months count (1 to 12, standard 3). Rent still to come, running costs (Hausgeld, insurance) and payouts
 planned in a property calculation are not counted. "Keine regelmäßige Rate bekannt" names loans paid never or only once, or whose rate has ended.
+
+## tax.corpcards — Gewinnausschüttung: Kennzahlen
+Of a corporation (GmbH, UG, AG), instead of the partnership's. "Ausschüttbarer Gewinn" = net retained profit of the year as typed in
+(tax.corpprofit) less what was distributed of it, never below 0; "Verfügbar" = tax.distfunds; "Höchstens möglich" = the smaller of
+both. "unbekannt": the profit is not typed in or a balance is missing. "–": a later year's profit is typed in, what is left of this one is part of it. Nothing is paid or booked.
+
+## tax.corpprofit — Bilanzgewinn
+Typed in per year from the adopted annual accounts, Kontor does not know them: "Bilanzgewinn" (profit of the year with what was
+carried forward, after reserves; a loss with a minus) and "Schon ausgeschüttet" (of this profit, gross). Below, for comparison: what the
+area's accounts paid to shareholders in the year after (net, from the bookings).
+
+## tax.corprows — Gewinnausschüttung je Gesellschafter
+"Höchstens möglich" split by the share entered at the area: "Du" and "Übrige" (all others together) (no share entered: one row).
+"Einbehalten" = the withholding tax, 25 % of the gross amount, and the surcharge, 5.5 % of that tax (fractions of a cent dropped; small below: "Soli"); "Netto" = what reaches the shareholder. Church tax is not included.
 
 ## tax.distpaid — Entnahmen
 Payments from the area's bank accounts to its partners (the cash flow's row "Einlagen/Entnahmen Gesellschafter") that count for the

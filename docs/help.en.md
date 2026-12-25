@@ -599,7 +599,7 @@ For a company that opted for VAT, Kontor works out the monthly or quarterly VAT 
 <a id="tax-distribution"></a>
 ### Distribution to the partners
 
-For a partnership that only lets property, Kontor works out each partner's tax on the own share of the result and proposes what the account can pay out for it, less what was already withdrawn.
+For a partnership that only lets property, Kontor works out each partner's tax on the own share of the result and proposes what the account can pay out for it, less what was already withdrawn; for a corporation, what it can distribute of its profit and the tax it withholds.
 
 <a id="tax-package"></a>
 ### Package for the tax advisor
