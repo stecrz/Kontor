@@ -245,6 +245,28 @@ jobs:
           python3 -c "import kontor, mac_app; assert mac_app.build() == 'ok' and mac_app.ready()"     # built once: not again (macOS would ask again)
       - name: Pages in macOS's WebKit (a real right click selects the word under the pointer there); Kontor's app worked by menu, keys, clipboard and wheel
         run: python3 tests/test_mac_webview.py -v
+      - name: Electronic invoice inside a PDF (ZUGFeRD), taken out by the receipt reader in its sandbox
+        run: |
+          python3 - <<'EOF'
+          import sys, tempfile
+          sys.path.insert(0, "tests")
+          import program, einvoice_read as E, einvoices as X, receipt_text as R
+          d, inv = tempfile.mkdtemp(), X.invoice([X.line(100000), X.line(2000, 7)], prepaid=5000)
+          for name in E.EMBEDDED:
+              for tree in ("Names", "Kids", "AF"):
+                  for pack in (True, False):
+                      got = R.invoices_of(X.pdf([("other.txt", b"x"), (name, X.cii(inv))], X.visible(inv), tree, pack), d)
+                      assert got["pages"] == 1 and [f["name"] for f in got["files"]] == [name], (name, tree, pack, got)
+                      assert got["files"][0]["data"] == X.cii(inv), (name, tree, pack)
+          f = E.facts(E.inside(got["files"]))
+          assert E.usable(f) and f["gross"] == 121140, f
+          assert E.compare(f, R.text_of(X.zugferd(inv), d)["text"]) == []          # its page says the same
+          assert R.invoices_of(X.pdf([], ["Rechnung"]), d) == {"files": [], "pages": 1}
+          assert R.invoices_of(X.pdf([("rechnung.xml", X.cii(inv))]), d)["files"] == []
+          bomb = R.invoices_of(X.pdf([("factur-x.xml", b" " * (30 * 1024 * 1024))]), d)["files"]          # (unpacks to more than an invoice may have)
+          assert bomb == [], len(bomb)
+          print("ok")
+          EOF
       - name: Receipt reader (text of a PDF and a picture, in its sandbox)
         run: |
           python3 - <<'EOF'

@@ -8,6 +8,9 @@
 //
 // Started with the word "pictures": every page of a PDF as the language model is shown it -- upright as it is shown, about
 // 1600 pixels on its longer side, as JPEG -- JSON {"pages": [{"n", "jpeg": base64}], "count", "cut"}.
+//
+// Started with the word "invoices": the XML of an electronic invoice inside a PDF (ZUGFeRD, Factur-X), as it is -- JSON
+// {"files": [{"name", "data": base64}], "pages"}. Only files with one of the names the standards set; read by einvoice_read.py.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -21,6 +24,9 @@ let maxRecognizedPages = 40       // ... of them scanned ones (text recognition 
 let maxItems = 250000             // ... and words in all
 let maxPicturePages = 60          // "pictures": pages drawn at most ...
 let pictureSide: CGFloat = 1600   // ... each this many pixels on its longer side
+let invoiceNames: Set<String> = ["factur-x.xml", "xrechnung.xml", "zugferd-invoice.xml"]
+let maxInvoice = 20 * 1024 * 1024      // "invoices": bytes of one XML at most ...
+let maxPacked = 2 * 1024 * 1024        // ... of its packed form (an invoice packs to a tenth; more would unpack to gigabytes)
 
 func fail(_ why: String) -> Never {
     // the text recognition did not work (in the sandbox, say): said so -- Kontor reports it, it does not mean "no text"
@@ -291,7 +297,99 @@ func layout(_ data: Data) -> [String: Any] {
     return ["pages": pages, "count": count, "cut": cut]
 }
 
+func fileSpecs(_ node: CGPDFDictionaryRef, _ depth: Int, _ found: inout [CGPDFDictionaryRef], _ left: inout Int) {
+    // the files a PDF holds, from its name tree -- as deep and as many as a real one has (a broken one may go in circles: a
+    // hundred ways back to itself on each level -- so many nodes are looked at, in all, and no more)
+    left -= 1
+    if depth > 8 || found.count > 500 || left < 0 { return }
+    var names: CGPDFArrayRef?
+    if CGPDFDictionaryGetArray(node, "Names", &names), let list = names {
+        for i in 0..<min(CGPDFArrayGetCount(list), 1000) {
+            var spec: CGPDFDictionaryRef?
+            if CGPDFArrayGetDictionary(list, i, &spec), let one = spec { found.append(one) }      // (name, file, name, file ...)
+        }
+    }
+    var kids: CGPDFArrayRef?
+    if CGPDFDictionaryGetArray(node, "Kids", &kids), let list = kids {
+        for i in 0..<min(CGPDFArrayGetCount(list), 100) {
+            var kid: CGPDFDictionaryRef?
+            if CGPDFArrayGetDictionary(list, i, &kid), let one = kid { fileSpecs(one, depth + 1, &found, &left) }
+        }
+    }
+}
+
+func specName(_ spec: CGPDFDictionaryRef) -> String {
+    for key in ["UF", "F"] {
+        var text: CGPDFStringRef?
+        if CGPDFDictionaryGetString(spec, key, &text), let one = text, let name = CGPDFStringCopyTextString(one) {
+            return (name as String).lowercased()
+        }
+    }
+    return ""
+}
+
+func specData(_ spec: CGPDFDictionaryRef, _ big: inout Bool) -> Data? {
+    // the file itself, unpacked -- only one packed once and small enough (packed twice: no invoice looks like that; too large: said)
+    var files: CGPDFDictionaryRef?
+    var stream: CGPDFStreamRef?
+    guard CGPDFDictionaryGetDictionary(spec, "EF", &files), let inside = files,
+          CGPDFDictionaryGetStream(inside, "F", &stream) || CGPDFDictionaryGetStream(inside, "UF", &stream), let one = stream,
+          let about = CGPDFStreamGetDictionary(one) else { return nil }
+    var length: CGPDFInteger = 0
+    var filters: CGPDFArrayRef?
+    var filter: UnsafePointer<CChar>?
+    var packed = CGPDFDictionaryGetName(about, "Filter", &filter)
+    if CGPDFDictionaryGetArray(about, "Filter", &filters), let list = filters {
+        if CGPDFArrayGetCount(list) > 1 { return nil }
+        packed = CGPDFArrayGetCount(list) == 1
+    }
+    if CGPDFDictionaryGetInteger(about, "Length", &length), length > (packed ? maxPacked : maxInvoice) { big = true; return nil }
+    var format = CGPDFDataFormat.raw
+    guard let bytes = CGPDFStreamCopyData(one, &format) else { return nil }
+    let out = bytes as Data
+    if out.count > maxInvoice { big = true; return nil }
+    return out
+}
+
+func invoices(_ data: Data) -> [String: Any] {
+    guard data.starts(with: [0x25, 0x50, 0x44, 0x46]), let provider = CGDataProvider(data: data as CFData),
+          let doc = CGPDFDocument(provider) else { return ["files": [], "pages": 0] }
+    if !doc.isUnlocked { _ = doc.unlockWithPassword("") }
+    var specs: [CGPDFDictionaryRef] = []
+    if let catalog = doc.catalog {
+        var names: CGPDFDictionaryRef?
+        var tree: CGPDFDictionaryRef?
+        if CGPDFDictionaryGetDictionary(catalog, "Names", &names), let one = names,
+           CGPDFDictionaryGetDictionary(one, "EmbeddedFiles", &tree), let root = tree { var left = 2000; fileSpecs(root, 0, &specs, &left) }
+        var linked: CGPDFArrayRef?
+        if CGPDFDictionaryGetArray(catalog, "AF", &linked), let list = linked {          // (PDF/A-3 names them here as well)
+            for i in 0..<min(CGPDFArrayGetCount(list), 100) {
+                var spec: CGPDFDictionaryRef?
+                if CGPDFArrayGetDictionary(list, i, &spec), let one = spec { specs.append(one) }
+            }
+        }
+    }
+    var files: [[String: Any]] = []
+    var seen: Set<Data> = []
+    var big = false
+    var unpacked = 0                                // (named twice, in both lists: unpacked twice -- a hundred times it is no invoice)
+    for spec in specs {
+        let name = specName(spec)
+        guard invoiceNames.contains(name), files.count < 4, unpacked < 8, !big else { continue }
+        unpacked += 1
+        guard let bytes = specData(spec, &big), seen.insert(bytes).inserted else { continue }
+        files.append(["name": name, "data": bytes.base64EncodedString()])
+    }
+    return ["files": files, "pages": doc.numberOfPages, "big": big]
+}
+
 let data = FileHandle.standardInput.readDataToEndOfFile()
+if CommandLine.arguments.dropFirst().contains("invoices") {
+    if let json = try? JSONSerialization.data(withJSONObject: invoices(data)) {
+        FileHandle.standardOutput.write(json)
+    }
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().contains("layout") {
     if let json = try? JSONSerialization.data(withJSONObject: layout(data)) {
         FileHandle.standardOutput.write(json)
