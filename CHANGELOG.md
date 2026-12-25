@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.354 (2026-12-25 21:29)
+- Tests: Die Prüfung am Mac erwartet jetzt, dass Kontor eine übergroße E-Rechnung in einer PDF mit „zu groß“ ablehnt
+
 ## 3.18.353 (2026-12-25 21:25)
 - Voranmeldung: Die Vorsteuer kommt bei einer E-Rechnung aus der Rechnung selbst – auf den Cent, je Zahlung anteilig, nie mehr als ausgewiesen
 - Voranmeldung: Erstattungen zu einer E-Rechnung zählen im Monat, in dem das Geld kommt, Anzahlungen erst bei Zahlung

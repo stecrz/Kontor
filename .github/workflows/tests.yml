@@ -263,8 +263,10 @@ jobs:
           assert E.compare(f, R.text_of(X.zugferd(inv), d)["text"]) == []          # its page says the same
           assert R.invoices_of(X.pdf([], ["Rechnung"]), d) == {"files": [], "pages": 1}
           assert R.invoices_of(X.pdf([("rechnung.xml", X.cii(inv))]), d)["files"] == []
-          bomb = R.invoices_of(X.pdf([("factur-x.xml", b" " * (30 * 1024 * 1024))]), d)["files"]          # (unpacks to more than an invoice may have)
-          assert bomb == [], len(bomb)
+          try:                                                                     # one that unpacks to more than an invoice may have: refused, and why
+              raise SystemExit("read: %r" % R.invoices_of(X.pdf([("factur-x.xml", b" " * (30 * 1024 * 1024))]), d))
+          except E.Unreadable as e:
+              assert e.code == "big", e.code
           print("ok")
           EOF
       - name: Receipt reader (text of a PDF and a picture, in its sandbox)
