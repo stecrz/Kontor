@@ -1501,7 +1501,11 @@ class ReleaseScript(unittest.TestCase):
         seed = self.clone("seed2")
         self.write(seed, {".github/workflows/nightly.yml": "jobs:\n  t:\n    strategy:\n      matrix:\n        include:\n"
                           "          - {name: \"Welten\", tests: tests/test_worlds.py, fixed: \"1000\"}\n",
-                          "tests/test_worlds.py": "def test_world():\n    assert True\n", "src/finance/calc.py": "X = 1\n"})
+                          "tests/test_worlds.py": "def test_world():\n    assert True\n", "src/finance/calc.py": "X = 1\n",
+                          "tests/test_workflows.py": "import re\n\n\nclass TestNightJobs:\n    def test_jobs(self):\n"
+                          "        plan = open('.github/workflows/nightly.yml').read()\n"
+                          "        for n in re.findall(r'def (test_random\\w+)', open('tests/test_worlds.py').read()):\n"
+                          "            assert n[5:] in plan, 'no job of the night runs ' + n\n"})
         self.git(seed, "add", "-A"); self.git(seed, "commit", "-q", "-m", "1.0.0: nightly"); self.git(seed, "push", "-q", "origin", "HEAD:main")
         self.git(self.a, "pull", "-q", "origin", "main")
         self.write(self.a, {"src/finance/calc.py": "X = 2\n"})
@@ -1512,6 +1516,22 @@ class ReleaseScript(unittest.TestCase):
         self.write(self.a, {"tests/test_worlds.py": "def test_world():\n    assert True\n\n\ndef test_calc():\n    assert True\n"})
         code, out = self.release(self.a, "--check")
         self.assertEqual(code, 0, out)
+        # a new random test: whether the night has a job for it is checked here, not only on GitHub after the push
+        calm = "def test_world():\n    assert True\n\n\ndef test_calc():\n    assert True\n"
+        self.assertNotIn("Plan des Nachtlaufs", out)
+        self.write(self.a, {"tests/test_worlds.py": calm + "\n\ndef test_random_calc():\n    assert True\n"})
+        code, out = self.release(self.a, "--check")
+        self.assertEqual(code, 1, out); self.assertIn("no job of the night runs test_random_calc", out)
+        night = os.path.join(self.a, ".github", "workflows", "nightly.yml")
+        with open(night) as f:
+            was = f.read()
+        with open(night, "a") as f:
+            f.write("          - {name: \"Rechnen\", tests: \"tests/test_worlds.py -k random_calc\", fixed: \"1000\"}\n")
+        code, out = self.release(self.a, "--check")
+        self.assertEqual(code, 0, out)
+        with open(night, "w") as f:
+            f.write(was)
+        self.write(self.a, {"tests/test_worlds.py": calm})
         # a test taken out: refused -- named with why it was wrong, it goes, and the commit says so
         self.write(self.a, {"tests/test_rules.py": "import app\n\n\ndef test_more():\n    assert app.A == 1\n"})
         code, out = self.release(self.a, "--check")

@@ -19342,6 +19342,7 @@ class PlanningPageTest(unittest.TestCase):
     @staticmethod
     def _open(pg, app, store, plan=None):
         """The planning of the main area with these settings; -> (area, its plan as saved now)."""
+        until(pg, "!!S.DATA")          # (the frame stands before the figures are there)
         P = pg.evaluate("S.DATA.main_area")
         if plan:
             store.save("plan.json", {"areas": {P: plan}}); app.rebuild_report(wait=True, grund="t")

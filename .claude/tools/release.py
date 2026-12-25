@@ -94,6 +94,7 @@ BIG = 2 * 1024 * 1024
 WAIT = float(os.environ.get("KONTOR_RELEASE_WAIT", "540"))         # seconds one call waits for the checks
 PUSH_WAIT = float(os.environ.get("KONTOR_PUSH_WAIT", "300"))       # ... and for GitHub to take the push
 NIGHT = ".github/workflows/nightly.yml"                             # the nightly run: every change of the program brings cases for it
+NIGHT_JOBS = "tests/test_workflows.py"                               # ... and a job for each random test: with a new one it runs here too (new_random)
 NIGHT_HELPERS = ("tests/data_worlds.py",)                           # ... or for the worlds its tests draw (test_data_worlds)
 PROGRAM = re.compile(r"^(src/.+\.(py|jxa|swift)|web/app\.js|kontor\.py)$")
 WHY = {"night": "", "gone": []}                                     # --ohne-nachtlauf, --test-entfernt: said in the version's commit
@@ -743,6 +744,8 @@ def run_checks(extra, files=None, delta=None, before="", mine=()):
                        % "\n".join(wrong[:12]))
     if any(f in CALC for f in files) and again("tests/test_fuzz.py", CALC):
         runs.append(("400 Zufallsfälle", pytest + ["tests/test_fuzz.py"], dict(quiet, KONTOR_FUZZ_SEEDS="400"), "tests/test_fuzz.py"))
+    if new_random(files) and os.path.exists(os.path.join(ROOT, NIGHT_JOBS)) and NIGHT_JOBS not in tests:
+        runs.append(("Plan des Nachtlaufs", pytest + [NIGHT_JOBS, "-k", "NightJobs"], quiet, NIGHT_JOBS))
     if any(f in STARTER for f in files) and again("tests/test_python.py", STARTER):
         if not os.path.exists(PY39):
             return False, "Python 3.9 für den Starter fehlt: erst `bash .claude/tools/setup.sh`."
@@ -802,6 +805,15 @@ def night_files():
 
 def test_names(text):
     return set(re.findall(r"^\s*def (test_\w+)\s*\(", text or "", re.M))
+
+
+def new_random(files):
+    """A random test new in these files: it needs a job of its own in the nightly run (test_workflows.NightJobs) -- found by
+    GitHub only after the push before, main red for every chat."""
+    base = out("merge-base", "HEAD", "origin/main") or "origin/main"
+    names = lambda text: {n for n in test_names(text) if n.startswith("test_random")}
+    return any(names(open(os.path.join(ROOT, f), encoding="utf-8").read()) - names(out("show", "%s:%s" % (base, f)))
+               for f in files if re.match(r"tests/test_\w+\.py$", f) and os.path.exists(os.path.join(ROOT, f)))
 
 
 def night_rules(files):
