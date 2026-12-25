@@ -16603,6 +16603,93 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_area_report_window(self):
+        """Bericht (over balance sheet and cash flow): the last closed month and the area shown preselected, the year and several
+        areas (only periods all of them have), nothing to make without content or area; the preview opens the PDF and keeps nothing;
+        "Erstellen" only when held: one PDF per area in the receipt folder, listed below to look at. Esc closes the window, "?" too
+        on the way to the help. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        folder = os.path.join(home, "Documents", "Kontor-Belege")                # (a file made is handed out from the home folder only)
+        store = new_store(d)
+        store.save("config.json", config_for_test(folder))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        files = lambda: sorted(os.path.join(x, f) for x, _, fs in os.walk(folder) for f in fs)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)      # (only now: Playwright's browsers lie under HOME)
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#balance"); self._sign_in(pg, True)
+                pg.wait_for_selector(".ar-open", timeout=30000); pg.click(".ar-open"); pg.wait_for_selector(".dlg.ar")
+                area = pg.evaluate("S.area")
+                ticked = lambda c: pg.evaluate("c => [...document.querySelectorAll('.dlg.ar ' + c)].filter(x => x.checked).map(x => x.value)", c)
+                self.assertEqual((pg.input_value(".ar-period"), ticked(".ar-area")), ("2026-10", [area]))
+                self.assertEqual(ticked(".ar-part"), ["summary", "wealth", "cash", "deviations", "properties", "due"])
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.ar-period option')].slice(0, 2).map(o => o.textContent)"), ["Oktober 2026", "September 2026"])
+                # the year: only closed ones, and those before the data's first months named as they are
+                pg.click(".dlg.ar [data-k='year']")
+                self.assertEqual(pg.input_value(".ar-period"), "2025")
+                pg.click(".dlg.ar [data-k='month']")
+                # no area, no content but the sentences: said, nothing to press
+                pg.uncheck(".ar-area >> nth=0"); self.assertIn("Bereich wählen", pg.inner_text(".dlg.ar .err")); self.assertTrue(pg.is_disabled(".ar-make"))
+                pg.check(".ar-area >> nth=0"); pg.check(".ar-area >> nth=1"); self.assertEqual(pg.inner_text(".dlg.ar .err"), "")
+                for part in ("wealth", "cash", "deviations", "properties", "due"):
+                    pg.uncheck(".ar-part[value='%s']" % part)
+                self.assertIn("Inhalts wählen", pg.inner_text(".dlg.ar .err")); self.assertTrue(pg.is_disabled(".ar-preview"))
+                pg.check(".ar-part[value='wealth']"); pg.check(".ar-part[value='cash']")
+                # the preview: one PDF of both, nothing written
+                pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }")
+                pg.click(".ar-preview"); until(pg, "window.__opened.length === 1")
+                self.assertEqual(pg.evaluate("fetch(window.__opened[0]).then(r => [r.status, r.headers.get('content-type')])"), [200, "application/pdf"])
+                self.assertEqual((app.letters_issued(), files()), ([], []))
+                # a plain click only says to hold -- seen over the window; held: one file per area, listed
+                pg.click(".ar-make")
+                until(pg, "document.querySelector('#toast').textContent.includes('gedrückt halten')")
+                self.assertGreater(pg.evaluate("+getComputedStyle(document.querySelector('#toast')).zIndex"), pg.evaluate("+getComputedStyle(document.querySelector('.dlg-back')).zIndex"))
+                self.assertEqual(app.letters_issued(), [])
+                pg.hover(".ar-make"); pg.mouse.down(); pg.wait_for_timeout(1100); pg.mouse.up()
+                until(pg, "document.querySelectorAll('.ar-row a').length === 2", seconds=30)
+                made = app.letters_issued()
+                self.assertEqual([(x["kind"], x["period"], x["sections"]) for x in made], [("area_report", "2026-10", ["summary", "wealth", "cash"])] * 2)
+                self.assertEqual(files(), sorted(x["file"] for x in made))
+                self.assertIn("2 Berichte erstellt", pg.inner_text("#toast"))
+                self.assertEqual(pg.evaluate("fetch(document.querySelector('.ar-row a').href).then(r => [r.status, r.headers.get('content-type')])"), [200, "application/pdf"])
+                # Esc closes it, the button has the focus again; opened anew the content is as last chosen, the area the one shown
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg-back')")
+                self.assertTrue(pg.evaluate("document.activeElement.classList.contains('ar-open')"))
+                pg.goto(url + "#cashflow"); pg.wait_for_selector("#main .cf-lv"); pg.click(".ar-open"); pg.wait_for_selector(".dlg.ar")
+                self.assertEqual((ticked(".ar-part"), ticked(".ar-area")), (["summary", "wealth", "cash"], [area]))
+                self.assertEqual(pg.locator(".ar-row a").count(), 2)
+                # as every question of Kontor's: Tab stays inside and reaches each control, also the "?"; Esc closes first what
+                # lies above it (the menu of a right click), Enter after a click on its words looks at it, it makes nothing
+                seen = set()
+                for _ in range(40):
+                    pg.keyboard.press("Tab"); seen.add(pg.evaluate("[document.activeElement.className, !!document.activeElement.closest('.dlg.ar')].join('|')"))
+                self.assertFalse([s for s in seen if s.endswith("|false")], seen)
+                for c in ("hq", "ar-period", "ar-area", "ar-part", "secondary ar-preview", "hold ar-make", "secondary"):
+                    self.assertIn(c + "|true", seen)
+                pg.evaluate("ctxMenu(400, 300, [['Kopieren', () => {}]])"); pg.wait_for_selector("#ctx"); pg.keyboard.press("Escape")
+                self.assertEqual(pg.evaluate("[!!document.querySelector('#ctx'), !!document.querySelector('.dlg.ar')]"), [False, True])
+                pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }; document.activeElement.blur()")
+                pg.keyboard.press("Enter")
+                self.assertEqual((pg.evaluate("window.__opened.length"), pg.evaluate("!!document.querySelector('.dlg.ar')"), len(files())), (1, True, 2))
+                pg.click(".dlg.ar .hq"); until(pg, "location.hash === '#help/report' && !document.querySelector('.dlg-back')")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_lease_index_letter(self):
         """Mieterhöhung nach Index (Mieter): a rent stage by index entered -- the card says it is still to be told and by when,
         Offen names it; the preview opens the PDF marked as such, nothing kept; "Erstellen" only when held: the letter in the

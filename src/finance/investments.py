@@ -135,6 +135,47 @@ def _by_year(months: Dict[str, float]) -> Dict[str, float]:
     return out
 
 
+def held_at(bal: Dict[str, dict], u: str, mk: str) -> Optional[float]:
+    """What an account held at a month's end (bal: the balance sheet's rows by id) -- None: it does not hold it, or the month
+    lies before its first balance."""
+    r = bal.get(u)
+    if r is None or (r.get("projected_before") and mk < r["projected_before"]):
+        return None
+    v = (r.get("amounts") or {}).get(mk)
+    return None if v is None else float(v)
+
+
+def by_category(parts: Dict[str, Dict[str, Dict[str, float]]], loose: Dict[str, float]) -> bool:
+    """Is a loan of it kept by categories only (no account)?"""
+    return bool(parts["drawdown"] or parts["repayment"]) and any(loose.values())
+
+
+def debt_at(bal: Dict[str, dict], loans: Iterable[str], loose: Dict[str, float], by_cat: bool, mk: str) -> Optional[float]:
+    """What it owes at a month's end: its loan accounts, and with a loan kept by categories only what was taken up less what was
+    repaid -- known only with its drawdown booked. None: unknown."""
+    debts = [held_at(bal, u, mk) for u in sorted(loans)]
+    if any(d is None for d in debts) or (by_cat and not any(a > 0 for a in loose.values())):
+        return None
+    return round(-sum(debts) + sum(a for m, a in loose.items() if m <= mk), 2)
+
+
+def at_month(ds: dict, inv: dict, invs: Iterable[dict], months: Iterable[str]) -> dict:
+    """One investment (an entry of build, among all of them: invs) over some months, by the same reckoning as its account:
+    {"interest": what its loans cost in interest in these months (below zero: paid), "income": what it brought in, "debt": what
+    it owes at the end of the last of them (None: unknown), "loans": does it have any?, "by_category": one without an account?}."""
+    months = list(months)
+    own = [c for c in inv.get("categories") or []]
+    others = [c for x in invs if x is not inv and str(x.get("area")) == str(inv.get("area")) for c in x.get("categories") or []
+              if _under(c, [o.casefold() for o in own])]
+    loans = set(inv.get("loans") or [])
+    parts, loose = flows(ds, set(inv.get("accounts") or []), loans, own, others)
+    bal = {r["id"]: r for r in (ds.get("balance") or {}).get("rows") or [] if not r.get("group")}
+    by_cat = by_category(parts, loose)
+    over = lambda line: round(sum(a.get(mk, 0.0) for a in parts[line].values() for mk in months), 2)
+    return {"interest": over("interest"), "income": over("income"),
+            "debt": debt_at(bal, loans, loose, by_cat, months[-1]) if months else None, "loans": bool(loans or by_cat), "by_category": by_cat}
+
+
 def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[str]], loans: Iterable[str], branches: List[str],
             before: Optional[Callable[[str], Optional[float]]] = None, others: Iterable[str] = (),
             taxes: Optional[Dict[str, float]] = None) -> dict:
@@ -189,15 +230,8 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
 
     # worth and debt: the balance sheet's month ends (an account it does not hold, or a month before its first balance: unknown)
 
-    def at(u: str, mk: str) -> Optional[float]:
-        r = bal.get(u)
-        if r is None or (r.get("projected_before") and mk < r["projected_before"]):
-            return None
-        v = (r.get("amounts") or {}).get(mk)
-        return None if v is None else float(v)
-    # a loan kept by categories only (no account): what was taken up less what was repaid -- known only with its drawdown booked
-    by_cat = bool(parts["drawdown"] or parts["repayment"]) and any(loose.values())
-    loose_known = not by_cat or any(a > 0 for a in loose.values())
+    at = lambda u, mk: held_at(bal, u, mk)
+    by_cat = by_category(parts, loose)
 
     def worth(mk: str) -> Optional[float]:
         """What its accounts held at a month's end together -- unknown if one of them is."""
@@ -206,9 +240,7 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
 
     def state(mk: str) -> dict:
         value = worth(mk)
-        debts = [at(u, mk) for u in sorted(loans)]
-        debt = None if any(d is None for d in debts) or not loose_known else round(
-            -sum(debts) + sum(a for m, a in loose.items() if m <= mk), 2)
+        debt = debt_at(bal, loans, loose, by_cat, mk)
         return {"value": value, "debt": debt, "equity": None if value is None or debt is None else round(value - debt, 2)}
     now = state(months[-1]) if months else {"value": None, "debt": None, "equity": None}
     ends = {}

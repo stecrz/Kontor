@@ -52,3 +52,16 @@ account's hit shows its balance on the right (as MoneyMoney reported it, in the 
 it for a moment; accounts and categories open their transactions, a portfolio its row in the balance sheet. The last entry hands
 what was typed to the assistant as a question. Empty, it shows the places opened last on this device ("Zuletzt geöffnet", gone when
 Kontor is locked). It only looks and jumps: nothing is changed.
+
+## kontor.report — Bericht (window)
+Opened with "Bericht" above balance sheet and cash flow: a report of one or two pages (PDF, in German) for each area ticked. "Monat" /
+"Jahr" and the menu beside it: closed months or calendar years, the last one preselected; with several areas only the periods all
+of them have ("kein gemeinsamer Zeitraum": none). "Inhalt": the parts of the report – Das Wichtigste (sentences Kontor forms by
+fixed rules from the figures, not a language model), Vermögen und Schulden (balances at the period's end, change against the month
+before and the year before, net worth over twelve months), Geldfluss (a month beside the average of up to twelve months before it and
+the same month of the year before; a year beside the year before), Größte Abweichungen (by category, against that average or year),
+Immobilien (rent due and received including service charges and VAT, rent late, interest paid, loan balance), Was ansteht (deadlines
+and open points as of today, those of the parts chosen only: VAT returns, tax returns, service charge statements, leases, loans and fixed
+rates, late or due soon – from Fristen & Termine within three months, nothing ticked off there, never your own dates or planned events). Every figure is the one of balance sheet, cash flow and the property's leases; an unknown balance stands
+as "unbekannt" – also one before the first bookings a bank delivered, where the pages count nothing. "Vorschau" shows the PDF and keeps nothing; "Erstellen" (held down) puts one PDF per area into the receipt folder
+under Export/Dokumente/<Bereich>/<Jahr>. "Bisher erstellt": the reports made, newest first, with the day each was made.
