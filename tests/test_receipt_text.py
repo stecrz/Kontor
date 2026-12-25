@@ -321,6 +321,76 @@ class Candidates(unittest.TestCase):
         self.assertEqual([c["tx"]["id"] for c in R.candidates(dict(f, dates=["2026-02-30", "2026-10-03"]), self.TXS)], want)
         self.assertEqual([c["tx"]["id"] for c in R.candidates(f, self.TXS, day="2026-07-02")], [3])       # a real day given: that one counts
 
+    def test_of_an_electronic_invoice(self):
+        """Its exact data find more: what is to pay before the whole amount, less the discount it grants, its number in the purpose
+        however the bank broke it (also paid late, or in part), which way the money goes -- a short number alone finds nothing."""
+        f = {"total": 595.0, "totals": [595.0, 1190.0], "discounts": {"583.10": "2"}, "dates": ["2026-03-10"], "ibans": ["DE02120300000000202051"], "issuer": "Musterbau GmbH",
+             "number": "RE-2026/0417", "credit": False}
+        tx = lambda i, amount, day="2026-03-20", **more: dict({"id": i, "date": day, "amount": amount, "name": "X", "purpose": ""}, **more)
+        got = lambda *txs, **more: [(c["tx"]["id"], c["fits"], c["differences"]) for c in R.candidates(dict(f, **more), list(txs))]
+        self.assertEqual(got(tx(2, -1190), tx(1, -595), tx(3, -583.10), tx(4, -700)), [(1, ["amount"], [{"what": "date", "days": 10}]), (2, ["amount"], [{"what": "date", "days": 10}]),
+                                                                                     (3, ["discount"], [{"what": "amount", "by": -11.9, "discount_percent": "2"}, {"what": "date", "days": 10}])])
+        for purpose in ("RE-2026/0417", "Rechnung RE 2026 0417 vielen Dank", "RGNR.RE20260417", "re-2026/0417 KD 7", "RE-2026/04 17"):
+            self.assertEqual(got(tx(1, -300, "2026-11-20", purpose=purpose, name="Musterbau")), [(1, ["number", "name"], [{"what": "amount", "by": -295.0}, {"what": "date", "days": 255}])], purpose)       # (in part, months later)
+            self.assertEqual(got(tx(1, -300, purpose=purpose)), [], purpose)                              # (neither the amount nor the issuer: another issuer's number)
+        for purpose in ("RE-2026/04170", "RE-2026/0418", "XRE-2026/0417", "2026 0417", ""):
+            self.assertEqual(got(tx(1, -300, "2026-11-20", purpose=purpose, name="Musterbau")), [], purpose)
+        self.assertEqual(got(tx(1, -300, "2028-11-20", purpose="RE-2026/0417", name="Musterbau")), [])
+        self.assertEqual(got(tx(1, -595, purpose="Rechnung 17"), tx(2, -595), tx(3, -20, purpose="Rechnung 17"), number="17"),
+                         [(1, ["amount", "number"], [{"what": "date", "days": 10}]), (2, ["amount"], [{"what": "date", "days": 10}])])
+        self.assertEqual([x[0] for x in got(tx(1, 595), tx(2, -595))], [2, 1]); self.assertEqual([x[0] for x in got(tx(1, 595), tx(2, -595), credit=True)], [1, 2])
+        self.assertEqual(got(tx(1, -595, counter_iban="DE02 1203 0000 0000 2020 51", name="MUSTERBAU"))[0][1], ["amount", "iban", "name"])
+        # another currency: amounts of the same currency only (100 dollars are no 100 euros) -- the number and the IBAN count all the same
+        usd = lambda *txs: [(c["tx"]["id"], c["fits"]) for c in R.candidates(dict(f, currency="USD"), list(txs))]
+        self.assertEqual(usd(tx(1, -595), tx(2, -595, currency="USD"), tx(3, -512.3, purpose="RE 2026 0417")), [(2, ["amount"])])
+        self.assertEqual(usd(tx(1, -595), tx(2, -595, currency="USD"), tx(3, -512.3, purpose="RE 2026 0417", name="Musterbau")), [(2, ["amount"]), (3, ["number", "name"])])
+        self.assertEqual(got(tx(1, -595, currency="USD"), currency="EUR"), [])
+        self.assertEqual(R.candidates(f, [tx(1, -50)], amount=50)[0]["fits"], ["amount"])                 # (as you say it: that amount alone)
+        self.assertEqual(got(tx(1, -595, counter_iban="DE02120300000000202051", currency="USD"), currency="EUR"),
+                         [(1, ["iban"], [{"what": "currency", "receipt": "EUR", "transaction": "USD"}, {"what": "date", "days": 10}])])          # (said, the amounts not compared)
+        self.assertEqual([x[0] for x in got(tx(1, 595, "2026-03-10"), tx(2, -595, "2026-04-20"), tx(3, -600, "2026-03-10"))], [2, 1, 3])          # (the same amount coming in on the day of the invoice: not its payment)
+        self.assertEqual(got(tx(1, 595))[0][2], [{"what": "date", "days": 10}, {"what": "direction", "transaction": "money in"}])
+
+    def test_a_number_other_issuers_have_too(self):
+        """2026-003, 20260310, 2026/03: many issuers' numbers, or the day a purpose names. Alone it finds nothing, and never puts another
+        issuer's payment before the one over the amount; beside the IBAN or the name it tells (paid in part)."""
+        f = {"total": 595.0, "totals": [595.0], "discounts": {}, "dates": ["2026-03-10"], "ibans": ["DE02120300000000202051"], "issuer": "Musterbau GmbH", "credit": False}
+        tx = lambda i, amount, purpose="", **more: dict({"id": i, "date": "2026-03-20", "amount": amount, "name": "X", "purpose": purpose}, **more)
+        got = lambda n, *txs: [(c["tx"]["id"], c["fits"]) for c in R.candidates(dict(f, number=n), list(txs))]
+        for n in ("2026-003", "20260310", "2026/03", "2026-0001", "10.03.2026", "10.03.26", "260310", "003/2026", "RE-2026-003"):
+            self.assertEqual(got(n, tx(1, -75, "Rechnung %s Danke" % n)), [], n)
+            self.assertEqual(got(n, tx(1, -75, n), tx(2, -595)), [(2, ["amount"])], n)
+            self.assertEqual(got(n, tx(1, -75, n, name="Musterbau"), tx(2, -75, n, counter_iban="DE02120300000000202051")), [(2, ["iban", "number"]), (1, ["number", "name"])], n)
+        for n in ("R2603101", "123456789", "471100", "77001"):                                              # an issuer's own: beside the name before another one's exact amount
+            self.assertEqual(got(n, tx(1, -75, n)), [], n)
+            self.assertEqual(got(n, tx(1, -75, n, name="Musterbau"), tx(2, -595)), [(1, ["number", "name"]), (2, ["amount"])], n)
+
+    def test_what_else_speaks_against_one(self):
+        """An amount or a time of day is no invoice number; an invoice's day is certain: paid before it is said, and counts less where it
+        waits for a transfer (not where it is paid already); money paid back, and an invoice of the user's own, the other way round -- one
+        between two companies of theirs either way, a credit note naming their account not told; a text that names no currency fits any."""
+        f = {"total": 1190.0, "totals": [1190.0], "discounts": {}, "dates": ["2026-03-10"], "ibans": ["DE02120300000000202051"], "issuer": "Musterbau GmbH", "number": "10234", "credit": False}
+        tx = lambda i, amount, day="2026-03-20", purpose="", **more: dict({"id": i, "date": day, "amount": amount, "name": "Musterbau", "purpose": purpose}, **more)
+        got = lambda f, *txs: [(c["tx"]["id"], c["fits"]) for c in R.candidates(f, list(txs))]
+        for n, purpose in (("10234", "Kartenzahlung 102,34 EUR"), ("103214", "KARTE 10:32:14 UHR"), ("10234", "102.34")):
+            self.assertEqual(got(dict(f, number=n), tx(1, -102.34, purpose=purpose)), [], purpose)
+        self.assertEqual(got(dict(f, number="102.34"), tx(1, -75, purpose="Rechnung 102.34")), [(1, ["number", "name"])])
+        month = [tx(1, -1190, "2026-03-08", "RE-2026-0102", counter_iban="DE02120300000000202051"), tx(2, -1190, "2026-04-07", "Dauerauftrag", counter_iban="DE02120300000000202051")]
+        best = R.candidates(dict(f, number="RE-2026-0103", waits=True), month)
+        self.assertEqual([(c["tx"]["id"], c["differences"]) for c in best], [(2, [{"what": "date", "days": 28}]), (1, [{"what": "date", "days": 2, "before": True}])])
+        shop = [tx(i, -1190, "2026-0%d-09" % m) for i, m in ((1, 3), (2, 4), (3, 5))]                       # (paid the day before it was written, then every month)
+        self.assertEqual([x[0] for x in got(dict(f, waits=False), *shop)], [1, 3, 2]); self.assertEqual([x[0] for x in got(dict(f, waits=True), *shop)][0], 3)
+        back = dict(f, total=200.0, totals=[200.0, 1190.0], credit=True, number="J-1")                      # more paid than the invoice asks: money back
+        self.assertEqual([x[0] for x in got(back, tx(1, -200, "2026-03-12"), tx(2, 200, "2026-03-20"))], [2, 1])
+        self.assertEqual([R.way_differs(x, a) for x in (f, back, {}) for a in (-5, 5, 0)], [False, True, False, True, False, False, False, False, False])
+        own, note = (R.of_mine(x, {"DE02120300000000202051": "u"}) for x in (f, back))
+        self.assertEqual([R.way_differs(x, a, i) for x in (own, note) for i in ("", "DE02 1203 0000 0000 2020 51") for a in (-5, 5)], [True, False, False, True, False, False, False, False])
+        self.assertEqual([(c["tx"]["id"], c["differences"]) for c in R.candidates(own, [tx(1, -1190, counter_iban="DE02120300000000202051"), tx(2, 1190), tx(3, -1190)])],
+                         [(1, [{"what": "date", "days": 10}]), (2, [{"what": "date", "days": 10}]), (3, [{"what": "date", "days": 10}, {"what": "direction", "transaction": "money out"}])])
+        self.assertEqual(R.of_mine(f, {}), f); self.assertEqual(R.of_mine({"total": 1}, {"DE02120300000000202051": "u"}), {"total": 1})
+        paper = R.read_fields("Beispiel Inc\nTotal USD 118.40\n2026-03-10")
+        self.assertEqual([c["tx"]["id"] for c in R.candidates(paper, [tx(1, -118.40, "2026-03-11", currency="USD")])], [1])
+
     def test_the_transaction_of_the_total_not_of_what_was_handed_over(self):
         """A receipt paid in cash was offered the transaction over what was handed over (20,00; 50,00) -- its own was not offered
         at all: "Summe 12.10" among comma amounts counted as a day, behind "Summe EUR 23,45" the larger "Bar 50,00" won."""

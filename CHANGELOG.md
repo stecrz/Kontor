@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.370 (2026-12-26 00:39)
+- Assistent: Eine E-Rechnung in den Chat gezogen – er liest sie exakt und findet den Umsatz über Betrag, Skonto, IBAN und Rechnungsnummer
+- Assistent: Die Karte zum Ablegen sagt, wenn die Rechnung nicht aufgeht, eine andere Währung hat oder das Geld in die falsche Richtung fließt
+
 ## 3.18.369 (2026-12-26 00:35)
 - Entwicklung: Neue Zufallstests ohne Platz im Nachtlauf fallen schon vor dem Veröffentlichen auf
 

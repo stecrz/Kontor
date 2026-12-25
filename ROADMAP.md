@@ -2106,6 +2106,13 @@ anhängen – nie löschen.
      Gutschriften im Monat, in dem das Geld kommt (§ 17), Abschlagsrechnungen (326, 386, 875) erst bei Zahlung; eine spätere Zahlung
      ändert keine frühere (der Monat kann abgegeben sein); Kategorien ohne Umsatzsteuer bleiben ohne; Reverse Charge und EU-Einkauf
      werden genannt, ihre Kennzahlen (46/47, 84/85, 89, 61, 67) füllt Kontor nicht. (umgesetzt in 3.18.353)
+  3. Vorschlag des Umsatzes. Wie bei jedem Beleg über den Assistenten (kein zweiter Weg auf der Seite): die E-Rechnung in den Chat, er
+     findet den Umsatz über ihre Daten – zu zahlen oder brutto, auch abzüglich Skonto, IBAN, Rechnungsnummer im Zweck, wie immer die
+     Bank sie umbricht; nennt der Zweck die Nummer, auch bei Teilzahlung oder später Zahlung (nur neben passendem Betrag,
+     IBAN oder Name – viele Aussteller haben dieselbe). Eine Zahlung vor dem Rechnungstag zählt weniger, wenn die Rechnung noch auf
+     eine Überweisung wartet. Beträge in anderer Währung und Geld in die falsche Richtung werden genannt, nicht verglichen. Geht sie
+     nicht auf, wird nichts nach ihren Zahlen vorgeschlagen, der Assistent sagt warum. (umgesetzt in 3.18.370)
+
 - **Ausschüttungsvorschlag je Gesellschaft** (Nutzer, 2026-12-25: „je Gesellschafter Anteil am steuerlichen Ergebnis und Steuer
   darauf … gegen die verfügbare Liquidität nach Tilgung“; Kontor überweist nie und bucht nichts von selbst):
   - **Anteile mit Datum:** Die Anteile stehen weiter nur am Bereich, dazu frühere Listen mit ihrem letzten Tag. Ein Jahr mit
