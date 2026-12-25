@@ -2162,7 +2162,8 @@ Fertig, wenn
   Schreiben, Belege, Zugang, Sicherung; `Forms`, zwei Jobs). Eine neue solche Anfrage kommt dort mit einem gültigen Beispiel dazu.
 - Bedienstandards: im Rundgang auf jeder Seite (`tests/test_tour.py`: Namen, Tastatur, sichtbarer Fokus, Esc/Enter in jeder
   Frage, weniger Bewegung), nachts mit Tab durch die Seiten. Neue Standards kommen dort dazu.
-- Noch offen: dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
+- Rechen-Zufallswelten (`tests/test_worlds.py`): auch Konten, die über und unter null laufen oder genau darauf stehen, und sehr
+  viele Bereiche; jeder Kontostand, das Vermögen, das Geld und die Schulden je Monat nachgerechnet.
 
 ## 3. GbR-Entlastung: Immobilien, Steuer, Umsatzsteuer
 Ziel: Eine vermögensverwaltende GbR lässt sich mit Kontor führen – Objekte, Steuer, Voranmeldung, Nebenkosten, Ausschüttungen –

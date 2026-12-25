@@ -23,13 +23,18 @@ Besides that, areas other than the first may begin in the middle of the time (a 
 open a second bank account in the middle of it -- which half of the time is closed again: its balance moved back to 0,
 nothing after. No booking falls into a time where its account does not exist or rests.
 
+Some areas have an account that runs above and below zero -- a current account or the bank account itself, brought to exact points: a
+large amount, zero, a cent beside it (swing) -- or a clearing account with a friend, a receivable one month and a debt the next
+(clearing). One world in twenty has 8, 15 or 30 companies more, each owned by areas before it.
+
 For every world, in every area and every month, without knowing the expected rows in advance:
 
   * both checks add up (net worth and cash explained to the cent; the only reason allowed: money in transit),
   * income and expenses are exactly the categorised bookings -- never more (a transfer taken for income), never less,
   * nothing is left unclear: every booking without a category has its counterpart (by IBAN, by Kontor's mark, by amount),
   * changes in value are exactly the value changes made -- an offline booking whose payment was not found would show here,
-  * the net worth moves by what was booked in the area.
+  * the net worth moves by what was booked in the area, and at the end of every month every account stands where its bookings
+    left it: the net worth, the money in the bank and what is owed are the sums of them (check_balances).
 
 A failure names its world ("seed …"); KONTOR_FUZZ_SEED=<number> builds it again. Below them: what random worlds found, built
 by hand, and a fixed list of single special cases (a cent, nearly 100 million, 0.00, two alike on one day, a stake going
@@ -65,6 +70,7 @@ CLASSIC = 0.25                  # share of the random worlds built as before: ST
 # were found in -- here, in test_rule_worlds and in test_cashflow. Fixed: a case found later (FOUND) is drawn like any other
 LEGACY = frozenset({377654401, 357881360, 763175317, 224088165})
 PROFILES = {"normal": 4, "quiet": 2, "dormant": 2, "constant": 2, "volatile": 2, "burst": 1, "seasonal": 2}
+MANY, SWINGING = 0.05, 0.4      # share of the worlds with very many areas; of the areas (in a world of six or fewer) with an account around zero
 SEASON = (12, 6, 7, 8)          # December and summer
 CARD = [4.99, 12.5, 2.2, 89.0, 0.01, 19.99, 250.0]                          # a burst: the same amounts many times
 TOPUP = [4.99, 2.2, 89.0, 19.99]                                             # ... and top-ups to PayPal (none of AMOUNTS)
@@ -152,6 +158,10 @@ class World:
                 self.start = month_end(self.start)
         self.privates = privates or PRIVATE[:rnd.choice([1, 1, 2, 3])]
         self.companies = (companies or []) if privates else rnd.sample(COMPANY, rnd.choice([0, 1, 1, 2, 2, 3, 4]))
+        # (what a seed has besides is drawn apart from the seed's own draws: every other world stays the one it was)
+        more = None if self.classic else random.Random("more %d" % seed)
+        if more and more.random() < MANY:       # very many areas: companies of companies, each owned by any before it
+            self.companies = self.companies + ["Firma %02d GmbH" % (i + 1) for i in range(more.choice([8, 15, 30]))]
         self.areas = self.privates + self.companies
         for a in self.areas:
             self.account(a, "bank", "Konto " + a, "cash", bank=True)
@@ -198,6 +208,11 @@ class World:
         for a in self.areas:
             if a + "|k2" in self.accounts and self.life[a + "|k2"][1] < self.today:
                 self.close(a, "k2")
+        for a in self.areas:
+            if more.random() < SWINGING / max(1.0, len(self.areas) / 6):
+                self.swing(more, a)
+            if more.random() < SWINGING / 2 / max(1.0, len(self.areas) / 6):
+                self.clearing(more, a)
 
     # -- time and ways of life ---------------------------------------------------------------------------------------------
     def ways_of_life(self):
@@ -383,6 +398,52 @@ class World:
         for x in parts:
             self.add(a, key, last, -x, iban=self.iban(a), cat=self.rnd.choice(["Umbuchung", ""]), purpose="Auflösung")
             self.add(a, "bank", last, x, iban=self.iban(a, key), purpose="Auflösung")
+
+    def swing(self, rnd, a):
+        """An account that runs above and below zero (an overdraft, a company's current account): its balance is brought to one
+        point after the other -- above, below, to the cent zero, a cent beside it -- by income, an expense or a transfer from
+        or to the area's bank account, and rests there for days or a year. On an account of its own, or on the area's own bank
+        account between everything else."""
+        own = rnd.random() < 0.75
+        key, last = "kk" if own else "bank", self.since[a]
+        if own:
+            self.account(a, "kk", "Kontokorrent " + a, "cash", bank=True)
+        days = sorted({self.since[a] + timedelta(rnd.randrange((self.today - self.since[a]).days + 1)) for _ in range(rnd.randint(3, 14))})
+        points = []
+        for d in days:
+            if not self.alive(a + "|" + key, d) or (d - last).days < rnd.choice([0, 0, 20, 100]):
+                continue
+            x = rnd.choice([0.0, 0.0, 0.01, -0.01, 1.0, -1.0]) * rnd.choice([1, 1, 5000.0]) + rnd.choice([0, 0, 0, 1, -1]) * round(rnd.uniform(1, 90000), 2)
+            bal = round(sum(e[3] for e in self.txs if e[1] == a + "|" + key and e[2] <= d), 2)
+            move, last = round(x - bal, 2), d
+            if cents(move) == 0:
+                continue
+            points.append("%s %.2f" % (d, x))
+            if own and rnd.random() < 0.4 and self.fits(a + "|bank>kk", d, abs(move), 2 * report.PAIR_DAYS_IBAN_BOTH) and cents(abs(move)) not in self.taken:
+                self.taken.add(cents(abs(move)))
+                self.add(a, "kk", d, move, iban=self.iban(a), cat=rnd.choice(["Umbuchung", ""]))
+                self.add(a, "bank", d, -move, iban=self.iban(a, "kk"))
+            else:
+                self.add(a, key, d, move, cat=self.cat_in(a) if move > 0 else rnd.choice(EXPENSE + MORE_EXPENSE), counts=True)
+        self.notes[a].append("%s runs %s" % (key, ", ".join(points) or "nowhere"))
+
+    def clearing(self, rnd, a):
+        """A clearing account with somebody else, kept by hand: money lent and borrowed in turn -- what they owe you becomes what
+        you owe them and back, now and then settled to the cent. Kept as a receivable or as a debt; the payment on the day
+        or up to three days before the booking (never two of one amount near each other)."""
+        self.account(a, "vk", "Verrechnungskonto Freundin", rnd.choice(["receivables", "liabilities"]))
+        points = []
+        for d in sorted({self.since[a] + timedelta(rnd.randrange((self.today - self.since[a]).days + 1)) for _ in range(rnd.randint(2, 9))}):
+            later = min(d + timedelta(rnd.choice([0, 0, 1, 3])), self.today)
+            bal = round(sum(e[3] for e in self.txs if e[1] == a + "|vk" and e[2] <= later), 2)
+            x = -bal if rnd.random() < 0.3 else round((1 if bal < 0 else -1 if bal > 0 else rnd.choice([1, -1])) * (abs(bal) + rnd.uniform(1, 9000)), 2)
+            if not self.alive(a + "|bank", d) or not self.alive(a + "|vk", later) or cents(x) == 0 or cents(abs(x)) in self.taken:
+                continue
+            self.taken.add(cents(abs(x)))
+            points.append("%s %.2f" % (later, bal + x))
+            self.add(a, "bank", d, -x, name="Freundin")
+            self.add(a, "vk", later, x, name="Freundin")
+        self.notes[a].append("vk (%s) runs %s" % (self.accounts[a + "|vk"][2], ", ".join(points) or "nowhere"))
 
     def fits(self, key, d, x, days):
         """No other transfer of this kind with this amount within the days -- noted, if so."""
@@ -641,6 +702,7 @@ class World:
         config, roles = self.config()
         areas = core.bereiche_for(led, config)
         data = {b["name"]: report.build_dataset(led, config, {}, self.today, b, dict(roles)) for b in areas}
+        report.equity_ratio(led, config, dict(roles), areas, {str(b["id"]): data[b["name"]] for b in areas})
         if with_investments:
             return data, investments.build(led, config, {str(b["id"]): data[b["name"]] for b in areas}, areas, dict(roles))
         return data
@@ -900,9 +962,36 @@ class RandomWorlds(unittest.TestCase):
             vals = {z["row"]: sum(z["amounts"].values()) for s in ds["cashflow"]["sections"] if s["name"] == "valuation" for z in s["rows"]
                     if abs(sum(z["amounts"].values())) >= 0.005}
             self.assertAlmostEqual(round(sum(vals.values()), 2), w.value.get(area, 0.0), 2, "%s: changes in value %s" % (at, vals))
+            self.check_balances(w, area, ds, at)
             nw = ds["balance"]["net_worth"]
             booked = round(sum(e[3] for e in w.txs if w.accounts[e[1]][1] == area), 2)
             self.assertAlmostEqual(nw[max(nw)], booked, 2, at + ": net worth")
+
+    def check_balances(self, w, area, ds, at):
+        """Every account's balance at the end of every month is what was booked by then -- above zero, below it, on it --, the
+        net worth their sum and the money in transit (out by then and not in yet, or in and not out yet), the money in the bank
+        that of the cash accounts, and what is owed the sum of those below zero (the partners' capital accounts and
+        participations are no debts)."""
+        booked, months = {}, ds["months"]
+        for _, k, d, x, _ in w.txs:
+            if w.accounts[k][1] == area:
+                booked.setdefault(k, []).append((d.strftime("%Y-%m"), cents(x)))
+        rows = {r["id"]: r["amounts"] for r in ds["balance"]["rows"] if not r.get("group")}
+        ratio = ds["balance"]["equity_ratio"]["months"]
+        row = next((r for r in ds["balance"]["rows"] if r.get("transit")), {})
+        transit, transfers = row.get("amounts") or {}, row.get("transfers") or []
+        money = next(r["amounts"] for r in ds["balance"]["rows"] if r["id"] == "pos:cash")
+        for m in months:
+            now = {k: sum(x for mk, x in booked.get(k, []) if mk <= m) for k, v in w.accounts.items() if v[1] == area}
+            for k, x in now.items():
+                self.assertEqual(cents((rows.get(w.uid[k]) or {}).get(m) or 0.0), x, "%s: %s at the end of %s" % (at, w.accounts[k][0], m))
+            under_way = sum(cents(t["amount"]) * ((t["out_date"][:7] <= m) - (t["in_date"][:7] <= m)) for t in transfers)
+            self.assertEqual(cents(transit.get(m) or 0.0), under_way, "%s: in transit at the end of %s: %s" % (at, m, transfers))
+            self.assertEqual(cents(ds["balance"]["net_worth"][m]), sum(now.values()) + under_way, "%s: net worth at the end of %s" % (at, m))
+            cash = sum(x for k, x in now.items() if w.accounts[k][2] == "cash") + under_way
+            self.assertEqual(cents(money[m]), cash, "%s: money in the bank at the end of %s" % (at, m))
+            owed = sum(-x for k, x in now.items() if x < 0 and "|stake:" not in k and "|kap:" not in k)
+            self.assertEqual(cents(ratio[m]["own"]), owed, "%s: owed at the end of %s: %s" % (at, m, ratio[m]["accounts"]))
 
     def test_found_worlds(self):
         """What random worlds found (3.16.58), each built by hand: bookings that two payments could claim, or that a payment of
@@ -1100,6 +1189,17 @@ class RandomWorlds(unittest.TestCase):
             self.assertEqual(rows(w.datasets(), "Privat"), {"Einlage/Entnahme Partnerin / Darlehen von Partnerin / Aufnahme": 250.0,
                                                            "Umbuchung ohne erkannten Partner": 250.0}, friend)
 
+    def test_accounts_around_zero_and_very_many_areas(self):
+        """On every run: a current account and a bank account that run above and below zero and rest there to the cent, a clearing
+        account that is a receivable one month and a debt the next (kept as either), 32 areas."""
+        def runs(w, start):
+            return any(x.startswith(start + " runs 2") and x.count(",") > 3 and " -" in x for l in w.notes.values() for x in l)
+        for seed, what in ((1, "kk"), (21, "bank"), (6, "vk (receivables)"), (51, "vk (liabilities)"), (75, "areas")):
+            with self.subTest(seed=seed):
+                w = World(seed)
+                self.assertTrue(len(w.areas) > 30 if what == "areas" else runs(w, what), "seed %d no longer has it: another seed, or a world built by hand" % seed)
+                self.check(w, w.datasets(), "seed %d" % seed)
+
     def test_random_worlds(self):
         for seed in F.fuzz_seeds("Welten"):
             with self.subTest(seed=seed), F.case(seed):
@@ -1215,7 +1315,7 @@ OWN_EDGES = {          # within one area (the first of the pair)
 
 class EdgeCases(unittest.TestCase):
     """Each special case of the list above in each situation (about 260 small worlds, a second): checked as the random worlds."""
-    check = RandomWorlds.check
+    check, check_balances = RandomWorlds.check, RandomWorlds.check_balances
 
     def test_each_special_case_everywhere(self):
         for dname, (d, lag) in DAYS.items():
