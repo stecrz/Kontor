@@ -1990,6 +1990,11 @@ anhängen – nie löschen.
   Umsetzung: `release.py --sichern` als einziger Weg dorthin (sucht nach Persönlichem, weil das Repo öffentlich ist; nie
   Force-Push; der Guard sperrt den Push von Hand wie bisher), das Lagebild nennt den eigenen Zwischenstand in einem neuen Klon; bei
   längerer Arbeit eine stündliche geplante Aufgabe im Chat, die von selbst weitermacht. (umgesetzt in 3.18.326)
+- **Bilanz-Grafiken: Mausrad und Ziehen auf der Betragsachse getauscht** (Nutzer, 2026-12-25): Das Mausrad vergrößert oder verkleinert
+  den Wertebereich (um den Wert unter dem Zeiger), nach oben/unten ziehen verschiebt ihn; bisher umgekehrt. Umsetzung: gilt für alle
+  Grafiken der Bilanz und den Verlauf im Seitenfenster (`chartGestures`); am iPhone, wo es kein Mausrad gibt, verschiebt ein Finger und ein zweiter
+  dazu zoomt. Selbst entschieden: Beim monatlichen Cashflow vergrößern weiter beide – dort beginnen die Balken bei null, zu
+  verschieben gibt es nichts. (umgesetzt in dieser Version)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
