@@ -708,6 +708,14 @@ anhängen – nie löschen.
   führt zu Einstellungen → Allgemein, wo auch Erscheinungsbild und Farbschema liegen; ein allgemeinerer, kurzer Name ohne doppeltes
   „App“. Wie jeder Schritt mit „Einrichten“/„Anpassen“ zu seiner Seite, auch nach dem Einrichten; „Mac-App öffnen“ bzw. „Als App
   installieren“ bleiben, solange es dort noch zu tun ist. (umgesetzt in 3.17.152)
+- **Einrichtung vereinfacht** (Nutzer, 2026-12-25): Zwölf gleich aussehende Karten sagten nicht, was als Nächstes zählt, und
+  der gesperrte Abschluss nicht, was fehlt. Oben der nächste nötige Schritt groß mit einem Knopf und dem Fortschritt; Erledigtes
+  kompakt, Optionales getrennt darunter (beides je in der Reihenfolge der Reiter – „App und Design“ ist damit der erste
+  optionale Schritt, nicht mehr Schritt 1). Jeder Schritt sagt in einem Satz, wozu. Sein Stand kommt aus einer Stelle im Dienst
+  (`App.setup_steps`), dieselbe wie „Einrichtung prüfen“: ein Fehler dort nimmt dem Schritt den Haken, eine Warnung steht nur
+  daran. Der Abschluss nennt, was fehlt, als Links. Wer schon eingerichtet hat, sieht nur, was neu dazugekommen ist: neue
+  Schritte nach einem Update, neue Konten, was nicht mehr passt. Keine neuen Einstellungen, nichts doppelt abgelegt.
+  (umgesetzt in dieser Version)
 - **Planung nicht in der Einrichtung** (Nutzer, 2026-11-27, auf Empfehlung): Grund wie beim Abgleich – ihre Annahmen (Horizont,
   Inflation, Steigerungen) haben Standardwerte, der Schritt galt mit der ersten Auswertung von selbst als „eingerichtet“, ohne
   dass man etwas tat; die Seite ist noch ALPHA, ihre Annahmen prüft man auf ihr selbst. (umgesetzt in 3.17.110)

@@ -877,18 +877,27 @@ label .hq { vertical-align:-2px; }
 .form .e-pre { display:inline-flex; align-items:center; gap:8px; min-width:5.8em; flex-shrink:0; }          /* the words before a number field: one width, so the fields of the rows stand below each other */
 .form label.chk > select { width:auto; min-width:140px; flex-shrink:0; }      /* a menu beside its text: as wide as its entries, the text stays on one line */
 
-/* Einrichtung */
-.setup-list { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
-.srow { display:grid; grid-template-columns:34px 1fr auto; gap:12px; align-items:center; padding:10px 14px; background:var(--head); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
-.srow .n { width:28px; height:28px; border-radius:50%; background:var(--accent-soft); color:var(--accent-fg); display:flex; align-items:center; justify-content:center; font-weight:700; }
-.srow.done .n { background:var(--ok-bg); color:var(--ok-fg); }
-.srow .t { font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.srow .d { color:var(--muted); font-size:12.5px; margin-top:2px; }
-.srow .a { display:flex; gap:6px; flex-wrap:wrap; }
+/* Einrichtung: one list per kind (needed, optional), each step a row -- name, what it is for, its button; the next needed one large on top */
+.setup-top { display:flex; flex-wrap:wrap; align-items:center; gap:8px 24px; margin:0 0 10px; } .setup-top .lang-pick { margin:0 0 0 auto; }
+.setup-prog { display:flex; align-items:center; gap:12px; font-weight:600; } .setup-prog .prog { flex:0 0 180px; } .setup-prog .prog i { transition:none; } .setup-prog .prog { background:var(--line-2); }
+.setup-list { margin-bottom:16px; background:var(--head); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; }
+.srow { display:grid; grid-template-columns:22px 190px minmax(0, 1fr) auto; gap:4px 12px; align-items:center; padding:7px 14px; } .srow + .srow { border-top:1px solid var(--line); }
+.srow .n { width:22px; height:22px; border-radius:50%; background:var(--group); color:var(--fg); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+.srow .n.none { background:none; border:1px solid var(--line-2); } .srow.done .n { background:var(--ok-bg); color:var(--ok-fg); } .srow .n.bad { background:var(--err-bg); color:var(--err-fg); }
+.srow .t { font-weight:600; } .srow.all .t { grid-column:2 / -1; } .srow .d { color:var(--muted); font-size:12.5px; } .srow .w { color:var(--fg); font-weight:600; }
+.srow .a { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; } .srow .findings { grid-column:2 / -1; }
+.srow.done:not(.next) { padding-top:3px; padding-bottom:3px; min-height:32px; } .srow.done:not(.next) .t { font-weight:500; }
+.srow.next { grid-template-columns:32px minmax(0, 1fr) auto; gap:2px 14px; padding:14px; } .srow.next .n { width:32px; height:32px; font-size:15px; grid-row:1 / 3; } .srow.next:not(.done) .n { background:var(--accent); color:var(--accent-ink); }
+.srow.next .t { font-size:17px; } .srow.next .d { grid-column:2; font-size:13px; } .srow.next .w { margin-top:4px; } .srow.next .a { grid-column:3; grid-row:1 / 3; }
+#setup-missing { align-self:center; } .setup-all { margin:0 0 16px; } .setup-all > summary { cursor:pointer; margin-bottom:8px; }
 .acct-table td, .acct-table th { padding:5px 6px; }
 .acct-table td.nowrap { white-space:nowrap; }
 .chk.implied { opacity:.6; } .b-konten label.chk { align-items:flex-start; } .b-konten label.chk input { margin-top:3px; }          /* a name on two lines (the iPhone): its box at the first line */
-@media (max-width: 900px) { .srow { grid-template-columns:30px 1fr; } .srow .a { grid-column:2; } }
+@media (max-width: 900px) {          /* the button beside the name, what it is for below them; done: the name alone */
+  .srow { grid-template-columns:22px minmax(0, 1fr) auto; } .srow .d { grid-column:2 / -1; grid-row:2; } .srow .t { grid-column:2; } .srow .a { grid-column:3; grid-row:1; } .srow.done:not(.next) .d { display:none; }
+  .srow.next .d { grid-column:2 / -1; } .srow.next .n { grid-row:1; } .srow.next .a { grid-column:2 / -1; grid-row:3; justify-content:flex-start; margin-top:6px; }
+  .setup-prog .prog { flex-basis:90px; } .setup-top { flex-wrap:nowrap; } .setup-top .lang-pick label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }          /* one line: the menu says its language itself, its label stays for VoiceOver */
+}
 .acct-table td, .acct-table th { white-space:normal; }
 .acct-table select { padding:2px 6px; font-size:12px; }
 .acct-table tr.inactive td { color:var(--faint); }
