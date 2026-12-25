@@ -3,9 +3,8 @@ goes over its standard input and arrives whole. MoneyMoney is not there and neve
 its message names what it read."""
 import unittest.mock
 
-import program  # noqa: F401 - sets Kontor's search path
-
-import mm_bridge as B
+__import__("program")          # Kontor's search path
+import mm_bridge as B  # noqa: E402
 
 for name in ("kommentar", "Bär & Söhne 😀 \"x\" \\ é", "ß" * 20000):
     with unittest.mock.patch.object(B, "is_running", lambda: True):
