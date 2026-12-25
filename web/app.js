@@ -1220,6 +1220,7 @@ async function checkSession() {
 // owed: ⌘L while the service did not answer (the token of the session it should have ended, lockOwed).
 const WIPE = {fresh: null, done: false, conv: '', kept: null, drawer: false, locked: true, owed: null};
 const WIPE_KEEP = {
+  PLO: ['ro'],
   S: ['csrf', 'bye', 'tab', 'sub', 'area', 'steuerEnt', 'mode', 'plan', 'real', 'realB', 'all', 'alleB', 'proposal', 'cfEbene', 'planEbene', 'cfZeit', 'cfVon', 'cfBis', 'cfPieArt', 'cfHeatMode',
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
@@ -1270,7 +1271,7 @@ function lockWipe() {
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
   [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
-  const parts = wipeParts();
+  const parts = {...wipeParts(), ...planParts()};
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
   UMS = copyOf(WIPE.fresh.UMS); umsForget(); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
@@ -1707,7 +1708,7 @@ function findStep(d) {
 async function enterApp() {
   const auth = ++AUTH.n;
   if (demoOn() !== DEMO_PAGE && (DEMO_PAGE || $('#main').childElementCount || WIPE.done)) { history.replaceState(null, '', demoOn() ? '#overview' : location.pathname); location.reload(); return; }     // into or out of the demo: anew
-  if (!WIPE.fresh) WIPE.fresh = wipeFresh();
+  if (!WIPE.fresh) WIPE.fresh = Object.assign(wipeFresh(), copyOf(planParts()));
   if (SESSION && SESSION.setup_needed) SESSION = Object.assign({}, SESSION, {setup_needed: false});          // signed in: a password is set -- a lock without a new look at the session (idle) shows the sign-in, not the first start's form
   DEMO_PAGE = demoOn();
   if (DEMO_PAGE) LS.demo = new Map();          // the demo changes nothing kept on this device: what it writes stays in the page's memory
@@ -5041,13 +5042,136 @@ function planEdit(key, cat, own, nOv) {
 function vPlanFigures(D) {
   const f = D.plan_figures; if (!f || !f.n) return '';
   const span = `${ML(f.months[0])} – ${ML(f.months[1])}`, pc = x => x == null ? '–' : FN(x * 100, 1) + PCT;
-  const k = (l, v, tip) => `<div class="k tipped" tabindex="0" data-tip="${esc(tip)}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  const k = (l, v, tip) => `<div class="k tipped" tabindex="0" data-tip="${esc(tip)}"><div class="l">${l}</div><div class="v">${v}</div><div class="s"><span class="nw">${ML(f.months[0])} –</span> <span class="nw">${ML(f.months[1])}</span></div></div>`;
   return `<div class="kpis plan-kpis" data-ex="planning.figures">`
     + k(t('pf_sparquote'), pc(f.saving_rate), t(f.saving_rate == null ? 'pf_ohne_einnahmen' : 'pf_sparquote_tip', F0(f.surplus), F0(f.income), span))
     + k(t('pf_reichweite'), f.runway_months == null ? '–' : tn('pf_monate', f.runway_months, FN(f.runway_months, 1)),
       t(f.runway_months == null ? 'pf_reichweite_waechst' : 'pf_reichweite_tip', F0(f.cash), ML(f.cash_month), F0(Math.abs(f.cash_change_month)), span))
     + k(t('pf_zinslast'), pc(f.interest_rate), t(f.interest_rate == null ? 'pf_ohne_einnahmen' : 'pf_zinslast_tip', F0(f.interest), F0(f.income), span))
     + '</div>';
+}
+// ---- The outlook at the top: net worth and cash, actual and plan in one course (two panels above one time axis -- one scale for
+// both would press the cash flat), the lowest planned cash, the planned events as marks. Every figure stands in the data (balance
+// sheet up to the running month, its projection from there); nothing is computed here but the sum lines of the tooltips.
+// Shown: the plan to its end, before it the months of the table (from its first year; the years view: as long back as the plan
+// is ahead, three years at least).
+const PLO = {ro: null, d: null, geo: null, at: null};
+const planParts = () => ({PLO});          // emptied with the lock as wipeParts' (here, not in its line: that one every chat changes)
+const cashName = D => (((D || {}).balance || {}).positions || {}).cash || ROLE.cash[0];
+const ploMon = m => `${MONATE_LANG[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+function ploData(D) {
+  const pr = (D.balance || {}).projection, pm = D.plan_months || []; if (!pr || !pm.length || !(D.months || []).length) return null;
+  const back = S.mode === 'years' ? Math.max(36, pm.length) : 0, act = back ? D.months.slice(-back - 1) : D.months.filter(m => +m.slice(0, 4) >= firstYear(D) || m === D.actual_until);
+  const months = [...act, ...pm], ist = act.length, sums = (D.cashflow || {}).sums || {}, nw = D.balance.net_worth || {};
+  const vals = (a, p) => months.map((m, i) => { const v = i < ist ? a(m) : (p || {})[m]; return v == null ? null : v * defl(m); });
+  const d = {months, ist, nw: vals(m => nw[m], pr.net_worth), cash: vals(m => (sums[m] || {}).bank, pr.cash), events: (D.plan_events || []).map(e => ({e, on: e.months.map(m => months.indexOf(m)).filter(i => i >= 0)})).filter(x => x.on.length)};
+  for (let i = ist; i < months.length; i++) if (d.cash[i] != null && (d.low == null || d.cash[i] < d.cash[d.low])) d.low = i;          // (the first of several alike)
+  return d;
+}
+const ploEvAmt = e => (e.kind === 'income' ? '+' : e.kind === 'expense' ? '−' : '') + F0(Math.abs(e.amount)) + ' €';
+const ploEvName = e => e.text || t('cf_ereignis_ohne');
+// what a figure at the plan's end is made of: the actual state plus what the plan adds, kind by kind -- the last line is the figure
+function ploTip(D, kind) {
+  const pm = D.plan_months, end = pm[pm.length - 1], sums = D.cashflow.sums, day = standDay(D), pr = D.balance.projection, now = D.actual_until;
+  const sum = k => pm.reduce((a, m) => a + ((sums[m] || {})[k] || 0), 0), at = kind === 'nw' ? (D.balance.net_worth || {})[now] : (sums[now] || {}).bank, to = kind === 'nw' ? pr.net_worth[end] : pr.cash[end];
+  if (at == null || to == null) return t('unbekannt');
+  const own = kind === 'nw' ? [['plo_ueberschuss', sum('operating')], ['plo_wert', sum('valuation')]] : [['plo_ueberschuss', sum('operating')], ['plo_invest', sum('investing')], ['plo_finanz', sum('financing')]];
+  const rest = to - at - own.reduce((a, x) => a + x[1], 0), sg = v => (v < 0 ? '−' : '+') + ' ' + F(Math.abs(v)) + ' €';
+  const L = [t('plo_ist', F(at), day ? FD(day) : ML(now))].concat(own.concat([[kind === 'nw' ? 'plo_rest_nw' : 'plo_rest', rest]]).filter(x => Math.abs(x[1]) >= 0.005).map(([k, v]) => `${sg(v)} ${t(k)}`), [t('plo_plan', F(to), ploMon(end))]);
+  return L.concat(S.real ? [t('pw_kaufkraft', F(to * defl(end)))] : []).join('\n');
+}
+function vPlanOutlook(D) {
+  const d = PLO.d = ploData(D); if (!d) return vPlanFigures(D);
+  const z = d.months.length - 1, low = d.low, k = (l, v, sub, tip, c) => `<div class="k tipped" tabindex="0" data-tip="${esc(tip)}"><div class="l">${l}</div><div class="v${c ? ' ' + c : ''}">${v}</div><div class="s">${sub}</div></div>`;
+  const eur = v => v == null ? '–' : F0(v) + ' €', ch = (v, i) => v[z] == null || v[i] == null ? '' : `<span class="nw">${FS0(v[z] - v[i])} €</span>`;
+  const end = `<span class="nw">${ML(d.months[z])}</span>`, says = `${t('nettovermoegen')} ${eur(d.nw[z])}, ${cashName(D)} ${eur(d.cash[z])} (${ploMon(d.months[z])})` + (low != null ? `, ${t('plo_tief')} ${eur(d.cash[low])} (${ploMon(d.months[low])})` : '');
+  return `<div class="card bch pl-out" data-ex="planning.outlook"><div class="pl-stats"><div class="kpis" id="plo-stats" data-ex="planning.outlook.figures">`
+    + k(t('nettovermoegen'), eur(d.nw[z]), `${end} ${ch(d.nw, d.ist - 1)}`, ploTip(D, 'nw'), d.nw[z] < 0 ? 'neg' : '')
+    + k(esc(cashName(D)), eur(d.cash[z]), `${end} ${ch(d.cash, d.ist - 1)}`, ploTip(D, 'cash'), d.cash[z] < 0 ? 'neg' : '')
+    + (low == null ? '' : k(t('plo_tief'), eur(d.cash[low]), ML(d.months[low]), t('plo_tief_tip', ML(d.months[d.ist]), ML(d.months[z])) + (S.real ? '\n' + t('planwerte_in_heutiger_kaufkraft') : ''), d.cash[low] < -0.5 ? 'neg' : ''))
+    + `</div>${vPlanFigures(D)}</div>
+    <div class="bch-plot pl-plot" id="plo-plot"><svg class="bch-svg" id="plo-svg" role="img" aria-label="${esc(says)}"></svg><div class="bch-tip hidden" id="plo-tip"></div></div>
+    <div class="lc-legend pl-legend"><span><svg width="18" height="8" aria-hidden="true"><path d="M1 4h16"/></svg>${t('ist')}</span><span><svg width="18" height="8" aria-hidden="true"><path d="M1 4h16" class="p"/></svg>${t('plan')}</span>${d.events.length ? `<span><svg width="10" height="10" aria-hidden="true"><path d="M5 .8 9.2 5 5 9.2 .8 5Z" class="e"/></svg>${t('plo_ereignis')}</span>` : ''}${S.real ? `<em class="pill info">${t('planwerte_in_heutiger_kaufkraft')}</em>` : ''}</div></div>`;
+}
+function ploDraw() {
+  const box = $('#plo-plot'), svg = $('#plo-svg'), d = PLO.d; if (!box || !svg || !d) return;
+  const W = Math.max(260, box.clientWidth), slim = W < 640, n = d.months.length - 1, ist = d.ist - 1, done = ist - 1, pf = v => v.toFixed(1);
+  const HA = slim ? 96 : 122, HB = slim ? 84 : 100, HEAD = 20, EV = d.events.length ? 20 : 0, AX = 24;
+  const top = [HEAD, HEAD + HA + 12 + HEAD], H = top[1] + HB + EV + AX;
+  const scale = (vals, zero) => { const v = vals.filter(x => x != null); let max = Math.max(...v), min = Math.min(...v); if (!v.length) max = min = 0; if (zero) { max = Math.max(0, max); min = Math.min(0, min); } if (max - min < 1) { max += 50; if (!zero || min < 0) min -= 50; }
+    const pad = (max - min) * 0.08; max += pad; if (!zero || min < 0) min -= pad; return {min, max, ticks: axisTicks(min, max, slim ? 3 : 4, 3)}; };
+  const panels = [Object.assign({key: 'nw', vals: d.nw, color: 'var(--c-nw)', label: t('nettovermoegen'), y0: top[0], h: HA}, scale(d.nw, false)), Object.assign({key: 'cash', vals: d.cash, color: 'var(--c-liq)', label: cashName(B()), y0: top[1], h: HB}, scale(d.cash, true))];
+  const l = Math.max(30, Math.ceil(Math.max(...panels.flatMap(p => p.ticks.map(([v, r]) => textW(Fk(v, r)))))) + 12), P = {l, r: 10, t: top[0], b: AX}, x = i => P.l + i * (W - P.l - P.r) / Math.max(1, n);
+  const yb = top[1] + HB;          // where the lower panel ends
+  let g = '', defs = done >= 0 ? runGrad('plo-rung') : '';
+  for (const p of panels) {
+    const y = p.y = v => p.y0 + (p.max - v) * p.h / (p.max - p.min);
+    g += `<text class="pl-ttl" x="${P.l}" y="${p.y0 - 7}">${esc(p.label)}</text>`;
+    for (const [tk, ref] of p.ticks) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(tk))}" y2="${pf(y(tk))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(tk) + 4)}">${Fk(tk, ref)}</text>`;
+    const pts = (a, b) => { const o = []; for (let i = a; i <= b; i++) if (p.vals[i] != null) o.push([x(i), y(p.vals[i])]); return o; };
+    const all = pts(0, n), zy = Math.max(p.y0, Math.min(p.y0 + p.h, y(0)));
+    if (all.length > 1) {
+      const area = c => `<path class="lc-area" d="${smoothD(all)}L${pf(all[all.length - 1][0])} ${pf(zy)}L${pf(all[0][0])} ${pf(zy)}Z" style="fill:${c}"/>`;
+      if (p.key === 'cash' && p.min < 0) {          // cash below zero: that part in the colour of a minus
+        defs += `<clipPath id="plo-up"><rect x="0" y="${pf(p.y0 - 4)}" width="${W}" height="${pf(zy - p.y0 + 4)}"/></clipPath><clipPath id="plo-dn"><rect x="0" y="${pf(zy)}" width="${W}" height="${pf(p.y0 + p.h - zy + 4)}"/></clipPath>`;
+        g += `<g clip-path="url(#plo-up)">${area(p.color)}</g><g clip-path="url(#plo-dn)" class="pl-minus">${area('var(--neg)')}</g>`;
+      } else g += area(p.color);
+    }
+    if (done >= 0) g += `<rect class="bch-run" fill="url(#plo-rung)" x="${pf(x(done))}" y="${p.y0}" width="${pf(x(ist) - x(done))}" height="${p.h}"/>`;
+    g += `<rect class="bch-plan" x="${pf(x(ist))}" y="${p.y0}" width="${pf(W - P.r - x(ist))}" height="${p.h}"/>`;
+    if (done >= 0) g += `<line class="bch-today" x1="${pf(x(done))}" x2="${pf(x(done))}" y1="${p.y0 - 3}" y2="${p.y0 + p.h}"/>`;
+    p.line = heroLine(pts(ist, n), 'bch-nw plan', p.color) + (done >= 0 ? heroLine(pts(done, ist), 'bch-nw run', p.color, true) : '') + heroLine(pts(0, Math.max(0, done)), 'bch-nw', p.color);
+  }
+  // the events: a mark in each of their months below the panels (a monthly one: a bar from its first to its last), named where there is room
+  if (EV) {
+    const ey = yb + 11, once = d.events.filter(q => q.e.recurrence !== 'monthly').flatMap(q => q.on.map(i => ({i, q}))).sort((a, b) => a.i - b.i), mon = d.events.filter(q => q.e.recurrence === 'monthly');
+    for (const q of mon) g += `<line class="pl-evb" x1="${pf(x(q.on[0]))}" x2="${pf(Math.max(x(q.on[q.on.length - 1]), x(q.on[0]) + 3))}" y1="${ey}" y2="${ey}"/>`;
+    const at = [...new Set(once.map(o => o.i))];
+    for (const i of at) g += `<line class="pl-evl" x1="${pf(x(i))}" x2="${pf(x(i))}" y1="${top[0]}" y2="${pf(ey - 5)}"/>`;
+    for (const i of at) g += `<path class="pl-ev" d="M${pf(x(i))} ${ey - 4.6}l4.6 4.6l-4.6 4.6l-4.6 -4.6Z"/>`;
+    const names = (at.length ? at.map(i => [i, once.filter(o => o.i === i).map(o => o.q.e)]) : []).concat(mon.map(q => [q.on[0], [q.e]])).sort((a, b) => a[0] - b[0]);
+    if (names.length <= (slim ? 3 : 8)) names.forEach(([i, es], k) => {
+      const s = ploEvName(es[0]) + (es.length > 1 ? ` +${es.length - 1}` : ''), w = textW(s, 10.5), nx = names[k + 1] ? x(names[k + 1][0]) - 8 : W - P.r;
+      if (mon.length) return;          // (a bar runs under the names)
+      if (x(i) + 8 + w <= nx) g += `<text class="pl-evt" x="${pf(x(i) + 8)}" y="${ey + 3.6}">${esc(s)}</text>`;
+      else if (!names[k + 1] && x(i) - 8 - w >= (k ? x(names[k - 1][0]) + 8 : P.l)) g += `<text class="pl-evt" x="${pf(x(i) - 8 - w)}" y="${ey + 3.6}">${esc(s)}</text>`;
+    });
+  }
+  g += monthAxis({months: d.months}, 0, n, x, Object.assign({}, P), W, H, false) + panels.map(p => p.line).join('');
+  // the lowest planned cash: a ring on the line and its amount beside it
+  if (d.low != null) {
+    const p = panels[1], lx = x(d.low), ly = p.y(d.cash[d.low]), s = `${F0(d.cash[d.low])} €`, w = textW(s, 11, 600), over = ly - p.y0 > 22, neg = d.cash[d.low] < -0.5;
+    g += `<circle class="pl-low${neg ? ' neg' : ''}" cx="${pf(lx)}" cy="${pf(ly)}" r="4"/><text class="pl-lowt${neg ? ' neg' : ''}" x="${pf(Math.max(P.l + w / 2, Math.min(W - P.r - w / 2, lx)))}" y="${pf(over ? ly - 9 : ly + 17)}">${s}</text>`;
+  }
+  g += `<g id="plo-hover"></g><rect class="bch-hit" id="plo-hit" x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H); svg.innerHTML = `<defs>${defs}</defs>` + g;
+  PLO.geo = {W, x, panels, top: top[0], end: yb, idx: px => Math.max(0, Math.min(n, Math.round((px - P.l) * n / Math.max(1, W - P.l - P.r))))};
+  const hit = $('#plo-hit'), pt = e => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) * PLO.geo.W / r.width; };
+  hit.addEventListener('pointermove', e => ploHover(PLO.geo.idx(pt(e))));
+  hit.addEventListener('pointerdown', e => ploHover(PLO.geo.idx(pt(e))));
+  hit.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') ploHover(null); });          // (a finger lifted: what it showed stays, until a tap elsewhere)
+  hit.addEventListener('click', e => bchJump(PLO.d.months[PLO.geo.idx(pt(e))]));
+}
+document.addEventListener('pointerdown', e => { if (PLO.at != null && !e.target.closest('#plo-plot')) ploHover(null); }, true);
+function ploHover(i) {
+  const d = PLO.d, G = PLO.geo, hv = $('#plo-hover'), tip = $('#plo-tip'); PLO.at = i; if (!hv || !tip || !d || !G) return;
+  if (i == null) { hv.innerHTML = ''; tip.classList.add('hidden'); bchMark(null); return; }
+  const m = d.months[i], xi = G.x(i).toFixed(1), eur = v => v == null ? t('unbekannt') : F0(v) + ' €';
+  hv.innerHTML = `<line class="bch-cross" x1="${xi}" x2="${xi}" y1="${G.top}" y2="${G.end}"/>` + G.panels.filter(p => p.vals[i] != null).map(p => `<circle class="bch-dot" cx="${xi}" cy="${p.y(p.vals[i]).toFixed(1)}" r="4" style="stroke:${p.color}"/>`).join('');
+  const here = d.events.filter(q => q.on.includes(i));
+  tip.innerHTML = `<div class="bch-tip-h">${ploMon(m)} <span class="pill neutral">${i >= d.ist ? t('plan') : i === d.ist - 1 ? t('laufender_monat') : t('ist')}</span></div>`
+    + G.panels.map(p => `<div><i class="nw-sw" style="background:${p.color}"></i><span>${esc(p.label)}</span><b>${eur(p.vals[i])}</b></div>`).join('')
+    + here.map((q, k) => `<div class="pl-tip-ev${k ? '' : ' bch-tip-nw'}"><span>${esc(ploEvName(q.e))}</span><b>${ploEvAmt(q.e)}</b></div>`).join('');
+  tip.classList.remove('hidden');
+  const bw = $('#plo-plot').clientWidth, tw = tip.offsetWidth, px = G.x(i); tip.style.left = Math.max(0, px + 14 + tw > bw ? px - 14 - tw : px + 14) + 'px';
+  bchMark(m);
+}
+function bindPlanOutlook(main) {
+  const box = $('#plo-plot', main); if (!box) return;
+  PLO.at = null; ploDraw();
+  if (PLO.ro) PLO.ro.disconnect();
+  let last = box.clientWidth; PLO.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on || !box.isConnected || Math.abs(box.clientWidth - last) < 2) return; last = box.clientWidth; PLO.at = null; $('#plo-tip').classList.add('hidden'); ploDraw(); }));
+  PLO.ro.observe(box);
 }
 // the area's settings: its planning model (the default rule with one click), the default rule per side, the rates and the horizon
 function vPlanParams(D) {
@@ -5113,8 +5237,8 @@ function vKapitalfluss(editable) {
   let h = `<div class="toolbar">${viewCtl()}${yearCtl()}<span class="tb-sep"></span>${alleCtl(0)}${editable ? swCtl('realan', S.real, t('inflationsbereinigt'), t('inflationsbereinigt_tip')) : planCtl()}<span class="sp"></span>`
     + `${xlsxBtn(editable ? 'planning' : 'cashflow')}</div>`;
   // hatched = plan, faded = the running month: plain to see (it lies ahead), so no legend for it; planning names what you overrode
-  if (editable) h += `<div class="legend"><span class="o">${t('ueberschrieben')}</span><label class="chk"><input type="checkbox" id="vorschlag-an" ` + (S.proposal ? 'checked' : '') + `> ${t('vorschlagswerte_zeigen')}</label>` + (S.real ? `<em class="pill info">${t('planwerte_in_heutiger_kaufkraft')}</em>` : '') + '</div>';
-  if (editable) h += vPlanParams(D) + vPlanFigures(D);
+  if (editable) h += vPlanOutlook(D) + vPlanParams(D);
+  if (editable) h += `<div class="legend"><span class="o">${t('ueberschrieben')}</span><label class="chk"><input type="checkbox" id="vorschlag-an" ` + (S.proposal ? 'checked' : '') + `> ${t('vorschlagswerte_zeigen')}</label></div>`;
   h += (editable ? '<div class="wrap" data-ex="planning.table">' : '<div class="wrap" data-ex="cashflow.table">') + '<table class="cf-tbl' + (editable ? ' ptable' : '') + '">' + thead(lvCtl, C) + '<tbody>';
   // what each kind of row is, for the assistant (docs/ui): the cash flow by its kinds of rows; planning by its rows with a method
   const EXS = editable ? {} : {income: ' data-ex="cashflow.table.operating"', expenses: ' data-ex="cashflow.table.operating"', investing: ' data-ex="cashflow.table.investing"',
@@ -12936,6 +13060,7 @@ async function route() {
     vbPoll(); mmhPoll();
     if (S.tab === 'properties') bindImmo(main);
     if (S.tab === 'cashflow') bindCfCharts(main);
+    if (S.tab === 'planning') bindPlanOutlook(main);
     if (S.tab === 'overview') bindOverview(main);
     // led to a place of its own -- a card's chart, a section of the help, the help's first hit of the words still searched --
     // and not to where the page was left
@@ -12967,7 +13092,7 @@ function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // longer in the page, and when the page is swapped while the browser delivers sizes (WebKit runs what a finished request
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
-function mainSet(html) { [BCH, LC, CF, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
+function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
 const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place

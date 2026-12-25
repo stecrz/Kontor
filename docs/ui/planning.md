@@ -1,6 +1,7 @@
 # planning — Planung
-Planning carries the past of the chosen area forward: the same cash flow table as on the page Cashflow, with the plan months always
-appended and editable, and below it the settings that drive the plan (loans, value per account, planned events). Plan months are the
+Planning carries the past of the chosen area forward: on top the outlook (actual and plan in one course), the parameters, then the
+same cash flow table as on the page Cashflow, with the plan months always appended and editable, and below it the settings that
+drive the plan (loans, value per account, planned events). Plan months are the
 months after the running one – as many as the horizon says, always up to a December. Planned figures are amounts in euros per month
 of this area, computed by Kontor from the actual months and the rules; nothing is booked anywhere. Rules stand on three levels: the
 area's default (one for income, one for expenses), a position (a row of the cash flow) and a category of MoneyMoney inside it – the
@@ -16,6 +17,25 @@ put right there; the user's own values per month, which the table then does not 
 first, each with "Löschen". Deleting always saves; another change is refused while an entry cannot be read, and the refusal names
 it; "Plan zurücksetzen" clears everything. If the area cannot be shown at all, every page shows its message instead (no advice:
 no change of the planning helps there).
+
+## planning.outlook — Vorschau
+How net worth and cash (Zahlungsmittel: the accounts of the position cash) of the area develop: two panels over one time axis, each
+in euros with a scale of its own. Solid line: the actual state at the end of each month; dotted: the running month, up to the day the
+figures stand at; dashed on the lighter ground: the plan, month end by month end, up to the plan's last month. The vertical dashed
+line stands at the last closed month. The plan's net worth and cash are the rows "Nettovermögen am Ende" and "Zahlungsmittel am Ende"
+of the table below (balance sheet with "Plan": the same). "Monate": from the year the table begins with; "Jahre": the last 36 months, or as many as
+the plan is long. Cash below zero is tinted red. The ring with an amount marks the lowest planned cash. Diamonds below the panels:
+planned events, in every month they fall in (a monthly one: a bar from its first to its last month); an event that is not ticked
+"aktiv" or lies outside the plan is not marked. Hovering a month (iPhone: a tap) shows its figures, whether they are Ist, the
+running month or Plan, and its events with their amounts (+ income, − expense, no sign: a reallocation); a click takes the table
+to that month. A month whose state is unknown has no point ("unbekannt"). "inflationsbereinigt": plan figures in today's money.
+
+### planning.outlook.figures — Nettovermögen, Zahlungsmittel, tiefster Geldstand
+Nettovermögen and Zahlungsmittel at the end of the plan's last month, below it that month and the change against today's actual
+state. The tooltip says what the figure is made of: the actual state on its day, then what the plan adds up to its end – Überschuss
+(income and expenses by the planning rules), changes in value (from the rates the user entered under Wertentwicklung and Rendite),
+investing, financing, the rest – and the result. Tiefster Geldstand: the smallest cash at the end of any plan month and which month
+that is (the first of several alike), red below zero; within a month cash can be lower than at its end.
 
 ## planning.params — Parameter
 The plan's settings for the whole area. "Einnahmen" and "Ausgaben": the area's default rule for rows without a rule of their own –
@@ -42,7 +62,7 @@ a budget: Ø 12 Monate) with increase, income Ø 12 Monate with increase. A mode
 with a rule of their own keep it, unless the user chooses "Ersetzen" when asked.
 
 ## planning.figures — Sparquote, Reichweite, Zinslast
-Three key figures of the plan, each over the next 12 plan months (the months named in its tooltip). Sparquote: Überschuss ÷
+Three key figures of the plan beside those of the outlook, each over the next 12 plan months (named below the figure). Sparquote: Überschuss ÷
 Einnahmen of those months, in % (Überschuss = Einnahmen + Ausgaben, expenses negative; interest and dividends received are not
 in either – they stand under Investitionen, DRS 21); "–" without planned income. Reichweite: the
 cash at the end of the running month ÷ the planned average fall of cash per month (the row "Veränderung

@@ -2032,6 +2032,13 @@ class PlanAddsUp(unittest.TestCase):
         cash, now = ds["balance"]["projection"]["cash"], ds["plan_figures"]["cash"]
         low = [mk for mk in pm[:12] if cash[mk] < 0] if now > 0 else []
         self.assertEqual(ds["plan_figures"]["below_zero"], {"month": low[0], "amount": cash[low[0]]} if low else None)
+        # what the outlook marks: the lowest planned bank balance of the whole plan (the first month of several alike), and the
+        # events that count, each in plan months only
+        least = min(cash[mk] for mk in pm)
+        self.assertEqual(ds["plan_figures"]["lowest_cash"], {"month": next(mk for mk in pm if cash[mk] == least), "amount": least})
+        for ev in ds["plan_events"]:
+            self.assertTrue(ev["months"] and set(ev["months"]) <= set(pm) and ev["months"] == sorted(set(ev["months"])), ev)
+            self.assertTrue(abs(ev["amount"]) > 0 and ev["kind"] in ("reallocation", "income", "expense"), ev)
         for sek in ds["cashflow"]["sections"]:
             for z in sek["rows"]:
                 ds_ = [d for d in z.get("details") or [] if d.get("plan")]
@@ -2231,6 +2238,27 @@ class PlanRules(PlanAddsUp):
             left = round(base["balance"]["projection"]["cash"][month] - 10 ** 6, 2)
             self.assertEqual(ds["balance"]["projection"]["cash"][month], left)
             self.assertEqual(ds["plan_figures"]["below_zero"], {"month": month, "amount": left} if seen else None, month)
+
+    def test_the_lowest_bank_balance_and_the_events_marked(self):
+        """The outlook on top of the planning: the lowest planned bank balance of the whole plan (also beyond the twelve months
+        of the other figures) with its month, and the planned events that count, each with its plan months -- one switched
+        off, without an amount or outside the plan is not marked."""
+        ev = lambda text, month, amount=1000, **kw: dict({"text": text, "kind": "expense", "amount": amount, "month": month}, **kw)
+        ds = plan_ds({"inflation_percent_pa": 0, "horizon_months": 36, "events": [
+            ev("Dach", "2028-03", 10 ** 6), ev("Erbe", "2028-05", 2 * 10 ** 6, kind="income"), ev("Miete", "2028-10", 5, recurrence="monthly"),
+            ev("Wartung", "2027-02", 100, recurrence="yearly"), ev("aus", "2027-02", active=False), ev("ohne Betrag", "2027-02", 0),
+            ev("vorbei", "2020-01"), ev("zu spät", "2040-01")]})
+        cash, pm = ds["balance"]["projection"]["cash"], ds["plan_months"]
+        self.assertEqual(ds["plan_figures"]["lowest_cash"]["amount"], min(cash.values()))
+        self.assertIn(ds["plan_figures"]["lowest_cash"]["month"], ("2028-03", "2028-04"))
+        self.assertLess(ds["plan_figures"]["lowest_cash"]["amount"], 0)
+        self.assertIsNone(ds["plan_figures"]["below_zero"])                          # (more than twelve months away)
+        self.assertEqual([(e["text"], e["kind"], e["amount"], e["recurrence"], e["months"]) for e in ds["plan_events"]], [
+            ("Dach", "expense", 10 ** 6, "once", ["2028-03"]), ("Erbe", "income", 2 * 10 ** 6, "once", ["2028-05"]),
+            ("Miete", "expense", 5, "monthly", [m for m in pm if m >= "2028-10"]), ("Wartung", "expense", 100, "yearly", [m for m in pm if m >= "2027-02" and m.endswith("-02")])])
+        # several months alike: the first of them; no month: nothing
+        self.assertEqual(report.plan_lowest({"a": 5.0, "b": 3.0, "c": 3.0}, ["a", "b", "c"]), {"month": "b", "amount": 3.0})
+        self.assertIsNone(report.plan_lowest({}, []))
 
     def test_the_running_month_is_never_the_month_a_year_before(self):
         """"As last year" on the second day of a month: nothing of the running month is booked yet, and the plan month a year on
