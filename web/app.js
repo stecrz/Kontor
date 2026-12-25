@@ -5872,7 +5872,9 @@ function balFlash(main) {
 const pageDocked = () => document.body.classList.contains('as-open') && matchMedia('(min-width:1280px)').matches;
 const pageScroller = () => pageDocked() ? $('main') : document.scrollingElement;
 const pageY = () => pageScroller().scrollTop;
-const pageTo = y => { pageScroller().scrollTop = Math.max(0, y); };
+// (to the top of the window: scrollTo(0, 0) -- the one place the browser knows without laying out the page just drawn, which bind()
+// changes and measures right after; a large planning is laid out once less)
+const pageTo = y => { const sc = pageScroller(); if (!(y > 0) && sc === document.scrollingElement) window.scrollTo(0, 0); else sc.scrollTop = Math.max(0, y); };
 const pageBy = d => { pageScroller().scrollTop += d; };
 const pageTop = () => { const sc = pageScroller(); return sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top; };
 // the panel docks or goes (or the window crosses the width where it docks): the page stays where it was, now scrolled the other
@@ -10098,10 +10100,21 @@ const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.acc
 // the search typed: searched once the typing pauses. Typed while the page is drawn anew (a search on its way, the bookings read
 // anew in the background): the field keeps what was typed since and where its cursor stands -- drawn with the text searched
 // before, it lost letters typed meanwhile --, and a search on its way for an older text is dropped, the newer one follows it
-const UFQ = {timer: 0, typed: null, field: 'name', neg: false, join: ''};          // (field, neg, join -- '', '|' or '^': the condition to add, as chosen last -- ufqPop)
-function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
+const UFQ = {timer: 0, typed: null, took: 0, busy: false, comp: false, at: 0, field: 'name', neg: false, join: '', text: ''};          // (field, neg, join -- '', '|' or '^': the condition to add, as chosen last, text: as typed so far -- ufqPop)
+// how long a word typed waits for its next letter before it is searched: hardly at all while a search is there at once -- where
+// the last one took longer (a slow Mac, a phone far away), as long as that one, at most a third of a second
+const ufqWait = () => UFQ.took < 250 ? 60 : Math.min(350, UFQ.took);
+// one search at a time, the next (timer -1: it waits) with what stands in the field by then: several at once only slow each other
+// down. A letter still being made (comp: ´ and then e) is waited for: a page drawn anew in between would break it off
+function ufqRun(uf) {
+  if (UFQ.busy || UFQ.comp) { UFQ.timer = -1; return; }
+  UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; UFQ.busy = true; const t0 = performance.now();
+  route().finally(() => { UFQ.took = performance.now() - t0; UFQ.busy = false; if (UFQ.timer === -1) ufqRun(uf); });
+}
+document.addEventListener('compositionend', () => { UFQ.comp = false; if (UFQ.timer === -1 && !UFQ.busy) ufqRun(S.uf); });
+function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; UFQ.text = ''; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
-const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id, a] : null; };          // (the categories' field too)
+const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add' || a.id === 'ufq-text') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id, a] : null; };          // (the categories' field and a condition's text too)
 // ... and it is the same field as before, put where the new one stands: ⌘Z takes back what was typed also after its search has drawn
 // the page anew (a field made anew knows of nothing typed; Chrome forgets it all the same, Safari's engine and the Mac app do not)
 // -- nothing may correct it (ASTYPED): left for a moment as it moves, macOS made "Xyz" of "xyz"
@@ -10147,7 +10160,7 @@ function ufqPop(f) {
     <label class="fsel ufq-join-w"><select id="ufq-join" aria-label="${esc(t('uf_q_verknuepfung'))}" title="${esc(t('uf_q_verknuepfung_tip'))}" ${(UFQ.typed ?? f.q ?? '').trim() ? '' : 'disabled'}>${[['', 'uf_q_und'], ['|', 'uf_q_oder'], ['^', 'uf_q_xor']].map(([v, k]) => `<option value="${v}" ${UFQ.join === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select></label>
     <label class="fsel"><select id="ufq-field" aria-label="${esc(t('uf_q_feld'))}" title="${esc(t('uf_q_feld'))}">${UFQ_FIELDS.map(([k, l]) => `<option value="${k}" ${UFQ.field === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></label>
     <label class="fsel"><select id="ufq-neg" aria-label="${esc(t('uf_q_wie'))}" title="${esc(t('uf_q_wie'))}"><option value="">${t('uf_q_enthaelt')}</option><option value="1" ${UFQ.neg ? 'selected' : ''}>${t('uf_q_enthaelt_nicht')}</option></select></label>
-    <input type="text" id="ufq-text" placeholder="${esc(t(ph))}" aria-label="${esc(t('uf_q_wert'))}" autocomplete="off" spellcheck="false">
+    <input type="text" id="ufq-text" value="${esc(UFQ.text)}" placeholder="${esc(t(ph))}" aria-label="${esc(t('uf_q_wert'))}" autocomplete="off" spellcheck="false">
     <button class="small" id="ufq-add" title="${esc(t('uf_q_hinzu_tip'))}">${t('uf_q_hinzu')}</button></div></div>
   <button class="ghost small" id="ufq-std" ${set ? '' : 'disabled'}>${t('uf_spalten_standard')}</button></div></details>`;
 }
@@ -10194,6 +10207,7 @@ function ufqBind(main, uf) {
   const put = () => { const w = ufqWord(fld.value, neg.value === '1', txt.value); if (!w) { txt.focus(); return; }
     const was = (UFQ.typed ?? uf.q ?? '').trim(); ufqDrop(); uf.q = ufqJoin(was, join && !join.disabled ? join.value : '', w); txt.value = ''; const q = $('#uf-q'); if (q) q.value = uf.q; route(); };
   if (add) add.addEventListener('click', put);
+  if (txt) txt.addEventListener('input', () => { UFQ.text = txt.value; });          // (the list drawn anew meanwhile -- a search on its way: it stays)
   if (txt) txt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } });
 }
 // the categories to choose from, in a list below the field (the browser's own list under the field cut long paths off at its edge,
@@ -13389,6 +13403,7 @@ function meantLine(el, links, all) {
 async function umsMeant() {
   const q = (S.uf.q || '').trim(), asked = umsQuery({...S.uf, sort: ''}), of = asked.toString(); if (!$('#uf-mean') || !q || S.uf.qnot) return;
   const now = () => S.tab === 'transactions' && UFQ.typed === null && umsQuery({...S.uf, sort: ''}).toString() === of;          // (this very search, these filters)
+  const pause = UFQ.at + 350 - performance.now(); if (pause > 0) { await new Promise(go => setTimeout(go, pause)); if (!now()) return; }          // (the words are searched with every letter, the meaning once the typing pauses)
   asked.delete('q'); const r = await meantAsk('names', q, asked.toString(), now); if (!r || !now()) return;
   const show = v => { ufqDrop(); Object.assign(S.uf, UFQ_STD, {q: v}); route(); }, one = n => `name:"${n}"`, std = !S.uf.qin.length && !S.uf.qany && !S.uf.qwhole;
   meantLine($('#uf-mean'), r.names.map(x => [`${x.name} (${F0(x.n)})`, () => show(one(x.name))]),
@@ -14084,9 +14099,9 @@ function bind(main) {
   const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { [uf.ohne_beleg, uf.mit_beleg] = uf.ohne_beleg ? [false, true] : uf.mit_beleg ? [false, false] : [true, false]; S.sel.clear(); route(); });      // without -> with -> all
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   uaSumsBind(main); ucBind(main);
-  const q = $('#uf-q', main); if (q) q.oninput = () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();          // (set, not added: the field may be the one from before -- ufqStay)
+  const q = $('#uf-q', main); if (q) q.oninput = e => { UFQ.typed = q.value; UFQ.at = performance.now(); UFQ.comp = !!e.isComposing; clearTimeout(UFQ.timer); routeDrop();          // (set, not added: the field may be the one from before -- ufqStay)
     const join = $('#ufq-join'); if (join) join.disabled = !q.value.trim();          // (a join only with something to join to)
-    UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; route(); }, 350); };
+    UFQ.timer = setTimeout(() => ufqRun(uf), ufqWait()); };
   umsMeant();
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   ufqBind(main, uf);

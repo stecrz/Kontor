@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.365 (2026-12-25 23:36)
+- Umsätze & Belege: Die Suche zeigt ihr Ergebnis auch bei sehr vielen Umsätzen praktisch sofort nach dem Tippen
+- Entwicklung: Jede Nacht wird Kontor mit 100.000 erfundenen Umsätzen benutzt und nachgerechnet
+
 ## 3.18.364 (2026-12-25 23:29)
 - Tests: Der Nachtlauf der Planung rechnet mit, dass ein Darlehen mit dem Namen einer anderen Gesellschaft deren Zahlungen zugeordnet wird
 

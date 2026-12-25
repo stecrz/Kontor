@@ -480,6 +480,32 @@ class KeptByTheService(unittest.TestCase):
         at = text.index('"Program reset (%s)')
         self.assertIn("app.kept.clear()", text[at - 2000:at])
         self.assertIn("forget_calculations()", text[at - 2000:at])
+        self.assertIn("app._search_idx = None", text[at - 2000:at])
+
+    def test_what_a_search_reads(self):
+        """The texts a search reads are taken over from the state before, where a transaction says the same -- one changed, gone or
+        new in MoneyMoney is read anew; it is worked out ahead in the background, and only what changed is folded."""
+        app, w = self.app, self.w
+        self.settled()
+        app.do_run(False, False, full=True)                 # (Kontor's own bookings read back)
+        self.settled()
+        was = dict(service._search_index(app))
+        mine = [x for x in w.txs if x.get("booked", True)]
+        gone, other = mine[-1], mine[-2]
+        w.txs.remove(gone)
+        other.update(name="Ganz Neuer Näme", purpose="Zweck mit é")
+        w.txs.append(dict(mine[-3], id=max(x["id"] for x in w.txs) + 9, name="Eben Gekommen"))
+        app.do_run(False, False, full=True)
+        self.settled()
+        idx, _names, lines = service._search_texts(app)
+        self.assertEqual({i for i in idx if idx[i] is not was.get(i)}, {other["id"], max(idx)}, "read anew: only what changed")
+        self.assertNotIn(gone["id"], idx)
+        self.assertEqual(idx[other["id"]][:2], ("ganz neuer naeme", "zweck mit e"))
+        app._search_idx = None
+        self.assertEqual((idx, lines), service._search_texts(app)[::2])
+        self.assertEqual({i: tuple(x.split("\0")) for i, x in lines.items()}, idx)
+        code, r = self.run_.call("/api/transactions?q=Ganz%20Neuer%20N%C3%A4me")
+        self.assertEqual((code, [x["id"] for x in r["transactions"]]), (200, [other["id"]]))
 
 
 if __name__ == "__main__":

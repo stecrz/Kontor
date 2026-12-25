@@ -1633,6 +1633,14 @@ anhängen – nie löschen.
   Danach die Seiten: was der Dienst ausgerechnet hat, behält er im Arbeitsspeicher, solange sich nichts ändert, worauf es beruht –
   erneut geöffnet Steuerformular 850 → 3 ms, Steuerpaket 490 → 4 ms, Positionen 790 → 3 ms, Voranmeldung 200 → 6 ms, Excel-Dateien
   410–510 → 7–80 ms, die Erinnerungen der Übersicht 1,8 s → 14 ms, der Bericht für die Seite 480 → 110 ms (umgesetzt in 3.18.345).
+  Danach die Suche unter Umsätze & Belege: vom letzten Buchstaben bis zum Ergebnis 0,75–0,8 s → 0,17–0,2 s (am Dienst 340 → 45 ms:
+  jeder Text einmal vorbereitet, Wort für Wort über alle Zeilen; gesucht wird sofort statt nach 0,35 s, immer nur eine Suche zugleich);
+  Bereichswechsel der Planung bis 0,33 → 0,2 s (umgesetzt in 3.18.365).
+  Stand: bei 100.000 Umsätzen jede Seite unter 0,25 s, Bereichswechsel und Suche um 0,2 s, Abgleich ohne neue Umsätze 1,9–2,6 s
+  (Ziel unter 2 s: noch offen). Bei 300.000 gut dreimal so lang, also linear: jede Seite unter 0,65 s, Suche 0,2–0,4 s, Abgleich 3,3–5,5 s,
+  Neuberechnung nach einer neuen Buchung 21 s (bei 100.000: 7 s; im Hintergrund, die Seiten stehen derweil). Bewusst nicht: die
+  Berichte der Bereiche einzeln behalten und nur den der neuen Buchung neu rechnen – sie lesen quer durch alle Bereiche (Beteiligungen,
+  Umbuchungen, Firmenwerte), das Risiko veralteter Zahlen ist größer als der Gewinn, wenn fast alles in einem Bereich liegt.
 - **Buchungsregeln: was gebucht ist, auf einen Klick** (Nutzer, 2026-12-17 – „diese kleine hellgraue Zeile überall klickbar
   machen“; die Gegenbuchungen „sollte auch so heißen“: Gegenbuchungsregeln oder Auto-Gegenbuchungen): Jede Regel nennt, wie viele
   Buchungen sie schon gebucht hat – Darlehen und Beteiligungen „N gebucht“, Kontenspiegel „N gespiegelt“, Gegenbuchungsregeln

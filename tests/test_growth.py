@@ -17,7 +17,7 @@ import threading
 import time
 import unittest
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 from xml.sax.saxutils import escape
 
@@ -35,6 +35,7 @@ import storage  # noqa: E402
 import test_data_worlds as T  # noqa: E402
 from large_world import LargeWorld, requests  # noqa: E402
 from model import Account, Ledger, Tx, norm_cat  # noqa: E402
+from test_kept import compare, kept_requests  # noqa: E402
 
 TOOL = 4                                                            # (sys.monitoring's numbers 0 to 2 and 5 have names: debuggers, coverage)
 WHOLE = {sorted, sum, min, max, any, all, list, tuple, set, frozenset, dict, Counter}      # C reads all of what these are given
@@ -383,6 +384,135 @@ class Growth(unittest.TestCase):
                 got = grows_too_fast([(n * k, m * k if longer else m) for k in (1, 2, 4, 8)], seed)
                 self.assertEqual(got, {}, "seed %d: %d bookings over %d months, then twice and four times as many%s"
                                  % (seed, n, m, ", over as many times the months" if longer else ""))
+
+
+DRAWN = r"""(() => { const rows = document.querySelectorAll('#ums-rows tr[data-id], #ums-table tbody tr[data-id]').length;
+  return {rows, hits: UMS.hits, nodes: document.querySelectorAll('*').length, ids: [...document.querySelectorAll('#ums-table tr[data-id]')].map(r => +r.dataset.id)}; })()"""
+
+
+class Large(unittest.TestCase):
+    """The large world as one would use it: 4,000 bookings on every push, 100,000 at night."""
+
+    def test_a_small_one(self):
+        self.used(LargeWorld(4000, 36, small=True))
+
+    def test_random_large_world(self):
+        """At night (by hand: KONTOR_GROWTH_SEEDS=1): 100,000 bookings over ten years, every case another world."""
+        for seed in F.fuzz_seeds("Große Welt", "KONTOR_GROWTH_SEEDS", 0, []):
+            with self.subTest(seed=seed), F.case(seed):
+                self.used(LargeWorld(100_000, 120, seed=seed))
+
+    def used(self, w):
+        """What Kontor shows of it is what MoneyMoney holds; nothing kept is out of date after a booking, a category, a setting;
+        an answer holds what a page shows, not all there is; every page is drawn, the list to its last booking."""
+        run = T.Running(w)
+        app, rnd = run.app, random.Random("used %d %d" % (len(w.txs), w.seed))
+        app.price_refresh_soon = lambda: None
+
+        def call(path, body=None):
+            code, r = run.call(path, body)
+            self.assertIn(code, (200, 404), (path, r))
+            return code, r
+
+        def settled():
+            app.writing_done(300)
+            run.wait_report()
+        try:
+            app.do_run(False, False)                                # (what the first sync booked by rule: read back)
+            settled()
+            # -- the figures: each account's balance, its bookings and those of each area, summed up here from MoneyMoney's rows
+            cents = lambda rows: sum(round(x["amount"] * 100) for x in rows)
+            ds, held = app.dataset(), w.bridge().export_accounts()
+            self.assertEqual([k for k, a in ds["areas"].items() if "error" in a], [])
+            mine = {a["uuid"]: round(a["balance_amount"] * 100) for a in ds["accounts"] if not a["group"] and not a["depot"]}
+            self.assertEqual(mine, {a["uuid"]: round(a["balance"][0][0] * 100) for a in held if a["uuid"] in mine})
+            of: dict = {}
+            for x in w.txs:
+                of.setdefault(x["accountUuid"], []).append(x)
+            ums = app.umsatzliste()
+            self.assertEqual(sorted(x["id"] for x in ums if x["id"] > 0), sorted(x["id"] for x in w.txs))
+            for u in rnd.sample(sorted(of), min(len(of), 12)):
+                code, r = call("/api/transactions?limit=50&account=" + u)
+                self.assertEqual((r["hits"], cents(x for x in ums if x["account"] == u and x["id"] > 0)), (len(of[u]), cents(of[u])), u)
+            for a in ds["areas"].values():
+                rec = (a.get("cashflow") or {}).get("reconciliation", {})
+                self.assertEqual([m for m, x in rec.items() if abs(x["unexplained"]) >= 0.005 and not x.get("reasons")], [])
+            T.check_filters_together(self, run, rnd)
+            # -- every request of the pages: an answer, and none that grows with the bookings but the exports
+            info = {"today": w.today.isoformat(), "areas": list(ds["areas"]), "account": D.uid("h0.kk0"),
+                    "accounts": [a["uuid"] for a in w.accounts if not a["group"]], "properties": [p["id"] for p in app.config["real_estate"]]}
+            for path in requests(info):
+                code, raw = run.call(path, raw=True)
+                self.assertEqual(code, 200, path)
+                if "/export/" not in path:
+                    self.assertLess(len(raw), 12_000_000 if path == "/api/dataset" else 1_500_000, path)
+            # -- nothing kept is out of date
+            paths = kept_requests(app, w.today)
+            paths = paths[:4] + rnd.sample(paths[4:], 6)
+            for p in paths:
+                call(p)
+            w.add("h0.kk0", w.today, -1234.56, "Neuer Händler", "Rechnung")
+            app.do_run(False, False, full=False)
+            settled()
+            self.assertEqual(call("/api/transactions?q=1234,56%20H%C3%A4ndler&limit=5")[1]["hits"], 1)
+            compare(self, call, app, paths, "a booking arrives")
+            t = next(t for t in reversed(app.ledger.txs) if t.category_path.startswith("Betrieb"))
+            code, r = call("/api/categories/assign", {"ids": [t.id], "category": "Betrieb / Energie", "mode": "overwrite", "wait": True})
+            self.assertEqual((code, r["count"]), (200, 1), r)
+            settled()
+            compare(self, call, app, paths, "a category assigned")
+            cfg = copy.deepcopy(app.config)
+            cfg["tax"].setdefault("vat", {})[str(cfg["areas"][1]["id"])] = {"mode": "monthly", "basis": "soll", "extension": True}
+            self.assertEqual(call("/api/config", {"config": cfg, "anyway": True})[0], 200)
+            settled()
+            compare(self, call, app, paths, "a setting")
+            self.pages(run)
+        finally:
+            run.close()
+
+    def pages(self, run):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from test_tour import settle
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            ctx = b.new_context(viewport={"width": 1440, "height": 900}, locale="de-DE")
+            ctx.clock.set_system_time(datetime(run.w.today.year, run.w.today.month, run.w.today.day, 11, 0))
+            pg, errors = ctx.new_page(), []
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+            pg.goto(run.base + "/")
+            pg.fill("#login-pw", T.PASSWORD)
+            pg.click("#login-btn")
+            pg.wait_for_selector("#shell:not(.hidden)", timeout=60000)
+            text = lambda: pg.evaluate("document.querySelector('#main').textContent.trim()")
+
+            def until(said, true):                                                  # (a page drawn once its data are there)
+                end = time.time() + 60
+                while not true():
+                    self.assertLess(time.time(), end, said)
+                    pg.wait_for_timeout(50)
+                settle(pg, timeout=60)
+            settle(pg, timeout=60)
+            for h in ("#balance", "#cashflow", "#planning", "#properties", "#tax", "#categories", "#accounts", "#overview", "#transactions"):
+                was = text()
+                pg.evaluate("h => { location.hash = h; }", h)
+                until("never drawn: " + h, lambda: len(text()) > 50 and text() != was)
+            until("no booking drawn", lambda: pg.evaluate(DRAWN)["rows"])
+            first = pg.evaluate(DRAWN)
+            self.assertGreater(first["hits"], len(run.w.txs) - 1)
+            self.assertTrue(0 < first["rows"] < 400, first["rows"])                 # (the part in view, not the whole list)
+            for part in (0.5, 1):
+                self.assertGreater(pg.evaluate("""part => { let el = document.querySelector('#ums-table');
+                    while (el && !(el.scrollHeight > el.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+                    el.scrollTop = el.scrollHeight * part; return el.scrollTop; }""", part), 1000, "the list does not scroll")
+                settle(pg, timeout=60)
+            last = run.app.umsatzliste()[-1]
+            until("the last booking of the list is never drawn", lambda: last["id"] in pg.evaluate(DRAWN)["ids"])
+            self.assertLess(pg.evaluate(DRAWN)["rows"], 400)
+            self.assertEqual(errors, [])
+            b.close()
 
 
 if __name__ == "__main__":

@@ -736,6 +736,10 @@ class SeekBrowserTest(unittest.TestCase):
             # beside the transactions' field: links, none of them counted
             pg.fill("#uf-q", "heimwerker"); T.until(pg, "document.querySelector('#uf-mean button') && asDrawn()")
             self.assertEqual(pg.evaluate("[UMS.hits, document.querySelector('#uf-mean button').textContent.replace(/\\d+/, 'n')]"), [0, "Baumarkt (n)"])
+            # typed letter by letter: the words are searched as it goes, the meaning only once the typing pauses
+            pg.evaluate("""() => { const f = window.fetch; window.ASKED = []; window.fetch = (u, o) => { if (String(u).includes('/find/meaning')) ASKED.push(new URLSearchParams(String(u).split('?')[1]).get('q')); return f(u, o); }; MEANT.got.clear(); }""")
+            pg.fill("#uf-q", ""); T.until(pg, "asDrawn() && !UFQ.timer && !S.uf.q"); pg.click("#uf-q"); pg.keyboard.type("heimwerker", delay=90)
+            T.until(pg, "document.querySelector('#uf-mean button') && asDrawn()"); self.assertEqual(pg.evaluate("ASKED"), ["heimwerker"])
             pg.click("#uf-mean button"); T.until(pg, "asDrawn() && S.uf.q === 'name:\"Baumarkt\"' && UMS.hits > 0 && !document.querySelector('#uf-mean').textContent")
             # another filter chosen while the answer is on its way: nothing of the old one over the new list; "Alle" only as the words are searched as a rule
             pg.evaluate("""() => { const f = window.fetch; window.WAITING = []; window.fetch = (u, o) => String(u).includes('/find/meaning') ? new Promise(r => WAITING.push(() => f(u, o).then(r))) : f(u, o); MEANT.got.clear(); }""")
