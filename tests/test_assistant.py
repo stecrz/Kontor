@@ -2299,6 +2299,7 @@ class Tools(_Assist):
         self.ask("Hallo"); pid = self.a.ai.proc.pid
         with unittest.mock.patch.multiple(L, SILENT_FIRST=20, SILENT_LEAST=1.5, SILENT_LONG=3, SILENT_STOPPED=0.5):
             try:
+                open(os.path.join(os.path.dirname(hang), "record"), "w").close()
                 with open(hang, "w") as f:
                     f.write("1")
                 evs = self.ask("Hänger, einmal")
@@ -2307,6 +2308,10 @@ class Tools(_Assist):
                 self.assertEqual((kinds(evs, "notice"), kinds(evs, "status")), (["ki_haengt"], ["thinking", "loading", "thinking"]))
                 new = self.a.ai.proc.pid; self.assertNotEqual(new, pid)
                 self.assertEqual([m["content"].split("\n")[0] for m in self.a.conv["messages"][-2:]], ["Hänger, einmal", "Antwort: Hänger, einmal"])
+                # ... nor what is kept (and read by the model as its answer once the conversation is opened again)
+                self.assertEqual("".join(x.get("text") or "" for x in self.a.conv["turns"][-1]["parts"] if x.get("k") == "text"), "Antwort: Hänger, einmal")
+                with open(os.path.join(os.path.dirname(hang), "request.json")) as f:
+                    self.assertEqual(json.load(f)["sse_ping_interval"], -1)          # (llama.cpp's own lines in a silent stream: switched off -- and no sign of life)
                 # every time: the second silence is given SILENT_LONG, then said
                 with open(hang, "w") as f:
                     f.write("")
@@ -2332,6 +2337,73 @@ class Tools(_Assist):
             finally:
                 os.remove(hang)
 
+    def test_a_model_that_hangs_over_the_base_package(self):
+        """It hangs while it reads the base package, a question waits for that: ended, started anew, the question answered. A quick
+        explanation that ends the reading after a long silence: a model that has just shown that it works is not ended."""
+        rt = os.path.dirname(self.a.ai.runtime()["path"]); mark = os.path.join(rt, "prime-hang")
+        self.ask("Hallo"); pid = self.a.ai.proc.pid
+        with unittest.mock.patch.multiple(L, SILENT_FIRST=20, SILENT_LEAST=1.5, SILENT_LONG=3, SILENT_STOPPED=30):
+            with open(mark, "w"):
+                pass
+            try:
+                self.a.set({"rights": {"book": False}}); self.assertTrue(self.a.prime()); time.sleep(0.3)
+                r = self.a.ask({"question": "Und nun?"}); evs = events(self.a, r["job"])
+            finally:
+                os.remove(mark)
+            self.assertEqual((text_of(evs), evs[-1]["type"]), ("Antwort: Und nun?", "done")); self.assertNotEqual(self.a.ai.proc.pid, pid)
+        pid = self.a.ai.proc.pid
+        with open(os.path.join(rt, "prime-slow"), "w"):
+            pass
+        try:
+            with unittest.mock.patch.object(L, "SILENT_STOPPED", 0.5), unittest.mock.patch.object(L, "SILENT_TIMES", 0.1):
+                self.a.set({"rights": {"book": True}}); self.assertTrue(self.a.prime()); time.sleep(0.2)
+                r = self.a.ask({"question": "kurz", "quick": True}); evs = events(self.a, r["job"])
+            self.assertEqual((evs[-1]["type"], self.a.ai.proc.pid), ("done", pid))
+        finally:
+            os.remove(os.path.join(rt, "prime-slow"))
+
+    def test_an_answer_that_waits_for_another(self):
+        """Two at once on one model (the demo beside Kontor): it writes one at a time. The one that waits is no sign that the model
+        hangs: its silence never ends the model that is writing the other."""
+        self.ask("Hallo"); ai, pid = self.a.ai, self.a.ai.proc.pid
+        with unittest.mock.patch.multiple(L, SILENT_FIRST=0.5, SILENT_LEAST=1, SILENT_LONG=2):
+            r = self.a.ask({"question": "slow"}); events(self.a, r["job"], until="delta")
+            real = ai._connect
+            class Waiting:                                      # a connection on which nothing comes while the first is written
+                def __init__(self, c):
+                    self.c = c
+                def request(self, *a, **k):
+                    self.c.connect()
+                def getresponse(self):
+                    return self.c.sock.recv(1)
+                def __getattr__(self, name):
+                    return getattr(self.c, name)
+            t0 = time.time()
+            with unittest.mock.patch.object(ai, "_connect", lambda s: Waiting(real(s))):
+                try:
+                    for _ in ai.chat({"messages": [], "return_progress": True}, threading.Event()):
+                        pass
+                    self.fail("no answer came")
+                except L.Stuck:
+                    self.fail("the model works: it writes the other answer")
+                except L.ModelError:
+                    pass
+            self.assertGreaterEqual(time.time() - t0, 1.8)
+            self.assertEqual(ai.proc.pid, pid); self.assertFalse(self.a.job.done)
+            self.a.stop(r["job"]); events(self.a, r["job"])
+        self.assertEqual(ai._chats, 0)
+        self.assertEqual(text_of(self.ask("Noch da?")), "Antwort: Noch da?"); self.assertEqual(ai.proc.pid, pid)
+
+    def test_half_an_answer_is_none(self):
+        """The model falls over in the middle of its answer (its process is gone, the stream just ends): an error, never a finished
+        answer -- nothing of it is kept as the assistant's words; the next question finds a new model."""
+        self.ask("Hallo"); before = len(self.a.conv["messages"])
+        r = self.a.ask({"question": "slow"}); events(self.a, r["job"], until="delta")
+        self.a.ai.proc.kill(); evs = events(self.a, r["job"])
+        self.assertEqual(evs[-1]["type"], "error"); self.assertIn(evs[-1]["text"], (A.tr("s_ki_abgebrochen"), evs[-1]["text"] if "antwortet nicht" in evs[-1]["text"] else ""))
+        self.assertFalse([m for m in self.a.conv["messages"][before:] if m["role"] == "assistant"])
+        self.assertEqual(text_of(self.ask("Weiter?")), "Antwort: Weiter?")
+
     def test_how_long_a_model_may_be_silent(self):
         """The limit of its silence follows the longest one before it in this answer: a slow Mac is waited for, up to 15 minutes; a
         request that tells nothing while it is read (a picture) has them from the start."""
@@ -2351,6 +2423,10 @@ class Tools(_Assist):
             now[0] += 59; self.assertFalse(q.hangs()); now[0] += 2; self.assertTrue(q.hangs())       # (asked when stopped: 60 s)
             q = L.Silence(s, False); self.assertEqual(s.limit, 900)
             now[0] += 700; self.assertFalse(q.hangs()); q.heard(); self.assertEqual(s.limit, 900)
+            # one that waits for another answer: its silence says nothing about the model, up to its own first piece
+            q = L.Silence(s, True, True); self.assertEqual(s.limit, 900)
+            now[0] += 2000; self.assertFalse(q.hangs()); self.assertTrue(q.over()); q.heard(); self.assertEqual((s.limit, q.gap), (180, 0.0))
+            now[0] += 177; self.assertFalse(q.over()); now[0] += 4; self.assertTrue(q.hangs())
 
     def test_question_and_answer(self):
         evs = self.ask("Hallo Kontor")
@@ -5367,8 +5443,11 @@ class Silences(unittest.TestCase):
                 now = [rnd.uniform(0, 1e6)]
                 sock = unittest.mock.Mock(settimeout=lambda s: setattr(sock, "limit", s))
                 with unittest.mock.patch.object(L.time, "monotonic", lambda: now[0]):
-                    told = rnd.random() < 0.8
-                    q, batch, word, longest = L.Silence(sock, told), 10 ** rnd.uniform(-1.3, 1.78), 10 ** rnd.uniform(-2, 0.3), 0.0
+                    told, waits = rnd.random() < 0.8, rnd.random() < 0.3
+                    q = L.Silence(sock, told, waits)
+                    if waits:                                    # another answer first, of any length: never a sign of hanging
+                        now[0] += 10 ** rnd.uniform(0, 4); self.assertFalse(q.hangs()); q.heard()
+                    batch, word, longest = 10 ** rnd.uniform(-1.3, 1.78), 10 ** rnd.uniform(-2, 0.3), 0.0
                     for base in [batch] * rnd.randint(1, 12) + [word] * rnd.randint(0, 60):
                         gap = base * rnd.uniform(0.5, 3)
                         self.assertLess(gap, sock.limit)
