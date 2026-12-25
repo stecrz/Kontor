@@ -2142,6 +2142,8 @@ const I18N = {
 "ls_bezahlt":["Bezahlt", "Paid"],
 "ls_offen":["Offen", "Open"],
 "ls_rueckstand":["Rückstand: {1} – offen {2} €|Rückstand: {1} – offen {2} €", "Arrears: {1} – {2} € open|Arrears: {1} – {2} € open"],
+"ls_zurueckgebucht":["Zahlung vom {0} über {1} € am {2} zurückgebucht – zählt nicht als bezahlt", "Payment of {0} over €{1} returned on {2} – does not count as paid"],
+"ls_unbekannt_tip":["Die Buchungen der Konten, auf die diese Miete geht, reichen nicht bis zu diesem Monat zurück.", "The bookings of the accounts this rent goes to do not reach back to this month."],
 "ls_index_erhoehen":["Indexschwelle erreicht: VPI +{0} % ({1} → {2}). Neue Nettomiete {3} € (+{4} €), frühestens ab {5}.", "Index threshold reached: CPI +{0}% ({1} → {2}). New net rent {3} € (+{4} €), from {5} at the earliest."],
 "ls_index_senken":["Index gesunken: VPI {0} % ({1} → {2}). Der Mieter kann {3} € verlangen (−{4} €), frühestens ab {5}.", "Index fell: CPI {0}% ({1} → {2}). The tenant may ask for {3} € (−{4} €), from {5} at the earliest."],
 "ls_index_noch_nicht":["VPI seit {1}: {0} % (bis {2}) – Schwelle nicht erreicht.", "CPI since {1}: {0}% (to {2}) – threshold not reached."],

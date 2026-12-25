@@ -340,16 +340,21 @@ of the lease only); bezahlt = what of it came in; offen = Soll − bezahlt. Guth
 since January of last year. Payments: incoming transactions on the accounts of the property's area from a payer of the lease (its
 IBAN, or its name in the transaction's name, at least 3 letters); each to the month its purpose names ("Miete 03/2026"), else to
 the oldest month not paid in full; one naming a month still to come ("Miete Januar" paid on 28 December; without its year only
-within three weeks of that month) is kept for it as Guthaben until it begins, never for an older open one; leases of the area sharing a payer are reckoned together (each payment counted once); a payment
-more than a week before January of last year, or naming only months before it, is left out (older rent).
+within three weeks of that month) is kept for it as Guthaben until it begins, never for an older open one; leases of the area sharing a payer are reckoned together (each payment counted once; where the payer has
+several, first the one whose rooms the text names or whose open rent it pays to the cent). A text that names the same month every
+time ("Miete ab 06/2024") names none. No rent: a payment naming only months before January of last year or paid for the month
+before it; one called Kaution, or a balance of service charges (Nachzahlung, Abrechnung); one that went back (a returned debit:
+an amount to the payer within 70 days whose text calls it Rücklastschrift, Retoure, Rückgabe or the like, the same or up to 15 € of
+fees more). Months before the bookings of the accounts the rent goes to begin are unknown and in no sum.
 
 ### properties.leases.months — Monate
 Each month since January of last year (newest first): Fällig = the day it was due (the n-th working day -- Monday to Friday
 without nationwide holidays -- or the n-th day; of the month itself when paid in advance, else of the next); Soll, Bezahlt, Offen
-as above; a red row = late (still open after its day). The month of today counts once it has begun.
+as above; a red row = late (still open after its day). The month of today counts once it has begun. "unbekannt" = the bookings
+known of the accounts this rent goes to do not reach back to it, and nothing seen paid it: neither paid nor late.
 
 ### properties.leases.hints — Hinweise
-Rückstand: the months late and what is open in all of them. Index clause: the consumer price index (Statistisches Bundesamt) of
+Rückstand: the months late and what is open in all of them; while there is one, the payments the bank took back ("zurückgebucht"). Index clause: the consumer price index (Statistisches Bundesamt) of
 the newest month Kontor knows (while a lease that runs has an index clause, Kontor fetches newer months from the Bundesbank by
 itself, at most once a day, and works the hint out anew when one comes; once a stage is entered by index, nothing until a newer
 month is known; the net rent agreed anew after the base: "neu festgesetzt" -- the base month to move there, nothing reckoned until

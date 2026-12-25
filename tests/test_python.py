@@ -1305,9 +1305,10 @@ class Whole(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def start(self, prog, tmp=None):
-        env = dict(os.environ, KONTOR_DIR=self.data, HOME=self.home)
-        if tmp:                                     # its own temporary folder: a service at its start clears the demos it finds there
-            env["TMPDIR"] = tmp
+        # always a temporary folder of its own: a real service clears every demo it finds there -- those of the tests running beside it, too
+        tmp = tmp or os.path.join(self.tmp, "tmp")
+        os.makedirs(tmp, exist_ok=True)
+        env = dict(os.environ, KONTOR_DIR=self.data, HOME=self.home, TMPDIR=tmp)
         env.pop("KONTOR_STARTER", None)
         p = subprocess.Popen([sys.executable, os.path.join(prog, "kontor.py"), "--quiet", "start"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.tmp)
         self.procs.append(p)
