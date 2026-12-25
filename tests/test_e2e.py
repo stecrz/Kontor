@@ -11633,12 +11633,12 @@ class BrowserTest(unittest.TestCase):
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_kapitalfluss_jahre.png"))
                 pg.click("#modus-seg button[data-m='months']"); pg.wait_for_timeout(200)
                 # Planung: the loan plan by the loans' names (their rows are grouped by kind)
-                pg.click("#nav a[href='#planning']"); pg.wait_for_selector(".edit")
+                pg.click("#nav a[href='#planning']"); pg.wait_for_selector(".tag[data-rule]")
                 loans = pg.eval_on_selector_all("tr[data-loan]", "e => e.map(x => x.dataset.loan)")
                 self.assertIn("Darlehen Lindenstraße", loans); self.assertFalse({"Tilgung", "Zinsen", "Darlehensaufnahme"} & set(loans))
                 # Planung: Methode setzen
-                pg.click("#nav a[href='#planning']"); pg.wait_for_selector(".edit")
-                first = pg.query_selector(".edit"); first.query_selector(".meth").select_option("fix"); first.query_selector(".amount").fill("1234"); first.query_selector(".save").click()
+                pg.click("#nav a[href='#planning']"); pg.click(".tag[data-rule]"); pg.wait_for_selector(".edit")
+                first = pg.query_selector(".edit"); first.query_selector(".meth").select_option("fix"); first.query_selector(".amount").fill("1234"); first.query_selector(".amount").press("Enter")
                 until(pg, "document.querySelector('#main').innerText.includes('1.234,00')")
                 # Umsaetze: Zeile oeffnen -> Drawer
                 pg.click("#nav a[href='#transactions']"); pg.wait_for_selector("#ums-table tbody tr")
@@ -15256,17 +15256,19 @@ class PageFlowsBrowserTest(unittest.TestCase):
                 api = async (p, b, ...r) => { if (p === '/api/properties' && b) throw Object.assign(new Error('Von diesem Gerät nur ansehen'), {status: 403}); return a0(p, b, ...r); }; })()""")
             pg.click("#im-del"); until(pg, "document.querySelector('#toast').textContent === 'Von diesem Gerät nur ansehen'")
             pg.evaluate("(() => { api = window.__api0; window.confirm = window.__confirm0; })()")
-            # planning: "Hinzufügen" clicked twice adds one event; a field of the assumptions left empty keeps its value
+            # planning: "Hinzufügen" clicked twice adds one event; a field of the assumptions left empty is sent as empty (what
+            # applies then is Kontor's standard, grey in the field), never as 0
             pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".ev-row"); quiet(pg)
             area = pg.evaluate("S.area || S.DATA.main_area")
             pg.evaluate("""(() => { const rows = document.querySelectorAll('.ev-row'), row = rows[rows.length - 1], b = row.querySelector('.ev-save');
                 row.querySelector('.ev-text').value = 'Bonus'; row.querySelector('.ev-betrag').value = '1000'; b.click(); b.click(); })()""")
             until(pg, "[...document.querySelectorAll('.ev-row')].some(r => r.querySelector('.ev-del') && r.querySelector('.ev-text').value === 'Bonus')"); quiet(pg)
             self.assertEqual(len([e for e in (app.plan_all()["areas"].get(area) or {}).get("events") or [] if e.get("text") == "Bonus"]), 1)
-            sent = run("""const keep = planRule; let got = null; planRule = b => { got = b; };
-                try { document.querySelector('#p_horizont').value = ''; document.querySelector('#p_infl').value = ''; document.querySelector('#p_rendite').value = '4'; document.querySelector('#p_save').click(); return JSON.parse(JSON.stringify(got.parameter)); }
-                finally { planRule = keep; await route(); }""")
-            self.assertNotIn("horizon_months", sent); self.assertNotIn("inflation_percent_pa", sent); self.assertEqual(sent["return_percent_pa"], 4)
+            self.assertEqual((app.plan_all()["areas"].get(area) or {}).get("inflation_percent_pa"), None)
+            for typed, want in (("4,5", 4.5), ("", None)):
+                pg.fill("#p_infl", typed); pg.press("#p_infl", "Tab"); until(pg, "!PLU.run && B().plan.inflation_percent_pa === %s" % (want or 2)); quiet(pg)
+                self.assertEqual((app.plan_all()["areas"].get(area) or {}).get("inflation_percent_pa"), want)
+                self.assertEqual(pg.evaluate("[document.querySelector('#p_infl').value, document.querySelector('#p_infl').placeholder]"), [typed, "2"])
             # transactions: the question before a category is assigned to one transaction says "1 Umsatz"
             pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
             late = run("""const a0 = api; let n = 0, go; const gate = new Promise(r => { go = r; });
@@ -15409,8 +15411,8 @@ class PlanningBrowserTest(unittest.TestCase):
                 self.assertNotIn("rows", stored())
                 # the category's own rule: a fixed amount; the tag framed, the position the sum
                 box = 'tr[data-key="expenses/Wohnen"][data-cat="%s"] .edit' % cat
-                pg.wait_for_selector(box)
-                pg.select_option(box + " .meth", "fix"); pg.fill(box + " .amount", "-1234"); pg.click(box + " .save")
+                pg.click(box.replace(" .edit", " .tag[data-rule]")); pg.wait_for_selector(box)
+                pg.select_option(box + " .meth", "fix"); pg.fill(box + " .amount", "-1234"); pg.press(box + " .amount", "Tab")
                 until(pg, "(((B().plan.rows || {})['expenses/Wohnen'] || {}).categories || {})['%s'] && document.querySelector('tr[data-key=\"expenses/Wohnen\"][data-cat=\"%s\"] .tag.own')" % (cat, cat))
                 self.assertEqual(stored()["rows"]["expenses/Wohnen"]["categories"][cat], {"method": "fix", "amount": -1234.0})
                 z = pg.evaluate("B().cashflow.sections.find(s => s.name === 'expenses').rows.find(z => z.row === 'Wohnen')")
@@ -15418,7 +15420,7 @@ class PlanningBrowserTest(unittest.TestCase):
                 self.assertEqual(z["details"][0]["plan"]["proposal"][pm[0]], round(-1234 * 1.02 ** (1 / 12), 2))
                 # a position's rule above it: asked, the dialog names the category's rule; cancelled, nothing changes
                 pbox = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) .edit'
-                pg.select_option(pbox + " .meth", "rolling6"); pg.click(pbox + " .save"); pg.wait_for_selector(".dlg .pk-list")
+                pg.click(pbox.replace(" .edit", " .tag[data-rule]")); pg.select_option(pbox + " .meth", "rolling6"); pg.wait_for_selector(".dlg .pk-list")
                 self.assertIn("Deine Regel", pg.inner_text(".dlg"))
                 pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg')")
                 self.assertNotIn("method", stored()["rows"]["expenses/Wohnen"])
@@ -15476,6 +15478,7 @@ class PlanningBrowserTest(unittest.TestCase):
                 pg.wait_for_selector("#p_horizont")
                 self.assertEqual((pg.input_value("#p_horizont"), pg.input_value("#p_infl")), ("12", "7"))
                 box = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) .edit'
+                pg.click(box.replace(" .edit", " .tag[data-rule]"))
                 self.assertEqual((pg.input_value(box + " .meth"), pg.input_value(box + " .amount")), ("fix", "900"))
                 self.assertEqual(pg.eval_on_selector_all(".ev-row[data-id]:not([data-id=''])", "e => e.map(x => [x.dataset.id, x.querySelector('.ev-text').value, !!x.querySelector('.ev-del')])"),
                                  [["e1", "Erbe", True], ["e2", "Dach", True]])
@@ -15489,8 +15492,8 @@ class PlanningBrowserTest(unittest.TestCase):
                 pg.click("#plan-error-own .own-del"); until(pg, "document.querySelectorAll('#plan-error-own .item').length === 1 && !!document.querySelector('#plan-error')")
                 self.assertEqual(stored()["rows"]["expenses/Wohnen"]["amounts"], {pm[2]: -950.0})
                 # another change while the unreadable entry stands: refused, and the refusal names it -- nothing saved
-                pg.fill("#p_infl", "3"); pg.click("#p_save")
-                until(pg, "!document.querySelector('#toast').classList.contains('hidden') && document.querySelector('#toast').textContent.includes('Ereignis: Erbe – 9e+307')")
+                pg.fill("#p_infl", "3"); pg.press("#p_infl", "Tab")
+                until(pg, "document.querySelector('.pl-params .findings').textContent.includes('Ereignis: Erbe – 9e+307') && document.querySelector('#p_infl').classList.contains('invalid')")
                 self.assertEqual((stored()["inflation_percent_pa"], stored()["horizon_months"], len(stored()["events"])), (7, 12, 2))
                 # the event that stopped it deleted: no line any more, the plan is yours -- your horizon, your rule, your value in its cell
                 pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ev-row[data-id='e1'] .ev-del")
@@ -15498,7 +15501,8 @@ class PlanningBrowserTest(unittest.TestCase):
                 self.assertEqual([e["id"] for e in stored()["events"]], ["e2"])
                 self.assertIsNone(pg.query_selector("#plan-error-own"))
                 self.assertEqual(pg.evaluate("[B().plan.horizon_months, B().cashflow.sections.some(s => s.rows.some(z => z.row === 'Ereignis: Dach'))]"), [12, True])
-                pg.fill("#p_infl", "3"); pg.click("#p_save"); until(pg, "B().plan.inflation_percent_pa === 3")       # ... and every change goes again
+                until(pg, "B().plan.inflation_percent_pa === 3 && !document.querySelector('.pl-params .invalid')")       # ... and what was refused before is saved by itself now
+                self.assertEqual(pg.input_value("#p_infl"), "3")
                 self.assertEqual(stored()["inflation_percent_pa"], 3.0)
                 cell = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) td[data-month="%s"]' % pm[2]
                 pg.wait_for_selector(cell)
@@ -18838,6 +18842,127 @@ class PlanningPageTest(unittest.TestCase):
             self.assertEqual(pg.evaluate("[PLO.d.months[PLO.d.low], PLO.d.events.length]"), ["2027-06", 2])
         self._page(check)
 
+    def test_a_parameter_saves_itself(self):
+        """A figure typed and left is saved, no button: the service holds it, the page is drawn anew with it -- the cursor stays
+        in the field gone to, and what is typed there meanwhile too (saved next). Empty: Kontor's standard, grey in the field.
+        What is no number, or none the planning takes, stays in its field: marked, the reason below, nothing saved, the other
+        fields saved all the same; put right, the note goes. Esc puts back what holds. Leaving the page saves what was typed."""
+        def check(pg, app, store, dialogs):
+            P, stored = self._open(pg, app, store)
+            quiet = lambda: until(pg, "!PLU.run && !PLU.wait.length")
+            self.assertIsNone(pg.query_selector("#p_save"))
+            self.assertEqual(pg.evaluate("['#p_horizont', '#p_infl', '#p_se', '#p_sa', '#p_rendite'].map(s => { const e = document.querySelector(s); return [e.value, e.placeholder]; })"),
+                             [["", "24"], ["", "2"], ["", "0"], ["", "2 (Inflation)"], ["", "0"]])
+            pg.click("#p_infl"); pg.keyboard.type("3,5"); pg.keyboard.press("Tab")          # (to the "?" beside the next label)
+            until(pg, "B().plan.inflation_percent_pa === 3.5 && document.querySelector('#p_infl').defaultValue === '3,5'"); quiet()
+            self.assertEqual(pg.evaluate("[document.activeElement.className, document.activeElement.closest('.pl-f').querySelector('input').id]"), ["hq", "p_se"])          # drawn anew: Tab goes on from there
+            pg.fill("#p_infl", "3"); pg.click("#p_se")
+            pg.keyboard.type("1,2"); until(pg, "B().plan.inflation_percent_pa === 3 && document.querySelector('#p_infl').defaultValue === '3'")
+            self.assertEqual(pg.evaluate("[document.activeElement.id, document.querySelector('#p_se').value]"), ["p_se", "1,2"])          # drawn anew meanwhile: the cursor and what is typed stay
+            self.assertEqual(stored(), {"inflation_percent_pa": 3.0}); self.assertTrue(pg.evaluate("lockKeeps()"))
+            pg.keyboard.type("5"); self.assertEqual(pg.input_value("#p_se"), "1,25")
+            pg.keyboard.press("Enter"); until(pg, "B().plan.income_increase_percent_pa === 1.25"); quiet()
+            self.assertEqual(stored(), {"inflation_percent_pa": 3.0, "income_increase_percent_pa": 1.25}); self.assertFalse(pg.evaluate("lockKeeps()"))
+            self.assertEqual(pg.get_attribute("#p_sa", "placeholder"), "3 (Inflation)")
+            pg.fill("#p_infl", ""); pg.press("#p_infl", "Tab"); until(pg, "B().plan.inflation_percent_pa === 2"); quiet()
+            self.assertEqual(stored(), {"income_increase_percent_pa": 1.25})
+            # not a number; none it takes: kept in the field, said, not saved -- another field saves meanwhile
+            pg.fill("#p_infl", "viel"); pg.press("#p_infl", "Tab"); until(pg, "document.querySelector('#p_infl').classList.contains('invalid')")
+            self.assertIn("Keine Zahl: viel", pg.inner_text(".pl-params .findings"))
+            pg.fill("#p_horizont", "500"); pg.press("#p_horizont", "Tab"); until(pg, "document.querySelector('#p_horizont').classList.contains('invalid')"); quiet()
+            self.assertEqual(stored(), {"income_increase_percent_pa": 1.25})
+            pg.fill("#p_rendite", "4"); pg.press("#p_rendite", "Tab"); until(pg, "B().plan.return_percent_pa === 4"); quiet()
+            self.assertEqual(stored(), {"income_increase_percent_pa": 1.25, "return_percent_pa": 4.0})
+            self.assertEqual(pg.evaluate("['#p_infl', '#p_horizont'].map(s => { const e = document.querySelector(s); return [e.value, e.classList.contains('invalid')]; })"), [["viel", True], ["500", True]])
+            pg.fill("#p_horizont", "36"); pg.press("#p_horizont", "Enter"); until(pg, "B().plan.horizon_months === 36"); quiet()
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('.pl-params .findings div')].map(e => e.textContent)"), ["Keine Zahl: viel"])
+            pg.focus("#p_infl"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.pl-params .invalid')")
+            self.assertEqual((pg.input_value("#p_infl"), pg.inner_text(".pl-params .findings").strip()), ("", ""))
+            # typed and gone to another page at once: saved
+            pg.focus("#p_infl"); pg.keyboard.type("2,5"); pg.evaluate("location.hash = '#overview'"); until(pg, "S.tab === 'overview' && !PLU.run")
+            self.assertEqual(stored()["inflation_percent_pa"], 2.5); self.assertEqual(dialogs, [])
+        self._page(check)
+
+    def test_a_rule_behind_its_tag(self):
+        """The table: one line a row, its rule a tag beside the name -- also on the Mac; a click (or ↩ on the tag) opens the rule's
+        fields beneath, another closes them. A choice is saved at once, one that needs a figure waits for it (cursor in it; left
+        empty: said), a category's rule and months with your value are marked at the tag and its position's, open stays open when
+        the page is drawn anew; your own values go with one button, everything can be taken back."""
+        def check(pg, app, store, dialogs):
+            P, stored = self._open(pg, app, store)
+            quiet = lambda: until(pg, "!PLU.run && !PLU.wait.length")
+            pg.mouse.move(0, 0)
+            row = 'tr[data-key="expenses/Wohnen"]:not([data-cat])'; tag, box = row + " .tag[data-rule]", row + " .edit"
+            self.assertEqual(pg.eval_on_selector_all(".ptable .edit, .ptable select", "e => e.length"), 0)
+            heights = pg.eval_on_selector_all(".ptable table.cf-names tr:has(.tag[data-rule]), .ptable.cf-names tr:has(.tag[data-rule])", "e => [...new Set(e.map(r => Math.round(r.getBoundingClientRect().height)))]")
+            self.assertEqual(len(heights), 1, heights); self.assertLess(heights[0], 40)                    # one line each
+            pg.focus(tag); pg.keyboard.press("Enter"); pg.wait_for_selector(box); self.assertEqual(pg.get_attribute(tag, "aria-expanded"), "true")
+            # a method that needs an amount waits for it: the cursor in the field, nothing saved; left empty it is said
+            pg.select_option(box + " .meth", "fix"); until(pg, "document.activeElement.classList.contains('amount')")
+            pg.keyboard.press("Tab"); until(pg, "!!document.querySelector('.ptable .edit .findings').textContent"); quiet()
+            self.assertIn("Betrag fehlt", pg.inner_text(box + " .findings")); self.assertEqual(stored(), {})
+            pg.fill(box + " .amount", "-900,50"); pg.keyboard.press("Tab"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).amount === -900.5"); quiet()
+            self.assertEqual(stored(), {"rows": {"expenses/Wohnen": {"method": "fix", "amount": -900.5}}})
+            self.assertEqual((pg.input_value(box + " .amount"), pg.inner_text(box + " .findings").strip()), ("-900,5", ""))          # still open, its note gone
+            self.assertIn("own", pg.get_attribute(tag, "class").split()); self.assertIn("-900,50", pg.inner_text(tag))
+            # an amount a month put as one a year: the same plan
+            pg.select_option(box + " .meth", "yearly_amount"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).amount === -10806"); quiet()
+            self.assertEqual(stored(), {"rows": {"expenses/Wohnen": {"method": "yearly_amount", "amount": -10806.0}}})
+            # an increase of its own the same way; back to the standard
+            pg.select_option(box + " .steig-art", "own"); until(pg, "document.activeElement.classList.contains('steig')")
+            pg.keyboard.type("1,5"); pg.keyboard.press("Enter"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).increase_percent_pa === 1.5"); quiet()
+            pg.select_option(box + " .steig-art", ""); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).increase_percent_pa == null"); quiet()
+            # Esc in a figure: the row's choice as it holds
+            pg.select_option(box + " .meth", "fix"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).method === 'fix'"); quiet()
+            pg.fill(box + " .amount", "5"); pg.press(box + " .amount", "Escape"); self.assertEqual(pg.input_value(box + " .amount"), "-900,5"); self.assertFalse(pg.evaluate("lockKeeps()"))
+            pg.select_option(box + " .meth", ""); until(pg, "!(B().plan.rows || {})['expenses/Wohnen']"); quiet(); self.assertEqual(stored(), {})
+            self.assertNotIn("own", pg.get_attribute(tag, "class").split())
+            # a month with your value: marked at the tag, out with the button -- and taken back
+            m = pg.evaluate("B().plan_months[1]")
+            pg.dblclick(row + ' td[data-month="%s"]' % m); pg.keyboard.type("-77"); pg.keyboard.press("Enter")
+            until(pg, "(((B().plan.rows || {})['expenses/Wohnen'] || {}).amounts || {})['%s'] === -77" % m); quiet(); was = stored()
+            self.assertIn("1 eigener Wert", pg.inner_text(tag)); self.assertIn("Wohnen", pg.get_attribute("#plan-undo", "title"))
+            pg.click(box + " .reset-row"); until(pg, "!(B().plan.rows || {})['expenses/Wohnen']"); quiet(); self.assertEqual(stored(), {})
+            pg.click("#plan-undo"); until(pg, "!!(B().plan.rows || {})['expenses/Wohnen']"); quiet(); self.assertEqual(stored(), was)
+            pg.click(tag); self.assertIsNone(pg.query_selector(box)); self.assertEqual(pg.get_attribute(tag, "aria-expanded"), "false")
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
+    def test_a_change_is_taken_back(self):
+        """Every change of the planning made here can be taken back, the last first -- by the button and by the one in the note
+        that says it is saved; "Plan zurücksetzen" asks first and can be taken back too; a planning model's question cancelled
+        leaves the choice as it was; changed elsewhere meanwhile: nothing is put back over it, said."""
+        def check(pg, app, store, dialogs):
+            P, stored = self._open(pg, app, store)
+            quiet = lambda: until(pg, "!PLU.run && !PLU.wait.length")
+            self.assertTrue(pg.is_disabled("#plan-undo"))
+            pg.fill("#p_infl", "3"); pg.press("#p_infl", "Tab"); until(pg, "B().plan.inflation_percent_pa === 3"); quiet()
+            pg.click("#p_model_prev_year"); until(pg, "B().plan.model === 'prev_year'"); quiet()
+            both = {"inflation_percent_pa": 3.0, "defaults": {k: {"method": "prev_year", "increase_percent_pa": 0.0} for k in ("income", "expenses")}}
+            self.assertEqual(stored(), both); self.assertIn("Wie Vorjahr", pg.get_attribute("#plan-undo", "title"))
+            pg.click("#toast .toast-act"); until(pg, "B().plan.model === 'even'"); quiet()
+            self.assertEqual(stored(), {"inflation_percent_pa": 3.0}); self.assertIn("Zurückgenommen: Planungsmodell Wie Vorjahr", pg.inner_text("#toast"))
+            self.assertIn("Inflation", pg.get_attribute("#plan-undo", "title"))
+            pg.click("#plan-undo"); until(pg, "B().plan.inflation_percent_pa === 2"); quiet()
+            self.assertEqual(stored(), {}); self.assertTrue(pg.is_disabled("#plan-undo"))
+            # reset: asked ("no" from the test's page: nothing), then done -- and taken back
+            pg.click("#p_model_budget"); until(pg, "B().plan.model === 'budget'"); quiet(); was = stored()
+            pg.click("#p_reset"); self.assertEqual(len(dialogs), 1); self.assertEqual(stored(), was)
+            pg.evaluate("window.confirm = () => true"); pg.click("#p_reset"); until(pg, "B().plan.model === 'even'"); quiet(); self.assertEqual(stored(), {})
+            pg.click("#plan-undo"); until(pg, "B().plan.model === 'budget'"); quiet(); self.assertEqual(stored(), was)
+            # a rule beneath: the default changed asks -- cancelled, the choice shows again what holds, nothing saved
+            pg.evaluate("plan({row: 'expenses/Wohnen', method: 'fix', amount: -900})"); until(pg, "!!(B().plan.rows || {})['expenses/Wohnen']"); quiet(); was = stored()
+            pg.click(".pl-more summary", position={"x": 4, "y": 6}); pg.wait_for_selector("#p_m_out")
+            pg.select_option("#p_m_out", "rolling6"); pg.wait_for_selector(".dlg .pk-list"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg')"); quiet()
+            self.assertEqual((pg.input_value("#p_m_out"), stored()), ("budget", was)); self.assertTrue(pg.evaluate("document.querySelector('.pl-more').open"))
+            pg.select_option("#p_m_out", "rolling6"); pg.wait_for_selector(".dlg .pk-list"); pg.click(".dlg button[data-v='keep']"); until(pg, "B().plan.defaults.expenses.method === 'rolling6'"); quiet()
+            self.assertEqual(stored()["rows"], was["rows"])
+            # changed elsewhere since (another device, the assistant): refused, said, and nothing more to take back
+            service = __import__("service"); service.plan_update(app, {"area": P, "parameter": {"horizon_months": 12}}); now = stored()
+            pg.click("#plan-undo"); until(pg, "document.querySelector('#plan-undo').disabled"); quiet()
+            self.assertIn("inzwischen an anderer Stelle geändert", pg.inner_text("#toast")); self.assertEqual(stored(), now)
+        self._page(check)
+
     def test_the_outlook_on_the_iphone(self):
         """As wide as the screen, nothing to scroll sideways; a tap shows a month's figures, a tap elsewhere closes them."""
         def check(pg, app, store, dialogs):
@@ -19074,7 +19199,7 @@ class LockEmptiesTest(unittest.TestCase):
                 pg.dblclick(cell); pg.wait_for_selector(cell + " input"); self.assertFalse(keeps())          # opened, nothing typed: no input
                 pg.fill(cell + " input", "-99"); self.assertTrue(keeps())
                 pg.press(cell + " input", "Escape"); pg.wait_for_selector(cell + ":not(:has(input))"); self.assertFalse(keeps())
-                pg.fill("#p_infl", "7"); self.assertTrue(keeps()); pg.fill("#p_infl", "2"); self.assertFalse(keeps())          # back to what it was: no input
+                pg.fill("#p_infl", "7"); self.assertTrue(keeps()); pg.fill("#p_infl", ""); self.assertFalse(keeps())          # back to what it was: no input
                 pg.evaluate("route()"); pg.wait_for_selector("#p_model"); self.assertFalse(keeps())
                 pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".pl-legend .pill"); self.assertFalse(keeps())          # a switch acts at once: no input
                 pg.click("label.switch:has(#realan)"); pg.wait_for_selector(cell + ".editable")
@@ -19166,8 +19291,9 @@ class LockEmptiesTest(unittest.TestCase):
                 # a value of your own in a month, then another rule for its row: Kontor asks first, the figures in the question --
                 # the rule's field is typed and not saved, so the page stays when Kontor locks
                 pg.evaluate("plan({row: 'expenses/Wohnen', month: '%s', value: -4321})" % pm[1])
-                until(pg, "(((B().plan.rows || {})['expenses/Wohnen'] || {}).amounts || {})['%s'] === -4321 && !!document.querySelector('%s')" % (pm[1], pbox.replace("'", "\\'")))
-                pg.select_option(pbox + " .meth", "fix"); pg.fill(pbox + " .amount", "-500"); pg.click(pbox + " .save"); pg.wait_for_selector(".dlg .pk-list")
+                until(pg, "(((B().plan.rows || {})['expenses/Wohnen'] || {}).amounts || {})['%s'] === -4321 && !!document.querySelector('%s') && !PLU.run" % (pm[1], pbox.replace(" .edit", " .tag[data-rule]").replace("'", "\\'")))
+                pg.click(pbox.replace(" .edit", " .tag[data-rule]"))
+                pg.select_option(pbox + " .meth", "fix"); pg.fill(pbox + " .amount", "-500"); pg.press(pbox + " .amount", "Enter"); pg.wait_for_selector(".dlg .pk-list")
                 self.assertIn("4.321,00", pg.inner_text(".dlg")); self.assertTrue(keeps())
                 pg.evaluate("document.querySelector('#main').insertAdjacentHTML('beforeend', '<input type=\"password\" id=\"probe-pw\" value=\"\">')")
                 pg.evaluate("() => { const f = document.querySelector('#probe-pw'); f.value = 'geheim-neu'; f.dispatchEvent(new Event('input', {bubbles: true})); }")
@@ -19183,14 +19309,24 @@ class LockEmptiesTest(unittest.TestCase):
                 PageLogicBrowserTest._sign_in(pg); until(pg, "!!S.CFG && !!S.DATA && !!S.csrf")
                 self.assertEqual(pg.input_value(pbox + " .meth"), "fix"); self.assertTrue(keeps())          # the page as it was left
                 self.assertFalse(pg.evaluate("document.querySelector('#drawer').classList.contains('hidden')"))
+                # what was typed is saved now, so the question left open comes again; cancelled, the row shows what holds
+                pg.wait_for_selector(".dlg .pk-list"); self.assertIn("4.321,00", pg.inner_text(".dlg"))
+                pg.keyboard.press("Escape"); until(pg, "!PLU.run && !document.querySelector('.dlg-back')")
+                self.assertEqual((pg.evaluate("document.querySelectorAll('#main [data-typed]').length"), plan()["rows"]["expenses/Wohnen"].get("method")), (0, None))
+                if pg.query_selector(pbox + " .meth") is None:
+                    pg.click(pbox.replace(" .edit", " .tag[data-rule]"))
+                pg.select_option(pbox + " .meth", "fix"); pg.fill(pbox + " .amount", "-500")
                 # the same question, its answer on the way when Kontor locks and arriving after it: nothing appears, nothing is saved
                 got = pg.evaluate("""async sel => { const real = window.fetch; let release, held = 0; const gate = new Promise(r => { release = r; });
                     window.fetch = async (u, o) => { if (String(u) !== '/api/plan' || !o || o.method !== 'POST') return real(u, o); const r = await real(u, o); held++; await gate; return r; };
-                    try { document.querySelector(sel + ' .save').click(); await new Promise(r => { const t = setInterval(() => { if (held) { clearInterval(t); r(); } }, 20); });
+                    try { planLeft(document.querySelector(sel + ' .amount')); await new Promise(r => { const t = setInterval(() => { if (held) { clearInterval(t); r(); } }, 20); });
                       S.csrf = null; showLogin(); release(); await new Promise(r => setTimeout(r, 400));
                       return [held, document.querySelectorAll('.dlg-back').length, WIPE.kept === location.hash]; } finally { window.fetch = real; } }""", pbox)
                 self.assertEqual(got, [1, 0, True]); self.assertEqual(plan()["rows"]["expenses/Wohnen"].get("method"), None)
                 PageLogicBrowserTest._sign_in(pg); until(pg, "!!S.CFG && !!S.DATA && !!S.csrf")
+                pg.wait_for_selector(".dlg .pk-list"); pg.click('.dlg [data-v="keep"]')          # ... and once signed in it is asked, too: answered, it is saved
+                until(pg, "!PLU.run && !document.querySelector('.dlg-back') && ((B().plan.rows || {})['expenses/Wohnen'] || {}).method === 'fix'")
+                self.assertEqual({k: plan()["rows"]["expenses/Wohnen"].get(k) for k in ("method", "amount", "amounts")}, {"method": "fix", "amount": -500, "amounts": {pm[1]: -4321}})
                 # the menu of a right click holds what was under the pointer: closed by the lock, kept page or not
                 pg.evaluate("route()"); pg.wait_for_selector(cell)
                 pg.fill(".ev-row:last-child .ev-text", "Urlaub"); self.assertTrue(keeps())
@@ -19389,11 +19525,11 @@ class MergedAccountsBrowserTest(unittest.TestCase):
                 self.assertIn("Beide Stakes", labels); self.assertNotIn("Beteiligung an Alpha GbR", labels); self.assertNotIn("Beteiligung an Beta GbR", labels)
                 # planning: the row without a rule of its own; its accounts' rows each with theirs
                 pg.goto(url + "#planning"); pg.wait_for_selector(T_ + " tr.cf-mrg")
-                self.assertIsNone(pg.query_selector(row + " .edit"))
+                self.assertIsNone(pg.query_selector(row + " .tag[data-rule]"))
                 self.assertEqual(len(pg.evaluate(vrows)), 2)                                      # opened in the cash flow: open here too
                 pg.click(row + " td"); pg.wait_for_function("() => !document.querySelector('%s tr[data-key^=\"valuation/Beteiligung\"]')" % T_)
                 pg.click(row + " td"); pg.wait_for_function("() => document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
-                self.assertEqual(pg.eval_on_selector_all("#main table.cf-names tr[data-key^='valuation/Beteiligung']", "rs => rs.map(r => !!r.querySelector('.edit'))"), [True, True])
+                self.assertEqual(pg.eval_on_selector_all("#main table.cf-names tr[data-key^='valuation/Beteiligung']", "rs => rs.map(r => !!r.querySelector('.tag[data-rule]'))"), [True, True])
                 # Von / Nach: the combination once, named as in the balance sheet
                 opts = pg.eval_on_selector(".ev-row select.ev-von", "s => [...s.options].map(o => [o.value.split('|')[0].trim(), o.textContent])")
                 self.assertTrue(opts, "Von")
@@ -20378,7 +20514,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # ... each of them with its amount -- in a tile too low for a second line at the right of its name
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('#ov-comp .ov-tile')].filter(g => g.querySelector('.ov-tm-n') && !g.querySelector('.ov-tm-v')).map(g => g.querySelector('.ov-tm-n').textContent)"), [])
                 # --- Planung: a row's rule behind its tag (a tap shows it, both sides of the table as high again); the forms inside their cards
-                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".ptable .edit", state="attached"); quiet(pg)
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".ptable .tag[data-rule]"); quiet(pg)
                 row = "tr[data-key='expenses/Wohnen']:not([data-cat])"
                 shown = "(() => { const e = document.querySelector(\"%s .edit\"); return !!e && e.getClientRects().length > 0; })()" % row
                 self.assertFalse(pg.evaluate(shown))

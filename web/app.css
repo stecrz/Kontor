@@ -267,6 +267,7 @@ html.in-band, html.in-band * { cursor:default !important; }          /* the stri
 .banner.err { background:var(--err-bg); color:var(--err-fg); } .banner.ok { background:var(--ok-bg); color:var(--ok-fg); } .banner.info { background:var(--accent-soft); color:var(--accent-fg); } .banner.warn { background:var(--warn-bg); color:var(--warn-fg); }
 /* a note is text only: a tap or click where it stands reaches what lies under it (on the iPhone it stood 7 s over the next "Zuordnen") */
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 18px; border-radius:12px; z-index:50; box-shadow:0 8px 30px rgba(0,0,0,.3); font-size:13px; animation:up .18s ease-out; pointer-events:none; }
+.toast .toast-act { pointer-events:auto; margin:-4px -8px -4px 14px; padding:4px 10px; background:color-mix(in srgb, var(--bg) 16%, transparent); color:var(--bg); font-size:13px; }
 @keyframes up { from { transform:translate(-50%, 8px); opacity:0; } to { transform:translate(-50%, 0); opacity:1; } }
 @keyframes fade { from { opacity:0; transform:translateY(3px);} to { opacity:1; transform:none; } }          /* (a page comes at once: no fade-in for what is done this often) */
 
@@ -1635,6 +1636,12 @@ input.invalid { border-color:var(--neg) !important; }
 .pl-stats .k { background:none; border:0; border-radius:0; padding:0; min-width:0; } .pl-stats .k.tipped { text-decoration:none; } .pl-stats .k.tipped .l { text-decoration:underline dotted var(--faint); text-underline-offset:3px; }
 .pl-stats .k .v { font-size:17px; white-space:nowrap; } .pl-stats .k .v.neg { color:var(--neg); } .pl-stats .k .s { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
 @media (max-width:700px) { .pl-stats .k .v { font-size:14px; } }
+.pl-params { padding-bottom:10px; } .pl-params h3 { margin:0; } .pl-params .findings:empty { display:none; }
+.pl-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; } .pl-model { display:flex; align-items:center; gap:10px; min-width:0; } .pl-acts { margin-left:auto; display:flex; gap:6px; }
+.pl-grid { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px 16px; margin-top:10px; align-items:end; } .pl-l { font-size:12px; color:var(--muted); }
+.pl-model .seg button { flex:1 1 auto; } .pl-f { display:flex; flex-direction:column; gap:3px; min-width:0; } .pl-f select { width:100%; } .pl-i { display:flex; align-items:center; gap:6px; } .pl-i input { flex:1 1 0; min-width:0; width:0; } .pl-u { color:var(--muted); font-size:12px; white-space:nowrap; }
+.pl-more { margin-top:10px; font-size:13px; } .pl-more > summary { cursor:pointer; } .pl-more .pl-now { color:var(--muted); font-size:12px; margin-left:8px; } .pl-more .pl-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); margin-top:8px; }
+@media (max-width:700px) { .pl-grid, .pl-more .pl-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 12px; } .pl-model { order:3; flex:1 0 100%; flex-wrap:wrap; gap:4px 10px; } .pl-model .seg { width:100%; } .pl-more .pl-now { display:block; margin:2px 0 0 14px; } }
 .pl-out { padding-bottom:10px; } .pl-plot { min-height:220px; } .pl-plot .bch-tip { top:0; }
 .pl-ttl { font-size:11.5px; font-weight:600; fill:var(--fg); }
 .pl-minus .lc-area { opacity:.3; }
@@ -1644,12 +1651,14 @@ input.invalid { border-color:var(--neg) !important; }
 @media (min-width:701px) { .ptable td:first-child { max-width:540px; } }          /* a row's rule beside its name: method, amount, increase, ✓, ↺ never cut off */
 .ptable td.tipped { text-decoration:none; cursor:default; } .ptable td.tipped.editable { cursor:cell; }          /* every plan figure explains itself: not underlined each */
 .tag.own { color:var(--fg); box-shadow:inset 0 0 0 1px var(--line-2); }
+/* a row's rule: its tag beside the name, its fields only while open */
+.tag[data-rule] { cursor:pointer; text-decoration:none; white-space:nowrap; } .tag[data-rule]::after { content:" \25BE"; } .tag[data-rule][aria-expanded="true"]::after { content:" \25B4"; } .tag[data-rule]:hover { color:var(--fg); }
+.ptable .edit { flex-wrap:wrap; margin:4px 0 3px 15px; } .ptable .edit .amount { text-align:right; } .ptable .edit .findings { flex:1 0 100%; margin:0; } .ptable .edit .findings:empty { display:none; }
 .pk-h { font-weight:600; margin:12px 0 4px; } .pk-list { max-height:30vh; overflow:auto; border:1px solid var(--line); border-radius:var(--radius-s); }
 .pk-list table { width:100%; font-size:12.5px; } .pk-list th, .pk-list td { padding:3px 8px; } .pk-list .muted { padding:4px 8px; }
 @media (max-width:700px) { .ptable .edit { flex-wrap:wrap; max-width:200px; } .ptable .edit select { max-width:100%; padding-left:5px; padding-right:2px; font-size:11px; } }          /* iPhone: a row's rule in two lines, nothing cut off */
-/* iPhone: the method's tag on a line of its own below the name (beside it, it was cut off), the rule's fields behind it -- a tap on the tag shows them (rows without a tag keep theirs) */
-@media (max-width:700px) { .ptable td > .tag.tipped { display:table; margin:2px 0 1px 15px; white-space:normal; cursor:pointer; } .ptable td:has(> .tag.tipped):not(.rule-open) > .edit { display:none; }
-  .ptable td > .tag.tipped::after { content:" \25BE"; } .ptable td.rule-open > .tag.tipped::after { content:" \25B4"; } }          /* (the small triangle: it opens) */
+/* iPhone: the method's tag on a line of its own below the name (beside it, it was cut off) */
+@media (max-width:700px) { .ptable td > .tag.tipped { display:table; margin:2px 0 1px 15px; white-space:normal; cursor:pointer; } .ptable td > .tag:not(.tipped) { display:inline-block; margin:2px 0 1px 15px; } }
 /* the forms below the plan: month fields as every other field; a planned event's text takes the room left, its repetition and "until" stay together */
 [data-ex="planning.params"] .nw { white-space:nowrap; } [data-ex="planning.params"] label .hq { vertical-align:middle; }          /* the "?" at the middle of its line, as the one beside "Planungsmodell" */
 .ev-row .ev-text { flex:1 1 180px; max-width:260px; min-width:0; } .ev-rep { display:inline-flex; gap:12px; align-items:center; }
