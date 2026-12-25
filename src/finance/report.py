@@ -4305,6 +4305,8 @@ def plan_settings(plan: dict) -> dict:
             "income_increase_percent_pa": plan_rate(plan.get("income_increase_percent_pa")),
             "expense_increase_percent_pa": plan_rate(plan.get("expense_increase_percent_pa"), inflation),
             "expense_rate_own": plan.get("expense_increase_percent_pa") is not None,
+            "set": [k for k in ("horizon_months", "inflation_percent_pa", "income_increase_percent_pa", "expense_increase_percent_pa", "return_percent_pa")
+                    if plan.get(k) is not None],          # (entered by the user; the others hold what applies when left empty)
             "return_percent_pa": plan_rate(plan.get("return_percent_pa")), "fi_real_return_percent": plan_rate(plan.get("fi_real_return_percent")) or 3.0,
             "defaults": plan_defaults(plan), "model": plan_model(plan), "models": PLAN_MODELS,
             "rows": no_nan(per_name(plan.get("rows"))), "loans": no_nan(per_name(plan.get("loans"))), "appreciation": no_nan(per_name(plan.get("appreciation"))),

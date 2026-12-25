@@ -1285,6 +1285,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("plan %d %d" % (self.c.seed, self.n)).random() < 0.6 and self.js("location.hash") == "#planning":
+                try:                                     # the planning changed as a hand does: its own stream, in the step's line
+                    self.tidy()
+                    self.do_plan(random.Random("plan way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
                 self.moved_aside()
                 self.n += 1
@@ -2959,6 +2967,117 @@ class Walk:
         if own:
             self.js("k => { const d = document.querySelector('#main details[data-keep=\"' + CSS.escape(k) + '\"]'); if (d) d.open = false; }", own)
             self.until("k => !KEEP_OPEN.has(k)", 3, own)
+        self.settle()
+
+    # the planning's settings of the area shown, as the service holds them now (a request of its own, not what the page holds)
+    PLAN_NOW = """async () => { const d = await api('/api/dataset'), p = ((d.areas || {})[planArea()] || {}).plan || {}; const {models, ...rest} = p; return JSON.stringify(rest); }"""
+
+    def plan_saved(self, before, what):
+        """Waits until the planning's saves are through (a question about own rules and values beneath: answered)."""
+        if not self.until("!PLU.run && !PLU.wait.length || !!document.querySelector('.dlg')", 20):
+            self.problem("Planung: %s wird nicht fertig gespeichert" % what)
+            return False
+        if self.js("!!document.querySelector('.dlg')"):
+            return "asked"
+        self.settle()
+        return self.js(self.PLAN_NOW) != before
+
+    def do_plan(self, rnd):
+        """The planning saves itself: a figure typed and left (Tab, Enter, a click beside it, the page left), a choice, a planning
+        model -- the service holds it at once, no button; what is no number stays in its field, marked and explained, and nothing
+        is saved; Esc puts the old figure back; "Rückgängig" puts back exactly what was, "Plan zurücksetzen" untouched."""
+        if self.js("!B() || !document.querySelector('#p_model')"):
+            return
+        before, way = self.js(self.PLAN_NOW), rnd.choice(["tab", "enter", "beside", "leave", "nonsense", "esc", "choice", "model", "empty", "range", "rule", "rule"])
+        ids = {"p_horizont": ("horizon_months", 1, 60), "p_infl": ("inflation_percent_pa", 0, 8), "p_se": ("income_increase_percent_pa", -3, 6), "p_sa": ("expense_increase_percent_pa", -3, 6), "p_rendite": ("return_percent_pa", -4, 9)}
+        fid = rnd.choice(sorted(ids))
+        key, lo, hi = ids[fid]
+        n = rnd.randint(lo, hi) if key == "horizon_months" else rnd.randint(lo * 10, hi * 10) / 10
+        typed, box = ("%g" % n).replace(".", self.js("DEC")), self.pg.locator("#" + fid)
+        self.note("Planung %s: %s %s" % (fid, way, typed))
+        self.count["Planung geändert"] = self.count.get("Planung geändert", 0) + 1
+        if way in ("tab", "enter", "beside", "leave", "empty"):
+            box.fill("" if way == "empty" else typed)
+            if way == "enter":
+                box.press("Enter")
+            elif way == "leave":
+                self.js("() => { location.hash = '#cashflow'; }")
+                self.until("S.tab === 'cashflow' && !!document.querySelector('#main .cf-tbl')", 15)
+            else:
+                box.press("Tab") if way != "beside" else box.evaluate("e => e.blur()")
+            changed = self.plan_saved(before, fid)
+            now = json.loads(self.js(self.PLAN_NOW))
+            if way == "empty" and key in now["set"] or way != "empty" and abs(now[key] - n) > 1e-9:
+                self.problem("Planung: %s „%s“ (%s), gespeichert ist %s" % (fid, typed, way, now[key]))
+            if way == "leave":
+                self.js("() => { location.hash = '#planning'; }")
+                self.until("S.tab === 'planning' && !!document.querySelector('#p_model')", 15)
+                self.settle()
+            shown = self.js("id => document.getElementById(id).value", fid)
+            if shown != ("" if way == "empty" else typed):
+                self.problem("Planung: %s zeigt „%s“ statt „%s“" % (fid, shown, typed))
+        elif way in ("nonsense", "range", "esc"):
+            was = box.input_value()
+            box.fill({"nonsense": "viel", "range": "99999", "esc": typed}[way])
+            box.press("Escape" if way == "esc" else "Tab")
+            changed = self.plan_saved(before, fid)
+            if way == "range":          # (refused by the service: the browser's own line about it is no problem)
+                self.errors[:] = [e for e in self.errors if not ("400" in e and "/api/plan" in e)]
+            if changed:
+                self.problem("Planung: %s mit „%s“ hat etwas gespeichert" % (fid, way))
+            said = self.js("id => { const e = document.getElementById(id); return [e.value, e.classList.contains('invalid'), document.querySelector('.pl-params .findings').textContent.trim()]; }", fid)
+            if way == "esc" and (said[0] != was or said[1]) or way != "esc" and (not said[1] or not said[2]):
+                self.problem("Planung: %s nach „%s“: %s" % (fid, way, said))
+            if way != "esc":          # put right again: the note goes
+                box.fill(was); box.press("Tab"); self.plan_saved(before, fid)
+                if self.js("!!document.querySelector('.pl-params .invalid') || !!document.querySelector('.pl-params .findings').textContent.trim()"):
+                    self.problem("Planung: %s berichtigt, der Hinweis bleibt" % fid)
+        else:
+            if way == "model":
+                self.pg.locator("#p_model button").nth(rnd.randrange(4)).click()
+            elif way == "rule":          # a row's own rule, behind its tag: a method (with its amount) or an increase
+                tags = self.pg.locator(".ptable .tag[data-rule]")
+                tag = tags.nth(rnd.randrange(tags.count()))
+                rid = tag.get_attribute("data-rule")
+                if tag.get_attribute("aria-expanded") != "true":
+                    tag.click()
+                box = self.pg.locator(".tag[data-rule=%s] + .edit" % json.dumps(rid, ensure_ascii=False))
+                method = rnd.choice(["fix", "yearly_amount", "rolling6", "prev_year", "none", ""])
+                self.note("Regel %s: %s" % (rid.replace("\x01", " › "), method or "Standard"))
+                if rnd.random() < 0.7:
+                    box.locator(".meth").select_option(method)
+                    if method in ("fix", "yearly_amount") and self.js("sel => { const e = document.activeElement; return e.matches('.edit .amount') && !e.value; }", ""):
+                        self.pg.keyboard.type(typed); self.pg.keyboard.press("Tab")
+                else:
+                    box.locator(".steig-art").select_option(rnd.choice(["", "0"]))
+            else:
+                if self.js("!document.querySelector('.pl-more').open"):
+                    self.pg.locator(".pl-more summary").click(position={"x": 4, "y": 6}); self.settle()
+                sel = self.pg.locator("#" + rnd.choice(["p_m_in", "p_g_in", "p_m_out", "p_g_out"]))
+                sel.select_option(index=rnd.randrange(sel.locator("option").count()))
+            changed = self.plan_saved(before, way)
+            if changed == "asked":
+                how = rnd.choice(["keep", "replace", ""])
+                self.pg.locator(".dlg button[data-v='%s']" % how).click()
+                self.until("!document.querySelector('.dlg')", 5)
+                changed = self.plan_saved(before, way)
+                if not how and changed:
+                    self.problem("Planung: Rückfrage abgebrochen, trotzdem gespeichert")
+        self.check()
+        if changed and rnd.random() < 0.6:
+            self.note("Planung: Rückgängig")
+            if self.js("document.querySelector('#plan-undo').disabled"):
+                self.problem("Planung: geändert, aber „Rückgängig“ ist aus")
+            else:
+                self.pg.locator("#plan-undo").click()
+                self.plan_saved(before, "Rückgängig")
+                if self.js(self.PLAN_NOW) != before:
+                    self.problem("Planung: Rückgängig stellt nicht her, was vorher galt")
+                changed = False
+        if changed:
+            self.snaps.clear(); self.latest.clear()          # (what the pages show has changed, as after "Sync")
+            if self.ref:
+                self.ref["stale"] = True
         self.settle()
 
     def do_booked(self, rnd):
