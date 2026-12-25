@@ -438,7 +438,7 @@ class SeekBrowserTest(unittest.TestCase):
         stays open and takes what is typed; gone back to another page it closes."""
         pg = self.page()
         self.open(pg)
-        pg.fill("#seek-q", "Muster Laden"); to = pg.evaluate("SEEK.rows[0].to")
+        pg.fill("#seek-q", "Muster Laden"); T.until(pg, "SEEK.rows.length && SEEK.rows[0].to"); to = pg.evaluate("SEEK.rows[0].to")          # (drawn a moment later: the service is asked too)
         self.assertIn("?", to)
         pg.keyboard.press("Escape"); T.until(pg, "!SEEK.open")
         pg.evaluate("to => { window.__moved = 0; addEventListener('hashchange', () => window.__moved++); go(to); seekShow(); }", to)          # (in one go: the page's own turn comes after)
