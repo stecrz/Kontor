@@ -414,7 +414,9 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .co-card > .co-row:last-child { border-bottom:0; }
 .co-row { display:grid; grid-template-columns:170px minmax(0, 1fr); gap:6px 14px; padding:12px 16px; border-bottom:1px solid var(--line); }
 .co-l { display:flex; align-items:center; gap:2px; align-self:start; min-height:30px; color:var(--muted); font-size:13px; }
-.co-f > select { width:100%; max-width:440px; }
+.co-f > select { width:100%; max-width:440px; } .co-f > .fw-x { width:100%; max-width:440px; } .co-row[hidden] { display:none; }
+.fw-list { display:flex; flex-direction:column; gap:6px; } .fw-list > .row { gap:6px; margin:0; } .fw-list:not(:empty) + .fw-add { margin-top:8px; } .fw-list input.num { width:104px; text-align:right; } .fw-list input[type="month"], .fw-list input[type="date"] { width:130px; }
+.fw-list .a-reason { flex:1 1 240px; min-width:0; max-width:440px; } .fw-list .w-reason { flex:1 1 110px; min-width:100px; max-width:280px; } .fw-list .w-acct { flex:0 1 190px; min-width:0; } .fw-span { display:inline-flex; align-items:center; gap:6px; }
 
 .acct-pick { display:flex; gap:6px; min-width:0; width:100%; } .acct-pick select { flex:none; min-width:0; } .acct-pick .ap-area { width:calc(38% - 3px); } .acct-pick .ap-area + select { width:calc(62% - 3px); }          /* widths in % : a long name never widens the page */
 .acct-multi .am-pop { flex:1 1 0; min-width:0; } .acct-multi .ap-area + .am-pop { flex:none; width:calc(62% - 3px); }          /* several accounts: a pop-up where the account select stands, as high as it */
@@ -433,7 +435,7 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .gb-pick::after { content:""; position:absolute; left:50%; top:50%; width:5px; height:5px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translate(-50%, -70%) rotate(45deg); }
 .gb-pick:hover { color:var(--fg); background:var(--group); filter:none; } .gb-pick:active { transform:none; } .gb-pick:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }          /* (where room is short, the name gives way first: the IBAN stays whole) */
 @media (max-width:700px) {
-  .co-row { grid-template-columns:1fr; }
+  .co-row { grid-template-columns:1fr; } .fw-list { gap:12px; } .fw-list .a-reason, .fw-list .w-acct { flex:1 1 100%; max-width:none; }
   /* a folded rule: its state ("12 gebucht · ✓ aktuell") on a line of its own below the name -- the name stays readable */
   details.rule > summary, details.co-card > summary { flex-wrap:wrap; row-gap:2px; } .co-head .pill { white-space:nowrap; }
   details.rule > summary .r-pv, details.co-card > summary .r-pv { order:9; flex-basis:100%; padding-left:20px; }
@@ -653,6 +655,7 @@ main { transition:margin-right .22s ease; }
 @media (min-width:1280px) { body.dock main { margin-right:400px; } }          /* the side panel beside the page; narrower: over it (the page would be too narrow) */
 .drawer h2 { margin-top:0; padding-right:30px; overflow-wrap:anywhere; }          /* a long title: beside the ✕, never under it */
 /* the bookings behind a figure: fit the panel's width -- date and amount fixed, name and purpose wrap (also long references) */
+.drawer table.dr-fw { table-layout:fixed; width:100%; min-width:0; } .dr-fw col.c-a { width:122px; } .dr-fw td { overflow-wrap:anywhere; } .dr-fw td.num { white-space:nowrap; } .dr-fw tr.fw-end td { font-weight:600; }
 .drawer table.dr-tx { table-layout:fixed; width:100%; min-width:0; } .dr-tx col.c-d { width:92px; } .dr-tx col.c-a { width:104px; } .dr-tx td:first-child { white-space:nowrap; overflow-wrap:normal; }
 .drawer td { overflow-wrap:anywhere; } .drawer .dr-wrap { overflow-x:hidden; }
 /* the figure the panel shows: marked while it is open -- above any "no ring" of its own (the cell clicked has the focus, whose

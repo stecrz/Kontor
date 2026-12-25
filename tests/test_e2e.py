@@ -12415,6 +12415,103 @@ class DoubtsBrowserTest(unittest.TestCase):
             srv.shutdown()
             MockBridge.extra_cats = []
 
+class CompanyValueBrowserTest(unittest.TestCase):
+    """A company valued by a method, in the browser: chosen on its card, multiple and adjustment typed, the value live beside the
+    form and its calculation at the side -- unknown while a booking lacks its category, with the way to it; saved, booked after
+    the approval, and shown again from the investment (made-up companies)."""
+
+    def test_chosen_calculated_saved_booked(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        loose = F.tx("ga.kk", date(2026, 9, 3), -2310.5, "Stadtwerke", "Abschlag")
+        MockBridge.state["txs"].append(loose)
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(True, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.goto("http://127.0.0.1:%d/#accounts/rules" % port); pg.wait_for_selector(".co-card .fw-open", state="attached"); quiet(pg)
+                pg.click(".co-card summary h3")
+                card, line = ".co-card:first-child ", "document.querySelector('.co-card [data-pv=\"b\"]').textContent"
+                # as ever without a choice; the calculation of the state of the area is there too
+                self.assertEqual(pg.input_value(card + ".c-fw"), "area"); self.assertTrue(pg.is_hidden(card + ".fw-x"))
+                standard = pg.evaluate(line)
+                self.assertIn("Soll", standard)
+                # EBITDA x multiple: the multiple with its day, typed as a German types it; the loose booking stops it
+                pg.select_option(card + ".c-fw", "ebitda"); pg.fill(card + ".fw-x", "14; 2026-07-01: 15,5")
+                until(pg, line + ".includes('1 Umsatz ohne Kategorie (-2.310,50 €)')")
+                self.assertNotIn("Soll", pg.evaluate(line))
+                self.assertIn("Wert unbekannt", pg.inner_text(card + "summary .r-pv"))
+                pg.click(card + ".fw-open"); pg.wait_for_selector("#fw-ids")
+                self.assertIn("Umsätze ansehen", pg.inner_text("#drawer"))
+                # (assigned meanwhile)
+                next(t for t in MockBridge.state["txs"] if t["id"] == loose["id"]).update(category="Hausgeld", categoryPath="Vermietung\\Parkweg\\Hausgeld")
+                pg.click("#drawer .close"); app.do_run(True, True)
+                pg.click(card + ".fw-add[data-add=adjustments]")
+                pg.fill(card + ".a-reason", "Übliches Geschäftsführergehalt"); pg.fill(card + ".a-amount", "−12.000"); pg.select_option(card + ".a-per", "year")
+                pg.fill(card + ".a-from", "2025-01")
+                # 12 x 9,500 - 12 x 800 - 2,310.50 - 12,000 = 90,089.50; x 15.5 = 1,396,387.25; its accounts but for the property
+                led = app.ledger.fork()
+                core.rules.plan_all(led, core.merged_config(app.config), TODAY)          # (the loan's interest still waits: it counts in the value shown)
+                rest = round(sum(led.accounts[F.uid(k)].balance for k in ("ga.kk", "ga.vd", "ga.kap.a", "ga.kap.b")), 2)
+                value = round(1396387.25 + rest, 2)
+                eur = lambda v: "{:,.2f}".format(v).replace(",", "_").replace(".", ",").replace("_", ".")
+                until(pg, line + ".includes(%s)" % json.dumps(eur(round(value * 0.4, 2))))
+                pg.click(card + ".fw-open"); pg.wait_for_selector("#drawer .fw-end")
+                text = pg.inner_text("#drawer")
+                for x in ("102.089,50", "-12.000,00", "90.089,50", "× 15,5", "1.396.387,25", eur(value), "× 40 %", eur(round(value * 0.4, 2)), "Nicht enthalten", "11/2025 bis 10/2026", "Stand 04.11.2026"):
+                    self.assertIn(x, text)
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                # another method and back: what was typed is still there; a line added by mistake removed again
+                pg.select_option(card + ".c-fw", "substance"); self.assertTrue(pg.is_hidden(card + ".fw-x")); self.assertTrue(pg.is_visible(card + ".fw-add[data-add=worths]"))
+                pg.click(card + ".fw-add[data-add=worths]"); pg.click(card + ".fw-worth .fw-del"); self.assertIsNone(pg.query_selector(card + ".fw-worth"))
+                pg.select_option(card + ".c-fw", "ebitda"); self.assertEqual(pg.input_value(card + ".fw-x"), "14; 2026-07-01: 15,5")
+                # a multiple nobody can read: said, not saved
+                pg.fill(card + ".fw-x", "sechs"); pg.click("#save-rules"); until(pg, "/nicht lesbar: sechs/.test(document.body.textContent)")
+                # only a part of it unreadable: something to save, and saving says which part; of a method not chosen it stops nothing
+                pg.fill(card + ".fw-x", "14; 01.07.2026 15,5x"); self.assertTrue(pg.is_enabled("#save-rules")); pg.click("#save-rules")
+                until(pg, "/nicht lesbar: 01.07.2026 15,5x/.test(document.body.textContent)")
+                pg.select_option(card + ".c-fw", "substance")
+                self.assertEqual(pg.evaluate("collectRules(true).companies[0].valuation.multiples"), [{"from_date": "", "factor": 14}])
+                pg.select_option(card + ".c-fw", "ebitda")
+                pg.fill(card + ".fw-x", "14; 2026-07-01: 15,5"); pg.click("#save-rules")
+                want = {"method": "ebitda", "multiples": [{"from_date": "", "factor": 14}, {"from_date": "2026-07-01", "factor": 15.5}],
+                        "adjustments": [{"amount": -12000, "per": "year", "from": "2025-01", "to": "", "reason": "Übliches Geschäftsführergehalt"}]}
+                stored(pg, lambda: store.load("config.json")["companies"][0].get("valuation") == want)
+                self.assertNotIn("valuation", store.load("config.json")["companies"][1])
+                until(pg, "document.querySelector('#save-rules').disabled")
+                # drawn anew from what was saved: the same form, nothing to save
+                pg.goto("http://127.0.0.1:%d/#log" % port); pg.goto("http://127.0.0.1:%d/#accounts/rules" % port); pg.wait_for_selector(".co-card .fw-open", state="attached")
+                self.assertEqual((pg.input_value(card + ".fw-x"), pg.input_value(card + ".a-amount"), pg.is_disabled("#save-rules")), ("14; 2026-07-01: 15,5", "-12.000", True))
+                # booked: only the difference, with how the value came about in its text
+                app.do_run(False, True)
+                mine = [t for t in MockBridge.state["txs"] if t["accountUuid"] == F.uid("priv.bet.ga") and "#kontor-wert" in t["purpose"]]
+                bal = next(a for a in MockBridge.state["accounts"] if a["uuid"] == F.uid("priv.bet.ga"))["balance"][0][0]
+                self.assertAlmostEqual(bal, round(value * 0.4, 2), 2)
+                self.assertIn("(Wert Alpha GbR, EBITDA-Multiplikator)", mine[-1]["purpose"])
+                # the same calculation from the investment's worth, as the last report has it
+                self.assertTrue(app.rebuild_report(wait=True, grund="test")[0])
+                pg.goto("http://127.0.0.1:%d/#properties/account:%s" % (port, F.uid("priv.bet.ga"))); pg.reload(); wait_shell(pg)
+                pg.wait_for_selector(".inv-table .fw-open"); quiet(pg); pg.click(".inv-table .fw-open"); pg.wait_for_selector("#drawer .fw-end")
+                self.assertEqual(pg.inner_text("#drawer .fw-end td.num"), eur(round(value * 0.4, 2)))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            srv.shutdown()
+
+
 class PendingBrowserTest(unittest.TestCase):
     """MoneyMoney closed, in the browser: an assignment waits ("… sobald MoneyMoney läuft"), Kategorisieren -> Eingetragen shows it
     as "ausstehend" above what Kontor entered (no count on the tab); a second change for it asks first -- what MoneyMoney shows,
@@ -15801,7 +15898,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 stake = inv["Beteiligung an Alpha GbR"]
                 acc = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.inv-table tbody tr')].map(tr => [tr.cells[0].innerText.trim(), [...tr.cells].slice(1).map(td => td.innerText.trim())]))")
                 self.assertEqual(acc["Kauf, Modernisierung, Einlagen"][0], whole(stake["lines"]["price"]["total"]))
-                self.assertEqual(acc["Wert"][0], whole(stake["value"]))
+                self.assertEqual(acc["Wert Herleitung"][0], whole(stake["value"]))        # (a company's worth: with the way to its calculation)
                 pg.reload(); pg.wait_for_selector(".inv-table")                           # its address opens it again
                 self.assertIn("Beteiligung an Alpha GbR", pg.inner_text("#main .toolbar"))
                 pg.goto(url + "#properties/account:nothing"); pg.wait_for_selector("#main .banner.err")

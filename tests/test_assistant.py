@@ -4157,7 +4157,10 @@ class Causes(_Open):
         T.patch_today()
         store = T.new_store(cls.dir)
         cls.world = demo.World(T.TODAY)
-        store.save("config.json", demo.config(cls.world, {}, os.path.join(cls.dir, "Belege")))
+        cfg = demo.config(cls.world, {}, os.path.join(cls.dir, "Belege"))
+        for c in cfg["companies"]:                         # both by the state of their accounts: so the smaller one moves in that month as well (by
+            c.pop("valuation", None)                       # EBITDA it has no value yet, in its first year)
+        store.save("config.json", cfg)
         store.save("state.json", cls.world.state())
         cls.app = MA.App(store, cls.dir, bridge_factory=cls.world.bridge)
         cls.app.do_run(False, True)
@@ -4177,6 +4180,21 @@ class Causes(_Open):
     def drivers(self, room=None, **args):
         ctx = dict({"job": A.Job(), "conv": self.a.conv, "area": ""}, **({"room": room} if room else {}))
         return self.a.t_get_net_worth_drivers(dict(args), ctx)
+
+    def test_what_a_stake_follows_names_its_method(self):
+        """A stake kept at a value by a method says which one -- never "the net worth" of the company then."""
+        c = next(x for x in self.app.config["companies"] if x["area"] == self.area["Muster UG"])
+        try:
+            for how, words in ((None, "of the net worth of the area Muster UG (a booking rule keeps it there)"),
+                               ("ebitda", "of adjusted EBITDA x multiple less net debt of the area Muster UG"), ("substance", "of the net asset value of the area Muster UG")):
+                c.pop("valuation", None)
+                if how:
+                    c["valuation"] = {"method": how}
+                got = next(x for x in self.drivers(area="Privat", **{"from": self.month, "to": self.month})["accounts"] if x["account"] == "Beteiligung Muster UG")
+                self.assertIn(words, got["follows"])
+                self.assertEqual("get_rules has the calculation" in got["follows"], bool(how))
+        finally:
+            c.pop("valuation", None)
 
     def test_a_drop_is_followed_into_the_company_behind_it(self):
         m, ds = self.month, self.ds
@@ -5923,6 +5941,42 @@ class Rules(_Assist):
         # taken back: as it was
         self.a.take_back(c["id"], True)
         self.assertEqual(self.app.config["loans"][0], old)
+
+    def test_a_company_valued_by_a_method(self):
+        """get_rules says how a company is valued: nothing for the standard, by EBITDA the months, every line and the share's
+        value as the page shows them -- or why it is unknown, never a number. A change of its rule by the assistant leaves the
+        method, its multiples and adjustments as they are, back and forth."""
+        first = self.tool("get_rules")["participations"][0]
+        self.assertFalse({"valued_by", "calculation"} & set(first), first)
+        val = {"method": "ebitda", "multiples": [{"from_date": "", "factor": 14}],
+               "adjustments": [{"amount": -1000, "per": "month", "from": "2025-01", "to": "", "reason": "Übliches Geschäftsführergehalt"}]}
+        self.app.config["companies"][0]["valuation"] = copy.deepcopy(val)
+        self.assertTrue(self.app.rebuild_report(wait=True, grund="test")[0])
+        d = self.app.dataset()["valuations"][self.app.config["companies"][0]["area"]]
+        got = self.tool("get_rules")["participations"][0]
+        self.assertIn("EBITDA", got["valued_by"])
+        self.assertEqual((got["as_of"], got["value_of_your_share"]), (d["day"], round(d["target"], 2)))
+        self.assertIn("not the books", got["ebitda_from"])
+        lines = {x["line"]: x.get("amount", x.get("times")) for x in got["calculation"]}
+        self.assertEqual((lines["Übliches Geschäftsführergehalt"], lines["Vielfaches"]), (-12000.0, 14), lines)
+        self.assertNotIn("DE02", json.dumps(got)); self.assertNotIn("uuid", json.dumps(got).lower())
+        # no multiple: the reason in place of a value
+        self.app.config["companies"][0]["valuation"] = dict(copy.deepcopy(val), multiples=[])
+        self.assertTrue(self.app.rebuild_report(wait=True, grund="test")[0])
+        got = self.tool("get_rules")["participations"][0]
+        self.assertNotIn("value_of_your_share", got)
+        self.assertIn("Vielfaches", got["value_unknown_because"][0])
+        # its rule changed by the assistant, and taken back
+        self.app.config["companies"][0]["valuation"] = copy.deepcopy(val)
+        old = copy.deepcopy(self.app.config["companies"][0])
+        job, cards, batch, evs = self.propose({"kind": "participation", "action": "change", "which": "alpha", "fields": {"cycle": "monthly"}})
+        self.assertEqual([r["label"] for r in cards[0]["rows"]], [MA.tr("co_takt")])
+        self.a.confirm(job, batch, True, None, True); events(self.a, job)
+        now = self.app.config["companies"][0]
+        self.assertEqual((now["cycle"], now["valuation"]), ("monthly", val))
+        self.a.take_back(cards[0]["id"], True)
+        self.assertEqual(self.app.config["companies"][0]["valuation"], old["valuation"])
+        self.assertNotEqual(self.app.config["companies"][0].get("cycle"), "monthly")
 
     def test_mirror_added_books_nothing_on_its_own_and_comes_back_out(self):
         """A mirror from the assistant: kept marked when saved, its bookings never booked automatically (the mode books fully

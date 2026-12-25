@@ -642,6 +642,19 @@ class World:
     def ref(self, key: str) -> str:
         return "%s | %s" % (uid(key), next(x[1] for x in self.layout if x[0] == key))
 
+    def valuation(self, c: str) -> Dict:
+        """How a company is valued (from its key and the world's day, not its chance: the fixed worlds stay): two of five by EBITDA,
+        one by its net asset value, the others as ever by the state of the area."""
+        n = (sum(map(ord, c)) + self.today.toordinal()) % 5
+        if n < 2:
+            v = {"method": "ebitda", "multiples": [{"from_date": "", "factor": 5.5}, {"from_date": "%d-01-01" % self.today.year, "factor": 6}],
+                 "adjustments": [{"amount": -24000, "per": "year", "from": "%d-01" % (self.today.year - 1), "to": "", "reason": "Übliches Gehalt"},
+                                 {"amount": 1000.01, "per": "once", "from": "%d-01" % self.today.year, "to": "%d-03" % self.today.year, "reason": "Umzug"}]}
+            return {"valuation": dict(v, period="year", year_end=6) if n else v}
+        own = [x[0] for x in self.layout if n == 2 and x[0].startswith(c + ".") and not x[4]]
+        return {"valuation": {"method": "substance", "worths": [{"account": self.ref(k), "amount": 123456.78, "from_date": "%d-02-01" % self.today.year, "reason": "Gutachten"}
+                                                                for k in own[:1]]}} if n == 2 else {}
+
     def config(self, receipts_dir: str) -> Dict:
         cfg = {
             "dry_run": False, "notifications": False,
@@ -650,7 +663,7 @@ class World:
             "areas": [dict({"id": uid(k), "name": name, "kind": kind, "main_area": i == 0, "accounts": [self.ref(k)],
                             "form": "private" if kind == "private" else FORMS[1 + sum(map(ord, k)) % 4]},
                            **({"share": round(share, 4)} if share is not None else {}), **area_partners(k, kind, share)) for i, (k, name, kind, share) in enumerate(self.areas)],
-            "companies": [{"area": uid(c), "participation": self.ref(stake), "retroactive_from": "all"} for c, stake in self.companies],
+            "companies": [dict({"area": uid(c), "participation": self.ref(stake), "retroactive_from": "all"}, **self.valuation(c)) for c, stake in self.companies],
             "loans": [{"name": ln["name"], "loan_account": self.ref(ln["loan"]), "source_accounts": [self.ref(ln["source"])],
                        "detection": {"counter_iban": self.ibans[ln["seller"]]}, "from_date": ln["from"].isoformat(),
                        "interest": {"model": "yearly_base", "rate_list": [{"from_date": ln["buy"].isoformat(), "percent": 3.0}], "booking_day": "with_payment"},

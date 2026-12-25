@@ -2872,7 +2872,10 @@ class Privacy(unittest.TestCase):
                        "detection": {"text_contains": ["Abschlag Quittenhain", "Vertrag SF-2291X"], "exclude_text": "Sonderzahlung Birkenmoor", "counter_iban": ["DE02 1203 0000 0000 2020 51"]},
                        "booking": {"counterparty": "Hildegard Sommerfeld", "category_interest": "Zinsen Tantendarlehen", "repayment_text": "Tilgung {date} · Vertrag VTR7Q2K9 · {tag}"},
                        "interest": {"base_override": {"2026": 118300}}}],
-            "companies": [{"area": "b1", "participation": "u6 | Anteil Nordlicht", "counterparty": "Nordlicht Beteiligungen", "category": "Wertanpassung Polarstern"}],
+            "companies": [{"area": "b1", "participation": "u6 | Anteil Nordlicht", "counterparty": "Nordlicht Beteiligungen", "category": "Wertanpassung Polarstern",
+                           "valuation": {"method": "ebitda", "multiples": [{"from_date": "", "factor": 6}], "extra": ["u10 | Lagerhalle Weidenbach"],
+                                         "adjustments": [{"amount": -61234, "per": "year", "from": "2025-01", "to": "", "reason": "Gehalt Marlene Fuchsberg"}],
+                                         "worths": [{"account": "u11 | Hofgut Kastanienau", "amount": 812345, "from_date": "2026-01-01", "reason": "Gutachten Büro Zirbelkamp"}]}}],
             "account_mirrors": [{"a": "u8 | Treuhand Tannenhof", "b": "u9 | Mietkonto Lindenweg", "from_date": "2026-01-01", "category": "Spiegelung Seerose"}],
             "counter_bookings": [{"account": "u3 | Konto Wiesengrund GbR", "target": "u4 | Kapital Fliederbusch", "ibans": ["de02 1001 0010 0006 8201 01"],
                                   "category": "Einlage Ahornhain", "name": " Einlagen Mirabellenhof "}]})
@@ -2884,7 +2887,8 @@ class Privacy(unittest.TestCase):
         for q in ("Hildegard Sommerfeld", "Bonität Hildegard Sommerfeld", "Treuhand Tannenhof", "Tannenhof", "Mietkonto Lindenweg", "Lindenweg", "Abschlag Quittenhain",
                   "Vertrag SF-2291X", "2291X", "Sonderzahlung Birkenmoor", "Zinsen Tantendarlehen", "Nordlicht Beteiligungen", "Wertanpassung Polarstern", "Spiegelung Seerose",
                   "Erlengrund", "Zinsbasis 118300", "Vertrag VTR7Q2K9", "Konto Wiesengrund GbR", "Wiesengrund", "Kapital Fliederbusch", "Einlage Ahornhain",
-                  "Einlagen Mirabellenhof", "Mirabellenhof"):          # (a counter booking rule's name, as a loan's)
+                  "Einlagen Mirabellenhof", "Mirabellenhof",           # (a counter booking rule's name, as a loan's)
+                  "Lagerhalle Weidenbach", "Hofgut Kastanienau", "Gehalt Marlene Fuchsberg", "Gutachten Büro Zirbelkamp", "Honorar 61234", "Wert 812345"):   # (how a company is valued)
             self.assertTrue(W.privacy_problem(q, idx), q)
         self.assertIn("DE02120300000000202051", idx["ibans"])
         self.assertIn("DE02100100100006820101", idx["ibans"])           # a counter booking's IBANs (Gegenbuchungen)

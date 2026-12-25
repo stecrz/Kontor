@@ -621,6 +621,12 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         ref(c.get("participation"))
         name(c.get("counterparty"), own=False)
         name(c.get("category"), own=False)
+        v = c.get("valuation") if isinstance(c.get("valuation"), dict) else {}       # how it is valued: what an adjustment or a market value is called
+        for x in dicts(v.get("adjustments")) + dicts(v.get("worths")):
+            name(x.get("reason"), own=False)
+            ref(x.get("account"))
+        for x in texts(v.get("extra")):
+            ref(x)
     for m in dicts(cfg.get("account_mirrors")):          # {"a", "b", "from_date", "category"}
         ref(m.get("a"))
         ref(m.get("b"))

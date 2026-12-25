@@ -58,8 +58,9 @@ class RuleResult:
     info: List[str] = field(default_factory=list)
     waits: List[str] = field(default_factory=list)       # what Kontor waits for (a mirrored booking's transfer): nothing to do -- no dot
     preview: List[dict] = field(default_factory=list)     # per rule: target, actual, what is open (interface)
+    values: Dict[str, dict] = field(default_factory=dict)     # company (area id) -> its value of today, step by step (valuation.Valued.derive)
     waiting: List[str] = field(default_factory=list)     # keys left out with a booking you left out (a loan's interest after it)
-    waited: List[str] = field(default_factory=list)      # mirrored bookings (keys) whose original waits for a transfer: Seen
+    waited: List[str] = field(default_factory=list)      # mirrored bookings (keys) whose original waits for a transfer; month ends whose value is not known yet: Seen
     booked: List[Tx] = field(default_factory=list)       # what the rule counts as booked (its count on the page, listed on a click)
 
 
@@ -69,7 +70,8 @@ class Seen:
     because it was deleted in MoneyMoney -- is never booked without your approval, also when booking fully automatically.
     Without a mark (lost, first run) it starts now: nothing older is booked on its own. Seen() (tests): everything is new.
     waited: the mirrored bookings (keys) whose original waited at that check -- booked on their own once their waiting is over, as booking fully
-    automatically would have booked them at once (also where what came since makes their wait shorter)."""
+    automatically would have booked them at once (also where what came since makes their wait shorter); and the month ends a
+    company's value was not known for yet (_keep_value), booked on their own once it is."""
 
     def __init__(self, max_id: Optional[int] = None, day: Optional[date] = None, waited=()):
         self.max_id, self.day, self.waited = max_id, day, frozenset(waited)
@@ -642,6 +644,7 @@ class ValueSeries:
     it: from the transactions; with the whole history read, an account did not exist before its first transaction; accounts
     whose history comes from their balance (portfolios by default) are unknown. Prefix sums, so many days stay quick.
     Nothing is estimated. factor x value: computed exactly, then rounded to the cent (model.part)."""
+    by_method = False         # valued by a method chosen for the company (valuation.Valued), which says how and what is missing
 
     def __init__(self, ledger: Ledger, accs, config: Optional[dict] = None, factor: float = 1.0):
         bil = (config or {}).get("balance") or {}
@@ -653,6 +656,7 @@ class ValueSeries:
             except KeyError:
                 pass
         self.factor, self.unknown, self.foreign, self.parts, self.now = factor, [], [], [], 0.0
+        self.of: Dict[str, tuple] = {}                # account -> its part (none: unknown, or in another currency)
         days: set = set()
         came: List[Tuple[date, int]] = []
         for a in accs:
@@ -676,7 +680,8 @@ class ValueSeries:
             days.update(dates)
             came.extend((t.booking_date, _seq(t)) for t in txs)
             opening = a.balance - run
-            self.parts.append((dates, sums, opening, full and bool(dates)))
+            self.of[a.uuid] = (dates, sums, opening, full and bool(dates))
+            self.parts.append(self.of[a.uuid])
         self.change_days = sorted(days)
         came.sort()
         self._came_days, self._came_top = [d for d, _ in came], list(accumulate((n for _, n in came), max))
@@ -699,14 +704,15 @@ class ValueSeries:
             return part(v, self.factor), v, []
         if self.unknown or self.foreign:
             return 0.0, 0.0, self.unknown + self.foreign
-        total = 0.0
-        for dates, sums, opening, born in self.parts:
-            i = bisect_right(dates, day)
-            if born and i == 0:
-                continue                    # did not exist yet
-            total += opening + (sums[i - 1] if i else 0.0)
-        v = round(total, 2)
+        v = round(sum(self.balance_at(p, day) for p in self.parts), 2)
         return part(v, self.factor), v, []
+
+    @staticmethod
+    def balance_at(p: tuple, day: date) -> float:
+        """The balance of one account (its part) at the end of a past day; 0 while it did not exist yet."""
+        dates, sums, opening, born = p
+        i = bisect_right(dates, day)
+        return 0.0 if born and i == 0 else opening + (sums[i - 1] if i else 0.0)
 
 
 def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: ValueSeries, cfg: dict, today: date, payee: str,
@@ -754,7 +760,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         """A balance at share x value as Kontor computed it up to 3.16.99 (as floats: half a cent went up or down), with nothing
         new in the company since Kontor's last value adjustment: it stays -- nothing booked moves for that cent. The next
         change is booked to the exact value."""
-        if abs(round(series.factor * value, 2) - have) >= 0.005:
+        if series.by_method or abs(round(series.factor * value, 2) - have) >= 0.005:
             return False
         i = len(mine_days) if d is None else bisect_right(mine_days, d)
         # Kontor's latest adjustment up to that day is also the one it made last (none made later for an earlier day moved
@@ -770,11 +776,24 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
     preview.update(target=target.uuid, ist=round(target.balance, 2), soll=want_now, source=src_now, diff=round(want_now - target.balance, 2),
                    retro_count=0, back_sum=0.0, open=0, unknown=[], cycle="monthly" if monthly else "daily",
                    begin=start.isoformat() if isinstance(start, date) else None, booked_today=booked_today)
+    # a month's end new at this check whose value is not known yet (its month not fetched in full, a booking without a category):
+    # it stays new until it is -- or until a later day is booked (that one made it up: booked now, it would count twice from there on)
+    held = lambda d: "wert-%s-%s" % (group, d.isoformat()) if monthly and series.by_method and d is not None else ""
+    waits = lambda d: bool(held(d)) and not (mine_days and mine_days[-1] > d) and \
+        (seen.since(d) or (fresh_from is not None and fresh_from <= d) or held(d) in seen.waited)
     if unknown_now:          # an account in another currency: no value is known, on no day -- nothing is booked, and it says why
+        res.waited += [held(d) for d in days if waits(d)]
         preview.update(soll=None, source=None, diff=None)
+        if series.by_method:          # (what is missing for the method -- the account stays at the last value booked)
+            from valuation import text
+            res.warnings.append(tr("s_wert_verfahren_unbekannt") % (rule, "; ".join(text(u) for u in unknown_now)))
+            return
         res.warnings.append(tr("s_wert_fremdwaehrung") % (rule, ", ".join(unknown_now[:3])))
         return
     unknown_months: List[str] = []
+    later: List[str] = []                                # month ends booked once their value is known, and why the last is not yet
+    later_why = ""
+    whys: Dict[str, list] = {}                           # by a method: each kind of reason, as it was last
     i, cum, posted = 0, 0.0, 0.0
     for d in days:
         if d is None:
@@ -785,9 +804,19 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
                 i += 1
             have = opening + cum + posted
         want, src_value, unknown = series.at(d)
+        if held(d) and not unknown and series.behind(d):
+            unknown = [["fw_n_abruf"] + series.earn.last_why]
         day = d or today
         if unknown:
+            if waits(d):
+                from valuation import text          # (imported late: it imports rules)
+                res.waited.append(held(d))
+                later.append(day.strftime("%m/%Y"))
+                later_why = "; ".join(text(u).rstrip(".") for u in unknown)
+                continue
             m = day.strftime("%m/%Y")
+            if series.by_method:
+                whys.update((u[0], u) for u in unknown)
             if m not in unknown_months:
                 unknown_months.append(m)
             continue
@@ -801,7 +830,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         tag = prefix + str(n)
         if _skipped(skip, target.uuid, tag):          # "Don't book": nothing on this day, the next one makes it up
             continue
-        new = d is None or seen.since(d) or (fresh_from is not None and fresh_from <= d)
+        new = d is None or seen.since(d) or (fresh_from is not None and fresh_from <= d) or waits(d)
         if auto and not new:
             continue
         p = Proposal(rule, "value", target.uuid, target.path, day, diff, payee, purpose(src_value, tag, want), cfg.get("category") or "", tag,
@@ -822,8 +851,13 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         preview.update(soll=exact_now, diff=round(exact_now - had, 2))
     if unknown_months:
         preview["unknown"] = unknown_months
-        res.info.append(tr("s_wert_unbekannt") % (rule, ", ".join(unknown_months[:6]) + (" …" if len(unknown_months) > 6 else ""),
-                                                   ", ".join(series.unknown[:3])))
+        what = ", ".join(series.unknown[:3])
+        if series.by_method:
+            from valuation import text
+            what = "; ".join(text(u) for u in whys.values())
+        res.info.append(tr("s_wert_unbekannt") % (rule, ", ".join(unknown_months[:6]) + (" …" if len(unknown_months) > 6 else ""), what))
+    if later:
+        res.info.append(tr("s_wert_wartet") % (rule, ", ".join(later[-6:]), later_why))
     if monthly:          # what is open now is booked at the end of the month
         preview["diff"] = round(sum(p.amount for p in res.proposals if p.account_uuid == target.uuid), 2)
 
@@ -1693,10 +1727,13 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
 
 def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Optional[Dict[str, str]] = None,
                  config: Optional[dict] = None, skip: Optional[set] = None, edits: Optional[Dict[str, dict]] = None,
-                 owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None, auto: bool = False) -> RuleResult:
+                 owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None, auto: bool = False, circle: bool = False,
+                 stakes: Optional[Dict[str, str]] = None) -> RuleResult:
     """One company (an area of the kind "Gesellschaft"): the participation account follows share x value of the company (its
-    accounts without the partners' equity), from "Buchen ab" of the company on (retroactive_from). The account mirrors are
-    planned before (plan_account_mirror), so what was mirrored into the company counts in its value."""
+    accounts without the partners' equity; or by the method chosen for it: valuation.py), from "Buchen ab" of the company on
+    (retroactive_from). The account mirrors are planned before (plan_account_mirror), so what was mirrored into the company
+    counts in its value. circle: it holds itself through other companies; stakes: participation account -> its company (both
+    only for a chosen method and the steps shown)."""
     seen = seen or Seen()
     res = RuleResult()
     roles = roles or {}
@@ -1719,13 +1756,16 @@ def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Opti
             accs = [a for a in area["leaves"] if roles.get(a.uuid) not in VALUE_OFF]
             share = float(anteil)
             pct = ("%.4f" % (share * 100)).rstrip("0").rstrip(".").replace(".", ",")
-            series = ValueSeries(ledger, accs, config, share)
+            from valuation import Valued, method          # imported late (it imports rules)
+            valued = Valued(ledger, area, cfg, roles, config, share, today, circle, stakes)
+            series = valued if method(cfg) != "area" else ValueSeries(ledger, accs, config, share)
+            res.values[str(area["id"])] = valued.derive(None)          # (before its own bookings: they are no part of it)
             begin = (series.change_days[0] if series.change_days else None) if start == "all" else start
             # a value that changed through a new transaction of the company (or a new booking planned now) is new on its day
             fresh_from = None if seen.max_id is None else min(
                 (t.booking_date for a in accs for t in ledger.transactions(a.uuid) if seen.new_tx(t)), default=None)
             _keep_value(ledger, res, rule, target, series, cfg, today, payee,
-                        lambda v, tag, want: _fill(DEFAULT_TEXTS["value_text"], share=pct, source=name, value=fmt_eur(v), target=fmt_eur(want), tag=tag),
+                        lambda v, tag, want: _fill(DEFAULT_TEXTS["value_text"], share=pct, source=name + valued.label(), value=fmt_eur(v), target=fmt_eur(want), tag=tag),
                         pv, skip, str(area["id"]), edits, seen, begin, fresh_from, auto)
             res.preview.append(pv)
     return res
@@ -1791,6 +1831,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
             pv.setdefault("booked_ids", booked_ids(r.booked))          # ... those in MoneyMoney: for "Umsätze & Belege"
         total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting; total.waited += r.waited
         total.waits += r.waits
+        total.values.update(r.values)
         total.warnings += [w for w in r.warnings if w not in total.warnings]          # a waiting company: named once
     # order: loans first (they change the values of the companies), then mirrors, counter bookings and participations
     for i, cfg in enumerate(config.get("loans", []) or []):
@@ -1811,7 +1852,13 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
         shared: dict = {}                             # then counter bookings: what a mirror brings into a target is one there
         for c in cs:
             add(_review(plan_counter(ledger, c, today, config, skip | hold, edits, owner, seen, auto, shared), c))
-        for cfg in companies:
+        from valuation import chosen, order, stale_stakes, stakes_of
+        ranks, circle = order(ledger, companies, areas)
+        held = stakes_of(ledger, companies)
+        if not chosen(config):                        # (with a method chosen: a company before the one that holds it, whose value it is part of)
+            ranks = list(range(len(companies)))
+        for n in ranks:
+            cfg = companies[n]
             if not cfg.get("participation") or cfg.get(HELD_KEY):
                 continue
             area = areas.get(str(cfg.get("area")))
@@ -1820,5 +1867,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
                 if w not in total.warnings:
                     total.warnings.append(w)
                 continue
-            add(_review(plan_company(ledger, cfg, area, today, roles, config, skip | hold, edits, owner, seen, auto), cfg))
+            add(_review(plan_company(ledger, cfg, area, today, roles, config, skip | hold, edits, owner, seen, auto,
+                                     n in circle, held), cfg))
+        stale_stakes(total.values)
     return total

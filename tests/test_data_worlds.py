@@ -49,6 +49,8 @@ import service                        # noqa: E402
 from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
 import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
+import valuation                      # noqa: E402
+from test_valuation import adds_up    # noqa: E402
 import receipts                       # noqa: E402
 import rental_form                    # noqa: E402
 import deadlines                      # noqa: E402
@@ -511,6 +513,26 @@ def check_investment_links(t, run):
         t.assertEqual(invs(), before, "a category taken away from a stake: the investments not as before")
 
 
+def check_company_values(t, run, ds):
+    """What each company is worth (Investitionen, Buchungsregeln): by the method set for it, every line adding up to the next sum
+    and to your share, to the cent -- or unknown with a reason; the bookings named for it have no category; the rules page
+    shows the value its rule books."""
+    cfg, ids = run.app.config, {x.id: x for x in run.app.ledger.txs}
+    how = {str(c["area"]): (c.get("valuation") or {}).get("method", "area") for c in cfg.get("companies") or [] if c.get("participation")}
+    code, pv = run.call("/api/rules/preview", {"config": copy.deepcopy(cfg)})
+    t.assertEqual(code, 200, pv)
+    soll = {p["area"]: p["soll"] for p in pv["preview"] if p["kind"] == "participation"}
+    for values in (ds["valuations"], pv["values"]):
+        finite(values, "valuations")
+        for area, d in values.items():
+            t.assertEqual((d["area"], d["method"]), (area, how[area]))
+            adds_up(t, d)
+            t.assertTrue(all(ids[x].category_path == "" for x in d["ids"] if x > 0), area)
+            t.assertTrue(all(valuation.text(r) != r[0] for r in d["unknown"] + d["notes"] + [x["lbl"] for x in d["lines"] if x.get("lbl")]), d)
+    for area, d in pv["values"].items():
+        t.assertEqual(soll[area], d["target"], area)
+
+
 def check_after_tax(t, run):
     """A property with an active calculation has its account after tax: each year's tax is its result in the tax overview (its
     area, its object: the last level of its linked branch, wherever that stands) at the calculation's rate, a loss saving tax; the
@@ -594,6 +616,7 @@ def check_requests(t, run, ds):
     check_doubt_groups(t, run)
     check_investment_links(t, run)
     check_after_tax(t, run)
+    check_company_values(t, run, ds)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):

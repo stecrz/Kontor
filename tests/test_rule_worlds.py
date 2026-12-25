@@ -341,11 +341,60 @@ class RuleWorlds(test_fuzz.FuzzTests):
         MockBridge.state = {"accounts": copy.deepcopy(w.raw), "txs": [copy.deepcopy(t) for t in w.txs]}
         MockBridge.instances = []
         self.cfg = w.config(self.dir)
+        self.valued(seed)
         self.store.save("config.json", self.cfg)
         self.store.save("state.json", {})
         self.frozen = {t["id"]: copy.deepcopy(t) for t in self.txs()}
         self.payments, self.later = [], []
         return rnd
+
+    def valued(self, seed):
+        """Some companies valued by a method of their own (valuation.py): net asset value with market values for the property from
+        some day on, with or without limited liability; or EBITDA x multiple -- known where rent came in for twelve months and no
+        payment in them lacks a category. Drawn apart: a seed keeps its world -- and those a night found before stay as they were."""
+        vr = random.Random("valuation %d" % seed)
+        for n, cs in enumerate(self.w.co.values()):
+            cs["value"], cs["worths"], cs["limited"] = "area", [], False
+            if cs["kind"] != "rule" or seed in F.FOUND or seed in W.LEGACY or vr.random() > 0.35:
+                continue
+            cs["value"], cs["limited"] = vr.choice(["substance", "substance", "ebitda"]), vr.random() < 0.5
+            v = {"method": cs["value"]}
+            if cs["value"] == "substance":
+                span = (self.w.today - self.w.start).days
+                cs["worths"] = sorted({self.w.start + timedelta(days=vr.randint(0, span)): vr.choice([0.0, 99999.99, 750000.0, 1400000.5]) for _ in range(vr.randint(0, 3))}.items())
+                v["worths"] = [{"account": F.uid(cs["immo"]) + " | Objekt", "amount": x, "from_date": d.isoformat(), "reason": "Gutachten"} for d, x in cs["worths"]]
+            else:
+                cs["factor"] = vr.choice([4, 6.5])
+                v["multiples"] = [{"from_date": "", "factor": cs["factor"]}]
+            next(c for c in self.cfg["companies"] if c["area"] == F.uid(cs["group"]))["valuation"] = v
+            if cs["limited"]:
+                next(a for a in self.cfg["areas"] if a["id"] == F.uid(cs["group"]))["form"] = "corporation"
+            self.w.notes.append("%s by %s%s %s" % (cs["name"], cs["value"], " limited" if cs["limited"] else "", cs["worths"]))
+        self.cfg = core.merged_config(self.cfg)
+
+    @staticmethod
+    def worth(led, cs, day=None):
+        """What a company is worth at the end of a day (None: now): its accounts' balances, the property at its market value
+        from that value's day on -- or twelve finished months' rent x multiple with its accounts (None: unknown -- fewer months, a
+        payment without a category, no earnings); with limited liability never below nothing. Computed here without Kontor's code."""
+        total = 0.0
+        if cs["value"] == "ebitda":
+            at, own = day or core.date.today(), led.transactions(F.uid(cs["kk"]))
+            to = at if at.month != (at + timedelta(days=1)).month and day is not None else date(at.year, at.month, 1) - timedelta(days=1)
+            since = date(to.year, 1, 1) if to.month == 12 else date(to.year - 1, to.month + 1, 1)
+            within = [t for t in own if since <= t.booking_date <= to]
+            rent = round(sum(t.amount for t in within if t.category_path == "Miete"), 2)
+            if not own or min(t.booking_date for t in own) >= date(since.year + since.month // 12, since.month % 12 + 1, 1) \
+                    or [t for t in within if not t.category_path] or rent <= 0:
+                return None
+            total = exact(rent, cs["factor"])
+        for a in led.descendants(F.uid(cs["group"])):
+            if cs["value"] == "ebitda" and a.uuid == F.uid(cs["immo"]):          # (what the business earns its rent with: in the multiple)
+                continue
+            x = led.accounts[a.uuid].balance if day is None else led.balance_at(a.uuid, day)
+            entered = [v for d, v in cs["worths"] if day is None or d <= day] if a.uuid == F.uid(cs["immo"]) else []
+            total += entered[-1] if entered else x
+        return max(round(total, 2), 0.0) if cs["limited"] and cs["value"] != "area" else round(total, 2)
 
     # -- payments between you and a company with a mirror (drawn apart from the world's steps: a seed keeps its steps) -------
     PAID = PAID
@@ -450,14 +499,19 @@ class RuleWorlds(test_fuzz.FuzzTests):
         for c, cs in self.w.co.items():
             if cs["kind"] != "rule":
                 continue
-            members = [a.uuid for a in led.descendants(F.uid(cs["group"]))]
+            today = rules.plan_all(led.fork(), core.merged_config(self.cfg), self.today).values[F.uid(cs["group"])]
+            self.assertEqual((today["value"], bool(today["unknown"])), (self.worth(led, cs), self.worth(led, cs) is None), "%s: %s %s" % (where, c, today))
             # the value to the cent, then share x value -- exactly, half a cent up
             if cs["cycle"] == "daily":
-                value = sum(led.accounts[u].balance for u in members)
+                value = self.worth(led, cs)
+                if value is None:                           # unknown today: what was booked last stays, nothing is proposed (checked by settle)
+                    continue
                 self.assertAlmostEqual(led.accounts[F.uid(cs["stake"])].balance, exact(value, cs["share"]), 2, "%s: %s participation" % (where, c))
             else:
                 end_of = date(self.today.year, self.today.month, 1) - timedelta(days=1)
-                then = sum(led.balance_at(u, end_of) for u in members)
+                then = self.worth(led, cs, end_of)
+                if then is None:
+                    continue
                 if cs["retro"] not in ("", "all") and date.fromisoformat(cs["retro"]) > end_of:
                     then = 0.0                              # booked from this month on: nothing due before its end
                 self.assertAlmostEqual(led.balance_at(F.uid(cs["stake"]), end_of), exact(then, cs["share"]), 2,
@@ -617,7 +671,7 @@ class RuleWorlds(test_fuzz.FuzzTests):
         tag = rules.value_tag_of(self.today)                # (today's own only where the month ends left a difference)
         dated = [t for t in new if t["accountUuid"] == F.uid(cs["stake"]) and any(m.startswith(tag) for m in marks_in(t.get("purpose")))]
         led = core.fetch(MockBridge(True), self.cfg, self.today)
-        value = sum(led.accounts[a.uuid].balance for a in led.descendants(area))
+        value = self.worth(led, cs)
         self.assertAlmostEqual(led.accounts[F.uid(cs["stake"])].balance, exact(value, cs["share"]), 2, at + ": not share x today's value")
         self.assertAlmostEqual(led.accounts[F.uid(cs["stake"])].balance, pv["soll"], 2, at + ": not the Soll shown")
         st = self.store.load("state.json") or {}
