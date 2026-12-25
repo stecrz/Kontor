@@ -7670,7 +7670,7 @@ async function vBuchhaltung(id) {
   if (id === 'figures') return buFigures();
   if (id) {
     try { [BU.r, BU.file] = await Promise.all([api('/api/accounting'), api('/api/accounting/file?id=' + encodeURIComponent(id))]); }
-    catch (e) { if (e.status !== 404) throw e; return `<div class="banner err">${esc(e.message)}</div><a href="#accounting">${t('bu_alle')}</a>`; }
+    catch (e) { if (e.status !== 404) throw e; BU.file = null; return `<div class="banner err">${esc(e.message)}</div><a href="#accounting">${t('bu_alle')}</a>`; }
     return buFileHtml(BU.file);
   }
   BU.r = await api('/api/accounting'); BU.file = null;
@@ -16004,9 +16004,8 @@ function asPage() {
     const d = $('#drawer'); if (d.classList.contains('open')) text += '\n\n[' + t('ki_seitenfenster') + ']\n' + (d.innerText || '').slice(0, 2500);
   }
   const ti = $('#page-title').firstChild;
-  return {route: location.hash || '#overview', title: (ti && ti.textContent) || '', area: S.area || '', text};
+  return {route: location.hash || '#overview', title: (ti && ti.textContent) || '', area: (S.tab === 'accounting' && ((BU.file || {}).area || BU.ent)) || S.area || '', text};          // (Buchhaltung: the company of the file open, else the one picked there)
 }
-const asRefPre = refs => (refs || []).map(r => `[${r.label}]\n${r.text}\n`).join('');          // what a question referred to, for the conversation so far
 const refSend = r => ({label: r.label, page: r.page, text: r.text, go: r.go || null, ex: r.ex || []});          // what goes to Kontor (not what is for the clipboard)
 async function asSend(text, given) {
   // given: messages that waited on this page (asFlush) -- their references and files instead of those in the field
@@ -16015,7 +16014,8 @@ async function asSend(text, given) {
   if ((!text && !files.length) || AS.busy) return;
   asbAsk();          // (still within your click or Enter: a browser asks only then)
   if (AS.list) { AS.list = false; asHead(); }
-  const hist = AS.msgs.map(x => ({role: x.role, text: x.role === 'user' ? asRefPre(x.refs) + (x.files || []).map(f => `[${f.name}]\n`).join('') + x.text : asText(x)})).filter(x => x.text).slice(-12);
+  const hist = AS.msgs.map(x => x.role === 'user' ? {role: x.role, text: x.text, refs: (x.refs || []).map(refSend), files: (x.files || []).map(f => ({name: f.name}))} : {role: x.role, text: asText(x)})
+    .filter(x => x.text || (x.files || []).length).slice(-12);          // the conversation so far, where Kontor no longer has it (what was referred to apart from the text: it is data)
   const m = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0};
   const um = Object.assign({role: 'user', text, at: asNow()}, refs.length ? {refs} : {}, files.length ? {files: files.map(f => ({name: f.name}))} : {});
   AS.msgs.push(um, m);
@@ -16023,7 +16023,7 @@ async function asSend(text, given) {
   AS.busy = true; AS.stopEarly = false; if (!given) { AS.refs = []; AS.files = []; } asRefsDraw(); asMsgs(true);
   try {
     const web = AS.msgs.some(x => (x.parts || []).some(p => p.k === 'web' && asWebFetched(p)));          // web text in it: no changes (Kontor knows it; told again after a restart)
-    const receipt_text = AS.msgs.slice(0, -2).some(x => (x.files || []).length > 0);          // ... and a file's text (given with an earlier question): a note from an answer waits for the click
+    const receipt_text = AS.msgs.slice(0, -2).some(x => x.foreign || (x.files || []).length > 0);          // ... and a file's text (given with an earlier question, read from a company's books): a note from an answer waits for the click
     const ids = [];          // the receipts first, each on its own (in memory at Kontor until the question that names them)
     for (const f of files) ids.push((await api('/api/assistant/attach', {name: f.name, content: await asFileB64(f)})).id);
     if (gen !== AS.gen) return;          // another conversation on screen meanwhile (the files were still on their way): not asked
@@ -16140,6 +16140,7 @@ async function asPoll(m, job, replay) {
       if (Date.now() - since > 600000) { m.parts.push({k: 'err', text: e.message}); m.state = 'error'; break; }
       await new Promise(x => setTimeout(x, Math.min(5000, 1000 * ++fails))); continue;
     }
+    if (r.receipt_text) m.foreign = true;
     if (r.elapsed != null && m.state === 'run') m.t0 = Date.now() - r.elapsed * 1000;          // (its clock from Kontor's own count: right after a reload, from an iPhone)
     for (const ev of r.events || []) { n = Math.max(n, ev.n || 0); asEvent(m, ev, job, old, conv); }
     if (AS.job === job) { const was = JSON.stringify(AS.wait.map(w => w.id || w.lid)); asWaitTake(job, r.waiting); if (!(r.events || []).length && JSON.stringify(AS.wait.map(w => w.id || w.lid)) !== was) asMsgs(); }          // what waits with it (written here or on another device)

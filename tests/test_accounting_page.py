@@ -575,6 +575,22 @@ class PageTests(unittest.TestCase):
             self.assertEqual((pg.evaluate("window.SENT"), pg.evaluate("!document.querySelector('#toast').classList.contains('hidden') && document.querySelector('#toast').textContent.includes('Geheim')")), (1, False))
         self._page(check)
 
+    def test_whose_books_the_assistant_is_asked_about(self):
+        """Another company picked on the page than the area chosen above: a question without a name is about the one on screen."""
+        def check(pg, app, store, dialogs):
+            one, two = list(service.accounting_areas(app))[:2]
+            pg.evaluate("a => { S.area = a; }", one)
+            self.go(pg, "#accounting/figures"); pg.select_option("#bu-ent", two); T.until(pg, "BU.st && BU.st.area === '%s'" % two)
+            self.assertEqual(pg.evaluate("[asPage().area, S.area]"), [two, one])
+            fid = app.books.add(one, "SuSa.csv", "Summen- und Saldenliste Oktober 2026\nKonto;Bezeichnung;Saldo\n1200;Bank;1,00\n0800;Gezeichnetes Kapital;-1,00\n".encode())["id"]
+            self.go(pg, "#accounting/" + fid)          # (a file of the first one, with the second still picked)
+            self.assertEqual(pg.evaluate("[asPage().area, BU.ent]"), [one, two])
+            self.go(pg, "#accounting/figures")
+            self.assertEqual(pg.evaluate("asPage().area"), two)
+            self.go(pg, "#overview")
+            self.assertEqual(pg.evaluate("asPage().area"), one)
+        self._page(check)
+
     def test_no_company(self):
         def change(cfg):
             for b in cfg["areas"]:

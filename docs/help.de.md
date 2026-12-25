@@ -915,6 +915,8 @@ Unter **Buchhaltung → Kennzahlen** stehen die wichtigsten Zahlen einer Gesells
 
 Verglichen wird mit demselben Stichtag des Vorjahres, sonst mit dem letzten Jahresende. Liegen SuSa und BWA für denselben Zeitraum vor, zählt die SuSa; weicht die BWA ab, steht der Unterschied unter **Zu beachten** – ebenso, was in den Dateien noch offen ist.
 
+Der [KI-Assistent](#assistant) liest diese Zahlen auch und kann sie erklären, etwa „Warum ist der Rohertrag gesunken?“.
+
 <a id="accounting-beside"></a>
 ### Posten ohne Bankkonto
 
