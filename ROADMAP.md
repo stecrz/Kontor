@@ -2257,9 +2257,10 @@ Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
   auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD), die Mieterhöhung nach Index und die Nebenkostenabrechnung;
-  fehlt: die Nebenkostenabrechnung mit Umsatzsteuer als E-Rechnung (Pflicht wie dort:
-  ab 2027 bei mehr als 800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG);
+  Dauermietrechnung und die Nebenkostenabrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD: Pflicht ab 2027 bei mehr als
+  800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG) und die Mieterhöhung nach Index; zu prüfen:
+  das BMF-Schreiben vom 15.10.2026 im Wortlaut (die Vorauszahlungen stehen als Summe im Feld dafür und mit ihrer Steuer im
+  Hinweistext – beide Wege erlaubt es nach DIHK und ZDH; das Original war beim Umsetzen nicht erreichbar);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
   sobald es ihn gibt (der von 2025 erschien im September 2025);

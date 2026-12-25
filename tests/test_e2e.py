@@ -17434,6 +17434,11 @@ class PageLogicBrowserTest(unittest.TestCase):
                                  {"from": "2026-12", "utilities": 112.0, "net": 9300.0, "reason": "utilities"})
                 # made only by holding the button
                 pg.wait_for_selector(".nk-make")
+                # free of tax: no word of an e-invoice; with VAT it is said, or what is missing for it
+                self.assertNotIn("E-Rechnung", pg.inner_text("#nk-root"))
+                said = pg.evaluate("""() => [[], ['address']].map(e => { const d = document.createElement('div');
+                    d.innerHTML = nkLetter(immoOf('o1'), NK.st, Object.assign({}, NK.st.leases[0], {e_invoice: e})); return d.textContent; })""")
+                self.assertIn("zugleich die E-Rechnung", said[0]); self.assertRegex(said[1], "nicht als E-Rechnung: die Anschrift des Mieters")
                 pg.click(".nk-make"); pg.wait_for_timeout(300)
                 self.assertEqual(app.letters_issued(), [])
                 pg.click(".nk-make", delay=HELD)

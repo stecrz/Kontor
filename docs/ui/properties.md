@@ -477,7 +477,8 @@ lease; the statement then names it.
 Vorschau (PDF, marked, no number, nothing kept), Abrechnung erstellen (held): the next number of the area's series, the PDF in
 the receipt folder under Export/Dokumente, kept in Kontor's register and linked under Dokumente; the lease no longer counts as
 due. Only after the period, every category confirmed, every value entered, the advances paid known and the area's letterhead
-complete (else the reason below). Erledigt: for a statement made elsewhere.
+complete (else the reason below). Erledigt: for a statement made elsewhere. A lease with VAT: the PDF is an e-invoice as well
+(ZUGFeRD): the costs in full with their VAT, the advances deducted; what is missing for it stands below, as with the invoice.
 
 ## properties.documents — Dokumente
 Single files on the Mac linked to this investment (a property's tab Dokumente, the card Dokumente on the page of another

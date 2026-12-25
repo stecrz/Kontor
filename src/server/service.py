@@ -765,8 +765,11 @@ def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Opti
     made: Dict[str, List[dict]] = {}
     for x in app.letters_issued():
         if x.get("kind") == "statement" and x.get("property") == pid and x.get("period") == period:
-            made.setdefault(str(x.get("lease")), []).append({k: x.get(k) for k in ("number", "date", "balance", "total", "file")})
+            made.setdefault(str(x.get("lease")), []).append({k: x.get(k) for k in ("number", "date", "balance", "total", "file", "e_invoice")})
     st = service_charges.statement(cfg, period, lzs, rows, paid, made, today, vat_on)
+    comp = app.letter_company(next((a for a in app.config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == area_id), {}))
+    for x in st["leases"]:                                      # does its letter carry its figures as an e-invoice too? (None: free of tax)
+        x["e_invoice"] = letters.e_invoice(comp, next(lz for lz in lzs if lz["id"] == x["id"]))
     ids = {b["id"] for b in st["bookings"]}
     with_receipt: Dict[int, int] = {}
     for e in Belege(app.store, app.config).entries() if ids else []:
@@ -3167,7 +3170,7 @@ class App:
             entry = {"number": no, "kind": "statement", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
                      "tenant": lz["tenant"], "period": period, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
                      "costs": row["costs"], "vat": row["vat"], "total": row["total"], "prepaid": row["prepaid"], "balance": row["balance"],
-                     "rate": row["rate"], "company": comp["name"]}
+                     "rate": row["rate"], "company": comp["name"], "e_invoice": letters.e_invoice(comp, lz) == []}
             try:
                 with os.fdopen(fd, "wb") as f:
                     f.write(pdf)
