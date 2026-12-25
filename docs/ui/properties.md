@@ -230,7 +230,8 @@ repayments monthly from a month and single ones, "Sondertilgung höchstens p. a.
 is above it is left out and said –, "Tilgungsfrei bis" = interest only up to that month, fixed rate until, follow-up rate and
 "Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left; 0 %: the interest
 alone, the debt stays –, maturity, start,
-settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account).
+settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account). The small line under an input
+(✎; a loan's last field) = the user's note or source; it counts for nothing.
 
 ### properties.calc.kpis — Kennzahlen
 Without a purchase price and without rent there is nothing to calculate: "Noch nichts zu rechnen: Kaufpreis und Miete eintragen."
@@ -286,7 +287,7 @@ its inputs as they stand on screen (not saved yet: tag "ungespeichert"), the oth
 One column per scenario, in the menu's order (tinted: the one chosen; "aktiv": the active one). Annahmen: Kaufpreis; Gesamtinvestition
 and Eigenkapital inkl. NK as under Kennzahlen; Darlehen = sum of the loans; Zins Ø = the loans' starting interest weighted by amount;
 Nettokaltmiete / Monat at the start; Leerstand; Wertentwicklung p. a.; Verkauf bzw. Ende = the sale year, or the horizon's last year
-"(bewertet)" when the property is only valued there. Ergebnis: Bruttomietrendite to Break-even-Vermietung as under Kennzahlen;
+"(bewertet)" when the property is only valued there; dotted: the note or source written beside that input. Ergebnis: Bruttomietrendite to Break-even-Vermietung as under Kennzahlen;
 Cashflow kumuliert (Ende) = the yearly Cashflow summed to the last year (the proceeds not in it); Restschuld (Ende) and LTV (Ende) =
 debt left and debt ÷ value at the last year's end; the IRRs and Vervielfachung as under Rendite und Verkauf; Erlös nach Steuern =
 the proceeds less the tax on the sale. "–": no value, or the scenario cannot be computed (its error below the table).

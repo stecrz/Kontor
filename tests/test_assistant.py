@@ -2811,11 +2811,12 @@ class Tools(_Assist):
         # real estate: nothing calculated yet, then a calculation as the page shows it
         self.assertEqual(self.tool("get_real_estate")["properties"], [])
         code, r = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": T.F.uid("ga"), "category": "Vermietung \\ Parkweg"})
-        self.call("/api/properties", {"action": "calc_save", "id": r["property"]["id"], "calc": {"name": "Basis", "inputs": T.GA_EINGABEN}})
+        self.call("/api/properties", {"action": "calc_save", "id": r["property"]["id"], "calc": {"name": "Basis", "inputs": dict(T.GA_EINGABEN, notes={"purchase_price": "Exposé vom Mai"})}})
         self.app.rebuild_report(wait=True)
         im = self.app.dataset()["real_estate"][0]
         re_ = self.tool("get_real_estate", {"property": "park"})["properties"][0]
         self.assertEqual((re_["property"], re_["area"], re_["calculation"]), ("Parkweg", "Alpha GbR", "Basis"))
+        self.assertEqual(re_["input_notes"], {"purchase_price": "Exposé vom Mai"})          # (where an assumption comes from, in the user's words)
         for k in ("purchase_price", "gross_rental_yield", "irr", "cashflow_year1", "debt_service_month"):
             self.assertEqual(re_["figures"][k], im["figures"][k], k)
         self.assertEqual([y["year"] for y in re_["years"]][:3], [j["year"] for j in im["years"][:3]])

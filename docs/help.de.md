@@ -671,6 +671,8 @@ Unter Investitionen je Mietobjekt (Wohnung, Haus) auch die Vorausrechnung: ein O
 - Darlehen: Annuität, Tilgungsdarlehen oder endfällig; Abrechnung monatlich wie bei Banken oder jährlich auf den Stand 1. Januar wie bei Verkäuferdarlehen; tilgungsfreie Anfangszeit; Sondertilgungen laufend oder einzeln, mit der Grenze des Vertrags je Jahr (was darüber liegt, rechnet Kontor nicht und sagt es); Zinsbindung mit Anschlusszins und Anschlusstilgung (dann eine neue Rate auf die Restschuld; bei 0 % nur der Zins), Fälligkeit mit Rückzahlung.
 - Gesellschafter mit Anteil und Steuersatz – gehört die Immobilie einer Personengesellschaft, die ihre Gesellschafter unter [Bereiche](#areas) nennt, kommen sie von dort, für alle Szenarien gleich; eine eigene Liste nur, wenn ein Szenario andere Anteile durchspielen soll –, Ausschüttung, Wertentwicklung; Verkauf zum Ende eines Jahres – die Rechnung endet dann – zum Objektwert oder zu einem Vielfachen der Jahresmiete, mit Verkaufskosten und Vorfälligkeitsentschädigung; der Gewinn privat nur innerhalb von 10 Jahren versteuert, im Betriebsvermögen immer.
 
+Woher eine Zahl kommt – Exposé, Mietvertrag, Angebot der Bank, eigene Annahme –, schreibst du mit **✎** daneben: Die Notiz steht klein unter dem Feld (beim Darlehen als letztes Feld), gehört zum Szenario, kommt mit in die Excel-Datei und erscheint unter Vergleich, wenn du auf die Annahme zeigst. So weißt du auch nach Jahren noch, worauf die Rechnung beruht.
+
 Ungültige Eingaben weist Kontor mit dem Feldnamen ab.
 
 ![Immobilien](img/de/property.png)

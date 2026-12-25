@@ -7406,6 +7406,32 @@ function vImmobilie(id) {
   else h += vImmoDokumente(im);
   return h;
 }
+// Where an input comes from -- an offer, the lease, a guess: one line of your own under its field, written with the ✎ beside it. Part of
+// the scenario (inputs.notes: the input's path -> the text; a cost item's in the item itself), so it goes with every copy and into Excel
+const imNoteItem = key => { const m = /^costs\.items\.(\d+)$/.exec(key); return m ? ((IM.edit.costs || {}).items || [])[+m[1]] : null; };
+const imNote = key => String((/^costs\.items\./.test(key) ? (imNoteItem(key) || {}).note : (IM.edit.notes || {})[key]) || '');
+function imNoteSet(key, text) {
+  const v = text.trim(), it = imNoteItem(key), o = it || (IM.edit.notes = IM.edit.notes || {}), k = it ? 'note' : key;
+  if (v) o[k] = v; else delete o[k];
+  if (!it && !Object.keys(o).length) delete IM.edit.notes;          // (none left: the inputs as they were before the first)
+}
+const imNoteBtn = (key, label) => `<button type="button" class="ghost small im-note${imNote(key) ? ' on' : ''}" title="${esc(t('im_notiz_tip', label))}" aria-label="${esc(t('im_notiz') + ': ' + label)}">✎</button>`;
+const imNoteLine = key => imNote(key) ? `<div class="im-note-t" title="${esc(imNote(key))}">${esc(imNote(key))}</div>` : '';
+// its field opens in place of the line; Enter or leaving it keeps the text (empty: no note), Escape leaves it as it was
+function imNoteEdit(box) {
+  const key = box.dataset.nf, was = $('.im-note-i', box); if (was) { was.focus(); return; }
+  const line = $('.im-note-t', box), el = document.createElement('input'), btn = $('.im-note', box);
+  Object.assign(el, {type: 'text', className: 'im-note-i', maxLength: 300, value: imNote(key), placeholder: t('im_notiz_ph')}); el.setAttribute('aria-label', btn.getAttribute('aria-label'));
+  if (line) line.replaceWith(el); else box.appendChild(el);
+  let done = false;
+  const close = (keep, back) => {
+    if (done) return; done = true;
+    if (keep) imNoteSet(key, el.value);
+    el.insertAdjacentHTML('afterend', imNoteLine(key)); el.remove(); btn.classList.toggle('on', !!imNote(key)); if (back) btn.focus();
+  };
+  el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(ev.key === 'Enter', true); } });
+  el.addEventListener('blur', () => close(true)); el.focus();
+}
 function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
   let h = `<div class="row tight"><label class="im-kalk-l">${t('szenario')} <select id="im-kalk" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
@@ -7414,8 +7440,9 @@ function vImmoKalk(im, k) {
   const e = IM.edit;
   // a partnership naming its partners (Konten & Regeln -> Bereiche): the scenario takes them from there, unless it keeps its own
   const ab = areaPartners(im), fromArea = !!ab && e.partners_from_area !== false;
-  const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label><input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`; };
-  const sel = (path, label, options, hqk) => `<label>${label}${hqk ? hq(hqk) : ''}</label><select data-p="${path}">${options.map(([v, l]) => `<option value="${v}" ${String(get(e, path) ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const noted = (path, label, field) => path === 'name' || path === 'partners_from_area' ? `<div class="im-f">${field}</div>` : `<div class="im-f" data-nf="${path}" data-nl="${esc(label)}">${field}${imNoteBtn(path, label)}${imNoteLine(path)}</div>`;
+  const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label>${noted(path, label, `<input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`)}`; };
+  const sel = (path, label, options, hqk) => `<label>${label}${hqk ? hq(hqk) : ''}</label>${noted(path, label, `<select data-p="${path}">${options.map(([v, l]) => `<option value="${v}" ${String(get(e, path) ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
   h += `<div class="immo-grid" data-ex="properties.calc"><div class="card" data-ex="properties.calc.inputs"><h3>${t('eingaben')} <span class="muted" style="text-transform:none;letter-spacing:0">${t('szenario_0', esc(k ? k.name : t('neu')))}</span></h3><div class="immo-form">
     <h4>${t('objekt')}</h4>
     ${inp('name', t('bezeichnung'), 'text')}${sel('kind', t('art'), [['commercial', t('gewerbe')], ['housing', t('wohnen')]])}${inp('area_sqm', t('flaeche_m2'), 'number', {step: '0.1'})}${inp('units', t('einheiten'), 'number', {step: '1'})}
@@ -7429,7 +7456,7 @@ function vImmoKalk(im, k) {
     ${sel('rent.index.kind', t('anpassung'), [['cpi', t('indexmiete_vpi')], ['percent', t('feste_steigerung_p_a')], ['none', t('keine_wahl')]], 'immo_index')}
     ${inp('rent.index.cpi_base', t('vpi_bei_letzter_anpassung'), 'number', {step: '0.1'})}${inp('rent.index.cpi_current', t('vpi_aktuell'), 'number', {step: '0.1'})}${inp('rent.index.cpi_increase_percent', t('vpi_annahme_p_a'), 'number', {step: '0.1'})}${inp('rent.index.factor', t('weitergabe_faktor_01'), 'number', {step: '0.05'})}${inp('rent.index.threshold_percent', t('schwelle'), 'number', {step: '0.5'})}${inp('rent.index.increase_percent', t('feste_steigerung_p_a'), 'number', {step: '0.1'})}
     <h4>${t('kosten')}</h4>
-    ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}</div><div id="im-kposten">${((e.costs || {}).items || []).map((x, i) => `<div class="row tight" data-kp="${i}"><label class="im-ges-f"><span>${t('im_kostenposten')}</span><input type="text" data-p="costs.items.${i}.name" value="${esc(x.name || '')}" maxlength="200" style="width:160px"></label><label class="im-ges-f"><span>${t('im_betrag_pa')}</span><input type="number" step="10" data-p="costs.items.${i}.amount_pa" value="${esc(x.amount_pa ?? '')}" style="width:110px"></label><button class="ghost small im-kp-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('im_kostenposten_entfernen', x.name || ''))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-kp-add" class="small secondary" title="${esc(t('im_kostenposten_tip'))}">${t('im_kostenposten_hinzu')}</button></div><div class="immo-form">${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine_wahl')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
+    ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}</div><div id="im-kposten">${((e.costs || {}).items || []).map((x, i) => `<div class="row tight" data-kp="${i}" data-nf="costs.items.${i}" data-nl="${esc(x.name || t('im_kostenposten'))}"><label class="im-ges-f"><span>${t('im_kostenposten')}</span><input type="text" data-p="costs.items.${i}.name" value="${esc(x.name || '')}" maxlength="200"></label><label class="im-ges-f"><span>${t('im_betrag_pa')}</span><input type="number" step="10" data-p="costs.items.${i}.amount_pa" value="${esc(x.amount_pa ?? '')}" style="width:110px"></label>${imNoteBtn(`costs.items.${i}`, x.name || t('im_kostenposten'))}<button class="ghost small im-kp-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('im_kostenposten_entfernen', x.name || ''))}">✕</button>${imNoteLine(`costs.items.${i}`)}</div>`).join('')}</div><div class="row tight"><button id="im-kp-add" class="small secondary" title="${esc(t('im_kostenposten_tip'))}">${t('im_kostenposten_hinzu')}</button></div><div class="immo-form">${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine_wahl')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
     <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4>${ab ? sel('partners_from_area', t('im_ges_quelle'), [['true', t('im_ges_aus_bereich', esc(ab.name))], ['false', t('im_ges_eigene')]], 'immo_ges_quelle') : ''}</div>${fromArea ? `<div id="im-ges" class="im-ges-ro"><table class="plain"><thead><tr><th>${t('name')}</th><th class="num">${t('anteil_3')}</th><th class="num">${t('steuersatz')}</th></tr></thead><tbody>${ab.partners.map(g => `<tr><td>${esc(g.name || '')}${g.me ? ` <span class="tag">${t('b_ges_ich')}</span>` : ''}</td><td class="num">${g.share_percent == null ? '–' : FN(g.share_percent)}</td><td class="num">${FN(g.tax_rate_percent ?? 42)}</td></tr>`).join('')}</tbody></table><a href="#accounts/areas" class="small">${t('im_ges_bearbeiten')}</a></div>` : `<div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><label class="im-ges-f"><span>${t('name')}</span><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" style="width:140px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" style="width:110px"></label><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>`}
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}${inp('sale.price_factor', t('im_verkaufsfaktor'), 'number', {step: '0.5', min: '0', placeholder: esc(t('im_verkaufsfaktor_leer')), hq: 'immo_verkaufsfaktor'})}${inp('sale.prepayment_penalty', t('im_vorfaelligkeit'), 'number', {step: '100', min: '0'})}${sel('sale.tax_rule', t('im_verkauf_steuer'), [['private', t('im_verkauf_privat')], ['always', t('im_verkauf_immer')]], 'immo_verkauf_steuer')}</div>
@@ -7466,6 +7493,7 @@ function loanBox(l, i, im) {
     <label>${t('abrechnung_0', hq('immo_abrechnung'))}</label><select data-p="${p('settlement')}">${[['monthly', t('monatlich_bank')], ['yearly', t('jaehrlich_stand_1_1')]].map(([a, b]) => `<option value="${a}" ${(l.settlement || 'monthly') === a ? 'selected' : ''}>${b}</option>`).join('')}</select>
     <label>${t('zinsen_abziehbar_0', hq('immo_abziehbar'))}</label><select data-p="${p('deductible')}"><option value="true" ${l.deductible !== false ? 'selected' : ''}>${t('ja')}</option><option value="false" ${l.deductible === false ? 'selected' : ''}>${t('nein')}</option></select>
     <label>${t('darlehenskonto_in_moneymoney_0', hq('immo_darlehen_konten'))}</label><select class="im-loan-konto" data-loan-name="${esc(l.name || '')}">${acctOptions(ref, x => !x.group)}</select>
+    <label>${t('im_notiz')}</label><input type="text" maxlength="300" data-p="${p('note')}" value="${v('note')}" placeholder="${esc(t('im_notiz_ph'))}">
   </div><div class="row tight"><button class="ghost small im-loan-del" data-i="${i}">${t('darlehen_entfernen')}</button></div></div>`;
 }
 function get(o, path) { return path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o); }
@@ -7507,13 +7535,14 @@ function immoCompareHtml(runs) {
   const last = r => r.years[r.years.length - 1] || {};
   const rate = i => { const ls = (i.loans || []).filter(l => +l.amount > 0), sum = ls.reduce((a, l) => a + +l.amount, 0);
     return sum ? FN(ls.reduce((a, l) => a + +l.amount * (+l.interest_percent || 0), 0) / sum) + PCT : '–'; };
-  // [label, value of a run, tooltip] -- a heading: [label]; the assumptions as the calculation read them (x.r.inputs: a default filled in)
+  // [label, value of a run, tooltip, its input] -- a heading: [label]; the assumptions as the calculation read them (x.r.inputs: a default
+  // filled in), each with the note written beside its input
   const rows = [[t('im_annahmen')],
-    [t('im_kaufpreis'), x => IM_EUR(x.r.figures.purchase_price)], [t('gesamtinvestition'), x => IM_EUR(x.r.figures.total_investment)],
+    [t('im_kaufpreis'), x => IM_EUR(x.r.figures.purchase_price), '', 'purchase_price'], [t('gesamtinvestition'), x => IM_EUR(x.r.figures.total_investment)],
     [t('eigenkapital_inkl_nk'), x => IM_EUR(x.r.figures.equity_incl_costs)], [t('im_darlehen'), x => IM_EUR(x.r.figures.loans)],
-    [t('im_zins_avg'), x => rate(x.r.inputs)], [t('im_nkm'), x => IM_EUR((x.r.inputs.rent || {}).net_rent_month)],
-    [t('im_sens_vacancy'), x => FN(+(x.r.inputs.rent || {}).vacancy_percent || 0) + PCT],
-    [t('im_sens_appreciation'), x => FN(+x.r.inputs.appreciation_percent || 0) + PCT],
+    [t('im_zins_avg'), x => rate(x.r.inputs)], [t('im_nkm'), x => IM_EUR((x.r.inputs.rent || {}).net_rent_month), '', 'rent.net_rent_month'],
+    [t('im_sens_vacancy'), x => FN(+(x.r.inputs.rent || {}).vacancy_percent || 0) + PCT, '', 'rent.vacancy_percent'],
+    [t('im_sens_appreciation'), x => FN(+x.r.inputs.appreciation_percent || 0) + PCT, '', 'appreciation_percent'],
     [t('im_verkauf_ende'), x => x.r.figures.exit_year ? x.r.figures.exit_year + (x.r.figures.sold ? '' : ` (${t('im_bewertet')})`) : '–'],
     [t('ergebnis')],
     [t('bruttomietrendite'), x => IM_PCT(x.r.figures.gross_rental_yield)], [t('nettomietrendite'), x => IM_PCT(x.r.figures.net_rental_yield)],
@@ -7528,9 +7557,10 @@ function immoCompareHtml(runs) {
     [t('im_erloes_nach_st'), x => IM_EUR(x.r.figures.net_sale_proceeds_after_tax), t('im_tip_erloes_nach')]];
   const head = runs.map(x => `<th class="num${x.k.id === IM.kalk ? ' im-cur' : ''}">${esc(x.k.name || '')}${x.k.active ? ` <span class="tag">${t('aktiv')}</span>` : ''}${x.changed ? ` <span class="tag warn" title="${esc(t('im_ungespeichert_tip'))}">${t('im_ungespeichert')}</span>` : ''}</th>`).join('');
   let h = `<div class="card" data-ex="properties.compare.scenarios"><h3>${t('im_szenarien')}${hq('immo_vergleich')}</h3><div class="wrap auto"><table class="plain im-cmp"><thead><tr><th></th>${head}</tr></thead><tbody>`;
-  for (const [l, f, tip] of rows) {
+  const said = (x, of) => of && x.r ? (x.r.inputs.notes || {})[of] || '' : '';
+  for (const [l, f, tip, of] of rows) {
     if (!f) { h += `<tr class="im-cmp-h"><td colspan="${runs.length + 1}">${l}</td></tr>`; continue; }
-    h += `<tr><td${tip ? ` class="tipped" tabindex="0" data-tip="${esc(tip)}"` : ''}>${l}</td>${runs.map(x => `<td class="num${x.k.id === IM.kalk ? ' im-cur' : ''}"${x.err ? ` title="${esc(x.err)}"` : ''}>${x.err ? '–' : f(x)}</td>`).join('')}</tr>`;
+    h += `<tr><td${tip ? ` class="tipped" tabindex="0" data-tip="${esc(tip)}"` : ''}>${l}</td>${runs.map(x => { const n = said(x, of); return `<td class="num${x.k.id === IM.kalk ? ' im-cur' : ''}${n ? ' tipped" tabindex="0" data-tip="' + esc(n) : ''}"${x.err ? ` title="${esc(x.err)}"` : ''}>${x.err ? '–' : f(x)}</td>`; }).join('')}</tr>`;
   }
   h += `</tbody></table></div>${runs.filter(x => x.err).map(x => `<div class="error small">${esc(x.k.name || '')}: ${esc(x.err)}</div>`).join('')}</div>`;
   const cur = runs.find(x => x.k.id === IM.kalk && x.r);
@@ -8123,6 +8153,7 @@ function bindImmo(main) {
     try { const r = await api('/api/properties', {action: 'calc_save', id, calc: {name, inputs: eing}}); S.CFG = await api('/api/config'); IM.kalk = r.property.calcs[r.property.calcs.length - 1].id; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const ka = $('#im-kalk-aktiv', main); if (ka) ka.addEventListener('click', async () => { try { await api('/api/properties', {action: 'calc_activate', id, calc_id: IM.kalk}); await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
   const kd = $('#im-kalk-del', main); if (kd) kd.addEventListener('click', async () => { if (!confirm(t('szenario_loeschen_2'))) return; try { await api('/api/properties', {action: 'calc_delete', id, calc_id: IM.kalk}); IM.kalk = null; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
+  const ein = $('[data-ex="properties.calc.inputs"]', main); if (ein) ein.addEventListener('click', ev => { if (ev.target.closest('.im-note, .im-note-t')) imNoteEdit(ev.target.closest('[data-nf]')); });
   // Eingaben binden
   $$('[data-p]', main).forEach(inp => inp.addEventListener('input', () => {
     let v = inp.value;

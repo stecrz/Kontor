@@ -3730,6 +3730,8 @@ class Assistant:
                 else:
                     pick = ys[:1]
                 e["years"] = [{k: j.get(k) for k in ykeys if j.get(k) is not None} for j in pick]
+                if one and p_.get("input_notes"):         # (the user's own words on where an assumption comes from)
+                    e["input_notes"] = {k: str(v)[:200] for k, v in list(p_["input_notes"].items())[:40]}
                 if one and not wanted:
                     e["calculated_vs_actual"] = (p_.get("target_actual") or [])[-6:]
             out.append(e)

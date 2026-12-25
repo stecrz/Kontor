@@ -42,6 +42,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlparse
 
 import netlog
+import realestate
 
 log = logging.getLogger("kontor.assistant")
 
@@ -599,6 +600,8 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
             for d in dicts(inp.get("loans")):
                 name(d.get("name"))
                 ref(d.get("account"))
+            for _, x in realestate.notizen(inp):         # (what you wrote beside an input: a seller's offer, a bank's)
+                note(x)
     for d in dicts(cfg.get("loans")):                    # booking rules as core.merged_config shapes them: names, accounts, counterparties,
         name(d.get("name"))                              # and what they look for in a booking
         ref(d.get("loan_account"))

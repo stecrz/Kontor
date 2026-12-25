@@ -8216,6 +8216,14 @@ def random_property(rnd: random.Random) -> dict:
     o["sale"] = sale
     if rnd.random() < 0.5:                                  # one of them you (drawn last: the earlier draws as they were)
         o["partners"][rnd.randrange(len(o["partners"]))]["me"] = True
+    # where the inputs come from, as written beside them (a drawing of its own: the contracts above stay the ones every seed had)
+    said = random.Random(int(price) * 31 + horizon)
+    if said.random() < 0.6:
+        o["notes"] = {k: "Quelle %d%s" % (i, said.choice(("", " – Exposé", " =1+1", ' <b>"x"</b>'))) for i, k in enumerate(
+            said.sample(("purchase_price", "transfer_date", "closing_costs.notary", "rent.net_rent_month", "rent.vacancy_percent", "rent.index.kind", "sale.year", "appreciation_percent"), said.randrange(1, 7)))}
+        for x in o["costs"]["items"] + (o.get("loans") or []):
+            if said.random() < 0.5:
+                x["note"] = "Angebot %s" % x["name"]
     return o
 
 
@@ -8336,8 +8344,42 @@ class PropertyCalculations(unittest.TestCase):
                     self.check_sensitivity(realestate, o, r)
                 plan = realestate.planreihen(r)
                 self.assertEqual(sorted(plan["rent"]), [m["month"] for m in M])
-                self.assertEqual([s.name for s in realestate.sheets(r)], ["Eingaben", "Kennzahlen", "Jahre", "Monate"])
+                book = realestate.sheets(r)
+                self.assertEqual([s.name for s in book], ["Eingaben", "Kennzahlen", "Jahre", "Monate"])
+                # the notes beside the inputs: each in the workbook once, beside its input -- and nothing of the calculation with them
+                notes = realestate.notizen(o)
+                self.assertTrue(all(len(x) == 3 for x in book[0].rows), book[0].rows)
+                self.assertEqual(sorted(x[2] for x in book[0].rows if x[2]), sorted(v for _, v in notes))
+                if notes:
+                    bare = copy.deepcopy(o)
+                    bare.pop("notes", None)
+                    for x in (bare["costs"].get("items") or []) + (bare.get("loans") or []):
+                        x.pop("note", None)
+                    self.assertEqual({k: v for k, v in realestate.berechne(bare, TODAY).items() if k != "inputs"}, {k: v for k, v in r.items() if k != "inputs"})
 
+
+    def test_notes_beside_the_inputs(self):
+        """A note names an input, is a short text -- anything else is refused, as any wrong input is; the workbook lists the
+        inputs in words, only those of the kind of rent chosen, each with its note beside it."""
+        import realestate
+        o = {"name": "Parkweg", "kind": "housing", "purchase_price": 400000, "transfer_date": "2026-01", "horizon_years": 10,
+             "rent": {"net_rent_month": 1500, "index": {"kind": "percent", "increase_percent": 2}},
+             "costs": {"increase": "none", "items": [{"name": "Verwaltung", "amount_pa": 600, "note": "Angebot"}, {"name": "", "amount_pa": 60, "note": " "}]},
+             "loans": [{"name": "Bank", "amount": 300000, "interest_percent": 3, "annuity_month": 1500, "note": "Zusage vom Mai"}],
+             "notes": {"purchase_price": " Exposé ", "rent.net_rent_month": "Mietvertrag", "sale.year": ""}}
+        self.assertEqual(realestate.notizen(o), [("purchase_price", "Exposé"), ("rent.net_rent_month", "Mietvertrag"), ("cost item Verwaltung", "Angebot"), ("loan Bank", "Zusage vom Mai")])
+        self.assertEqual([realestate.notizen(x) for x in (None, {}, {"notes": "x", "loans": 3, "costs": None}, {"notes": {"a": 5}})], [[], [], [], []])
+        rows = {x[0]: x[1:] for x in realestate.sheets(realestate.berechne(o, TODAY))[0].rows}
+        self.assertEqual(rows["Kaufpreis"], [400000.0, "Exposé"])
+        self.assertEqual((rows["Art"], rows["Anpassung"], rows["Mietsteigerung %"], rows["Kostensteigerung"]), (["Wohnen", ""], ["feste Steigerung % p.a.", ""], [2.0, ""], ["keine", ""]))
+        self.assertNotIn("VPI-Basis", rows)
+        self.assertEqual((rows["Kostenposten Verwaltung"], rows["Darlehen Bank"][1]), ([600.0, "Angebot"], "Zusage vom Mai"))
+        self.assertTrue("Annuität" in rows["Darlehen Bank"][0] and "monatlich (Bank)" in rows["Darlehen Bank"][0], rows["Darlehen Bank"])
+        for bad in ({"notes": "Exposé"}, {"notes": {"purchase_price": 5}}, {"notes": {"purchase_price": "x" * 301}}, {"notes": {"Kaufpreis €": "x"}}, {"notes": {"a.b.c.d": "x"}},
+                    {"notes": {"k" * n: "x" for n in range(1, 40)} | {"a." + "k" * n: "x" for n in range(1, 41)} | {"b." + "k" * n: "x" for n in range(1, 4)}},
+                    {"loans": [dict(o["loans"][0], note=["x"])]}, {"costs": {"items": [{"name": "V", "amount_pa": 1, "note": "x" * 301}]}}):
+            with self.subTest(bad=str(bad)[:60]), self.assertRaisesRegex(ValueError, "Notiz"):
+                realestate.berechne(dict(o, **bad), TODAY)
 
     def check_sensitivity(self, realestate, o: dict, r: dict) -> None:
         """Its rows only where the contract has the assumption, each step once and in order, the step as given exactly the
