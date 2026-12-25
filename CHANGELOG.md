@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.330 (2026-12-25 18:42)
+- Umsätze & Belege: ⌘Z nimmt Getipptes im Suchfeld auch zurück, wenn schon danach gesucht wurde
+
 ## 3.18.329 (2026-12-25 18:35)
 - Tests: Die Prüfung der Seite neben dem Assistenten wartet, bis die Diagramme in der neuen Breite stehen – an Kontor ändert sich nichts
 

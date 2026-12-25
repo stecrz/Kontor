@@ -3031,7 +3031,7 @@ class Walk:
         self.note("Suche getippt %r%s" % (text, ", Liste %d ms langsam" % slow if slow else ""))
         self.js("""ms => { if (!window.__cpSlow) { window.__cpSlow = true; const o = api;
             api = async (...a) => { if (window.__cpSlowMs && String(a[0]).startsWith('/api/transactions?')) await new Promise(r => setTimeout(r, window.__cpSlowMs)); return o(...a); }; }
-            window.__cpSlowMs = ms; const f = document.querySelector('#uf-q'); f.focus(); f.select(); }""", slow)
+            window.__cpSlowMs = ms; const f = window.__cpField = document.querySelector('#uf-q'); f.focus(); f.select(); }""", slow)
         want, at = "", 0
         try:
             for i, (op, x) in enumerate(ops):
@@ -3054,7 +3054,19 @@ class Walk:
             got = self.js("[S.uf.q, document.querySelector('#uf-q').value, umsQuery().get('q') || '']")
             if got != [want, want, want]:
                 self.problem("Suche getippt %r: gesucht %r, im Feld %r, gefragt %r" % (want, got[0], got[1], got[2]))
+            if not self.js("document.querySelector('#uf-q') === window.__cpField"):          # (made anew it knows of nothing typed: ⌘Z took nothing back)
+                self.problem("Suche getippt %r: danach steht dort ein anderes Feld" % want)
             self.check()
+            if self.c.engine == "webkit" and not self.mobile and want != was and rnd.random() < 0.5:
+                self.note("Suche: Widerrufen")
+                self.pg.keyboard.press("Control+z")
+                if self.js("document.querySelector('#uf-q').value") == want:
+                    self.problem("Suche getippt %r: Widerrufen nimmt nichts zurück" % want)
+                if not self.until("!UFQ.timer && !ROUTE_LIVE", 15) or not self.settle():
+                    return
+                want = self.js("document.querySelector('#uf-q').value")
+                if self.js("S.uf.q") != want:
+                    self.problem("Suche nach Widerrufen: gesucht %r, im Feld %r" % (self.js("S.uf.q"), want))
             if rnd.random() < 0.35:
                 self.search_condition(rnd, want, words)
         finally:

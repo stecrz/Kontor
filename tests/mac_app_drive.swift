@@ -8,7 +8,7 @@
 //   {"scroll": "css", "dx": 0, "dy": -600}   the wheel turned over the middle of what is seen of an element
 //   {"click": "css"}                  a click on it
 //   {"clip": "text"} / {"clip": "", "png": "base64"}   put on the clipboard; {"clipboard": true}: the text that is on it
-//   {"state": true}                   the window: zoom, in front, shown; {"wait": ms}
+//   {"state": true}                   the window: zoom, in front, shown, which entries of the menu answered; {"wait": ms}
 extension Shell {
     static let codes: [String: UInt16] = [
         "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
@@ -63,8 +63,19 @@ extension Shell {
     }
 
     // the window as macOS sees it, and the page's size in it
+    // ... with the entries of the menu that answered since the last time ("sent") and how far a page on its way is: a key that did
+    // nothing says why
     func state() -> [String: Any] {
-        return ["zoom": Double(web.pageZoom), "active": NSApp.isActive, "key": window.isKeyWindow, "visible": window.isVisible, "title": window.title]
+        let sent = Shell.sent
+        Shell.sent = []
+        return ["zoom": Double(web.pageZoom), "active": NSApp.isActive, "key": window.isKeyWindow, "visible": window.isVisible, "title": window.title,
+                "sent": sent, "loading": web.isLoading, "progress": web.estimatedProgress]
+    }
+
+    static var sent: [String] = []
+
+    @objc func menuSent(_ n: Notification) {
+        if let i = n.userInfo?["MenuItem"] as? NSMenuItem { Shell.sent.append(Shell.name(i)) }
     }
 
     // a key: into the app's queue, as the keyboard's -- the page has it first, then the menu
@@ -152,6 +163,7 @@ extension Shell {
         if web != nil && !web.isLoading && web.url?.host == "127.0.0.1" {
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }          // (started by a test, not by a click: macOS may keep it in the back)
             window.makeKeyAndOrderFront(nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(menuSent(_:)), name: NSMenu.didSendActionNotification, object: nil)
             drive(steps, [])
             return
         }

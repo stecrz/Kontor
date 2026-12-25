@@ -9506,7 +9506,13 @@ const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.acc
 const UFQ = {timer: 0, typed: null, field: 'name', neg: false, join: ''};          // (field, neg, join -- '', '|' or '^': the condition to add, as chosen last -- ufqPop)
 function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
-const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id] : null; };          // (the categories' field too)
+const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id, a] : null; };          // (the categories' field too)
+// ... and it is the same field as before, put where the new one stands: ⌘Z takes back what was typed also after its search has drawn
+// the page anew (a field made anew knows of nothing typed; Chrome forgets it all the same, Safari's engine and the Mac app do not)
+function ufqStay(at) {
+  const o = at && at[3] === 'uf-q' ? at[4] : null, n = o && $('#uf-q'); if (!n || n === o || n.value !== o.value) return;
+  o.placeholder = n.placeholder; o.title = n.title; n.replaceWith(o);
+}
 function ufqPut(at) {
   const n = at && $('#' + at[3]); if (!n) return;
   const l = n.value.length; n.focus({preventScroll: true}); try { n.setSelectionRange(Math.min(at[0], l), Math.min(at[1], l), at[2] || 'none'); } catch (e) { /* (a field without a cursor) */ }
@@ -9585,9 +9591,8 @@ function ufqBind(main, uf) {
     uf.qin = UFQ_FIELDS.map(([x]) => x).filter(x => got.includes(x)); go(); }));
   [['#ufq-any', 'qany'], ['#ufq-whole', 'qwhole'], ['#ufq-not', 'qnot']].forEach(([id, k]) => { const b = $(id, d); if (b) b.addEventListener('change', () => { uf[k] = b.checked; go(); }); });
   const std = $('#ufq-std', d); if (std) std.addEventListener('click', () => { $$('.ufq-sws input', d).forEach(b => { b.checked = false; }); Object.assign(uf, UFQ_STD); go(); });
-  const fld = $('#ufq-field', d), neg = $('#ufq-neg', d), txt = $('#ufq-text', d), add = $('#ufq-add', d), join = $('#ufq-join', d), q0 = $('#uf-q');
+  const fld = $('#ufq-field', d), neg = $('#ufq-neg', d), txt = $('#ufq-text', d), add = $('#ufq-add', d), join = $('#ufq-join', d);
   if (join) join.addEventListener('change', () => { UFQ.join = join.value; });
-  if (join && q0) q0.addEventListener('input', () => { join.disabled = !q0.value.trim(); });          // (a join only with something to join to)
   if (fld) fld.addEventListener('change', () => { UFQ.field = fld.value; txt.placeholder = t(fld.value === 'amount' ? 'uf_q_ph_betrag' : fld.value === 'date' ? 'uf_q_ph_datum' : 'uf_q_ph_text'); });
   if (neg) neg.addEventListener('change', () => { UFQ.neg = neg.value === '1'; });
   const put = () => { const w = ufqWord(fld.value, neg.value === '1', txt.value); if (!w) { txt.focus(); return; }
@@ -12679,6 +12684,7 @@ async function route() {
     main.style.paddingBottom = '';               // room left by routeKeeping
     const typing = ufqHeld(), held = sameTab ? keyHeld(main) : null;          // (the search field focused: its cursor stays where it is)
     mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
+    ufqStay(typing);
     SCROLL.key = key; SCROLL.keepX = keepX;
     const y1 = back && back.y != null ? back.y : sameTab ? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
@@ -13182,8 +13188,9 @@ function bind(main) {
   const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { [uf.ohne_beleg, uf.mit_beleg] = uf.ohne_beleg ? [false, true] : uf.mit_beleg ? [false, false] : [true, false]; S.sel.clear(); route(); });      // without -> with -> all
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   uaSumsBind(main); ucBind(main);
-  const q = $('#uf-q', main); if (q) q.addEventListener('input', () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();
-    UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; route(); }, 350); });
+  const q = $('#uf-q', main); if (q) q.oninput = () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();          // (set, not added: the field may be the one from before -- ufqStay)
+    const join = $('#ufq-join'); if (join) join.disabled = !q.value.trim();          // (a join only with something to join to)
+    UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; route(); }, 350); };
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   ufqBind(main, uf);
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;

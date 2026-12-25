@@ -50,7 +50,7 @@ class TheDriver(unittest.TestCase):
         text = app_with_driver()
         self.assertEqual(text.count(START), 1)
         for piece in ("final class Shell: NSObject", "private var window: NSWindow!", "private var web: Web!", "init(check: String?)", "let prefs = UserDefaults.standard",
-                      "static func report(_ text: String, ok: Bool) -> Never", "i.representedObject = c[\"id\"] as? String", "prefs.string(forKey: \"url\")"):
+                      "static func report(_ text: String, ok: Bool) -> Never", "i.representedObject = c[\"id\"] as? String", "prefs.string(forKey: \"url\")", "@objc func reload(_ sender: Any?)"):
             self.assertIn(piece, text)
         self.assertNotIn(".default()\n        conf.applicationName", text)
 
@@ -226,6 +226,9 @@ class InTheApp(OnMac):
         leaves it open, ⇧⌘R syncs once, ⌘S saves once and only what changed), and in a field that is typed in they work as well."""
         count = {"js": "window.__n = {sync: 0, save: 0}; const o = syncNow; window.syncNow = (...a) => { window.__n.sync++; return o(...a); }; "
                        "document.addEventListener('click', e => { if (e.target.closest('#main [data-cmd-s]')) window.__n.save++; }, true); return cmds().filter(c => c.href).map(c => c.href);"}
+        anew = {"js": UNTIL + "const shell = () => !document.querySelector('#shell').classList.contains('hidden'); "
+                              "return [await until(() => !window.__old && typeof S !== 'undefined' && S.DATA && shell(), 300), location.hash.split('/')[0], "
+                              "{old: !!window.__old, ready: document.readyState, data: typeof S !== 'undefined' && !!S.DATA, shell: shell(), dirty: typeof DIRTY !== 'undefined' && DIRTY.on}];"}
         steps = [count]
         for i in range(1, 7):
             steps += [{"key": str(i), "mods": "⌘"}, {"js": UNTIL + "const h = cmds().find(c => c.id === 'page%d').href; return await until(() => location.hash === h && !document.querySelector('#main .loading')) || [h, location.hash];" % i}]
@@ -243,10 +246,9 @@ class InTheApp(OnMac):
                   {"key": "esc"}, self.seen("!document.querySelector('#find')"),
                   {"key": "-", "mods": "⌘"}, {"key": "0", "mods": "⌘"}, {"key": "plus", "mods": "⌘"}, {"key": "0", "mods": "⌘"},
                   {"key": ",", "mods": "⌘"}, self.seen("location.hash.startsWith('#settings')"),
-                  {"js": "window.__old = true; return true;"}, {"key": "r", "mods": "⌘", "pause": 3000},
-                  {"js": UNTIL + "const shell = () => !document.querySelector('#shell').classList.contains('hidden'); "
-                                 "return [await until(() => !window.__old && typeof S !== 'undefined' && S.DATA && shell(), 300), location.hash.split('/')[0], "
-                                 "{old: !!window.__old, ready: document.readyState, data: typeof S !== 'undefined' && !!S.DATA, shell: shell(), dirty: typeof DIRTY !== 'undefined' && DIRTY.on}];"},
+                  # ⌘R: the page made anew, the same one -- and by the menu's own entry (each says where it stood, if not)
+                  {"js": "window.__old = true; return true;"}, {"key": "r", "mods": "⌘", "pause": 3000}, anew,
+                  {"js": "window.__old = true; return true;"}, {"menu": "reload:", "pause": 3000}, anew, {"state": True},
                   {"key": "l", "mods": "⌘"}, self.seen("!document.querySelector('#login').classList.contains('hidden')")]
         out = self.run_app(steps)
         bad = [(i, steps[i], x) for i, x in enumerate(out) if isinstance(x, dict) and x.get("error") or isinstance(x, list) and x and x[0] == "not so"]
@@ -262,7 +264,7 @@ class InTheApp(OnMac):
         self.assertEqual([x[0] for x in g], [(at + 1) % g[0][1], at], (at, g))
         zoom = [out[i]["zoom"] for i, x in enumerate(steps) if x.get("key") in ("-", "0", "plus")]
         self.assertLess(zoom[0], 0.95); self.assertGreater(zoom[2], 1.05); self.assertEqual((zoom[1], zoom[3]), (1, 1))
-        self.assertIn([True, "#settings"], [x[:2] for x in values if isinstance(x, list)], values)
+        self.assertEqual([out[i][:2] for i, x in enumerate(steps) if x is anew], [[True, "#settings"]] * 2, out)          # by its key, by its entry
 
     def test_typing_and_the_clipboard(self):
         """Typed, chosen, copied, cut, put back, undone -- by the keys, through macOS's clipboard; two IBANs pasted one per line stay
@@ -274,7 +276,8 @@ class InTheApp(OnMac):
             self.at("transactions"), {"key": "f", "mods": "⌘"}, self.seen("document.activeElement === %s" % field),
             {"key": "x"}, {"key": "y"}, {"key": "z"}, self.seen("%s.value === 'xyz'" % field),
             {"key": "a", "mods": "⌘"}, {"key": "c", "mods": "⌘"}, {"clipboard": True}, {"key": "x", "mods": "⌘"}, self.seen("%s.value === ''" % field),
-            # (the second only once the first is there: what comes in one turn of the app's loop macOS undoes as one)
+            # (the second only once the first is there: what comes in one turn of the app's loop macOS undoes as one; and once its
+            # search has drawn the page anew: the field stays the same one, so what was typed is still taken back)
             {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyz'" % field), {"wait": 600}, {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyzxyz'" % field, "%s.value" % field), {"wait": 600}, {"key": "z", "mods": "⌘"},
             {"js": UNTIL + "return await until(() => %s.value === 'xyz') || ['not so', %s.value];" % (field, field)},
             {"key": "a", "mods": "⌘"}, {"key": "delete"}, self.seen("%s.value === '' && document.querySelector('#ums-rows tr[data-id] td.c-name')" % field),

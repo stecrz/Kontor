@@ -17648,9 +17648,48 @@ class PageLogicBrowserTest(unittest.TestCase):
                                  ["abXcdef", "uf-q", 3, "abcdef", "abXcdef"])
                 until(pg, "!UFQ.timer"); quiet(pg)
                 self.assertEqual(pg.evaluate("[S.uf.q, document.querySelector('#uf-q').value, document.activeElement.selectionStart, DRAWN.slice(-1)[0]]"), ["abXcdef", "abXcdef", 3, "abXcdef"])
+                # the field is the one typed in all along, one answer to a letter (not one more with each page drawn), a join on offer as there is something to join to
+                self.assertEqual(pg.evaluate("(() => { const q = document.querySelector('#uf-q'), was = window.__q; window.__q = q; let n = 0; const o = routeDrop; routeDrop = () => { n++; o(); }; "
+                                             "q.dispatchEvent(new Event('input')); routeDrop = o; return [was === undefined, n, document.querySelector('#ufq-join').disabled]; })()"), [True, 1, False])
+                until(pg, "!UFQ.timer"); quiet(pg); pg.keyboard.type("Z"); until(pg, "!UFQ.timer"); quiet(pg)
+                self.assertEqual(pg.evaluate("[document.querySelector('#uf-q') === window.__q, document.querySelector('#uf-q').value, S.uf.q]"), [True, "abXZcdef", "abXZcdef"])
+                pg.keyboard.press("Backspace"); until(pg, "!UFQ.timer"); quiet(pg)
                 # "Filter aufheben" with a letter still waiting: all of it gone, nothing searched afterwards
                 pg.keyboard.type("Y"); pg.click("#uf-chip-x"); quiet(pg); pg.wait_for_timeout(450); quiet(pg)
                 self.assertEqual(pg.evaluate("[S.uf.q, document.querySelector('#uf-q').value, UFQ.typed]"), ["", "", None])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_search_typed_is_taken_back_after_its_search(self):
+        """Umsätze & Belege, the search in Safari's engine: undo takes back what was typed also once its search has drawn the page anew
+        (the field stays the same one), and what is searched follows; Esc and the filters' own "aufheben" as before."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                try:
+                    b = p.webkit.launch()
+                except Exception:
+                    self.skipTest("WebKit nicht installiert")
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-q"); quiet(pg)
+                undo = "Meta+z" if sys.platform == "darwin" else "Control+z"
+                pg.click("#uf-q"); pg.keyboard.type("xyz"); until(pg, "!UFQ.timer && S.uf.q === 'xyz'"); quiet(pg)
+                pg.keyboard.type("ab"); until(pg, "!UFQ.timer && S.uf.q === 'xyzab'"); quiet(pg)
+                pg.keyboard.press(undo)
+                self.assertEqual(pg.input_value("#uf-q"), "xyz")
+                until(pg, "!UFQ.timer && S.uf.q === 'xyz'"); quiet(pg)
+                self.assertEqual(pg.evaluate("[document.activeElement.id, umsQuery().get('q')]"), ["uf-q", "xyz"])
+                pg.keyboard.press(undo); until(pg, "!UFQ.timer && S.uf.q === ''"); quiet(pg)
+                self.assertEqual(pg.input_value("#uf-q"), "")
                 self.assertEqual(errors, [])
                 b.close()
         finally:
