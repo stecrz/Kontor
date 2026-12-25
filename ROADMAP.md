@@ -92,7 +92,8 @@ anhängen – nie löschen.
   (ein kleines drittes Modell auf diesem Mac, abgeschirmt wie die anderen; ohne es nach Wörtern) – derselbe Baustein dient danach
   auch der Hilfe- und der Umsatzsuche. (teilweise umgesetzt in 3.16.71: verschlüsselte Ablage, Liste in den Einstellungen,
   Steckbrief in jeder Anfrage, Sicherung, Protokoll; 3.16.81: Merken aus dem Chat; 3.16.93: Suche nach Wörtern; 3.16.97:
-  nach Bedeutung; 3.16.98: Suche in Verläufen; 3.16.99: Hilfe und Umsätze im Assistenten – die Suchfelder der Seiten noch nach Wörtern)
+  nach Bedeutung; 3.16.98: Suche in Verläufen; 3.16.99: Hilfe und Umsätze im Assistenten; die Suchfelder der Seiten: „Schnellsuche
+  wie Spotlight“)
 - **Update-Prüfung:** Bevor ein Update installiert wird, liest die installierte Version die neuen Dateien – ohne etwas davon
   auszuführen – und vergleicht, was über das Programm hinausreicht: Netz, andere Programme, nachgeladener Code, Umwege dorthin,
   Internet-Adressen, Orte, von denen aus der Mac Programme startet, Helfer und Skripte, die Abschirm-Regeln und die Prüfung selbst.
@@ -2048,7 +2049,10 @@ anhängen – nie löschen.
      Tippfehler nur, wenn es das Wort nirgends gibt, nie bei Beträgen; ein Umsatz öffnet sein Seitenfenster über der Seite, auf der man
      ist; zuletzt geöffnete Umsätze merkt sich das Gerät mit ihrer Nummer; am iPhone kommt keine Suche in den Offline-Speicher.
      (umgesetzt in 3.18.349)
-  3. Nach Bedeutung, auch in den Suchfeldern der Hilfe und unter Umsätze & Belege.
+  3. Nach Bedeutung, auch in den Suchfeldern der Hilfe und unter Umsätze & Belege. Selbst entschieden: immer getrennt von den
+     Worttreffern und nie mitgezählt – in der Schnellsuche als eigene Gruppe darunter, neben den Suchfeldern als Zeile mit Namen;
+     Umsätze als Name mit ihrer Zahl statt einzeln, wenn mindestens die Hälfte seiner Umsätze passt; erst nach einer kurzen Pause
+     beim Tippen; Beträge, Tage und Suchzeichen fragen das Modell nicht. (umgesetzt in 3.18.360)
 - **Fristen & Termine** (Nutzer, 2026-12-25: „Baue in Kontor eine Übersicht aller Fristen und Termine der nächsten zwölf Monate …
   nichts neu erfinden, dieselbe Rechnung benutzen … ‚Offen‘ bleibt für das, was jetzt zu tun ist – keine doppelten Meldungen“).
   Entschieden:
@@ -2274,7 +2278,6 @@ Fertig, wenn
   Abhilfe bekannt); Kontor gibt eine Anfrage ohne Antwort erst nach 15 Minuten auf. Offen: über den Fortschritt, den llama.cpp
   meldet (Kontor fragt ihn ab und zeigt ihn beim Einlesen), früher erkennen und das Modell von selbst neu starten;
 - am iPhone ein Bezug ohne Rechtsklick geht (langes Drücken öffnet dort schon Zeilen);
-- die Suchfelder der Hilfe- und der Umsatzseite auch nach Bedeutung suchen (heute nur im Assistenten);
 - am Mac mit echten Modellen geprüft (siehe „Am echten Gerät prüfen“).
 
 Bewusst nicht (mit Grund):

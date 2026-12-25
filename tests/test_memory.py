@@ -5,6 +5,7 @@ overwritten; the profile every question is given stays within its budget however
 kept; forgotten means gone -- from the files and from the log of changes; the model has no way to write a note (no tool, and
 text it reads changes nothing); in the backup, never in the log; a reset deletes it; only at the Mac.
 """
+import copy
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -2389,6 +2391,84 @@ class HelpAndTransactions(_Assist):
         self.assertEqual(code, 200, r)
         self.assertFalse([f for f in os.listdir(self.app.data_dir) if f.startswith("memory-")])
 
+
+    def test_the_search_fields(self):
+        """/api/find/meaning (the quick search, the help's field, the transactions'): sections of the help, and the counterparties at
+        least half of whose bookings fit -- none the words find already, no transfer, no booking of Kontor's; only for words, only
+        with the model, the right to read transactions and the assistant on; nothing asked without them."""
+        get = lambda q, **more: self.call("/api/find/meaning?" + urllib.parse.urlencode(dict(q=q, **more)))[1]
+        many = lambda name, purposes, **more: [dict(self.rows[0], id=100 + len(rows) + i, name=name, purpose=p, category="", **more) for i, p in enumerate(purposes)]
+        rows = list(self.rows)
+        rows += many("Autohaus Mond", ["Fahrzeug"] * 3); rows += many("Kaufhaus Stern", ["Fahrzeug", "Hemd", "Hose"]); rows += many("Eigenes Konto", ["Fahrzeug"], transfer=True)
+        rows += many("Regel", ["Fahrzeug"], kontor=True); rows += many("PKW-Service", ["Fahrzeug"]); rows += many('Ein "Zitat"', ["Fahrzeug"])
+        self.rows = rows = [dict({"category": "", "account": "a", "source": ""}, **r) for r in rows]
+        self.done()
+        with mock.patch.object(self.app, "umsatzliste", lambda: rows):
+            got = get("PKW")
+            self.assertEqual(got["help"], [])
+            self.assertEqual([(x["name"], x["n"]) for x in got["names"]], [("Autohaus Mond", 3), ("Werkstatt Wolkenberg", 1)])
+            self.assertTrue(all(.5 <= x["like"] <= 1 for x in got["names"]), got)
+            self.assertEqual([x["a"] for x in get("Ferien", **{"in": "help"})["help"]], ["x-urlaub"])
+            self.assertEqual(get("Ferien", **{"in": "help"})["names"], [])
+            self.assertEqual(get("PKW", **{"in": "names", "from": "2030-01-01"})["names"], [])                          # (the page's other filters)
+            asked = lambda: sum(1 for _ in open(self.beside("embeds.jsonl"), encoding="utf-8"))
+            self.assertEqual(get("Wagen", found="Wagen|name:autohaus|name:werkstatt")["names"], [{"name": "PKW-Service", "n": 1, "like": mock.ANY}])          # (found: the hits shown already)
+            n = asked()
+            for q in ("", "ab", "1.200", "12.03.2026", '"PKW"', "name:PKW", "PKW|Auto", "-PKW", ">100", "(PKW)", "PKW 1200,50"):
+                self.assertEqual(get(q), {"help": [], "names": []}, q)
+            self.assertEqual(asked(), n)
+            # from another device: only with the assistant's right for it
+            cfg = copy.deepcopy(self.app.config); cfg.setdefault("ui", {})["remote_read_only"] = False; self.app.save_config(cfg)
+            with mock.patch.object(MA.auth, "is_loopback", lambda remote: False):
+                self.assertEqual(get("PKW"), {"off": True})
+                cfg = copy.deepcopy(self.app.config); cfg.setdefault("assistant", {}).setdefault("rights", {})["remote"] = True; self.app.save_config(cfg)
+                self.assertEqual(len(get("PKW")["names"]), 2)
+            self.a.set({"rights": {"transactions": False}})
+            self.assertEqual(get("PKW")["names"], [])
+            self.a.set({"enabled": False})
+            self.assertEqual(get("PKW"), {"off": True})
+
+    def test_the_search_fields_count_as_their_click(self):
+        """The number beside a counterparty is what the click on it shows: a search for the name -- also where the name is a part of
+        another one, and with the transfers to it."""
+        base = dict({"category": "", "account": "a", "source": ""}, **self.rows[0])
+        rows = [dict(base, id=300 + i, name=n, purpose=p, transfer=tr) for i, (n, p, tr) in enumerate(
+            [("Autohaus", "Fahrzeug", False)] * 2 + [("Autohaus", "Fahrzeug", True)] * 3 + [("Autohaus Mond", "Hemd", False)] * 5)]
+        self.rows = rows
+        self.done()
+        with mock.patch.object(self.app, "umsatzliste", lambda: rows):
+            got = self.call("/api/find/meaning?q=PKW&in=names")[1]["names"]
+            self.assertEqual([(x["name"], x["n"]) for x in got], [("Autohaus", 10)])
+            self.assertEqual(self.call("/api/transactions?q=" + urllib.parse.quote('name:"Autohaus"'))[1]["hits"], 10)
+
+    def test_the_search_fields_never_wait_for_the_model(self):
+        """What a search field asks never waits for a model to start, and never starts one you stopped: starting -- "wait", begun
+        in the background; failed a moment ago or stopped -- "off"; texts still to be made -- "part"; another device only with the right."""
+        get = lambda: self.call("/api/find/meaning?q=PKW")[1]
+        self.done()
+        m, rows = self.a.embedder, [dict({"category": "", "account": "a", "source": ""}, **r) for r in self.rows]
+        with mock.patch.object(self.app, "umsatzliste", lambda: rows):
+            self.assertNotIn("part", get())
+            m.stop()
+            slow, go = m.ensure, threading.Event()
+            self.addCleanup(go.set)
+            with mock.patch.object(m, "ensure", side_effect=lambda *x, **k: (go.wait(30), slow(*x, **k))[1]):
+                t0 = time.time()
+                self.assertEqual(get(), {"help": [], "names": [], "wait": True})
+                self.assertLess(time.time() - t0, 5)
+                go.set()
+                while get().get("wait"):
+                    self.assertLess(time.time() - t0, 30); time.sleep(.05)
+            self.assertTrue(get()["names"])
+            self.a.tx_vecs.drop_all()                    # (none made yet: said so, made in the background)
+            self.assertTrue(get()["part"])
+            while "part" in get():
+                self.assertLess(time.time() - t0, 60); time.sleep(.05)
+            self.a.stop_all(hold=True)
+            self.assertEqual(get(), {"off": True}); self.assertIsNone(m.proc)
+            self.a.held = self.a._index_held = False
+            with mock.patch.object(m, "state", "error"), mock.patch.object(self.a, "_embed_failed", time.time()), mock.patch.object(self.a, "_embed", side_effect=AssertionError):
+                self.assertEqual(get(), {"off": True})
 
     def test_suggestions_under_kategorisieren_only_read_them(self):
         """Kategorisieren's suggestions by meaning read the embeddings of transactions made here: never make one, start no model,

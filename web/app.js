@@ -1364,7 +1364,7 @@ async function lockConvBack() {
 // screen and out of reach of Tab and VoiceOver: the page (hidden) and its side panel (hidden too -- it stands beside the page).
 function lockScreen() {
   if (!WIPE.locked) { WIPE.locked = true; OFFKEY = null; lockWipe(); }
-  seekForget();          // (the places opened last with the quick search: not beyond the lock)
+  meantForget(); seekForget();          // (the places opened last with the quick search: not beyond the lock)
   $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); sideOpen(false);          // (the menu with it: nothing shut behind the sign-in)
   const d = $('#drawer'); d.classList.remove('open'); d.classList.add('hidden');
 }
@@ -10279,7 +10279,7 @@ async function vUmsaetze() {
     + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '');
   let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
   ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
-  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span><span class="sp"></span>
+  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span><span class="sp such-sinn small" id="uf-mean" data-ex="transactions.meaning" role="status"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     ${umsColsPop()}</div>${handCard(hand, handShown(f))}`;          // (the exports: of the selection, in its bar)
@@ -12900,7 +12900,7 @@ function mdHtml(md) {
 async function vHilfe() {
   if (HELP.md === null || HELP.lang !== LANG) { try { const r = await api('/api/help?lang=' + LANG); HELP.md = r.text || ''; HELP.images = r.images || {}; HELP.lang = LANG; } catch (e) { return `<div class="card">${esc(e.message)}</div>`; } }
   const toc = [...HELP.md.matchAll(/<a id="([\w-]+)"><\/a>\n##\s+(.*)/g)].map(m => [m[1], m[2]]);
-  return `<div class="help-top" data-ex="help.search"><input type="search" id="help-q" data-find ${ASTYPED} placeholder="${t('hilfe_durchsuchen')}" value="${esc(HELP.q)}"><span class="small muted" id="help-n"></span></div>
+  return `<div class="help-top" data-ex="help.search"><input type="search" id="help-q" data-find ${ASTYPED} placeholder="${t('hilfe_durchsuchen')}" value="${esc(HELP.q)}"><span class="small muted" id="help-n"></span><span class="such-sinn small" id="help-mean" role="status"></span></div>
     <div class="help-layout"><nav class="help-toc" data-ex="help.toc">${toc.map(([id, title]) => `<a href="#help/${id}" data-a="${id}">${mdInline(title)}</a>`).join('')}<a href="#log" class="help-toc-x">${t('protokoll')}</a></nav>
     <div class="help" id="help-body" data-ex="help.article">${mdHtml(HELP.md)}</div></div>`;
 }
@@ -13006,6 +13006,7 @@ function bindHilfe(main) {
     }
     HELP.n = ranked.length; HELP.i = -1; step(1, true);
     if (!words.length) $('#help-n', main).textContent = '';
+    helpMeant(main, q, HELP.hits);
   };
   // through the marked hits: the first at once, ↩ / ⌘G the next, ⇧↩ / ⇧⌘G the one before -- the current one stronger, in view
   const step = (d, first) => {
@@ -13021,7 +13022,8 @@ function bindHilfe(main) {
   qi.addEventListener('keydown', e => {
     if (e.key === 'Enter' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g')) { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
   });
-  if (S.sub && !NAV.back) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden')) { qi.value = ''; search(''); } setTimeout(() => h.scrollIntoView({block: 'start'}), 30); } }
+  if (S.sub && !NAV.back) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden') || (HELP.q && !(HELP.hits || []).includes(S.sub))) { qi.value = ''; search(''); }          // (not among what is searched -- its heading alone, over a part found: the whole of it)
+    setTimeout(() => h.scrollIntoView({block: 'start'}), 30); } }
 }
 
 // ---------------------------------------------------------------- Schnellsuche
@@ -13035,8 +13037,8 @@ function bindHilfe(main) {
 // rows (as drawn), from (where the focus was), hash (the address it was opened at), run (counts the jumps: the newest wins), at (the pointer's last place), words (all of
 // the items' words, for a mistyped one), els (marked now), tm (the mark's timer), got (what the service found, by what was typed; '': those
 // opened last), busy (asked just now), due (drawn once it answers, at the latest in a moment), order (the groups as first drawn for
-// what is typed), enter (Enter pressed while its answer was on its way)
-const SEEK = {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], help: null, fix: new Map(), rows: [], from: null, hash: '', run: 0, at: '', words: null, tm: 0, els: null, got: new Map(), busy: false, due: 0, order: null, enter: 0, fail: null};
+// what is typed), enter (Enter pressed while its answer was on its way), still (what came in late takes no click until then)
+const SEEK = {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], help: null, fix: new Map(), rows: [], from: null, hash: '', run: 0, at: '', words: null, tm: 0, els: null, got: new Map(), busy: false, due: 0, order: null, enter: 0, fail: null, still: 0};
 const SEEK_LAST = 'kontor.seek', SEEK_LAST_N = 8, SEEK_N = 5;          // the places opened last (this device), how many -- and the hits of a group before "more"
 // The settings and rules by the text they are shown with: address -> i18n keys, each marked where it stands on its page. A list
 // in the list: a part of the page and what belongs to it (not there now: the part is marked instead). seek_w_<key>: words it is
@@ -13279,7 +13281,7 @@ function seekShow() {
   q.addEventListener('input', () => seekTyped(q.value));
   $('#seek-x', w).addEventListener('click', () => seekShut());
   w.addEventListener('mousedown', e => { if (!e.target.closest('input, .hq')) e.preventDefault(); });          // (the field keeps the focus)
-  w.addEventListener('click', e => { const o = e.target.closest('.seek-i'); if (e.target === w) seekShut(); else if (o) seekPick(SEEK.rows[+o.dataset.n]); });
+  w.addEventListener('click', e => { const o = e.target.closest('.seek-i'); if (e.target === w) seekShut(); else if (o && !(performance.now() < SEEK.still && SEEK.rows[+o.dataset.n].g === 'mean')) seekPick(SEEK.rows[+o.dataset.n]); });          // (just come in under the pointer: not what the click meant)
   list.addEventListener('mousemove', e => { const o = e.target.closest('.seek-i'), at = e.clientX + ',' + e.clientY; if (!o || at === SEEK.at) return; SEEK.at = at; SEEK.moved = true; if (o.getAttribute('aria-selected') !== 'true') seekChoose(+o.dataset.n, false); });          // (the pointer moved -- not the list under it)
   q.focus();          // (within the tap: the iPhone brings up its keyboard only then)
   seekFit(); seekDraw();
@@ -13292,26 +13294,29 @@ function seekShow() {
 function seekShut(jump) {
   if (!SEEK.open) return;
   const w = $('#seek'), from = SEEK.from; if (w) w.remove(); TIP.hide();
-  clearTimeout(SEEK.due); clearTimeout(SEEK.enter);
+  clearTimeout(SEEK.due); clearTimeout(SEEK.enter); clearTimeout(SEEK.late);
   Object.assign(SEEK, {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], rows: [], from: null, hash: '', words: null, got: new Map(), busy: false, due: 0, order: null, enter: 0, fail: null}); SEEK.fix.clear();
   if (!jump && from && from.isConnected && from !== document.body && from.getClientRects().length) from.focus({preventScroll: true});
 }
 // as high as what the keyboard of the iPhone leaves free
 function seekFit() { const w = $('#seek'), v = window.visualViewport; if (w && v) { w.style.setProperty('--vh', Math.round(v.height) + 'px'); w.style.setProperty('--vt', Math.round(v.offsetTop) + 'px'); } }
 if (window.visualViewport) for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, () => { if (SEEK.open) seekFit(); });
-const SEEK_G = {last: 'seek_g_last', page: 'seek_g_page', set: 'seek_g_set', area: 'mod_areas', acc: 'mod_accounts', inv: 'investitionen', lease: 'seek_g_lease', cat: 'kategorien', pos: 'cashflow_positionen', doc: 'seek_g_doc', tx: 'seek_g_tx', rec: 'belege', help: 'hilfe', ask: 'ki_assistent'};
+const SEEK_G = {last: 'seek_g_last', page: 'seek_g_page', set: 'seek_g_set', area: 'mod_areas', acc: 'mod_accounts', inv: 'investitionen', lease: 'seek_g_lease', cat: 'kategorien', pos: 'cashflow_positionen', doc: 'seek_g_doc', tx: 'seek_g_tx', rec: 'belege', help: 'hilfe', mean: 'seek_g_mean', ask: 'ki_assistent'};
 const seekIcon = tab => { const s = $(`#nav a[href="#${tab === 'log' ? 'settings' : tab}"] svg`); return s ? s.outerHTML : ICON.lens; };
-function seekDraw() {
+// late: what fits by meaning comes in below what stood there already -- the hit chosen stays the chosen one
+function seekDraw(late) {
   const list = $('#seek-list'); if (!list) return;
   clearTimeout(SEEK.due); SEEK.due = 0;
-  const q = SEEK.q.trim(), wait = seekWaits(), got = SEEK.got.get(q) || {}, its = q ? seekRows(got) : [], found = q ? seekFind(q, wait || its.length > 0) : [], last = q ? [] : seekRecent();
+  const q = SEEK.q.trim(), wait = seekWaits(), got = SEEK.got.get(q) || {}, its = q ? seekRows(got) : [], found = q ? seekFind(q, wait || its.length > 0) : [], last = q ? [] : seekRecent(); let mean = [];
   if (q) { const tx = its.filter(x => x.g === 'tx'), rec = its.filter(x => x.g === 'rec');
     if (tx.length || got.more) found.push({g: 'tx', items: tx, top: got.named ? 9 : 7.5, rest: got.more || tx.length > SEEK_N + 1 ? {id: 'all:tx', g: 'tx', t: t('seek_alle_tx'), run: () => seekTx({q: got.q}, '')} : null});
     if (rec.length) found.push({g: 'rec', items: rec, top: got.named_receipts ? 7.4 : 6, rest: null});
     // (the likeliest first -- but what stands there already for this very word stays where it is)
     const old = SEEK.order || [], at = x => { const i = old.indexOf(x.g); return i < 0 ? old.length : i; };
-    found.sort((a, b) => at(a) - at(b) || b.top - a.top); SEEK.order = found.map(x => x.g); }
+    found.sort((a, b) => at(a) - at(b) || b.top - a.top); SEEK.order = found.map(x => x.g);
+    mean = seekMean(q, got, found); }
   const groups = last.length ? [{g: 'last', items: last}] : found.slice();
+  if (mean.length) groups.push({g: 'mean', items: mean});          // (below what the words find, and never counted among it)
   if (q && asOn()) groups.push({g: 'ask', items: [{id: 'ask', g: 'ask', t: t('seek_fragen', q), s: '', icon: 'assistant'}]});
   const rows = []; let h = '';
   for (const {g, items, rest} of groups) {
@@ -13326,10 +13331,73 @@ function seekDraw() {
   if (q && !found.length && !wait) h = none + h; else if (cut) h += none;
   list.innerHTML = h; SEEK.rows = rows; $('#seek').classList.toggle('any', !!h);
   $('#seek-q').setAttribute('aria-expanded', rows.length ? 'true' : 'false');
-  $('#seek-say').textContent = !q || (wait && !found.length) ? '' : found.length ? tn('seek_n', found.reduce((a, x) => a + x.items.length, 0)) : t(cut ? 'seek_weg' : 'seek_nichts');
-  const at = SEEK.moved ? rows.findIndex(r => r.id === SEEK.sel) : 0;
-  if (!SEEK.moved) list.scrollTop = 0;
+  $('#seek-say').textContent = !q || (wait && !found.length) ? '' : (found.length ? tn('seek_n', found.reduce((a, x) => a + x.items.length, 0)) : t(cut ? 'seek_weg' : 'seek_nichts')) + (mean.length ? ' – ' + t('seek_g_mean') + ': ' + mean.length : '');
+  const at = SEEK.moved || late ? rows.findIndex(r => r.id === SEEK.sel) : 0; SEEK.still = late ? performance.now() + 350 : 0;
+  if (!SEEK.moved && !late) list.scrollTop = 0;
   seekChoose(Math.max(0, at), SEEK.moved);
+  if (q && !wait) seekAskMean(q, got);
+}
+// what fits by meaning only (meantAsk), asked for once the hits of the words stand and you pause: sections of the help and
+// counterparties not among them, the nearest first
+function seekMean(q, got, found) {
+  const r = meantGot(meantKey('', q, seekMeanRest(got))); if (!r) return [];
+  const H = (SEEK.help || {secs: []}).secs, there = new Set(found.flatMap(x => x.g === 'help' ? x.items.map(it => it.id) : []));
+  return r.help.map(x => { const s = H.find(y => y.a === x.a); return s && {like: x.like, id: 'h:' + s.a, g: 'mean', t: s.name, s: [t('hilfe'), s.up].filter(Boolean).join(' · '), to: '#help/' + s.a, icon: 'help'}; }).filter(x => x && !there.has(x.id))
+    .concat(r.names.map(x => ({like: x.like, id: 'n:' + x.name, g: 'mean', t: x.name, s: tn('n_umsaetze', x.n, F0(x.n)), icon: 'transactions', once: true, run: () => seekTx({q: `name:"${x.name}"`}, '')})))
+    .sort((a, b) => b.like - a.like).slice(0, SEEK_N);
+}
+const seekMeanRest = got => got.q ? 'found=' + encodeURIComponent(got.q) : '';
+function seekAskMean(q, got) {
+  clearTimeout(SEEK.late); const rest = seekMeanRest(got), here = () => SEEK.open && SEEK.q.trim() === q; if (meantGot(meantKey('', q, rest))) return;
+  SEEK.late = setTimeout(async () => { const r = await meantAsk('', q, rest, here); if (r && here() && !SEEK.due) seekDraw(true); }, 300);
+}
+// ---- What fits a search by its meaning, though its words do not stand there (/api/find/meaning): made on this Mac by the
+// assistant's small model for it, a moment after the hits of the words and beside them -- never counted among them. For the quick
+// search, the field of Umsätze & Belege and the help's. Kept only while the page stands, the bookings and the assistant's rights are the
+// same (made of only a part of the texts yet: 20 seconds); gone with a lock (meantForget). here: still wanted.
+const meantNone = () => ({got: new Map(), of: null, may: '', off: 0, tm: 0, busy: null}), MEANT = meantNone();
+function meantForget() { clearTimeout(MEANT.tm); Object.keys(MEANT).forEach(k => { delete MEANT[k]; }); Object.assign(MEANT, meantNone()); }
+const meantMay = () => asOn() ? JSON.stringify(AS.st.settings.rights || {}) : '';
+const meantKey = (what, q, rest) => { const may = meantMay(); if (MEANT.of !== S.DATA || MEANT.may !== may) { MEANT.of = S.DATA; MEANT.may = may; MEANT.got.clear(); } return [what, q, rest].join('\n'); };
+const meantGot = key => { const r = asOn() && MEANT.got.get(key); return r && (!r.part || Date.now() - r.at < 20000) ? r : null; };
+const meantPlain = q => /\p{L}{3}/u.test(q) && !/["|^()<>=:]|(^|\s)[-+]|\d{3}/.test(q);          // (words -- no signs of the search, amounts or days: assistant.plain_words)
+async function meantAsk(what, q, rest, here) {
+  const key = meantKey(what, q, rest), known = meantGot(key); if (known) return known;
+  if (!meantPlain(q)) return null;
+  for (let i = 0; i < 30; i++) {          // (its model only starting: asked again until it runs)
+    while (MEANT.busy) await MEANT.busy;          // (one at a time -- typed on meanwhile: only the newest)
+    if (!here() || WIPE.locked || !asOn() || OFFLINE.mode || Date.now() < MEANT.off) return null;
+    const of = S.DATA, may = meantMay(), ask = MEANT.busy = api('/api/find/meaning?q=' + encodeURIComponent(q.slice(0, 120)) + (what && '&in=' + what) + (rest && '&' + rest)).catch(() => null), r = await ask;
+    MEANT.busy = null;
+    if (WIPE.locked || S.DATA !== of || meantMay() !== may) return null;          // (made of what is no longer there)
+    if (!r || !r.help) { if (r && r.off) MEANT.off = Date.now() + 60000; return null; }          // (no model for it: not asked for a minute)
+    if (!r.wait) { meantKey(what, q, rest); r.at = Date.now(); MEANT.got.set(key, r); if (MEANT.got.size > 30) MEANT.got.delete(MEANT.got.keys().next().value); return r; }
+    await new Promise(go => setTimeout(go, 1500));
+  }
+  return null;
+}
+// ... beside a field on its page: a line of links (el), empty while there is none. links: [[text, what a click does], ...]; all: one
+// for all of them, in view however little room there is
+function meantLine(el, links, all) {
+  if (!el) return; el.textContent = ''; if (!links.length) return;
+  el.insertAdjacentHTML('beforeend', `<span class="muted tipped" title="${esc(t('such_sinn_tip'))}">${t('such_sinn')}</span>`);
+  const box = document.createElement('span'); box.className = 'sinn-l';
+  const put = (at, text, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', run); at.append(' ', b); };
+  for (const [text, run] of links) put(box, text, run);
+  el.append(' ', box); if (all) { put(el, t('alle'), all); el.lastChild.title = t('such_sinn_alle'); }
+}
+async function umsMeant() {
+  const q = (S.uf.q || '').trim(), asked = umsQuery({...S.uf, sort: ''}), of = asked.toString(); if (!$('#uf-mean') || !q || S.uf.qnot) return;
+  const now = () => S.tab === 'transactions' && UFQ.typed === null && umsQuery({...S.uf, sort: ''}).toString() === of;          // (this very search, these filters)
+  asked.delete('q'); const r = await meantAsk('names', q, asked.toString(), now); if (!r || !now()) return;
+  const show = v => { ufqDrop(); Object.assign(S.uf, UFQ_STD, {q: v}); route(); }, one = n => `name:"${n}"`, std = !S.uf.qin.length && !S.uf.qany && !S.uf.qwhole;
+  meantLine($('#uf-mean'), r.names.map(x => [`${x.name} (${F0(x.n)})`, () => show(one(x.name))]),
+    std && r.names.length > 1 ? () => show([q].concat(r.names.map(x => one(x.name))).join(' | ')) : null);          // (all: together with the words' -- as they are searched as a rule)
+}
+function helpMeant(main, q, hits) {
+  clearTimeout(MEANT.tm); const el = $('#help-mean', main); meantLine(el, []);
+  MEANT.tm = setTimeout(async () => { const here = () => el.isConnected && HELP.q === q, r = await meantAsk('help', q.trim(), '', here); if (!r || !here()) return;
+    meantLine(el, r.help.filter(x => !hits.includes(x.a)).map(x => [(($(`#hl-${CSS.escape(x.a)}`) || {}).textContent || '').trim(), () => seekGo({id: 'h:' + x.a, to: '#help/' + x.a})]).filter(([s]) => s)); }, 400);
 }
 function seekChoose(n, show = true) {
   const q = $('#seek-q'); $$('.seek-i[aria-selected="true"]').forEach(o => o.setAttribute('aria-selected', 'false'));
@@ -13355,7 +13423,7 @@ function seekPick(it) {
 async function seekGo(it) {
   const q = SEEK.q.trim(), run = ++SEEK.run, touch = AS_TOUCH.n; seekShut(true); sideOpen(false);
   if (it.g === 'ask') { seekAsk(q); return; }
-  if (!it.id.startsWith('all:')) seekSeen(it.id);
+  if (!it.id.startsWith('all:') && !it.once) seekSeen(it.id);
   if (it.area && S.area !== it.area && ((S.DATA || {}).areas || {})[it.area]) { S.area = it.area; S.collapsed = {}; bereichSeg(); }
   if (it.run) { await it.run(); return; }
   if (location.hash === it.to) await route(); else go(it.to);
@@ -14019,6 +14087,7 @@ function bind(main) {
   const q = $('#uf-q', main); if (q) q.oninput = () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();          // (set, not added: the field may be the one from before -- ufqStay)
     const join = $('#ufq-join'); if (join) join.disabled = !q.value.trim();          // (a join only with something to join to)
     UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; route(); }, 350); };
+  umsMeant();
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   ufqBind(main, uf);
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;

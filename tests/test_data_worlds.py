@@ -46,6 +46,7 @@ import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import test_worlds                    # noqa: E402  (the module: its cases do not run here again)
 import core                           # noqa: E402
+import fake_llama                     # noqa: E402
 import service                        # noqa: E402
 from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
 import assistant as A                 # noqa: E402
@@ -2154,6 +2155,44 @@ def check_assistant(t, run, ds):
         TA.L._open = keep
 
 
+def check_meant(t, run):
+    """What the search fields show by meaning in this world (all texts made): the counterparties worked out booking by booking --
+    half of theirs fit, not all found by the words, no transfer, none of Kontor's --, each found by the search a click makes."""
+    import random
+    a = run.app.assistant
+    rows = run.app.umsatzliste()
+    key, rnd = a._meaning_key(memory=False), random.Random(len(rows) * 31 + 7)
+    near = sorted(w for w in fake_llama.SAME if len(w) > 3)
+    for word in rnd.sample(near, 4) + [w for r in rnd.sample(rows, min(4, len(rows))) for w in (r["name"] + " " + r["purpose"]).split() if w.isalpha() and len(w) > 3][:4]:
+        code, got = run.call("/api/find/meaning?q=" + urllib.parse.quote(word))
+        t.assertEqual(code, 200, word)
+        if not A.plain_words(word):
+            t.assertEqual(got, {"help": [], "names": []}, word); continue
+        q = a._query_vec(word, A.TX_TASK, memory=False)[1]
+        found = {r["id"] for r in service.filter_transactions(run.app, {"q": word})[0]}
+        by = {}
+        for r in rows:
+            if (r["name"] or "").strip() and '"' not in r["name"] and not r.get("kontor") and not r.get("transfer"):
+                by.setdefault(" ".join(r["name"].lower().split()), []).append(r)
+        want = {}
+        for name, rs in by.items():
+            v = a.tx_vecs.vectors(key, {A.memory_mod.Library.key(A._tx_text(r)) for r in rs})
+            like = [sum(x * y for x, y in zip(q, v[k])) / (sum(x * x for x in q) * sum(y * y for y in v[k])) ** .5 for k in (A.memory_mod.Library.key(A._tx_text(r)) for r in rs)]
+            if sum(x >= .5 for x in like) * 2 >= len(rs) and not all(r["id"] in found for r in rs):
+                want[name] = round(max(like), 3)
+        t.assertNotIn("wait", got); t.assertNotIn("part", got)
+        names = {" ".join(x["name"].lower().split()): x["like"] for x in got["names"]}
+        t.assertEqual(len(names), min(len(want), A.MEANT_NAMES), (word, names, want))
+        for k, like in names.items():
+            t.assertAlmostEqual(like, want[k], 2, (word, k))
+        t.assertGreaterEqual(min(names.values(), default=1) + .002, max([want[k] for k in want if k not in names], default=0), word)
+        for x in got["names"]:
+            code, page = run.call("/api/transactions?limit=1&q=" + urllib.parse.quote('name:"%s"' % x["name"]))
+            t.assertEqual((code, page["hits"]), (200, x["n"]), x)                  # (the number beside it: what its click shows)
+            hits = {r["id"] for r in service.filter_transactions(run.app, {"q": 'name:"%s"' % x["name"]})[0]}
+            t.assertLessEqual({r["id"] for r in by[" ".join(x["name"].lower().split())]}, hits, x)
+
+
 def check_meaning_work(t, run):
     """The texts of the world's transactions made searchable by meaning in the background, the model for it loaded now: each
     one gets its embedding; at half speed while at least INDEX_BULK are still to go and nothing else of the assistant runs
@@ -2250,6 +2289,7 @@ def check_meaning_work(t, run):
                     t.assertGreater(made_seen[start], work["made"], (start, made_seen[:start + 2]))      # counted on
             t.assertFalse(a.settings()["meaning_paused"])
             t.assertEqual(a.tx_vecs.missing(key, a._tx_texts()), [])
+        check_meant(t, run)
     finally:
         a._index_halt = halt
         TA.L._open = keep

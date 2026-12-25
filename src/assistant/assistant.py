@@ -58,7 +58,7 @@ import unicodedata
 import wave
 from collections import Counter
 from datetime import date, datetime, timedelta
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 import i18n
 import memory as memory_mod
@@ -237,6 +237,7 @@ KONTOR_FILE_MAX = 8 * 1024 * 1024                  # bytes of one file it reads 
 READ_FOUND, READ_PER_FILE, READ_LINES = 40, 8, 150   # places found (in one file), lines read at once
 READ_LINE, READ_PIECE = 240, 2000                   # characters of a place found (around the word), of a part of a long line read
 HELP_TASK = "Given a question about a private finance app, retrieve the help sections that answer it"      # what the model for finding by meaning looks for
+MEANT_HELP, MEANT_NAMES = 3, 5          # what a search field shows of what fits by meaning: the help's sections, the transactions' counterparties
 TX_TASK = "Given a search term, retrieve bank transactions (counterparty and purpose) that match it"
 SUGGESTION_LEVELS = {"high": "likely", "medium": "possible", "low": "unsure"}      # Kontor's suggestion under Kategorisieren, as the model reads it
 TX_TEXT = 200                                      # characters of a transaction's counterparty and purpose made into an embedding
@@ -857,6 +858,7 @@ class Assistant:
         self.talks = memory_mod.Talks(app.store)       # the search in saved conversations (memory.py)
         self.help_vecs = memory_mod.Library(app.store, "help")      # embeddings of the help's sections and of transactions' texts (finding by meaning)
         self.tx_vecs = memory_mod.Library(app.store, "tx")
+        self._tx_keys: Dict[Tuple[str, str], str] = {}               # (_tx_key)
         self._talking = False                          # saved conversations of before being put into it (in the background)
         self._common: Optional[set] = None             # the words of Kontor's own texts (no names: _own)
         self._name_tries: Dict[str, int] = {}          # notes whose names the model could not name (a cut answer): how often asked (memory only)
@@ -1526,6 +1528,82 @@ class Assistant:
             log.warning("Assistant: no search by meaning this time (%s)", type(e).__name__)
             return None
 
+    def meant(self, text: str, help_too: bool, rows: Optional[Callable[[], Tuple[List[dict], Set[int], Callable[[List[str]], List[int]]]]] = None) -> Optional[dict]:
+        """For the search fields: what fits a few plain words by meaning, nearest first (like: how near) -- help: sections by
+        their anchor (a); names: of these transactions (rows: they, the ids of those the words find already, and how many a search for each name
+        finds) the counterparties at least half of whose bookings fit. None: no search by meaning now (the assistant off, no model
+        for it or it failed a moment ago, your "Stop" until it runs again). wait: its model is only starting -- in the background,
+        never waited for here: ask again. part: not all the texts have their embedding yet. Like the assistant's own search it
+        only reads the embeddings made in the background; what was typed is nowhere written down (_qvecs holds the last few)."""
+        m = self.embedder
+        if (not self._meaning_key(memory=False) or self.held or self._index_held
+                or m.state == "error" and time.time() - self._embed_failed < EMBED_RETRY):
+            return None
+        out: Dict[str, Any] = {"help": [], "names": []}
+        text = plain_words(text)
+        if not text:
+            return out
+        if m.proc is None or m.state != "ready":
+            if m.state != "starting":
+                self._meaning_warm()
+            return dict(out, wait=True)
+        part = False
+        if help_too:
+            mv = self._query_vec(text, HELP_TASK, memory=False)
+            if mv is None:
+                return None
+            keys = {memory_mod.Library.key(s["title"] + "\n" + "\n".join(s["parts"])): s["anchor"] for s in self._help_sections()
+                    if s.get("anchor") and not s.get("place")}
+            near = self.help_vecs.likeness(mv[0], mv[1], keys)
+            part = len(near) < len(keys)
+            like = sorted(((c, keys[k]) for k, c in near.items() if c >= memory_mod.SEM_MIN), reverse=True)
+            out["help"] = [{"a": a, "like": round(c, 3)} for c, a in like[:MEANT_HELP]]
+        if rows is not None and self._tx_readable():
+            mv = self._query_vec(text, TX_TASK, memory=False)
+            if mv is None:
+                return None
+            txs, have, count = rows()
+            out["names"], less = self._meant_names(mv, txs, have)
+            for x, n in zip(out["names"], count([x["name"] for x in out["names"]])):
+                x["n"] = n                               # (as many as the click on it shows)
+            part = part or less
+        if part:                                         # (as with a question: what is new since gets its embedding in the background)
+            out["part"] = True
+            self.index_notes()
+        return out
+
+    def _meant_names(self, mv: Tuple[str, Any], txs: List[dict], have: Set[int]) -> Tuple[List[dict], bool]:
+        """(meant) {name, like} -- nearest first, and whether some of the texts have no embedding yet. Transfers and Kontor's own
+        bookings are none of it; a name all of whose bookings the words find already is not told again."""
+        by: Dict[str, list] = {}                         # name (however its letters are written) -> [its texts' keys, one a booking; the newest spelling; found already]
+        for t in txs:
+            name = str(t.get("name") or "").strip()
+            if not name or '"' in name or t.get("kontor") or t.get("transfer"):          # (a quote: no search could name it)
+                continue
+            e = by.setdefault(" ".join(name.lower().split()), [[], name, 0])
+            e[0].append(self._tx_key(t))
+            e[2] += t["id"] in have
+        every = {k for e in by.values() for k in e[0]}
+        like = self.tx_vecs.likeness(mv[0], mv[1], every)
+        got = []
+        for keys, name, found in by.values():
+            fit = [like.get(k, 0.0) for k in keys]
+            best = max(fit)
+            if best >= memory_mod.SEM_MIN and found < len(keys) and 2 * sum(1 for c in fit if c >= memory_mod.SEM_MIN) >= len(keys):
+                got.append((best, len(keys), name))
+        got.sort(key=lambda x: (-x[0], -x[1], x[2]))
+        return [{"name": n, "like": round(b, 3)} for b, c, n in got[:MEANT_NAMES]], len(like) < len(every)
+
+    def _tx_key(self, t: dict) -> str:
+        """The key of a transaction's embedding (Library.key of its text) -- worked out once for each counterparty and purpose."""
+        k = (t.get("name") or "", t.get("purpose") or "")
+        got = self._tx_keys.get(k)
+        if got is None:
+            if len(self._tx_keys) > 300000:
+                self._tx_keys.clear()
+            got = self._tx_keys[k] = memory_mod.Library.key(_tx_text(t))
+        return got
+
     def _meaning_of(self, text: str) -> Optional[Tuple[str, Any]]:
         """A question's embedding for the search in notes and conversations (memory.search: meaning) -- None when there is
         nothing to compare with yet."""
@@ -1630,7 +1708,7 @@ class Assistant:
         """Reading transactions (or the assistant) is off: the embeddings made of their texts go (and what is being made is not kept)."""
         try:
             if getattr(self.app.store, "is_open", True) and any(n.startswith("memory-tx-") for n in os.listdir(self.app.store.data_dir)):
-                self.tx_vecs.drop_all()
+                self.tx_vecs.drop_all(); self._tx_keys.clear()
                 log.info("Assistant: embeddings of transactions removed (reading them is switched off)")
         except OSError as e:
             log.warning("Assistant: embeddings of transactions not removed (%s)", type(e).__name__)
@@ -1892,7 +1970,7 @@ class Assistant:
         """Everything of the assistant that lives in memory ends (Kontor is reset): model, conversation, entries to take back --
         and the embeddings of the help and the transactions go."""
         self.stop_all(why="off")
-        self._qvecs.clear()
+        self._qvecs.clear(); self._tx_keys.clear()
         for lib in (self.help_vecs, self.tx_vecs):
             lib.drop_all()
         self.talks.gone.clear()                          # the list of what was forgotten (nothing is left that it hides)
@@ -7998,6 +8076,15 @@ def _tool(name: str, right: str, kind: str, text: str, props: Optional[dict] = N
     elif kind == "web":                                  # every access to the internet says why (on the card that asks for it)
         props["reason"] = {"type": "string", "description": "Why, briefly (shown on the card)"}
     return {"name": name, "right": right, "also": tuple(also), "kind": kind, "text": text, "params": {"type": "object", "properties": props, "required": required or []}}
+
+
+def plain_words(typed: str) -> str:
+    """What was typed into a search field, if it is words whose meaning can be looked for -- "" for signs of the search ("-", "|",
+    quotes, "name:"), amounts and days, and for less than a word."""
+    s = " ".join(str(typed)[:120].split())
+    if re.search(r'["|^()<>=:]|(?:^|\s)[-+]', s) or not re.search(r"[^\W\d_]{3}", s) or re.search(r"\d{3}", s):
+        return ""
+    return s
 
 
 def _tx_text(t: dict) -> str:

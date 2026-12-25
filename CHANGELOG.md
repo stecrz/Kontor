@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.360 (2026-12-25 22:20)
+- Schnellsuche: zeigt nach den Worttreffern auch, was nach Bedeutung passt (mit dem Modell dafür) – „Streaming“ findet die Dienste
+- Umsätze & Belege: neben den Suchergebnissen stehen Namen, deren Umsätze nach Bedeutung passen
+- Hilfe: das Suchfeld nennt auch Abschnitte, die nach Bedeutung passen
+
 ## 3.18.359 (2026-12-25 22:10)
 - Planung: Darlehensplan und Wertentwicklung als kompakte Tabellen, was bei Leerlassen gilt grau im Feld
 - Planung: Ereignisse als Satz anlegen und ändern – „Ausgabe 60.000 € für Dach, einmalig im Juni 2027“

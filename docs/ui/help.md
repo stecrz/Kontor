@@ -12,7 +12,8 @@ with the heading of the chapter above a sub-section found, marks the words and h
 contents. The section that fits best (a word in few sections weighs more than one in many; in the heading most) comes first: the
 first marked hit lies there; Enter/⌘G goes to the next hit, Shift to the previous, section by section in that order. Beside it
 "i von N · M Abschnitte": the current hit of all marked hits, and how many sections were found; "Nicht gefunden" without any.
-Empty field: everything. The assistant's search_help ranks the same way.
+Empty field: everything. The assistant's search_help ranks the same way. "Nach Bedeutung:" beside it (only with the model for it, a
+moment later): up to three sections that fit by meaning though the words are not in them – a click opens one.
 
 ## help.toc — Inhaltsverzeichnis
 The chapters of the manual (its main headings) as links in the order of the article – from "Übersicht", "Was MoneyMoney macht
