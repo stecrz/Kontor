@@ -45,6 +45,18 @@ class VatDue(unittest.TestCase):
         self.assertEqual(self.keys(periods(("2026-Q2", "overdue"), ("2026-Q3", "overdue"), ("2026-Q4", "open")), {"2026-04": MARK, "2026-05": MARK, "2026-06": MARK}),
                          {"overdue": ["2026-Q3"], "open": ["2026-Q4"]})
 
+    def test_input_tax_without_an_invoice_in_the_returns_due(self):
+        """Only in those to look at, the first of them named; none missing: nothing."""
+        ps = periods(("2026-08", "filed"), ("2026-10", "changed"), ("2026-11", "open"), ("2026-12", "running"))
+        for p, (n, v) in zip(ps, ((5, 99.0), (0, 0), (2, 38.1), (7, 70.0))):
+            p["no_invoice"] = {"count": n, "vat": v}
+        due = R.vat_due(ps, {"2026-08": MARK, "2026-10": MARK})
+        self.assertEqual(R.vat_missing(ps, due), {"count": 2, "vat": 38.1, "key": "2026-11"})
+        ps[1].update(no_invoice={"count": 1, "vat": 0.05}, due="2026-11-10")
+        self.assertEqual(R.vat_missing(ps, due), {"count": 3, "vat": 38.15, "key": "2026-10"})
+        self.assertIsNone(R.vat_missing(ps, {"overdue": [], "open": [], "changed": []}))
+        self.assertIsNone(R.vat_missing(periods(("2026-11", "open")), {"open": [{"key": "2026-11", "due": ""}]}))
+
     def test_with_the_returns_of_two_years(self):
         """Over vat.build_vat: in January the last year's December is due, with the extension November and December."""
         from model import Tx

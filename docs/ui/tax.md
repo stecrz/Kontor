@@ -99,7 +99,11 @@ Not covered: splitting input tax of mixed use (§ 15 Abs. 4), the correction of 
 plot bought with the option, EU trade.
 
 ## tax.vatnotes — Hinweise zur Voranmeldung
-Below the numbers, each only where it applies: "N Ausgaben ohne Rechnungsdatum" (link to Steuer →
+Below the numbers, each only where it applies: "Zu N Ausgaben liegt keine Rechnung in Kontor – X € Vorsteuer" = the payments of Kz 66 with no receipt that is an
+invoice (nor a contract, "Unterlage", linked to this payment or an earlier one of the same amount to the same payee, where there
+are several), and the input tax in them -- contained in Kz 66 all the same ("Anzeigen": those payments; also said under Offen while
+the return is due, where the area's invoices are kept in Kontor); "N Ausgaben ohne Rechnungsdatum" = with an invoice that has no
+date (link to Steuer →
 Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
 currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
 (Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year).
@@ -143,7 +147,7 @@ what was paid before), "im Voraus gezahlt", "uneinbringlich" (also Kz 50), "doch
 Abrechnung erledigt", "Guthaben ausgezahlt/verrechnet", "Miete rückwirkend geändert", "Erstattung". The payments of the rent
 are not listed (never counted twice). For the payments: Datum = the day it counts on (below it "Rechnungsdatum", or
 "gezahlt <day>" for a sale in the month its purpose names or a special prepayment counted on the year's last day, "Berichtigung"
-for a correction under § 17, or orange "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
+for a correction under § 17, or orange "ohne Rechnung" / "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
 and rate – or the payment's own choice (tooltip: chosen for it), "· Kz 50"/"· Kz 37" where it is also counted there (at the iPhone
 also the number and the tax); Kz = the ELSTER number it goes into; Betrag =
 as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this

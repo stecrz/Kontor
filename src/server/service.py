@@ -289,12 +289,14 @@ def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int
     bl = Belege(app.store, app.config)
     hints = bl.hints()
     invoices: Dict[int, List[str]] = {}
-    for e in bl.entries():
-        if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
-            invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
+    linked = [(e["tx_id"], kind_of(e, hints.get(e.get("id"))), str(e.get("invoice_date") or "")) for e in bl.entries() if isinstance(e.get("tx_id"), int)]
+    for i, kind, day in linked:
+        if kind == "invoice":
+            invoices.setdefault(i, []).append(day)
+    backed = vat_mod.with_receipt((t for t, _, _ in rows), ((i, kind) for i, kind, _ in linked))
     rent = vat_rent.book(rows, app.config, area_id, sett, app.letters_issued(), date.today())
     out = {y: vat_mod.build_vat(rows, y, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
-                                st.get("vat_of") or {}, rent) for y in years}
+                                st.get("vat_of") or {}, rent, backed) for y in years}
     for y, got in out.items():
         moved = [p for p in got["periods"] if p["state"] == "changed"]
         if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
@@ -303,13 +305,14 @@ def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int
             for p in moved:
                 p["by_rent"] = not by_paid[p["key"]]
     for got in out.values():
+        got["receipts"] = any(t.id in invoices for t, _, _ in rows)          # (its invoices are kept in Kontor: a missing one is said on the overview)
         got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
     return out
 
 
 def reminders_of(app: "App") -> dict:
     """What Kontor points out by itself (reminders.py), each kind only while it is switched on: "vat" -- per area that files VAT
-    returns those due, past their day or changed since; "fixed_rate" -- property loans whose fixed rate ends within a year;
+    returns those due, past their day or changed since, and the input tax in them without an invoice ("missing", where Kontor keeps the area's); "fixed_rate" -- property loans whose fixed rate ends within a year;
     "payments" -- those that stand out (payments_unusual, without their bookings); "rent_invoice" -- leases that need a new one."""
     import vat as vat_mod
     out: Dict[str, list] = {"vat": [], "fixed_rate": [], "rent_invoice": [],
@@ -320,10 +323,12 @@ def reminders_of(app: "App") -> dict:
         for area in bereiche_for(app.ledger, app.config):
             if vat_mod.settings(app.config, area["id"]) is None:
                 continue
-            periods = [p for got in (vat_returns(app, area["id"], [today.year - 1, today.year]) or {}).values() for p in got["periods"]]
+            years = (vat_returns(app, area["id"], [today.year - 1, today.year]) or {}).values()
+            periods = [p for got in years for p in got["periods"]]
             due = reminders.vat_due(periods, filed.get(area["id"]))
             if any(due.values()):
-                out["vat"].append(dict(due, area=area["id"], name=area["name"]))
+                missing = reminders.vat_missing(periods, due) if any(got.get("receipts") for got in years) else None
+                out["vat"].append(dict(due, area=area["id"], name=area["name"], **({"missing": missing} if missing else {})))
     if reminders.on(app.config, "fixed_rate"):
         ticks = (app.config.get("deadlines") or {}).get("done") or {}          # (ticked off under Fristen: said no more)
         out["fixed_rate"] = [{k: v for k, v in x.items() if k != "debt"} for x in rates_ending(app, today)

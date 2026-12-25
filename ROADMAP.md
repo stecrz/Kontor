@@ -2270,9 +2270,6 @@ Fertig, wenn
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
   Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite
   auf das Eigenkapital;
-- alles, was Kontor nicht selbst zuordnen kann, unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Zahlung ohne
-  Vertrag, Index fällig, Kosten ohne Abschreibungsart und fällige Nebenkostenabrechnung: schon so; fehlt: die fehlende Rechnung
-  für die Vorsteuer);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)

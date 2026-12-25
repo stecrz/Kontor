@@ -20034,6 +20034,59 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_input_tax_without_an_invoice(self):
+        """An expense whose input tax has no invoice in Kontor (made up; today: 04.11.2026): said on the VAT return of its month with
+        the payments behind "Anzeigen", at its property under Dokumente and under "Offen" while the return is due -- there only where
+        the area's invoices are kept in Kontor at all; one put away under Umsätze & Belege is gone from each. No figure moves by it."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        cat = "Vermietung\\Parkweg\\Reparatur"
+        more = [F.tx("ga.kk", date(2026, 10, 12), -1190.0, "Glaserei Probe", "Rechnung 77", cat), F.tx("ga.kk", date(2026, 10, 14), -238.0, "Malerin Muster", "Rechnung 12", cat),
+                F.tx("ga.kk", date(2026, 10, 15), -119.0, "Elektro Beispiel", "Rechnung 5", cat)]
+        d, store, app, srv = self._open(ALL_NEW, more)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, ids = F.uid("ga"), [t["id"] for t in more]
+        cfg = copy.deepcopy(app.config)
+        cfg["tax"] = dict(cfg.get("tax") or {}, vat={ga: {"mode": "monthly", "basis": "soll", "extension": False}},
+                          vat_rates={"Vermietung / Parkweg / Reparatur": "in:19"})
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": ga, "category": "Vermietung\\Parkweg", "calcs": []}]
+        app.save_config(cfg)
+        paper = lambda n, day=None: {"id": "r%d" % n, "path": "2026/r%d.pdf" % n, "tx_id": ids[n], "kind": "invoice", "invoice_date": day, "added": "2026-10-20"}
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', '')).filter(x => x.includes('Rechnung ('))"
+        notes = "[...document.querySelectorAll('#st-vat .note, .im-bare .note')].map(a => a.textContent).filter(x => x.includes('Rechnung')).map(x => x.replace(/ ?\\?$/, ''))"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual(pg.evaluate(lines), [])                     # (no invoice of the area in Kontor at all: not kept here)
+                store.save("receipts.json", {"entry_list": [paper(0)]})
+                see = "#tax/vat?area=%s&period=2026-10" % ga
+                pg.goto(url + see); pg.wait_for_selector("#st-vat .ust-bare", timeout=15000); quiet(pg)
+                self.assertIn("57,00 € Vorsteuer", pg.evaluate(notes)[0]); self.assertIn("Zu 2 Ausgaben liegt keine Rechnung in Kontor", pg.evaluate(notes)[0])
+                self.assertIn("1 Ausgabe ohne Rechnungsdatum", pg.evaluate(notes)[1])
+                k66 = pg.get_attribute('#st-vat .ust-kz button.ust-copy[data-kz="66"]', "data-v"); self.assertEqual(k66, "247,00")
+                pg.click("#st-vat .ust-bare"); pg.wait_for_selector("#drawer.open .dr-tx tbody tr")
+                self.assertIn("Ohne Rechnung: Oktober 2026", pg.inner_text("#drawer h2"))
+                got = pg.inner_text("#drawer .dr-tx"); self.assertIn("Malerin Muster", got); self.assertIn("Elektro Beispiel", got); self.assertNotIn("Glaserei", got)
+                pg.goto(url + "#properties/o1?tab=documents"); pg.wait_for_selector(".im-bare .note"); quiet(pg)
+                self.assertIn("Zu 2 Ausgaben liegt keine Rechnung in Kontor – 57,00 € Vorsteuer.", pg.evaluate(notes)[0])
+                pg.goto(url + "#overview"); until(pg, "(%s).length === 1" % lines, seconds=20)
+                self.assertEqual(pg.evaluate(lines)[0].strip(), "Umsatzsteuer Alpha GbR: Zu 2 Ausgaben fehlt die Rechnung (57,00 € Vorsteuer)")
+                # the invoices put away: nothing said any more, the figure as before
+                store.save("receipts.json", {"entry_list": [paper(0, "2026-10-10"), paper(1, "2026-10-10"), paper(2, "2026-10-10")]})
+                pg.reload(); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual(pg.evaluate(lines), [])
+                pg.goto(url + see); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                self.assertEqual((pg.evaluate(notes), pg.get_attribute('#st-vat .ust-kz button.ust-copy[data-kz="66"]', "data-v")), ([], k66))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_payments_that_stand_out_and_a_rent_invoice_due(self):
         """What Kontor points out about payments (made up; today: 04.11.2026): under "Offen" one line -- a single one said as it is,
         several by their number --, on Kategorisieren → Auffällig each with what is wrong, its bookings behind "Umsätze ▾"; "In Ordnung"

@@ -334,7 +334,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
@@ -496,7 +496,7 @@ HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -2179,6 +2179,7 @@ async function openItems(D) {
   // what Kontor points out by itself, each kind with its switch (Einstellungen → Allgemein): VAT returns, fixed rates that end, the plan's bank balance
   for (const v of rem.vat || []) for (const k of ['overdue', 'changed', 'open']) { const l = v[k] || [];
     if (l.length) items.push(['warn', tn(`rem_vat_${k}`, l.length, v.name, vatLabel(l[0].key), FD(l[0].due)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${l[0].key}`, '']); }
+  for (const v of rem.vat || []) if (v.missing) items.push(['warn', tn('rem_vat_rechnung', v.missing.count, v.name, F(v.missing.vat)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${v.missing.key}`, '']);
   const fr = rem.fixed_rate || [];
   if (fr.length) items.push(['warn', tn('rem_zinsbindung', fr.length, ML(fr[0].until), [fr[0].loan, fr[0].name].filter(Boolean).join(' · ')), fr.every(x => x.property === fr[0].property) ? `#properties/${encodeURIComponent(fr[0].property)}?tab=calc` : '#properties', '']);
   const pay = rem.payments || [], dr = rem.rent_invoice || [];
@@ -6913,7 +6914,9 @@ async function steuerUst(box, r) {
   S.vatPeriod = cur.key;
   const pill = p => `<span class="pill ${{running: 'neutral', before: 'neutral', open: 'warn', overdue: 'err', filed: 'ok', changed: 'err'}[p.state]}">${t(VAT_STATE[p.state])}</span>`;
   const notes = [], prop = r.rates.filter(c => c.proposed).length;
-  if (cur.no_date) notes.push(`${tn('ust_ohne_rdatum', cur.no_date)} <a href="#tax">${t('ust_rdatum_eintragen')}</a>`);
+  const bare = cur.no_invoice || {count: 0, vat: 0}, undated = cur.no_date - bare.count;
+  if (bare.count) notes.push(`${tn('ust_ohne_rechnung', bare.count, F(bare.vat))} <a href="#" class="ust-bare">${t('ust_ohne_rechnung_zeigen')}</a>${hq('ust_rechnung')}`);
+  if (undated) notes.push(`${tn('ust_ohne_rdatum', undated)} <a href="#tax">${t('ust_rdatum_eintragen')}</a>`);
   if (cur.uncategorized) notes.push(`${tn('ust_ohne_kategorie', cur.uncategorized)} <a href="#transactions?uncategorized=1&year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('kategorisieren')}</a>`);
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
@@ -6945,9 +6948,10 @@ async function steuerUst(box, r) {
     + `<div class="actions">${cur.state === 'filed' ? '' : `<button id="ust-filed" class="${cur.state === 'running' ? 'secondary ' : ''}small" title="${esc(t('ust_abgegeben_tip'))}">${t(cur.state === 'changed' ? 'ust_neu_abgegeben' : 'ust_abgegeben')}</button>`}${cur.filed ? `<button id="ust-undo" class="secondary small">${t('ust_zuruecknehmen')}</button>` : ''}</div><div id="ust-fe" class="findings"></div>`
     + (cur.rows.length ? `<details class="ust-rows" data-keep="ust-rows" data-ex="tax.vatrows"${keepOpen('ust-rows')}><summary>${tn(byLease ? 'ust_posten' : 'ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t(byLease ? 'ust_posten_kopf' : 'st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
       + cur.rows.map(x => VAT_ROW[x.by] ? `<tr><td class="nowrap">${x.id == null ? ML(x.day.slice(0, 7)) : FD(x.day)}</td><td>${vatLeaseLink(x, esc(x.name))}<div class="small muted">${x.month ? esc(vatClaim(x.month)) + ' · ' : ''}${t(VAT_ROW[x.by])} · ${vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`
-        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
+        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t(x.no_invoice ? 'ust_by_ohne_re' : 'ust_by_ohne')}</span></div>` : ''}</td>`
         + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>` : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
+  const ba = $('.ust-bare', box); if (ba) ba.addEventListener('click', ev => { ev.preventDefault(); txPanel(t('ust_ohne_rechnung_titel', vatLabel(cur.key)), {ids: cur.rows.filter(x => x.no_invoice).map(x => x.id)}); });
   $$('.ust-p', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.vatPeriod = a.dataset.k; steuerUst(box, r); }));
   $$('.ust-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
   const copies = $$('.ust-copy', box);
@@ -7966,7 +7970,17 @@ function bindLeases(main, im) {
   rows('ls-rent', () => (LZ.edit.rents = LZ.edit.rents || []), () => { const last = (LZ.edit.rents || []).slice(-1)[0] || {}; return {from: '', net: last.net || 0, utilities: last.utilities || 0, heating: last.heating || 0, other: last.other || 0, reason: 'agreement'}; });
 }
 function vImmoDokumente(im) {
-  return docsHtml(docOwner('property', im));
+  return `<div class="im-bare"></div>` + docsHtml(docOwner('property', im));
+}
+// expenses of the property whose input tax has no invoice in Kontor yet (this year and last; only where its area files VAT returns)
+async function immoBare(box, im) {
+  if (!box || !im.category || !vatAreas().includes(im.area)) return;
+  const y = new Date().getFullYear(), own = String(im.category).split(/\\| \/ /).map(s => s.trim()).join(' / ');
+  const got = await Promise.all([y, y - 1].map(n => api(`/api/vat?entity=${encodeURIComponent(im.area)}&year=${n}`).catch(() => ({}))));
+  const rows = got.flatMap(r => r.receipts ? r.periods.flatMap(p => p.rows) : []).filter(x => x.no_invoice && (x.path === own || (x.path || '').startsWith(own + ' / ')));
+  if (!rows.length || !box.isConnected) return;
+  box.innerHTML = `<div class="note small" data-ex="properties.documents.missing">${tn('ust_ohne_rechnung', rows.length, F(rows.reduce((s, x) => s + x.vat, 0)))} <a href="#" class="ust-bare">${t('ust_ohne_rechnung_zeigen')}</a>${hq('ust_rechnung')}</div>`;
+  $('.ust-bare', box).addEventListener('click', ev => { ev.preventDefault(); txPanel(t('ust_ohne_rechnung_titel', im.name), {ids: rows.map(x => x.id)}); });
 }
 function bindDocs(main, o) {
   const doc = e => o.documents.find(x => x.id === e.target.closest('.doc').dataset.id);
@@ -8123,7 +8137,7 @@ function bindImmo(main) {
     const dk = {}; $$('.im-loan-konto', main).forEach(sel => { const name = sel.closest('.loan-box').querySelector('[data-p$=".name"]').value; if (sel.value) dk[name] = sel.value; });
     try { await api('/api/properties', {action: 'update', id, loan_accounts: dk}); await api('/api/properties', {action: 'calc_save', id, calc: {id: IM.kalk, name: $('#im-kalk-name').value, inputs: IM.edit}}); toast(t('kalkulation_gespeichert')); await loadAll(); route(); } catch (e) { $('#im-err').innerHTML = `<div class="error">${esc(e.message)}</div>`; } });
   if (IM.edit && !IM.res) immoCalc(); else immoChartFit();
-  if (IM.tab === 'documents') bindDocs(main, docOwner('property', im));
+  if (IM.tab === 'documents') { bindDocs(main, docOwner('property', im)); immoBare($('.im-bare', main), im); }
   if (IM.tab === 'leases') bindLeases(main, im);
   if (IM.tab === 'afa') bindAfa(main, im);
   if (IM.tab === 'charges') bindCharges(main, im);

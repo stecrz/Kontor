@@ -6690,12 +6690,14 @@ class VatReturn(unittest.TestCase):
         area = next(b for b in core.bereiche_for(led, cfg) if b["id"] == "m")
         return tax.area_rows(led, cfg, area, report.account_roles(led, cfg))[0]
 
-    def vat(self, txs, year=2026, st=None, invoices=None, filed=None, today=None, **kw):
+    def vat(self, txs, year=2026, st=None, invoices=None, filed=None, today=None, receipts=None, **kw):
         import vat
         cfg = self.cfg(st, **kw)
         sett = vat.settings(cfg, "m")
-        return vat.build_vat(self.rows(txs, cfg), year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY,
-                             cfg["tax"].get("vat_of") or {})
+        rows = self.rows(txs, cfg)
+        backed = None if receipts is None else vat.with_receipt([t for t, _, _ in rows], receipts)
+        return vat.build_vat(rows, year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY,
+                             cfg["tax"].get("vat_of") or {}, backed)
 
     @staticmethod
     def kz(**got):
@@ -6771,6 +6773,30 @@ class VatReturn(unittest.TestCase):
         feb = r["periods"][1]
         self.assertEqual((feb["kz"]["81"], feb["kz"]["66"], feb["kz"]["83"]), (-500, 190.0, -285.0))
         self.assertEqual(r["periods"][0]["no_date"], 1)        # the repair without an invoice date: by the day paid, counted
+
+    def test_input_tax_without_an_invoice(self):
+        """§ 15 UStG: input tax with no invoice in Kontor is counted all the same and said -- an invoice without its date is one; a
+        contract ("Unterlage") covers the payments of its amount to its payee from its own on, where there are several; money back,
+        sales, tax-free costs and those without VAT need none."""
+        more = lambda amount, day, iban="", name="Laden", cat=None: ("kk", day, amount, {"cat": cat or self.REPAIR, "iban": iban, "name": name})
+        txs = [(1,) + more(-119.0, date(2026, 2, 5)), (2,) + more(-238.0, date(2026, 2, 6)), (3,) + more(-59.5, date(2026, 2, 7)),
+               (4,) + more(-1190.0, date(2026, 1, 3), "DE11 22"), (5,) + more(-1190.0, date(2026, 2, 3), "DE1122"), (6,) + more(-1190.0, date(2026, 3, 3), "de1122", "Leasing"),
+               (7,) + more(-1195.0, date(2026, 3, 4), "DE1122"), (8,) + more(-1190.0, date(2026, 3, 5), "DE99"), (9,) + more(119.0, date(2026, 3, 6)),
+               (10,) + more(-70.0, date(2026, 3, 7), cat=self.FEE), (11,) + more(1190.0, date(2026, 3, 8), cat=self.RENT)]
+        doc, inv = "document", "invoice"
+        r = self.vat(txs, invoices={1: ["2026-02-01"], 3: [""]}, receipts=[(1, inv), (3, inv), (5, doc), (2, doc)])
+        got = {p["key"]: (p["no_invoice"], [x["id"] for x in p["rows"] if x.get("no_invoice")]) for p in r["periods"][:3]}
+        self.assertEqual(got, {"2026-01": ({"count": 1, "vat": 190.0}, [4]),                          # (before the contract)
+                               "2026-02": ({"count": 1, "vat": 38.0}, [2]),                           # (a single one's document proves none)
+                               "2026-03": ({"count": 2, "vat": 380.8}, [7, 8])})                      # (another amount, another payee)
+        self.assertEqual(r["periods"][1]["no_date"], 3)                                               # (2, 3, 5: by the day paid)
+        # the figures are the same whatever is there; not looked at: nothing said
+        bare = self.vat(txs, invoices={1: ["2026-02-01"], 3: [""]})
+        self.assertEqual([p["kz"] for p in bare["periods"]], [p["kz"] for p in r["periods"]])
+        self.assertTrue(all(p["no_invoice"] == {"count": 0, "vat": 0} for p in bare["periods"]))
+        # its own choice "no VAT": none in it, none missing
+        r = self.vat(txs, st={"vat_of": {"8": "none", "7": "in:7"}}, receipts=[])
+        self.assertEqual([x["id"] for x in r["periods"][2]["rows"] if x.get("no_invoice")], [6, 7])
 
     def test_input_tax_by_invoice_date(self):
         """The input tax counts in the month of the invoice date (several invoices: the latest), else the day paid -- then counted
@@ -7136,6 +7162,9 @@ class VatReturn(unittest.TestCase):
                 mine_ = cfg["tax"].get("vat_of") or {}
                 self.assertEqual(mine_, {k: v for k, v in marks.items() if v in vat.MARKS})       # (junk dropped)
                 rows = self.rows(txs, cfg)
+                papers = [(t[0], ext.choice(["invoice", "document"])) for t in txs if ext.random() < 0.4]
+                backed = vat.with_receipt([t for t, _, _ in rows], papers)
+                self.assertTrue({t.id for t, _, _ in rows if (t.id, "invoice") in papers} <= backed)
                 side = {}
                 for t, what, path in rows:
                     if what == "cat":
@@ -7151,7 +7180,8 @@ class VatReturn(unittest.TestCase):
                             filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"])}
                         elif c < 0.3:
                             filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"], **{rnd.choice(vat.KZ_SHOWN): 1.5})}
-                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today, marks)
+                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today, marks, backed=backed)
+                    self.assertEqual([p["kz"] for p in r["periods"]], [p["kz"] for p in first["periods"]])       # (a paper missing: said, no figure moved)
                     self.assertEqual(len(r["periods"]), 12 if kw["mode"] == "monthly" else 4)
                     for p in r["periods"]:
                         first_day, last_day, due = (date.fromisoformat(p[k]) for k in ("from", "to", "due"))
@@ -7173,6 +7203,9 @@ class VatReturn(unittest.TestCase):
                         self.assertEqual(p["special"], kw["extension"] and kw["mode"] == "monthly" and p["key"].endswith("-12") and not p["exact"]["39"])
                         self.assertEqual(r["form"], vat.form(year))
                         self.assertEqual(p["no_date"], sum(1 for x in p["rows"] if x["kz"] == "66" and x["by"] == "booking"))
+                        bare = [x for x in p["rows"] if x["kz"] == "66" and x["by"] == "booking" and x["vat"] > 0 and x["id"] not in backed]
+                        self.assertEqual([x["id"] for x in p["rows"] if x.get("no_invoice")], [x["id"] for x in bare])
+                        self.assertEqual(p["no_invoice"], {"count": len(bare), "vat": round(sum(x["vat"] for x in bare), 2)})
                         for x in p["rows"]:
                             self.assertNotIn(x["id"], seen, x)
                             seen[x["id"]] = x
