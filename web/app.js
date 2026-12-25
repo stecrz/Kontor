@@ -12706,14 +12706,17 @@ function bindHilfe(main) {
 
 // ---------------------------------------------------------------- Schnellsuche
 // One field for everything, as Spotlight (⇧⌘K, the field in the menu): pages and their tabs, settings, booking rules, areas,
-// accounts, investments, leases, categories, cash flow positions, linked documents, the help. A hit opens its place and marks it.
+// accounts, investments, leases, categories, cash flow positions, linked documents, the help -- and transactions and receipts,
+// looked up by the service (/api/find, seekAskService). A hit opens its place and marks it.
 // It only looks and jumps: nothing is changed by it and nothing leaves the Mac. Of what was opened only a short sign of each
-// place stays on this device (seekSeen: no name, no amount) -- until Kontor is locked or signed out (lockScreen).
+// place stays on this device (seekSeen: no name, no amount -- of a transaction or receipt its number) -- until Kontor is locked or signed out (lockScreen).
 // SEEK: open, q (typed), sel (the hit chosen, by its id), moved (chosen by hand: it stays while hits come in), all (groups shown
 // in full), items (what can be found, made when the window opens), of (what they were made from), help, fix (words corrected),
 // rows (as drawn), from (where the focus was), hash (the address it was opened at), run (counts the jumps: the newest wins), at (the pointer's last place), words (all of
-// the items' words, for a mistyped one), els (marked now), tm (the mark's timer)
-const SEEK = {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], help: null, fix: new Map(), rows: [], from: null, hash: '', run: 0, at: '', words: null, tm: 0, els: null};
+// the items' words, for a mistyped one), els (marked now), tm (the mark's timer), got (what the service found, by what was typed; '': those
+// opened last), busy (asked just now), due (drawn once it answers, at the latest in a moment), order (the groups as first drawn for
+// what is typed), enter (Enter pressed while its answer was on its way)
+const SEEK = {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], help: null, fix: new Map(), rows: [], from: null, hash: '', run: 0, at: '', words: null, tm: 0, els: null, got: new Map(), busy: false, due: 0, order: null, enter: 0, fail: null};
 const SEEK_LAST = 'kontor.seek', SEEK_LAST_N = 8, SEEK_N = 5;          // the places opened last (this device), how many -- and the hits of a group before "more"
 // The settings and rules by the text they are shown with: address -> i18n keys, each marked where it stands on its page. A list
 // in the list: a part of the page and what belongs to it (not there now: the part is marked instead). seek_w_<key>: words it is
@@ -12861,7 +12864,7 @@ function seekFix(w, scope, words) {
 }
 // how well an item fits: every word typed must stand in it, one at least in its own name or words -- a whole word before a
 // word's start before a part of one, its name before its words before where it stands (below zero: only its description has it)
-const SEEK_RANK = {page: 3, area: 2.5, acc: 2, inv: 2, lease: 2, set: 1, pos: 1, cat: .5, doc: .5, tx: 0, rec: 0, help: -2};
+const SEEK_RANK = {page: 3, area: 2.5, acc: 2, inv: 2, lease: 2, set: 1, pos: 1, cat: .5, doc: .5, help: -4};
 function seekScore(it, words, whole) {
   let sum = 0, own = 0;
   for (const alts of words) { let best = 0;
@@ -12874,18 +12877,18 @@ function seekScore(it, words, whole) {
   return own < 2 ? -v : v;
 }
 const seekIban = s => String(s || '').replace(/\s/g, '');
-const seekWords = q => { if (/^[a-z]{2}\d{4}[\da-z]*$/i.test(seekIban(q))) { const n = seekFold(seekIban(q)).trim(); return [[n, n]]; }          // (an IBAN, however it is spaced)
+const seekWords = q => { if (/^[a-z]{2}\d{4}[\da-z]*$/i.test(seekIban(q))) { const n = seekFold(seekIban(q)).trim(); return [[n, n, 3]]; }          // (an IBAN, however it is spaced: the account whose it is before the transactions with it)
   const all = helpFold(q).trim().split(' ').filter(Boolean).slice(0, 10), some = all.filter(w => !HELP_STOP.has(w)); return (some.length ? some : all).map(w => [w, helpWords(w)[0] || w].map(x => seekFold(x).trim())); };
-// the hits in groups, the likeliest first: {g, items (best first; as good as another: in Kontor's own order), top}
-function seekFind(q) {
+// the hits in groups, the likeliest first (more: the service has some too, or still looks): {g, items (best first; as good as another: in Kontor's own order), top}
+function seekFind(q, more) {
   const its = seekItems(), typed = seekWords(q), whole = seekFold(q), out = new Map(), weak = []; if (!typed.length) return [];
   const known = w => its.some(it => it.ft.includes(w) || it.fw.includes(w) || it.fs.includes(' ' + w) || it.fd.includes(' ' + w));
   const vocab = () => SEEK.words && SEEK.words.of === its ? SEEK.words.list : (SEEK.words = {of: its, list: [...new Set(its.flatMap(it => (it.ft + it.fw).split(' ')))].filter(w => w.length > 2)}).list;
-  const words = typed.map(([w, stem]) => { const alts = [[w, 1]]; if (stem !== w) alts.push([stem, .8]); return known(w) || known(stem) ? alts : alts.concat(seekFix(w, 'i ', vocab).map(x => [x, .6])); });
+  const words = typed.map(([w, stem, share = 1]) => { const alts = [[w, share]]; if (stem !== w) alts.push([stem, .8]); return known(w) || known(stem) ? alts : alts.concat(seekFix(w, 'i ', vocab).map(x => [x, .6])); });
   const put = (g, it, v) => { if (!out.has(g)) out.set(g, []); out.get(g).push([v, it]); };
   for (const it of its) { const v = seekScore(it, words, whole); if (v > 0) put(it.g, it, v); else if (v < 0) weak.push([it, -v]); }
-  if (!out.size) for (const [it, v] of weak) put(it.g, it, v);          // (found only in what describes it: where nothing else is)
-  for (const [it, v] of seekHelp(q, words, whole, out.size > 0)) put('help', it, v);
+  if (!out.size && !more) for (const [it, v] of weak) put(it.g, it, v);          // (found only in what describes it: where nothing else is)
+  for (const [it, v] of seekHelp(q, words, whole, more || out.size > 0)) put('help', it, v);
   return [...out].map(([g, l]) => { l.sort((a, b) => b[0] - a[0]); return {g, items: l.map(x => x[1]), top: l[0][0]}; }).sort((a, b) => b.top - a.top);
 }
 function seekHelp(q, words, whole, others) {
@@ -12899,11 +12902,47 @@ function seekHelp(q, words, whole, others) {
 const seekSign = id => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < id.length; i++) { const c = id.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
 const seekLast = () => { try { const l = JSON.parse(LS.get(SEEK_LAST) || '[]'); return Array.isArray(l) ? l.filter(x => typeof x === 'string').slice(0, SEEK_LAST_N) : []; } catch (e) { return []; } };
-function seekSeen(id) { const s = seekSign(id); try { LS.set(SEEK_LAST, JSON.stringify([s].concat(seekLast().filter(x => x !== s)).slice(0, SEEK_LAST_N))); } catch (e) { /* storage blocked: none kept */ } }
+const seekSignOf = id => /^[te]:/.test(id) ? id : seekSign(id);          // (a transaction's or receipt's: its number, by which the service finds it again)
+function seekSeen(id) { const s = seekSignOf(id); try { LS.set(SEEK_LAST, JSON.stringify([s].concat(seekLast().filter(x => x !== s)).slice(0, SEEK_LAST_N))); } catch (e) { /* storage blocked: none kept */ } }
 function seekForget() { try { LS.del(SEEK_LAST); } catch (e) { /* storage blocked */ } }
 function seekRecent() {
   const at = new Map(seekItems().map(it => [seekSign(it.id), it])); for (const s of (SEEK.help || {secs: []}).secs) at.set(seekSign('h:' + s.a), {id: 'h:' + s.a, g: 'help', t: s.name, s: [t('hilfe'), s.up].filter(Boolean).join(' · '), to: '#help/' + s.a, icon: 'help'});
+  const got = SEEK.got.get(''); if (got) for (const it of seekRows(got)) at.set(it.id, it);
   return seekLast().map(x => at.get(x)).filter(Boolean);
+}
+// what the service found, as rows: a transaction opens its panel, a receipt the panel of its transaction (without one: the file)
+function seekRows(r) {
+  const eur = x => x.amount == null ? '' : F(x.amount) + (x.currency ? ' ' + x.currency : '');
+  return (r.transactions || []).map(u => ({id: 't:' + u.id, g: 'tx', t: u.name || u.purpose || '–', s: [FD(u.date), u.account_name, u.name ? u.purpose : ''].filter(Boolean).join(' · '), icon: 'transactions', val: eur(u), neg: u.amount < 0, run: () => openDrawer(u.id)}))
+    .concat((r.receipts || []).map(e => ({id: 'e:' + e.id, g: 'rec', t: e.title, s: [FD(e.date), e.name !== e.title ? e.name : ''].filter(Boolean).join(' · '), icon: 'transactions', val: eur(e), neg: e.amount < 0, run: () => seekReceipt(e)})));
+}
+async function seekReceipt(e) {
+  if (e.tx_id == null) { window.open('/api/receipts/file?id=' + encodeURIComponent(e.id), '_blank', 'noopener'); return; }
+  const run = SEEK.run, key = 'tx:' + e.tx_id, place = () => $$(`#drawer .beleg[data-id="${CSS.escape(e.id)}"]`), here = () => run === SEEK.run && !WIPE.locked && DRW.key === key;
+  await openDrawer(e.tx_id); const els = place(); if (els.length && here()) seekMark(els, here, async () => place());
+}
+// One question to the service at a time, then what has been typed meanwhile. Its answer within a moment: drawn together with
+// the rest, ranked -- later: added below what stands there, so that nothing moves away under the pointer.
+const seekWaits = () => { const q = SEEK.q.trim(); return q.length > 1 && !OFFLINE.mode && SEEK.fail !== q && !SEEK.got.has(q); };          // (offline: nobody to ask)
+async function seekAskService() {
+  const q = SEEK.q.trim(), got = SEEK.got; if (SEEK.busy || !seekWaits()) return;
+  SEEK.busy = true; const r = await api('/api/find?q=' + encodeURIComponent(q.slice(0, 200))).catch(() => null);          // (not reached: said so -- the rest is found all the same --, asked again with the next letter)
+  if (got !== SEEK.got) return;          // (closed meanwhile)
+  SEEK.busy = false; if (r) got.set(q, r); else SEEK.fail = q; if (SEEK.q.trim() !== q) { seekAskService(); return; }
+  seekDraw(); if (SEEK.enter) seekEnter();
+}
+function seekTyped(v) {
+  SEEK.q = v; SEEK.sel = ''; SEEK.moved = false; SEEK.all = {}; SEEK.order = null; SEEK.fail = null; clearTimeout(SEEK.enter); SEEK.enter = 0; clearTimeout(SEEK.due); SEEK.due = 0;
+  if (!seekWaits()) { seekDraw(); return; }
+  SEEK.due = setTimeout(seekDraw, 50); seekAskService();
+}
+// Enter: the row chosen -- of what is typed now. The likeliest may still be on its way: waited for (without any other hit until it
+// is there, else half a second)
+function seekEnter(late) {
+  if (SEEK.due) seekDraw();
+  const any = SEEK.rows.some(r => r.g !== 'ask');
+  if (!SEEK.moved && seekWaits() && !(late && any)) { if (!late) { clearTimeout(SEEK.enter); SEEK.enter = setTimeout(() => seekEnter(true), 500); } return; }
+  clearTimeout(SEEK.enter); SEEK.enter = 0; seekPick(SEEK.rows.find(r => r.id === SEEK.sel));
 }
 // The window: over the page (at the top on the iPhone), the field in it, the hits below -- as a combobox with its list: the focus
 // stays in the field, the arrows choose, Enter opens, Esc or a click beside it closes.
@@ -12911,49 +12950,63 @@ function seekShow() {
   if (SEEK.open) { seekShut(); return; }
   if (WIPE.locked || !S.csrf || !S.CFG || $('.dlg-back, #pk-tap')) return;          // (locked, not loaded yet, or a question open: not over it)
   if (CTX.close) CTX.close(); TIP.hide(); asQuickClose();
-  Object.assign(SEEK, {open: true, q: '', sel: '', moved: false, all: {}, items: null, from: document.activeElement, hash: location.hash});
+  Object.assign(SEEK, {open: true, q: '', sel: '', moved: false, all: {}, items: null, from: document.activeElement, hash: location.hash, got: new Map(), busy: false, due: 0, order: null, enter: 0, fail: null});
   const w = document.createElement('div'); w.id = 'seek'; w.className = 'seek-back';
   w.innerHTML = `<div class="seek" role="dialog" aria-modal="true" aria-label="${esc(t('seek_titel'))}" data-ex="kontor.search"><div class="seek-top">${ICON.lens}<input type="text" id="seek-q" role="combobox" aria-expanded="false" aria-controls="seek-list" aria-autocomplete="list" aria-label="${esc(t('seek_titel'))}" placeholder="${esc(t('seek_ph'))}" ${ASTYPED} enterkeyhint="go">`
     + `${hq('schnellsuche')}<button type="button" class="ghost small" id="seek-x">${t('abbrechen')}</button></div><div id="seek-list" role="listbox" aria-label="${esc(t('seek_treffer'))}"></div><div class="seek-say" id="seek-say" role="status"></div></div>`;
   document.body.appendChild(w);
   const q = $('#seek-q', w), list = $('#seek-list', w);
-  q.addEventListener('input', () => { SEEK.q = q.value; SEEK.sel = ''; SEEK.moved = false; SEEK.all = {}; seekDraw(); });
+  q.addEventListener('input', () => seekTyped(q.value));
   $('#seek-x', w).addEventListener('click', () => seekShut());
   w.addEventListener('mousedown', e => { if (!e.target.closest('input, .hq')) e.preventDefault(); });          // (the field keeps the focus)
   w.addEventListener('click', e => { const o = e.target.closest('.seek-i'); if (e.target === w) seekShut(); else if (o) seekPick(SEEK.rows[+o.dataset.n]); });
-  list.addEventListener('mousemove', e => { const o = e.target.closest('.seek-i'), at = e.clientX + ',' + e.clientY; if (!o || at === SEEK.at) return; SEEK.at = at; if (o.getAttribute('aria-selected') !== 'true') seekChoose(+o.dataset.n, false); });          // (the pointer moved -- not the list under it)
+  list.addEventListener('mousemove', e => { const o = e.target.closest('.seek-i'), at = e.clientX + ',' + e.clientY; if (!o || at === SEEK.at) return; SEEK.at = at; SEEK.moved = true; if (o.getAttribute('aria-selected') !== 'true') seekChoose(+o.dataset.n, false); });          // (the pointer moved -- not the list under it)
   q.focus();          // (within the tap: the iPhone brings up its keyboard only then)
   seekFit(); seekDraw();
-  seekHelpLoad().then(() => { if (SEEK.open) seekDraw(); }, () => { /* without the help */ });
+  seekHelpLoad().then(() => { if (SEEK.open && !SEEK.due) seekDraw(); }, () => { /* without the help */ });
+  // (those opened last by their numbers -- and the service gets ready what it searches in, before the first letter)
+  const got = SEEK.got, last = k => seekLast().filter(x => x.startsWith(k)).map(x => encodeURIComponent(x.slice(2))).join(',');
+  if (!OFFLINE.mode) api('/api/find?tx=' + last('t:') + '&receipts=' + last('e:')).then(r => { if (got !== SEEK.got) return; got.set('', r); if (!SEEK.q.trim() && (r.transactions.length || r.receipts.length)) seekDraw(); }, () => { /* without them */ });
 }
 // gone -- the focus back where it was (jump: not, another page comes)
 function seekShut(jump) {
   if (!SEEK.open) return;
   const w = $('#seek'), from = SEEK.from; if (w) w.remove(); TIP.hide();
-  Object.assign(SEEK, {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], rows: [], from: null, hash: '', words: null}); SEEK.fix.clear();
+  clearTimeout(SEEK.due); clearTimeout(SEEK.enter);
+  Object.assign(SEEK, {open: false, q: '', sel: '', moved: false, all: {}, items: null, of: [], rows: [], from: null, hash: '', words: null, got: new Map(), busy: false, due: 0, order: null, enter: 0, fail: null}); SEEK.fix.clear();
   if (!jump && from && from.isConnected && from !== document.body && from.getClientRects().length) from.focus({preventScroll: true});
 }
 // as high as what the keyboard of the iPhone leaves free
 function seekFit() { const w = $('#seek'), v = window.visualViewport; if (w && v) { w.style.setProperty('--vh', Math.round(v.height) + 'px'); w.style.setProperty('--vt', Math.round(v.offsetTop) + 'px'); } }
 if (window.visualViewport) for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, () => { if (SEEK.open) seekFit(); });
-const SEEK_G = {last: 'seek_g_last', page: 'seek_g_page', set: 'seek_g_set', area: 'mod_areas', acc: 'mod_accounts', inv: 'investitionen', lease: 'seek_g_lease', cat: 'kategorien', pos: 'cashflow_positionen', doc: 'seek_g_doc', help: 'hilfe', ask: 'ki_assistent'};
+const SEEK_G = {last: 'seek_g_last', page: 'seek_g_page', set: 'seek_g_set', area: 'mod_areas', acc: 'mod_accounts', inv: 'investitionen', lease: 'seek_g_lease', cat: 'kategorien', pos: 'cashflow_positionen', doc: 'seek_g_doc', tx: 'seek_g_tx', rec: 'belege', help: 'hilfe', ask: 'ki_assistent'};
 const seekIcon = tab => { const s = $(`#nav a[href="#${tab === 'log' ? 'settings' : tab}"] svg`); return s ? s.outerHTML : ICON.lens; };
 function seekDraw() {
   const list = $('#seek-list'); if (!list) return;
-  const q = SEEK.q.trim(), found = q ? seekFind(q) : [], last = q ? [] : seekRecent(), groups = last.length ? [{g: 'last', items: last}] : found.slice();
+  clearTimeout(SEEK.due); SEEK.due = 0;
+  const q = SEEK.q.trim(), wait = seekWaits(), got = SEEK.got.get(q) || {}, its = q ? seekRows(got) : [], found = q ? seekFind(q, wait || its.length > 0) : [], last = q ? [] : seekRecent();
+  if (q) { const tx = its.filter(x => x.g === 'tx'), rec = its.filter(x => x.g === 'rec');
+    if (tx.length || got.more) found.push({g: 'tx', items: tx, top: got.named ? 9 : 7.5, rest: got.more || tx.length > SEEK_N + 1 ? {id: 'all:tx', g: 'tx', t: t('seek_alle_tx'), run: () => seekTx({q: got.q}, '')} : null});
+    if (rec.length) found.push({g: 'rec', items: rec, top: got.named_receipts ? 7.4 : 6, rest: null});
+    // (the likeliest first -- but what stands there already for this very word stays where it is)
+    const old = SEEK.order || [], at = x => { const i = old.indexOf(x.g); return i < 0 ? old.length : i; };
+    found.sort((a, b) => at(a) - at(b) || b.top - a.top); SEEK.order = found.map(x => x.g); }
+  const groups = last.length ? [{g: 'last', items: last}] : found.slice();
   if (q && asOn()) groups.push({g: 'ask', items: [{id: 'ask', g: 'ask', t: t('seek_fragen', q), s: '', icon: 'assistant'}]});
   const rows = []; let h = '';
-  for (const {g, items} of groups) {
-    const n = SEEK.all[g] || g === 'last' || items.length <= SEEK_N + 1 ? Math.min(items.length, 60) : SEEK_N;
+  for (const {g, items, rest} of groups) {
+    const n = rest ? SEEK_N : SEEK.all[g] || g === 'last' || items.length <= SEEK_N + 1 ? Math.min(items.length, 60) : SEEK_N;
     h += `<div role="group" aria-labelledby="seek-g-${g}"><div class="seek-h" id="seek-g-${g}">${esc(t(SEEK_G[g]))}</div>`;
     for (const it of items.slice(0, n)) { h += `<div class="seek-i" role="option" id="seek-o-${rows.length}" data-n="${rows.length}" aria-selected="false">${seekIcon(it.icon)}<span class="seek-t">${esc(it.t)}</span>${it.s ? `<span class="seek-s">${esc(it.s)}</span>` : ''}${it.val ? `<span class="seek-v num${it.neg ? ' neg' : ''}">${esc(it.val)}</span>` : ''}</div>`; rows.push(it); }
-    if (n < items.length && !SEEK.all[g]) { h += `<div class="seek-i seek-more" role="option" id="seek-o-${rows.length}" data-n="${rows.length}" aria-selected="false">${esc(tn('seek_mehr', items.length - n))}</div>`; rows.push({id: 'more:' + g, more: g}); }
+    if (rest) { h += `<div class="seek-i seek-more" role="option" id="seek-o-${rows.length}" data-n="${rows.length}" aria-selected="false">${esc(rest.t)}</div>`; rows.push(rest); }
+    else if (n < items.length && !SEEK.all[g]) { h += `<div class="seek-i seek-more" role="option" id="seek-o-${rows.length}" data-n="${rows.length}" aria-selected="false">${esc(tn('seek_mehr', items.length - n))}</div>`; rows.push({id: 'more:' + g, more: g}); }
     h += '</div>';
   }
-  if (q && !found.length) h = `<div class="seek-none">${esc(t('seek_nichts'))}</div>` + h;
+  const cut = q.length > 1 && (OFFLINE.mode || SEEK.fail === q), none = `<div class="seek-none">${esc(t(cut ? 'seek_weg' : 'seek_nichts'))}</div>`;          // (the service not asked, or not reached)
+  if (q && !found.length && !wait) h = none + h; else if (cut) h += none;
   list.innerHTML = h; SEEK.rows = rows; $('#seek').classList.toggle('any', !!h);
   $('#seek-q').setAttribute('aria-expanded', rows.length ? 'true' : 'false');
-  $('#seek-say').textContent = !q ? '' : found.length ? tn('seek_n', found.reduce((a, x) => a + x.items.length, 0)) : t('seek_nichts');
+  $('#seek-say').textContent = !q || (wait && !found.length) ? '' : found.length ? tn('seek_n', found.reduce((a, x) => a + x.items.length, 0)) : t(cut ? 'seek_weg' : 'seek_nichts');
   const at = SEEK.moved ? rows.findIndex(r => r.id === SEEK.sel) : 0;
   if (!SEEK.moved) list.scrollTop = 0;
   seekChoose(Math.max(0, at), SEEK.moved);
@@ -12966,10 +13019,11 @@ function seekChoose(n, show = true) {
 }
 window.addEventListener('keydown', e => {          // before every other answer to a key (Esc closes this window, not what lies below it)
   if (!SEEK.open || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (SEEK.due && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) seekDraw();          // (of what is typed now)
   const n = SEEK.rows.length, at = SEEK.rows.findIndex(r => r.id === SEEK.sel), own = () => { e.preventDefault(); e.stopPropagation(); }, inField = document.activeElement && document.activeElement.id === 'seek-q';
   if (e.key === 'Escape') { own(); seekShut(); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { own(); if (n) { SEEK.moved = true; seekChoose((at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); } }
-  else if (e.key === 'Enter' && inField) { own(); if (!e.repeat && at >= 0) seekPick(SEEK.rows[at]); }
+  else if (e.key === 'Enter' && inField) { own(); if (!e.repeat) seekEnter(); }
   else if (e.key === 'Tab') { own(); const stops = $$('#seek input, #seek .hq, #seek button').filter(x => x.getClientRects().length), i = stops.indexOf(document.activeElement); stops[(i + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus(); }          // (the page below is not reached)
 }, true);
 function seekPick(it) {
@@ -12981,7 +13035,7 @@ function seekPick(it) {
 async function seekGo(it) {
   const q = SEEK.q.trim(), run = ++SEEK.run, touch = AS_TOUCH.n; seekShut(true); sideOpen(false);
   if (it.g === 'ask') { seekAsk(q); return; }
-  seekSeen(it.id);
+  if (!it.id.startsWith('all:')) seekSeen(it.id);
   if (it.area && S.area !== it.area && ((S.DATA || {}).areas || {})[it.area]) { S.area = it.area; S.collapsed = {}; bereichSeg(); }
   if (it.run) { await it.run(); return; }
   if (location.hash === it.to) await route(); else go(it.to);

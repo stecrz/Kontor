@@ -2006,7 +2006,12 @@ anhängen – nie löschen.
      und Web-Apps nicht vergeben, am Mac des Nutzers nicht geprüft); von den letzten Zielen bleibt nur eine Prüfzahl auf dem Gerät,
      kein Name; Gruppen nach ihrem besten Treffer, je Gruppe fünf, der Rest auf Klick; Gleichwertiges in Kontors Reihenfolge; ein
      Depot führt in die Bilanz (es hat keine eigenen Umsätze), ein Konto und eine Kategorie zu ihren Umsätzen. (umgesetzt in 3.18.317)
-  2. Umsätze und Belege über den Dienst.
+  2. Umsätze und Belege über den Dienst. Selbst entschieden: genau die Regeln der Suche unter Umsätze & Belege (Anführungszeichen, `|`,
+     `name:` … gehen auch hier), dazu „12.03.“, „März 2026“ und ein Jahr neben anderen Wörtern als Buchungstag; ein Jahr allein nicht (das
+     wären alle Umsätze des Jahres); fünf Treffer, zuerst Name und Betrag, dann das Neueste, der Rest auf der Seite mit derselben Suche;
+     Tippfehler nur, wenn es das Wort nirgends gibt, nie bei Beträgen; ein Umsatz öffnet sein Seitenfenster über der Seite, auf der man
+     ist; zuletzt geöffnete Umsätze merkt sich das Gerät mit ihrer Nummer; am iPhone kommt keine Suche in den Offline-Speicher.
+     (umgesetzt in dieser Version)
   3. Nach Bedeutung, auch in den Suchfeldern der Hilfe und unter Umsätze & Belege.
 - **Fristen & Termine** (Nutzer, 2026-12-25: „Baue in Kontor eine Übersicht aller Fristen und Termine der nächsten zwölf Monate …
   nichts neu erfinden, dieselbe Rechnung benutzen … ‚Offen‘ bleibt für das, was jetzt zu tun ist – keine doppelten Meldungen“).

@@ -612,6 +612,7 @@ def check_requests(t, run, ds):
             t.assertFalse(c.get("sum_12m"), "a category of another currency summed in euros: %s" % c)
     check_category_tree(t, run, r.get("categories") or [])
     check_transaction_list(t, run)
+    check_quick_find(t, run)
     check_saving_targets(t, run, ds)
     check_doubt_groups(t, run)
     check_investment_links(t, run)
@@ -710,6 +711,31 @@ def check_positions_twelve(t, run, rows):
 def _de(x):
     """An amount as one writes it in German: 1.234,50."""
     return ("%.2f" % x).replace(".", ",") if abs(x) < 1000 else "{:,.2f}".format(x).replace(",", "#").replace(".", ",").replace("#", ".")
+
+
+def check_quick_find(t, run):
+    """The quick search in this world: what it shows of the transactions is what their page finds for the search it hands over --
+    as many as there are, up to its few --, by an amount as written, a day, a month by its name, a word of the name or the purpose; by its
+    number a transaction opened before is there again."""
+    import random
+    rows = run.call("/api/transactions?limit=100000")[1]["transactions"]
+    rnd = random.Random(len(rows) * 104729 + len(run.w.txs))
+    find = lambda q: run.call("/api/find?q=" + urllib.parse.quote(q))[1]
+    months = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
+    for x in rnd.sample(rows, min(15, len(rows))):
+        y, m, d = x["date"].split("-")
+        said = [w for w in ((x.get("name") or "") + " " + (x.get("purpose") or "")).split() if len(w) >= 4 and w.isalnum()]
+        for q in [_de(abs(x["amount"])), ("-" if x["amount"] < 0 else "+") + _de(abs(x["amount"])) + " €", "%s.%s.%s" % (d, m, y), "%s.%s." % (d, m), "%s %s" % (months[int(m) - 1], y)] + rnd.sample(said, min(2, len(said))):
+            got = find(q)
+            ids = [r["id"] for r in got["transactions"]]
+            page = {r["id"] for r in run.call("/api/transactions?limit=100000&q=" + urllib.parse.quote(got["q"]))[1]["transactions"]}
+            t.assertLessEqual(set(ids), page, (q, got["q"]))
+            t.assertEqual((len(ids), got["more"]), (min(len(page), service.QUICK_N), len(page) > service.QUICK_N), (q, got["q"]))
+            t.assertIn(x["id"], page, (q, got["q"]))
+    some = rnd.sample(rows, min(5, len(rows)))
+    again = run.call("/api/find?receipts=&tx=" + ",".join(str(x["id"]) for x in some))[1]["transactions"]
+    t.assertEqual(sorted(x["id"] for x in again), sorted(x["id"] for x in some))
+    t.assertEqual(find("zqxjzqxj")["transactions"], [])
 
 
 def check_transaction_list(t, run):
