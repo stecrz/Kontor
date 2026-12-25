@@ -70,6 +70,7 @@ jobs:
           - {name: "Belegart und Rechnungsdatum aus dem Text des Belegs (nie ein falsches Datum) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_hints", fixed: "1000"}
           - {name: "Belegart und Rechnungsdatum setzen (einzeln, mehrere auf einmal, gelesen dazwischen) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_edits", fixed: "1000"}
           - {name: "E-Rechnungen (CII, UBL: erzeugt und auf den Cent zurückgelesen) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_read_back", fixed: "1000", minutes: "20"}
+          - {name: "E-Rechnung findet ihren Umsatz (Betrag, Skonto, IBAN, Nummer im Zweck) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_find", fixed: "1000", minutes: "20"}
           - {name: "E-Rechnungen mit falschem Betrag (nie still verwendet) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_wrong_amounts", fixed: "1000", minutes: "20"}
           - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}
           - {name: "Immobilie wie ein Depot (Kauf, Verkauf, Kosten, Umsatzsteuer, Ast unter beliebiger Gruppe) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_lives", fixed: "1000"}

@@ -644,6 +644,66 @@ def shown(inv: Dict[str, Any]) -> Dict[str, Any]:
             "sums": {k: _plain(v) for k, v in inv["sums"].items()}, "files": [{"name": cut(_clean(x["name"]), 200), "bytes": x["bytes"]} for x in inv["files"][:50]]}
 
 
+def fields(f: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The facts of an invoice Kontor may use, as what a receipt's text says by fixed rules (receipt_text.read_fields: amounts in
+    euros and cents) -- to find its transaction (receipt_text.candidates): what is to pay first, then the whole amount, then either
+    less a discount it grants; "waits": it asks for a transfer still to come; {} where nothing of it counts."""
+    if not usable(f):
+        return {}
+    due, gross = abs(f["due"]), abs(f["gross"])
+    totals = [x for x in dict.fromkeys((due, gross)) if x]
+    off: Dict[str, str] = {}
+    for p in f.get("skonto") or []:
+        for x in totals:
+            less = int((Decimal(x) * (100 - Decimal(p)) / 100).quantize(Decimal(1), ROUND_HALF_UP))
+            if less > 0 and less not in totals:
+                off.setdefault("%.2f" % (less / 100), p)
+    return {"total": (totals or [0])[0] / 100, "totals": [x / 100 for x in totals], "discounts": off, "amounts": [x / 100 for x in totals], "dates": [f["date"]], "ibans": list(f["iban"]),
+            "issuer": f["seller"], "number": f["number"], "credit": bool(f["credit"]) != ((f["due"] or f["gross"]) < 0), "currency": f["currency"],
+            "waits": f["due"] > 0 and bool(f["iban"])}
+
+
+def as_text(inv: Dict[str, Any]) -> str:
+    """The invoice as plain lines, for whoever reads texts (the assistant's model): the file's values as written there, amounts
+    with a comma, every line and sum named -- what is not in it is not there."""
+    v = shown(inv)
+    money = lambda x: "" if x == "" else "%s %s" % (_figure_de(x), v["currency"])
+    part = lambda x: "%s: %s" % (" ".join(y for y in ("Zuschlag" if x["charge"] else "Nachlass", x["reason"]) if y), money(x["amount"]))
+    who = lambda p: ", ".join(x for x in (p["name"], *p["street"], " ".join(y for y in (p["zip"], p["city"]) if y), p["country"], "USt-IdNr. " + p["vat_id"] if p["vat_id"] else "") if x)
+    out = [("Gutschrift " if v["credit"] else "Rechnung ") + v["number"], "Rechnungsdatum " + v["date"], "Rechnungssteller: " + who(v["seller"]), "Kunde: " + who(v["buyer"])]
+    out += [k + " " + x for k, x in (("Leistung von", v["from"]), ("Leistung bis", v["to"]), ("Fällig am", v["due_date"]), ("Bestellung", v["order"]), ("Vertrag", v["contract"])) if x]
+    for x in v["lines"]:
+        out.append("Position %s: %s, Menge %s %s, Einzelpreis %s, netto %s, USt %s %%" % (x["id"], x["name"], _figure_de(x["qty"], 0) if x["qty"] else "–", x["unit"], money(x["price"]), money(x["net"]), _figure_de(x["rate"], 0) if x["rate"] else "0"))
+        out += ["  " + part(c) for c in x["charges"]]
+        if x["text"]:
+            out.append("  " + re.sub(r"\s+", " ", x["text"])[:500])
+    if v["more_lines"]:
+        out.append("... %d more lines" % v["more_lines"])
+    out += [part(x) for x in v["charges"]]
+    out.append("Netto " + money(v["sums"]["net"]))
+    out += ["USt %s %% auf %s: %s%s" % (_figure_de(x["rate"], 0) if x["rate"] else "0", money(x["base"]), money(x["tax"]), " (%s)" % x["reason"] if x["reason"] else "") for x in v["vat"]]
+    out.append("Brutto " + money(v["sums"]["gross"]))
+    if v["sums"]["prepaid"]:
+        out.append("Bereits gezahlt " + money(v["sums"]["prepaid"]))
+    if v["sums"].get("third"):
+        out.append("Für Dritte kassiert " + money(v["sums"]["third"]))
+    out.append("Zu zahlen " + money(v["sums"]["due"]))
+    out += ["IBAN " + x for x in v["iban"]] + (["Zahlungsbedingungen: " + v["terms"]] if v["terms"] else []) + ["%s %% Skonto bei Zahlung in %s Tagen" % (_figure_de(x["percent"], 0), x["days"]) for x in v["skonto"]] + v["notes"]
+    return "\n".join(out)
+
+
+def _figure_de(s: str, least: int = 2) -> str:
+    """An amount ("-1190.00") as German documents write it: -1.190,00 (least: decimals at least)."""
+    whole, _, cents = s.lstrip("-").partition(".")
+    cents = cents.rstrip("0").ljust(least, "0")
+    return ("-" if s.startswith("-") else "") + "{:,}".format(int(whole or 0)).replace(",", ".") + ("," + cents if cents else "")
+
+
+def view(inv: Dict[str, Any], pdf: bool) -> Dict[str, Any]:
+    """The invoice as the page shows it: {"invoice": shown, "problems": [what does not add up, in words], "pdf": it sits in a PDF}."""
+    return {"invoice": shown(inv), "problems": problem_texts(inv["problems"]), "pdf": pdf}
+
+
 # -- a PDF's visible text against its XML -----------------------------------------------------------------------------------------
 
 def _written(cents: int) -> "re.Pattern":

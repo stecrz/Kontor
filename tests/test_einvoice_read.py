@@ -533,6 +533,40 @@ class Randomly(unittest.TestCase):
                     self.assertEqual(E.compare(f, "\n".join(X.visible(inv))), [])
                     json.dumps([E.shown(got), E.told(f)])
 
+    def test_random_invoices_find_their_transaction(self):
+        """Among random transactions the one that paid it stands first: with its number in the purpose as a bank writes it, with the
+        issuer's IBAN, or by the amount alone -- to pay, or less its discount --, never one of another invoice of the same issuer."""
+        for seed in F.fuzz_seeds("E-Rechnung findet ihren Umsatz"):
+            r = random.Random("Umsatz %s" % seed); inv = X.some(seed); inv["number"] = "%s%d-%04d" % (r.choice(("RE", "", "R-", "INV/")), r.randrange(2020, 2030), r.randrange(10000))
+            with self.subTest(seed=seed), F.case(seed):
+                f = E.facts(E.parse(r.choice(BOTH)(inv)))
+                if not f["due"] and not f["gross"]:
+                    continue
+                want = E.fields(f); json.dumps(want)
+                self.assertEqual(want["totals"][0], abs(f["due"] or f["gross"]) / 100)
+                sign = 1 if want["credit"] else -1
+                day = lambda a, b: (date.fromisoformat(f["date"]) + timedelta(days=r.randint(a, b))).isoformat()
+                spelled = lambda n: r.choice((n, n.lower(), re.sub(r"[^0-9A-Za-z]", " ", n), re.sub(r"[^0-9A-Za-z]", "", n)))
+                pay = r.choice([want["totals"][0]] + [float(x) for x in want["discounts"]])
+                by = r.choice(("number", "iban", "amount") if f["iban"] else ("number", "amount"))
+                known = bool(R._words(f["seller"])) and r.random() < 0.7                        # (the payment names the issuer)
+                if by == "number" and r.random() < 0.4 and (known or not R._dated(f["number"])):
+                    pay = round(pay * r.uniform(0.1, 0.9), 2) or 0.01                              # (in part)
+                mine = {"id": 1, "date": day(0, 45), "amount": sign * pay, "name": f["seller"] if known else "Zahlung", "purpose": "Rechnung %s Danke" % spelled(inv["number"]) if by == "number" else "Danke",
+                        "counter_iban": r.choice(f["iban"]) if by == "iban" else ""}
+                near = [abs(x) for x in want["totals"]] + [float(x) for x in want["discounts"]]
+                txs = [mine]
+                for i in range(2, r.randrange(3, 40)):
+                    amount = round(r.uniform(1, 5000), 2)
+                    if any(abs(amount - x) <= max(0.03 * x, 0.1) for x in near):
+                        continue
+                    txs.append({"id": i, "date": day(-50, 50), "amount": r.choice((-1, 1)) * amount, "name": r.choice(("Zahlung", f["seller"][:20])),
+                                "purpose": "Rechnung %s" % r.choice((re.sub(r"[0-9]$", lambda m: str((int(m.group()) + 1) % 10), inv["number"]), inv["number"] + "7", "")), "counter_iban": ""})
+                txs = [dict(t, currency=f["currency"]) for t in txs]; r.shuffle(txs)
+                got = R.candidates(want, txs)
+                self.assertEqual(got[0]["tx"]["id"], 1, (by, mine, got[0]))
+                self.assertIn(by if by != "amount" else "discount" if "discount" in got[0]["fits"] else "amount", got[0]["fits"])
+
     def test_random_wrong_amounts(self):
         """One total changed by chance: never usable. One digit of an amount changed anywhere in the file: never read as another
         amount to pay without a word."""
