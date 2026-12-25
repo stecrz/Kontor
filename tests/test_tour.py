@@ -947,6 +947,49 @@ class StandardsTest(unittest.TestCase):
         finally:
             C.tearDownClass()
 
+    def test_a_switch_worked_by_the_keyboard_keeps_the_focus(self):
+        """Every switch and tick box of the pages with figures, reached and seen with the keyboard (the hidden accounts' in the
+        balance sheet's heading was drawn as nothing: no key reached it), pressed twice with Space: the page is drawn anew, the
+        focus stays on it -- lost, the next Tab began at the top of the page."""
+        from datetime import datetime
+        import data_worlds as D
+        from test_data_worlds import PASSWORD as PW, Running
+        w = D.World("lang"); run = Running(w)
+        try:
+            with _playwright()() as p:
+                b = p.chromium.launch(); ctx = b.new_context(**DEVICES["mac"]); pg = ctx.new_page()
+                ctx.clock.set_system_time(datetime(w.today.year, w.today.month, w.today.day, 11, 0))
+                pg.goto(run.base + "/"); pg.fill("#login-pw", PW); pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000); settle(pg)
+                seen = []
+                for h in ("#balance", "#cashflow", "#planning", "#transactions"):
+                    pg.evaluate("h => { location.hash = h; }", h); settle(pg)
+                    ids = pg.evaluate("[...document.querySelectorAll('#main input[type=checkbox][id]')].filter(x => (x.labels[0] || x).checkVisibility() && !x.disabled).map(x => x.id)")
+                    for i in ids:
+                        pg.keyboard.press("Tab"); pg.evaluate("i => document.getElementById(i).focus()", i)
+                        self.assertEqual(pg.evaluate("document.activeElement.id"), i, "%s: no key reaches %s" % (h, i))
+                        for _ in range(2):
+                            was = pg.evaluate("i => document.getElementById(i).checked", i)
+                            pg.keyboard.press("Space"); settle(pg)
+                            if not pg.evaluate("i => !!document.getElementById(i)", i):
+                                break                        # (gone with what it turned off)
+                            self.assertEqual(pg.evaluate("i => [document.activeElement.id, document.getElementById(i).checked]", i), [i, not was], "%s: %s" % (h, i))
+                        seen.append((h, i))
+                self.assertIn(("#balance", "alle-zeilen"), seen); self.assertGreater(len(seen), 4, seen)
+                # Tab through a long page with its bar "Speichern" at the foot, in a low window: never beneath the bar (the page is not
+                # scrolled yet, the control half outside the window -- the bar at its edge was taken for one above it)
+                from test_clickpaths import FOCUS_AT
+                pg.set_viewport_size({"width": 1100, "height": 560})
+                for h in ("#accounts/rules", "#accounts/positions", "#settings/receipts"):
+                    pg.evaluate("h => { location.hash = h; }", h); settle(pg); pg.evaluate("document.activeElement.blur()")
+                    n = pg.evaluate("[...document.querySelectorAll('#main button, #main a[href], #main input, #main select, #main [tabindex=\"0\"]')].filter(e => e.checkVisibility() && !e.disabled).length")
+                    pg.evaluate("(() => { const a = document.querySelector('#main button, #main a[href], #main input'); a.focus(); })()")
+                    for i in range(min(n, 60)):
+                        pg.keyboard.press("Tab"); pg.wait_for_timeout(20)
+                        self.assertIsNone(pg.evaluate(FOCUS_AT), "%s: %d-mal Tab" % (h, i + 1))
+                b.close()
+        finally:
+            run.close()
+
 
 class PageTourTest(unittest.TestCase):
     """Every page reached from the menu and its sub-pages, in every view."""

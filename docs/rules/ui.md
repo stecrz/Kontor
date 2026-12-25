@@ -94,7 +94,8 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   abschneidet: `outline-offset` negativ. Ein Schalter oder Haken, den Kontor selbst zeichnet, wird unsichtbar gemacht
   (`opacity:0`), nie `display:none` – sonst erreicht ihn keine Taste. Was geschlossen neben dem Fenster liegt (Seitenfenster, Menü
   am iPhone), ist `visibility:hidden`. Was stehen bleibt, während der Rest scrollt (Titelleiste, Tabellenkopf, Namensspalte), verdeckt
-  den Fokus nicht (`focusClear`). `test_tour` (`FOCUS`) prüft jede Seite, jede Art Bedienelement einmal in allen Farbschemata, der
+  den Fokus nicht (`focusClear`). Zeichnet ein Schalter die Seite neu, steht der Fokus danach wieder auf ihm (`keyHeld`, `keyPut` in
+  `route()`; dafür hat er eine `id` oder `data-…`). `test_tour` (`FOCUS`) prüft jede Seite, jede Art Bedienelement einmal in allen Farbschemata, der
   Nachtlauf geht mit Tab durch die Seiten (`do_tab`).
 - Fragen: jede eigene Frage geht durch `dialog()` (`choose`, `askPassword`, app.js) – Enter ist die erste Antwort, Esc bricht ab, Tab
   bleibt im Fenster, danach steht der Fokus, wo er war; solange sie offen ist, wirkt kein Kürzel der Seite (`cmdFree`). Kein

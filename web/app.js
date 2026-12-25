@@ -9813,11 +9813,11 @@ function focusClear(c) {
     const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (r.height > innerHeight / 2) return;
     const bar = (px, py) => { const e = document.elementFromPoint(px, py); if (!e || c.contains(e) || e.contains(c)) return null;
       for (let b = e; b && b !== document.body; b = b.parentElement) if (getComputedStyle(b).position === 'sticky' && !b.contains(c)) return b; return null; };
-    const by = (b, dx, dy) => { const w = b.closest('.wrap'), s = w && !w.contains(c) ? null : w || document.scrollingElement; if (s) s.scrollBy({left: dx, top: dy, behavior: 'instant'}); };
-    const names = b => b && b.matches('.cf-names, th:first-child, td:first-child'), left = [bar(r.left + 2, y), bar(x, y)].find(names), top = bar(x, r.top + 2), low = bar(x, r.bottom - 2);
+    const by = (b, dx, dy) => { const w = b.closest('.wrap'), s = w && !w.contains(c) ? null : w || pageScroller(); if (s) s.scrollBy({left: dx, top: dy, behavior: 'instant'}); };
+    const names = b => b && b.matches('.cf-names, th:first-child, td:first-child'), left = [bar(r.left + 2, y), bar(x, y)].find(names), top = bar(x, Math.max(r.top + 2, 1)), low = bar(x, Math.min(r.bottom - 2, innerHeight - 2));          // (partly outside the window: what is at its edge)
     if (left) by(left, r.left - left.getBoundingClientRect().right, 0);
-    else if (top) by(top, 0, r.top - top.getBoundingClientRect().bottom - 4);
-    else if (low) by(low, 0, r.bottom - low.getBoundingClientRect().top + 4);
+    else if (top || low) { const b = top || low, s = getComputedStyle(b), t = b.getBoundingClientRect();          // (a bar at the foot, the one with "Speichern", may lie over all of it)
+      by(b, 0, s.top === 'auto' && s.bottom !== 'auto' ? r.bottom - t.top + 4 : r.top - t.bottom - 4); }
     else return;
   }
 }
@@ -12327,6 +12327,20 @@ function seekAsk(q) {
 
 // ---------------------------------------------------------------- Steuerung
 const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
+// the page drawn anew by what the keyboard just worked (a switch, a menu, a column's heading): the new one of it has the focus
+// again -- lost, the next Tab began at the top of the page. Told by its id, or by its kind and what it carries (data-…); none, or
+// more than one alike: nothing. (Fields typed in: ufqHeld and redrawQuiet.)
+function keyHeld(main) {
+  const a = document.activeElement;
+  if (!a || !main.contains(a) || !a.matches(':focus-visible') || !a.matches('button, a[href], summary, select, input[type=checkbox], input[type=radio], [tabindex]')) return null;
+  if (a.id) return '#' + CSS.escape(a.id);
+  const d = [...a.attributes].filter(x => x.name.startsWith('data-')).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
+  return d ? a.tagName.toLowerCase() + d : null;
+}
+function keyPut(main, sel) {
+  const now = document.activeElement, l = sel && (!now || now === document.body) ? $$(sel, main).filter(x => !x.disabled && x.getClientRects().length) : [];
+  if (l.length === 1) l[0].focus({preventScroll: true});
+}
 async function route() {
   const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
   const quiet = NAV.quiet; NAV.quiet = false;   // (quietRoute: drawn anew in the background -- no note while it is worked out)
@@ -12409,7 +12423,7 @@ async function route() {
     unbusy();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
-    const typing = ufqHeld();          // (the search field focused: its cursor stays where it is)
+    const typing = ufqHeld(), held = sameTab ? keyHeld(main) : null;          // (the search field focused: its cursor stays where it is)
     mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
     SCROLL.key = key; SCROLL.keepX = keepX;
     const y1 = back && back.y != null ? back.y : sameTab ? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
@@ -12434,6 +12448,7 @@ async function route() {
     if (S.tab === 'settings' && S.sub === 'assistant') bindAssistent(main);
     if (S.tab === 'help') bindHilfe(main);
     keysShow();
+    keyPut(main, held);
     // what was drawn just now (the charts) changed heights above, or the page was still too short for its place -- a browser
     // that keeps what is in view in place (scroll anchoring) moves the page along with it: the same page again stays where it
     // was, another page stands where it was left (unless it was led to a place of its own, or put the cursor into one of its
@@ -12943,7 +12958,10 @@ function bind(main) {
     umsVirt();
     const hs = $('thead th.c-sel', tbl); if (hs) hs.addEventListener('click', e => { if (e.target === hs) $('#sel-all', tbl).click(); });          // (its column: as the box)
     $('#sel-all', tbl).addEventListener('change', async e => { if (!e.target.checked) { S.sel.clear(); return route(); }          // all matches, not only the rows on the page
-      e.target.disabled = true; try { await selAllMatches(); } catch (er) { toast(er.message, 5000); } route(); });
+      const a = e.target, had = a === document.activeElement; a.disabled = true;
+      try { await selAllMatches(); } catch (er) { toast(er.message, 5000); }
+      a.disabled = false; if (had && document.activeElement === document.body) a.focus({preventScroll: true});          // (switched off, it lost the focus: keyHeld finds it again)
+      route(); });
     selAllSays(tbl);
   }
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });

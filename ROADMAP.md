@@ -2224,9 +2224,9 @@ Fertig, wenn
   und als Ereignis in den Zufallswelten (`tests/test_worlds.py`), damit sie nachts in allen Kombinationen laufen.
 - Oberfläche nach Apples Human Interface Guidelines, hell und dunkel, Mac und iPhone.
 - Mac-App am besten geprüft (Wunsch des Nutzers, 2026-11-23: die Mac-App ist das Wichtigste, dann Safari am Mac und iPhone): ein
-  Rundgang in der echten Mac-App auf GitHub (macOS-Job, eigener Prüf-Build, `tests/test_mac_webview.py`, `tests/mac_webview.swift`) –
-  heute jede Hauptseite ohne Skriptfehler und ein echter Rechtsklick. Weiter: Menü, Tastenkürzel, Scrollen, Einfügen aus der
-  Zwischenablage, Diktieren ohne Nachfrage (Playwright mit der Safari-Engine unter Linux bildet das nicht nach).
+  Rundgang in der echten Mac-App auf GitHub (macOS-Job, eigener Prüf-Build, `tests/test_mac_webview.py`): jede Hauptseite ohne
+  Skriptfehler, ein echter Rechtsklick; in der App selbst Menü, jedes Kürzel, Scrollen, Tippen und Zwischenablage. Weiter:
+  Diktieren ohne Nachfrage (Playwright mit der Safari-Engine unter Linux bildet das nicht nach).
 
 ## Offen nach der Gesamtprüfung 3.18.0
 Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert – mit Empfehlung, wenn der Punkt dran ist:

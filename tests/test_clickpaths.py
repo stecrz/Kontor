@@ -703,7 +703,8 @@ FOCUS_AT = r"""(async () => { await new Promise(r => requestAnimationFrame(() =>
   if (x1 - x0 < 1 || y1 - y0 < 1) return name + ' hat den Fokus außerhalb des Fensters (' + [r.left, r.top, r.right, r.bottom].map(Math.round) + ')';
   for (const [a, b] of [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9], [.5, .1], [.5, .9]]) { const e = document.elementFromPoint(x0 + (x1 - x0) * a, y0 + (y1 - y0) * b);
     if (e && (el === e || el.contains(e) || e.contains(el) || (l && l.contains(e)) || e.closest('.tip, #toast, [role=tooltip]'))) return null; }
-  return name + ' hat den Fokus, liegt aber ganz verdeckt'; })()"""
+  const e = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2), over = e && e.closest('[id], [class]');
+  return name + (el.closest('[id]') ? ' in #' + el.closest('[id]').id : '') + ' hat den Fokus, liegt aber ganz verdeckt von ' + (over ? over.tagName.toLowerCase() + (over.id ? '#' + over.id : '') + '.' + over.getAttribute('class') : e) + ' bei ' + [x0, y0, x1, y1].map(Math.round); })()"""
 
 
 class Case:
@@ -2154,6 +2155,17 @@ class Walk:
                 self.problem("%s: %s" % (key, got)); break
         for x in self.js(TT.FOCUS, [None, True])[:4]:
             self.problem("Fokus nicht zu sehen: %s" % x)
+        # a switch of the pages with figures worked with Space: the page is drawn anew, the focus stays on it (keyHeld, app.js)
+        ids = self.js("['balance', 'cashflow', 'planning', 'transactions'].includes(S.tab) ? [...document.querySelectorAll('#main input[type=checkbox][id]')]"
+                      ".filter(x => (x.labels[0] || x).checkVisibility() && !x.disabled).map(x => x.id) : []")
+        if ids and rnd.random() < 0.4:
+            i = rnd.choice(ids)
+            self.pg.keyboard.press("Tab"); self.js("i => { document.getElementById(i).focus(); return 0; }", i)
+            self.note("Leertaste auf #%s" % i)
+            self.pg.keyboard.press("Space"); self.settle()
+            now = self.js("i => { const x = document.getElementById(i), a = document.activeElement; return x && x.checkVisibility() && a !== x ? a.tagName + '#' + a.id : null; }", i)
+            if now:
+                self.problem("nach der Leertaste auf #%s steht der Fokus auf %s" % (i, now))
 
     def do_ref(self):
         """A reference: a right click on a figure, a row, a heading or a chart -- its menu inside the window; Esc closes it, Enter

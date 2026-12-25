@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.319 (2026-12-25 16:08)
+- Bedienung: Nach dem Umlegen eines Schalters mit der Leertaste bleibt der Fokus auf ihm – vorher begann Tab wieder oben auf der Seite
+- Bedienung: Mit Tab verschwindet nichts mehr hinter der Leiste mit „Speichern“ am unteren Rand
+- Prüfungen: Auf GitHubs Mac wird die Mac-App selbst bedient – jeder Menüpunkt, jedes Tastenkürzel, Kopieren und Einsetzen, Scrollen
+
 ## 3.18.318 (2026-12-25 15:45)
 - Bilanz: Ohne Konten hält Tab nicht mehr an einem leeren Diagrammtitel
 
