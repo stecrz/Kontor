@@ -85,5 +85,6 @@
  "properties-invoice": ["Dauerrechnung Mieter erstellen", "Rechnung Miete Umsatzsteuer PDF", "Briefkopf Steuernummer Rechnungsnummer"],
  "properties-charges": ["Nebenkostenabrechnung erstellen", "Betriebskosten umlegen Schlüssel Fläche", "Nachzahlung Guthaben Vorauszahlung Mieter"],
  "properties-index-letter": ["Mieterhöhung Index Schreiben", "Indexmiete Mieter mitteilen", "Verbraucherpreisindex neue Miete Brief"],
+ "properties-reminder": ["Zahlungserinnerung Mieter schreiben", "Mahnung Miete Verzugszinsen", "Miete fehlt Basiszinssatz Mahnkosten"],
  "letterhead": ["Logo auf Rechnung", "Briefkopf Bankverbindung IBAN", "Schrift Futura Brief", "Firmierung ändern Briefpapier"]
 }

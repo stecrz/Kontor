@@ -674,6 +674,17 @@ def _num(v) -> Optional[float]:
     return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
 
 
+def _reminder(r) -> Optional[dict]:
+    """What there is to remind a tenant of (arrears.state), for the to-do list: the state, the letter that can be made and the last one."""
+    if not isinstance(r, dict):
+        return None
+    stage = lambda n: tr("rr_stage_n").replace("{0}", str(n)) if n > 1 else tr("rr_stage_%d" % n)
+    last = r.get("last") or {}
+    return {"state": r.get("state"), "letter": stage(r.get("level") or 0) if r.get("state") == "due" else None,
+            "last": {"letter": stage(last.get("level") or 0), "date": last.get("date"), "pay_by": last.get("until")} if last else None,
+            "fetch_accounts_first": True if r.get("why") == "stale" else None}
+
+
 def _whole(v, lo: int, hi: int, default: int) -> int:
     """A whole number the model gave (also as digits in a text), within lo..hi (anything else -- other text, infinity: the default)."""
     if isinstance(v, str) and re.fullmatch(r"\s*-?\d{1,15}\s*", v):
@@ -4222,8 +4233,11 @@ class Assistant:
         ls_rows = [x for rows in (ds.get("leases") or {}).values() for x in rows if not x.get("error")]          # (leases: rent late, a change due)
         late = [x for x in ls_rows if x.get("late")]
         if late:
-            todo.append({"what": "leases with rent in arrears (open after the day it was due)", "count": len(late),
-                         "leases": [{"tenant": x.get("tenant"), "months": x.get("late"), "open": _num(x.get("open"))} for x in late[:8]], "where": tr("investitionen")})
+            todo.append({"what": "leases with rent in arrears (open after the day it was due); reminder: what Kontor can do about it -- due: the letter named can be made "
+                                 "on the property's tab Mieter (Kontor sends nothing), waiting: the last letter's day to pay by is still to come, early: a transfer made in time may "
+                                 "still be on its way, blocked: whether it was paid is not known", "count": len(late),
+                         "leases": [{"tenant": x.get("tenant"), "months": x.get("late"), "open": _num(x.get("open")), "reminder": _reminder(x.get("reminder"))} for x in late[:8]],
+                         "where": tr("investitionen")})
         chg = [x for x in ls_rows if (x.get("index") or {}).get("reached") or x.get("steps") or x.get("percent")]
         if chg:
             todo.append({"what": "leases whose rent may or must change now (index threshold reached, a step or a fixed raise due) -- the user enters it with Eintragen on the property's tab Mieter",

@@ -354,7 +354,9 @@ as above; a red row = late (still open after its day). The month of today counts
 known of the accounts this rent goes to do not reach back to it, and nothing seen paid it: neither paid nor late.
 
 ### properties.leases.hints — Hinweise
-Rückstand: the months late and what is open in all of them; while there is one, the payments the bank took back ("zurückgebucht"). Index clause: the consumer price index (Statistisches Bundesamt) of
+Rückstand: the months late and what is open in all of them; where a reminder is due or runs (properties.leases.reminder) the
+line says instead which rent is missing since when (the day after it had to be paid), how much, and what the next letter is
+called. While rent is late, the payments the bank took back ("zurückgebucht"). Index clause: the consumer price index (Statistisches Bundesamt) of
 the newest month Kontor knows (while a lease that runs has an index clause, Kontor fetches newer months from the Bundesbank by
 itself, at most once a day, and works the hint out anew when one comes; once a stage is entered by index, nothing until a newer
 month is known; the net rent agreed anew after the base: "neu festgesetzt" -- the base month to move there, nothing reckoned until
@@ -367,6 +369,41 @@ too (the tenant may claim it). Staffel: a step not yet entered that begins withi
 raise = last net rent × (100 + %) / 100, every n months after the last stage, within two months or begun. "Eintragen" enters it as
 a new rent stage (service charges as before) -- nothing changes before the click. A stage by index the tenant is still to be told of:
 properties.leases.index-letter.
+
+### properties.leases.reminder — Zahlungserinnerung und Mahnung
+Rent in arrears and the letter about it, only while a rent is late. The months, Soll, Gezahlt and Offen are those of
+properties.leases.months (part payments and payments ahead reckoned there). States: "due" -- the letter can be made; "waiting" --
+the last letter's day to pay by has not passed yet (plus three working days for a transfer under way); "early" -- late by the
+calendar, but a transfer ordered in time might not show yet (three working days after the day it had to be paid by; that day: the
+n-th working day, counted without Saturdays and without a day that is a holiday in any state, 24 and 31 December); "blocked" -- no payer on
+the lease, no account, an account not fetched from the bank, the letterhead's account none of the area's. Months whose bookings are not known
+("unbekannt") are never asked for. "Bankabruf": when the bank was last asked about the accounts the rent comes into (one the tenant left
+over two months ago, a month's rent paid into another since, counts no more); older than the last working day: no letter until fetched anew; beside it other accounts a
+payment might be unseen on. Under "Offen" (Übersicht): "<Mieter>: Miete <Monat> fehlt seit <Tag> – Zahlungserinnerung" (or "– Mahnung", "fehlt zum
+Teil", "n Mieten fehlen seit …"); "vor der … Konten abrufen": asked too long ago; "<Mieter>: Mahnung vom …" (grey): waiting; more
+than three tenants: one line; "n Mietverträge mit Rückstand": late, not yet surely missing.
+Stages: Zahlungserinnerung, then Mahnung, 2. Mahnung ... -- one more than the highest letter that named one of the chosen months; a
+month never reminded of begins with the Zahlungserinnerung. "... vom ..., zu zahlen bis ..." = the last one, "ansehen" opens
+it; "Schon erinnert" notes the stage without a letter; "Nicht verschickt" / "Vermerk zurücknehmen" takes it back (its file stays).
+Looked at: rents since January of last year, older ones once a letter named them (of this lease, or one with the same payer).
+The line on § 543 Abs. 2 Nr. 3 BGB: a) two rents in a row open with more than one month's rent, b) over more than two due dates at
+least two months' rent -- for the user only, never in the letter. The form of the letter: properties.leases.reminder-form. Paid:
+the whole block is gone by itself; paid with the interest and costs asked for: those are no rent.
+
+### properties.leases.reminder-form — Formular für Zahlungserinnerung und Mahnung
+Opened by "Zahlungserinnerung …" or "Mahnung …" on the lease: the months in the letter (all chosen), Zahlen bis (14 days after
+today, 10 for a Mahnung, moved to a working day; 3 to 90 days allowed), Verzugszinsen (none unless chosen; simple interest on what
+is open, from the day after each rent had to be paid to today, days / 365 or 366, base rate of each half-year -- § 247 BGB -- plus
+5 or 9 points, each half-year rounded to the cent; 9 only where no consumer is involved, never for a home), Porto, Papier (what it
+really cost, at most 25 €), 40 € Pauschale (§ 288 Abs. 5 BGB; not for a home, not beside costs). Payments that might belong to it
+are listed first, the letter only after the checkmark: the tenant's own not booked yet, on another account, or counted for a later
+or older month, the deposit or a statement; "vom gemeinsamen Zahler, für einen anderen Vertrag gezählt": one payer of several leases;
+"vom Zahler eines anderen Vertrags": its amount is this rent and not that one, or that lease had no month open for it; others with the
+amount of a month or several, the tenant's name, or a text that speaks of rent -- not a sender who paid beside the tenant before.
+The letter names recipient, property and units, a table of the months (due, rent, paid, open), the sum, interest and costs as
+chosen, the day to pay by, the bank account and the purpose, "falls Sie bereits gezahlt haben", and that the day to pay by defers
+nothing. "Vorschau" keeps nothing; "Erstellen" (held) writes it into the receipt folder and links it to the property. Kontor sends
+nothing.
 
 ### properties.leases.invoice — Dauerrechnung
 The lease's standing invoice (§ 14 UStG): the last one made (number, from which month, made on, "ansehen" opens its PDF) and how
