@@ -6,7 +6,7 @@ limit of 1,000 tokens per step told beforehand; Ausgewogen: the
 model's own middle level of thinking, or – for a model without levels – a limit of 4,000 tokens per step told to it beforehand;
 Gründlich: no limit), Verläufe,
 Neue Unterhaltung, wider/narrower, close. Below the answers: the question field with references to places on the page (chips
-"Seite · Stelle"), attached files (in a question sent: a click on the name opens the file again from Kontor's memory – PDF, picture, CSV in a window of its own, Excel as a download – while Kontor still holds it for this conversation; before sending and in a reopened saved conversation only the name), + for files, the microphone (with a dictation model) and send/stop. An empty conversation shows
+"Seite · Stelle"), attached files (in a question sent: a click on the name opens the file again from Kontor's memory – PDF, picture, CSV in a window of its own, Excel as a download – while Kontor still holds it for this conversation; before sending and in a reopened saved conversation only the name), + for files, on a touch screen a crosshair (tap it, then the figure, row or chart on the page: it becomes the reference – as "Im Chat fragen" of a right click), the microphone (with a dictation model) and send/stop. An empty conversation shows
 what is open (as on the overview) and example questions. What the model says about money it reads from Kontor; it can be wrong –
 the page it points to is the reference.
 The mark beside "KI-Assistent" in the menu and on ✦ (also with the window closed): three dots beside "KI-Assistent" while an answer is being written (✦ pulses softly instead, only while the window is closed),

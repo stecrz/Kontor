@@ -41,7 +41,7 @@ Asked with return_progress (as Kontor asks): before its answer, how far it has r
 with prompt_progress: total, cache, processed) -- the request in tokens (a token for three characters, the tools first, as the
 template has them), cache: what the request before had in common with it from its start. With read-slow beside it: from its start
 (nothing kept), in four steps a second apart (so that a page sees it). Kontor's base package read ahead (a request of max_tokens 1
-with "…" as its question): with record beside it to primes.jsonl (each one); with prime-slow beside it slow as with read-slow.
+with "…" as its question): with record beside it to primes.jsonl (each one); with prime-slow beside it slow as with read-slow, with prime-hang it hangs.
 
 Started with --embedding (the model for finding by meaning): /v1/embeddings only. Each text's embedding (1024 numbers) is made
 of its words -- a word counts by its first five letters, a few words count as the same (SAME: Ferien and Urlaub, Auto and
@@ -64,6 +64,8 @@ Files beside it tell it more (Kontor starts it with an environment of its own, s
   hardened-refuses -> the start fails when it runs as llama-server's hardened twin (llama-server-hardened, Apple's
                 Hardened Runtime: harden.py) -- the program as loaded starts
   hardened-broken  -> as the twin (also while it is made: ...-hardened.new) it does not run at all: every call ends with 1
+  hang       -> an answer to a question with "hänger" stops in the middle and says nothing more (its text: how many times -- one less
+                each time; without a text: every time), until the process is ended
   slowstart  -> /health says "loading" for a moment (its text: for that many seconds)
   nosock     -> an older llama.cpp: its help knows no socket file for --host, and it listens on none
   script.json -> prepared answers (for the help images): [{"q": part of the question, "steps": [{"call": tool, "args": {...}} |
@@ -261,6 +263,12 @@ def main():
             self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
             self.wfile.flush()
 
+        def _pings(self):
+            """Hangs: llama.cpp keeps the connection alive by itself (a line of its own), also while the model says nothing."""
+            for _ in range(3000):
+                self.wfile.write(b"3\r\n:\n\n\r\n"); self.wfile.flush()
+                time.sleep(0.2)
+
         def do_POST(self):
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.headers.get("Authorization") != "Bearer " + key or not key:
@@ -410,9 +418,21 @@ def main():
                         piece = delta({"role": "assistant", "content": None})
                         piece["prompt_progress"] = {"total": total, "cache": cache, "processed": cache + (total - cache) * k // 4, "time_ms": 250 * k}
                         self._send(piece)
+                        if primed and os.path.exists(os.path.join(here, "prime-hang")):
+                            self._pings()
                         if slow and k < 4:
                             time.sleep(1)
                 names = {t["function"]["name"] for t in body.get("tools") or []}
+                hang = os.path.join(here, "hang")
+                if noticed is None and "hänger" in q.lower() and os.path.exists(hang):
+                    with open(hang) as f:
+                        left = f.read().strip()
+                    if left != "0":
+                        if left:
+                            with open(hang, "w") as f:
+                                f.write(str(int(left) - 1))
+                        self._send(delta({"content": "Ein Anfang"}))
+                        self._pings()
                 if noticed is not None:
                     if naming and os.path.exists(os.path.join(here, "title-slow")):          # naming that takes a minute (the next question ends it)
                         open(os.path.join(here, "title-slowing"), "w").close()
