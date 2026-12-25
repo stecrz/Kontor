@@ -2034,6 +2034,18 @@ anhängen – nie löschen.
      nur angemerkt (amtliche Beispiele weichen dort ab); Proforma, Test und Gutschrift mit Minus zählen nicht; jede andere Summe
      stimmt auf den Cent oder die Rechnung zählt nicht; ein nicht lesbares `.xml` bleibt trotzdem abgelegt; Dateien, die in der Rechnung stecken, werden nur genannt, nicht geöffnet.
      (umgesetzt in dieser Version)
+  2. Rechnungsdatum und Vorsteuer. Das Datum einer E-Rechnung, die aufgeht, gilt ohne Klick (anders als ein aus Text gelesenes: das
+     bleibt ein Vorschlag), mit „aus der E-Rechnung“; ein eigenes geht vor. Ihre Umsatzsteuer zählt statt des Satzes der Kategorie, für
+     den gezahlten Teil (Kontor rechnet aus Zahlungen; streng genommen steht die Vorsteuer schon mit Rechnung und Leistung zu). Selbst
+     entschieden: nie mehr als die ausgewiesene Steuer (§ 15 Abs. 1 S. 1 Nr. 1 UStG), auch wenn die Zahlung nicht passt – dann mit
+     Hinweis; einer Schlussrechnung nur, was sie offen lässt, das vorher Gezahlte mit den Zahlungen von davor (oder bis zwei Wochen
+     danach gebucht, bei einer schon ganz bezahlten jederzeit); eine Dauerrechnung zählt einmal – an die weiteren Monate nicht
+     gehängt, zählen sie mit dem Satz der Kategorie (an jede Zahlung gehängt ließe sie sich nicht von doppelt Gezahltem trennen);
+     gehören mehrere Rechnungen zu einer Teilzahlung, zählen im Zweifel die mit
+     der geringsten Steuer zuerst; was über sie hinaus gezahlt ist, zählt nur mit dem Satz der Kategorie, wenn noch eine gewöhnliche
+     Rechnung daran hängt; Erstattungen und Gutschriften im Monat, in dem das Geld kommt (§ 17), Abschlagsrechnungen (326, 386, 875)
+     erst bei Zahlung; eine spätere Zahlung ändert keine frühere (der Monat kann abgegeben sein); Kategorien ohne Umsatzsteuer
+     bleiben ohne; Reverse Charge und EU-Einkauf werden genannt, ihre Kennzahlen (46/47, 84/85, 89, 61, 67) füllt Kontor nicht. (umgesetzt in dieser Version)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.

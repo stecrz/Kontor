@@ -6859,7 +6859,7 @@ async function steuerRd(box, tries = 0) {
   clearTimeout(box._rdTimer); box._stale = false;            // (one asking at a time, whoever asked last)
   const ent = ((S.DATA.tax || {}).entities || []).find(e => e.uuid === S.steuerEnt), J = ent && ent.years[S.steuerJahr];
   const r = J ? await api('/api/receipts').catch(() => null) : null; if (!r || !box.isConnected) return;
-  const want = new Set(J.tx_ids || []), rows = r.entry_list.filter(e => want.has(e.tx_id) && blKind(e) === 'invoice' && !e.invoice_date)
+  const want = new Set(J.tx_ids || []), rows = r.entry_list.filter(e => want.has(e.tx_id) && blKind(e) === 'invoice' && !blDay(e))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.path).localeCompare(String(b.path)));
   const props = rows.filter(blHint), file = e => e.path.split('/').pop();
   box.innerHTML = !rows.length ? '' : `<h2>${t('strd_titel')} <span class="pill warn">${tn('strd_n', rows.length)}</span> ${hq('steuer_rechnungsdatum')}</h2>`
@@ -6906,6 +6906,9 @@ const vatRate = r => ({'19': t('ust_r19'), '7': t('ust_r7'), free: t('ust_frei')
 // one payment's own also a correction under § 17
 const vatChoice = c => c === 'none' ? t('ust_ohne') : c === 'in:13b' ? t('ust_c_13b') : c === 'in:svz' ? t('ust_c_svz')
   : c === '17' ? t('ust_c_17') : c === '17u' ? t('ust_c_17u') : t(c.startsWith('out:') ? 'ust_c_out' : 'ust_c_in', vatRate(c.split(':')[1]));
+// the VAT of a payment as its electronic invoice states it (vat.einvoice_vat): never more than that -- what does not fit is said beside it
+const vatEr = (r, rate) => !r ? '' : t('ust_er', esc(r.numbers.join(', '))) + (r.reverse ? ` · ${t('ust_er_13b')}` : '') + (r.foreign ? ` · ${t('ust_er_ausland')}` : '')
+  + (r.rest && rate ? ` · ${t('ust_er_rest', vatRate(rate))}` : '') + (r.why ? ` <span class="pill warn">${t(`ust_er_${r.why}`)}</span>` : '');
 const VAT_CHOICES = ['out:19', 'out:7', 'out:free', 'in:19', 'in:7', 'in:13b', 'in:svz', 'none'];
 const VAT_MARKS = VAT_CHOICES.concat(['17', '17u']);
 const VAT_STATE = {running: 'ust_st_running', before: 'ust_st_before', open: 'ust_st_open', overdue: 'ust_st_overdue', filed: 'ust_st_filed', changed: 'ust_st_changed'};
@@ -6933,7 +6936,7 @@ async function steuerPkg(box, r, focus) {
     + `<h2>${t('stp_belege')}</h2><div class="stp-kinds">${kindBox('invoice', 'stp_rechnungen')}${kindBox('document', 'stp_unterlagen')}${recs.length ? '' : `<span class="muted small">${t('stp_keine_belege')}</span>`}</div>`
     + (recs.length ? `<details class="stp-files"${P.open ? ' open' : ''}><summary>${t('stp_einzeln')}</summary><div class="wrap auto"><table class="plain stp-t"><thead><tr><th class="stp-dd">${t('datum')}</th><th>${t('beleg')}</th><th>${t('bl_rdatum')}</th></tr></thead><tbody>`
       + recs.map(e => `<tr><td class="nowrap stp-dd">${FD(e.date)}</td><td><label class="stp-l"><input type="checkbox" class="stp-f" data-id="${esc(e.id)}"${on(e) ? ' checked' : ''}${e.there ? '' : ' disabled'}> ${esc(e.file)}</label>`
-        + `<div class="small muted"><span class="stp-dm">${FD(e.date)} · </span>${(e.kind === 'invoice' ? t('bl_rechnung') : t('bl_unterlage'))} · ${esc(e.name)}${e.there ? '' : ` <span class="pill warn">${t('stp_fehlt')}</span>`}</div></td>`
+        + `<div class="small muted"><span class="stp-dm">${FD(e.date)} · </span>${(e.kind !== 'invoice' ? t('bl_unterlage') : e.einvoice ? t('er_titel') : t('bl_rechnung'))} · ${esc(e.name)}${e.there ? '' : ` <span class="pill warn">${t('stp_fehlt')}</span>`}</div></td>`
         + `<td class="nowrap">${e.kind === 'invoice' ? (e.invoice_date ? FD(e.invoice_date) : `<span class="pill warn">${t('stp_offen')}</span>`) : ''}</td></tr>`).join('') + `</tbody></table></div></details>` : '')
     + (r.documents.length ? `<h2>${t('stp_dokumente')}</h2><div class="wrap auto" data-ex="tax.packagedocs"><table class="plain stp-t"><tbody>`
       + r.documents.map(d => `<tr><td><label class="stp-l"><input type="checkbox" class="stp-d" data-id="${esc(d.id)}"${picked(d) ? ' checked' : ''}${d.there ? '' : ' disabled'}> ${esc(d.title)}</label>`
@@ -7008,6 +7011,8 @@ async function steuerUst(box, r) {
   const pill = p => `<span class="pill ${{running: 'neutral', before: 'neutral', open: 'warn', overdue: 'err', filed: 'ok', changed: 'err'}[p.state]}">${t(VAT_STATE[p.state])}</span>`;
   const notes = [], prop = r.rates.filter(c => c.proposed).length;
   if (cur.no_date) notes.push(`${tn('ust_ohne_rdatum', cur.no_date)} <a href="#tax">${t('ust_rdatum_eintragen')}</a>`);
+  if (cur.unfit) notes.push(tn('ust_er_unpassend', cur.unfit));
+  if (cur.reverse) notes.push(tn('ust_er_reverse', cur.reverse));
   if (cur.uncategorized) notes.push(`${tn('ust_ohne_kategorie', cur.uncategorized)} <a href="#transactions?uncategorized=1&year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('kategorisieren')}</a>`);
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
@@ -7039,8 +7044,8 @@ async function steuerUst(box, r) {
     + `<div class="actions">${cur.state === 'filed' ? '' : `<button id="ust-filed" class="${cur.state === 'running' ? 'secondary ' : ''}small" title="${esc(t('ust_abgegeben_tip'))}">${t(cur.state === 'changed' ? 'ust_neu_abgegeben' : 'ust_abgegeben')}</button>`}${cur.filed ? `<button id="ust-undo" class="secondary small">${t('ust_zuruecknehmen')}</button>` : ''}</div><div id="ust-fe" class="findings"></div>`
     + (cur.rows.length ? `<details class="ust-rows" data-keep="ust-rows" data-ex="tax.vatrows"${keepOpen('ust-rows')}><summary>${tn(byLease ? 'ust_posten' : 'ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t(byLease ? 'ust_posten_kopf' : 'st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
       + cur.rows.map(x => VAT_ROW[x.by] ? `<tr><td class="nowrap">${x.id == null ? ML(x.day.slice(0, 7)) : FD(x.day)}</td><td>${vatLeaseLink(x, esc(x.name))}<div class="small muted">${x.month ? esc(vatClaim(x.month)) + ' · ' : ''}${t(VAT_ROW[x.by])} · ${vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`
-        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
-        + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>` : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
+        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' || x.by === 'einvoice' ? `<div class="small muted">${t(x.by === 'invoice' ? 'ust_by_invoice' : 'ust_by_einvoice')}</div>` : x.by === 'advance' || x.by === 'refund' ? `<div class="small muted">${t(x.by === 'refund' ? 'ust_by_refund' : 'ust_by_advance')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
+        + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>${x.einvoice ? ' · ' : ''}` : ''}${x.einvoice ? `<span data-ex="tax.vateinvoice">${vatEr(x.einvoice, x.rate)}</span>` : x.mark ? '' : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
   $$('.ust-p', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.vatPeriod = a.dataset.k; steuerUst(box, r); }));
   $$('.ust-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
@@ -9889,11 +9894,13 @@ function umsReveal(j) {
 }
 // A receipt for the tax: its kind -- an invoice (it proves a payment) or a document (a contract, information): yours, else what its
 // text proposes, else (of a transaction) an invoice -- and its invoice date, only ever yours: Kontor's proposal from its text stands
-// beside the empty field, entered with a click; left empty, the tax page names it (tax.invoicedate)
+// beside the empty field, entered with a click; left empty, the tax page names it (tax.invoicedate). An electronic invoice states its
+// date itself: it counts and stands in the field ("aus der E-Rechnung") until you enter another (receipts.invoice_date_of)
 const blKind = e => e.kind || (e.hint && e.hint.kind) || (e.tx_id != null ? 'invoice' : 'document');
-const blHint = e => (!e.invoice_date && e.hint && e.hint.date) || '';
+const blHint = e => (!erOk(e) && !e.invoice_date && e.hint && e.hint.date) || '';
 const blEr = e => (e.hint && e.hint.einvoice) || null;          // an electronic invoice (EN 16931): what it says of itself (einvoice_read.told)
 const erOk = e => { const f = blEr(e); return !!f && !f.error && !f.problems.length; };          // (one Kontor uses: every sum right)
+const blDay = e => e.invoice_date || (erOk(e) ? blEr(e).date : '');
 const blXml = e => /\.xml$/i.test(e.path);
 // a receipt to look at: its file -- an electronic invoice that is only an .xml, which nobody can read as it is, laid out by Kontor
 const blView = (e, text, more) => blXml(e) && !(blEr(e) || {}).error ? `<button class="ghost small er-open" data-er="${esc(e.id)}"${more || ''}>${text}</button>`
@@ -9904,9 +9911,10 @@ function blKindSel(e) {
 }
 function blDate(e) {
   if (blKind(e) !== 'invoice') return '';
-  const p = blHint(e);
-  return `<input type="date" class="bl-date${e.invoice_date ? '' : ' open'}" data-id="${esc(e.id)}" value="${esc(e.invoice_date || '')}" aria-label="${esc(t('bl_rdatum') + ', ' + e.path.split('/').pop())}" title="${esc(t('bl_rdatum_tip'))}">`
-    + (p ? `<button class="ghost small bl-hint" data-id="${esc(e.id)}" data-d="${esc(p)}" title="${esc(t(erOk(e) ? 'er_vorschlag_tip' : 'bl_vorschlag_tip'))}">${t('bl_vorschlag', FD(p))}</button>` : '');
+  const p = blHint(e), day = blDay(e);
+  return `<input type="date" class="bl-date${day ? '' : ' open'}" data-id="${esc(e.id)}" value="${esc(day)}" aria-label="${esc(t('bl_rdatum') + ', ' + e.path.split('/').pop())}" title="${esc(t('bl_rdatum_tip'))}">`
+    + (day && !e.invoice_date ? `<span class="muted bl-from">${t('er_herkunft')}</span>` : '')
+    + (p ? `<button class="ghost small bl-hint" data-id="${esc(e.id)}" data-d="${esc(p)}" title="${esc(t('bl_vorschlag_tip'))}">${t('bl_vorschlag', FD(p))}</button>` : '');
 }
 const blMeta = e => `<div class="bl-meta small" data-id="${esc(e.id)}" data-ex="transactions.receiptkind">${blKindSel(e)}${blDate(e)}${erLine(e)}</div>`;
 // ... and of an electronic invoice its number, day and amounts, a way to look at it, and what is wrong with it: sums that do not add
@@ -10030,7 +10038,8 @@ function vatPayHTML(v) {
   return `<div class="row tight dr-vat" data-ex="transactions.vat"><label for="dr-vat">${t('ust_dr')}${hq('steuer_ust_zahlung')}</label>`
     + `<select id="dr-vat" title="${esc(t('ust_dr_tip'))}"><option value="">${esc(t('ust_wie_kategorie', cat))}</option>`
     + VAT_MARKS.filter(m => v.category || !m.startsWith('17') || m === v.mark)          // (a correction under § 17 goes by its category's rate: none without one)
-      .map(m => `<option value="${m}"${m === v.mark ? ' selected' : ''}>${esc(vatChoice(m))}</option>`).join('') + `</select><div id="dr-vat-fe" class="findings"></div></div>`
+      .map(m => `<option value="${m}"${m === v.mark ? ' selected' : ''}>${esc(vatChoice(m))}</option>`).join('') + `</select>`
+    + (v.einvoice && !v.mark.replace(/^17u?$/, '') ? `<div class="small muted dr-er">${t('ust_er_betrag', F(v.einvoice.vat / 100))} – ${vatEr(v.einvoice, v.rate)}</div>` : '') + `<div id="dr-vat-fe" class="findings"></div></div>`
     + (v.lease ? `<div class="small muted" data-ex="transactions.vatlease">${t(v.lease.fits ? 'ust_dr_passt' : 'ust_dr_miete', vatLeaseLink(v.lease))}</div>` : '');
 }
 function vatPayBind(d, txId) {
