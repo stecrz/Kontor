@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import program  # noqa: E402
 import fixtures as F  # noqa: E402
 import i18n  # noqa: E402
+import receipts  # noqa: E402
 import test_assistant as TA  # noqa: E402
 import test_e2e as T  # noqa: E402
 
@@ -143,9 +144,13 @@ JUMP = """async id => { const it = seekItems().find(x => x.id === id); if (!it) 
     if (it.mark ? h.length : there && asDrawn()) { const b = h[0] && h[0].getBoundingClientRect(); return [Math.round(performance.now() - t0), location.hash, h.map(e => asLabel(e)), !b || (b.bottom > 0 && b.top < innerHeight)]; } }
   return [-1, location.hash, [], false]; }"""
 # the hits for what is typed: [group, title, where] in the order shown
-HITS = """q => { const f = document.querySelector('#seek-q'); f.value = q; f.dispatchEvent(new Event('input'));
+HITS = """async q => { const f = document.querySelector('#seek-q'); f.value = q; f.dispatchEvent(new Event('input'));
+  for (let i = 0; i < 1500 && (SEEK.due || seekWaits()); i++) await new Promise(r => setTimeout(r, 4));
   return SEEK.rows.filter(r => !r.more).map(r => [r.g, r.t, r.s || '', r.id]); }"""
 
+
+# what is typed is answered: drawn, with what the service found
+SETTLED = "SEEK.open && !SEEK.due && !seekWaits()"
 
 # the labels and headings a settings page shows: texts of Kontor's own (web/i18n.js, whatever stands for a {0}), not names of the
 # data nor what a tick beside its label says
@@ -212,7 +217,7 @@ class SeekBrowserTest(unittest.TestCase):
     def open(self, pg):
         pg.keyboard.press("Meta+Shift+K")
         pg.wait_for_selector("#seek-q")
-        T.until(pg, "!!SEEK.help")
+        T.until(pg, "!!SEEK.help && SEEK.got.has('')")
 
     # ------------------------------------------------------------------ pages, tabs, settings
     def test_every_page_tab_and_setting_is_found_by_its_name(self):
@@ -313,7 +318,9 @@ class SeekBrowserTest(unittest.TestCase):
         self.assertEqual(pg.evaluate(HITS, iban)[0][1], "Hausbank Giro")
         self.assertEqual(pg.evaluate(HITS, re.sub(r"(.{4})", r"\1 ", iban))[0][1], "Hausbank Giro")
         # words of several places must all fit: not the one without the other
-        self.assertNotIn("Alpha GbR", [h[1] for h in pg.evaluate(HITS, "alpha hausbank")])
+        self.assertNotIn("Alpha GbR", [h[1] for h in pg.evaluate(HITS, "alpha hausbank") if h[0] != "tx"])          # (a payment to it from that account is one)
+        # a setting that is not on its page now, nor what it belongs to: the page's tab is marked
+        self.assertEqual(pg.evaluate("[seekPlace('ki_tavily', '', false), typeof seekPlace('ki_tavily', '', true)[0]]"), [None, "object"])
         # nothing at all: said so, and the assistant offered last
         none = pg.evaluate(HITS, "xqzzyv")
         self.assertEqual([h[0] for h in none], ["ask"])
@@ -348,7 +355,7 @@ class SeekBrowserTest(unittest.TestCase):
         self.open(pg)
         self.assertEqual(pg.evaluate("document.activeElement.id"), "seek-q")
         self.assertEqual(pg.evaluate("[document.querySelectorAll('#seek .seek-i').length, document.querySelector('#seek-q').getAttribute('aria-expanded')]"), [0, "false"])          # (nothing opened yet: only the field)
-        pg.keyboard.type("umsatz")
+        pg.keyboard.type("umsatz"); T.until(pg, SETTLED)
         now = "(o => o && [o.id, document.querySelector('#seek-q').getAttribute('aria-activedescendant') === o.id, SEEK.rows[+o.dataset.n].id === SEEK.sel, document.querySelectorAll('.seek-i[aria-selected=\"true\"]').length])(document.querySelector('.seek-i[aria-selected=\"true\"]'))"
         self.assertEqual(pg.evaluate(now), ["seek-o-0", True, True, 1])
         n = pg.evaluate("SEEK.rows.length")
@@ -404,14 +411,14 @@ class SeekBrowserTest(unittest.TestCase):
         import test_tour
         pg = self.page()
         self.open(pg)
-        pg.fill("#seek-q", "darlehen")
+        pg.fill("#seek-q", "darlehen"); T.until(pg, SETTLED)
         self.assertEqual(pg.evaluate(test_tour.NAMED), [])
         a = pg.evaluate("""() => { const q = document.querySelector('#seek-q'), l = document.querySelector('#seek-list');
           return {role: q.getAttribute('role'), dlg: document.querySelector('#seek [role=dialog]').getAttribute('aria-label'), list: q.getAttribute('aria-controls') === l.id, lname: l.getAttribute('aria-label'),
             groups: [...l.querySelectorAll('[role=group]')].every(g => document.getElementById(g.getAttribute('aria-labelledby')).textContent), opts: [...l.querySelectorAll('[role=option]')].every(o => o.textContent.trim()), said: document.querySelector('#seek-say').textContent}; }""")
         self.assertEqual((a["role"], a["dlg"], a["list"], a["lname"], a["groups"], a["opts"]), ("combobox", "Schnellsuche", True, "Treffer", True, True))
         self.assertRegex(a["said"], r"^\d+ Treffer$")
-        pg.fill("#seek-q", "xqzzyv")
+        pg.fill("#seek-q", "xqzzyv"); T.until(pg, SETTLED)
         self.assertEqual(pg.inner_text("#seek-say"), "Nichts gefunden")
 
     def test_iphone(self):
@@ -423,11 +430,11 @@ class SeekBrowserTest(unittest.TestCase):
         r = pg.evaluate("(([w, q]) => [w.left, Math.round(w.right), w.top, document.activeElement.id, parseFloat(getComputedStyle(document.querySelector('#seek-q')).fontSize) >= 16])([document.querySelector('.seek').getBoundingClientRect()])")
         self.assertEqual(r, [0, 390, 0, "seek-q", True])          # (the whole width; no zoom into the field)
         T.until(pg, "!!SEEK.help")
-        pg.fill("#seek-q", "darlehen")
+        pg.fill("#seek-q", "darlehen"); T.until(pg, SETTLED)
         self.assertEqual(pg.evaluate("[document.documentElement.scrollWidth <= 390, document.querySelector('.seek').getBoundingClientRect().bottom <= innerHeight + 1]"), [True, True])
         pg.tap("#seek-x"); T.until(pg, "!document.querySelector('#seek')")
         pg.tap("#seek-btn"); pg.wait_for_selector("#seek-q"); T.until(pg, "!!SEEK.help")
-        pg.fill("#seek-q", "automatische sperre"); pg.tap(".seek-i")
+        pg.fill("#seek-q", "automatische sperre"); T.until(pg, SETTLED); pg.tap(".seek-i")
         T.until(pg, "location.hash === '#settings/access' && !!document.querySelector('.seek-hit') && !document.querySelector('.side.open')")
         self.assertEqual(self.errors, [])
 
@@ -436,7 +443,7 @@ class SeekBrowserTest(unittest.TestCase):
         stays open and takes what is typed; gone back to another page it closes."""
         pg = self.page()
         self.open(pg)
-        pg.fill("#seek-q", "Muster Laden"); to = pg.evaluate("SEEK.rows[0].to")
+        pg.fill("#seek-q", "Muster Laden"); T.until(pg, "SEEK.rows.length && SEEK.rows[0].to"); to = pg.evaluate("SEEK.rows[0].to")          # (drawn a moment later: the service is asked too)
         self.assertIn("?", to)
         pg.keyboard.press("Escape"); T.until(pg, "!SEEK.open")
         pg.evaluate("to => { window.__moved = 0; addEventListener('hashchange', () => window.__moved++); go(to); seekShow(); }", to)          # (in one go: the page's own turn comes after)
@@ -485,6 +492,7 @@ class SeekBrowserTest(unittest.TestCase):
         pg.keyboard.press("Meta+Shift+K"); pg.evaluate("seekShow()")
         self.assertEqual(pg.evaluate("[!!document.querySelector('#seek'), document.querySelector('#seek-btn').getClientRects().length, localStorage.getItem('kontor.seek')]"), [False, 0, None])
         self.assertFalse(pg.evaluate("cmds().some(c => c.id === 'seek' && c.on)"))
+        self.assertEqual(pg.evaluate("Promise.all(['/api/find?q=hausbank', '/api/find?tx=1&receipts=', '/api/find'].map(u => fetch(u).then(async r => [r.status, /hausbank|transactions/i.test(await r.text())])))"), [[401, False]] * 3)
 
     def test_the_user_goes_first(self):
         """A jump still on its way stops at what is done meanwhile -- another page, another jump."""
@@ -519,19 +527,120 @@ class SeekBrowserTest(unittest.TestCase):
         T.until(pg, "!document.querySelector('.seek-hit, .seek-row') && !SEEK.els", 6)          # (gone by itself)
         self.assertEqual(self.errors, [])
 
+    # ------------------------------------------------------------------ transactions and receipts (the service looks them up)
+    def receipt(self, title, tx=None, note=""):
+        os.makedirs(os.path.join(self.dir, "receipts"), exist_ok=True)
+        bl = receipts.Belege(self.app.store, self.app.config)
+        e = bl.add_bytes(tx, title, b"%PDF-1.4 " + title.encode(), note)
+        self.addCleanup(lambda: self.app.store.save("receipts.json", {"entry_list": []}))
+        return e
+
+    def test_transactions(self):
+        """By name, purpose, amount and day; the row opens the transaction's panel over the page one is on; it is there again
+        among those opened last -- by its number alone -- until the lock; the group's last row shows all on their page."""
+        pg = self.page()
+        t = pg.evaluate("api('/api/transactions?limit=400').then(r => { const u = r.transactions.filter(x => x.name === 'Supermarkt')[3]; return [u.id, u.date, u.amount]; })")
+        self.open(pg)
+        y, m, d = t[1].split("-")
+        for q in ("supermarkt", "einkauf", "600", "600,00", "-600", "%s.%s.%s supermarkt" % (d, m, y), "supermarkt %s.%s." % (d, m), "supermarkt %s" % y, "supermrakt"):
+            hits = [h for h in pg.evaluate(HITS, q) if h[0] == "tx"]
+            self.assertTrue(hits and all(h[1] == "Supermarkt" or h[3] == "all:tx" for h in hits), (q, hits))
+        self.assertEqual(pg.evaluate(HITS, "supermarkt")[0][0], "tx")          # (nothing else is called so: at the top)
+        self.assertEqual(pg.evaluate("SEEK.rows.map(r => r.id).indexOf('all:tx')"), 5)          # (five, then all of them)
+        self.assertEqual([h for h in pg.evaluate(HITS, "600,01") if h[0] == "tx"], [])
+        hits = [h for h in pg.evaluate(HITS, "supermarkt %s.%s.%s" % (d, m, y)) if h[0] == "tx"]
+        self.assertEqual([h[3] for h in hits], ["t:%d" % t[0]])
+        pg.keyboard.press("Enter")
+        T.until(pg, "!SEEK.open && !!document.querySelector('#drawer.open') && DRW.key === 'tx:%d'" % t[0])
+        self.assertEqual(pg.evaluate("location.hash"), "#overview")
+        kept = json.loads(pg.evaluate("localStorage.getItem('kontor.seek')"))
+        self.assertEqual(kept, ["t:%d" % t[0]])
+        self.open(pg)
+        T.until(pg, "SEEK.rows.length === 1")
+        self.assertEqual(pg.evaluate("[SEEK.rows[0].id, SEEK.rows[0].t]"), ["t:%d" % t[0], "Supermarkt"])
+        # all of them: the page with the same search, the drawer closed
+        pg.evaluate(HITS, "supermarkt %s" % y)
+        pg.click("#seek .seek-more:has-text('Alle unter Umsätze')")
+        T.until(pg, "S.tab === 'transactions' && asDrawn() && !document.querySelector('#drawer.open') && !!document.querySelector('#main tbody tr[data-id]')")
+        self.assertEqual(pg.evaluate("S.uf.q"), "supermarkt (%s|datum:%s)" % (y, y))
+        self.assertEqual(pg.evaluate("[...new Set([...document.querySelectorAll('#main tbody tr[data-id]')].map(r => /Supermarkt/.test(r.textContent)))]"), [True])
+        self.assertEqual(json.loads(pg.evaluate("localStorage.getItem('kontor.seek')")), kept)          # (a list of hits is no place)
+        self.assertEqual(self.errors, [])
+        self.assertEqual([p for p in self.posts if not p.startswith(("api/login", "api/assistant/listen"))], [])
+
+    def test_receipts(self):
+        tx = self.app.umsatzliste()[4]
+        a, b = self.receipt("Wartungsvertrag Heizung.pdf", tx, "bis 2031"), self.receipt("Übergabeprotokoll.pdf")
+        pg = self.page()
+        self.open(pg)
+        for q in ("wartungsvertrag", "heizung", "bis 2031", "wartungsvetrag"):
+            hits = [h for h in pg.evaluate(HITS, q) if h[0] == "rec"]
+            self.assertEqual([(h[1], h[3]) for h in hits], [("Wartungsvertrag Heizung.pdf", "e:" + a["id"])], q)
+        pg.keyboard.press("Enter")
+        T.until(pg, "!!document.querySelector('#drawer.open .beleg.seek-hit[data-id=\"%s\"]')" % a["id"])
+        # without a transaction: the file itself, in a window of its own
+        self.open(pg)
+        self.assertEqual([h[3] for h in pg.evaluate(HITS, "uebergabeprotokoll") if h[0] == "rec"], ["e:" + b["id"]])
+        pg.evaluate("window.open = u => { window.OPENED = u; }")
+        pg.keyboard.press("Enter")
+        T.until(pg, "!!window.OPENED")
+        self.assertEqual(pg.evaluate("window.OPENED"), "/api/receipts/file?id=" + b["id"])
+        self.assertEqual(self.errors, [])
+
+    def test_the_service_answers_late(self):
+        """What the page knows itself is there at once; what comes later goes below it and moves nothing; Enter waits for the
+        likeliest instead of taking the last row; without an answer the rest is found all the same."""
+        pg = self.page()
+        self.open(pg)
+        pg.evaluate("""() => { const f = window.fetch; window.ANSWERS = []; window.LATE = true;          // (an answer comes when let go)
+          window.fetch = (u, o) => window.LATE && u.includes('/api/find?q=') ? new Promise(r => window.ANSWERS.push(r)).then(() => f(u, o)) : f(u, o); }""")
+        go = lambda: (T.until(pg, "ANSWERS.length > 0"), pg.evaluate("ANSWERS.splice(0).forEach(r => r())"))  # noqa: E731
+        pg.fill("#seek-q", "miete")
+        T.until(pg, "SEEK.rows.length > 1 && !SEEK.due")
+        first = pg.evaluate("[SEEK.rows.filter(r => r.g !== 'ask').map(r => r.id), SEEK.rows.some(r => r.g === 'tx')]")
+        self.assertFalse(first[1])
+        pg.keyboard.press("ArrowDown")
+        chosen = pg.evaluate("SEEK.sel")
+        go(); T.until(pg, SETTLED)
+        self.assertEqual(pg.evaluate("n => SEEK.rows.slice(0, n).map(r => r.id)", len(first[0])), first[0])
+        self.assertTrue(pg.evaluate("SEEK.rows.some(r => r.g === 'tx') && SEEK.rows[SEEK.rows.length - 1].g === 'ask'"))
+        self.assertEqual(pg.evaluate("SEEK.sel"), chosen)
+        # only the service has it: nothing is said to be missing before it answered, and Enter opens the transaction, not the assistant
+        pg.fill("#seek-q", "supermarkt"); pg.keyboard.press("Enter")
+        self.assertEqual(pg.evaluate("[SEEK.open, !!document.querySelector('.seek-none'), document.querySelector('#seek-say').textContent]"), [True, False, ""])
+        go(); T.until(pg, "!SEEK.open && !!document.querySelector('#drawer.open') && /^tx:/.test(DRW.key)")
+        self.assertFalse(pg.evaluate("AS.open"))
+        pg.keyboard.press("Escape")
+        # typed on after Enter: nothing is opened behind one's back
+        self.open(pg)
+        pg.fill("#seek-q", "supermarkt"); pg.keyboard.press("Enter"); pg.keyboard.type("x")
+        go(); go(); T.until(pg, SETTLED)
+        self.assertTrue(pg.evaluate("SEEK.open && !document.querySelector('#drawer.open')"))
+        pg.evaluate("window.LATE = false")
+        # not reached
+        pg.route("**/api/find?**", lambda r: r.abort())
+        self.assertEqual(pg.evaluate(HITS, "bilanz")[0][:2], ["page", "Bilanz"])
+        self.assertEqual({h[0] for h in pg.evaluate(HITS, "werkzeug")} - {"help"}, {"ask"})
+        self.assertEqual([h[0] for h in pg.evaluate(HITS, "xqzzyv")], ["ask"])
+        self.assertEqual(pg.inner_text(".seek-none"), pg.evaluate("t('seek_weg')"))          # (never "nothing found" where nobody looked)
+        pg.unroute("**/api/find?**")                                                            # there again: asked again with the next letter
+        self.assertTrue(any(h[0] == "tx" for h in pg.evaluate(HITS, "werkzeug")))
+        self.assertFalse(pg.is_visible(".seek-none"))
+        self.assertEqual([e for e in self.errors if "Failed to load" not in e], [])
+
     def test_ask_the_assistant(self):
         """The last entry asks what was typed; what stands in the assistant's own field stays there."""
         pg = self.page()
         pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
         pg.fill("#as-in", "ein Entwurf")
         self.open(pg)
-        pg.fill("#seek-q", "Wie hoch ist mein Vermögen?")
+        pg.fill("#seek-q", "Wie hoch ist mein Vermögen?"); T.until(pg, SETTLED)
         self.assertEqual(pg.evaluate("SEEK.rows[SEEK.rows.length - 1].t"), "Den Assistenten fragen: „Wie hoch ist mein Vermögen?“")
         pg.click(".seek-i:last-child >> nth=-1")
         T.until(pg, "AS.msgs.length >= 2 && !AS.busy")
         self.assertEqual(pg.evaluate("[AS.msgs[0].role, AS.msgs[0].text, document.querySelector('#as-in').value, location.hash]"), ["user", "Wie hoch ist mein Vermögen?", "ein Entwurf", "#overview"])
         # switched off: not offered
-        self.assertEqual(pg.evaluate("""() => { const st = AS.st.settings, keep = st.enabled; st.enabled = false; try { seekShow(); const f = document.querySelector('#seek-q'); f.value = 'Bilanz'; f.dispatchEvent(new Event('input')); return [seekItems().some(x => x.id === 'p:assistant'), SEEK.rows.some(r => r.g === 'ask')]; } finally { seekShut(); st.enabled = keep; } }"""), [False, False])
+        self.assertEqual(pg.evaluate("""() => { const st = AS.st.settings, keep = st.enabled; st.enabled = false; try { seekShow(); const f = document.querySelector('#seek-q'); f.value = 'Bilanz'; f.dispatchEvent(new Event('input')); seekDraw(); return [seekItems().some(x => x.id === 'p:assistant'), SEEK.rows.some(r => r.g === 'ask')]; } finally { seekShut(); st.enabled = keep; } }"""), [False, False])
         self.assertEqual(self.errors, [])
 
     def test_typing_never_waits(self):
@@ -544,7 +653,7 @@ class SeekBrowserTest(unittest.TestCase):
           S.KATS = S.KATS.concat(Array.from({length: 600}, (_, i) => ({name: 'Kategorie ' + i, path: 'Gruppe / Kategorie ' + i})));
           S.KONTEN = S.KONTEN.concat(Array.from({length: 400}, (_, i) => Object.assign({}, acc, {uuid: 'u' + i, name: 'Tagesgeld ' + i})));
           const f = document.querySelector('#seek-q'), times = [], t0 = performance.now(); SEEK.items = null; seekItems(); const made = performance.now() - t0, n = SEEK.items.length;
-          for (const w of ['mieter nummer 88', 'kategorie 17', 'darlehen lindenstrasse', 'qwertzuiopa', 'umsatzstuer voranmeldung']) for (let i = 1; i <= w.length; i++) { f.value = w.slice(0, i); const t = performance.now(); f.dispatchEvent(new Event('input')); document.body.offsetHeight; times.push(performance.now() - t); }
+          for (const w of ['mieter nummer 88', 'kategorie 17', 'darlehen lindenstrasse', 'qwertzuiopa', 'umsatzstuer voranmeldung']) for (let i = 1; i <= w.length; i++) { f.value = w.slice(0, i); const t = performance.now(); f.dispatchEvent(new Event('input')); if (SEEK.due) seekDraw(); document.body.offsetHeight; times.push(performance.now() - t); }
           [im.leases, S.KATS, S.KONTEN] = keep; SEEK.items = null; times.sort((a, b) => a - b); return {n, made, mid: times[times.length >> 1], high: times[Math.floor(times.length * .9)]}; }""")
         self.assertGreater(ms["n"], 2200)
         self.assertLess(ms["mid"], 50, ms)
