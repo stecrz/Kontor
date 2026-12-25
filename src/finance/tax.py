@@ -789,10 +789,15 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                         for reg in own.get(name, []):
                             for d, v in depreciation.at_once(reg, y).items():
                                 when[name][d] -= v
-                    cut = partners.split(ergebnis, sp, y, when[name], [(a, b, -v) for reg in own.get(name, []) for a, b, v in depreciation.windows(reg, y)]
-                                         if afa_quelle == "register" and len(sp) > 1 else ())
+                    owned = [x for reg in own.get(name, []) for x in depreciation.windows(reg, y)] if afa_val and len(sp) > 1 else []
+                    if owned and afa_quelle != "register":          # (entered by hand: evenly, but only over the months there was something to write off)
+                        owned = [(min(a for a, _, _ in owned), max(b for _, b, _ in owned), afa_val)]
+                    cut = partners.split(ergebnis, sp, y, when[name], [(a, b, -v) for a, b, v in owned])
                     if len(sp) > 1:
                         obj_out[name]["split"] = cut
+                    among = partners.others(e["of"], sp, obj_out[name])
+                    if among:                      # (not as today: the property's account and its statement by year tax these)
+                        obj_out[name]["among"] = among
                     if e["marked"]:                # (your share: the row that is you, as it was then -- none: you were no partner)
                         obj_out[name]["share_result"] = partners.yours(sp, cut)["amount"]
                 if any(any(w in fold_text(k) for w in HOA_WORDS) for k in o["kinds"]) or name in hoa_used:

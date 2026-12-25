@@ -589,6 +589,8 @@ def check_property_years(t, run):
         obj = {} if shared else {y: v["properties_list"][name(im)[0]] for y, v in ent["years"].items() if name(im)[0] in (v.get("properties_list") or {})}
         calc = calcs.get(str(im["id"]))
         calc = calc if calc and "error" not in calc else None
+        if core.own_partners(im):                              # (its own list of partners: every year is taxed by it)
+            obj = {y: {k: v for k, v in o.items() if k != "among"} for y, o in obj.items()}
         t.assertIn("account", e, im["name"])
         t.assertEqual("shared" in {h["kind"] for h in e["account"]["hints"]}, shared, im["name"])
         test_worlds.check_years(t, e["account"], inv, obj, calc, im["name"], None if shared or calc is None else calc["figures"]["tax_rate"])

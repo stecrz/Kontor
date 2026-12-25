@@ -3173,7 +3173,7 @@ def years_of(txs, cfg, today=TODAY):
     res = core.immo_results(config, today)
     tax, parts = core.tax_with_parts(led, config, today, areas, roles, res)
     rates = {p: r["figures"]["tax_rate"] for p, r in res.items() if "error" not in r}
-    invs = investments.build(led, config, dss, areas, roles, tax, rates, today)
+    invs = investments.build(led, config, dss, areas, roles, tax, rates, today, own_lists={str(im["id"]) for im in config["real_estate"] if core.own_partners(im)})
     entries = [{} for _ in config["real_estate"]]
     core.property_accounts(led, config, dss, areas, tax, parts, res, invs, entries, today)
     out = []
@@ -3183,6 +3183,8 @@ def years_of(txs, cfg, today=TODAY):
         obj = {y: d["properties_list"][norm_cat(im.get("category") or im["name"]).split(" / ")[-1]] for y, d in ent["years"].items()
                if norm_cat(im.get("category") or im["name"]).split(" / ")[-1] in d["properties_list"]}
         calc = res.get(str(im["id"]))
+        if core.own_partners(im):                                          # (its own list of partners: every year is taxed by it)
+            obj = {y: {k: v for k, v in o.items() if k != "among"} for y, o in obj.items()}
         out.append(SimpleNamespace(acc=e["account"], inv=inv, obj=obj, calc=calc if calc and "error" not in calc else None, tax=tax,
                                    rate=rates.get(str(im["id"]))))
     return out
@@ -4728,6 +4730,11 @@ class PropertyLikeADepot(Reconciles):
         if gbr:
             if r.random() < 0.6:
                 cfg["areas"][1]["partners"] = random_area_partners(r)["area"]["partners"]
+                if im.get("calcs") and r.random() < 0.2:
+                    im["calcs"][0]["inputs"]["partners_from_area"] = False
+                if r.random() < 0.5:                           # (... who were others before a day, or held other shares)
+                    days = sorted({start + timedelta(days=r.randrange((TODAY - start).days)) for _ in range(r.choice((1, 1, 2)))})
+                    cfg["areas"][1]["partners_before"] = [{"until": d.isoformat(), "partners": random_area_partners(r)["area"]["partners"]} for d in days]
             if r.random() < 0.6:
                 cfg["tax"] = {"vat": {"m": {"mode": "quarterly"}}}
             for k in range(r.choice((0, 0, 2, 9))):

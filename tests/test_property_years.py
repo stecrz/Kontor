@@ -138,6 +138,64 @@ class PropertyYears(unittest.TestCase):
         d = {r["key"]: r["d"] for r in acc["rows"]}
         self.assertEqual((d["rent"], d["result"]["2025"], d["result"]["2026"], d["debt"]["2025"]), ({"2024": -2300.0}, -110.0, 8585.0 - 7310.0, -500.0))
 
+    def test_partners_who_were_others_before(self):
+        """The booked years fall to who was a partner then (areas[].partners_before), each at their own tax rate -- by hand: the shares
+        changed on 31 May 2025; Carl, a partner until then, has a row of his own, Bert has none of the year before he came."""
+        cfg = gbr()
+        cfg["areas"][1]["partners"] = [{"name": "Anna", "share_percent": 60, "tax_rate_percent": 42, "me": True}, {"name": "Bert", "share_percent": 40, "tax_rate_percent": 30}]
+        same = copy.deepcopy(cfg)
+        cfg["areas"][1]["partners_before"] = [{"until": "2025-05-31", "partners": [{"name": "Anna", "share_percent": 50, "tax_rate_percent": 42, "me": True},
+                                                                                {"name": "Carl", "share_percent": 50, "tax_rate_percent": None}]}]
+        acc = self.years(life(), cfg)
+        self.assertEqual([(r["key"], r["name"], r.get("me")) for r in acc["rows"] if r["key"].startswith("partner:")],
+                         [("partner:0", "Anna", True), ("partner:1", "Bert", None), ("partner:2", "Carl", None)])
+        T, of = W.year_table(acc, plan=True), lambda c: [c.get(k, 0.0) for k in ("result", "tax", "partner:0", "partner:1", "partner:2", "result_after_tax")]
+        self.assertEqual(of(T[(2024, "actual")]), [2620.0, -1100.4, -550.2, 0.0, -550.2, 1519.6])
+        # until May five rents less 2.650 of AfA: 8.850, half each; from June seven rents, all costs, all interest, 3.710 of AfA:
+        # -1.890, 60 to 40 -- Anna 3.291, Carl 4.425, Bert a loss of 756 at 30 %
+        self.assertEqual(of(T[(2025, "actual")]), [6960.0, -3013.92, -1382.22, 226.8, -1858.5, 3946.08])
+        self.assertEqual(of(T[(2026, "todate")]), [1720.0, -639.84, -433.44, -206.4, 0.0, 1080.16])                      # as today
+        self.assertEqual(of(T[(2024, "plan")])[:5], [2445.0, -909.54, -616.14, -293.4, 0.0])                             # a calculation: today's
+        own = copy.deepcopy(cfg)                                                       # a scenario with partners of its own: every year by its list
+        own["real_estate"][0]["calcs"][0]["inputs"].update(partners_from_area=False, partners=[{"name": "Dora", "share_percent": 100, "tax_rate_percent": 10}])
+        acc = self.years(life(), own)
+        self.assertEqual([W.year_table(acc)[(y, "actual")]["tax"] for y in (2024, 2025)], [-262.0, -696.0])
+        self.assertEqual([r["key"] for r in acc["rows"] if r["key"].startswith("partner:")], [])
+        cfg["areas"][1]["partners_before"][0]["partners"] = copy.deepcopy(cfg["areas"][1]["partners"])                  # nothing changed: as without
+        self.assertEqual(self.years(life(), cfg)["rows"], self.years(life(), same)["rows"])
+        cfg["areas"][1]["partners_before"][0]["partners"] = [{"name": "Carl", "share_percent": 50, "tax_rate_percent": 10}]              # half of it nobody's: as today
+        self.assertEqual(self.years(life(), cfg)["rows"], self.years(life(), same)["rows"])
+
+    def test_partners_of_one_name(self):
+        """Father and son both called Karl, one of them you; partners without a name: each keeps a row of his own -- by hand on 2024,
+        2.620. A calculation that fails (its own list makes 90 %): as without one, the partners of the time."""
+        two = lambda a, b, name="Karl": [{"name": name, "share_percent": a[0], "tax_rate_percent": a[1]}, {"name": name, "share_percent": b[0], "tax_rate_percent": b[1], "me": True}]
+        cfg = gbr()
+        cfg["areas"][1].update(partners=two((50, 45), (50, 30)), partners_before=[{"until": "2024-12-31", "partners": two((80, 45), (20, 30))}])
+        of = lambda cfg, y=2024: {k: v for k, v in W.year_table(self.years(life(), cfg))[(y, "actual")].items() if k == "tax" or k.startswith("partner:")}
+        self.assertEqual(of(cfg), {"tax": -1100.4, "partner:0": -943.2, "partner:1": -157.2})
+        for a in cfg["areas"][1]["partners"] + cfg["areas"][1]["partners_before"][0]["partners"]:
+            a["name"] = ""
+        self.assertEqual(of(cfg), {"tax": -1100.4, "partner:0": -943.2, "partner:1": -157.2})
+        bad = gbr({"partners_from_area": False, "partners": [{"name": "Dora", "share_percent": 90, "tax_rate_percent": 10}]})
+        none = gbr(False)
+        for c in (bad, none):
+            c["areas"][1].update(partners=two((50, 45), (50, 30)), partners_before=[{"until": "2024-12-31", "partners": two((80, 45), (20, 30))}])
+        self.assertEqual([of(bad), of(bad, 2025)], [of(none), of(none, 2025)]); self.assertEqual(of(bad)["tax"], -2436.0)          # (no AfA then: 5.800, 80 % at 45 % and 20 % at 30 %)
+
+    def test_partners_changed_in_the_running_year(self):
+        """Anna alone until 31 March 2026: what is booked falls to who was a partner, the rest of the plan to today's -- by hand:
+        until March 6.900 of rent less 1.590 of AfA; from April 6.900 less 2.400, 3.320 and 4.770; 6.865 still planned."""
+        cfg = gbr()
+        cfg["areas"][1]["partners"] = [{"name": "Anna", "share_percent": 60, "tax_rate_percent": 42, "me": True}, {"name": "Bert", "share_percent": 40, "tax_rate_percent": 30}]
+        cfg["areas"][1]["partners_before"] = [{"until": "2026-03-31", "partners": [{"name": "Anna", "share_percent": 100, "tax_rate_percent": 42}]}]
+        T = W.year_table(self.years(life(), cfg), plan=True)
+        of = lambda c: [c.get(k, 0.0) for k in ("result", "tax", "partner:0", "partner:1", "result_after_tax")]
+        self.assertEqual([of(T[(y, "actual")])[:4] for y in (2024, 2025)], [[2620.0, -1100.4, -1100.4, 0.0], [6960.0, -2923.2, -2923.2, 0.0]])
+        self.assertEqual(of(T[(2026, "todate")]), [1720.0, -894.72, -1325.52, 430.8, 825.28])
+        self.assertEqual(of(T[(2026, "total")]), [8585.0, -3448.5, -3055.5, -393.0, 5136.5])
+        self.assertEqual(of(T[(2027, "plan")])[1], of(W.year_table(self.years(life(), gbr()), plan=True)[(2027, "plan")])[1])
+
     def test_what_nobody_decided_is_unknown(self):
         """A cost not yet said to be passed on or not: the part passed on is unknown in that year -- and which category it is."""
         acc = self.years(life(), gbr(charges={"cats": {"Immobilien / Parkweg / Grundsteuer": {"kind": "1"}}}))

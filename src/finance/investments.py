@@ -8,7 +8,8 @@ import re
 from datetime import date, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
-from model import Ledger, norm_cat
+import partners
+from model import Ledger, norm_cat, part
 from report import marks_fit, property_marks, purchase_kind
 
 # the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
@@ -326,9 +327,16 @@ def tax_on(result: float, rate: float) -> float:
     return round(-float(result) * float(rate), 2) + 0.0          # (+ 0.0: no "-0.0")
 
 
-def tax_effects(tax: Optional[dict], area: str, category: Optional[str], rate: Optional[float]) -> Optional[Dict[str, float]]:
+def tax_among(o: dict) -> List[float]:
+    """The same for each partner a year's result fell to, where they, their shares or rates were not today's ("among":
+    partners.others) -- each part at that partner's rate (none given: partners.RATE)."""
+    return [part(-x["amount"], partners.RATE if x["rate"] is None else x["rate"], 100) + 0.0 for x in o.get("among") or []]
+
+
+def tax_effects(tax: Optional[dict], area: str, category: Optional[str], rate: Optional[float], own: bool = False) -> Optional[Dict[str, float]]:
     """What a property's taxable result (the tax overview: its rent, costs, debt interest and AfA, of its area, by year) changed
-    the tax by, at the rate of its calculation (all its partners: share x tax rate): a loss saves tax (above zero). None
+    the tax by, at the rate of its calculation (all its partners: share x tax rate), in a year with other partners or shares
+    than today at theirs (tax_among; own: not so, its calculation names partners of its own): a loss saves tax (above zero). None
     without a rate (no calculation) or where the overview knows no such property. The overview names each property by the last
     level of its linked branch, wherever that stands (tax.build_tax)."""
     if not tax or rate is None or not category or not norm_cat(category):
@@ -341,7 +349,7 @@ def tax_effects(tax: Optional[dict], area: str, category: Optional[str], rate: O
     for y, d in (ent.get("years") or {}).items():
         o = ((d or {}).get("properties_list") or {}).get(obj)
         if o and o.get("result") is not None:
-            out[str(y)] = tax_on(o["result"], rate)
+            out[str(y)] = round(sum(tax_among(o)), 2) + 0.0 if o.get("among") and not own else tax_on(o["result"], rate)
     return out
 
 
@@ -353,7 +361,8 @@ def sold_in(tax: Optional[dict], pid: object, today: Optional[date] = None) -> O
 
 
 def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: List[dict], roles: Dict[str, str],
-          tax: Optional[dict] = None, rates: Optional[Dict[str, float]] = None, today: Optional[date] = None) -> List[dict]:
+          tax: Optional[dict] = None, rates: Optional[Dict[str, float]] = None, today: Optional[date] = None,
+          own_lists: Iterable[str] = ()) -> List[dict]:
     """Every investment with its account: the properties (their category, the account that holds their value, their loans, and
     whatever more you named for them), the investments you set up yourself (config "investments": the accounts that hold
     their worth -- together --, their loans, their categories), and every account that is a participation and in none of them
@@ -361,7 +370,8 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
     count in one investment only, the first that names it (a category below another's: where it is named most closely); what
     is named but not counted is said (`skipped`: gone from MoneyMoney, of another area, already counted). In the order of the
     areas, within one: properties, yours, the participations alone. tax: the tax overview (tax.build_tax), rates: property id ->
-    the tax rate of its active calculation -- a property with both has its account after tax too (tax_effects)."""
+    the tax rate of its active calculation -- a property with both has its account after tax too (tax_effects); own_lists: the
+    properties whose calculation names partners of its own, not its area's."""
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     order = {a.uuid: i for i, a in enumerate(a for b in bereiche for a in b["leaves"])}
     rank = {str(b["id"]): i for i, b in enumerate(bereiche)}
@@ -462,7 +472,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         key = ("property", n)                           # (by its place: two of one id never count one account twice)
         assets, loans, skipped = compose(key, name, bid, worth, owes)
         own = own_cats(key, name, bid, ([str(im["category"])] if im.get("category") else []) + _texts(im.get("categories")), assets, skipped)
-        taxed[key] = tax_effects(tax, bid, im.get("category"), (rates or {}).get(str(im.get("id"))))
+        taxed[key] = tax_effects(tax, bid, im.get("category"), (rates or {}).get(str(im.get("id"))), str(im.get("id")) in own_lists)
         sold[key] = sold_in(tax, im.get("id"), today)
         plans.append((bid, (0, n), key, assets, loans, own, dict(id="property:%s" % im.get("id"), kind="property", name=name, area=bid,
                       account=assets[0] if assets else None, accounts=assets, property=im.get("id"), categories=own, skipped=skipped,

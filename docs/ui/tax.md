@@ -216,7 +216,7 @@ from the asset register follow their own lines. MoneyMoney's categories stay as 
 Only for a partnership with partners entered under Bereiche: each one's share (%) of the total surplus of all its properties, to the
 cent – the parts add up to the total when the shares make 100 %. Total = "Überschuss gesamt" (Anlage FE-V: line 3). In a year in
 which the shares changed ("50 % bis 30.06.2026, 33,33 % ab 01.07.2026") each gets the share held on the day of each payment; AfA
-counts by its months, what has no day (spread upkeep, the association's reserve, an AfA entered by hand) evenly over the year.
+counts by its months (one entered by hand evenly, from the purchase on), what has no day (spread upkeep, the association's reserve) evenly over the year.
 
 ## tax.packagedocs — Verträge und Abrechnungen
 The files linked to the area's properties, each with its property and kind; "Datei fehlt" = its file
