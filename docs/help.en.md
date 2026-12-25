@@ -596,6 +596,11 @@ Each receipt is an invoice or a document; the invoice date is optional, Kontor s
 
 For a company that opted for VAT, Kontor works out the monthly or quarterly VAT return by ELSTER's codes – to copy into ELSTER – with the day it is due and whether you filed it.
 
+<a id="tax-distribution"></a>
+### Distribution to the partners
+
+For a partnership that only lets property, Kontor works out each partner's tax on the own share of the result and proposes what the account can pay out for it, less what was already withdrawn.
+
 <a id="tax-package"></a>
 ### Package for the tax advisor
 

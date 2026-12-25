@@ -5508,6 +5508,35 @@ class AppTests(_AppBase):
         self.assertIsNone(self.store.load(RC.HINTS, None)); self.assertIsNone(self.store.load("receipts.json", None))
 
 
+    def test_distribution_over_the_service(self):
+        """Steuer -> Ausschüttung over the service: the tax page's result among the area's partners, tax at their rates, the account's
+        money less the loan's rates; a wrong area or year: 404, a private area: none; the reserve, the months and whose a payment is
+        from the settings follow at once; no settings package carries them."""
+        self.login(); self.run_and_wait()
+        ga, priv = F.uid("ga"), F.uid("priv")
+        for bad in ("entity=weg&year=2026", "entity=%s&year=26" % ga, "entity=%s" % ga, "year=2026"):
+            self.assertEqual(self.call("/api/tax/distribution?" + bad)[0], 404, bad)
+        get = lambda e=ga, y=2026: self.call("/api/tax/distribution?entity=%s&year=%s" % (e, y))[1]
+        self.assertIsNone(get(priv)["partners"]); self.assertEqual((get()["names"], get()["partners"]), ([], []))
+        cfg = copy.deepcopy(self.app.config)
+        next(a for a in cfg["areas"] if a["id"] == ga)["partners"] = [{"name": "Anna", "share_percent": 40, "tax_rate_percent": 42, "me": True}, {"name": "Bernd", "share_percent": 60, "tax_rate_percent": 30}]
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        r = get()
+        want = next(e for e in self.app.dataset()["tax"]["entities"] if e["uuid"] == ga)["years"]["2026"]["properties_list"]["Parkweg"]["result"]
+        self.assertEqual((r["result"], [p["amount"] for p in r["partners"]]), (want, [round(want * 0.4, 2), round(want * 0.6, 2)]))
+        self.assertEqual([p["tax"] for p in r["partners"]], [round(want * 0.4 * 0.42, 2), round(want * 0.6 * 0.3, 2)])
+        self.assertEqual((r["money"]["cash"], r["money"]["no_rate"]), (40000.0, []))                                       # (the capital accounts are no loans)
+        self.assertEqual(r["money"]["available"], round(40000 - sum(x["amount"] for x in r["money"]["rates"]), 2))
+        cfg = copy.deepcopy(self.app.config)
+        cfg["tax"].update(distribution={ga: {"months": 1, "reserve": 1234.5}}, partner_of={"77": "Bernd"})
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        now = get()
+        self.assertEqual((now["settings"], now["money"]["months"]), ({"months": 1, "reserve": 1234.5}, 1))
+        self.assertEqual(now["money"]["available"], round(40000 - sum(x["amount"] for x in now["money"]["rates"]) - 1234.5, 2))
+        self.assertLess(sum(x["amount"] for x in now["money"]["rates"]), sum(x["amount"] for x in r["money"]["rates"]))
+        code, data, hdr = self.call("/api/package/export?name=Test", raw=True)
+        self.assertEqual(code, 200); self.assertNotIn("1234.5", data.decode()); self.assertNotIn("partner_of", data.decode())
+
     def test_rental_forms_over_the_service(self):
         """Steuer -> Anlage V over the service: a letting partnership's form per property -- the lines add up to the tax page's result,
         whole euros typed --, a loan alone is no letting, a business has no such form, a wrong area or year: 404; your line for a
@@ -19652,6 +19681,77 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(errors, [])
                 b.close()
         finally:
+            self._close(d, app, srv)
+
+    def test_distribution_on_the_tax_page(self):
+        """Steuer → Ausschüttung: no partners -- a note that leads to the areas; with them the cards and a row each, the proposal as
+        the service has it; the reserve saves when its field is left, the months as chosen, the money and the proposal follow, a
+        value that is none is not saved; whose a withdrawal is, chosen in its row. iPhone: in view without scrolling the page sideways."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga = F.uid("ga")
+        mine = lambda: ((app.config.get("tax") or {}).get("distribution") or {}).get(ga)
+        text = lambda pg, sel: pg.evaluate("s => document.querySelector(s)?.textContent || ''", sel)
+        de = lambda v: "{:,.2f}".format(v).replace(",", "x").replace(".", ",").replace("x", ".")
+        real, extra = SV._withdrawals, {"id": 990001, "date": "2026-03-02", "name": "Unklar", "purpose": "Entnahme", "category": "", "amount": -500.0, "iban": "", "mine": False, "year": 2026}
+        SV._withdrawals = lambda *a: (lambda got: (got[0] + [dict(extra)], *got[1:]))(real(*a))
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_context(viewport={"width": 1440, "height": 900}).new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                pg.evaluate("location.hash = '#tax/distribution'"); pg.wait_for_selector("#st-aus .note a[href='#accounts/areas']"); quiet(pg)
+                self.assertEqual(sorted(pg.eval_on_selector_all("#st-ent option", "os => os.map(o => o.value)")), sorted([ga, F.uid("gb")]))
+                cfg = copy.deepcopy(app.config)
+                next(a for a in cfg["areas"] if a["id"] == ga)["partners"] = [{"name": "Anna", "share_percent": 40, "tax_rate_percent": 42, "me": True}, {"name": "Bernd", "share_percent": 60, "tax_rate_percent": 30}]
+                app.save_config(cfg)
+                pg.reload(); pg.wait_for_selector("#st-ent"); quiet(pg)
+                pg.select_option("#st-ent", ga); pg.select_option("#st-jahr", "2026"); pg.wait_for_selector("#st-aus .cards"); quiet(pg)
+                r = SV.distribution(app, ga, 2026)
+                rows = lambda: pg.eval_on_selector_all("[data-ex='tax.distpartners'] tbody tr", "rs => rs.map(r => [...r.querySelectorAll('td')].slice(1).map(c => c.textContent))")
+                self.assertEqual(rows(), [[de(x[k]) for k in ("tax", "taken", "payout", "gap")] for x in r["partners"] + [r]])
+                self.assertIn("500,00", text(pg, "#st-aus"))
+                self.assertEqual([bool(x["parts"]) for x in r["money"]["rates"]], ["wie zuletzt gezahlt" in x for x in pg.eval_on_selector_all("[data-ex='tax.distfunds'] tr", "rs => rs.map(r => r.textContent).filter(x => x.startsWith('Rate'))")])
+                # how it is worked out: unfolded it stays so; whose the payment is, chosen: taken into account
+                pg.click("[data-ex='tax.diststeps'] summary"); self.assertIn("42 %", text(pg, "[data-ex='tax.diststeps']"))
+                pg.select_option(".aus-p", "Bernd"); stored(pg, lambda: (app.config["tax"].get("partner_of") or {}) == {"990001": "Bernd"})
+                until(pg, "[...document.querySelectorAll(\"[data-ex='tax.distpartners'] tbody tr\")][1].cells[2].textContent === '500,00'")
+                self.assertTrue(pg.evaluate("document.querySelector(\"[data-ex='tax.diststeps']\").open"))
+                pg.select_option(".aus-p", "-"); stored(pg, lambda: app.config["tax"]["partner_of"] == {"990001": "-"})
+                pg.select_option(".aus-p", ""); stored(pg, lambda: not app.config["tax"].get("partner_of"))
+                # the reserve and the months
+                was = r["money"]["available"]
+                pg.fill("#aus-r", "1.000,50"); pg.press("#aus-r", "Tab"); stored(pg, lambda: mine() == {"reserve": 1000.5})
+                until(pg, "document.querySelector(\"[data-ex='tax.distfunds'] tr.total .num\").textContent.startsWith('%s')" % de(was - 1000.5))
+                pg.select_option("#aus-n", "1"); stored(pg, lambda: mine() == {"reserve": 1000.5, "months": 1})
+                until(pg, "document.querySelector('#aus-n').value === '1' && document.activeElement.id === 'aus-n'")
+                pg.fill("#aus-r", "-5"); pg.press("#aus-r", "Tab"); pg.wait_for_selector("#aus-r.invalid"); quiet(pg)
+                self.assertEqual(mine(), {"reserve": 1000.5, "months": 1})
+                pg.fill("#aus-r", ""); pg.press("#aus-r", "Tab"); stored(pg, lambda: mine() == {"months": 1}); until(pg, "!DIRTY.on")
+                # typed while another choice is still being saved: neither is lost
+                pg.evaluate("""() => { const n = document.querySelector('#aus-n'), i = document.querySelector('#aus-r');
+                    n.value = '2'; n.dispatchEvent(new Event('change', {bubbles: true})); i.focus(); i.value = '750'; i.dispatchEvent(new Event('input', {bubbles: true})); }""")
+                stored(pg, lambda: mine() == {"months": 2}); until(pg, "document.querySelector('#st-aus').dataset.late")
+                self.assertEqual(pg.input_value("#aus-r"), "750")
+                pg.evaluate("document.querySelector('#aus-r').dispatchEvent(new Event('change', {bubbles: true}))"); stored(pg, lambda: mine() == {"reserve": 750, "months": 2})
+                until(pg, "document.querySelector('#aus-r').value === '750,00'"); self.assertEqual(pg.input_value("#aus-n"), "2")
+                # drawn anew while the cursor is in the field: it stays there
+                self.assertEqual(pg.evaluate("async () => { document.querySelector('#aus-r').focus(); await steuerAus(document.querySelector('#st-aus'), '#aus-n'); return document.activeElement.id; }"), "aus-r")
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/distribution'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", ga); ph.wait_for_selector("#st-aus .cards"); quiet(ph)
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            SV._withdrawals = real
             self._close(d, app, srv)
 
     def test_vat_return_on_the_tax_page(self):

@@ -39,6 +39,7 @@
  "tax-invoice-date": ["Rechnungsdatum", "Rechnung oder Vertrag", "Belegart"],
  "tax-form": ["Anlage V", "FE-V", "Feststellungserklärung", "Zeile im Formular", "Erhaltungsrücklage", "Jahresabrechnung Hausgeld", "Feststellung je Gesellschafter"],
  "tax-vat": ["Umsatzsteuer-Voranmeldung", "Vorsteuer", "ELSTER Kennzahl", "Dauerfristverlängerung", "Sondervorauszahlung", "Grundstückskauf mit Option", "Berichtigung § 17", "uneinbringlich"],
+ "tax-distribution": ["Ausschüttung", "Entnahme", "Steuer der Gesellschafter", "Ausschüttungsvorschlag", "Gewinn entnehmen GbR"],
  "tax-package": ["Steuerberater", "Steuerpaket", "Paket für den Steuerberater"],
  "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz", "Suchoptionen"],
  "by-hand": ["Buchung von Hand", "Bargeld eintragen", "Auslage eintragen"],

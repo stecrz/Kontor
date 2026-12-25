@@ -1140,6 +1140,41 @@ def check_deadlines(t, run, rnd):
         app.save_config(was)
 
 
+def check_distribution(t, run, area, y, e):
+    """Steuer -> Ausschüttung on this world: a letting partnership's result among its partners as the tax page has it, the money
+    there from its parts, proposals that never exceed it, every missing cent of tax named; unknown stays unknown."""
+    code, r = run.call("/api/tax/distribution?entity=%s&year=%d" % (urllib.parse.quote(area), y))
+    t.assertEqual(code, 200, (area, y, r))
+    t.assertEqual(r["partners"] is None, e["kind"] != "asset_partnership", (area, e["kind"]))
+    if not r["partners"]:
+        return
+    J, c = ((e.get("years") or {}).get(str(y)) or {}), lambda x: round(x * 100)
+    t.assertEqual(c(r["result"]), sum(c(o["result"]) for o in J["properties_list"].values()), (area, y))
+    if J.get("partners"):
+        t.assertEqual([(p["name"], p["amount"]) for p in r["partners"]], [(p["name"], p["amount"]) for p in J["partners"]], (area, y))
+    m = r["money"]
+    if m and m["available"] is not None:
+        t.assertEqual(c(m["available"]), c(m["cash"]) - c(m["reserve"]) - sum(c(x["amount"]) for k in ("rates", "events", "vat") for x in m[k]), (area, m))
+        t.assertTrue(all(x["amount"] > 0 for k in ("rates", "events", "vat") for x in m[k]), m)
+        # a rate as lately: so many times the payment; each loan once
+        for x in m["rates"]:
+            if x["parts"]:
+                t.assertEqual(c(x["amount"]), sum(c(p["each"]) * p["count"] for p in x["parts"]), x)
+            t.assertLessEqual(c(x["this_month"]), c(x["amount"]), x)
+        t.assertEqual(len({x["account"] or x["row"] for x in m["rates"]}), len(m["rates"]), m["rates"])
+    t.assertEqual(r["taken"] is None, not m or (r["since"] or "") > "%d-01" % y, (area, y, r["since"]))
+    if r["taken"] is not None:
+        t.assertEqual(sum(c(-x["amount"]) for x in r["payments"] if x["partner"] or x["by"] != "own"), c(r["taken"]) + c(r["unassigned"])
+                      + sum(c(-x["amount"]) for x in r["payments"] if x["partner"] and x["partner"] not in {p["name"] for p in r["partners"]}), (area, y))
+    unknown = not m or m["available"] is None or r["taken"] is None or any(p["tax"] is None for p in r["partners"])
+    t.assertEqual(r["payout"] is None, unknown, (area, y))
+    if not unknown:
+        t.assertEqual(sum(c(p["payout"]) for p in r["partners"]), c(r["payout"]))
+        t.assertLessEqual(c(r["payout"]), max(c(m["available"]), 0), (area, y))
+        for p in r["partners"]:
+            t.assertEqual(c(p["gap"]), max(c(p["tax"]) - c(p["taken"]) - c(p["payout"]), 0), p)
+
+
 def check_forms(t, run, rnd):
     """Steuer -> Anlage V on this world (each area, two of its years): the lines of every object add up to the tax page's result to
     the cent, what a line is made of to the line, the typed sums to the typed lines, a partnership's shares to its surplus; a
@@ -1156,6 +1191,7 @@ def check_forms(t, run, rnd):
     leased = type("App", (), {"ledger": app.ledger, "config": cfg})()
     for area, e in sorted(ents.items()):
         for y in sorted({run.w.today.year, rnd.randint(run.w.start.year, run.w.today.year)}):
+            check_distribution(t, run, area, y, e)
             code, r = run.call("/api/tax/forms?entity=%s&year=%d" % (urllib.parse.quote(area), y))
             t.assertEqual(code, 200, (area, y, r))
             t.assertEqual(r["form"] is None, e["kind"] not in rental_form.ENTITIES, (area, e["kind"]))

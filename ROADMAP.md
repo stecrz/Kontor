@@ -1991,6 +1991,19 @@ anhängen – nie löschen.
     Selbst entschieden (zurückzunehmen auf Wunsch): eine abweichende Verteilung fürs ganze Jahr (nur mit Vereinbarung aller vor
     Jahresbeginn, BFH 25.9.2018 IX R 35/17) nicht abgebildet; Nettovermögen, Beteiligung und Kalkulationen gehen weiter nach den
     heutigen Anteilen. Eine Rechnung für Steuerseite, Anlage V und Paket (`partners.py`). (umgesetzt in dieser Version)
+  - **Vorschlag der GbR** (Steuer → Ausschüttung, `distributions.py`): Steuer = Anteil am Ergebnis × Satz am Bereich, bei Verlust 0;
+    ohne Satz „unbekannt“ und kein Vorschlag. Verteilt nach Anteilen (§ 709 Abs. 3 BGB), so hoch, dass auch der mit dem höchsten
+    Satz seine Steuer decken kann; Entnommenes geht ab. Reicht das Geld nicht, alle auf dieselbe Höhe je Prozent, die Lücke je
+    Gesellschafter genannt. Verfügbar = Konten heute − Raten und geplante Ereignisse der nächsten Monate − geschuldete
+    Umsatzsteuer − Rücklage je Gesellschaft. Raten aus den einzelnen Abbuchungen (Höhe, Tag und Rhythmus je Darlehen, erst ab der
+    zweiten; Einmaliges und Ausgebliebenes wird genannt), außer es ist eine eingetragen: Der Durchschnitt der Planung über zwölf Monate zählt ein
+    neues Darlehen zu niedrig und eine Sondertilgung als Rate, und am Monatsende rutscht eine Rate übers Wochenende in den
+    nächsten Monat. Gesellschafterdarlehen: Die Rückzahlung ist eine Rate, keine Entnahme (sie mindert eine Schuld der
+    Gesellschaft); Zahlungen über Kapitalkonten sind Entnahmen. Selbst entschieden (zurückzunehmen auf Wunsch): Vorausschau 3 Monate (1–12 einstellbar); künftige
+    Mieten und laufende Kosten zählen nicht mit – nichts geschätzt, für Größeres die Rücklage; was unsicher ist (Darlehen ohne
+    Rate, alte Umsatzsteuer ohne gefundene Zahlung), wird genannt, nicht abgezogen; Einlagen werden genannt, nicht verrechnet;
+    eine Entnahme zählt für das Jahr, das ihr Zweck nennt, sonst für das der Buchung; ein Verlust gilt als 0 Steuer, nicht als
+    Ersparnis. Keine Überweisung, keine Buchung: Verbucht wird über die vorhandenen Regeln. (umgesetzt in dieser Version)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.
@@ -2178,9 +2191,8 @@ Fertig, wenn
 - Objekte je GbR verknüpft sind und Soll (Kalkulation) und Ist (MoneyMoney) je Jahr nebeneinander stehen: Miete, Kosten, Zinsen, Restschuld;
 - die Steuer-Jahresauswertung je Entität (privat, je GbR, GmbH) aus Kategorien, AfA und Zinsen entsteht und sich gegen den Cashflow abstimmt;
 - AfA aus der Kalkulation kommt und von Hand überschrieben werden kann;
-- Ausschüttungen vorgeschlagen werden: je Gesellschafter Anteil am steuerlichen Ergebnis und Steuer darauf (Satz je Gesellschafter
-  eingestellt, als Annahme gekennzeichnet) gegen die verfügbare Liquidität nach Tilgung; Buchung per Regel, die Überweisung macht
-  der Nutzer selbst;
+- die Gewinnausschüttung einer GmbH daneben steht (Bilanzgewinn laut Jahresabschluss, 25 % Kapitalertragsteuer + Soli, gegen das
+  verfügbare Geld) – für die GbR umgesetzt, siehe „Entschieden“, „Ausschüttungsvorschlag je Gesellschaft“;
 - Tests rechnen auf den Cent gegen handgerechnete Tabellen; ohne „Alpha“.
 
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten
