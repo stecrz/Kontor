@@ -175,6 +175,12 @@ def mit_gesellschaftern(inputs: Any, area: Optional[dict]) -> Any:
     return out
 
 
+def taxed_partners(o: dict) -> List[dict]:
+    """Who the result is taxed at: name, share and tax rate (as fractions), the one that is you marked."""
+    return [{"name": g.get("name") or "Gesellschafter", "share": _f(g.get("share_percent")) / 100.0, "rate": _f(g.get("tax_rate_percent")) / 100.0,
+             "me": g.get("me") is True} for g in (o.get("partners") or [])]
+
+
 def nebenkosten_summe(o: dict) -> Tuple[float, float]:
     """(NK fuer AfA-Basis, sofort abziehbare NK)."""
     nk = o["closing_costs"]
@@ -459,8 +465,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     loans = [_Loan(l, start) for l in o.get("loans") or []]
     darlehen_summe = sum(l.betrag for l in loans)
     ek = kp - darlehen_summe
-    ges = [{"name": g.get("name") or "Gesellschafter", "share": _f(g.get("share_percent")) / 100.0, "rate_list": _f(g.get("tax_rate_percent")) / 100.0,
-            "me": g.get("me") is True} for g in (o.get("partners") or [])]
+    ges = taxed_partners(o)
     aussch = _f(o.get("distribution_percent")) / 100.0
     erstattung_cf = o.get("tax_refund_in_cashflow") is not False
     wert_g = _f(o.get("appreciation_percent")) / 100.0
@@ -571,7 +576,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         steuer_ges = []
         steuer_sum = 0.0
         for g in ges:
-            st = round(-g["share"] * ergebnis * g["rate_list"], 2)
+            st = round(-g["share"] * ergebnis * g["rate"], 2)
             steuer_ges.append({"name": g["name"], "share_result": round(g["share"] * ergebnis, 2), "tax": st, "me": g["me"]})
             steuer_sum += st
         steuer_sum = round(steuer_sum, 2)
@@ -656,7 +661,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     kennzahlen["my_share"] = next((round(g["share"], 6) for g in ges if g["me"]), None)     # your part (the partner marked as you)
     # what each euro of the property's taxable result costs its partners together (share x tax rate, summed): the rate the booked
     # result is taxed at in its account (investments: tax effect)
-    kennzahlen["tax_rate"] = round(sum(g["share"] * g["rate_list"] for g in ges), 6)
+    kennzahlen["tax_rate"] = round(sum(g["share"] * g["rate"] for g in ges), 6)
     if exit_year:
         je = jahre[-1]
         preis = round(vk_faktor * nkm_year[exit_year] * 12, 2) if vk_faktor > 0 else je["value"]
@@ -666,7 +671,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         rule = vk.get("tax_rule") or "private"
         innerhalb = (exit_year - start[0]) * 12 + (12 - start[1]) + 1 <= 120    # held up to 10 years (to its end)
         pflichtig = rule == "always" or innerhalb
-        satz = sum(g["share"] * g["rate_list"] for g in ges)
+        satz = sum(g["share"] * g["rate"] for g in ges)
         steuer = round((gewinn if rule == "always" else max(0.0, gewinn)) * satz, 2) if pflichtig else 0.0
         netto = round(preis - kosten_vk - vfe - je["remaining_debt"], 2)
         kennzahlen.update(sale_price=preis, sale_costs=kosten_vk, prepayment_penalty=round(vfe, 2), sale_gain=gewinn, sale_taxable=pflichtig,

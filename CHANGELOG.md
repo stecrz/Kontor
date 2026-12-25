@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.356 (2026-12-25 21:35)
+- Immobilie: neuer Reiter „Rechnung“ (statt „Soll/Ist“) – je Jahr Miete, Kosten, Zinsen je Darlehen, Abschreibung, Ergebnis, Steuer je Gesellschafter, Cashflow, Restschuld, Vermögensaufbau und Rendite auf das Eigenkapital: gebucht für vergangene Jahre, das laufende mit dem restlichen Plan, künftige aus der aktiven Kalkulation
+- Immobilie: Soll/Ist je Jahr im Reiter „Rechnung“, jetzt mit allen Zeilen und der Abweichung
+- Immobilie: Miete und Kosten stehen im Ist netto, wo die Umsatzsteuer der Immobilie zugeordnet ist – sonst sagt ein Hinweis, dass die Kalkulation netto rechnet
+- Immobilie: Excel der Rechnung und des Soll/Ist-Vergleichs auf den Cent; was nicht bekannt ist, steht als „unbekannt“ da
+- Assistent: kennt die Rechnung je Jahr einer Immobilie
+
 ## 3.18.355 (2026-12-25 21:32)
 - Entwicklung: Nach einem gelösten Konflikt prüft das Veröffentlichen nur noch, was sich seit der grünen Prüfung geändert hat
 

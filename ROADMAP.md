@@ -2005,6 +2005,20 @@ anhängen – nie löschen.
     eine Zahlung keinen Monat, zahlt sie die älteste fällige Miete (§ 366 Abs. 2 BGB, wie im Reiter Mieter): Wer einen Monat im
     Rückstand ist, aber weiter zahlt, wird nicht vorgeschlagen – seine Miete ist nicht uneinbringlich; aufgeben lässt sie sich unter
     „weitere offene Posten“. (umgesetzt in 3.18.327)
+  - **Rechnung je Immobilie** (Auftrag des Nutzers, 2026-12-25: „vollständig, getestet und veröffentlicht“; Reiter „Rechnung“, darin
+    Soll/Ist statt eines eigenen Reiters): eine Tabelle, Jahre als Spalten, jede mit ihrer Art – Ist, bis heute, mit Plan, Plan.
+    Selbst festgelegt: Ergebnis und Steuer stimmen auf den Cent mit der Steuerübersicht, Cashflow, Wert und Restschuld mit Cashflow
+    und Bilanz – zwei Blöcke statt einer Restzeile, denn dieselbe Zahlung kann steuerlich in ein anderes Jahr zählen (Jahreswechsel,
+    § 82b, Rücklage der Eigentümergemeinschaft). Das laufende Jahr steht zweimal: gebucht bis heute (Abschreibung fürs ganze Jahr, wie
+    in der Steuer) und mit dem Plan der Monate nach diesem; mit dieser Spalte vergleicht Soll/Ist, sonst fehlte die halbe Miete. Nach einem
+    gebuchten Verkauf kein Plan mehr, das abgelöste Darlehen getrennt von der Tilgung. Rendite auf das Eigenkapital wie in der Kalkulation
+    (Cashflow + Tilgung ÷ eigenes Geld im Objekt zu Jahresbeginn), damit Soll und Ist dasselbe messen. Entnahmen und Einlagen der
+    Gesellschafter zählen nur, wenn sie unter der Immobilie gebucht sind oder sie die einzige Anlage der Gesellschaft ist – sonst nur
+    genannt, nie verteilt. „Umlagefähig“ bleibt „unbekannt“, bis die Kategorien unter Nebenkosten entschieden sind; ohne Steuersatz
+    ist die Steuer unbekannt. **Umsatzsteuer** (die Empfehlung unter „Offen“ genommen): Miete und Kosten im Ist netto, wo die
+    Zahlungen ans Finanzamt der Immobilie zugeordnet sind (unter ihrer Kategorie oder als weitere Kategorie) und der Bereich eine
+    Voranmeldung hat – die Steuer steht in eigener Zeile, das Ergebnis bleibt; sonst brutto mit Hinweis, denn die Kalkulation
+    rechnet netto. (umgesetzt in 3.18.356)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 - **Schnellsuche wie Spotlight** (Nutzer, 2026-12-25 – „Heute sucht nur jede Seite für sich …, ⌘K öffnet den Assistenten – wer etwas
   sucht, muss wissen, wo es steht“): Ein Feld in der Seitenleiste (am iPhone oben im Menü) und ein freies Tastenkürzel, ⌘K bleibt
@@ -2101,11 +2115,9 @@ anhängen – nie löschen.
   der Hilfe). In der Demo rechnet die UG so. (umgesetzt in 3.18.336)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
-  Kalkulation rechnet netto, das Ist ist brutto, solange die Umsatzsteuer der ganzen GbR keiner Immobilie gehört; Empfehlung:
-  Ist netto aus der Zeile Umsatzsteuer, wo sie zugeordnet ist, sonst Hinweis. (2) Vorfälligkeitsentschädigung bei einer
+- **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Vorfälligkeitsentschädigung bei einer
   Umschuldung (die Immobilie bleibt vermietet): dann Werbungskosten; heute nie Schuldzinsen – Empfehlung: Wahl je Buchung wie
-  beim Jahreswechsel. (3) Erträge unter dem Ast, die am Namen Kapitalerträge wären (Zinsen auf die Instandhaltungsrücklage),
+  beim Jahreswechsel. (2) Erträge unter dem Ast, die am Namen Kapitalerträge wären (Zinsen auf die Instandhaltungsrücklage),
   zählen als Miete der Immobilie; Empfehlung: so lassen (gehören zur Anlage) oder als eigene Zeile.
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
@@ -2343,10 +2355,6 @@ Fertig, wenn
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
   sobald es ihn gibt (der von 2025 erschien im September 2025);
-- die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
-  Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
-  Gesellschafter, Ergebnis nach Steuern; Cashflow mit Rücklagen, Ausschüttungen, Tilgung, Restschuld; Vermögensaufbau, Rendite
-  auf das Eigenkapital;
 - alles, was Kontor nicht selbst zuordnen kann (Zahlung ohne Vertrag, fehlende Rechnung für die Vorsteuer, Index fällig,
   Abrechnung fällig), unter „Offen“ und an der Immobilie steht, mit dem Weg dorthin (Kosten ohne Abschreibungsart und fällige
   Nebenkostenabrechnung: schon so);

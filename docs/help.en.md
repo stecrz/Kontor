@@ -546,6 +546,11 @@ Links to MoneyMoney: rental category and loan accounts for the plan/actual compa
 
 “Add to plan” feeds the plan of the area; the depreciation of the active calculation goes into the tax overview as long as no annual value has been entered there by hand. Excel export per calculation. Documents (purchase contract, appraisal…) are stored as links – the files stay where they are. Simplified: tax per shareholder = share × result × tax rate (no progression, no loss offset), straight-line depreciation.
 
+<a id="properties-account"></a>
+### Statement of a property: result by year, plan against actual
+
+The tab **Statement** shows for each year what a property brought and is planned to bring – booked, the running year with the rest of its plan, then the active calculation – and plan against actual.
+
 <a id="properties-depreciation"></a>
 ### Depreciation
 

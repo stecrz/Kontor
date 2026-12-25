@@ -190,7 +190,9 @@ class Calculations(unittest.TestCase):
                  "building_share_percent": rnd.choice([60, 60.0, 75.5]), "rent": {"net_rent_month": rnd.randrange(500, 9000) / 7},
                  "loans": [{"name": "Darlehen", "amount": rnd.randrange(10 ** 5), "interest_percent": 3.1, "kind": "annuity", "annuity_month": 900}]} for i in range(8)]
         plain = lambda x, day: (lambda res: dict({k: res[k] for k in ("figures", "years", "hints", "loan_names", "start")},
-                                                 series_data=realestate.planreihen(res)))(realestate.berechne(copy.deepcopy(x), day))
+                                                 series_data=realestate.planreihen(res), partners=realestate.taxed_partners(res["inputs"]),
+                                                 utilities_month=float(res["inputs"]["rent"].get("utilities_month") or 0),
+                                                 deductible_loans=[n["name"] for n in res["inputs"]["loans"] if n.get("deductible", True)]))(realestate.berechne(copy.deepcopy(x), day))
         lang = i18n.lang()
         try:
             for _ in range(60):

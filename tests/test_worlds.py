@@ -54,6 +54,9 @@ import core                                                         # noqa: E402
 import report                                                       # noqa: E402
 import categorize                                                   # noqa: E402
 import investments                                                  # noqa: E402
+import property_years                                               # noqa: E402
+from excel import workbook                                          # noqa: E402
+from i18n import tr                                                 # noqa: E402
 import fixtures as F                                                # noqa: E402
 
 TODAY = date(2026, 6, 20)
@@ -711,6 +714,133 @@ class World:
         areas = ", ".join("%s (%s)" % (a, ", ".join(self.notes[a])) if self.notes.get(a) else a for a in self.areas)
         return "%s..%s, %d bookings; %s; owners %s" % (self.start, self.today, len(self.txs), areas,
                                                       {c: {o: round(s, 4) for o, s in v.items()} for c, v in self.owners.items()})
+
+
+def year_table(acc, plan=False):
+    """A property's account by year (property_years.account) as its columns: (year, kind) -> row -> amount (0.0 where nothing, None
+    unknown) -- with the plan of the years that have bookings under (year, "plan")."""
+    cols = [(c["year"], c["kind"]) for c in acc["columns"]]
+    cols += [(y, "plan") for y in acc["both_years"]] if plan else []
+
+    def cell(r, y, kind):
+        return r.get("t", 0.0) if kind == "total" else r["p" if kind == "plan" else "a"].get(str(y), 0.0)
+    return {(y, kind): {r["key"]: cell(r, y, kind) for r in acc["rows"]} for y, kind in cols}
+
+
+def check_years(case, acc, inv, obj, calc, msg="", rate=None):
+    """What holds for every property's account by year (property_years.py), to the cent: its booked result is the tax overview's (obj:
+    year -> the property's line there), its cash, worth and debt are its account's (inv: investments.py), its plan is the
+    calculation's (calc: core.immo_results, None: none); every column adds up in itself, sub-rows to theirs; the differences are
+    booked less planned; the years follow each other, each once (the running one also with the rest of its plan)."""
+    T = year_table(acc, plan=True)
+    cols = [(c["year"], c["kind"]) for c in acc["columns"]]
+    case.assertEqual([y for y, _ in cols], sorted(y for y, _ in cols), msg)
+    case.assertEqual(len(set(cols)), len(cols), msg)
+    booked = [y for y, k in cols if k in ("actual", "todate")]
+    case.assertEqual(booked, list(range(booked[0], booked[-1] + 1)) if booked else [], msg)
+    for y, k in cols:
+        case.assertTrue(k in ("actual", "plan") or cols.count((y, "todate")) == 1, "%s %s" % (msg, cols))
+    subs, head = {}, None
+    for r in acc["rows"]:
+        head = head if r.get("sub") else r["key"]
+        if r.get("sub"):
+            subs.setdefault(head, []).append(r["key"])
+    for (y, kind), c in T.items():
+        at = "%s %s %s" % (msg, y, kind)
+
+        def adds(total, *parts, sign=1):
+            vs = [c.get(k, 0.0) for k in parts]
+            if c.get(total, 0.0) is None or any(v is None for v in vs):
+                case.assertTrue(c.get(total, 0.0) is None or total in ("interest",), "%s: %s known of unknown parts" % (at, total))
+                return
+            case.assertAlmostEqual(c.get(total, 0.0), sum(vs), 2, "%s: %s" % (at, total))
+        adds("result", "rent", "costs", "vat", "interest", "depreciation")
+        adds("result_after_tax", "result", "tax")
+        adds("cash_before", "paid", "reserve", "cash_interest", "repayment")
+        adds("cashflow", "cash_before", "distribution")
+        adds("own", "cash_before", "purchase", "sale", "drawdown", "payoff")
+        adds("equity", "value", "debt")
+        if c["cashflow"] is not None:
+            case.assertAlmostEqual(c["wealth_build"], c["cashflow"] - c["repayment"], 2, at)
+        for total in ("interest", "tax"):
+            if subs.get(total):
+                adds(total, *subs[total])
+        if kind in ("actual", "todate"):
+            o, ys = obj.get(str(y)) or {}, str(y)
+            if c["result"] is not None:
+                case.assertAlmostEqual(c["result"], o.get("result") or 0.0, 2, "%s: not the tax overview's result" % at)
+                case.assertAlmostEqual(c["depreciation"], -(o.get("depreciation") or 0.0), 2, at)
+                if not acc["net"]:
+                    case.assertAlmostEqual(c["rent"] + c["costs"] + c.get("vat", 0.0) + c["interest"],
+                                           sum((o.get("kinds") or {}).values()) + (o.get("loan_interest") or 0.0), 2, at)
+                if rate is not None:
+                    case.assertAlmostEqual(c["tax"], round(-c["result"] * rate, 2), 2, at)
+            L = {k: v["years"].get(ys, 0.0) for k, v in inv["lines"].items()}
+            for row, keys in ((("paid", "reserve"), ("income", "costs", "vat")), (("cash_interest",), ("interest",)), (("repayment", "payoff"), ("repayment",)),
+                              (("purchase",), ("price", "purchase_costs")), (("sale",), ("proceeds", "sale_costs")), (("drawdown",), ("drawdown",))):
+                case.assertAlmostEqual(sum(c.get(k, 0.0) for k in row), sum(L[k] for k in keys), 2, "%s: %s not its account's" % (at, row))
+            case.assertAlmostEqual(c["own"], inv["own"]["years"].get(ys, 0.0), 2, "%s: own money" % at)
+            state = inv["years"].get(ys) or {"value": None, "debt": None}
+            for k, v in (("value", state["value"]), ("debt", None if state["debt"] is None else -state["debt"])):
+                case.assertEqual(c[k] is None, v is None, "%s: %s" % (at, k))
+                if v is not None:
+                    case.assertAlmostEqual(c[k], v, 2, "%s: %s" % (at, k))
+    for y in inv["own"]["years"]:                          # no year with money of it is left out
+        case.assertTrue(int(y) in booked or not inv["own"]["years"][y], "%s: %s is missing" % (msg, y))
+    planned = {j["year"]: j for j in (calc or {}).get("years") or []}
+    case.assertEqual(acc["both_years"], [y for y in booked if y in planned], msg)
+    for (y, kind), c in T.items():
+        if kind == "plan":
+            j = planned[y]
+            for row, want in (("rent", j["rent"] + j["recoverable_costs"]), ("result", j["result"]), ("tax", j["tax"]), ("result_after_tax", j["result_after_tax"]),
+                              ("cash_before", j["cashflow_pre_tax"]), ("cashflow", j["cashflow"]), ("wealth_build", j["wealth_build"]), ("depreciation", j["depreciation"])):
+                case.assertAlmostEqual(c.get(row, 0.0), want, 2, "%s %s: %s not the calculation's" % (msg, y, row))
+    for r in acc["rows"]:
+        for y in acc["both_years"]:
+            have = (y, "total") if (y, "total") in T else (y, "todate") if (y, "todate") in T else (y, "actual")
+            a, p = T[have][r["key"]], T[(y, "plan")][r["key"]]
+            if r["key"] != "roe":
+                d = r["d"].get(str(y), 0.0)
+                case.assertEqual(d is None, a is None or p is None, "%s %s %s" % (msg, y, r["key"]))
+                if d is not None:
+                    case.assertAlmostEqual(d, a - p, 2, "%s %s %s" % (msg, y, r["key"]))
+    total = next(((y, k) for y, k in cols if k == "total"), None)
+    if total:                                              # the running year: as booked, with exactly the plan of the months left
+        y, now = total[0], acc["today"][:7]
+        ms = [m for m in calc["series_data"]["rent"] if m[:4] == str(y) and m > now]
+        case.assertTrue(ms, msg)
+        for row, name in (("rent", "rent"), ("reserve", "reserve"), ("distribution", "distribution")):
+            if T[(y, "todate")].get(row, 0.0) is None:
+                continue
+            case.assertAlmostEqual(T[total].get(row, 0.0) - T[(y, "todate")].get(row, 0.0), sum(calc["series_data"][name][m] for m in ms), 1, "%s: %s of the rest" % (msg, row))
+        want = sum(d["repayment"][m] for d in calc["series_data"]["loans"].values() for m in ms)
+        case.assertAlmostEqual(T[total]["repayment"] - T[(y, "todate")]["repayment"], want, 1, msg)
+
+
+def check_years_excel(case, acc, msg=""):
+    """The workbook of a property's account by year holds its table: every column with its year, every figure to the cent, what is
+    unknown as a word -- and the comparison: planned, booked, the difference of each year."""
+    if not acc["columns"]:
+        return                                                    # (nothing to save: the page offers no Excel)
+    T, every = year_table(acc, plan=True), property_years.sheets(acc)
+    case.assertEqual(len(every), 2 if acc["both_years"] else 1, msg)
+    case.assertTrue(workbook(every).startswith(b"PK"), msg)
+    want = [[T[(c["year"], c["kind"])] for c in acc["columns"]]]
+    cols = {(c["year"], c["kind"]) for c in acc["columns"]}
+    have = lambda y: T[next((y, k) for k in ("total", "todate", "actual") if (y, k) in cols)]
+    want.append([v for y in acc["both_years"] for v in (T[(y, "plan")], have(y), {r["key"]: r["d"].get(str(y), 0.0) for r in acc["rows"]})])
+    for sheet, columns in zip(every, want):
+        case.assertEqual(len(sheet.header), 1 + len(columns), msg)
+        rows = [r for r in sheet.rows if len(r) > 1]              # (a block's heading stands alone)
+        keys = [r["key"] for r in acc["rows"]]
+        case.assertEqual(len(sheet.rows) - len(rows), len({r["block"] for r in acc["rows"]}), msg)
+        at = 0
+        for row in rows:                                         # each row in the table's order; what is left out holds nothing
+            while [c.get(keys[at], 0.0) if c.get(keys[at], 0.0) is not None else tr("unbekannt") for c in columns] != [0.0 if x == "" else x for x in row[1:]]:
+                case.assertTrue(all(c.get(keys[at], 0.0) == 0.0 for c in columns), "%s: %s of %s is not in the workbook" % (msg, keys[at], sheet.name))
+                at += 1
+            at += 1
+        case.assertTrue(all(c.get(k, 0.0) == 0.0 for k in keys[at:] for c in columns), msg)
 
 
 def check_account(case, inv, msg=""):

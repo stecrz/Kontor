@@ -630,7 +630,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             by_year[tax_year.get(r[0].id, r[0].booking_date.year)].append(r)
         all_years |= set(by_year)
         work.append((e, ent, by_year, leaves))
-    years = sorted(all_years)
+    years = list(range(min(all_years), max(all_years) + 1))      # (a year without any booking between them too: its AfA counts)
     out["years"] = years
     no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
     import vat as vat_mod

@@ -323,7 +323,7 @@ class SeekBrowserTest(unittest.TestCase):
         self.open(pg)
         # what is typed -> the group and title that must be the first of its group, and among the first two groups
         cases = [("alpha", "area", "Alpha GbR"), ("Hausbank", "acc", "Hausbank Giro"), ("kontokorrent", "acc", "Stadtbank Kontokorrent"),
-                 ("parkweg", "inv", "Parkweg"), ("sonnenhang", "inv", "Weingut Sonnenhang"), ("Musterstadt", "inv", "Parkweg"),
+                 ("parkweg", "inv", "Parkweg"), ("Soll/Ist", "page", "Rechnung"), ("sonnenhang", "inv", "Weingut Sonnenhang"), ("Musterstadt", "inv", "Parkweg"),
                  ("muster laden", "lease", "Muster Laden GmbH"), ("übermuth", "lease", "Familie Übermuth"), ("uebermuth", "lease", "Familie Übermuth"), ("ubermuth", "lease", "Familie Übermuth"),
                  ("dachgeschoss", "lease", "Familie Übermuth"), ("handelsweg", "lease", "Muster Laden GmbH"),
                  ("teilungserklaerung", "doc", "Teilungserklärung"), ("scan-0815", "doc", "Teilungserklärung"), ("gesellschaftsvertrag", "doc", "Gesellschaftsvertrag"),

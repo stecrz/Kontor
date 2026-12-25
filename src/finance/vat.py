@@ -204,6 +204,17 @@ def choice_of(path: str, chosen: dict, brings_in: bool) -> Tuple[str, str, bool]
     return side, rate, proposed
 
 
+def rate_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> Optional[int]:
+    """The VAT rate in a payment as its area's VAT return reads it: your choice for the payment, else its category's -- 0: none in
+    it, None: the area files no return."""
+    if settings(config, area_id) is None:
+        return None
+    st = config.get("tax") or {}
+    mark = mark_of(st.get("vat_of") or {}, t)
+    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in CHOICES else choice_of(path, st.get("vat_rates") or {}, brings_in)[1]
+    return PERCENT.get(rate, 0)
+
+
 def _easter(y: int) -> date:
     """Easter Sunday (the Gregorian computus, as Gauß and the "anonymous" one give it)."""
     a, b, c = y % 19, y // 100, y % 100

@@ -321,6 +321,7 @@ const H = {
   immo_planung: t('uebernimmt_miete_kosten_zinsen_tilgung'),
   immo_kategorie: t('vermietungskategorie_des_objekts_in_mo'),
   immo_objektkonto: t('das_offline_konto_das_den'),
+  iy: t('h_iy'), iy_result: t('h_iy_result'), iy_cash: t('h_iy_cash'), iy_money: t('h_iy_money'), iy_wealth: t('h_iy_wealth'),
   inv_rechnung: t('h_inv_rechnung'),
   inv_steuer: t('h_inv_steuer'),
   inv_konten: t('h_inv_konten'),
@@ -496,7 +497,7 @@ window.addEventListener('popstate', () => {
 $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
-Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
+Object.assign(HELP_AT, {iy: 'properties-account', iy_result: 'properties-account', iy_cash: 'properties-account', iy_money: 'properties-account', iy_wealth: 'properties-account', abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
   erechnung: 'e-invoices',
@@ -7648,7 +7649,7 @@ function vInvestment(id) {
 }
 
 // ---------------------------------------------------------------- Immobilien
-const IM = {edit: null, res: null, tab: 'calc', kalk: null, timer: null, named: null};          // (named: the page of one just made, invCreate)
+const IM = {edit: null, res: null, tab: 'calc', view: 'account', kalk: null, timer: null, named: null};          // (named: the page of one just made, invCreate)
 const immoOf = id => (S.CFG.real_estate || []).find(x => String(x.id) === String(id));
 const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x.id) === String(id));
 function vImmobilien(id) {
@@ -7662,7 +7663,7 @@ function vImmobilien(id) {
     + (loose ? `<div data-ex="properties.unlinked">${loose}</div>` : '')
     + (hid ? `<div class="inv-hidden" data-ex="properties.hidden">${t('inv_ausgeblendet')} ${hid}</div>` : '');
 }
-const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)
+const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['account', t('iy_tab')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)
 function vImmobilie(id) {
   const im = immoOf(id); if (!im) return `<div class="banner err">${t('immobilie_nicht_gefunden')}</div>`;
   const d = immoData(id) || {};
@@ -7686,7 +7687,7 @@ function vImmobilie(id) {
   <div class="tabs">${immoTabs(im).map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
-  else if (IM.tab === 'sollist') h += vImmoSollIst(d);
+  else if (IM.tab === 'account') h += vImmoRechnung(d);
   else if (IM.tab === 'compare') h += `<div id="im-cmp" data-ex="properties.compare"><div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div></div>`;
   else if (IM.tab === 'result') h += invAccount(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)));
   else if (IM.tab === 'leases') h += vImmoLeases(im);
@@ -7899,16 +7900,53 @@ function vImmoJahre(d) {
   h += '</tbody></table></div>';
   return h;
 }
-function vImmoSollIst(d) {
-  const rows = d.target_actual || [];
-  if (!rows.length) return `<div class="note">${t('fuer_soll_ist_braucht_das')}</div>`;
-  const c = (v, cls2 = '') => `<td class="num ${cls2}">${v == null ? '–' : F0(v)}</td>`;
-  // Δ = actual − target; green where it is better than planned: more rent, less cost and interest (both below zero), less debt
-  const dv = (soll, ist, more = 1) => ist == null || soll == null ? '<td></td>' : `<td class="num ${Math.abs(ist - soll) < 0.5 ? '' : (ist - soll) * more > 0 ? 'pos' : 'neg'}">${F0(ist - soll)}</td>`;
-  return `<div class="wrap auto" data-ex="properties.target"><table class="plain"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete_soll')}</th><th class="num">${t('miete_ist')}</th><th class="num">Δ</th><th class="num">${t('kosten_soll')}</th><th class="num">${t('kosten_ist')}</th><th class="num">Δ</th><th class="num">${t('zinsen_soll')}</th><th class="num">${t('zinsen_ist')}</th><th class="num">Δ</th><th class="num">${t('restschuld_soll')}</th><th class="num">${t('restschuld_ist')}</th><th class="num">Δ</th></tr></thead><tbody>`
-    + rows.map(r => `<tr><td>${r.year}</td>${c(r.rent_target)}${c(r.rent_actual)}${dv(r.rent_target, r.rent_actual)}${c(r.costs_target)}${c(r.costs_actual)}${dv(r.costs_target, r.costs_actual)}${c(r.interest_target)}${c(r.interest_actual)}${dv(r.interest_target, r.interest_actual)}${c(r.remaining_debt_target)}${c(r.remaining_debt_actual)}${dv(r.remaining_debt_target, r.remaining_debt_actual, -1)}</tr>`).join('')
-    + `</tbody></table></div><div class="note">${t('ist_kategorisierte_umsaetze_der_vermie')}</div>`
-    + (rows.some(r => (r.foreign || []).length) ? `<div class="note">${t('soll_ist_fremdwaehrung', esc([...new Set(rows.flatMap(r => r.foreign || []))].join(', ')))}</div>` : '');
+// A property's account by year (property_years.py; tab Rechnung): booked, the running year also with the rest of its plan, then the
+// active calculation -- and, beside it, each year with both: Soll, Ist, Δ. One table, its rows as the server gives them.
+const IY_NAMES = {loan: r => (r.name ? esc(r.name) : t('iy_loan_cat')), partner: r => esc(r.name || '') + (r.me ? ` <span class="muted">(${t('re_ich')})</span>` : '')};
+const iyName = r => (IY_NAMES[r.key.split(':')[0]] || (() => t(`iy_${r.key}`)))(r);
+const IY_MAY = ['vat', 'reserve', 'distribution', 'purchase', 'sale', 'drawdown', 'payoff', 'contributions'];          // left out where the columns shown hold nothing of it
+const IY_SUMS = ['result', 'result_after_tax', 'cash_before', 'cashflow', 'own', 'equity', 'wealth_build'];
+const IY_GOOD = ['rent', 'costs', 'interest', 'result', 'tax', 'result_after_tax', 'paid', 'cash_interest', 'cash_before', 'cashflow', 'sale', 'own', 'value', 'debt', 'equity', 'wealth_build', 'roe'];          // where more is better: a difference in colour
+const iyNum = (r, v, cls, diff) => { const roe = r.key === 'roe', tone = v == null || (!diff && (!IY_SUMS.includes(r.key) || r.key === 'own' || v > 0)) || (diff && !IY_GOOD.includes(r.key.split(':')[0].replace('loan', 'interest').replace('partner', 'tax'))) ? '' : v > (roe ? 0.0005 : 0.5) ? ' pos' : v < (roe ? -0.0005 : -0.5) ? ' neg' : '';
+  return `<td class="num${v === null ? ' muted' : tone}${cls || ''}">${v === null ? esc(t('unbekannt')) : v === undefined || Math.abs(v) < (roe ? 0.0005 : 0.005) ? '–' : roe ? FN(v * 100, 1) + PCT : F0(v)}</td>`; };
+const IY_EX = {result: 'data-ex="properties.account.result"', cash: 'data-ex="properties.account.cash"', money: 'data-ex="properties.account.money"', wealth: 'data-ex="properties.account.wealth"'};
+// what the account cannot know or leaves out, said below it -- with the way to where it is set
+function iyHints(d, A) {
+  const to = (tab, text) => ` <a href="#properties/${encodeURIComponent(d.id)}?tab=${tab}">${text}</a>`, list = L => esc(L.map(CP).join(', '));
+  const say = {shared: h => t('iy_h_shared', esc(h.name)), other_area: h => t('iy_h_other_area', F0(h.amount), esc(h.areas.map(a => BN(a) || a).join(', '))),
+    no_category: () => t('iy_h_no_category'), vat_gross: h => t('iy_h_vat_gross', F0(h.amount)), vat_unset: () => t('iy_h_vat_unset') + ` <a href="#tax/vat">${t('iy_zu_ust')}</a>`,
+    foreign: h => t('iy_h_foreign', list(h.names)), loans: h => t('iy_h_loans', list(h.names)) + to('calc', t('kalkulation')), no_calc: () => t('iy_h_no_calc') + to('calc', t('kalkulation')),
+    no_rate: () => t('iy_h_no_rate'), charges: h => t('iy_h_charges', list(h.names)) + to('charges', t('sc_tab')), partners: h => t('iy_h_partners', F0(h.amount)),
+    general: h => t('iy_h_general', F0(h.amount)), since: h => t('iy_h_since', ML(h.month)), sold: h => t('iy_h_sold', ML(h.month))};
+  const why = A.hints.flatMap(h => h.unknown || []);          // (kept in another currency: said there)
+  return A.hints.map(h => `<div class="note">${say[h.kind](h)}</div>`).join('') + A.unknown.filter(k => !why.includes(k)).map(k => `<div class="note">${INV_UNKNOWN[k]()}</div>`).join('');
+}
+function vImmoRechnung(d) {
+  const A = d.account; if (!A) return `<div class="note">${t('iy_fehlt')}</div>`;
+  const cmp = IM.view === 'compare', this_ = +A.today.slice(0, 4), tot = A.columns.some(c => c.kind === 'total');
+  let h = `<div class="toolbar"><div class="seg small" id="iy-seg" role="group" aria-label="${esc(t('iy_ansicht'))}">${[['account', t('iy_tab')], ['compare', t('soll_ist')]].map(([k, l]) => `<button data-v="${k}" class="${cmp === (k === 'compare') ? 'on' : ''}" aria-pressed="${cmp === (k === 'compare')}" title="${esc(t(`iy_${k}_tip`))}">${l}</button>`).join('')}</div>${A.net ? `<span class="tag" title="${esc(t('iy_netto_tip'))}">${t('iy_netto')}</span>` : ''}<span class="sp"></span>${A.columns.length ? xlsxBtn('property', `data-immo="${esc(d.id)}" data-table="account"`) : ''}</div>`;
+  if (!A.columns.length || (cmp && !A.both_years.length)) return h + `<div class="note">${t(A.columns.length ? 'iy_kein_vergleich' : 'iy_leer')}</div>` + iyHints(d, A);
+  const th = (y, kind, tip, cls) => `<th class="num${cls || ''}"${y === this_ ? ' data-now' : ''} title="${esc(tip)}">${y}<div>${kind}</div></th>`;
+  const tips = {actual: t('iy_actual_tip'), todate: t('iy_todate_tip', FD(A.today)), total: t('iy_total_tip'), plan: t('iy_plan_tip', d.name || '')};
+  // a column: its head, what it holds of a row, its class, whether it is a difference
+  const cols = cmp ? A.both_years.flatMap(y => { const now = y === this_, k = now ? (tot ? 'total' : 'todate') : 'actual';
+    return [[th(y, t('iy_soll'), tips.plan, ' iy-p iy-y'), r => r.p[y], ' iy-p iy-y'], [th(y, t(k === 'actual' ? 'iy_actual' : k === 'total' ? 'iy_total' : 'iy_todate'), tips[k]), r => k === 'total' ? r.t : r.a[y], ''],
+      [`<th class="num" title="${esc(t('iy_delta_tip'))}">Δ</th>`, r => r.d[y], '', true]]; })
+    : A.columns.map(c => { const cls = c.kind === 'plan' ? ' iy-p' : c.kind === 'total' ? ' iy-p2' : ''; return [th(c.year, t(`iy_${c.kind}`), tips[c.kind], cls), r => c.kind === 'total' ? r.t : c.kind === 'plan' ? r.p[c.year] : r.a[c.year], cls]; });
+  h += `<div class="wrap auto" ${cmp ? 'data-ex="properties.account.compare"' : 'data-ex="properties.account"'}><table class="plain iy"><thead><tr><th>${hq('iy')}</th>${cols.map(c => c[0]).join('')}</tr></thead><tbody>`;
+  let block = '';
+  for (const r of A.rows) {
+    if ((r.sub || IY_MAY.includes(r.key)) && cols.every(c => c[1](r) === undefined || c[1](r) === 0)) continue;
+    if (r.block !== block) { block = r.block; h += `<tr class="sec"><td>${hqEnd(t(`iy_b_${block}`), 'iy_' + block)}</td><td colspan="${cols.length}"></td></tr>`; }
+    h += `<tr ${cmp ? '' : IY_EX[block]}${r.sub ? ' class="ind1 small"' : IY_SUMS.includes(r.key) ? ' class="sub"' : ''}><td>${iyName(r)}</td>${cols.map(c => iyNum(r, c[1](r), c[2], c[3])).join('')}</tr>`;
+  }
+  return h + '</tbody></table></div>' + iyHints(d, A);
+}
+function bindImmoRechnung(main) {
+  $$('#iy-seg button', main).forEach(b => b.addEventListener('click', () => { IM.view = b.dataset.v; route(); }));
+  // wider than the page: the running year in view, the years before it to its left (Soll/Ist: the last year)
+  const w = $('table.iy', main) && $('table.iy', main).closest('.wrap'), now = w && ($$('th[data-now]', w).pop() || $$('thead th', w).pop());
+  if (w && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, colX(w, now) + now.offsetWidth * (IM.view === 'compare' ? 2 : 1.6) - w.clientWidth);
 }
 // Dokumente: single files of this Mac linked to an investment -- a property, another one -- all optional, linked at the Mac only
 // (no folder: the folders on the Mac may change, Kontor does not depend on them). A file opens in a page of its own where the
@@ -8392,6 +8430,7 @@ function bindImmo(main) {
   const tk = $('#im-take', main); if (tk) tk.addEventListener('click', () => take(id, tk.dataset.cat, tk));
   $$('.tabs button[data-t]', main).forEach(b => b.addEventListener('click', () => { IM.tab = b.dataset.t; route(); }));
   if (IM.tab === 'compare') immoCompare(im);
+  if (IM.tab === 'account') bindImmoRechnung(main);
   const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   // its fields: saved with every change (leaving a field, a switch, a choice)
   for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-adresse', 'address'], ['#im-notiz', 'notes']]) {
@@ -12914,7 +12953,7 @@ function seekItems() {
     const subs = Object.entries(SUB_LABEL[tab] || {}).concat(tab === 'categories' ? [['doubts', 'kz_tab_auffaellig']].concat((KZ.conflicts ?? (S.STATUS || {}).category_conflicts) ? [['conflicts', 'kz_tab_konflikte']] : []) : []);
     for (const [sub, l] of subs) add(`p:${tab}/${sub}`, 'page', t(l), TITLES[tab], '#' + tab + (sub ? '/' + sub : ''), {icon: tab, d: say(`page_${tab}${sub ? '_' + sub : ''}`), w: say(`seek_w_${tab}_${sub}`)});
   }
-  for (const im of C.real_estate || []) for (const [k, l] of immoTabs(im)) add(`p:im:${im.id}:${k}`, 'page', l.replace(/\s*\(\d*\)?$/, ''), im.name, `#properties/${im.id}?tab=${k}`, {icon: 'properties'});
+  for (const im of C.real_estate || []) for (const [k, l] of immoTabs(im)) add(`p:im:${im.id}:${k}`, 'page', l.replace(/\s*\(\d*\)?$/, ''), im.name, `#properties/${im.id}?tab=${k}`, {icon: 'properties', w: k === 'account' ? [t('soll_ist')] : []});
   // settings, and what stands in Konten & Regeln by name: areas, booking rules
   for (const {route, k, up} of seekSets()) if (!off(route.split('/')[0]) && (!SEEK_IF[k] || SEEK_IF[k]()))
     add(`s:${route}:${k}`, 'set', seekLabel(k), where(route) + (up ? ' · ' + seekLabel(up) : ''), '#' + route, {icon: route.split('/')[0], w: say('seek_w_' + k), mark: last => seekPlace(k, up, last)});
@@ -13234,7 +13273,7 @@ async function route() {
   freePlace();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
-  if (S.tab === 'properties' && S.sub && qs) { const want = new URLSearchParams(qs).get('tab'); if (want) IM.tab = want; history.replaceState(null, '', '#properties/' + S.sub); }
+  if (S.tab === 'properties' && S.sub && qs) { const want = new URLSearchParams(qs).get('tab'); if (want) { IM.tab = want === 'sollist' ? 'account' : want; if (IM.tab === 'account') IM.view = want === 'sollist' ? 'compare' : 'account'; } history.replaceState(null, '', '#properties/' + S.sub); }
   // (a hint of the overview: the VAT return of its area and period)
   if (S.tab === 'tax' && S.sub === 'vat' && qs) { const q = new URLSearchParams(qs), k = q.get('period') || '';
     if (vatAreas().includes(q.get('area'))) { S.steuerEnt = q.get('area'); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { S.steuerJahr = k.slice(0, 4); S.vatPeriod = k; } }
@@ -13552,7 +13591,7 @@ function bind(main) {
   S.toEarlier = false;
   if (S.tab === 'balance') { bindBilanzChart(main); bindBilanzLines(main); setTimeout(() => balFlash(main), 30); }
   const vs = $('#vorschlag-an', main); if (vs) vs.addEventListener('change', e => { S.proposal = e.target.checked; route(); });
-  $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => downloadBy(b, b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
+  $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => downloadBy(b, b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}${b.dataset.table ? `&table=${b.dataset.table}` : ''}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
     + (b.dataset.xlsx === 'transactions' ? '&' + umsQuery().toString() : '')
     + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&mrg=${encodeURIComponent(Object.keys(S.mrgOpen || {}).filter(k => S.mrgOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
 

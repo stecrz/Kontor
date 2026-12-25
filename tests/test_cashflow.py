@@ -3118,6 +3118,32 @@ def invest(txs, cfg=None, today=TODAY):
     return {i["name"]: i for i in investments.build(led, config, dss, areas, roles)}, dss
 
 
+def years_of(txs, cfg, today=TODAY):
+    """Each property's account by year (core.property_accounts) as the report builds it, with what it must agree with: its
+    investment account, its line of the tax overview by year, its calculation, the rate it is taxed at (None: not known)."""
+    led = make_ledger(txs)
+    roles = {k: v[2] for k, v in ACCOUNTS.items()}
+    config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+    areas = core.bereiche_for(led, config)
+    dss = {str(b["id"]): report.build_dataset(led, config, {}, today, b, roles) for b in areas}
+    res = core.immo_results(config, today)
+    tax, parts = core.tax_with_parts(led, config, today, areas, roles, res)
+    rates = {p: r["figures"]["tax_rate"] for p, r in res.items() if "error" not in r}
+    invs = investments.build(led, config, dss, areas, roles, tax, rates, today)
+    entries = [{} for _ in config["real_estate"]]
+    core.property_accounts(led, config, dss, areas, tax, parts, res, invs, entries, today)
+    out = []
+    for im, e in zip(config["real_estate"], entries):
+        inv = next(x for x in invs if x["id"] == "property:%s" % im["id"])
+        ent = next((x for x in tax["entities"] if x["uuid"] == inv["area"]), {"years": {}})
+        obj = {y: d["properties_list"][norm_cat(im.get("category") or im["name"]).split(" / ")[-1]] for y, d in ent["years"].items()
+               if norm_cat(im.get("category") or im["name"]).split(" / ")[-1] in d["properties_list"]}
+        calc = res.get(str(im["id"]))
+        out.append(SimpleNamespace(acc=e["account"], inv=inv, obj=obj, calc=calc if calc and "error" not in calc else None, tax=tax,
+                                   rate=rates.get(str(im["id"]))))
+    return out
+
+
 class Investments(Reconciles):
     """The account of each investment (investments.py; the page Investitionen): what was paid for it, what it cost and brought,
     its worth and debt, the result -- the same for a property and a participation, every payment from the rows of the cash
@@ -4642,6 +4668,51 @@ class PropertyLikeADepot(Reconciles):
         year = core.immo_soll_ist(led, config, im, core.immo_results(config, TODAY)["i1"], roles, TODAY)[0]
         self.assertEqual((year["year"], year["rent_actual"], year["costs_actual"], year["interest_actual"]), (2026, 1500.0, -800.0, -300.0))
 
+    def years_agree(self, seed, txs, cfg, gbr, start, borrowed, vat_cat, sold, note):
+        """The account by year of such a life (property_years.py): to the cent the tax overview's, its account's and its
+        calculation's -- with none, or a random one that may begin before, with or after the purchase; now and then the VAT
+        return set up, the partners' money booked, the taxes shared by random partners, costs passed on, a year chosen."""
+        r = random.Random(seed * 41 + 3)                      # (its own draws: the fixed seeds stay as they were)
+        cfg, txs = copy.deepcopy(cfg), list(txs)
+        im = cfg["real_estate"][0]
+        if r.random() < 0.75:
+            o = random_property(r)
+            o["transfer_date"] = (start + timedelta(days=r.choice((0, 0, 0, -400, 200, 900)))).isoformat()
+            if borrowed and o["loans"] and r.random() < 0.8:
+                o["loans"][0]["name"] = "Bank"                 # (the one linked to the account)
+            im["calcs"] = [{"id": "k", "name": "A", "active": True, "inputs": o}]
+        if gbr:
+            if r.random() < 0.6:
+                cfg["areas"][1]["partners"] = random_area_partners(r)["area"]["partners"]
+            if r.random() < 0.6:
+                cfg["tax"] = {"vat": {"m": {"mode": "quarterly"}}}
+            for k in range(r.choice((0, 0, 2, 9))):
+                txs.append((90000 + k, "kk", start + timedelta(days=r.randrange((TODAY - start).days)), round(r.choice((-1, -1, -1, 1)) * r.uniform(1, 9000), 2),
+                            {"cat": r.choice(["Gesellschafter\\Entnahmen", im["category"] + "\\Entnahmen"])}))
+        if r.random() < 0.5:
+            cats = {norm_cat(x[4]["cat"]) for x in txs if str((x[4] or {}).get("cat") or "").startswith(im["category"] + "\\") and x[3] < 0}
+            im["charges"] = {"cats": {c: {"kind": r.choice(("", "1", "2", "17"))} for c in sorted(cats) if r.random() < 0.95}}
+        got, = years_of(txs, cfg)
+        W.check_years(self, got.acc, got.inv, got.obj, got.calc, note, got.rate)
+        W.check_years_excel(self, got.acc, note)
+        T, kinds = W.year_table(got.acc), {h["kind"] for h in got.acc["hints"]}
+        self.assertEqual(got.acc["net"], bool(cfg.get("tax")) and any(c["vat"] for y, c in T.items() if "vat" in c and y[1] in ("actual", "todate"))
+                         if vat_cat and vat_cat.startswith(im["category"]) else False, note)
+        self.assertEqual("sold" in kinds, sold, note)
+        self.assertEqual("no_calc" in kinds, got.calc is None, note)
+        if sold:                                              # nothing planned after the sale, nothing owned at its year's end
+            self.assertFalse([c for c in got.acc["columns"] if c["kind"] == "total" or c["kind"] == "plan" and c["year"] > got.acc["columns"][0]["year"] and
+                              c["year"] >= int(got.inv["first"][:4])], note)
+        if gbr and got.acc["both_years"] is not None:             # the partners' money: its own below the branch, all of it as the only property
+            mine = [x for x in txs if "Entnahmen" in str((x[4] or {}).get("cat"))]
+            for sign, row in ((-1, "distribution"), (1, "contributions")):
+                want = sum(x[3] for x in mine if x[3] * sign > 0)
+                have = sum(c.get(row, 0.0) or 0.0 for y, c in T.items() if y[1] in ("actual", "todate"))
+                if row == "distribution":
+                    self.assertAlmostEqual(have, want, 2, note)
+                else:                                          # (with what they put in to buy it)
+                    self.assertAlmostEqual(have, want + sum(x[3] for x in txs if "Einlagen" in str((x[4] or {}).get("cat"))), 2, note)
+
     def test_random_property_lives(self):
         """Random lives of a property, private or in a partnership: bought (with costs, maybe a refund of them), let, written up
         and down, maybe sold (with costs) and the loan paid off with a charge, random names below the branch and random groups
@@ -4810,6 +4881,8 @@ class PropertyLikeADepot(Reconciles):
                 self.assertAlmostEqual(sum(o.get("income_sum", 0) + o.get("deductible_costs", 0) for o in general),
                                        round(want["area"] + (want["vat"] if vat_cat == "Umsatzsteuer" else 0), 2), 2, note)
                 self.assertAlmostEqual(sum(((y.get("positions") or {}).get("Zinsen") or {}).get("amount", 0.0) for y in ys), round(want["capital"], 2), 2, note)
+                self.years_agree(seed, txs, cfg, gbr, start, bool(loan_amt), vat_cat, sold, note)
+
 
 class InvestmentSetup(unittest.TestCase):
     """Investitionen einrichten (references by name: the made-up accounts have no UUIDs): what MoneyMoney has that no investment names but one should -- an account holding a property's

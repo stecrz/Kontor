@@ -3715,6 +3715,19 @@ class Assistant:
         ykeys = ("year", "rent", "costs", "interest", "repayment", "depreciation", "result", "tax", "cashflow", "cashflow_pre_tax", "cashflow_cumulative", "remaining_debt", "value",
                  "equity_property", "ltv")
         out = []
+
+        def by_year(acc: dict) -> List[dict]:
+            """Its account by year (tab Rechnung), short: the year asked for, else the last three booked, the running one and the next."""
+            this = int(acc["today"][:4])
+            cols = [c for c in acc["columns"] if (str(c["year"]) == wanted if wanted else this - 3 <= c["year"] <= this + 1)]
+            got = []
+            for c in cols:
+                part = {"plan": "p", "total": "t"}.get(c["kind"], "a")
+                vals = {("interest of %s" % r["name"] if r.get("name") else r["key"]): (r.get("t", 0.0) if part == "t" else r[part].get(str(c["year"]), 0.0))
+                        for r in acc["rows"] if not r["key"].startswith("partner:")}
+                got.append({"year": c["year"], "status": {"actual": "booked", "todate": "booked to date", "total": "booked to date + plan of the months left"}.get(c["kind"], "plan"),
+                            **{k: "unknown" if v is None else v for k, v in vals.items() if v != 0.0}})
+            return got
         for p_ in hits:
             f = p_.get("figures") or {}
             e: Dict[str, Any] = {"property": p_.get("name"), "area": names.get(p_.get("area")), "in_planning": bool(p_.get("in_planning")),
@@ -3728,7 +3741,7 @@ class Assistant:
                 ys = p_.get("years") or []
                 if wanted:                                # one year, complete
                     pick = [j for j in ys if str(j.get("year")) == wanted]
-                    if not pick:
+                    if not pick and not (p_.get("account") and by_year(p_["account"])):
                         raise ToolError("year: %s to %s" % (ys[0]["year"], ys[-1]["year"]) if ys else "this calculation has no years")
                 elif one:                                 # the first years, then every fifth, the year of the sale, the last
                     pick = ys[:3] + [j for j in ys[3:] if j.get("year", 0) % 5 == 0 or j.get("year") == f.get("exit_year") or j is ys[-1]]
@@ -3737,9 +3750,11 @@ class Assistant:
                 e["years"] = [{k: j.get(k) for k in ykeys if j.get(k) is not None} for j in pick]
                 if one and not wanted:
                     e["calculated_vs_actual"] = (p_.get("target_actual") or [])[-6:]
+            if (one or wanted) and p_.get("account"):             # (what was booked, its tax and wealth -- also without a calculation)
+                e["statement"] = by_year(p_["account"])
             out.append(e)
         return {"properties": out, "note": "the user's own calculation on the page %s (assumptions, not booked figures); yields and ratios as fractions (0.045 = 4.5 %%); %s"
-                % (tr("investitionen"), "year=YYYY gives any single year" if one else "name one property for its years and for calculated against actual")}
+                % (tr("investitionen"), "year=YYYY gives any single year" if one else "name one property for its years and for calculated against actual; statement = tab %s: booked per year, money out negative, tax of all partners" % tr("iy_tab"))}
 
     def t_get_categories(self, a: dict, ctx: dict) -> Any:
         """MoneyMoney's categories as Kontor counts them: where each stands in the cash flow, its budget, how much ran through it."""
@@ -8080,7 +8095,7 @@ TOOLS: List[dict] = [
     _tool("get_deadlines", "figures", "read", "Deadlines of the next twelve months: taxes, loans, leases, plan, the user's own dates.",
           {"area": {"type": "string"}, "from": {"type": "string", "description": "YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM"},
            "text": {"type": "string", "description": "Only those with these words, e.g. a property"}, "skip": {"type": "integer", "description": "Skip this many (more: the next ones)"}}),
-    _tool("get_real_estate", "figures", "read", "The user's property calculations: purchase, equity, yields, cash flow, debt service, depreciation, IRR, remaining debt and value per year, against what was booked.",
+    _tool("get_real_estate", "figures", "read", "The user's property calculations: purchase, equity, yields, cash flow, debt service, depreciation, IRR, remaining debt and value per year, against what was booked (result, tax, cash flow and wealth of each year).",
           {"property": {"type": "string", "description": "Name of one property (then with its years); left out: all, in short"},
            "year": {"type": "string", "description": "YYYY: only this year of the calculation"}}),
     _tool("get_categories", "figures", "read", "MoneyMoney's categories: position in the cash flow, budget, transactions and sum of the last twelve months.", {"text": {"type": "string", "description": "Only categories with this in their name"}}),

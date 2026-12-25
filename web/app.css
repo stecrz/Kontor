@@ -955,6 +955,11 @@ table.plain.im-years:is(.two, .three) :is(th, td) { padding:1px 4px; border-bott
 table.plain.im-cmp { font-size:12.5px; } .im-cmp th, .im-cmp td { padding:4px 8px; } .im-cmp td.num, .im-cmp th.num { min-width:92px; } .im-cmp th.num { white-space:normal; vertical-align:bottom; }
 .im-cmp .im-cur { background:var(--cur); } .im-cmp-h td { padding-top:12px; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 table.plain.im-cmp td:first-child, table.plain.im-sens th:first-child { position:sticky; left:0; background:var(--head); z-index:1; }
+/* Rechnung: the years beside each other, the label stays when scrolled sideways; planned columns tinted, in Soll/Ist a line before each year */
+table.plain.iy { font-size:13px; } .iy th, .iy td { padding:5px 8px; } .iy th > div { font-weight:500; } .iy tr.small td { font-size:12px; }
+table.plain.iy th:first-child, table.plain.iy td:first-child { position:sticky; left:0; background:var(--head); z-index:1; min-width:196px; } table.plain.iy th:first-child { z-index:3; } table.plain.iy tr.sub td:first-child { background:var(--sub); } table.plain.iy tr.sec td:first-child { background:var(--group); white-space:nowrap; overflow:visible; text-overflow:clip; }
+table.plain.iy td.iy-p, table.plain.iy th.iy-p { background:var(--plan); } .iy .iy-y { border-left:1px solid var(--line); }
+@media (max-width:700px) { .iy th, .iy td { padding:5px 6px; } table.plain.iy { font-size:12.5px; } table.plain.iy th:first-child, table.plain.iy td:first-child { min-width:116px; max-width:132px; hyphens:auto; } }
 table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td { padding:4px 8px; } .im-sens th { font-weight:500; text-align:left; white-space:nowrap; } .im-sens td { min-width:64px; } .im-sens td .small { font-size:11px; }
 .im-sens td.base { background:var(--accent-soft); font-weight:600; } .im-sens td.pos div:last-child { color:var(--pos); } .im-sens td.neg div:last-child { color:var(--neg); }
 .immo-form { display:grid; grid-template-columns:200px 1fr; gap:6px 12px; align-items:center; }
