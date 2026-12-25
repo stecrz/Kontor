@@ -1962,6 +1962,8 @@ anhängen – nie löschen.
   - **Eine Liste nach Monat**, Überfälliges oben, je Zeile Datum, Anlass, Bereich oder Immobilie, Betrag wenn bekannt, Klick zur
     Stelle; abhaken nur, wo Kontor es nicht selbst erkennt; in der Übersicht die nächsten drei bis fünf; eigene Termine (Text,
     Datum, optional jährlich, je Bereich oder Investition). (umgesetzt in 3.18.320)
+  - **Der Assistent liest dieselbe Liste** (Werkzeug `get_deadlines`, Recht „Zahlen“); Termine trägt er nicht ein – das macht der
+    Nutzer auf der Seite. (umgesetzt in 3.18.321)
   - **Kalender nur als `.ics`-Datei** auf Klick, lokal, ohne Verbindung nach außen; keine Beträge und Namen ohne den Hinweis, dass
     ein iCloud-Kalender sie zu Apple überträgt. Abgelehnt: ein Abo-Link (Kontor müsste dafür von außen erreichbar sein).
   - Selbst entschieden (zurückzunehmen auf Wunsch): kein eigener Punkt im Menü, sondern über die Übersicht erreichbar (ein

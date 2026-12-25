@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.321 (2026-12-25 16:49)
+- KI-Assistent: kennt die Fristen & Termine – „Was steht nächsten Monat an?“, „Wann endet der Mietvertrag im Parkweg?“
+
 ## 3.18.320 (2026-12-25 16:26)
 - Fristen & Termine: neue Seite mit allen Fristen der nächsten zwölf Monate, nach Monat, Überfälliges oben – über „Nächste Termine“ in der Übersicht
 - Fristen & Termine: eigene Termine (auf Wunsch jährlich, je Bereich oder Investition), Abhaken, wo Kontor es nicht selbst erkennt

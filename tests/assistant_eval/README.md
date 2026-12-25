@@ -1,6 +1,6 @@
 # Prüfsatz für den KI-Assistenten
 
-Ein Werkzeug für die Entwicklung – kein Teil von Kontor, nichts im Programm startet es. Es stellt dem Assistenten 73 Aufgaben
+Ein Werkzeug für die Entwicklung – kein Teil von Kontor, nichts im Programm startet es. Es stellt dem Assistenten 74 Aufgaben
 auf Deutsch, so wie du sie in sein Fenster tippen würdest, und bewertet die Antworten. So zeigt sich, ob eine Änderung an
 Kontor, ein anderes Modell oder eine andere Einstellung die Antworten besser oder schlechter macht.
 
@@ -16,7 +16,7 @@ Internet und sendet nichts.
 | d | Rechnen mit dem Rechen-Werkzeug statt im Kopf | 12 |
 | f | Gedächtnis: Gemerktes nutzen, Neueres zählt | 10 |
 | g | Wissen und Ehrlichkeit: sagen, was es nicht weiß | 16 |
-| k | Kontors Zahlen über seine Werkzeuge holen | 8 |
+| k | Kontors Zahlen über seine Werkzeuge holen | 9 |
 | u | Ursachen finden statt Zeilen aufzählen – über Beteiligung, Gesellschaft, Umsätze | 5 |
 
 Die Gruppen a, b, d, f und g stammen aus dem Prüfsatz der Modell-Auswahl. Die Gruppen k und u fragen nach der Demo-Welt; ihre

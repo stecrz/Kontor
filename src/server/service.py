@@ -3010,6 +3010,10 @@ class App:
             entry = dict(entry, linked=False)
         return entry
 
+    def deadlines(self) -> dict:
+        """Fristen & Termine as its page reads them (deadlines_of) -- for the assistant."""
+        return deadlines_of(self)
+
     def charges_due(self) -> Dict[str, List[dict]]:
         """Each property's service charge statements due now (service_charges.due_list): for Offen and its tab."""
         made = [x for x in self.letters_issued() if x.get("kind") == "statement"]

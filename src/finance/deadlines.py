@@ -224,7 +224,7 @@ def loans(im: dict, inputs: dict, res: dict, today: date, ending: Iterable[dict]
             room = min(float(most) - made, -end["balance_amount"])
             if room >= 1 and not due_now:
                 out.append(item("limit", "%s:%s:%d" % (pid, ln, today.year), date(today.year, 12, 31), tr("dl_limit", today.year),
-                                " · ".join(x for x in (ln, tr("dl_limit_text")) if x), -room, short=tr("dl_limit_kurz", today.year), **base))
+                                " · ".join(x for x in (ln, tr("dl_limit_text")) if x), room, short=tr("dl_limit_kurz", today.year), **base))
     return out
 
 
@@ -322,9 +322,11 @@ def events(area: dict, planned: Any, today: date, months_of: Callable[[dict, Lis
         amt = float(amt) if isinstance(amt, (int, float)) and not isinstance(amt, bool) else None
         if amt is not None:
             amt = -abs(amt) if ev.get("kind") == "expense" else abs(amt) if ev.get("kind") == "income" else amt
+        moved = ev.get("kind") not in ("income", "expense")          # (between two accounts: neither paid nor received)
         for m in at:
             out.append(item("event", "%s:%s:%s" % (area["id"], ev.get("id") or "", m), month_end(m), str(ev.get("text") or "").strip() or tr("dl_event"),
-                            tr("dl_event_geplant") + {"monthly": tr("dl_monatlich"), "quarterly": tr("dl_quartal")}.get(rep, ""), amt, month_only=True,
+                            (tr("umschichtung") + " " if moved else "") + tr("dl_event_geplant") + {"monthly": tr("dl_monatlich"), "quarterly": tr("dl_quartal")}.get(rep, ""), amt,
+                            month_only=True, moved=moved, yearly=rep == "yearly",
                             where=area["name"], area=area["id"], href="#planning?area=%s" % _enc(area["id"])))
     return out
 

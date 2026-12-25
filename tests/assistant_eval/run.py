@@ -127,6 +127,8 @@ def facts(app, world) -> dict:
         "holiday": round(-next(t["amount"] for t in txs if t["name"] == "Reisebüro" and t["date"][:7] == spring), 2),
         "contribution": round(next(t["amount"] for t in txs if t["date"][:7] == june and t["purpose"] == "Einlage" and t["entity"] == area["Parkweg GbR"]), 2),
     }
+    own = date.fromisoformat(next(x["date"] for x in app.deadlines()["items"] if x["title"].startswith("Gebäudeversicherung")))          # (a date of one's own, as a person says a day)
+    f.update(own_iso=own.isoformat(), own_dmy=own.strftime("%d.%m.%Y"), own_dm="%d.%d." % (own.day, own.month), own_words="%d. %s" % (own.day, label(own.isoformat()[:7]).split()[0]))
     f.update({k + "_de": de(v) for k, v in list(f.items()) if isinstance(v, float)})
     f["saving_rate_de"] = ("%.1f" % f["saving_rate"]).replace(".", ",") + " %"
     return f

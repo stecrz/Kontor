@@ -2594,6 +2594,66 @@ class Tools(_Assist):
         self.assertEqual(cats["Wohnen / Miete"]["monthly_budget"], ds["budgets"]["Wohnen / Miete"])
         self.assertNotIn("monthly_budget", cats["Lebensmittel"])
 
+    def test_deadlines(self):
+        """get_deadlines: what the page Fristen & Termine shows -- the overdue first, done ones left out, by area, months and words;
+        what the list cannot say goes along; too many for one answer: the month to ask on from, none lost."""
+        import deadlines
+        ga, names = T.F.uid("ga"), self.app.dataset()["area_names"]
+        cfg = copy.deepcopy(self.app.config)
+        cfg.setdefault("tax", {}).update(vat={ga: {"mode": "monthly"}}, returns={ga: {"by": "advisor", "since": "2026-01-01"}})
+        now = date.fromisoformat(self.call("/api/deadlines")[1]["today"])
+        day = lambda n: (now + timedelta(days=n)).isoformat()
+        own = [("a", "Pacht prüfen", day(-3), ""), ("b", "Notartermin", day(40), "area:" + ga), ("c", "Erledigt", day(-2), "")]
+        cfg["deadlines"] = {"own": [{"id": i, "text": t, "date": d, "yearly": False, "owner": o, "added": day(-90)} for i, t, d, o in own], "done": {"own:c:" + day(-2): day(-1)}}
+        self.app.save_config(cfg)
+        page = self.call("/api/deadlines")[1]
+        got = self.tool("get_deadlines")
+        self.assertEqual((got["today"], got["last_day"], got["missing"]), (page["today"], page["until"], [g["text"] for g in page["gaps"]]))
+        open_ = [x for x in page["items"] if not x["done"]]
+        self.assertEqual(sorted((x["date"], x["what"]) for x in got["deadlines"]), sorted((x["date"], x["title"]) for x in open_))
+        first = next(x for x in got["deadlines"] if x["what"] == "Pacht prüfen")
+        self.assertEqual(first, {"date": day(-3), "overdue": True, "what": "Pacht prüfen", "own_date": True})
+        self.assertEqual([bool(x.get("overdue")) for x in got["deadlines"]], sorted((bool(x.get("overdue")) for x in got["deadlines"]), reverse=True))
+        self.assertNotIn("Erledigt", json.dumps(got, ensure_ascii=False))
+        vat = [x for x in got["deadlines"] if "Voranmeldung" in x["what"]]
+        self.assertEqual({x["belongs_to"] for x in vat}, {names[ga]})
+        one = self.tool("get_deadlines", {"area": names[ga]})["deadlines"]
+        self.assertEqual([(x["date"], x["what"]) for x in one], [(x["date"], x["title"]) for x in sorted((x for x in open_ if x["area"] == ga), key=lambda x: not x["overdue"])])
+        m = day(40)[:7]
+        self.assertEqual({x["date"][:7] for x in self.tool("get_deadlines", {"from": m, "to": m})["deadlines"] if not x.get("overdue")}, {m})
+        self.assertEqual([x["what"] for x in self.tool("get_deadlines", {"text": "NOTAR"})["deadlines"]], ["Notartermin"])
+        # the months asked for: what is overdue comes along all the same; words in any order; nothing found is not "nothing due"
+        got = self.tool("get_deadlines", {"from": m, "to": m})
+        self.assertEqual(got["deadlines"][0]["what"], "Pacht prüfen")
+        self.assertEqual((got["matching"], got["of"]), (len(got["deadlines"]), len(open_)))
+        self.assertTrue(self.tool("get_deadlines", {"text": "2025 steuererklärung"})["deadlines"])
+        for a in ({"text": "gibt es nicht"}, {"skip": 9999}):
+            got = self.tool("get_deadlines", a)
+            self.assertEqual(got["deadlines"], [])
+            self.assertIn("none of the %d deadlines" % len(open_), got["none_matches"])
+        # an amount says what it is: moved between accounts is no income, a right to repay no payment
+        rows = [deadlines.item("limit", "o1:B:2026", now, "Sondertilgungsrecht", "", 5000.0), deadlines.item("event", "a:e:2026-12", now, "Festgeld", "", 20000.0, moved=True),
+                deadlines.item("event", "a:f:2026-12", now, "Dach", "", -7000.0, moved=False), deadlines.item("rent", "o1:l:2026-12", now, "Miete steigt", "", 40.0, per_month=True)]
+        with mock.patch.object(self.app, "deadlines", lambda: dict(page, items=deadlines.gather(rows, {}, now))):
+            sums = {x["what"]: {k: v for k, v in x.items() if isinstance(v, float)} for x in self.tool("get_deadlines")["deadlines"]}
+        self.assertEqual(sums, {"Sondertilgungsrecht": {"extra_repayment_still_allowed": 5000.0}, "Festgeld": {"moved_between_accounts": 20000.0}, "Dach": {"amount": -7000.0},
+                                "Miete steigt": {"change_per_month": 40.0}})
+        self.assertIn("YYYY-MM", self.tool("get_deadlines", {"from": "nächsten Monat"})["error"])
+        self.assertIn("error", self.tool("get_deadlines", {"area": "Schloss"}))
+        # more than one answer holds: asked on with skip, every one comes, none twice
+        cfg["deadlines"]["own"] = [{"id": "n%d" % i, "text": "Termin %d " % i + "x" * 150, "date": day(i // 9), "yearly": False, "owner": "", "added": ""} for i in range(200)]
+        self.app.save_config(cfg)
+        seen, skip = [], 0
+        for _ in range(40):
+            got = self.tool("get_deadlines", {"text": "termin", "skip": skip})
+            self.assertLess(len(json.dumps(got, ensure_ascii=False)), A.MAX_RESULT)
+            seen += [x["what"].split()[1] for x in got["deadlines"]]
+            if "more" not in got:
+                break
+            skip = int(re.search(r"skip (\d+)", got["more"]).group(1))
+            self.assertEqual(skip, len(seen))
+        self.assertEqual(sorted(seen, key=int), [str(i) for i in range(200)])
+
     def test_tax_real_estate_and_what_is_open(self):
         ds = self.app.dataset()
         tax = self.tool("get_tax")

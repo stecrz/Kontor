@@ -62,6 +62,8 @@ Kontor rechnet die Termine aus dem, was schon eingetragen ist: Voranmeldungen un
 - **Eigene Termine**: Über **Termin hinzufügen** lässt sich ein eigener Termin eintragen – Text, Datum, auf Wunsch jährlich und einem Bereich oder einer Investition zugeordnet. Ein Klick darauf ändert oder löscht ihn.
 - **Abhaken**: Ein Kästchen steht nur dort, wo Kontor nicht selbst erkennt, dass es erledigt ist. Eine Voranmeldung verschwindet, sobald sie als abgegeben markiert ist, eine Nebenkostenabrechnung, sobald sie erstellt ist. Abgehaktes steht ein Jahr lang unter **Erledigt** und lässt sich dort zurücknehmen.
 
+Der [KI-Assistent](#assistant) liest dieselbe Liste: „Was steht nächsten Monat an?“ oder „Wann endet der Mietvertrag im Parkweg?“
+
 Unter **Offen** steht weiterhin nur, was jetzt zu tun ist; was dort steht, wiederholt „Nächste Termine“ nicht. Eigene Termine und Haken bleiben in Kontor und kommen in kein Einstellungspaket. Feiertage einzelner Länder kennt Kontor nicht. Keine Steuerberatung.
 
 <a id="kontor-and-moneymoney"></a>

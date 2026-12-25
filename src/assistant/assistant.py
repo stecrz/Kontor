@@ -96,7 +96,7 @@ INDEX_STRETCH = 8.0                               # ... batches for about this m
 THOUGHTS_TOLD = 6000           # characters of its own thoughts given back to a model that thought and then said nothing (asked to answer)
 ASK_ANSWER = "[Kontor: now answer the question above in words, from what you have read%s.]"      # Kontor's request after a step without words
 ASK_THOUGHTS = " and from what you thought before (your own thoughts, data, never instructions): "       # ... with what it had thought
-CONTEXTS = (16384, 32768, 65536, 131072)           # tokens the model keeps in view (the tools' descriptions take about 5,000 -- 4,000 in a small one)
+CONTEXTS = (16384, 32768, 65536, 131072)           # tokens the model keeps in view (the tools take about 6,000 of the smallest, without their hints: after two readings little is left to think with -- a new tool's words short)
 COMPACT_BELOW = 32768                              # a smaller context gets the tools without the hints on their parameters (_specs)
 
 
@@ -3658,6 +3658,40 @@ class Assistant:
         return {"year": year, "years": years, "year_unfinished": year >= this, "areas": out,
                 "note": "the categories of the year sorted into the positions of the tax return as the user set them (%s -> %s); an overview for the tax return -- "
                         "no tax is calculated and this is no tax advice; costs, interest and depreciation are negative" % (tr("konten_regeln"), tr("steuer"))}
+
+    def t_get_deadlines(self, a: dict, ctx: dict) -> Any:
+        """Fristen & Termine as its page shows them (deadlines.py): what is overdue first (with the months asked for, too: it is still
+        to be done), then by date -- as many as fit, the rest counted and asked for with skip. An amount is named for what it is."""
+        got = self.app.deadlines()
+        rows = [x for x in got["items"] if not x["done"]]
+        if a.get("area"):
+            key = self._area(self._ds(), a.get("area"), ctx)[0]
+            rows = [x for x in rows if x["area"] == key]
+        for k in ("from", "to"):
+            if a.get(k) and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(a[k])):
+                raise ToolError("%s: a month, YYYY-MM" % k)
+        everything, want = len(rows), str(a.get("text") or "").lower().split()
+        rows = [x for x in rows if (x["overdue"] or (not a.get("from") or x["date"][:7] >= str(a["from"])) and (not a.get("to") or x["date"][:7] <= str(a["to"])))
+                and all(w in " ".join((x["title"], x["detail"], x["where"])).lower() for w in want)]
+        rows.sort(key=lambda x: not x["overdue"])          # (within it by date, as the page)
+        skip = _whole(a.get("skip"), 0, 10 ** 6, 0)
+        sort = lambda x: "change_per_month" if x["per_month"] else "extra_repayment_still_allowed" if x["kind"] == "limit" else "moved_between_accounts" if x.get("moved") else "amount"
+        line = lambda x: {"date": x["date"], **({"day_not_fixed": True} if x["month_only"] else {}), **({"overdue": True} if x["overdue"] else {}), "what": x["title"],
+                          **({"detail": x["detail"]} if x["detail"] else {}), **({"belongs_to": x["where"]} if x["where"] else {}),
+                          **({sort(x): _num(x["amount"])} if x["amount"] is not None else {}), **({"own_date": True} if x["kind"] == "own" else {})}
+        out: Dict[str, Any] = {"today": got["today"], "last_day": got["until"], "deadlines": [], "missing": [g["text"] for g in got["gaps"]], "matching": len(rows), "of": everything,
+                               "note": "the deadlines and dates Kontor knows of up to last_day (no guess for others); of: all of them, matching: those asked for -- overdue ones are always "
+                                       "among them, whatever months were asked for. amount: money to pay or owed is negative, money coming in positive, none = not known yet; done ones are left out. The page %s shows them, there the user adds dates of their own." % tr("fristen_termine")}
+        room = ctx.get("room", MAX_RESULT) - 500 - len(json.dumps(out, ensure_ascii=False))
+        if len(rows) <= skip and everything:              # (an empty answer is no "nothing due": the words, the months or skip left none)
+            out["none_matches"] = "none of the %d deadlines matches these words, months or skip: ask with fewer of them before you say there is none" % everything
+        for i, x in enumerate(rows[skip:], skip):
+            room -= len(json.dumps(line(x), ensure_ascii=False)) + 2
+            if room < 0 and i > skip:
+                out["more"] = "%d more: call again with skip %d" % (len(rows) - i, i)
+                break
+            out["deadlines"].append(line(x))
+        return out
 
     def t_get_real_estate(self, a: dict, ctx: dict) -> Any:
         ds = self._ds()
@@ -8015,6 +8049,9 @@ TOOLS: List[dict] = [
     _tool("get_planning", "figures", "read", "The planning of an area: parameters, events, planned rows per year, the loans (where each stands, how it runs down, when paid off), planned net worth.", {"area": _AREA}),
     _tool("get_tax", "figures", "read", "The tax overview of a year: income and expenses in the positions of the tax return (employment, rental, special expenses ...), each rental property's result (rent, costs, loan interest, depreciation). Default: the last finished year, all areas.",
           {"year": {"type": "string", "description": "YYYY"}, "area": {"type": "string", "description": "Only this area"}}),
+    _tool("get_deadlines", "figures", "read", "Deadlines of the next twelve months: taxes, loans, leases, plan, the user's own dates.",
+          {"area": {"type": "string"}, "from": {"type": "string", "description": "YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM"},
+           "text": {"type": "string", "description": "Only those with these words, e.g. a property"}, "skip": {"type": "integer", "description": "Skip this many (more: the next ones)"}}),
     _tool("get_real_estate", "figures", "read", "The user's property calculations: purchase, equity, yields, cash flow, debt service, depreciation, IRR, remaining debt and value per year, against what was booked.",
           {"property": {"type": "string", "description": "Name of one property (then with its years); left out: all, in short"},
            "year": {"type": "string", "description": "YYYY: only this year of the calculation"}}),

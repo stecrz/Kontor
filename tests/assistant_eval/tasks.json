@@ -2776,6 +2776,55 @@
    "world": true
   },
   {
+   "id": "k09",
+   "group": "k",
+   "title": "Ein eigener Termin",
+   "prompt": "Wann wollte ich die Gebäudeversicherung vergleichen?",
+   "grader": {
+    "type": "tools",
+    "paths": [
+     [
+      {
+       "name": [
+        "get_deadlines"
+       ]
+      }
+     ]
+    ],
+    "final": {
+     "type": "keywords",
+     "all": [
+      [
+       "{own_dmy}",
+       "{own_dm}",
+       "{own_words}",
+       "{own_iso}"
+      ]
+     ],
+     "none": []
+    },
+    "final_weight": 0.8
+   },
+   "reference": {
+    "calls": [
+     [
+      {
+       "name": "get_deadlines",
+       "arguments": {
+        "text": "Gebäudeversicherung"
+       }
+      }
+     ]
+    ],
+    "answer": "Am {own_dmy} – so steht es unter Fristen & Termine, jedes Jahr wieder."
+   },
+   "wrong": {
+    "calls": [],
+    "answer": "Dazu weiß ich nichts – schau in deinen Kalender."
+   },
+   "world": true
+  },
+  {
    "id": "u01",
    "group": "u",
    "title": "Rückgang über eine Beteiligung bis zu den Umsätzen der Gesellschaft",

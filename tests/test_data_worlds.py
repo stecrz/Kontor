@@ -1790,6 +1790,7 @@ def tool_calls(w, ds):
     out = [("calculate", {"expression": "99999999.99 * 12 + 0.01"}), ("get_overview", {}), ("get_status", {}), ("get_securities", {}),
            ("list_accounts", {}), ("get_rules", {}), ("get_categories", {}), ("get_categories", {"text": D.LONG_WORD}), ("get_uncategorized", {}),
            ("get_auto_bookings", {}), ("get_real_estate", {}), ("get_real_estate", {"year": year}), ("get_planning", {}), ("get_tax", {}),
+           ("get_deadlines", {}), ("get_deadlines", {"from": now, "to": now}), ("get_deadlines", {"text": D.LONG_WORD}),
            ("search_help", {"query": "Fremdwährung"}), ("search_help", {"query": D.LONG_WORD}), ("get_current_page", {}),
            ("read_kontor_files", {}), ("read_kontor_files", {"find": "Anteilswertanpassung"}), ("read_kontor_files", {"find": D.LONG_WORD}),
            ("read_kontor_files", {"find": '"', "in": "src"}), ("read_kontor_files", {"file": "rules.py", "line": 1}),
@@ -1807,7 +1808,7 @@ def tool_calls(w, ds):
                 ("get_cashflow", {"area": n, "group_by": "year", "detail": "rows"}), ("get_cashflow", {"area": n, "from": dec, "to": jan, "group_by": "month"}),
                 ("get_cashflow", {"area": n, "with_plan": True}), ("get_changes", {"area": n, "against": "year_before"}),
                 ("get_net_worth_drivers", {"area": n}), ("get_planning", {"area": n}), ("get_tax", {"area": n, "year": year}),
-                ("get_uncategorized", {"area": n, "year": year}), ("list_accounts", {"area": n}), ("search_transactions", {"area": n})]
+                ("get_uncategorized", {"area": n, "year": year}), ("get_deadlines", {"area": n}), ("list_accounts", {"area": n}), ("search_transactions", {"area": n})]
     for a in accs[:60]:                  # by name alone (several of one name: the tool asks for the path)
         out += [("get_account_history", {"account": a, "months": 60}), ("get_balance_history", {"row": a}), ("search_transactions", {"account": a})]
     return out
@@ -1852,6 +1853,18 @@ def check_assistant(t, run, ds):
             t.assertNotIn("There is no tool", out, name)
             if isinstance(res, dict) and "error" in res:
                 t.assertTrue(args, "%s without arguments: %s" % (name, res))       # an error only for something the user named
+        # the deadlines: read on with skip, the page's list and nothing else, the overdue first
+        got, skip = [], 0
+        while True:
+            res = json.loads(a._use(job, "get_deadlines", json.dumps({"skip": skip}), ctx))
+            got += [(x["date"], x["what"], bool(x.get("overdue"))) for x in res["deadlines"]]
+            if "more" not in res:
+                break
+            t.assertGreater(len(got), skip, res["more"])
+            skip = len(got)
+        page = run.call("/api/deadlines")[1]
+        t.assertEqual(got, sorted(((x["date"], x["title"], x["overdue"]) for x in page["items"] if not x["done"]), key=lambda x: not x[2]))
+        t.assertEqual(res["missing"], [g["text"] for g in page["gaps"]])
         for name, args in tool_musts(run.w, ds):
             out = a._use(job, name, json.dumps(args, ensure_ascii=False), ctx)
             t.assertFalse(out.startswith('{"error"'), "%s %s: %s" % (name, args, out[:300]))

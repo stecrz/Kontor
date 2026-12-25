@@ -209,11 +209,11 @@ class Loans(unittest.TestCase):
         got = self.dates(special_repayments=[{"date": "2027-02-01", "amount": 5000}, {"date": "2027-02-01", "amount": 1000}, {"date": "2026-11-01", "amount": 700}, {"date": "2028-02-01", "amount": 5}])
         self.assertEqual(brief(got, "key", "date", "amount"), [("extra:o1:Bank:2027-02", "2027-02-28", -6000.0)])
         got = self.dates(special_repayments=[{"date": "2027-02-01", "amount": 6000}], special_repayment_max_pa=5000)
-        self.assertEqual(brief(got, "kind", "amount"), [("limit", -5000.0), ("extra", -5000.0)])          # (cut to the contract's limit)
+        self.assertEqual(brief(got, "kind", "amount"), [("limit", 5000.0), ("extra", -5000.0)])          # (cut to the contract's limit)
 
     def test_the_yearly_right_until_the_end_of_the_year(self):
         x, = self.dates(special_repayment_max_pa=5000, special_repayments=[{"date": "2026-03-01", "amount": 2000}])
-        self.assertEqual((x["key"], x["date"], x["amount"], x["month_only"]), ("limit:o1:Bank:2026", "2026-12-31", -3000.0, False))
+        self.assertEqual((x["key"], x["date"], x["amount"], x["month_only"]), ("limit:o1:Bank:2026", "2026-12-31", 3000.0, False))          # (a right, no payment: without a minus)
         self.assertEqual(self.dates(special_repayment_max_pa=5000, special_repayments=[{"date": "2026-03-01", "amount": 5000}]), [])
         self.assertEqual(self.dates(special_repayment_max_pa=None), [])          # (no limit known: nothing said)
 

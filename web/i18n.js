@@ -5147,5 +5147,6 @@ const I18N = {
 "dl_keine_bereiche":["Noch keine Bereiche angelegt.", "No areas set up yet."],
 "h_steuer_erklaerungen":["Danach richtet sich die gesetzliche Frist unter Fristen & Termine: ohne Berater der 31. Juli des Folgejahres, mit Berater der letzte Tag im Februar des übernächsten Jahres. Fordert das Finanzamt eine Erklärung früher an, trage den Tag dort als eigenen Termin ein.", "This sets the statutory day under Deadlines & dates: without an adviser 31 July of the following year, with one the last day of February of the year after. If the tax office asks for a return earlier, enter that day there as a date of your own."],
 "dl_vat_kurz":["Umsatzsteuer {0}", "VAT {0}"],
-"dl_limit_kurz":["Sondertilgungsrecht {0}", "Special repayments {0}"]
+"dl_limit_kurz":["Sondertilgungsrecht {0}", "Special repayments {0}"],
+"ki_tool_get_deadlines":["Liest Fristen und Termine", "Reads deadlines and dates"]
 };
