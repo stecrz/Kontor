@@ -9,7 +9,7 @@ question to the Mac left open is not said.
               backup of Kontor's own was made in the last BACKUP_DAYS
 * device      an added iPhone that may change things, not used for DEVICE_DAYS: the tick "Ändern" costs nothing to take away
 
-What is kept (safety.json, encrypted like every file of the data folder): the wrong sign-ins (number, last one, from where) and
+What is kept (safety.json, encrypted like every file of the data folder): the wrong sign-ins (when, at the Mac or elsewhere) and
 the day of the last backup. The Mac is asked beside the page (service: App.mac_safety)."""
 from __future__ import annotations
 
@@ -27,22 +27,36 @@ log = logging.getLogger("kontor")
 FILE = "safety.json"
 LEAST = 5                                     # wrong sign-ins (auth.Sessions locks an address after as many)
 DAY = 86400                                   # ... with less than a day between two of them: more apart they are slips
+MANY = 200                                    # so many one by one, those before them as a number
 BACKUP_DAYS, DEVICE_DAYS = 183, 90
 
 
 class Tries:
-    """The wrong sign-ins, a row for this Mac ("mac") and one for other devices ("away"): counted as they come and, from LEAST on,
-    kept at once while the data are open. Before the first sign-in nothing can be written: until then they count in memory only."""
+    """The wrong sign-ins, a row for this Mac ("mac") and one for other devices ("away"): the time of each, and, from LEAST on,
+    kept at once while the data are open. Before the first sign-in nothing can be written: until then they are in memory only."""
 
     def __init__(self, store: Any) -> None:
         self._store, self._lock = store, threading.RLock()
-        self._rows: Dict[str, dict] = {}                 # {"count", "first", "last"}
-        self._from: Dict[str, set] = {}                  # where the row's came from, while they are too few to tell
-        self._early = {"mac": 0, "away": 0}              # all since the start, until the kept ones are read
-        self._kept: Optional[dict] = None                # as they stand in the file (None: not read yet)
+        self._rows: Dict[str, list] = {"mac": [], "away": []}      # [when, from where (in memory only)], the oldest first
+        self._more = {"mac": 0, "away": 0}                         # ... and how many before the MANY kept one by one
+        self._kept: Optional[dict] = None                          # as they stand in the file (None: not read yet)
+
+    def _count(self, o: str) -> int:
+        return self._more[o] + len(self._rows[o])
+
+    def _add(self, o: str, tries: List[list]) -> None:
+        """More of them. A slip long ago starts no row; a row long enough to be told goes on until it is confirmed."""
+        for at, remote in tries:
+            row = self._rows[o]
+            if row and self._kept is not None and self._count(o) < LEAST and at - row[-1][0] >= DAY:
+                row.clear()
+            row.append([at, remote])
+            row.sort(key=lambda x: x[0])                           # (the Mac's clock may be set back)
+            self._more[o] += len(row) - len(row[-MANY:])
+            del row[:-MANY]
 
     def _read(self) -> None:
-        """Once the data are open: the rows kept before go on with what came since the start."""
+        """Once the data are open: the rows kept before, then what came since the start."""
         if self._kept is not None or not self._store.is_open:
             return
         try:
@@ -50,37 +64,38 @@ class Tries:
         except (OSError, StoreError, AttributeError) as e:
             return log.warning("Wrong sign-ins not read: %s", type(e).__name__)
         self._kept = {}
-        for o in self._early:
+        for o, since in list(self._rows.items()):
             k = kept.get(o) if isinstance(kept, dict) else None
-            if not isinstance(k, dict) or any(type(k.get(x)) not in (int, float) for x in ("count", "first", "last")) or k["count"] < LEAST:
-                continue
-            self._kept[o] = dict(k)
-            self._rows[o] = {"count": int(k["count"]) + self._early[o], "first": k["first"], "last": max(k["last"], self._rows[o]["last"]) if self._early[o] else k["last"]}
+            times, more = (k.get("times"), k.get("more")) if isinstance(k, dict) else (None, None)
+            if isinstance(times, list) and times and all(type(x) in (int, float) for x in times) and type(more) is int and more >= 0 and more + len(times) >= LEAST:
+                self._kept[o], self._rows[o] = dict(k), []
+                self._more[o] += more
+                self._add(o, [[x, None] for x in sorted(times)] + since)
+            else:
+                self._rows[o] = []
+                self._add(o, since)
+        self._keep()
 
     def _keep(self) -> None:
         """The rows long enough to be told, written where they changed -- a write that fails is made up for with the next one."""
-        want = {o: r for o, r in self._rows.items() if r["count"] >= LEAST}
+        want = {o: {"times": [x[0] for x in r], "more": self._more[o]} for o, r in self._rows.items() if self._count(o) >= LEAST}
         if self._kept is None or want == self._kept:
             return
         try:
             self._store.update(FILE, lambda d: d.update(tries=want), {})
-            self._kept = {o: dict(r) for o, r in want.items()}
+            self._kept = want
         except (OSError, StoreError) as e:                # (never in the way of a sign-in)
             log.warning("Wrong sign-ins not kept: %s", type(e).__name__)
 
-    def wrong(self, remote: str, away: bool, at: Optional[float] = None) -> None:
-        """One more. A slip long ago starts no row; a row long enough to be told goes on until it is confirmed."""
+    def opened(self) -> None:
+        """The data are open (a sign-in into the demo opens them too): what came before is kept now."""
         with self._lock:
             self._read()
-            o, at = "away" if away else "mac", time.time() if at is None else at
-            r = self._rows.get(o)
-            if r is None or (r["count"] < LEAST and at - r["last"] >= DAY):
-                r, self._from[o] = {"count": 0, "first": at, "last": at}, set()
-            self._rows[o] = {"count": r["count"] + 1, "first": r["first"], "last": max(r["last"], at)}
-            if self._kept is None:
-                self._early[o] += 1
-            if self._rows[o]["count"] < LEAST:
-                self._from[o].add(remote if away else o)
+
+    def wrong(self, remote: str, away: bool, at: Optional[float] = None) -> None:
+        with self._lock:
+            self._read()
+            self._add("away" if away else "mac", [[time.time() if at is None else at, remote if away else "mac"]])
             self._keep()
 
     def right(self, remote: str, away: bool) -> None:
@@ -88,40 +103,35 @@ class Tries:
         with self._lock:
             self._read()
             o = "away" if away else "mac"
-            if o in self._rows and self._rows[o]["count"] < LEAST and self._from.get(o, set()) <= {remote if away else o}:
-                del self._rows[o]
+            if self._count(o) < LEAST:
+                self._rows[o] = [x for x in self._rows[o] if x[1] != (remote if away else "mac")]
             self._keep()
 
     def told(self) -> List[dict]:
         """As the page shows them -- too few are not told."""
         with self._lock:
             self._read()
-            return [{"kind": "tries", "away": o == "away", "count": r["count"], "at": r["last"], "last": datetime.fromtimestamp(r["last"]).strftime("%Y-%m-%d %H:%M")}
-                    for o, r in sorted(self._rows.items(), reverse=True) if r["count"] >= LEAST]
+            return [{"kind": "tries", "away": o == "away", "count": self._count(o), "at": r[-1][0], "last": datetime.fromtimestamp(r[-1][0]).strftime("%Y-%m-%d %H:%M")}
+                    for o, r in self._rows.items() if self._count(o) >= LEAST]
 
-    def mine(self, away: Any, count: Any, at: Any) -> int:
-        """"That was me": those the page showed (so many, the last one then) are told no more -- what came since stays."""
-        if type(away) is not bool or type(count) is not int or type(at) not in (int, float) or count < 1:
-            raise ValueError("away, count, at")
+    def mine(self, away: Any, at: Any) -> int:
+        """"That was me": those the page showed -- up to the last one then -- are told no more; what came since stays."""
+        if type(away) is not bool or type(at) not in (int, float):
+            raise ValueError("away, at")
         with self._lock:
             self._read()
             o = "away" if away else "mac"
-            r = self._rows.get(o)
-            if r is None or r["count"] < LEAST or at < r["first"]:       # (confirmed elsewhere already: what stands there now is new)
-                return 0
-            n = min(count, r["count"])
-            self._from[o] = {"since"} if away else {o}
-            if r["count"] > n:
-                self._rows[o] = {"count": r["count"] - n, "first": at + 0.001, "last": r["last"]}
-            else:
-                del self._rows[o]
-            self._keep()
-            return n
+            before, stays = self._count(o), [x for x in self._rows[o] if x[0] > at]
+            if len(stays) < len(self._rows[o]):
+                self._rows[o], self._more[o] = stays, 0
+                self._keep()
+            return before - self._count(o)
 
     def forget(self) -> None:
-        """Kontor is set back: nothing counted, nothing kept (the file is gone already)."""
+        """Kontor is set back: nothing counted, nothing kept (the file goes here: one coming in meanwhile would write it anew)."""
         with self._lock:
-            self._rows, self._from, self._early, self._kept = {}, {}, {"mac": 0, "away": 0}, None
+            self._store.delete(FILE)
+            self._rows, self._more, self._kept = {"mac": [], "away": []}, {"mac": 0, "away": 0}, None
 
 
 def _day(v: Any) -> Optional[date]:

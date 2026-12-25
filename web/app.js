@@ -11762,7 +11762,7 @@ async function vEinstellungenZugang() {
   const ts = (r && r.tailscale) || {}, lokal = r ? r.local : S.STATUS.local;
   const tries = ((await api('/api/safety').catch(() => ({}))).safety || []).filter(x => x.kind === 'tries');          // (wrong sign-ins: said here until you say they were yours)
   const ok = b => `<span class="dot ${b ? 'ok' : 'warn'}"></span>`;
-  let h = `<div data-ex="settings.access">${tries.map(x => `<div class="banner warn saf-tries" data-ex="settings.access.tries">${esc(safText(x))} ${hq('versuche')} <button class="small secondary" data-saf-mine="${x.away ? 'away' : 'mac'}" data-n="${x.count}" data-at="${x.at}">${t('saf_war_ich')}</button></div>`).join('')}<div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
+  let h = `<div data-ex="settings.access">${tries.map(x => `<div class="banner warn saf-tries" data-ex="settings.access.tries">${esc(safText(x))} ${hq('versuche')} <button class="small secondary" data-saf-mine="${x.away ? 'away' : 'mac'}" data-at="${x.at}">${t('saf_war_ich')}</button></div>`).join('')}<div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
     <label>${t('automatische_sperre')}</label><label class="chk">${t('nach_2')} <input type="number" id="e-sperre" min="1" value="${o.lock_minutes ?? 15}" style="width:70px" ${lokal ? '' : `disabled title="${esc(t('nur_am_mac'))}"`}> ${t('minuten_ohne_aktivitaet')}</label>
     <label>Touch ID ${hq('touchid')}</label><label class="chk"><input type="checkbox" id="e-touchid" ${o.touchid !== false ? 'checked' : ''} ${S.STATUS.touchid && lokal ? '' : 'disabled'}> ${t('am_mac_mit_touch_id', S.STATUS.touchid ? '' : t('an_diesem_geraet_nicht_verfuegbar'))}</label>
   </div>
@@ -11817,7 +11817,7 @@ function bindZugang(main) {
     catch (e) { msg(e.message, 'error'); }
   };
   $$('[data-saf-mine]', main).forEach(b => b.addEventListener('click', async () => {          // (only those shown: one that came since stays)
-    b.disabled = true; try { await api('/api/safety/mine', {away: b.dataset.safMine === 'away', count: +b.dataset.n, at: +b.dataset.at}); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); } }));
+    b.disabled = true; try { await api('/api/safety/mine', {away: b.dataset.safMine === 'away', at: +b.dataset.at}); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); } }));
   const on = $('#fz-ein', main); if (on) on.addEventListener('click', () => { on.disabled = true; on.classList.add('busy'); msg(t('fern_zertifikat_wird_geholt'), 'hint'); act('enable').finally(() => { on.disabled = false; on.classList.remove('busy'); }); });
   const onh = $('#fz-ein-http', main); if (onh) onh.addEventListener('click', () => { if (confirm(t('ohne_zertifikat_frage'))) act('enable_http'); });
   const off = $('#fz-aus', main); if (off) off.addEventListener('click', () => { if (confirm(t('zugriff_ausschalten_frage'))) act('disable'); });

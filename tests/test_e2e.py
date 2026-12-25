@@ -6997,7 +6997,9 @@ class DemoTests(_AppBase):
         self.assertIsNone(self.app.demo_box.app)
         self.assertEqual(len(self.app.sessions._fails.get("127.0.0.1", [])), 2)                # counted like any failed sign-in
         self.assertEqual(self.call("/api/demo", {})[0], 401)                                    # (no other way: not signed in)
-        d = self._demo()
+        with mock.patch.object(self.app.tries, "opened", wraps=self.app.tries.opened) as opened:
+            d = self._demo()
+        self.assertEqual(opened.call_count, 1)                                                  # (this sign-in opens the data too: the wrong ones before it are kept)
         self.assertTrue(self.call("/api/session")[1]["demo"])
         self.assertFalse(self.app.sessions.active())                                           # no session of the real Kontor came from it
         self.call("/api/lock", {}); self.csrf = None
@@ -20057,7 +20059,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     app.sessions.fail("127.0.0.1")
                     app.sessions.fail("100.64.0.9")
                 app.sessions.clear_fails("127.0.0.1"); app.sessions.clear_fails("100.64.0.9")
-                self.assertEqual({k: v["count"] for k, v in store.load("safety.json", {})["tries"].items()}, {"mac": 3, "away": 3})
+                self.assertEqual({k: len(v["times"]) for k, v in store.load("safety.json", {})["tries"].items()}, {"mac": 3, "away": 3})
                 app._mac_safety = (time.time(), {"filevault": "off", "destination": False, "time_machine": "backed_up"})
                 pg.reload(); until(pg, "(%s).length === 4" % lines, seconds=20)
                 got = pg.evaluate(lines)
@@ -20070,7 +20072,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # one line each; one more since the page was shown stays (too few to tell again), the other line stays as it is
                 app.sessions.fail("127.0.0.1"); app.sessions.clear_fails("127.0.0.1")
                 pg.click(".saf-tries:has-text('am Mac') button.small"); until(pg, "document.querySelectorAll('.saf-tries').length === 1 && !!document.querySelector('#e-sperre')"); quiet(pg)
-                self.assertEqual((app.tries._rows["mac"]["count"], list(store.load("safety.json", {})["tries"])), (1, ["away"]))
+                self.assertEqual((len(app.tries._rows["mac"]), list(store.load("safety.json", {})["tries"])), (1, ["away"]))
                 pg.click("[data-saf-mine]"); until(pg, "!document.querySelector('.saf-tries') && !!document.querySelector('#e-sperre')"); quiet(pg)
                 self.assertEqual(pg.evaluate("api('/api/safety/mine', {away: 'x'}).then(() => 200, e => e.status)"), 400)
                 # the day cannot be written: the backup is made all the same
