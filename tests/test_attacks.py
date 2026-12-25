@@ -943,6 +943,12 @@ class Attack:
             if r.code == 200 and r.json().get("now"):    # whatever was said: the difference is what is named
                 now = r.json()["now"]
                 self.t.assertAlmostEqual(now["diff"], sum(now["off"].values()), 1, "%s: %s" % (what, now["off"]))
+            r = self.send("GET", "/api/accounting/beside?area=%s&to=%s" % tuple(urllib.parse.quote(str(x)) for x in (area, self.plausible())))
+            self.answered(r, what)
+            if r.code == 200 and r.json().get("now"):    # ... and beside the accounts every column adds up to its last line
+                now = r.json()["now"]
+                for k in ("books", "accounts", "apart"):
+                    self.t.assertTrue(now[k] is None or abs(now[k] - sum(x[k] for x in now["rows"])) < 0.05, "%s: %s of %s" % (what, k, now))
             r = self.send("GET", "/api/accounting/figures?area=%s&to=%s&span=%s" % tuple(urllib.parse.quote(str(x)) for x in (area, self.plausible(), self.plausible())))
             self.answered(r, what)
             for k, f in ((r.json().get("now") or {}).get("flows") or {}).items() if r.code == 200 else ():

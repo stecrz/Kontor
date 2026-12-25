@@ -176,3 +176,9 @@ The counts: as of the last report.
 The next three deadlines or dates (five when little is open above) of all areas: day or month, what, area or property; the whole
 text in the tooltip. Left out: what is overdue, ticked off or named under "Offen". The heading opens the whole list of the next
 twelve months (page deadlines), a line the place where it is done.
+
+## overview.books — Posten ohne Bankkonto
+Only for a company with a loaded trial balance (SuSa). What stands on no account in MoneyMoney, from the newest trial balance ("Stand",
+"Quelle"): Vorräte (stock), Forderungen, Rückstellungen, Verbindlichkeiten – each less what accounts in MoneyMoney already show (balance.books) –,
+the retained earnings ("Gewinn- oder Verlustvortrag") and the equity according to the books. Debts negative; whole euros. None of it is in the net
+worth and the charts above. Missing items are nought.

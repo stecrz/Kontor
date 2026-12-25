@@ -915,6 +915,15 @@ Unter **Buchhaltung → Kennzahlen** stehen die wichtigsten Zahlen einer Gesells
 
 Verglichen wird mit demselben Stichtag des Vorjahres, sonst mit dem letzten Jahresende. Liegen SuSa und BWA für denselben Zeitraum vor, zählt die SuSa; weicht die BWA ab, steht der Unterschied unter **Zu beachten** – ebenso, was in den Dateien noch offen ist.
 
+<a id="accounting-beside"></a>
+### Posten ohne Bankkonto
+
+Ware, offene Forderungen, Verbindlichkeiten, Rückstellungen und der Gewinnvortrag stehen auf keinem Konto in MoneyMoney. Sobald eine SuSa der Gesellschaft geladen ist, zeigt Kontor sie unter der Bilanz („Laut Buchhaltung“) und unten in der Übersicht des Bereichs, immer mit Stand und Quelle.
+
+Damit nichts doppelt zählt, steht jeder Posten neben den Konten desselben Tages: **Laut Buchhaltung** minus **Auf Konten** ergibt den **Unterschied**. Bankguthaben und Bankschulden, die auch in MoneyMoney stehen, gleichen sich so aus; übrig bleibt, was nur die Buchhaltung kennt. Bleibt bei „Kasse und Bankguthaben“ etwas übrig, fehlt in MoneyMoney ein Konto, oder die Buchhaltung ist noch nicht vollständig. Ganz unten gehen die Spalten auf: das Eigenkapital laut Buchhaltung, das Nettovermögen der Konten und was dazwischen liegt.
+
+Diese Posten ändern das Nettovermögen und deinen Anteil an der Gesellschaft nicht. Für einen Monat, der noch läuft, stehen die Kontostände als „unbekannt“ da, ebenso für ein Depot, von dem Kontor in diesem Monat keinen Stand kennt. Kreditkarten und erhaltene Kautionen stehen bei den Verbindlichkeiten, wie in der Buchhaltung.
+
 <a id="receipts"></a>
 ## Umsätze & Belege
 

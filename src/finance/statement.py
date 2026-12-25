@@ -5,7 +5,7 @@ Pure arithmetic on what accounting_files read: whole cents, nothing guessed -- a
 be looked at, stands apart with its amount, and a deviation is named to the cent. No connection, no file."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import skr
 
@@ -22,6 +22,15 @@ INCOME = (("gross", ("revenue", "stock_change", "own_work", "material")),
           ("operating", ("other_income", "personnel", "depreciation", "write_current", "other_expense")),
           ("after_tax", ("invest_income", "interest_income", "write_financial", "interest_expense", "transfer", "income_tax")),
           ("result", ("other_tax",)))
+
+
+# The balance sheet beside the company's accounts in MoneyMoney: (the row, its items, the positions of the accounts that hold the same).
+# What has no such account -- stock, claims, provisions, what is owed to suppliers -- only the books know.
+BESIDE = (("fixed", ("intangible", "tangible"), ("real_estate", "tangibles")), ("financial", ("financial", "securities"), ("participations", "securities")),
+          ("stock", ("stock",), ()), ("receivables", ("receivables", "receivables_group", "receivables_other"), ("receivables",)),
+          ("cash", ("cash",), ("cash", "term_investments")), ("prepaid", ("prepaid", "tax_asset"), ()), ("provisions", ("provisions",), ()),
+          ("payables", ("advances", "payables", "payables_other"), ()), ("loans", ("bonds", "loans_bank", "loans_other", "payables_group"), ("liabilities",)),
+          ("partners", ("payables_partners",), ()), ("rest", ("special", "deferred", "tax_liability"), ()))
 
 
 def build(r: dict, chart: str, digits: int, own: Optional[Dict[str, str]] = None) -> dict:
@@ -93,6 +102,32 @@ def _people(chart: str, digits: int, accounts: List[dict], people: List[dict], i
         if mine and there and sum(mine) != sum(there):
             out["off"][key] = sum(there) - sum(mine)
     return out
+
+
+def beside(st: dict, accounts: Optional[Iterable[Tuple[str, Optional[int]]]]) -> dict:
+    """The balance sheet against the company's own accounts on the same day, so that nothing counts twice: per row what the books say, what of it
+    stands on accounts, and the rest -- what no account shows ("apart"). In cents, debts negative.
+    accounts: (position, balance -- None: not known on that day), or None: nobody knows which there are; as position also "partner": what a partner is
+    owed, "owed": a debt that is no loan (a credit card, a deposit received; report.owed_as), "transit": money on its way.
+    An account overdrawn is a debt, as the books have it. The rows add up: books = equity, accounts = the net worth of the accounts, apart the
+    difference. {"rows": [{"key", "books", "accounts" (None: unknown), "n": how many, "apart"}], "books", "accounts", "apart"}"""
+    row_of = {role: key for key, _, roles in BESIDE for role in roles}
+    on: Dict[str, List[Optional[int]]] = {}
+    for role, v in accounts or ():
+        low = (v or 0) < 0
+        key = {"partner": "partners", "owed": "payables", "transit": "cash"}.get(role) or ( "loans" if row_of.get(role) == "cash" and low else row_of.get(role) or ("payables" if low else "receivables"))
+        on.setdefault(key, []).append(v)
+    rows = []
+    for key, items, _ in BESIDE:
+        books, have = sum((1 if skr.POSTS[k] == "a" else -1) * st["posts"].get(k, 0) for k in items), on.get(key, [])
+        there = None if None in have or accounts is None else sum(have)
+        if books or have:
+            rows.append({"key": key, "books": books, "accounts": there, "n": len(have), "apart": None if there is None else books - there})
+    if st["diff"]:                                       # (accounts without an item, or debit and credit apart: named, or the rows would not add up)
+        rows.append({"key": "loose", "books": -st["diff"], "accounts": 0, "n": 0, "apart": -st["diff"]})
+    known = all(r["accounts"] is not None for r in rows)
+    there = sum(r["accounts"] for r in rows) if known else None
+    return {"rows": rows, "books": st["equity"], "accounts": there, "apart": None if there is None else st["equity"] - there}
 
 
 def open_lines(r: dict) -> List[dict]:

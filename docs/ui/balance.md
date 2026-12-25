@@ -184,3 +184,18 @@ Below the net worth, tagged "nicht im Nettovermögen", one foldable row per kind
 Bürgschaften" (guarantees) with their sum at each month end; "Fremdwährung (nicht umgerechnet)" – accounts in another currency,
 never converted, so no sum ("–"). Opened: each account's balance at the month end, foreign ones in their own currency (tag with
 the currency). None of it counts in net worth or in a position.
+
+## balance.books — Laut Buchhaltung
+Only for a company with a loaded trial balance (SuSa, page Buchhaltung). Its balance sheet beside the area's accounts in MoneyMoney on the
+same day, the end of the month up to which the newest trial balance goes ("Stand"; "Quelle" opens the file). Not in net worth.
+Per item, debts negative: "Laut Buchhaltung" – the amount in the trial balance; "Auf Konten" – the balances of the accounts with the
+matching position at that month end (empty: there is no such account); "Unterschied (ohne Konto)" = the first minus the second: what only
+the books know, so nothing counts twice. Which accounts belong to an item: Zahlungsmittel and Festgeld to "Kasse und Bankguthaben"
+(an overdrawn one to "Finanzschulden", as in the books), Verbindlichkeiten to "Finanzschulden" – credit cards, deposits received and debts
+named "Verbindlichkeit…" to "Verbindlichkeiten", as in the books –, capital and partners' accounts the company owes to "Gesellschafterkonten"
+(the books have them as equity), Immobilien and Sachwerte to "Anlagevermögen", Beteiligungen and Wertpapiere to
+"Finanzanlagen und Wertpapiere", Forderungen to "Forderungen". "Noch ohne Posten": accounts of the trial balance without an item, and
+debit minus credit where they differ.
+Last line: equity according to the books, net worth of the accounts, the difference – the sums of the columns to the cent; below it what
+the equity consists of (Gewinnvortrag = retained earnings). "unbekannt": the month is still running in Kontor's figures or
+not in them, or the balance of an account on that day is not known (also a depot without a balance of its own that month). In the euros of that day, also with "Kaufkraft" on.

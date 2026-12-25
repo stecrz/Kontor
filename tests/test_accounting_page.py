@@ -139,6 +139,51 @@ class ServiceTests(T._AppBase):
         self.call("/api/lock", {}); self.csrf = None
         self.assertEqual(get()[0], 401)
 
+    def test_beside_the_accounts(self):
+        """What the pages Bilanz and Übersicht get: the newest trial balance beside the accounts of the area at the end of the same month, as the balance
+        sheet has them there; a month still running, one before the figures and another company: unknown, never today's balance."""
+        get = lambda area=None, **q: self.call("/api/accounting/beside?" + urllib.parse.urlencode({"area": area or self.area, **q}))
+        self.assertEqual((get()[0], get()[1]), (200, {"area": self.area, "months": []}))
+        ds = self.store.load("dataset.json")["areas"][self.area]
+        month, running = ds["months"][-2], ds["months"][-1]
+        co = W.Company(7, int(month[:4]))
+        put = lambda m, c=co: self.up("SuSa %s.csv" % m, W.as_csv(W.trial_balance(c, int(m[5:]), random.Random(1), bal="signed", opening="signed")[0]))
+        put(month)
+        now = get()[1]["now"]
+        self.assertEqual((now["to"], now["running"], now["accounts"], now["foreign"]), (month, False, ds["balance"]["net_worth"][month], 0))
+        self.assertEqual(now["books"], round(-sum(v for k, v in co.balances(int(month[5:])).items() if k in ("capital", "carried", *W.RESULT)) / 100, 2))
+        for k in ("books", "accounts", "apart"):
+            self.assertEqual(round(sum(r[k] for r in now["rows"]), 2), now[k], k)
+        self.assertEqual(round(now["books"] - now["accounts"], 2), now["apart"])
+        self.assertEqual(sum(r["n"] for r in now["rows"]), len([r for r in ds["balance"]["rows"] if not r["group"]]))
+        self.assertEqual(round(sum(now["equity"].values()), 2), now["books"])
+        partners = [r for r in ds["balance"]["rows"] if r.get("owed_as") == "partner"]
+        self.assertEqual(next((r["n"] for r in now["rows"] if r["key"] == "partners"), 0), len(partners))
+        self.assertTrue(partners)
+        put(running)
+        got = get()[1]
+        self.assertEqual((got["months"], got["now"]["to"], got["now"]["running"], got["now"]["accounts"], got["now"]["apart"]), ([running, month], running, True, None, None))
+        self.assertEqual((get(to=month)[1]["now"], get(to="x")[1]["now"]), (now, got["now"]))
+        early = "%d-01" % (int(ds["months"][0][:4]) - 1)
+        put(early, W.Company(9, int(early[:4])))
+        self.assertEqual([get(to=early)[1]["now"][k] for k in ("to", "running", "accounts")], [early, False, None])
+        # a list of customers alone, loaded after it, hides nothing of the one that says something
+        c, r = self.up("Kunden.csv", ("Summen- und Saldenliste Debitoren %s\nKonto;Bezeichnung;Saldo\n" % running + "".join("%d;Kunde %d;%d,00\n" % (10000 + i, i, 100 + i) for i in range(1, 9))).encode())
+        self.assertEqual((c, get(to=month)[1]["now"]["accounts"]), (200, now["accounts"]), r)
+        # a depot nobody knows a balance of that month: unknown, like everything without figures
+        data = self.store.load("dataset.json")
+        row = next(r for r in data["areas"][self.area]["balance"]["rows"] if not r["group"])
+        row["kept_months"] = [month]
+        self.store.save("dataset.json", data)
+        got = get(to=month)[1]["now"]
+        self.assertEqual((got["accounts"], got["running"], got["books"]), (None, False, now["books"]))
+        self.store.save("dataset.json", {})
+        got = get(to=month)[1]["now"]
+        self.assertEqual((got["accounts"], got["running"], {r["accounts"] for r in got["rows"]}, got["books"]), (None, False, {None}, now["books"]))
+        self.assertEqual([get(a)[0] for a in ("x", next(b["id"] for b in self.app.config["areas"] if b.get("kind") == "private"))], [404, 404])
+        self.call("/api/lock", {}); self.csrf = None
+        self.assertEqual(get()[0], 401)
+
     def test_pdf_and_the_wrong_company(self):
         rows, truth = susa()
         areas = self.call("/api/accounting")[1]["areas"]
@@ -476,6 +521,40 @@ class PageTests(unittest.TestCase):
             pg.click(".bu-fig tr.det a"); T.until(pg, "S.sub === '%s'" % ids[1])
             pg.evaluate("lockNow()"); pg.wait_for_selector("#login-pw", state="visible")
             self.assertEqual(pg.evaluate("[BU.r, BU.open.size, BU.span]"), [None, 0, "year"])
+        self._page(check, phone=True)
+
+    def test_beside_the_accounts_on_the_pages(self):
+        """Bilanz and Übersicht of a company: nothing without a trial balance; with one, what the service says, and gone again with the file. The other
+        company's and the private pages say nothing of it. On the phone nothing is wider than the page; locked, nothing of it stays."""
+        def check(pg, app, store, dialogs):
+            areas = service.accounting_areas(app)
+            area, other = list(areas)[:2]
+            ds = store.load("dataset.json")["areas"][area]
+
+            def show(a, page):
+                for hash_ in ("#tax", page):             # (away and there again: drawn anew for this area)
+                    pg.evaluate("([a, h]) => { S.area = a; location.hash = h; }", [a, hash_])
+                    T.until(pg, "S.tab === '%s' && !document.querySelector('#main .loading') && SCROLL.key.startsWith('%s/')" % (hash_[1:], hash_[1:]))
+            show(area, "#balance"); self.assertEqual(pg.query_selector_all("#bu-beside"), [])
+            m = ds["months"][-2]
+            text = "Summen- und Saldenliste %s.%s\nKonto;Bezeichnung;Saldo\n0800;Gezeichnetes Kapital;-100,00\n0860;Gewinnvortrag;-250,00\n0970;Sonstige Rückstellungen;-50,00\n1200;Bank;150,00\n1400;Forderungen;200,00\n3980;Bestand Waren;75,00\n1600;Verbindlichkeiten;-25,00\n"
+            fid = app.books.add(area, "SuSa.csv", (text % (m[5:], m[:4])).encode("utf-8"))["id"]
+            self.go(pg, "#accounting"); show(area, "#balance"); pg.wait_for_selector("#bu-beside")
+            got = service.accounting_beside(app, area)["now"]
+            said = pg.evaluate("[...document.querySelectorAll('.bu-bes tbody tr')].map(r => [...r.cells].map(c => c.textContent.trim()).join('|'))")
+            self.assertIn("Vorräte (Ware)|75,00||75,00", said); self.assertIn("Verbindlichkeiten|-25,00||-25,00", said); self.assertIn("Gewinn- oder Verlustvortrag|250,00||", said)
+            self.assertEqual(next(x for x in said if x.startswith("Eigenkapital, ")), "Eigenkapital, Nettovermögen|" + pg.evaluate("v => v.map(x => F(x)).join('|')", [got["books"], got["accounts"], got["apart"]]))
+            self.assertEqual((got["books"], got["accounts"]), (350, ds["balance"]["net_worth"][m]))
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            show(area, "#overview"); pg.wait_for_selector(".ov-books")
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('.ov-books-l > div')].map(d => d.innerText.split('\\n').map(x => x.trim()).join(' ')).join('|')"),
+                             "Vorräte (Ware) 75 €|Forderungen 200 €|Rückstellungen -50 €|Verbindlichkeiten -25 €|Gewinn- oder Verlustvortrag 250 €|Eigenkapital laut Buchhaltung 350 €")
+            for a in (other, next(b["id"] for b in app.config["areas"] if b.get("kind") == "private")):
+                show(a, "#overview"); self.assertEqual(pg.query_selector_all(".ov-books"), [], a)
+            show(area, "#overview"); pg.click(".ov-books a"); T.until(pg, "S.sub === '%s'" % fid)
+            app.books.remove(fid); show(area, "#balance"); self.assertEqual(pg.query_selector_all("#bu-beside"), [])
+            pg.evaluate("lockNow()"); pg.wait_for_selector("#login-pw", state="visible")
+            self.assertEqual(pg.evaluate("BU.beside"), None)
         self._page(check, phone=True)
 
     def test_a_file_on_its_way_when_it_locks(self):

@@ -136,6 +136,20 @@ def _signed(role: Optional[str], acc: Account, in_company: Optional[bool] = Fals
     return "receivables" if acc.balance > 0.005 else "liabilities"
 
 
+def owed_as(acc: Account, role: str, partners: Optional[Set[str]]) -> str:
+    """How a company's books have an account that shows a debt of it, where its position alone does not say: "partner" (an account of a partner it owes
+    -- one with a claim is a participation or a receivable, like any other), "owed" (a credit card, a deposit received, "Verbindlichkeit ..." where
+    the name says nothing of a bank or a loan), "" (a loan, or no debt). partners: the accounts of partners (shareholder_ids); None: no company."""
+    if partners is None or role not in ("cash", "liabilities"):
+        return ""
+    if role == "cash":
+        return "owed" if "kreditkarte" in (acc.type or "").lower() or re.search(r"kreditkarte|credit ?card", acc.name or "", re.I) else ""
+    if acc.uuid in partners:
+        return "partner"
+    loan = re.search(r"darlehen|kredit|(bank|sparkasse|hypothek|finanzier|anleihe)", acc.name or "", re.I)
+    return "owed" if re.search(r"kaution", acc.name or "", re.I) and not (loan and not loan.group(1)) or re.search(r"verbindlich", acc.name or "", re.I) and not loan else ""
+
+
 def account_roles(ledger: Ledger, config: dict) -> Dict[str, str]:
     """uuid -> Position fuer ALLE Konten. Vorrang: eigene Zuordnung > Depot > Kontoname > eindeutiger Kontotyp
     (Giro, Kreditkarte, Darlehen) > Name der naechsten Gruppe > allgemeiner Kontotyp (Spar-, Tagesgeld, Festgeld) > Sonstiges."""
@@ -371,9 +385,11 @@ def account_balance_series(ledger: Ledger, acc: Account, months: List[Tuple[int,
 
 def balance_history(ledger: Ledger, leaves: List[Account], months: List[Tuple[int, int]], snapshots: Dict[str, Dict[str, float]],
                     historie: Dict[str, Dict[str, float]], verlauf_cfg: Dict[str, str], today: date, config: Optional[dict] = None,
-                    historie_mm: Optional[Dict[str, Dict[str, float]]] = None, historie_mm_anfang: Optional[Dict[str, float]] = None):
+                    historie_mm: Optional[Dict[str, Dict[str, float]]] = None, historie_mm_anfang: Optional[Dict[str, float]] = None,
+                    kept: Optional[Dict[str, List[str]]] = None):
     """uuid -> {JJJJ-MM: Saldo am Monatsende}. Liefert zusaetzlich Hinweise, die Quelle je Konto und je Depot den Monat,
-    vor dem kein Stand bekannt ist (dort steht -- gekennzeichnet -- der erste bekannte Wert)."""
+    vor dem kein Stand bekannt ist (dort steht -- gekennzeichnet -- der erste bekannte Wert).
+    kept: filled with the months no balance of a depot is known for (another month's stands there), whatever it holds today."""
     warnings: List[str] = []
     hist: Dict[str, Dict[str, Optional[float]]] = {}
     quelle: Dict[str, str] = {}
@@ -390,6 +406,11 @@ def balance_history(ledger: Ledger, leaves: List[Account], months: List[Tuple[in
         if src == "balances" and acc.portfolio and anker and first_mk and first_mk < anker[0] and (abs(acc.balance) > 0.005 or abs(h.get(first_mk) or 0) > 0.005) \
                 and (historie_mm_anfang or {}).get(acc.uuid) is None:
             fortgeschrieben[acc.uuid] = anker[0]       # vor diesem Monat kein Stand bekannt: erster Wert rueckwaerts uebernommen
+        if kept is not None and src == "balances" and acc.portfolio and anker:
+            opened = depot_before(anker[0], (historie_mm or {}).get(acc.uuid), (historie_mm_anfang or {}).get(acc.uuid)) is not None          # (what stood there before MoneyMoney's first record is known)
+            unknown = [mk for mk in h if mk < anker[-1] and mk not in anker and (mk > anker[0] or not opened)]
+            if unknown:
+                kept[acc.uuid] = unknown
     return hist, warnings, quelle, fortgeschrieben
 
 
@@ -2897,8 +2918,9 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
 
     step(0.05, tr("s_monatsstaende"))
     historie_mm = state.get("history_mm") or {}
+    kept: Dict[str, List[str]] = {}
     hist, warn_h, quelle, fortgeschrieben = balance_history(ledger, leaves, months, snapshots, historie, verlauf_cfg, today, config, historie_mm,
-                                                            state.get("history_mm_start") or {})
+                                                            state.get("history_mm_start") or {}, kept)
     step(0.3, tr("s_zahlungsstroeme"))
     areas = area_names(ledger, config)
     company = bereich.get("kind") == "company"
@@ -2963,6 +2985,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
     # Bilanzzeilen nach Positionen ("illiquid": fixed by position, ILLIQUID_DEFAULT -- cash and securities count as available)
     bilanz_rows: List[dict] = []
     pos_sums: Dict[str, Dict[str, float]] = {}
+    partners = shareholder_ids(ledger) if bereich.get("kind") != "private" else None
     for role in ROLES:
         if role in OFF_BALANCE:
             continue
@@ -2980,6 +3003,10 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                    "illiquid": role in ILLIQUID_DEFAULT, "depot": a.portfolio, "offline": a.offline, "inactive": a.uuid in inactive,
                    "liabilities_side": role == "liabilities", "history_source": quelle.get(a.uuid, "transactions"), "projected_before": fortgeschrieben.get(a.uuid),
                    "amounts": {mk: hist[a.uuid][mk] for mk in mkeys}}
+            if owed_as(a, role, partners):
+                row["owed_as"] = owed_as(a, role, partners)
+            if a.uuid in kept:                           # a depot's months without a balance of their own: the last one known before stands there
+                row["kept_months"] = kept[a.uuid]
             if row_name[a.uuid] != a.name:               # its name in the cash flow's rows, where another account has its name (row_names)
                 row["row_name"] = row_name[a.uuid]
             if a.portfolio:

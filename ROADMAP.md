@@ -2331,13 +2331,14 @@ PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zäh
 Kennzahlen (`figures.py`): Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Nettofinanzschulden, Eigenkapital – mit
 Herleitung, Stand, Quelle und Vorjahr, nur für Zeiträume, die die Dateien belegen; das EBITDA der letzten zwölf Monate für den
 Firmenwert liefert `Books.ebitda`.
+Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht der Gesellschaft je Posten Buchhaltung minus Konten in
+MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
 Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
 - das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
-- Posten, die auf keinem Bankkonto stehen (Ware, Forderungen und Zahlungsziele, Verbindlichkeiten, Rückstellungen,
-  Gewinnvortrag), in Bilanz und Übersicht erscheinen, gekennzeichnet mit Stand und Quelle; Bilanzsumme abgestimmt;
+- Zahlungsziele von Forderungen und Verbindlichkeiten in Bilanz und Übersicht erscheinen (offene Posten – eine SuSa nennt sie nicht);
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
 - der Assistent eigene Werkzeuge für BWA/SuSa, Lohnabrechnungen, Bewertung und Kennzahlen hat;
 - Tests mit erfundenen Exporten; ohne „Alpha“.

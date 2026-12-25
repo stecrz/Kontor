@@ -45,6 +45,7 @@
  "accounting": ["Buchhaltung", "BWA laden", "SuSa", "Summen- und Saldenliste", "Wertenachweis"],
  "accounting-statement": ["Bilanz aus der SuSa", "GuV", "SKR03", "Kontenrahmen", "Konto ohne Posten"],
  "accounting-figures": ["EBITDA aus der BWA", "Working Capital", "Nettofinanzschulden", "Rohertrag Gesellschaft", "Kennzahlen aus der SuSa"],
+ "accounting-beside": ["Posten ohne Bankkonto", "Rückstellungen in der Bilanz", "Gewinnvortrag", "Laut Buchhaltung"],
  "accounting-check": ["SuSa Abweichung", "Abstimmung SuSa", "Betrag nicht lesbar", "Minus bedeutet"],
  "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz", "Suchoptionen"],
  "by-hand": ["Buchung von Hand", "Bargeld eintragen", "Auslage eintragen"],
