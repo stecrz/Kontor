@@ -12300,7 +12300,7 @@ const SEEK_LAST = 'kontor.seek', SEEK_LAST_N = 8, SEEK_N = 5;          // the pl
 // in the list: a part of the page and what belongs to it (not there now: the part is marked instead). seek_w_<key>: words it is
 // also found by. tests/test_seek.py reads the labels from the code: a new one missing here fails there.
 const SEEK_SET = {
-  'settings': ['sprache_label', 'design_label', 'farben_label', 'als_app', 'dock_label', 'dienst_label', ['rem_titel', 'rem_an_vat', 'rem_an_zins', 'rem_an_cash']],
+  'settings': ['sprache_label', 'design_label', 'farben_label', 'als_app', 'dock_label', 'dienst_label', ['rem_titel', 'rem_an_vat', 'rem_an_zins', 'rem_an_cash', 'rem_an_zahlungen', 'rem_an_dr', 'rem_an_saf']],
   'settings/moneymoney': [['verbindung', 'zugriff_erlauben_und_konten_lesen'], 'synchronisierung', ['abgleich_h', 'automatischer_abgleich_0', 'alles_neu_lesen_0', 'umsaetze_lesen_0']],
   'settings/access': [['am_mac', 'automatische_sperre', 'am_mac_mit_touch_id', ['erweitert_adresse_port', 'adresse_0', 'port', 'tls_zertifikat_optional_0', 'tls_schluessel_optional']],
     ['passwort', 'altes_passwort', 'neues_passwort'], ['zugriff_vom_iphone', 'pk_geraete', 'pk_anmeldung', 'pk_nur_faceid', 'offline_ansicht_0', 'fern_absichern']],
