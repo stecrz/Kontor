@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.355 (2026-12-25 21:32)
+- Entwicklung: Nach einem gelösten Konflikt prüft das Veröffentlichen nur noch, was sich seit der grünen Prüfung geändert hat
+
 ## 3.18.354 (2026-12-25 21:29)
 - Tests: Die Prüfung am Mac erwartet jetzt, dass Kontor eine übergroße E-Rechnung in einer PDF mit „zu groß“ ablehnt
 

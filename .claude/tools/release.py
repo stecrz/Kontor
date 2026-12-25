@@ -33,8 +33,9 @@ main the same own change is not checked from scratch: the code checks, the test 
 versions touch as well (a file both changed and merged by Git among them), and the tests of own files that name a part they
 changed (since_green, named_parts) -- where that would take over five minutes, only what shows whether both sides get on: the
 short test files, of the long ones the tests either side changed, and names taken out that the own change still uses
-(short_runs, gone); all again when the own lines differ (a conflict resolved otherwise than keeping both) or what
-picks the checks changed. A red run does not stop the others: all failures at once.
+(short_runs, gone). Own files changed since that green check (a conflict resolved otherwise than keeping both, something put
+right): the tests they touch again, whole; all again only when what picks the checks changed. A red run does not stop the
+others: all failures at once.
 
     python3 .claude/tools/release.py --sichern [claude/<branch>]
         unfinished work to GitHub, so that it outlives this container (a usage limit, a session that ends): the working tree as
@@ -282,32 +283,32 @@ def own_state(files, tree, base):
 
 
 def since_green(own, extra, main):
-    """The files main changed since the last green check -- if that check had the same own change and the same --tests: every
-    own file the same on main then and now and the same here, or one main changed too that Git merged without a conflict (the
-    same own lines in it, own_lines: only main's lines are new). The state checked then was that main with the own change, the
-    state now is this main with the same own change: only main's files differ -- the shared ones among them, whose tests run
-    again by the same rule (a file both changed once meant all again -- but three of four overtakings share one: ROADMAP.md,
-    web/app.js, the page tests -- and nearly every overtaking began the whole check anew). None: check everything
-    (nothing green yet, the own change differs -- a conflict resolved otherwise than keeping both, changed further --, or what
-    picks the checks changed on main)."""
+    """(the files main changed since the last green check, the own files that differ since) -- if that check had the same --tests.
+    The state checked then was that main with the own change as it was, the state now is this main with the own change as it is:
+    nothing but these files differs, so only what they touch can have become red. An own file is the same where it is so on main
+    then and now and here, or where main changed it too and Git merged it without a conflict (the same own lines in it,
+    own_lines: only main's lines are new -- one of main's files, by the same rule). Any other -- a conflict resolved by hand,
+    changed further, new, no longer changed -- is one of the second list: its tests run again whole, never only in part (short_runs).
+    (Each of these once meant all again: with a version of another chat every ten minutes a large change met a conflict in
+    nearly every check, began from scratch and never came through.) None: check everything (nothing green yet, or what picks
+    the checks changed)."""
     try:
         with open(GREEN, encoding="utf-8") as f:
             green = json.load(f)
     except (OSError, ValueError):
         return None
     was = green.get("own")
-    if green.get("extra") != extra or green.get("picks", 1) != PICKS or not isinstance(was, dict) or set(was) != set(own) or not green.get("main"):
+    if green.get("extra") != extra or green.get("picks", 1) != PICKS or not isinstance(was, dict) or not green.get("main"):
         return None
     if git("merge-base", "--is-ancestor", green["main"], main).returncode != 0:
         return None
     delta = [f for f in git("diff", "-z", "--no-renames", "--name-only", green["main"], main).stdout.split("\0") if f]   # (renamed: the old name too)
-    if any(f in FULL_AGAIN for f in delta):
+    same = lambda then, now: then is not None and len(then) == 3 and then[2] == now[2]
+    mine = [f for f in own if own[f] != was.get(f) and not (f in delta and same(was.get(f), own[f]))]
+    mine = sorted(mine + [f for f in was if f not in own and f not in delta])       # (taken back; gone with a version published: main's)
+    if any(f in FULL_AGAIN for f in delta + mine):
         return None
-    for f, now in own.items():
-        then = was[f]
-        if then != now and not (f in delta and len(then) == 3 and then[2] == now[2]):
-            return None
-    return delta
+    return delta, mine
 
 
 def green_main():
@@ -426,18 +427,19 @@ def picked(test, marks, cmd, env):
     return out
 
 
-def short_runs(tests, files, delta, before, main, cmd, env, pages):
+def short_runs(tests, files, delta, before, main, cmd, env, pages, must=()):
     """The short check after being overtaken: the own change was green on `before`, the newer versions (`before`..`main`) were
     green there without it -- new is only that both meet. What sees that: every test file of up to SHORT_FILE seconds that both
     touch, whole (among them those of the rules over the whole repository: texts, help, places, data going out), and of the
     longer ones the tests either side wrote or changed (differing) -- the own ones on their code, theirs on the own.
+    `must`: tests that run whole all the same (those of own files changed since that check: green nowhere yet).
     `env`: the environments without a browser and with one -- the second for the page tests, if they run here (`pages`).
     -> (runs, the long files of which only that ran)"""
     known, runs, cut = times()["runs"], [], []
     for t in tests:
         seen = pages and t == PAGES
         whole = (lambda: page_runs(cmd, env[1])) if seen else (lambda: file_runs(t, cmd, env[0]))
-        if not seen and known.get(t[6:-3], 0) <= SHORT_FILE:
+        if t in must or not seen and known.get(t[6:-3], 0) <= SHORT_FILE:
             runs += whole()
             continue
         marks = [differing(at(a, t), at(b, t)) for there, a, b in ((delta, before, main), (files, main, None)) if t in there]
@@ -677,11 +679,19 @@ def guess(run, known):
     return HINT.get(run[0]) or known.get(run[0]) or known.get(whole, size) / (int(part.group(1)) if part else 1)
 
 
-def run_checks(extra, files=None, delta=None, before=""):
+def named_tests(files):
+    """The tests these files touch, as tests/affected.py names them: (set, ""), or (None, what went wrong)."""
+    if not files:
+        return set(), ""
+    r = subprocess.run([PY, "tests/affected.py"] + list(files), cwd=ROOT, capture_output=True, text=True)
+    return (set(r.stdout.split()), "") if r.returncode == 0 else (None, r.stderr.strip()[-600:])
+
+
+def run_checks(extra, files=None, delta=None, before="", mine=()):
     """Code checks and the tests the change touches (without a browser) plus `extra` (with one): (ok, text for the chat).
-    `delta` (the files main changed since the last green check of the same own change, see since_green): the code checks and
-    the test for personal data again, of the rest only what those files touch as well (tests/affected.py for both) -- what they
-    do not touch stays as it was green, by the same rule that picks the tests at all. Where that would take longer than SHORT
+    `delta` (the files main changed since the last green check, see since_green) and `mine` (own files that differ since): the
+    code checks and the test for personal data again, of the rest only what those files touch as well (tests/affected.py for
+    both) -- what they do not touch stays as it was green, by the same rule that picks the tests at all. Where that would take longer than SHORT
     (`before`: the main that check ran on), the short check (short_runs): with many chats at once the next version came sooner
     than the check was through, and a change of the page was never published. GitHub runs everything after the push."""
     start = time.time()
@@ -702,19 +712,17 @@ def run_checks(extra, files=None, delta=None, before=""):
     if named.returncode != 0:                   # never a green check on an empty list of tests
         return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die betroffenen Tests nicht\n%s" % named.stderr.strip()[-600:]
     tests = [t for t in sorted(set(named.stdout.split()) | {PRIVACY}) if os.path.exists(os.path.join(ROOT, t))]
-    again = lambda test, group: True                                # everything (no green check of this own change yet)
+    again, mine, must = lambda test, group: True, list(mine), set()                # everything (no green check of this own change yet)
     if delta is not None:
-        touched = subprocess.run([PY, "tests/affected.py"] + delta, cwd=ROOT, capture_output=True, text=True) if delta else None
-        if touched is not None and touched.returncode != 0:
-            return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der neuen Versionen nicht\n%s" % touched.stderr.strip()[-600:]
-        touched = set(touched.stdout.split()) if touched is not None else set()
-        users = named_parts(files, delta)
-        if users:
-            r = subprocess.run([PY, "tests/affected.py"] + users, cwd=ROOT, capture_output=True, text=True)
-            if r.returncode != 0:
-                return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der eigenen Dateien nicht\n%s" % r.stderr.strip()[-600:]
-            touched |= set(r.stdout.split())
-        again = lambda test, group: test in touched or any(f in group for f in delta)
+        touched, wrong = named_tests(delta)
+        if touched is None:
+            return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der neuen Versionen nicht\n%s" % wrong
+        users, wrong = named_tests(named_parts(files, delta))
+        must, why = named_tests(mine + named_parts(files, mine))
+        if users is None or must is None:
+            return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der eigenen Dateien nicht\n%s" % (wrong or why)
+        touched |= users | must
+        again = lambda test, group: test in touched or any(f in group for f in delta + mine)
         held = [t for t in tests if t != PRIVACY and not again(t, ())]
         tests = [t for t in tests if t == PRIVACY or again(t, ())]
     pytest = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
@@ -727,8 +735,8 @@ def run_checks(extra, files=None, delta=None, before=""):
         runs += page_runs(pytest, env)
     cut, wrong = [], []
     if delta and before and sum(guess(r, times()["runs"]) for r in runs) / JOBS > SHORT:
-        again = lambda test, group: test in delta or any(f in group for f in delta)       # (400 random cases, the starter: only if they changed there)
-        runs, cut = short_runs(tests, files, delta, before, base_rev(), pytest, (quiet, env), pages)
+        again = lambda test, group: test in must or test in delta or any(f in group for f in delta + mine)       # (400 random cases, the starter: only if they changed there)
+        runs, cut = short_runs(tests, files, delta, before, base_rev(), pytest, (quiet, env), pages, must)
         wrong = gone(files, delta, before)
     if wrong:
         return False, ("Prüfung fehlgeschlagen: Eine neuere Version auf main hat entfernt oder umbenannt, was deine Änderung noch benutzt:\n%s"
@@ -774,8 +782,9 @@ def run_checks(extra, files=None, delta=None, before=""):
             "; unter Last rot, allein grün: " + ", ".join(loaded) if loaded else "")
         if pages else "Seiten-Tests im Browser: auf GitHub" + (" (Chromium startet hier nicht: `bash .claude/tools/setup.sh`)" if pages is None else ""))
     if delta is not None:
-        text += ("\nNach den neuen Versionen auf main nur nachgeprüft, was sie mitberühren (%d Dateien); schon grün und nicht berührt: %s"
-                 % (len(delta), " ".join(t[6:-3] for t in held) or "–"))
+        text += ("\nSeit der letzten grünen Prüfung nur nachgeprüft, was die neuen Versionen auf main mitberühren (%d Dateien)%s; schon grün und nicht berührt: %s"
+                 % (len(delta), " und was du seither geändert hast (%s)" % ", ".join(mine[:12] + ["…"] * (len(mine) > 12)) if mine else "",
+                    " ".join(t[6:-3] for t in held) or "–"))
     if cut:
         text += ("\nKurz nachgeprüft: aus %s nur die Tests, die deine Änderung oder die neuen Versionen anfassen – den Rest prüft GitHub nach dem Push."
                  % " ".join(t[6:-3] for t in cut))
@@ -842,8 +851,9 @@ def checks(extra):
     if not os.path.exists(result) and not alive:
         files, main = changed_files(), base_rev()
         own = own_state(files, tree, main)
+        delta, mine = since_green(own, extra, main) or (None, [])
         with open(os.path.join(STATE, key + ".plan"), "w", encoding="utf-8") as f:
-            json.dump({"main": main, "files": files, "own": own, "delta": since_green(own, extra, main), "before": green_main()}, f)
+            json.dump({"main": main, "files": files, "own": own, "delta": delta, "mine": mine, "before": green_main()}, f)
         open(LOG, "w").close()
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--run-checks", key] + sum([["--tests", e] for e in extra], []),
                              cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -895,7 +905,7 @@ def background(key, extra):
             plan = json.load(f)
     except (OSError, ValueError):
         plan = {}
-    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"), plan.get("before", ""))
+    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"), plan.get("before", ""), plan.get("mine") or [])
     if files_key(extra, [f for f in new_files if f])[0] != key:      # what the tests make themselves does not count
         ok, text = False, "Dateien während der Prüfung geändert – denselben Befehl erneut."
     if ok and plan.get("main"):

@@ -17,9 +17,12 @@ auch eine Datei, die beide geändert haben und die Git ohne Konflikt zusammengef
 `test_privacy` und von den übrigen die, die auch diese Dateien berühren (`tests/affected.py` für beide; ebenso 400 Zufallsfälle,
 Starter, Hilfesuche, `--tests`), dazu alle Tests jeder eigenen Datei, die einen Teil des Programms nennt, den die neuen Versionen
 geändert, umbenannt oder entfernt haben (`named_parts`: was die eigene Änderung davon nutzt, kann weg sein) – der Rest bleibt grün
-nach derselben Regel, nach der die Tests überhaupt gewählt werden; GitHub prüft nach dem Push ohnehin alles. Alles neu,
-wenn die eigenen Zeilen anders sind als bei der grünen Prüfung (ein Konflikt anders gelöst als mit beiden Seiten wörtlich, weiter
-geändert) oder sich auf `main` geändert hat, was die Prüfungen wählt (`FULL_AGAIN`: `tests/affected.py`, `tests/conftest.py`;
+nach derselben Regel, nach der die Tests überhaupt gewählt werden; GitHub prüft nach dem Push ohnehin alles. Eigene Dateien, die
+seither anders sind (ein Konflikt anders gelöst als mit beiden Seiten wörtlich, etwas berichtigt, eine Datei mehr oder
+zurückgenommen), prüft es genauso: alle Tests, die diese Dateien berühren, und die der eigenen Dateien, die sie nennen – immer ganz, auch
+in der kurzen Nachprüfung; der Rest ist unverändert der geprüfte Stand. (Früher hieß das „alles neu“: Kommt alle zehn Minuten eine
+Version, begann eine große Änderung bei fast jeder Prüfung mit einem Konflikt von vorn.) Alles neu nur,
+wenn sich geändert hat, was die Prüfungen wählt (`FULL_AGAIN`: `tests/affected.py`, `tests/conftest.py`;
 `PICKS` in `release.py`: nur erhöhen, wenn das Skript mehr auswählt als bisher – sonst prüft jeder Chat umsonst alles neu). Anlass der gemeinsamen Dateien: drei von vier Überholungen teilen eine Datei (meist `ROADMAP.md`, `web/app.js`,
 `tests/test_e2e.py`) – „alles neu“ für jede davon begann fast jede Überholung von vorn, während die nächste Version kam (im Mittel
 alle 23 min eine). Rückt `main` weiter, während die
@@ -34,7 +37,8 @@ starteten eine 45-minütige Prüfung fünfmal von vorn.
 geschrieben oder geändert haben (`differing`; ändert sich eine Hilfsfunktion der Tests, alle, die sie nennen), und `--tests`. Dazu prüft
 `gone`, ob die eigene Änderung noch einen Namen aus einem Programmteil benutzt, den eine neue Version entfernt oder umbenannt hat –
 den Fall, den Git ohne Konflikt zusammenführt. Jede Seite für sich war schon ganz grün; den Rest prüft GitHub nach dem Push in
-Minuten, Rotes behebt der nächste Chat. Anlass: Bei über zehn Chats kam alle 15 min eine Version, eine Änderung an der Seite wurde
+Minuten, Rotes behebt der nächste Chat. Eigene Dateien, die seit der grünen Prüfung anders sind, waren es noch nirgends: ihre Tests
+laufen ganz. Anlass: Bei über zehn Chats kam alle 15 min eine Version, eine Änderung an der Seite wurde
 nie fertig geprüft. Die erste Prüfung der eigenen Änderung bleibt immer vollständig.
 Lehnt GitHub aus einem anderen Grund ab (geschützter Zweig, kein Schreibrecht, kein Netz), steht der Grund im Wortlaut da und
 das Skript hört auf; antwortet GitHub nicht, bricht es nach fünf Minuten ab. Wie auch immer es endet – Sperre, Ablehnung, kein

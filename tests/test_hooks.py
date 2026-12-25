@@ -1847,7 +1847,8 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(self.runs(runs), ["app", "both"]); self.assertIn("nicht berührt: test_other", out)
         self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 6\n\n\n\n\nZ = 9", "C = 3"))
         # a conflict in a file both changed, resolved by changing the own lines (both meant, one line each): not the own change
-        # that was green -- all again
+        # that was green -- the tests this file touches again (once: all of them; with a version every ten minutes a large change
+        # met a conflict in nearly every check and began from scratch each time). other.py is as it was checked: green stays green
         self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
         self.write(self.a, {"app.py": "A = 1\nB = 7\n\n\n\n\nZ = 9\n", "other.py": "C = 4\n"})
         self.assertEqual(self.release(self.a, "--check", env=env)[0], 0)
@@ -1860,9 +1861,9 @@ class ReleaseScript(unittest.TestCase):
         subprocess.run(["git", "rebase", "--continue"], cwd=self.a, env=dict(ENV, GIT_EDITOR="true"), check=True, capture_output=True)
         self.runs(runs)
         code, out = self.release(self.a, "b seven", "Bilanz: B sieben", env=env)
-        self.assertEqual(code, 0, out); self.assertNotIn("nur nachgeprüft", out)
-        self.assertEqual(self.runs(runs), ["app", "both", "other"])
-        self.assertEqual(self.main_file("app.py"), "A = 1\nB = 8\nB7 = 7\n\n\n\n\nZ = 9")
+        self.assertEqual(code, 0, out); self.assertIn("was du seither geändert hast (app.py)", out)
+        self.assertEqual(self.runs(runs), ["app", "both"]); self.assertIn("nicht berührt: test_other", out)
+        self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 8\nB7 = 7\n\n\n\n\nZ = 9", "C = 4"))
         # what picks the checks changed on main (tests/affected.py): all again, too
         self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
         self.write(self.a, {"app.py": "A = 1\nB = 7\n\n\n\n\nZ = 9\n"})
@@ -1873,6 +1874,42 @@ class ReleaseScript(unittest.TestCase):
         self.runs(runs)
         code, out = self.release(self.a, "b seven", "Bilanz: B sieben", env=env)
         self.assertEqual(code, 0, out); self.assertNotIn("nur nachgeprüft", out); self.assertEqual(self.runs(runs), ["app", "both"])
+
+    def test_own_files_changed_since_the_green_check_are_checked_again(self):
+        # the own change goes on after a green check (something put right, a conflict resolved by hand): what is different now is
+        # what differs from the state that was green, so its tests run -- in the short check too, there whole -- and no others
+        runs, s = os.path.join(self.dir, "runs"), self.clone("s")
+        env = {"KONTOR_RUNS": runs}
+        self.write(s, {"other.py": "C = 1\n", "user.py": "import other\n\nU = other.C + 1\n", "tests/test_app.py": self.marking("app", ["app"]), "tests/test_user.py": self.marking("user", ["user"]),
+                       "tests/test_other.py": self.marking("other", ["other"]).replace("assert other", "assert other.C"), "tests/test_both.py": self.marking("both", ["app", "other"])})
+        self.assertEqual(self.release(s, "tests", "Entwicklung: Tests", "--by", "Claude S: l", env=env)[0], 0)
+        for d in (self.a, self.b):
+            self.git(d, "pull", "-q", "--rebase", "origin", "main")
+
+        def checked(change, code=0, clone=self.a, **more):
+            self.runs(runs)
+            self.write(clone, change)
+            got, out = self.release(clone, "--check", env=dict(env, **more))
+            self.assertEqual(got, code, out)
+            return self.runs(runs), out
+        self.assertEqual(checked({"app.py": "A = 1\nB = 5\n", "other.py": "C = 2\n"})[0], ["app", "both", "other"])
+        self.assertEqual(checked({"app.py": "A = 1\nB = 6\n"})[0], ["app", "both"])                     # put right: its tests
+        got, out = checked({"other.py": "C = 0\n"}, 1)                                                  # wrong now: said, nothing of it stays green
+        self.assertIn("test_other", out); self.assertEqual(got, ["both"])
+        self.assertEqual(checked({"other.py": "C = 0\n", "app.py": "A = 1\nB = 7\n"}, 1)[0], ["app", "both"])
+        self.assertEqual(checked({"other.py": "C = 3\n"})[0], ["app", "both", "other"])                  # (B = 7 was never green)
+        # a file more, and one taken back: each by its tests; an own file that names the part changed since: its tests too
+        self.assertEqual(checked({"user.py": "import other\n\nU = other.C + 2\n"})[0], ["user"])
+        self.assertEqual(checked({"app.py": "A = 1\nB = 1\n"})[0], ["both"])                            # (as on main again: only what the own change touches is asked at all)
+        self.assertEqual(checked({"other.py": "C = 4\n"})[0], ["both", "other", "user"])
+        # overtaken, and the own change is another one now: short for what the newer version touches, whole for the own file
+        self.write(self.b, {"app.py": "A = 1\nB = 8\n"})
+        self.assertEqual(self.release(self.b, "eight", "Entwicklung: acht", "--by", "Claude Y: l", env=env)[0], 0)
+        self.git(self.a, "commit", "-qam", "wip"); self.git(self.a, "pull", "-q", "--rebase", "origin", "main")
+        with open(os.path.join(self.a, ".git", "kontor-checks", "took.json"), "w", encoding="utf-8") as f:
+            json.dump({"test_both": 400, "test_other": 400, "test_user": 400}, f)
+        got, out = checked({"user.py": "import other\n\nU = other.C + 3\n"}, KONTOR_SHORT_SECONDS="0")
+        self.assertEqual(got, ["user"]); self.assertIn("Kurz nachgeprüft: aus test_both nur", out)       # (test_both: long, neither side changed a test in it)
 
     def test_what_the_own_change_uses_of_a_newer_version_is_checked_again(self):
         # (the independent review) on a newer main the own tests ran again only if they named a file of the newer versions:
