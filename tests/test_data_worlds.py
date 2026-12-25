@@ -767,6 +767,7 @@ def check_transaction_list(t, run):
     check_forms(t, run, random.Random(len(rows) * 7907 + 3))
     check_reminders(t, run, random.Random(len(rows) * 6113 + 7))
     check_deadlines(t, run, random.Random(len(rows) * 6121 + 13))
+    check_payments(t, run, random.Random(len(rows) * 7127 + 11))
     check_search_options(t, run, rows, random.Random(len(rows) * 104729 + 11))
 
 
@@ -1011,7 +1012,7 @@ def check_reminders(t, run, rnd):
         ends = sorted((l["fixed_rate_until"], im["id"]) for im in app.config.get("real_estate") or [] for c in im["calcs"] if c.get("active")
                       for l in c["inputs"]["loans"] if m0 <= l["fixed_rate_until"] <= m1)
         t.assertEqual(sorted((x["until"], x["property"]) for x in r["fixed_rate"]), ends)
-        off = rnd.choice(("vat", "fixed_rate", "cash"))
+        off = rnd.choice(("vat", "fixed_rate", "cash", "payments", "rent_invoice"))
         app.config["reminders"] = {off: False}
         t.assertEqual(run.call("/api/reminders")[1], dict(r, **({off: []} if off in r else {})), off)
     finally:
@@ -1138,6 +1139,70 @@ def check_deadlines(t, run, rnd):
         t.assertEqual(run.call("/api/deadlines", {"action": "own_delete", "id": mine["id"]})[0], 404)
     finally:
         app.save_config(was)
+
+
+def check_payments(t, run, rnd):
+    """Payments that stand out on this world (Kategorisieren -> Auffällig, "Offen"): each made of transactions that are there, in one
+    currency, on bank accounts of an area you categorise; what it says holds on them to the cent; the hint and the tab's number count
+    them; one you said is fine is gone, the others stay; a settings file with it is read back; switched off: none. A payment made
+    twice and a contract that got dearer are put among the world's own, on a bank account of an area you categorise."""
+    app = run.app
+    was, kat, txs = copy.deepcopy(app.config), app.store.load("categories.json", None), app.ledger.txs
+    try:
+        areas = service.bereiche_for(app.ledger, app.config)
+        off, roles = service.assign_skipped(app.config, areas), service.account_roles(app.ledger, app.config)
+        free = [a.uuid for b in areas if str(b["id"]) not in off for a in b["leaves"] if a.uuid in service.bank_accounts(roles)
+                and (a.currency or "EUR") == "EUR"]
+        want = []
+        if free:
+            from model import Tx
+            from payments import add_months
+            top, today = max([t.id for t in txs], default=0), run.w.today
+            made = [(today - timedelta(d), -321.09, "Dachdecker Probe", "Rechnung 4711-20889") for d in (rnd.randint(8, 20), rnd.randint(0, 7))]
+            made += [(add_months(today - timedelta(3), -i), -61.5 if i else -70.0, "Telefon Probe", "Anschluss") for i in range(rnd.randint(4, 9))]
+            u = rnd.choice(free)
+            app.ledger.txs = txs + [Tx(id=top + 1 + i, account_uuid=u, booking_date=d, value_date=d, amount=a, currency="EUR", name=n, purpose=p)
+                                    for i, (d, a, n, p) in enumerate(made)]
+            want = [("raised", "Telefon Probe", 70.0), ("twice", "Dachdecker Probe", 321.09)]
+        code, r = run.call("/api/categories/doubts")
+        t.assertEqual(code, 200, r)
+        got = r["payments"]
+        finite(got, "payments")
+        rows = {x.id: x for x in app.ledger.txs}
+        cents = lambda v: int(round(v * 100))
+        t.assertEqual(len({f["key"] for f in got}), len(got))
+        t.assertEqual(sorted((f["kind"], f["name"], f["amount"]) for f in got if f["name"].endswith(" Probe")), want)
+        for f in got:
+            mine = [rows[i] for i in f["ids"]]
+            t.assertEqual([x["id"] for x in f["transactions"]], list(reversed(f["ids"])), f)
+            t.assertEqual([cents(x["amount"]) for x in f["transactions"]], [cents(x.amount) for x in reversed(mine)], f)
+            t.assertEqual({(x.currency or "EUR") for x in mine}, {f["currency"]}, f)
+            t.assertTrue(f["name"] or f["kind"] in ("twice", "high"), f)
+            t.assertLessEqual(max(x.booking_date for x in mine), run.w.today)
+            a = [abs(cents(x.amount)) for x in mine]
+            t.assertEqual({x.amount > 0 for x in mine}, {f["kind"] == "missing"}, f)
+            t.assertEqual(cents(f["amount"]), a[-1], f)
+            if f["kind"] == "twice":
+                t.assertEqual((len(a), a[0]), (2, a[1]), f)
+            elif f["kind"] == "raised":
+                t.assertIn(cents(f["before"]), a + [cents(f["before"])] * (a.count(a[-1]) == len(a)), f)
+                t.assertEqual(cents(f["per_year"]), (a[-1] - cents(f["before"])) * {"month": 12, "quarter": 4, "half": 2, "year": 1}[f["rhythm"]], f)
+            elif f["kind"] == "high":
+                t.assertGreater(a[-1], 3 * max(a[:-1]), f)
+        t.assertEqual(run.call("/api/categories/unassigned")[1]["doubts"], r["groups_total"] + len(got))
+        t.assertEqual([x["key"] for x in run.call("/api/reminders")[1]["payments"]], [x["key"] for x in got])
+        if got:
+            fine = rnd.choice(got)["key"]
+            t.assertEqual(run.call("/api/categories/doubts", {"payments_ok": [fine, "unknown", 7]})[0], 200)
+            t.assertEqual([x["key"] for x in run.call("/api/categories/doubts")[1]["payments"]], [x["key"] for x in got if x["key"] != fine])
+            t.assertEqual(sorted(app.store.load("categories.json")["payment_ok"]), [fine])
+        app.config["reminders"] = {"payments": False}
+        t.assertEqual(run.call("/api/categories/doubts")[1]["payments"], [])
+        t.assertEqual(run.call("/api/categories/unassigned")[1]["doubts"], r["groups_total"])
+    finally:
+        app.config, app.ledger.txs = was, txs
+        app.store.save("categories.json", kat) if kat is not None else None
+        app._unusual = None
 
 
 def check_forms(t, run, rnd):

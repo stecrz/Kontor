@@ -266,7 +266,7 @@ const H = {
   voll_lesen: t('voll_lesen_tip'),
   sync_knoepfe: t('sync_knoepfe_tip'),
   kz_eingetragen: t('kz_eingetragen_tip'), kz_konflikte: t('kz_konflikte_tip'),
-  kz_sicher: t('kz_sicher_tip'), kz_bereiche: t('kz_bereiche_tip'), kz_zeitraum: t('kz_zeitraum_tip'), kz_ab: t('kz_ab_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'),
+  kz_sicher: t('kz_sicher_tip'), kz_bereiche: t('kz_bereiche_tip'), kz_zeitraum: t('kz_zeitraum_tip'), kz_ab: t('kz_ab_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'), zahlungen_auffaellig: t('pay_tip'),
   belege_ordner: t('belege_werden_als_normale_dateien'),
   belege_sub: t('platzhalter_jahr_monat_entitaet_bereic'),
   months_back: t('wie_viele_monate_historie_gelesen'),
@@ -345,7 +345,7 @@ const H = {
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
-  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
+  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', zahlungen_auffaellig: 'categories-payments', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
   cf_bank: 'cash-flow', cf_umsch: 'cash-flow', cf_fcf: 'cash-flow', cf_nv: 'cash-flow', cf_abgleich_bank: 'cash-flow', cf_abgleich_nv: 'cash-flow', cf_bruecke: 'cash-flow-bridge', cf_verm_bruecke: 'cash-flow-wealth', cf_je_monat_t: 'cash-flow-months', cf_herkunft_verwendung: 'cash-flow-total',
   cf_ausgaben_kuchen: 'cash-flow-ring', cf_heatmap: 'cash-flow-heatmap',
@@ -2180,6 +2180,9 @@ async function openItems(D) {
     if (l.length) items.push(['warn', tn(`rem_vat_${k}`, l.length, v.name, vatLabel(l[0].key), FD(l[0].due)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${l[0].key}`, '']); }
   const fr = rem.fixed_rate || [];
   if (fr.length) items.push(['warn', tn('rem_zinsbindung', fr.length, ML(fr[0].until), [fr[0].loan, fr[0].name].filter(Boolean).join(' · ')), fr.every(x => x.property === fr[0].property) ? `#properties/${encodeURIComponent(fr[0].property)}?tab=calc` : '#properties', '']);
+  const pay = rem.payments || [], dr = rem.rent_invoice || [];
+  if (pay.length) items.push(['warn', pay.length === 1 ? `${pay[0].name}: ${payText(pay[0])}` : tn('rem_zahlungen', pay.length), '#categories/doubts', '']);
+  if (dr.length) items.push(['warn', tn('rem_dauerrechnung', dr.length, ML(dr[0].month), dr[0].tenant || dr[0].name), dr.every(x => x.property === dr[0].property) ? `#properties/${encodeURIComponent(dr[0].property)}?tab=leases` : '#properties', '']);
   const low = (D.plan_figures || {}).below_zero;
   if (low && remindOn('cash')) items.push(['warn', t('rem_cash', ML(low.month), F0(low.amount)), '#planning', '']);
   // dates past their day that nothing above names (yours, tax returns, special prepayments): one line; a kind switched off stays unsaid
@@ -10493,7 +10496,7 @@ function kzHead(g, open, toggle, count) {
   const dates = g.date_from ? `<span class="small muted kz-dates">${FD(g.date_from)}${g.date_from !== g.date_to ? ' – ' + FD(g.date_to) : ''}</span>` : '';
   const one = g.ids && g.ids.length === 1 ? g.ids[0] : null;
   return `<div class="kz-head"${one !== null ? ` data-id="${esc(String(one))}"` : ''}><span class="kz-who"><b class="kz-hname"${one !== null ? ` tabindex="0" role="button" title="${esc(t('kz_umsatz_zeigen'))}"` : ''}>${esc(g.name)}</b><span class="kz-meta"><span class="small muted kz-acc">${esc(g.accounts.join(', '))}${g.iban ? ' · ' + esc(g.iban) : ''}</span>${dates}</span></span>`
-    + `<span class="tag kz-count">${count}</span><span class="num kz-sum ${g.sum < 0 ? 'neg' : 'pos'}">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span>`
+    + `<span class="tag kz-count">${count}</span><span class="num kz-sum ${g.out ? 'muted' : g.sum < 0 ? 'neg' : 'pos'}">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span>`
     + `<button class="ghost small ${toggle}" aria-expanded="${open ? 'true' : 'false'}">${open ? t('umsaetze_zu') : t('umsaetze_auf')}</button></div>`;
 }
 // a transaction of a group (Offen and Auffällig) clicked: its side panel, as under Umsätze & Belege -- the one shown: closed. The
@@ -10509,11 +10512,34 @@ function kzTxBind(main) {
     h.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.kz-hname')) { e.preventDefault(); h.click(); } });
   });
 }
+// Payments that stand out (payments.py): what is said of one -- on this tab and, where it is the only one, under "Offen"
+const kzDoubtN = d => (d.groups_total || 0) + (d.payments || []).length;
+function payText(f) {
+  const m = v => `${F(v)} ${f.currency === 'EUR' ? '€' : f.currency}`;
+  if (f.kind === 'raised') return f.rhythm === 'year' ? t('pay_teurer_jahr', m(f.amount), m(f.before), FD(f.date)) : t('pay_teurer', m(f.amount), m(f.before), t(`pay_im_${f.rhythm}`), FD(f.date), m(f.per_year));
+  if (f.kind === 'twice') return f.last === f.date ? t('pay_doppelt_tag', m(f.amount), FD(f.date)) : t('pay_doppelt', m(f.amount), FD(f.last), FD(f.date));
+  if (f.kind === 'missing') return t('pay_fehlt', m(f.amount), t(`pay_jeden_${f.rhythm}`), FD(f.last), FD(f.date));
+  return t('pay_hoch', m(f.amount), FD(f.date), m(f.before));
+}
+function kpHtml(list, categories) {          // (categories: some in doubt below, under a heading of their own)
+  if (!list.length) return '';
+  const more = new Set(list.map(f => f.area_name)).size > 1;          // (of several areas: each named)
+  return `<h2 class="kp-h">${t('pay_titel')}${hq('zahlungen_auffaellig')}</h2><div class="list kd-list kp-list" data-ex="categories.doubts.payment">` + list.map(f => {
+    const open = KZ.expanded['p|' + f.key];
+    return `<div class="item kp-group" data-key="${esc(f.key)}"><div class="grow">
+      ${kzHead({name: f.name, accounts: (more && f.area_name ? [f.area_name] : []).concat(f.accounts), sum: f.kind === 'missing' ? f.amount : -f.amount, out: f.kind === 'missing', currency: f.currency === 'EUR' ? '' : f.currency}, open, 'kp-toggle', t(`pay_tag_${f.kind}`))}
+      <div class="kd-cmp"><div class="kd-row kp-row"><button class="small secondary kp-ok" aria-label="${esc(t('pay_ok_label', f.name))}" title="${esc(t('pay_ok_tip'))}">${t('pay_ok')}</button><span class="kd-c">${esc(payText(f))}</span></div></div>
+      ${open ? `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>${f.transactions.map(u => `<tr class="clickable" data-id="${esc(String(u.id))}"><td>${FD(u.date)}</td><td>${esc(u.account)}</td><td class="kz-purpose">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${F(u.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    </div></div>`;
+  }).join('') + '</div>' + (categories ? `<h2 class="kp-h">${t('pay_kategorien')}</h2>` : '');
+}
 async function vAuffaellig() {
   // (the page's state only from the answer that is drawn: one arriving after the page was asked to draw anew is old)
   const seq = ROUTE_SEQ, r = await api('/api/categories/doubts'); if (seq !== ROUTE_SEQ) return '';
-  KZ.d = r; KZ.doubts = r.groups_total;
-  let h = `<div class="note" data-ex="categories.doubts">${tn('kz_auffaellig_note', r.count || 0, hq('kz_auffaellig'))}</div>` + katList('kd-kats');
+  KZ.d = r; KZ.doubts = kzDoubtN(r);
+  let h = kpHtml(r.payments || [], r.groups.length > 0);
+  if (h && !r.groups.length) return h;          // (no category in doubt: nothing said of them)
+  h += `<div class="note" data-ex="categories.doubts">${tn('kz_auffaellig_note', r.count || 0, hq('kz_auffaellig'))}</div>` + katList('kd-kats');
   if (!r.groups.length) return h + `<div class="card" data-ex="categories.doubts"><div class="v s">${t('kz_auffaellig_leer')}</div><div class="d">${t('kz_auffaellig_leer_d')}</div></div>`;
   h += '<div class="list kd-list" data-ex="categories.doubts">';
   for (const g of r.groups) {
@@ -10530,6 +10556,17 @@ async function vAuffaellig() {
 }
 function bindAuffaellig(main) {
   const grp = e => { const box = e.target.closest('.kd-group'); return [box, KZ.d.groups.find(x => x.key === box.dataset.key)]; };
+  const pay = e => { const box = e.target.closest('.kp-group'); return [box, box.dataset.key]; };
+  $$('.kp-toggle', main).forEach(b => b.addEventListener('click', e => { const [, k] = pay(e); KZ.expanded['p|' + k] = !KZ.expanded['p|' + k]; route(); }));
+  // a payment you looked at: not told of again -- the row fades out, tab and page follow (the last one: its part goes with it)
+  $$('.kp-ok', main).forEach(b => b.addEventListener('click', async e => {
+    const [box, k] = pay(e), gone = rowDone(box);
+    try { await api('/api/categories/doubts', {payments_ok: [k]}); } catch (er) { toast(er.message, 5000); await gone; KZ.doubts = null; return route(); }
+    await gone; if (!KZ.d) return;
+    KZ.d.payments = (KZ.d.payments || []).filter(x => x.key !== k); KZ.doubts = kzDoubtN(KZ.d);
+    if (!KZ.d.payments.length) return route();
+    kdTab(main);
+  }));
   $$('.kd-toggle', main).forEach(b => b.addEventListener('click', e => { const [, g] = grp(e); KZ.expanded['d|' + g.key] = !KZ.expanded['d|' + g.key]; route(); }));
   // Kontor's suggestion or another category: this tab is there to replace the category it shows -- no question (only where a change
   // of yours still waits for one of them); replaced only over exactly that category (MoneyMoney shows another one by then: a
@@ -10571,13 +10608,17 @@ async function rowDone(el) {
   if (!still) await wait(400);
   el.remove();
 }
+function kdTab(main) {          // the tab's number: categories in doubt and payments that stand out
+  const n = kzDoubtN(KZ.d), tab = $('.tabs button[data-next="#categories/doubts"]', main);
+  if (tab) tab.textContent = t('kz_tab_auffaellig') + (n ? ` (${n})` : '');
+}
 // Auffällig without a group that is done: its counts follow (the tab, the note) -- the rest of the page is not drawn anew
 function kdDone(main, g) {
   const d = KZ.d; if (!d) return;
   d.groups = d.groups.filter(x => x.key !== g.key); d.groups_total = Math.max(0, d.groups_total - 1); d.count = Math.max(0, (d.count || 0) - g.count);
-  KZ.doubts = d.groups_total;
+  KZ.doubts = kzDoubtN(d);
   if (!d.groups.length) return route();
-  const tab = $('.tabs button[data-next="#categories/doubts"]', main); if (tab) tab.textContent = t('kz_tab_auffaellig') + (d.groups_total ? ` (${d.groups_total})` : '');
+  kdTab(main);
   const note = $('.note[data-ex="categories.doubts"]', main); if (note) note.innerHTML = tn('kz_auffaellig_note', d.count, hq('kz_auffaellig'));
 }
 // Konflikte: your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now, set by
@@ -11395,7 +11436,7 @@ function vEinstellungenAllgemein() {
     ${SHELL ? `<label>${t('dock_label')}${hq('dock')}</label><label class="chk"><select id="e-dock">${[['count', t('dock_anzahl')], ['off', t('dock_aus')]].map(([k, l]) => `<option value="${k}" ${dockGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${S.STATUS.local && !DEMO_PAGE ? `<label>${t('dienst_label')}${hq('beenden')}</label><div class="chk"><button id="quit-go" class="secondary small">${t('kontor_beenden')}</button></div>` : ''}
   </div>
-  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')]].map(([k, l, d]) =>
+  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')], ['payments', t('rem_an_zahlungen'), t('rem_an_zahlungen_d')], ['rent_invoice', t('rem_an_dr'), t('rem_an_dr_d')]].map(([k, l, d]) =>
     `<label for="e-rem-${k}">${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
   </div>${saveBar()}</div></div>`;          // the device's own take effect at once, the hints are Kontor's settings (saved with every change)
 }
@@ -11681,7 +11722,7 @@ function collectSettings() {
     cfg.schedule = { automatic: $('#e-auto').checked, interval_minutes: Math.max(5, parseInt($('#e-intervall').value) || 30), full_read_days: Math.max(1, parseInt($('#e-voll').value) || 30) };
     cfg.balance = Object.assign(cfg.balance || {}, { months_back: parseInt($('#e-monate').value) || 0 });
   }
-  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries(['vat', 'fixed_rate', 'cash'].map(k => [k, $('#e-rem-' + k).checked]));
+  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries(['vat', 'fixed_rate', 'cash', 'payments', 'rent_invoice'].map(k => [k, $('#e-rem-' + k).checked]));
   if ($('#e-bl-sub') && subPatternProblem($('#e-bl-sub').value.trim())) { $('#e-bl-sub').classList.add('invalid'); $('#e-bl-sub').focus(); throw new Error(subPatternProblem($('#e-bl-sub').value.trim())); }
   if ($('#e-bl-ordner')) cfg.receipts = Object.assign(cfg.receipts || {}, { folder: $('#e-bl-ordner').value.trim() || '~/Documents/Kontor-Belege', subfolder: $('#e-bl-sub').value.trim() || '{year}',
       folder_confirmed: !!(cfg.receipts || {}).folder_confirmed || $('#e-bl-ordner').value.trim() !== ((S.CFG.receipts || {}).folder || '') });    // ein hier gewählter Ordner gilt als bestätigt

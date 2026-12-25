@@ -468,8 +468,8 @@ DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [.
 # do not add up to nothing (money on its way within a year, +100 then −100: none) -- as the cells' columns are drawn (cols())
 # Kategorisieren (Offen, Auffällig): the head line of a group of one transaction opens that one in the side panel -- its name the stop for
 # the keyboard, the hand on the line, no look of a link; a group of more opens nothing from its head (its rows do)
-KZ_ONE = r"""[...document.querySelectorAll('#main .kz-head')].map(h => { const box = h.closest('.kz-group, .kd-group'); if (!box || typeof KZ !== 'object') return null;
-    const all = box.classList.contains('kd-group') ? (KZ.d || {}).groups : (KZ.open || {}).groups, g = (all || []).find(x => x.key === box.dataset.key); if (!g) return null;
+KZ_ONE = r"""[...document.querySelectorAll('#main .kz-head')].map(h => { const box = h.closest('.kz-group, .kd-group, .kp-group'); if (!box || typeof KZ !== 'object') return null;
+    const all = box.classList.contains('kd-group') ? (KZ.d || {}).groups : box.classList.contains('kp-group') ? ((KZ.d || {}).payments || []).map(f => ({...f, ids: f.ids.concat(0)})) : (KZ.open || {}).groups, g = (all || []).find(x => x.key === box.dataset.key); if (!g) return null;
     const one = g.ids.length === 1, b = h.querySelector('.kz-hname'), cs = getComputedStyle(h);
     const bad = one !== h.hasAttribute('data-id') || one && (h.dataset.id !== String(g.ids[0]) || !b || b.tabIndex !== 0 || b.getAttribute('role') !== 'button' || cs.cursor !== 'pointer'
       || getComputedStyle(b).textDecorationLine !== 'none' || cs.textDecorationLine !== 'none');

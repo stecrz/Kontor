@@ -8836,6 +8836,37 @@ class FeatureTests(_AppBase):
         self.assertEqual(code, 200, r)
         self.assertNotIn(gone, r["config"]["balance"]["roles"]); self.assertNotIn(gone, r["config"]["balance"]["history_source"])
 
+    def test_payments_that_stand_out_by_the_service(self):
+        """A bill paid twice from two accounts of the private area (made up): in the list with both payments, in the tab's number and
+        under "Offen" (there without them); "In Ordnung" only for one shown -- whatever else is sent leaves the settings as they were;
+        an area not ticked under Kategorisieren says nothing; a backup with it is read back, a damaged one refused; nothing is
+        written to MoneyMoney."""
+        for acct, day in (("priv.giro", date(2026, 10, 20)), ("priv.tr", date(2026, 10, 27))):
+            MockBridge.state["txs"].append(F.tx(acct, day, -640.0, "Malerbetrieb Muster", "Rechnung 77-120934"))
+        self.login(); self.run_and_wait()
+        code, r = self.call("/api/categories/doubts"); self.assertEqual(code, 200)
+        [f] = r["payments"]
+        self.assertEqual((f["kind"], f["name"], f["amount"], [x["amount"] for x in f["transactions"]], f["accounts"]),
+                         ("twice", "Malerbetrieb Muster", 640.0, [-640.0, -640.0], ["Broker Giro", "Hausbank Giro"]))
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["doubts"], r["groups_total"] + 1)
+        hint = self.call("/api/reminders")[1]["payments"]
+        self.assertEqual(([x["key"] for x in hint], "transactions" in hint[0], "ids" in hint[0]), ([f["key"]], False, False))
+        for bad in (["x"], [None, 7, {}], "x", {}, []):
+            self.assertEqual(self.call("/api/categories/doubts", {"payments_ok": bad})[0], 200)
+            self.assertNotIn("payment_ok", categorize.load(self.store))
+        cfg = copy.deepcopy(self.app.config); cfg["assign_without"] = [b["id"] for b in cfg["areas"] if b["id"] == f["area"]]; self.app.save_config(cfg)
+        self.assertEqual(self.call("/api/categories/doubts")[1]["payments"], [])
+        cfg["assign_without"] = []; self.app.save_config(cfg)
+        self.assertEqual(self.call("/api/categories/doubts", {"payments_ok": [f["key"]]})[0], 200)
+        self.assertEqual(self.call("/api/categories/doubts")[1]["payments"], []); self.assertEqual(self.call("/api/reminders")[1]["payments"], [])
+        kat = categorize.load(self.store)
+        self.assertEqual(kat["payment_ok"], {f["key"]: "2026-11-04"})
+        from service import _categories_form
+        self.assertTrue(_categories_form(kat))
+        for bad in ([f["key"]], {f["key"]: 1}, {str(i): "" for i in range(categorize.DOUBT_OK_MAX + 1)}):
+            self.assertFalse(_categories_form(dict(kat, payment_ok=bad)))
+        self.assertFalse([w for b in MockBridge.instances for w in b.written if w[0] == "set"])
+
     def test_categories_that_make_no_sense_and_fine_as_is(self):
         """Auffällig: one "Miete" among bakery purchases shows up (counted in the tab of Offen); "Passt so" takes it out while it
         keeps that category; nothing is written to MoneyMoney (made-up shop)."""
@@ -15519,12 +15550,13 @@ class PageLogicBrowserTest(unittest.TestCase):
     money it takes none, an area whose planning failed shows why and the way out, two accounts of one name are two rows; the
     filter "as counted" goes with its category; a chart drawn again keeps its tooltips' places."""
 
-    def _open(self, state=None):
+    def _open(self, state=None, txs=()):
         d = tempfile.mkdtemp(prefix="kontor-pages-")
         store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
         if state is not None:
             store.save("state.json", dict(state))
         reset_mock(); patch_today()
+        MockBridge.state["txs"].extend(txs)
         app = App(store, d, bridge_factory=MockBridge)
         app.do_run(False, True)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
@@ -19786,10 +19818,97 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     pg.uncheck("#e-rem-" + kind); stored(pg, lambda: app.config["reminders"][kind] is False)
                     pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
                     self.assertFalse([x for x in pg.evaluate(lines) if word in x], word)
-                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True})
+                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True, "payments": True, "rent_invoice": True})
                 ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url + "#settings"); self._sign_in(ph); ph.wait_for_selector("#e-rem-cash"); quiet(ph)
                 self.assertEqual(ph.evaluate("[document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#e-rem-vat').checked, document.querySelector('#e-rem-cash').checked]"), [True, False, True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_payments_that_stand_out_and_a_rent_invoice_due(self):
+        """What Kontor points out about payments (made up; today: 04.11.2026): under "Offen" one line -- a single one said as it is,
+        several by their number --, on Kategorisieren → Auffällig each with what is wrong, its bookings behind "Umsätze ▾"; "In Ordnung"
+        takes one away for good, the last one its part of the page; the tab counts them; from the iPhone nothing is cut. And a lease
+        whose Dauermietrechnung no longer holds -- named only where Kontor made one before; the line leads to its leases. Each kind
+        switched off under Einstellungen → Allgemein."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import payments
+        D, more = date(2026, 11, 2), []
+        for i in range(6):
+            more.append(F.tx("priv.giro", payments.add_months(D, -i), -59.9 if i else -74.9, "Telefon Sonnenfunk", "Anschluss %02d" % (11 - i), "Wohnen\\Miete"))
+        for day in (date(2026, 10, 21), D):
+            more.append(F.tx("priv.giro", day, -1284.5, "Dachdecker Probe", "Rechnung 2026-20889", "Wohnen\\Miete"))
+        for i in range(1, 8):
+            more.append(F.tx("ga.kk", payments.add_months(date(2026, 11, 1), -i - 1), 890.0, "Pächterin Muster", "Pacht", "Einnahmen\\Miete"))
+        d, store, app, srv = self._open(ALL_NEW, more)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga = F.uid("ga")
+        lease = {"id": "l1", "tenant": "Bäckerei Probe", "units": [{"name": "Laden", "kind": "commercial", "area_sqm": 80}], "start": "2020-01", "vat": "taxable",
+                 "rents": [{"from": "2020-01", "net": 1000}, {"from": "2026-11", "net": 1100}], "payers": [{"name": "Bäckerei Probe"}]}
+        cfg = copy.deepcopy(app.config)
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": ga, "calcs": [], "leases": [lease]}]
+        cfg["assign_without"] = []                        # (every area ticked under Kategorisieren: before you choose, the private one)
+        app.save_config(cfg)
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', ''))"
+        said = "[...document.querySelectorAll('.kp-group')].map(g => [g.querySelector('.kz-hname').textContent, g.querySelector('.kz-count').textContent, g.querySelector('.kd-c').textContent.replace(/\\u00a0/g, ' ')])"
+        rose = ["Telefon Sonnenfunk", "teurer", "74,90 € statt 59,90 € im Monat seit 02.11.2026 – 180,00 € mehr im Jahr"]
+        twice = ["Dachdecker Probe", "doppelt?", "zweimal 1.284,50 € mit gleichem Verwendungszweck: 21.10.2026 und 02.11.2026"]
+        gone = ["Pächterin Muster", "ausgeblieben", "890,00 € kamen bisher jeden Monat, zuletzt am 01.09.2026 – erwartet um den 01.10.2026"]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                mine = lambda: [x for x in pg.evaluate(lines) if "Zahlung" in x and "Miete" not in x or "Dauerrechnung" in x or "Pächterin" in x]
+                self.assertEqual(mine(), ["3 Zahlungen fallen auf – ansehen"])          # (no Dauerrechnung from Kontor yet: nothing said of it)
+                pg.click(".ov-todo-i:has-text('Zahlungen fallen auf')"); pg.wait_for_selector(".kp-group"); quiet(pg)
+                self.assertEqual(pg.evaluate("location.hash"), "#categories/doubts")
+                self.assertEqual(pg.evaluate(said), [twice, rose, gone])
+                count = lambda: int(re.search(r"Auffällig(?: \((\d+)\))?", pg.inner_text("#main .tabs")).group(1) or 0)
+                other = len(pg.query_selector_all(".kd-group")); self.assertEqual(count(), 3 + other)
+                pg.click(".kp-group:has-text('Dachdecker') .kp-toggle"); pg.wait_for_selector(".kp-group .kz-tx tbody tr"); quiet(pg)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.kp-group .kz-tx tbody tr')].map(r => [r.cells[0].textContent, r.cells[3].textContent])"),
+                                 [["02.11.2026", "-1.284,50"], ["21.10.2026", "-1.284,50"]])
+                pg.click(".kp-group .kz-tx tbody tr"); pg.wait_for_selector("#drawer.open"); pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)", state="attached")
+                pg.click(".kp-group:has-text('Dachdecker') .kp-ok"); until(pg, "document.querySelectorAll('.kp-group').length === 2"); quiet(pg)
+                self.assertEqual((pg.evaluate(said), count()), ([rose, gone], 2 + other))
+                self.assertEqual(len(categorize.load(store)["payment_ok"]), 1)
+                pg.click(".kp-group:has-text('Pächterin') .kp-ok"); until(pg, "document.querySelectorAll('.kp-group').length === 1"); quiet(pg)
+                pg.reload(); pg.wait_for_selector(".kp-group"); quiet(pg); self.assertEqual(pg.evaluate(said), [rose])          # (for good)
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual([x.replace("\u00a0", " ") for x in pg.evaluate(lines) if "Sonnenfunk" in x], ["Telefon Sonnenfunk: " + rose[2]])
+                # a rent invoice Kontor made for the rent before: a new one is due since the rent rose
+                store.save("letters.json", dict(store.load("letters.json", None) or {}, issued=[{"id": "x1", "kind": "rent_invoice", "area": ga, "property": "o1", "lease": "l1",
+                           "tenant": "Bäckerei Probe", "number": "R-1", "date": "2026-01-02", "month": "2026-01", "net": 1000.0, "vat": 190.0, "gross": 1190.0, "rate": 19}]))
+                pg.reload(); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual([x for x in pg.evaluate(lines) if "Dauerrechnung" in x], ["Neue Dauerrechnung ab Nov 26: Bäckerei Probe"])
+                pg.click(".ov-todo-i:has-text('Dauerrechnung')"); pg.wait_for_selector("[data-ex^='properties.lease']"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.tab, S.sub, IM.tab]"), ["properties", "o1", "leases"])
+                # the iPhone: the same, nothing cut; the last one fine: its part of the page is gone
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url + "#categories/doubts"); self._sign_in(ph); ph.wait_for_selector(".kp-group"); quiet(ph)
+                self.assertEqual(ph.evaluate("document.querySelectorAll('#main .note, #main .card').length"), 0)          # (no category in doubt: nothing said of them)
+                self.assertEqual(ph.evaluate(said), [rose])
+                self.assertEqual(ph.evaluate("""(() => { const g = document.querySelector('.kp-group'), r = g.getBoundingClientRect(), inside = e => { const q = e.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1 && e.scrollWidth <= e.clientWidth + 1; };
+                  return [document.documentElement.scrollWidth <= innerWidth + 1, [...g.querySelectorAll('.kp-ok, .kd-c, .kz-count, .kz-sum, .kz-hname')].filter(e => !inside(e)).map(e => e.className)]; })()"""), [True, []])
+                ph.click(".kp-ok"); until(ph, "!document.querySelector('.kp-group, .kp-h')"); quiet(ph)
+                self.assertIn("Nichts Auffälliges", ph.inner_text("#main"))
+                # switched off: neither line, neither the part of the page
+                app._unusual = None
+                store.save("categories.json", dict(categorize.load(store), payment_ok={}))
+                pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#e-rem-payments"); quiet(pg)
+                for k in ("payments", "rent_invoice"):
+                    self.assertTrue(pg.is_checked("#e-rem-" + k)); pg.uncheck("#e-rem-" + k); stored(pg, lambda: app.config["reminders"][k] is False)
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
+                self.assertEqual([x for x in pg.evaluate(lines) if "Sonnenfunk" in x or "fallen auf" in x or "Dauerrechnung" in x], [])
+                pg.evaluate("location.hash = '#categories/doubts'"); pg.wait_for_selector("#main .tabs"); quiet(pg)
+                self.assertEqual(pg.query_selector_all(".kp-group, .kp-h"), [])
                 self.assertEqual(errors, [])
                 b.close()
         finally:

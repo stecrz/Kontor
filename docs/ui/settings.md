@@ -40,6 +40,11 @@ switch (all on by default, saved at once, for every device). Fixed rules on Kont
   ends in this month or the next twelve; not when it is paid off or the property sold by the end of that year.
 - **Zahlungsmittel**: "Zahlungsmittel laut Planung unter null: Feb 27 (… €)" – the first of the next twelve plan months whose bank
   balance (of the area shown) is below zero at its end, with that balance; not when it is below zero already.
+- **Zahlungen**: "3 Zahlungen fallen auf" (a single one: the payee and what about it) – payments that rose, were made twice, did not
+  come in or are far higher than ever (all ticked areas; categories.doubts.payment). The line opens Kategorisieren → Auffällig;
+  switched off, they are gone there too.
+- **Dauerrechnung**: "Neue Dauerrechnung ab Jan 27: <Mieter>" – a lease whose last permanent invoice no longer holds (another rent,
+  VAT or start), only in areas Kontor made one for before; the line opens the leases of that property.
 
 ## settings.moneymoney — MoneyMoney-Sync
 The connection to MoneyMoney, how current the data is and when Kontor reads. Kontor reads through MoneyMoney's script

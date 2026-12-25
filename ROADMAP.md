@@ -2115,9 +2115,9 @@ Ziel: Ein lernender, verlässlicher Mitarbeiter, der die Finanzen kennt, sich er
 Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe („KI-Assistent“) und `CHANGELOG.md`.
 
 Fertig, wenn
-- **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien; je Art abschaltbar,
-  `reminders.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges – gestiegene Ausgaben, ungewöhnliche
-  Umsätze, Sicherheitslage (Zugang, Freigaben, Updates) – und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
+- **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
+  ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung; je Art abschaltbar, `reminders.py`, `payments.py`): nach jedem Abgleich
+  prüft Kontor (fester Code) auf Auffälliges – als Nächstes die Sicherheitslage (Zugang, Freigaben, Updates) – und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
 - **Regeln statt Einzelklicks** (siehe Entschieden): Vorschläge aus wiederkehrenden Mustern; Liste der Regeln mit Herkunft,
   Ausführungen, Abschalten; jedes Ergebnis rückgängig zu machen;
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
@@ -2236,7 +2236,7 @@ Fertig, wenn
   auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
   Dauermietrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD), die Mieterhöhung nach Index und die Nebenkostenabrechnung;
-  fehlt: eine fällige Dauerrechnung auch unter „Offen“; die Nebenkostenabrechnung mit Umsatzsteuer als E-Rechnung (Pflicht wie dort:
+  fehlt: die Nebenkostenabrechnung mit Umsatzsteuer als E-Rechnung (Pflicht wie dort:
   ab 2027 bei mehr als 800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
