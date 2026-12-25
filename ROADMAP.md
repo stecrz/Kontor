@@ -2238,7 +2238,8 @@ Fertig, wenn
 - Einstellungen: in `tests/test_settings_values.py` – jeder Wert jeder Einstellung (jeder Schlüssel der Einstellungen, auch in
   Regeln, Bereichen, Immobilien und Listen; die Felder von Planung, Assistent, Cashflow-Positionen, Bereichen zum Zuordnen,
   Sprache, Abruf – gelesen aus dem Code des Dienstes), nachts alle auf drei Jobs verteilt, je Push eine Stichprobe von 30.
-  Weiter ausbauen: die übrigen Seiten, die etwas speichern (Immobilien-Kalkulation, Belege, Zugang, Sicherung).
+  Dazu jeder Wert jeder Anfrage der Seiten, die selbst etwas speichern (Kalkulation, Mietvertrag, Anlagenverzeichnis, Nebenkosten,
+  Schreiben, Belege, Zugang, Sicherung; `Forms`, zwei Jobs). Eine neue solche Anfrage kommt dort mit einem gültigen Beispiel dazu.
 - Bedienstandards: im Rundgang auf jeder Seite (`tests/test_tour.py`: Namen, Tastatur, sichtbarer Fokus, Esc/Enter in jeder
   Frage, weniger Bewegung), nachts mit Tab durch die Seiten. Neue Standards kommen dort dazu.
 - Noch offen: dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).

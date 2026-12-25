@@ -132,7 +132,7 @@ def hand_item(raw: Any, strict: bool = False) -> Optional[dict]:
         return None
     name = _text(raw.get("name"), 120)
     amount = _num(raw.get("amount"), -1e9, 1e9)
-    rate = raw.get("rate") if raw.get("rate") in (0, 7, 19) else None
+    rate = raw.get("rate") if raw.get("rate") in (0, 7, 19) and raw.get("rate") is not False else None          # (false counts as 0 in Python)
     if amount is None:
         _bad(strict, "sc_err_amount")
         return None

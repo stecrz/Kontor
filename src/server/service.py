@@ -680,7 +680,7 @@ def afa_change(app: "App", im: dict, action: str, body: dict, reg: Optional[dict
         return depreciation.settings(merged, strict=True)
     if action in ("afa_item", "afa_item_remove"):
         if action == "afa_item":
-            it = depreciation.item(dict(body.get("item") or {}, id=""))
+            it = depreciation.item(dict(body["item"], id="") if isinstance(body.get("item"), dict) else None)
             had = [int(m.group(1)) for m in (re.fullmatch(r"h(\d+)", str(x.get("id") or "")) for x in cur["items"]) if m]
             it["id"] = "h%d" % (max(had or [0]) + 1)
             if len(cur["items"]) >= depreciation.MAX_ITEMS:
@@ -710,7 +710,8 @@ def afa_change(app: "App", im: dict, action: str, body: dict, reg: Optional[dict
         cur["tx"][str(tid)] = ov
         return depreciation.settings(cur, strict=True)
     if action == "afa_near":
-        want = {int(x) for x in body.get("ids") or [] if isinstance(x, int) or (isinstance(x, str) and x.lstrip("-").isdigit())}
+        ids = body.get("ids")
+        want = {int(x) for x in (ids if isinstance(ids, list) else []) if isinstance(x, int) or (isinstance(x, str) and x.lstrip("-").isdigit())}
         near = ((reg or {}).get("near") or {}).get("ids") or []
         moved = [i for i in near if i in want and i in books]
         if not moved:
@@ -10163,7 +10164,10 @@ def make_handler(app: App):
                     return self._json(400, {"error": str(e)})
             elif aktion == "calc_save":
                 k = body.get("calc") or {}
+                if not isinstance(k, dict) or not isinstance(k.get("inputs") or {}, dict) or not isinstance(k.get("name") or "", str):
+                    return self._json(400, {"error": tr("s_objekt_eingaben_ungueltig")})
                 eing = k.get("inputs") or {}
+                realestate.normalize(eing)                                                 # (its own partners too, where the area's count)
                 realestate.berechne(property_inputs(cfg, im, eing), date.today())          # validiert
                 kid = str(k.get("id") or "")
                 existing = next((x for x in im["calcs"] if str(x.get("id")) == kid), None) if kid else None
@@ -10191,7 +10195,7 @@ def make_handler(app: App):
                 # its leases (leases.py): saved as read -- checked, every field present --, a rent change Kontor proposes entered
                 # only by this click
                 lst_l = im.setdefault("leases", [])
-                lid = str(body.get("lease_id") or (body.get("lease") or {}).get("id") or "")
+                lid = str(body.get("lease_id") or (body["lease"].get("id") if isinstance(body.get("lease"), dict) else "") or "")
                 cur = next((x for x in lst_l if str(x.get("id")) == lid), None) if lid else None
                 try:
                     if aktion == "lease_save":

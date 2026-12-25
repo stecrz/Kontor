@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.346 (2026-12-25 20:38)
+- Immobilien: Angaben der falschen Art in Kalkulation, Mietvertrag, Anlagenverzeichnis und Nebenkosten werden mit einer Meldung abgelehnt – vorher scheiterte die Anfrage mit einem Fehler, oder sie wurden so gespeichert
+- Immobilien: Ein Name, der „true“ oder „false“ lautet, bleibt in der Kalkulation ein Name
+- Sicherung: Enthält eine zurückgespielte Sicherung leere gelernte Muster, entsteht der Bericht trotzdem
+- Nachtlauf: Auch jeder Wert jeder Angabe, die eine Seite selbst speichert (Kalkulation, Mietvertrag, Anlagenverzeichnis, Nebenkosten, Belege, Zugang, Sicherung), wird durchprobiert
+
 ## 3.18.345 (2026-12-25 20:30)
 - Steuer, Immobilien & Übersicht: Seiten und Excel-Dateien, die auf unveränderten Daten beruhen, stehen beim nächsten Öffnen sofort da
 
