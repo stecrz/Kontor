@@ -51,7 +51,8 @@ jobs:
           - {name: "Cashflow · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_add_up", fixed: "1000"}
           - {name: "Sparen je Bank (Depots, Festgeld, Sparpläne bei mehreren Banken) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_saving_by_bank", fixed: "1000"}
           - {name: "Planung · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans", fixed: "1000"}
-          - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations", fixed: "1000"}
+          - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations_loans", fixed: "1000"}
+          - {name: "Kalkulationsdarlehen mit wechselndem Zins · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations_whose_rate", fixed: "1000"}
           - {name: "Immobilienkalkulation (AfA, Darlehen, Verkauf, Rendite) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_calculations", fixed: "1000", minutes: "60"}
           - {name: "Abschreibung (Anlagenverzeichnis: Gebäude, Grund und Boden, Inventar, GWG, § 82b, 15-%-Grenze, Aufteilung je Buchung, Verkauf) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_depreciation", fixed: "1000"}
           - {name: "Nebenkostenabrechnung (Schlüssel, Leerstand, Verbrauch mit Grundkosten, direkt, Umsatzsteuer, Vorauszahlungen, neue Vorauszahlung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_service_charges", fixed: "1000"}

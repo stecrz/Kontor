@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.362 (2026-12-25 22:57)
+- Nachtlauf: Kalkulationsdarlehen mit wechselndem Zins hat einen eigenen Job
+
 ## 3.18.361 (2026-12-25 22:56)
 - Tests: Der Browser-Test der Planung wartet, bis die Zahlen geladen sind
 
