@@ -19818,6 +19818,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("dialog", lambda x: x.accept())
                 pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-next"); quiet(pg)
                 names = {x["id"]: x["name"] for x in app.config["areas"]}
+                import test_tour as TT
+                self.assertEqual(pg.evaluate(TT.PLACES, TT.described()), [])          # (the card of both, too)
                 # (today: 04.11.2026) October's return and the fixed rate stand under "Offen": next is what comes after them
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.ov-next a.ov-todo-i:not(.ov-next-h)')].map(a => a.textContent)")[0], "10.12.Umsatzsteuer Nov 26 · %s›" % names[ga])
                 self.assertFalse(pg.evaluate("[...document.querySelectorAll('.ov-next a.ov-todo-i:not(.ov-next-h)')].some(a => /Okt|Zinsbindung|Alt/.test(a.textContent))"))

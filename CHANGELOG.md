@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.325 (2026-12-25 17:33)
+- Übersicht: Rechtsklick auf die Karte „Offen“ und die nächsten Termine erklärt sie wieder
+
 ## 3.18.324 (2026-12-25 17:18)
 - Tempo: Nach einer neuen Buchung, Zuordnung oder Einstellung rechnet Kontor bei großen Datenmengen zwei- bis viermal so schnell neu, gleiche Zahlen
 - Entwicklung: Werkzeug, das jede Antwort vor und nach einer Tempo-Änderung vergleicht

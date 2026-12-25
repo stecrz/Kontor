@@ -34,6 +34,12 @@ DEVICES = {"mac": {"viewport": {"width": 1440, "height": 900}},
 # tables, the menu's section titles, small grey notes, green amounts in light mode) are below it -- the user decides first.
 CONTRAST_ENFORCED = False
 
+
+def described():
+    """The places docs/ui describes."""
+    return sorted(assistant.screen_notes(os.path.join(os.path.dirname(__file__), "..", *assistant.SCREEN_DIR)))
+
+
 # every table, chart and card a right click can land on lies in a place Kontor describes for the assistant (data-ex, docs/ui) --
 # on the pages the assistant may read (never settings, log, setup or its own panel)
 PLACES = r"""(known => {
@@ -1023,7 +1029,7 @@ class PageTourTest(unittest.TestCase):
 
     def tour(self, browser, engine):
         problems, contrast, pages = [], {}, set()
-        known = sorted(assistant.screen_notes(os.path.join(os.path.dirname(__file__), "..", *assistant.SCREEN_DIR)))
+        known = described()
         self.app.config.setdefault("ui", {})["language"] = "de"
         for device, theme, lang in VIEWS:
             if lang != "de":

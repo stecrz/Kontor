@@ -7,6 +7,9 @@ the iPhone one below the other – the figures are the same. The same figures in
 Bilanz, Vermögensstruktur and Vermögensaufbau in the balance sheet table, Vermögensbrücke and Monatlicher Cashflow in their
 charts in Cashflow (period: the last 12 months).
 
+## overview.start — Willkommen
+Before the setup is done nothing is reckoned yet: this card alone, with the way into the setup.
+
 ## overview.nw — Nettovermögen
 Net worth of the area at each month end over the last twelve closed months: 13 points – the month end a year before the last
 closed month and the twelve after it – as a gold line over a pale area, drawn through the month ends as a rounded curve (as in the balance sheet's chart); a dot marks the

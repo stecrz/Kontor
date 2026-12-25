@@ -966,6 +966,9 @@ class Walk:
                 self.problem("„Bewegung reduzieren“: gleitet trotzdem (%s)" % x)
         for x in self.js(HALF_DONE)[:3]:
             self.problem("halb fertig geblieben: %s" % x)
+        if self.js("S.tab") == "overview":          # with and without something open, with and without dates to come: every card described
+            for x in self.js(TT.PLACES, TT.described())[:3]:
+                self.problem("nicht beschrieben (data-ex, docs/ui): %s" % x)
         if self.js("[...document.querySelectorAll('#main > div')].some(d => d.classList.contains('fade') || d.getAnimations().some(a => a.animationName === 'fade'))"):
             self.problem("die Seite blendet ein (was so oft geschieht, kommt sofort)")
         r = self.js(LAYOUT)
