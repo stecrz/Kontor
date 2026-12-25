@@ -1955,7 +1955,7 @@ class ReleaseScript(unittest.TestCase):
         differing = script.differing
         base = ("import os\n\nN = 3\n\n\ndef helper():\n    return N\n\n\nclass A(unittest.TestCase):\n    def setUp(self):\n        self.x = 1\n\n"
                 "    def test_a(self):\n        pass\n\n    def test_b(self):\n        pass\n\n\nclass B(A):\n    def test_b(self):\n        self.x\n\n\n"
-                "def test_alone():\n    pass\n")
+                "def test_alone():\n    helper()\n")
         for old, new, found in [
                 ("", "", set()),
                 ("    def test_a(self):\n        pass", "    def test_a(self):\n        self.x = 2", {("A", "test_a"), ("B", "test_a")}),       # inherited too
@@ -1964,10 +1964,11 @@ class ReleaseScript(unittest.TestCase):
                 ("    def test_a(self):\n        pass", "    def test_a(self):\n        # why\n\n        pass", set()),                        # a comment
                 ("import os\n", "import os\nimport re\n\n\ndef more():\n    pass\n", set()),                                            # only new beside them
                 ("import os\n", "import re\n", set()),
-                ("def test_alone():\n    pass", "def test_alone():\n    assert N", {("", "test_alone")}),
-                ("def test_alone():\n    pass", "class C(unittest.TestCase):\n    def test_c(self):\n        pass", {("C", ""), ("C", "test_c")}),
-                ("N = 3", "N = 4", None), ("    return N", "    return 7", None), ("import os\n", "import os\nos.environ['X'] = '1'\n", None),
-                ("def helper", "def other", None), ("def test_alone():\n    pass", "class C(A):\n    browser = 'webkit'", None),                  # (a class that only inherits)
+                ("def test_alone():\n    helper()", "def test_alone():\n    assert N", {("", "test_alone")}),
+                ("def test_alone():\n    helper()", "class C(unittest.TestCase):\n    def test_c(self):\n        pass", {("C", ""), ("C", "test_c")}),
+                ("N = 3", "N = 4", {("", "test_alone")}), ("    return N", "    return 7", {("", "test_alone")}),                                  # who names it, by way of a helper too
+                ("def helper", "def other", {("", "test_alone")}), ("import os\n", "import os\nos.environ['X'] = '1'\n", None),
+                ("def test_alone():\n    helper()", "class C(A):\n    browser = 'webkit'", None),                  # (a class that only inherits)
                 ("N = 3", "N = (", None)]:
             with self.subTest(new=new):
                 self.assertIn(old, base); self.assertEqual(differing(base, base.replace(old, new, 1)), found)

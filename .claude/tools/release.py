@@ -97,13 +97,15 @@ NIGHT_HELPERS = ("tests/data_worlds.py",)                           # ... or for
 PROGRAM = re.compile(r"^(src/.+\.(py|jxa|swift)|web/app\.js|kontor\.py)$")
 WHY = {"night": "", "gone": []}                                     # --ohne-nachtlauf, --test-entfernt: said in the version's commit
 GREEN = os.path.join(STATE, "green.json")                           # the last green check: the main it ran on, the own files, --tests
-FULL_AGAIN = ("tests/affected.py", "tests/conftest.py", ".claude/tools/release.py")   # what picks the checks: changed on main -> all again
+FULL_AGAIN = ("tests/affected.py", "tests/conftest.py")              # what picks the checks: changed on main -> all again
+PICKS = 1                                                           # ... and the rules here by which they are picked: +1 when they pick more than before -> all again, for every chat
 JOBS = int(os.environ["KONTOR_CHECK_JOBS"]) if os.environ.get("KONTOR_CHECK_JOBS", "").isdigit() else 0
 JOBS = max(1, JOBS or min(4, os.cpu_count() or 1))                  # test runs side by side
 TOOK = os.path.join(STATE, "took.json")                             # seconds per test run: the longest start first
 TOOK_TESTS = os.path.join(STATE, "took-tests.json")                 # seconds per test (pytest's report of each run): how a long file is split
 MEASURED = os.path.join(ROOT, ".claude", "tools", "test_times.json")  # both, measured once, in the repository: every chat starts in a fresh clone
 LONG_FILE = 150                                                     # a test file that took longer: its classes in several runs
+SHORT_FILE = 60                                                     # ... in which a test file that takes longer runs only what either side changed
 SHORT = float(os.environ.get("KONTOR_SHORT_SECONDS", "300"))       # overtaken, and checking again what the newer versions touch would take longer: the short check (short_runs)
 PAGES = "tests/test_e2e.py"                                         # the page tests: in a browser here too when the page changed (page_runs)
 PAGE_PART = 6                                                       # tests per run of a big class of them: no run holds the others up ...
@@ -294,7 +296,7 @@ def since_green(own, extra, main):
     except (OSError, ValueError):
         return None
     was = green.get("own")
-    if green.get("extra") != extra or not isinstance(was, dict) or set(was) != set(own) or not green.get("main"):
+    if green.get("extra") != extra or green.get("picks", 1) != PICKS or not isinstance(was, dict) or set(was) != set(own) or not green.get("main"):
         return None
     if git("merge-base", "--is-ancestor", green["main"], main).returncode != 0:
         return None
@@ -351,9 +353,10 @@ def at(rev, path):
 
 def differing(old, new):
     """The tests that differ between two texts of a test file: {(class or "", test)}, (class, "") for all of a class (its setUp or
-    a helper in it changed, or the class is new) -- with every class that inherits from it --, None for the whole file (what its
-    tests share changed: a helper, a constant, or a class without tests). Comments and places do not count; what is only new
-    beside the tests (a helper, an import) has no old test that knows it."""
+    a helper in it changed, or the class is new) -- with every class that inherits from it --, None for the whole file (a statement
+    beside the tests changed that has no name). A helper, a constant or a class without tests that changed: the tests that name it,
+    also by way of another helper. Comments and places do not count; what is only new beside the tests (a helper, an import) has
+    no old test that knows it."""
     is_test = lambda n: isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")
 
     def parts(text):
@@ -377,9 +380,18 @@ def differing(old, new):
     except (SyntaxError, ValueError):
         return None
     imports = ("Import(", "ImportFrom(")                             # (an import gone: pyflakes says whether it is missed)
-    if any(s1.get(k) != v for k, v in s0.items() if not k.startswith(imports)) or any(not v[1] for k, v in s1.items() if k not in s0):
+    changed = {k for k, v in s0.items() if s1.get(k) != v and not k.startswith(imports)}
+    if any(not k.isidentifier() for k in changed) or any(not v[1] for k, v in s1.items() if k not in s0):
         return None
-    found = {k for k, v in t1.items() if t0.get(k) != v} | {(c, "") for c, v in c1.items() if c0.get(c) != v}
+    uses = lambda dump, names: any("id='%s'" % n in dump for n in names)
+    while True:                                                       # what the changed helpers and constants are used in, helper by helper
+        more = {k for k, v in s1.items() if k not in changed and uses(v[0], changed)}
+        if not more:
+            break
+        if any(not k.isidentifier() for k in more):
+            return None
+        changed |= more
+    found = {k for k, v in t1.items() if t0.get(k) != v or uses(v, changed)} | {(c, "") for c, v in c1.items() if c0.get(c) != v or uses(v, changed)}
     while True:                                                       # the classes that inherit what differs
         more = {(c, t) for c, over in bases.items() for b, t in found if b in over and (c, t) not in t1} - found
         if not more:
@@ -416,7 +428,7 @@ def picked(test, marks, cmd, env):
 
 def short_runs(tests, files, delta, before, main, cmd, env, pages):
     """The short check after being overtaken: the own change was green on `before`, the newer versions (`before`..`main`) were
-    green there without it -- new is only that both meet. What sees that: every test file of up to LONG_FILE seconds that both
+    green there without it -- new is only that both meet. What sees that: every test file of up to SHORT_FILE seconds that both
     touch, whole (among them those of the rules over the whole repository: texts, help, places, data going out), and of the
     longer ones the tests either side wrote or changed (differing) -- the own ones on their code, theirs on the own.
     `env`: the environments without a browser and with one -- the second for the page tests, if they run here (`pages`).
@@ -425,7 +437,7 @@ def short_runs(tests, files, delta, before, main, cmd, env, pages):
     for t in tests:
         seen = pages and t == PAGES
         whole = (lambda: page_runs(cmd, env[1])) if seen else (lambda: file_runs(t, cmd, env[0]))
-        if not seen and known.get(t[6:-3], 0) <= LONG_FILE:
+        if not seen and known.get(t[6:-3], 0) <= SHORT_FILE:
             runs += whole()
             continue
         marks = [differing(at(a, t), at(b, t)) for there, a, b in ((delta, before, main), (files, main, None)) if t in there]
@@ -888,7 +900,7 @@ def background(key, extra):
         ok, text = False, "Dateien während der Prüfung geändert – denselben Befehl erneut."
     if ok and plan.get("main"):
         with open(GREEN + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"main": plan["main"], "own": plan["own"], "extra": extra}, f)
+            json.dump({"main": plan["main"], "own": plan["own"], "extra": extra, "picks": PICKS}, f)
         os.replace(GREEN + ".tmp", GREEN)
     with open(os.path.join(STATE, key + ".json.tmp"), "w", encoding="utf-8") as f:
         json.dump({"ok": ok, "text": text}, f)

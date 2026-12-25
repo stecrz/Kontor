@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.333 (2026-12-25 18:55)
+- Entwicklung: Nach fremden Versionen dauert das Nachprüfen nur noch wenige Minuten statt gut zehn
+
 ## 3.18.332 (2026-12-25 18:52)
 - Dauerrechnung: Mit Umsatzsteuer ist die PDF jetzt zugleich eine E-Rechnung (ZUGFeRD nach EN 16931), wie sie gegenüber Firmen ab 2027 schrittweise Pflicht wird – dem Mieter die Datei selbst schicken, keinen Ausdruck
 - Dauerrechnung: Fehlt etwas für die E-Rechnung, etwa Postleitzahl und Ort in der Anschrift des Mieters, steht es vor dem Erstellen am Vertrag
