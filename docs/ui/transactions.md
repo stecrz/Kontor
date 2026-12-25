@@ -103,6 +103,13 @@ twelfth of the chart's height and most of it is the account's (not where a trans
 day: the largest named, "und N weiteren". Touching it lists each with its balance that evening. "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading ("Diagramm") hides
 or shows the chart; kept on this device.
 
+## transactions.meaning — Nach Bedeutung
+Beside the number of search results, only with a search of plain words and the assistant's model for finding by meaning: up to five
+counterparties whose bookings (within the other filters) fit the search by meaning though the word is not in them – at least half of
+a counterparty's bookings, compared by name and purpose; in brackets how many bookings the click shows (a search for the name,
+within the other filters – also of longer names that contain it, and transfers). Not in the list and its number. "Alle" shows them
+together with the results of the words (not offered with search options set). Transfers and Kontor's own bookings do not count for the fit.
+
 ## transactions.hits — Umsätze, Suchergebnisse
 "N Umsätze" – with a filter set (transactions.filters; an area alone is none) "N Suchergebnisse": N = transactions matching all
 filters. Right beside it "Filter aufheben" while a filter is set or an account is chosen. The list

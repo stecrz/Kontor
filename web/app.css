@@ -1380,6 +1380,13 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
 .kz-bar { flex:0 0 140px; height:6px; border-radius:3px; background:var(--line-2); overflow:hidden; }
 .kz-bar > i { display:block; height:100%; background:var(--pos); border-radius:3px; }
 @media (max-width:700px) { .kz-prog .kz-bar { flex-basis:100%; } }          /* iPhone: the bar across, its words below */
+/* what fits a search by its meaning, beside its hits (meantLine): quiet links, one line at the Mac */
+.such-sinn { min-width:0; color:var(--muted); } .such-sinn:empty { display:none; } .toolbar > .sp.such-sinn:empty { display:block; }
+.such-sinn button { background:none; border:0; padding:1px 2px; font:inherit; color:var(--accent-fg); cursor:pointer; box-shadow:none; } .such-sinn button:hover { text-decoration:underline; background:none; }
+.such-sinn button:focus-visible { outline-offset:-2px; }
+.ums-tools:has(.such-sinn:not(:empty)) .ums-hits { flex:0 0 auto; }
+.ums-tools .such-sinn:not(:empty), .help-top .such-sinn:not(:empty) { flex:1 1 0; display:flex; gap:4px; align-items:baseline; white-space:nowrap; } .such-sinn > * { flex:none; } .such-sinn > .sinn-l { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width: 900px) { .help-top { flex-wrap:wrap; } .ums-tools .such-sinn:not(:empty), .help-top .such-sinn:not(:empty) { flex:1 0 100%; order:9; display:block; white-space:normal; } }
 .toolbar .ums-hits { flex:1 1 0; min-width:min-content; white-space:nowrap; } .ums-hits .uh-x { margin-left:4px; padding:2px 6px; }          /* the count and "Filter aufheben" beside it in one line, never broken -- the buttons beside them stay in the row while both fit, else they wrap below
 /* the lists of bookings and transactions at the iPhone: date, name or account and the amount in view without scrolling sideways -- a booking on two lines, a
    transaction's account below the name, the balance (one account chosen) below the amount, the purpose in one line further right (bookings) or in
