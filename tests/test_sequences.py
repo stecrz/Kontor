@@ -210,11 +210,13 @@ class Sequence:
         self.paper_rnd = random.Random("receipts' fields %d" % seed)       # its own as well: a receipt's fields, exports, packages
         self.phone_rnd = random.Random("iPhone %d" % seed)      # its own as well: a step's changes from an added iPhone
         self.phone, self.from_phone = None, False   # (the iPhone once it is added; its step is on)
+        self.at_once, core.ALL_AT_ONCE = core.ALL_AT_ONCE, random.Random("at once %d" % seed).choice((0, core.ALL_AT_ONCE))      # (a quick sync reads all in one go where most is the rules' accounts, or each of those on its own)
         self.run = Running(self.w)
         self.run.app.mm_ready = lambda: not self.offline_mm     # (as at the Mac: closed, its process is not there)
         self.check_writes(sync=True)
 
     def close(self):
+        core.ALL_AT_ONCE = self.at_once
         if self.phone:
             self.phone.close()
         self.run.close()

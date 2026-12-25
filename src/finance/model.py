@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Context, Decimal
 from functools import lru_cache
+from operator import attrgetter
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from mm_bridge import local_date, local_datetime
@@ -175,13 +176,21 @@ def _ref(v: Any) -> str:
     return "" if s.upper() == "NOTPROVIDED" else s[:140]
 
 
-def tx_from_export(raw: List[Dict[str, Any]]) -> List[Tx]:
+_TX_VALUES = attrgetter(*(f.name for f in dataclasses.fields(Tx)))
+
+
+def tx_from_export(raw: List[Dict[str, Any]], known: Optional[Dict[bytes, tuple]] = None) -> List[Tx]:
+    """The transactions of MoneyMoney's export. known: what each text of a transaction came to, noted here -- those the export
+    already took from there (mm_plist) are a tuple: the values only, never a Tx (Kontor changes the category of those it holds)."""
     out: List[Tx] = []
     for r in raw:
+        if type(r) is tuple:
+            out.append(Tx(*r))
+            continue
         bd = local_date(r.get("bookingDate"))
         if bd is None:
             continue
-        out.append(Tx(
+        t = Tx(
             id=int(r.get("id") or 0),
             account_uuid=str(r.get("accountUuid") or ""),
             booking_date=bd,
@@ -201,7 +210,11 @@ def tx_from_export(raw: List[Dict[str, Any]]) -> List[Tx]:
             e2e=_ref(r.get("endToEndReference")),
             mandate=_ref(r.get("mandateReference")),
             creditor_id=_ref(r.get("creditorId")),
-        ))
+        )
+        out.append(t)
+        mark = getattr(r, "mark", None) if known is not None else None
+        if mark is not None:
+            known[mark] = _TX_VALUES(t)
     out.sort(key=lambda t: (t.booking_date, t.id))
     return out
 

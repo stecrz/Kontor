@@ -482,6 +482,7 @@ def earliest_needed(config: dict, today: date) -> date:
 
 
 INCREMENT_DAYS = 30          # quick read: only the last 30 days of transactions, older ones come from the last full read
+ALL_AT_ONCE = 10000          # from so many transactions on in the booking rules' accounts, and more there than elsewhere: all read in one go
 RECHECK_HOURS = 12           # a balance the quick read cannot explain triggers a full read at most this often
 
 
@@ -780,7 +781,7 @@ def fetch(bridge: Bridge, config: dict, today: date, with_portfolio: bool = Fals
     """Konten, Umsaetze und ggf. Depotbestaende aus MoneyMoney lesen. progress(schritt) meldet den laufenden Schritt.
     full=False und ein vollstaendiger letzter Stand (base, gleicher Zeitraum): nur die letzten INCREMENT_DAYS Tage lesen und
     mit den aelteren Umsaetzen aus base zusammenfuehren. Aenderungen an aelteren Umsaetzen in MoneyMoney kommen mit dem
-    naechsten vollstaendigen Lesen (siehe App.full_read_due).
+    naechsten vollstaendigen Lesen (siehe App.full_read_due); the accounts of the booking rules are read in full each time.
     Used only when MoneyMoney did not change meanwhile: its list of accounts (balances, fetch times) after the read is the one
     before it -- else a fetch running there may have left the balance of before and the transactions of after (or the other way
     round). Then read again, SETTLE_TRIES times in all; changed every time: MoneyMoneyBusy, nothing read is used."""
@@ -796,27 +797,39 @@ def fetch(bridge: Bridge, config: dict, today: date, with_portfolio: bool = Fals
 def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool, progress: Optional[Callable[[str], None]],
                 base: Optional[Ledger], full: bool) -> Ledger:
     step = progress or (lambda _s: None)
+
+    def read(frm: date) -> List[Tx]:
+        step("transactions")
+        raw = read_transactions(bridge, frm, today, known=known)
+        step("parse")
+        return tx_from_export(raw, known)
     step("accounts")
     accounts = accounts_from_export(bridge.export_accounts())
     since = earliest_needed(config, today)
-    inc = None
+    inc, uu, whole, known = None, set(), None, {}
     if not full and base is not None and getattr(base, "since", None) == since and getattr(base, "full_at", None):
         inc = max(since, today - timedelta(days=INCREMENT_DAYS))
-    step("transactions")
-    raw = read_transactions(bridge, inc or since, today)
-    step("parse")
-    txs = tx_from_export(raw)
-    del raw
-    n_read = len(txs)
+        # (a quick read takes a transaction MoneyMoney gives as before from the reads before it; a full one works out each anew)
+        known = getattr(base, "known", None) or known
+        # the accounts the booking rules read or book are always read in full: the rules never plan on an older state of them
+        # (a booking with an old date added, changed or deleted there since the last full read) -- mostly few and small
+        try:
+            uu = rule_accounts(Ledger(accounts, []), config)
+        except Exception:  # pragma: no cover - a broken reference: the checks name it, the quick read stands
+            uu = set()
+        # ... where most transactions are theirs (a large company): all of them in one go instead of each account on its own.
+        # A quick read all the same (the last full read keeps its time, the patterns are learned at the next one)
+        theirs = sum(1 for t in base.txs if t.account_uuid in uu) if uu else 0
+        if theirs >= ALL_AT_ONCE and theirs * 2 > len(base.txs):
+            whole = read(since)
+    txs = read(inc or since) if whole is None else [t for t in whole if t.booking_date >= inc]
+    n_read = len(txs if whole is None else whole)
     if inc:
         bad = unexplained_balances(base, accounts, txs, inc)
         if bad and datetime.now() - base.full_at >= timedelta(hours=RECHECK_HOURS):
             log.info("Quick read does not explain the balance of %d account(s) -- reading all transactions", len(bad))
-            step("transactions")
-            raw = read_transactions(bridge, since, today)
-            step("parse")
-            txs = tx_from_export(raw)
-            del raw
+            known = {} if whole is None else known          # (a full read: each transaction worked out anew)
+            txs = read(since) if whole is None else whole
             n_read, inc = len(txs), None
         elif bad:
             log.info("Quick read does not explain the balance of %d account(s); last full read %s, next one later",
@@ -825,23 +838,14 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
         moved = recategorized(base, txs)
         if moved:
             log.info("%d transaction(s) moved to another category in MoneyMoney -- reading all transactions", moved)
-            step("transactions")
-            raw = read_transactions(bridge, since, today)
-            step("parse")
-            txs = tx_from_export(raw)
-            del raw
+            known = {} if whole is None else known
+            txs = read(since) if whole is None else whole
             n_read, inc = len(txs), None
     if inc:
-        txs = _base_txs(base, accounts, {t.id for t in txs}, inc, txs) + txs
-        # the accounts the booking rules read or book are always read in full: the rules never plan on an older state of them
-        # (a booking with an old date added, changed or deleted there since the last full read) -- they are few and small
-        try:
-            uu = rule_accounts(Ledger(accounts, []), config)
-        except Exception:  # pragma: no cover - a broken reference: the checks name it, the quick read stands
-            uu = set()
-        if uu:
+        txs = whole if whole is not None else _base_txs(base, accounts, {t.id for t in txs}, inc, txs) + txs
+        if uu and whole is None:
             step("transactions")
-            fresh, got = _read_accounts(bridge, since, uu, today)
+            fresh, got = _read_accounts(bridge, since, uu, today, known)
             txs = [t for t in txs if t.account_uuid not in got] + fresh
             n_read += len(fresh)
         txs.sort(key=lambda t: (t.booking_date, t.id))
@@ -849,6 +853,7 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
     ledger.since = since
     ledger.full_at = base.full_at if inc else datetime.now()
     ledger.incremental = bool(inc)
+    ledger.known = known
     ledger.portfolios = {}
     if with_portfolio:
         step("portfolios")
@@ -859,8 +864,8 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
                 except MoneyMoneyError as e:
                     log.info("Portfolio %s: no holdings data (%s)", a.uuid[:8], str(e)[:80])
     log.info("MoneyMoney: %d accounts, %d transactions since %s%s, %d portfolios", len(accounts), len(txs), since,
-             (" (read from %s: %d, older from last full read %s)" % (inc, n_read, base.full_at.strftime("%Y-%m-%d %H:%M"))) if inc
-             else " (full read)", len(ledger.portfolios))
+             (" (read from %s: %d, older from last full read %s)" % (inc, n_read, base.full_at.strftime("%Y-%m-%d %H:%M"))) if inc and whole is None
+             else " (all read in one go)" if inc else " (full read)", len(ledger.portfolios))
     ledger.fp = fingerprint(ledger)          # Fingerabdruck des frischen Stands (vor Probelauf-Buchungen, die Salden veraendern)
     ledger.acc_sig = account_sig(accounts)   # Kontenstand dieses Lesens (Vergleich fuer den Schnellabgleich)
     return ledger
@@ -899,17 +904,19 @@ SPLIT_DAYS = 31           # MoneyMoney answering nothing for a period: read in h
 _SPAN: Dict[Optional[str], int] = {}       # after a split: the longest piece that worked (by account; None: all) -- where the next read starts
 
 
-def read_transactions(bridge: Bridge, since: date, today: date, account: Optional[str] = None) -> List[Dict[str, Any]]:
+def read_transactions(bridge: Bridge, since: date, today: date, account: Optional[str] = None,
+                      known: Optional[Dict[bytes, tuple]] = None) -> List[Dict[str, Any]]:
     """All transactions since `since` (of one account) as MoneyMoney exports them: in one go -- where it answers nothing
     (MoneyMoneyEmpty: too much at once), the period in halves, as often as needed, down to SPLIT_DAYS; still nothing then: an
     error naming the period (nothing read is used). Each piece starts on the last day of the one before, so whether MoneyMoney's
     end date counts its day or not, none is missed; a row read twice counts once (one without an id: as often as the piece that
-    has it most often). After a split the next read starts in pieces of the longest one that worked."""
+    has it most often). After a split the next read starts in pieces of the longest one that worked. known (Ledger.known): a
+    transaction in it comes as what it holds (tx_from_export)."""
     pieces: List[List[Dict[str, Any]]] = []
 
     def part(lo: date, hi: Optional[date]) -> None:
         try:
-            got = bridge.export_transactions(lo, hi, account=account)
+            got = bridge.export_transactions(lo, hi, account=account, **({"known": known} if known is not None and getattr(bridge, "by_text", False) else {}))
         except MoneyMoneyEmpty:
             end = hi or max(today, lo)
             if (end - lo).days <= SPLIT_DAYS:
@@ -940,7 +947,8 @@ def read_transactions(bridge: Bridge, since: date, today: date, account: Optiona
     for got in pieces:
         here: Dict[tuple, int] = {}
         for r in got:
-            key = ("id", r.get("id")) if r.get("id") else ("row", repr(sorted(r.items(), key=lambda kv: kv[0])))
+            rid = r[0] if type(r) is tuple else r.get("id")
+            key = ("id", rid) if rid else ("row", repr(r if type(r) is tuple else sorted(r.items(), key=lambda kv: kv[0])))
             here[key] = here.get(key, 0) + 1
             if here[key] > seen.get(key, 0):
                 seen[key] = here[key]
@@ -948,7 +956,7 @@ def read_transactions(bridge: Bridge, since: date, today: date, account: Optiona
     return out
 
 
-def _read_accounts(bridge: Bridge, since: date, uuids: set, today: date) -> Tuple[List[Tx], set]:
+def _read_accounts(bridge: Bridge, since: date, uuids: set, today: date, known: Optional[Dict[bytes, tuple]] = None) -> Tuple[List[Tx], set]:
     """All transactions of some accounts since `since`, one account at a time (only what belongs to it): (transactions, the
     accounts read). An account MoneyMoney does not export on its own keeps what was read before (the rest is still read);
     MoneyMoney locked or gone stops everything as usual."""
@@ -956,13 +964,13 @@ def _read_accounts(bridge: Bridge, since: date, uuids: set, today: date) -> Tupl
     read: set = set()
     for u in sorted(uuids):
         try:
-            rows = read_transactions(bridge, since, today, account=u)
+            rows = read_transactions(bridge, since, today, account=u, known=known)
         except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted):
             raise
         except MoneyMoneyError as e:
             log.warning("Account %s not read on its own (%s) -- kept as read before", u[:8], str(e)[:80])
             continue
-        out += [t for t in tx_from_export(rows) if t.account_uuid == u]
+        out += [t for t in tx_from_export(rows, known) if t.account_uuid == u]
         read.add(u)
     return out, read
 
@@ -973,7 +981,7 @@ def refresh_accounts(bridge: Bridge, base: Ledger, config: dict, today: date, uu
     since = getattr(base, "since", None) or earliest_needed(config, today)
     for n in range(SETTLE_TRIES):                 # as fetch: only a read MoneyMoney did not change meanwhile
         now = accounts_from_export(bridge.export_accounts())
-        fresh, got = _read_accounts(bridge, since, uuids, today)
+        fresh, got = _read_accounts(bridge, since, uuids, today, getattr(base, "known", None))
         if account_sig(accounts_from_export(bridge.export_accounts())) == account_sig(now):
             break
         log.info("MoneyMoney changed while Kontor read it (%d of %d)", n + 1, SETTLE_TRIES)

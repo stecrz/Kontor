@@ -17,12 +17,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-import plistlib
 import re
 import subprocess
 import time
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
+import mm_plist
 from i18n import tr
 
 log = logging.getLogger("kontor.bridge")
@@ -128,6 +128,8 @@ def read_names(rows: Any, keys, keep: bool = False) -> Any:
 
 
 class Bridge:
+    by_text = True          # export_transactions takes known (a stand-in without it is asked without)
+
     def __init__(self, dry_run: bool = True, timeout: int = TIMEOUT_SECONDS):
         self.dry_run = dry_run
         self.timeout = timeout
@@ -174,12 +176,12 @@ class Bridge:
         return r.stdout
 
     @staticmethod
-    def _plist(text: str) -> Any:
+    def _plist(text: str, known: Optional[Dict[bytes, Any]] = None) -> Any:
         text = text.strip()
         if not text:
             raise MoneyMoneyEmpty(tr("s_leere_antwort_von_moneymoney"))
         try:
-            return plistlib.loads(text.encode("utf-8"))
+            return mm_plist.loads(text, known)
         except Exception as e:
             raise MoneyMoneyError(tr("s_antwort_ist_keine_property_list") % e)
 
@@ -206,13 +208,14 @@ class Bridge:
         return read_names(raw, ("name", "path"), keep=True) if isinstance(raw, list) else []
 
     def export_transactions(self, from_date: date, to_date: Optional[date] = None,
-                            account: Optional[str] = None) -> List[Dict[str, Any]]:
+                            account: Optional[str] = None, known: Optional[Dict[bytes, Any]] = None) -> List[Dict[str, Any]]:
+        """known: what the reads before made of each transaction (mm_plist) -- one whose text is the same comes as that."""
         args: Dict[str, Any] = {"fromDate": from_date.isoformat(), "as": "plist"}
         if to_date is not None:
             args["toDate"] = to_date.isoformat()
         if account:
             args["fromAccount"] = account
-        raw = self._plist(self._call("exportTransactions", args))
+        raw = self._plist(self._call("exportTransactions", args), known)
         if isinstance(raw, dict):
             raw = raw.get("transactions", [])
         if not isinstance(raw, list):

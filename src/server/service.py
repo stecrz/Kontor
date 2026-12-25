@@ -2654,6 +2654,7 @@ class App:
                 # (only now: the key of the fetch times' answer -- abruf -- is the read time; set before, a status asked in
                 #  between kept the old times under the new key)
                 self.ledger_time, self.ledger_from_cache = datetime.now(), False
+                old.known = getattr(ledger, "known", None) or getattr(old, "known", None)          # (what that read made of each transaction, for the next ones)
                 newer = getattr(ledger, "full_at", None)
                 if newer and (getattr(old, "full_at", None) is None or old.full_at < newer):
                     old.full_at, old.since = newer, getattr(ledger, "since", None)

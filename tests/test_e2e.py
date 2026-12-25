@@ -1632,6 +1632,46 @@ class IncrementalReadTests(unittest.TestCase):
         self.assertEqual(core.prune_account_settings(cfg4, led), cfg4)
 
 
+class ReadAtOnceTests(IncrementalReadTests):
+    """The same where most transactions lie in the accounts of the booking rules (a large company): the quick read takes all of
+    them in one go -- what it says, when all counts as read and when the patterns are learned stays as with each account alone."""
+    def setUp(self):
+        super().setUp()
+        self.whole = lambda led, cfg: {a.uuid for a in led.accounts.values() if not a.group}
+        for p in (mock.patch.object(core, "ALL_AT_ONCE", 1), mock.patch.object(core, "rule_accounts", self.whole)):
+            p.start(); self.addCleanup(p.stop)
+
+    def reads(self, base):
+        """(the state, the reads of MoneyMoney's transactions: (from, the account or None))"""
+        got = []
+
+        class Counting(MockBridge):
+            def export_transactions(self, since, until=None, account=None, **kw):
+                got.append((since, account))
+                return super().export_transactions(since, until, account=account, **kw)
+        return core.fetch(Counting(True), self.cfg, TODAY, base=base, full=False), got
+
+    def test_one_read(self):
+        full = core.fetch(MockBridge(True), self.cfg, TODAY)
+        led, got = self.reads(full)
+        self.assertEqual(got, [(full.since, None)]); self.assertTrue(led.incremental); self.assertEqual(led.full_at, full.full_at)
+        # an old one changed (its name): there at once, as in an account read alone; the state the same as with each alone
+        old = next(t for t in MockBridge.state["txs"] if mm_bridge.local_date(t["bookingDate"]) < TODAY - timedelta(days=60))
+        old["name"] = "Anders als zuvor"
+        led, got = self.reads(full)
+        self.assertEqual((len(got), next(t.name for t in led.txs if t.id == old["id"])), (1, "Anders als zuvor"))
+        with mock.patch.object(core, "ALL_AT_ONCE", len(full.txs) + 1):          # (fewer than that: each account on its own)
+            alone, got = self.reads(full)
+        self.assertGreater(len(got), 2); self.assertEqual(got[0][0], TODAY - timedelta(days=core.INCREMENT_DAYS))
+        self.assertEqual(core.fingerprint(led), core.fingerprint(alone)); self.assertEqual([t.id for t in led.txs], [t.id for t in alone.txs])
+        self.assertEqual(led.full_at, alone.full_at)
+        # not most of them: as before
+        few = {min(sorted(self.whole(full, None)), key=lambda u: sum(t.account_uuid == u for t in full.txs))}
+        with mock.patch.object(core, "rule_accounts", lambda led, cfg: few):
+            _, got = self.reads(full)
+        self.assertEqual([a for _, a in got], [None] + list(few))
+
+
 class MergedAccountsTests(unittest.TestCase):
     """Konten zusammenfassen (balance.merged): only shown as one row -- the setting is shaped (ids, one combination per account),
     follows deleted and renamed accounts, warns where accounts stand apart; the row adds up to the cent, splits by position,
