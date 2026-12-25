@@ -2328,6 +2328,9 @@ fließt; die Bilanz stimmt mit der des Steuerberaters überein.
 Die Dateien gibt es (Seite Buchhaltung, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
 PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Daraus Bilanz und GuV
 (`statement.py`): jedes Konto nach SKR03/SKR04 oder wie der Nutzer sagt an seinem Posten, jede Abweichung der Bilanzsumme mit Grund.
+Kennzahlen (`figures.py`): Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Nettofinanzschulden, Eigenkapital – mit
+Herleitung, Stand, Quelle und Vorjahr, nur für Zeiträume, die die Dateien belegen; das EBITDA der letzten zwölf Monate für den
+Firmenwert liefert `Books.ebitda`.
 Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
@@ -2335,8 +2338,7 @@ Fertig, wenn
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
 - Posten, die auf keinem Bankkonto stehen (Ware, Forderungen und Zahlungsziele, Verbindlichkeiten, Rückstellungen,
   Gewinnvortrag), in Bilanz und Übersicht erscheinen, gekennzeichnet mit Stand und Quelle; Bilanzsumme abgestimmt;
-- Kennzahlen je Gesellschaft (Umsatz, Rohertrag, EBITDA, Liquidität, Working Capital, Verschuldung) auch bei Hunderttausenden
-  Buchungen schnell da sind;
+- die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
 - der Assistent eigene Werkzeuge für BWA/SuSa, Lohnabrechnungen, Bewertung und Kennzahlen hat;
 - Tests mit erfundenen Exporten; ohne „Alpha“.
 

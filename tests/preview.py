@@ -47,14 +47,17 @@ def accounting_files(app: App) -> list:
     areas = list(accounting_areas(app))
     if not areas:
         return ["0"] * 3
-    c, out, how = W.Company(7), [], dict(bal="marked", opening="marked")
+    old, out, how = W.Company(8, 2025), [], dict(bal="marked", opening="marked")
+    c = W.Company(7, before=old)
     rows, _ = W.trial_balance(c, 10, random.Random(3), **how)
     at = [i for i, r in enumerate(rows) if r and r[0] and r[0][0] == "a"][3:12:4]           # two figures not readable (on a crumpled print)
     rows = [[("t", "1.2?4,56") if i in at and v and v[0] == "c" else v for v in r] for i, r in enumerate(rows)]
     out.append(app.books.add(areas[0], "SuSa Oktober 2026.csv", W.as_csv(rows))["id"])
     rows, _ = W.trial_balance(c, 9, random.Random(3), personal=True, **how)
     app.books.add(areas[0], "SuSa September 2026.xlsx", W.as_excel(rows))
-    rows, _ = W.income_statement(c, 10, W.Company(8, 2025))
+    for m in (10, 12):
+        app.books.add(areas[0], "SuSa 2025-%d.csv" % m, W.as_csv(W.trial_balance(old, m, random.Random(3), **how)[0]))
+    rows, _ = W.income_statement(c, 10, old)
     out.append(app.books.add(areas[0], "BWA 2026-10.xlsx", W.as_excel(rows))["id"])
     text = "Summen- und Saldenliste August 2026\nKonto;Bezeichnung;Saldo A;Saldo B\n1200;Bank;18.500,00;21.250,00\n1400;Forderungen;7.900,00;6.400,00\n8400;Erlöse 19 % USt;-26.400,00;-27.650,00\n"
     out.append(app.books.add(areas[-1], "SuSa August 2026.csv", text.encode("utf-8"))["id"])

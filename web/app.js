@@ -340,7 +340,7 @@ const H = {
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   bericht: t('h_bericht'),
-  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
+  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -348,7 +348,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
-  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
+  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
   bericht: 'report',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
@@ -368,7 +368,7 @@ const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkoste
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
-const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', deadlines: 'deadlines', properties: 'investments', tax: 'tax', accounting: 'accounting', 'accounting/statement': 'accounting-statement',
+const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', deadlines: 'deadlines', properties: 'investments', tax: 'tax', accounting: 'accounting', 'accounting/statement': 'accounting-statement', 'accounting/figures': 'accounting-figures',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
   'accounts/tax': 'tax', 'tax/form': 'tax-form', 'tax/vat': 'tax-vat', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
@@ -376,7 +376,7 @@ const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'ca
 // pages with tabs: the title stays, so the line names the tab it is about ("Belege: …")
 const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
   accounts: {areas: 'mod_areas', '': 'mod_accounts', history: 'kontostaende_tab', positions: 'cashflow_positionen', rules: 'nav_auto_regeln', tax: 'steuer'},
-  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, accounting: {'': 'bu_tab_dateien', statement: 'bu_tab_bilanz'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', advisor: 'steuer_tab_berater'}};
+  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, accounting: {'': 'bu_tab_dateien', statement: 'bu_tab_bilanz', figures: 'bu_tab_kennzahlen'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', advisor: 'steuer_tab_berater'}};
 const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + '/' + sub : tab, id = PAGE_HELP[k]; if (id == null) return '';
   const lab = (SUB_LABEL[tab] || {})[sub || ''], txt = t(`page_${k.replace('/', '_')}`);
   return `<span class="hq page-hq" tabindex="0" data-tip="${esc(lab ? t('tab_zu', t(lab), txt) : txt)}"${id ? ` data-help="${id}"` : ''}>?</span>`; };
@@ -7635,7 +7635,7 @@ function vSteuer() {
 // ---------------------------------------------------------------- Buchhaltung
 // The companies' bookkeeping files (accounting.py): the accountant's trial balance, income statement and statement of values, per company
 // and period -- what Kontor read, whether it adds up, and what it could not read for sure (never a guess: those lines wait here).
-const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: ''};          // typed: what you entered for a line and did not take over yet, by file and line
+const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year'};          // typed: what you entered for a line and did not take over yet, by file and line
 const BU_TYPES = '.csv,.txt,.xlsx,.xlsm,.pdf';
 const buKind = k => k ? t(`bu_${k}`) : t('bu_art_offen');
 // "Januar – Oktober 2026", "Oktober 2026", over the turn of a year both in full
@@ -7661,11 +7661,12 @@ function buTable(files) {
       + `<td><span class="bu-n">${esc(f.name)}</span><div class="small muted">${t('bu_geladen', FD(f.at.slice(0, 10)))}</div></td>`
       + `<td>${f.replaced ? `<span class="pill neutral" title="${esc(t('bu_ersetzt_tip'))}">${t('bu_ersetzt')}</span>` : buState(f)}</td></tr>`).join('') + `</tbody></table></div>`;
 }
-const buTabs = () => subTabs('accounting', [['', t('bu_tab_dateien')], ['statement', t('bu_tab_bilanz')]]);
+const buTabs = () => subTabs('accounting', [['', t('bu_tab_dateien')], ['statement', t('bu_tab_bilanz')], ['figures', t('bu_tab_kennzahlen')]]);
 const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
 const buEnt = areas => `<label>${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
 async function vBuchhaltung(id) {
   if (id === 'statement') return buStatement();
+  if (id === 'figures') return buFigures();
   if (id) {
     try { [BU.r, BU.file] = await Promise.all([api('/api/accounting'), api('/api/accounting/file?id=' + encodeURIComponent(id))]); }
     catch (e) { if (e.status !== 404) throw e; return `<div class="banner err">${esc(e.message)}</div><a href="#accounting">${t('bu_alle')}</a>`; }
@@ -7695,7 +7696,7 @@ async function buStatement() {
   if (!n) return h + `</div><div class="card" data-ex="accounting.statement"><div class="v s">${t('bu_keine_susa')}</div><div class="d"><a href="#accounting">${t('bu_tab_dateien')}</a></div></div>`;
   h += ` <label>${t('bu_stand_monat')} <select id="bu-to">${st.months.map(m => `<option value="${esc(m.to)}"${m.to === n.to ? ' selected' : ''}>${esc(MLL(m.to))}</option>`).join('')}</select></label>
     <label>${t('bu_rahmen')} <select id="bu-chart" ${off}><option value="">${esc(n.chart_by === 'names' ? t('bu_rahmen_erkannt', n.chart) : t(st.chart_set ? 'bu_rahmen_auto' : 'waehlen'))}</option>${['SKR03', 'SKR04'].map(c => `<option value="${c}"${st.chart_set === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>${hq('bu_rahmen')}
-    <label>${t('bu_jahr_ab')} <select id="bu-begins" ${off}><option value="0">${esc(st.begins ? t('bu_rahmen_auto') : t('bu_jahr_auto', MONATE_LANG[(+n.from.slice(5) || 1) - 1]))}</option>${MONATE_LANG.map((m, i) => `<option value="${i + 1}"${st.begins === i + 1 ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>${hq('bu_jahr_ab')}
+    ${buBegins(st.begins, n.from, off)}
     <span class="sp"></span></div>`;
   h += `<div class="small muted" data-ex="accounting.source">${t('bu_quelle')}: <a href="#accounting/${esc(n.id)}" class="bu-n">${esc(n.name)}</a>, ${esc(t('bu_geladen', FD(n.at.slice(0, 10))))}</div>`;
   if (n.nothing) return h + `<div class="note warn" data-ex="accounting.balance-check"><a href="#accounting/${esc(n.id)}">${t('bu_zaehlt_nicht')}</a></div>`;
@@ -7729,6 +7730,49 @@ async function buStatement() {
   h += `<h2>${esc(t('bu_guv', buPeriod(n.from, n.to)))}</h2><div class="wrap auto" data-ex="accounting.income"><table class="plain bu-st"><thead><tr><th>${t('bu_posten')}</th><th class="num">€</th></tr></thead><tbody>${st.layout.income.map(([k, items]) => items.map(item).join('') + total(t(`bu_e_${k}`), n.steps[k])).join('')}</tbody></table></div>`;
   return h;
 }
+// A company's key figures (figures.py): each with its derivation, the files it comes from and the same a year before; what the files do not say is "–".
+const BU_FIG = [['revenue'], ['gross', 'gross_margin'], ['ebitda', 'ebitda_margin'], ['result']], BU_DAY = [['liquidity'], ['working_capital'], ['net_debt'], ['equity', 'equity_ratio']];
+// when the business year of the company begins: as assumed (from: its first month then), or as you say
+const buBegins = (begins, from, off) => `<label>${t('bu_jahr_ab')} <select id="bu-begins" ${off}><option value="0">${esc(begins ? t('bu_rahmen_auto') : t('bu_jahr_auto', MONATE_LANG[(+from.slice(5) || 1) - 1]))}</option>${MONATE_LANG.map((m, i) => `<option value="${i + 1}"${begins === i + 1 ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>${hq('bu_jahr_ab')}`;
+async function buFigures() {
+  BU.r = await api('/api/accounting'); BU.file = null;
+  const areas = buAreas(), none = (a, b) => `<div class="card" data-ex="accounting.figures"><div class="v s">${t(a)}</div><div class="d">${b}</div></div>`;
+  if (!areas.length) return buTabs() + none('bu_keine_gesellschaft', `<a href="#accounts/areas">${t('bu_bereiche')}</a>`);
+  buPick(areas);
+  const st = BU.st = await api(`/api/accounting/figures?area=${encodeURIComponent(BU.ent)}&to=${encodeURIComponent(BU.to || '')}&span=${encodeURIComponent(BU.span)}`), n = st.now;
+  let h = buTabs() + `<div class="toolbar">${buEnt(areas)}`;
+  if (!n) return h + '</div>' + none('bu_keine_zahlen', `<a href="#accounting">${t('bu_tab_dateien')}</a>`);
+  h += ` <label>${t('bu_stand_monat')} <select id="bu-to">${n.months.map(m => `<option value="${esc(m)}"${m === n.to ? ' selected' : ''}>${esc(MLL(m))}</option>`).join('')}</select></label>
+    <label>${t('zeitraum')} <select id="bu-span">${[['year', 'bu_sp_jahr'], ['month', 'bu_sp_monat'], ['12', 'bu_sp_12']].map(([k, l]) => `<option value="${k}"${k === n.span ? ' selected' : ''}>${t(l)}</option>`).join('')}</select></label>${hq('bu_spanne')}
+    ${buBegins(st.begins, n.begin, buOff())}
+    <span class="sp"></span></div>`;
+  const amt = v => v == null ? '–' : F(v), one = v => v.toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1}), pct = v => v == null ? '–' : one(v) + PCT, red = v => v < -0.005 ? ' neg' : '', file = id => n.files[id] || {};
+  const diff = (v, w) => v == null || w == null ? '–' : `${F(v - w)}${w > 0.005 && v > -0.005 ? `<div class="small muted">${esc(pct(Math.round(1000 * (v - w) / w) / 10))}</div>` : ''}`;
+  const src = of => of.map(([id, sign], i) => `${i ? (sign < 0 ? ' − ' : ' + ') : sign < 0 ? '− ' : ''}<a href="#accounting/${esc(id)}">${esc(buKind(file(id).kind))} ${esc(buPeriod(file(id).from, file(id).to))}</a>`).join('');
+  const row = (key, x, prev, share) => { const lab = t(`bu_f_${key}`), open = BU.open.has('f:' + key) && !!x, parts = x ? Object.entries(x.parts) : [];
+    return `<tr data-ex="accounting.figures"><td><button class="disc" data-bo="f:${key}" aria-expanded="${open}" aria-label="${esc(lab)}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}"${x ? '' : ' disabled'}>${open ? '▾' : '▸'}</button>${esc(lab)}</td><td class="num nowrap${x ? red(x.v) : ''}">${amt(x ? x.v : null)}</td><td class="num nowrap${red(prev)}">${amt(prev)}</td><td class="num nowrap">${diff(x ? x.v : null, prev)}</td></tr>`
+      + (open ? parts.map(([k, v]) => `<tr class="ind2 det" data-ex="accounting.derivation"><td>${esc(t(buPart(k)))}</td><td class="num nowrap${red(v)}">${F(v)}</td><td></td><td></td></tr>`).join('')
+        + `<tr class="ind2 det" data-ex="accounting.derivation"><td colspan="4" class="small muted">${t('bu_quelle')}: ${src(x.of)}${x.prev && x.prev.of ? `<br>${t('bu_vorjahr')}: ${src(x.prev.of)}` : ''}${x.mixed ? `<br>${esc(t('bu_y_gemischt'))}` : ''}</td></tr>` : '')
+      + (share ? `<tr class="ind2 small muted" data-ex="accounting.shares"><td>${esc(t(`bu_f_${share}`))}</td><td class="num">${pct(n.shares[share][0])}</td><td class="num">${pct(n.shares[share][1])}</td><td></td></tr>` : ''); };
+  const table = (l, a, b, rows) => `<h2>${esc(l)} ${hq('bu_kennzahlen')}</h2><div class="wrap auto"><table class="plain bu-st bu-fig"><thead><tr><th>${t('bu_kennzahl')}</th><th class="num">${esc(a)}</th><th class="num">${esc(b)}</th><th class="num">${t('bu_veraenderung')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const back = m => m && `${+m.slice(0, 4) - 1}${m.slice(4)}`, day = m => m ? FD(buLast(m)) : t('bu_vorjahr');
+  h += table(t('bu_ertrag'), buPeriod(n.from, n.to), buPeriod(back(n.from), back(n.to)), BU_FIG.map(([k, s]) => row(k, n.flows[k], n.flows[k] && n.flows[k].prev ? n.flows[k].prev.v : null, s)).join(''));
+  // what stands on the day itself: only a trial balance says it
+  if (n.of) { const has = Object.entries(n.beside).filter(([, v]) => Math.abs(v) >= 0.005);
+    h += table(t('bu_stichtag'), day(n.to), day(n.last), BU_DAY.map(([k, s]) => row(k, {...n.stocks[k], of: [[n.of, 1]], prev: n.of_last ? {of: [[n.of_last, 1]]} : null}, n.stocks[k].prev, s)
+      + (k !== 'net_debt' ? '' : `<tr class="ind2 small muted" data-ex="accounting.shares"><td>${esc(t('bu_f_times'))}</td><td class="num">${n.times == null ? '–' : esc(t('bu_mal', one(n.times)))}</td><td></td><td></td></tr>`
+        + has.map(([p, v]) => `<tr class="ind2 small muted" data-ex="accounting.shares"><td>${esc(t('bu_f_daneben', t(buPart(p))))}</td><td class="num">${F(v)}</td><td></td><td></td></tr>`).join(''))).join('')); }
+  else h += `<div class="small muted" data-ex="accounting.figures">${t('bu_ohne_susa')}</div>`;
+  // what to know about these figures: what of the files behind them is still open
+  const why = Object.entries(n.files).flatMap(([id, f]) => { const at = `<a href="#accounting/${esc(id)}">${esc(buKind(f.kind))} ${esc(buPeriod(f.from, f.to))}</a>: `;
+    return [f.open ? at + esc(tn('bu_y_offen', f.open)) : '', f.loose ? at + esc(tn('bu_n_ohne_posten', f.loose)) : '', Math.abs(f.off) >= 0.005 ? at + esc(t('bu_y_soll_haben', F(f.off))) : '',
+      f.assumed ? at + esc(t('bu_y_beginn', MLL(f.from))) : ''].filter(Boolean); });
+  for (const [k, v] of Object.entries(n.bwa)) why.push(esc(t('bu_y_bwa', t(`bu_f_${k}`), F(v), F(v - n.flows[k].v))));
+  if (n.assumed && n.span === 'year') why.unshift(esc(t('bu_y_beginn', MLL(n.begin))));
+  if (why.length) h += `<h2>${t('bu_beachten')}</h2><ul class="small bu-why" data-ex="accounting.figures-check">${why.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  return h;
+}
+const buPart = k => ({gross: 'bu_f_gross', ebitda: 'bu_f_ebitda', result: 'bu_f_result', total: 'bu_bilanzsumme', equity: 'bu_g_equity'})[k] || (['costs', 'finance', 'neutral', 'overdraft'].includes(k) ? `bu_t_${k}` : `bu_p_${k}`);          // what a part of a figure is called
 const buLast = m => { const d = new Date(+m.slice(0, 4), +m.slice(5), 0); return `${m}-${String(d.getDate()).padStart(2, '0')}`; };          // the month's last day
 // the items an account can belong to: as the chart has it, else one of them
 function buChoice(a, now, st) {
@@ -7814,9 +7858,11 @@ function buBind(main) {
   const pick = $('#bu-pick', main); if (pick) pick.addEventListener('click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', BU_TYPES); inp.removeAttribute('capture'); inp.onchange = () => { if (inp.files.length) buUpload([...inp.files]); }; inp.click(); });
   const dz = $('#bu-drop', main); if (dz && BU.r.local) { dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); }); dz.addEventListener('dragleave', () => dz.classList.remove('over'));
     dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); const fs = [...((e.dataTransfer || {}).files || [])]; if (fs.length) buUpload(fs); }); }
-  if (S.sub === 'statement') {
+  if (S.sub === 'statement' || S.sub === 'figures') {
     const to = $('#bu-to', main); if (to) to.addEventListener('change', () => { BU.to = to.value; route(); });
-    const set = async body => { try { await api('/api/accounting/arrange', Object.assign({area: (BU.st || {}).area || BU.ent}, body)); } catch (e) { toast(e.message, 6000); } if (S.tab === 'accounting' && S.sub === 'statement') await route(); };
+    const own = (BU.st || {}).area || BU.ent;          // (whose page this is: a choice made while another company's is on its way stays with this one)
+    const set = async body => { try { await api('/api/accounting/arrange', Object.assign({area: own}, body)); } catch (e) { toast(e.message, 6000); } if (S.tab === 'accounting' && ['statement', 'figures'].includes(S.sub)) await route(); };
+    const sp = $('#bu-span', main); if (sp) sp.addEventListener('change', () => { BU.span = sp.value; route(); });
     const by = $('#bu-begins', main); if (by) by.addEventListener('change', () => set({begins: +by.value}));
     const ch = $('#bu-chart', main); if (ch) ch.addEventListener('change', () => set({chart: ch.value}));
     $$('[data-bo]', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.bo; if (!BU.open.delete(k)) BU.open.add(k); route().then(() => { const x = $(`[data-bo="${k}"]`); if (x) x.focus({preventScroll: true}); }); }));

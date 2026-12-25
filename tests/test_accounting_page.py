@@ -6,6 +6,7 @@ import random
 import re
 import sys
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -112,6 +113,31 @@ class ServiceTests(T._AppBase):
         self.assertEqual((get(private)[0], get("x")[0], get()[1]["now"]), (404, 404, r2["now"]))
         self.call("/api/lock", {}); self.csrf = None
         self.assertEqual((get()[0], self.call("/api/accounting/arrange", {"area": self.area, "chart": "SKR04"})[0]), (401, 401))
+
+    def test_key_figures(self):
+        """What the page gets: the newest month for the business year so far, else as asked; nonsense asked is the newest month, no other company's."""
+        get = lambda area=None, **q: self.call("/api/accounting/figures?" + urllib.parse.urlencode({"area": area or self.area, **q}))
+        self.assertEqual((get()[0], "now" in get()[1]), (200, False))
+        old = W.Company(8, 2025)
+        co = W.Company(7, before=old)
+        how = dict(bal="signed", opening="signed")
+        for c, m in ((old, 10), (old, 12), (co, 9), (co, 10)):
+            self.up("SuSa %d-%d.csv" % (c.year, m), W.as_csv(W.trial_balance(c, m, random.Random(1), **how)[0]))
+        now = get()[1]["now"]
+        v = lambda c, a, b: (lambda x: round((x["operating"] + x["depreciation"]) / 100, 2))(c.bwa(a, b))
+        self.assertEqual((now["to"], now["from"], now["span"], now["last"], now["months"]), ("2026-10", "2026-01", "year", "2025-10", ["2026-10", "2026-09", "2025-12", "2025-10"]))
+        self.assertEqual((now["flows"]["ebitda"]["v"], now["flows"]["ebitda"]["prev"]["v"], now["year"]["v"]), (v(co, 1, 10), v(old, 1, 10), round(v(co, 1, 10) + v(old, 11, 12), 2)))
+        month = get(span="month")[1]["now"]
+        self.assertEqual((month["from"], month["flows"]["ebitda"]["v"], month["flows"]["ebitda"]["prev"], len(month["flows"]["ebitda"]["of"])), ("2026-10", v(co, 10, 10), None, 2))
+        for q in (dict(to="1999-01"), dict(span="x"), dict(to="../x", span="[]")):
+            self.assertEqual(get(**q)[1]["now"], now, q)
+        self.assertEqual([get(a)[0] for a in ("x", next(b["id"] for b in self.app.config["areas"] if b.get("kind") == "private"))], [404, 404])
+        source = self.app.books.ebitda(self.area)
+        self.assertEqual((source["v"], source["from"], source["to"], source["ready"], source["assumed"], sorted(x["sign"] for x in source["files"])),
+                         (round(100 * now["year"]["v"]), "2025-11", "2026-10", True, any(x["assumed"] for x in now["files"].values()), [-1, 1, 1]))
+        self.assertIsNone(self.app.books.ebitda("x"))
+        self.call("/api/lock", {}); self.csrf = None
+        self.assertEqual(get()[0], 401)
 
     def test_pdf_and_the_wrong_company(self):
         rows, truth = susa()
@@ -419,6 +445,37 @@ class PageTests(unittest.TestCase):
             self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main .wrap')].filter(w => w.scrollWidth > w.clientWidth + 1).map(w => w.dataset.ex || w.parentElement.dataset.ex).join()"), "")
             pg.evaluate("lockNow()"); pg.wait_for_selector("#login-pw", state="visible")
             self.assertEqual(pg.evaluate("[BU.st, BU.r, BU.open.size, BU.move, BU.to]"), [None, None, 0, "", ""])
+        self._page(check, phone=True)
+
+    def test_key_figures_on_the_page(self):
+        """The figures of a company: none without files; what stands there is what the files say, unfolded its parts and files; the month alone; a gap
+        is "–", and what is still open is named. On the phone nothing is wider than the page; locked, nothing of it stays."""
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            self.go(pg, "#accounting/figures"); self.assertIn("Noch keine SuSa oder BWA", pg.inner_text("#main"))
+            text = "Summen- und Saldenliste %s\nKonto;Bezeichnung;Saldo\n0800;Gezeichnetes Kapital;-100,00\n1200;Bank;%s\n4120;Gehälter;%s\n8400;Erlöse 19 %% USt;%s\n"
+            ids = [app.books.add(area, "SuSa %s.csv" % a, (text % (a, *v)).encode("utf-8"))["id"] for a, v in (("September 2026", ("400,00", "200,00", "-500,00")), ("Oktober 2026", ("480,00", "220,00", "-600,00")))]
+            self.go(pg, "#accounting"); pg.click(".tabs button[data-next='#accounting/figures']"); pg.wait_for_selector(".bu-fig")
+            row = lambda k: pg.evaluate("k => [...document.querySelector(`[data-bo='f:${k}']`).closest('tr').cells].slice(1).map(c => c.textContent.trim()).join('|')", k)
+            self.assertEqual([row(k) for k in ("revenue", "ebitda", "liquidity")], ["600,00|–|–", "380,00|–|–", "480,00|–|–"])
+            self.assertIn("Beginn des Geschäftsjahres angenommen: Januar 2026", pg.inner_text(".bu-why"))
+            pg.click("[data-bo='f:ebitda']"); T.until(pg, "document.querySelectorAll('.bu-fig tr.det').length === 3")
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('.bu-fig tr.det')].map(r => r.textContent.trim()).join('|')"), "Rohertrag600,00|Personalaufwand-220,00|Quelle: SuSa Januar – Oktober 2026")
+            pg.select_option("#bu-span", "month"); T.until(pg, "document.querySelector('.bu-fig th.num').textContent === 'Oktober 2026'")
+            self.assertEqual([row(k) for k in ("revenue", "ebitda", "liquidity")], ["100,00|–|–", "80,00|–|–", "480,00|–|–"])
+            self.assertIn("SuSa Januar – Oktober 2026 − SuSa Januar – September 2026", pg.inner_text(".bu-fig"))
+            pg.select_option("#bu-span", "12"); T.until(pg, "document.querySelector('.bu-fig th.num').textContent === 'November 2025 – Oktober 2026'")
+            self.assertEqual((row("revenue"), pg.is_disabled("[data-bo='f:revenue']")), ("–|–|–", True))
+            # when the business year begins, said here as well: no longer assumed, and it is this company's
+            self.assertEqual(pg.inner_text("#bu-begins option:checked"), "Automatisch: Januar")
+            pg.select_option("#bu-begins", "1"); T.until(pg, "BU.st.begins === 1 && document.querySelector('#bu-begins').value === '1'")
+            self.assertEqual((app.books.areas()[area]["begins"], "angenommen" in pg.inner_text("#main")), (1, False))
+            pg.select_option("#bu-span", "month"); T.until(pg, "document.querySelectorAll('.bu-fig tr.det').length === 3")
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main .wrap')].filter(w => w.scrollWidth > w.clientWidth + 1).length"), 0)
+            pg.click(".bu-fig tr.det a"); T.until(pg, "S.sub === '%s'" % ids[1])
+            pg.evaluate("lockNow()"); pg.wait_for_selector("#login-pw", state="visible")
+            self.assertEqual(pg.evaluate("[BU.r, BU.open.size, BU.span]"), [None, 0, "year"])
         self._page(check, phone=True)
 
     def test_a_file_on_its_way_when_it_locks(self):

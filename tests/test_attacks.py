@@ -943,6 +943,11 @@ class Attack:
             if r.code == 200 and r.json().get("now"):    # whatever was said: the difference is what is named
                 now = r.json()["now"]
                 self.t.assertAlmostEqual(now["diff"], sum(now["off"].values()), 1, "%s: %s" % (what, now["off"]))
+            r = self.send("GET", "/api/accounting/figures?area=%s&to=%s&span=%s" % tuple(urllib.parse.quote(str(x)) for x in (area, self.plausible(), self.plausible())))
+            self.answered(r, what)
+            for k, f in ((r.json().get("now") or {}).get("flows") or {}).items() if r.code == 200 else ():
+                if f:                                    # ... and every figure is the sum of its parts
+                    self.t.assertAlmostEqual(f["v"], sum(f["parts"].values()), 1, "%s: %s %s" % (what, k, f))
         folder = os.path.join(self.run.dir, "accounting")
         there = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
         self.t.assertEqual({n.split(".")[0] for n in there}, set(ids), "%s: %s" % (what, there))

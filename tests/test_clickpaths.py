@@ -1264,6 +1264,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.books and len(self.problems) < 8 and random.Random("figures %d %d" % (self.c.seed, self.n)).random() < 0.15:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_figures(random.Random("figures way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.widths and len(self.problems) < 8 and random.Random("width %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -3362,6 +3370,52 @@ class Walk:
         if self.ref:
             self.ref["stale"] = True
         self.count["Bilanz und GuV"] = self.count.get("Bilanz und GuV", 0) + 1
+        self.settle()
+
+    def do_figures(self, rnd):
+        """Buchhaltung, Kennzahlen: a company, a month, a stretch, figures unfolded. After each the page shows what the service gives, and every
+        figure's parts add up to it."""
+        books = self.app.books
+        have = sorted(a for a in service.accounting_areas(self.app) if books.figures(a))
+        if not have:
+            return
+        self.js("location.hash = '#accounting/figures'")
+        ready = "S.tab === 'accounting' && S.sub === 'figures' && !document.querySelector('#main .loading') && !!document.querySelector('#bu-ent')"
+        if not self.until(ready, 8):
+            return self.problem("Kennzahlen öffnen nicht")
+        area = rnd.choice(have)
+        self.pg.select_option("#bu-ent", area, timeout=4000)
+        if not self.until("a => document.querySelector('#bu-ent').value === a && !document.querySelector('#main .loading') && !!document.querySelector('.bu-fig')", 8, area):
+            return self.problem("Kennzahlen: %s werden nicht gezeigt" % area)
+        for _ in range(rnd.randint(1, 5)):
+            self.snaps.clear(); self.latest.clear()      # (another company, month, stretch: not what stood there before)
+            self.settle(); self.check()
+            discs = self.js("document.querySelectorAll('.bu-fig [data-bo]:not([disabled])').length")
+            what = rnd.choice(["month", "span"] + ["open"] * 2 * bool(discs))
+            self.note(what)
+            if what == "open":
+                self.pg.locator(".bu-fig [data-bo]:not([disabled])").nth(rnd.randrange(discs)).click(timeout=4000)
+            else:
+                box = "#bu-to" if what == "month" else "#bu-span"
+                self.pg.select_option(box, index=rnd.randrange(self.js("s => document.querySelectorAll(s + ' option').length", box)))
+            end = time.time() + 8
+            while True:
+                to, span = self.js("[(document.querySelector('#bu-to') || {}).value, (document.querySelector('#bu-span') || {}).value]")
+                want = service.accounting_figures(self.app, area, to or "", span or "")["now"]
+                rows = {**want["flows"], **want["stocks"]}
+                got = self.js("Object.fromEntries([...document.querySelectorAll('.bu-fig tr')].filter(r => r.querySelector('.disc')).map(r => [r.querySelector('.disc').dataset.bo.slice(2), r.cells[1].textContent.trim()]))")
+                if got == self.js("rows => Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v == null ? '–' : F(v)]))", {k: x["v"] if x else None for k, x in rows.items()}):
+                    break
+                if time.time() > end:
+                    return self.problem("Kennzahlen (%s): die Seite zeigt %s, Kontor hat %s" % (what, got, {k: x and x["v"] for k, x in rows.items()}))
+                self.pg.wait_for_timeout(100)
+            wrong = {k: x for k, x in rows.items() if x and abs(x["v"] - sum(x["parts"].values())) > 0.02}
+            if wrong:
+                return self.problem("Kennzahlen: Teile ergeben die Zahl nicht: %s" % wrong)
+        self.snaps.clear(); self.latest.clear()
+        if self.ref:
+            self.ref["stale"] = True
+        self.count["Kennzahlen"] = self.count.get("Kennzahlen", 0) + 1
         self.settle()
 
     def do_books(self, rnd):

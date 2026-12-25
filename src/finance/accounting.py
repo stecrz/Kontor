@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import accounting_files as files
+import figures
 import pdf_tables
 import skr
 import statement
@@ -36,6 +37,7 @@ MAX_FIXES = 3000                                         # lines of one file the
 MAX_BACKUP = 28 << 20                                    # characters of all of it in a backup, packed: what the files say first, then the files themselves, the newest first
 ID = re.compile(r"^[0-9a-f]{16}$")
 ITEMS = tuple(skr.POSTS) + tuple(skr.SIDED)              # what an account can belong to, as the user may set it
+SPANS = ("year", "month", "12")                          # what the key figures are of: the business year so far, the month, the last twelve months
 LOCK = threading.RLock()                                 # the list and its files: one change at a time
 
 
@@ -208,6 +210,21 @@ def statement_view(e: dict, st: dict, proofs: List[Tuple[dict, dict]] = ()) -> d
         if diff is not None:
             out["proofs"].append({"id": pe["id"], "name": pe["name"], "n": len(diff), "lines": [{"no": x["no"], "name": x["name"], "proof": _eur(x["proof"]), "susa": _eur(x["susa"]), "by": _eur(x["by"])} for x in diff[:SHOWN]]})
     return out
+
+
+def figures_view(f: dict) -> dict:
+    """The key figures for the page (Books.figures), in euros, with the shares and multiples they make."""
+    flow = lambda x: x and {"v": _eur(x["v"]), "parts": {k: _eur(v) for k, v in x["parts"].items()}, "of": x["of"], "mixed": x["mixed"], "kind": x["kind"]}
+    v = lambda x: x["v"] if x else None
+    now, was = {k: v(x) for k, x in f["flows"].items()}, {k: v(x and x["prev"]) for k, x in f["flows"].items()}
+    st, year = f["stocks"], v(f["year"])
+    some = lambda k, of: st[k][of] if st else None
+    share = {"gross_margin": [figures.margin(x["gross"], x["revenue"]) for x in (now, was)], "ebitda_margin": [figures.margin(x["ebitda"], x["revenue"]) for x in (now, was)],
+             "equity_ratio": [figures.margin(some("equity", of), some("total", of)) for of in ("v", "prev")]}
+    return {**{k: f[k] for k in ("to", "from", "begin", "assumed", "span", "months", "last")}, "files": {k: {**x, "off": _eur(x["off"])} for k, x in f["files"].items()}, "flows": {k: x and {**flow(x), "prev": flow(x["prev"])} for k, x in f["flows"].items()},
+            "stocks": {k: {"v": _eur(x["v"]), "prev": _eur(x["prev"]), "parts": {p: _eur(c) for p, c in x["parts"].items()}} for k, x in st.items() if k != "total"},
+            "beside": {k: _eur(x) for k, x in f["beside"].items()}, "of": f.get("of") or "", "of_last": f.get("of_last") or "", "shares": share, "year": flow(f["year"]),
+            "times": figures.times(some("net_debt", "v"), year), "bwa": {k: _eur(x) for k, x in f["bwa"].items()}}
 
 
 def _fix_eur(f: Optional[dict]) -> Optional[dict]:
@@ -503,6 +520,107 @@ class Books:
         if not chart:                                    # (a short list names too little: as the company's other lists)
             chart = next((x["sum"]["chart"] for x in self.counting(e["area"]) if x["sum"].get("chart")), "")
         return dict(statement.build(r, chart, r.get("digits") or 4, mine.get("own")), chart=chart, chart_by=by if chart else "", digits=r.get("digits") or 4)
+
+    # -- key figures ---------------------------------------------------------------------------------------------------------
+    def figures(self, area: str, to: str = "", span: str = "year") -> Optional[dict]:
+        """A company's key figures (figures.py) up to a month (else the newest there is), in cents: {"to", "from", "begin": when its business year begins ("assumed": nobody says so), "span", "months": every month to
+        choose, "flows": {figure: {"v", "parts", "of", "kind", "mixed", "prev"}}, "stocks": {figure: {"v", "parts", "prev"}}, "last": the balance
+        sheet they are compared with, "year": the EBITDA of the last twelve months, "beside", "bwa": {figure: what the statement says of the same
+        stretch, where it is another amount than the trial balances'}, "files": {id: what to know of a file used}}.
+        span: "year" since the business year began, "month" the month alone, "12" the last twelve months. prev: the same stretch a year
+        before. What the files do not say is None. None: they say nothing at all."""
+        steps, built, about = self._months(area)
+        months = sorted({m for m in built} | {figures.month_of(x["b"] - 1) for x in steps.steps}, reverse=True)
+        if not months:
+            return None
+        to = to if to in months else months[0]
+        begin, guess = (built[to][0]["sum"]["from"], False) if to in built else self._year_so_far(area, to, steps, built)
+        lo = {"month": to, "12": files.shift(to, -11)}.get(span, begin)
+        back = lambda m: files.shift(m, -12)
+        flows = {k: steps.between(lo, to, k) for k in figures.FLOWS}
+        said = {k: steps.between(lo, to, k, (("bwa",),)) for k, x in flows.items() if x and x["kind"] == "susa" and not x["mixed"]}
+        out = {"to": to, "from": lo, "begin": begin, "assumed": guess, "span": span, "months": months, "stocks": {}, "beside": {}, "last": "", "year": steps.between(files.shift(to, -11), to, "ebitda"),
+               "flows": {k: x and dict(x, prev=steps.between(back(lo), back(to), k)) for k, x in flows.items()}, "bwa": {k: x["v"] for k, x in said.items() if x and x["v"] != flows[k]["v"]}}
+        if to in built:
+            last = next((m for m in (back(to), files.shift(built[to][0]["sum"]["from"], -1)) if m in built), "")
+            now, was = figures.of_balance(built[to][1]), figures.of_balance(built[last][1]) if last else {}
+            out.update(last=last, beside=now.pop("beside"), of=built[to][0]["id"], of_last=built[last][0]["id"] if last else "",
+                       stocks={k: {"v": sum(v.values()), "parts": v, "prev": sum(was[k].values()) if last else None} for k, v in now.items()})
+        used = {i for x in [*out["flows"].values(), *[(x or {}).get("prev") for x in out["flows"].values()], out["year"]] if x for i, _ in x["of"]} | {out.get("of"), out.get("of_last")}
+        out["files"] = {k: v for k, v in about.items() if k in used}
+        return out
+
+    def _year_so_far(self, area: str, to: str, steps: "figures.Months", built: Dict[str, Tuple[dict, dict]]) -> Tuple[str, bool]:
+        """The first month of the business year a month without a trial balance is in, and whether that is assumed: as the user said; as the newest trial
+        balance before it, where an income statement up to this month (Kumuliert) begins with the same one, or that one ended in the same calendar
+        year. Else assumed: of what the statements begin with January, or the longest that is no quarter; after a whole year the month that one began
+        with; a year not over yet as it stands; January."""
+        begins, end = self._begins(area), figures.month_no(to) + 1
+        if begins:
+            return files.year_of(to, begins), False
+        month, no = figures.month_of, figures.month_no
+        far = sorted((n for n in {end - x["a"] for x in steps.steps if x["b"] == end} if 1 < n <= 12), key=lambda n: (month(end - n)[5:] == "01", n not in (3, 12), n != 3, n))
+        last = next((x["sum"] for m, (x, _) in sorted(built.items(), reverse=True) if m < to), None)
+        if last:
+            near, whole = end - no(last["from"]) <= 12, no(last["to"]) + 1 - no(last["from"]) == 12
+            if near and (end - no(last["from"]) in far or last["to"][:4] == to[:4]) and not whole:
+                return last["from"], bool(last.get("assumed"))
+            if whole:
+                return files.year_of(to, int(last["from"][5:])), bool(last.get("assumed"))
+            if near and last["to"][5:] != "12" and not far:
+                return last["from"], True
+        return (month(end - far[-1]) if far else files.year_of(to, 0)), True
+
+    def _sound(self, area: str, kind: str = "susa") -> List[dict]:
+        """The files that count (counting), read: one that turns out damaged counts no more, and the one before it of the same stretch does."""
+        got = self.counting(area, kind)
+        for _ in range(len(got)):
+            if all(self.read(e["id"]) for e in got):
+                break
+            got = self.counting(area, kind)
+        return [e for e in got if self.read(e["id"])]
+
+    def ebitda(self, area: str) -> Optional[dict]:
+        """The EBITDA of the last twelve months the files say, as a source for the company's value: {"v" (cents), "from", "to", "parts", "files":
+        [{"id", "name", "sign", ...}], "ready": whether nothing of it is still open, "assumed": a start of the business year nobody said, "mixed": partly
+        out of income statements, which leave out what is neutral} -- ready only without either. The newest month there is one for; None: no
+        twelve months."""
+        steps, _, about = self._months(area)
+        for m in sorted({x["b"] for x in steps.steps}, reverse=True):
+            lo, to = figures.month_of(m - 12), figures.month_of(m - 1)
+            got = steps.between(lo, to, "ebitda")
+            if got:
+                used = [dict(about[i], sign=sign) for i, sign in got["of"]]
+                return {"v": got["v"], "from": lo, "to": to, "parts": got["parts"], "mixed": got["mixed"], "files": used, "assumed": any(x["assumed"] for x in used),
+                        "ready": not got["mixed"] and not any(x["open"] or x["loose"] or x["off"] or x["assumed"] for x in used)}
+        return None
+
+    def _months(self, area: str) -> Tuple["figures.Months", Dict[str, Tuple[dict, dict]], Dict[str, dict]]:
+        """What a company's files say of its months: (the steps, {month: (file, its statement)}, {file: what to know of it})."""
+        steps, built, about = figures.Months(), {}, {}
+        know = lambda e, **more: about.__setitem__(e["id"], {"id": e["id"], **{k: e[k] for k in ("name", "at")}, **{k: e["sum"].get(k) or "" for k in ("kind", "from", "to")}, "assumed": bool(e["sum"].get("assumed")), **more})
+        for e in self._sound(area):
+            st = self.statement(e) if e["sum"].get("from") else {"accounts": []}
+            if st["accounts"] and (st["chart"] or not st["loose"]):
+                built[e["sum"]["to"]] = (e, st)
+                loose = [a for a in st["loose"] if a["b"]]
+                know(e, open=st["open"], loose=len(loose), off=st["off"]["debit_credit"])
+                steps.add(e["sum"]["from"], e["sum"]["to"], "susa", e["id"], figures.of_statement(st))
+        # The newest first: what a later one says of a stretch goes before. A figure it cannot say is taken from an earlier one only where the two agree on
+        # everything else they both say of it -- never the revenue of one and the profit of the other.
+        said: Dict[Tuple[str, str], Dict[str, int]] = {}
+        for e in self._sound(area, "bwa"):
+            r = self.read(e["id"])
+            for i, c in enumerate(r.get("cols") or []):
+                got, there = figures.of_income(r, i), said.setdefault((c["from"], c["to"]), {})
+                if any(there.get(k, v) != v for k, v in ((k, sum(x.values())) for k, x in got.items())):
+                    continue
+                got = {k: x for k, x in got.items() if k not in there}
+                if got:
+                    there.update({k: sum(x.values()) for k, x in got.items()})
+                    know(e, open=e["sum"]["unsure"], loose=0, off=0)
+                    steps.add(c["from"], c["to"], "bwa", e["id"], got)
+        return steps, built, about
 
     # -- the backup ----------------------------------------------------------------------------------------------------------
     def export(self) -> dict:

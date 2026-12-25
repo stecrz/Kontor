@@ -90,6 +90,8 @@ jobs:
           - {name: "Buchhaltungsdateien: BWA und Wertenachweis (CSV, Excel, PDF; mehrere Zeiträume) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_statements", fixed: "1000"}
           - {name: "Buchhaltungsdateien: laden, ändern, löschen, Sicherung in beliebiger Folge · feste + neue Fälle", tests: "tests/test_accounting.py -k random_books", fixed: "300"}
           - {name: "Bilanz und GuV aus der SuSa (jeder Posten, jede Abweichung erklärt; fehlende Zeilen, umgeordnete Konten) · feste + neue Fälle", tests: "tests/test_statement.py -k random_statements", fixed: "1000"}
+          - {name: "Kennzahlen je Gesellschaft (jeder Zeitraum aus beliebigen SuSa und BWA, Teile und Vorjahr auf den Cent) · feste + neue Fälle", tests: "tests/test_figures.py -k random_figures", fixed: "1000"}
+          - {name: "Kennzahlen je Gesellschaft (SuSa und BWA gemischt: Neutrales jedes Monats einmal oder gar nicht) · feste + neue Fälle", tests: "tests/test_figures.py -k random_neutral", fixed: "1000"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen, Konten um null, sehr viele Bereiche) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}

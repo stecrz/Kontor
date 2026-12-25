@@ -631,6 +631,11 @@ What Kontor did not read for certain counts nowhere and waits under **To check**
 
 Out of the trial balance Kontor makes the balance sheet and the income statement, each account under its item by the standard chart of accounts (SKR03 or SKR04) or as you say; what does not add up is named with its amount.
 
+<a id="accounting-figures"></a>
+### Key figures
+
+Revenue, gross profit, EBITDA, liquidity, working capital and net debt of a company beside last year's, each with its derivation and the files it comes from; what the files do not say is “–”, never extrapolated.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 
