@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 
@@ -77,7 +78,14 @@ class OnMac(unittest.TestCase):
         T.patch_today()
         cls.app = App(store, cls.dir, bridge_factory=T.MockBridge)
         cls.app.do_run(False, True)
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.app))
+        asked = cls.asked = []                                      # when the page itself was asked for (each time it is loaded)
+
+        class Handler(make_handler(cls.app)):
+            def do_GET(self):
+                if self.path.split("?")[0] == "/":
+                    asked.append(round(time.time(), 1))
+                super().do_GET()
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.url = "http://127.0.0.1:%d/" % cls.srv.server_address[1]
         cls.build()
@@ -171,6 +179,11 @@ class InTheApp(OnMac):
         cls.bin = os.path.join(cls.dir, "KontorDriven")
         subprocess.run(["swiftc", "-O", "-o", cls.bin, src], check=True)
 
+    RELOADED = {"js": UNTIL + "const shell = () => !document.querySelector('#shell').classList.contains('hidden'); "
+                              "return [await until(() => !window.__old && typeof S !== 'undefined' && S.DATA && shell(), 300), location.hash.split('/')[0], "
+                              "{old: !!window.__old, ready: document.readyState, data: typeof S !== 'undefined' && !!S.DATA, shell: shell(), dirty: typeof DIRTY !== 'undefined' && DIRTY.on, "
+                              "sync: (window.__n || {}).sync, focus: document.activeElement.tagName + '#' + document.activeElement.id, now: Math.round(Date.now() / 100) / 10}];"}
+
     def run_app(self, steps):
         """Signed in, then the steps; what each one saw, by its place in the list."""
         out = self.drive(list(self.SIGN_IN) + [{"js": UNTIL + "return await until(() => S.DATA && AS.st && !document.querySelector('#main .loading'));"}] + steps)
@@ -243,10 +256,9 @@ class InTheApp(OnMac):
                   {"key": "esc"}, self.seen("!document.querySelector('#find')"),
                   {"key": "-", "mods": "⌘"}, {"key": "0", "mods": "⌘"}, {"key": "plus", "mods": "⌘"}, {"key": "0", "mods": "⌘"},
                   {"key": ",", "mods": "⌘"}, self.seen("location.hash.startsWith('#settings')"),
-                  {"js": "window.__old = true; return true;"}, {"key": "r", "mods": "⌘", "pause": 3000},
-                  {"js": UNTIL + "const shell = () => !document.querySelector('#shell').classList.contains('hidden'); "
-                                 "return [await until(() => !window.__old && typeof S !== 'undefined' && S.DATA && shell(), 300), location.hash.split('/')[0], "
-                                 "{old: !!window.__old, ready: document.readyState, data: typeof S !== 'undefined' && !!S.DATA, shell: shell(), dirty: typeof DIRTY !== 'undefined' && DIRTY.on}];"},
+                  {"js": "window.__old = true; return true;"}, {"key": "r", "mods": "⌘", "pause": 3000}, self.RELOADED,
+                  # (and chosen in the menu: tells a key that does not arrive from a page that does not load anew)
+                  {"js": "window.__old = true; return Date.now() / 1000;"}, {"menu": "reload:"}, {"wait": 3000}, self.RELOADED,
                   {"key": "l", "mods": "⌘"}, self.seen("!document.querySelector('#login').classList.contains('hidden')")]
         out = self.run_app(steps)
         bad = [(i, steps[i], x) for i, x in enumerate(out) if isinstance(x, dict) and x.get("error") or isinstance(x, list) and x and x[0] == "not so"]
@@ -262,7 +274,8 @@ class InTheApp(OnMac):
         self.assertEqual([x[0] for x in g], [(at + 1) % g[0][1], at], (at, g))
         zoom = [out[i]["zoom"] for i, x in enumerate(steps) if x.get("key") in ("-", "0", "plus")]
         self.assertLess(zoom[0], 0.95); self.assertGreater(zoom[2], 1.05); self.assertEqual((zoom[1], zoom[3]), (1, 1))
-        self.assertIn([True, "#settings"], [x[:2] for x in values if isinstance(x, list)], values)
+        again = [x for i, x in enumerate(out) if steps[i] is self.RELOADED]
+        self.assertEqual([x[:2] for x in again], [[True, "#settings"]] * 2, ("⌘R, then its entry in the menu", again, "the page asked for at", self.asked, values))
 
     def test_typing_and_the_clipboard(self):
         """Typed, chosen, copied, cut, put back, undone -- by the keys, through macOS's clipboard; two IBANs pasted one per line stay
