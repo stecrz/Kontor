@@ -77,7 +77,7 @@ def saved_work():
             % (name, len(files), "Datei" if len(files) == 1 else "Dateien", ", ".join(files[:6]), " …" if len(files) > 6 else "", name))
 
 
-NIGHT_TESTS = ("tests/test_fuzz.py tests/test_cashflow.py tests/test_scenarios.py tests/test_worlds.py tests/test_rule_worlds.py tests/test_categories.py "
+NIGHT_TESTS = ("tests/test_fuzz.py tests/test_cashflow.py tests/test_scenarios.py tests/test_worlds.py tests/test_rule_worlds.py tests/test_valuation.py tests/test_categories.py "
                "tests/test_clickpaths.py tests/test_data_worlds.py tests/test_sequences.py tests/test_settings_values.py tests/test_attacks.py tests/test_passkeys.py tests/test_harden.py tests/test_receipt_text.py tests/test_letters.py tests/test_growth.py")      # what nightly.yml runs (fixed + new cases)
 
 

@@ -67,6 +67,7 @@ from i18n import tr
 import pdf_tables
 import receipt_text
 import table_text
+import valuation
 from decimal import ROUND_HALF_UP, Decimal
 from model import fmt_eur, has_mark, norm_cat
 from report import COMPANY_ROWS, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, position_row
@@ -3423,7 +3424,8 @@ class Assistant:
 
     def _ties(self) -> Dict[str, dict]:
         """What the user's rules and settings tie an account to: account id -> {"area": the company whose net worth a
-        participation account follows (a booking rule keeps it at share x that net worth)} | {"property": the property whose
+        participation account follows (a booking rule keeps it at share x that net worth; "by": valued by another method, see
+        valuation.py)} | {"property": the property whose
         calculation belongs to it} | {"loan": the loan rule that books its interest and repayment} | {"mirror": the account it
         mirrors}. So that a change can be followed to where it comes from."""
         cfg = self.app.config
@@ -3431,7 +3433,7 @@ class Assistant:
         out: Dict[str, dict] = {}
         for c in cfg.get("companies") or []:
             if isinstance(c, dict) and ref(c.get("participation")):
-                out.setdefault(ref(c["participation"]), {})["area"] = str(c.get("area") or "")
+                out.setdefault(ref(c["participation"]), {}).update({"area": str(c.get("area") or "")}, **({"by": valuation.method(c)} if valuation.method(c) != "area" else {}))
         for im in cfg.get("real_estate") or []:
             if isinstance(im, dict) and ref(im.get("property_account")):
                 out.setdefault(ref(im["property_account"]), {})["property"] = str(im.get("name") or "")[:60]
@@ -3502,7 +3504,9 @@ class Assistant:
             tie = ties.get(str(r.get("id") or "")) or {}
             if tie.get("area") in names:
                 share = (info.get(tie["area"]) or {}).get("share")
-                e["follows"] = "%sthe net worth of the area %s (a booking rule keeps it there)" % ("%s %% of " % ("%g" % round(share * 100, 2)) if isinstance(share, (int, float)) else "", names[tie["area"]])
+                e["follows"] = "%s%s of the area %s (a booking rule keeps it there%s)" % ("%s %% of " % ("%g" % round(share * 100, 2)) if isinstance(share, (int, float)) else "",
+                                {"substance": "the net asset value", "ebitda": "adjusted EBITDA x multiple less net debt"}.get(tie.get("by") or "", "the net worth"), names[tie["area"]],
+                                "; get_rules has the calculation" if tie.get("by") else "")
                 follow.append((abs(v1 - (v0 or 0)), tie["area"], r["name"]))
             if tie.get("property"):
                 e["property"] = tie["property"]
@@ -4281,7 +4285,7 @@ class Assistant:
                            "interest": {k: v for k, v in (d.get("interest") or {}).items() if k in ("model", "rate_list", "booking_day")},
                            **({"not_confirmed_by_the_user": True} if d.get("review") else {})} for d in cfg.get("loans") or []],
                 "participations": [dict({"company_area": areas.get(str(c.get("area")), c.get("area")), "participation_account": name(c.get("participation")),
-                                         "from": c.get("retroactive_from")}, **({"not_confirmed_by_the_user": True} if c.get("review") else {}))
+                                         "from": c.get("retroactive_from")}, **self._valued(c), **({"not_confirmed_by_the_user": True} if c.get("review") else {}))
                                    for c in cfg.get("companies") or []],
                 "account_mirrors": [dict({"account_a": name(m.get("a")), "account_b": name(m.get("b")), "from": m.get("from_date")},
                                          **({"category": m["category"]} if m.get("category") else {}), **({"not_confirmed_by_the_user": True} if m.get("review") else {}))
@@ -4296,6 +4300,27 @@ class Assistant:
                 "note": "propose a new or changed rule with propose_rule (saved after the user's click; its bookings wait for approval until the user "
                         "confirms the rule under %s)" % tr("konten_regeln") if _allowed(next(t for t in TOOLS if t["name"] == "propose_rule"), self.settings()["rights"])
                         else "rules are changed by the user under %s; you cannot change them" % tr("konten_regeln")}
+
+    def _valued(self, c: dict) -> dict:
+        """How a company is valued where a method is chosen for it (valuation.py): the method, today's value of the share and the
+        lines it comes from as the page shows them, or why it is unknown. Nothing for the standard (the state of its area)."""
+        how = valuation.method(c)
+        if how == "area":
+            return {}
+        out: Dict[str, Any] = {"valued_by": {"substance": "net asset value: assets less debts, at the market values the user entered",
+                                             "ebitda": "adjusted EBITDA x multiple, less financial debts, plus cash"}.get(how, how)}
+        d = (self._ds().get("valuations") or {}).get(str(c.get("area")))
+        if not isinstance(d, dict) or d.get("method") != how:
+            return out
+        out["as_of"] = d.get("day")
+        if d.get("period"):
+            out["ebitda_from"] = "the area's cash flow %s to %s, not the books" % tuple(d["period"])
+        if d.get("unknown"):
+            out["value_unknown_because"] = [valuation.text(r) for r in d["unknown"]]
+        else:
+            out["value_of_your_share"] = _num(d.get("target"))
+        out["calculation"] = [{"line": valuation.line_name(x), **({"times": x["factor"]} if x.get("factor") is not None else {"amount": _num(x.get("amount"))})} for x in d.get("lines") or []][:60]
+        return out
 
     def t_propose_rule(self, a: dict, ctx: dict) -> Any:
         """A booking rule -- a loan, a participation or an account mirror -- added or changed: checked by Kontor (errors, what it

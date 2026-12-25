@@ -30,6 +30,7 @@ import leases
 import letters
 import price_index
 import realestate
+import valuation
 import categorize
 from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
 import rules
@@ -271,6 +272,10 @@ def _shape(cfg: dict) -> dict:
                 g[f] = text(g[f])
         if "threshold" in g:
             g["threshold"] = number(g["threshold"], 0.01)
+        if "valuation" in g:                         # how the company is valued (the standard, nothing entered: no entry)
+            g["valuation"] = valuation.clean(g["valuation"])
+            if not g["valuation"]:
+                g.pop("valuation")
     if "assign_from" in cfg:
         cfg["assign_from"] = day(cfg["assign_from"]) if isinstance(cfg["assign_from"], str) else None
     if "assign_to" in cfg:
@@ -461,6 +466,8 @@ def earliest_needed(config: dict, today: date) -> date:
             start = min(start, date(2000, 1, 1))
         elif rs:
             start = min(start, date(rs.year - 1, 1, 1))
+    if valuation.chosen(config):          # when an account began says whether its twelve months are complete, and what a market value replaced: only the whole history does
+        start = min(start, date(2000, 1, 1))
     return start
 
 
@@ -1311,6 +1318,8 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         rs = parse_start(g.get("retroactive_from")) if g.get("retroactive_from") else ""
         if rs is None or (rs not in ("", "all") and rs > date.today()):
             add("error", tr("s_s_rueckwirkend_ungueltig") % (n, g["retroactive_from"]))
+        for e in valuation.problems(g):              # its method: what it lacks to value the company
+            add("error", tr("s_wert_verfahren_pruefen") % (tr("s_regel_beteiligung") % n, valuation.text(e)))
         targets = []
         if g.get("participation"):
             if b.get("share") is None and b["id"] not in given:           # (one given but wrong: named above, with the area)
@@ -2564,6 +2573,11 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     except Exception:  # pragma: no cover
         log.exception("Investments failed")
         anlagen = []
+    try:                                             # what each company is worth by its method, step by step
+        werte = valuation.overview(ledger, config, bereiche, roles, today)
+    except Exception:  # pragma: no cover
+        log.exception("Company values failed")
+        werte = {}
     try:                                             # what MoneyMoney has that no investment names yet, and each one's setup
         lose = investments.loose(ledger, config, bereiche, roles)
         investments.setup(anlagen, config, lose, categories)
@@ -2621,6 +2635,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "real_estate": immobilien,
         "investments": anlagen,
         "investments_loose": lose,
+        "valuations": werte,
         "leases": pacht,
         "budgets": budgets,
         "warnings": warnings,
@@ -2799,7 +2814,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         # changed: their settings (your "Don't book" among them) and the day (interest at month end, values)
         basis = json.dumps([[config.get(k) for k in ("loans", "companies", "account_mirrors", "counter_bookings", "areas", "fetch", "dry_run", "balance",
                                                      "not_book")],
-                            today.isoformat()], sort_keys=True, default=str)
+                            today.isoformat()] + valuation.basis(ledger, config), sort_keys=True, default=str)
         fp = "%s@%s#%s" % (ledger_fp(ledger), version(), hashlib.sha256(basis.encode()).hexdigest()[:16])
         if fp == state.get("fingerprint") and not force:
             log.info("No change in MoneyMoney since the last run.")
@@ -3016,6 +3031,14 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
         for f in ("a", "b"):
             if isinstance(m, dict) and m.get(f):
                 m[f] = fn("account_mirrors." + f, m[f])
+    for g in cfg.get("companies") or []:                  # the accounts a company's valuation names
+        v = g.get("valuation") if isinstance(g, dict) else None
+        if isinstance(v, dict):
+            for w in v.get("worths") or []:
+                if isinstance(w, dict) and w.get("account"):
+                    w["account"] = fn("companies.valuation", w["account"])
+            if v.get("extra"):
+                v["extra"] = [fn("companies.valuation", x) for x in v["extra"]]
     kf = cfg.setdefault("cashflow", {})
     if kf.get("category_to_account"):
         kf["category_to_account"] = {k: (fn("cashflow.category_to_account", v) if not k.startswith("_") and v != "external" else v)
@@ -3055,6 +3078,9 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     for b in cfg.get("areas") or []:              # ... and an area's logo (a path on this Mac, too)
         if isinstance(b, dict) and isinstance(b.get("letterhead"), dict):
             b["letterhead"].pop("logo", None)
+    for g in cfg.get("companies") or []:          # ... nor how you value a company: multiples, adjustments, market values are your figures
+        if isinstance(g, dict):
+            g.pop("valuation", None)
     ids = {str(b.get("id")) for b in cfg.get("areas") or [] if isinstance(b, dict)}
     if ids:                                   # rules of companies whose area no longer exists do not travel along
         cfg["companies"] = [g for g in cfg.get("companies") or [] if isinstance(g, dict) and str(g.get("area")) in ids]
@@ -3286,6 +3312,13 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
             else:
                 base[k] = v
                 report.append(tr("s_paket_gesetzt") % k)
+    # how you value a company: a package brings none (your figures), a company that was here keeps its own
+    mine_v = {str(g.get("area")): g["valuation"] for g in merged_config(current).get("companies") or [] if isinstance(g, dict) and g.get("valuation")}
+    for g in base.get("companies") or []:
+        if isinstance(g, dict):
+            g.pop("valuation", None)
+            if str(g.get("area")) in mine_v:
+                g["valuation"] = copy.deepcopy(mine_v[str(g["area"])])
     # links to files on this Mac: a package brings none (paths on another Mac), a property that was here keeps its own
     return merged_config(keep_documents(base, current)), unresolved, report
 

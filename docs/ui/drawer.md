@@ -99,6 +99,21 @@ buchen würde" – bookings not made yet, computed from the rule as currently ed
 date, the account it books into, its purpose, amount in €; "älter" = dated before the last check (backdated, or missing again) –
 never booked without approval. At most 300 are listed; all of them wait for approval under Auto-Buchungen.
 
+## drawer.value — Herleitung eines Firmenwerts
+How the value of a company and the user's share of it come about (title: the company), opened with "Herleitung" from Konten &
+Regeln → Buchungsregeln (with the rule as currently edited) or from "Wert" of an investment (as saved, of the last report). At the
+top the method, the day, and for EBITDA the months it is taken from and that it comes from the cash flow, not the books. Then line
+by line, every amount signed so that the lines add up to the next bold sum: income and expenses by position = EBITDA, adjustments
+= Bereinigtes EBITDA, × Vielfaches = Unternehmenswert, Verbindlichkeiten, Zahlungsmittel and other positions with their accounts =
+Firmenwert (Substanzwert: the positions with their accounts, a market value with its day, source and the account's balance),
+"Beschränkte Haftung: nicht unter 0", × Dein Anteil = Wert deiner Beteiligung. An account that is itself a participation leads on
+to that company's calculation. "Nicht enthalten": what is left out on purpose – income taxes, depreciation, properties and tangible
+assets that are part of the multiple. "Wert unbekannt" with the reason instead of a value; "Umsätze ansehen" lists the
+transactions without a category it is missing. "Letzter Monat fehlt noch": a bank account was last fetched before the month was
+over. "… zählt mit dem zuletzt gebuchten Stand": the value of a company it holds is unknown today. "Marktwert von … zählt nicht mehr":
+its account has stood at 0 since that day (sold); "… wurden seit dem Marktwert vom … gebucht": bought or sold on the account since
+the market value – it may be out of date. "Lohnsteuer und sonstige Steuern": taxes that are an expense, not on income.
+
 ## drawer.booked — Gebuchte Buchungen einer Regel
 What a booking rule counts as booked (title: the rule), opened from its count on Konten & Regeln → Buchungsregeln ("12 gebucht",
 "16 gespiegelt", "5 gegengebucht"), newest first: a loan's repayments and interest in its loan account, a participation's value
