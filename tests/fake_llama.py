@@ -108,7 +108,8 @@ HELP = """----- common params -----
 
 SAME = {"ferie": "urlaub", "urlau": "urlaub", "reise": "urlaub", "verre": "urlaub", "holid": "urlaub", "vacat": "urlaub",
         "auto": "wagen", "wagen": "wagen", "fahrz": "wagen", "oldti": "wagen", "pkw": "wagen",
-        "rente": "ruhestand", "pensi": "ruhestand", "ruhes": "ruhestand", "aufho": "ruhestand"}
+        "rente": "ruhestand", "pensi": "ruhestand", "ruhes": "ruhestand", "aufho": "ruhestand",
+        "heimw": "werkzeug", "werkz": "werkzeug", "wohne": "hausgeld", "hausg": "hausgeld"}
 
 
 def embedding(text):

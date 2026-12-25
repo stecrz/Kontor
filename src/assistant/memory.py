@@ -210,6 +210,9 @@ def pack(v: Iterable[float]) -> array:
     return array("b", [max(-127, min(127, int(round(x / top * 127)))) for x in v])
 
 
+_dot: Callable[[array, array], int] = getattr(math, "sumprod", None) or (lambda a, b: sum(map(operator.mul, a, b)))          # (sumprod: from Python 3.12, twice as fast)
+
+
 def _norm(a: array) -> float:
     return math.sqrt(sum(x * x for x in a)) or 1.0
 
@@ -1510,7 +1513,7 @@ class Memory:
             v = self._vec.get(nid)
             if v is None or v[0] != model or nid in self._replaced or len(v[2]) != len(q) or v[1] != _text_key(n["text"]):
                 continue
-            out[nid] = sum(map(operator.mul, q, v[2])) / (qn * v[3])
+            out[nid] = _dot(q, v[2]) / (qn * v[3])
         return out
 
     def search(self, query: Any, limit: int = 10, exclude: Iterable[str] = (), more: Any = "", meaning: Optional[Tuple[str, array]] = None) -> List[dict]:
@@ -2723,7 +2726,7 @@ class Talks:
                     if it.get("v") and it.get("m") == meaning[0] and i not in skip:
                         v = self._vector(i, it)
                         if v is not None and len(v[0]) == len(q):
-                            like[i] = sum(map(operator.mul, q, v[0])) / (qn * v[1])
+                            like[i] = _dot(q, v[0]) / (qn * v[1])
             scored = _rank(ix, query, "", skip, items, like)
             scored.sort(key=lambda x: (round(x[0], 6), items[x[1]][1].get("day", "")), reverse=True)
             return [{"id": i, "chat": items[i][0], "day": items[i][1].get("day", ""), "question": items[i][2]["q"],
@@ -2872,7 +2875,7 @@ class Library:
             for k in keys:
                 v = have.get(k)
                 if v is not None and v[0] == model and len(v[1]) == len(q):
-                    out[k] = sum(map(operator.mul, q, v[1])) / (qn * v[2])
+                    out[k] = _dot(q, v[1]) / (qn * v[2])
             return out
 
     def drop_all(self) -> None:

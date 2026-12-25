@@ -109,6 +109,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   und von den gezeichneten Seiten und nennt, was fehlt. Eine neue Art von Daten: `seekItems` (Name, wo, Ziel, `mark` = die Stelle);
   was die Seite nicht ganz hat (Umsätze, Belege), sucht der Dienst (`/api/find`, `service.quick_find`): kommt seine Antwort gleich, steht
   sie eingereiht da, sonst darunter – nichts rückt weg.
+- Nach Bedeutung (`MEANT`, `/api/find/meaning`, `assistant.meant`): kommt nach den Worttreffern, steht getrennt von ihnen und zählt nie
+  mit; die Wahl bleibt, wo sie stand, und die Zahl neben einem Namen ist genau, was der Klick zeigt. Die Anfrage wartet nie auf den
+  Start des Modells (`wait`: später noch einmal gefragt) und startet keins, das der Nutzer gestoppt hat. Ein weiteres Suchfeld nimmt
+  `meantAsk` (mit `here`: noch gewollt?) und `meantLine`, nichts Eigenes.
 - Große Listen: übliche Namen stehen ganz da, keine Spalte außerhalb des Bildes – bei 1360 und 1512 px und am iPhone
   (`test_tour`, `BIG_LISTS`: eine neue große Liste dort eintragen; frei sind nur Freitexte wie der Verwendungszweck). Breiten aus dem
   Inhalt aller Zeilen, nicht nur der gezeigten (`umsLevels`, `tx_usual` – beim Scrollen und Suchen springt nichts); ein

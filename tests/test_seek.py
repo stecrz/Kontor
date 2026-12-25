@@ -8,8 +8,10 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -672,6 +674,89 @@ class SeekBrowserTest(unittest.TestCase):
         self.assertTrue(any(h[0] == "tx" for h in pg.evaluate(HITS, "werkzeug")))
         self.assertFalse(pg.is_visible(".seek-none"))
         self.assertEqual([e for e in self.errors if "Failed to load" not in e], [])
+
+    def test_by_meaning(self):
+        """With the model for it: a moment after the hits of the words, below them, what fits by meaning -- in the quick search,
+        beside the help's field and the transactions', never counted there; amounts and signs ask nothing; without the model as before."""
+        a = self.app.assistant
+        pg = self.page()
+        self.open(pg)
+        pg.fill("#seek-q", "heimwerker"); T.until(pg, SETTLED + " && Date.now() < MEANT.off")          # (no model: asked once a minute at most)
+        self.assertNotIn("mean", pg.evaluate("SEEK.rows.map(r => r.g)"))
+        pg.keyboard.press("Escape")
+        TA.L._open = TA.Net().open
+        a.ai.download_model("qwen3-embedding-0.6b")
+        self.addCleanup(a.ai.delete_model, "qwen3-embedding-0.6b")
+        self.assertEqual(TA.wait_job(a.ai)["state"], "done", a.ai.job)
+        t0 = time.time()
+        while a._indexing:
+            self.assertLess(time.time() - t0, 60); time.sleep(.05)
+        with mock.patch.dict(a._help, {lang: [{"title": "Werkzeug", "anchor": "accounts", "parts": ["Werkzeug"]}, {"title": "Sperren", "anchor": "access", "parts": ["Passwort"]}] for lang in ("de", "en")}):
+            key = a._meaning_key(memory=False)
+            while a._indexing or a.help_vecs.missing(key, a._help_texts()) or a.tx_vecs.missing(key, a._tx_texts()):
+                self.assertLess(time.time() - t0, 60); a.index_notes(); time.sleep(.05)
+            pg.evaluate("MEANT.off = 0")
+            self.open(pg)
+            pg.fill("#seek-q", "heimwerker")
+            T.until(pg, "SEEK.rows.some(r => r.g === 'mean')")
+            rows = pg.evaluate("SEEK.rows.map(r => [r.g, r.t, r.s])")
+            self.assertEqual([r[1] for r in rows if r[0] == "mean"][-1], "Baumarkt")
+            self.assertRegex(next(r[2] for r in rows if r[1] == "Baumarkt"), r"^\d+ Umsätze$")
+            self.assertEqual(rows[-1][0], "ask")
+            self.assertLess(max([i for i, r in enumerate(rows) if r[0] not in ("mean", "ask")], default=-1), [r[0] for r in rows].index("mean"))          # (below the words' hits)
+            # never counted, and the hit chosen stays the chosen one: "ask" is what stood there to be chosen
+            self.assertEqual([r[0] for r in rows if r[0] not in ("mean", "ask")], [])
+            self.assertEqual(pg.evaluate("[SEEK.sel, SEEK.rows[+document.querySelector('.seek-i[aria-selected=true]').dataset.n].g]"), ["ask", "ask"])
+            self.assertRegex(pg.evaluate("document.querySelector('#seek-say').textContent"), r"^Nichts gefunden – Nach Bedeutung: \d+$")
+            self.assertEqual(pg.evaluate("document.querySelectorAll('#seek-list .seek-none').length"), 1)
+            # an answer made of what is no longer there (the figures loaded anew, another right, locked) is not taken
+            took = pg.evaluate("""async () => { const real = window.fetch, out = [];
+              for (const change of [() => { S.DATA = {...S.DATA}; }, () => { AS.st = JSON.parse(JSON.stringify(AS.st)); AS.st.settings.rights.navigate = !AS.st.settings.rights.navigate; }, () => {}]) {
+                let go; window.fetch = (u, o) => String(u).includes('/find/meaning') ? new Promise(r => { go = () => real(u, o).then(r); }) : real(u, o);
+                MEANT.got.clear(); const p = meantAsk('names', 'heimwerker', '', () => true); await new Promise(r => setTimeout(r, 30)); change(); go(); out.push([!!await p, MEANT.got.size]); }
+              window.fetch = real; return out; }""")
+            self.assertEqual(took, [[False, 0], [False, 0], [True, 1]])
+            # asked again while its model only starts; not once it is no longer wanted
+            again = pg.evaluate("""async () => { const real = window.fetch; let n = 0; const said = [{help: [], names: [], wait: true}, {help: [], names: [], wait: true}, {help: [], names: []}];
+              window.fetch = (u, o) => String(u).includes('/find/meaning') ? Promise.resolve(new Response(JSON.stringify(said[n++]), {headers: {'Content-Type': 'application/json'}})) : real(u, o);
+              const r = await meantAsk('names', 'streaming', '', () => true), a = [n, !!r]; n = 0; const none = await meantAsk('names', 'streamings', '', () => n < 1); window.fetch = real; return [a, n, none]; }""")
+            self.assertEqual(again, [[3, True], 1, None])
+            pg.fill("#seek-q", "heimwerke"); pg.fill("#seek-q", "heimwerker"); T.until(pg, "SEEK.rows.some(r => r.g === 'mean')")
+            pg.evaluate("window.n0 = [...SEEK.got.keys()].length; window.asked = 0; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/find/meaning')) window.asked++; return f(u, o); }; 0")
+            for q in ("1.200", "name:heimwerker", "12.03.2026", '"heimwerker"'):
+                pg.fill("#seek-q", q); T.until(pg, SETTLED); pg.wait_for_function("() => new Promise(r => setTimeout(() => r(true), 400))")
+            self.assertEqual(pg.evaluate("window.asked"), 0)
+            pg.fill("#seek-q", "heimwerker"); T.until(pg, SETTLED + " && SEEK.rows.some(r => r.id === 'n:Baumarkt')")          # (known already: there at once)
+            self.assertEqual(pg.evaluate("window.asked"), 0)
+            pg.evaluate("seekPick(SEEK.rows.find(r => r.id === 'n:Baumarkt'))")
+            T.until(pg, "S.tab === 'transactions' && asDrawn() && S.uf.q === 'name:\"Baumarkt\"' && UMS.hits > 0")
+            self.assertTrue(pg.evaluate("[...UV.rows.values()].every(u => u.name === 'Baumarkt')"))
+            self.assertEqual(pg.evaluate("JSON.parse(localStorage.getItem('kontor.seek') || '[]').length"), 0)          # (no place to come back to: not kept)
+            # beside the transactions' field: links, none of them counted
+            pg.fill("#uf-q", "heimwerker"); T.until(pg, "document.querySelector('#uf-mean button') && asDrawn()")
+            self.assertEqual(pg.evaluate("[UMS.hits, document.querySelector('#uf-mean button').textContent.replace(/\\d+/, 'n')]"), [0, "Baumarkt (n)"])
+            pg.click("#uf-mean button"); T.until(pg, "asDrawn() && S.uf.q === 'name:\"Baumarkt\"' && UMS.hits > 0 && !document.querySelector('#uf-mean').textContent")
+            # another filter chosen while the answer is on its way: nothing of the old one over the new list; "Alle" only as the words are searched as a rule
+            pg.evaluate("""() => { const f = window.fetch; window.WAITING = []; window.fetch = (u, o) => String(u).includes('/find/meaning') ? new Promise(r => WAITING.push(() => f(u, o).then(r))) : f(u, o); MEANT.got.clear(); }""")
+            pg.fill("#uf-q", "heimwerker"); T.until(pg, "WAITING.length === 1 && asDrawn()")
+            pg.evaluate("S.uf.qnot = true; route()"); T.until(pg, "asDrawn() && UMS.hits > 0"); pg.evaluate("WAITING.shift()()")
+            T.until(pg, "!MEANT.busy"); self.assertEqual(pg.evaluate("document.querySelector('#uf-mean').textContent"), "")
+            pg.evaluate("window.fetch = (f => (u, o) => { setTimeout(() => WAITING.splice(0).forEach(g => g()), 0); return f(u, o); })(window.fetch); S.uf.qnot = false; route()"); T.until(pg, "!!document.querySelector('#uf-mean button')")
+            # beside the help's
+            pg.evaluate("go('#help')"); pg.wait_for_selector("#help-q"); pg.fill("#help-q", "heimwerker")
+            pg.click("#help-mean button")
+            T.until(pg, "location.hash === '#help/accounts' && asDrawn() && !document.querySelector('#help-q').value")
+            self.assertTrue(pg.evaluate("(r => r.top >= 0 && r.top < innerHeight)(document.querySelector('#hl-accounts').getBoundingClientRect())"))
+            # a chapter whose heading alone stands there, over the part that was found: opened whole, no longer searched
+            hit = pg.evaluate("""async () => { const f = window.fetch; window.fetch = (u, o) => String(u).includes('/find/meaning') ? Promise.resolve(new Response(JSON.stringify({help: [], names: []}), {headers: {'Content-Type': 'application/json'}})) : f(u, o);
+              const q = document.querySelector('#help-q'), sub = [...document.querySelectorAll('#main h4[id^="hl-"]')].map(h => h.textContent.trim());
+              for (const s of sub) { q.value = s; q.dispatchEvent(new Event('input')); const h = [...document.querySelectorAll('#main h3[id^="hl-"]')].find(x => !x.classList.contains('hidden') && !HELP.hits.includes(x.id.slice(3))); if (h) return h.id.slice(3); } return ''; }""")
+            self.assertTrue(hit)
+            pg.evaluate("a => go('#help/' + a)", hit); T.until(pg, "asDrawn() && location.hash === '#help/%s'" % hit)
+            self.assertEqual(pg.evaluate("[document.querySelector('#help-q').value, document.querySelectorAll('#main [id^=\"hl-\"].hidden').length]"), ["", 0])
+            # locked: nothing of it stays
+            pg.evaluate("lockScreen()"); T.until(pg, "WIPE.locked || !S.csrf"); self.assertEqual(pg.evaluate("[MEANT.got.size, MEANT.of, MEANT.may]"), [0, None, ""])
+        self.assertEqual(self.errors, [])
 
     def test_ask_the_assistant(self):
         """The last entry asks what was typed; what stands in the assistant's own field stays there."""
