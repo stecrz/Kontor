@@ -148,11 +148,13 @@ HITS = """q => { const f = document.querySelector('#seek-q'); f.value = q; f.dis
 
 
 # the labels and headings a settings page shows: texts of Kontor's own (web/i18n.js, whatever stands for a {0}), not names of the
-# data (an account in a list to tick) nor what a tick beside its label says
+# data nor what a tick beside its label says
+# (an account in a list to tick is a name of the data as well)
 LABELS = r"""() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; });
   const plain = x => asNorm(x.replace(/<[^>]*>/g, '')), quote = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const own = window.OWN || (window.OWN = Object.values(I18N).map(v => plain(v[0]).split(/\{\d+\}/)).filter(x => /[a-zäöü]{3}/.test(x.join(''))).map(x => new RegExp('^' + x.map(quote).join('.*') + '$')));
-  const all = [...document.querySelectorAll('#main label:not(label + label.chk), #main h2, #main h3, #main h4, #main legend')].filter(e => e.getClientRects().length && !e.closest('#cl-list, .cl, table, .md') && !(e.closest('.am-list') && S.KONTEN.some(k => asNorm(k.name) === asLabel(e))));
+  const all = [...document.querySelectorAll('#main label:not(label + label.chk), #main h2, #main h3, #main h4, #main legend')].filter(e => e.getClientRects().length && !e.closest('#cl-list, .cl, table, .md'));
+  const picked = e => e.closest('.am-list') && S.KONTEN.some(k => asNorm(k.name) === asLabel(e)); all.splice(0, all.length, ...all.filter(e => !picked(e)));
   return [...new Set(all.map(asLabel))].filter(x => x && own.some(r => r.test(x)) && !Object.values(S.DATA.area_names).some(n => asNorm(n) === x)); }"""
 
 
@@ -293,7 +295,8 @@ class SeekBrowserTest(unittest.TestCase):
                  ("teilungserklaerung", "doc", "Teilungserklärung"), ("scan-0815", "doc", "Teilungserklärung"), ("gesellschaftsvertrag", "doc", "Gesellschaftsvertrag"),
                  ("verkäuferdarlehen", "set", "Verkäuferdarlehen"), ("umbuchung sparplan", "set", "Umbuchung Sparplan"),
                  ("arbeitseinkommen", "pos", "Arbeitseinkommen"), ("objektkosten", "pos", "Objektkosten"),
-                 ("dunkelmodus", "set", "Erscheinungsbild"), ("backup", "set", "Sicherung"), ("unternehmenswert", "set", "Firmenwert nach"), ("ebitda", "set", "EBITDA aus"), ("geschäftsführergehalt", "set", "Bereinigungen"), ("kennwort", "set", "Passwort"), ("ustva", "page", "Umsatzsteuer"),
+                 ("dunkelmodus", "set", "Erscheinungsbild"), ("backup", "set", "Sicherung"), ("kennwort", "set", "Passwort"), ("ustva", "page", "Umsatzsteuer"),
+                 ("unternehmenswert", "set", "Firmenwert nach"), ("ebitda", "set", "EBITDA aus"), ("geschäftsführergehalt", "set", "Bereinigungen"),
                  ("dashboard", "page", "Übersicht"), ("handy", "set", "Zugriff vom iPhone"), ("face id", "help", None),
                  # mistyped, half typed
                  ("bilqnz", "page", "Bilanz"), ("passwrot", "set", "Passwort"), ("hasubank", "acc", "Hausbank Giro"), ("umsatzstuer", "page", "Umsatzsteuer"), ("eins", "page", "Einstellungen"), ("teilungserkl", "doc", "Teilungserklärung")]
