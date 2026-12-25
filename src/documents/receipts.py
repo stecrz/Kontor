@@ -28,6 +28,7 @@ import zipfile
 from datetime import date, datetime, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+import einvoice_read
 from storage import Store
 from i18n import tr
 
@@ -141,6 +142,13 @@ def kind_of(e: dict, hint: Optional[dict] = None) -> str:
     if (hint or {}).get("kind") in KINDS:
         return hint["kind"]
     return "invoice" if e.get("tx_id") is not None else "document"
+
+
+def invoice_date_of(e: dict, hint: Optional[dict] = None) -> str:
+    """The invoice date that counts: yours, else the one its electronic invoice states of itself -- one whose sums are right
+    (einvoice_read.usable), never the proposal from a text. "" -- none: still to be entered."""
+    f = (hint or {}).get("einvoice")
+    return str(e.get("invoice_date") or "") or (str(f["date"]) if einvoice_read.usable(f) else "")
 
 
 def _plain(v) -> str:
@@ -575,8 +583,8 @@ class Belege:
         .xml is read as an electronic invoice; a PDF is asked for the one inside it (invoices: receipt_text.invoices_of) and its
         text compared with it. before: what is kept of it already -- a PDF read before Kontor knew electronic invoices, with none
         in it, keeps its proposal: its text is not read again."""
-        import einvoice_read as E
         from receipt_text import MAX_PAGES, MAX_TEXT, TextFailed, TextUnavailable, invoice_hint
+        E = einvoice_read
         if ext == ".xml":
             try:
                 f = E.facts(E.parse(data))
