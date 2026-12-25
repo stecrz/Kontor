@@ -3653,7 +3653,7 @@ def _fit(needs: List[Tuple[str, Dict[str, float], Set[str]]], paid: Dict[str, fl
 
 
 def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict[str, dict], ist: List[str], full_months: List[str],
-                    future: List[str]) -> Tuple[Dict[str, List[str]], List[dict], List[Tuple[str, List[str], bool]]]:
+                    future: List[str]) -> Tuple[Dict[str, List[str]], List[dict], List[Tuple[str, List[str], Optional[bool]]]]:
     """The loans of property calculations (loans: account -> the calculation's series, balances: account -> its balance per
     month) and the rows of the cash flow that hold a loan's rate without being its own -- interest and repayment booked by a
     category, and a rate booked against a loan from another area of yours. Three answers:
@@ -3680,12 +3680,15 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
        the loan's rows together by more than that). The rate stood twice from the month of the change on -- in the loan's
        rows by the calculation, and in the category's average for a year more. A row paid every quarter, one that goes on
        beside the loan's rows (another loan's rate) and one of another size are planned as ever. Such a row holds no other
-       loan's rate (it is planned no more).
-    3. What the planning says: (account, kinds, planned from the calculation) -- one line a loan."""
+       loan's rate (it is planned no more). While the first month of the loan's own row still runs, whether the row by
+       category pays once more is not known: both are planned, and said (None below) -- until that month is closed.
+    3. What the planning says: (account, kinds, planned from the calculation -- None: planned in both) -- one line a loan."""
     counter = lambda z: (z.get("lbl") or [""])[0] == "cf_einlage_auf"
     kinds = ("repayment", "interest")
     booked = lambda rows_, mk: any(abs(z["amounts"].get(mk) or 0.0) >= 0.005 for z in rows_)
     moved: List[dict] = []
+    moving: Dict[str, Set[str]] = defaultdict(set)               # account -> kinds whose rate may be moving in the running month
+    running = ist[-1] if ist and ist[-1] not in full_months else None
     for kind in kinds:
         for z in [z for z in fin_rows if z["kind"] == kind and not z.get("account")]:
             paid = [mk for mk in ist if booked([z], mk)]
@@ -3693,6 +3696,8 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
                 continue
             last = [mk for mk in full_months if paid[0] <= mk <= paid[-1]][-3:]          # its last months, closed ones
             since = [mk for mk in full_months if mk > paid[-1]]                           # ... and the closed months without it
+            if running and paid[-1] != running and not since:
+                since = [running]
             if not since or not last or not all(booked([z], mk) for mk in last):
                 continue
             for u in loans:
@@ -3701,12 +3706,15 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
                 if any(booked(same, mk) for mk in last) or not all(booked(same, mk) for mk in since):
                     continue                             # (beside it all along, or not in its place month by month: not moved)
                 if PAID_ELSEWHERE * _paid_a_month(same, since) <= _paid_a_month([z], last) <= _paid_a_month(own, since) / PAID_ELSEWHERE:
+                    if since == [running]:
+                        moving[u].add(kind)              # (its first month in the loan's rows is not over: said, planned in both)
+                        continue
                     moved.append(z)
                     break
     by_cat = {kind: [z for z in fin_rows if z["kind"] == kind and not z.get("account") and not any(z is x for x in moved)] for kind in kinds}
     owes_since = {u: next((mk for mk in ist if (balances[u].get(mk) or 0.0) < -0.005), None) for u in loans}
     lacking: Dict[str, List[str]] = {}
-    said: List[Tuple[str, List[str], bool]] = []
+    said: List[Tuple[str, List[str], Optional[bool]]] = []
     cand: Dict[str, Tuple[Dict[str, float], Set[str], Set[str], str]] = {}   # account -> (its kinds rows by category may hold, the kinds of rows
     #                                                                            that may, what they could, from which month its rates run)
     unclear: Dict[str, Set[str]] = defaultdict(set)              # account -> kinds rows by category might hold, whose cannot be told
@@ -3789,7 +3797,8 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
         ks = [k for k in kinds if (k in unclear[u] or any(x[0] == u and x[2] and k in x[1] for x in said)) and k in lacking.get(u, ())]
         if ks:
             said = [x for x in said if x[0] != u or not x[2]] + [(u, ks, True)]
-    return {u: lacking[u] for u in loans if lacking.get(u)}, moved, sorted(said, key=lambda x: (x[0], not x[2]))
+    said += [(u, [k for k in kinds if k in ks], None) for u, ks in moving.items()]
+    return {u: lacking[u] for u in loans if lacking.get(u)}, moved, sorted(said, key=lambda x: (x[0], x[2] is None, not x[2]))
 
 
 def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[str, Dict[str, float]]] = None,
@@ -3928,7 +3937,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     fin_rows = sec_by_name["financing"]["rows"]
     lacking, moved, unsure = _calc_loan_rows(fin_rows, {u: s for u, s in immo_loans.items() if u in by_uuid},
                                              {u: by_uuid[u]["amounts"] for u in immo_loans if u in by_uuid}, ist, full_months, future)
-    plan_notes = [tr("plan_rate_unsicher_kalk" if from_calc else "plan_rate_unsicher_kat", by_uuid[u].get("row_name") or by_uuid[u]["name"],
+    plan_notes = [tr("plan_rate_wechsel" if from_calc is None else "plan_rate_unsicher_kalk" if from_calc else "plan_rate_unsicher_kat", by_uuid[u].get("row_name") or by_uuid[u]["name"],
                      " / ".join(tr(key) for kind, key in (("interest", "cf_g_zinsen"), ("repayment", "cf_g_tilgung")) if kind in ks)) for u, ks, from_calc in unsure]
     for u, kinds in lacking.items():
         label = by_uuid[u].get("row_name") or by_uuid[u]["name"]
@@ -3951,7 +3960,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             continue
         art = ev.get("kind") or "reallocation"
         text = str(ev.get("text") or "").strip()
-        counted.append({"text": text, "kind": art, "amount": round(betrag, 2), "recurrence": ev.get("recurrence") or "once", "months": months_})
+        counted.append({"id": str(ev.get("id") or ""), "text": text, "kind": art, "amount": round(betrag, 2), "recurrence": ev.get("recurrence") or "once", "months": months_})
         zeile = ("Ereignis: " + text) if text else "Ereignis"
         event_lbl[zeile] = ["cf_ereignis", text] if text else ["cf_ereignis_ohne"]
         von = resolve_ref(ev.get("date_from"))
@@ -4025,12 +4034,17 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         if z.get("account") and (z.get("lbl") or [""])[0] != "cf_einlage_auf":    # a loan paid between your areas: planned with its account below
             loan_groups[z["account"]][z["kind"]] = z
     loan_state: Dict[str, dict] = {}
+    # what applies where the loan plan's or an account's field is empty (the planning shows it in grey): a loan's rate of its
+    # booking rule in the first plan month (None: none) and its average payment, or its property's calculation; an account's change
+    # in value: the area's return, or its property's calculation (not named: none)
+    basis: Dict[str, dict] = {"loans": {}, "accounts": {}}
     for uuid, parts in loan_groups.items():
         acc = by_uuid.get(uuid)
         if acc is None:
             continue
         name = acc["name"]
         if uuid in immo_loans:
+            basis["loans"][uuid] = {"from": "property"}
             series = immo_loans[uuid]
             for part, key in (("interest", "interest"), ("repayment", "repayment")):
                 z = parts.get(part)
@@ -4045,18 +4059,22 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
                     z["plan"]["rule"] = {"method": "property", "from": "fixed"}
             continue
         lp = dict(loans_cfg.get(uuid, {}))
+        std = _rate_at(lp["rate_list"], date(int(future[0][:4]), int(future[0][5:]), 1)) if lp.get("rate_list") else None
+        tilg, zins = parts.get("repayment"), parts.get("interest")
+        pay_hist = [((tilg.get("plan_hist") or tilg["amounts"])[mk] if tilg else 0.0) + (zins["amounts"][mk] if zins else 0.0) for mk in full_months[-12:]]
+        average = max(0.0, round(-sum(pay_hist) / len(pay_hist), 2)) if pay_hist else 0.0
+        basis["loans"][uuid] = {"from": "rule" if std is not None else "row", "rate": std, "payment": average, "months": len(pay_hist)}
         lp.update(loans_plan.get(name, {}))
         rate, rates = None, []
         if _plan_num(lp.get("interest_percent_pa")) is not None:
             rate = plan_rate(lp["interest_percent_pa"])
         elif lp.get("rate_list"):
             rates = lp["rate_list"]          # the booking rule's rates: a change entered for a later date counts from then, as booked
-            rate = _rate_at(rates, date(int(future[0][:4]), int(future[0][5:]), 1))
+            rate = std
         if rate is None:
             continue
-        tilg, zins = parts.get("repayment"), parts.get("interest")
-        pay_hist = [((tilg.get("plan_hist") or tilg["amounts"])[mk] if tilg else 0.0) + (zins["amounts"][mk] if zins else 0.0) for mk in full_months[-12:]]
-        payment = _plan_num(lp.get("payment")) or (round(-sum(pay_hist) / len(pay_hist), 2) if pay_hist else 0.0)
+        own = _plan_num(lp.get("payment"))
+        payment = average if own is None else abs(own)          # (0: no payment; a payment typed with a minus is one all the same)
         kind = lp.get("kind") or ("liability" if acc.get("role") == "liabilities" else "forderung" if acc.get("role") == "receivables" else None)
         loan_state[uuid] = {"rate": rate, "rates": rates, "payment": payment, "model": lp.get("model", "remaining_debt_monthly"), "kind": kind,
                             "base_set": {str(k): abs(_plan_num(v)) for k, v in (lp.get("base_override") or {}).items() if _plan_num(v) is not None},
@@ -4088,6 +4106,11 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             growth_of[r["id"]] = (plan_rate(w.get("percent_pa")), _plan_num(w.get("base")))
         elif rendite and (r["depot"] or r["role"] in ("securities", "term_investments")):
             growth_of[r["id"]] = (rendite, None)
+        if r["id"] in immo_wert:
+            basis["accounts"][r["id"]] = "property"
+        elif r["depot"] or r["role"] in ("securities", "term_investments"):
+            basis["accounts"][r["id"]] = "return"
+    dataset["plan_basis"] = basis
 
     plan_rows: Dict[str, Dict[str, float]] = defaultdict(dict)
     einlagen_plan: Dict[str, float] = {}

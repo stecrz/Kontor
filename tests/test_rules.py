@@ -996,7 +996,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual((en["vorschlag_opt"], cat["vorschlag_opt"][0]), (" (suggested)", " (Vorschlag)"))
         self.assertEqual((en["monate_einheit"], en["monate"]), ("months", "Months"))          # "Horizon 24 months"
         for k in ("inflationsbereinigt", "ueberschrieben", "alle_bereiche", "alle_konten", "ohne_beleg_2", "ohne_kategorie_2", "ausgeblendete_hier_zeigen",
-                  "nach_aktivitaet", "pp_mit_steig", "ev_aktiv", "einmalig", "takt_taeglich", "taeglich", "nie", "rueck_datum", "rueck_alles", "tax_nicht_abziehbar",
+                  "nach_aktivitaet", "pp_mit_steig", "ev_aktiv", "ev_ruht", "takt_taeglich", "taeglich", "nie", "rueck_datum", "rueck_alles", "tax_nicht_abziehbar",
                   "form_private", "keine_wahl", "ja", "nein", "ab_jahr", "ki_leerlauf_n", "schritt_app", "schritt_verlauf", "schritt_liest", "schritt_speichert"):
             self.assertTrue(en[k][0].isupper(), k)
         for k in ("weiter_zu", "zurueck_zu", "schritt_liest", "schritt_speichert"):          # after the colon: the step, as it is called
