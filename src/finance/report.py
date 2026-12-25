@@ -3943,6 +3943,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     liquid_ids = {r["id"] for r in leaf_rows if r["role"] == "cash"}
     event_rows: Dict[Tuple[str, str], Dict[str, float]] = {}
     event_lbl: Dict[str, list] = {}                # the row of an event (the key of your planning) -> how it is shown in your language
+    counted: List[dict] = []                       # the events that count, each with its plan months (marked in the page's outlook)
     for ev in events:
         betrag = _plan_num(ev.get("amount")) or 0.0
         months_ = _event_months(ev, future)
@@ -3950,6 +3951,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             continue
         art = ev.get("kind") or "reallocation"
         text = str(ev.get("text") or "").strip()
+        counted.append({"text": text, "kind": art, "amount": round(betrag, 2), "recurrence": ev.get("recurrence") or "once", "months": months_})
         zeile = ("Ereignis: " + text) if text else "Ereignis"
         event_lbl[zeile] = ["cf_ereignis", text] if text else ["cf_ereignis_ohne"]
         von = resolve_ref(ev.get("date_from"))
@@ -4271,6 +4273,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     dataset["plan_figures"] = plan_figures(dataset, future, liq_total[ist[-1]], ist[-1])
     dataset["plan"] = plan_settings(plan)
     dataset["plan_notes"] = plan_notes
+    dataset["plan_events"] = counted
     return dataset
 
 
@@ -4312,7 +4315,7 @@ def plan_figures(dataset: dict, future: List[str], cash: float, cash_month: str)
     """The plan's key figures over its next 12 months: savings rate = surplus ÷ income; interest burden = interest paid on loans
     (financing) ÷ income; runway = the bank balance at the end of the running month ÷ the planned average fall of the bank
     balance per month (None: it does not fall); below_zero = the first of these months whose planned bank balance is below
-    zero, with it (None: none, or it is so already)."""
+    zero, with it (None: none, or it is so already); lowest_cash = the lowest planned bank balance of the whole plan."""
     sums = dataset["cashflow"]["sums"]
     nxt = future[:12]
     fin = [z for sek in dataset["cashflow"]["sections"] if sek["name"] == "financing" for z in sek["rows"] if z["kind"] == "interest"]
@@ -4327,7 +4330,14 @@ def plan_figures(dataset: dict, future: List[str], cash: float, cash_month: str)
             "saving_rate": round(surplus / inc, 4) if inc > 0.005 else None, "interest": interest,
             "interest_rate": round(interest / inc, 4) if inc > 0.005 else None,
             "cash": round(cash, 2), "cash_month": cash_month, "cash_change_month": change, "runway_months": runway,
-            "below_zero": {"month": below, "amount": round(planned[below], 2)} if below else None}
+            "below_zero": {"month": below, "amount": round(planned[below], 2)} if below else None,
+            "lowest_cash": plan_lowest(planned, future)}
+
+
+def plan_lowest(planned: Dict[str, float], future: List[str]) -> Optional[dict]:
+    """The lowest planned bank balance of the whole plan, at the end of which month (the first of several alike)."""
+    low = min(future, key=lambda mk: (planned[mk], mk), default=None)
+    return {"month": low, "amount": round(planned[low], 2)} if low else None
 
 
 def prev_mk_of(future: List[str], mk: str) -> str:
