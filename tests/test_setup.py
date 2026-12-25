@@ -1,25 +1,93 @@
 """The setup (#setup): how far each step is -- one place says it (App.setup_steps) and the page, "Einrichtung prüfen" and the
-way through the pages show the same -- and the whole way from an empty installation to its end at the Mac.
-(Random edits of areas, accounts and rules, the steps recounted after each: test_sequences.check_setup.)"""
+way through the pages show the same -- and the whole way from an empty installation to its end at the Mac, by the bar every
+page of it has. Random ways of random worlds: test_random_ways (a job of the night). (Random edits of areas, accounts and
+rules, the steps recounted after each: test_sequences.check_setup.)"""
 import copy
 import os
+import random
+import re
 import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from datetime import date
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import fixtures as F                                                                               # noqa: E402
 import core                                                                                        # noqa: E402
+import data_worlds as D                                                                            # noqa: E402
+import service                                                                                     # noqa: E402
+from mm_bridge import MoneyMoneyNotRunning                                                         # noqa: E402
 from service import App, make_handler                                                              # noqa: E402
 from test_e2e import MockBridge, config_for_test, new_store, patch_today, reset_mock, until, wait_shell          # noqa: E402
 
 NEEDED = ["connect", "areas", "accounts", "categories"]
 OPTIONAL = ["webapp", "history", "rules", "properties", "tax", "receipts", "iphone", "assistant"]
 PASSWORD = "sehr-geheimes-passwort"
+DRAWN = "NAV.at === location.hash && !ROUTE_LIVE"                    # the page of this address stands (set at once, its hashchange comes a moment later)
+FOUND = []                                  # ways a night found -- once fixed, their number goes here
+# each step's page, and its name as the bar beside it calls it
+PAGES = {"connect": ("#settings/moneymoney", "MoneyMoney"), "areas": ("#accounts/areas", "Bereiche"), "accounts": ("#accounts", "Konten"),
+         "categories": ("#accounts/positions", "Cashflow-Positionen"), "webapp": ("#settings", "App und Design"), "history": ("#accounts/history", "Historische Kontostände"),
+         "rules": ("#accounts/rules", "Buchungsregeln"), "properties": ("#properties", "Investitionen"), "tax": ("#accounts/tax", "Steuer"),
+         "receipts": ("#settings/receipts", "Belege"), "iphone": ("#settings/access", "iPhone-Zugriff"), "assistant": ("#settings/assistant", "KI-Assistent")}
+OWN = ("webapp", "assistant")               # what the page adds of its own (Kontor opened as an app, the model)
+BAR = """() => { const b = document.querySelector('#setup-bar'), box = b.getBoundingClientRect(), h = document.querySelector('.topbar').getBoundingClientRect();
+  return b.classList.contains('hidden') ? null : {at: b.querySelector('a').textContent, says: b.querySelector('.w').textContent, look: b.querySelector('.w').className.split(' ')[1] || '',
+    back: b.querySelector('#setup-back').title, next: b.querySelector('#setup-next').title, buttons: [...b.querySelectorAll('button')].map(x => x.textContent),
+    place: [Math.round(box.left), Math.round(box.width), Math.round(h.bottom - box.bottom)], wide: document.documentElement.scrollWidth - innerWidth}; }"""
+
+
+def fixed_day(t):
+    """The mock's day and world for this test, the real day again after it (another file of the same run asks for it)."""
+    was = core.date, service.date, service.is_running
+
+    def back():
+        core.date, service.date, service.is_running = was
+    t.addCleanup(back)
+    reset_mock(); patch_today()
+
+
+def beside(step, d):
+    group = NEEDED if step in NEEDED else OPTIONAL
+    i = group.index(step) + d
+    return group[i] if 0 <= i < len(group) else None
+
+
+def bar_agrees(t, pg, app, step):
+    """The bar on a step's page: which step of how many, what is open there as the service says it, back and on -- and at the
+    same place on every page. (It follows a change a moment later: asked until it does.)"""
+    group = NEEDED if step in NEEDED else OPTIONAL
+    name = lambda x: PAGES[x][1] if x else "Einrichtung"
+
+    def wrong(b, s):
+        if b is None:
+            return "no bar"
+        if b["at"] != "Schritt %d von %d%s" % (group.index(step) + 1, len(group), "" if step in NEEDED else " · optional"):
+            return "at"
+        if b["buttons"] != ["Zurück", "Weiter"] or b["back"] != "Zurück: %s" % name(beside(step, -1)) or ": %s" % name(beside(step, 1)) not in b["next"]:
+            return "back and on"
+        error = any(f["severity"] == "error" for f in s["findings"])
+        if (b["look"] == "bad") != error or b["says"].startswith("Zu prüfen:") != bool(s["findings"]):
+            return "what does not fit"
+        if step not in OWN and not s["findings"] and (b["says"] == "eingerichtet") != s["done"]:
+            return "done"
+        if step in ("areas", "accounts") and not s["done"] and not s["findings"] and s["open"] and not b["says"].startswith("%d " % s["open"]):
+            return "how many wait"
+        return "nothing said" if not b["says"] else "too wide" if b["wide"] > 0 else ""
+    t0 = time.time()
+    while True:
+        b, s = pg.evaluate(BAR), app.setup_steps()[step]
+        why = wrong(b, s)
+        if not why:
+            return b["place"]
+        if time.time() - t0 > 15:
+            t.fail("the bar at %s (%s): %s -- the service: %s" % (step, why, b, s))
+        pg.wait_for_timeout(100)
 
 
 def confirm_accounts(app, but=()):
@@ -37,7 +105,7 @@ class Steps(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="kontor-setup-"); self.addCleanup(shutil.rmtree, self.dir, True)
-        reset_mock(); patch_today()
+        fixed_day(self)
 
     def app(self, cfg=None, read=True):
         store = new_store(self.dir)
@@ -126,9 +194,8 @@ class Steps(unittest.TestCase):
             self.assertTrue(any(name in f["text"] for f in steps[step]["findings"]), (step, steps[step]))
 
 
-class TheWay(unittest.TestCase):
-    """From the empty installation to "Einrichtung abschließen", in the browser at the Mac: at every stop the page says what
-    the service and the check say."""
+class Page:
+    """The page Einrichtung against the service."""
 
     def agree(self, pg, app):
         """The page (open on #setup) against the service: each step's mark, the count, what is missing, the finish."""
@@ -143,8 +210,8 @@ class TheWay(unittest.TestCase):
         done = [k for k in NEEDED if steps[k]["done"]]
         for k, r in seen["rows"].items():
             self.assertEqual(r["optional"], k in OPTIONAL, k)
-            if k in ("webapp", "assistant"):
-                continue                                     # (what the page adds of its own)
+            if k in OWN:
+                continue
             self.assertEqual(r["done"], steps[k]["done"], (k, r, steps[k]))
             self.assertEqual(r["bad"], any(f["severity"] == "error" for f in steps[k]["findings"]), k)
             self.assertEqual(r["findings"], min(6, len(steps[k]["findings"])), k)
@@ -154,10 +221,14 @@ class TheWay(unittest.TestCase):
         miss = [k for k in NEEDED if k not in done]
         self.assertEqual([k for k, r in seen["rows"].items() if r["next"]], miss[:1])                 # the next needed step, large
         self.assertEqual(seen["buttons"], 1)
-        href = {"connect": "#settings/moneymoney", "areas": "#accounts/areas", "accounts": "#accounts", "categories": "#accounts/positions"}
-        self.assertEqual([h for _t, h in seen["missing"]], [href[k] for k in miss])                   # what the locked finish waits for, as links
+        self.assertEqual([h for _t, h in seen["missing"]], [PAGES[k][0] for k in miss])                   # what the locked finish waits for, as links
         self.assertEqual(seen["closed"], bool(miss))
         return miss
+
+
+class TheWay(Page, unittest.TestCase):
+    """From the empty installation to "Einrichtung abschließen", in the browser at the Mac: at every stop the page says what
+    the service and the check say, and the bar leads on."""
 
     def test_from_nothing_to_the_end(self):
         try:
@@ -167,8 +238,14 @@ class TheWay(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="kontor-way-"); self.addCleanup(shutil.rmtree, d, True)
         store = new_store(d)
         store.save("config.json", {"updates": {"check_mode": "aus"}, "schedule": {"automatic": False}, "receipts": {"folder": os.path.join(d, "Belege")}})
-        reset_mock(); patch_today()
-        app = App(store, d, bridge_factory=MockBridge)
+        fixed_day(self)
+        closed = [False]
+
+        def bridge(dry_run=True, timeout=0):
+            if closed[0]:
+                raise MoneyMoneyNotRunning("MoneyMoney is not running (a test)")
+            return MockBridge(dry_run, timeout)
+        app = App(store, d, bridge_factory=bridge)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(lambda: (app.stop.set(), srv.shutdown(), srv.server_close()))
         with sync_playwright() as p:
@@ -186,21 +263,50 @@ class TheWay(unittest.TestCase):
                 pg.click("#check-btn"); pg.wait_for_selector("#findings-e > div:not(.working)", timeout=30000)
                 return pg.inner_text("#findings-e")
             self.assertEqual(self.agree(pg, app), NEEDED)
-            pg.click(".srow.next button"); pg.wait_for_selector("#w-check"); pg.click("#w-check"); pg.wait_for_selector("#w-findings .ok", timeout=30000)
-            setup(); self.assertEqual(self.agree(pg, app), NEEDED[1:])
+            places = []
+
+            def at(step):
+                until(pg, "location.hash === '%s' && %s" % (PAGES[step][0], DRAWN), 60)
+                places.append(bar_agrees(self, pg, app, step))
+            # a later step first: its page says what comes before it
+            pg.evaluate("location.hash = '#accounts'"); at("accounts"); self.assertIn("Erst MoneyMoney verbinden", pg.inner_text("#setup-bar")); setup()
+            # MoneyMoney closed: "Weiter" says so and stays; then it reads the accounts and goes on
+            pg.click(".srow.next button"); at("connect")
+            closed[0] = True
+            pg.click("#setup-next"); pg.wait_for_selector("#w-findings .error"); at("connect")
+            closed[0] = False
+            pg.click("#setup-next"); at("areas"); self.assertFalse(app.setup_steps()["areas"]["done"])
+            self.assertIn("3 vorgeschlagene Bereiche", pg.inner_text("#setup-bar"))
+            # the page Einrichtung in between: the bar's first words lead there; the check says the same
+            pg.click("#setup-bar a"); pg.wait_for_selector("#setup-needed"); self.assertIsNone(pg.evaluate(BAR))
+            self.assertEqual(self.agree(pg, app), NEEDED[1:])
             self.assertIn("3 vorgeschlagene Bereiche", pg.inner_text(".srow.next .w"))
             said = check()
             self.assertIn("Es fehlt noch: Bereiche, Konten, Cashflow-Positionen", said)
             self.assertEqual(self.agree(pg, app), NEEDED[1:])
-            pg.click(".srow.next button"); pg.wait_for_selector("#save-bereiche"); pg.click("#save-bereiche")
-            until(pg, "(S.CFG.areas || []).length === 3", 60)
-            setup(); self.assertEqual(self.agree(pg, app), NEEDED[2:])
-            pg.click(".srow.next button"); pg.wait_for_selector("#save-konten"); pg.click("#save-konten")
-            until(pg, "!!S.DATA && !(S.DATA.accounts_new || []).length", 90)
-            setup(); self.assertEqual(self.agree(pg, app), NEEDED[3:])
-            pg.click(".srow.next button"); pg.wait_for_selector("#kp-next"); pg.click("#kp-next")
-            until(pg, "S.CFG.cashflow.positions_confirmed === true")
-            setup(); self.assertEqual(self.agree(pg, app), [])
+            pg.click(".srow.next button"); at("areas")
+            # an area without a name: said on the page, nothing saved, still here
+            pg.fill("#bereiche .item:last-child .b-name", ""); pg.click("#setup-next"); pg.wait_for_selector("#findings-b .error"); at("areas")
+            self.assertEqual(app.config.get("areas") or [], [])
+            pg.fill("#bereiche .item:last-child .b-name", "Beta GbR"); pg.click("#setup-next"); at("accounts")
+            self.assertEqual(len(app.config["areas"]), 3)
+            pg.click("#setup-back"); at("areas"); pg.click("#setup-next"); at("accounts")                    # done by now: it only goes on
+            # the help read in between, the page loaded anew: the bar is there again
+            pg.evaluate("location.hash = '#help/setup'"); until(pg, "S.tab === 'help' && " + DRAWN); self.assertIsNone(pg.evaluate(BAR))
+            pg.evaluate("location.hash = '#accounts'"); at("accounts")
+            pg.reload(); wait_shell(pg); at("accounts")
+            pg.click("#setup-next"); at("categories"); self.assertTrue(app.setup_steps()["accounts"]["done"])
+            pg.click("#setup-next"); until(pg, "location.hash === '#setup' && S.CFG.cashflow.positions_confirmed === true"); pg.wait_for_selector("#setup-needed")
+            self.assertEqual(self.agree(pg, app), [])
+            # the optional ones, a way of their own: from the first to the last and back to the page; another page leaves the way
+            pg.click("#setup-optional .srow[data-step='webapp'] a button")
+            for step in OPTIONAL:
+                at(step); pg.click("#setup-next")
+            pg.wait_for_selector("#setup-needed"); self.assertEqual(len(set(map(tuple, places))), 1, "the bar at the same place on every page: %s" % places)
+            pg.click("#setup-optional .srow[data-step='rules'] a button"); at("rules")
+            pg.click("#nav a[href='#overview']"); until(pg, "S.tab === 'overview' && " + DRAWN); self.assertIsNone(pg.evaluate(BAR))
+            pg.evaluate("location.hash = '#accounts'"); until(pg, "S.tab === 'accounts' && " + DRAWN); self.assertIsNone(pg.evaluate(BAR))      # left: no bar
+            setup()
             self.assertIn("Alles in Ordnung", check())
             pg.click("#setup-done"); until(pg, "location.hash === '#overview' && S.CFG.ui.setup_done === true")
             ui = store.load("config.json")["ui"]
@@ -208,6 +314,9 @@ class TheWay(unittest.TestCase):
             # closed: only what is new -- nothing; then an account appears in MoneyMoney, a loan's account goes
             pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-again")
             news = "[...document.querySelectorAll('[data-ex=\"setup.news\"] .srow[data-step]')].map(r => r.dataset.step)"
+            pg.click("details.setup-all summary"); pg.click("details.setup-all .srow[data-step='areas'] a button")          # finished: no bar any more
+            until(pg, "location.hash === '#accounts/areas' && " + DRAWN); self.assertIsNone(pg.evaluate(BAR))
+            pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-again")
             self.assertEqual(pg.evaluate(news), []); self.assertIn("nichts Neues", pg.inner_text("[data-ex='setup.news']"))
             self.assertFalse(pg.evaluate("document.querySelector('details.setup-all').open"))
             MockBridge.state["accounts"].append(F.acc("neu", "Tagesgeld Neu", 0))
@@ -222,6 +331,164 @@ class TheWay(unittest.TestCase):
             self.assertEqual(self.agree(pg, app), ["accounts"])
             self.assertEqual(errors, [])
             b.close()
+
+
+class Ways(Page, unittest.TestCase):
+    """Random ways through the setup of random worlds (any accounts, groups, categories, or none), on a Mac or an iPhone's
+    screen: on and back, detours, the help, the page loaded anew, MoneyMoney closed or with a new account, areas without a
+    name -- after every step the page or the bar against the service; at the end the needed steps one after the other: done,
+    or what keeps one open stands on its page. KONTOR_FUZZ_SEED=<number> walks one again."""
+
+    def test_random_ways(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright missing")
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            try:
+                for seed in F.fuzz_seeds("Wege durch die Einrichtung", "KONTOR_CLICK_SEEDS", 2, FOUND):
+                    with self.subTest(seed=seed), F.case(seed):
+                        log = []
+                        try:
+                            self.walk(b, seed, log)
+                        except Exception as e:
+                            raise AssertionError("seed %d: %s\nWeg: %s" % (seed, e, " → ".join(log))) from e
+            finally:
+                b.close()
+
+    def walk(self, b, seed, log):
+        rnd, w = random.Random("way %d" % seed), D.World(seed=seed)
+        d = tempfile.mkdtemp(prefix="kontor-ways-")
+        dated, running, open_mm = [(m, m.date) for m in (core, service)], service.is_running, [True]
+
+        class Today(date):
+            @classmethod
+            def today(cls):
+                return w.today
+        for m, _ in dated:
+            m.date = Today
+        service.is_running = lambda: open_mm[0]
+
+        def bridge(dry_run=True, timeout=0):
+            if not open_mm[0]:
+                raise MoneyMoneyNotRunning("MoneyMoney is not running (a test)")
+            return w.bridge(dry_run, timeout)
+        store = new_store(d)
+        store.save("config.json", {"updates": {"check_mode": "aus"}, "schedule": {"automatic": False}, "receipts": {"folder": os.path.join(d, "Belege")}})
+        app = App(store, d, bridge_factory=bridge)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        phone = rnd.random() < 0.4
+        log.append("%s, %s" % (w.describe(), "iPhone" if phone else "Mac"))
+        ctx = b.new_context(**({"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True} if phone else {"viewport": {"width": rnd.choice([1024, 1440]), "height": 900}}))
+        try:
+            pg = ctx.new_page(); errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+            pg.on("dialog", lambda x: x.accept())                       # (what is not saved is thrown away)
+            pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+            pg.fill("#login-pw", PASSWORD); pg.fill("#login-pw2", PASSWORD); pg.click("#login-btn")
+            wait_shell(pg); pg.wait_for_selector("#setup-needed")
+            places = {}
+            still = lambda: until(pg, DRAWN + " && !WALK.busy && !document.querySelector('.busy-ov')", 120)
+
+            def goto(h):
+                pg.evaluate("h => { location.hash === h ? route() : (location.hash = h); }", h)
+                until(pg, "location.hash === '%s'" % h); still()
+
+            def here():                                                    # the step whose page is open, "setup" or None
+                h = pg.evaluate("location.hash")
+                return "setup" if h == "#setup" else next((k for k, (x, _n) in PAGES.items() if x == h), None)
+
+            def look():
+                still(); k = here()
+                if k == "setup":
+                    pg.evaluate("route()"); still(); pg.wait_for_selector("#setup-needed"); self.agree(pg, app); self.assertIsNone(pg.evaluate(BAR))
+                elif k is None:
+                    self.assertIsNone(pg.evaluate(BAR), "a bar off the way")
+                elif pg.evaluate("WALK.on"):
+                    places[k] = tuple(bar_agrees(self, pg, app, k))
+                self.assertLessEqual(len(set(places.values())), 1, "the bar at another place: %s" % places)
+                self.assertEqual(errors, [])
+
+            def fill_areas():                                              # what only you can say: a name, a legal form, an account
+                if not pg.query_selector("#bereiche .item"):
+                    pg.click("#add-bereich")
+                pg.evaluate("""() => document.querySelectorAll('#bereiche .item').forEach((it, i) => {
+                  const n = it.querySelector('.b-name'), a = it.querySelector('.b-art'), k = [...it.querySelectorAll('.b-k')];
+                  if (!n.value.trim()) n.value = 'Bereich ' + (i + 1);
+                  if (!a.value) { a.value = 'corporation'; a.dispatchEvent(new Event('change', {bubbles: true})); }
+                  if (k.length && !k.some(x => x.checked)) k.find(x => !x.disabled).click(); })""")
+
+            def on():
+                k = here()
+                if k == "areas":
+                    fill_areas()
+                pg.click("#setup-next"); pg.wait_for_timeout(50); still()
+                return k
+
+            def why():                                                     # a step that stays open says so on its page
+                return pg.evaluate("[...document.querySelectorAll('#main .findings')].map(f => f.innerText).join(' ').trim()")
+            for _ in range(int(os.environ.get("KONTOR_WAY_STEPS") or (24 if os.environ.get("KONTOR_FUZZ_MINUTES") else 9))):
+                k = here(); bar = pg.evaluate(BAR) is not None
+                what = rnd.choice(["on"] * 5 + ["back", "row", "row", "detour", "help", "reload", "closed", "new", "noname", "setup"])
+                log.append("%s@%s" % (what, k))
+                if what == "on" and bar:
+                    before = app.setup_steps(); on(); now = here()
+                    if now == k:                                           # not on: the page says why
+                        self.assertFalse(app.setup_steps()[k]["done"] and before[k]["done"], k); self.assertTrue(why(), "%s stays without a word" % k)
+                    else:
+                        self.assertEqual(now, beside(k, 1) or "setup"); self.assertTrue(k in OPTIONAL or k == "categories" or app.setup_steps()[k]["done"] or why() is not None, k)
+                elif what == "back" and bar:
+                    pg.click("#setup-back"); pg.wait_for_timeout(50); still(); self.assertEqual(here(), beside(k, -1) or "setup")
+                elif what == "detour":
+                    goto(rnd.choice(["#overview", "#cashflow", "#settings/updates", "#categories"])); look(); goto("#setup")
+                elif what == "help":
+                    goto("#help/setup"); self.assertIsNone(pg.evaluate(BAR)); goto(PAGES[k][0] if k in PAGES else "#setup")
+                    self.assertEqual(pg.evaluate(BAR) is not None, bar)
+                elif what == "reload":
+                    pg.reload(); wait_shell(pg); until(pg, "document.querySelector('#main').childElementCount > 0 && !document.querySelector('#main .loading')", 60); still(); self.assertEqual((here(), pg.evaluate(BAR) is not None), (k, bar))
+                elif what == "closed":
+                    goto(PAGES["connect"][0]); open_mm[0] = False
+                    if pg.evaluate(BAR) is not None and not app.setup_steps()["connect"]["done"]:
+                        on(); self.assertEqual(here(), "connect"); self.assertTrue(why())
+                    open_mm[0] = True
+                elif what == "new" and app.ledger is not None:
+                    with w.lock:
+                        w.accounts.append(dict(F.acc("way%d-%d" % (seed, len(w.accounts)), "Konto %d" % len(w.accounts), 0)))
+                    goto("#setup"); pg.click("#check-btn"); pg.wait_for_selector("#findings-e > div:not(.working)", timeout=60000)
+                elif what == "noname":
+                    goto("#setup"); pg.click(".srow[data-step='areas'] a button"); until(pg, "location.hash === '#accounts/areas'"); still()
+                    if pg.query_selector("#bereiche .item"):
+                        kept = copy.deepcopy(app.config.get("areas"))
+                        pg.fill("#bereiche .item:last-child .b-name", " "); pg.click("#setup-next"); pg.wait_for_selector("#findings-b .error"); still()
+                        self.assertEqual((here(), app.config.get("areas")), ("areas", kept))
+                elif what == "row":
+                    goto("#setup"); step = rnd.choice(NEEDED + OPTIONAL); log[-1] += ":" + step
+                    pg.evaluate("s => document.querySelector(`.srow[data-step='${s}'] .a a`).click()", step); pg.wait_for_timeout(50); still()
+                    self.assertEqual(here(), step); self.assertIsNotNone(pg.evaluate(BAR))
+                else:
+                    goto("#setup")
+                look()
+            # the needed ones, one after the other, as the page asks for them
+            for _ in range(8):
+                goto("#setup"); miss = self.agree(pg, app); log.append("missing %s" % ",".join(miss))
+                if not miss:
+                    break
+                pg.click(".srow.next .a button"); until(pg, "location.hash !== '#setup'"); still(); look()
+                k = on()
+                if here() == k:                                            # it stays open: said on the page, and why
+                    self.assertTrue(why(), "%s stays without a word" % k); break
+            else:
+                self.fail("the setup does not come to an end")
+            if not miss:
+                pg.click("#setup-done"); until(pg, "location.hash === '#overview' && S.CFG.ui.setup_done === true"); still()
+                goto(PAGES[rnd.choice(NEEDED + OPTIONAL)][0]); self.assertIsNone(pg.evaluate(BAR))
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close(); srv.shutdown(); srv.server_close(); app.stop.set()
+            service.is_running = running
+            for m, x in dated:
+                m.date = x
+            shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == "__main__":

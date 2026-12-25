@@ -21,8 +21,12 @@ FILES = {"kontor", "overview", "balance", "cashflow", "planning", "properties", 
 
 
 def app_js() -> str:
-    with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as f:
-        return f.read()
+    """The page as written: web/app.js, and the frame around it (index.html: the setup's bar)."""
+    text = ""
+    for name in ("app.js", "index.html"):
+        with open(os.path.join(ROOT, "web", name), encoding="utf-8") as f:
+            text += f.read() + "\n"
+    return text
 
 
 def used_keys(js: str) -> set:
