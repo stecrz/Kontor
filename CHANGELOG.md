@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.316 (2026-12-25 15:16)
+- Bilanz: Das Auge für ausgeblendete Zeilen lässt sich mit der Tastatur erreichen und zeigt den Fokus
+
 ## 3.18.315 (2026-12-25 14:53)
 - Kategorisieren: Auffällig rechnet bei Gegenparteien mit Tausenden Umsätzen viel schneller, gleiches Ergebnis
 - Entwicklung: Messwelt mit bis zu 300.000 Umsätzen, Messwerkzeug und ein Test, der zu schnell wachsenden Rechenaufwand findet

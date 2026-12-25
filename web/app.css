@@ -577,7 +577,10 @@ td.flash-hit { animation:cellhit 3.3s ease-out; } @keyframes cellhit { 0%, 45% {
 .th-first:hover .th-mv, .bch-head:hover .th-mv, .cf-card:hover .th-mv, .th-mv:focus-visible { opacity:.75; } .th-mv:hover { opacity:1 !important; color:var(--accent-fg); } .th-mv:disabled { visibility:hidden; }
 @media (hover:none) { .th-mv { opacity:.45; } }
 .th-hid { display:inline-flex; align-items:center; gap:3px; font-size:11px; color:var(--muted); cursor:pointer; padding:1px 5px; border-radius:5px; border:1px solid transparent; font-weight:500; }
-.th-hid input { display:none; } .th-hid:hover { border-color:var(--line); } .th-hid.on { color:var(--accent-fg); background:var(--accent-soft); }
+/* (its box is there for the keyboard, not seen: the ring stands around the whole) */
+.th-hid { position:relative; } .th-hid input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; pointer-events:none; }
+.th-hid:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:1px; }
+.th-hid:hover { border-color:var(--line); } .th-hid.on { color:var(--accent-fg); background:var(--accent-soft); }
 .xlsx { background:var(--group); color:var(--fg); border:1px solid var(--line); }
 .xlsx::before { content:"⤓ "; }
 /* a file saved (downloadBy): a tick and a short glow on the button that asked for it -- while it is made, the button turns (.busy) */
