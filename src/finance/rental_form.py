@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 import leases
 import service_charges
 from model import cents, part
+from partners import of_year, split as split_year
 from report import fold_text
 from tax import HOA_WORDS
 
@@ -458,19 +459,10 @@ def complete(rows: Dict[str, float]) -> Dict[str, float]:
     return dict(rows, sum_income=a, sum_costs=b, surplus=cents(a - b))
 
 
-def shares(amount: float, partners: List[dict]) -> List[dict]:
-    """The surplus among the partners by their shares, to the cent -- where the shares make up the whole, the parts do too (the
-    rest of the rounding to the largest). partners: [{name, share_percent}]."""
-    out = [{"name": str(x.get("name") or ""), "percent": float(x["share_percent"]), "amount": part(amount, x["share_percent"], 100)} for x in partners]
-    if out and abs(sum(x["percent"] for x in out) - 100) < 1e-9:
-        top = max(range(len(out)), key=lambda i: out[i]["percent"])
-        out[top]["amount"] = cents(out[top]["amount"] + amount - sum(x["amount"] for x in out))
-    return out
-
-
-def area_forms(objs: Dict[str, dict], entity: str, year: int, loose: Iterable[str], ctx_of: Callable[[List[str]], dict], partners: List[dict]) -> dict:
+def area_forms(objs: Dict[str, dict], entity: str, year: int, loose: Iterable[str], ctx_of: Callable[[List[str]], dict], sp: List[dict]) -> dict:
     """The forms of an area and year: one per object (and, with several, a block for what belongs to none of them), each with its
-    lines (to the cent and as typed), what they are made of, its categories; the area's surplus and its partners' shares."""
+    lines (to the cent and as typed), what they are made of, its categories; the area's surplus and its partners' shares (sp: the
+    year's spans with their partners, partners.spans -- where they changed in it, each object brings its result per span, "split")."""
     f = form(entity, year)
     blocks, none = merged(objs, loose)
     out = []
@@ -488,5 +480,7 @@ def area_forms(objs: Dict[str, dict], entity: str, year: int, loose: Iterable[st
     out.sort(key=lambda o: (o["open"], o["name"].lower()))
     total = cents(sum(o["result"] for o in out))
     surplus = sum(next(r["typed"] for r in o["rows"] if r["row"] == "surplus") for o in out)
+    # typed in whole euros: what the rounding makes of the result, evenly over the year
+    parts = [cents(sum(o["split"][i] for o in objs.values())) for i in range(len(sp))] if len(sp) > 1 and out else [total] * len(sp)
     return {"form": f, "objects": out, "result": total, "surplus": surplus,
-            "partners": shares(float(surplus), partners) if entity == "asset_partnership" else []}
+            "partners": of_year(sp, [cents(a + b) for a, b in zip(parts, split_year(surplus - total, sp, year))]) if entity == "asset_partnership" else []}

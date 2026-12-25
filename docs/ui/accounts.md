@@ -36,6 +36,10 @@ user's row, at most one). The calculations of the area's properties take this li
 scenario). The row "ich" sets **Anteil** (the field then shows it, locked). Saving names a list whose shares do not add up to
 100 %, a row without a name, a share not above 0 and at most 100 %, a tax rate outside 0–100 %, or "ich" twice. Kept while
 another form is chosen, but it counts only for a partnership.
+"Anteile geändert" puts a copy of the list below, with "Letzter Tag" = the last day it held (in the past); the list on
+top is the one since then. Several former lists are possible. The tax goes by them: a year with a change is split at that day
+(tax.rental "davon Anteil", tax.formpartners, the package) – payments by the day they were booked, AfA by its months, the rest
+evenly over the year. Everything else (net worth, participation, calculations) goes by today's shares.
 
 ### accounts.areas.letterhead — Briefkopf
 The area's details on every document Kontor writes for it (so far the Dauermietrechnung: properties.leases.invoice): Firma,

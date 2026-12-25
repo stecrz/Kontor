@@ -1177,8 +1177,16 @@ def check_forms(t, run, rnd):
                     for c in o["categories"]:
                         t.assertEqual(c["own"], rental_form.chosen(c["path"], mine) != "", c)
                         t.assertEqual(c["row"], rental_form.chosen(c["path"], mine) or c["suggested"], c)
-                if got["partners"] and abs(sum(p["percent"] for p in got["partners"]) - 100) < 1e-9:
+                if got["partners"] and (any(p["percent"] is None for p in got["partners"]) or abs(sum(p["percent"] for p in got["partners"]) - 100) < 1e-9):
                     t.assertAlmostEqual(sum(p["amount"] for p in got["partners"]), got["surplus"], 2, got["partners"])
+            # the tax page's: each partner's part of the year, a year with a change split at it -- to the cent the objects' results
+            J = (e.get("years") or {}).get(str(y)) or {}
+            for p in J.get("partners") or []:
+                t.assertAlmostEqual(sum(x["amount"] for x in p["steps"]), p["amount"], 2, p)
+            if J.get("partners"):
+                t.assertAlmostEqual(sum(p["amount"] for p in J["partners"]), sum(o["result"] for o in P.values()), 2, (area, y))
+            for o in P.values():
+                t.assertAlmostEqual(sum(o.get("split", [o["result"]])), o["result"], 2, o)
 
 
 def check_tax_package(t, run, rnd):

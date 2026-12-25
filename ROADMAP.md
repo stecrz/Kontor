@@ -1983,6 +1983,14 @@ anhängen – nie löschen.
     kann, wird genannt statt still zu fehlen; eigene Termine und Haken kommen nie in ein Einstellungspaket. Eine Erklärung für ein
     Jahr vor der Gründung zeigt Kontor trotzdem: Die erste Buchung in MoneyMoney belegt kein Gründungsjahr, und ein Haken zu viel
     kostet nichts, eine fehlende Frist Geld.
+- **Ausschüttungsvorschlag je Gesellschaft** (Nutzer, 2026-12-25: „je Gesellschafter Anteil am steuerlichen Ergebnis und Steuer
+  darauf … gegen die verfügbare Liquidität nach Tilgung“; Kontor überweist nie und bucht nichts von selbst):
+  - **Anteile mit Datum:** Die Anteile stehen weiter nur am Bereich, dazu frühere Listen mit ihrem letzten Tag. Ein Jahr mit
+    Wechsel wird dort geteilt: jede Zahlung zählt für die Gesellschafter ihres Tages, AfA nach Monaten, was keinen Tag hat,
+    gleichmäßig – so rechnet das Steuerrecht ohne andere Vereinbarung zu (Zu- und Abfluss, § 11 EStG; BFH 19.8.1986 IX S 5/83).
+    Selbst entschieden (zurückzunehmen auf Wunsch): eine abweichende Verteilung fürs ganze Jahr (nur mit Vereinbarung aller vor
+    Jahresbeginn, BFH 25.9.2018 IX R 35/17) nicht abgebildet; Nettovermögen, Beteiligung und Kalkulationen gehen weiter nach den
+    heutigen Anteilen. Eine Rechnung für Steuerseite, Anlage V und Paket (`partners.py`). (umgesetzt in dieser Version)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.

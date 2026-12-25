@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
+from datetime import date
 from fractions import Fraction
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -629,6 +630,46 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
         "open": sum(1 for h in hints if h["level"] == "warn"),
         "own": bool(rows) or bool(s["items"]) or from_calc,
     }
+
+
+def windows(reg: dict, year: int) -> List[Tuple[int, int, float]]:
+    """The months of a year its AfA is for: [(first month, last month, amount)] -- the building from the transfer on (what came
+    later counts from that year's start), each asset from the month it was bought, up to the month of a sale or the one it is
+    written off in; a small asset (GWG) without a day of its own in its month. With at_once their sum is the year's AfA."""
+    sold = month(reg["settings"].get("sold"))
+    end = sold % 12 + 1 if sold is not None and sold // 12 == year else 12
+    out, days = [], _days(reg)
+    b = reg["building"]
+    paid = sum((exact(a["cost"]) for a in b["additions"] if month(a["start"]) // 12 <= year), Fraction(0))
+    done = not (reg["years"].get(str(year)) or {}).get("building_book") and b["method"] != "degressive"       # (written off by the end of this year)
+    for x, starts, monthly in [(b, [a["start"] for a in b["additions"]], paid * exact(b["rate"]) / 1200 if done else 0)] \
+            + [(a, [a["start"]], exact(a["cost"]) / (exact(a["life"]) * 12) if a.get("life") else 0) for a in reg["assets"]]:
+        amount = x["afa"].get(str(year)) or 0.0
+        if not amount or not starts or (x["kind"] == "gwg" and x["id"] in days):
+            continue
+        first = max(min(month(s) for s in starts), year * 12) % 12 + 1
+        last = first if x["kind"] == "gwg" else end
+        if monthly > 0 and x["kind"] != "gwg":           # (as many months as the amount makes, a rounded cent or two aside)
+            last = min(last, first - 1 + max(math.ceil((exact(amount) - Fraction(2, 100)) / monthly), 1))
+        out.append((first, max(first, last), amount))
+    return out
+
+
+def at_once(reg: dict, year: int) -> Dict[date, float]:
+    """The small assets (GWG) of a year by the day they were paid (a payment before the transfer: its first day)."""
+    out: Dict[date, float] = {}
+    days = _days(reg)
+    for a in reg["assets"]:
+        amount = a["afa"].get(str(year)) if a["kind"] == "gwg" and a["id"] in days else None
+        if amount:
+            d = max(days[a["id"]], date(int(a["start"][:4]), int(a["start"][5:7]), 1))
+            out[d] = out.get(d, 0.0) + amount
+    return out
+
+
+def _days(reg: dict) -> Dict[Any, date]:
+    """The day of each booking of a register."""
+    return {b["id"]: date.fromisoformat(str(b["date"])[:10]) for b in reg["bookings"] if b["id"] is not None}
 
 
 def summary(reg: dict) -> dict:
