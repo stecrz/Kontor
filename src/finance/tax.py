@@ -31,6 +31,7 @@ from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_f
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 import depreciation
+import kept
 
 POSITION_HINTS = [
     ("gehalt", "Anlage N (Arbeitslohn)"), ("lohn", "Anlage N (Arbeitslohn)"), ("tantieme", "Anlage N (Arbeitslohn)"),
@@ -359,6 +360,9 @@ def _assigned(im: dict) -> dict:
     return tx if isinstance(tx, dict) else {}
 
 
+REGISTERS = kept.Results(400)                          # the properties' registers (depreciation.build), by all that goes into them
+
+
 def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Callable, rental: Callable, rental_rel: Callable,
                vat_mod, charges: Optional[Dict[int, List[dict]]] = None) -> Dict[int, dict]:
     """The registers (depreciation.build) of the properties, each once over the areas given (work: build_tax's): its bookings in
@@ -431,7 +435,8 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
         counted = bool(seen.get(i)) or (bool(dep.get("items") or dep.get("from")) and owner is not None)
         calc = next((k for k in im.get("calcs") or [] if isinstance(k, dict) and k.get("active")), None)
         business = owner is not None and kind_of.get(owner) not in ("private", "asset_partnership")
-        reg = depreciation.build(dep, depreciation.calc_facts((calc or {}).get("inputs")), rows.get(i, []), years, business)
+        given = [dep, depreciation.calc_facts((calc or {}).get("inputs")), rows.get(i, []), list(years), business]
+        reg = REGISTERS.get(given, lambda: depreciation.build(*given))          # (a new booking: only its own property's anew)
         if not reg["own"]:
             continue
         if not counted:

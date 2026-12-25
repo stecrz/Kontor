@@ -5682,7 +5682,7 @@ class AppTests(_AppBase):
                            "kinds": {"Miete": res + 100, "Verwaltung": -100.0}, "debt_interest": {}, "share_result": SV.share_of(res, 0.4)}
 
         def faked(props, form="asset_partnership"):
-            def ds():
+            def ds(shared=False):
                 d = copy.deepcopy(real_ds())
                 for e in d["tax"]["entities"]:
                     if e["uuid"] == ga:

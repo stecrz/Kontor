@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.345 (2026-12-25 20:30)
+- Steuer, Immobilien & Übersicht: Seiten und Excel-Dateien, die auf unveränderten Daten beruhen, stehen beim nächsten Öffnen sofort da
+
 ## 3.18.344 (2026-12-25 20:23)
 - Mieter: Zurückgebuchte Lastschriften gelten nicht mehr als bezahlt
 - Mieter: Monate vor den ältesten bekannten Buchungen sind „unbekannt“ statt offen
