@@ -7570,7 +7570,7 @@ function lsFigures(s) {
 // graduated rent or a fixed raise due -- each with "Eintragen"
 function lsHints(s, l) {
   const out = [];
-  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F(s.open)), '']);
+  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
   const ix = s.index;
   if (ix && ix.rebase) out.push(['', t('ls_index_neue_basis', ML(ix.rebase)), '']);          // (agreed anew since its base: the base to move first)
   else if (ix && ix.reached) out.push(['warn', t(ix.change_percent >= 0 ? 'ls_index_erhoehen' : 'ls_index_senken', FN(ix.change_percent, 2), ML(ix.base_month || ix.index_month), ML(ix.index_month), F(ix.new_net), F(Math.abs(ix.raise_net)), ML(ix.earliest)), 'index']);

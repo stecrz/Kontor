@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.313 (2026-12-25 14:16)
+- Mieter: Nennt eine Zahlung einen Monat, der noch kommt („Miete Januar“ am 28. Dezember), bleibt sie als Guthaben für ihn – bisher füllte sie den ältesten offenen Monat und sprang erst zum Monatsbeginn um
+- Mieter: Ein Dauerauftrag, der immer denselben Monat ohne Jahr nennt, zahlt jeden Monat – die letzten Zahlungen des Jahres galten sonst ab Januar für den Januar
+- Mieter: Der Hinweis „Rückstand“ nennt nur noch, was nach dem Fälligkeitstag offen ist, nicht den noch nicht fälligen Monat dazu
+
 ## 3.18.312 (2026-12-25 13:43)
 - Auto-Buchungen: Bucht Kontor von selbst, aktualisiert sich die geöffnete Seite sofort – nicht erst, wenn die Auswertung neu gerechnet ist
 - Seiten: Neue Zahlen gehen nicht mehr verloren, wenn gerade die Seitenleiste offen war oder du in ein Zahlen- oder Datumsfeld getippt hast – sie erscheinen gleich danach

@@ -426,29 +426,55 @@ def account(lease: dict, txs: Iterable, frm: str, to: str, today: date, holidays
     return account_many([lease], txs, frm, to, today, holidays, refs)[0]
 
 
+AHEAD_DAYS = 21                  # a month to come, named without its year, is meant this long before it begins at most
+
+
+def months_named(tx, refs) -> List[str]:
+    """The months a payment's text names, "YYYY-MM" (refs: tx -> [(year, month)]; none: []). A month to come counts when its
+    year is written too or it begins within AHEAD_DAYS: a standing order that always says "Miete Januar" pays November in
+    November -- not January two months on (nothing is taken as named then)."""
+    out = ["%04d-%02d" % ym for ym in refs(tx)] if refs is not None else []
+    if out and first_day(min(out)) > tx.booking_date + timedelta(days=AHEAD_DAYS):
+        text = "%s %s" % (getattr(tx, "purpose", "") or "", getattr(tx, "booking_text", "") or "")
+        if not re.search(r"(?<!\d)(?:20)?%s(?!\d)" % min(out)[2:4], text):
+            return []
+    return out
+
+
 def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None) -> List[dict]:
     """Soll and Ist: each month's rent due (frm..to, months up to today's) against the payments of the tenants. Leases with a
-    payer in common are reckoned together: a payment goes to the months its text names (refs: tx -> [(year, month)]) of the
-    leases it is from, else to the oldest due of them not yet paid in full -- what is left over is credit (of the first lease
-    it is from). A payment before frm (a week's grace for rent paid early) or naming only months before it paid older rent:
-    left out. Per lease: {"months": [{month, due, gross, paid, open, late}], "due", "paid", "open", "credit", "late"}"""
+    payer in common are reckoned together: a payment goes to the months its text names (months_named) of the leases it is
+    from, else to the oldest due of them not yet paid in full -- what is left over is credit (of the first lease it is from).
+    Rent paid ahead, its text naming a month to come, is that month's: credit until it begins, never an older month's (the
+    tenant says what a payment is for, § 366 (1) BGB). A payment before frm (a week's grace for rent paid early) or naming only
+    months before it paid older rent: left out. Per lease: {"months": [{month, due, gross, paid, open, late}], "due", "paid",
+    "open", "credit", "late"}"""
     sched = [[s for s in schedule(lz, frm, to, holidays) if first_day(s["month"]) <= today] for lz in group]
     paid = [{s["month"]: 0.0 for s in sc} for sc in sched]
     credit = [0.0 for _ in group]
     gross = [{s["month"]: s["gross"] for s in sc} for sc in sched]
+    begun = [set(p) for p in paid]                                # (months to come join gross and paid as payments name them)
     start = first_day(frm) - timedelta(days=7)
     mine = sorted(((t, [i for i, lz in enumerate(group) if pays(lz, t)]) for t in txs), key=lambda x: (x[0].booking_date, str(x[0].id)))
     for t, who in mine:
         if not who:
             continue
-        named_all = ["%04d-%02d" % ym for ym in refs(t)] if refs is not None else []
-        named = [(i, m) for m in named_all for i in who if m in paid[i]]
+        named_all = months_named(t, refs)
+        named = [(i, m) for m in named_all for i in who if m in begun[i]]
         if not named and (t.booking_date < start or (named_all and all(month_key(m) < month_key(frm) for m in named_all))):
             continue
         rest = sorted(((i, s["month"]) for i in who for s in sched[i] if (i, s["month"]) not in named),
                       key=lambda x: (next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
+        later = []
+        for m in named_all:
+            for i in who:
+                r = rent_in(group[i], m) if first_day(m) > today else None
+                if r is not None:
+                    gross[i][m] = r["gross"]
+                    paid[i].setdefault(m, 0.0)
+                    later.append((i, m))
         left = cents(t.amount)
-        for i, m in named + rest:
+        for i, m in named + later + rest:
             if left <= 0:
                 break
             want = cents(gross[i][m] - paid[i][m])
@@ -461,6 +487,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
             credit[who[0]] = cents(credit[who[0]] + left)
     out = []
     for i, sc in enumerate(sched):
+        credit[i] = cents(credit[i] + sum(p for m, p in paid[i].items() if m not in begun[i]))
         rows = []
         for s in sc:
             o = cents(s["gross"] - paid[i][s["month"]])
@@ -536,17 +563,12 @@ def told_of(issued: Any) -> Dict[Tuple[str, str], list]:
     return out
 
 
-def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None,
-           told: Optional[Dict[Tuple[str, str], list]] = None) -> Dict[str, List[dict]]:
-    """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year (the payments into
-    the accounts of the property's area -- the leases of an area reckoned together, so a payer of two leases is counted once),
-    what is late, what its clause lets change now, and a rent set by the index the tenant is still to be told of (told: the
-    (month, net) of the declarations made, per (property, lease)). A lease that cannot be read stands with its error (the
-    page says which field)."""
+def by_area(config: Any) -> Tuple[Dict[str, List[dict]], Dict[str, List[Tuple[str, int, dict]]]]:
+    """The leases of every property, those of an area together (they are reckoned together: account_many): ({property: a row
+    per lease, {"id"} -- with the tenant and the error where it cannot be read}, {area: [(property, row's place, lease as
+    read)]})."""
     out: Dict[str, List[dict]] = {}
-    now = _this_month(today)
-    frm = "%04d-01" % (today.year - 1)
-    by_area: Dict[str, List[Tuple[str, int, dict]]] = {}          # area -> [(property, row, lease)]
+    areas: Dict[str, List[Tuple[str, int, dict]]] = {}
     ims = config.get("real_estate") if isinstance(config, dict) else None
     for im in ims if isinstance(ims, list) else []:
         if not isinstance(im, dict) or not isinstance(im.get("leases"), list) or not im["leases"]:
@@ -560,8 +582,21 @@ def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict
                 rows.append({"id": lid, "tenant": tenant, "error": str(e)})
                 continue
             rows.append({"id": lid})
-            by_area.setdefault(str(im.get("area") or ""), []).append((str(im.get("id")), len(rows) - 1, lz))
-    for area, items in by_area.items():
+            areas.setdefault(str(im.get("area") or ""), []).append((str(im.get("id")), len(rows) - 1, lz))
+    return out, areas
+
+
+def status(ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], holidays=None, refs=None,
+           told: Optional[Dict[Tuple[str, str], list]] = None) -> Dict[str, List[dict]]:
+    """Each property's leases as they stand today: the rent now, Soll and Ist since January of last year (the payments into
+    the accounts of the property's area -- the leases of an area reckoned together, so a payer of two leases is counted once),
+    what is late, what its clause lets change now, and a rent set by the index the tenant is still to be told of (told: the
+    (month, net) of the declarations made, per (property, lease)). A lease that cannot be read stands with its error (the
+    page says which field)."""
+    now = _this_month(today)
+    frm = "%04d-01" % (today.year - 1)
+    out, areas = by_area(config)
+    for area, items in areas.items():
         b = next((x for x in bereiche if str(x.get("id")) == area), None)
         txs = [t for a in (b["leaves"] if b else []) if not getattr(a, "group", False) for t in ledger.transactions(a.uuid)] if ledger else []
         accs = account_many([lz for _, _, lz in items], txs, frm, now, today, holidays, refs)

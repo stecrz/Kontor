@@ -337,7 +337,8 @@ brutto = net + VAT (only with VAT). Soll <year> = the gross rent of each month o
 of the lease only); bezahlt = what of it came in; offen = Soll − bezahlt. Guthaben (only when there is): paid in more than was due
 since January of last year. Payments: incoming transactions on the accounts of the property's area from a payer of the lease (its
 IBAN, or its name in the transaction's name, at least 3 letters); each to the month its purpose names ("Miete 03/2026"), else to
-the oldest month not paid in full; leases of the area sharing a payer are reckoned together (each payment counted once); a payment
+the oldest month not paid in full; one naming a month still to come ("Miete Januar" paid on 28 December; without its year only
+within three weeks of that month) is kept for it as Guthaben until it begins, never for an older open one; leases of the area sharing a payer are reckoned together (each payment counted once); a payment
 more than a week before January of last year, or naming only months before it, is left out (older rent).
 
 ### properties.leases.months — Monate
