@@ -322,12 +322,14 @@ jobs:
           osacompile -l JavaScript -o "$RUNNER_TEMP/mm_bridge.scpt" src/moneymoney/mm_bridge.jxa
           # transfers and direct debits stay blocked, before MoneyMoney is even asked
           for m in createBankTransfer createDirectDebit; do
-            if out=$(osascript -l JavaScript src/moneymoney/mm_bridge.jxa "{\"method\":\"$m\",\"args\":null}" 2>&1); then echo "$m let through"; exit 1; fi
+            if out=$(echo "{\"method\":\"$m\",\"args\":null}" | osascript -l JavaScript src/moneymoney/mm_bridge.jxa 2>&1); then echo "$m let through"; exit 1; fi
             echo "$out" | grep -q "nicht erlaubt" || { echo "unexpected: $out"; exit 1; }
           done
           # a transaction's comment (anything but its category) stays blocked too
-          if out=$(osascript -l JavaScript src/moneymoney/mm_bridge.jxa '{"method":"setTransaction","args":{"id":1,"commentTo":"x"}}' 2>&1); then echo "comment let through"; exit 1; fi
+          if out=$(echo '{"method":"setTransaction","args":{"id":1,"commentTo":"x"}}' | osascript -l JavaScript src/moneymoney/mm_bridge.jxa 2>&1); then echo "comment let through"; exit 1; fi
           echo "$out" | grep -q "Angabe nicht erlaubt" || { echo "unexpected: $out"; exit 1; }
+          # what Kontor's own call hands over the standard input arrives whole: umlauts, emoji, a long text
+          python3 tests/mac_bridge.py
       - name: Kontor's own Python (the build Kontor names, from GitHub -- a wrong file refused; made runnable; tried)
         timeout-minutes: 10
         run: python3 tests/mac_python.py build

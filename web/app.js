@@ -225,7 +225,7 @@ const H = {
   als_app: t('h_als_app'),
   farben: t('h_farben'),
   dock: t('h_dock'),
-  hinweise: t('h_hinweise'),
+  hinweise: t('h_hinweise'), versuche: t('h_versuche'),
   beenden: t('h_beenden'),
   area: t('ein_bereich_ist_eine_menge'),
   main_area: t('es_gibt_genau_einen_hauptbereich'),
@@ -266,7 +266,7 @@ const H = {
   voll_lesen: t('voll_lesen_tip'),
   sync_knoepfe: t('sync_knoepfe_tip'),
   kz_eingetragen: t('kz_eingetragen_tip'), kz_konflikte: t('kz_konflikte_tip'),
-  kz_sicher: t('kz_sicher_tip'), kz_bereiche: t('kz_bereiche_tip'), kz_zeitraum: t('kz_zeitraum_tip'), kz_ab: t('kz_ab_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'),
+  kz_sicher: t('kz_sicher_tip'), kz_bereiche: t('kz_bereiche_tip'), kz_zeitraum: t('kz_zeitraum_tip'), kz_ab: t('kz_ab_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'), zahlungen_auffaellig: t('pay_tip'),
   belege_ordner: t('belege_werden_als_normale_dateien'),
   belege_sub: t('platzhalter_jahr_monat_entitaet_bereic'),
   months_back: t('wie_viele_monate_historie_gelesen'),
@@ -336,18 +336,18 @@ const H = {
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   erechnung: t('h_erechnung'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
-  ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
+  ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
   abschreibung: t('h_abschreibung'), afa_satz: t('h_afa_satz'), afa_anteil: t('h_afa_anteil'), afa_uebergang: t('h_afa_uebergang'), afa_wohnen: t('h_afa_wohnen'), afa_degressiv: t('h_afa_degressiv'), afa_near: t('h_afa_near'), afa_buchungen: t('h_afa_buchungen'), afa_art: t('h_afa_art'), afa_netto: t('h_afa_netto'), afa_82b: t('h_afa_82b'), afa_hand: t('h_afa_hand'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
-  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
+  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', zahlungen_auffaellig: 'categories-payments', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
   cf_bank: 'cash-flow', cf_umsch: 'cash-flow', cf_fcf: 'cash-flow', cf_nv: 'cash-flow', cf_abgleich_bank: 'cash-flow', cf_abgleich_nv: 'cash-flow', cf_bruecke: 'cash-flow-bridge', cf_verm_bruecke: 'cash-flow-wealth', cf_je_monat_t: 'cash-flow-months', cf_herkunft_verwendung: 'cash-flow-total',
   cf_ausgaben_kuchen: 'cash-flow-ring', cf_heatmap: 'cash-flow-heatmap',
@@ -500,7 +500,7 @@ Object.assign(HELP_AT, {abschreibung: 'properties-depreciation', afa_satz: 'prop
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
   erechnung: 'e-invoices',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -1312,7 +1312,7 @@ function showLogin() {
     try { sessionStorage.setItem('kontor.login', 'demo'); } catch (e) {}
     history.replaceState(null, '', location.pathname); location.reload(); return;
   }
-  asMicStop(false);          // a recording does not run on behind the lock
+  asMicStop(false); asPointEnd();          // a recording does not run on behind the lock
   lockScreen();
   if (FIND.open) findBar(false);
   keysShow();                // locked: the keys (and the Mac app's menu entries) that need Kontor open are off
@@ -2160,6 +2160,13 @@ function notePage(w) {
 // What is open -- for the overview (a card beside the monthly chart) and the assistant (on an empty conversation, each with what it can do
 // about it): [kind, text, page, what the assistant may be asked to do (or '')]. Kontor's own figures; no model needed.
 const remindOn = k => ((S.CFG || {}).reminders || {})[k] !== false;
+// the state of safety, one line each (safety.py): wrong sign-ins, FileVault off, nothing backs Kontor up, an iPhone not used any more
+function safText(x) {
+  if (x.kind === 'tries') return tn(x.away ? 'saf_versuche_weg' : 'saf_versuche', x.count, FDT(x.last));
+  if (x.kind === 'device') return t('saf_geraet', x.name, FD(x.since));
+  if (x.kind === 'backup') return t(x.why === 'nowhere' ? 'saf_tm_aus' : 'saf_tm_ohne') + (x.last ? t('saf_sicherung_zuletzt', FD(x.last)) : '');
+  return t('saf_filevault');
+}
 async function openItems(D) {
   const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
   const [ob, rem, dl] = await Promise.all([api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})),
@@ -2178,6 +2185,7 @@ async function openItems(D) {
   if (lso.late) items.push(['warn', tn('inv_ov_miete_spaet', lso.late), lsHref(lso.ids), '']);
   if (lso.change) items.push(['warn', tn('inv_ov_miete_aendern', lso.change), lsHref(lso.ids), '']);
   if (lso.tell) items.push(['warn', tn('inv_ov_miete_mitteilen', lso.tell), lsHref(lso.ids), '']);
+  if (lso.loose.length) items.push(['warn', tn('inv_ov_miete_los', lso.loose.length, lso.loose[0].name || lso.loose[0].iban), lsHref(lso.lids), '']);
   const afo = afaOpen();          // (registers: costs of no clear kind, the 15 % line passed, a base off the plan)
   if (afo.n) items.push(['warn', tn('inv_ov_afa', afo.n), afo.href, '']);
   const nko = nkOpen();          // (service charge statements due: a period ended, none made)
@@ -2185,8 +2193,13 @@ async function openItems(D) {
   // what Kontor points out by itself, each kind with its switch (Einstellungen → Allgemein): VAT returns, fixed rates that end, the plan's bank balance
   for (const v of rem.vat || []) for (const k of ['overdue', 'changed', 'open']) { const l = v[k] || [];
     if (l.length) items.push(['warn', tn(`rem_vat_${k}`, l.length, v.name, vatLabel(l[0].key), FD(l[0].due)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${l[0].key}`, '']); }
+  for (const v of rem.vat || []) if (v.missing) items.push(['warn', tn('rem_vat_rechnung', v.missing.count, v.name, F(v.missing.vat)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${v.missing.key}`, '']);
   const fr = rem.fixed_rate || [];
   if (fr.length) items.push(['warn', tn('rem_zinsbindung', fr.length, ML(fr[0].until), [fr[0].loan, fr[0].name].filter(Boolean).join(' · ')), fr.every(x => x.property === fr[0].property) ? `#properties/${encodeURIComponent(fr[0].property)}?tab=calc` : '#properties', '']);
+  const pay = rem.payments || [], dr = rem.rent_invoice || [];
+  if (pay.length) items.push(['warn', pay.length === 1 ? `${pay[0].name}: ${payText(pay[0])}` : tn('rem_zahlungen', pay.length), '#categories/doubts', '']);
+  if (dr.length) items.push(['warn', tn('rem_dauerrechnung', dr.length, ML(dr[0].month), dr[0].tenant || dr[0].name), dr.every(x => x.property === dr[0].property) ? `#properties/${encodeURIComponent(dr[0].property)}?tab=leases` : '#properties', '']);
+  for (const x of rem.safety || []) items.push(['warn', safText(x), {tries: '#settings/access', device: '#settings/access', backup: '#settings/backup'}[x.kind] || '#help/reminders', '']);
   const low = (D.plan_figures || {}).below_zero;
   if (low && remindOn('cash')) items.push(['warn', t('rem_cash', ML(low.month), F0(low.amount)), '#planning', '']);
   // dates past their day that nothing above names (yours, tax returns, special prepayments): one line; a kind switched off stays unsaid
@@ -2204,7 +2217,7 @@ async function openItems(D) {
   items.next = (dl.items || []).filter(x => !x.done && !x.overdue && !(x.now && !(x.kind === 'cash' && x.area !== S.area)));
   return items;
 }
-const REMIND_KINDS = ['vat', 'rate', 'cash'];          // dates whose hint has a switch of its own
+const REMIND_KINDS = ['vat', 'rate', 'cash', 'invoice'];          // dates whose hint has a switch of its own
 // "Nächste Termine": the next three -- five where little else is open; each leads to where it is done, the title to all of them
 function ovNext(items) {
   const xs = items.next.slice(0, items.length > 3 ? 3 : 5); if (!xs.length) return '';
@@ -7143,7 +7156,9 @@ async function steuerUst(box, r) {
   S.vatPeriod = cur.key;
   const pill = p => `<span class="pill ${{running: 'neutral', before: 'neutral', open: 'warn', overdue: 'err', filed: 'ok', changed: 'err'}[p.state]}">${t(VAT_STATE[p.state])}</span>`;
   const notes = [], prop = r.rates.filter(c => c.proposed).length;
-  if (cur.no_date) notes.push(`${tn('ust_ohne_rdatum', cur.no_date)} <a href="#tax">${t('ust_rdatum_eintragen')}</a>`);
+  const bare = cur.no_invoice || {count: 0, vat: 0}, undated = cur.no_date - bare.count;
+  if (bare.count) notes.push(`${tn('ust_ohne_rechnung', bare.count, F(bare.vat))} <a href="#" class="ust-bare">${t('ust_ohne_rechnung_zeigen')}</a>${hq('ust_rechnung')}`);
+  if (undated) notes.push(`${tn('ust_ohne_rdatum', undated)} <a href="#tax">${t('ust_rdatum_eintragen')}</a>`);
   if (cur.uncategorized) notes.push(`${tn('ust_ohne_kategorie', cur.uncategorized)} <a href="#transactions?uncategorized=1&year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('kategorisieren')}</a>`);
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
@@ -7175,9 +7190,10 @@ async function steuerUst(box, r) {
     + `<div class="actions">${cur.state === 'filed' ? '' : `<button id="ust-filed" class="${cur.state === 'running' ? 'secondary ' : ''}small" title="${esc(t('ust_abgegeben_tip'))}">${t(cur.state === 'changed' ? 'ust_neu_abgegeben' : 'ust_abgegeben')}</button>`}${cur.filed ? `<button id="ust-undo" class="secondary small">${t('ust_zuruecknehmen')}</button>` : ''}</div><div id="ust-fe" class="findings"></div>`
     + (cur.rows.length ? `<details class="ust-rows" data-keep="ust-rows" data-ex="tax.vatrows"${keepOpen('ust-rows')}><summary>${tn(byLease ? 'ust_posten' : 'ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t(byLease ? 'ust_posten_kopf' : 'st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
       + cur.rows.map(x => VAT_ROW[x.by] ? `<tr><td class="nowrap">${x.id == null ? ML(x.day.slice(0, 7)) : FD(x.day)}</td><td>${vatLeaseLink(x, esc(x.name))}<div class="small muted">${x.month ? esc(vatClaim(x.month)) + ' · ' : ''}${t(VAT_ROW[x.by])} · ${vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`
-        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
+        : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t(x.no_invoice ? 'ust_by_ohne_re' : 'ust_by_ohne')}</span></div>` : ''}</td>`
         + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>` : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
+  const ba = $('.ust-bare', box); if (ba) ba.addEventListener('click', ev => { ev.preventDefault(); txPanel(t('ust_ohne_rechnung_titel', vatLabel(cur.key)), {ids: cur.rows.filter(x => x.no_invoice).map(x => x.id)}); });
   $$('.ust-p', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.vatPeriod = a.dataset.k; steuerUst(box, r); }));
   $$('.ust-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
   const copies = $$('.ust-copy', box);
@@ -7598,7 +7614,7 @@ function vImmobilie(id) {
   const kalks = im.calcs || [];
   if (!IM.kalk || !kalks.some(k => k.id === IM.kalk)) IM.kalk = (kalks.find(k => k.active) || kalks[0] || {}).id || null;
   const k = kalks.find(x => x.id === IM.kalk);
-  if (!IM.edit || IM.editFor !== id + '|' + IM.kalk) { IM.edit = JSON.parse(JSON.stringify((k && k.inputs) || null)); IM.editFor = id + '|' + IM.kalk; IM.res = null; }
+  if (!IM.edit || IM.editFor !== id + '|' + IM.kalk) { IM.edit = JSON.parse(JSON.stringify((k && k.inputs) || null)); IM.editFor = id + '|' + IM.kalk; immoStale(); }
   const kats = S.KATS.filter(x => x.depth <= 1);
   let h = `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(im.name)}</h2><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(im.id)}" data-kalk="${esc(IM.kalk || '')}"`)}<button id="im-del" class="danger small">${t('objekt_loeschen')}</button></div>
   <div class="card" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}<div class="immo-form">
@@ -7624,6 +7640,32 @@ function vImmobilie(id) {
   else h += vImmoDokumente(im);
   return h;
 }
+// Where an input comes from -- an offer, the lease, a guess: one line of your own under its field, written with the ✎ beside it. Part of
+// the scenario (inputs.notes: the input's path -> the text; a cost item's in the item itself), so it goes with every copy and into Excel
+const imNoteItem = key => { const m = /^costs\.items\.(\d+)$/.exec(key); return m ? ((IM.edit.costs || {}).items || [])[+m[1]] : null; };
+const imNote = key => String((/^costs\.items\./.test(key) ? (imNoteItem(key) || {}).note : (IM.edit.notes || {})[key]) || '');
+function imNoteSet(key, text) {
+  const v = text.trim(), it = imNoteItem(key), o = it || (IM.edit.notes = IM.edit.notes || {}), k = it ? 'note' : key;
+  if (v) o[k] = v; else delete o[k];
+  if (!it && !Object.keys(o).length) delete IM.edit.notes;          // (none left: the inputs as they were before the first)
+}
+const imNoteBtn = (key, label) => `<button type="button" class="ghost small im-note${imNote(key) ? ' on' : ''}" title="${esc(t('im_notiz_tip', label))}" aria-label="${esc(t('im_notiz') + ': ' + label)}">✎</button>`;
+const imNoteLine = key => imNote(key) ? `<div class="im-note-t" title="${esc(imNote(key))}">${esc(imNote(key))}</div>` : '';
+// its field opens in place of the line; Enter or leaving it keeps the text (empty: no note), Escape leaves it as it was
+function imNoteEdit(box) {
+  const key = box.dataset.nf, was = $('.im-note-i', box); if (was) { was.focus(); return; }
+  const line = $('.im-note-t', box), el = document.createElement('input'), btn = $('.im-note', box);
+  Object.assign(el, {type: 'text', className: 'im-note-i', maxLength: 300, value: imNote(key), placeholder: t('im_notiz_ph')}); el.setAttribute('aria-label', btn.getAttribute('aria-label'));
+  if (line) line.replaceWith(el); else box.appendChild(el);
+  let done = false;
+  const close = (keep, back) => {
+    if (done) return; done = true;
+    if (keep) imNoteSet(key, el.value);
+    el.insertAdjacentHTML('afterend', imNoteLine(key)); el.remove(); btn.classList.toggle('on', !!imNote(key)); if (back) btn.focus();
+  };
+  el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(ev.key === 'Enter', true); } });
+  el.addEventListener('blur', () => close(true)); el.focus();
+}
 function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
   let h = `<div class="row tight"><label class="im-kalk-l">${t('szenario')} <select id="im-kalk" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
@@ -7632,8 +7674,9 @@ function vImmoKalk(im, k) {
   const e = IM.edit;
   // a partnership naming its partners (Konten & Regeln -> Bereiche): the scenario takes them from there, unless it keeps its own
   const ab = areaPartners(im), fromArea = !!ab && e.partners_from_area !== false;
-  const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label><input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`; };
-  const sel = (path, label, options, hqk) => `<label>${label}${hqk ? hq(hqk) : ''}</label><select data-p="${path}">${options.map(([v, l]) => `<option value="${v}" ${String(get(e, path) ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const noted = (path, label, field) => path === 'name' || path === 'partners_from_area' ? `<div class="im-f">${field}</div>` : `<div class="im-f" data-nf="${path}" data-nl="${esc(label)}">${field}${imNoteBtn(path, label)}${imNoteLine(path)}</div>`;
+  const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label>${noted(path, label, `<input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`)}`; };
+  const sel = (path, label, options, hqk) => `<label>${label}${hqk ? hq(hqk) : ''}</label>${noted(path, label, `<select data-p="${path}">${options.map(([v, l]) => `<option value="${v}" ${String(get(e, path) ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
   h += `<div class="immo-grid" data-ex="properties.calc"><div class="card" data-ex="properties.calc.inputs"><h3>${t('eingaben')} <span class="muted" style="text-transform:none;letter-spacing:0">${t('szenario_0', esc(k ? k.name : t('neu')))}</span></h3><div class="immo-form">
     <h4>${t('objekt')}</h4>
     ${inp('name', t('bezeichnung'), 'text')}${sel('kind', t('art'), [['commercial', t('gewerbe')], ['housing', t('wohnen')]])}${inp('area_sqm', t('flaeche_m2'), 'number', {step: '0.1'})}${inp('units', t('einheiten'), 'number', {step: '1'})}
@@ -7647,7 +7690,7 @@ function vImmoKalk(im, k) {
     ${sel('rent.index.kind', t('anpassung'), [['cpi', t('indexmiete_vpi')], ['percent', t('feste_steigerung_p_a')], ['none', t('keine_wahl')]], 'immo_index')}
     ${inp('rent.index.cpi_base', t('vpi_bei_letzter_anpassung'), 'number', {step: '0.1'})}${inp('rent.index.cpi_current', t('vpi_aktuell'), 'number', {step: '0.1'})}${inp('rent.index.cpi_increase_percent', t('vpi_annahme_p_a'), 'number', {step: '0.1'})}${inp('rent.index.factor', t('weitergabe_faktor_01'), 'number', {step: '0.05'})}${inp('rent.index.threshold_percent', t('schwelle'), 'number', {step: '0.5'})}${inp('rent.index.increase_percent', t('feste_steigerung_p_a'), 'number', {step: '0.1'})}
     <h4>${t('kosten')}</h4>
-    ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}</div><div id="im-kposten">${((e.costs || {}).items || []).map((x, i) => `<div class="row tight" data-kp="${i}"><label class="im-ges-f"><span>${t('im_kostenposten')}</span><input type="text" data-p="costs.items.${i}.name" value="${esc(x.name || '')}" maxlength="200" style="width:160px"></label><label class="im-ges-f"><span>${t('im_betrag_pa')}</span><input type="number" step="10" data-p="costs.items.${i}.amount_pa" value="${esc(x.amount_pa ?? '')}" style="width:110px"></label><button class="ghost small im-kp-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('im_kostenposten_entfernen', x.name || ''))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-kp-add" class="small secondary" title="${esc(t('im_kostenposten_tip'))}">${t('im_kostenposten_hinzu')}</button></div><div class="immo-form">${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine_wahl')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
+    ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}</div><div id="im-kposten">${((e.costs || {}).items || []).map((x, i) => `<div class="row tight" data-kp="${i}" data-nf="costs.items.${i}" data-nl="${esc(x.name || t('im_kostenposten'))}"><label class="im-ges-f"><span>${t('im_kostenposten')}</span><input type="text" data-p="costs.items.${i}.name" value="${esc(x.name || '')}" maxlength="200"></label><label class="im-ges-f"><span>${t('im_betrag_pa')}</span><input type="number" step="10" data-p="costs.items.${i}.amount_pa" value="${esc(x.amount_pa ?? '')}" style="width:110px"></label>${imNoteBtn(`costs.items.${i}`, x.name || t('im_kostenposten'))}<button class="ghost small im-kp-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('im_kostenposten_entfernen', x.name || ''))}">✕</button>${imNoteLine(`costs.items.${i}`)}</div>`).join('')}</div><div class="row tight"><button id="im-kp-add" class="small secondary" title="${esc(t('im_kostenposten_tip'))}">${t('im_kostenposten_hinzu')}</button></div><div class="immo-form">${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine_wahl')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
     <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4>${ab ? sel('partners_from_area', t('im_ges_quelle'), [['true', t('im_ges_aus_bereich', esc(ab.name))], ['false', t('im_ges_eigene')]], 'immo_ges_quelle') : ''}</div>${fromArea ? `<div id="im-ges" class="im-ges-ro"><table class="plain"><thead><tr><th>${t('name')}</th><th class="num">${t('anteil_3')}</th><th class="num">${t('steuersatz')}</th></tr></thead><tbody>${ab.partners.map(g => `<tr><td>${esc(g.name || '')}${g.me ? ` <span class="tag">${t('b_ges_ich')}</span>` : ''}</td><td class="num">${g.share_percent == null ? '–' : FN(g.share_percent)}</td><td class="num">${FN(g.tax_rate_percent ?? 42)}</td></tr>`).join('')}</tbody></table><a href="#accounts/areas" class="small">${t('im_ges_bearbeiten')}</a></div>` : `<div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><label class="im-ges-f"><span>${t('name')}</span><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" style="width:140px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" style="width:110px"></label><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>`}
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}${inp('sale.price_factor', t('im_verkaufsfaktor'), 'number', {step: '0.5', min: '0', placeholder: esc(t('im_verkaufsfaktor_leer')), hq: 'immo_verkaufsfaktor'})}${inp('sale.prepayment_penalty', t('im_vorfaelligkeit'), 'number', {step: '100', min: '0'})}${sel('sale.tax_rule', t('im_verkauf_steuer'), [['private', t('im_verkauf_privat')], ['always', t('im_verkauf_immer')]], 'immo_verkauf_steuer')}</div>
@@ -7684,6 +7727,7 @@ function loanBox(l, i, im) {
     <label>${t('abrechnung_0', hq('immo_abrechnung'))}</label><select data-p="${p('settlement')}">${[['monthly', t('monatlich_bank')], ['yearly', t('jaehrlich_stand_1_1')]].map(([a, b]) => `<option value="${a}" ${(l.settlement || 'monthly') === a ? 'selected' : ''}>${b}</option>`).join('')}</select>
     <label>${t('zinsen_abziehbar_0', hq('immo_abziehbar'))}</label><select data-p="${p('deductible')}"><option value="true" ${l.deductible !== false ? 'selected' : ''}>${t('ja')}</option><option value="false" ${l.deductible === false ? 'selected' : ''}>${t('nein')}</option></select>
     <label>${t('darlehenskonto_in_moneymoney_0', hq('immo_darlehen_konten'))}</label><select class="im-loan-konto" data-loan-name="${esc(l.name || '')}">${acctOptions(ref, x => !x.group)}</select>
+    <label>${t('im_notiz')}</label><input type="text" maxlength="300" data-p="${p('note')}" value="${v('note')}" placeholder="${esc(t('im_notiz_ph'))}">
   </div><div class="row tight"><button class="ghost small im-loan-del" data-i="${i}">${t('darlehen_entfernen')}</button></div></div>`;
 }
 function get(o, path) { return path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o); }
@@ -7742,13 +7786,14 @@ function immoCompareHtml(runs) {
   const last = r => r.years[r.years.length - 1] || {};
   const rate = i => { const ls = (i.loans || []).filter(l => +l.amount > 0), sum = ls.reduce((a, l) => a + +l.amount, 0);
     return sum ? FN(ls.reduce((a, l) => a + +l.amount * (+l.interest_percent || 0), 0) / sum) + PCT : '–'; };
-  // [label, value of a run, tooltip] -- a heading: [label]; the assumptions as the calculation read them (x.r.inputs: a default filled in)
+  // [label, value of a run, tooltip, its input] -- a heading: [label]; the assumptions as the calculation read them (x.r.inputs: a default
+  // filled in), each with the note written beside its input
   const rows = [[t('im_annahmen')],
-    [t('im_kaufpreis'), x => IM_EUR(x.r.figures.purchase_price)], [t('gesamtinvestition'), x => IM_EUR(x.r.figures.total_investment)],
+    [t('im_kaufpreis'), x => IM_EUR(x.r.figures.purchase_price), '', 'purchase_price'], [t('gesamtinvestition'), x => IM_EUR(x.r.figures.total_investment)],
     [t('eigenkapital_inkl_nk'), x => IM_EUR(x.r.figures.equity_incl_costs)], [t('im_darlehen'), x => IM_EUR(x.r.figures.loans)],
-    [t('im_zins_avg'), x => rate(x.r.inputs)], [t('im_nkm'), x => IM_EUR((x.r.inputs.rent || {}).net_rent_month)],
-    [t('im_sens_vacancy'), x => FN(+(x.r.inputs.rent || {}).vacancy_percent || 0) + PCT],
-    [t('im_sens_appreciation'), x => FN(+x.r.inputs.appreciation_percent || 0) + PCT],
+    [t('im_zins_avg'), x => rate(x.r.inputs)], [t('im_nkm'), x => IM_EUR((x.r.inputs.rent || {}).net_rent_month), '', 'rent.net_rent_month'],
+    [t('im_sens_vacancy'), x => FN(+(x.r.inputs.rent || {}).vacancy_percent || 0) + PCT, '', 'rent.vacancy_percent'],
+    [t('im_sens_appreciation'), x => FN(+x.r.inputs.appreciation_percent || 0) + PCT, '', 'appreciation_percent'],
     [t('im_verkauf_ende'), x => x.r.figures.exit_year ? x.r.figures.exit_year + (x.r.figures.sold ? '' : ` (${t('im_bewertet')})`) : '–'],
     [t('ergebnis')],
     [t('bruttomietrendite'), x => IM_PCT(x.r.figures.gross_rental_yield)], [t('nettomietrendite'), x => IM_PCT(x.r.figures.net_rental_yield)],
@@ -7763,9 +7808,10 @@ function immoCompareHtml(runs) {
     [t('im_erloes_nach_st'), x => IM_EUR(x.r.figures.net_sale_proceeds_after_tax), t('im_tip_erloes_nach')]];
   const head = runs.map(x => `<th class="num${x.k.id === IM.kalk ? ' im-cur' : ''}">${esc(x.k.name || '')}${x.k.active ? ` <span class="tag">${t('aktiv')}</span>` : ''}${x.changed ? ` <span class="tag warn" title="${esc(t('im_ungespeichert_tip'))}">${t('im_ungespeichert')}</span>` : ''}</th>`).join('');
   let h = `<div class="card" data-ex="properties.compare.scenarios"><h3>${t('im_szenarien')}${hq('immo_vergleich')}</h3><div class="wrap auto"><table class="plain im-cmp"><thead><tr><th></th>${head}</tr></thead><tbody>`;
-  for (const [l, f, tip] of rows) {
+  const said = (x, of) => of && x.r ? (x.r.inputs.notes || {})[of] || '' : '';
+  for (const [l, f, tip, of] of rows) {
     if (!f) { h += `<tr class="im-cmp-h"><td colspan="${runs.length + 1}">${l}</td></tr>`; continue; }
-    h += `<tr><td${tip ? ` class="tipped" tabindex="0" data-tip="${esc(tip)}"` : ''}>${l}</td>${runs.map(x => `<td class="num${x.k.id === IM.kalk ? ' im-cur' : ''}"${x.err ? ` title="${esc(x.err)}"` : ''}>${x.err ? '–' : f(x)}</td>`).join('')}</tr>`;
+    h += `<tr><td${tip ? ` class="tipped" tabindex="0" data-tip="${esc(tip)}"` : ''}>${l}</td>${runs.map(x => { const n = said(x, of); return `<td class="num${x.k.id === IM.kalk ? ' im-cur' : ''}${n ? ' tipped" tabindex="0" data-tip="' + esc(n) : ''}"${x.err ? ` title="${esc(x.err)}"` : ''}>${x.err ? '–' : f(x)}</td>`; }).join('')}</tr>`;
   }
   h += `</tbody></table></div>${runs.filter(x => x.err).map(x => `<div class="error small">${esc(x.k.name || '')}: ${esc(x.err)}</div>`).join('')}</div>`;
   const cur = runs.find(x => x.k.id === IM.kalk && x.r);
@@ -7880,12 +7926,17 @@ const LS_ERR = {lease: 'mv_err_lease', units: 'mv_err_units', 'units.kind': 'mv_
   'vat.housing': 'mv_err_vat_housing', adjust: 'mv_err_adjust', 'adjust.kind': 'mv_err_adjust', 'adjust.index.base': 'mv_err_index_base',
   'adjust.index.effective': 'mv_err_adjust', 'adjust.steps': 'mv_err_steps'};
 const lsErr = k => t(LS_ERR[String(k || '').split(' ')[0]] || 'mv_err_value');
+// months one after the other as one: "Jan 25 – Mär 25, Jun 25" (two: each by itself)
+const mlRuns = ms => { const n = m => +m.slice(0, 4) * 12 + +m.slice(5, 7), out = [];
+  for (const m of ms) { const l = out[out.length - 1]; if (l && n(m) === n(l[l.length - 1]) + 1) l.push(m); else out.push([m]); }
+  return out.map(l => l.length > 2 ? `${ML(l[0])} – ${ML(l[l.length - 1])}` : l.map(ML).join(', ')).join(', '); };
 const lsState = im => ((S.DATA && S.DATA.leases) || {})[im.id] || [];
 const LS_KINDS = ['commercial', 'housing', 'parking', 'storage', 'other'], LS_REASONS = ['start', 'index', 'step', 'agreement', 'utilities'];
 const lsName = l => (l && l.tenant) || t('ls_ohne_mieter');
 // the open items of every property's leases, for the overview: rent late, a raise its clause allows, a step due
 function lsOpen() {
-  const out = {late: 0, change: 0, tell: 0, ids: new Set()};
+  const out = {late: 0, change: 0, tell: 0, loose: [], ids: new Set(), lids: new Set()};
+  for (const [pid, rows] of Object.entries((S.DATA && S.DATA.rent_unclaimed) || {})) if (rows.length) { out.loose.push(...rows); out.lids.add(pid); }
   for (const [pid, rows] of Object.entries((S.DATA && S.DATA.leases) || {})) for (const s of rows) {
     if (s.error) continue;
     const late = (s.late || []).length > 0, change = !!((s.index && s.index.reached) || (s.steps || []).length || s.percent), tell = !!s.notice;
@@ -7900,8 +7951,20 @@ function vImmoLeases(im) {
   const st = lsState(im), ls = im.leases || [];
   let h = `<div data-ex="properties.leases"><div class="toolbar"><button id="ls-add" class="small" title="${esc(t('ls_neu_tip'))}">${t('ls_neu')}</button>${hq('mietvertraege')}</div>`;
   if (!ls.length) h += `<div class="card"><div class="muted">${t('ls_keine')}</div></div>`;
+  h += `<div class="ls-loose-box">${lsLooseHtml(im)}</div>`;
   for (const l of ls) h += lsCard(l, st.find(x => x.id === l.id), im);
   return h + '</div>';
+}
+// rent no lease claims (leases.unclaimed), one line per payer: whose it is, chosen here -- the payer goes to that lease, or a new one begins with them
+const lsLoose = id => ((S.DATA && S.DATA.rent_unclaimed) || {})[id] || [];
+function lsLooseHtml(im) {
+  const rows = lsLoose(im.id), ls = im.leases || [];
+  if (!rows.length) return '';
+  return `<div class="card ls-loose" data-ex="properties.leases.unclaimed"><h3>${t('ls_los_titel')}${hq('ls_los')}</h3>` + rows.map((r, i) => {
+    const who = r.name || r.iban || t('ohne_namen');
+    return `<div class="ls-lo" data-i="${i}"><span class="ls-lo-who"><b>${esc(who)}</b>${r.iban ? ` <span class="small muted">${esc(r.iban)}</span>` : ''}</span><span class="small muted ls-lo-n">${tn('ls_los_n', r.count, FD(r.last))}</span><span class="num pos ls-lo-sum">${F(r.amount)} €</span>
+      <span class="ls-lo-go"><select class="ls-lo-to" aria-label="${esc(t('ls_los_wem', who))}"><option value="">${t('ls_los_wahl')}</option>${ls.map(l => `<option value="${esc(l.id)}">${esc(lsName(l))}</option>`).join('')}<option value="+">${t('ls_los_neu')}</option></select></span></div>`;
+  }).join('') + '</div>';
 }
 function lsCard(l, s, im) {
   const open = LZ.open === l.id, name = lsName(l);
@@ -7939,7 +8002,7 @@ function lsInvHtml(l, im) {
   return h + `<div class="row tight ls-inv-form" style="align-items:flex-end"><label class="im-ges-f" for="${mid}"><span>${t('ls_dr_ab')}</span><input type="month" id="${mid}" class="ls-inv-month" value="${esc(LSI.month || inv.due || isoToday().slice(0, 7))}" style="width:150px"></label>`
     + (last ? `<label class="im-ges-f" for="${rid}"><span>${t('ls_dr_grund')}</span><input type="text" id="${rid}" class="ls-inv-reason" maxlength="200" value="${esc(LSI.reason)}" placeholder="${esc(why || t('ls_dr_grund_ph'))}" style="width:240px"></label>` : '')
     + `<button type="button" class="small secondary ls-inv-preview" title="${esc(t('ls_dr_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold ls-inv-make" title="${esc(holdTip(t('ls_dr_erstellen_tip')))}">${t('ls_dr_erstellen')}</button></div>`
-    + (!inv.e_invoice ? '' : !inv.e_invoice.length ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : `<div class="note warn">${esc(t('ls_dr_erechnung_fehlt', inv.e_invoice.map(k => t(`ls_dr_erechnung_${k}`)).join('; ')))}</div>`)
+    + eInvSays(inv.e_invoice)
     + (LSI.err ? `<div class="err small" role="alert">${esc(LSI.err)}</div>` : '');
 }
 // the letter to the tenant on the rent last set by the index (letters.index_letter): the index then and now, the calculation,
@@ -8034,7 +8097,7 @@ function lsFigures(s) {
 // graduated rent or a fixed raise due -- each with "Eintragen"
 function lsHints(s, l) {
   const out = [];
-  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, s.late.map(ML).join(', '), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
+  if ((s.late || []).length) out.push(['warn', tn('ls_rueckstand', s.late.length, mlRuns(s.late), F((s.months || []).filter(m => m.late).reduce((a, m) => a + Math.round(m.open * 100), 0) / 100)), '']);          // (only what is past its day)
   if ((s.late || []).length) for (const b of (s.returned || []).slice(-3)) out.push(['', t('ls_zurueckgebucht', FD(b.date), F(b.amount), FD(b.back)), '']);
   const ix = s.index;
   if (ix && ix.rebase) out.push(['', t('ls_index_neue_basis', ML(ix.rebase)), '']);          // (agreed anew since its base: the base to move first)
@@ -8119,8 +8182,25 @@ function lsRefresh(id) {
     $('h3', c).textContent = lsName(l);
     const box = $('.ls-state', c); box.innerHTML = lsStateHtml(l, st.find(x => x.id === l.id)); bindLsApply(box, im);
   }
+  const lo = $('.ls-loose-box', main); if (lo) { lo.innerHTML = lsLooseHtml(im); bindLsLoose(lo, im); }
   const tab = $('.tabs button[data-t="leases"]', main); if (tab) tab.textContent = t('ls_tab', (im.leases || []).length);
   const er = $('.ls-err', main); if (er) er.innerHTML = LZ.err ? `<div class="error">${esc(LZ.err)}</div>` : '';
+}
+// a payer of rent no lease claims given to one (or a new one begun with them)
+function bindLsLoose(root, im) {
+  $$('.ls-lo-to', root).forEach(sel => sel.addEventListener('change', async () => {
+    const r = lsLoose(im.id)[+sel.closest('.ls-lo').dataset.i], to = sel.value; if (!r || !to) return;
+    const payer = r.iban ? {iban: r.iban, name: ''} : {iban: '', name: r.name}, l = (im.leases || []).find(x => x.id === to), m = r.first.slice(0, 7);
+    const lz = l ? {...l, payers: (l.payers || []).filter(p => p.iban || p.name).concat(payer)}
+      : {tenant: r.name, units: [{name: '', kind: 'commercial'}], start: m, rents: [{from: m, net: 0, reason: 'start'}], vat: 'exempt', payers: [payer]};
+    sel.disabled = true;
+    try {
+      const got = await api('/api/properties', {action: 'lease_save', id: im.id, lease: lz, wait: true});
+      if (!l) { const n = got.property.leases[got.property.leases.length - 1]; LZ.open = n.id; LZ.edit = JSON.parse(JSON.stringify(n)); LZ.err = ''; }
+      else if (LZ.open === l.id) LZ.edit = JSON.parse(JSON.stringify(got.property.leases.find(x => x.id === l.id)));
+      await loadAll(); await route();
+    } catch (e) { sel.disabled = false; sel.value = ''; toast(e.message, 5000); }
+  }));
 }
 // "Eintragen": the change Kontor proposes entered as a new rent stage
 function bindLsApply(root, im) {
@@ -8150,6 +8230,7 @@ function bindLeases(main, im) {
       const f = document.getElementById(`ls-${l.id}-tenant`); if (f) f.focus();
     } catch (e) { toast(e.message, 5000); }
   });
+  bindLsLoose(main, im);
   $$('.ls-edit', main).forEach(b => b.addEventListener('click', () => {
     const l = lease(b); if (!l) return;
     if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } else { LZ.open = l.id; LZ.edit = JSON.parse(JSON.stringify(l)); }
@@ -8188,7 +8269,17 @@ function bindLeases(main, im) {
   rows('ls-rent', () => (LZ.edit.rents = LZ.edit.rents || []), () => { const last = (LZ.edit.rents || []).slice(-1)[0] || {}; return {from: '', net: last.net || 0, utilities: last.utilities || 0, heating: last.heating || 0, other: last.other || 0, reason: 'agreement'}; });
 }
 function vImmoDokumente(im) {
-  return docsHtml(docOwner('property', im));
+  return `<div class="im-bare"></div>` + docsHtml(docOwner('property', im));
+}
+// expenses of the property whose input tax has no invoice in Kontor yet (this year and last; only where its area files VAT returns)
+async function immoBare(box, im) {
+  if (!box || !im.category || !vatAreas().includes(im.area)) return;
+  const y = new Date().getFullYear(), own = String(im.category).split(/\\| \/ /).map(s => s.trim()).join(' / ');
+  const got = await Promise.all([y, y - 1].map(n => api(`/api/vat?entity=${encodeURIComponent(im.area)}&year=${n}`).catch(() => ({}))));
+  const rows = got.flatMap(r => r.receipts ? r.periods.flatMap(p => p.rows) : []).filter(x => x.no_invoice && (x.path === own || (x.path || '').startsWith(own + ' / ')));
+  if (!rows.length || !box.isConnected) return;
+  box.innerHTML = `<div class="note small" data-ex="properties.documents.missing">${tn('ust_ohne_rechnung', rows.length, F(rows.reduce((s, x) => s + x.vat, 0)))} <a href="#" class="ust-bare">${t('ust_ohne_rechnung_zeigen')}</a>${hq('ust_rechnung')}</div>`;
+  $('.ust-bare', box).addEventListener('click', ev => { ev.preventDefault(); txPanel(t('ust_ohne_rechnung_titel', im.name), {ids: rows.map(x => x.id)}); });
 }
 function bindDocs(main, o) {
   const doc = e => o.documents.find(x => x.id === e.target.closest('.doc').dataset.id);
@@ -8224,10 +8315,13 @@ function bindDocs(main, o) {
     rows.innerHTML = docRows(o);
   }).catch(() => {});
 }
+// what the result rests on changed: it goes, and an answer still on its way is not taken for the new one (its number is past)
+function immoStale() { IM.res = null; IM.nth = (IM.nth || 0) + 1; }
 async function immoCalc() {
   if (!IM.edit) return;
-  try { IM.res = await api('/api/properties/calculate', {inputs: IM.edit, id: (IM.editFor || '').split('|')[0], without_months: true}); const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er) er.innerHTML = ''; }
-  catch (e) { const el = $('#im-err'); if (el) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  const nth = IM.nth = (IM.nth || 0) + 1;
+  try { const res = await api('/api/properties/calculate', {inputs: IM.edit, id: (IM.editFor || '').split('|')[0], without_months: true}); if (nth !== IM.nth) return; IM.res = res; const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er) er.innerHTML = ''; }
+  catch (e) { const el = $('#im-err'); if (el && nth === IM.nth) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 // "Neue Investition": its kinds as a menu -- a property with its calculation, any other kind with what it is made of; named first
 // "Neue Investition": made at once under a name of its own ("Neue Investition", "Neues Objekt"); its page opens with that name
@@ -8255,7 +8349,9 @@ async function invSave(id, fields) {
     }
     if (id.startsWith('investment:')) await api('/api/investments', Object.assign({action: 'update', id: id.slice(11), wait: true}, fields));
     else await api('/api/properties', Object.assign({action: 'update', id, wait: true}, fields));
-    await loadAll(); route();
+    await loadAll();
+    if ('area' in fields) immoStale();          // calculated anew with the new area's partners -- only now that it is saved: refused, the result stays
+    route();
   } catch (e) { if (err) err.innerHTML = `<div class="error">${esc(e.message)}</div>`; else toast(e.message, 5000); }
 }
 // the chips of what an investment is made of: one more (its menu), one less (its ✕)
@@ -8307,7 +8403,7 @@ function bindImmo(main) {
   // its fields: saved with every change (leaving a field, a switch, a choice)
   for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-adresse', 'address'], ['#im-notiz', 'notes']]) {
     // (another area: perhaps other partners -- the result anew)
-    const el = $(sel, main); if (el) el.addEventListener('change', () => { if (f === 'area') IM.res = null; invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
+    const el = $(sel, main); if (el) el.addEventListener('change', () => { invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }
   bindParts(main, id, {accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []});
   const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', e => { IM.kalk = e.target.value; IM.edit = null; route(); });
@@ -8318,6 +8414,7 @@ function bindImmo(main) {
     try { const r = await api('/api/properties', {action: 'calc_save', id, calc: {name, inputs: eing}}); S.CFG = await api('/api/config'); IM.kalk = r.property.calcs[r.property.calcs.length - 1].id; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const ka = $('#im-kalk-aktiv', main); if (ka) ka.addEventListener('click', async () => { try { await api('/api/properties', {action: 'calc_activate', id, calc_id: IM.kalk}); await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
   const kd = $('#im-kalk-del', main); if (kd) kd.addEventListener('click', async () => { if (!confirm(t('szenario_loeschen_2'))) return; try { await api('/api/properties', {action: 'calc_delete', id, calc_id: IM.kalk}); IM.kalk = null; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
+  const ein = $('[data-ex="properties.calc.inputs"]', main); if (ein) ein.addEventListener('click', ev => { if (ev.target.closest('.im-note, .im-note-t')) imNoteEdit(ev.target.closest('[data-nf]')); });
   // Eingaben binden
   $$('[data-p]', main).forEach(inp => inp.addEventListener('input', () => {
     let v = inp.value;
@@ -8332,20 +8429,20 @@ function bindImmo(main) {
     clearTimeout(IM.timer); IM.timer = setTimeout(immoCalc, 600);
   }));
   const la = $('#im-loan-add', main); if (la) la.addEventListener('click', () => { IM.edit.loans = IM.edit.loans || []; IM.edit.loans.push({name: t('darlehen_2') + (IM.edit.loans.length + 1), amount: 0, interest_percent: 3.5, kind: 'annuity', settlement: 'monthly', deductible: true}); route(); });
-  $$('.im-loan-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.loans.splice(+b.dataset.i, 1); IM.res = null; route(); }));
+  $$('.im-loan-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.loans.splice(+b.dataset.i, 1); immoStale(); route(); }));
   const kpa = $('#im-kp-add', main); if (kpa) kpa.addEventListener('click', () => { IM.edit.costs = IM.edit.costs || {}; (IM.edit.costs.items = IM.edit.costs.items || []).push({name: '', amount_pa: 0}); route(); });
-  $$('.im-kp-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.costs.items.splice(+b.dataset.i, 1); IM.res = null; route(); }));  // (a removed row: the result anew)
+  $$('.im-kp-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.costs.items.splice(+b.dataset.i, 1); immoStale(); route(); }));  // (a removed row: the result anew)
   // its own list chosen: it starts as a copy of the area's (to change for this scenario only)
   const gq = $('[data-p="partners_from_area"]', main); if (gq) gq.addEventListener('change', () => { const ab = areaPartners(im);
-    if (IM.edit.partners_from_area === false && ab) IM.edit.partners = ab.partners.map(g => ({name: g.name, share_percent: g.share_percent, tax_rate_percent: g.tax_rate_percent ?? 42})); IM.res = null; route(); });
+    if (IM.edit.partners_from_area === false && ab) IM.edit.partners = ab.partners.map(g => ({name: g.name, share_percent: g.share_percent, tax_rate_percent: g.tax_rate_percent ?? 42})); immoStale(); route(); });
   const ga = $('#im-ges-add', main); if (ga) ga.addEventListener('click', () => { IM.edit.partners = IM.edit.partners || []; IM.edit.partners.push({name: '', share_percent: 0, tax_rate_percent: 42}); route(); });
-  $$('.im-ges-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.partners.splice(+b.dataset.i, 1); IM.res = null; route(); }));
+  $$('.im-ges-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.partners.splice(+b.dataset.i, 1); immoStale(); route(); }));
   const cb = $('#im-calc', main); if (cb) cb.addEventListener('click', immoCalc);
   const sv = $('#im-kalk-save', main); if (sv) sv.addEventListener('click', async () => {
     const dk = {}; $$('.im-loan-konto', main).forEach(sel => { const name = sel.closest('.loan-box').querySelector('[data-p$=".name"]').value; if (sel.value) dk[name] = sel.value; });
     try { await api('/api/properties', {action: 'update', id, loan_accounts: dk}); await api('/api/properties', {action: 'calc_save', id, calc: {id: IM.kalk, name: $('#im-kalk-name').value, inputs: IM.edit}}); toast(t('kalkulation_gespeichert')); await loadAll(); route(); } catch (e) { $('#im-err').innerHTML = `<div class="error">${esc(e.message)}</div>`; } });
   if (IM.edit && !IM.res) immoCalc(); else immoChartFit();
-  if (IM.tab === 'documents') bindDocs(main, docOwner('property', im));
+  if (IM.tab === 'documents') { bindDocs(main, docOwner('property', im)); immoBare($('.im-bare', main), im); }
   if (IM.tab === 'leases') bindLeases(main, im);
   if (IM.tab === 'afa') bindAfa(main, im);
   if (IM.tab === 'charges') bindCharges(main, im);
@@ -8736,12 +8833,15 @@ function nkLease(im, st, l) {
 }
 function nkStatus(im, st, l) {
   if (l.made.length) { const m = l.made[l.made.length - 1], doc = (im.documents || []).find(d => d.number === m.number || d.path === m.file);
-    return `<span class="tag ok">${esc(t('sc_erstellt', m.number, FD(m.date)))}</span>${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}`; }
+    return `<span class="tag ok">${esc(t('sc_erstellt', m.number, FD(m.date)))}${m.e_invoice ? ` · ${t('ls_dr_erechnung_ja')}` : ''}</span>${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}`; }
   if (l.status === 'done') return `<span class="tag ok">${esc(t('sc_erledigt_am', FD(l.done)))}</span>`;
   if (l.status === 'due' || l.status === 'overdue') return `<span class="tag warn">${esc(t(l.status === 'overdue' ? 'sc_ueberfaellig' : 'sc_faellig_bis', FD(st.deadline)))}</span>`;
   if (l.status === 'none') return `<span class="tag">${t('sc_ohne_vz')}</span>`;
   return '';
 }
+// is a letter an e-invoice too? (its missing parts as named by the service; none: free of tax, nothing to say)
+const eInvSays = miss => !miss ? '' : !miss.length ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>`
+  : `<div class="note warn">${esc(t('ls_dr_erechnung_fehlt', miss.map(k => t(`ls_dr_erechnung_${k}`)).join('; ')))}</div>`;
 function nkLetter(im, st, l) {
   const area = (S.CFG.areas || []).find(b => b.id === im.area), miss = lhMissing(area && area.letterhead);
   const why = !st.ended ? t('sc_err_running') : st.blocked ? t('sc_err_blocked') : st.over.length ? t('sc_err_over') : l.missing.length ? t('sc_err_missing') : l.prepaid == null ? t('sc_err_prepaid')
@@ -8750,7 +8850,7 @@ function nkLetter(im, st, l) {
   let h = `<div class="row tight" style="margin-top:8px" data-ex="properties.charges.letter">`;
   if (!why) h += `<button type="button" class="small secondary nk-preview" title="${esc(t('sc_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold nk-make" title="${esc(holdTip(t('sc_erstellen_tip')))}">${t(l.made.length ? 'sc_neu_erstellen' : 'sc_erstellen')}</button>`;
   if (!l.made.length && st.ended) h += `<button type="button" class="small secondary nk-done" title="${esc(t('sc_erledigt_tip'))}">${t(done ? 'sc_nicht_erledigt' : 'sc_erledigt')}</button>`;
-  h += hq('nk_abrechnung') + '</div>';
+  h += hq('nk_abrechnung') + '</div>' + (why ? '' : eInvSays(l.e_invoice));
   if (why && st.ended && l.status !== 'none') h += `<div class="muted small">${esc(why)}${miss.length && area && why === t('ls_dr_briefkopf_fehlt', area.name, miss.map(f => t(`lh_${f}`)).join(', ')) ? ` <a href="#accounts/areas">${t('ls_dr_briefkopf_link')}</a>` : ''}</div>`;
   return h;
 }
@@ -11052,7 +11152,7 @@ function kzHead(g, open, toggle, count) {
   const dates = g.date_from ? `<span class="small muted kz-dates">${FD(g.date_from)}${g.date_from !== g.date_to ? ' – ' + FD(g.date_to) : ''}</span>` : '';
   const one = g.ids && g.ids.length === 1 ? g.ids[0] : null;
   return `<div class="kz-head"${one !== null ? ` data-id="${esc(String(one))}"` : ''}><span class="kz-who"><b class="kz-hname"${one !== null ? ` tabindex="0" role="button" title="${esc(t('kz_umsatz_zeigen'))}"` : ''}>${esc(g.name)}</b><span class="kz-meta"><span class="small muted kz-acc">${esc(g.accounts.join(', '))}${g.iban ? ' · ' + esc(g.iban) : ''}</span>${dates}</span></span>`
-    + `<span class="tag kz-count">${count}</span><span class="num kz-sum ${g.sum < 0 ? 'neg' : 'pos'}">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span>`
+    + `<span class="tag kz-count">${count}</span><span class="num kz-sum ${g.out ? 'muted' : g.sum < 0 ? 'neg' : 'pos'}">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span>`
     + `<button class="ghost small ${toggle}" aria-expanded="${open ? 'true' : 'false'}">${open ? t('umsaetze_zu') : t('umsaetze_auf')}</button></div>`;
 }
 // a transaction of a group (Offen and Auffällig) clicked: its side panel, as under Umsätze & Belege -- the one shown: closed. The
@@ -11068,11 +11168,34 @@ function kzTxBind(main) {
     h.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.kz-hname')) { e.preventDefault(); h.click(); } });
   });
 }
+// Payments that stand out (payments.py): what is said of one -- on this tab and, where it is the only one, under "Offen"
+const kzDoubtN = d => (d.groups_total || 0) + (d.payments || []).length;
+function payText(f) {
+  const m = v => `${F(v)} ${f.currency === 'EUR' ? '€' : f.currency}`;
+  if (f.kind === 'raised') return f.rhythm === 'year' ? t('pay_teurer_jahr', m(f.amount), m(f.before), FD(f.date)) : t('pay_teurer', m(f.amount), m(f.before), t(`pay_im_${f.rhythm}`), FD(f.date), m(f.per_year));
+  if (f.kind === 'twice') return f.last === f.date ? t('pay_doppelt_tag', m(f.amount), FD(f.date)) : t('pay_doppelt', m(f.amount), FD(f.last), FD(f.date));
+  if (f.kind === 'missing') return t('pay_fehlt', m(f.amount), t(`pay_jeden_${f.rhythm}`), FD(f.last), FD(f.date));
+  return t('pay_hoch', m(f.amount), FD(f.date), m(f.before));
+}
+function kpHtml(list, categories) {          // (categories: some in doubt below, under a heading of their own)
+  if (!list.length) return '';
+  const more = new Set(list.map(f => f.area_name)).size > 1;          // (of several areas: each named)
+  return `<h2 class="kp-h">${t('pay_titel')}${hq('zahlungen_auffaellig')}</h2><div class="list kd-list kp-list" data-ex="categories.doubts.payment">` + list.map(f => {
+    const open = KZ.expanded['p|' + f.key];
+    return `<div class="item kp-group" data-key="${esc(f.key)}"><div class="grow">
+      ${kzHead({name: f.name, accounts: (more && f.area_name ? [f.area_name] : []).concat(f.accounts), sum: f.kind === 'missing' ? f.amount : -f.amount, out: f.kind === 'missing', currency: f.currency === 'EUR' ? '' : f.currency}, open, 'kp-toggle', t(`pay_tag_${f.kind}`))}
+      <div class="kd-cmp"><div class="kd-row kp-row"><button class="small secondary kp-ok" aria-label="${esc(t('pay_ok_label', f.name))}" title="${esc(t('pay_ok_tip'))}">${t('pay_ok')}</button><span class="kd-c">${esc(payText(f))}</span></div></div>
+      ${open ? `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>${f.transactions.map(u => `<tr class="clickable" data-id="${esc(String(u.id))}"><td>${FD(u.date)}</td><td>${esc(u.account)}</td><td class="kz-zweck">${esc(u.purpose || '–')}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, f.currency === 'EUR' ? '' : f.currency)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    </div></div>`;
+  }).join('') + '</div>' + (categories ? `<h2 class="kp-h">${t('pay_kategorien')}</h2>` : '');
+}
 async function vAuffaellig() {
   // (the page's state only from the answer that is drawn: one arriving after the page was asked to draw anew is old)
   const seq = ROUTE_SEQ, r = await api('/api/categories/doubts'); if (seq !== ROUTE_SEQ) return '';
-  KZ.d = r; KZ.doubts = r.groups_total;
-  let h = `<div class="note" data-ex="categories.doubts">${tn('kz_auffaellig_note', r.count || 0, hq('kz_auffaellig'))}</div>` + katList('kd-kats');
+  KZ.d = r; KZ.doubts = kzDoubtN(r);
+  let h = kpHtml(r.payments || [], r.groups.length > 0);
+  if (h && !r.groups.length) return h;          // (no category in doubt: nothing said of them)
+  h += `<div class="note" data-ex="categories.doubts">${tn('kz_auffaellig_note', r.count || 0, hq('kz_auffaellig'))}</div>` + katList('kd-kats');
   if (!r.groups.length) return h + `<div class="card" data-ex="categories.doubts"><div class="v s">${t('kz_auffaellig_leer')}</div><div class="d">${t('kz_auffaellig_leer_d')}</div></div>`;
   h += '<div class="list kd-list" data-ex="categories.doubts">';
   for (const g of r.groups) {
@@ -11089,6 +11212,17 @@ async function vAuffaellig() {
 }
 function bindAuffaellig(main) {
   const grp = e => { const box = e.target.closest('.kd-group'); return [box, KZ.d.groups.find(x => x.key === box.dataset.key)]; };
+  const pay = e => { const box = e.target.closest('.kp-group'); return [box, box.dataset.key]; };
+  $$('.kp-toggle', main).forEach(b => b.addEventListener('click', e => { const [, k] = pay(e); KZ.expanded['p|' + k] = !KZ.expanded['p|' + k]; route(); }));
+  // a payment you looked at: not told of again -- the row fades out, tab and page follow (the last one: its part goes with it)
+  $$('.kp-ok', main).forEach(b => b.addEventListener('click', async e => {
+    const [box, k] = pay(e), gone = rowDone(box);
+    try { await api('/api/categories/doubts', {payments_ok: [k]}); } catch (er) { toast(er.message, 5000); await gone; KZ.doubts = null; return route(); }
+    await gone; if (!KZ.d) return;
+    KZ.d.payments = (KZ.d.payments || []).filter(x => x.key !== k); KZ.doubts = kzDoubtN(KZ.d);
+    if (!KZ.d.payments.length) return route();
+    kdTab(main);
+  }));
   $$('.kd-toggle', main).forEach(b => b.addEventListener('click', e => { const [, g] = grp(e); KZ.expanded['d|' + g.key] = !KZ.expanded['d|' + g.key]; route(); }));
   // Kontor's suggestion or another category: this tab is there to replace the category it shows -- no question (only where a change
   // of yours still waits for one of them); replaced only over exactly that category (MoneyMoney shows another one by then: a
@@ -11130,13 +11264,17 @@ async function rowDone(el) {
   if (!still) await wait(400);
   el.remove();
 }
+function kdTab(main) {          // the tab's number: categories in doubt and payments that stand out
+  const n = kzDoubtN(KZ.d), tab = $('.tabs button[data-next="#categories/doubts"]', main);
+  if (tab) tab.textContent = t('kz_tab_auffaellig') + (n ? ` (${n})` : '');
+}
 // Auffällig without a group that is done: its counts follow (the tab, the note) -- the rest of the page is not drawn anew
 function kdDone(main, g) {
   const d = KZ.d; if (!d) return;
   d.groups = d.groups.filter(x => x.key !== g.key); d.groups_total = Math.max(0, d.groups_total - 1); d.count = Math.max(0, (d.count || 0) - g.count);
-  KZ.doubts = d.groups_total;
+  KZ.doubts = kzDoubtN(d);
   if (!d.groups.length) return route();
-  const tab = $('.tabs button[data-next="#categories/doubts"]', main); if (tab) tab.textContent = t('kz_tab_auffaellig') + (d.groups_total ? ` (${d.groups_total})` : '');
+  kdTab(main);
   const note = $('.note[data-ex="categories.doubts"]', main); if (note) note.innerHTML = tn('kz_auffaellig_note', d.count, hq('kz_auffaellig'));
 }
 // Konflikte: your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now, set by
@@ -11954,8 +12092,8 @@ function vEinstellungenAllgemein() {
     ${SHELL ? `<label>${t('dock_label')}${hq('dock')}</label><label class="chk"><select id="e-dock">${[['count', t('dock_anzahl')], ['off', t('dock_aus')]].map(([k, l]) => `<option value="${k}" ${dockGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${S.STATUS.local && !DEMO_PAGE ? `<label>${t('dienst_label')}${hq('beenden')}</label><div class="chk"><button id="quit-go" class="secondary small">${t('kontor_beenden')}</button></div>` : ''}
   </div>
-  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')]].map(([k, l, d]) =>
-    `<label for="e-rem-${k}">${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
+  <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')], ['payments', t('rem_an_zahlungen'), t('rem_an_zahlungen_d')], ['rent_invoice', t('rem_an_dr'), t('rem_an_dr_d')], ['safety', t('rem_an_saf'), t('rem_an_saf_d')]].map(([k, l, d]) =>
+    `<label for="e-rem-${k}"${k === 'safety' ? ' data-ex="settings.reminders.safety"' : ''}>${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
   </div>${saveBar()}</div></div>`;          // the device's own take effect at once, the hints are Kontor's settings (saved with every change)
 }
 // Kontor as an app: running as one; at the Mac Kontor's own app (built there, mac_app.py) -- else a button (Chrome, Edge) or
@@ -12081,8 +12219,9 @@ async function vEinstellungenZugang() {
     api('/api/remote').then(x => { S.remoteCache = {t: Date.now(), r: x}; return true; }, e => { S.remoteCache = e.status === 401 ? null : {t: Date.now(), r: null, err: e.message}; return e.status !== 401; })
       .then(draw => { S.remoteLoading = false; if (draw && S.tab === 'settings' && S.sub === 'access' && !DIRTY.on) route(); }); }
   const ts = (r && r.tailscale) || {}, lokal = r ? r.local : S.STATUS.local;
+  const tries = ((await api('/api/safety').catch(() => ({}))).safety || []).filter(x => x.kind === 'tries');          // (wrong sign-ins: said here until you say they were yours)
   const ok = b => `<span class="dot ${b ? 'ok' : 'warn'}"></span>`;
-  let h = `<div data-ex="settings.access"><div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
+  let h = `<div data-ex="settings.access">${tries.map(x => `<div class="banner warn saf-tries" data-ex="settings.access.tries">${esc(safText(x))} ${hq('versuche')} <button class="small secondary" data-saf-mine="${x.away ? 'away' : 'mac'}" data-at="${x.at}">${t('saf_war_ich')}</button></div>`).join('')}<div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
     <label>${t('automatische_sperre')}</label><label class="chk">${t('nach_2')} <input type="number" id="e-sperre" min="1" value="${o.lock_minutes ?? 15}" style="width:70px" ${lokal ? '' : `disabled title="${esc(t('nur_am_mac'))}"`}> ${t('minuten_ohne_aktivitaet')}</label>
     <label>Touch ID ${hq('touchid')}</label><label class="chk"><input type="checkbox" id="e-touchid" ${o.touchid !== false ? 'checked' : ''} ${S.STATUS.touchid && lokal ? '' : 'disabled'}> ${t('am_mac_mit_touch_id', S.STATUS.touchid ? '' : t('an_diesem_geraet_nicht_verfuegbar'))}</label>
   </div>
@@ -12136,6 +12275,8 @@ function bindZugang(main) {
     try { const r = await api('/api/remote', Object.assign({action: aktion}, extra)); if (!r.ok) { msg(r.text, 'error'); return; } if (r.restart) return restartWait(r.instance); S.CFG = await api('/api/config'); route(); }
     catch (e) { msg(e.message, 'error'); }
   };
+  $$('[data-saf-mine]', main).forEach(b => b.addEventListener('click', async () => {          // (only those shown: one that came since stays)
+    b.disabled = true; try { await api('/api/safety/mine', {away: b.dataset.safMine === 'away', at: +b.dataset.at}); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); } }));
   const on = $('#fz-ein', main); if (on) on.addEventListener('click', () => { on.disabled = true; on.classList.add('busy'); msg(t('fern_zertifikat_wird_geholt'), 'hint'); act('enable').finally(() => { on.disabled = false; on.classList.remove('busy'); }); });
   const onh = $('#fz-ein-http', main); if (onh) onh.addEventListener('click', () => { if (confirm(t('ohne_zertifikat_frage'))) act('enable_http'); });
   const off = $('#fz-aus', main); if (off) off.addEventListener('click', () => { if (confirm(t('zugriff_ausschalten_frage'))) act('disable'); });
@@ -12240,7 +12381,7 @@ function collectSettings() {
     cfg.schedule = { automatic: $('#e-auto').checked, interval_minutes: Math.max(5, parseInt($('#e-intervall').value) || 30), full_read_days: Math.max(1, parseInt($('#e-voll').value) || 30) };
     cfg.balance = Object.assign(cfg.balance || {}, { months_back: parseInt($('#e-monate').value) || 0 });
   }
-  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries(['vat', 'fixed_rate', 'cash'].map(k => [k, $('#e-rem-' + k).checked]));
+  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries($$('input[id^="e-rem-"]').map(e => [e.id.slice(6), e.checked]));
   if ($('#e-bl-sub') && subPatternProblem($('#e-bl-sub').value.trim())) { $('#e-bl-sub').classList.add('invalid'); $('#e-bl-sub').focus(); throw new Error(subPatternProblem($('#e-bl-sub').value.trim())); }
   if ($('#e-bl-ordner')) cfg.receipts = Object.assign(cfg.receipts || {}, { folder: $('#e-bl-ordner').value.trim() || '~/Documents/Kontor-Belege', subfolder: $('#e-bl-sub').value.trim() || '{year}',
       folder_confirmed: !!(cfg.receipts || {}).folder_confirmed || $('#e-bl-ordner').value.trim() !== ((S.CFG.receipts || {}).folder || '') });    // ein hier gewählter Ordner gilt als bestätigt
@@ -12720,7 +12861,7 @@ const SEEK_LAST = 'kontor.seek', SEEK_LAST_N = 8, SEEK_N = 5;          // the pl
 // in the list: a part of the page and what belongs to it (not there now: the part is marked instead). seek_w_<key>: words it is
 // also found by. tests/test_seek.py reads the labels from the code: a new one missing here fails there.
 const SEEK_SET = {
-  'settings': ['sprache_label', 'design_label', 'farben_label', 'als_app', 'dock_label', 'dienst_label', ['rem_titel', 'rem_an_vat', 'rem_an_zins', 'rem_an_cash']],
+  'settings': ['sprache_label', 'design_label', 'farben_label', 'als_app', 'dock_label', 'dienst_label', ['rem_titel', 'rem_an_vat', 'rem_an_zins', 'rem_an_cash', 'rem_an_zahlungen', 'rem_an_dr', 'rem_an_saf']],
   'settings/moneymoney': [['verbindung', 'zugriff_erlauben_und_konten_lesen'], 'synchronisierung', ['abgleich_h', 'automatischer_abgleich_0', 'alles_neu_lesen_0', 'umsaetze_lesen_0']],
   'settings/access': [['am_mac', 'automatische_sperre', 'am_mac_mit_touch_id', ['erweitert_adresse_port', 'adresse_0', 'port', 'tls_zertifikat_optional_0', 'tls_schluessel_optional']],
     ['passwort', 'altes_passwort', 'neues_passwort'], ['zugriff_vom_iphone', 'pk_geraete', 'pk_anmeldung', 'pk_nur_faceid', 'offline_ansicht_0', 'fern_absichern']],
@@ -14258,6 +14399,7 @@ function asLayout() {
   pageKeep();                     // where the page stands, before the panel docks or goes
   const page = S.tab === 'assistant' && asOn(), open = (AS.open && asOn()) || page, as = $('#assist');
   document.body.classList.toggle('as-open', open && !page); document.body.classList.toggle('as-page', page);
+  document.body.classList.toggle('as-blind', AS_HIDDEN.includes(S.tab));          // (a page it never reads: nothing to point at)
   as.classList.toggle('open', open); $('#assist-btn').classList.toggle('on', open && !page); $('#assist-btn').classList.toggle('hidden', !asOn() || page);
   if (page) { const m = $('main').getBoundingClientRect(), top = $('#main').getBoundingClientRect().top + pageY(); as.style.left = m.left + 'px'; as.style.top = Math.max(0, top) + 'px'; }
   else { as.style.left = as.style.top = ''; }
@@ -14704,7 +14846,7 @@ function asHead() {
 }
 function asDraw() {
   $('#assist').innerHTML = `<div class="as-head" id="as-head"></div><div class="as-body" id="as-body"></div>
-    <form class="as-form" id="as-form"><div class="as-refs hidden" id="as-refs"></div><div class="as-field" id="as-field"><button type="button" id="as-add" class="as-add" title="${esc(t('ki_anhang'))}" aria-label="${esc(t('ki_anhang'))}">${AS_PLUS}</button>
+    <form class="as-form" id="as-form"><div class="as-refs hidden" id="as-refs"></div><div class="as-field" id="as-field"><button type="button" id="as-add" class="as-add" title="${esc(t('ki_anhang'))}" aria-label="${esc(t('ki_anhang'))}">${AS_PLUS}</button><button type="button" id="as-point" class="as-add as-point" title="${esc(t('ki_zeigen_tip'))}" aria-label="${esc(t('ki_zeigen'))}">${AS_POINT}</button>
     <div class="as-ta"><textarea id="as-in" rows="1" maxlength="${(AS.st || {}).question_limit || 9000}" placeholder="${esc(t('ki_frage_ph'))}" aria-label="${esc(t('ki_frage_ph'))}"></textarea><div class="as-ghost" id="as-ghost" aria-hidden="true"></div></div>
     <div class="as-btns" id="as-btns"><button type="button" id="as-x" class="as-x secondary hidden" title="${esc(t('ki_diktat_verwerfen'))}" aria-label="${esc(t('ki_diktat_verwerfen'))}">${AS_CROSS}</button>
     ${(AS.st || {}).dictation ? `<button type="button" id="as-mic" class="as-mic secondary"></button>` : ''}<button type="submit" id="as-go" class="as-go"></button></div></div>
@@ -14721,7 +14863,7 @@ function asDraw() {
     AS.ro = new ResizeObserver(onResizeFrame(() => { const nw = body.clientWidth; if (Math.abs(nw - w) < 24 || PRINT.on || document.body.classList.contains('print-one')) return;          /* printing a chart alone: drawn as it is */ w = nw; if (!AS.list && AS.msgs.some(m => (m.parts || []).some(p => p.k === 'chart'))) asMsgs(); }));
     AS.ro.observe(body); }
   const ta = $('#as-in'), mic = $('#as-mic'); if (mic) mic.addEventListener('click', asMic);
-  $('#as-add').addEventListener('click', asAdd); $('#as-x').addEventListener('click', asCancel);
+  $('#as-add').addEventListener('click', asAdd); $('#as-point').addEventListener('click', asPoint); $('#as-x').addEventListener('click', asCancel);
   ta.addEventListener('scroll', () => { const g = $('#as-ghost'); if (g) g.scrollTop = ta.scrollTop; });
   $('#as-file').addEventListener('change', e => { const f = [...(e.target.files || [])]; e.target.value = ''; if (f.length) asFiles(f); });
   asFit(ta); ta.addEventListener('input', () => { asFit(ta); if (!ta.value) AS.pasted = false; if (AS.busy) asGo(); });          // (while it answers: ↑ with text, ■ without)
@@ -14801,6 +14943,7 @@ function asMicLearn() {
   try { LS.set('kontor.mic.zeros', REC.zeros ? '1' : '0'); } catch (e) {}
 }
 const MIC_SVG = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.6" y="1.4" width="4.8" height="8.2" rx="2.4" fill="currentColor"/><path d="M3.2 7.6a4.8 4.8 0 0 0 9.6 0M8 12.4v2.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const AS_POINT = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v3.4M8 11.6V15M1 8h3.4M11.6 8H15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const AS_PLUS = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 const AS_CROSS = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const AS_ACCEPT = '.txt,.csv,.tsv,.md,.json,.xml,.html,.htm,.yaml,.yml,.toml,.log,.ini,.cfg,.conf,.sql,.py,.js,.ts,.sh,.swift,.pdf,.png,.jpg,.jpeg,.heic,.gif,.xlsx,.xlsm';          // only what can be read: the rest greyed out in the picker
@@ -15737,6 +15880,35 @@ function asAskAbout(ref) {
   if (S.tab !== 'assistant' && !AS.open) asShow(true); else asLayout();
   asRefsDraw(); const ta = $('#as-in'); if (ta) ta.focus();
 }
+// Without a right click (a touch screen: a long touch opens rows there): the button beside "+" steps the chat aside, the next tap on the
+// page says what is meant -- a figure, a row, a chart -- and goes into the chat with it, as a right click does. Until then nothing on
+// the page takes a touch (no row opens, no button acts); it scrolls, and the menu leads to another page
+const PT = {bar: null};
+const PT_EVS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu', 'click'];
+function asPoint() {
+  asPointEnd(); asShow(false);
+  const b = document.createElement('div'); b.id = 'as-pointing'; b.className = 'as-pointing'; b.setAttribute('role', 'status');
+  b.innerHTML = `<span>${t('ki_zeigen_leiste')}</span><button type="button" class="small secondary">${t('abbrechen')}</button>`;
+  document.body.appendChild(b); PT.bar = b; $('button', b).addEventListener('click', () => { asPointEnd(); asShow(true); });
+  PT_EVS.forEach(ev => window.addEventListener(ev, asPointAt, true)); window.addEventListener('keydown', asPointKey, true);
+}
+function asPointEnd() {
+  if (PT.bar) { PT.bar.remove(); PT.bar = null; }
+  PT_EVS.forEach(ev => window.removeEventListener(ev, asPointAt, true)); window.removeEventListener('keydown', asPointKey, true);
+}
+function asPointAt(e) {
+  if (!S.csrf) { asPointEnd(); return; }
+  if (!e.target.closest || e.target.closest('#as-pointing, .side, .side-scrim, .topbar')) return;
+  if (e.type === 'pointerdown') idleReset();
+  e.stopImmediatePropagation(); if (e.type !== 'pointerdown' && e.cancelable) e.preventDefault();
+  if (e.type !== 'click') return;
+  // (a chart: its hover box for the place tapped, as under a mouse -- that point is what is meant)
+  if (e.target.closest(REF_CHARTS)) e.target.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse'}));
+  const ref = refAt(e); if (!ref) { toast(t('ki_zeigen_nichts')); return; }
+  if (e.target.closest(REF_CHARTS)) e.target.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse'}));
+  asPointEnd(); asAskAbout(ref);
+}
+const asPointKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); asPointEnd(); asShow(true); } };
 // A quick explanation: asked at once (without thinking, read-only, not in the chat), answered in a small box at the pointer --
 // "in the chat" takes it there (the reference with what was explained) for a question of one's own.
 const QK = {job: null, box: null};
