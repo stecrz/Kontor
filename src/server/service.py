@@ -5486,7 +5486,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
                       "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
-                      "/api/find",
+                      "/api/find", "/api/find/meaning",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/package",
@@ -6891,6 +6891,35 @@ def quick_again(app: "App", txs: str, receipts: str) -> dict:
     return {"transactions": [quick_tx(t) for t in ums if t["id"] in want] if want else [], "receipts": [quick_receipt(e) for e in entries if e["id"] in files]}
 
 
+def _name_counts(app: "App", txs: List[dict], names: List[str]) -> List[int]:
+    """How many of these transactions the search name:"…" finds, for each of the names -- each name in them looked at once."""
+    want = [search_compile(search_parse('name:"%s"' % n)) for n in names]
+    idx, fold, out = _search_index(app), _folder(), [0] * len(names)
+    fits: Dict[str, List[int]] = {}
+    for t in txs:
+        name = (idx.get(t["id"]) or (fold(t["name"] or ""),))[0]
+        if name not in fits:
+            fits[name] = [i for i, w in enumerate(want) if search_match(w, SearchRec(name=name))]
+        for i in fits[name]:
+            out[i] += 1
+    return out
+
+
+def quick_meant(app: "App", q: dict) -> Optional[dict]:
+    """What fits a search by its meaning, though its words do not stand there (assistant.meant): for the quick search, the
+    help's field (in: "help") and the transactions' (in: "names" -- of the bookings its other filters leave). found: the search
+    whose hits are shown already (the quick search corrects what was typed). None: no model for it, or the assistant is off."""
+    typed, what = str(q.get("q") or ""), str(q.get("in") or "help,names").split(",")
+    rest = {k: v for k, v in q.items() if k not in ("q", "in", "found", "q_in", "q_any", "q_whole", "q_not", "sort", "dir")}
+
+    def rows() -> Tuple[List[dict], Set[int], Callable[[List[str]], List[int]]]:
+        words = {k: q[k] for k in ("q_in", "q_any", "q_whole") if q.get(k)}
+        have = {t["id"] for t in filter_transactions(app, dict(rest, q=str(q.get("found") or typed), **words))[0]}
+        txs = filter_transactions(app, rest)[0]
+        return txs, have, lambda names: _name_counts(app, txs, names)
+    return app.assistant.meant(typed, "help" in what, rows if "names" in what else None)
+
+
 SORTS = {"date": day_order, "amount": lambda t: (t["amount"], t["date"], t["id"]),
          "name": lambda t: ((t.get("name") or "").lower(), t["date"], t["id"]),
          "account": lambda t: ((t.get("account_name") or "").lower(), t["date"], t["id"]),
@@ -8160,6 +8189,8 @@ def make_handler(app: App):
                 return self._json(200, self._umsaetze(q))
             if path == "/api/find":                          # the quick search: transactions and receipts for what is typed (or those opened last)
                 return self._json(200, quick_find(app, str(q["q"])) if q.get("q") else quick_again(app, str(q.get("tx") or ""), str(q.get("receipts") or "")))
+            if path == "/api/find/meaning":                  # ... and what fits by meaning, a moment later (the model for it on this Mac)
+                return self._json(200, (quick_meant(app, q) if self._assistant_ok(s) else None) or {"off": True})
             if path == "/api/transactions/manual":           # the bookings by hand that wait for MoneyMoney
                 return self._json(200, dict(app.by_hand_waiting(), local=self._may_change(s)))
             if path == "/api/transactions/balance":          # the chart above the transactions: these accounts' balance each day
