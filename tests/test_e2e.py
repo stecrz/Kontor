@@ -5459,6 +5459,13 @@ class AppTests(_AppBase):
         self.assertEqual(self.call("/api/receipts/update", {"id": ids[0], "kind": "document", "invoice_date": "2026-02-27"})[0], 200)
         self.assertEqual(self.call("/api/receipts/update", {"id": ids[0], "invoice_date": "27.02.2026"})[0], 400)
         self.assertEqual((entry(ids[0])["kind"], entry(ids[0])["invoice_date"]), ("document", "2026-02-27"))
+        # its other fields: text, a real day, a number -- anything else once stood in the index as sent, no export and no backup could read it back
+        was = entry(ids[0])
+        for bad in ({"note": -1}, {"name": ["x"]}, {"date": "26-01-01"}, {"date": "2026-02-30"}, {"date": 5}, {"amount": "12,50"}, {"amount": True}, {"amount": 1e300}, {"note": "gut", "amount": {}}):
+            self.assertEqual(self.call("/api/receipts/update", dict(bad, id=ids[0]))[0], 400, bad)
+            self.assertEqual(entry(ids[0]), was, bad)
+        self.assertEqual(self.call("/api/receipts/update", {"id": ids[0], "note": "", "name": "Handwerker", "date": "2026-02-26", "amount": -12.5})[0], 200)
+        self.assertEqual([entry(ids[0]).get(k) for k in ("note", "name", "date", "amount")], ["", "Handwerker", "2026-02-26", -12.5])
         for bad in ([{"id": ids[1], "invoice_date": "2026-03-01"}, {"id": "weg", "invoice_date": "2026-03-01"}],
                     [{"id": ids[1], "invoice_date": "2026-03-01"}, {"id": ids[2], "kind": "Rechnung"}], {"id": ids[1]}, [{"id": ids[1], "was": 5}]):
             self.assertEqual(self.call("/api/receipts/update", {"items": bad})[0], 400, bad)
@@ -8395,6 +8402,10 @@ class FeatureTests(_AppBase):
         self.assertEqual(ez["plan"]["amounts"][fm[0]], 10300.0)   # 9.500 + 800
         code, r = self.call("/api/properties", {"action": "calc_delete", "id": iid, "calc_id": k2["id"]})
         self.assertTrue(r["property"]["calcs"][0]["active"])
+        # ... set active on another device in that moment: refused -- once none counted any more
+        code, r = self.call("/api/properties", {"action": "calc_activate", "id": iid, "calc_id": k2["id"]})
+        self.assertEqual((code, r), (404, {"error": "Diese Kalkulation gibt es nicht mehr."}))
+        self.assertTrue(next(x for x in self.app.config["real_estate"] if x["id"] == iid)["calcs"][0]["active"])
         # Excel-Export der Kalkulation
         code, data, hdr = self.call("/api/export/property.xlsx?id=%s" % iid, raw=True)
         self.assertEqual(code, 200); self.assertIn("spreadsheetml", hdr["Content-Type"])

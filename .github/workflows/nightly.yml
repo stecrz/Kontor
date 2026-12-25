@@ -83,7 +83,7 @@ jobs:
           - {name: "Spiegelwelten gegen Durchprobieren (Kontenspiegel: Tage, Rückfrage, gebuchte Welt) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_mirror_worlds", fixed: "1000", minutes: "20"}
           - {name: "Gegenbuchungen (Überweisungen zwischen Giro und Kontokorrent, Regel auf beiden Seiten, Freigabe in beliebiger Folge) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_counter_worlds", fixed: "1000"}
           - {name: "Gegenbuchungen des Partners (Einlagen und Entnahmen von zwei IBANs, fremde Zahlungen dazwischen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_partner_worlds", fixed: "1000"}
-          - {name: "Bearbeitungsfolgen (zuordnen, zurücknehmen, Regeln, Bereiche, Einstellungen, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
+          - {name: "Bearbeitungsfolgen (zuordnen, Regeln, Planung, Belege, Immobilien, Einstellungen, vom iPhone, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
           - {name: "Einstellungen 1 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "1/3"}
           - {name: "Einstellungen 2 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "2/3"}
           - {name: "Einstellungen 3 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "3/3"}
