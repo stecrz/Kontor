@@ -150,8 +150,8 @@ are not listed (never counted twice). For the payments: Datum = the day it count
 for a correction under § 17, or orange "ohne Rechnung" / "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
 and rate – or the payment's own choice (tooltip: chosen for it), "· Kz 50"/"· Kz 37" where it is also counted there (at the iPhone
 also the number and the tax); Kz = the ELSTER number it goes into; Betrag =
-as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this
-column may differ from the tax above by cents).
+as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros first: this column's sum may
+differ from the tax above by cents).
 What counts: every booked payment of the area's euro accounts with a category, as on the page Steuer (no transfers, repayments,
 portfolios, value bookings; interest on loan accounts never). Each category is income (sales) or expense (input tax) with a rate –
 the user's choice, else Kontor's proposal (accounts.vatrates). Sales: VAT = gross × rate ÷ (100 + rate), net = gross − VAT; input
