@@ -41,6 +41,7 @@
  "tax-form": ["Anlage V", "FE-V", "Feststellungserklärung", "Zeile im Formular", "Erhaltungsrücklage", "Jahresabrechnung Hausgeld", "Feststellung je Gesellschafter"],
  "tax-vat": ["Umsatzsteuer-Voranmeldung", "Vorsteuer", "ELSTER Kennzahl", "Dauerfristverlängerung", "Sondervorauszahlung", "Grundstückskauf mit Option", "Berichtigung § 17", "uneinbringlich"],
  "tax-vat-rent": ["Soll-Versteuerung", "Ist-Versteuerung", "ausgefallene Miete", "uneinbringlich Umsatzsteuer Miete"],
+ "tax-distribution": ["Ausschüttung", "Entnahme", "Steuer der Gesellschafter", "Ausschüttungsvorschlag", "Geld aus der GbR entnehmen"],
  "tax-package": ["Steuerberater", "Steuerpaket", "Paket für den Steuerberater"],
  "accounting": ["Buchhaltung", "BWA laden", "SuSa", "Summen- und Saldenliste", "Wertenachweis"],
  "accounting-check": ["SuSa Abweichung", "Abstimmung SuSa", "Betrag nicht lesbar", "Minus bedeutet"],

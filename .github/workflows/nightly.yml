@@ -68,6 +68,7 @@ jobs:
           - {name: "Umsatzsteuer aus Mietverträgen neben E-Rechnungen (keine Kennzahl der einen Seite ändert die der anderen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside", fixed: "1000", minutes: "20"}
           - {name: "Anlage V (Zeilen je Objekt, Miete nach Mietvertrag, Hausgeld, § 82b, Umsatzsteuer, Anteile) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_rental_forms", fixed: "1000", minutes: "60"}
           - {name: "Gesellschafter durch das Jahr (Anteile an einem Tag gewechselt, AfA nach Monaten, Anlage V, auf den Cent) · feste + neue Fälle", tests: "tests/test_partners.py -k random_partner_years", fixed: "1000", minutes: "30"}
+          - {name: "Ausschüttung an die Gesellschafter (nie mehr als verfügbar, jeder fehlende Cent Steuer genannt, Entnahmen, Rücklage) · feste + neue Fälle", tests: "tests/test_distributions.py -k random_distributions", fixed: "1000", minutes: "30"}
           - {name: "Belegart und Rechnungsdatum aus dem Text des Belegs (nie ein falsches Datum) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_hints", fixed: "1000"}
           - {name: "Belegart und Rechnungsdatum setzen (einzeln, mehrere auf einmal, gelesen dazwischen) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_edits", fixed: "1000"}
           - {name: "E-Rechnungen (CII, UBL: erzeugt und auf den Cent zurückgelesen) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_read_back", fixed: "1000", minutes: "20"}

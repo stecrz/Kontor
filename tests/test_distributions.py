@@ -1,0 +1,581 @@
+"""What a partnership that lets property can pay its partners for their tax (distributions.py, service.distribution): each one's tax
+on the own part of the result, the money there after rates, VAT, events and reserve, what was taken out already -- the proposal never
+more than what is there. All names and amounts are made up; what is expected is worked out by hand."""
+import calendar
+import copy
+import json
+import os
+import random
+import sys
+import unittest
+import unittest.mock
+from datetime import date, timedelta
+from fractions import Fraction
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import fixtures as F            # noqa: E402
+import core                     # noqa: E402
+import distributions as D       # noqa: E402
+import partners as PA           # noqa: E402
+import report                   # noqa: E402
+import service                  # noqa: E402
+import test_cashflow as C       # noqa: E402  (its ledger, its areas)
+from test_partners import HALVES, THREE, area, cents   # noqa: E402
+
+T3 = [dict(x, tax_rate_percent=r) for x, r in zip(THREE, (42, 30, 35))]
+
+
+def people(lst, amount, year=2025):
+    return PA.of_year(PA.spans(area(lst), year), [amount])
+
+
+def paid(*lst):
+    """Withdrawals: (partner, amount)."""
+    return [{"partner": n, "by": "own" if n else "", "amount": -a} for n, a in lst]
+
+
+def figures(r):
+    return [(p["tax"], p["taken"], p["payout"], p["gap"]) for p in r["partners"]]
+
+
+class ProposalByHand(unittest.TestCase):
+    def test_two_partners(self):
+        """A result of 10,000, half each, 42 % and 30 %: 2,100 and 1,500 of tax -- by shares 2,100 each."""
+        r = D.result(2025, people(HALVES, 10000.0), [], 9000.0)
+        self.assertEqual(figures(r), [(2100.0, 0.0, 2100.0, 0.0), (1500.0, 0.0, 2100.0, 0.0)])
+        self.assertEqual((r["tax"], r["payout"], r["gap"], r["short"]), (3600.0, 4200.0, 0.0, False))
+        # exactly what is needed; a cent less
+        self.assertEqual(D.result(2025, people(HALVES, 10000.0), [], 4200.0)["payout"], 4200.0)
+        r = D.result(2025, people(HALVES, 10000.0), [], 4199.99)
+        self.assertEqual((figures(r), r["payout"], r["gap"], r["uneven"]), ([(2100.0, 0.0, 2100.0, 0.0), (1500.0, 0.0, 2099.99, 0.0)], 4199.99, 0.0, False))
+
+    def test_three_partners(self):
+        """22,700 at 40/40/20 %: 9,080 x 42 % = 3,813.60, 9,080 x 30 % = 2,724, 4,540 x 35 % = 1,589 -- 95.34 per percent of share."""
+        r = D.result(2025, people(T3, 22700.0), [], 25000.0)
+        self.assertEqual(figures(r), [(3813.6, 0.0, 3813.6, 0.0), (2724.0, 0.0, 3813.6, 0.0), (1589.0, 0.0, 1906.8, 0.0)])
+        self.assertEqual([p["even"] for p in r["partners"]], [3813.6, 3813.6, 1906.8])
+        self.assertEqual((r["tax"], r["payout"]), (8126.6, 9534.0))
+
+    def test_a_loss_and_no_rate(self):
+        r = D.result(2025, people(HALVES, -5000.0), [], 9000.0)
+        self.assertEqual((figures(r), r["payout"]), ([(0.0, 0.0, 0.0, 0.0)] * 2, 0.0))
+        # a partner without a rate: unknown, and no proposal for anyone -- with a loss nothing is missing
+        r = D.result(2025, people(THREE, 1000.0), [], 9000.0)
+        self.assertEqual([p["tax"] for p in r["partners"]], [168.0, 120.0, None])
+        self.assertEqual((r["tax"], r["payout"], [p["payout"] for p in r["partners"]]), (None, None, [None] * 3))
+        self.assertEqual(D.result(2025, people(THREE, -1.0), [], 9000.0)["payout"], 0.0)
+        # what is there is unknown: the tax stands, no proposal
+        r = D.result(2025, people(HALVES, 10000.0), [], None)
+        self.assertEqual((r["tax"], r["payout"], r["gap"]), (3600.0, None, None))
+        self.assertEqual(D.result(2025, [], [], 5.0)["partners"], [])
+
+    def test_too_little_money(self):
+        """The money went into the repayment: 3,000 there for 3,600 of tax -- 1,500 each, 600 missing for Anna. With 3,700 the tax of
+        both could be paid, not by shares: 1,850 each, 250 missing -- said so. Nothing there, or less: nothing proposed."""
+        r = D.result(2025, people(HALVES, 10000.0), [], 3000.0)
+        self.assertEqual((figures(r), r["gap"], r["short"], r["uneven"]), ([(2100.0, 0.0, 1500.0, 600.0), (1500.0, 0.0, 1500.0, 0.0)], 600.0, True, False))
+        r = D.result(2025, people(HALVES, 10000.0), [], 3700.0)
+        self.assertEqual((figures(r), r["uneven"]), ([(2100.0, 0.0, 1850.0, 250.0), (1500.0, 0.0, 1850.0, 0.0)], True))
+        for there in (0.0, -4000.0):
+            r = D.result(2025, people(HALVES, 10000.0), [], there)
+            self.assertEqual((figures(r), r["payout"], r["gap"]), ([(2100.0, 0.0, 0.0, 2100.0), (1500.0, 0.0, 0.0, 1500.0)], 0.0, 3600.0))
+        # cents that do not divide: 100 among three thirds
+        third = [{"name": n, "share_percent": 33.33, "tax_rate_percent": 40} for n in "ABC"]
+        self.assertEqual([p["payout"] for p in D.result(2025, people(third, 9000.0), [], 100.0)["partners"]], [33.34, 33.33, 33.33])
+
+    def test_taken_already(self):
+        """Anna took 1,000: 1,100 left for her, Bernd 2,100. With 1,500 there: both up to 1,250 -- 250 and 1,250. More taken than due:
+        nothing more for her, the others all the same; a payment to nobody known is not counted, one that is no withdrawal neither."""
+        P = people(HALVES, 10000.0)
+        r = D.result(2025, P, paid(("Anna", 400.0), ("Anna", 600.0)), 9000.0)
+        self.assertEqual(figures(r), [(2100.0, 1000.0, 1100.0, 0.0), (1500.0, 0.0, 2100.0, 0.0)])
+        self.assertEqual(r["taken"], 1000.0)
+        self.assertEqual(figures(D.result(2025, P, paid(("Anna", 1000.0)), 1500.0)), [(2100.0, 1000.0, 250.0, 850.0), (1500.0, 0.0, 1250.0, 250.0)])
+        self.assertEqual(figures(D.result(2025, P, paid(("Anna", 5000.0)), 9000.0)), [(2100.0, 5000.0, 0.0, 0.0), (1500.0, 0.0, 2100.0, 0.0)])
+        self.assertEqual(figures(D.result(2025, P, paid(("Anna", 2000.0)), 500.0)), [(2100.0, 2000.0, 0.0, 100.0), (1500.0, 0.0, 500.0, 1000.0)])
+        r = D.result(2025, P, paid((None, 300.0)) + [{"partner": None, "by": "own", "amount": -70.0}], 9000.0)
+        self.assertEqual((r["unassigned"], r["taken"], r["payout"]), (300.0, 0.0, 4200.0))
+
+    def test_shares_that_changed(self):
+        """Halves up to 30 June 2025 (181 days), then 40/40/20 (184 days); 5,100 before, 2,100 after: Anna 2,550 + 840 = 3,390, Clara
+        420. By days Anna holds (181 x 50 + 184 x 40) / 365 = 44.9589 %, Clara 10.0822 %. The level: Anna's 1,423.80."""
+        sp = PA.spans(area(T3, ("2025-06-30", HALVES)), 2025)
+        r = D.result(2025, PA.of_year(sp, [5100.0, 2100.0]), [], 9000.0)
+        self.assertEqual([(p["name"], p["amount"], p["tax"]) for p in r["partners"]], [("Anna", 3390.0, 1423.8), ("Bernd", 3390.0, 1017.0), ("Clara", 420.0, 147.0)])
+        w = Fraction(181 * 50 + 184 * 40, 365)
+        self.assertEqual(D.weight(r["partners"][0], 2025), w)
+        self.assertEqual([p["payout"] for p in r["partners"]], [1423.8, 1423.8, round(1423.8 * float(Fraction(184 * 20, 365) / w), 2)])
+
+    def test_whose_payment(self):
+        P = people(HALVES, 0.0) + [{"name": "Eva Muster", "me": False}, {"name": "Tom Muster", "me": False}]
+        pay = lambda i, name="", iban="", category="", mine=False: {"id": i, "iban": iban, "mine": mine, "name": name, "category": category, "amount": -1.0}
+        lst = [pay(1, "MUSTER, EVA"), pay(2, "Muster"), pay(3, "Bernds Laden"), pay(4, "Bernd"), pay(5, "x", "DE9"), pay(6, "y", "DE9"), pay(7, "x", "DE1", mine=True),
+               pay(8, "Eva und Tom Muster"), pay(9, "Bernd"), pay(10, "", category="Eigenkapital / Entnahme Tom Muster"), pay(11, "Bernd")]
+        choices = {"5": "Tom Muster", "9": "-", "11": "wer weg ist", "20": "Eva Muster", "21": "Eva Muster", "22": "Bernd"}
+        learned = D.learn(lst + [pay(20, iban="DE7"), pay(21, iban="DE8"), pay(22, iban="DE8")], choices)
+        self.assertEqual({k: v for k, v in learned.items() if not k[1]}, {("DE9", ""): "Tom Muster", ("DE7", ""): "Eva Muster"})     # (DE8 given to two: nobody's)
+        D.assign(lst, P, choices, learned)
+        self.assertEqual([(x["partner"], x["by"]) for x in lst], [("Eva Muster", "name"), (None, ""), (None, ""), ("Bernd", "name"), ("Tom Muster", "own"), ("Tom Muster", "iban"),
+                                                                  ("Anna", "account"), (None, ""), (None, "own"), ("Tom Muster", "name"), ("Bernd", "name")])
+        # an account learned in another year; your account, but the name is another partner's, or two partners'; the capital account's name
+        more = [pay(30, "x", "DE7"), pay(31, "Bernd", "DE1", mine=True), pay(32, "Eva u Tom Muster", "DE1", mine=True), dict(pay(33, "Umbuchung"), capital="Kapitalkonto Bernd")]
+        # an account learned for one, but the name says another: the name's -- unless you gave that very name to the first
+        more += [pay(34, "Bernd", "DE9"), pay(35, "Bernd", "DE10")]
+        learned["DE10", ""] = learned["DE10", "bernd"] = "Eva Muster"
+        D.assign(more, P, choices, learned)
+        self.assertEqual([(x["partner"], x["by"]) for x in more], [("Eva Muster", "iban"), ("Bernd", "name"), (None, ""), ("Bernd", "name"), ("Bernd", "name"), ("Eva Muster", "iban")])
+        for text, booked, want in (("Einkommensteuer 2023", 2026, 2023), ("seit 2020", 2026, 2026), ("Entnahme 2025", 2026, 2025), ("Entnahme", 2026, 2026), ("2024 und 2025", 2026, 2026), ("Vertrag 2010", 2026, 2026), ("Rg 120254", 2026, 2026), ("fuer 2027", 2026, 2027)):
+            self.assertEqual(D.year_named(text, booked), want, text)
+
+    def test_a_loans_rhythm(self):
+        """What a loan still takes, from the days and amounts of its payments: how often, how much, what of this month is open."""
+        def said(today, *paid_, ahead=3):
+            live, once, ended = D.rhythm([(date.fromisoformat(d), float(a)) for d, a in paid_], date.fromisoformat(today))
+            cur = int(today[:4]) * 12 + int(today[5:7]) - 1
+            due = lambda x: list(range(x["last"] + x["step"], cur + ahead + 1, x["step"]))
+            return [(x["each"], sum(k <= cur for k in due(x)), sum(k > cur for k in due(x))) for x in live], [a for _, a in once] + [-a for _, a in ended]
+        fifth = lambda *ms, a=1500: [("%04d-%02d-05" % (2025 + (m - 1) // 12, (m - 1) % 12 + 1), a) for m in ms]          # (13: January 2026)
+        t = "2026-06-21"
+        for want, paid_ in ((([(1500, 0, 3)], []), fifth(14, 15, 16, 17, 18)), (([(1500, 1, 3)], []), fifth(14, 15, 16, 17)), (([(1500, 0, 3)], []), fifth(17, 18)),
+                            # an extra repayment beside a rate, with it in one booking, this month instead of the rate still open
+                            (([(1500, 0, 3)], [3000]), fifth(14, 15, 16, 17, 18) + [("2026-05-20", 3000)]), (([(1500, 0, 3)], [4500]), fifth(14, 15, 16) + [("2026-05-05", 4500)] + fifth(18)),
+                            (([(1500, 1, 3)], [3000]), [("2026-0%d-28" % m, 1500) for m in range(1, 6)] + [("2026-06-10", 3000)]),
+                            (([(1500, 0, 3)], [4000]), fifth(14, 15, 16, 17) + [("2026-06-05", 4000)]),          # (rate and more, or a new rate: this month's is paid; named)
+                            (([(1500, 1, 3)], [10000]), [("2026-0%d-25" % m, 1500) for m in range(1, 6)] + [("2026-06-19", 10000)]),          # (an extra days before the rate: no rate)
+                            # an extra as high as the rate: named, the rate's rhythm stays; also just before a rate -- and that one, once it is there
+                            (([(4500, 1, 1)], [5000]), [("2025-06-30", 4500), ("2025-09-29", 4500), ("2025-12-29", 4500), ("2026-03-30", 4500), ("2026-05-15", 5000)]),
+                            (([(1500, 0, 3)], [1600]), fifth(12, 13, 14, 15, 16) + [("2026-05-04", 1600)] + fifth(17, 18)),
+                            # ... exactly as high, long before: the rates booked after a weekend stay the rate's
+                            (([(1500, 1, 3)], [1500]), [("2025-%s" % d, 1500) for d in ("08-22", "09-22", "10-22", "11-24", "12-22")] + [("2026-%s" % d, 1500) for d in ("01-22", "02-23", "02-24", "03-23", "04-22", "05-22")]),
+                            (([(1500, 0, 3)], [1600]), [("2026-0%d-%s" % (m, d), 1500) for m, d in ((1, "02"), (2, "02"), (3, "02"), (4, "02"), (5, "04"), (6, "02"))] + [("2026-04-30", 1600)]),
+                            # quarterly: open, paid; half a year; a year
+                            (([(4500, 1, 1)], []), fifth(12, 15, a=4500)), (([(4500, 0, 1)], []), fifth(12, 15, 18, a=4500)), (([(900, 0, 0)], []), fifth(3, 15, a=900)),
+                            # interest every month, repayment every quarter: both, each in its rhythm; seen once only: named
+                            (([(200, 0, 3), (3000, 1, 1)], []), fifth(*range(7, 19), a=200) + [("2025-09-30", 3000), ("2025-12-30", 3000), ("2026-03-30", 3000)]),
+                            (([(200, 0, 3)], [3000]), fifth(*range(14, 19), a=200) + [("2026-03-30", 3000)]),
+                            # two loans of one category, the same amount on two days
+                            (([(1500, 0, 3), (1500, 1, 3)], []), fifth(*range(10, 19)) + [("2026-0%d-25" % m, 1500) for m in range(1, 6)]),
+                            # ... and one of them missing for over 20 days, or a loan paid off beside another: the last one named as ended
+                            (([(200, 0, 3)], [-3000]), fifth(*range(7, 19), a=200) + [("2025-08-29", 3000), ("2025-11-28", 3000), ("2026-02-27", 3000)]),
+                            (([(1500, 0, 3)], [-500]), fifth(*range(10, 19)) + [("2026-0%d-20" % m, 500) for m in range(1, 5)]),
+                            # raised: as much as the last one; a lot: from the second new one on, the old one not named as ended; interest and
+                            # repayment in one booking from now on; another day of the month: likewise
+                            (([(2000, 0, 3)], []), fifth(13, 14, 15, 16, 17) + fifth(18, a=2000)), (([(3000, 0, 3)], []), fifth(12, 13, 14, 15, 16) + fifth(17, 18, a=3000)),
+                            (([(1500, 0, 3)], []), fifth(12, 13, 14, 15, 16, a=700) + fifth(12, 13, 14, 15, 16, a=800) + fifth(17, 18)),
+                            (([(1500, 0, 3)], []), [("2026-0%d-28" % m, 1500) for m in range(1, 5)] + [("2026-05-15", 1500), ("2026-06-15", 1500)]),
+                            # raised a little, twice; ended; paid once: no rhythm
+                            (([(1200, 0, 3)], []), fifth(14, 15, 16, a=1000) + fifth(17, 18, a=1200)), (([], [-1500]), fifth(13, 14, 15, 16)), (([], [1500]), fifth(18)), (([], []), [])):
+            self.assertEqual(said(t, *paid_), want, paid_)
+        # due on the last day, booked on the next working day: 31 January 2026 a Saturday, 28 February too, 31 May a Sunday
+        last = [("2025-10-31", 1500), ("2025-12-01", 1500), ("2025-12-31", 1500), ("2026-02-02", 1500), ("2026-03-02", 1500), ("2026-03-31", 1500), ("2026-04-30", 1500), ("2026-06-01", 1500)]
+        for today, want in (("2026-01-08", (1500, 1, 3)), ("2026-02-10", (1500, 1, 3)), ("2026-03-20", (1500, 1, 3)), ("2026-04-29", (1500, 1, 3)), ("2026-06-01", (1500, 1, 3)), ("2026-04-30", (1500, 0, 3))):
+            self.assertEqual(said(today, *[x for x in last if x[0] <= today]), ([want], []), today)
+
+    def test_money_that_came_back(self):
+        x = lambda d, a, name="Bernd", iban="": {"date": "2026-%s" % d, "amount": a, "name": name, "iban": iban}
+        out, back = D.sent_back([x("03-01", -400.0), x("04-01", -400.0), x("04-02", -90.0)], [x("04-03", 400.0), x("04-04", 90.0, "Clara"), x("06-01", 400.0)])
+        self.assertEqual(([p["date"] for p in out], [(p["date"], p["amount"]) for p in back]), (["2026-03-01", "2026-04-02"], [("2026-04-04", 90.0), ("2026-06-01", 400.0)]))
+
+    def test_the_year_so_far(self):
+        """Clara half up to 31 March, then Bernd, 21 June: 90 of 172 days Clara, 82 Bernd -- not of 365; two of one name: counted once."""
+        people_ = lambda *n: [{"name": x, "share_percent": 50, "tax_rate_percent": 40} for x in n]
+        P = PA.of_year(PA.spans(area(people_("Anna", "Bernd"), ("2026-03-31", people_("Anna", "Clara"))), 2026), [1000.0, 0.0])
+        w = {p["name"]: D.weight(p, 2026, date(2026, 6, 21)) for p in P}
+        self.assertEqual(w, {"Anna": Fraction(50), "Clara": Fraction(50 * 90, 172), "Bernd": Fraction(50 * 82, 172)})
+        self.assertEqual({p["name"]: D.weight(p, 2026) for p in P}["Clara"], Fraction(50 * 90, 365))
+        self.assertEqual({p["name"]: D.weight(p, 2026, date(2027, 1, 5)) for p in P}["Clara"], Fraction(50 * 90, 365))
+        same = [dict(p, name="Anna Muster") for p in people(HALVES, 1000.0)]
+        self.assertEqual([p["taken"] for p in D.result(2025, same, paid(("Anna Muster", 300.0)), 900.0)["partners"]], [300.0, 0.0])
+        r = D.result(2025, people(HALVES, 1000.0), None, 900.0)
+        self.assertEqual((r["tax"], r["taken"], r["payout"], [p["taken"] for p in r["partners"]]), (360.0, None, None, [None, None]))
+
+    def test_settings(self):
+        ok = core._shape({"tax": {"distribution": {"m": {"months": 6, "reserve": 1000.555}, "n": {"months": 0, "reserve": -1}, "o": 3}, "partner_of": {"12": "Anna", "x": "Bernd", "13": 4, "14": "-"}}})["tax"]
+        self.assertEqual((ok["distribution"], ok["partner_of"]), ({"m": {"months": 6, "reserve": round(1000.555, 2)}}, {"12": "Anna", "14": "-"}))
+        self.assertEqual(D.settings({"tax": ok}, "m")["months"], 6); self.assertEqual(D.settings({"tax": ok}, "z"), {"months": 3, "reserve": 0.0})
+        for junk in (5, {"distribution": 3}, {"distribution": {"m": None}}):
+            self.assertEqual(D.settings({"tax": junk if isinstance(junk, dict) else {}}, "m"), {"months": 3, "reserve": 0.0})
+        self.assertTrue({"distribution", "partner_of"} <= set(core.KEPT_TAX))                  # (your own payments: never in a package)
+
+    def test_random_distributions(self):
+        """Random partners, rates, withdrawals, money: the proposals never add up to more than what is there, no one gets less than
+        nothing, every missing cent of tax is named, nothing is held back while someone's need is open; with enough money each tax is
+        covered in proportion. Every third case through the service, with a ledger, loans, events and a plan; every
+        third the rates and the VAT due, counted from what they were drawn with."""
+        for seed in F.fuzz_seeds("Ausschüttung"):
+            rnd = random.Random("Ausschüttung %s" % seed)
+            with self.subTest(seed=seed), F.case(seed):
+                n = rnd.randint(1, 5)
+                weights = [Fraction(rnd.randint(1, 10000), 100) for _ in range(n)]
+                taxes, taken = [rnd.choice([0, rnd.randint(0, 900000)]) for _ in range(n)], [rnd.choice([0, 0, rnd.randint(0, 900000)]) for _ in range(n)]
+                there = rnd.choice([-5, 0, 1, rnd.randint(0, 3000000), 10 ** 9])
+                r = D.propose(taxes, weights, taken, there)
+                pay, need = r["payout"], [max(v - e, 0) for v, e in zip(r["even"], taken)]
+                self.assertLessEqual(sum(pay), max(there, 0))
+                self.assertEqual(sum(pay), min(sum(need), max(there, 0)))
+                self.assertTrue(all(0 <= p <= x for p, x in zip(pay, need)), (pay, need))
+                self.assertEqual(r["gap"], [max(t - e - p, 0) for t, e, p in zip(taxes, taken, pay)])
+                self.assertEqual(r["short"], sum(need) > max(there, 0))
+                if not r["short"]:
+                    self.assertEqual(sum(r["gap"]), 0)
+                # by shares: who gets something stands, with what was taken, no higher per share than anyone still short (a cent aside)
+                got = [Fraction(e + p) / w for e, p, w in zip(taken, pay, weights)]
+                for i in range(n):
+                    for k in range(n):
+                        if pay[i] > 0 and pay[k] < need[k]:
+                            self.assertLessEqual(got[i] - got[k], Fraction(1) / weights[i] + Fraction(1) / weights[k], (i, k))
+                if seed % 3 == 0:
+                    TheProposal.world(self, rnd)
+                if seed % 3 == 1:
+                    TheProposal.owed_world(self, rnd)
+
+
+class Store:
+    def __init__(self, files):
+        self.files = files
+
+    def load_shared(self, name, default=None):
+        return self.files.get(name, default)
+
+    load = load_shared
+
+
+class TheProposal(unittest.TestCase):
+    """Through Kontor: the result of the tax page, the money of the report with its planning, the bookings to the partners."""
+    RENT, OUT = "Vermietung\\Parkweg\\Miete", "Eigenkapital\\Entnahmen Gesellschafter"
+
+    @classmethod
+    def app(cls, txs, a, tax_=None, plan=None, today=C.TODAY, balance=None, more_areas=(), leases=()):
+        cfg = core._shape(core.merged_config({"balance": dict({"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, **(balance or {})), "areas": [
+            {"id": "p", "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": ["Privat"]}, copy.deepcopy(a), *more_areas], "tax": tax_ or {},
+            "cashflow": {"positions": {"Eigenkapital": "partners"}}, "real_estate": [{"id": "w", "name": "Parkweg", "category": "Vermietung\\Parkweg", "area": "m", "leases": copy.deepcopy(list(leases))}]}))
+        led = C.make_ledger(txs)
+        ds = {b["id"]: report.build_dataset(led, cfg, {}, today, b, {k: v[2] for k, v in C.ACCOUNTS.items()}) for b in core.bereiche_for(led, cfg)}
+        ids = {k: b["cashflow"].pop("cf_ids") for k, b in ds.items()}
+        return type("App", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "store": Store({"dataset.json": {"areas": ds}, "cf-ids.json": ids}), "plan_for": lambda self, k: (plan or {}) if k == "m" else {}, "letters_issued": lambda self: []})()
+
+    def txs(self):
+        """Rent 2,000 a month, a loan paid with 1,500 a month: 200 of interest, 1,300 of repayment -- January to June 2026 (the
+        first rate, all of it repayment, in December 2025)."""
+        out = [(1, "vd", date(2025, 12, 1), -60000.0, {}), (2, "kk", date(2025, 12, 1), 2500.0, {"cat": "Eigenkapital\\Einlagen"}),
+               (3, "kk", date(2025, 12, 5), -1500.0, {"purpose": "Rate", "cat": "Umbuchung"}), (4, "vd", date(2025, 12, 5), 1500.0, {"purpose": "Rate", "cat": "Umbuchung"})]
+        for m in range(1, 7):
+            out += [(10 * m, "kk", date(2026, m, 3), 2000.0, {"cat": self.RENT, "name": "Erika Beispiel"}), (10 * m + 1, "kk", date(2026, m, 5), -1500.0, {"purpose": "Rate", "cat": "Umbuchung"}),
+                    (10 * m + 2, "vd", date(2026, m, 5), 1500.0, {"purpose": "Rate", "cat": "Umbuchung"}), (10 * m + 3, "vd", date(2026, m, 5), -200.0, {"purpose": "Zinsen"})]
+        return out
+
+    def get(self, app, y=2026, today=C.TODAY):
+        r = service.distribution(app, "m", y, today)
+        json.dumps(r)
+        return r
+
+    def test_the_money(self):
+        """The result so far 6 x 1,800 = 10,800 (the repayment does not lower it): 5,400 each, tax 2,268 and 1,620. On the account
+        1,000 + 6 x 500 = 4,000, three rates of 1,500 to come: -500 -- nothing to pay out, 3,888 missing."""
+        r = self.get(self.app(self.txs(), area(HALVES)))
+        self.assertEqual((r["result"], [o["name"] for o in r["objects"]], r["running"]), (10800.0, ["Parkweg"], True))
+        self.assertEqual([p["tax"] for p in r["partners"]], [2268.0, 1620.0])
+        m = r["money"]
+        self.assertEqual((m["cash"], [(x["amount"], x["this_month"]) for x in m["rates"]], m["available"], m["until"]), (4000.0, [(4500.0, 0.0)], -500.0, "2026-09"))
+        self.assertEqual((r["payout"], r["gap"], m["no_rate"], r["put_in"]), (0.0, 3888.0, [], 0.0))
+        # one month ahead: 2,500 there -- 1,250 each; with a reserve of 500: 1,000 each
+        app = self.app(self.txs(), area(HALVES), {"distribution": {"m": {"months": 1}}})
+        r = self.get(app)
+        self.assertEqual((r["money"]["available"], [p["payout"] for p in r["partners"]], [p["gap"] for p in r["partners"]]), (2500.0, [1250.0, 1250.0], [1018.0, 370.0]))
+        r = self.get(self.app(self.txs(), area(HALVES), {"distribution": {"m": {"months": 1, "reserve": 500}}}))
+        self.assertEqual([p["payout"] for p in r["partners"]], [1000.0, 1000.0])
+        # June's rate not booked yet: 1,500 more on the account, and a rate more to come
+        r = self.get(self.app([x for x in self.txs() if x[0] not in (61, 62, 63)], area(HALVES)))
+        self.assertEqual((r["money"]["cash"], [(x["amount"], x["this_month"]) for x in r["money"]["rates"]], r["money"]["available"]), (5500.0, [(6000.0, 1500.0)], -500.0))
+        # a planned event that costs money counts, one that brings some does not
+        ev = {"events": [{"text": "Dach", "kind": "expense", "amount": 700, "month": "2026-08"}, {"text": "Zuschuss", "kind": "income", "amount": 5000, "month": "2026-08"}]}
+        r = self.get(self.app(self.txs(), area(HALVES), plan=ev))
+        self.assertEqual(([x["amount"] for x in r["money"]["events"]], r["money"]["available"]), ([700.0], -1200.0))
+
+    def vat(self, txs, extension=False, today=C.TODAY, basis="ist", leases=(), **st):
+        class Day(date):
+            @classmethod
+            def today(cls):
+                return today
+        app = self.app(txs, area(HALVES), dict({"vat": {"m": {"mode": "monthly", "basis": basis, "extension": extension}}, "vat_rates": {"Vermietung / Parkweg / Miete": "out:19"}}, **st), today=today, leases=leases)
+        with unittest.mock.patch("service.date", Day):
+            owed, unpaid = service._vat_owed(app, "m", today)
+            return [(x["key"][5:], x["amount"]) for x in owed], [x["key"][5:] for x in unpaid], self.get(app, today=today)
+
+    def test_vat_owed(self):
+        """Rent of 2,000 with 19 % VAT: 1,680 of whole euros net, 319.20 a month, the same every month -- each payment covers one
+        month. With the extension: paid on 10 March, 10 April, 11 May and 10 June (April's): May's is owed, and June's so far.
+        Without it, nothing ever marked filed: April's and May's not paid, April's past its day by over a month only named."""
+        office = lambda i, m, d, a=-319.2, cat="Steuern\\Umsatzsteuer": (400 + i, "kk", date(2026, m, d), a, {"cat": cat, "name": "Finanzamt"})
+        dues = [office(0, 3, 10), office(1, 4, 10), office(2, 5, 11), office(3, 6, 10)]
+        owed, unpaid, r = self.vat(self.txs() + dues, True)
+        self.assertEqual((owed, unpaid), ([("05", 319.2), ("06", 319.2)], []))
+        self.assertEqual((r["money"]["available"], r["money"]["vat"][0]["due"], [x["running"] for x in r["money"]["vat"]], r["money"]["vat_special"]), (round(4000 - 4 * 319.2 - 4500 - 638.4, 2), "2026-07-10", [False, True], False))
+        kz = lambda v: {n: 0 for n in ("48", "66", "86", "73", "74", "67", "50", "37", "39")} | {"81": 1680, "83": v}
+        filed = lambda v=319.2, *months: {"vat_filed": {"m": {"2026-%02d" % m: {"at": "2026-06-09", "kz": kz(v)} for m in months}}}
+        self.assertEqual(self.vat(self.txs() + dues, True, **filed(319.2, 5))[0], [("05", 319.2), ("06", 319.2)])          # (filed, not paid yet)
+        on_time = [office(0, 2, 10), office(1, 3, 10), office(2, 4, 10)]
+        self.assertEqual(self.vat(self.txs() + on_time)[:2], ([("05", 319.2), ("06", 319.2)], ["04"]))
+        self.assertEqual(self.vat(self.txs() + on_time, **filed(319.2, 3))[:2], ([("04", 319.2), ("05", 319.2), ("06", 319.2)], []))       # ("Offen" asks for April's)
+        # a payment of another amount that names the VAT: something else was filed; one that does not: none of it
+        self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10, -300.0), office(4, 6, 10, -290.0, "Steuern")])[:2], ([("05", 319.2), ("06", 319.2)], []))
+        # changed since it was filed: what is more than was paid
+        self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10), office(4, 6, 10, -100.0)], **filed(100.0, 5))[:2], ([("05", 219.2), ("06", 319.2)], []))
+        self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10)], **filed(100.0, 5))[0], [("05", 319.2), ("06", 319.2)])
+        # with the extension the special prepayment of 10 February is none for January; one for a year long gone is none for this one
+        early = lambda *more: self.vat(self.txs() + list(more), True, date(2026, 2, 20), vat_filed={"m": {"2025-12": {"at": "2026-02-09", "kz": kz(0)}}})[0]
+        self.assertEqual((early(), early(office(0, 2, 10, -500.0))), ([("01", 319.2), ("02", 319.2)],) * 2)
+        # as tax offices write it in a debit; a craftsman's bill that names the VAT is none
+        self.assertEqual([report.pays_vat(*x) for x in (("Finanzen", "Finanzamt Musterstadt", "UMS.ST MAI.26"), ("", "Finanzamt Musterstadt", "Umsatzst. 05/26"), ("", "Handwerker", "Ums.St 19 %"), ("", "Finanzamt Musterstadt", "Einkommensteuer"))], [True, True, False, False])
+        self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10, -300.0)[:4] + ({"cat": "Steuern\\Umsatzsteuer", "name": "Finanzamt", "purpose": "Umsatzsteuer 2023"},)])[1], ["04"])
+        # the special prepayment of the extension falls into the months ahead: named
+        self.assertEqual([self.vat(self.txs(), ext, date(2026, 11, 20))[2]["money"]["vat_special"] for ext in (True, False)], [True, False])
+        self.assertEqual(service._vat_owed(self.app(self.txs(), area(HALVES)), "m", C.TODAY), ([], []))
+
+    def test_vat_owed_on_rent_agreed(self):
+        """A shop let for 1,000 and 190 of VAT a month, paid from January to April, then no longer; the VAT paid for January to
+        April. Taxed by what was agreed, May's and June's are owed all the same; by what was received, nothing is."""
+        shop = {"id": "l1", "tenant": "Muster Handel GmbH", "start": "2026-01", "units": [{"name": "Laden", "kind": "commercial", "area_sqm": 100}], "due_workday": False,
+                "rents": [{"from": "2026-01", "net": 1000, "utilities": 0, "reason": "start"}], "vat": "taxable", "payers": [{"iban": "DE77", "name": ""}]}
+        txs = [(1, "kk", date(2025, 12, 1), 5000.0, {"cat": "Eigenkapital\\Einlagen"})]
+        for m in range(1, 5):
+            txs += [(10 * m, "kk", date(2026, m, 3), 1190.0, {"cat": self.RENT, "name": "Muster Handel GmbH", "iban": "DE77"}),
+                    (10 * m + 1, "kk", date(2026, m + 1, 10), -190.0, {"cat": "Steuern\\Umsatzsteuer", "name": "Finanzamt"})]
+        owed, unpaid, r = self.vat(txs, basis="soll", leases=[shop])
+        self.assertEqual((owed, unpaid, r["money"]["available"]), ([("05", 190.0), ("06", 190.0)], [], 5000.0 + 4 * 1000 - 380))
+        owed, unpaid, r = self.vat(txs, leases=[shop])
+        self.assertEqual((owed, unpaid, r["money"]["available"]), ([], [], 9000.0))
+
+    def test_what_a_loan_takes(self):
+        """The rates as they left the account, whatever the planning's average makes of them; one entered in the planning as entered."""
+        rate = lambda n, y, m, d, a=1500.0, zins=200.0: [(n, "kk", date(y, m, d), -a, {"purpose": "Rate", "cat": "Umbuchung"}), (n + 1, "vd", date(y, m, d), a, {"purpose": "Rate", "cat": "Umbuchung"})] \
+            + ([(n + 2, "vd", date(y, m, 1), -zins, {"purpose": "Zinsen"})] if zins else [])
+        start = [(1, "vd", date(2026, 2, 20), -100000.0, {}), (2, "kk", date(2025, 1, 5), 50000.0, {"cat": "Eigenkapital\\Einlagen"})]
+        def money(*lists, plan=None):
+            m = self.get(self.app(start + [x for l in lists for x in l], area(HALVES), None, plan))["money"]
+            self.assertEqual(cents(m["available"]), cents(m["cash"]) - sum(cents(x["amount"]) for k in ("rates", "events", "vat") for x in m[k]))
+            return [(x["amount"], x["this_month"], x["parts"] and [(p["count"], p["each"]) for p in x["parts"]], x["planned"]) for x in m["rates"]], [(x["name"] or x["row"], (x["last"] or {}).get("amount")) for x in m["no_rate"]]
+        spring = rate(10, 2026, 3, 5) + rate(20, 2026, 4, 5) + rate(30, 2026, 5, 5)
+        june, three = rate(40, 2026, 6, 5), [(4500.0, 0.0, [(3, 1500.0)], False)]
+        # an account since 2025, the loan since March: 3 x 1,500 all the same; paid once so far: named with it
+        self.assertEqual(money(spring, june), (three, []))
+        self.assertEqual(money(june), ([], [("Verkäuferdarlehen", 1500.0)]))
+        # this month: the rate went out, the interest is not charged yet -- nothing open; the interest charged, the rate not (most of it
+        # interest, or all of it): the whole rate
+        self.assertEqual(money(spring, rate(40, 2026, 6, 5, zins=0))[0], three)
+        for zins in (200.0, 1100.0, 1500.0):
+            paid_ = [x for m in (3, 4, 5) for x in rate(m * 10, 2026, m, 28, zins=zins)]
+            self.assertEqual(money(paid_, rate(60, 2026, 6, 28, zins=zins)[2:])[0], [(6000.0, 1500.0, [(4, 1500.0)], False)], zins)
+        # an extra repayment in May: named, no rate
+        m = self.get(self.app(start + spring + [(50, "kk", date(2026, 5, 20), -3000.0, {"cat": "Umbuchung", "purpose": "Sondertilgung"}), (51, "vd", date(2026, 5, 20), 3000.0, {"cat": "Umbuchung", "purpose": "Sondertilgung"})] + june, area(HALVES)))["money"]
+        self.assertEqual([(x["amount"], x["once"]) for x in m["rates"]], [(4500.0, [{"date": "2026-05-20", "amount": 3000.0}])])
+        # quarterly, June's still open; a rate that came back unpaid the day after
+        self.assertEqual(money(rate(10, 2025, 12, 15, 4500.0) + rate(20, 2026, 3, 15, 4500.0))[0], [(9000.0, 4500.0, [(2, 4500.0)], False)])
+        self.assertEqual(money(spring, june, [(60, "kk", date(2026, 6, 8), 1500.0, {"purpose": "Rate", "cat": "Umbuchung"}), (61, "vd", date(2026, 6, 8), -1500.0, {"purpose": "Rate", "cat": "Umbuchung"})])[0], [(6000.0, 1500.0, [(4, 1500.0)], False)])
+        # the planning: a rate entered, with its interest and without; a rule for the row; a value for one month; "none"
+        rows = lambda **k: {"rows": {"financing/Verkäuferdarlehen / " + n: v for n, v in k.items()}}
+        self.assertEqual(money(spring, june, plan={"loans": {"Verkäuferdarlehen": {"payment": 1800, "interest_percent_pa": 2}}})[0], [(5400.0, 0.0, None, True)])
+        self.assertEqual(money(spring, june, plan={"loans": {"Verkäuferdarlehen": {"payment": 1800}}})[0], [(5400.0, 0.0, None, True)])
+        self.assertEqual(money(spring, june, plan=rows(Tilgung={"method": "fix", "amount": -1700}, Zinsen={"method": "fix", "amount": -100}))[0], [(5400.0, 0.0, None, True)])
+        self.assertEqual(money(spring, june, plan=rows(Tilgung={"amounts": {"2026-08": -5000}}, Zinsen={"amounts": {"2026-08": -200}}))[0], [(8200.0, 0.0, None, True)])          # (1,500 + 5,200 + 1,500)
+        self.assertEqual(money(spring, june, plan=rows(Tilgung={"amounts": {"2027-01": -5000}}))[0], three)
+        self.assertEqual(money(spring, june, plan=rows(Tilgung={"method": "none"}, Zinsen={"method": "none"})), ([], []))
+        # ... with its interest, but none booked yet: the whole rate, not only its repayment
+        self.assertEqual(money(*[rate(m * 10, 2026, m, 5, zins=0) for m in (3, 4, 5, 6)], plan={"loans": {"Verkäuferdarlehen": {"payment": 1500, "interest_percent_pa": 3}}})[0], [(4500.0, 0.0, None, True)])
+        # interest every month, the repayment every half year: one so far, or June's missing -- named, however long ago, while it is owed
+        zins = lambda until: [x for k in range(24304, until) for x in [(9000 + 2 * k, "kk", date(k // 12, k % 12 + 1, 2), -200.0, {"cat": "Umbuchung"}), (9001 + 2 * k, "vd", date(k // 12, k % 12 + 1, 2), 200.0, {"cat": "Umbuchung"})]]
+        old = [(1, "vd", date(2025, 3, 20), -100000.0, {}), start[1]]
+        once = lambda *l: [(x["amount"], [o["amount"] for o in x["once"]], [(o["date"], o["amount"]) for o in x["ended"]]) for x in self.get(self.app(old + [x for y in l for x in y], area(HALVES)))["money"]["rates"]]
+        self.assertEqual(once(zins(24318), rate(10, 2025, 12, 30, 3000.0, 0)), [(600.0, [3000.0], [])])
+        self.assertEqual(once(zins(24318), *[rate(n * 10, y, m, 27, 3000.0, 0) for n, (y, m) in enumerate(((2025, 8), (2025, 11), (2026, 2)), 1)]), [(600.0, [], [("2026-02-27", 3000.0)])])
+        # nothing due in these months, but an extra paid: the loan stands there with 0 and names it
+        self.assertEqual(once(rate(10, 2025, 4, 28, 6000.0, 0), rate(20, 2026, 4, 28, 6000.0, 0), rate(30, 2026, 5, 20, 900.0, 0)), [(0.0, [900.0], [])])
+        # the last of the debt; never paid: named
+        small = [(1, "vd", date(2026, 2, 20), -8000.0, {}), start[1]]
+        m = self.get(self.app(small + spring + june, area(HALVES)))["money"]
+        self.assertEqual([(x["amount"], x["parts"], x["planned"]) for x in m["rates"]], [(2800.0, None, False)])                     # (8,000 - 4 x 1,300)
+        self.assertEqual(money(), ([], [("Verkäuferdarlehen", None)]))
+        # by category, no account of its own: as paid; with a rule for the category as planned; ended in April: named, not deducted
+        cat = lambda *ms: [(70 + m, "kk", date(2026, m, 5), -1500.0, {"cat": "Kredit\\Rate"}) for m in ms]
+        got = lambda txs, plan=None: (lambda m: ([(x["amount"], x["this_month"], x["account"]) for x in m["rates"]], [x["last"] for x in m["no_rate"]]))(self.get(self.app(start[1:] + txs, area(HALVES), None, plan))["money"])
+        self.assertEqual(got(cat(2, 3, 4, 5, 6)), ([(4500.0, 0.0, None)], []))
+        row = next(z["row"] for sec in service._funds_plan(self.app(start[1:] + cat(5, 6), area(HALVES)), "m")["cashflow"]["sections"] if sec["name"] == "financing" for z in sec["rows"] if z["kind"] == "repayment")
+        self.assertEqual(got(cat(2, 3, 4, 5, 6), {"rows": {"financing/" + row: {"categories": {"Kredit / Rate": {"method": "fix", "amount": -1800}}}}}), ([(5400.0, 0.0, None)], []))
+        self.assertEqual(got(cat(1, 2, 3, 4)), ([], [{"date": "2026-04-05", "amount": 1500.0}]))
+        # the planning shorter than the months ahead: all of them all the same; events of this month that take money: named, not deducted
+        r = self.get(self.app(start + spring + june, area(HALVES), {"distribution": {"m": {"months": 12}}}, {"horizon_months": 3, "events": [
+            {"text": "Dach", "kind": "expense", "amount": 7000, "month": "2026-06"}, {"text": "Fenster", "kind": "expense", "amount": 900, "month": "2027-06"},
+            {"text": "Sondertilgung", "kind": "reallocation", "amount": 800, "month": "2026-06", "after": "vd"}, {"text": "Zwischen Konten", "kind": "reallocation", "amount": 5, "month": "2026-06", "after": "kk"},
+            {"text": "Zuschuss", "kind": "income", "amount": 6, "month": "2026-06"}]}))
+        self.assertEqual(([x["amount"] for x in r["money"]["rates"]], r["money"]["events_now"], [x["amount"] for x in r["money"]["events"]]),
+                         ([18000.0], [{"text": "Dach", "amount": 7000.0}, {"text": "Sondertilgung", "amount": 800.0}], [900.0]))
+
+    def test_a_partners_loan(self):
+        """What the partnership pays back of a partner's loan is its rate, no withdrawal; its name aside, like any other loan."""
+        with unittest.mock.patch.dict(C.ACCOUNTS, {"gd": ("Gesellschafterdarlehen Bernd", "Muster GbR", "liabilities", None, "offline")}):
+            txs = self.txs() + [(900, "gd", date(2025, 12, 2), -20000.0, {})]
+            for m in range(1, 7):
+                txs += [(900 + 2 * m, "kk", date(2026, m, 7), -500.0, {"cat": "Umbuchung", "name": "Bernd", "purpose": "Tilgung"}), (901 + 2 * m, "gd", date(2026, m, 7), 500.0, {"cat": "Umbuchung", "name": "Bernd", "purpose": "Tilgung"})]
+            r = self.get(self.app(txs, area(HALVES)))
+        self.assertEqual(([p["taken"] for p in r["partners"]], sorted(x["amount"] for x in r["money"]["rates"])), ([0.0, 0.0], [1500.0, 4500.0]))
+
+    def test_a_capital_account(self):
+        """A withdrawal booked against the partner's capital account (as an account transfer or without a category): the partner's, no
+        loan's rate; a contribution through it named."""
+        for cat in ("Umbuchung", ""):
+            both = lambda i, d, a, name: [(i, "kk", d, a, {"cat": cat, "name": name, "purpose": "Kapital"}), (i + 1, "kap", d, -a, {"cat": cat, "name": name, "purpose": "Kapital"})]
+            r = self.get(self.app(self.txs() + both(300, date(2026, 5, 10), -1000.0, "Bernd") + both(302, date(2026, 5, 12), 5000.0, "Anna"), area(HALVES)))
+            self.assertEqual(([p["taken"] for p in r["partners"]], r["unassigned"], r["put_in"], [x["amount"] for x in r["money"]["rates"]], r["money"]["no_rate"]), ([0.0, 1000.0], 0.0, 5000.0, [4500.0], []), cat)
+
+    def test_withdrawals_not_known(self):
+        """No report yet, or only the last months read: what was taken out is unknown -- no proposal, and nothing said of last year."""
+        more = [(100, "kk", date(2026, 2, 1), -300.0, {"cat": self.OUT, "name": "Bernd"}), (200, "kk", date(2025, 12, 20), 1000.0, {"cat": self.RENT})]
+        app = self.app(self.txs() + more, area(HALVES)); app.store.files.clear()
+        r = self.get(app); self.assertEqual((r["taken"], r["payout"], r["before"], r["money"]), (None, None, None, None))
+        app = self.app(self.txs() + more, area(HALVES), balance={"months_back": 2})
+        r = self.get(app); self.assertEqual((r["taken"], r["payout"], r["before"], r["since"]), (None, None, None, "2026-04"))
+        self.assertEqual(self.get(self.app(self.txs() + more, area(HALVES), balance={"months_back": 5}))["taken"], 300.0)
+        # another private area's account is not yours; a planning that cannot be calculated: by the standard
+        a = {"id": "k", "name": "Kinder", "kind": "private", "form": "private", "accounts": ["Kinder"]}
+        app = self.app(self.txs() + [(100, "kk", date(2026, 2, 1), -300.0, {"cat": self.OUT, "name": "Haushalt", "iban": "DE31"})], area(HALVES), more_areas=[a])
+        self.assertEqual([(x["partner"], x["by"]) for x in self.get(app)["payments"]], [(None, "")])
+
+    def test_what_was_taken(self):
+        """Withdrawals from the bookings: by name, to an account of yours, by your choice; one that names the year before counts there;
+        a contribution is only named."""
+        more = [(100, "kk", date(2026, 2, 1), -300.0, {"cat": self.OUT, "name": "Bernd", "iban": "DE99"}), (101, "kk", date(2026, 3, 1), -200.0, {"cat": self.OUT, "name": "Haushalt", "iban": "DE99"}),
+                (102, "kk", date(2026, 4, 1), -400.0, {"cat": self.OUT, "name": "ich selbst", "iban": "DE11"}), (103, "giro", date(2026, 4, 1), 400.0, {"cat": "Umbuchung", "iban": "DE21"}),
+                (104, "kk", date(2026, 4, 9), -50.0, {"cat": self.OUT, "name": "Unklar"}), (105, "kk", date(2026, 1, 9), -80.0, {"cat": self.OUT, "name": "Bernd", "purpose": "Entnahme 2025"}),
+                (106, "kk", date(2026, 5, 9), 900.0, {"cat": "Eigenkapital\\Einlagen", "name": "Bernd"})]
+        r = self.get(self.app(self.txs() + more, area(HALVES)))
+        self.assertEqual([(x["id"], x["partner"], x["by"]) for x in r["payments"]], [(100, "Bernd", "name"), (101, None, ""), (102, "Anna", "account"), (104, None, "")])
+        self.assertEqual(([p["taken"] for p in r["partners"]], r["unassigned"], r["put_in"]), ([400.0, 300.0], 250.0, 900.0))
+        r = self.get(self.app(self.txs() + more, area(HALVES), {"partner_of": {"100": "Bernd", "104": "-"}}))
+        self.assertEqual(([(x["partner"], x["by"]) for x in r["payments"]], r["unassigned"]), ([("Bernd", "own"), ("Bernd", "iban"), ("Anna", "account"), (None, "own")], 0.0))
+        self.assertEqual([p["taken"] for p in r["partners"]], [400.0, 500.0])
+        self.assertEqual([(x["id"], x["partner"]) for x in self.get(self.app(self.txs() + more, area(HALVES)), 2025)["payments"]], [(105, "Bernd")])
+
+    def test_the_year_before(self):
+        """Tax of the year before that no withdrawal covers is named: the same money cannot pay both."""
+        txs = self.txs() + [(200, "kk", date(2025, 12, 20), 1000.0, {"cat": self.RENT})]
+        self.assertEqual(self.get(self.app(txs, area(HALVES)))["before"], 360.0)                                      # (500 x 42 % + 500 x 30 %)
+        taken = [(201, "kk", date(2026, 1, 20), -360.0, {"cat": self.OUT, "name": "Anna", "purpose": "Steuer 2025"})]
+        self.assertEqual(self.get(self.app(txs + taken, area(HALVES)))["before"], 150.0)                              # (Anna took more than her tax: Bernd's 150)
+        self.assertIsNone(self.get(self.app(self.txs(), area(HALVES)))["before"])
+
+    def test_what_is_missing(self):
+        """No partners, no result, an area that is none of these, no such area: said, never guessed."""
+        self.assertIsNone(service.distribution(self.app(self.txs(), area(HALVES)), "weg", 2026, C.TODAY))
+        self.assertIsNone(self.get(self.app(self.txs(), dict(area(HALVES), form="corporation")))["partners"])
+        self.assertIsNone(service.distribution(self.app(self.txs(), area(HALVES)), "p", 2026, C.TODAY)["partners"])
+        r = self.get(self.app(self.txs(), area([])))
+        self.assertEqual((r["partners"], r["names"], r["payout"]), ([], [], None))
+        r = self.get(self.app(self.txs(), area(HALVES)), 2020)
+        self.assertEqual((r["partners"], r["names"], r["result"]), ([], ["Anna", "Bernd"], 0))
+        app = self.app(self.txs(), area(HALVES)); app.store.files.clear()                                             # (no report yet)
+        r = self.get(app)
+        self.assertEqual((r["money"], r["payout"], [p["tax"] for p in r["partners"]]), (None, None, [2268.0, 1620.0]))
+
+    @classmethod
+    def world(cls, test, rnd):
+        """One random world: what a withdrawal was, the money and the sums, counted a second way from the bookings."""
+        lst = rnd.choice([HALVES, T3, THREE])
+        a = area(lst, *([((date(2026, 1, 1) + timedelta(days=rnd.randrange(0, 160))).isoformat(), HALVES)] if rnd.random() < 0.4 else []))
+        txs, i = [(1, "vd", date(2025, 11, 1), -60000.0, {})], 10
+        for m in range(1, 7):
+            pay = round(rnd.uniform(500, 2500), 2)
+            txs += [(i, "kk", date(2026, m, 2), round(rnd.uniform(500, 5000), 2), {"cat": cls.RENT}), (i + 1, "kk", date(2026, m, 5), -pay, {"cat": "Umbuchung", "purpose": "Rate"}),
+                    (i + 2, "vd", date(2026, m, 5), pay, {"cat": "Umbuchung", "purpose": "Rate"}), (i + 3, "vd", date(2026, m, 5), -round(rnd.uniform(1, 400), 2), {"purpose": "Zinsen"})]
+            i += 10
+        who = {}
+        for k in range(rnd.randint(0, 5)):
+            n = rnd.choice(["Anna", "Bernd", "Clara", "Fremd"])
+            who[300 + k] = n
+            txs.append((300 + k, "kk", date(2026, rnd.randint(1, 6), 15), -round(rnd.uniform(1, 900), 2), {"cat": cls.OUT, "name": n}))
+        months, reserve = rnd.randint(1, 12), round(rnd.choice([0, rnd.uniform(0, 3000)]), 2)
+        app = cls.app(txs, a, {"distribution": {"m": {"months": months, "reserve": reserve}}})
+        r = service.distribution(app, "m", 2026, C.TODAY)
+        m = r["money"]
+        test.assertEqual(cents(m["cash"]), sum(cents(x[3]) for x in txs if x[1] == "kk"))
+        test.assertEqual(cents(m["available"]), cents(m["cash"]) - cents(reserve) - sum(cents(x["amount"]) for k in ("rates", "events", "vat") for x in m[k]))
+        test.assertEqual(sum(cents(p["amount"]) for p in r["partners"]), cents(r["result"]))
+        known = {p["name"] for p in r["partners"]}
+        want = {n: sum(-cents(x[3]) for x in txs if who.get(x[0]) == n) for n in known}
+        test.assertEqual({p["name"]: cents(p["taken"]) for p in r["partners"]}, want)
+        test.assertEqual(cents(r["unassigned"]), sum(-cents(x[3]) for x in txs if x[0] in who and who[x[0]] not in known))
+        if r["payout"] is not None:
+            test.assertEqual(sum(cents(p["payout"]) for p in r["partners"]), cents(r["payout"]))
+            test.assertLessEqual(cents(r["payout"]), max(cents(m["available"]), 0))
+            for p in r["partners"]:
+                test.assertGreaterEqual(cents(p["taken"]) + cents(p["payout"]) + cents(p["gap"]), cents(p["tax"]))
+        else:
+            test.assertTrue(any(p["tax"] is None for p in r["partners"]))
+
+    @classmethod
+    def owed_world(cls, test, rnd):
+        """One random world of what is due: a loan with one or two series of payments (a rate; interest every month, the repayment
+        every quarter), each due on a day of its own and booked on the next working day, begun lately or long ago, this month's paid
+        or not, an extra repayment, the interest charged on any day, sometimes nearly paid off -- and VAT, the same every month, with
+        some months paid, beside bills that name it. Counted a second way: from what the world was drawn with."""
+        def booked_on(k, d):
+            at = date(k // 12, k % 12 + 1, min(d, calendar.monthrange(k // 12, k % 12 + 1)[1]))
+            while at.weekday() > 4:
+                at += timedelta(days=1)
+            return at
+        cur = C.TODAY.year * 12 + C.TODAY.month - 1
+        txs, i, ahead = [(1, "kk", date(2024, 1, 3), 90000.0, {"cat": "Eigenkapital\\Einlagen"})], 1000, rnd.randint(1, 12)
+        rate, zins = round(rnd.uniform(900, 3000), 2), round(rnd.uniform(1, 200), 2)
+        wants, begun, paid_, days_ = {0}, cur, [], []
+        for amount, step in ([(rate, rnd.choice([1, 1, 3]))] if rnd.random() < 0.6 else [(zins, 1), (rate, rnd.choice([3, 6]))]):
+            day, first = rnd.randint(1, 31), cur - step * rnd.randint(3, 8) - rnd.randrange(step)
+            due = [(k, booked_on(k, day)) for k in range(first, cur + ahead + 1, step)]
+            paid_ += [(d, amount) for _, d in due if d <= C.TODAY]; days_ += [booked_on(k, day) for k in range(first, cur + 2)]
+            # (due on the 31st or on the 1st: the few payments so far can be booked on the same days either way -- then either count)
+            past = [k for k, d in due if d <= C.TODAY]
+            alike = [(o, x) for o in (-1, 0, 1) for x in range(1, 32) if all(booked_on(k + o, x) == d for k, d in due if d <= C.TODAY)]
+            open_ = {sum(1 for k in range(past[-1] + o + step, cur + ahead + 1, step)) for o, _ in alike}
+            wants = {w + cents(amount) * n for w in wants for n in open_}
+            begun = min(begun, first)
+        extra = None
+        if rnd.random() < 0.6:                                               # (an extra repayment, as high as the rate or much higher; not within a week of a payment: that could be it)
+            day_ = date(begun // 12, begun % 12 + 1, 1) + timedelta(days=rnd.randrange((C.TODAY - date(begun // 12, begun % 12 + 1, 1)).days))
+            if all(abs((day_ - d).days) > 7 for d in days_):
+                extra = (day_, round(rate * rnd.choice([rnd.uniform(0.65, 1.55), rnd.uniform(1.65, 9)]), 2)); paid_.append(extra)
+        for d, a in paid_:
+            txs += [(i, "kk", d, -a, {"cat": "Umbuchung", "purpose": "Rate"}), (i + 1, "vd", d, a, {"cat": "Umbuchung", "purpose": "Rate"})]
+            i += 2
+        for k in range(begun, cur + 1):
+            txs.append((i, "vd", min(date(k // 12, k % 12 + 1, rnd.randint(1, 28)), C.TODAY), -zins, {"purpose": "Zinsen"})); i += 1
+        debt = rnd.choice([cents(rate) * 40, rnd.randint(1, cents(rate) * 4)])
+        txs.append((i, "vd", date(begun // 12, begun % 12 + 1, 1), -(sum(cents(x[3]) for x in txs if x[1] == "vd") + debt) / 100, {})); i += 1
+        wants = {min(w, debt) for w in wants}
+        for _ in range(rnd.randint(0, 3)):                                   # (bills that name the VAT: no payment of it)
+            txs.append((i, "kk", date(2026, rnd.randint(1, 6), rnd.randint(1, 20)), -round(rnd.uniform(1, 300), 2), {"cat": "Vermietung\\Parkweg\\Reparatur", "name": "Handwerker", "purpose": "Rechnung inkl. 19 % USt"})); i += 1
+        months = sorted(rnd.sample(range(1, 6), rnd.randint(0, 5)))          # (the months whose VAT is paid)
+        for m in range(1, 7):
+            txs.append((i, "kk", date(2026, m, 3), 1190.0, {"cat": cls.RENT})); i += 1
+        for m in months:
+            txs.append((i, "kk", date(2026, m + 1, rnd.randint(8, 13)), -190.0, {"cat": "Steuern\\Umsatzsteuer", "name": "Finanzamt"})); i += 1
+        app = cls.app(txs, area(HALVES), {"distribution": {"m": {"months": ahead}}, "vat": {"m": {"mode": "monthly", "basis": "ist"}},
+                                          "vat_rates": {cls.RENT.replace("\\", " / "): "out:19", "Vermietung / Parkweg / Reparatur": "none"}})
+        class Day(date):
+            @classmethod
+            def today(cls):
+                return C.TODAY
+        with unittest.mock.patch("service.date", Day):
+            r = service.distribution(app, "m", 2026, C.TODAY)
+        m = r["money"]
+        want = sum(cents(x["amount"]) for x in m["rates"])
+        test.assertIn(want, wants, (paid_, ahead, debt, m["rates"]))
+        if extra and (C.TODAY - extra[0]).days <= 100:                       # (named, not counted)
+            test.assertIn({"date": extra[0].isoformat(), "amount": extra[1]}, [o for x in m["rates"] for o in x["once"]], (paid_, m["rates"]))
+        # as many months owed as there are without a payment, June's running with them; none twice, none lost
+        test.assertEqual(len(m["vat"]) + len(m["vat_unpaid"]), 6 - len(months), (months, m["vat"], m["vat_unpaid"]))
+        test.assertTrue(all(x["amount"] == 190.0 for x in m["vat"] + m["vat_unpaid"]), m["vat"])
+        test.assertEqual(cents(m["available"]), cents(m["cash"]) - want - 19000 * len(m["vat"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
