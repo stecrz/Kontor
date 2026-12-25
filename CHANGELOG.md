@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.369 (2026-12-26 00:35)
+- Entwicklung: Neue Zufallstests ohne Platz im Nachtlauf fallen schon vor dem Veröffentlichen auf
+
 ## 3.18.368 (2026-12-26 00:17)
 - Steuer → Ausschüttung: je Gesellschafter Anteil am Ergebnis, Steuer darauf und ein Vorschlag, der sie deckt
 - Verfügbares Geld: Kontostände abzüglich Raten, Umsatzsteuer, geplanter Ereignisse und deiner Rücklage – reicht es nicht, steht da, was jedem fehlt

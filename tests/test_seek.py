@@ -751,6 +751,7 @@ class SeekBrowserTest(unittest.TestCase):
             pg.evaluate("go('#help')"); pg.wait_for_selector("#help-q"); pg.fill("#help-q", "heimwerker")
             pg.click("#help-mean button")
             T.until(pg, "location.hash === '#help/accounts' && asDrawn() && !document.querySelector('#help-q').value")
+            T.until(pg, "document.querySelector('#hl-accounts').getBoundingClientRect().top < innerHeight")          # (scrolled there once it is drawn)
             self.assertTrue(pg.evaluate("(r => r.top >= 0 && r.top < innerHeight)(document.querySelector('#hl-accounts').getBoundingClientRect())"))
             # a chapter whose heading alone stands there, over the part that was found: opened whole, no longer searched
             hit = pg.evaluate("""async () => { const f = window.fetch; window.fetch = (u, o) => String(u).includes('/find/meaning') ? Promise.resolve(new Response(JSON.stringify({help: [], names: []}), {headers: {'Content-Type': 'application/json'}})) : f(u, o);
