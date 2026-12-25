@@ -30,10 +30,10 @@ from test_data_worlds import Running  # noqa: E402
 def kept_requests(app, today):
     """Every request answered from what is kept (App.keep), for each area and property."""
     if app.ledger is None:
-        return ["/api/dataset", "/api/reminders"]
+        return ["/api/dataset", "/api/reminders", "/api/deadlines"]
     q = urllib.parse.quote
     areas = [str(b["id"]) for b in service.bereiche_for(app.ledger, app.config)]
-    out = ["/api/dataset", "/api/reminders", "/api/categories/positions", "/api/vat/rates?areas=" + ",".join(q(a) for a in areas)]
+    out = ["/api/dataset", "/api/reminders", "/api/deadlines", "/api/categories/positions", "/api/vat/rates?areas=" + ",".join(q(a) for a in areas)]
     for a in areas:
         out += ["/api/vat?entity=%s&year=%d" % (q(a), today.year), "/api/tax/forms?entity=%s&year=%d" % (q(a), today.year - 1),
                 "/api/tax/package?entity=%s&year=%d" % (q(a), today.year)]
