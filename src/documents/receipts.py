@@ -121,6 +121,14 @@ def invoice_day(v) -> str:
     return d.isoformat()
 
 
+def _a_day(v) -> bool:
+    """A real day as text ("YYYY-MM-DD")."""
+    try:
+        return isinstance(v, str) and bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v)) and bool(date.fromisoformat(v))
+    except ValueError:
+        return False
+
+
 def kind_of(e: dict, hint: Optional[dict] = None) -> str:
     """The kind that counts: yours, else the one its text proposes, else -- linked to a transaction -- an invoice."""
     if e.get("kind") in KINDS:
@@ -447,9 +455,14 @@ class Belege:
 
     @staticmethod
     def _checked(fields: dict) -> dict:
-        """The fields to set, checked: a kind ("invoice", "document"; "": back to Kontor's proposal), an invoice date ("": none)
-        -- a wrong one raises ValueError."""
+        """The fields to set, checked: a kind ("invoice", "document"; "": back to Kontor's proposal), an invoice date ("": none),
+        a name and a note (text), a day and an amount -- a wrong one raises ValueError: nothing goes into the index that an export
+        or a backup could not read back (service._receipts_form)."""
         out = {k: v for k, v in fields.items() if k in ("note", "tx_id", "account", "entity", "date", "amount", "name")}
+        text, day, amount = [out.get(k) for k in ("name", "note")], out.get("date"), out.get("amount")
+        if not all(v is None or isinstance(v, str) for v in text) or not (day in (None, "") or _a_day(day)) \
+                or not (amount is None or (isinstance(amount, (int, float)) and not isinstance(amount, bool) and abs(amount) < 1e13)):
+            raise ValueError(tr("s_beleg_angabe_ungueltig"))      # (NaN and infinity: not below either)
         if "kind" in fields:
             if fields["kind"] not in ("", None) + KINDS:
                 raise ValueError(tr("s_beleg_art_ungueltig"))

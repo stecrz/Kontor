@@ -2183,7 +2183,8 @@ Fertig, wenn
   erkennt keinen inhaltlichen Unsinn: nach jeder neuen Art die heikelsten Seiten als Bild ansehen (so fielen die Bereichsleiste
   mit 26-mal „O…“ und die doppelten Achsenwerte auf) und, was auffällt, als Prüfung in den Rundgang schreiben.
 - Reihenfolgen der Bearbeitung: in `tests/test_sequences.py` (nachts 20 feste Folgen zu 60 Schritten und neue, je Push
-  3 kurze). Weiter ausbauen: Planung, Belege, Immobilien, Buchungen bestätigen/ablehnen, vom iPhone (nur bestätigt) als Schritte.
+  3 kurze), auch Planung, Belege, Immobilien, Buchungen bestätigen/ablehnen und vom iPhone (nur bestätigt). Was neu etwas ändert,
+  kommt dort als Schritt dazu.
 - Einstellungen: in `tests/test_settings_values.py` – jeder Wert jeder Einstellung (jeder Schlüssel der Einstellungen, auch in
   Regeln, Bereichen, Immobilien und Listen; die Felder von Planung, Assistent, Cashflow-Positionen, Bereichen zum Zuordnen,
   Sprache, Abruf – gelesen aus dem Code des Dienstes), nachts alle auf drei Jobs verteilt, je Push eine Stichprobe von 30.

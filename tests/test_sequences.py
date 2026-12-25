@@ -1,6 +1,8 @@
 """Random sequences of edits through the service (the user, 2026-12-01): assign categories and take them back, change rules,
 areas and settings, values of the planning, MoneyMoney changing in between (your own categories, new and deleted bookings, renamed accounts, not
-reachable), syncs between them -- also what makes no sense and nobody would think of (unknown or negative transactions,
+reachable), syncs between them; the planning, receipts, properties (leases, register, service charges, calculations), bookings
+that wait approved or refused, and part of it from an added iPhone (Phone: only confirmed, once, for that very request) --
+also what makes no sense and nobody would think of (unknown or negative transactions,
 categories that are not there or are folders, the same twice, an area without accounts or one account in two areas, names of
 nothing but spaces or markup, absurd numbers and dates). After every step:
 
@@ -13,22 +15,26 @@ nothing but spaces or markup, absurd numbers and dates). After every step:
 
 Found so far: ids that are no numbers were a service error; an area's share of 10^15 was saved (only the sync
 refused the booking it led to); an area whose accounts were only MoneyMoney's root showed nothing, unnamed; months_back of
-10^15 let Kontor count month by month without end.
+10^15 let Kontor count month by month without end; a receipt took any value as its name, note, day and amount (no backup or
+export could be read after it); a calculation deleted meanwhile, set active, left the property without one that counts.
 
 Every run: a few short fixed sequences (KONTOR_SEQ_SEEDS, default 3; 14 steps); at night (nightly.yml) 20 fixed ones and
 new ones until the time is up, 60 steps each (KONTOR_SEQ_STEPS). A failure names its case ("seed …"; KONTOR_FUZZ_SEED=<number> runs it again) and
 the steps up to it."""
 import base64
 import copy
+import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -41,8 +47,11 @@ from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
 import service                        # noqa: E402
 import report                         # noqa: E402
+import webauthn                       # noqa: E402
+import leases                         # noqa: E402
+import rules                          # noqa: E402
 from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
-from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
+from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
 
 FOUND = [444030935, 780602242, 503440098, 899213934, 718516315]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
@@ -64,6 +73,96 @@ def steps_per_sequence():
     if env("KONTOR_SEQ_STEPS"):
         return int(env("KONTOR_SEQ_STEPS"))
     return 60 if env("KONTOR_FUZZ_MINUTES") or env("KONTOR_FUZZ_SEED") or env("KONTOR_FUZZ_RANDOM") else 14
+
+
+class Phone:
+    """An added iPhone (its passkey in software: test_passkeys.SoftKey), its requests from another address over https -- the
+    checks of the service behind it are the real ones. Every change goes through three doors first: as it is, confirmed for another
+    request, and -- once taken -- the same confirmation again: each refused, and nothing changed."""
+
+    def __init__(self, seq):
+        import tls_cert
+        from test_passkeys import PORT, RP, Client, SoftKey
+        self.seq, self.run, self.key, self.away = seq, seq.run, SoftKey(), False
+        app = self.run.app                           # (its address and certificate, made up: as set up under Zugang)
+        cfg = copy.deepcopy(app.config)
+        cfg["ui"] = dict(cfg.get("ui") or {}, bind="100.64.1.2", tls_cert="/tmp/tls/%s.crt" % RP, tls_key="/tmp/tls/%s.key" % RP, port=PORT)
+        app.save_config(cfg)
+        app.tailscale = lambda fresh=False: {"found": False}
+        self.kept = (service.auth.is_loopback, service.tls_connection, tls_cert.exposure)
+        service.auth.is_loopback = lambda addr: not self.away and addr in ("127.0.0.1", "::1", "localhost")
+        service.tls_connection = lambda conn: self.away
+        tls_cert.exposure = lambda port, own=(): {"serve": "none", "lock": None, "port": port}
+        self.client = Client(self.run.srv.server_address[1])
+        code, r = self.run.call("/api/devices/pair", {"action": "new", "changes": True})
+        seq.t.assertEqual(code, 200, r)
+        token, b64 = r["url"].split("#pair=")[1], webauthn.b64u
+        code, opt = self.ask("/api/pair/begin", {"token": token, "name": "Testgerät", "password": PASSWORD})
+        seq.t.assertEqual(code, 200, opt)
+        cdj, att = self.key.create(webauthn.b64u_decode(opt["challenge"]))
+        code, r = self.ask("/api/pair/finish", {"token": token, "id": b64(self.key.cred), "client_data": b64(cdj), "attestation": b64(att)})
+        seq.t.assertEqual(code, 200, r)
+        self.client.csrf = r["csrf"]
+
+    def close(self):
+        import tls_cert
+        service.auth.is_loopback, service.tls_connection, tls_cert.exposure = self.kept
+
+    def ask(self, path, body, headers=None):
+        self.away = True
+        try:
+            return self.client.call(path, body, headers=headers)
+        finally:
+            self.away = False
+
+    def held(self):
+        """What Kontor holds that a change could touch: settings, planning, receipts, letters, what was booked."""
+        app = self.run.app
+        return json.dumps([app.config, app.plan_all(), app.store.load("receipts.json", {}), app.letters_issued(), [x for b in self.seq.bridges for x in b.written if x[0] == "add"]],
+                          sort_keys=True, default=str)
+
+    def confirm(self, path, raw, want=200):
+        code, c = self.ask("/api/confirm", {"method": "POST", "path": path, "body": hashlib.sha256(raw).hexdigest()})
+        self.seq.t.assertEqual(code, want, "%s: %s" % (path, c))
+        if want != 200:
+            return None
+        cdj, ad, sig = self.key.get(webauthn.b64u_decode(c["challenge"]))
+        return {"X-Kontor-Confirm": ".".join(webauthn.b64u(x) for x in (self.key.cred, cdj, ad, sig))}
+
+    def doors(self, rnd):
+        """What stays at the Mac: refused from here, no challenge for it either. "Ändern" not ticked for this iPhone: every change
+        refused, confirmed or not -- ticked again: as before."""
+        t, was = self.seq.t, self.held()
+        path = rnd.choice(sorted(service.MAC_ONLY))
+        code, r = self.ask(path, {})
+        t.assertEqual((code, r.get("mac_only")), (403, True), "%s from the iPhone: %s" % (path, r))
+        t.assertEqual(self.ask("/api/confirm", {"method": "POST", "path": path, "body": "0" * 64})[0], 400, "a confirmation offered for %s" % path)
+        did = self.run.app.devices.all()[0]["id"]
+        t.assertEqual(self.run.call("/api/devices/set", {"id": did, "changes": False}), (200, {"ok": True}))
+        body = {"items": []}
+        sure = self.confirm("/api/receipts/update", json.dumps(body).encode(), 403)
+        code, r = self.ask("/api/receipts/update", body, sure)
+        t.assertEqual((code, r.get("read_only")), (403, True), "not allowed to change anything: %s" % r)
+        t.assertEqual(self.run.call("/api/devices/set", {"id": did, "changes": True}), (200, {"ok": True}))
+        t.assertEqual(self.held(), was, "refused from the iPhone, changed all the same")
+
+    def change(self, path, body):
+        t, raw = self.seq.t, json.dumps(body).encode()
+        if not service.remote_change(path, body):
+            return self.ask(path, raw)
+        was = self.held()
+        code, r = self.ask(path, raw)
+        t.assertEqual((code, r.get("confirm")), (403, "needed"), "from the iPhone without Face ID: %s %s" % (path, r))
+        other = json.dumps(dict(body, note="another request")).encode()
+        code, r = self.ask(path, raw, self.confirm(path, other))
+        t.assertEqual((code, r.get("confirm")), (403, "needed"), "confirmed for another request, taken all the same: %s" % path)
+        t.assertEqual(self.held(), was, "refused from the iPhone, changed all the same: %s" % path)
+        sure = self.confirm(path, raw)
+        got = self.ask(path, raw, sure)
+        t.assertNotEqual(got[1].get("confirm"), "needed", "confirmed with Face ID, refused: %s %s" % (path, got))
+        code, r = self.ask(path, raw, sure)
+        t.assertEqual((code, r.get("confirm")), (403, "needed"), "one confirmation, used twice: %s" % path)
+        return got
 
 
 class Sequence:
@@ -101,18 +200,29 @@ class Sequence:
         self.race_rnd = random.Random("meanwhile %d" % seed)    # its own as well: a small change of the settings while a sync runs
         self.plan_rnd = random.Random("planning %d" % seed)     # its own as well: values of the planning, on rows called after an account
         self.planned = {}                           # (area, section, account, kind) -> (month, the value typed in)
+        self.rule_rnd = random.Random("planning settings %d" % seed)   # its own as well: the planning's rules, events, rates, values of any row
+        self.prop_rnd = random.Random("properties %d" % seed)   # its own as well: leases, register, service charges, calculations
+        self.made = []                              # ... the letters made: (property, lease, number, the file)
+        self.book_rnd = random.Random("approval %d" % seed)     # its own as well: proposed bookings approved, changed, turned down
+        self.paper_rnd = random.Random("receipts' fields %d" % seed)       # its own as well: a receipt's fields, exports, packages
+        self.phone_rnd = random.Random("iPhone %d" % seed)      # its own as well: a step's changes from an added iPhone
+        self.phone, self.from_phone = None, False   # (the iPhone once it is added; its step is on)
         self.run = Running(self.w)
         self.run.app.mm_ready = lambda: not self.offline_mm     # (as at the Mac: closed, its process is not there)
         self.check_writes(sync=True)
 
     def close(self):
+        if self.phone:
+            self.phone.close()
         self.run.close()
         if self.outside:
             shutil.rmtree(self.outside, ignore_errors=True)
 
     # -- the service, as the pages ask it --------------------------------------------------------------------------------
     def call(self, path, body=None):
-        code, r = self.run.call(path, body)
+        code, r = self.phone.change(path, body) if self.from_phone and body is not None else self.run.call(path, body)
+        if self.from_phone and code == 403 and body.get("external"):         # what stays at the Mac: refused even with Face ID
+            return code, r
         self.t.assertIn(code, ANSWERS, "%s %s: %s" % (path, json.dumps(body, default=str)[:300], r))
         finite(r, path)
         return code, r
@@ -663,6 +773,377 @@ class Sequence:
                 self.hand.remove((body["account"], day))
             del self.waits[key]
 
+    # -- the planning's settings: a value on any row or a category in it, a rule, the area's default, a model, rates, a loan,
+    # an event, a change in value -- also what makes no sense ----------------------------------------------------------------
+    def plan_settings(self):
+        """As the page saves them: refused, only looked at ("check") or asked about first -- nothing changed; taken -- it stands,
+        the row shows the value typed in that month, no entry a backup could not read back, and typing it again changes nothing."""
+        rnd, app = self.rule_rnd, self.run.app
+        areas = {k: a for k, a in (app.dataset().get("areas") or {}).items() if "error" not in a and a.get("plan_months")}
+        if not areas:
+            return
+        key = rnd.choice(sorted(areas))
+        a, months = areas[key], areas[key]["plan_months"]
+        rows = [(sec["name"], z) for sec in a["cashflow"]["sections"] for z in sec["rows"] if (z.get("plan") or {}).get("amounts")]
+        odd = rnd.random() < 0.3
+        num = lambda lo, hi: rnd.choice(ODD_NUMBERS) if odd and rnd.random() < 0.6 else round(rnd.uniform(lo, hi), 2)
+        month = rnd.choice(ODD_DATES + ["2026-13", "0000-01"]) if odd and rnd.random() < 0.3 else rnd.choice(months)
+        kind = rnd.choice(["value", "value", "months", "gone", "rule", "rule", "category", "defaults", "model", "rates", "event", "event", "event off",
+                           "loan", "appreciation", "reset"] if rows else ["defaults", "model", "rates", "event", "loan", "reset"])
+        body = {"area": key}
+        sec, z = rnd.choice(rows) if rows else (None, None)
+        typed = None                                 # (row, category or None, month, value): what must show
+        if kind in ("value", "months", "gone", "rule", "category"):
+            body["row"] = "%s/%s" % (sec, z["row"])
+        if kind == "value":
+            v = num(-9000, 9000)
+            body.update(month=month, value=v)
+            typed = (None, month, v)
+        elif kind == "months":
+            vals = {m: num(-900, 900) for m in rnd.sample(months, min(len(months), rnd.randint(1, 12)))}
+            body["months"] = vals
+        elif kind == "gone":
+            body.update(rnd.choice([{"clear_all_overrides": True}, {"month": month, "value": ""}, {"month": month, "value": None}]))
+        elif kind in ("rule", "category"):
+            m = rnd.choice(["rolling12", "rolling6", "prev_year", "fix", "yearly_amount", "budget", "none", "", "x"])
+            body.update({k: v for k, v in (("method", m), ("amount", num(-5000, 5000)), ("increase", num(-20, 20))) if rnd.random() < 0.7} or {"method": m})
+            if kind == "category":
+                cats = [d.get("category") or "" for d in z.get("details") or []]
+                body["category"] = rnd.choice(cats) if cats and rnd.random() < 0.85 else rnd.choice(ODD_CATEGORIES)
+        elif kind == "defaults":
+            body["defaults"] = {side: {k: v for k, v in (("method", rnd.choice(["rolling12", "rolling6", "prev_year", "budget", "none", "", "fix"])), ("increase", num(-20, 20))) if rnd.random() < 0.7}
+                                for side in rnd.sample(["income", "expenses"], rnd.randint(1, 2))}
+        elif kind == "model":
+            body["model"] = rnd.choice(["even", "careful", "prev_year", "budget", "x"])
+        elif kind == "rates":
+            body["parameter"] = {k: num(-10, 30) for k in rnd.sample(["inflation_percent_pa", "income_increase_percent_pa", "expense_increase_percent_pa", "return_percent_pa",
+                                                                       "fi_real_return_percent"], rnd.randint(1, 3))}
+            if rnd.random() < 0.4:
+                body["parameter"]["horizon_months"] = rnd.choice([1, 12, 60, 240, 0, -5, 10 ** 9, "x", ""])
+        elif kind == "event":
+            accs = ["%s | %s" % (x["uuid"], x["name"]) for x in self.w.accounts if not x["group"]]
+            body["event"] = {"text": rnd.choice(ODD_NAMES + ["Dach"]), "month": month, "amount": num(-90000, 90000), "kind": rnd.choice(["reallocation", "income", "expense", "x"]),
+                             "recurrence": rnd.choice(["once", "monthly", "quarterly", "yearly", None]), "date_to": rnd.choice(["", "", rnd.choice(months)]), "active": rnd.random() < 0.9}
+            if accs and rnd.random() < 0.7:
+                body["event"].update(date_from=rnd.choice(accs), after=rnd.choice(accs))
+        elif kind == "event off":
+            evs = (app.plan_for(key).get("events") or [])
+            body["event"] = {"delete": True, "id": rnd.choice(evs)["id"] if evs else "e-none"}
+        elif kind == "loan":
+            names = [x["name"] for x in app.config.get("loans") or []] + ["Gibt es nicht"]
+            body["loans"] = {rnd.choice(names): {"interest_percent_pa": num(0, 12), "payment": num(0, 5000), "model": rnd.choice(["remaining_debt_monthly", "yearly_base", "x"])}}
+        elif kind == "appreciation":
+            body["appreciation"] = {rnd.choice([x["name"] for x in self.w.accounts if not x["group"]] or ["Konto"]): {"percent_pa": num(-10, 20), "share": num(0, 1)}}
+        elif kind == "reset":
+            body["reset_flag"] = True
+        if kind in ("rule", "category", "defaults", "model") and rnd.random() < 0.6:
+            body["conflicts"] = rnd.choice(["ask", "check"])
+        self.note("planning %s %s%s" % (kind, json.dumps({k: v for k, v in body.items() if k != "area"}, default=str)[:110], " (odd)" if odd else ""))
+        before, own = app.plan_all(), json.dumps(app.plan_for(key), sort_keys=True)
+        self.t.assertTrue(service._plan_form(before), "planning settings a backup would not read back, before the step")
+        code, r = self.call("/api/plan", body)
+        now = json.dumps(app.plan_for(key), sort_keys=True)
+        if code == 200 and r.get("ok") is False and rnd.random() < 0.7:      # what it would replace, shown: yes, all of it
+            self.t.assertEqual(now, own, "asked first, saved all the same")
+            self.note("... replace %d values, %d rules" % (len(r["conflicts"]["values"]), len(r["conflicts"]["rules"])))
+            code, r = self.call("/api/plan", dict(body, conflicts="replace", confirmed=r["conflicts"]))
+            self.t.assertTrue(code == 200 and r.get("ok"), "what was shown a moment ago is not taken: %s" % r)
+            now = json.dumps(app.plan_for(key), sort_keys=True)
+        elif code != 200 or r.get("ok") is False or body.get("conflicts") == "check":
+            self.t.assertEqual(now, own, "refused or only looked at, changed all the same: %s" % r)
+            return
+        self.t.assertTrue(service._plan_form(app.plan_all()), "saved, a backup would not read it back: %s" % body)
+        others = lambda p: {k: v for k, v in (p.get("areas") or {}).items() if k != key and v}
+        self.t.assertEqual(others(app.plan_all()), others(before), "another area's planning changed")
+        if now != own and kind != "event off":       # the same once more: nothing new (an event: under the number it got)
+            again = dict(body)
+            if kind == "event":
+                again["event"] = dict(body["event"], id=(r["plan"].get("events") or [{}])[-1].get("id"))
+            again.pop("conflicts", None)
+            code, r = self.call("/api/plan", again)
+            self.t.assertEqual(code, 200, r)
+            self.t.assertEqual(json.dumps(app.plan_for(key), sort_keys=True), now, "the same saved twice is not the same")
+        for (k, *rest) in [x for x in self.planned if x[0] == key]:       # (what this step took out or typed over is not looked for any more)
+            self.planned.pop((k, *rest))
+        b = (app.dataset().get("areas") or {}).get(key) or {}
+        self.t.assertNotIn("error", b, "the planning cannot be calculated any more")
+        if kind == "reset":
+            self.t.assertEqual(app.plan_for(key), {})
+        if typed and typed[2] not in (None, "", True) and not isinstance(typed[2], (list, dict)):
+            show = next((x for q in b["cashflow"]["sections"] if q["name"] == sec for x in q["rows"] if x["row"] == z["row"]), None)
+            stands = ((app.plan_for(key).get("rows") or {}).get(body["row"]) or {}).get("amounts") or {}
+            if show is not None and typed[1] in b.get("plan_months") or []:
+                self.t.assertAlmostEqual((show["plan"].get("amounts") or {}).get(typed[1]), stands.get(typed[1]), 2, "the row does not show the value typed in: %s %s" % (body["row"], typed))
+
+    # -- properties: leases, their rents and letters, the register (AfA), service charges, calculations --------------------------
+    def lease(self, rnd, odd):
+        start = "%04d-%02d" % (self.w.today.year - rnd.randint(0, 4), rnd.randint(1, 12))
+        num = lambda lo, hi: rnd.choice(ODD_NUMBERS) if odd and rnd.random() < 0.3 else round(rnd.uniform(lo, hi), 2)
+        rents = [{"from": start, "net": num(100, 9000), "utilities": num(0, 500), "heating": num(0, 300), "other": num(0, 50)}]
+        if rnd.random() < 0.5:
+            rents.append({"from": "%04d-%02d" % (self.w.today.year + rnd.randint(-1, 1), rnd.randint(1, 12)), "net": num(100, 9000), "utilities": num(0, 500), "heating": 0, "other": 0,
+                          "reason": rnd.choice(["agreement", "step", "index", "x"] if odd else ["agreement", "utilities"])})
+        steps = {"kind": "steps", "steps": [{"from": "%04d-%02d" % (self.w.today.year + 1, rnd.randint(1, 12)), "net": num(100, 9000)}]}
+        adj = rnd.choice([{"kind": "none"}, {"kind": "index", "index": {"base_month": start}}, steps, {"kind": "percent"}] + ([{"kind": "x"}, {"kind": "index"}] if odd else []))
+        return {"tenant": rnd.choice(ODD_NAMES + ["Mieter A", "Mieter B GmbH", "Mieter C"]), "address": "Musterweg 1\n12345 Musterstadt", "contract": rnd.choice(["", "MV 1"]),
+                "units": [{"name": rnd.choice(["EG", "1. OG", ""]), "kind": rnd.choice(["housing", "commercial", "parking"]), "area_sqm": num(20, 400)} for _ in range(rnd.randint(0, 3))],
+                "start": rnd.choice(ODD_DATES) if odd and rnd.random() < 0.2 else start, "end": rnd.choice(["", "", "", "%04d-12" % self.w.today.year, "1990-01" if odd else ""]),
+                "rents": rents, "vat": rnd.choice(["exempt", "taxable"]), "due_day": rnd.choice([1, 3, 28] + ([0, 99] if odd else [])), "deposit": num(0, 9000), "adjust": adj}
+
+    def properties(self):
+        """A change on a property's pages, as the page saves it: refused with a message -- nothing changed; taken -- it stands,
+        nothing else of the settings moved, and its pages answer (check_properties)."""
+        rnd, app = self.prop_rnd, self.run.app
+        props = [x for x in app.config.get("real_estate") or []]
+        odd = rnd.random() < 0.25
+        kinds = ["lease_save"] * 4 + ["lease_edit"] * 2 + ["lease_delete", "lease_apply", "afa_settings", "afa_tx", "afa_tx", "afa_item", "afa_item_remove", "charges_settings", "charges_cat", "charges_cat",
+                 "charges_period", "charges_item", "charges_item_remove", "charges_skip", "charges_done", "charges_advance", "calc_save", "calc_copy", "calc_delete", "calc_activate",
+                 "update", "invoice", "invoice", "letter", "letter"]
+        kind = rnd.choice(kinds) if props and rnd.random() < 0.93 else rnd.choice(["create", "create", "delete"] if props else ["create"])
+        im = rnd.choice(props) if props else {}
+        if any(kind.startswith(x) for x in ("lease_edit", "lease_delete", "lease_apply", "charges", "invoice", "letter")) and rnd.random() < 0.85:
+            im = rnd.choice([x for x in props if x.get("leases")] or props)          # (mostly where there is a lease)
+        lzs = im.get("leases") or []
+        lz = rnd.choice(lzs) if lzs else None
+        if kind in ("invoice", "letter") and rnd.random() < 0.9:                    # (the area's letterhead, filled in under Bereiche)
+            cfg = copy.deepcopy(app.config)
+            for b in cfg.get("areas") or []:
+                if b.get("id") == im.get("area") and not b.get("letterhead"):
+                    b["letterhead"] = {"name": "Muster GbR", "street": "Musterweg 1", "zip": "12345", "city": "Musterstadt", "tax_number": "123/456/78901", "prefix": "MV"}
+            app.save_config(cfg)
+        num = lambda lo, hi: rnd.choice(ODD_NUMBERS) if odd and rnd.random() < 0.5 else round(rnd.uniform(lo, hi), 2)
+        period = "%04d-%02d" % (self.w.today.year - rnd.randint(0, 2), (im.get("charges") or {}).get("start") or 1)
+        path, body = "/api/properties", {"action": kind, "id": im.get("id") if not odd or rnd.random() < 0.8 else "im-none", "wait": True}
+        reg = (self.call("/api/properties/depreciation?id=%s" % im["id"])[1].get("register") or {}) if im and kind.startswith("afa") else {}
+        st = (self.call("/api/properties/charges?id=%s&period=%s" % (im["id"], period))[1].get("charges") or {}) if im and (kind.startswith("charges") or kind == "letter") else {}
+        lid = (lz or {}).get("id") or "l-none"
+        if kind == "create":
+            area = rnd.choice([x["id"] for x in app.config.get("areas") or []] or [""])
+            body.update(name=rnd.choice(ODD_NAMES + ["Haus Nord"]), area=area, category=rnd.choice(["", "Vermietung"] + sorted({v.rsplit("\\", 1)[0] for v in self.w.category_paths().values()})), id=None)
+        elif kind == "lease_save":
+            body["lease"] = self.lease(rnd, odd)
+        elif kind == "lease_edit":
+            if lz is None:
+                return
+            body.update(action="lease_save", lease=dict(self.lease(rnd, odd), id=lz["id"]) if rnd.random() < 0.5 else dict(copy.deepcopy(lz), tenant="Mieter D"))
+        elif kind in ("lease_delete", "lease_apply"):
+            body.update(lease_id=lid, what=rnd.choice(["index", "step", "x"]))
+        elif kind == "afa_settings":
+            body["settings"] = {k: v for k, v in (("share", num(5, 95)), ("rate", rnd.choice([2, 2.5, 3, None, 0, 200])), ("housing", rnd.choice([True, False, None])), ("degressive", rnd.choice([True, False])),
+                                                  ("from", rnd.choice(["2024-05", "", None, "x"])), ("sold", rnd.choice(["", "", None, "2026-06"]))) if rnd.random() < 0.4}
+        elif kind == "afa_tx":
+            books = reg.get("bookings") or []
+            b = rnd.choice(books) if books else {"id": -1, "amount": 0, "parts": [{"kind": "repair", "amount": 0}]}
+            k = lambda: rnd.choice(["price", "acq", "land", "building", "inventory", "repair", "expense", "sale", "x"] if odd else ["building", "repair", "inventory", "expense", "acq"])
+            half = round(b["amount"] / 3, 2)
+            body.update(tx_id=b["id"], override=rnd.choice([None, {"parts": [{"kind": k(), "amount": b["amount"]}]}, {"parts": [{"kind": k(), "amount": half}, {"kind": k(), "amount": round(b["amount"] - half, 2)}]},
+                                                            {"parts": [{"kind": k(), "amount": half}]}, {"parts": [{"kind": "repair", "amount": b["amount"]}], "years": rnd.randint(2, 6)}]))
+        elif kind == "afa_item":
+            body["item"] = {"name": "Küche", "kind": rnd.choice(["price", "acq", "land", "building", "inventory"] + (["x"] if odd else [])), "amount": num(100, 200000),
+                            "month": rnd.choice(["2025-03", "%04d-06" % (self.w.today.year - 1)] + (["", "2025-13"] if odd else [])), "life": rnd.choice([10, 13, None] + ([0] if odd else []))}
+        elif kind == "afa_item_remove":
+            items = ((im.get("depreciation") or {}).get("items") or [])
+            body["item_id"] = rnd.choice(items)["id"] if items else "h-none"
+        elif kind == "charges_settings":
+            body.update({k: v for k, v in (("start", rnd.choice([1, 1, 7, 13, True])), ("area", num(50, 5000)), ("units", rnd.choice([1, 4, 2.5, None]))) if rnd.random() < 0.6})
+        elif kind == "charges_cat":
+            cats = [x["path"] for x in st.get("items") or [] if x.get("path")]
+            body.update(path=rnd.choice(cats) if cats else "Vermietung / Grundsteuer",
+                        setting=rnd.choice([None, {"kind": rnd.choice(["", "1", "2", "4", "7", "8", "17", "admin", "upkeep"] + (["x"] if odd else [])), "key": rnd.choice(["area", "units", "persons", "direct", "consumption"] + (["x"] if odd else []))},
+                                            {"kind": "6", "key": "consumption", "fixed": num(30, 50), "unit": "kWh"}]), period=period)
+        elif kind == "charges_period":
+            ids = [x["id"] for x in lzs] or ["l-none"]
+            body.update(period=period, persons={rnd.choice(ids): num(1, 6)}, prepaid={rnd.choice(ids): num(0, 3000)} if rnd.random() < 0.3 else {}, persons_total=num(1, 20) if rnd.random() < 0.4 else None)
+            its = [x["id"] for x in st.get("items") or []]
+            if its and rnd.random() < 0.6:
+                body["values"] = {rnd.choice(its): {rnd.choice(ids + ["total"]): num(0, 900)}}
+        elif kind == "charges_item":
+            body.update(period=period, item={"name": rnd.choice(["Grundsteuer", "", "Müll"]), "amount": num(10, 4000), "rate": rnd.choice([0, 7, 19]), "kind": rnd.choice(["1", "8", "13", "admin"] + (["", "x"] if odd else [])), "key": rnd.choice(["area", "units", "persons", "direct"])})
+        elif kind == "charges_item_remove":
+            its = [x["id"] for x in st.get("items") or [] if x.get("source") != "cat"]
+            body.update(period=period, item_id=rnd.choice(its) if its else "h9")
+        elif kind == "charges_skip":
+            bk = st.get("bookings") or []
+            body.update(period=period, tx_id=rnd.choice(bk)["id"] if bk else -1, skip=rnd.random() < 0.7)
+        elif kind == "charges_done":
+            body.update(period=period, lease_id=lid, done=rnd.random() < 0.7)
+        elif kind == "charges_advance":
+            body.update(period=period, lease_id=lid, month="%04d-%02d" % (self.w.today.year + 1, rnd.randint(1, 12)), utilities=num(0, 600), heating=num(0, 400))
+        elif kind in ("calc_save", "calc_copy"):
+            c = copy.deepcopy(rnd.choice(im["calcs"])) if im.get("calcs") else {"id": "", "name": "Neu", "inputs": {}}
+            for k in rnd.sample(["purchase_price", "horizon_years", "building_share_percent", "depreciation_percent", "distribution_percent"], 2):
+                c["inputs"][k] = num(1, 90) if k != "purchase_price" else num(50000, 3000000)
+            if kind == "calc_copy":
+                c["id"] = ""
+            body.update(action="calc_save", calc={"id": c["id"], "name": rnd.choice(ODD_NAMES[:8] + ["Variante"]), "inputs": c["inputs"], "active": rnd.random() < 0.4})
+        elif kind in ("calc_delete", "calc_activate"):
+            body["calc_id"] = rnd.choice(im["calcs"])["id"] if im.get("calcs") and not odd else "k999"         # (deleted meanwhile on another device)
+        elif kind == "update":
+            accs = ["%s | %s" % (x["uuid"], x["name"]) for x in self.w.accounts if not x["group"]]
+            body.update({k: v for k, v in (("name", rnd.choice(ODD_NAMES + ["Haus Süd"])), ("notes", rnd.choice(ODD_NAMES)), ("in_planning", rnd.random() < 0.5), ("address", "Musterweg 2"),
+                                           ("property_account", rnd.choice(accs or [""]))) if rnd.random() < 0.5})
+        elif kind == "invoice":
+            path, body = "/api/properties/invoice", {"id": im.get("id"), "lease_id": lid, "month": "%04d-%02d" % (self.w.today.year, rnd.randint(1, 12)), "reason": rnd.choice(["", "Neue Miete"])}
+        elif kind == "letter":
+            path, body = "/api/properties/charges/letter", {"id": im.get("id"), "lease_id": lid, "period": period}
+        self.note("property %s: %s%s" % (im.get("id") or "new", json.dumps({k: v for k, v in body.items() if k not in ("id", "wait", "calc")}, default=str)[:130], " (odd)" if odd else ""))
+        rest = lambda c: json.dumps({k: v for k, v in c.items() if k != "real_estate"}, sort_keys=True, default=str)
+        mine = lambda c: re.sub(r'"changed": "[-0-9: ]*", ', "", json.dumps(c.get("real_estate") or [], sort_keys=True, default=str))      # (but when a calculation was saved)
+        before, letters0 = copy.deepcopy(app.config), json.dumps(app.letters_issued(), sort_keys=True, default=str)
+        code, r = self.call(path, body)
+        after = app.config
+        if code != 200:
+            self.t.assertTrue(r.get("error"), r)
+            self.t.assertEqual(mine(after), mine(before), "refused (%s), changed all the same" % r.get("error"))
+            self.t.assertEqual(json.dumps(app.letters_issued(), sort_keys=True, default=str), letters0, "refused, a letter noted all the same")
+            return
+        self.t.assertEqual(rest(after), rest(before), "a property's change touched other settings")
+        same = lambda c: json.dumps([x for x in c.get("real_estate") or [] if x.get("id") not in (im.get("id"), (r.get("property") or {}).get("id"))], sort_keys=True, default=str)
+        self.t.assertEqual(same(after), same(before), "another property changed")
+        now = next((x for x in after.get("real_estate") or [] if x.get("id") == im.get("id")), None)
+        if kind in ("lease_edit", "lease_save"):
+            lease = next(x for x in now["leases"] if x["id"] == lz["id"]) if kind == "lease_edit" else now["leases"][-1]
+            self.t.assertEqual(lease, leases.normalized(dict(body["lease"], id=lease["id"])), "the lease saved is not the one sent")
+            self.t.assertEqual(len(now["leases"]), len(lzs) + (kind == "lease_save"))
+            body["lease"] = dict(body["lease"], id=lease["id"])
+        if kind == "afa_tx" and body["override"] is not None:
+            self.t.assertEqual(now["depreciation"]["tx"][str(body["tx_id"])]["parts"], body["override"]["parts"])
+        if kind == "calc_save":                      # (a copy: under the number it got)
+            body["calc"] = dict(body["calc"], id=next(c["id"] for c in reversed(now["calcs"]) if c["name"] == (str(body["calc"]["name"]).strip() or c["name"])))
+        if kind in ("lease_edit", "lease_save", "afa_settings", "afa_tx", "charges_settings", "charges_cat", "charges_period", "charges_skip", "charges_done", "calc_save", "calc_activate", "update"):
+            stands = mine(app.config)
+            code, r2 = self.call(path, body)
+            self.t.assertEqual(code, 200, r2)
+            self.t.assertEqual(mine(app.config), stands, "the same saved twice is not the same")
+        if kind in ("invoice", "letter"):
+            e = r["letter"]
+            self.t.assertNotIn((im["id"], e["number"]), [(x[0], x[2]) for x in self.made], "a letter's number given twice")
+            self.made.append((im["id"], lid, e["number"], json.dumps(e, sort_keys=True, default=str)))
+
+    def check_properties(self):
+        """What holds of every property after every change: numbers of its own for each lease and calculation, one calculation
+        that counts; the register adds up (each booking's parts are its amount, a year's AfA its three parts, what is written
+        off and what is left are the cost); a statement's costs are the tenants' and the owner's; a letter made stays as it was."""
+        app = self.run.app
+        for im in app.config.get("real_estate") or []:
+            for name in ("leases", "calcs"):
+                ids = [str(x.get("id")) for x in im.get(name) or []]
+                self.t.assertEqual(len(ids), len(set(ids)), "%s: one number twice in %s" % (im["id"], name))
+            if im.get("calcs"):
+                self.t.assertEqual(sum(1 for x in im["calcs"] if x.get("active")), 1, "%s: calculations that count" % im["id"])
+            code, r = self.run.call("/api/properties/depreciation?id=%s" % im["id"])
+            self.t.assertEqual(code, 200, r)
+            finite(r, "depreciation")
+            reg = r.get("register") or {}
+            for b in reg.get("bookings") or []:
+                self.t.assertEqual(round(sum(p["amount"] for p in b["parts"]) * 100), round(b["amount"] * 100), "%s: a booking's parts" % im["id"])
+            off = 0
+            for y, v in sorted((reg.get("years") or {}).items()):
+                self.t.assertEqual(round(v["afa"] * 100), round((v["building"] + v["inventory"] + v["gwg"]) * 100), "%s %s: AfA" % (im["id"], y))
+                off += round(v["building"] * 100)
+                self.t.assertGreaterEqual(v["building_book"], 0, "%s %s: less than nothing left" % (im["id"], y))
+            for path in ["/api/properties/invoices?id=%s" % im["id"]] + ["/api/properties/charges?id=%s&period=%s" % (im["id"], p) for p in ("", "%04d-%02d" % (self.w.today.year - 1, (im.get("charges") or {}).get("start") or 1))]:
+                code, r = self.run.call(path)
+                self.t.assertEqual(code, 200, "%s: %s" % (path, r))
+                finite(r, path)
+                st = r.get("charges") or {}
+                for it in st.get("items") or []:     # (with the VAT in it: a business tenant's own line is without)
+                    if it.get("owner") is not None:
+                        theirs = [ln["gross"] for x in st["leases"] for ln in x["lines"] if ln["item"] == it["id"]]
+                        self.t.assertEqual(round((sum(theirs) + it["owner"]) * 100), round(it["gross"] * 100), "%s %s: shares of %s" % (im["id"], st["period"], it["name"]))
+        for pid, lid, number, was in self.made:
+            now = [x for x in app.letters_issued() if x.get("property") == pid and x.get("number") == number]
+            self.t.assertEqual([json.dumps(x, sort_keys=True, default=str) for x in now], [was], "a letter made is not what it was: %s" % number)
+            f = json.loads(was).get("path") or json.loads(was).get("file")
+            if f and not os.path.isabs(f):
+                f = os.path.join(self.run.dir, "Belege", f)
+            self.t.assertTrue(not f or os.path.isfile(f), "a letter's file is gone: %s" % f)
+
+    # -- Auto-Buchungen: what waits for you approved (as shown or changed), left out, turned down, proposed again ---------------
+    def approval(self):
+        rnd, app, w = self.book_rnd, self.run.app, self.w
+        if self.offline_mm:
+            return False
+        with w.lock:                                 # something Kontor booked deleted in MoneyMoney: it waits for you again
+            own = [x for x in w.txs if "#kontor-" in (x.get("purpose") or "")]
+            for x in rnd.sample(own, min(len(own), rnd.choice([0, 1, 2, 3]))):
+                a = next((a for a in w.accounts if a["uuid"] == x["accountUuid"]), None)
+                w.txs.remove(x)
+                if a is not None:
+                    a["balance"][0][0] = round(a["balance"][0][0] - x["amount"], 2)
+                self.deleted.add(x["id"])
+                self.note("MoneyMoney: Kontor's booking %.2f of %s deleted" % (x["amount"], x["bookingDate"].date()))
+        added = lambda: [x for b in self.bridges for x in b.written if x[0] == "add"]
+        n0 = len(added())
+        self.syncing = True
+        try:
+            res = app.do_run(True, True)
+        finally:
+            self.syncing = False
+        self.t.assertEqual(len(added()), n0, "a test run booked")
+        rows = res.get("proposals") or []
+        self.note("test run: %d wait" % len(rows))
+        off = [str(x.get("key")) for x in app.config.get("not_book") or []]
+        self.t.assertEqual([p["key"] for p in rows if p["key"] in off], [], "turned down, proposed all the same")
+        if not rows:
+            if off:
+                self.t.assertEqual(self.call("/api/bookings/restore", {"key": rnd.choice(off)})[0], 200)
+                self.note("proposed again")
+            return True
+        pick = rnd.sample(rows, rnd.randint(1, len(rows)))
+        if rnd.random() < 0.35:                       # turned down: off the list, never booked -- until "proposed again"
+            keys = [p["key"] for p in pick[:rnd.randint(1, min(3, len(pick)))]]
+            self.note("turned down %d" % len(keys))
+            code, r = self.call("/api/bookings/reject", {"keys": keys})
+            self.t.assertEqual(code, 200, r)
+            self.t.assertTrue(set(keys) <= {x["key"] for x in app.config.get("not_book") or []}, "turned down, not noted")
+            left = (app.store.load("state.json", {}).get("last_run") or {}).get("proposals") or []
+            self.t.assertEqual([p["key"] for p in left if p["key"] in keys], [], "turned down, still in the list")
+            self.t.assertEqual(len(added()), n0, "turning down booked")
+            if rnd.random() < 0.4:
+                self.t.assertEqual(self.call("/api/bookings/restore", {"key": keys[0]})[0], 200)
+                self.t.assertNotIn(keys[0], [x["key"] for x in app.config.get("not_book") or []], "proposed again, still turned down")
+                self.note("one proposed again")
+            return True
+        hold = [p["key"] for p in rows if p not in pick]
+        code, r = self.call("/api/bookings/plan", {"hold": hold, "changes": {}})
+        self.t.assertEqual(code, 200, r)
+        shown = {p["key"]: p for p in r["proposals"]}
+        self.t.assertEqual([k for k in hold if k in shown], [], "left out, planned all the same")
+        if not shown:
+            return True
+        take = {k: {"shown": p["amount"]} for k, p in shown.items()}
+        changed, stale = {}, rnd.random() < 0.2
+        if stale:                                    # MoneyMoney moved on since: another amount than shown -- nothing at all is booked
+            k = rnd.choice(sorted(take))
+            take[k]["shown"] = round(take[k]["shown"] + 0.01, 2)
+        elif rnd.random() < 0.4:
+            k = rnd.choice(sorted(take))
+            own = round(shown[k]["amount"] * rnd.choice([0.5, 1.5, 2]) or 1.0, 2) or 0.01
+            changed[k] = own if shown[k]["kind"] in rules.EDIT_AMOUNT else shown[k]["amount"]      # (a value adjustment follows the account: as planned)
+            take = {k: {"amount": own}}
+        self.note("approved %d of %d%s%s" % (len(take), len(rows), ", one with another amount" if changed else "", ", one shown otherwise" if stale else ""))
+        self.syncing = True
+        try:
+            code, r = self.call("/api/run", {"dry_run": False, "approval": take})
+            self.t.assertEqual(code, 202, r)
+            end = time.time() + 120
+            while time.time() < end and (app.running or app.last_result is None):
+                time.sleep(0.02)
+            self.t.assertFalse(app.running, "the run never ended")
+        finally:
+            self.syncing = False
+        got = added()[n0:]
+        res = app.last_result or {}
+        if stale:
+            self.t.assertEqual(got, [], "an amount other than shown, booked all the same")
+            return True
+        if res.get("status") == "ok" and not res.get("warnings"):
+            self.t.assertEqual(len(got), len(take), "approved %d, booked %d: %s" % (len(take), len(got), res))
+        want = sorted((k.split("|")[0], changed.get(k, p["amount"])) for k, p in shown.items() if k in take)
+        self.t.assertTrue(all((x[1], round(x[3], 2)) in want for x in got), "booked otherwise than approved: %s, approved %s" % (got, want))
+        return True
+
     # -- receipts: a file for one transaction or for a selection (stored once, linked to each), linked at the Mac or out of the
     # receipts folder, taken off again (with the file or without) --------------------------------------------------------------
     RECEIPT_BYTES = [b"%PDF-1.4 Rechnung A", b"%PDF-1.4 Rechnung B", b"\x89PNG\r\n\x1a\n Quittung"]
@@ -725,6 +1206,9 @@ class Sequence:
         known = all(isinstance(i, int) and not isinstance(i, bool) and i in listed for i in sent)
         if "tx_id" in body and body["tx_id"] is None:   # one transaction named as none: filed without one (as the page does)
             known = True
+        if self.from_phone and body.get("external"):    # a file outside the folder: chosen at the Mac only
+            self.t.assertEqual((code, after), (403, before), r)
+            return
         if not known or not sent:
             self.t.assertEqual(code, 400, r)
             self.t.assertEqual(after, before, "a refused receipt changed the index")
@@ -737,6 +1221,64 @@ class Sequence:
         self.t.assertTrue(os.path.isfile(files.pop()))
         new = [e for e in after if e["id"] not in {x["id"] for x in before}]
         self.t.assertEqual(len(new), len([e for e in got if e.get("same") != "had"]), "a transaction linked to the file already got a second link")
+
+    def receipt_fields(self):
+        """A receipt's fields changed (note, name, day, amount, kind, invoice date, another transaction), several at once, a
+        year's export, the package for the tax advisor -- also with values of the wrong kind: refused, nothing changed; taken --
+        it stands, and a backup reads the receipts back."""
+        rnd, app = self.paper_rnd, self.run.app
+        before = self.receipt_entries()
+        kind = rnd.choice(["one", "one", "one", "many", "export", "chosen", "package"] if before else ["export", "package"])
+        odd = rnd.random() < 0.3
+        if kind in ("export", "chosen", "package"):
+            year = str(rnd.choice([self.w.today.year, self.w.today.year - 1]) if not odd else rnd.choice(["", "x", "20", 2026, None, "99999"]))
+            areas = [k for k in app.dataset().get("areas") or {}]
+            path, body = "/api/receipts/export", {"year": year, "entity": rnd.choice(areas + [""]), "create_folder": True}
+            if kind == "chosen":
+                body["tx_ids"] = [e.get("tx_id") for e in rnd.sample(before, rnd.randint(1, len(before)))]
+                body["tx_ids"] = [i for i in body["tx_ids"] if i is not None] + ([10 ** 12] if odd else [])
+            if kind == "package":
+                path, body["entity"] = "/api/receipts/tax-package", rnd.choice(areas or [""])
+            self.note("%s %s" % (path.split("/")[-1], json.dumps(body, default=str)[:90]))
+            code, r = self.call(path, body)
+            if code == 200:
+                with zipfile.ZipFile(r["file"]) as z:
+                    self.t.assertIsNone(z.testzip())
+                    names = z.namelist()
+                    self.t.assertEqual(len(names), len({n.casefold() for n in names}), "one name twice in the archive: %s" % names)
+            self.t.assertEqual(self.receipt_entries(), before, "%s changed the receipts" % kind)
+            return
+        text = lambda: rnd.choice(ODD_NUMBERS + [{"a": 1}, 5]) if odd and rnd.random() < 0.5 else rnd.choice(ODD_NAMES)
+        day = lambda: rnd.choice(ODD_DATES + [5, ["2026-01-01"]]) if odd and rnd.random() < 0.5 else (self.w.today - timedelta(rnd.randrange(900))).isoformat()
+        fields = {"note": text, "name": text, "date": day, "amount": lambda: rnd.choice(ODD_NUMBERS + ["12,50"]) if odd and rnd.random() < 0.5 else round(rnd.uniform(-900, 900), 2),
+                  "kind": lambda: rnd.choice(["invoice", "document", ""] + (["x", 1] if odd else [])), "invoice_date": day}
+        if kind == "one":
+            e = rnd.choice(before)
+            some = {k: fields[k]() for k in rnd.sample(sorted(fields), rnd.randint(1, 3))}
+            if rnd.random() < 0.25:
+                ids = [t["id"] for t in (self.call("/api/transactions?limit=100000")[1].get("transactions") or [])]
+                some["tx_id"] = rnd.choice(ids + [None]) if not odd else rnd.choice([10 ** 12, "x", True])
+            body = dict(some, id=e["id"])
+        else:
+            e, some = None, {}
+            body = {"items": [{"id": x["id"], "invoice_date": day(), "was": x.get("invoice_date") or ""} for x in rnd.sample(before, rnd.randint(1, min(4, len(before))))]
+                             + ([{"id": "gibt-es-nicht"}] if odd and rnd.random() < 0.3 else [])}
+        self.note("receipt changed: %s" % json.dumps(body, default=str)[:140])
+        code, r = self.call("/api/receipts/update", body)
+        after = self.receipt_entries()
+        self.t.assertTrue(service._receipts_form(app.store.load("receipts.json", {})), "a backup would not read the receipts back: %s" % body)
+        if code != 200:
+            self.t.assertEqual(after, before, "refused, changed all the same: %s" % r)
+            return
+        if e is not None:
+            now = next(x for x in after if x["id"] == e["id"])
+            for k, v in some.items():
+                if k in ("kind", "invoice_date"):
+                    self.t.assertEqual(now.get(k) or "", v or "", k)
+                elif k == "tx_id":
+                    self.t.assertEqual(now.get(k), v, k)
+            rest = lambda xs: [x for x in xs if x["id"] != e["id"]]
+            self.t.assertEqual(rest(after), rest(before), "another receipt changed")
 
     def receipt_entries(self):
         code, r = self.call("/api/receipts")
@@ -875,6 +1417,20 @@ class Sequence:
             return
         self.t.fail("Kategorisieren: what the list rests on never stood still for a comparison")
 
+    def by_iphone(self, step):
+        """A step, now and then from an added iPhone: each change goes only confirmed for exactly that request (Phone.change)."""
+        if self.phone_rnd.random() < 0.3:
+            if self.phone is None:
+                self.phone = Phone(self)
+            if self.phone_rnd.random() < 0.3:
+                self.phone.doors(self.phone_rnd)
+            self.note("[iPhone]")
+            self.from_phone = True
+        try:
+            return step()
+        finally:
+            self.from_phone = False
+
     def play(self, n):
         edits = [(self.assign, 5), (self.undo, 2), (self.conflicts, 1), (self.sync, 3), (self.moneymoney, 3), (self.areas, 2),
                  (self.rules, 2), (self.settings, 2)]
@@ -887,7 +1443,7 @@ class Sequence:
                     self.by_hand()
                     self.check()
                 if self.receipt_rnd.random() < 0.2:
-                    self.receipts()
+                    self.by_iphone(self.receipts)
                     self.check_receipts()
                 if self.queue_rnd.random() < 0.15:
                     self.write_queue()
@@ -900,6 +1456,18 @@ class Sequence:
                 if self.race_rnd.random() < 0.1:
                     self.meanwhile()
                     self.check()
+                if self.rule_rnd.random() < 0.2:
+                    self.by_iphone(self.plan_settings)
+                    self.check()
+                if self.paper_rnd.random() < 0.2:
+                    self.by_iphone(self.receipt_fields)
+                    self.check()
+                if self.prop_rnd.random() < 0.3:
+                    self.by_iphone(self.properties)
+                    self.check_properties()
+                    self.check()
+                if self.book_rnd.random() < 0.1:
+                    self.check(sync=bool(self.by_iphone(self.approval)))
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False

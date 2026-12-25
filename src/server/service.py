@@ -10017,6 +10017,8 @@ def make_handler(app: App):
                 if im["calcs"] and not any(x.get("active") for x in im["calcs"]):
                     im["calcs"][0]["active"] = True
             elif aktion == "calc_activate":
+                if not any(str(x.get("id")) == str(body.get("calc_id")) for x in im["calcs"]):      # (deleted meanwhile elsewhere: none would count)
+                    return self._json(404, {"error": tr("s_kalkulation_weg")})
                 for x in im["calcs"]:
                     x["active"] = str(x.get("id")) == str(body.get("calc_id"))
             elif aktion in ("lease_save", "lease_delete", "lease_apply"):
