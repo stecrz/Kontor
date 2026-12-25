@@ -1593,6 +1593,18 @@ anhängen – nie löschen.
   Diagnosedatei zeigt, wo es auf seinen Daten hängt (dort 12–19 s je Bericht, fast alles im Hauptbereich mit 300 Monaten; die
   erfundene Welt braucht 5 s): dort ansetzen; außerdem baut jede Zuordnung unter Kategorisieren den ganzen Bericht und die
   Vorschläge neu.
+- **Tempo bei großen Datenmengen: erst messen, dann von oben beheben** (Nutzer, 2026-12-25): bisher wurde nur an einzelnen Stellen
+  optimiert, es fehlte das Gesamtbild. Ziele bei 100.000 Umsätzen (zehn Jahre, 100 Konten, 10 Bereiche, 300 Kategorien, 20
+  Immobilien): jede Seite unter 1 s, Bereichswechsel und Suche unter 200 ms, Abgleich ohne neue Umsätze unter 2 s, Wachstum
+  höchstens linear. Zuerst das Verfahren (nur Geändertes neu, einmal lesen statt je Zeile, Ausschnitt statt ganzer Liste), nur
+  Standardbibliothek; Zahlen auf den Cent gleich, Zwischenspeicher nie veraltet und nie unverschlüsselt auf der Platte, Verhalten
+  und Aussehen unverändert; je Bremse eine kleine Version mit Messwerten. Werkzeuge und Regeln: `docs/rules/tests.md`, „Große
+  Datenmengen“ (umgesetzt in 3.18.315: Messwelt, Werkzeug, Wachstumstest, die Prüfung unter Auffällig).
+  Rangliste bei 100.000 Umsätzen, vor dem Beheben gemessen: Neuberechnung nach einer neuen Buchung oder Zuordnung 13–15 s, ganz ohne
+  Änderung 5–6 s · Umsätze als Excel 4,7 s · Vorschläge und Auffälliges neu 4–5 s · Steuerformular 2,0 s, Steuerpaket 1,3 s · Abgleich ohne
+  neue Umsätze 1,6–2,2 s · Übersicht 1,0 s und ihr Bereichswechsel 0,64 s (Erinnerungen) · Suche 0,75–0,8 s (davon 0,35 s warten auf
+  das Tippende) · Positionen 0,75 s · der Bericht für die Seite 0,5 s, ebenso jeder Excel-Export · Bereichswechsel der Planung
+  0,2–0,33 s. Alle übrigen Seiten stehen in unter 0,35 s, Scrollen ruckelt nicht (längste Pause 17 ms), Speicher 0,5–0,9 GB.
 - **Buchungsregeln: was gebucht ist, auf einen Klick** (Nutzer, 2026-12-17 – „diese kleine hellgraue Zeile überall klickbar
   machen“; die Gegenbuchungen „sollte auch so heißen“: Gegenbuchungsregeln oder Auto-Gegenbuchungen): Jede Regel nennt, wie viele
   Buchungen sie schon gebucht hat – Darlehen und Beteiligungen „N gebucht“, Kontenspiegel „N gespiegelt“, Gegenbuchungsregeln

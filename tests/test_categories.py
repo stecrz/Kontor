@@ -1,9 +1,12 @@
 """Categories: MoneyMoney is the only truth; Kontor's assignments only wait to be written there, learned patterns are only
 suggestions, and rules are proposed in MoneyMoney's syntax. All names and amounts are made up."""
 import os
+import random
 import sys
 import unittest
+from collections import Counter
 from datetime import date, timedelta
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -925,11 +928,95 @@ class WordsOfOthers(unittest.TestCase):
             n = sum(c.get(lv, 0) for c in tot.values())
             self.assertGreaterEqual(sum(c.get(lv + "_ok", 0) for c in tot.values()) / max(1, n), at, (lv, tot))
 
+    def test_a_past_without_one_is_the_past_read_anew(self):
+        """What a counterparty's past says as if one of its bookings had no category is taken off what was counted once -- the
+        same as counted anew without it, for every booking (check_pasts)."""
+        for seed in range(30):
+            check_pasts(self, seed)
+
     def test_random_suggestion_worlds(self):
         for seed in F.fuzz_seeds("Kategorisieren · Vorschläge"):
             with self.subTest(seed=seed), F.case(seed):
                 w = World(seed)
                 check_world(self, w, "seed %d (%s)" % (seed, w.describe()))
+                check_pasts(self, seed)
+
+
+def plain_past(hist, area, sign, cur):
+    """What a counterparty's past says, counted from its bookings one by one (categorize.Hints._past, as it is defined)."""
+    here = [s for s in hist if s[0] == area]
+    hist = here or hist
+    same = [s for s in hist if s[1] == sign]
+    if not same:
+        return {"reverse": C._top(s[3] for s in hist), "reverse_prior": Counter(s[3] for s in hist)} if hist else None
+    prior = Counter(s[3] for s in same)
+    out = {"n": len(same), "prior": prior, "mixed": len(prior) > 1, "amounts": {}, "words": {}, "stump": None}
+    if out["mixed"]:
+        mine = [s for s in same if s[5] == cur]
+        for s in mine:
+            out["amounts"].setdefault(s[2], Counter())[s[3]] += 1
+        out["stump"] = plain_split(mine)
+        words = {}
+        for s in same:
+            for w in (C.text_words(s[4].purpose) | C.text_words(s[4].booking_text)) - C.STOP:
+                words.setdefault(w, Counter())[s[3]] += 1
+        out["words"] = {w: c for w, c in words.items() if 2 <= sum(c.values()) < len(same)}
+    return out
+
+
+def plain_split(same):
+    """Where its categories part by the size of the amount, every split tried (categorize._stump, as it is defined)."""
+    xs = sorted(sorted(same, key=lambda s: (s[4].booking_date, s[4].id))[-C.STUMP_TEXTS:], key=lambda s: s[2])
+    best = None
+    for i in range(2, len(xs) - 1):
+        if xs[i - 1][2] == xs[i][2]:
+            continue
+        (cl, kl), (cr, kr) = (min(Counter(s[3] for s in part).items(), key=lambda ck: (-ck[1], ck[0])) for part in (xs[:i], xs[i:]))
+        if cl != cr and (best is None or kl + kr > best[0]):
+            best = (kl + kr, i)
+    if best is None or xs[best[1]][2] < C.STUMP_APART * xs[best[1] - 1][2]:
+        return None
+    i = best[1]
+    return (xs[i - 1][2] + xs[i][2]) / 2, Counter(s[3] for s in xs[:i]), Counter(s[3] for s in xs[i:]), xs[i - 1][2], xs[i][2]
+
+
+def check_pasts(test, seed):
+    """A few counterparties with many categories, amounts of two sizes, two areas, two currencies, money both ways: for every
+    booking, its counterparty's past with it and without it is the one counted anew (plain_past)."""
+    rnd = random.Random("pasts %d" % seed)
+    cats = ["Wohnen / Miete", "Wohnen / Nebenkosten", "Freizeit", "Haushalt"][:rnd.randrange(2, 5)]
+    n = rnd.choice((3, 12, 40, 90))
+    texts = ["Miete Mai", "Nebenkosten Abschlag", "Miete Garage", "Rechnung", "Nachzahlung Strom", ""]
+    rows = []
+    for i in range(1, n + 1):
+        k = rnd.randrange(len(cats))
+        amount = rnd.choice((900.0, 905.5, 950.0) if k == 0 and rnd.random() < 0.8 else (50.0, 60.0, 75.25, 900.0))
+        rows.append((i, rnd.choice(("giro", "giro", "firma", "dollar")), rnd.randrange(40), rnd.choice(("Nordhaus", "Nordhaus", "Ostwerk", "")), rnd.choice(texts),
+                     -amount if rnd.random() < 0.8 else amount, cats[k] if rnd.random() < 0.9 else "", rnd.choice(("", "DE02120300000000202051", "DE02100500000054540402"))))
+    L = world(rows, ("giro", "firma", "dollar"))
+    L.accounts["dollar"].currency = "USD"
+    area_of = {"giro": "1", "firma": "2", "dollar": "1"}
+    with mock.patch.object(C, "STUMP_TEXTS", rnd.choice((4, 9, 2000))):
+        h = C.Hints(C.empty(), L, area_of)
+        for t in L.txs:
+            area, sign, cur = area_of[t.account_uuid], -1 if t.amount < 0 else 1, h.currency(t)
+            words = {w for x in L.txs for w in C.text_words(x.purpose)}
+            for without in (False, True):
+                got = h._pasts(t, area, sign, without=without)
+                keys = h._keys(t)
+                test.assertEqual(len(got), len(keys))
+                for (kind, key), p in zip(keys, got):
+                    hist = (h.by_iban if kind == "iban" else h.by_name).get(key) or []
+                    want = plain_past([s for s in hist if not (without and s[4].id == t.id)], area, sign, cur)
+                    at = "seed %d, booking %d, %s, without it: %s" % (seed, t.id, kind, without)
+                    if want is None or "reverse" in want:
+                        test.assertEqual(p, want, at)
+                        continue
+                    test.assertEqual({k: p[k] for k in ("n", "prior", "mixed", "stump")}, {k: want[k] for k in ("n", "prior", "mixed", "stump")}, at)
+                    for w in words:
+                        test.assertEqual(p["words"].get(w), want["words"].get(w), "%s: %s" % (at, w))
+                    for c in {abs(int(round(x.amount * 100))) for x in L.txs}:
+                        test.assertEqual(p["amounts"].get(c), want["amounts"].get(c), "%s: %d" % (at, c))
 
 
 def only_aside(w, u):

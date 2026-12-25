@@ -606,6 +606,7 @@ class Hints:
         self.transfer = transfer if transfer and (assignable is None or transfer in assignable) else None
         self.by_iban: Dict[str, list] = defaultdict(list)       # counterparty IBAN -> [(area, sign, cents, category, tx, currency)]
         self.by_name: Dict[str, list] = defaultdict(list)       # its name (normalised) -> the same
+        self.rows: Dict[int, tuple] = {}                        # transaction -> its row there
         self.words: Dict[tuple, Dict[str, set]] = {}            # (area or "*", sign, word) -> category -> counterparties that had it
         self.common: Dict[tuple, Counter] = defaultdict(Counter)    # (area or "*", sign) -> categories
         self.direction: Dict[str, List[int]] = defaultdict(lambda: [0, 0])     # category -> [out, in]
@@ -638,7 +639,7 @@ class Hints:
                     still[(area, sign, party)] |= ws
             if not path or (assignable is not None and path not in assignable):
                 continue
-            s = (area, sign, abs(cents), path, t, self.currency(t))
+            s = self.rows[t.id] = (area, sign, abs(cents), path, t, self.currency(t))
             iban = (t.counter_iban or "").replace(" ", "").upper()
             if len(iban) >= 8:
                 self.by_iban[iban].append(s)
@@ -732,43 +733,31 @@ class Hints:
         return ((a.currency if a else "") or "EUR").upper()
 
     # -- the counterparty's own past ---------------------------------------------------------------------------------------
-    def _past(self, kind: str, key: str, area: str, sign: int, cur: str) -> Optional[dict]:
-        """What the counterparty's past says (kept): in this area where it has any there, else in all; amounts compared only in
-        the transaction's currency. Categories counted (Counter): all of it (prior), per amount, per word of the purpose, per
-        side of the split by amount. Made whole before it is kept (requests run side by side)."""
-        ck = (kind, key, area, sign, cur)
-        got = self._party.get(ck, False)
-        if got is not False:
-            return got
-        out = self._past_of((self.by_iban if kind == "iban" else self.by_name).get(key) or [], area, sign, cur)
-        self._party[ck] = out
-        return out
+    def _lot(self, kind: str, key: str, area: Optional[str], sign: int) -> Optional["_Lot"]:
+        """The counterparty's transactions with a category in an area (None: in all) and direction, counted once (kept) --
+        None: none. Made whole before it is kept (requests run side by side)."""
+        ck = (kind, key, area)
+        got = self._party.get(ck)
+        if got is None:
+            hist = (self.by_iban if kind == "iban" else self.by_name).get(key) or []
+            here = hist if area is None else [s for s in hist if s[0] == area]
+            got = {x: _Lot(rows) for x in (-1, 1) for rows in ([s for s in here if s[1] == x],) if rows}
+            self._party[ck] = got
+        return got.get(sign)
 
-    @staticmethod
-    def _past_of(hist: list, area: str, sign: int, cur: str) -> Optional[dict]:
-        """What a past says (see _past) -- for any part of it (Kategorisieren → Auffällig: without the transaction asked about)."""
-        here = [s for s in hist if s[0] == area]
-        hist = here or hist
-        same = [s for s in hist if s[1] == sign]
-        out: Optional[dict] = None
-        if same:
-            prior = Counter(s[3] for s in same)
-            out = {"n": len(same), "ids": {s[4].id for s in same}, "prior": prior, "mixed": len(prior) > 1, "amounts": {}, "words": {}, "stump": None}
-            if out["mixed"]:
-                mine = [s for s in same if s[5] == cur]
-                amounts: Dict[int, Counter] = defaultdict(Counter)
-                for s in mine:
-                    amounts[s[2]][s[3]] += 1
-                out["amounts"] = dict(amounts)
-                out["stump"] = _stump(mine)
-                words: Dict[str, Counter] = defaultdict(Counter)     # word of the purpose -> the categories of the transactions with it
-                for s in same:
-                    for w in (text_words(s[4].purpose) | text_words(s[4].booking_text)) - STOP:
-                        words[w][s[3]] += 1
-                out["words"] = {w: c for w, c in words.items() if 2 <= sum(c.values()) < len(same)}
-        elif hist:
-            out = {"reverse": _top(s[3] for s in hist), "reverse_prior": Counter(s[3] for s in hist)}
-        return out
+    def _past(self, kind: str, key: str, area: str, sign: int, cur: str, less: Optional[tuple] = None) -> Optional[dict]:
+        """What the counterparty's past says: in this area where it has any there, else in all; amounts compared only in the
+        transaction's currency. Categories counted (Counter): all of it (prior), per amount, per word of the purpose, per
+        side of the split by amount. less: as if this transaction of it (its row; in this area and direction) had no category
+        (Kategorisieren → Auffällig) -- taken off what was counted once: the whole past read anew for each took 25 s at
+        100,000 transactions, four times that at twice as many."""
+        for scope in (area, None):
+            same, other = self._lot(kind, key, scope, sign), self._lot(kind, key, scope, -sign)
+            if same is not None and (less is None or len(same.rows) > 1):
+                return same.past(cur, less)
+            if other is not None:
+                return {"reverse": _top(other.prior.elements()), "reverse_prior": other.prior}
+        return None
 
     @staticmethod
     def _like(sub: Counter, p: dict) -> Tuple[str, int, int, float]:
@@ -791,29 +780,27 @@ class Hints:
         if eq and sum(eq.values()) < p["n"]:
             out.append((3, "party_amount", eq, [c / 100]))
         for w in sorted(text_words(t.purpose) | text_words(t.booking_text)):
-            if w in p["words"] and self.telling(w) >= WORDS_TELLS:      # (never a word most counterparties have: a town)
-                out.append((2, "party_word", p["words"][w], [_shown(t, w)]))
+            had = p["words"].get(w)
+            if had and self.telling(w) >= WORDS_TELLS:           # (never a word most counterparties have: a town)
+                out.append((2, "party_word", had, [_shown(t, w)]))
         if p["stump"]:
-            mid, below, above, low_max, high_min, _ = p["stump"]
+            mid, below, above, low_max, high_min = p["stump"]
             if c <= low_max or c >= high_min:                    # (between the two sides: neither)
                 out.append((1, "party_below" if c < mid else "party_above", below if c < mid else above, [mid / 100]))
         return out
 
-    def _pasts(self, t: Tx, area: str, sign: int, without: Optional[int] = None) -> List[Optional[dict]]:
-        """The counterparty's past by its IBAN and by its name -- without: as if that transaction had no category (made anew)."""
-        cur = self.currency(t)
-        if without is None:
-            return [self._past(kind, key, area, sign, cur) for kind, key in self._keys(t)]
-        return [self._past_of([s for s in (self.by_iban if kind == "iban" else self.by_name).get(key) or [] if s[4].id != without], area, sign, cur)
-                for kind, key in self._keys(t)]
+    def _pasts(self, t: Tx, area: str, sign: int, without: bool = False) -> List[Optional[dict]]:
+        """The counterparty's past by its IBAN and by its name -- without: as if this transaction had no category."""
+        cur, less = self.currency(t), self.rows.get(t.id) if without else None
+        return [self._past(kind, key, area, sign, cur, less) for kind, key in self._keys(t)]
 
-    def _party_hint(self, t: Tx, area: str, sign: int, without: Optional[int] = None) -> List[tuple]:
+    def _party_hint(self, t: Tx, area: str, sign: int, pasts: Optional[List[Optional[dict]]] = None) -> List[tuple]:
         """The counterparty's past: where all of it has one category, its share; where its categories differ, those of its
         transactions that are like this one (_subsets; its whole past as the prior: one of them does not outweigh twenty
         others) -- the likeliest of these; one of them for another category (from 50 %) comes as a hint of its own (it takes
-        from the first). Only where none is like this one, all of it."""
+        from the first). Only where none is like this one, all of it. pasts: _pasts, where the caller has them."""
         best: Optional[List[tuple]] = None
-        for p in self._pasts(t, area, sign, without):
+        for p in self._pasts(t, area, sign) if pasts is None else pasts:
             if p is None:
                 continue
             if "reverse" in p:
@@ -1145,12 +1132,12 @@ class Hints:
         return ("meaning", cat, MEANING * chance(k, n), {"k": "meaning", "a": [k, n, self.names.get(like[2], "")]})
 
     # -- all together -------------------------------------------------------------------------------------------------------
-    def hints(self, t: Tx, without: Optional[int] = None) -> List[tuple]:
-        """(kind, category, how likely right, why) of each kind of hint that has one -- without meaning (see suggest); without:
-        as if that transaction (this one) had no category."""
+    def hints(self, t: Tx, pasts: Optional[List[Optional[dict]]] = None) -> List[tuple]:
+        """(kind, category, how likely right, why) of each kind of hint that has one -- without meaning (see suggest); pasts:
+        its counterparty's past, where the caller has it (_pasts: as if this transaction had no category)."""
         area, sign = str(self.area_of.get(t.account_uuid, "")), (-1 if t.amount < 0 else 1)
         own = _own(t)
-        out = self._party_hint(t, area, sign, without)
+        out = self._party_hint(t, area, sign, pasts)
         out += [h for h in (self._counter_hint(t, area), self._words_hint(t, area, sign, own), self._catname_hint(t, sign),
                             self._known_hint(t, sign), self._common_hint(area, sign)) if h]
         return out
@@ -1163,24 +1150,33 @@ def _own(t: Tx) -> frozenset:
     return frozenset(k for k in ((iban if len(iban) >= 8 else ""), nm, ("" if nm else "purpose:" + purpose_key(t.purpose, 4))) if k)
 
 
-def _stump(same: list) -> Optional[tuple]:
+def _mains(rows: Iterable[tuple]) -> List[Tuple[str, int]]:
+    """After each row (as in Hints.by_iban): the most common category up to it (among equals the first by name), how often --
+    one more of a category only ever makes that one more common."""
+    seen: Dict[str, int] = {}
+    top, most, out = "", 0, []
+    for s in rows:
+        cat = s[3]
+        k = seen[cat] = seen.get(cat, 0) + 1
+        if k > most or (k == most and cat < top):
+            top, most = cat, k
+        out.append((top, most))
+    return out
+
+
+def _stump(xs: list) -> Optional[tuple]:
     """Where the counterparty's categories part by the size of the amount (service charges below, rent above): the split
     between two amounts that leaves the most on the side of their side's category -- (split, the categories below counted,
-    those above, the largest amount below, the smallest above, the transactions it was made of); None where no split leaves
-    at least two on each side with different categories, or where that split's sides do not lie clearly apart (STUMP_APART:
-    Amazon's purchases of every size, three of six above 88 € by chance in one category, were taken as sure; night of
-    3.18.163). Its latest STUMP_TEXTS transactions."""
-    xs = sorted(sorted(same, key=lambda s: (s[4].booking_date, s[4].id))[-STUMP_TEXTS:], key=lambda s: s[2])
-    best = None
-    left: Counter = Counter()
-    right = Counter(s[3] for s in xs)
-    for i in range(1, len(xs)):
-        left[xs[i - 1][3]] += 1
-        right[xs[i - 1][3]] -= 1
-        if xs[i - 1][2] == xs[i][2] or i < 2 or len(xs) - i < 2:
+    those above, the largest amount below, the smallest above); None where no split leaves at least two on each side with
+    different categories, or where that split's sides do not lie clearly apart (STUMP_APART: Amazon's purchases of every size,
+    three of six above 88 € by chance in one category, were taken as sure; night of 3.18.163). xs: its latest STUMP_TEXTS
+    transactions, by amount."""
+    n, best = len(xs), None
+    below, above = _mains(xs), _mains(reversed(xs))
+    for i in range(2, n - 1):
+        if xs[i - 1][2] == xs[i][2]:
             continue
-        cl, kl = min(((c, k) for c, k in left.items() if k), key=lambda ck: (-ck[1], ck[0]))
-        cr, kr = min(((c, k) for c, k in right.items() if k), key=lambda ck: (-ck[1], ck[0]))
+        (cl, kl), (cr, kr) = below[i - 1], above[n - i - 1]
         if cl != cr and (best is None or kl + kr > best[0]):
             best = (kl + kr, i)
     if not best:
@@ -1188,8 +1184,95 @@ def _stump(same: list) -> Optional[tuple]:
     i = best[1]
     if xs[i][2] < STUMP_APART * xs[i - 1][2]:
         return None
-    return ((xs[i - 1][2] + xs[i][2]) / 2, Counter(s[3] for s in xs[:i]), Counter(s[3] for s in xs[i:]), xs[i - 1][2], xs[i][2],
-            frozenset(s[4].id for s in xs))
+    return ((xs[i - 1][2] + xs[i][2]) / 2, Counter(s[3] for s in xs[:i]), Counter(s[3] for s in xs[i:]), xs[i - 1][2], xs[i][2])
+
+
+class _Counts:
+    """Categories counted by something (an amount, a word) -- read one at a time (get), less one transaction of it (its keys
+    and category) and only those with at least `least` and fewer than `under` of them; never copied: a past has thousands."""
+
+    def __init__(self, counts: Dict[Any, Counter], keys: Iterable = (), cat: str = "", least: int = 1, under: Optional[int] = None):
+        self.counts, self.keys, self.cat, self.least, self.under = counts, frozenset(keys), cat, least, under
+
+    def get(self, key: Any) -> Optional[Counter]:
+        c = self.counts.get(key)
+        if c is None:
+            return None
+        if key in self.keys:
+            c = _less(c, self.cat)
+        n = sum(c.values())
+        return c if n >= self.least and (self.under is None or n < self.under) else None
+
+
+def _less(c: Counter, cat: str) -> Counter:
+    """Counted categories less one of cat (none left: without it)."""
+    c = Counter(c)
+    c[cat] -= 1
+    if not c[cat]:
+        del c[cat]
+    return c
+
+
+class _Lot:
+    """A counterparty's transactions (rows as in Hints.by_iban) in one area or all and one direction, counted once: what they
+    say (past), also as if one of them had no category -- taken off the counts, never counted anew."""
+
+    def __init__(self, rows: list):
+        self.rows = rows
+        self.prior = Counter(s[3] for s in rows)
+        self._words: Optional[Dict[str, Counter]] = None        # word of the purpose -> the categories of the transactions with it
+        self._by_cur: Dict[str, tuple] = {}                     # currency -> (amount -> categories, its latest by amount, the oldest of them, their split)
+        self._plain: Dict[str, dict] = {}                       # currency -> what all of it says
+
+    @staticmethod
+    def _of(s: tuple) -> frozenset:
+        return (text_words(s[4].purpose) | text_words(s[4].booking_text)) - STOP
+
+    def words(self) -> Dict[str, Counter]:
+        if self._words is None:
+            words: Dict[str, Counter] = defaultdict(Counter)
+            for s in self.rows:
+                for w in self._of(s):
+                    words[w][s[3]] += 1
+            self._words = dict(words)
+        return self._words
+
+    def _cur(self, cur: str) -> tuple:
+        got = self._by_cur.get(cur)
+        if got is None:
+            mine = [s for s in self.rows if s[5] == cur]
+            amounts: Dict[int, Counter] = defaultdict(Counter)
+            for s in mine:
+                amounts[s[2]][s[3]] += 1
+            late = sorted(mine, key=lambda s: (s[4].booking_date, s[4].id))[-STUMP_TEXTS - 1:]
+            spare = late[0] if len(late) > STUMP_TEXTS else None     # (the one that comes in for one taken off)
+            late.sort(key=lambda s: s[2])
+            got = self._by_cur[cur] = (dict(amounts), late, spare, _stump([s for s in late if s is not spare]))
+        return got
+
+    def past(self, cur: str, less: Optional[tuple] = None) -> dict:
+        """What it says (Hints._past) -- less: as if this row had no category."""
+        if less is None:
+            got = self._plain.get(cur)
+            if got is None:
+                got = self._plain[cur] = self._said(cur, len(self.rows), self.prior, None)
+            return got
+        return self._said(cur, len(self.rows) - 1, _less(self.prior, less[3]), less)
+
+    def _said(self, cur: str, n: int, prior: Counter, less: Optional[tuple]) -> dict:
+        out: Dict[str, Any] = {"n": n, "prior": prior, "mixed": len(prior) > 1, "amounts": _Counts({}), "words": _Counts({}), "stump": None}
+        if not out["mixed"]:
+            return out
+        amounts, late, spare, out["stump"] = self._cur(cur)
+        if less is None:
+            out.update(amounts=_Counts(amounts), words=_Counts(self.words(), least=2, under=n))
+            return out
+        out["words"] = _Counts(self.words(), self._of(less), less[3], 2, n)
+        out["amounts"] = _Counts(amounts, (less[2],) if less[5] == cur else (), less[3])
+        rest = [s for s in late if s is not less]
+        if less is not spare and len(rest) < len(late):          # (an older one than the latest: the split stays)
+            out["stump"] = _stump(rest)
+        return out
 
 
 def combine(hs: List[tuple]) -> Optional[dict]:
@@ -1458,25 +1541,26 @@ def doubt_of(h: Hints, t: Tx, cat: str) -> Optional[dict]:
             rare = True
     if not rare:
         return None
-    hs = h.hints(t, without=t.id)
+    pasts = h._pasts(t, area, sign, without=True)
+    hs = h.hints(t, pasts)
     s = combine(hs)
     if not s or s["category"] == cat or s["chance"] < DOUBT_TOP:
         return None
     if any(x[1] == cat and x[0] in ("catname", "known", "counter") for x in hs):
         return None                                      # the category's name (or what a word is known for), a counter-booking: it makes sense
-    support, base = _doubt_support(h, t, cat, area, sign)
+    support, base = _doubt_support(h, t, cat, area, sign, pasts)
     if support >= DOUBT_LOW or (not base and s["chance"] < HIGH):
         return None                                      # (only a word others had: doubted only where Kontor is sure)
     return dict(s, support=round(support, 3))
 
 
-def _doubt_support(h: Hints, t: Tx, cat: str, area: str, sign: int) -> Tuple[float, bool]:
-    """How likely cat is for t by what is comparable without t: the base is all of the counterparty's past (only in the other
+def _doubt_support(h: Hints, t: Tx, cat: str, area: str, sign: int, pasts: List[Optional[dict]]) -> Tuple[float, bool]:
+    """How likely cat is for t by what is comparable without t (pasts: its counterparty's without it): the base is all of the counterparty's past (only in the other
     direction: that) -- a smaller set of it (exactly this amount, a word of this purpose, a side of the split) counts only where
     it has cat; without a past of its own, the word other counterparties had that Kontor's suggestion rests on, and any other
     word others had where it has cat. (support, whether the counterparty's own past is the base)."""
     support, base = 0.0, False
-    for p in h._pasts(t, area, sign, without=t.id):
+    for p in pasts:
         if p is None:
             continue
         base = True

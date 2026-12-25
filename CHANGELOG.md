@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.315 (2026-12-25 14:53)
+- Kategorisieren: Auffällig rechnet bei Gegenparteien mit Tausenden Umsätzen viel schneller, gleiches Ergebnis
+- Entwicklung: Messwelt mit bis zu 300.000 Umsätzen, Messwerkzeug und ein Test, der zu schnell wachsenden Rechenaufwand findet
+
 ## 3.18.314 (2026-12-25 14:34)
 - Bedienung: Was per Tastatur den Fokus hat, ist überall deutlich umrandet – auch Schalter, Diagramme, Filter und Tabellenzellen, hell und dunkel, in jedem Farbschema
 - Bedienung: Mit Tab angesprungene Felder rutschen nicht mehr unter Titelleiste, Tabellenkopf oder Namensspalte

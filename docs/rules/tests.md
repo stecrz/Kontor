@@ -96,6 +96,20 @@ Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedac
 Installation): `--ohne-nachtlauf "<Grund>"` – steht im Commit. Ein Fall, den eine Nacht gefunden hat, kommt nach der Korrektur in
 die Liste der festen Fälle (`FOUND`, `FOUND_CLICKS` …).
 
+## Große Datenmengen (Tempo)
+Ziele bei 100.000 Umsätzen: jede Seite unter 1 s, Bereichswechsel und Suche unter 200 ms, Abgleich ohne neue Umsätze unter 2 s,
+Wachstum höchstens linear. Zwei Werkzeuge, dieselbe erfundene Welt (`tests/large_world.py`: zehn Jahre, 100 Konten, 10 Bereiche,
+300 Kategorien, 20 Immobilien mit Mietverträgen, so viele Umsätze wie verlangt):
+- **Messen, in Sekunden** (von Hand): `~/kontor-venv/bin/python .claude/tools/tempo.py 100000` – Abgleich, Bericht, Kategorisieren,
+  jede Anfrage der Seiten (Zeit, Größe), jede Seite in Chromium, Bereichswechsel, Suche, Tippen, Scrollen, Speicher. Vor und nach
+  einer Änderung auf derselben Maschine (`--json`, `--compare`), `--no-pages` nur der Dienst, `--profile "<Schritt>"` oder
+  `--profile /api/…` zeigt, wo die Zeit bleibt. Erst das Verfahren verbessern (nur Geändertes neu, einmal lesen statt je Zeile,
+  Ausschnitt statt ganzer Liste), dann einzelne Zeilen.
+- **Halten, in Rechenschritten** (`tests/test_growth.py`, je Push und nachts): keine Uhr, die unter Last wackelt. Drei Welten mit je
+  doppelt so vielen Umsätzen; was die zweite Verdopplung dazubringt, gegen das, was die erste brachte – so verdeckt der feste
+  Aufwand (Konten, Immobilien, Seite) nichts. Rot erst, wenn eine vierte, noch größere Welt den Verdacht bestätigt. Neue Anfrage einer Seite: in `large_world.requests` eintragen, dann misst und zählt
+  sie von selbst mit.
+
 **Tests werden nie gelöscht oder abgeschwächt.** Ein roter Test zeigt einen Fehler im Programm, bis sicher bewiesen ist, dass der
 Test selbst falsch war (dann mit Grund: `release.py --test-entfernt "<Name>: <warum falsch>"`, steht im Commit). `release.py`
 vergleicht die Namen aller `test_…` mit dem Stand, auf dem die Arbeit beruht; umbenannt oder verschoben mit gleichem Namen zählt
@@ -106,6 +120,10 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `fixtures.py` (erfundene Daten)
 - `suggestion_worlds.py` (Zufallswelten fürs Kategorisieren: Gegenparteien vieler Arten, Orte, Bankwörter, Kategorienamen in
   Varianten, nichts/wenig/halb/fast alles zugeordnet, etwas falsch Zugeordnetes; die wahre Kategorie jedes Umsatzes)
+- `large_world.py` (die große Welt für Tempo und Wachstum, siehe „Große Datenmengen“; ein `data_worlds.World`, also auch für jeden
+  anderen Test zu gebrauchen; `requests`: jede Anfrage der Seiten)
+- `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten;
+  ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf)
 - `program.py` (wo die Dateien des Programms liegen: `src/<bereich>/` im Suchpfad, `path()`, `files()`; `conftest.py` lädt es für pytest
   und macht auf GitHub einen fehlenden Browser zum Fehler – `KONTOR_BROWSERS`, siehe oben)
 - `test_rules`, `test_cashflow` (Abstimmung je Monat, Zufallsläufe; dazu die Steuer: `TurnOfYear` – Jahreswechsel –, `Leases` – Mietverträge: Miete je Stufe mit Umsatzsteuer, Fälligkeit mit Feiertagen, Soll/Ist auf den Cent, Zahler mehrerer Verträge einmal, Index/Staffel/fester Satz bis zum Eintragen, Zufallsläufe mit eigenem Nachtjob –, `VatReturn` – Umsatzsteuer-Voranmeldung: Kennzahlen auf den Cent, Fristen mit Feiertagen, Vorsteuer nach Rechnungsdatum, Soll/Ist, Quartal = Summe der Monate, abgegeben/geändert; Zufallsläufe mit eigenem Nachtjob; `RentalForm` – Anlage V: die Rechenbeispiele aus ELSTERs Anleitung auf den Euro, Miete nach Mietvertrag geteilt, Hausgeld und Rücklage, § 82b, Umsatzsteuer, Zeilen je Jahr, Summe der Zeilen = Ergebnis der Steuerseite, Zufallsläufe; in jeder Datenwelt `check_forms`; das Paket für den Steuerberater in `test_e2e` – Dienst und Seite – und in jeder Datenwelt `check_tax_package`); in `test_rules` auch der Textkatalog (`CatalogTests`: jeder genutzte Schlüssel mit Deutsch und Englisch, kein Schlüssel, den nichts nutzt, Einzahl/Mehrzahl nur über `tn`/`trn`, was die Seite über Kontor selbst sagt – Netz, Anmeldung, Freigabe –, gleiche Wörter für dasselbe) und `web/app.css` (jedes `var(--x)` hat seine Definition, keine unsichtbar vergrößerte Tippfläche)
