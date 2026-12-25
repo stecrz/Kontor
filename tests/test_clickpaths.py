@@ -120,6 +120,8 @@ FOUND_CLICKS += [816183013]     # (that night, under load only): the answer's en
 FOUND_CLICKS += [206592213, 194420796, 654109755]     # the night of 3.18.299: the search's options pressed under a filter's open panel
                                 # (the walk's own); a button held long enough did nothing (the page busy as it was let go); the running
                                 # line fed without what Kontor sends first (the walk's own; nine more alike)
+FOUND_CLICKS += [307]           # 3.18.323 (no night: run by hand; iPhone, before MoneyMoney is connected): the quick search led to a setting
+                                # whose place is not there yet (an area's e-mail) and marked nothing
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -835,6 +837,7 @@ class Walk:
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.count["✕ auf neuer Zeile"] = 0
         self.count["Schnellsuche: gesprungen"] = self.count["Schnellsuche: geschlossen"] = self.count["Schnellsuche: während die Seite aufgeht"] = 0
+        self.count["Assistent auf/zu, die Seite bleibt an ihrer Stelle"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
@@ -2383,7 +2386,13 @@ class Walk:
                 and random.Random("kb %d %d" % (self.c.seed, self.n)).random() < 0.5):
             self.note("Empfohlene Kategorien auf")
             self.js("document.querySelector('details.kb > summary').click()"); self.pg.wait_for_timeout(150)
-        self.note("Assistent " + ("zu" if self.js("AS.open") else "auf"))
+        # ... the page scrolled down some way first (its own stream): it stands there still, the panel beside it or gone, its charts
+        # drawn anew at the new width -- once it slid up while they were lower for a moment (a run on GitHub, 3.18.321)
+        far = random.Random("panel place %d %d" % (self.c.seed, self.n)).random() if self.c.seed not in FOUND_CLICKS else 1          # (those walk as they did)
+        if far < 0.5:
+            self.js("f => { freePlace(); pageTo(f * (pageScroller().scrollHeight - pageScroller().clientHeight)); }", 0.3 + 1.4 * far); self.settle()
+        self.note("Assistent " + ("zu" if self.js("AS.open") else "auf") + (", die Seite bei %d %%" % (30 + 140 * far) if far < 0.5 else ""))
+        y0 = self.js("[pageY(), S.tab, location.hash]")
         loc = self.pg.locator("#assist-btn")
         if self.js("!!document.querySelector('#assist-btn').getClientRects().length"):
             loc.tap(timeout=4000) if self.mobile else loc.click(timeout=4000)
@@ -2392,6 +2401,11 @@ class Walk:
         self.pg.wait_for_timeout(250)
         if self.settle():
             self.check()
+            if far < 0.5:
+                held = "y => Math.abs(pageY() - Math.min(y, pageScroller().scrollHeight - pageScroller().clientHeight)) <= 2"
+                if self.js("[S.tab, location.hash]") == y0[1:] and not self.until(held, 5, y0[0]):
+                    self.problem("Assistent auf/zu: die Seite steht bei %s statt %s" % (self.js("pageY()"), y0[0]))
+                self.count["Assistent auf/zu, die Seite bleibt an ihrer Stelle"] += 1
 
     def read_line_case(self):
         """The running line of an answer, fed a random run of its events (as the page gets them): "Liest ein … N %" stands in

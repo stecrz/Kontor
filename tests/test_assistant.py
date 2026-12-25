@@ -3326,8 +3326,9 @@ class Tools(_Assist):
         rt = os.path.dirname(self.a.ai.runtime()["path"])
         open(os.path.join(rt, "record"), "w").close()
         log_ = os.path.join(rt, "primes.jsonl")
-        # (whole lines only: the stand-in may be writing the next one -- read half, it is no JSON yet; a CI run of 3.18.159)
-        primes = lambda: [json.loads(x) for x in open(log_) if x.endswith("\n")] if os.path.exists(log_) else []
+        # (whole lines only: the stand-in may be writing the next one -- read half, it is no JSON yet; a CI run of 3.18.159. Read in
+        # one go: line by line, its first half ended the file and its second then came as a line of its own)
+        primes = lambda: [json.loads(x) for x in open(log_).read().splitlines(True) if x.endswith("\n")] if os.path.exists(log_) else []
         until = lambda f: next((True for _ in range(300) if f() or time.sleep(0.05)), False)
         still = lambda: self.a._priming is None
         self.assertEqual(self.a.ai.state, "stopped")
@@ -8776,14 +8777,18 @@ class Browser(unittest.TestCase):
                 pg.evaluate("asShow(true)"); pg.wait_for_timeout(600); T.quiet(pg)          # (its conversations loaded: nothing drawn anew under the wheel)
                 # ... and the charts drawn as wide as they now may be: until then they are only shrunk and the page is shorter -- the wheel ended at 490 (seen on GitHub)
                 T.until(pg, "document.querySelector('main').clientWidth < %d && $$('.cf-charts svg').every(s => Math.abs(s.viewBox.baseVal.width - s.clientWidth) < 2)" % wide)
+                # ... and the page at rest there: what still moved it back to its place is through
+                rest = """() => new Promise(done => { let was = '', n = 0; const f = () => { const m = document.querySelector('main'), now = [m.clientWidth, m.scrollHeight, m.scrollTop, document.scrollingElement.scrollTop].join();
+                  n = now === was && !document.getAnimations().some(a => a.playState === 'running' && a.effect.target === m) ? n + 1 : 0; was = now; n > 8 ? done(true) : requestAnimationFrame(f); }; f(); })"""
+                pg.evaluate(rest)
                 doc, main, over, h, vh = pg.evaluate("[document.scrollingElement.scrollTop, document.querySelector('main').scrollTop, getComputedStyle(document.querySelector('main')).overflowY, document.querySelector('main').clientHeight, innerHeight]")
-                self.assertEqual((doc, over, h), (0, "auto", vh)); self.assertLessEqual(abs(main - y0), 150, (main, y0))
+                self.assertEqual((doc, over, h), (0, "auto", vh)); self.assertLessEqual(abs(main - y0), 1, (main, y0))          # (once up to 150 were let pass: the page had slid up)
                 pg.mouse.move(500, 500); pg.mouse.wheel(0, 400); pg.wait_for_timeout(500)
                 doc, main2, top = pg.evaluate("[document.scrollingElement.scrollTop, document.querySelector('main').scrollTop, document.querySelector('.topbar').getBoundingClientRect().top]")
                 self.assertEqual((doc, top), (0, 0)); self.assertGreater(main2, main)
-                pg.evaluate("asShow(false)"); pg.wait_for_timeout(600)
-                doc, main3 = pg.evaluate("[document.scrollingElement.scrollTop, document.querySelector('main').scrollTop]")
-                self.assertEqual(main3, 0); self.assertGreater(doc, 300)
+                pg.evaluate("asShow(false)"); pg.wait_for_timeout(600); pg.evaluate(rest)
+                doc, main3, most = pg.evaluate("[document.scrollingElement.scrollTop, document.querySelector('main').scrollTop, document.scrollingElement.scrollHeight - innerHeight]")
+                self.assertEqual(main3, 0); self.assertGreater(doc, 300); self.assertLessEqual(abs(doc - min(main2, most)), 1, (doc, main2, most))
                 self.assertEqual(errors, [])
                 b.close()
         finally:

@@ -274,6 +274,35 @@ class SeekBrowserTest(unittest.TestCase):
         # it only looks: nothing was sent to Kontor that changes anything
         self.assertEqual([p for p in self.posts if not p.startswith(("api/rules/preview", "api/assistant/listen"))], [])          # (what a rule would book, worked out for its page; the model for dictating loaded with the assistant)
 
+    def test_before_moneymoney_is_connected(self):
+        """No account, no area yet: the places of some settings are not on their page -- what the page says instead is marked (once
+        nothing at all: the areas' legal form, their letterhead and more; click path 307)."""
+        d = os.path.join(self.dir, "leer"); os.makedirs(d)
+        store = T.new_store(d)
+        store.save("config.json", {"dry_run": True, "notifications": False, "updates": {"check_mode": "aus"}, "schedule": {"automatic": False}, "ui": {"port": 0}})
+        self.addCleanup(T.reset_mock)
+        T.MockBridge.state = {"accounts": [], "txs": []}
+        app = T.App(store, d, bridge_factory=T.MockBridge); self.addCleanup(app.stop.set)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), T.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        self.base = "http://127.0.0.1:%d/" % srv.server_address[1]          # (this test's own)
+        pg = self.page(sign_in=False)
+        pg.wait_for_selector("#login-pw2"); pg.fill("#login-pw", PASSWORD); pg.fill("#login-pw2", PASSWORD); pg.click("#login-btn")
+        T.wait_shell(pg); T.until(pg, "S.CFG && S.tab && asDrawn() && !S.KONTEN.length")
+        seen = pg.evaluate("""async () => { const out = [];
+          for (const to of [...new Set(seekItems().filter(x => x.mark).map(x => x.to))]) { go(to);
+            for (let i = 0; i < 200; i++) { await new Promise(r => setTimeout(r, 50)); if (location.hash === to && !ROUTE_LIVE && asDrawn() && !$('#main .spin')) break; }
+            await new Promise(r => setTimeout(r, 250));
+            for (const it of seekItems().filter(x => x.mark && x.to === to)) { const e = await it.mark(true); out.push([it.id, e && e.length && e[0].getClientRects().length ? e[0].textContent.trim() : '']); } }
+          return out; }""")
+        self.assertGreater(len(seen), 150)
+        self.assertEqual([i for i, text in seen if not text], [])
+        self.assertIn(i18n._load()["noch_keine_konten_geladen_zuerst"][0][:24], dict(seen)["s:accounts/areas:lh_email"])
+        r = pg.evaluate(JUMP, "s:accounts/areas:lh_email")          # ... and led there by the search itself
+        self.assertTrue(r and r[0] >= 0 and r[3], r)
+        self.assertEqual(self.errors, [])
+
     def test_every_place_is_opened_and_marked_1(self):
         self.jumps(0, 3)
 
@@ -431,6 +460,22 @@ class SeekBrowserTest(unittest.TestCase):
         T.until(pg, "location.hash === '#settings/access' && !!document.querySelector('.seek-hit') && !document.querySelector('.side.open')")
         self.assertEqual(self.errors, [])
 
+    def test_a_position_without_a_figure_in_the_months_shown(self):
+        """A position of the cash flow whose figures all lie before the first month shown (a house bought two years ago): the table
+        leaves its row out -- the jump shows the empty rows, the row marked; once it led to a table without it."""
+        pg = self.page()
+        name = pg.evaluate("""() => { const b = B(), at = new Set(cols(b).flatMap(c => c.months)), z = cfSecs(b).flatMap(s => s.rows).find(z => !z.members && zLabel(z) && !z.nw);
+          for (const x of [z, ...(z.details || [])]) { for (const m of Object.keys(x.amounts || {})) if (at.has(m)) x.amounts[m] = 0; if (x.plan) x.plan.amounts = {}; }
+          CF.vals = CF.dets = null; S.all = false; return z.mlabel || zLabel(z); }""")
+        pg.evaluate("go('#cashflow')"); T.until(pg, "location.hash === '#cashflow' && asDrawn()")
+        self.open(pg)
+        pg.keyboard.type(name)
+        i = pg.evaluate("n => SEEK.rows.findIndex(r => r.id === 'c:' + n)", name); self.assertGreaterEqual(i, 0)
+        pg.click(".seek-i[data-n='%d']" % i)
+        T.until(pg, "!!document.querySelector('#main .seek-hit') && S.all && document.querySelector('#alle-zeilen').checked")
+        self.assertIn(name.split(" › ")[-1], pg.evaluate("[...document.querySelectorAll('#main .seek-hit')].map(e => e.innerText.trim()).join()"))
+        self.assertEqual(self.errors, [])
+
     def test_opened_while_a_page_is_on_its_way(self):
         """The quick search opened right after a page was asked for -- one that shortens its own address as it opens (?tab=leases) --
         stays open and takes what is typed; gone back to another page it closes."""
@@ -522,6 +567,7 @@ class SeekBrowserTest(unittest.TestCase):
     def test_ask_the_assistant(self):
         """The last entry asks what was typed; what stands in the assistant's own field stays there."""
         pg = self.page()
+        T.until(pg, "asOn()")          # (what the assistant can do is known a moment after the page: until then nothing offers it, and nothing opens)
         pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
         pg.fill("#as-in", "ein Entwurf")
         self.open(pg)

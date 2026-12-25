@@ -1001,6 +1001,45 @@ class StandardsTest(unittest.TestCase):
         finally:
             C.tearDownClass()
 
+    def test_what_was_searched_is_taken_back(self):
+        """The search of the transactions, its hits come and the page drawn anew with them: ⌘Z takes back what was typed last (found
+        on GitHub's Mac, in the Mac app: each redraw put a new field there, which knew of nothing to take back). In Safari's engine;
+        Chrome forgets it with any field moved -- the field is the same one there, too. Its button's "and / or" goes on following
+        what stands in the field; the search set otherwise (a filter cleared) stands in it."""
+        import data_worlds as D
+        from datetime import datetime
+        from test_data_worlds import PASSWORD as PW, Running
+        w = D.World("lang"); run = Running(w)
+        done = "!UFQ.timer && !ROUTE_LIVE && S.uf.q === document.querySelector('#uf-q').value"
+        try:
+            with _playwright()() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    ctx = b.new_context(**DEVICES["mac"]); pg = ctx.new_page()
+                    ctx.clock.set_system_time(datetime(w.today.year, w.today.month, w.today.day, 11, 0))
+                    pg.goto(run.base + "/"); pg.fill("#login-pw", PW); pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000); settle(pg)
+                    pg.evaluate("location.hash = '#transactions'"); settle(pg)
+                    pg.focus("#uf-q"); pg.evaluate("window.__q = document.querySelector('#uf-q')")
+                    value = lambda: pg.evaluate("[document.activeElement === window.__q, window.__q === document.querySelector('#uf-q'), window.__q.value, S.uf.q, document.querySelector('#ufq-join').disabled]")
+                    for text in ("mie", "bank"):
+                        pg.keyboard.press("Control+a"); pg.keyboard.insert_text(text); pg.wait_for_timeout(450); pg.wait_for_function(done); settle(pg)
+                        self.assertEqual(value(), [True, True, text, text, False], engine)
+                    if engine == "webkit":
+                        pg.keyboard.press("Control+z"); pg.wait_for_timeout(450); pg.wait_for_function(done); settle(pg)
+                        self.assertEqual(value(), [True, True, "mie", "mie", False], engine)
+                    pg.keyboard.press("Control+a"); pg.keyboard.press("Backspace"); pg.wait_for_timeout(450); pg.wait_for_function(done); settle(pg)
+                    self.assertEqual(value(), [True, True, "", "", True], engine)
+                    pg.keyboard.type("x"); pg.evaluate("ufqDrop(); S.uf.q = 'miete'; route()"); settle(pg)          # (set otherwise, the field still focused)
+                    self.assertEqual(pg.evaluate("[document.activeElement.id, document.querySelector('#uf-q').value]"), ["uf-q", "miete"], engine)
+                    b.close()
+        finally:
+            run.close()
+
     def test_a_switch_worked_by_the_keyboard_keeps_the_focus(self):
         """Every switch and tick box of the pages with figures, reached and seen with the keyboard (the hidden accounts' in the
         balance sheet's heading was drawn as nothing: no key reached it), pressed twice with Space: the page is drawn anew, the

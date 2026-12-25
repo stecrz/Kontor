@@ -186,7 +186,7 @@ class InTheApp(OnMac):
     @staticmethod
     def seen(cond, value="true"):
         """Waits (up to 10 s) until it holds: the value then, else what stands there."""
-        return {"js": UNTIL + "const ok = await until(() => %s); return ok ? %s : ['not so', %s, document.activeElement.id];" % (cond, value, HERE_NOW)}
+        return {"js": UNTIL + "const ok = await until(() => %s); return ok ? %s : ['not so', %s, document.activeElement.id, String(document.activeElement.value || '').slice(0, 40)];" % (cond, value, HERE_NOW)}
 
     def test_the_menu_as_the_page_gives_it(self):
         """Every command of the page once in the menu, with its words and its key, on or off as the page says; the menus in macOS's
@@ -234,6 +234,9 @@ class InTheApp(OnMac):
             steps += [{"key": str(i), "mods": "⌘"}, {"js": UNTIL + "const h = cmds().find(c => c.id === 'page%d').href; return await until(() => location.hash === h && !document.querySelector('#main .loading')) || [h, location.hash];" % i}]
         steps += [{"key": "[", "mods": "⌘"}, self.seen("location.hash === cmds().find(c => c.id === 'page5').href"), {"key": "]", "mods": "⌘"}, self.seen("location.hash === cmds().find(c => c.id === 'page6').href"),
                   {"key": "k", "mods": "⌘"}, self.seen("AS.open"), {"key": "k", "mods": "⌘"}, self.seen("!AS.open"),
+                  # the quick search over everything: open once with the field focused; another command and it gives way
+                  {"key": "k", "mods": "⇧⌘"}, self.seen("document.querySelector('#seek') && document.activeElement.closest('#seek')"), {"key": "k", "mods": "⌘"}, self.seen("AS.open && !document.querySelector('#seek')"),
+                  {"key": "k", "mods": "⌘"}, self.seen("!AS.open"),
                   self.at("accounts/rules"),
                   {"key": "s", "mods": "⌘"}, {"js": "return window.__n.save;"},                                   # nothing changed: nothing saved
                   {"js": UNTIL + "const d = document.querySelector('.co-card'); d.open = true; const f = d.querySelector('.c-sw'); f.focus(); f.select(); return document.activeElement === f;"},
@@ -280,6 +283,8 @@ class InTheApp(OnMac):
             # search has drawn the page anew: the field stays the same one, so what was typed is still taken back)
             {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyz'" % field), {"wait": 600}, {"key": "v", "mods": "⌘"}, self.seen("%s.value === 'xyzxyz'" % field, "%s.value" % field), {"wait": 600}, {"key": "z", "mods": "⌘"},
             {"js": UNTIL + "return await until(() => %s.value === 'xyz') || ['not so', %s.value];" % (field, field)},
+            # ... and done again, the hits come and the page drawn anew in between (once each redraw put a new field there, which knew of nothing to take back)
+            {"wait": 1500}, {"key": "z", "mods": "⇧⌘"}, self.seen("%s.value === 'xyzxyz'" % field),
             {"key": "a", "mods": "⌘"}, {"key": "delete"}, self.seen("%s.value === '' && document.querySelector('#ums-rows tr[data-id] td.c-name')" % field),
             # a booking's side window: first a picture while its field is typed in, then outside
             {"js": UNTIL + "const u = UMS.transactions.find(x => x.id > 0); await openDrawer(u.id); window.__tx = u.id; return await until(() => document.querySelector('#drawer.open #dr-ext'));"},

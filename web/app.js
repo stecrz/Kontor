@@ -5539,8 +5539,12 @@ const pageKeep = () => { if (pageDocked() === PAGE_DOCKED) PAGE_Y = pageY(); };
 function pageHandover() {
   const now = pageDocked(); if (now === PAGE_DOCKED) return;
   const m = $('main'), doc = document.scrollingElement;
-  if (now) { doc.scrollTop = 0; m.scrollTop = PAGE_Y; } else doc.scrollTop = PAGE_Y;
+  const y = STAY.off ? STAY.y : PAGE_Y;          // (a page only just opened: the place it is still to come to)
+  if (now) { doc.scrollTop = 0; m.scrollTop = y; } else doc.scrollTop = y;
   PAGE_DOCKED = now;
+  // the page beside it is narrower: its charts are lower for a moment, until they are drawn anew -- the page, too short for its
+  // place then, slid up and stayed there
+  if (!PRINT.on) holdPlace(y);
 }
 window.addEventListener('scroll', pageKeep, {passive: true}); $('main').addEventListener('scroll', pageKeep, {passive: true});
 // the bar on top: see-through while nothing lies under it, glass once the page scrolls under it (a colour scheme: app.css, under-bar).
@@ -12536,7 +12540,8 @@ function seekSets() {
   return out;
 }
 // where a setting stands on the page drawn: every place shown with its text -- folded away with only one there: unfolded; else
-// (last: nothing more to come) the part it belongs to
+// (last: nothing more to come) the part it belongs to -- or, without that too (MoneyMoney not connected yet: no area, no account),
+// what the page says instead
 function seekPlace(k, up, last) {
   const main = $('#main'), want = asNorm(seekLabel(k)); if (!want) return null;
   const all = $$('label, h2, h3, h4, legend, summary, th, b, .co-l, .as-wk-l', main).map(el => [el, asLabel(el)]);
@@ -12545,7 +12550,9 @@ function seekPlace(k, up, last) {
   const seen = els.filter(el => el.getClientRects().length && !seekFolds(el).some(d => !d.open));          // (what is folded away has a box all the same)
   if (seen.length) return seen.slice(0, 40).flatMap(seekBox);
   if (els.length === 1) { seekFolds(els[0]).forEach(d => { d.open = true; }); if (els[0].getClientRects().length) return seekBox(els[0]); }
-  return last && up ? seekPlace(up, '', true) : null;
+  if (last && up) return seekPlace(up, '', true);
+  const said = last && ['.empty', '.note', '.card'].flatMap(s => $$(s, main)).find(el => el.getClientRects().length);
+  return said ? [said] : null;
 }
 function seekFolds(el) { const out = []; for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) { const s = $(':scope > summary', d); if (!s || !s.contains(el)) out.push(d); } return out; }
 // what is marked with a text: a list's row as a whole, a form's label with its field beside it
@@ -12966,10 +12973,10 @@ const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking
 // rules, pictures): they change heights above that place, or only they make the page long enough for it. Until the user
 // scrolls, taps or types (or a few seconds pass) the page is held there; freePlace() where it is led elsewhere (a reference).
-const STAY = {off: null};
+const STAY = {off: null, y: 0};
 function freePlace() { const off = STAY.off; STAY.off = null; if (off) off(); }
 function holdPlace(y) {
-  freePlace();
+  freePlace(); STAY.y = y;
   const box = $('#main').firstElementChild;
   if (!(y > 0) || !box || typeof ResizeObserver !== 'function') return;
   const evs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
@@ -15144,13 +15151,16 @@ async function asLocate(mark) {          // ... looked for, opening what hides i
   const want = asNorm(mark.text), D = B(), isRow = hit && (hit.what === 'row' || hit.what === 'figure');
   // a row of that very name the tables have but do not show (inside a closed group): it is what is meant, before a card or button of the same name
   const hidden = !isRow && D && (S.tab === 'balance' ? D.balance.rows.some(r => !r.group && asNorm(r.name) === want)
-    : (S.tab === 'cashflow' || S.tab === 'planning') && D.cashflow.sections.some(x => x.rows.some(z => [z.row, z.row.split(' / ').pop()].concat((z.details || []).map(d => (d.category || '').split(' / ').pop())).some(n => asNorm(n) === want))));
+    : (S.tab === 'cashflow' || S.tab === 'planning') && D.cashflow.sections.some(x => x.rows.some(z => [z.row, z.row.split(' / ').pop(), zLabel(z)].concat((z.details || []).map(d => (d.category || '').split(' / ').pop())).some(n => asNorm(n) === want))));
   const vague = !hit || hidden || !hit.exact && !isRow;          // nothing, or only something that sounds alike
   if (vague && (S.tab === 'cashflow' || S.tab === 'planning') && cfLevel() < 3) {          // the table opened all the way, then looked for again
     S[S.tab === 'planning' ? 'planEbene' : 'cfEbene'] = 3; S.cfTog = {}; await route(); hit = asFind(mark.text, mark.column);
   } else if (vague && S.tab === 'balance' && B() && (B().balance.rows.some(r => r.group && !(S.posOpen || {})[r.role])
              || (Object.keys((B().balance.equity_ratio || {}).months || {}).length && !(S.posOpen || {})._kennzahlen))) {          // an account: the positions opened -- a key figure (Eigenkapitalquote): those under net worth too (a night of 3.18.146)
     S.posOpen = S.posOpen || {}; B().balance.rows.forEach(r => { if (r.group) S.posOpen[r.role] = true; }); S.posOpen._kennzahlen = true; await route(); hit = asFind(mark.text, mark.column);
+  }
+  if (hidden && !S.all && (S.tab === 'cashflow' || S.tab === 'planning') && !(hit && (hit.what === 'row' || hit.what === 'figure'))) {          // still not there: a row without a figure in the months shown -- "Leere Zeilen" on
+    S.all = true; await route(); hit = asFind(mark.text, mark.column);
   }
   return hit;
 }
