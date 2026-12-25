@@ -128,7 +128,7 @@ WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "emp
 MAC_SIZES = [(1440, 900), (1512, 945), (1280, 800)]          # a 14-inch MacBook, the window nearly full screen (and a bit smaller)
 LOW_HEIGHTS = (560, 620, 680)          # now and then at night a window lower than the screen (Case: drawn from the number alone)
 # pages that only show (a click there opens, folds or picks a view -- never changes data); the others hold forms
-SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "categories", "bookings")
+SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "accounting", "transactions", "categories", "bookings")
 # switches of a view, safe to click anywhere (the choice of an area, months or years, levels, periods, ranges ...)
 # the mark beside "KI-Assistent" (asBadge): what is drawn, and whether it is what the assistant is at now
 MARKS = "[...document.querySelectorAll('.asb')].map(d => d.parentElement.id + ':' + d.className).join(', ')"
@@ -820,6 +820,9 @@ class Case:
         # bookings by hand that were not made or are unclear, above the transactions and Eingetragen (dropped with a button held:
         # do_hold): now and then at night, drawn from the number alone as above
         self.hands = not fixed and seed not in FOUND_CLICKS and self.kind == "test" and random.Random("by hand %d" % seed).random() < 0.4
+        # Buchhaltung: files of the companies there, some with lines nobody could read; now and then at night a step of its own on such a
+        # file (corrected, taken back, its period, its kind), drawn from the number and the step alone as above (Walk.walk, do_books)
+        self.books = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("books %d" % seed).random() < 0.35
         # the window narrower and wide again at the Mac, the list of Umsätze & Belege scrolled down: now and then at night a step of
         # its own after the others, drawn from the number and the step alone as above (Walk.walk, do_width)
         self.widths = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("width %d" % seed).random() < 0.3
@@ -1241,6 +1244,14 @@ class Walk:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
                     self.do_new_investment(random.Random("new investment way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.books and len(self.problems) < 8 and random.Random("books %d %d" % (self.c.seed, self.n)).random() < 0.2:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_books(random.Random("books way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -3280,6 +3291,63 @@ class Walk:
         self.count["Neue Investition"] = self.count.get("Neue Investition", 0) + 1
         self.settle()
 
+    def do_books(self, rnd):
+        """Buchhaltung: a file opened from the list of its company, then one thing after the other said about it -- a line that did not read
+        corrected, left out, taken back; its period, its kind. After each the page shows what Kontor holds: as many open lines, the same
+        deviation, the file still there."""
+        books = self.app.books
+        self.js("location.hash = '#accounting'")
+        if not self.until("S.tab === 'accounting' && !document.querySelector('#main .loading') && (!!document.querySelector('#bu-ent') || !!document.querySelector('#main .card'))", 8):
+            return self.problem("Buchhaltung öffnet nicht")
+        if not books.entries():
+            return self.settle()
+        e = rnd.choice(books.entries())
+        self.pg.select_option("#bu-ent", e["area"], timeout=4000)
+        link = "#main .bu-t a[href='#accounting/%s']" % e["id"]
+        if not self.until("s => !!document.querySelector(s)", 8, link):
+            return self.problem("Buchhaltung: %s fehlt in der Liste ihrer Gesellschaft" % e["name"])
+        self.note("Buchhaltung: %s" % e["name"])
+        self.pg.click(link, timeout=4000)
+        shown = "id => S.sub === id && !!BU.file && BU.file.id === id && !!document.querySelector('#bu-kind') && !document.querySelector('#main .loading')"
+        if not self.until(shown, 8, e["id"]):
+            return self.problem("Buchhaltung: %s öffnet nicht" % e["name"])
+        for _ in range(rnd.randint(1, 4)):
+            self.settle(); self.check()
+            left, back = self.js("document.querySelectorAll('.bu-take').length"), self.js("document.querySelectorAll('.bu-undo').length")
+            what = rnd.choice(["take", "take", "out"] * bool(left) + ["undo"] * bool(back) + ["to", "kind"])
+            self.note(what)
+            if what == "take":
+                row = self.pg.locator(".bu-open tbody tr:has(.bu-take)").nth(rnd.randrange(left))
+                row.locator(".bu-v").fill(rnd.choice(["0", "12,34", "1.234,56", "987654"]))
+                if row.locator(".bu-no").count():
+                    row.locator(".bu-no").fill("4999")
+                if row.locator(".bu-sh").count():
+                    row.locator(".bu-sh").select_option(rnd.choice(["1", "-1"]))
+                row.locator(".bu-take").click(timeout=4000)
+            elif what in ("out", "undo"):
+                self.pg.locator(".bu-" + what).nth(rnd.randrange(left if what == "out" else back)).click(timeout=4000)
+            elif what == "to":
+                self.pg.fill("#bu-to", "2026-%02d" % rnd.randint(1, 12)); self.pg.dispatch_event("#bu-to", "change")
+            else:
+                self.pg.select_option("#bu-kind", rnd.choice(["susa", "bwa", "proof"]))
+            now = lambda: books.of(e["id"])
+            same = """x => S.sub === x.id && !!BU.file && BU.file.kind === x.kind && (BU.file.to || '') === x.to && BU.file.unsure.filter(u => !u.fixed).length === x.open
+                && document.querySelector('#bu-kind').value === x.kind && document.querySelectorAll('.bu-open tbody tr').length === BU.file.unsure.filter(u => !(BU.file.which_side && u.why === 'side')).length"""
+            end = time.time() + 8
+            while True:                                  # (the click's request under way: what Kontor holds changes meanwhile)
+                r, x = books.read(e["id"]), now()
+                want = {"id": e["id"], "kind": r["kind"], "to": r.get("to") or "", "open": len([u for u in r["unsure"] if not u.get("fixed")])}
+                if self.js(same, want):
+                    break
+                if time.time() > end:
+                    return self.problem("Buchhaltung, %s (%s): die Seite zeigt nicht, was Kontor hat: %s, %s" % (e["name"], what, want, x.get("said")))
+                self.pg.wait_for_timeout(100)
+        self.snaps.clear(); self.latest.clear()          # (what the list shows has changed)
+        if self.ref:
+            self.ref["stale"] = True
+        self.count["Buchhaltung"] = self.count.get("Buchhaltung", 0) + 1
+        self.settle()
+
     def do_hold(self, rnd):
         """A button to hold (what writes to MoneyMoney: Freigeben, Kategorie zuweisen, Meine eintragen, Rückgängig, In MoneyMoney
         buchen, the assistant's card): a plain click or a press let go early does nothing -- the click says how it goes --, held long
@@ -4030,10 +4098,27 @@ class _Kontor:
         app.do_run(False, True)
         if c.hands and app.ledger is not None:
             self.by_hand_open(app, day)
+        if c.books:
+            self.books_of(app, random.Random("books of %d" % c.seed))
         if c.assistant:
             import test_assistant as TA
             TA.install(app)
         return app, store, day
+
+    def books_of(self, app, rnd):
+        """Bookkeeping files of the world's companies, made up: some with figures nobody can read, a list whose signs nobody explains."""
+        import accounting_worlds as AW
+        for area in list(service.accounting_areas(app))[:3]:
+            co = AW.Company(rnd.randrange(10 ** 6))
+            for n in range(rnd.randint(0, 3)):
+                if rnd.random() < 0.3:
+                    rows, name = AW.income_statement(co, n + 1, None)[0], "BWA %d.xlsx" % n
+                else:
+                    how = rnd.choice([dict(bal="marked", opening="marked"), dict(bal="signed", opening="", turnover=False, sums=False)])
+                    rows, name = AW.trial_balance(co, n + 1, rnd, **how)[0], "SuSa mit einem recht langen Dateinamen %d.xlsx" % n
+                    at = {i for i, r in enumerate(rows) if r and r[0] and r[0][0] == "a" and rnd.random() < 0.1}
+                    rows = [[("t", "1.2?4,56") if i in at and v and v[0] == "c" else v for v in r] for i, r in enumerate(rows)]
+                app.books.add(area, name, AW.as_excel(rows))
 
     def by_hand_open(self, app, day):
         import hand_queue

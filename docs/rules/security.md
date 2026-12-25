@@ -113,6 +113,23 @@ Dateien: access.py, storage.py
   Browsers (`LS`) hält nie Namen, Beträge oder ISINs – von der gespeicherten Ansicht der Bilanz nur Positionen, Zeiträume und, für
   aufgeklappte Depots, MoneyMoneys Kennung des Kontos (`test_e2e.PageLogicBrowserTest`).
 
+## Buchhaltungsdateien
+Dateien: accounting.py, accounting_files.py, service.py (_buchhaltung)
+
+- Nur Dateien, die der Nutzer lädt (CSV, Excel, PDF; höchstens 15 MB, 2.000 Dateien) – kein Abruf, kein Weg nach außen. CSV und Excel
+  liest Kontor selbst (`table_text`, dessen Grenzen), eine PDF nur der abgeschirmte Helfer der Texterkennung
+  (`receipt_text.layout_of`); nichts darin wird ausgeführt oder ausgewertet, ein Fehlschlag lässt nichts liegen; das Lesen selbst ist begrenzt (`MAX_SECONDS`,
+  `MAX_LINES`, `MAX_PERIODS`).
+- Original, Tabelle und Gelesenes liegen verschlüsselt unter `accounting/` (`storage.ENC_DIRS`), die Liste in `accounting.json`. Die
+  Datei auf der Platte heißt nach einer Kennung aus 16 Hexzeichen, nie nach dem Namen des Nutzers; eine Anfrage nennt nur diese Kennung
+  (`ID`), nie einen Pfad. Das Original geht nur als Download hinaus (`application/octet-stream`, `attachment`), nie zur Anzeige.
+- Protokoll: dass etwas geladen, geändert oder gelöscht wurde, mit Art, Dateityp und Größe – nie Dateiname, Gesellschaft, Konto oder Betrag.
+- Vom hinzugefügten iPhone wie jede Änderung mit Face ID. In der Demo eigene Dateien, PDF dort nicht (kein Helfer).
+- Sicherung: eigener Teil, beim Zurückspielen ganz geprüft (`backup_form`: Kennungen, Formen, Größe entpackt, SHA-256) oder die ganze
+  Sicherung abgelehnt; passt nicht alles hinein, fehlen Originale und Kontor sagt wie viele. Zurücksetzen und Deinstallieren löschen
+  alles.
+- Eine Zahl, die nicht sicher gelesen ist, zählt nirgends, bis der Nutzer sie bestätigt oder einträgt (`unsure`).
+
 ## Demo
 Dateien: demo.py, service.py (DemoApp)
 

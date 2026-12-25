@@ -400,7 +400,7 @@ def get_requests(w, ds):
     out = ["/api/status", "/api/status?fresh=1", "/api/dataset", "/api/config", "/api/accounts", "/api/categories",
            "/api/reminders", "/api/deadlines", "/api/sync", "/api/runs", "/api/log", "/api/receipts?files=1", "/api/assistant/status", "/api/assistant/chats",
            "/api/assistant/changes", "/api/help", "/api/categories/proposals", "/api/categories/written", "/api/categories/positions",
-           "/api/categories/unassigned?min=", "/api/categories/unassigned?year=%s&min=" % year, "/api/offline/verifier", "/api/timemachine", "/api/python",
+           "/api/categories/unassigned?min=", "/api/categories/unassigned?year=%s&min=" % year, "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/accounting",
            "/api/transactions", "/api/transactions?limit=5000", "/api/transactions?q=" + urllib.parse.quote(D.LONG_WORD[:20]),
            "/api/transactions?q=" + urllib.parse.quote("99.999.999,99"), "/api/package/export"]
     for key in ds.get("areas") or {}:

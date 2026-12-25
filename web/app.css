@@ -968,6 +968,12 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .af-items { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; } .af-tx td { vertical-align:middle; } .af-tx .pill, .af-tx .tag { margin-left:4px; }
 .af-assets td:not(:first-child), .af-years td { white-space:nowrap; } .af-assets td:first-child { min-width:160px; } .af-text button.ghost { padding:0; color:var(--fg); text-align:left; font-weight:400; } .af-ed { display:flex; flex-direction:column; gap:6px; padding:4px 0 8px; } .af-near-stand { margin:0 0 10px; }
 .immo-form input, .immo-form select { width:100%; max-width:260px; padding:5px 8px; }
+.bu-n { overflow-wrap:anywhere; } .bu-per { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .immo-form .bu-per input { width:auto; }
+.bu-open td { vertical-align:middle; } .bu-open input.bu-v { width:120px; text-align:right; } .bu-open input.bu-no { width:84px; } .bu-open select { width:auto; } #bu-drop, .bu-gap { margin-top:12px; } .bu-open .btns { display:flex; gap:6px; justify-content:flex-end; }
+.bu-sums { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); } .bu-sums .v.neg { color:var(--neg); }
+@media (max-width:700px) { .bu-t thead, .bu-open thead { display:none; } .bu-t tr, .bu-open tr { display:grid; grid-template-columns:minmax(0,1fr) auto; } .bu-t tr:not(:last-child), .bu-open tr:not(:last-child) { border-bottom:1px solid var(--line); }
+  .bu-t td, .bu-open td { border-bottom:0; } .bu-t td:nth-child(4) { grid-column:2; grid-row:1; } .bu-t td:nth-child(n+2):nth-child(-n+3) { grid-column:1 / -1; padding-top:0; }
+  .bu-open td:first-child { grid-column:1 / -1; max-width:none; } .bu-open td:nth-child(n+2) { padding-top:0; } .bu-open td.num { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .bu-open input.bu-v { flex:1 1 76px; width:76px; min-width:0; } }          /* (the iPhone: period and check in one line, the file below; a line to check over its amount) */
 .immo-form select.b-lh-acc { max-width:440px; }          /* the letterhead's account: as wide as the fields beside it */
 .immo-form input.b-lh-f:disabled { background:var(--sub); color:var(--muted); cursor:default; }   /* (from the account: as MoneyMoney holds it) */
 .immo-form input[type=color] { width:44px; height:26px; padding:2px; }   /* a colour well, as in macOS */

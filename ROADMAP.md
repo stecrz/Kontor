@@ -2325,10 +2325,12 @@ Fertig, wenn
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten
 Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehbaren Firmenwert, der anteilig ins Privatvermögen
 fließt; die Bilanz stimmt mit der des Steuerberaters überein.
+Die Dateien gibt es (Seite Buchhaltung, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
+PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Noch nicht gelesen: Wertenachweise mit
+getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
 - das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);
-- BWA, SuSa und Wertenachweise je Gesellschaft als Datei geladen werden können (CSV, Excel, PDF), lokal und verschlüsselt gespeichert;
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
 - Posten, die auf keinem Bankkonto stehen (Ware, Forderungen und Zahlungsziele, Verbindlichkeiten, Rückstellungen,
   Gewinnvortrag), in Bilanz und Übersicht erscheinen, gekennzeichnet mit Stand und Quelle; Bilanzsumme abgestimmt;

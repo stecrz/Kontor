@@ -616,6 +616,16 @@ With accrual taxation the VAT return counts the rent each lease states, month by
 
 Under Tax → Tax advisor you choose an area's transactions of a tax year and their invoices and documents; Kontor puts them into a ZIP in your receipts folder – an Excel overview and the files, numbered by transaction.
 
+<a id="accounting"></a>
+## Bookkeeping
+
+Under **Bookkeeping** you load what the accountant hands out for a company – trial balance, income statement (BWA) or statement of values as CSV, Excel or PDF –; Kontor reads it on your Mac and keeps it encrypted.
+
+<a id="accounting-check"></a>
+### Checking what was read
+
+What Kontor did not read for certain counts nowhere and waits under **To check** until you enter, confirm or leave it out; debit and credit, and every sum the file prints, are checked.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 

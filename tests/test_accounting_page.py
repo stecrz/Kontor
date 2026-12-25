@@ -1,0 +1,359 @@
+"""The page Buchhaltung and its requests: a file of a company loaded, checked, corrected, deleted -- through the service, in the demo, in a
+backup, after a reset -- and by hand in the browser (tests/test_accounting.py holds what is read)."""
+import base64
+import os
+import random
+import re
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import accounting_worlds as W   # noqa: E402
+import pdf_tables as P          # noqa: E402
+import service                  # noqa: E402
+import test_e2e as T            # noqa: E402
+
+
+def susa(month=10, seed=7, **how):
+    """(rows, truth) of a made-up trial balance."""
+    return W.trial_balance(W.Company(seed), month, random.Random(seed), **{"bal": "marked", "opening": "marked", **how})
+
+
+def spoiled(rows, nth=4):
+    """One balance of it not readable: (rows, its account)."""
+    at = [i for i, x in enumerate(rows) if x and x[0] and x[0][0] == "a"][nth]
+    return [[("t", "4?,00") if i == at and v and v[0] == "c" else v for v in x] for i, x in enumerate(rows)], rows[at][0][1]
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+class ServiceTests(T._AppBase):
+    PW = "sehr-geheimes-passwort"
+
+    def setUp(self):
+        super().setUp()
+        self.login()
+        self.run_and_wait()
+        self.area = self.call("/api/accounting")[1]["areas"][0]["id"]
+
+    def up(self, name, data, area=None, **more):
+        return self.call("/api/accounting/upload", {"area": area or self.area, "name": name, "file": b64(data), **more})
+
+    def test_loaded_checked_and_deleted(self):
+        rows, truth = susa()
+        bad, no = spoiled(rows)
+        got = self.call("/api/accounting")[1]
+        self.assertEqual((got["files"], got["local"], got["pdf"]), ([], True, service.reads_here()))
+        names = {b["name"] for b in self.app.config["areas"] if b.get("kind") != "private"}
+        self.assertEqual({a["name"] for a in got["areas"]}, names)                              # the companies, never the private area
+        code, r = self.up("SuSa Oktober.csv", W.as_csv(bad))
+        self.assertEqual((code, r["file"]["kind"], r["file"]["to"], len(r["file"]["unsure"])), (200, "susa", "2026-10", 1), r)
+        fid, u = r["id"], r["file"]["unsure"][0]
+        self.assertEqual((u["no"], u["v"], r["files"][0]["unsure"], r["files"][0]["diff"]), (no, None, 1, round(-truth[no] / 100, 2)))
+        code, r = self.call("/api/accounting/update", {"id": fid, "fixes": {u["src"]: {"v": truth[no] / 100}}})
+        self.assertEqual((code, r["files"][0]["unsure"], r["files"][0]["diff"], r["file"]["checks"]["diff"]), (200, 0, 0, 0))
+        self.assertEqual({x["no"]: round(x["b"] * 100) for x in self.call("/api/accounting/file?id=" + fid)[1]["lines"]}, truth)
+        code, data, head = self.call("/api/accounting/original?id=" + fid, raw=True)
+        self.assertEqual((code, data, head["Content-Type"]), (200, W.as_csv(bad), "application/octet-stream"))
+        self.assertIn("attachment", head["Content-Disposition"])
+        self.assertEqual(self.up("Nochmal.csv", W.as_csv(bad))[0], 400)
+        code, r = self.call("/api/accounting/delete", {"id": fid})
+        self.assertEqual((code, r["files"]), (200, []))
+        for path in ("/api/accounting/file?id=", "/api/accounting/original?id="):
+            self.assertEqual(self.call(path + fid)[0], 404)
+            self.assertEqual(self.call(path + "../config")[0], 404)
+        self.assertEqual(self.call("/api/accounting/delete", {"id": fid})[0], 400)
+
+    def test_refused(self):
+        data = W.as_csv(susa()[0])
+        private = next(b["id"] for b in self.app.config["areas"] if b.get("kind") == "private")
+        for body in ({"area": private}, {"area": "gibt-es-nicht"}, {"area": None}, {"area": 7}, {"file": "%%%"}, {"file": ""}, {"name": "x.exe"}, {"name": "x.pdf"}, {"kind": "sql"},
+                     {"from": "2026-10", "to": "2026-01"}, {"to": 7}):
+            code, r = self.call("/api/accounting/upload", {"area": self.area, "name": "SuSa.csv", "file": b64(data), **body})
+            self.assertEqual((code, bool(r.get("error"))), (400, True), body)
+        self.assertEqual(self.call("/api/accounting")[1]["files"], [])
+        fid = self.up("SuSa.csv", data)[1]["id"]
+        for body in ({"fixes": []}, {"fixes": "x"}, {"fixes": {"x": {"v": 1}}}, {"area": private}, {"kind": "x"}, {"kind": 1}, {"from": 1}):
+            self.assertEqual(self.call("/api/accounting/update", {"id": fid, **body})[0], 400, body)
+        self.assertEqual(self.call("/api/accounting/anders", {"id": fid})[0], 404)
+        self.call("/api/lock", {}); self.csrf = None
+        self.assertEqual((self.call("/api/accounting")[0], self.call("/api/accounting/original?id=" + fid)[0], self.up("SuSa.csv", data)[0]), (401, 401, 401))
+
+    def test_pdf_and_the_wrong_company(self):
+        rows, truth = susa()
+        areas = self.call("/api/accounting")[1]["areas"]
+        rows[0] = [("t", areas[1]["name"])]
+        self.app.page_layout = lambda data: W.as_pages(rows).layout()
+        code, r = self.up("SuSa.pdf", b"%PDF-1.7\nerfunden")
+        self.assertEqual((code, r["files"][0]["other"], r["files"][0]["diff"]), (200, areas[1]["id"], 0), r)
+        code, r = self.call("/api/accounting/update", {"id": r["id"], "area": areas[1]["id"]})
+        self.assertNotIn("other", r["files"][0])
+        del self.app.page_layout
+        if not service.reads_here():                     # no helper here: said, nothing kept
+            code, r = self.up("Zwei.pdf", b"%PDF-1.7\nzwei")
+            self.assertEqual((code, len(self.call("/api/accounting")[1]["files"])), (400, 1), r)
+
+    def test_nothing_in_the_log(self):
+        rows, _ = susa()
+        fid = self.up("Geheimer Name.csv", W.as_csv(rows))[1]["id"]
+        self.call("/api/accounting/update", {"id": fid, "to": "2026-09"})
+        self.up("Geheimer Name.csv", W.as_csv(rows))
+        self.call("/api/accounting/delete", {"id": fid})
+        with open(os.path.join(self.dir, "kontor.log"), encoding="utf-8") if os.path.exists(os.path.join(self.dir, "kontor.log")) else mock.mock_open(read_data="")() as f:
+            said = f.read()
+        self.assertNotIn("Geheimer", said)
+
+    def test_backup_restore_reset(self):
+        rows, truth = susa()
+        fid = self.up("SuSa.csv", W.as_csv(rows))[1]["id"]
+        before = self.call("/api/accounting")[1]["files"]
+        code, enc = self.call("/api/backup", {"password": "sicherung-123"})
+        self.assertEqual(code, 200)
+        self.assertNotIn("files_left_out", enc)
+        self.call("/api/accounting/delete", {"id": fid})
+        code, r = self.call("/api/backup/restore", {"backup": enc, "password": "sicherung-123"})
+        self.assertEqual((code, "Buchhaltung" in r["parts"]), (200, True), r)
+        self.assertEqual(self.call("/api/accounting")[1]["files"], before)
+        # a part of it that Kontor did not write: nothing of the backup is taken
+        plain = service.backup_decrypt(enc, "sicherung-123")
+        plain["accounting"]["files"][0]["entry"]["id"] = "../../../x"
+        self.call("/api/accounting/delete", {"id": fid})
+        self.assertEqual(self.call("/api/backup/restore", {"backup": plain})[0], 400)
+        self.assertEqual(self.call("/api/accounting")[1]["files"], [])
+        # a write that fails puts everything back
+        parts = service.backup_parts(service.backup_decrypt(enc, "sicherung-123"))
+        with mock.patch.object(self.app, "save_config", side_effect=[OSError("full"), None]):
+            self.assertRaises(OSError, service.restore_backup, self.app, dict(service.backup_decrypt(enc, "sicherung-123")))
+        self.assertEqual((len(parts["accounting"]), self.app.books.entries(), [n for n in self.store.files() if n.startswith("accounting/")]), (1, [], []))
+        self.up("SuSa.csv", W.as_csv(rows))
+        self.assertEqual(self.call("/api/reset", {"password": self.PW})[0], 200)
+        self.assertEqual([n for n in self.store.files() if n.startswith("accounting")], [])
+
+    def test_a_new_key_takes_them_along(self):
+        rows, truth = susa()
+        fid = self.up("SuSa.csv", W.as_csv(rows))[1]["id"]
+        self.assertEqual(self.call("/api/key/renew", {"password": self.PW})[0], 200)
+        self.assertEqual(len(self.call("/api/accounting/file?id=" + fid)[1]["lines"]), len(truth))
+        self.assertEqual(self.call("/api/accounting/original?id=" + fid, raw=True)[1], W.as_csv(rows))
+
+    def test_a_damaged_reading_is_made_anew(self):
+        rows, truth = susa()
+        fid = self.up("SuSa.csv", W.as_csv(rows))[1]["id"]
+        p = os.path.join(self.dir, "accounting", fid + ".read.json.enc")
+        with open(p, "r+b") as f:
+            f.seek(40); f.write(b"\0" * 20)
+        self.store._cache.clear()
+        self.assertEqual(len(self.call("/api/accounting/file?id=" + fid)[1]["lines"]), len(truth))
+        self.assertIsNotNone(service.REBUILT.fullmatch("accounting/%s.read.json" % fid))
+        self.assertIsNone(service.REBUILT.fullmatch("accounting/%s.json" % fid))
+
+    def test_in_the_demo(self):
+        """Its own files, never the real ones; a PDF is not read there (no helper started)."""
+        rows, _ = susa()
+        fid = self.up("Echt.csv", W.as_csv(rows))[1]["id"]
+        self.call("/api/lock", {}); self.csrf = None
+        code, r = self.call("/api/login", {"password": self.PW, "demo": True})
+        self.csrf = r["csrf"]
+        got = self.call("/api/accounting")[1]
+        self.assertNotIn(fid, {x["id"] for x in got["files"]})
+        self.assertFalse(got["pdf"])
+        self.assertEqual(self.call("/api/accounting/original?id=" + fid)[0], 404)
+        area = got["areas"][0]["id"]
+        self.assertEqual(self.up("SuSa.csv", W.as_csv(susa(9, 5)[0]), area)[0], 200)
+        self.assertEqual(self.up("SuSa.pdf", b"%PDF-1.7\nx", area)[0], 400)
+        self.assertEqual([x["id"] for x in self.app.books.entries()], [fid])
+        self.app.demo_box.end()
+
+
+class PageTests(unittest.TestCase):
+    _page = T.PageFlowsBrowserTest._page
+
+    @staticmethod
+    def go(pg, where):
+        pg.evaluate("location.hash = '%s'" % where)
+        T.until(pg, "S.tab === 'accounting' && !document.querySelector('#main .loading') && SCROLL.key === '%s'" % (where[1:] if "/" in where else where[1:] + "/"))
+
+    def test_a_trial_balance_by_hand(self):
+        """Dropped on the page: Kontor goes to the line it could not read; the amount entered, debit and credit are equal; taken back and left out;
+        the file listed, its period changed, deleted."""
+        rows, truth = susa()
+        bad, no = spoiled(rows)
+
+        def check(pg, app, store, dialogs):
+            text = lambda sel: pg.inner_text(sel)
+            self.go(pg, "#accounting")
+            with pg.expect_file_chooser() as fc:
+                pg.click("#bu-pick")
+            fc.value.set_files({"name": "SuSa Oktober.csv", "mimeType": "text/csv", "buffer": W.as_csv(bad)})
+            pg.wait_for_selector(".bu-open tbody tr")
+            self.assertRegex(pg.evaluate("location.hash"), r"^#accounting/[0-9a-f]{16}$")
+            row = ".bu-open tbody tr"
+            self.assertIn(no, text(row)); self.assertIn("4?,00", text(row))
+            pg.click(row + " .bu-take")                    # nothing entered: said, nothing sent
+            T.until(pg, "document.querySelector('#toast').textContent.includes('Betrag')")
+            v = truth[no]
+            pg.fill(row + " .bu-v", ("%.2f" % (abs(v) / 100)).replace(".", ","))
+            pg.click(row + " .bu-take")                    # debit or credit is asked too, never assumed
+            T.until(pg, "document.querySelector('#toast').textContent.includes('Soll')")
+            pg.select_option(row + " .bu-sh", "-1" if v < 0 else "1")
+            pg.click(row + " .bu-take")
+            pg.wait_for_selector(row + " .bu-undo")
+            fid = app.books.entries()[0]["id"]
+            self.assertEqual({x["no"]: x["b"] for x in app.books.read(fid)["lines"]}, truth)
+            self.assertEqual(pg.evaluate("document.querySelectorAll('[data-ex=\"accounting.checks\"] .neg').length"), 0)
+            pg.click(row + " .bu-undo"); pg.wait_for_selector(row + " .bu-out")
+            pg.click(row + " .bu-out"); pg.wait_for_selector(row + " .bu-undo")
+            self.assertIn("weggelassen", text(row))
+            pg.click("#main details summary")
+            self.assertEqual(pg.evaluate("document.querySelectorAll('#main details tbody tr').length"), len(truth) - 1)
+            pg.fill("#bu-to", "2026-09"); pg.dispatch_event("#bu-to", "change")
+            T.until(pg, "document.querySelector('#bu-to').value === '2026-09' && document.querySelector('.bu-per').textContent.includes('von dir')")
+            self.assertTrue(pg.evaluate("document.querySelector('#main details').open"))          # what is unfolded stays so
+            with pg.expect_download() as dl:
+                pg.click("#bu-orig")
+            with open(dl.value.path(), "rb") as f:
+                self.assertEqual((dl.value.suggested_filename, f.read()), ("SuSa Oktober.csv", W.as_csv(bad)))
+            self.go(pg, "#accounting")
+            self.assertIn("September 2026", text(".bu-t tbody"))
+            pg.click(".bu-t a"); pg.wait_for_selector("#bu-del")
+            pg.click("#bu-del")                             # the question declined: it stays
+            T.quiet(pg)
+            self.assertEqual((len(dialogs), len(app.books.entries())), (1, 1))
+            pg.evaluate("window.confirm = () => true"); pg.click("#bu-del")
+            T.until(pg, "location.hash === '#accounting' && !document.querySelector('.bu-t')")
+            self.assertEqual(app.books.entries(), [])
+        self._page(check)
+
+    def test_sides_kinds_and_companies(self):
+        """A list whose signs nobody explains: chosen once, all lines count. A scan's balances confirmed at once with the button held. A file no
+        kind is recognised in: said, chosen. Another company's file: named, moved."""
+        rows, truth = susa(bal="signed", turnover=False, opening="", sums=False)
+        plain = [[v if i != 1 or not x[0] or x[0][0] != "a" else ("t", "Konto %s" % x[0][1]) for i, v in enumerate(x)] if x else x for x in rows]
+        at = next(i for i, x in enumerate(rows) if x and x[0] and x[0][0] == "a")
+
+        def check(pg, app, store, dialogs):
+            areas = list(service.accounting_areas(app).items())
+            say = lambda sel: re.sub(r"\s+", " ", pg.inner_text(sel))
+            fid = app.books.add(areas[0][0], "Liste.csv", W.as_csv(plain))["id"]
+            self.go(pg, "#accounting"); self.assertIn("Soll/Haben wählen", say(".bu-t"))
+            self.go(pg, "#accounting/" + fid)
+            self.assertEqual(pg.evaluate("document.querySelectorAll('.bu-open').length"), 0)          # not every line: the one question
+            pg.select_option("#bu-side", "1")
+            T.until(pg, "BU.file.lines.length === %d" % len(truth))
+            self.assertEqual({x["no"]: x["b"] for x in app.books.read(fid)["lines"]}, truth)
+            # recognised from a picture, one line lost: each balance to be confirmed -- all of them at once, held
+            app.page_layout = lambda data: {**W.as_pages(rows[:at] + rows[at + 1:]).layout()}
+            with mock.patch.object(P, "book", wraps=P.book) as book:
+                book.side_effect = lambda layout, real=book._mock_wraps: dict(real(layout), how={"ocr": 1})
+                scan = app.books.add(areas[0][0], "Scan.pdf", b"%PDF-1.7\nscan")["id"]
+            self.go(pg, "#accounting/" + scan)
+            n = pg.evaluate("document.querySelectorAll('.bu-take').length")
+            self.assertGreater(n, 5)
+            pg.click("#bu-all"); T.quiet(pg)               # a click alone does nothing
+            self.assertEqual(app.books.of(scan)["said"].get("fixes") or {}, {})
+            pg.hover("#bu-all"); pg.mouse.down(); T.until(pg, "document.querySelectorAll('.bu-undo').length === %d" % n); pg.mouse.up()
+            self.assertEqual({k: v for k, v in truth.items() if v and k != rows[at][0][1]}, {x["no"]: x["b"] for x in app.books.read(scan)["lines"] if x["b"]})
+            # neither kind nor figures recognised
+            what = app.books.add(areas[0][0], "Notiz.csv", "Bitte beachten;am Montag;12\r\n".encode())["id"]
+            self.go(pg, "#accounting"); self.assertIn("Art wählen", say(".bu-t"))
+            self.go(pg, "#accounting/" + what)
+            pg.select_option("#bu-kind", "bwa")
+            T.until(pg, "document.querySelector('#main .note').textContent.includes('keine Zahlen')")
+            # another company in the heading
+            other = [[("t", areas[1][1])]] + susa(8, 3)[0][1:]
+            wrong = app.books.add(areas[0][0], "SuSa August.csv", W.as_csv(other))["id"]
+            self.go(pg, "#accounting"); self.assertIn("nennt " + areas[1][1], say(".bu-t"))
+            self.go(pg, "#accounting/" + wrong)
+            pg.select_option("#bu-area", areas[1][0])
+            T.until(pg, "!document.querySelector('#bu-form .pill')")
+            self.go(pg, "#accounting")                      # the list now shows the company it went to
+            self.assertEqual((pg.evaluate("document.querySelector('#bu-ent').value"), pg.evaluate("document.querySelectorAll('.bu-t tbody tr').length")), (areas[1][0], 1))
+        self._page(check)
+
+    def test_an_income_statement_on_the_phone(self):
+        """All its columns with their check; nothing wider than the page but the table itself."""
+        rows, truth = W.income_statement(W.Company(7), 10, W.Company(8, 2025))
+        wrong = [[("c", v[1] + 100) if x and x[0] and x[0][1] == "Personalkosten" and i == 1 else v for i, v in enumerate(x)] for x in rows]
+
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            fid = app.books.add(area, "BWA.xlsx", W.as_excel(wrong))["id"]
+            self.go(pg, "#accounting/" + fid)
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('tr.total .pill')].map(p => p.classList[1]).join()"), "err,ok,ok,ok")
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            self.go(pg, "#accounting")
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            self.assertIn("1 Summe weicht ab", pg.inner_text(".bu-t"))          # (one of the periods does not add up: the file does not)
+        self._page(check, phone=True)
+
+    def test_which_column_and_which_sheet(self):
+        """Two balances side by side, two sheets with the same accounts: one question, no figure until it is answered; what is entered for one
+        line and not taken over yet stays there when another one is; a minus beside S and H is refused."""
+        two = "Summen- und Saldenliste Oktober 2026\nKonto;Bezeichnung;Saldo A;Saldo B\n1200;Bank;5,00;7,00\n1400;Forderungen;4?,00;3?,00\n1600;Verbindlichkeiten;-1,0,0;2,0,0\n8400;Erlöse;-9,00;-10,00\n"
+        sheet = lambda f: [[("t", "Konto"), ("t", "Bezeichnung"), ("t", "Saldo")], [("a", "1200"), ("t", "Bank"), ("c", 500 * f)], [("a", "1400"), ("t", "Forderungen"), ("c", 400 * f)], [("a", "8400"), ("t", "Erlöse"), ("c", -900 * f)]]
+
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            fid = app.books.add(area, "SuSa.csv", two.encode("utf-8"))["id"]
+            self.go(pg, "#accounting"); self.assertIn("Spalte wählen", pg.inner_text(".bu-t"))
+            self.go(pg, "#accounting/" + fid)
+            self.assertEqual(pg.evaluate("document.querySelectorAll('.bu-open, .bu-sums, #main details').length"), 0)
+            self.assertIn("Saldo B · Bank 7,00 S", pg.inner_text("#bu-col"))
+            col = next(c["id"] for c in app.books.read(fid)["which_columns"] if c["id"].startswith("1~"))
+            pg.select_option("#bu-col", col)
+            T.until(pg, "BU.file.columns_by === '" + col + "' && document.querySelectorAll('.bu-open tbody tr').length === 2")
+            self.assertEqual(pg.evaluate("document.querySelector('#bu-col').value"), col)
+            one, other = ".bu-open tbody tr:nth-child(1)", ".bu-open tbody tr:nth-child(2)"
+            pg.fill(one + " .bu-v", "-3,00"); pg.select_option(one + " .bu-sh", "1"); pg.click(one + " .bu-take")
+            T.until(pg, "document.querySelector('#toast').textContent.includes('ohne Minus')")
+            self.assertEqual(app.books.of(fid)["said"]["fixes"], {"columns": col})
+            pg.click(other + " .bu-out"); pg.wait_for_selector(other + " .bu-undo")
+            self.assertEqual((pg.input_value(one + " .bu-v"), pg.input_value(one + " .bu-sh")), ("-3,00", "1"))          # (drawn anew: still there)
+            pg.fill(one + " .bu-v", "3,00"); pg.click(one + " .bu-take"); pg.wait_for_selector(one + " .bu-undo")
+            self.assertEqual({x["no"]: x["b"] for x in app.books.read(fid)["lines"]}, {"1200": 700, "1400": 300, "8400": -1000})
+            book = app.books.add(area, "Listen 10-2026.xlsx", W.as_workbook([("Firma A", sheet(1), None), ("Firma B", sheet(2), None)]))["id"]
+            self.go(pg, "#accounting"); self.assertIn("Blatt wählen", pg.inner_text(".bu-t"))
+            self.go(pg, "#accounting/" + book)
+            pg.select_option("#bu-sheet", "1")
+            T.until(pg, "BU.file.lines.length === 3 && BU.file.lines[0].b === 10")
+            teur = app.books.add(area, "SuSa TEUR.csv", ("Beträge in TEUR\n" + two).encode("utf-8"))["id"]
+            self.go(pg, "#accounting/" + teur)
+            self.assertIn("in TEUR", pg.inner_text("#main .note")); self.assertEqual(pg.evaluate("document.querySelectorAll('#bu-col').length"), 0)
+        self._page(check)
+
+    def test_a_file_on_its_way_when_it_locks(self):
+        """Locked while a file is being loaded: no name of it stands over the sign-in, the ones after it are not sent."""
+        rows, _ = susa()
+
+        def check(pg, app, store, dialogs):
+            self.go(pg, "#accounting")
+            pg.evaluate("""() => { const real = window.fetch; window.SENT = 0;
+              window.fetch = (u, o) => String(u).includes('/api/accounting/upload') ? new Promise(res => { window.SENT++; window.LATE = () => res(new Response('{"error":"Geheim.csv"}', {status: 400, headers: {'Content-Type': 'application/json'}})); }) : real(u, o); }""")
+            with pg.expect_file_chooser() as fc:
+                pg.click("#bu-pick")
+            fc.value.set_files([{"name": "Geheim %d.csv" % i, "mimeType": "text/csv", "buffer": W.as_csv(rows)} for i in range(3)])
+            T.until(pg, "window.SENT === 1")
+            pg.evaluate("lockNow()")
+            pg.wait_for_selector("#login-pw", state="visible")
+            pg.evaluate("window.LATE(); new Promise(r => setTimeout(r, 500))")          # (the answer that comes too late, and time to say something)
+            self.assertEqual((pg.evaluate("window.SENT"), pg.evaluate("!document.querySelector('#toast').classList.contains('hidden') && document.querySelector('#toast').textContent.includes('Geheim')")), (1, False))
+        self._page(check)
+
+    def test_no_company(self):
+        def change(cfg):
+            for b in cfg["areas"]:
+                b.update(kind="private", form="private")
+
+        def check(pg, app, store, dialogs):
+            self.go(pg, "#accounting")
+            self.assertEqual(pg.evaluate("document.querySelectorAll('#bu-drop, #bu-ent').length"), 0)
+            self.assertIn("Noch keine Gesellschaft", pg.inner_text("#main"))
+        self._page(check, change)
+
+
+if __name__ == "__main__":
+    unittest.main()

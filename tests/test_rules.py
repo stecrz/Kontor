@@ -1,3 +1,4 @@
+import collections
 import json
 import re
 import os
@@ -833,6 +834,7 @@ class CatalogTests(unittest.TestCase):
         for f in program.files("*.py"):
             used |= set(re.findall(r'\btr\("(\w+)"', open(f, encoding="utf-8").read()))
         self.assertFalse(sorted(used - set(cat)), "Schluessel fehlen im Katalog")
+        self.assertEqual([], [k for k, n in collections.Counter(re.findall(r'(?m)^\s*"(\w+)":\s*\[', txt)).items() if n > 1], "a key twice: the later text silently takes the place of the first")
         ph = re.compile(r"\{\d+\}|%[sdr%]|%0?\d*d|\{[a-z]+\}")
         for k, v in cat.items():
             self.assertEqual(len(v), 2, k)

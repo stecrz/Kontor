@@ -23,7 +23,7 @@ import threading
 import time
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 MAX_PAGES = 300
 MAX_ITEMS = 250000
@@ -1041,9 +1041,14 @@ def _sheet(lines: List[Line], rivers: List[Tuple[float, float]], de: bool, unsur
     if used != list(range(len(used))):
         at = {c: i for i, c in enumerate(used)}
         cells = {(r, at[c]): v for (r, c), v in cells.items()}
+        edges = {(r, at[c]): e for (r, c), e in edges.items() if c in at}
+    ends: List[Optional[float]] = [None] * (max((c for _, c in cells), default=-1) + 1)          # where the figures of each column end (accounting_files: the page after)
+    for (r, c), v in cells.items():
+        if v[0] in "nm" and (r, c) in edges:
+            ends[c] = max(ends[c] or 0.0, round(edges[(r, c)][1], 1))
     name = "page %d" % first if first == last else "pages %d-%d" % (first, last)
     return {"name": name, "hidden": False, "cells": cells, "rows": len(lines), "cols": max((c for _, c in cells), default=-1) + 1,
-            "merged": [], "hidden_rows": set(), "hidden_cols": [], "no_value": 0, "row_pages": row_pages, "signs_apart": apart, "as_text": kept}
+            "merged": [], "hidden_rows": set(), "hidden_cols": [], "no_value": 0, "row_pages": row_pages, "ends": ends, "signs_apart": apart, "as_text": kept}
 
 
 def book(layout: Any) -> dict:
