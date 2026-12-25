@@ -19841,11 +19841,54 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     pg.uncheck("#e-rem-" + kind); stored(pg, lambda: app.config["reminders"][kind] is False)
                     pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
                     self.assertFalse([x for x in pg.evaluate(lines) if word in x], word)
-                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True, "payments": True, "rent_invoice": True})
+                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True, "payments": True, "rent_invoice": True, "safety": True})
                 ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url + "#settings"); self._sign_in(ph); ph.wait_for_selector("#e-rem-cash"); quiet(ph)
                 self.assertEqual(ph.evaluate("[document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#e-rem-vat').checked, document.querySelector('#e-rem-cash').checked]"), [True, False, True])
                 self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_state_of_safety(self):
+        """Wrong sign-ins before the right one, FileVault off, nothing backed up (made up): a line each under "Offen", the first with "Das war
+        ich" on Einstellungen → Zugang; on another device only the first; a backup made and the switch take the others away."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import safety
+        import service
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', '').trim()).filter(x => /Fehlversuch|FileVault|gesichert/.test(x))"
+        try:
+            with sync_playwright() as p, mock.patch.object(safety, "LEAST", 3):
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual(pg.evaluate(lines), [])
+                for _ in range(3):
+                    app.sessions.fail("127.0.0.1")
+                app.sessions.clear_fails("127.0.0.1"); app.wrong_kept()              # (as the right sign-in after them)
+                self.assertEqual(store.load("safety.json", {})["tries"]["count"], 3)
+                app._mac_safety = (time.time(), {"filevault": "off", "destination": False, "time_machine": "backed_up"})
+                pg.reload(); until(pg, "(%s).length === 3" % lines, seconds=20)
+                got = pg.evaluate(lines)
+                self.assertRegex(got[0], r"^3 Fehlversuche bei der Anmeldung am Mac, zuletzt \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr$")
+                self.assertEqual(got[1:], ["FileVault ist aus – die Festplatte dieses Macs ist nicht verschlüsselt", "Kontor wird nicht gesichert: Time Machine hat kein Ziel, keine eigene Sicherung bekannt"])
+                self.assertEqual([x["kind"] for x in service.safety_of(app, False)], ["tries"])
+                pg.click(".ov-todo-i:has-text('Fehlversuche')"); pg.wait_for_selector("#saf-mine"); quiet(pg)
+                self.assertIn("3 Fehlversuche", pg.inner_text(".saf-tries"))
+                pg.click("#saf-mine"); until(pg, "!document.querySelector('.saf-tries') && !!document.querySelector('#e-sperre')"); quiet(pg)
+                pg.evaluate("api('/api/backup', {password: 'ein erfundenes Passwort'})")
+                self.assertEqual(store.load("safety.json", {}).get("backup"), service.date.today().isoformat())
+                pg.goto(url + "#overview"); until(pg, "(%s).length === 1" % lines, seconds=20)
+                pg.click(".ov-todo-i:has-text('FileVault')"); until(pg, "location.hash === '#help/reminders'")
+                pg.goto(url + "#settings"); pg.wait_for_selector("#e-rem-safety"); quiet(pg)
+                pg.uncheck("#e-rem-safety"); stored(pg, lambda: app.config["reminders"]["safety"] is False)
+                self.assertEqual((service.safety_of(app, True), errors), ([], []))
                 b.close()
         finally:
             self._close(d, app, srv)

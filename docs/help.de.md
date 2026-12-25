@@ -49,6 +49,7 @@ Unter **Offen** steht als Erinnerung auch jede Frist, die jetzt dran ist (was sp
 - **Zahlungsmittel**: Laut Planung reicht das Geld auf den Konten des angezeigten Bereichs in den nächsten zwölf Monaten nicht – mit dem ersten Monat unter null.
 - **Zahlungen**: Etwas ist teurer geworden, ging doppelt hinaus, blieb aus oder ist ungewöhnlich hoch – [mehr dazu](#categories-payments).
 - **Dauerrechnung**: Die Miete eines Vertrags ändert sich, die letzte Dauerrechnung gilt dann nicht mehr. Das meldet Kontor nur für Bereiche, für die du schon einmal eine Dauerrechnung mit Kontor erstellt hast.
+- **Sicherheit**: Fünf oder mehr Fehlversuche bei der Anmeldung hintereinander (warst du es selbst: **Das war ich** unter Einstellungen → Zugang); FileVault ist aus (einschalten in den Systemeinstellungen des Macs unter Datenschutz & Sicherheit → FileVault); nichts sichert Kontor – Time Machine hat kein Ziel oder lässt Kontor aus, und deine letzte eigene [Sicherung](#backup) ist älter als ein halbes Jahr; ein iPhone, das ändern darf, war 90 Tage nicht angemeldet. Außer den Fehlversuchen steht das nur am Mac.
 
 Kontor rechnet das nach festen Regeln aus deinen Zahlen; gebucht oder verschickt wird nichts. Jede Art lässt sich unter **Einstellungen → Allgemein** ausschalten.
 

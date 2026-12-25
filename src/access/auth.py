@@ -94,6 +94,7 @@ class Sessions:
         self._s: Dict[str, dict] = {}
         self._lock = threading.Lock()
         self._fails: Dict[str, list] = {}
+        self._wrong: List[Tuple[float, bool]] = []       # every wrong sign-in since the last right one (when, from another device?): safety.py
         self._check = threading.Lock()
 
     # Sitzungen
@@ -207,6 +208,15 @@ class Sessions:
     def fail(self, remote: str) -> None:
         with self._lock:
             self._fails.setdefault(remote, []).append(time.time())
+            self._wrong = (self._wrong + [(time.time(), not is_loopback(remote))])[-1000:]
+
+    def wrong(self, take: bool = False) -> List[Tuple[float, bool]]:
+        """The wrong sign-ins not kept yet (take: they are kept now)."""
+        with self._lock:
+            out = list(self._wrong)
+            if take:
+                self._wrong = []
+            return out
 
     def clear_fails(self, remote: str) -> None:
         with self._lock:

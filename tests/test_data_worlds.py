@@ -1013,7 +1013,7 @@ def check_reminders(t, run, rnd):
         ends = sorted((l["fixed_rate_until"], im["id"]) for im in app.config.get("real_estate") or [] for c in im["calcs"] if c.get("active")
                       for l in c["inputs"]["loans"] if m0 <= l["fixed_rate_until"] <= m1)
         t.assertEqual(sorted((x["until"], x["property"]) for x in r["fixed_rate"]), ends)
-        off = rnd.choice(("vat", "fixed_rate", "cash", "payments", "rent_invoice"))
+        off = rnd.choice(("vat", "fixed_rate", "cash", "payments", "rent_invoice", "safety"))
         app.config["reminders"] = {off: False}
         t.assertEqual(run.call("/api/reminders")[1], dict(r, **({off: []} if off in r else {})), off)
     finally:

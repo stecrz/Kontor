@@ -10,6 +10,7 @@ Fixed rules on Kontor's own figures -- no model, nothing estimated, nothing sent
               sold by then -- the follow-up is negotiated before
 * payments    payments that stand out: one that rose, one made twice, an income that stayed out, one far higher than ever (payments.py)
 * rent_invoice  a lease whose Dauermietrechnung no longer holds (letters.proposal) -- where Kontor made one for the area before
+* safety      wrong sign-ins, FileVault off, no backup, an iPhone not used any more that may change things (safety.py)
 * cash        the plan's bank balance falls below zero within twelve months (report.plan_figures "below_zero"; the page's own)
 """
 from __future__ import annotations
@@ -17,7 +18,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-KINDS = ("vat", "fixed_rate", "cash", "payments", "rent_invoice")
+KINDS = ("vat", "fixed_rate", "cash", "payments", "rent_invoice", "safety")
 AHEAD_MONTHS = 12                             # a fixed rate that ends within so many months
 
 

@@ -46,6 +46,16 @@ switch (all on by default, saved at once, for every device). Fixed rules on Kont
   switched off, they are gone there too.
 - **Dauerrechnung**: "Neue Dauerrechnung ab Jan 27: <Mieter>" – a lease whose last permanent invoice no longer holds (another rent,
   VAT or start), only in areas Kontor made one for before; the line opens the leases of that property.
+- **Sicherheit** (settings.reminders.safety): wrong sign-ins, FileVault off, no backup, an unused iPhone that may make changes.
+
+### settings.reminders.safety — Sicherheit unter „Offen“
+Fixed rules (safety.py); what macOS did not answer is not said. All but the first only at the Mac:
+- "N Fehlversuche bei der Anmeldung …, zuletzt …": five or more wrong passwords or refused iPhones in a row (less than a day
+  between two) before a right sign-in, until "Das war ich" is clicked on Einstellungen → Zugang (settings.access.tries).
+- "FileVault ist aus": macOS says the Mac's disk is not encrypted; Kontor's own files are encrypted all the same.
+- "Kontor wird nicht gesichert": Time Machine has no destination or leaves Kontor's data folder out, and Kontor knows of no
+  own backup of the last six months (Sichern & Zurücksetzen; one made before Kontor kept its day is not known).
+- "„<iPhone>“ darf noch ändern …": an added iPhone with "Ändern" ticked that signed in or confirmed nothing for 90 days.
 
 ## settings.moneymoney — MoneyMoney-Sync
 The connection to MoneyMoney, how current the data is and when Kontor reads. Kontor reads through MoneyMoney's script
@@ -79,6 +89,10 @@ Banners: accounts more than a day behind the newest bank fetch (e.g. a TAN neede
 ## settings.access — Zugang
 Who can open Kontor and how. Kontor listens only on this Mac (127.0.0.1) and, if switched on, in the user's private Tailscale
 network – never the open network. Data opens only after signing in.
+
+### settings.access.tries — Fehlversuche bei der Anmeldung
+Only when there were some: how many wrong passwords or refused iPhones in a row before a right sign-in (five or more; that many lock
+the address for five minutes), when the last one was and whether another device was among them. "Das war ich" clears it.
 
 ### settings.access.mac — Am Mac
 - **Automatische Sperre**: after N minutes without activity (default 15) Kontor locks; signing in again opens it. Activity is
