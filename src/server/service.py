@@ -272,6 +272,23 @@ RECEIPT_FILES = ("receipts.json", "receipt-hints.json")       # the receipts and
 LETTER_FILES = ("letters.json",)                              # the letters made (App.letters_issued)
 
 
+def _vat_invoices(app: "App") -> Tuple[Dict[int, List[str]], Dict[int, List[Optional[dict]]]]:
+    """Of the receipts that are invoices, per transaction: their dates ("": none) -- and what the electronic ones among them say
+    (vat.build_vat: invoices, einvoices)."""
+    from receipts import invoice_date_of, kind_of
+    bl = Belege(app.store, app.config)
+    hints = bl.hints()
+    dates: Dict[int, List[str]] = {}
+    facts: Dict[int, List[Optional[dict]]] = {}
+    for e in bl.entries():
+        h = hints.get(e.get("id"))
+        if isinstance(e.get("tx_id"), int) and kind_of(e, h) == "invoice":
+            f = (h or {}).get("einvoice")
+            dates.setdefault(e["tx_id"], []).append(invoice_date_of(e, h))
+            facts.setdefault(e["tx_id"], []).append(dict(f, dated=not e.get("invoice_date")) if einvoice_read.usable(f) else None)
+    return dates, facts
+
+
 def area_of(app: "App", area_id: str) -> Optional[dict]:
     """The area (bereiche_for) of this id; None: no such area, nothing read yet."""
     return next((b for b in bereiche_for(app.ledger, app.config) if str(b["id"]) == str(area_id)), None) if app.ledger is not None else None
@@ -318,8 +335,9 @@ def vat_rents(app: "App", area_id: str) -> Any:
 def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
     """The VAT return of one area for each period of a year -- from its payments (tax.area_rows), your rates, its leases (by what they
     say, where the area is taxed by what was agreed: vat_rents), the invoice dates of its receipts that are invoices (the kind yours,
-    else as its text proposes it; a date only as you entered it -- one left empty stays empty, the payment then counts by the day
-    booked and the page says so). Kept (App.keep). None: no such area; {"settings": None}: it files none."""
+    else as its text proposes it; a date as you entered it, else the one its electronic invoice states -- without either the payment
+    counts by the day booked and the page says so) and what its electronic invoices say of the tax (those whose sums are right:
+    einvoice_read.usable). Kept (App.keep). None: no such area; {"settings": None}: it files none."""
     if area_of(app, area_id) is None:
         return None
     return app.keep(("vat", str(area_id), year), lambda: _vat_return(app, area_id, year), RECEIPT_FILES + LETTER_FILES)
@@ -327,24 +345,18 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
 
 def _vat_return(app: "App", area_id: str, year: int) -> dict:
     import vat as vat_mod
-    from receipts import kind_of
     sett = vat_mod.settings(app.config, area_id)
     if sett is None:
         return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year)}
     st = app.config.get("tax") or {}
     rows, fx = tax_rows(app, area_id)
-    bl = Belege(app.store, app.config)
-    hints = bl.hints()
-    invoices: Dict[int, List[str]] = {}
-    for e in bl.entries():
-        if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
-            invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
+    invoices, einvoices = _vat_invoices(app)
     rent = vat_rents(app, area_id)
     args = (sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
-    got = vat_mod.build_vat(rows, year, *args, rent)
+    got = vat_mod.build_vat(rows, year, *args, rent, einvoices)
     moved = [p for p in got["periods"] if p["state"] == "changed"]
     if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
-        by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args)["periods"]}
+        by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args, None, einvoices)["periods"]}
         for p in moved:
             p["by_rent"] = not by_paid[p["key"]]
     got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
@@ -1057,7 +1069,7 @@ def _tax_package(app: "App", area_id: str, year: int) -> Optional[Tuple[dict, li
     """(what a package for the tax advisor of one area and tax year can hold, the payments) -- the year's payments as the tax page
     counts them (tax.build_tax: the year each counts in), in groups: each position, debt interest, without category -- on at first
     where they count for the tax --, and the receipts linked to them, with their kind and invoice date. None: no such area or year."""
-    from receipts import kind_of
+    from receipts import invoice_date_of, kind_of
     if app.ledger is None:
         return None
     area = next((b for b in bereiche_for(app.ledger, app.config) if b["id"] == area_id), None)
@@ -1079,7 +1091,8 @@ def _tax_package(app: "App", area_id: str, year: int) -> Optional[Tuple[dict, li
     hints = bl.hints()
     rec = [{"id": e.get("id"), "file": os.path.basename(str(e.get("original") or e.get("path") or "")), "ext": os.path.splitext(str(e.get("path") or ""))[1].lower(),
             "kind": kind_of(e, hints.get(e.get("id"))),
-            "invoice_date": e.get("invoice_date") or "", "date": e.get("date") or "", "amount": e.get("amount"), "name": e.get("name") or "",
+            "invoice_date": invoice_date_of(e, hints.get(e.get("id"))), "einvoice": einvoice_read.usable((hints.get(e.get("id")) or {}).get("einvoice")),
+            "date": e.get("date") or "", "amount": e.get("amount"), "name": e.get("name") or "",
             "note": e.get("note") or "", "tx_id": e["tx_id"], "there": bool(bl.servable(e))} for e in bl.entries() if e.get("tx_id") in ids]
     return ({"year": year, "entity": area_id, "name": area["name"], "receipts": rec, "documents": package_documents(app, area_id, year),
              "groups": [dict(g, amount=round(g["amount"], 2), count=len(g["ids"])) for g in order]}, rows)
@@ -1136,7 +1149,7 @@ def tax_package_file(app: "App", body: dict) -> str:
                 packed[full] = name
                 files.append((entries[r["id"]], name))
             shown.append(name)
-            recs.append([name, nr, tr("s_stp_rechnung" if r["kind"] == "invoice" else "s_stp_unterlage"), r["invoice_date"], r["date"],
+            recs.append([name, nr, tr("s_stp_unterlage" if r["kind"] != "invoice" else "s_stp_erechnung" if r["einvoice"] else "s_stp_rechnung"), r["invoice_date"], r["date"],
                          Fmt(r["amount"], eur) if isinstance(r["amount"], (int, float)) else None, r["name"], r["note"]])
         inv = [r for r in rec_of.get(t.id, []) if r["kind"] == "invoice"]
         dated = sorted(r["invoice_date"] for r in inv if r["invoice_date"])
@@ -7378,9 +7391,10 @@ def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
 
 def vat_payment(app: "App", tx: Tx) -> Optional[dict]:
     """A payment of an area that files VAT returns, as its return counts it (vat.build_vat): its category's VAT -- yours or Kontor's
-    proposal -- and yours for this payment (tax.vat_of), chosen in its side panel; "lease": the rent it was matched to, taxed by its
-    lease and not by the payment ("fits": it looks like it, from a payer the lease does not name). None: no such area, or a payment
-    no return reads (a transfer, a repayment, interest on a loan account)."""
+    proposal --, what its electronic invoices say of it ("einvoice": vat.einvoice_vat; None: none) and yours for this payment
+    (tax.vat_of), chosen in its side panel; "lease": the rent it was matched to, taxed by its lease and not by the payment ("fits":
+    it looks like it, from a payer the lease does not name). None: no such area, or a payment no return reads (a transfer, a
+    repayment, interest on a loan account)."""
     import vat as vat_mod
     st = app.config.get("tax") or {}
     for area in bereiche_for(app.ledger, app.config):
@@ -7393,8 +7407,9 @@ def vat_payment(app: "App", tx: Tx) -> Optional[dict]:
             return None
         c = next((c for c in vat_mod.category_rates(rows, st.get("vat_rates") or {}) if c["path"] == path), None) if what == "cat" else None
         rent = vat_rents(app, area["id"])
+        er = vat_mod.einvoice_payments(rows, st.get("vat_rates") or {}, {k: v for k, v in (st.get("vat_of") or {}).items() if k != str(tx.id)}, _vat_invoices(app)[1]).get(tx.id)
         return {"area": area["id"], "path": path if c else "", "category": ("none" if c["rate"] == "none" else c["side"] + ":" + c["rate"]) if c else "",
-                "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx), "lease": rent.lease_of(tx.id) if rent else None}
+                "einvoice": er, "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx), "lease": rent.lease_of(tx.id) if rent else None}
     return None
 
 

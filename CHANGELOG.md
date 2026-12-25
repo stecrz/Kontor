@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.353 (2026-12-25 21:25)
+- Voranmeldung: Die Vorsteuer kommt bei einer E-Rechnung aus der Rechnung selbst – auf den Cent, je Zahlung anteilig, nie mehr als ausgewiesen
+- Voranmeldung: Erstattungen zu einer E-Rechnung zählen im Monat, in dem das Geld kommt, Anzahlungen erst bei Zahlung
+- Voranmeldung: Passt eine Zahlung nicht zu ihrer E-Rechnung, steht es dabei
+- Belege: Das Rechnungsdatum einer E-Rechnung gilt ohne Klick, mit dem Vermerk „aus der E-Rechnung“
+
 ## 3.18.352 (2026-12-25 21:21)
 - Mietverträge: eine eingetragene Mieterhöhung geht nicht mehr verloren, wenn kurz davor noch etwas am Vertrag geändert wurde
 - Mietverträge: gleich nach einer Eingabe geschlossen und wieder geöffnet, bleibt die Eingabe erhalten

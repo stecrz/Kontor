@@ -1,6 +1,7 @@
 """What the service keeps of what it worked out (src/server/kept.py, service.App.keep): never out of date -- every change of the
 data and the settings shows at once --, never changed by who reads it, never on the disk. Random sequences of edits check the
 same after every step (test_sequences, check_kept)."""
+import base64
 import copy
 import json
 import os
@@ -17,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import core                           # noqa: E402
+import einvoices                      # noqa: E402
 import i18n                           # noqa: E402
 import kept                           # noqa: E402
 import mm_categories                  # noqa: E402
@@ -290,6 +292,18 @@ class KeptByTheService(unittest.TestCase):
             for lz in next(p for p in c["real_estate"] if p["id"] == prop["id"])["leases"]:
                 lz["rents"][-1]["net"] = round(lz["rents"][-1]["net"] + 200, 2)
 
+        def an_electronic_invoice():                         # (read in the background: its tax and its day instead of the category's rate)
+            year = run.call("/api/vat?entity=%s&year=%d" % (urllib.parse.quote(str(prop["area"])), w.today.year))[1]
+            x = next(x for p in year["periods"] for x in p["rows"] if x.get("kz") == "66" and x["amount"] <= -1 and x.get("id"))
+            inv = einvoices.of(round(-x["amount"] * 100), 7, date=x["date"])
+            code, r = run.call("/api/receipts/upload", {"tx_id": x["id"], "file_name": "rechnung.xml", "content": base64.b64encode(einvoices.cii(inv)).decode(), "create_folder": True})
+            self.assertEqual(code, 200, r)
+            for _ in range(200):
+                if any(h.get("einvoice") for h in service.Belege(app.store, app.config).hints().values()):
+                    return
+                time.sleep(0.05)
+            self.fail("the electronic invoice was not read")
+
         def other_language():
             code, r = run.call("/api/language", {"language": "en"})
             self.assertEqual(code, 200, r)
@@ -298,6 +312,7 @@ class KeptByTheService(unittest.TestCase):
                  ("an area's legal form", lambda: saved(lambda c: next(b for b in c["areas"] if b["id"] == prop["area"]).update(form="asset_partnership"))),
                  ("a property's calculation", lambda: saved(of_the_property)), ("a property's costs assigned to another category", lambda: assigned(paid)),
                  ("a lease's rent", lambda: saved(rent_raised)), ("a service charge statement made", statement_made),
+                 ("an electronic invoice", an_electronic_invoice),
                  ("a category's position", lambda: run.call("/api/categories/positions", {"positions": {t["category"]: "other_expenses"}, "wait": True})),
                  ("the language", other_language)]
         paths = kept_requests(app, w.today)
@@ -322,7 +337,7 @@ class KeptByTheService(unittest.TestCase):
             now = {p: self.ask(p) for p in paths}
             differ = {p for p in paths if now[p] != before[p]}
             self.assertTrue(differ, "%s changes no answer: the case checks nothing" % why)
-            if why in ("a lease's rent", "a service charge statement made"):          # (that area's rent is taxed by what was agreed)
+            if why in ("a lease's rent", "a service charge statement made", "an electronic invoice"):          # (that area's rent is taxed by what was agreed)
                 self.assertTrue([p for p in differ if p.startswith("/api/vat?entity=%s&" % urllib.parse.quote(str(prop["area"])))], why)
             changed |= {p.split("?")[0] for p in differ}
             before = now

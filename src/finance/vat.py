@@ -12,6 +12,13 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
   (vat_rent.py: dort steht, wie); alles andere zählt nach der Zahlung. Wechsel der Versteuerung: tax.vat[...].since (basis_in).
 * Vorsteuer mit 19 % oder 7 % -> Kz 66, im Monat des Rechnungsdatums ihres Belegs (mehrere: das späteste), ohne eines im Monat der
   Zahlung -- gezählt und gemeldet.
+* Hängt an einer Ausgabe mit 19 % oder 7 % eine E-Rechnung, die aufgeht (einvoices, einvoice_read.facts), zählt deren Umsatzsteuer
+  statt des Satzes der Kategorie (einvoice_vat): genau so viel, wie von ihr gezahlt ist (Teilzahlung, Skonto, Anzahlung: im
+  Verhältnis zum Brutto), auf den Cent zusammen nie mehr als sie ausweist. Reverse Charge und innergemeinschaftlicher Erwerb,
+  Kleinunternehmer, steuerfrei: keine; Umsatzsteuer eines anderen Landes ist keine Vorsteuer. Passt die Zahlung nicht zu ihr,
+  zählt auch dann nie mehr, als sie ausweist (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), und die Seite sagt es; was darüber hinausgeht, zählt mit
+  dem Satz der Kategorie nur, wenn noch eine andere Rechnung daran hängt. Eine Anzahlungs- oder Abschlagsrechnung (Art 386, 326,
+  875): erst im Monat der Zahlung (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG). Was du für die Zahlung selbst gewählt hast, gilt vor ihr.
 * Kz 81 und 86: volle Euro (die Cent abgerundet, wie ELSTER sie nimmt); die Steuer darauf rechnet ELSTER (19 % bzw. 7 %); Kz 83 =
   Umsatzsteuer - Vorsteuer.
 * "ohne": weder Umsatz noch Vorsteuer (Zinsen, Darlehen, Grundsteuer, Versicherung, Hausgeld, Geld der Gesellschafter, Kaution,
@@ -32,8 +39,12 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
 """
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
@@ -253,12 +264,242 @@ def _text_month(t: Tx) -> Optional[date]:
     return date(y, m, 1) if 1 <= back <= 2 else None
 
 
+def _foreign(f: dict) -> bool:
+    """The tax of another country: of a seller with a VAT number (else an address) of another country."""
+    return bool(f.get("country")) and f["country"] != "DE"
+
+
+def _own_rates(f: dict) -> bool:
+    """Only rates Germany had when it was written (16 and 5 % in the second half of 2020 -- its invoices came until the end of 2021)."""
+    was = ("19", "7") + (("16", "5") if "2020-07-01" <= str(f.get("date")) <= "2021-12-31" else ())
+    return all(v["rate"] in was for v in f["vat"] if v["cat"] == "S")
+
+
+ADVANCES = ("386", "326", "875")                    # an invoice before the service is done: prepayment, partial (also of a construction contract)
+
+
+def _days_between(a: str, b: str) -> int:
+    return (date.fromisoformat(b) - date.fromisoformat(a)).days
+
+
+class _Stated:
+    """An electronic invoice while its payments go through, in signed cents (a credit note: less than nothing). Two parts of it are
+    paid: what was paid before it (`pre`: by payments older than it -- they count here only where they are linked to it --, by one the
+    bank booked just after it, or, where nothing is left to pay, by any) and what it leaves to pay (`rest`; less than nothing: it pays
+    back). share: the tax in each cent of it; None: it says of none (its gross is 0)."""
+
+    def __init__(self, f: dict):
+        sign, gross, rates = -1 if f["credit"] else 1, f["gross"], {v["rate"] for v in f["vat"] if v["cat"] == "S"}
+        tax = 0 if _foreign(f) else sum(v["tax"] for v in f["vat"] if v["cat"] == "S")
+        self.odd = bool(tax) and not _own_rates(f)                      # a rate Germany did not have: at most the tax it owes by law (§ 14c UStG)
+        if self.odd:
+            tax = min(abs(tax), (abs(gross) * 38 + 119) // 238) * (1 if tax > 0 else -1)
+        self.f, self.pre, self.rest = f, sign * f.get("prepaid", 0), sign * (gross - f.get("prepaid", 0))
+        self.share: Optional[Fraction] = Fraction(tax, gross) if gross else Fraction(0) if not rates or _foreign(f) else None
+        extra = sign * f["due"] - self.rest                             # to pay beyond that: rounded, or (more than a euro) collected for others
+        self.third, self.rounding = (extra, 0) if abs(extra) > 100 else (0, extra)
+        self.early = self.paid = self.others = self.over = self.given = 0          # paid: of `pre`, of `rest`, of the money for others, beyond all -- and the tax given out
+
+    def state(self) -> Tuple[int, int, int, int]:
+        return self.early, self.paid, self.others, self.over
+
+    def had(self) -> int:
+        return self.early + self.paid
+
+    def _older(self, day: str) -> bool:
+        return day < self.f["date"] or not self.rest
+
+    def open(self, day: str) -> int:
+        """What a payment of this day can pay of it."""
+        return (self.pre - self.early if self._older(day) else 0) or self.rest - self.paid
+
+    def ways(self, day: str) -> List[Tuple[int, str]]:
+        """What it asks for or gives back exactly, as (cents, which): nothing, what is open -- with the money for others and rounded, or without, less a
+        discount it grants --, what was paid too much, else all of what was paid."""
+        left, ahead, out = self.rest - self.paid, self.pre - self.early, [(0, "")]
+        if ahead and self._older(day):                                  # (older than the invoice: by its own word of what was paid before)
+            out.append((ahead, "pre"))
+        elif left:
+            asks = left + self.third - self.others + self.rounding
+            out += [(asks, "open"), (left, "rest")]
+            out += [(int((Decimal(asks) * (100 - Decimal(p)) / 100).quantize(Decimal(1), ROUND_HALF_UP)), "less") for p in self.f.get("skonto") or []]
+        if ahead and not self.paid and not self._older(day) and _days_between(self.f["date"], day) <= 14:
+            out.append((ahead, "pre"))                                  # (a card's payment, booked after the invoice was written)
+        if self.over:                                                   # (that goes back first)
+            out.append((-self.over, "over"))
+        elif self.had():
+            out += [(-self.had() - self.others, "back"), (-self.had() - self.others - self.rounding, "back")]
+        return [(c, w) for c, w in {c: w for c, w in reversed(out) if c or not w}.items()][::-1]          # (each amount once, as named first)
+
+    def take(self, cents: int, which: str = "", day: str = "") -> None:
+        """Cents of a payment go to it: one of the `ways`, else (no word) as part of what is open that day, or of what was paid back."""
+        if which == "pre":
+            self.early = self.pre
+        elif which == "open":
+            self.paid, self.others = self.rest, self.third
+        elif which == "rest":
+            self.paid = self.rest
+        elif which == "less":
+            self.paid += cents - (self.third - self.others); self.others = self.third
+        elif which == "back":
+            self.early = self.paid = self.others = 0
+        elif which == "over":
+            self.over = 0
+        elif self._older(day) and self.pre != self.early and cents * (self.pre - self.early) > 0:
+            self.early += cents
+        elif cents * self.paid < 0 and abs(cents) > abs(self.paid) and self.early * self.paid > 0:
+            self.early += cents + self.paid; self.paid = 0
+        else:
+            self.paid += cents
+
+
+def _settle(cs: List[_Stated], cents: int, day: str) -> Tuple[int, bool]:
+    """One payment (a refund: negative) towards its invoices -> (what is left that none of them asks for, whether it is clear what it
+    pays). Clear: just what one, some or all of them ask for or give back; a part of one, or of several with the same share of tax.
+    Else as little input tax as it can be: the least taxed first, a refund the most taxed first, money for others before all; with a
+    credit note taken off, or not."""
+    every = [x.ways(day) for x in cs]
+    if math.prod(len(w) for w in every) <= 5000:
+        tries = itertools.product(*every)
+    else:                                                                # (many: all of what they ask for, or less all their discounts)
+        asks = [next((w for w in ways if w[1] and w[0] * x.open(day) > 0), ways[0]) for x, ways in zip(cs, every)]
+        tries = iter([tuple(asks), tuple(next((w for w in ways if w[1] == "less"), a) for a, ways in zip(asks, every))])
+    old = [x.state() for x in cs]
+
+    def tax() -> Fraction:                                               # what this payment adds as it stands now; and back again
+        got = sum((x.share or Fraction(0)) * (x.had() - o[0] - o[1]) for x, o in zip(cs, old))
+        for x, o in zip(cs, old):
+            x.early, x.paid, x.others, x.over = o
+        return got
+    tried: List[Tuple[Fraction, tuple]] = []
+    for ways in tries:
+        discounts = sum(w[1] == "less" for w in ways)
+        if any(w[1] for w in ways) and abs(sum(w[0] for w in ways) - cents) <= (0 if discounts < 2 else 1 if discounts < 5 else discounts // 2):
+            for x, w in zip(cs, ways):
+                x.take(w[0], w[1]) if w[1] else None
+            tried.append((tax(), ways))
+    if tried:
+        least = min(tried, key=lambda t: t[0])
+        for x, w in zip(cs, least[1]):
+            x.take(w[0], w[1]) if w[1] else None
+        return 0, max(t[0] for t in tried) - least[0] <= 1
+    if len({x.open(day) > 0 for x in cs if x.open(day)}) < 2:
+        return _part(cs, cents, day)
+    _part(cs, cents, day); without = tax()
+    _part(cs, cents, day, True); less = tax()
+    left, clear = _part(cs, cents, day, less < without)
+    return left, clear and abs(without - less) <= 1
+
+
+def _part(cs: List[_Stated], cents: int, day: str, net: bool = False) -> Tuple[int, bool]:
+    """A payment that is not just what its invoices ask for, given out among them (_settle) -> the same. net: what goes the other way
+    (a credit note beside invoices to pay) is taken off first, the most taxed first."""
+    share = lambda x: x.share or Fraction(0)
+    way, clear = 1 if cents > 0 else -1, True
+    if net:
+        spare = max(0, way * sum(x.open(day) for x in cs if way * x.open(day) > 0) - abs(cents))          # (no more than the others can take)
+        for x in sorted((x for x in cs if way * x.open(day) < 0), key=share, reverse=way > 0):
+            p = -way * min(spare, abs(x.open(day))); x.take(p, "", day); cents -= p; spare -= abs(p)
+    part = lambda have: way * min(abs(cents), max(0, way * have))
+    for x in cs:                                                          # what was paid too much, then the money for others
+        p = part(-x.over); x.over += p; cents -= p
+        p = part(x.third - x.others) if way * x.open(day) > 0 else 0
+        x.others += p; cents -= p; clear = clear and not p
+    asking = sorted((x for x in cs if way * x.open(day) > 0), key=share, reverse=way < 0)
+    if any(share(x) != share(asking[0]) for x in asking) and abs(cents) < abs(sum(x.open(day) for x in asking)):
+        clear = False
+    for x in asking:
+        while part(x.open(day)):                                          # (twice where it is older than the invoice: of its advances, then of the rest)
+            p = part(x.open(day)); x.take(p, "", day); cents -= p
+    back = sorted((x for x in cs if way * x.had() < 0), key=share, reverse=way < 0)
+    if any(share(x) != share(back[0]) for x in back) and abs(cents) < abs(sum(x.had() for x in back)):
+        clear = False
+    for x in back:
+        p = part(-x.had()); x.take(p); cents -= p
+        p = part(-x.others); x.others += p; cents -= p
+    if cents < 0 and not back and all(x.rest > 0 and not x.had() for x in cs):          # (paid by a payment that has no link to them)
+        for x in sorted(cs, key=share, reverse=True):
+            p = part(-x.rest); x.take(p); cents -= p
+    return (cents if abs(cents) > 1 + sum(abs(x.rounding) for x in cs) else 0), clear
+
+
+def einvoice_vat(paid: List[Tuple[int, int, int, str]], einvoices: Dict[int, List[Optional[dict]]]) -> Dict[int, dict]:
+    """The input tax of payments their electronic invoices state: of each invoice's tax the share paid, together its tax to the cent
+    and never more -- only that may be deducted (§ 15 Abs. 1 S. 1 Nr. 1 UStG), whatever the category's rate says. paid: (transaction
+    id, cents paid; a refund negative, the category's per cent, the day), in the order paid; einvoices: transaction id -> the facts of its
+    electronic invoices (einvoice_read.facts, usable ones only), None for each other invoice linked to it. -> {id: {"vat": cents,
+    "numbers": [...], "reverse": you owe the tax, "foreign": another country's, "advance": an invoice before the service, "rest":
+    cents that count at the category's rate -- beyond the invoices, with another one beside them, or a refund they know nothing of --,
+    "why": "amount" | "currency" | "rate" where they do not fit the payment}}.
+
+    One payment after the other: a later one never changes what an earlier one counts (a return may be filed with it)."""
+    out: Dict[int, dict] = {}
+    known: Dict[tuple, _Stated] = {}
+    for i, cents, percent, day in paid:
+        got = einvoices.get(i) or []
+        mine = {(str(f["seller"]).casefold(), f["number"], f["date"], f["gross"], f["credit"]): f for f in got if f}       # (the .xml and the PDF of one invoice: once)
+        if not mine or not cents:
+            continue
+        cs, beside = [known.setdefault(k, _Stated(f)) for k, f in sorted(mine.items(), key=lambda m: (m[1]["date"], m[0]))], None in got          # (the oldest first, in whatever order they are linked)
+        by_rate = lambda c: int((Decimal(c * percent) / (100 + percent)).quantize(Decimal(1), ROUND_HALF_UP))
+        none = not beside and all(x.share == 0 for x in cs)                # no tax to deduct in any of them, whatever is paid
+        before, rest, why = [(x.early, x.paid) for x in cs], 0, ""
+        if not none and any(x.f["currency"] != "EUR" for x in cs):         # what it is in euros it does not say: the share of its tax, at most the category's
+            vat = min(int(abs(cents) * min(x.share or Fraction(0) for x in cs)), abs(by_rate(cents))) * (1 if cents > 0 else -1)
+            why = "currency"
+        else:
+            rest, clear = _settle(cs, cents, day)
+            moved = [x.had() - a - b for x, (a, b) in zip(cs, before)]
+            if rest > 0 and rest == sum(a + b for a, b in before):      # (paid in part before, now as a whole: the other one may be its copy)
+                clear = False
+            if rest > 0 and not (beside and any(moved)):                   # (more than they ask for: no tax in it -- beside another invoice: that one's, unless they were paid already)
+                cs[0].over += rest; rest, clear = 0, False
+            elif rest and not beside:
+                clear = False
+            raw = [(x.share or Fraction(0)) * x.had() for x in cs]         # (each invoice's tax for its part paid: whole cents, together the rounded sum)
+            whole = [math.floor(v) for v in raw]
+            more = math.floor(sum(raw) + Fraction(1, 2)) - sum(whole)
+            for j in sorted(range(len(cs)), key=lambda j: whole[j] - raw[j])[:more]:
+                whole[j] += 1
+            vat = sum(whole) - sum(x.given for x in cs)
+            for x, v in zip(cs, whole):
+                x.given = v
+            why = "" if none else "rate" if any(x.odd for x in cs) else "" if clear else "amount"
+            rest = 0 if none else rest + sum(m for x, m in zip(cs, moved) if x.share is None)
+            vat += by_rate(rest)
+        used = [x for x, was in zip(cs, before) if (x.early, x.paid) != was] or cs
+        out[i] = {"vat": vat, "numbers": sorted(x.f["number"] for x in used), "reverse": any(v["cat"] in ("AE", "K") for x in used for v in x.f["vat"]),
+                  "foreign": any(_foreign(x.f) and x.f["tax"] for x in used), "advance": all(x.f.get("type") in ADVANCES for x in cs)}
+        out[i].update({k: v for k, v in (("why", why), ("rest", rest)) if v})
+    return out
+
+
+def einvoice_payments(rows: List[Tuple[Tx, str, str]], chosen: dict, marks: Optional[dict], einvoices: Optional[Dict[int, List[Optional[dict]]]]) -> Dict[int, dict]:
+    """einvoice_vat for an area's payments (rows: all of them, of every year -- an invoice may be paid in parts): the expenses whose
+    category bears 19 or 7 % and that have no VAT of their own chosen by you."""
+    if not einvoices:
+        return {}
+    side: Dict[str, float] = {}
+    for t, what, path in rows:
+        if what == "cat":
+            side[path] = side.get(path, 0.0) + t.amount
+    costs = []
+    for t, what, path in rows:
+        if what == "cat" and t.id in einvoices and mark_of(marks or {}, t) not in CHOICES:
+            sd, rate, _ = choice_of(path, chosen, side[path] > 0)
+            if sd == "in" and rate in PERCENT:
+                costs.append((t.booking_date, t.id, int(round(-t.amount * 100)), PERCENT[rate], t.booking_date.isoformat()))
+    return einvoice_vat([x[1:] for x in sorted(costs)], einvoices)
+
+
 def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: dict, invoices: Dict[int, List[str]], filed: dict,
-              today: date, marks: Optional[dict] = None, rent=None) -> dict:
+              today: date, marks: Optional[dict] = None, rent=None, einvoices: Optional[Dict[int, List[Optional[dict]]]] = None) -> dict:
     """The VAT return of one area for each period of the year. rows: tax.entity_rows; chosen: tax.vat_rates (category -> rate);
     invoices: transaction id -> the invoice dates of its invoices ("": one without); filed: tax.vat_filed[area] (period -> {"at",
     "kz"}) -- the figures as they were when you marked it filed; marks: tax.vat_of (a payment's own VAT); rent: the area's leases
-    (vat_rent.book) -- what they say goes into each month, the payments they explain count no more by themselves."""
+    (vat_rent.book) -- what they say goes into each month, the payments they explain count no more by themselves; einvoices:
+    transaction id -> the facts of the electronic ones among its invoices (einvoice_vat; None: another invoice), "dated" where its
+    date is the one that counts."""
     soll_in = lambda d: basis_in(sett, d.year * 12 + d.month - 1) == "soll"
     side: Dict[str, float] = {}
     for t, what, path in rows:
@@ -268,9 +509,10 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     first_paid = min((t.booking_date for t, _, _ in rows), default=None)      # (before it: no return to file -- "before")
     key_of = lambda d: next((k for k, a, b in plan if a <= d <= b), None)
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
-                                "uncategorized": 0, "by_payment": 0} for k, _, _ in plan}
+                                "uncategorized": 0, "by_payment": 0, "unfit": 0, "reverse": 0} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
     of_path: Dict[str, Tuple[str, str, bool]] = {}            # (a category's choice, worked out once: the same for each of its payments)
+    by_er = einvoice_payments(rows, chosen, marks, einvoices)
     for t, what, path in rows:
         if what == "interest":
             continue
@@ -308,6 +550,12 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             got = sorted(d for d in invoices.get(t.id) or [] if d)
             if got:
                 day, by = date.fromisoformat(got[-1]), "invoice"
+                if any(f and f.get("dated") and f["date"] == got[-1] for f in (einvoices or {}).get(t.id) or []):
+                    by = "einvoice"
+                    if t.amount > 0:          # (money back: a change of the invoice, a credit note alike, counts once it comes -- § 17 Abs. 1 S. 8 UStG, BFH V R 56/06)
+                        day, by = t.booking_date, "refund"
+            if by_er.get(t.id, {}).get("advance") and t.booking_date > day:          # (paid before the service: once paid)
+                day, by = t.booking_date, "advance"
         k = key_of(day)
         if k is None:
             continue
@@ -328,9 +576,13 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             net = round(t.amount * 100 / (100 + p), 2)
             row.update(kz="48" if rate == "free" else "81" if rate == "19" else "86", net=net, vat=round(t.amount - net, 2))
         else:
-            p = PERCENT[rate]
-            vst = round(-t.amount * p / (100 + p), 2)
+            p, er = PERCENT[rate], by_er.get(t.id)
+            vst = er["vat"] / 100 if er else round(-t.amount * p / (100 + p), 2)
             row.update(kz="66", net=round(-t.amount - vst, 2), vat=vst)
+            if er:                                             # its electronic invoice: its tax -- or why that is not the payment's
+                row["einvoice"] = {k: v for k, v in er.items() if k in ("why", "numbers", "reverse", "foreign", "rest") and v}
+                per[k]["unfit"] += "why" in er
+                per[k]["reverse"] += bool(er.get("reverse"))
             if by == "booking":
                 per[k]["no_date"] += 1
         per[k]["exact"][row["kz"]] += row["net"] if row["kz"] in WHOLE else row["vat"]
@@ -342,6 +594,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         if rent is not None and out and row["kz"] in ("81", "86", "48") and not mark and t.id not in rent.by_day and soll_in(date.fromisoformat(row["day"])) and rent.rental(path):
             per[k]["by_payment"] += 1                         # (a rent no lease in Kontor explains)
     index = lambda d: d.year * 12 + d.month - 1
+    used = {k for k, p in per.items() if p["rows"]}           # (by a payment: its invoice may be older than the first one)
     for k, a, b in plan if rent is not None else ():
         for m in range(index(a), index(b) + 1):
             for row in rent.rows.get(m, ()):
@@ -363,12 +616,13 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         was = mine.get("kz") if isinstance(mine, dict) and isinstance(mine.get("kz"), dict) else None
         changed = [n for n in KZ if was is not None and abs(float(was.get(n) or 0) - kz[n]) > 0.004]
         state = ("changed" if changed else "filed") if was is not None else "running" if today <= last else \
-            "before" if first_paid is None or last < first_paid else "overdue" if today > due else "open"
+            "before" if k not in used and (first_paid is None or last < first_paid) else "overdue" if today > due else "open"
         p["rows"].sort(key=lambda r: (r["day"], r["id"] or 0))
         more = {"rent": dict(rent.view(index(first), index(last), last, was is not None), by_payment=p["by_payment"])} if rent is not None else {}
         out_periods.append({"key": k, "from": first.isoformat(), "to": last.isoformat(), "due": due.isoformat(), "state": state,
                             "filed_at": mine.get("at", "") if was is not None else "", "filed": was, "changed": changed, "kz": kz, "tax": tax, "exact": ex,
                             "rows": p["rows"], "no_date": p["no_date"], "uncategorized": p["uncategorized"],
+                            "unfit": p["unfit"], "reverse": p["reverse"],          # (payments their e-invoices do not fit; those whose tax you owe: not in the figures)
                             "special": sett["extension"] and sett["mode"] == "monthly" and last.month == 12 and not ex["39"], **more})   # (Kz 39: none marked)
     rates = sorted(({**c, "amount": round(c["amount"], 2)} for c in cats.values()), key=lambda c: (c["side"] != "out", -abs(c["amount"])))
     return {"year": year, "settings": sett, "periods": out_periods, "rates": rates, "form": form(year)}

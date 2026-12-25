@@ -22099,6 +22099,46 @@ class EInvoiceTests(_AppBase):
         self.csrf = None; self.jar.clear()
         self.assertEqual(self.call("/api/receipts/invoice?id=" + rid)[0], 401)
 
+    def test_what_it_counts_for(self):
+        """Its tax and its date in the VAT return -- in the month of its date, two rates to the cent --, said with where it comes
+        from in the return, the payment's panel and the tax adviser's package; yours goes before it; the kind "Unterlage": not used."""
+        X = self.X
+        self.login(); self.run_and_wait()
+        ga = F.uid("ga")
+        cfg = copy.deepcopy(self.app.config); cfg["tax"].update(vat={ga: {"mode": "monthly"}}, vat_rates={"Vermietung / Parkweg / Hausgeld": "in:19"})
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        vat = lambda: self.call("/api/vat?entity=%s&year=2026" % ga)[1]
+        kz = lambda r, m: next(p["kz"]["66"] for p in r["periods"] if p["key"] == m)
+        before = vat()
+        row = next(x for p in before["periods"] for x in p["rows"] if x["kz"] == "66" and x["amount"] < -50 and x["rate"] == "19" and x["day"][:7] != "2026-03")
+        tx, cents, month = row["id"], round(-row["amount"] * 100), row["day"][:7]
+        inv = X.of(cents, 7, number="W-7")
+        rid = self.upload(tx, "wasser.xml", X.cii(inv)); self.hint(rid)
+        got = vat()
+        mine = next(x for p in got["periods"] for x in p["rows"] if x["id"] == tx)
+        self.assertEqual((mine["day"], mine["by"], mine["vat"], mine["einvoice"]), ("2026-03-10", "einvoice", inv["sums"]["tax"] / 100, {"numbers": ["W-7"]}))
+        self.assertAlmostEqual(kz(got, "2026-03") - kz(before, "2026-03"), inv["sums"]["tax"] / 100, 2); self.assertAlmostEqual(kz(before, month) - kz(got, month), row["vat"], 2)
+        pay = lambda: self.call("/api/transaction?id=%d" % tx)[1]["vat"]
+        self.assertEqual(pay()["einvoice"], {"vat": inv["sums"]["tax"], "numbers": ["W-7"], "reverse": False, "foreign": False, "advance": False})
+        pack = lambda: next(e for e in self.call("/api/tax/package?entity=%s&year=2026" % ga)[1]["receipts"] if e["id"] == rid)
+        self.assertEqual((pack()["invoice_date"], pack()["einvoice"], pack()["kind"], pack()["ext"]), ("2026-03-10", True, "invoice", ".xml"))
+        code, res = self.call("/api/receipts/tax-package", {"year": "2026", "entity": ga})
+        self.assertEqual(code, 200, res)
+        with zipfile.ZipFile(res["file"]) as z:                                    # the file as it came, "E-Rechnung" and its date in the overview
+            self.assertIn(X.cii(inv), [z.read(n) for n in z.namelist() if n.endswith(".xml")])
+            book = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith(".xlsx")][0])))
+            self.assertTrue(any("E-Rechnung" in book.read(n).decode() for n in book.namelist() if n.startswith("xl/")))
+        # your own date: that one; your own VAT for the payment: that; a document: neither
+        self.assertEqual(self.call("/api/receipts/update", {"id": rid, "invoice_date": "2026-05-04"})[0], 200)
+        mine = next(x for p in vat()["periods"] for x in p["rows"] if x["id"] == tx)
+        self.assertEqual((mine["day"], mine["by"], mine["vat"]), ("2026-05-04", "invoice", inv["sums"]["tax"] / 100))
+        self.assertEqual(self.call("/api/receipts/update", {"id": rid, "invoice_date": "", "kind": "document"})[0], 200)
+        self.assertEqual([p["kz"] for p in vat()["periods"]], [p["kz"] for p in before["periods"]]); self.assertIsNone(pay()["einvoice"])
+        # one that does not add up: nothing of it
+        self.assertEqual(self.call("/api/receipts/remove", {"id": rid, "delete_file": True})[0], 200)
+        self.hint(self.upload(tx, "falsch.xml", X.cii(X.of(cents, 7, sums={"net": 1}))))
+        self.assertEqual([p["kz"] for p in vat()["periods"]], [p["kz"] for p in before["periods"]])
+
     def test_in_the_page(self):
         """Uploaded in a transaction's panel: its line comes by itself once read; "ansehen" shows it as an invoice -- its texts as
         texts --, closed with Escape, the panel still there; one that does not add up says so. iPhone: in view."""
@@ -22125,7 +22165,7 @@ class EInvoiceTests(_AppBase):
             pg.evaluate("([id, x]) => uploadFiles(id, [new File([Uint8Array.from(atob(x), c => c.charCodeAt(0))], 'rechnung.xml')])", [tx, base64.b64encode(X.ubl(inv)).decode()])
             pg.wait_for_selector("#drawer .er-line .er-open")                                     # (read in the background: there by itself)
             self.assertIn("1.404,00 €, darin 204,00 € USt", pg.inner_text("#drawer .er-line"))
-            self.assertEqual(pg.inner_text("#drawer .bl-hint"), "Vorschlag 10.03.2026")
+            self.assertEqual((pg.input_value("#drawer .bl-date"), pg.inner_text("#drawer .bl-from"), pg.locator("#drawer .bl-hint").count()), ("2026-03-10", "aus der E-Rechnung", 0))      # (its own date: counts at once)
             pg.click("#drawer .beleg .er-open"); pg.wait_for_selector(".dlg.er")                  # "ansehen"
             said = pg.inner_text(".dlg.er")
             for text in ("Muster <i>& Söhne</i>", 'Rechnung RE"><b>1</b>', "<img src=x onerror=window.hit=1>", "</td><script>window.hit=1</script>", "2,5 Std.", "1.200,00 €", "USt 19 % auf 1.000,00 €", "1.404,00 €", "−5,00 €", "1.399,00 €",
@@ -22140,7 +22180,14 @@ class EInvoiceTests(_AppBase):
             pg.evaluate("([id, x]) => uploadFiles(id, [new File([Uint8Array.from(atob(x), c => c.charCodeAt(0))], 'falsch.pdf')])",
                         [tx, base64.b64encode(X.zugferd(X.invoice([X.line(100000)], number="F-2", sums={"gross": 119100}))).decode()])
             until(pg, "document.querySelectorAll('#drawer .er-line').length === 2")
-            self.assertIn("Brutto: nachgerechnet 1.190,00, angegeben 1.191,00.", pg.inner_text("#drawer .er-bad")); self.assertEqual(pg.eval_on_selector_all("#drawer .bl-hint", "bs => bs.map(b => b.title.includes('E-Rechnung')).sort()"), [False, True])       # (that one's date: from the page's text, not from its data)
+            self.assertIn("Brutto: nachgerechnet 1.190,00, angegeben 1.191,00.", pg.inner_text("#drawer .er-bad")); self.assertEqual(pg.eval_on_selector_all("#drawer .bl-date", "bs => bs.map(b => b.value).sort()"), ["", "2026-03-10"])       # (nothing of it used)
+            # another date entered: yours; taken out again: the invoice's
+            box = pg.locator("#drawer .bl-date").filter(has=pg.locator("xpath=self::*[@value='2026-03-10']")).first
+            rid = box.get_attribute("data-id"); entry = lambda: next(e for e in self.store.load("receipts.json")["entry_list"] if e["id"] == rid)
+            for day, shown, mine in (("2026-03-12", "2026-03-12", "2026-03-12"), ("", "2026-03-10", None)):
+                pg.fill('#drawer .bl-date[data-id="%s"]' % rid, day); pg.locator("#drawer h2").first.click()
+                stored(pg, lambda: entry().get("invoice_date") == mine); until(pg, "document.querySelector('#drawer .bl-date[data-id=\"%s\"]').value === '%s'" % (rid, shown))
+                self.assertEqual(pg.locator("#drawer .bl-from").count(), 0 if mine else 1)
             pg.set_viewport_size({"width": 390, "height": 844})
             pg.locator("#drawer .er-line .er-open").first.click(); pg.wait_for_selector(".dlg.er")
             self.assertIn("angegeben 1.191,00", pg.inner_text(".dlg.er .er-bad"))

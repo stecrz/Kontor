@@ -39,7 +39,7 @@ church tax, taxes, what counts for no tax, a property's price or deposit, a part
 Heading: "N offen" = payments not decided yet; "Vorschläge übernehmen" sets each open one to Kontor's proposal.
 
 ## tax.invoicedate — Rechnungsdatum fehlt
-Only where there is something to do. The receipts linked to the payments that count in the tax of the year shown (privately: those
+Only where there is something to do (an electronic invoice whose sums are right has its date and is not here). The receipts linked to the payments that count in the tax of the year shown (privately: those
 whose category belongs to a tax position, interest of a loan, rental; partnerships and companies: every booked payment of the area)
 that are invoices (Belegart "Rechnung": the user's choice, else Kontor's proposal from the receipt's text, else – linked to a
 transaction – an invoice) and have no invoice date yet. The income tax does not need it (it counts the day paid); the advance VAT
@@ -63,7 +63,7 @@ area: a note with a link there.
 Overview: one row per month (quarterly: per quarter) of the year. Zeitraum (the link opens it below), Frist = the day the return
 is due (the 10th after the period, with Dauerfristverlängerung a month later; on a Saturday, Sunday or a public holiday all over
 Germany the next working day – a state's own holidays are not known), Zahllast = Kz 83, Status: "läuft" (the period is not over),
-"vor Beginn" (it ended before the area's first payment: nothing to file), "offen" (over, not yet due), "überfällig" (past the day
+"vor Beginn" (it ended before the area's first payment and nothing counts in it: nothing to file), "offen" (over, not yet due), "überfällig" (past the day
 due, not marked filed), "abgegeben" (marked filed, the figures unchanged since), "geändert" (marked filed, a figure moved since –
 an invoice date entered, a rate or a category changed: a corrected return is due).
 Below it the period opened (the first to do – geändert, überfällig, offen –, else the last one over): its state, the day due, the
@@ -100,7 +100,7 @@ plot bought with the option, EU trade.
 
 ## tax.vatnotes — Hinweise zur Voranmeldung
 Below the numbers, each only where it applies: "N Ausgaben ohne Rechnungsdatum" (link to Steuer →
-Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
+Rechnungsdatum fehlt), payments that do not fit their e-invoice and invoices whose tax the user owes (tax.vateinvoice), "N Zahlungen ohne Kategorie – nicht enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
 currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
 (Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year).
 Notes about the leases (tax.vatrent), each with a link: a payment that looks like a tenant's rent but comes from a payer the lease
@@ -135,6 +135,19 @@ the money must no longer be expected. What the tenant pays after all counts agai
 "In diesem Zeitraum als uneinbringlich berichtigt": those given up in it, "Zurücknehmen" drops the correction. Kept in Kontor's
 settings (tax.vat_lost), nothing in MoneyMoney.
 
+## tax.vateinvoice — Vorsteuer aus der E-Rechnung
+At a payment that has an electronic invoice whose sums are right: "aus der E-Rechnung <number>" = its input tax is the one the invoice states instead of the category's
+rate, for the part paid (instalment, discount, final invoice after advances: tax × paid ÷ gross, all payments together the tax to the
+cent), never more than that (§ 15 Abs. 1 UStG) – paid twice or too much adds nothing; of a final invoice only what it leaves to pay (its advances count with their own payments; one the invoice calls paid already
+counts whole, also booked some days later); an invoice for many months, linked to each, counts once. "Steuer schuldest du" = reverse charge or a
+purchase from the EU: no input tax here, Kontor does not fill those numbers. "ausländische Umsatzsteuer" = another country's, no input
+tax. "Rest mit 19 %" = what is paid beyond it, where another invoice is linked too (or paid back though it says no rate): at the category's rate. Orange = why the payment does
+not fit it: "passt nicht zum Betrag" (more paid than it asks, a part of an amount that holds money collected for others, or a part of
+several invoices – then those with the least tax count first), "in anderer Währung" (the share of its tax in what was paid), a rate Germany does not have.
+The month: by the invoice's own date ("aus der E-Rechnung" below the day) unless the user entered another; "Anzahlung: bei Zahlung"
+= an advance or partial invoice (types 386, 326, 875), once paid; "Erstattung: bei Zahlung" = money back on an invoice or a credit note, in the month
+it comes (§ 17 Abs. 1 UStG) – so a later payment never changes an earlier month.
+
 ## tax.vatrows — Zahlungen der Voranmeldung
 "N Zahlungen" – "N Posten" where rent counts by its lease – (folded): every payment counted in the period opened, and each rent by
 its lease: the tenant (link to the lease), the month it is for and why it counts here – "nach Mietvertrag" (the month's rent, less
@@ -143,11 +156,10 @@ what was paid before), "im Voraus gezahlt", "uneinbringlich" (also Kz 50), "doch
 Abrechnung erledigt", "Guthaben ausgezahlt/verrechnet", "Miete rückwirkend geändert", "Erstattung". The payments of the rent
 are not listed (never counted twice). For the payments: Datum = the day it counts on (below it "Rechnungsdatum", or
 "gezahlt <day>" for a sale in the month its purpose names or a special prepayment counted on the year's last day, "Berichtigung"
-for a correction under § 17, or orange "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
+for a correction under § 17, or orange "ohne Rechnungsdatum" for input tax by the day paid; e-invoice: tax.vateinvoice); Zahlung = name, below it the category
 and rate – or the payment's own choice (tooltip: chosen for it), "· Kz 50"/"· Kz 37" where it is also counted there (at the iPhone
-also the number and the tax); Kz = the ELSTER number it goes into; Betrag =
-as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this
-column may differ from the tax above by cents).
+also the number and the tax); Kz = the ELSTER number it goes into; Betrag = as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the
+tax: this column's sum may differ by cents).
 What counts: every booked payment of the area's euro accounts with a category, as on the page Steuer (no transfers, repayments,
 portfolios, value bookings; interest on loan accounts never). Each category is income (sales) or expense (input tax) with a rate –
 the user's choice, else Kontor's proposal (accounts.vatrates). Sales: VAT = gross × rate ÷ (100 + rate), net = gross − VAT; input
@@ -215,7 +227,7 @@ the Auswertung tab, with the turn of the year), in groups: each tax position (a 
 "Schuldzinsen" (interest booked in the loan accounts), "Ohne Kategorie"; Anzahl = payments in the group, Betrag = their sum to the
 cent. Ticked at first: the groups that count for the tax (privately "nicht abziehbar", "Umschichtung", "Ohne Kategorie" are not).
 Belege = the receipts of the payments of the ticked groups: "N Rechnungen" / "N Unterlagen" tick all of that kind (half ticked:
-some), "Einzeln auswählen" lists each with day, file name (as it came), kind, payer, invoice date ("fehlt": an invoice without one;
+some), "Einzeln auswählen" lists each with day, file name (as it came), kind (Rechnung, E-Rechnung, Unterlage), payer, invoice date ("fehlt": an invoice without one;
 "Datei fehlt": not on this Mac, it cannot go in). The line below: payments and receipts that go in; "N ohne Beleg" = payments with
 no receipt at all (one left out is not missing); "N Dateien fehlen" = receipts whose file is not on this Mac; "N ohne
 Rechnungsdatum" = payments whose invoices have no date. "Paket erstellen"
