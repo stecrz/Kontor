@@ -918,6 +918,12 @@ textarea { width:100%; min-height:90px; font-family:ui-monospace, Menlo, monospa
 input.depreciation { width:110px; text-align:right; font-variant-numeric:tabular-nums; }          /* Steuer: the AfA as the figures beside it */
 #im-result td.nowrap { white-space:nowrap; } .im-kpis .k.tipped { text-decoration:none; } .im-kpis .k.tipped .l { text-decoration:underline dotted var(--faint); text-underline-offset:3px; }          /* a figure that explains itself: its name underlined, as the plan's key figures */
 /* a partner's fields, each with its name above it: once above the first row in a wide window (as a table's heading), at every row where the row breaks (the iPhone) */
+/* an input with the note on where it comes from: ✎ shows with the pointer or the keyboard (always where there is no pointer, or a note), its text below */
+.im-f { display:grid; grid-template-columns:minmax(0, 260px) 26px; justify-content:start; align-items:center; gap:0 2px; min-width:0; }
+button.im-note { padding:2px 6px; opacity:0; } :is(.im-f, [data-kp]):is(:hover, :focus-within) .im-note, .im-note.on { opacity:1; } @media (hover:none) { button.im-note { opacity:.5; } }
+.im-note-t { grid-column:1; min-width:0; margin-top:2px; font-size:11.5px; color:var(--muted); cursor:text; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.im-f input.im-note-i { grid-column:1; margin-top:3px; font-size:12px; padding:3px 8px; } [data-kp] :is(.im-note-t, .im-note-i) { flex:0 0 100%; max-width:282px; margin-top:-6px; }
+[data-kp] .im-ges-f:first-child { flex:0 1 160px; min-width:0; } [data-kp] .im-ges-f:first-child input { width:100%; min-width:0; } #im-kposten [data-kp] > button { margin-left:-8px; } @media (max-width:600px) { [data-kp] .im-ges-f:first-child { flex:1 1 90px; } }
 .im-ges-f { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); } #im-ges .row, #im-kposten .row, .b-ges .row { align-items:flex-end; }
 @media (min-width:601px) { #im-ges .row:not(:first-child) .im-ges-f span, #im-kposten .row:not(:first-child) .im-ges-f span, .b-ges .row:not(:first-child) .im-ges-f span { display:none; } }
 .b-ges .chk { padding-bottom:4px; } .b-ges-row .b-ges-add { margin-top:6px; }

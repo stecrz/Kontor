@@ -11463,6 +11463,17 @@ class BrowserTest(unittest.TestCase):
                 pg.fill("input[data-p='costs.items.0.name']", "Verwaltung"); pg.fill("input[data-p='costs.items.0.amount_pa']", "1200")
                 pg.click(".im-kp-del[data-i='1']"); pg.wait_for_selector("#im-kposten .row[data-kp='1']", state="detached")
                 pg.fill("input[data-p='sale.year']", "2034"); pg.select_option("select[data-p='sale.tax_rule']", "always")
+                # where an input comes from: ✎ opens a line under its field; Enter keeps it, Escape leaves it as it was, emptied it goes
+                note = lambda key: "#main [data-nf='%s']" % key
+                for key, text in (("purchase_price", "Exposé vom Mai"), ("costs.items.0", "Angebot der Verwaltung"), ("rent.net_rent_month", "Schätzung")):
+                    pg.click(note(key) + " .im-note"); pg.wait_for_selector(note(key) + " .im-note-i:focus"); pg.keyboard.type(text); pg.keyboard.press("Enter")
+                    self.assertEqual(pg.inner_text(note(key) + " .im-note-t"), text)
+                self.assertTrue(pg.evaluate("document.activeElement.classList.contains('im-note')"))          # (the keyboard goes on from its ✎)
+                pg.click(note("purchase_price") + " .im-note-t"); pg.keyboard.type("falsch"); pg.keyboard.press("Escape")
+                self.assertEqual(pg.inner_text(note("purchase_price") + " .im-note-t"), "Exposé vom Mai")
+                pg.click(note("rent.net_rent_month") + " .im-note"); pg.fill(note("rent.net_rent_month") + " .im-note-i", ""); pg.click("#im-calc")          # (left with a click elsewhere)
+                self.assertIsNone(pg.query_selector(note("rent.net_rent_month") + " :is(.im-note-t, .im-note-i)"))
+                pg.fill(".loan-box input[data-p='loans.0.note']", "Zusage der Bank")
                 pg.click("#im-calc")
                 until(pg, "(document.querySelector('#im-result') || {}).innerText?.includes('Kaufpreisfaktor')")
                 until(pg, "(document.querySelector('[data-ex=\"properties.calc.returns\"]') || {}).innerText?.includes('Erlös Verkauf 2034')")
@@ -11475,7 +11486,8 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(250)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["purchase_price"], 1500000)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["amount"], 1200000)
-                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200}], "always"))
+                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200, "note": "Angebot der Verwaltung"}], "always"))
+                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["notes"], cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["note"]), ({"purchase_price": "Exposé vom Mai"}, "Zusage der Bank"))
                 # (on the page too, not only in the file: the settings put back below are the page's -- on a slow machine they came
                 # without the price just saved, and the comparison further down showed 0 €)
                 until(pg, "(((S.CFG.real_estate || [])[0] || {}).calcs || []).some(k => (k.inputs || {}).purchase_price === 1500000)")
@@ -11505,6 +11517,8 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(heads[2].startswith("Variante") and "ungespeichert" in heads[2], heads)
                 price = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Kaufpreis')")
                 self.assertEqual(price, ["Kaufpreis", "1.500.000 €", "1.650.000 €"])
+                self.assertEqual(pg.eval_on_selector_all(".im-cmp tbody td.tipped.num", "a => a.map(x => [x.innerText.trim(), x.dataset.tip])"),          # (the note went with the copy)
+                                 [["1.500.000 €", "Exposé vom Mai"], ["1.650.000 €", "Exposé vom Mai"]])
                 # the assumptions as the calculation read them: an appreciation left empty is its default, as in the sensitivity
                 num = lambda x: float(x.replace("%", "").replace("\u00a0", "").strip().replace(".", "").replace(",", "."))
                 ap = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Wertentwicklung p. a.')")

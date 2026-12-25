@@ -2212,7 +2212,7 @@ Fertig, wenn
   Sondertilgungsgrenze, Anschlusstilgung, AfA bis zum Ende ihrer Basis, Verkauf mit Steuer und Vorfälligkeitsentschädigung,
   Kostenposten), die Gesellschafter einer GbR kommen aus ihrem Bereich (dort einmal gepflegt, die Zeile „ich“ ist der eigene
   Anteil), die Szenarien stehen unter Vergleich nebeneinander, darunter die Sensitivität des gewählten (Anschlusszins, Leerstand,
-  Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis); offen: Notiz oder Quelle je Eingabe;
+  Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis), Notiz oder Quelle an jeder Eingabe – steht;
 - sich an jede Investition einzelne Dateien verknüpfen lassen und Kontor sie zeigt und öffnet – alles optional, keine Ordner
   (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
   Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu

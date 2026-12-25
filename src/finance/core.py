@@ -1886,7 +1886,7 @@ def immo_results(config: dict, today: date) -> Dict[str, dict]:
             continue
         out[str(im.get("id"))] = {"calc": k.get("id"), "name": k.get("name"), "figures": res["figures"], "years": res["years"],
                                   "hints": res["hints"], "loan_names": res["loan_names"], "start": res["start"],
-                                  "series_data": realestate.planreihen(res)}
+                                  "input_notes": dict(realestate.notizen(res["inputs"])), "series_data": realestate.planreihen(res)}
     return out
 
 
@@ -2540,6 +2540,8 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
                  "documents": im.get("documents") or [], "notes": im.get("notes") or ""}
         if r and "error" not in r:
             entry.update({"figures": r["figures"], "years": r["years"], "hints": r["hints"], "loan_names": r["loan_names"], "start": r["start"]})
+            if r["input_notes"]:          # (where its inputs come from, as written beside them: the assistant's)
+                entry["input_notes"] = r["input_notes"]
             try:
                 entry["target_actual"] = immo_soll_ist(ledger, config, im, r, roles, today, read)
             except Exception as e:  # pragma: no cover
