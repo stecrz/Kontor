@@ -130,7 +130,7 @@ LISTS = r"""(lists => lists.map(([sel, free]) => {
     }
   }
   return {sel, rows: n, wrong: [...new Set(out)].slice(0, 8)}; }))"""
-BIG_LISTS = {"#transactions": [["#ums-table", ["c-purpose"]]]}
+BIG_LISTS = {"#transactions": [["#ums-table", ["c-purpose"]]], "#bookings": [["[data-ex='bookings.list'] .bk-table", []], [".bk-made .bk-table", []]]}
 LIST_VIEWS = {"MacBook 1360": {"viewport": {"width": 1360, "height": 820}}, "MacBook 14": {"viewport": {"width": 1512, "height": 860}}, "iPhone": DEVICES["iphone"]}
 
 # the sub-pages of a page: its links (#tab/...) and its tabs (data-next)
@@ -1214,6 +1214,7 @@ class PageTourTest(unittest.TestCase):
             pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
             for route, lists in BIG_LISTS.items():
                 pg.evaluate("h => { location.hash = h; }", route); settle(pg); pg.wait_for_selector(lists[0][0] + " tbody tr")
+                pg.evaluate("document.querySelectorAll('#main tr .disc[aria-expanded=false]').forEach(d => d.click())")          # (what is folded away as well)
                 for got in pg.evaluate(LISTS, lists):
                     self.assertGreater(got["rows"], 1, (view, route, got))
                     problems += ["%s/%s %s %s: %s" % (engine, view, route, got["sel"], x) for x in got["wrong"]]
