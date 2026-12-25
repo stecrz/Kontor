@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 from i18n import tr
@@ -202,6 +203,23 @@ def _is_num(v: Any) -> bool:
         return False
 
 
+NOTE_MAX, NOTES_MAX = 300, 80                             # where an input comes from: characters of one note, notes of a scenario
+_NOTE_KEY = re.compile(r"[a-z_]{1,40}(?:\.[a-z_]{1,40}){0,2}")
+
+
+def notizen(o: Any) -> List[Tuple[str, str]]:
+    """Where the inputs come from, as you wrote it beside them: [(the input's path -- or a cost item's or loan's name --, the
+    text)]. They count for nothing in the calculation."""
+    o = o if isinstance(o, dict) else {}
+    kept = o.get("notes") if isinstance(o.get("notes"), dict) else {}
+    out = [(str(k), v.strip()) for k, v in kept.items() if isinstance(v, str) and v.strip()]
+    costs = o.get("costs") if isinstance(o.get("costs"), dict) else {}
+    for rows, what in ((costs.get("items"), "cost item"), (o.get("loans"), "loan")):
+        out += [("%s %s" % (what, x.get("name") or i + 1), x["note"].strip()) for i, x in enumerate(rows if isinstance(rows, list) else [])
+                if isinstance(x, dict) and isinstance(x.get("note"), str) and x["note"].strip()]
+    return out
+
+
 def pruefe(o: dict) -> None:
     """Eingaben pruefen; wirft ValueError mit verstaendlicher Meldung (Feldname) statt still zu rechnen."""
     def num(v, label, lo=None, hi=None):
@@ -238,6 +256,16 @@ def pruefe(o: dict) -> None:
 
     text(o, "name", "kind")
     switch(o, "tax_refund_in_cashflow")
+
+    def note(v):
+        if v is not None and (not isinstance(v, str) or len(v) > NOTE_MAX):
+            raise ValueError(tr("re_notiz_ungueltig") % NOTE_MAX)
+
+    notes = o.get("notes")
+    if notes is not None and (not isinstance(notes, dict) or len(notes) > NOTES_MAX or not all(isinstance(k, str) and _NOTE_KEY.fullmatch(k) for k in notes)):
+        raise ValueError(tr("re_notiz_ungueltig") % NOTE_MAX)
+    for v in (notes or {}).values():
+        note(v)
     num(o.get("purchase_price"), tr("re_kaufpreis"), 0)
     dat(o.get("transfer_date"), tr("s_uebergang"), required=True)
     num(o.get("horizon_years"), tr("re_horizont"), 1, 60)
@@ -277,6 +305,7 @@ def pruefe(o: dict) -> None:
             raise ValueError(tr("re_kostenposten_ungueltig"))
         text(it, "name")
         num(it.get("amount_pa"), tr("re_kostenposten_n") % (it.get("name") or "?"), 0)
+        note(it.get("note"))
     names = set()
     for i, l in enumerate(o.get("loans") or []):
         if not isinstance(l, dict):
@@ -287,6 +316,7 @@ def pruefe(o: dict) -> None:
         if l.get("name") in names:
             raise ValueError(tr("re_name_doppelt") % label)
         names.add(l.get("name"))
+        note(l.get("note"))
         num(l.get("amount"), label + " " + tr("x_betrag"), 0)
         num(l.get("interest_percent"), label + " " + tr("re_zins_pct"), 0, 100)
         if l.get("kind") not in (None, "", "annuity", "repayment", "bullet"):
@@ -864,26 +894,67 @@ def sensitivitaet(obj: dict, heute: Optional[date] = None) -> List[dict]:
 def sheets(res: dict):
     from excel import Sheet
     o, K, J = res["inputs"], res["figures"], res["years"]
-    inputs = [[tr("re_objekt"), o.get("name")], [tr("re_art"), o.get("kind")], [tr("s_uebergang"), o.get("transfer_date")], [tr("re_kaufpreis"), _f(o.get("purchase_price"))],
-              [tr("re_nebenkosten_afa_basis"), K["closing_costs"]], [tr("re_gesamtinvestition"), K["total_investment"]], [tr("re_eigenkapital"), K["equity"]],
-              [tr("s_gebaeudeanteil"), _f(o.get("building_share_percent"))], [tr("re_afa_satz_pct"), K["depreciation_rate"]], [tr("re_afa_basis"), K["depreciation_base"]], [tr("re_afa_p_a"), K["depreciation_year"]],
-              [tr("re_nettokaltmiete_monat"), _f(o["rent"].get("net_rent_month"))], [tr("re_umlage_monat"), _f(o["rent"].get("utilities_month"))],
-              [tr("re_leerstand_pct"), _f(o["rent"].get("vacancy_percent"))], [tr("re_index"), str(o["rent"]["index"])],
-              [tr("s_kosten_nicht_umlagefaehig_p_a"), _f(o["costs"].get("non_recoverable_pa"))]]
-    inputs += [[tr("re_kostenposten_n") % (x.get("name") or ""), _f(x.get("amount_pa"))] for x in o["costs"].get("items") or [] if isinstance(x, dict)]
-    vk = o.get("sale") or {}
-    inputs += [[tr("re_ruecklage_p_a"), _f(o["costs"].get("reserve_pa"))],
-               [tr("re_wertentwicklung_pct_p_a"), _f(o.get("appreciation_percent"))], [tr("s_ausschuettung_des_ergebnisses"), _f(o.get("distribution_percent"))],
-               [tr("re_verkaufsjahr"), vk.get("year") or ""], [tr("re_verkaufskosten_pct"), _f(vk.get("costs_percent"))], [tr("re_verkaufsfaktor"), vk.get("price_factor") or ""],
-               [tr("re_vorfaelligkeit"), _f(vk.get("prepayment_penalty"))], [tr("re_verkauf_steuer"), tr("re_verkauf_steuer_always") if vk.get("tax_rule") == "always" else tr("re_verkauf_steuer_private")]]
+    notes = {k: v.strip() for k, v in (o.get("notes") or {}).items() if isinstance(v, str)}
+    rent, costs, index, vk = o["rent"], o["costs"], o["rent"]["index"], o.get("sale") or {}
+    choice = lambda v, **names: tr(names[v]) if v in names else v
+    steady = lambda v: choice(v or "none", cpi="mit_vpi", percent="fester_satz", none="keine_wahl")
+    kind = index.get("kind") or "cpi"
+    inputs = []
+
+    def row(label: str, value: Any, path: str = "") -> None:
+        inputs.append([label, value, notes.pop(path, "") if path else ""])
+
+    row(tr("re_objekt"), o.get("name"))
+    row(tr("re_art"), choice(o.get("kind"), commercial="gewerbe", housing="wohnen"), "kind")
+    for label, path in (("flaeche_m2", "area_sqm"), ("re_einheiten", "units")):
+        row(tr(label), o.get(path) if o.get(path) not in (None, "") else "", path)
+    row(tr("s_uebergang"), o.get("transfer_date"), "transfer_date")
+    row(tr("horizont_jahre"), o.get("horizon_years") or 25, "horizon_years")
+    row(tr("re_kaufpreis"), _f(o.get("purchase_price")), "purchase_price")
+    for label, k in (("re_grunderwerbsteuer_pct", "transfer_tax_percent"), ("re_notar", "notary"), ("re_grundbuch", "land_register"), ("re_makler", "broker_fee"),
+                     ("re_sonstige_nebenkosten", "other_depreciation"), ("re_sofort_abziehbare_nebenkosten", "immediately_deductible")):
+        row(tr(label), _f(o["closing_costs"].get(k)), "closing_costs." + k)
+    row(tr("re_nebenkosten_afa_basis"), K["closing_costs"])
+    row(tr("re_gesamtinvestition"), K["total_investment"])
+    row(tr("re_eigenkapital"), K["equity"])
+    row(tr("s_gebaeudeanteil"), _f(o.get("building_share_percent")), "building_share_percent")
+    if o.get("remaining_life_years") not in (None, "", 0, "0"):
+        row(tr("re_restnutzungsdauer"), _f(o.get("remaining_life_years")), "remaining_life_years")
+    row(tr("re_afa_satz_pct"), K["depreciation_rate"], "depreciation_percent")
+    row(tr("re_afa_basis"), K["depreciation_base"])
+    row(tr("re_afa_p_a"), K["depreciation_year"])
+    row(tr("re_nettokaltmiete_monat"), _f(rent.get("net_rent_month")), "rent.net_rent_month")
+    row(tr("re_umlage_monat"), _f(rent.get("utilities_month")), "rent.utilities_month")
+    row(tr("re_leerstand_pct"), _f(rent.get("vacancy_percent")), "rent.vacancy_percent")
+    row(tr("anpassung"), choice(kind, cpi="indexmiete_vpi", percent="feste_steigerung_p_a", none="keine_wahl"), "rent.index.kind")
+    for label, k, of in (("re_vpi_basis", "cpi_base", "cpi"), ("re_vpi_aktuell", "cpi_current", "cpi"), ("re_vpi_annahme_pct", "cpi_increase_percent", "cpi"),
+                         ("re_weitergabe_faktor", "factor", "cpi"), ("re_schwelle_pct", "threshold_percent", "cpi"), ("re_mietsteigerung_pct", "increase_percent", "percent")):
+        if kind == of or (k == "cpi_increase_percent" and costs.get("increase") == "cpi"):
+            row(tr(label), _f(index.get(k)), "rent.index." + k)
+    row(tr("s_kosten_nicht_umlagefaehig_p_a"), _f(costs.get("non_recoverable_pa")), "costs.non_recoverable_pa")
+    inputs += [[tr("re_kostenposten_n") % (x.get("name") or ""), _f(x.get("amount_pa")), x.get("note") or ""] for x in costs.get("items") or [] if isinstance(x, dict)]
+    row(tr("re_ruecklage_p_a"), _f(costs.get("reserve_pa")), "costs.reserve_pa")
+    row(tr("re_kostensteigerung"), steady(costs.get("increase")), "costs.increase")
+    if costs.get("increase") == "percent":
+        row(tr("re_kostensteigerung_pct"), _f(costs.get("increase_percent")), "costs.increase_percent")
+    row(tr("re_wertentwicklung_pct_p_a"), _f(o.get("appreciation_percent")), "appreciation_percent")
+    row(tr("s_ausschuettung_des_ergebnisses"), _f(o.get("distribution_percent")), "distribution_percent")
+    row(tr("steuererstattung_im_cashflow"), tr("ja") if o.get("tax_refund_in_cashflow") else tr("nein"), "tax_refund_in_cashflow")
+    row(tr("re_verkaufsjahr"), vk.get("year") or "", "sale.year")
+    row(tr("re_verkaufskosten_pct"), _f(vk.get("costs_percent")), "sale.costs_percent")
+    row(tr("re_verkaufsfaktor"), vk.get("price_factor") or "", "sale.price_factor")
+    row(tr("re_vorfaelligkeit"), _f(vk.get("prepayment_penalty")), "sale.prepayment_penalty")
+    row(tr("re_verkauf_steuer"), tr("re_verkauf_steuer_always") if vk.get("tax_rule") == "always" else tr("re_verkauf_steuer_private"), "sale.tax_rule")
     for l in o.get("loans") or []:
         inputs.append([tr("re_darlehen_n") % l.get("name"), tr("s_s_s_s_annuitaet_s") % (
-            _f(l.get("amount")), _f(l.get("interest_percent")), l.get("kind"), l.get("annuity_month") or "", l.get("repayment_month") or "", l.get("special_repayment_month") or "",
-            l.get("special_repayment_from") or "", l.get("fixed_rate_until") or "", l.get("followup_rate_percent") or "", l.get("settlement"))
-            + tr("re_darlehen_mehr") % (l.get("repayment_free_until") or "–", l.get("special_repayment_max_pa") or "–", l.get("followup_repayment_percent") or "–")])
+            _f(l.get("amount")), _f(l.get("interest_percent")), choice(l.get("kind") or "annuity", annuity="annuitaet", repayment="tilgungsdarlehen", bullet="endfaellig"),
+            l.get("annuity_month") or "", l.get("repayment_month") or "", l.get("special_repayment_month") or "",
+            l.get("special_repayment_from") or "", l.get("fixed_rate_until") or "", l.get("followup_rate_percent") or "",
+            choice(l.get("settlement") or "monthly", monthly="monatlich_bank", yearly="jaehrlich_stand_1_1"))
+            + tr("re_darlehen_mehr") % (l.get("repayment_free_until") or "–", l.get("special_repayment_max_pa") or "–", l.get("followup_repayment_percent") or "–"), l.get("note") or ""])
     for g in o.get("partners") or []:
         inputs.append([tr("re_gesellschafter_n") % g.get("name") + (" (%s)" % tr("re_ich") if g.get("me") is True else ""),
-                       tr("s_s_steuersatz_s") % (_f(g.get("share_percent")), _f(g.get("tax_rate_percent")))])
+                       tr("s_s_steuersatz_s") % (_f(g.get("share_percent")), _f(g.get("tax_rate_percent"))), ""])
     kz = [[k, v] for k, v in K.items() if not isinstance(v, (list, dict))]
     names = res["loan_names"]
     head = [tr("re_jahr"), tr("re_monate"), tr("re_miete"), tr("re_umlage"), tr("re_kosten"), tr("s_ruecklage"), tr("re_zinsen"), tr("re_tilgung"), tr("re_sondertilgung"), tr("re_afa"), tr("re_sofort_abziehbar"), tr("re_ergebnis"), tr("re_steuer"), tr("re_ergebnis_n_st"),
@@ -902,7 +973,7 @@ def sheets(res: dict):
         rows.append(r)
     mhead = [tr("re_monat"), tr("re_miete"), tr("re_umlage"), tr("re_kosten"), tr("s_ruecklage"), tr("re_zinsen"), tr("re_tilgung"), tr("re_sondertilgung"), tr("re_afa"), tr("re_restschuld"), tr("re_objektwert")]
     mrows = [[m["month"], m["rent"], m["recoverable_costs"], m["costs"], m["reserve"], m["interest"], m["repayment"], m["special_repayment"], m["depreciation"], m["remaining_debt"], m["value"]] for m in res["months"]]
-    return [Sheet(tr("re_eingaben"), [tr("re_parameter"), tr("re_wert")], inputs, widths=[34, 80], freeze="A2"),
+    return [Sheet(tr("re_eingaben"), [tr("re_parameter"), tr("re_wert"), tr("im_notiz")], inputs, widths=[34, 80, 60], freeze="A2"),
             Sheet(tr("re_kennzahlen"), [tr("re_kennzahl"), tr("re_wert")], kz, widths=[34, 20], freeze="A2"),
             Sheet(tr("re_jahre"), head, rows, widths=[8] + [12] * (len(head) - 1), freeze="B2"),
             Sheet(tr("re_monate"), mhead, mrows, widths=[10] + [12] * (len(mhead) - 1), freeze="B2")]

@@ -3,6 +3,7 @@ import re
 import os
 import sys
 import unittest
+import unittest.mock
 from unittest import mock
 from datetime import date, timedelta
 
@@ -3764,7 +3765,7 @@ class WritePathTests(unittest.TestCase):
         import shutil
         import subprocess
         jxa = open(program.path("mm_bridge.jxa"), encoding="utf-8").read()
-        body = jxa.split("function run(argv)")[1]
+        body = jxa.split("function run()")[1]
         self.assertNotIn("ERLAUBT[params.method])", body); self.assertNotIn("!nur[k]", body)       # never by a plain lookup
         self.assertIn("if (!eigen(ERLAUBT, params.method)) throw", body); self.assertIn("if (!eigen(nur, k)) throw", body)
         self.assertIn("Object.prototype.hasOwnProperty.call(liste, name)", jxa)
@@ -3773,10 +3774,12 @@ class WritePathTests(unittest.TestCase):
             self.skipTest("node not installed")
         stand_in = ("const fs = require('fs'), vm = require('vm'); const calls = [];"
                     "const mm = new Proxy({}, {get: (o, name) => (args) => { calls.push(String(name)); return 'ok'; }});"
-                    "const ctx = {Application: () => mm}; vm.createContext(ctx);"
+                    "let given = ''; const ctx = {Application: () => mm, ObjC: {import() {}, unwrap: x => x}, $: {NSUTF8StringEncoding: 4,"
+                    " NSFileHandle: {fileHandleWithStandardInput: {get readDataToEndOfFile() { return given; }}},"
+                    " NSString: {alloc: {initWithDataEncoding: (d, e) => e === 4 ? d : null}}}}; vm.createContext(ctx);"
                     "vm.runInContext(fs.readFileSync(process.argv[1], 'utf8') + '\\nthis.run = run;', ctx);"
                     "const out = JSON.parse(process.argv[2]).map(req => { const n = calls.length; let err = '';"
-                    "try { ctx.run([JSON.stringify(req)]); } catch (e) { err = String(e.message); } return [calls.length > n, err]; });"
+                    "given = JSON.stringify(req); try { ctx.run([]); } catch (e) { err = String(e.message); } return [calls.length > n, err]; });"
                     "console.log(JSON.stringify(out));")
         asked = [({"method": "exportAccounts", "args": None}, True), ({"method": "addTransaction", "args": {"account": "x"}}, True),
                  ({"method": "setTransaction", "args": {"id": 1, "categoryTo": "x"}}, True),
@@ -3794,6 +3797,24 @@ class WritePathTests(unittest.TestCase):
             self.assertEqual(bool(err), not through, (req, err))
             if err:
                 self.assertIn("nicht erlaubt", err)
+
+
+class BridgeCall(unittest.TestCase):
+    def test_nothing_of_a_booking_in_the_process_list(self):
+        """Every program of the Mac reads the arguments of the others: osascript is given only the script's path -- amount, payee
+        and text go over its standard input, umlauts and emoji unharmed."""
+        import subprocess
+        import mm_bridge as B
+        asked = []
+        def run(cmd, **k):
+            asked.append((cmd, k)); return subprocess.CompletedProcess(cmd, 0, "", "")
+        booking = {"account": "Bär & Söhne 😀", "amount": -1234.56, "payee": "Frei \"Erfunden\"", "purpose": "Miete\nJuni"}
+        with unittest.mock.patch.object(B, "is_running", lambda: True), unittest.mock.patch.object(B.subprocess, "run", run):
+            B.Bridge(dry_run=False)._call("addTransaction", booking)
+            B.Bridge()._call("exportAccounts", None)
+        self.assertEqual([c for c, _ in asked], [["osascript", "-l", "JavaScript", B.JXA_FILE]] * 2)
+        self.assertEqual([json.loads(k["input"]) for _, k in asked], [{"method": "addTransaction", "args": booking}, {"method": "exportAccounts", "args": None}])
+        self.assertTrue(all(k["encoding"] == "utf-8" and k["timeout"] for _, k in asked))
 
 
 class MarkTests(unittest.TestCase):
