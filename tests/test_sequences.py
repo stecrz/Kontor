@@ -201,6 +201,7 @@ class Sequence:
         self.back_rnd = random.Random("back %d" % seed)         # its own as well: back to Kontor at the Mac, a fetch without news
         self.race_rnd = random.Random("meanwhile %d" % seed)    # its own as well: a small change of the settings while a sync runs
         self.plan_rnd = random.Random("planning %d" % seed)     # its own as well: values of the planning, on rows called after an account
+        self.undo_rnd = random.Random("planning undone %d" % seed)     # ... and which of them are taken back
         self.planned = {}                           # (area, section, account, kind) -> (month, the value typed in)
         self.rule_rnd = random.Random("planning settings %d" % seed)   # its own as well: the planning's rules, events, rates, values of any row
         self.prop_rnd = random.Random("properties %d" % seed)   # its own as well: leases, register, service charges, calculations
@@ -1375,8 +1376,17 @@ class Sequence:
         key, k, row, months = self.plan_rnd.choice(rows)
         month, v = self.plan_rnd.choice(months[:12]), round(self.plan_rnd.uniform(-900, 900), 2)
         self.note("plan %s/%s %s" % (k[0], row[:30], month))
+        was = json.loads(json.dumps(self.run.app.plan_for(key)))
         code, r = self.call("/api/plan", {"area": key, "row": "%s/%s" % (k[0], row), "month": month, "value": v})
         self.t.assertEqual(code, 200, r)
+        if self.undo_rnd.random() < 0.3 and r.get("undo"):          # taken back at once: exactly what was -- and set again (another step than the first)
+            now, step = self.run.app.plan_for(key), r["undo"]
+            code, back = self.call("/api/plan", {"area": key, "undo": step})
+            self.t.assertEqual((code, self.run.app.plan_for(key)), (200, was), back)
+            code, back = self.call("/api/plan", {"area": key, "undo": step})          # (a step is taken back once)
+            self.t.assertEqual((code, self.run.app.plan_for(key)), (400, was), back)
+            code, r = self.call("/api/plan", {"area": key, "row": "%s/%s" % (k[0], row), "month": month, "value": v})
+            self.t.assertEqual((code, self.run.app.plan_for(key)), (200, now), r)
         self.planned[(key,) + k] = (month, v)
         if self.plan_rnd.random() < 0.6:            # ... and the account renamed in MoneyMoney (by chance it is hardly ever this one)
             with self.w.lock:

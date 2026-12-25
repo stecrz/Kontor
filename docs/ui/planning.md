@@ -38,21 +38,25 @@ investing, financing, the rest – and the result. Tiefster Geldstand: the small
 that is (the first of several alike), red below zero; within a month cash can be lower than at its end.
 
 ## planning.params — Parameter
-The plan's settings for the whole area. "Einnahmen" and "Ausgaben": the area's default rule for rows without a rule of their own –
+The plan's settings for the whole area. Under "Regel für Einnahmen und Ausgaben" (folded; the rules in effect stand beside its name)
+the area's default rule for rows without a rule of their own, one for income, one for expenses –
 the method (Ø 12 Monate, Ø 6 Monate = average of the last 12 or 6 closed months, of fewer when fewer are known; Vorjahresmonat =
 the same month a year before; MoneyMoney-Budget = the budgets in MoneyMoney, a category without one: Ø 12 Monate; Keine = 0) and
-"mit Steigerung" (the rates below) or "ohne Steigerung" (0 %). The Ausgaben rule also plans the rows of Investitionen and
+"mit Steigerung" (the rates above) or "ohne Steigerung" (0 %). The Ausgaben rule also plans the rows of Investitionen and
 Finanzierung that follow a method (their increase is 0 % unless a row sets one) -- except Kapitalerträge (interest and dividends
 received, under Investitionen): the Einnahmen rule and its increase plan them, as income. "Horizont … Monate" (1–240, default 24),
 "Inflation" (% p.a., default 2: the increase of expenses unless "Steigerung Ausgaben" is filled; also the rate of
 "inflationsbereinigt"), "Steigerung Einnahmen" (% p.a., default 0), "Steigerung Ausgaben" (% p.a.; empty = the inflation), "Rendite
-Wertpapiere/Anlagen" (% p.a., default 0: the yearly change in value of portfolios, securities and term investments without an entry
+Anlagen" (% p.a., default 0: the yearly change in value of portfolios, securities and term investments without an entry
 under Wertentwicklung je Konto). An increase applies month by month: the n-th plan month gets the base × (1 + rate)^(n/12);
 Vorjahresmonat: the month a year before × (1 + rate) -- a closed actual month, else that month's plan. Never the running month
 (it is not complete): then the closed month a year further back × (1 + rate)², and where there is none (a month before the
 first one of the data) the average of the last 12 closed months, planned as Ø 12 Monate plans it. Every rate in % p.a. lies
 between −100 and 1000; a month is YYYY-MM; anything else is refused when saved.
-"Übernehmen" saves; "Plan zurücksetzen" deletes every plan setting of this area.
+A field left empty shows in grey what applies then. Every change is saved at once – a field left or confirmed, a choice; what
+cannot be saved stays in its field, framed in red, the reason below. "Rückgängig" takes back the last change made to this area's
+planning since Kontor was opened (then the one before it, …) – refused when the planning was changed elsewhere meanwhile; "Plan
+zurücksetzen" deletes every plan setting of this area after a question.
 
 ### planning.params.model — Planungsmodell
 The area's default rule for income and expenses with one click; the active one is highlighted, "eigenes" when the rules above match
@@ -95,11 +99,13 @@ your own then (switched off: a double click; ↩ takes it, leaving the field unc
 ### planning.table.row — Zeile mit Planregel
 A position or account row of the plan. Beside its name a tag with the method in effect (Ø 12 Monate, Ø 6 Monate, Vorjahresmonat,
 fester Betrag/Monat, Jahresbetrag/12, MoneyMoney-Budget, Keine; " · Budget <amount>" = the position's budget in MoneyMoney per month;
-"· n Kategorien anders" = categories with a rule of their own); a framed tag = the row has a rule of its own; the tag's tooltip names
-where method and increase come from. Below the name (on a narrow screen: below the tag, after a tap on it) the row's own rule: method ("Standard" = the area's default), "Betrag" (only for
+"· n Kategorien anders" = categories with a rule of their own; "· n eigene Werte" = months with a value of the user's own); a framed
+tag = one of these or a rule of its own; the tag's tooltip names where method and increase come from. A click on the tag (▾) opens
+the row's own rule below it, another closes it: method ("Standard" = the area's default), "Betrag" (only for
 fester Betrag = per month, Jahresbetrag = per year, ÷ 12; for an expense position or a category in it always money out, whatever
 sign it is typed with -- as a budget; under Investitionen and Finanzierung the sign typed counts, − = money out), increase ("Steigerung: Standard" = from the area, "ohne Steigerung" = 0 %,
-"eigene Steigerung" = % p.a. beside it); ✓ saves, ↺ deletes the row's own values. A position with categories is the sum of its
+"eigene Steigerung" = % p.a. beside it) – each change saved at once, an amount or percentage once typed; "n eigene Werte löschen"
+deletes the row's own values. A position with categories is the sum of its
 categories in every plan month: each category planned by its own rule, else the position's. A fixed or annual amount or a budget of
 the position is shared by its categories that follow it, by their share of the last 12 closed months in its direction (a category
 against it – refunds in an expense position – gets no part: 0); a value of your own for the position goes to its categories without
@@ -117,8 +123,8 @@ rules and values belong to the real accounts). The workbook's Fortschreibung: on
 
 ### planning.table.category — Kategorie in der Planung
 A category of MoneyMoney inside a position ("geschätzt" = bookings without a category, placed by Kontor). Actual months: its
-bookings; plan months: its plan, editable like a position's cells. Beside the name the tag of its method (framed: a rule of its own),
-below it its own rule: method ("wie Position" = the position's rule), "Betrag" (fester Betrag, Jahresbetrag), increase ("Steigerung wie
+bookings; plan months: its plan, editable like a position's cells. Beside the name the tag of its method (framed: a rule or
+values of its own), behind it its own rule: method ("wie Position" = the position's rule), "Betrag" (fester Betrag, Jahresbetrag), increase ("Steigerung wie
 Position", "ohne Steigerung", "eigene Steigerung"). Its plan: by its own history (Ø of its last 12 or 6 closed months, its month a
 year before), by its budget in MoneyMoney (or a budget above it that covers only categories of this position planned by budget,
 shared by their share of the last 12 months), by its own amount, or as its share of the position's amount. The position's figure is

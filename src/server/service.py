@@ -2006,6 +2006,8 @@ class App:
                 self.__dict__["_devices"] = devices_mod.Devices(self.store)
             return self.__dict__["_devices"]
 
+    plan_steps: tuple = ()          # changes of the planning that can be taken back: (step, area, before, after) -- plan_update (replaced, never changed in place)
+
     def __init__(self, store: Store, data_dir: str, bridge_factory=Bridge):
         self.store = store
         self.data_dir = data_dir
@@ -5975,9 +5977,40 @@ def account_history_set(app: "App", body: dict) -> dict:
     return {"ok": True, "report": ok, "text": err, "history": account_history(app, uuid)}
 
 
+PLAN_STEPS = 50          # how many changes of the planning can be taken back, the last first (kept in memory, never on the disk)
+
+
 def plan_update(app: "App", body: dict) -> dict:
+    """A change of an area's planning. Saved, the answer names its step ("undo"): sent back as {"undo": step}, it puts the
+    area's settings back exactly as they were before -- only while nothing else changed them since."""
     with ENTRY_LOCK:
-        return _plan_update(app, body)
+        if body.get("undo"):
+            return _plan_undo(app, str(body["undo"]))
+        area = str(body.get("area") or (app.store.load_shared("dataset.json", {}) or {}).get("main_area") or "")          # (as _plan_update reads it)
+        was = copy.deepcopy(app.plan_all()["areas"].get(area))
+        r = _plan_update(app, body)
+        now = app.plan_all()["areas"].get(area)
+        if now != was:
+            step = secrets.token_hex(6)
+            app.plan_steps = app.plan_steps[-(PLAN_STEPS - 1):] + ((step, area, was, copy.deepcopy(now)),)
+            r = dict(r, undo=step)
+        return r
+
+
+def _plan_undo(app: "App", step: str) -> dict:
+    """Takes a change of the planning back: the area's settings as they were before it -- refused when they are no longer what
+    the change left (changed again meanwhile: here, on another device, by the assistant, an account renamed)."""
+    plan_all = app.plan_all()
+    x = next((s for s in app.plan_steps if s[0] == step), None)
+    if x is None or plan_all["areas"].get(x[1]) != x[3]:
+        raise ValueError(tr("s_plan_zurueck_anders"))
+    if x[2] is None:
+        plan_all["areas"].pop(x[1], None)
+    else:
+        plan_all["areas"][x[1]] = copy.deepcopy(x[2])
+    app.store.save("plan.json", plan_all)
+    app.plan_steps = tuple(s for s in app.plan_steps if s[0] != step)
+    return {"ok": True, "undone": step, "plan": plan_all["areas"].get(x[1], {})}
 
 
 def _plan_rule_set(rule: dict, body: dict, area: bool = False) -> Set[str]:

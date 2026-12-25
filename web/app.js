@@ -594,7 +594,7 @@ function saveJson(obj, name) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 const NOT_SIGNED_IN = t('nicht_angemeldet');
-function toast(msg, ms = 2600) { if (!S.csrf && String(msg).includes(NOT_SIGNED_IN)) return;          /* locked: the sign-in says it -- no note over it (a save that came too late) */ const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms); t._until = Date.now() + ms; }
+function toast(msg, ms = 2600, act = null) { if (!S.csrf && String(msg).includes(NOT_SIGNED_IN)) return;          /* locked: the sign-in says it -- no note over it (a save that came too late) */ const t = $('#toast'); t.textContent = msg; if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = act[0]; b.addEventListener('click', () => { t.classList.add('hidden'); act[1](); }); t.append(b); } t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms); t._until = Date.now() + ms; }
 // a note that may wait: not over one still being read (e.g. the result of a sync when the report follows quickly)
 function toastQuiet(msg, ms) { const t = $('#toast'); if (!t._until || Date.now() > t._until) toast(msg, ms); }
 // Hold to confirm, in place of a question in a window: a button with class "hold" acts only once it has been held down for HOLD_MS
@@ -1250,8 +1250,8 @@ function typedIn(root) {
 }
 // a property's calculation as typed: not saved only where it differs from the one stored (looking at it is no input)
 const immoTyped = () => { if (S.tab !== 'properties' || !S.sub || !IM.edit || !S.CFG) return false; const im = immoOf(S.sub), k = im && (im.calcs || []).find(x => x.id === IM.kalk); return JSON.stringify(IM.edit) !== JSON.stringify((k && k.inputs) || null); };
-// (pages with a save button and pages that save themselves say it themselves: DIRTY)
-const lockKeeps = () => DIRTY.on || (!guarded() && !DIRTY.leave && typedIn($('#main'))) || ($('#drawer').classList.contains('open') && (drawerDirty() || typedIn($('#drawer'))))
+// (pages with a save button and pages that save themselves say it themselves: DIRTY; the planning also has fields that wait: a value in a cell, a new event)
+const lockKeeps = () => DIRTY.on || (!guarded() && (!DIRTY.leave || S.tab === 'planning') && typedIn($('#main'))) || ($('#drawer').classList.contains('open') && (drawerDirty() || typedIn($('#drawer'))))
   || !!(($('#as-in') || {}).value || '').trim() || AS.files.length > 0 || AS.refs.length > 0 || !!(AS.memNew || '').trim() || AS.memDraft != null
   || Object.keys(BOOK.edits).length > 0 || BOOK.off.size > 0 || BOOK.editing.size > 0 || immoTyped() || Object.values(KZ.aus || {}).some(x => x && x.size > 0);
 function lockWipe() {
@@ -5066,22 +5066,44 @@ function planWhyCol(D, sec, z, d, c) {
   const p = (d || z).plan || {}, pm = new Set(D.plan_months || []), k = c.months.filter(m => pm.has(m)), own = k.filter(m => (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m)).length;          // (a value that does not count is none, as in its month)
   return [tn('pw_summe_monate', k.length)].concat(own ? [tn('pw_eigene_n', own)] : [], !d && p.cats ? [tn('pw_summe_kat_kurz', p.cats)] : [], planRuleLines(p.rule, !!d, planSec(sec, z), D.plan || {})).join('\n');
 }
-// the rule of a row as a tag beside its name (own: marked), its tooltip saying where each part comes from
+// the rule of a row as a tag beside its name: what is your own is framed (a rule, months with your value, categories that
+// differ), its tooltip says where each part comes from; a click opens the rule's fields beneath it (planEdit), another closes them
+const planRid = (key, cat) => key + (cat == null ? '' : '\u0001' + cat);
 function planTag(D, sec, z, d) {
-  const p = (d || z).plan || {}, r = p.rule || {}; if (!r.method || r.from === 'fixed') return '';
-  const own = r.from === (d ? 'category' : 'position') || r.inc_from === (d ? 'category' : 'position');
-  const tip = planRuleLines(r, !!d, planSec(sec, z), D.plan || {}).concat(!d && p.own_cats ? [tn('pw_kat_eigen', p.own_cats)] : [], p.budget ? [t('pw_budget_mm', F0(p.budget))] : []).join('\n');
-  return `<span class="tag tipped${own ? ' own' : ''}" tabindex="0" data-tip="${esc(tip)}">${esc(METH[r.method] || r.method)}${p.budget ? esc(t('budget') + F0(p.budget)) : ''}${!d && p.own_cats ? ' · ' + esc(tn('pw_kat_eigen_kurz', p.own_cats)) : ''}</span>`;
+  const key = sec + '/' + z.row, cat = d ? d.category || '' : null, p = (d || z).plan || {}, r = p.rule || {}, n = new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m))).size;
+  const values = n ? ' · ' + esc(tn('pr_werte', n)) : '';
+  if (!d && PLAN_FIXED[p.method]) {          // rows the plan takes from elsewhere -- the loan plan, a planned event, a property's calculation: no rule of their own
+    return `<span class="tag${n ? ' own' : ''}">${t(PLAN_FIXED[p.method])}${values}</span>` + (n ? ` <button class="small secondary reset-row" data-key="${esc(key)}" title="${esc(t('alle_ueberschreibungen_loeschen'))}" aria-label="${esc(t('alle_ueberschreibungen_loeschen'))}">↺</button>` : '');
+  }
+  const own = n || !d && p.own_cats || r.from === (d ? 'category' : 'position') || r.inc_from === (d ? 'category' : 'position'), id = planRid(key, cat), open = PLU.open.has(id);
+  const tip = planRuleLines(r, !!d, planSec(sec, z), D.plan || {}).concat(!d && p.own_cats ? [tn('pw_kat_eigen', p.own_cats)] : [], p.budget ? [t('pw_budget_mm', F0(p.budget))] : [], [t('pr_oeffnen')]).join('\n');
+  return `<span class="tag tipped${own ? ' own' : ''}" role="button" tabindex="0" aria-expanded="${open}" data-rule="${esc(id)}" data-tip="${esc(tip)}">${esc(planMethText(r) || t('standard'))}${p.budget ? esc(t('budget') + F0(p.budget)) : ''}${!d && p.own_cats ? ' · ' + esc(tn('pw_kat_eigen_kurz', p.own_cats)) : ''}${values}</span>${open ? planEdit(D, key, cat, n) : ''}`;
 }
-// the fields of a row's own rule: method (Standard / as the position), amount (fixed or annual amount only), increase (Standard / none / own)
-function planEdit(key, cat, own, nOv) {
-  const isCat = cat != null, m = own.method || '', g = own.increase_percent_pa, gs = g == null ? '' : +g === 0 ? '0' : 'own';
-  return `<div class="edit" data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''}>`
-    + `<select class="meth" title="${esc(t('pr_methode_tip'))}"><option value="">${t(isCat ? 'pr_wie_position' : 'standard')}</option>${Object.entries(METH).map(([mm, ml]) => `<option value="${mm}" ${m === mm ? 'selected' : ''}>${ml}</option>`).join('')}</select>`
-    + `<input class="amount${m === 'fix' || m === 'yearly_amount' ? '' : ' hidden'}" type="number" step="0.01" placeholder="${t('betrag')}" value="${own.amount ?? ''}" title="${esc(t('betrag_fuer_fester_betrag_jahresbetrag'))}">`
-    + `<select class="steig-art" title="${esc(t('pr_steig_tip'))}"><option value="">${t(isCat ? 'pr_steig_wie_position' : 'pr_steig_standard')}</option><option value="0" ${gs === '0' ? 'selected' : ''}>${t('pr_steig_keine')}</option><option value="own" ${gs === 'own' ? 'selected' : ''}>${t('pr_steig_eigene')}</option></select>`
-    + `<input class="pct steig${gs === 'own' ? '' : ' hidden'}" type="number" step="0.1" placeholder="${t('pct_pa')}" value="${gs === 'own' ? g : ''}" title="${esc(t('pr_steig_tip'))}">`
-    + `<button class="save small" title="${t('uebernehmen')}">✓</button>${nOv ? `<button class="small secondary reset-row" data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''} title="${t('alle_ueberschreibungen_loeschen')}">↺</button>` : ''}</div>`;
+// the fields of a row's own rule, saving themselves (PLAN_FIELDS.rule): the method (Standard / as the position) with its amount
+// (fixed or annual only), the increase (Standard / none / own) with its percentage -- a choice that needs a figure waits for it
+const planNeeds = m => m === 'fix' || m === 'yearly_amount';
+function planEdit(D, key, cat, nOwn) {
+  const isCat = cat != null, row = ((D.plan || {}).rows || {})[key] || {}, own = (isCat ? (row.categories || {})[cat] : row) || {}, id = planRid(key, cat);
+  const m = own.method || '', g = own.increase_percent_pa, gs = g == null ? '' : +g === 0 ? '0' : 'own', name = isCat ? (cat ? CP(cat) : t('cf_geschaetzt')) : key.slice(key.indexOf('/') + 1);
+  const at = (f, w) => `data-pk="r:${esc(id)}:${f}" data-with="r:${esc(id)}:${w}"`, lab = k => esc(name + ': ' + t(k));
+  return `<div class="edit" data-plan-part data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''} data-name="${esc(name)}">`
+    + `<select class="meth" ${at('m', 'a')} data-pf="rule" title="${esc(t('pr_methode_tip'))}" aria-label="${lab('pr_methode')}"><option value="">${t(isCat ? 'pr_wie_position' : 'standard')}</option>${Object.entries(METH).map(([mm, ml]) => `<option value="${mm}" ${m === mm ? 'selected' : ''}>${ml}</option>`).join('')}</select>`
+    + `<input type="text" inputmode="decimal" autocomplete="off" class="amount${planNeeds(m) ? '' : ' hidden'}" ${at('a', 'm')} data-pf="rule" placeholder="${esc(t('betrag'))}" value="${esc(numShow(own.amount))}" title="${esc(t('betrag_fuer_fester_betrag_jahresbetrag'))}" aria-label="${lab('betrag')}">`
+    + `<select class="steig-art" ${at('i', 'g')} data-pf="rule" title="${esc(t('pr_steig_tip'))}" aria-label="${lab('steigerung')}"><option value="">${t(isCat ? 'pr_steig_wie_position' : 'pr_steig_standard')}</option><option value="0" ${gs === '0' ? 'selected' : ''}>${t('pr_steig_keine')}</option><option value="own" ${gs === 'own' ? 'selected' : ''}>${t('pr_steig_eigene')}</option></select>`
+    + `<input type="text" inputmode="decimal" autocomplete="off" class="pct steig${gs === 'own' ? '' : ' hidden'}" ${at('g', 'i')} data-pf="rule" placeholder="${esc(t('pct_pa'))}" value="${gs === 'own' ? esc(numShow(g)) : ''}" title="${esc(t('pr_steig_tip'))}" aria-label="${lab('pct_pa')}">`
+    + (nOwn ? `<button class="small secondary reset-row" data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''} title="${esc(t('alle_ueberschreibungen_loeschen'))}">${esc(tn('pr_werte_weg', nOwn))}</button>` : '') + '<div class="findings" data-plan-err role="status"></div></div>';
+}
+// the amount and the percentage are there where their choice asks for them
+const planShow = box => { $('.amount', box).classList.toggle('hidden', !planNeeds($('.meth', box).value)); $('.steig', box).classList.toggle('hidden', $('.steig-art', box).value !== 'own'); syncNamesOf(box); };
+function planToggle(tag) {
+  const td = tag.parentElement, box = $(':scope > .edit', td), id = tag.dataset.rule, D = B();
+  if (box) { PLU.open.delete(id); $$('[data-pk]', box).forEach(e => delete PLU.bad[e.dataset.pk]); box.remove(); }          // (what was typed is saved by leaving its field; what cannot be saved goes with the fields)
+  else {
+    const [key, cat] = id.split('\u0001'), [sec, row] = [key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)];
+    const z = (D.cashflow.sections.find(s => s.name === sec) || {rows: []}).rows.find(x => x.row === row), p = ((cat == null ? z : ((z || {}).details || []).find(d => (d.category || '') === cat)) || {}).plan || {};
+    PLU.open.add(id); tag.insertAdjacentHTML('afterend', planEdit(D, key, cat ?? null, new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m))).size));
+  }
+  tag.setAttribute('aria-expanded', String(!box)); syncNamesOf(td); planMark();
 }
 // the plan's key figures over its next 12 months, each with how it is computed in its tooltip
 function vPlanFigures(D) {
@@ -5101,7 +5123,7 @@ function vPlanFigures(D) {
 // Shown: the plan to its end, before it the months of the table (from its first year; the years view: as long back as the plan
 // is ahead, three years at least).
 const PLO = {ro: null, d: null, geo: null, at: null};
-const planParts = () => ({PLO});          // emptied with the lock as wipeParts' (here, not in its line: that one every chat changes)
+const planParts = () => ({PLO, PLU});          // emptied with the lock as wipeParts' (here, not in its line: that one every chat changes)
 const cashName = D => (((D || {}).balance || {}).positions || {}).cash || ROLE.cash[0];
 const ploMon = m => `${MONATE_LANG[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
 function ploData(D) {
@@ -5219,19 +5241,24 @@ function bindPlanOutlook(main) {
   PLO.ro.observe(box);
 }
 // the area's settings: its planning model (the default rule with one click), the default rule per side, the rates and the horizon
+// what applies where a field of the parameters is left empty (grey in the field)
+const PLAN_STD = {horizon_months: 24, inflation_percent_pa: 2, income_increase_percent_pa: 0, return_percent_pa: 0};
+const numShow = v => v == null || v === '' ? '' : String(v).replace('.', DEC);          // a figure as it is typed in (2,5)
+// a field of the planning that saves itself (planLeft): data-pk names it on the page, data-pf and the rest say what it changes
+const planInput = (pk, pf, attrs, value, ph, label) => `<input type="text" inputmode="decimal" autocomplete="off" data-pk="${esc(pk)}" data-pf="${pf}" ${attrs} value="${esc(numShow(value))}" placeholder="${esc(ph)}" aria-label="${esc(label)}">`;
 function vPlanParams(D) {
-  const P = D.plan || {}, d = P.defaults || {}, di = d.income || {}, de = d.expenses || {};
-  const msel = (id, cur) => `<select id="${id}">${PLAN_AREA_METH.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${METH[x]}</option>`).join('')}</select>`;
-  const gsel = (id, cur) => `<select id="${id}" title="${esc(t('pp_steig_tip'))}"><option value="">${t('pp_mit_steig')}</option><option value="0" ${cur != null && +cur === 0 ? 'selected' : ''}>${t('pp_ohne_steig')}</option></select>`;
-  return `<div class="card" data-ex="planning.params" style="margin-bottom:12px"><h3>${t('parameter')}</h3>`
-    + `<div class="row tight" data-ex="planning.params.model"><span>${t('pp_modell', hq('plan_modell'))}</span><div class="seg small" id="p_model" role="group" aria-label="${esc(t('pp_modell', ''))}">${PLAN_MODELS.map(k => `<button data-m="${k}" class="${P.model === k ? 'on' : ''}" title="${esc(t(`pm_${k}_tip`))}">${t(`pm_${k}`)}</button>`).join('')}</div>${P.model ? '' : `<span class="tag">${t('pm_eigenes')}</span>`}</div>`
-    + `<div class="row tight"><label>${t('pp_einnahmen', hq('method'))} ${msel('p_m_in', di.method)}</label>${gsel('p_g_in', di.increase_percent_pa)}<span class="tb-sep"></span><label>${t('pp_ausgaben')} ${msel('p_m_out', de.method)}</label>${gsel('p_g_out', de.increase_percent_pa)}</div>`
-    + `<div class="row tight"><label>${t('horizont')} <input id="p_horizont" type="number" min="1" max="240" value="${P.horizon_months ?? 24}" style="width:70px"> ${t('monate_einheit')}</label>
-      <label>${t('inflation_0', hq('inflation'))} <span class="nw"><input id="p_infl" type="number" step="0.1" value="${P.inflation_percent_pa ?? 2}" style="width:64px"> ${t('pct_pa')}</span></label>
-      <label>${t('steigerung_einnahmen_0', hq('steig_ein'))} <span class="nw"><input id="p_se" type="number" step="0.1" value="${P.income_increase_percent_pa ?? 0}" style="width:64px"> ${t('pct_pa')}</span></label>
-      <label>${t('pp_steig_ausgaben')} <span class="nw"><input id="p_sa" type="number" step="0.1" value="${P.expense_rate_own ? P.expense_increase_percent_pa ?? '' : ''}" placeholder="${t('inflation')}" style="width:112px"> ${t('pct_pa')}</span></label>
-      <label>${t('rendite_wertpapiere_anlagen_0', hq('rendite'))} <span class="nw"><input id="p_rendite" type="number" step="0.1" value="${P.return_percent_pa ?? 0}" style="width:64px"> ${t('pct_pa')}</span></label>
-      <button id="p_save" class="small">${t('uebernehmen')}</button><button id="p_reset" class="small secondary" title="${t('alle_planeinstellungen_dieses_bereichs')}">${t('plan_zuruecksetzen')}</button></div></div>`;
+  const P = D.plan || {}, d = P.defaults || {}, di = d.income || {}, de = d.expenses || {}, own = new Set(P.set || []);
+  const plain = s => s.replace(/<[^>]*>/g, '').trim();
+  const f = (id, k, label, hqk, unit, ph) => `<label class="pl-f"><span class="pl-l">${label}${hqk ? ' ' + hq(hqk) : ''}</span><span class="pl-i">${planInput('p:' + k, 'param', `id="${id}" data-k="${k}"`, own.has(k) ? P[k] : '', ph ?? numShow(PLAN_STD[k]), plain(label))}<span class="pl-u">${unit}</span></span></label>`;
+  const side = (s, cur, l1, l2, i1, i2) => `<label class="pl-f"><span class="pl-l">${l1}</span><select id="${i1}" data-pk="d:${s}:method" data-pf="default" data-side="${s}" data-k="method" aria-label="${esc(l1)}">${PLAN_AREA_METH.map(x => `<option value="${x}" ${cur.method === x ? 'selected' : ''}>${METH[x]}</option>`).join('')}</select></label>`
+    + `<label class="pl-f"><span class="pl-l">${t('steigerung')}</span><select id="${i2}" data-pk="d:${s}:increase" data-pf="default" data-side="${s}" data-k="increase" aria-label="${esc(l2)}" title="${esc(t('pp_steig_tip'))}"><option value="">${t('pp_mit_steig')}</option><option value="0" ${cur.increase_percent_pa != null && +cur.increase_percent_pa === 0 ? 'selected' : ''}>${t('pp_ohne_steig')}</option></select></label>`;
+  const says = c => `${METH[c.method] || ''}, ${t(c.increase_percent_pa != null && +c.increase_percent_pa === 0 ? 'pp_ohne_steig' : 'pp_mit_steig')}`;
+  return `<div class="card pl-params" data-ex="planning.params" data-plan-part><div class="pl-head"><h3>${t('parameter')}</h3>`
+    + `<div class="pl-model" data-ex="planning.params.model"><span class="pl-l">${t('pp_modell', hq('plan_modell'))}${P.model ? '' : ` <span class="tag">${t('pm_eigenes')}</span>`}</span><div class="seg small" id="p_model" role="group" aria-label="${esc(t('pp_modell', '').trim())}">${PLAN_MODELS.map(k => `<button id="p_model_${k}" data-m="${k}" class="${P.model === k ? 'on' : ''}" aria-pressed="${P.model === k}" title="${esc(t(`pm_${k}_tip`))}">${t(`pm_${k}`)}</button>`).join('')}</div></div>`
+    + `<span class="pl-acts">${planUndoBtn()}<button id="p_reset" class="small secondary" title="${t('alle_planeinstellungen_dieses_bereichs')}">${t('plan_zuruecksetzen')}</button></span></div>`
+    + `<div class="pl-grid">${f('p_horizont', 'horizon_months', t('horizont'), '', t('monate_einheit'))}${f('p_infl', 'inflation_percent_pa', t('inflation_0', '').trim(), 'inflation', t('pct_pa'))}${f('p_se', 'income_increase_percent_pa', t('steigerung_einnahmen_0', '').trim(), 'steig_ein', t('pct_pa'))}${f('p_sa', 'expense_increase_percent_pa', t('pp_steig_ausgaben'), '', t('pct_pa'), t('plan_wie_inflation', numShow(P.inflation_percent_pa ?? 2)))}${f('p_rendite', 'return_percent_pa', t('pp_rendite'), 'rendite', t('pct_pa'))}</div>`
+    + `<details class="pl-more" data-keep="plan-rules"${keepOpen('plan-rules')}><summary>${t('pp_grundregeln')} ${hq('method')}<span class="pl-now">${t('einnahmen')}: ${says(di)} · ${t('ausgaben')}: ${says(de)}</span></summary><div class="pl-grid">${side('income', di, t('pp_methode_ein'), t('pp_steig_wahl_ein'), 'p_m_in', 'p_g_in')}${side('expenses', de, t('pp_methode_aus'), t('pp_steig_wahl_aus'), 'p_m_out', 'p_g_out')}</div></details>`
+    + `<div class="findings" data-plan-err role="status"></div></div>`;
 }
 // what a changed rule sits above (your own values and rules further down), for the question: keep them or replace them
 function planConflictHtml(c) {
@@ -5320,18 +5347,13 @@ function vKapitalfluss(editable) {
     const vals = C.map(c => vOf(z, c));
     if (!S.all && vals.every(v => Math.abs(v) < 0.005)) return '';
     const key = name + '/' + z.row, did = 'd:' + key;
-    let e = '', o = '';
+    let o = '';
     const p = z.plan || {}, ov = new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m)));          // (a value of the position that does not count: no bar)
-    if (editable) {
-      // rows the plan takes from elsewhere -- the loan plan, a planned event, a property calculation: no rule of their own
-      e = PLAN_FIXED[p.method] ? `<div class="edit"><span class="tag">${t(PLAN_FIXED[p.method])}</span>${ov.size ? ` <button class="small secondary reset-row" data-key="${esc(key)}" title="${t('alle_ueberschreibungen_loeschen')}">↺</button>` : ''}</div>`
-        : planEdit(key, null, (D.plan.rows || {})[key] || {}, (p.overwritten || []).length);
-    }
     const zu = editable || !z.lbl ? '' : z.lbl[0] === 'cf_ohne_kategorie' ? ` <a href="#categories" class="small">${t('zuordnen')}</a>`
       : z.lbl[0] === 'cf_anlage_ohne_ziel' ? ` <a href="#accounts/positions" class="small">${t('cf_ziel_festlegen')}</a>` : '';
     const det = (z.details || []).length, open = det && cfOpen(did, depth);
     const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
-    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}${e}</td>`
+    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}</td>`
       + vals.map((v, i) => {
           const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year;
           const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';
@@ -5342,7 +5364,7 @@ function vKapitalfluss(editable) {
       const dv = C.map(c => (c.plan || c.months.some(m => m > D.actual_until)) && !dp ? null : sumOver(dvAll, c.months));
       if (!S.all && dv.every(v => v == null || Math.abs(v) < 0.005)) continue;
       const cat = d.category || '', nm = d.category ? esc(CP(d.category)) : `<span class="tipped" data-tip="${esc(t('cf_geschaetzt_tip'))}" tabindex="0">${t('cf_geschaetzt')}</span>${editable ? '' : ` <a href="#categories" class="small">${t('zuordnen')}</a>`}`;
-      const de = editable && dp ? planTag(D, name, z, d) + planEdit(key, cat, ((((D.plan.rows || {})[key] || {}).categories) || {})[cat] || {}, dov.size) : '';
+      const de = editable && dp ? planTag(D, name, z, d) : '';
       o += `<tr class="det${ind(depth + 1)}"${EXDET}${editable ? ` data-key="${esc(key)}" data-cat="${esc(cat)}"` : ''}${d.category && !editable ? ` data-kat="${esc(d.category)}"` : ''}><td title="${esc(CP(d.category))}">${NOCARET}${nm}${de}</td>${dv.map((v, i) => {
         const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year;
         return `<td class="${cls(v ?? null, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed && v != null, v))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
@@ -13251,6 +13273,7 @@ async function route() {
     else if (S.tab === 'assistant') h = vAssistent();
     clearTimeout(slow);
     if (ROUTE_SEQ !== myRoute) return;          // inzwischen woanders hin geklickt
+    const planned = planHeld();          // (what is typed in the planning)
     NAV.shown = step;
     unbusy();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
@@ -13269,7 +13292,7 @@ async function route() {
     vbPoll(); mmhPoll();
     if (S.tab === 'properties') bindImmo(main);
     if (S.tab === 'cashflow') bindCfCharts(main);
-    if (S.tab === 'planning') bindPlanOutlook(main);
+    if (S.tab === 'planning') { bindPlanOutlook(main); planPut(planned); }
     if (S.tab === 'overview') bindOverview(main);
     // led to a place of its own -- a card's chart, a section of the help, the help's first hit of the words still searched --
     // and not to where the page was left
@@ -13301,7 +13324,7 @@ function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // longer in the page, and when the page is swapped while the browser delivers sizes (WebKit runs what a finished request
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
-function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
+function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); PLU.drawing = true; try { m.innerHTML = html; } finally { PLU.drawing = false; } }          // (drawing: a field of the planning taken off the page is not left by you, planLeft)
 const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place
@@ -13599,14 +13622,6 @@ function bind(main) {
     const m = k.length === 7 ? k : k.length === 4 ? ((D.actual_until || '').startsWith(k) ? D.actual_until : k + '-12') : null; if (m) openTransitDrawer(m, 'transit:' + k); }));          // (by its column: a year and its December are two figures)
 
   // Planung: a rule (the area's default, a position, a category) -- asked first where your own values or rules lie beneath it
-  $$('.edit .meth', main).forEach(sel => sel.addEventListener('change', () => { const box = sel.closest('.edit'); $('.amount', box).classList.toggle('hidden', !['fix', 'yearly_amount'].includes(sel.value)); syncNamesOf(box); }));
-  $$('.edit .steig-art', main).forEach(sel => sel.addEventListener('change', () => { const box = sel.closest('.edit'), inp = $('.steig', box); inp.classList.toggle('hidden', sel.value !== 'own'); if (sel.value === 'own') inp.focus(); syncNamesOf(box); }));
-  $$('.edit .save', main).forEach(b => b.addEventListener('click', e => { const box = e.target.closest('.edit'), ga = $('.steig-art', box).value;
-    planRule(Object.assign({row: box.dataset.key, method: $('.meth', box).value, amount: $('.amount', box).value, increase: ga === 'own' ? $('.steig', box).value : ga}, box.dataset.cat != null ? {category: box.dataset.cat} : {})); }));
-  $$('.reset-row', main).forEach(b => b.addEventListener('click', async e => { const x = e.target.closest('.reset-row'); await plan(Object.assign({row: x.dataset.key, clear_all_overrides: true}, x.dataset.cat != null ? {category: x.dataset.cat} : {})); }));
-  // at the iPhone a row's rule waits behind its tag (app.css: five positions filled the screen): a tap on the tag shows the fields, another hides them
-  $$('.ptable td > .tag.tipped', main).forEach(tag => { tag.addEventListener('click', () => { tag.parentElement.classList.toggle('rule-open'); syncNamesOf(tag); });
-    tag.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tag.click(); } }); });
   $$('td.plan.editable', main).forEach(td => td.addEventListener('dblclick', () => {
     if ($('input', td)) return;
     TIP.hide();
@@ -13622,16 +13637,14 @@ function bind(main) {
       const v = save ? numIn(inp.value) : null;
       if (save && Number.isNaN(v)) { toast(t('zahl_unlesbar', inp.value.trim()), 6000); inp.focus(); inp.select(); return; }          // stays open: not saved, not thrown away
       done = true; if (!save) { route(); return; }
-      await plan(Object.assign({row: key, month: m, value: v == null ? '' : v}, cat != null ? {category: cat} : {}));
+      await plan(Object.assign({row: key, month: m, value: v == null ? '' : v}, cat != null ? {category: cat} : {}), planRowName(key, cat) + ' ' + ML(m));
       if (inp.isConnected) done = false;          // not saved (why was said) -- the page was not drawn anew: the field takes ↩ and Esc again
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }); inp.addEventListener('blur', () => fin(true, true));
   }));
-  $$('#p_model button', main).forEach(b => b.addEventListener('click', () => planRule({model: b.dataset.m})));
-  const pn = id => { const v = $(id).value.trim(); return v === '' ? undefined : +v; };          // a field left empty: its value stays as it is (never saved as 0)
-  const ps = $('#p_save', main); if (ps) ps.addEventListener('click', () => planRule({parameter: {horizon_months: pn('#p_horizont'), inflation_percent_pa: pn('#p_infl'), income_increase_percent_pa: pn('#p_se'), expense_increase_percent_pa: $('#p_sa').value === '' ? '' : +$('#p_sa').value, return_percent_pa: pn('#p_rendite')},
-    defaults: {income: {method: $('#p_m_in').value, increase: $('#p_g_in').value}, expenses: {method: $('#p_m_out').value, increase: $('#p_g_out').value}}}));
-  const pr = $('#p_reset', main); if (pr) pr.addEventListener('click', () => { if (confirm(t('alle_planeinstellungen_und_ueberschrei') + BN() + t('loeschen_2'))) plan({reset_flag: true}); });
+  $$('#p_model button', main).forEach(b => b.addEventListener('click', () => planRule({model: b.dataset.m}, `${t('pp_modell', '').trim()} ${b.textContent}`)));
+  const pu = $('#plan-undo', main); if (pu) pu.addEventListener('click', () => planUndo());
+  const pr = $('#p_reset', main); if (pr) pr.addEventListener('click', () => { if (confirm(t('alle_planeinstellungen_und_ueberschrei') + BN() + t('loeschen_2'))) plan({reset_flag: true}, t('plan_was_alles')); });
   $$('.save-loan', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('tr'); plan({loans: {[tr.dataset.loan]: {interest_percent_pa: $('.lz', tr).value, model: $('.lm', tr).value, payment: $('.lp', tr).value}}}); }));
   $$('.save-wert', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('tr'); const p = $('.wp', tr).value, bs = $('.wb', tr).value, br = $('.wbr', tr).value, an = $('.wa', tr).value; plan({appreciation: {[tr.dataset.acct]: (p === '' && bs === '' && !br) ? null : {percent_pa: p, base: bs, area: br, share: an}}}); }));
   $$('.ev-save', main).forEach(b => b.addEventListener('click', async e => { const tr = e.target.closest('.ev-row'); const ev = {id: tr.dataset.id || undefined, text: $('.ev-text', tr).value, kind: $('.ev-art', tr).value, amount: $('.ev-betrag', tr).value, month: $('.ev-monat', tr).value, recurrence: $('.ev-wdh', tr).value, date_to: $('.ev-bis', tr).value, date_from: $('.ev-von', tr).value, after: $('.ev-nach', tr).value, active: $('.ev-aktiv', tr).checked}; if (!ev.text.trim()) return toast(t('bezeichnung_fehlt')); if (!ev.amount) return toast(t('betrag_fehlt')); b.disabled = true; await plan({event: ev}); b.disabled = false; }));          // (off while it saves: a second click adds no second event)
@@ -14126,21 +14139,138 @@ async function rebuildReport(fresh) {
   } catch (e) { toast(e.message, 7000); return false; }
   await loadAll(); route(); toast(t('auswertung_aktualisiert')); return true;
 }
-async function plan(body) {
-  try { await api('/api/plan', Object.assign({area: S.area}, body)); S.DATA = await api('/api/dataset'); route(); toast(t('plan_gespeichert')); }
-  catch (e) { toast(t('fehler_3') + e.message, 4000); }
-}
+// The planning saves itself: a field left or confirmed, a choice, a mark -- one save at a time (what is changed meanwhile waits; a
+// field's later value takes the place of its earlier one), then the page is drawn anew once with the figures they give. What is
+// typed in another field stays there with its cursor (planHeld, planPut); what is refused stays in its field, marked, the reason
+// below that part of the page. Every change made here can be taken back, the last first: the service holds what was before
+// (service.plan_update), this window which steps were its own.
+const PLU = {steps: [], wait: [], run: null, bad: {}, drawing: false, area: null, open: new Set()};          // steps: [{area, id, what}]; wait: [{pks, area, body, ask, what, res}]; bad: field -> why refused; open: the rows whose rule is open
+const planArea = () => S.area || (S.DATA || {}).main_area || '';
+const plan = (body, what) => planPost(body, what);
 // a changed rule of the planning: where your own values or rules lie beneath it, Kontor lists them first -- keep or replace
-async function planRule(body) {
-  try {
-    const r = await api('/api/plan', Object.assign({area: S.area, conflicts: 'ask'}, body));
-    if (r && r.conflicts) {
-      const how = await choose(planConflictHtml(r.conflicts), [['keep', t('pk_behalten')], ['replace', t('pk_ersetzen'), 'danger']]);
-      if (!how) return;
-      await api('/api/plan', Object.assign({area: S.area}, body, {conflicts: how, confirmed: r.conflicts}));          // exactly what the dialog listed (else refused)
+const planRule = (body, what) => planPost(body, what, [], true);
+const planRowName = (key, cat) => cat == null ? key.slice(key.indexOf('/') + 1) : cat ? CP(cat) : t('cf_geschaetzt');
+function planPost(body, what, pks = [], ask = false) {          // pks: the field left and the one that goes with it -> saved?
+  const job = {pks, area: planArea(), body, ask, what: what || t('plan_was_aenderung')}, done = new Promise(r => { job.res = r; });
+  PLU.wait = PLU.wait.filter(j => { if (!j.pks.some(k => pks.includes(k))) return true; j.res(false); return false; });
+  PLU.wait.push(job); if (!PLU.run) PLU.run = planWork().finally(() => { PLU.run = null; });
+  return done;
+}
+async function planWork() {
+  while (PLU.wait.length) {
+    const done = []; let saved = null, back = false;
+    for (let j; (j = PLU.wait.shift());) {
+      const at = () => S.tab === 'planning' && planArea() === j.area ? $$('#main [data-pk]').filter(e => j.pks.includes(e.dataset.pk)) : [];
+      try {
+        if (WIPE.locked) throw Object.assign(new Error(t('nicht_angemeldet')), {status: 401});          // (what still waited when Kontor locked)
+        const area = {area: j.area};
+        let r = await api('/api/plan', Object.assign({}, area, j.ask ? {conflicts: 'ask'} : {}, j.body));
+        if (r && r.conflicts) {
+          const how = await choose(planConflictHtml(r.conflicts), [['keep', t('pk_behalten')], ['replace', t('pk_ersetzen'), 'danger']]);
+          if (!how) { at().forEach(e => { delete e.dataset.sent; if (S.csrf) delete e.dataset.typed; else e.dataset.typed = '1'; }); back = back || !!S.csrf; done.push([j, false]); continue; }          // nothing saved: the field shows again what holds (Kontor locked over the question: it stays as typed, asked again after the sign-in)
+          r = await api('/api/plan', Object.assign({}, area, j.body, {conflicts: how, confirmed: r.conflicts}));          // exactly what the dialog listed (else refused)
+        }
+        if (r && r.undone) { PLU.steps = PLU.steps.filter(x => x.id !== r.undone); saved = t('plan_zurueckgenommen', j.what); }
+        else { if (r && r.undo) PLU.steps.push({area: j.area, id: r.undo, what: j.what}); saved = saved || t('plan_gespeichert'); }
+        j.pks.forEach(k => delete PLU.bad[k]); at().forEach(e => { if (e.dataset.typed === '2') { delete e.dataset.typed; typedSaved(e.parentElement); } });          // (typed on meanwhile: that is saved next)
+        done.push([j, true, r]);
+      } catch (e) {
+        if (j.body.undo) { PLU.steps = PLU.steps.filter(x => x.area !== j.body.area); back = true; }          // changed elsewhere since: none of these steps fits any more
+        const els = at(); els.forEach(x => { delete x.dataset.sent; x.dataset.typed = '1'; });
+        if (els.length && e.status !== 401) { PLU.bad[j.pks[0]] = e.message; planErrs(); } else if (!els.length || !WIPE.locked) toast(t('fehler_3') + e.message, 5000);          // (locked, still typed in its field: nothing is lost)
+        done.push([j, false]);
+      }
     }
-    S.DATA = await api('/api/dataset'); route(); toast(t('plan_gespeichert'));
-  } catch (e) { toast(t('fehler_3') + e.message, 4000); }
+    try {
+      if (saved) S.DATA = await api('/api/dataset');
+      const here = S.tab === 'planning', going = here && location.hash !== DIRTY.hash;          // going: the page is being left, which waits for this save -- the next one is drawn with the figures loaded
+      if ((saved || back) && !going && S.csrf) { if (here) { await route(); if (saved) planAgain(); } else { BER.redraw = true; await redrawQuiet(); } }
+      const last = done.filter(x => x[1]).pop();
+      if (saved) toast(saved, 6000, last && last[2] && last[2].undo && planLast(last[0].area) ? [t('plan_zurueck'), () => planUndo(last[0].area)] : null);
+    } catch (e) { toast(t('fehler_3') + e.message, 5000); }
+    planMark();
+    done.forEach(([j, ok]) => j.res(ok));
+  }
+}
+// something else was saved: what the service refused is tried once more (an entry that stood in its way may be gone)
+function planAgain() { for (const e of planFields()) if (PLU.bad[e.dataset.pk] && !Number.isNaN(numIn(e.value)) && e.dataset.typed) planLeft(e); }
+// taking back: the last change made here to this area's planning
+const planLast = (area = planArea()) => PLU.steps.filter(x => x.area === area).pop() || null;
+const planUndoBtn = () => { const l = planLast(); return `<button id="plan-undo" class="small secondary" title="${esc(l ? t('plan_zurueck_tip', l.what) : t('plan_zurueck_leer'))}"${l ? '' : ' disabled'}>${t('plan_zurueck')}</button>`; };
+function planUndo(area = planArea()) { const l = planLast(area); return l ? planPost({undo: l.id, area}, l.what) : Promise.resolve(false); }
+// What a field changes: {body, what, ask}; {error} when it holds nothing that can be saved; {wait} for the figure its choice needs
+const planBox = el => ({row: el.closest('.edit').dataset.key, ...(el.closest('.edit').dataset.cat != null ? {category: el.closest('.edit').dataset.cat} : {})});
+const PLAN_FIELDS = {
+  param: (el, n) => ({body: {parameter: {[el.dataset.k]: n}}}),
+  default: el => ({body: {defaults: {[el.dataset.side]: {[el.dataset.k]: el.value}}}, ask: true}),
+  rule: (el, n, pair) => {
+    const box = el.closest('.edit'), [sel, num] = [pair.find(e => e.tagName === 'SELECT'), pair.find(e => e.tagName === 'INPUT')], v = numIn(num.value), rule = sel.classList.contains('meth');
+    const what = `${box.dataset.name}: ${[...sel.options].find(o => o.value === sel.value).textContent}`, needs = rule ? planNeeds(sel.value) : sel.value === 'own';
+    if (el === sel) planShow(box);
+    if (el === sel && needs) {          // the figure is typed first -- an amount a month put as one a year and back: the same plan
+      const was = [...sel.options].find(o => o.defaultSelected);
+      if (rule && v != null && !Number.isNaN(v) && was && planNeeds(was.value) && was.value !== sel.value && num.value === num.defaultValue) num.value = numShow(+(sel.value === 'fix' ? v / 12 : v * 12).toFixed(2));
+      if (v == null) { setTimeout(() => { if (num.isConnected) num.focus(); }); return {wait: true}; }
+    }
+    if (needs && v == null) return {error: t(rule ? 'betrag_fehlt' : 'pr_pct_fehlt')};
+    if (needs && Number.isNaN(v)) return {error: t('zahl_unlesbar', num.value.trim().slice(0, 40))};
+    return {body: Object.assign(planBox(el), rule ? {method: sel.value, amount: needs ? numIn(num.value) : ''} : {increase: needs ? v : sel.value}), what, ask: true};
+  },
+};
+const planPair = el => [el].concat(el.dataset.with ? $$('#main [data-pk]').filter(e => e.dataset.pk === el.dataset.with) : []);          // a choice and the figure it needs are saved as one
+function planLeft(el) {          // a field left, confirmed or chosen: saved when it holds something else than before
+  if (PLU.drawing || WIPE.locked || !el.isConnected || el.dataset.wait != null) return;          // (locked: nothing is sent, what is typed is saved after the sign-in, DIRTY.leave)
+  const pair = planPair(el), drawn = pair.every(e => fieldNow(e) === fieldDrawn(e)), sent = pair.some(e => e.dataset.sent != null);
+  if (sent ? pair.every(e => fieldNow(e) === (e.dataset.sent ?? fieldDrawn(e))) : drawn) { if (!sent) { pair.forEach(e => { delete e.dataset.typed; delete PLU.bad[e.dataset.pk]; }); if (el.closest('.edit')) planShow(el.closest('.edit')); planErrs(); planMark(); } return; }
+  const n = el.type === 'text' && el.inputMode === 'decimal' ? numIn(el.value) : null;
+  el.dataset.typed = '1';
+  const job = Number.isNaN(n) ? {error: t('zahl_unlesbar', el.value.trim().slice(0, 40))} : PLAN_FIELDS[el.dataset.pf](el, n ?? '', pair);
+  if (!job.body) { pair.forEach(e => delete PLU.bad[e.dataset.pk]); if (job.error) PLU.bad[el.dataset.pk] = job.error; planErrs(); planMark(); return; }          // stays in its field: not saved, not thrown away
+  pair.forEach(e => { e.dataset.sent = fieldNow(e); e.dataset.typed = '2'; }); planMark();
+  return planPost(job.body, job.what || el.getAttribute('aria-label') || '', pair.map(e => e.dataset.pk), !!job.ask);
+}
+const planReset = e => { if (e.tagName === 'SELECT') e.selectedIndex = +fieldDrawn(e); else if (e.type === 'checkbox') e.checked = e.defaultChecked; else e.value = e.defaultValue; };
+const planFields = () => S.tab === 'planning' ? $$('#main [data-pk]') : [];
+const planMark = () => { if (S.tab === 'planning') DIRTY.on = planFields().some(e => e.dataset.typed && e.dataset.wait == null); };          // something typed and not saved: the page is not drawn anew by itself
+function planErrs() {
+  for (const box of $$('#main [data-plan-err]')) {
+    const part = box.closest('[data-plan-part]'), bad = $$('[data-pk]', part).filter(e => PLU.bad[e.dataset.pk]);
+    $$('[data-pk]', part).forEach(e => { e.classList.toggle('invalid', bad.includes(e)); if (bad.includes(e)) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid'); });
+    const had = box.childElementCount; showFindings(box, [...new Set(bad.map(e => PLU.bad[e.dataset.pk]))].map(text => ({severity: 'error', text}))); if (had !== box.childElementCount) syncNamesOf(box);
+  }
+}
+(function planListeners() {
+  const main = $('#main'), of = e => S.tab === 'planning' && e.target.closest ? e.target.closest('[data-pk]') : null;
+  main.addEventListener('input', e => { const el = of(e); if (!el) return; if (el.dataset.sent == null && fieldNow(el) === fieldDrawn(el)) delete el.dataset.typed; else el.dataset.typed = '1'; planMark(); });          // (back to what it was: no input)
+  for (const ev of ['change', 'focusout']) main.addEventListener(ev, e => { const el = of(e); if (el && (ev === 'change' || el.tagName === 'INPUT' && planPair(el).some(x => x.dataset.typed))) planLeft(el); });
+  main.addEventListener('keydown', e => { const el = e.key === 'Escape' && of(e); if (el && planPair(el).some(x => x.dataset.typed === '1') && el.tagName === 'INPUT' && el.type !== 'checkbox') { e.stopPropagation(); planPair(el).forEach(planReset); planLeft(el); } });          // Esc: what holds stands there again
+  // a row's rule: its tag opens and closes the fields, by the keyboard too; its own values out
+  const tag = e => S.tab === 'planning' && e.target.closest ? e.target.closest('.tag[data-rule]') : null;
+  main.addEventListener('click', e => { const tg = tag(e), x = !tg && S.tab === 'planning' && e.target.closest('.reset-row'); if (tg) planToggle(tg);
+    else if (x) plan(Object.assign({row: x.dataset.key, clear_all_overrides: true}, x.dataset.cat != null ? {category: x.dataset.cat} : {}), t('pr_werte_von', planRowName(x.dataset.key, x.dataset.cat ?? null))); });
+  main.addEventListener('keydown', e => { const tg = (e.key === 'Enter' || e.key === ' ') && tag(e); if (tg) { e.preventDefault(); planToggle(tg); } });
+})();
+// what is typed in the planning and not saved yet, by field, and where the cursor is -- put back once the page is drawn anew
+function planHeld() {
+  if (S.tab !== 'planning' || SCROLL.key !== 'planning/' || PLU.area !== planArea()) return null;
+  const a = document.activeElement, main = $('#main'), on = a && main.contains(a) ? a : null, sel = on && on.tagName === 'INPUT' && on.type === 'text' ? [on.selectionStart, on.selectionEnd] : null;
+  return {fields: $$('#main [data-pk]').filter(e => e.dataset.typed).map(e => ({pk: e.dataset.pk, v: e.type === 'checkbox' ? e.checked : e.value, sent: e.dataset.sent, typed: e.dataset.typed})), focus: on ? {pk: on.dataset.pk, id: on.id, nth: planStops().indexOf(on), as: on.tagName + ' ' + on.className, sel} : null};
+}
+const planStops = () => $$('#main button, #main input, #main select, #main summary, #main a[href], #main [tabindex]');          // what the Tab key stops at (a "?" has no name of its own: found again by its place)
+function planPut(held) {
+  PLU.area = planArea();
+  const by = pk => $$('#main [data-pk]').find(e => e.dataset.pk === pk), kept = new Set();
+  for (const f of (held || {}).fields || []) {
+    const e = by(f.pk); if (!e) continue;
+    if (e.type === 'checkbox') e.checked = f.v; else e.value = f.v;
+    e.dataset.typed = f.typed; if (f.sent != null) e.dataset.sent = f.sent; kept.add(f.pk); TYPED.set(e, null);
+  }
+  for (const pk of Object.keys(PLU.bad)) if (!kept.has(pk)) delete PLU.bad[pk];
+  $$('#main .edit[data-plan-part]').forEach(planShow);
+  planErrs(); planMark();
+  DIRTY.leave = async () => { planFields().filter(e => e.dataset.typed === '1').forEach(planLeft); if (PLU.run) await PLU.run; };
+  const f = (held || {}).focus, nth = f && f.nth >= 0 ? planStops()[f.nth] : null, e = f && (f.pk ? by(f.pk) : f.id ? document.getElementById(f.id) : nth && nth.tagName + ' ' + nth.className === f.as ? nth : null), a = document.activeElement;
+  if (e && $('#main').contains(e) && !e.disabled && (!a || a === document.body)) { e.focus({preventScroll: true}); if (f.sel) try { e.setSelectionRange(f.sel[0], f.sel[1]); } catch (x) { /* (a field without a selection) */ } }
 }
 async function syncNow(voll, page) {
   // page: asked for by you (the Sync button): the open page is drawn again when something changed

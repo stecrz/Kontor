@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.351 (2026-12-25 21:17)
+- Planung: Parameter geordnet – Modell zuerst, Annahmen in einer Zeile, Seltenes zugeklappt
+- Planung: jede Änderung speichert sich selbst, „Rückgängig“ nimmt sie nacheinander zurück
+- Planung: eine Zeile je Kategorie, die Regel hinter einem Schild („Ø 12 Monate ▾“), Abweichendes umrandet
+
 ## 3.18.350 (2026-12-25 21:09)
 - Einrichtung: auf jeder Seite dieselbe schmale Leiste – Schritt n von m, was dort offen ist, Zurück, Weiter
 - Einrichtung: „Weiter“ speichert, liest oder übernimmt gleich, was der Schritt braucht
