@@ -94,6 +94,7 @@ class Sessions:
         self._s: Dict[str, dict] = {}
         self._lock = threading.Lock()
         self._fails: Dict[str, list] = {}
+        self.on_fail: Callable[[str], None] = lambda remote: None        # told of every wrong sign-in, wherever it was refused (safety.Tries)
         self._check = threading.Lock()
 
     # Sitzungen
@@ -207,6 +208,7 @@ class Sessions:
     def fail(self, remote: str) -> None:
         with self._lock:
             self._fails.setdefault(remote, []).append(time.time())
+        self.on_fail(remote)
 
     def clear_fails(self, remote: str) -> None:
         with self._lock:

@@ -393,6 +393,11 @@ Here you find wrong categories: coarse outliers where the category does not fit 
 
 Per counterparty, **your category** stands beside **Kontor's suggestion** (point at it: the reasons). Each button names the category that holds afterwards: **Accept “Suggestion”** enters Kontor's suggestion in MoneyMoney – as everywhere, Kontor replaces your category only after asking; **Keep “Yours”** changes nothing in MoneyMoney and takes the transactions off the list as long as they have this category; **Other…** opens a field for a third category. Kontor changes nothing by itself.
 
+<a id="categories-payments"></a>
+### Payments out of the ordinary
+
+**Categorise → Unusual** starts with payments worth a look: a regular amount that went up, something paid twice, a regular income that did not come, a payment far higher than ever before; **All right** takes one off the list.
+
 <a id="categories-rules"></a>
 ### Rules for MoneyMoney
 

@@ -147,8 +147,8 @@ class Bridge:
             log.debug("MoneyMoney %s (%s)", method, ", ".join(sorted(args or {})))      # only the names of the arguments: no amounts, payees or texts
         try:
             r = subprocess.run(
-                ["osascript", "-l", "JavaScript", JXA_FILE, payload],
-                capture_output=True, text=True, timeout=self.timeout,
+                ["osascript", "-l", "JavaScript", JXA_FILE],          # what is asked never as an argument: every program of the Mac reads those
+                input=payload, capture_output=True, text=True, encoding="utf-8", timeout=self.timeout,
             )
         except subprocess.TimeoutExpired:
             log.error("MoneyMoney %s: timeout of %ds exceeded", method, self.timeout)
