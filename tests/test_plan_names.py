@@ -106,6 +106,29 @@ class Follows(unittest.TestCase):
                     now = named(*step); plan_names.follow(p, last, now); last = now
                 self.assertEqual(p["areas"]["p"]["appreciation"], {"a": {"percent_pa": -10}}, (steps, growth))
 
+    def test_growth_of_a_name_another_takes(self):
+        """Another account comes to have the name (renamed so, or new): the growth stays with the one it was typed for -- under its
+        id, before the other one grows with it, and before both are told apart again."""
+        one = ds([account("a", "Depot", "securities", "Privat / Depot"), account("k", "Kredit", "liabilities", "Privat / Kredit")])
+        two = ds([account("a", "Depot", "securities", "Privat / Depot"), account("k", "Depot", "liabilities", "Privat / Depot")])
+        for key in ("Depot", "Privat / Depot"):
+            p = plan(appreciation={key: {"percent_pa": 2}})
+            self.assertEqual(self.move(p, one, two)["appreciation"], {"a": {"percent_pa": 2}}, key)
+            plan_names.follow(p, two, ds([account("a", "Fonds", "securities"), account("k", "Depot", "liabilities")]))
+            self.assertEqual(p["areas"]["p"]["appreciation"], {"a": {"percent_pa": 2}}, key)
+        new = ds([account("a", "Depot", "securities"), account("k", "Kredit", "liabilities"), account("n", "Depot", "securities", "Privat / Neu / Depot")])
+        self.assertEqual(self.move(plan(appreciation={"Depot": {"percent_pa": 2}}), one, new)["appreciation"], {"a": {"percent_pa": 2}})
+
+    def test_called_like_another_ones_row(self):
+        """An account called "Kredit / Zinsen" beside one called "Kredit": its own rows (investing, valuation) are never the other's
+        interest (financing) -- renamed, each has its rules."""
+        before = ds([account("k", "Kredit", "liabilities"), account("x", "Kredit / Zinsen", "participations"), account("y", "Kredit / Korrektur Kontostand", "participations")])
+        now = ds([account("k", "Kredit", "liabilities"), account("x", "Beteiligung", "participations"), account("y", "Anteil", "participations")])
+        rows = {"financing/Kredit / Zinsen": 1, "valuation/Kredit / Zinsen": 2, "investing/Kredit / Zinsen": 3, "investing/Kredit / Korrektur Kontostand": 4, "valuation/Kredit / Korrektur Kontostand": 5}
+        a = self.move(plan(rows={k: {"amount": v} for k, v in rows.items()}), before, now)
+        self.assertEqual({k: v["amount"] for k, v in a["rows"].items()}, {"financing/Kredit / Zinsen": 1, "valuation/Beteiligung": 2, "investing/Beteiligung": 3,
+                                                                          "investing/Anteil": 4, "valuation/Kredit / Korrektur Kontostand": 5})          # (the last one: whose it was is not said)
+
     def test_an_area_and_a_property(self):
         """An area renamed in Kontor: the rows of the money to and from it; a property: its rent and its costs (a category there named
         alike in another section: untouched)."""

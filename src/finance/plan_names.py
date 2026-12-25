@@ -9,7 +9,10 @@ A category renamed or moved in MoneyMoney: core.follow_plan."""
 from typing import Any, Callable, Dict, List, Set, Tuple
 
 NAMES = "names"                                          # in plan.json, beside "areas"
-OWN_ROWS = ("", " / Tilgung", " / Zinsen", " / Aufnahme", " / Rückzahlung", " / Anfangssaldo", " / Korrektur Kontostand", " / unbekannt")
+# what follows an account's name in its rows, by section (report.classify): "X / Zinsen" stands under financing alone -- another
+# account may be called just that, and its rows stand under investing and valuation
+OWN_ROWS = {"investing": ("", " / Rückzahlung"), "financing": (" / Tilgung", " / Zinsen", " / Aufnahme"),
+            "valuation": ("", " / Anfangssaldo", " / Korrektur Kontostand", " / unbekannt")}
 BETWEEN = "Einlage/Entnahme %s"                          # money to and from another area; " / <account>": booked against that one
 BETWEEN_ROWS = ("", " / Aufnahme", " / Tilgung")
 FOREIGN = "Fremdwährung "                                # into an account in another currency
@@ -64,8 +67,9 @@ def _row_moves(old: dict, new: dict) -> Dict[Tuple[str, str], str]:
         return [(n, new[kind][i]) for i, n in old[kind].items() if i in new[kind]]
     mine = [(a[0], b[0]) for a, b in both("accounts")]
     for a, b in mine:
-        for tail in OWN_ROWS:
-            add(a + tail, b + tail)
+        for section, tails in OWN_ROWS.items():
+            for tail in tails:
+                add(a + tail, b + tail, (section,))
     for a, b in both("areas"):
         add(BETWEEN % a, BETWEEN % b)
         for x, y in mine:
@@ -131,7 +135,8 @@ def _move_loans(loans: dict, was: dict, now: dict, debts: Set[str]) -> bool:
 
 def _move_growth(growth: dict, was: dict, now: dict) -> bool:
     """An account's growth (or its link to an area) stands under its id, once also under its name or path: from a renaming on under
-    its id, where nothing has to follow any more. By its name first, then its path, as the report reads it (apply_plan)."""
+    its id, where nothing has to follow any more -- also once another account is called so too: it would grow with it. By its
+    name first, then its path, as the report reads it (apply_plan)."""
     done: Set[str] = set()
     changed = False
     for at in (1, 2):

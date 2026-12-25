@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.373 (2026-12-26 01:00)
+- Planung: Planwerte bleiben auch dann beim richtigen Konto, wenn ein umbenanntes Konto wie die Zeile eines anderen hieß (etwa „Darlehen / Zinsen“)
+- Oberfläche: Zurück auf einer Seite steht sie auch dann an der alten Stelle, wenn sie dabei neu gezeichnet wird
+
 ## 3.18.372 (2026-12-26 00:56)
 - Mieter: Zahlungserinnerung und Mahnung als PDF – Tabelle der offenen Monate, Summe, Zahlungsziel, Bankverbindung; mit Vorschau, Kontor verschickt nichts
 - Mieter: Brief nur bei aktuellem Bankabruf; Zahlungen, die passen könnten, zeigt Kontor vorher

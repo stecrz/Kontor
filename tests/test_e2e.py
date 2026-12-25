@@ -14709,7 +14709,9 @@ class BackForwardBrowserTest(unittest.TestCase):
         scrollRestoration "manual" per history entry and scrolled to the step gone back to before Kontor noted where the one
         left stood: gone forward again, it stood where the other one had been. (3) ... also where the page draws the step gone to
         long after the browser said so (many tasks ahead: an answer of the assistant just written) -- it took where the page stood
-        only within 1.5 s, and the help was left as at the top (a night of 3.18.163, Safari's engine)."""
+        only within 1.5 s, and the help was left as at the top (a night of 3.18.163, Safari's engine).
+        (4) A page gone back to and still too short for its place is drawn anew meanwhile (a report just rebuilt): it still comes
+        to its place, where the user has not moved it -- it stayed at the top (a night of 3.18.310, Safari's engine)."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -14755,6 +14757,20 @@ class BackForwardBrowserTest(unittest.TestCase):
                     self.assertEqual(pg.evaluate("Math.round(pageY())"), 0, engine)
                     pg.go_back(); at("#help"); pg.wait_for_timeout(300)
                     self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
+                    # (4) back at the help, its box still short as it is drawn (its height comes later); drawn anew before that
+                    short = """on => { const s = window.__short = window.__short || new CSSStyleSheet(); document.adoptedStyleSheets = on ? [s] : [];
+                        s.replaceSync('#main > * { display: none !important; } #main > :first-child { display: block !important; height: 60px !important; overflow: hidden !important; }'); }"""
+                    for moved in (False, True):
+                        pg.go_forward(); at("#settings"); pg.evaluate(short, True)
+                        pg.go_back(); at("#help"); pg.wait_for_timeout(200)
+                        self.assertEqual(pg.evaluate("Math.round(pageY())"), 0, engine)          # (too short)
+                        if moved:
+                            pg.evaluate("dispatchEvent(new Event('wheel'))")
+                        pg.evaluate("quietRoute()"); at("#help"); pg.evaluate(short, False); pg.wait_for_timeout(300)
+                        if moved:                                       # (scrolled by hand meanwhile: it stays where it is)
+                            self.assertEqual(pg.evaluate("Math.round(pageY())"), 0, engine)
+                            pg.evaluate("y => pageTo(y)", y); pg.wait_for_timeout(200)
+                        self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
                     # (3) the browser at the other step's place right after it says "back" or "forward" (as Safari), the page
                     # drawing it 2 s later
                     pg.evaluate("""() => { removeEventListener('hashchange', route); window.__late = () => setTimeout(route, 2000);

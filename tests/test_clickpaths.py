@@ -127,6 +127,7 @@ FOUND_CLICKS += [307]           # 3.18.323 (no night: run by hand; iPhone, befor
                                 # whose place is not there yet (an area's e-mail) and marked nothing
 FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone): with one account chosen the heading "Name" has nothing
                                 # below it and stood between the lines of its neighbours
+# (54642123: the one way found to it since -- a page drawn anew while still too short for its place stayed at its top; BackForwardBrowserTest, 4)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -876,6 +877,7 @@ class Walk:
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.count["Berichte"] = 0
+        self.count["Firmenwert"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1997,6 +1999,8 @@ class Walk:
             if not any("Rückfrage" in line and "nein" in line for line in self.log[asked - 1:]):          # (a question answered no: it stays)
                 self.problem("zurück/vor: %s nicht erreicht (steht auf %s)" % (to["h"], self.js("location.hash")))
             return
+        if self.count["zurück/vor"] % 3 == 0:          # (a report just rebuilt: the page drawn anew before it stands -- still at its place)
+            self.note("dabei still neu gezeichnet"); self.js("() => { quietRoute(); }")
         if here:          # (left by this step: where it stood before it)
             self.js("([id, y]) => { (window.__places = window.__places || {})[id] = y; }", [here["id"], here["y"]])
         if not self.settle():
@@ -2009,7 +2013,7 @@ class Walk:
                 const shut = to.open.filter(k => { const d = document.querySelector('#main details[data-keep="' + CSS.escape(k) + '"]'); return d && !d.open; });
                 return {y: Math.round(pageY()), end: Math.round(end), shut}; }""", to)
             if want is not None and abs(got["y"] - min(want, got["end"])) > 2:
-                self.problem("zurück/vor: %s steht auf %d statt %d (Seite bis %d)" % (to["h"], got["y"], want, got["end"]))
+                self.problem("zurück/vor: %s steht auf %d statt %d (Seite bis %d; gemerkt %r)" % (to["h"], got["y"], want, got["end"], to.get("y")))
             if got["shut"]:
                 self.problem("zurück/vor: %s – zugeklappt, was offen war: %s" % (to["h"], ", ".join(got["shut"][:4])))
         self.check()

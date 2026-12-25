@@ -13903,7 +13903,7 @@ async function route() {
   // address (no new entry in the browser's history, which would drop the steps forward that Kontor still keeps -- a night of 3.18.146)
   if (!location.hash && !APP_MODE) try { history.replaceState(history.state, '', '#overview'); } catch (e) { /* (too often: Safari) */ }
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
-  const y0 = pop && pop.h === location.hash ? pop.y : pageY();
+  const y0 = pop && pop.h === location.hash ? pop.y : pageY(), stay = stayPlace();
   freePlace();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
@@ -13983,7 +13983,7 @@ async function route() {
     mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
     ufqStay(typing);
     SCROLL.key = key; SCROLL.keepX = keepX;
-    const y1 = back && back.y != null ? back.y : sameTab ? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
+    const y1 = back && back.y != null ? back.y : sameTab ? stay ?? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
     bind(main);
     ufqPut(typing);
@@ -14014,7 +14014,7 @@ async function route() {
     // fields while it was drawn -- the browser brought that field into view)
     const own = !back && (led || main.contains(document.activeElement));          // (gone back or forward to: where the step stood, always)
     if ((sameTab || !own) && pageY() !== y1) pageTo(y1);
-    if (!sameTab && !own) holdPlace(y1);
+    if ((!sameTab || stay !== null) && !own) holdPlace(y1);
   } catch (e) { clearTimeout(slow); if (ROUTE_SEQ === myRoute) unbusy(); if (ROUTE_SEQ === myRoute && e.message !== t('nicht_angemeldet')) mainSet(`<div class="banner err">${esc(e.message)} <button class="small secondary" id="route-retry">${t('erneut_versuchen')}</button></div>`); const rb = $('#route-retry', main); if (rb) rb.addEventListener('click', () => route()); }
   finally { if (ROUTE_LIVE === myRoute) ROUTE_LIVE = 0; }
 }
@@ -14034,16 +14034,19 @@ const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking
 // rules, pictures): they change heights above that place, or only they make the page long enough for it. Until the user
 // scrolls, taps or types (or a few seconds pass) the page is held there; freePlace() where it is led elsewhere (a reference).
-const STAY = {off: null, y: 0};
+const STAY = {off: null, y: 0, at: 0};          // (at: where it stands meanwhile -- the page still too short for y)
+// the place a page is still to come to, nobody having moved it since: drawn anew meanwhile (a report just rebuilt) it goes on to
+// it -- the redraw took the place it stood at for the time being, the top (a night of 3.18.310: the overview, back in Safari)
+const stayPlace = () => STAY.off && pageY() < STAY.y - 1 && Math.abs(pageY() - STAY.at) <= 1 ? STAY.y : null;
 function freePlace() { const off = STAY.off; STAY.off = null; if (off) off(); }
 function holdPlace(y) {
-  freePlace(); STAY.y = y;
+  freePlace(); STAY.y = y; STAY.at = pageY();
   const box = $('#main').firstElementChild;
   if (!(y > 0) || !box || typeof ResizeObserver !== 'function') return;
   const evs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
   // (in the next frame, not inside the observer: moving the page there can make the browser report "ResizeObserver loop
   // completed with undelivered notifications" as an error -- a night's click path, 3.17.89)
-  const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (STAY.off === off && Math.abs(pageY() - y) > 1) pageTo(y); }));
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (STAY.off !== off) return; if (Math.abs(pageY() - y) > 1) pageTo(y); STAY.at = pageY(); }));
   const tm = setTimeout(freePlace, 5000);
   const off = STAY.off = () => { ro.disconnect(); clearTimeout(tm); evs.forEach(e => removeEventListener(e, freePlace, true)); };
   evs.forEach(e => addEventListener(e, freePlace, {capture: true, passive: true}));
