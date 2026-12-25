@@ -59,6 +59,14 @@ def vat_due(periods: List[dict], filed: Any) -> Dict[str, List[dict]]:
     return out
 
 
+def vat_missing(periods: List[dict], due: Dict[str, List[dict]]) -> Optional[dict]:
+    """The input tax without an invoice in Kontor in the returns to look at (vat_due): {"count", "vat", "key" (the first of them)}; None: none."""
+    keys = {p["key"] for l in due.values() for p in l}
+    got = [p for p in periods if p["key"] in keys and (p.get("no_invoice") or {}).get("count")]
+    return {"count": sum(p["no_invoice"]["count"] for p in got), "vat": round(sum(p["no_invoice"]["vat"] for p in got), 2),
+            "key": min(got, key=lambda p: p["due"])["key"]} if got else None
+
+
 def fixed_rates(properties: Any, active: Callable[[dict], Optional[dict]], calculate: Callable[[dict, dict], dict], today: date) -> List[dict]:
     """The property loans whose fixed rate ends in this month or one of the next twelve, soonest first: {"property", "name", "loan",
     "until": "2027-03", "debt": what is left of the loan then (None: not calculated)}. active: a property's active calculation; calculate: its result (only for a property with such a

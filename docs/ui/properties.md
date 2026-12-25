@@ -488,3 +488,10 @@ its new path shown and kept; nothing runs for it in between. "Ansehen" (only for
 of its own – PDF and pictures shown, Office files, text, mail, ZIP saved; a file found nowhere, hidden, outside the home folder
 and drives or in the Library but its cloud folders is not handed out (it says so). At the Mac also "Öffnen" (in its app) and
 "Finder". Linked at the Mac by choosing the file; from an added iPhone (one that may change, with Face ID) "Datei wählen …" takes a file it has (iCloud Drive): it sends only its name, size and SHA-256, and Kontor links the same file on the Mac – none found (only on the iPhone, not yet arrived on the Mac): it says so. ✕ removes the link, the file stays.
+
+### properties.documents.missing — Rechnung fehlt
+Only for a property whose area files VAT returns and keeps invoices in Kontor: "Zu N Ausgaben liegt keine Rechnung in Kontor –
+X € Vorsteuer" = the payments of this year and the last in the property's category or below it that count as input tax (Kz 66) and
+have no invoice (tax.vatkz says which count as having one), and the input tax in them. "Anzeigen": those payments. No figure
+changes by it.
+

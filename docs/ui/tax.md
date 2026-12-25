@@ -94,7 +94,11 @@ value as typed in ELSTER (a click copies it and selects the next number, so the 
 copied one shows ✓ until another period or area is opened); Steuer = the tax ELSTER works out on 81 (19 %) and 86 (7 %) – at the
 iPhone below the name; Kz 83 = that tax + Kz 74 − Kz 66 − Kz 67 − Kz 39 (50 and 37 are contained in the numbers above them); after
 a change "abgegeben: <value>" under each number that moved.
-Notes below: "N Ausgaben ohne Rechnungsdatum" (link to Steuer → Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht
+Notes below: "Zu N Ausgaben liegt keine Rechnung in Kontor – X € Vorsteuer" = the payments of Kz 66 with no receipt that is an
+invoice (nor a contract, "Unterlage", linked to this payment or an earlier one of the same amount to the same payee, where there
+are several), and the input tax in them -- contained in Kz 66 all the same ("Anzeigen": those payments; also said under Offen while
+the return is due, where the area's invoices are kept in Kontor); "N Ausgaben ohne Rechnungsdatum" = with an invoice that has no
+date (link to Steuer → Rechnungsdatum fehlt), "N Zahlungen ohne Kategorie – nicht
 enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
 currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
 (Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year). Not covered: splitting input
@@ -104,7 +108,7 @@ EU trade.
 ## tax.vatrows — Zahlungen der Voranmeldung
 "N Zahlungen" (folded): every payment counted in the period opened. Datum = the day it counts on (below it "Rechnungsdatum", or
 "gezahlt <day>" for a sale in the month its purpose names or a special prepayment counted on the year's last day, "Berichtigung"
-for a correction under § 17, or orange "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
+for a correction under § 17, or orange "ohne Rechnung" / "ohne Rechnungsdatum" for input tax by the day paid); Zahlung = name, below it the category
 and rate – or the payment's own choice (tooltip: chosen for it), "· Kz 50"/"· Kz 37" where it is also counted there (at the iPhone
 also the number and the tax); Kz = the ELSTER number it goes into; Betrag =
 as booked; Steuer = its VAT or input tax to the cent (Kz 81 and 86 above are cut to whole euros before the tax, so the sum of this

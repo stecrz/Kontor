@@ -31,8 +31,9 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
 from __future__ import annotations
 
 from datetime import date, timedelta
+from collections import Counter
 from functools import lru_cache
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Tx
 from report import deposit_category, fold_text, purchase_kind
@@ -238,11 +239,32 @@ def _text_month(t: Tx) -> Optional[date]:
     return date(y, m, 1) if 1 <= back <= 2 else None
 
 
+def with_receipt(txs: Iterable[Tx], receipts: Iterable[Tuple[int, str]]) -> Set[int]:
+    """The payments of txs whose input tax has its paper in Kontor. receipts: (transaction, kind) of each receipt -- the payment a
+    invoice is linked to; a document (a contract is an invoice for each of its months: UStAE 14.1 Abs. 2) covers the payments of
+    this amount to this payee (IBAN, else name) from its own on -- where there are several: a single one's document proves none."""
+    kinds: Dict[int, Set[str]] = {}
+    for i, kind in receipts:
+        kinds.setdefault(i, set()).add(kind)
+
+    def who(t: Tx) -> tuple:
+        return "".join((t.counter_iban or "").split()).upper() or " ".join((t.name or "").lower().split()), round(t.amount, 2)
+    txs = list(txs)
+    since: Dict[tuple, date] = {}
+    for t in txs:
+        if "document" in kinds.get(t.id, ()) and who(t)[0]:
+            since[who(t)] = min(t.booking_date, since.get(who(t), t.booking_date))
+    again = Counter(who(t) for t in txs if t.booking_date >= since.get(who(t), date.max))
+    return {t.id for t in txs if "invoice" in kinds.get(t.id, ()) or (again[who(t)] > 1 and t.booking_date >= since[who(t)])}
+
+
 def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: dict, invoices: Dict[int, List[str]], filed: dict,
-              today: date, marks: Optional[dict] = None) -> dict:
+              today: date, marks: Optional[dict] = None, backed: Optional[Set[int]] = None) -> dict:
     """The VAT return of one area for each period of the year. rows: tax.entity_rows; chosen: tax.vat_rates (category -> rate);
     invoices: transaction id -> the invoice dates of its invoices ("": one without); filed: tax.vat_filed[area] (period -> {"at",
-    "kz"}) -- the figures as they were when you marked it filed; marks: tax.vat_of (a payment's own VAT)."""
+    "kz"}) -- the figures as they were when you marked it filed; marks: tax.vat_of (a payment's own VAT); backed: the payments with
+    a receipt of their own or under a contract (with_receipt) -- the others' input tax has no invoice yet (§ 15 Abs. 1 S. 1 Nr. 1
+    UStG): counted all the same, and said ("no_invoice"; None: not looked at)."""
     side: Dict[str, float] = {}
     for t, what, path in rows:
         if what == "cat":
@@ -251,7 +273,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     first_paid = min((t.booking_date for t, _, _ in rows), default=None)      # (before it: no return to file -- "before")
     key_of = lambda d: next((k for k, a, b in plan if a <= d <= b), None)
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
-                                "uncategorized": 0} for k, _, _ in plan}
+                                "uncategorized": 0, "no_invoice": []} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
     of_path: Dict[str, Tuple[str, str, bool]] = {}            # (a category's choice, worked out once: the same for each of its payments)
     for t, what, path in rows:
@@ -314,6 +336,9 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             row.update(kz="66", net=round(-t.amount - vst, 2), vat=vst)
             if by == "booking":
                 per[k]["no_date"] += 1
+                if backed is not None and vst > 0 and t.id not in backed:
+                    row["no_invoice"] = True
+                    per[k]["no_invoice"].append(row)
         per[k]["exact"][row["kz"]] += row["net"] if row["kz"] in WHOLE else row["vat"]
         lowers = (row["vat"] if row["kz"] == "66" else row["net"]) < 0
         if mark == "17u" and row["kz"] in ("81", "86", "66") and lowers:       # (only a reduction, of a taxable sale or of input tax)
@@ -339,6 +364,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         out_periods.append({"key": k, "from": first.isoformat(), "to": last.isoformat(), "due": due.isoformat(), "state": state,
                             "filed_at": mine.get("at", "") if was is not None else "", "filed": was, "changed": changed, "kz": kz, "tax": tax, "exact": ex,
                             "rows": p["rows"], "no_date": p["no_date"], "uncategorized": p["uncategorized"],
+                            "no_invoice": {"count": len(p["no_invoice"]), "vat": round(sum(r["vat"] for r in p["no_invoice"]), 2)},
                             "special": sett["extension"] and sett["mode"] == "monthly" and last.month == 12 and not ex["39"]})   # (Kz 39: none marked)
     rates = sorted(({**c, "amount": round(c["amount"], 2)} for c in cats.values()), key=lambda c: (c["side"] != "out", -abs(c["amount"])))
     return {"year": year, "settings": sett, "periods": out_periods, "rates": rates, "form": form(year)}
