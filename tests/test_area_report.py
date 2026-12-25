@@ -1135,6 +1135,12 @@ class Service(T._AppBase):
     def url(self, areas, period, sections=ALL):
         return "/api/area_report.pdf?" + urlencode({"areas": ",".join(areas), "period": period, "sections": ",".join(sections)})
 
+    def test_deadlines_that_could_not_be_reckoned_are_said(self):
+        text = lambda: " ".join(L.text(self.call(self.url([self.area], self.month), raw=True)[1]).split())
+        self.assertNotIn("Nicht alle Fristen", text())
+        with mock.patch.object(D, "charges", side_effect=ValueError("x")), mock.patch.object(D, "tax_returns", side_effect=ValueError("x")):
+            self.assertIn("Nicht alle Fristen konnten berechnet werden.", text())
+
     def test_preview_make_and_look_at(self):
         got = self.call("/api/area_reports")[1]
         self.assertEqual(got["made"], [])
