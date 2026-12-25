@@ -45,7 +45,7 @@ Die Schnellsuche sucht und springt nur – sie ändert nichts, und nichts davon 
 
 Unter **Offen** steht als Erinnerung auch jede Frist, die jetzt dran ist, und ein absehbarer Engpass (was später kommt: [Fristen & Termine](#deadlines)):
 
-- **Umsatzsteuer**: Eine Voranmeldung ist fällig, überfällig, oder ihre Zahlen haben sich seit der Abgabe geändert. Überfällige nennt Kontor erst ab der ersten, die du unter Steuer → Umsatzsteuer als abgegeben markiert hast – gibt dein Steuerberater sie ab und du markierst nichts, erscheint nur die gerade fällige.
+- **Umsatzsteuer** – Erinnerung an die Frist: Eine Voranmeldung ist fällig, überfällig, oder ihre Zahlen haben sich seit der Abgabe geändert. Überfällige nennt Kontor erst ab der ersten, die du unter Steuer → Umsatzsteuer als abgegeben markiert hast – gibt dein Steuerberater sie ab und du markierst nichts, erscheint nur die gerade fällige.
 - **Zinsbindung**: Die Zinsbindung eines Immobilienkredits läuft in den nächsten zwölf Monaten aus (nach der aktiven Kalkulation). Ist er bis dahin zurückgezahlt oder die Immobilie verkauft, kommt kein Hinweis.
 - **Zahlungsmittel**: Laut Planung reicht das Geld auf den Konten des angezeigten Bereichs in den nächsten zwölf Monaten nicht – mit dem ersten Monat unter null.
 
@@ -149,7 +149,7 @@ Einnahmen, Investitionen und Finanzierung trennt Kontor in jeder Rechtsform glei
 <a id="letterhead"></a>
 ### Briefkopf
 
-Jede Gesellschaft hat ihren **Briefkopf** – einmal gepflegt unter **Konten & Regeln → Bereiche** beim Bereich, steht er auf jedem Schreiben, das Kontor für sie als PDF erzeugt (bisher die [Dauerrechnung](#properties-invoice) und die [Mieterhöhung nach Index](#properties-index-letter)):
+Jede Gesellschaft hat ihren **Briefkopf** – einmal gepflegt unter **Konten & Regeln → Bereiche** beim Bereich, steht er auf jedem Schreiben, das Kontor für sie als PDF erzeugt (die [Dauerrechnung](#properties-invoice), die [Mieterhöhung nach Index](#properties-index-letter), [Zahlungserinnerung und Mahnung](#properties-reminder)):
 
 - **Firma, Anschrift, Register, Geschäftsführung, Steuernummer, USt-IdNr.** – unten auf jeder Seite, wie § 14 UStG und bei GmbH und KG das HGB und das GmbH-Gesetz es verlangen.
 - **Bankverbindung**: ein Konto aus MoneyMoney wählen – jedes Schreiben nimmt dann IBAN (und BIC, wo MoneyMoney eine kennt) so, wie MoneyMoney sie gerade führt; den Namen der Bank trägst du ein. Ohne Konto – oder ist es aus MoneyMoney verschwunden – gelten Bank, IBAN und BIC, wie du sie einträgst.
@@ -754,7 +754,7 @@ Unter **Mieter** auf der Seite einer Immobilie stehen ihre Mietverträge – je 
 - **Staffel**: feste Beträge ab festen Monaten – gemeldet zwei Monate vorher.
 - **Fester Satz**: um x % alle n Monate – ebenso.
 
-**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Eine Mietstufe nach Index teilst du dem Mieter mit dem [Schreiben zur Mieterhöhung](#properties-index-letter) mit. Unter „Offen“ in der [Übersicht](#overview): Verträge mit Rückstand, solche, deren Miete sich ändern kann oder muss, und Mieterhöhungen nach Index, die noch mitzuteilen sind.
+**Eintragen** am Hinweis legt die neue Mietstufe an; die Nebenkosten bleiben. Eine Mietstufe nach Index teilst du dem Mieter mit dem [Schreiben zur Mieterhöhung](#properties-index-letter) mit. Fehlt eine Miete, gibt es dazu die [Zahlungserinnerung oder Mahnung](#properties-reminder). Unter „Offen“ in der [Übersicht](#overview): fehlende Mieten, Verträge, deren Miete sich ändern kann oder muss, und Mieterhöhungen nach Index, die noch mitzuteilen sind.
 
 <a id="properties-invoice"></a>
 ### Dauerrechnung
@@ -792,6 +792,29 @@ Eine Indexmiete ändert sich nicht von selbst: Der Mieter muss die Änderung in 
 2. Darunter am Vertrag **Vorschau** ansehen, dann **Erstellen** (gedrückt halten): das PDF kommt in den Belegordner (Ordner wie bei der Dauerrechnung) und an die Immobilie.
 
 Darauf: der Verbraucherpreisindex zur letzten Festsetzung und der zuletzt veröffentlichte, die Veränderung in Punkten und Prozent, die vereinbarte Schwelle, die Rechnung zum Nachrechnen (Nettomiete × neuer Index ÷ alter Index; mit Weitergabe unter 100 % nur dieser Teil der Veränderung), die bisherige und die neue Nettomiete, die unveränderten Vorauszahlungen, mit Umsatzsteuer Netto, Steuer und Brutto, und ab wann sie gilt. Kontor erstellt es nur, wenn die Stufe stimmt: Schwelle erreicht, nicht mehr als der Index erlaubt (weniger geht – „davon machen wir nur einen Teil geltend“), die Miete davor lange genug unverändert (Wohnung: ein Jahr, § 557b Abs. 2 BGB) und noch rechtzeitig. Bis zu welchem Tag es zugehen muss, steht am Vertrag; ist der Tag verstrichen, nennt Kontor den Monat, ab dem ein heutiges Schreiben gilt – dann unter **Bearbeiten** die Stufe auf diesen Monat legen. Hast du es schon anders mitgeteilt (etwa auf Papier, bevor du Kontor nutztest), vermerkt **Schon mitgeteilt** das nur – ohne Schreiben. Bei einer Wohnung gilt § 557b BGB immer, was der Vertrag auch sagt: frühestens ab dem übernächsten Monat, nie automatisch, die Miete davor mindestens ein Jahr unverändert. Bei Gewerbe gilt die Klausel; wirkt sie automatisch, ist das Schreiben eine Mitteilung, und hat der Monat schon begonnen, bittet es um den Unterschied. Sinkt der Index, wird daraus eine Mietsenkung. Wurde die Nettomiete nach dem Basismonat neu vereinbart, misst Kontor nicht mehr von der alten Basis: Es bittet, den Basismonat unter **Bearbeiten** auf den Monat der Vereinbarung zu setzen. Enthält die Miete Umsatzsteuer, kündigt das Schreiben die neue [Dauerrechnung](#properties-invoice) an – die meldet Kontor ab dem Monat der Stufe.
+
+<a id="properties-reminder"></a>
+### Zahlungserinnerung und Mahnung
+
+Fehlt eine Miete, steht unter „Offen“ und am Vertrag, welche und seit wann. Das Schreiben dazu erstellt Kontor als PDF: erst die **Zahlungserinnerung**, nach Ablauf ihrer Frist die **Mahnung**, danach die 2. Mahnung. Verschicken musst du es selbst.
+
+1. An der Immobilie unter **Mieter** am Vertrag **Zahlungserinnerung…** öffnen und prüfen: welche Monate, zahlen bis wann (Vorschlag: 14 Tage, bei einer Mahnung 10 – nie ein Wochenende oder Feiertag).
+2. Zahlungen, die dazugehören könnten, stehen davor: gleicher Betrag, ähnlicher Name, „Miete“ im Text, noch nicht gebucht, auf einem anderen Konto, vom Zahler eines anderen Vertrags, als Kaution oder für einen anderen Monat gezählt. Ohne dein Häkchen gibt es keinen Brief. Gehört eine von einem fremden Absender dazu, trage ihn unter **Bearbeiten** als Zahler ein – dann zählt sie.
+3. **Vorschau** ansehen, dann **Erstellen** (gedrückt halten): Das PDF kommt in den Belegordner und an die Immobilie; Stufe, Datum und Frist stehen am Vertrag.
+
+Darin stehen die offenen Monate mit Fälligkeit, Miete, Gezahltem und Offenem, die Summe, das Zahlungsziel, dein Konto, der Verwendungszweck und „Falls Sie bereits gezahlt haben …“. Hast du den Mieter selbst erinnert, vermerkt **Schon erinnert** nur Stufe und Frist. **Nicht verschickt** (bei einem Vermerk **Vermerk zurücknehmen**) nimmt die Stufe zurück. Zahlt der Mieter genau die Summe des Briefs, zählen Zinsen und Kosten darin nicht als Miete. Sobald gezahlt ist, verschwindet alles von selbst.
+
+**Wann Kontor den Brief anbietet**: nur, wenn die Miete wirklich fehlt. Der Bankabruf darf höchstens vom letzten Werktag sein, und eine Überweisung vom Fälligkeitstag müsste schon zu sehen sein – sie wäre noch pünktlich (BGH VIII ZR 222/15); deshalb wartet Kontor drei Werktage. Ohne Zahler am Vertrag oder bei einem Konto, das nicht von der Bank abgerufen wird, gibt es keinen Brief: Dann ist unbekannt, ob gezahlt wurde. Das Konto im Briefkopf muss zum Bereich der Immobilie gehören, sonst zählt eine Zahlung dorthin nicht. Monate, für die Buchungen fehlen („unbekannt“), kommen nie in den Brief. Geprüft werden die Mieten seit Januar des Vorjahres, ältere nur, wenn du sie schon angemahnt hast.
+
+**Zinsen und Kosten** stehen nur darin, wenn du sie wählst:
+
+- **Verzugszinsen**: Mit dem vereinbarten Zahlungstag kommt der Mieter auch ohne Mahnung in Verzug, wenn er das Ausbleiben zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB). 5 Prozentpunkte über dem Basiszinssatz; 9 nur, wenn weder du noch der Mieter Verbraucher ist – privat verwaltetes Vermögen, auch in einer GbR, zählt meist als Verbraucher (§ 288 BGB). Für Tage nach dem letzten Basiszinssatz, den Kontor kennt, rechnet es keine Zinsen.
+- **Porto, Papier**: nur, was es wirklich gekostet hat. Mahnpauschalen und die eigene Arbeitszeit kannst du nicht verlangen (BGH VIII ZR 95/18).
+- **40 € Pauschale**: nur, wenn der Mieter kein Verbraucher ist, nicht bei Wohnraum (§ 288 Abs. 5 BGB).
+
+Alle drei sind Schadensersatz, also ohne Umsatzsteuer. Ist die Miete umsatzsteuerpflichtig, zählt Kontors [Voranmeldung](#tax-vat) sie noch mit – den Betrag dann von Hand abziehen.
+
+**Kündigung**: Ist so viel offen, dass eine fristlose Kündigung in Frage kommt (§ 543 Abs. 2 Nr. 3 BGB), steht das nur für dich am Vertrag, nie im Brief. Bei Wohnungen kann der Mieter sie durch Nachzahlung noch abwenden (§ 569 Abs. 3 Nr. 2 BGB). Lass das vorher rechtlich prüfen; Kontor ersetzt keine Rechtsberatung.
 
 <a id="tax"></a>
 ## Steuer
