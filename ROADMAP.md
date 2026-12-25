@@ -2021,7 +2021,7 @@ anhängen – nie löschen.
   § 15a (Wechsel der Nutzung in den zehn Jahren nach dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: die
   Aufteilung als Prozentsatz je Kategorie bzw. Immobilie – erst, wenn ein Fall da ist.
 - Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
-  (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim
+  und 2027 (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“; alle übrigen stehen in ELSTERs Anleitung zu 2027 wie 2026) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim
   nächsten Formular einmal von Hand am PDF des BMF prüfen und in `vat.FORMS` eintragen.
 - Umsatzsteuer bei Soll-Versteuerung aus den Mietverträgen: heute zählt Kontor nur gezahlte Miete (im Monat, den der Zweck nennt);
   die Mietverträge kennen die fällige Miete. Empfehlung: Umsätze aus der fälligen Miete, Zahlungen nur abgleichen; ausgefallene Miete
