@@ -88,6 +88,8 @@ def series(rows: list, need: Tuple[int, ...] = NEED) -> List[Tuple[int, list, Tu
     whole = _tail(rows, need)
     if whole is not None:
         return [whole + ((),)]
+    if len(rows) < min(need):
+        return []
     times: Dict[str, int] = defaultdict(int)
     for t in rows:
         for w in _numbers(t.purpose):
@@ -124,10 +126,11 @@ def _raised(k: int, run: list, today: date) -> Optional[dict]:
 
 def _twice(rows: list, credits: Dict[int, list], today: date) -> List[dict]:
     """rows: the expenses of one payee and amount, in order."""
-    out, usual = [], False
-    for p, q in zip(rows, rows[1:]):
+    out, said = [], [" ".join(_tokens(t.purpose)) for t in rows]
+    near = [(b.booking_date - a.booking_date).days <= 14 and x == y for a, b, x, y in zip(rows, rows[1:], said, said[1:])]
+    usual = any(a and b for a, b in zip(near, near[1:]))         # (three in a row: a weekly course, a parking fee)
+    for p, q, purpose, other in zip(rows, rows[1:], said, said[1:]):
         gap = (q.booking_date - p.booking_date).days
-        purpose = " ".join(_tokens(p.purpose))
         number = _numbers(p.purpose)
         if gap <= 24 and usual:
             continue
@@ -138,7 +141,7 @@ def _twice(rows: list, credits: Dict[int, list], today: date) -> List[dict]:
         same_ref = refs[0] == refs[1] and refs[0] not in _NOT_GIVEN
         if gap > (21 if number or same_ref else 7 if purpose else 1) or not 0 <= (today - q.booking_date).days <= NEWS:
             continue
-        if purpose != " ".join(_tokens(q.purpose)) and not same_ref:
+        if purpose != other and not same_ref:
             continue
         if p.mandate and q.mandate and p.mandate != q.mandate:
             continue                                     # (two contracts)
@@ -213,13 +216,16 @@ def find(txs: Iterable, area_of: Dict[str, Any], known: Dict[str, date], today: 
         if key not in ok:
             found.append(dict(got, key=key, area=area_of.get(t.account_uuid), name=(t.name or t.purpose or "").strip()[:80],
                               currency=(t.currency or "EUR").upper()))
+    fresh = lambda its: (today - its[-1].booking_date).days <= NEWS          # (the others say nothing: not looked at)
     for group, its in out_by.items():
+        if not fresh(its):
+            continue
         for k, run, shape in series(its):
             add(_raised(k, run, today), run[-1], group, shape, _cents(run[-1].amount))
         for got in _high(its, today):
             add(got, its[-1], got["ids"][-1])
     for (cur, who, cents), its in same.items():
-        for got in _twice(its, credits, today):
+        for got in _twice(its, credits, today) if len(its) > 1 and fresh(its) else ():
             add(got, its[-1], *got["ids"])
     for group, its in in_by.items():
         for k, run, shape in series(its, NEED_IN):

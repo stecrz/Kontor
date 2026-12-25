@@ -171,6 +171,7 @@ class StandsOut(unittest.TestCase):
         # so it is with this payee: every week the same, or always two on one day
         self.assertEqual(self.kinds([bill(D - timedelta(7 * i), "Training") for i in range(20)]), [])
         self.assertEqual(self.kinds([bill(PY.add_months(D, -i), "Sparplan") for i in range(6) for _ in (1, 2)]), [])
+        self.assertEqual(self.kinds([bill(D - timedelta(7 * i), "Kurs") for i in range(3)]), [])                   # (a course begun three weeks ago)
 
     def test_an_income_that_stayed_out(self):
         pay = self.monthly([3200.0] * 6, last=date(2026, 11, 2), name="Arbeitgeber", purpose="Gehalt")

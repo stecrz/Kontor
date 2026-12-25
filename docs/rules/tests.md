@@ -236,7 +236,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Seitenfenster; etwa jeder zweite Fall geht zwischendurch zurück und vor (`do_back`: Pfeil, ⌘[ ⌘], im Browser dessen Verlauf) –
   die Seite steht, wie sie verlassen wurde (Scroll-Position, wie der Test sie beim Wechsel der Adresse sah – `PLACES`, nicht Kontors
   eigene Notiz –, offene Abschnitte), die Mac-App legt nichts im Verlauf an; ist Auto-Buchungen offen, läuft oft ein Abgleich von selbst, und die Seite muss ihn zeigen
-  (`do_booked`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
+  (`do_booked`); ist Auffällig offen, kommt oft eine doppelt bezahlte Rechnung herein und wird für in Ordnung erklärt (`do_paid`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
   (`KONTOR_CLICK_SEEDS`), auf GitHub nur nachts, so viele, wie passen; Gefundenes nach der Korrektur in `FOUND_CLICKS`. Den Weg eines
   bestandenen Falls zeigt `KONTOR_CLICK_LOG=1` mit `-s`; was sie fanden, hält `FoundTest` fest: Menü am iPhone mit esc und
   Tipp auf die offene Seite, über der Assistenten-Seite, Demo ohne Wertpapiersuche; Skala auch für einen gleichbleibenden,
