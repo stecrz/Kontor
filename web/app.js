@@ -2838,7 +2838,7 @@ function bereichForm(b, i) {
     <label>${t('rechtsform_0', hq('rechtsform'))}</label><div class="row tight"><select class="b-art" aria-label="${esc(t('rechtsform'))}"${saved ? ' data-touched="1"' : ''}><option value="" disabled ${form ? '' : 'selected'}>${t('rechtsform_waehlen')}</option>${FORMS.map(f => `<option value="${f}" ${form === f ? 'selected' : ''}>${t(`form_${f}`)}</option>`).join('')}</select>${saved && !kept ? ` <span class="tag b-proposed">${t('vorschlag_tag')}</span>` : ''}</div>
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
     <label class="b-anteil-row ${form === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${form === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
-    <label class="top b-ges-row ${partnership(form) ? '' : 'hidden'}">${t('gesellschafter_0', hq('b_ges'))}</label><div class="b-ges-row ${partnership(form) ? '' : 'hidden'}" data-ex="accounts.areas.partners"><div class="b-ges">${(b.partners || []).map(bGesRow).join('')}</div><button class="small secondary b-ges-add">${t('gesellschafter_hinzufuegen')}</button></div>
+    <label class="top b-ges-row ${partnership(form) ? '' : 'hidden'}">${t('gesellschafter_0', hq('b_ges'))}</label><div class="b-ges-row ${partnership(form) ? '' : 'hidden'}" data-ex="accounts.areas.partners"><div class="b-gl b-ges-now"><div class="b-ges">${(b.partners || []).map(bGesRow).join('')}</div><div class="row tight"><button class="small secondary b-ges-add">${t('gesellschafter_hinzufuegen')}</button><button class="small secondary b-gv-add" title="${esc(t('b_ges_wechsel_tip'))}">${t('b_ges_wechsel')}</button></div></div><div class="b-gvs">${(b.partners_before || []).map(bGesBefore).join('')}</div></div>
     <label class="top">${t('briefkopf_0', hq('briefkopf'))}</label>${lhBox(b)}
     <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
   </div></div><div class="b-side"><div class="b-mvs"><button class="secondary small b-mv" data-d="-1" title="${t('nach_oben')}">▲</button><button class="secondary small b-mv" data-d="1" title="${t('nach_unten')}">▼</button></div><button class="danger small del">${t('entfernen')}</button></div></div>`;
@@ -2897,8 +2897,12 @@ function bindLetterhead(box) {
 const partnership = f => f === 'asset_partnership' || f === 'trading_partnership';
 const numOrNull = v => { const x = parseFloat(v); return String(v).trim() === '' || !isFinite(x) ? null : x; };
 const bGesRow = g => `<div class="row tight b-g"><label class="im-ges-f"><span>${t('name')}</span><input type="text" class="b-g-name" value="${esc(g.name || '')}" maxlength="200" style="width:150px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" min="0" max="100" class="b-g-anteil" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" min="0" max="100" class="b-g-steuer" value="${esc(g.tax_rate_percent ?? '')}" placeholder="42" style="width:90px"></label><label class="chk small" title="${esc(t('b_ges_ich_tip'))}"><input type="checkbox" class="b-g-ich" ${g.me ? 'checked' : ''}> ${t('b_ges_ich')}</label><button class="ghost small b-g-del" aria-label="${esc(t('b_ges_entfernen', g.name || ''))}" title="${esc(t('entfernen'))}">✕</button></div>`;
+// the partners before the shares changed: the list as it was, with the last day it held (a year with a change is split there)
+const bGesBefore = x => `<div class="b-gl b-gv"><div class="row tight b-gv-h"><label class="row tight">${t('b_ges_bis')} <input type="date" class="b-gv-until" min="1990-01-01" max="${dayAfter(isoToday(), -1)}" value="${esc(x.until || '')}"></label><button class="ghost small b-gv-del" aria-label="${esc(t('b_ges_bis_entfernen'))}" title="${esc(t('b_ges_bis_entfernen'))}">✕</button></div><div class="b-ges">${(x.partners || []).map(bGesRow).join('')}</div><button class="small secondary b-ges-add">${t('gesellschafter_hinzufuegen')}</button></div>`;
+const bGesList = box => $$('.b-g', box).map(r => ({name: $('.b-g-name', r).value.trim(), share_percent: numOrNull($('.b-g-anteil', r).value), tax_rate_percent: numOrNull($('.b-g-steuer', r).value), ...($('.b-g-ich', r).checked ? {me: true} : {})}))
+  .filter(g => g.name || g.share_percent != null);
 function bGesSync(it) {
-  const me = $$('.b-g', it).find(r => $('.b-g-ich', r).checked), inp = $('.b-anteil', it); if (!inp) return;
+  const me = $$('.b-ges-now .b-g', it).find(r => $('.b-g-ich', r).checked), inp = $('.b-anteil', it); if (!inp) return;
   const lock = !!me && partnership($('.b-art', it).value);
   if (lock) inp.value = $('.b-g-anteil', me).value;
   inp.disabled = lock; inp.title = lock ? t('b_anteil_aus_liste') : '';
@@ -2906,11 +2910,14 @@ function bGesSync(it) {
 function bindBereichGes(box) {
   box.addEventListener('click', e => {
     const add = e.target.closest('.b-ges-add'), del = e.target.closest('.b-g-del'), it = e.target.closest('.item'); if (!it) return;
-    if (add) { $('.b-ges', it).insertAdjacentHTML('beforeend', bGesRow({name: '', share_percent: '', tax_rate_percent: ''})); $('.b-ges .b-g:last-child .b-g-name', it).focus(); }
+    if (add) { const l = $('.b-ges', add.closest('.b-gl')); l.insertAdjacentHTML('beforeend', bGesRow({name: '', share_percent: '', tax_rate_percent: ''})); $('.b-g:last-child .b-g-name', l).focus(); }
     if (del) { del.closest('.b-g').outerHTML = ''; bGesSync(it); }
+    // the shares changed: the list as it stands goes below, its last day still to be filled in -- above it stays, to be put right
+    if (e.target.closest('.b-gv-add')) { $('.b-gvs', it).insertAdjacentHTML('afterbegin', bGesBefore({partners: bGesList($('.b-ges-now', it))})); $('.b-gv-until', it).focus(); }
+    if (e.target.closest('.b-gv-del')) e.target.closest('.b-gv').outerHTML = '';
   });
   box.addEventListener('change', e => { const c = e.target, it = c.closest('.item'); if (!it || !c.classList.contains('b-g-ich')) return;
-    if (c.checked) $$('.b-g-ich', it).forEach(x => { if (x !== c) x.checked = false; }); bGesSync(it); });         // you: one row at most
+    if (c.checked) $$('.b-g-ich', c.closest('.b-gl')).forEach(x => { if (x !== c) x.checked = false; }); bGesSync(it); });         // you: one row at most
   box.addEventListener('input', e => { const c = e.target, it = c.closest('.item'); if (!it) return;
     if (c.classList.contains('b-g-anteil')) bGesSync(it);
     if (c.classList.contains('b-g-name')) $('.b-g-del', c.closest('.b-g')).setAttribute('aria-label', t('b_ges_entfernen', c.value.trim())); });   // (its name for VoiceOver as typed)
@@ -2945,8 +2952,8 @@ function collectBereiche() {
     form: $('.b-art', it).value, kind: $('.b-art', it).value === 'private' ? 'private' : 'company', main_area: $('.b-haupt', it).checked,
     share: $('.b-art', it).value === 'private' || $('.b-anteil', it).value === '' ? null : Math.round(parseFloat($('.b-anteil', it).value) * 100) / 10000, active: true,
     // (kept also while another form is chosen: it counts only for a partnership, and is there again when you choose one back)
-    partners: $$('.b-g', it).map(r => ({name: $('.b-g-name', r).value.trim(), share_percent: numOrNull($('.b-g-anteil', r).value), tax_rate_percent: numOrNull($('.b-g-steuer', r).value), ...($('.b-g-ich', r).checked ? {me: true} : {})}))
-      .filter(g => g.name || g.share_percent != null),
+    partners: bGesList($('.b-ges-now', it)),
+    partners_before: $$('.b-gv', it).map(x => ({until: $('.b-gv-until', x).value, partners: bGesList(x)})).filter(x => x.until || x.partners.length),
     letterhead: Object.fromEntries($$('.b-lh-f', it).map(x => [x.dataset.f, (x.disabled ? x.dataset.typed || '' : x.value).trim()]).filter(([f, v]) => v && !(f === 'color' && v.toLowerCase() === LH_COLOR && !lhWas(it).color))),
     // an account given its area under Konten (locked here): in its area, and wherever it was listed before -- kept as it was
     accounts: $$('.b-k', it).filter(c => c.dataset.fixed ? c.checked || c.dataset.listed : c.checked && !c.disabled).map(c => c.value) }));
@@ -6977,7 +6984,7 @@ async function steuerForm(box, r, focus) {
   const made = x => x.items.length > 1 || x.items.some(i => i.kind !== 'afa') ? `<div class="small muted anv-i">${x.items.map(i => `${esc(what(i))} ${F(i.amount)}`).join(' · ')}</div>` : '';
   const ln = l => `${t('ust_zeile_n', l.line)}${l.kz ? ` · ${t('ust_kz')} ${l.kz}` : ''}`;
   const shares = r.partners.length ? `<h2>${t('anv_gesellschafter')}</h2><div class="wrap auto" data-ex="tax.formpartners"><table class="plain anv-p"><tbody>`
-    + r.partners.map(p => `<tr><td>${esc(p.name || '?')} <span class="muted small">${pctText(p.percent / 100)}</span></td><td class="num${p.amount < 0 ? ' neg' : ''}">${F(p.amount)} €</td></tr>`).join('')
+    + r.partners.map(p => `<tr><td>${esc(p.name || '?')} <span class="muted small">${shareText(p)}</span></td><td class="num${p.amount < 0 ? ' neg' : ''}">${F(p.amount)} €</td></tr>`).join('')
     + `<tr class="total"><td>${t(fm.kind === 'fe' ? 'anv_summe_fe' : 'anv_summe')}</td><td class="num${r.surplus < 0 ? ' neg' : ''}">${wv(r.surplus)}</td></tr></tbody></table></div>` : '';
   const notes = [];
   if (cur.open) notes.push(t('anv_offen'));
@@ -7076,6 +7083,12 @@ async function vatRatesLoad(box) {
   vrTop(box, !!r.rates.length);
   box.dataset.loaded = '1';
 }
+// a partner's share of a year: "50 %", in a year with a change "50 % bis 30.06.2026, 33,33 % ab 01.07.2026" (service._partner_label)
+function shareText(p) {
+  if (p.percent != null) return pctText(p.percent / 100);
+  return p.steps.map((x, i) => { const n = (+x.percent).toLocaleString(LOCALE, {maximumFractionDigits: 2}), since = !x.from.endsWith('-01-01') && (!i || dayAfter(p.steps[i - 1].until) !== x.from), ends = !x.until.endsWith('-12-31');
+    return since && ends ? t('anteil_von_bis', n, FD(x.from), FD(x.until)) : ends ? t('anteil_bis', n, FD(x.until)) : t('anteil_ab', n, FD(x.from)); }).join(', ');
+}
 function vSteuer() {
   if (!S.DATA || !S.DATA.tax) return noData;
   const T = S.DATA.tax, years = T.years, ents = T.entities;
@@ -7137,7 +7150,9 @@ function vSteuer() {
     // the AfA as the figures beside it (40.000,00); it saves itself when its field is left or confirmed (bind)
     h += `<tr><td>${t('afa_manuell')}${hq('afa_manuell')}</td>${objs.map(o => LOOSE.has(o) ? '<td></td>' : `<td class="num"><input type="text" inputmode="decimal" class="depreciation" data-obj="${esc(o)}" aria-label="${esc(t('afa_manuell') + ', ' + o)}" value="${P[o].depreciation_source === 'manual' ? esc(F(P[o].depreciation)) : ''}" placeholder="${['calc', 'register'].includes(P[o].depreciation_source) ? esc(F(P[o].depreciation)) : ''}"></td>`).join('')}</tr>`;
     h += `<tr class="total"><td>${t('ergebnis_ueberschuss_verlust')}</td>${objs.map(o => `<td class="num ${sg(P[o].result)}">${F(P[o].result)}</td>`).join('')}</tr>`;
-    if (ent.share) h += `<tr class="total"><td>${t('davon_anteil_0', pctText(ent.share))}</td>${objs.map(o => `<td class="num ${sg(P[o].share_result)}">${F(P[o].share_result)}</td>`).join('')}</tr>`;
+    // your share: the row that is you, as it was in the year (marked, but no partner then: 0)
+    const own = J.yours ? shareText(J.yours) : pctText(ent.share);
+    if (objs.some(o => P[o].share_result != null)) h += `<tr class="total"><td>${t('davon_anteil_0', own)}</td>${objs.map(o => `<td class="num ${sg(P[o].share_result)}">${F(P[o].share_result)}</td>`).join('')}</tr>`;
     h += `</tbody></table></div><div id="findings-afa" class="findings"></div>`;
   } else h += `<div class="note">${hqEnd(t('keine_vermietungskategorien_fuer_diese'), 'steuer_verm')}</div>`;
   // a company's groups are its top categories: the rental categories under their own name there, not as the private form's "Anlage V"
@@ -10227,6 +10242,7 @@ function ibanMenu(btn) {
   const r = btn.closest('.gb-iban').getBoundingClientRect(); ctxMenu(r.left, r.bottom + 4, items, btn);
 }
 // "Buchen ab": from a day (new: today) or everything since the company exists
+const dayAfter = (iso, n = 1) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 function backField(v, allKey = 'rueck_alles') {
   v = String(v || ''); const day = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : isoToday();
@@ -12211,7 +12227,7 @@ const SEEK_SET = {
     ['ki_rechte', 'ki_r_read', 'ki_r_navigate', 'ki_r_enter_values', 'ki_r_categorize', 'ki_r_book', 'ki_r_rules', 'ki_r_receipts', 'ki_r_remote', ['ki_r_internet', 'ki_tavily', 'ki_claude', 'ki_claude_modell', 'ki_claude_tag', 'ki_vertraut', 'ki_websites']], 'ki_aenderungen']],
   'settings/updates': [['up_pruefung', 'automatisch_pruefen_0', 'quelle_github_0'], ['vp_titel', 'hd_titel'], 'aenderungen_je_hauptversion'],
   'settings/backup': ['sicherung_h', 'einstellungspaket', 'datei_laden', 'daten', 'datenschluessel_h', ['zuruecksetzen_h', 'passwort_ebenfalls_zuruecksetzen_einri'], ['deinstallieren_h', 'deinstall_programmordner']],
-  'accounts/areas': ['rechtsform_0', 'hauptbereich_0', 'anteil_0', 'gesellschafter_0', ['briefkopf_0', 'lh_name', 'lh_short', 'lh_street', 'lh_zip', 'lh_city', 'lh_register', 'lh_management', 'lh_tax_number', 'lh_vat_id', 'lh_account', 'lh_bank', 'lh_iban', 'lh_bic',
+  'accounts/areas': ['rechtsform_0', 'hauptbereich_0', 'anteil_0', ['gesellschafter_0', 'b_ges_wechsel'], ['briefkopf_0', 'lh_name', 'lh_short', 'lh_street', 'lh_zip', 'lh_city', 'lh_register', 'lh_management', 'lh_tax_number', 'lh_vat_id', 'lh_account', 'lh_bank', 'lh_iban', 'lh_bic',
     'lh_phone', 'lh_email', 'lh_prefix', 'lh_place', 'lh_closing', 'lh_signature', 'lh_logo', 'lh_color'], 'konten_gruppen_0'],
   'accounts': ['nach_aktivitaet_ausblenden_ohne_bestan', 'ausgeblendete_hier_zeigen', 'position_0', 'verlauf_0', 'anzeige_0', 'zusammengefasste_konten'],
   'accounts/history': ['verlauf_aus_mm_h', 'wp_suche_titel', 'depots_wertverlauf_0', 'saldenverlauf_importieren_0'],
@@ -12687,7 +12703,7 @@ const guarded = () => GUARDED.includes(S.tab + (S.sub ? '/' + S.sub : ''));
   const main = $('#main');
   const mark = e => { if (!guarded() || e.target.closest('#hi-preview, .toolbar, .rules-page, .sync-table, .ab-sel, .pw-form') || e.target.id === 'k-show-inactive') return; DIRTY.on = true; };
   main.addEventListener('input', mark); main.addEventListener('change', mark);
-  main.addEventListener('click', e => { if (guarded() && e.target.closest('.del, #add-bereich, .add-item, .b-mv, .b-ges-add, .b-g-del')) DIRTY.on = true; });
+  main.addEventListener('click', e => { if (guarded() && e.target.closest('.del, #add-bereich, .add-item, .b-mv, .b-ges-add, .b-g-del, .b-gv-add, .b-gv-del')) DIRTY.on = true; });
 })();
 function guardDirty(main) {
   DIRTY.on = false; DIRTY.hash = location.hash; CFG_DRAWN = cfgCopy(S.CFG);

@@ -63,6 +63,7 @@ jobs:
           - {name: "Umsatzsteuer aus den Mietverträgen, gemischt (ohne Angabe, zu viel, erstattet, Abrechnung, ohne Kategorie, mehrere Verträge, Unbekannte: jede Zahlung einmal) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_mixed", fixed: "1000"}
           - {name: "Umsatzsteuer aus den Mietverträgen, beliebige Verwendungszwecke (am Ende gezahlt, was geschuldet ist) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_any_text", fixed: "1000"}
           - {name: "Anlage V (Zeilen je Objekt, Miete nach Mietvertrag, Hausgeld, § 82b, Umsatzsteuer, Anteile) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_rental_forms", fixed: "1000", minutes: "60"}
+          - {name: "Gesellschafter durch das Jahr (Anteile an einem Tag gewechselt, AfA nach Monaten, Anlage V, auf den Cent) · feste + neue Fälle", tests: "tests/test_partners.py -k random_partner_years", fixed: "1000", minutes: "30"}
           - {name: "Belegart und Rechnungsdatum aus dem Text des Belegs (nie ein falsches Datum) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_hints", fixed: "1000"}
           - {name: "Belegart und Rechnungsdatum setzen (einzeln, mehrere auf einmal, gelesen dazwischen) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_edits", fixed: "1000"}
           - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}

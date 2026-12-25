@@ -75,6 +75,7 @@ import price_index
 import web_search
 import netlog
 import plan_names
+import partners
 import standby
 import assistant as assistant_mod
 import demo
@@ -91,7 +92,7 @@ from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, 
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
-from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
+from report import MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, area_form, no_nan, plan_settings
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
@@ -591,17 +592,40 @@ def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
         return {"mine": st.get("rental_rows") or {}, "cats": cats, "leases": lzs, "home": _rents_a_home(mine[0], lzs) if mine else True, "vat": vat,
                 "refs": lambda t: tax_mod.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)}
     out = rental_form.area_forms(got.get((area["id"], year)) or {}, entity, year, i18n._load().get("tax_darlehen_ohne_objekt") or [], ctx_of,
-                                 _partners(app.config, area_id))
+                                 _partner_spans(app.config, area_id, year))
     out.update(year=year, entity=area_id, choices={k: [{"row": r, "name": out["form"]["lines"][r]["name"], "line": out["form"]["lines"][r]["line"]} for r in v]
                                                    for k, v in rental_form.CHOICES.items()})
     return out
 
 
-def _partners(config: dict, area_id: str) -> List[dict]:
-    """The partners of an area with a share (areas[].partners)."""
-    area = next((a for a in config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == str(area_id)), {})
-    return [x for x in area.get("partners") or [] if isinstance(x, dict) and isinstance(x.get("share_percent"), (int, float))
-            and not isinstance(x.get("share_percent"), bool) and x["share_percent"] > 0] if isinstance(area.get("partners"), list) else []
+def _area_of(config: dict, area_id: str) -> dict:
+    return next((a for a in config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == str(area_id)), {})
+
+
+def _partner_spans(config: dict, area_id: str, year: int) -> List[dict]:
+    """The partners of an area through a year (areas[].partners, partners_before): partners.spans -- of an area that is no
+    partnership (any more) today's list alone: its result is not split (tax.build_tax)."""
+    area = _area_of(config, area_id)
+    return partners.spans(area if area_form(area) in PARTNERSHIPS else {"partners": area.get("partners")}, year)
+
+
+def _partner_label(name: str, p: dict) -> str:
+    """A partner with the share of a year: "Anna (50 %)", in a year with a change "Anna (50 % bis 30.06.2026, 33,33 % ab 01.07.2026)"."""
+    return tr("s_stp_prozent_von", name, _pct_text(p["percent"])) if p.get("percent") is not None else "%s (%s)" % (name, _share_steps(p))
+
+
+def _share_steps(p: dict) -> str:
+    """The shares of a year in which they changed: "50 % bis 30.06.2026, 33,33 % ab 01.07.2026" (as the page writes them: shareText)."""
+    day = lambda s: "%s.%s.%s" % (s[8:10], s[5:7], s[:4])
+    out, before = [], None
+    for x in p["steps"]:
+        # (its first day said too where it does not follow the one before: no partner in between)
+        since = x["from"][5:] != "01-01" and (before is None or date.fromisoformat(before["until"]) + timedelta(days=1) != date.fromisoformat(x["from"]))
+        ends = x["until"][5:] != "12-31"
+        out.append(tr("anteil_von_bis", _pct_text(x["percent"]), day(x["from"]), day(x["until"])) if since and ends else
+                   tr("anteil_bis", _pct_text(x["percent"]), day(x["until"])) if ends else tr("anteil_ab", _pct_text(x["percent"]), day(x["from"])))
+        before = x
+    return ", ".join(out)
 
 
 AFA_ACTIONS = ("afa_settings", "afa_tx", "afa_near", "afa_item", "afa_item_remove")
@@ -957,7 +981,7 @@ def _rental_sheets(app: "App", area_id: str, year: int, names: Dict[str, str]) -
                              "" if ln["checked"] else tr("ust_ungeprueft")])
         if len(r["objects"]) > 1:
             bold.append(len(rows)); rows.append([tr("anv_summe"), "", "", "", r["surplus"], Fmt(r["result"], eur), ""])
-        rows += [[tr("s_stp_prozent_von", p["name"] or "?", _pct_text(p["percent"])), "", "", tr("anv_gesellschafter"), None, Fmt(p["amount"], eur), ""] for p in r["partners"]]
+        rows += [[_partner_label(p["name"] or "?", p), "", "", tr("anv_gesellschafter"), None, Fmt(p["amount"], eur), ""] for p in r["partners"]]
         out.append(Sheet(r["form"]["name"], [tr("x_objekt"), tr("ust_zeile"), tr("ust_kz"), tr("ust_feld"), tr("ust_eintragen"), tr("s_stp_genau"), tr("x_hinweis")], rows,
                          widths=[26, 9, 6, 62, 14, 14, 14], freeze="A2", bold_rows=bold, formats=[None, None, None, None, INT, eur, None]))
     a, b = leases.month_key("%d-01" % year), leases.month_key("%d-12" % year)
@@ -1106,7 +1130,11 @@ def tax_package_file(app: "App", body: dict) -> str:
     ent = next((e for e in ents if e.get("uuid") == plan["entity"]), {})
     J = (ent.get("years") or {}).get(str(year)) or {}
     sm, bold = [[tr("x_bereich"), plan["name"], None], [tr("x_jahr"), str(year), None]], []
-    if ent.get("share"):
+    sp = _partner_spans(app.config, plan["entity"], year) if ent.get("kind") in PARTNERSHIPS and partners.marked(_area_of(app.config, plan["entity"])) else []
+    if sp:                                           # (your share as it was in the year -- none marked as you: the area's)
+        me = partners.yours(sp)
+        sm.append([tr("anteil"), tr("s_stp_prozent", _pct_text(me["percent"])) if me["percent"] is not None else _share_steps(me), None])
+    elif ent.get("share"):
         sm.append([tr("anteil"), tr("s_stp_prozent", pct(ent["share"])), None])
     sm.append([tr("s_stp_erstellt"), date.today().isoformat(), None])
     sm.append(["", None, None]); sm.append([tr("s_stp_im_paket"), None, None]); bold.append(len(sm) - 1)
@@ -1143,22 +1171,26 @@ def tax_package_file(app: "App", body: dict) -> str:
                 sm.append([ind + tr("x_afa"), Fmt(-abs(d["depreciation"]), eur), None])
             if d.get("share_result") is not None:
                 sm.append([ind + tr("s_stp_davon_anteil"), Fmt(d["share_result"], eur), None])
-        partners = _partners(app.config, plan["entity"])
-        if partners and ent.get("kind") == "asset_partnership":         # the result split among the partners (their declaration of it)
+        among = partners.of_objects(_partner_spans(app.config, plan["entity"], year), props.values()) if ent.get("kind") == "asset_partnership" else []
+        if among:                                   # the result split among the partners (their declaration of it)
             result = round(sum(d["result"] for d in props.values()), 2)
             sm.append(["", None, None]); sm.append([tr("s_stp_gesellschafter"), Fmt(result, eur), None]); bold.append(len(sm) - 1)
-            sm += [[ind + tr("s_stp_prozent_von", x.get("name") or "?", pct(x["share_percent"] / 100)), Fmt(share_of(result, x["share_percent"] / 100), eur), None]
-                   for x in partners]
+            sm += [[ind + _partner_label(x["name"] or "?", x), Fmt(x["amount"], eur), None] for x in among]
     if ent.get("kind") == "private":                 # the shares in partnerships that let (their result) -- their own packages first; of a
         shares = []                                  # corporation only what it pays out comes to you, of a trading one no letting
         for e2 in ents:
-            js = lets((e2.get("years") or {}).get(str(year)) or {})
-            if e2.get("kind") == "asset_partnership" and e2.get("share") and js:
-                shares.append((e2, share_of(round(sum(d["result"] for d in js.values()), 2), e2["share"])))
+            j2 = (e2.get("years") or {}).get(str(year)) or {}
+            js = lets(j2)
+            if e2.get("kind") != "asset_partnership" or not js:
+                continue
+            me = next((x for x in partners.of_objects(_partner_spans(app.config, e2.get("uuid"), year), js.values()) if x["me"]), None)
+            if me:                                       # (the row that is you, as it was in the year; marked, but not then: none)
+                shares.append((_partner_label(e2["name"], me), me["amount"]))
+            elif e2.get("share") and not partners.marked(_area_of(app.config, e2.get("uuid"))):
+                shares.append((tr("s_stp_anteil_an", e2["name"], pct(e2["share"])), share_of(round(sum(d["result"] for d in js.values()), 2), e2["share"])))
         if shares:
             sm.append(["", None, None]); sm.append([tr("s_stp_beteiligungen"), None, None]); bold.append(len(sm) - 1)
-            for e2, v in shares:
-                sm.append([tr("s_stp_anteil_an", e2["name"], pct(e2["share"])), Fmt(v, eur), None])
+            sm += [[label, Fmt(v, eur), None] for label, v in shares]
     todo = [(tr("s_stp_n_ohne_beleg"), no_receipt), (tr("s_stp_n_ohne_rdatum"), no_date), (tr("s_stp_n_datei_fehlt"), not_there), (tr("s_stp_n_anderes_jahr"), other_year),
             (tr("s_stp_n_ohne_kategorie"), ((J.get("uncategorized_flag") or {}).get("count") or 0) if "none" not in want else 0)]
     notes = [[label, None, k] for label, k in todo if k]

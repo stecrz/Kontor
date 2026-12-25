@@ -7260,8 +7260,8 @@ class RentalForm(unittest.TestCase):
         self.assertEqual((f["kind"], f["name"], f["year"], f["checked"]), ("v", "Anlage V", 2025, True))
         self.assertEqual([(f["lines"][x["row"]]["line"], f["lines"][x["row"]]["kz"]) for x in r["objects"][0]["rows"]],
                          [("15", "01"), ("20", "04"), ("21", "11"), ("32", ""), ("33/35", "30"), ("73/75", "52"), ("76/78", "48"), ("83", ""), ("85", "")])
-        import rental_form
-        self.assertEqual([x["amount"] for x in rental_form.shares(6380.0, [{"name": "A", "share_percent": 50}, {"name": "B", "share_percent": 50}])], [3190.0, 3190.0])
+        import partners
+        self.assertEqual([x["amount"] for x in partners.shares(6380.0, [{"name": "A", "share_percent": 50}, {"name": "B", "share_percent": 50}])], [3190.0, 3190.0])
         self.assertEqual(P["Wohnung"]["result"], 6380.0)
         # without its lease the advances cannot be told apart: all of it rent, and that is said
         r, _ = self.forms(txs, st={"depreciation": {"Wohnung": {"2025": 4000}}})

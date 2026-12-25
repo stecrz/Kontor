@@ -920,7 +920,7 @@ input.depreciation { width:110px; text-align:right; font-variant-numeric:tabular
 /* a partner's fields, each with its name above it: once above the first row in a wide window (as a table's heading), at every row where the row breaks (the iPhone) */
 .im-ges-f { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); } #im-ges .row, #im-kposten .row, .b-ges .row { align-items:flex-end; }
 @media (min-width:601px) { #im-ges .row:not(:first-child) .im-ges-f span, #im-kposten .row:not(:first-child) .im-ges-f span, .b-ges .row:not(:first-child) .im-ges-f span { display:none; } }
-.b-ges .chk { padding-bottom:4px; } .b-ges-row .b-ges-add { margin-top:6px; }
+.b-ges .chk { padding-bottom:4px; } .b-gl .b-ges-add, .b-gl .b-gv-add { margin-top:6px; } .b-gv { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); } .b-gv-h, .b-gv-h label { display:flex; flex-flow:row nowrap; align-items:center; gap:8px; } .b-gv-h { margin-bottom:6px; } .b-gv-h label { white-space:nowrap; } .b-gv-h .b-gv-until { width:150px; } .b-ges-now .b-ges:empty + .row .b-gv-add { display:none; }
 .im-ges-ro table { width:auto; margin:2px 0 6px; } .im-ges-ro td, .im-ges-ro th { padding:3px 12px 3px 0; } .im-ges-ro > a { display:inline-block; margin-bottom:12px; }
 .im-sub { margin:14px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 /* the first years: twelve columns in the card -- smaller, closer, the headings on two lines; where the window is still too narrow the table scrolls sideways and the year stays */
