@@ -301,6 +301,7 @@ when the page is drawn anew). Head: the company's name, a pill "Anteil 49 %" (fr
 drawer.booked), "✓ aktuell" or "N Buchungen offen" (a click lists them). On the iPhone the state stands on a line of its own below
 the name, for loans and counter booking rules alike. Unfolded:
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).
+- **Firmenwert nach** and its fields: accounts.rules.companies.value.
 - **Buchungshäufigkeit**: täglich (the difference at every sync, dated today) or monatlich (one booking at each month-end); a hint
   says which fits "Vollautomatisch buchen". With monatlich, "Heute buchen" beside it (held; App.book_today, core.plan_today, rules
   TODAY_KEY) books today's value once – only the value adjustments of this participation's own rule (its open month-ends and today),
@@ -312,11 +313,34 @@ the name, for loans and counter booking rules alike. Unfolded:
   (past ones wait for approval).
 - **Mindestdifferenz** (€): smaller differences are not booked. **Gegenpartei**: name on the bookings (empty: the company's name).
 
+### accounts.rules.companies.value — Firmenwert nach
+How the company is valued; only the fields of the chosen method are shown (what was entered for another one stays saved):
+- **Stand des Bereichs** (standard): the sum of its accounts' balances – assets minus debts.
+- **Substanzwert** (net asset value): the same, with **Marktwerte** – for an account a value from a day on (with its source), which
+  counts instead of its balance from then on -- until the account stands at 0 (sold). A property of the area without an account of its worth: unknown. Deferred taxes of a
+  sale are not deducted.
+- **EBITDA × Vielfaches**: adjusted EBITDA × multiple = Unternehmenswert (enterprise value); less debts, plus cash, deposits,
+  securities, participations, receivables = Firmenwert (equity value). **Vielfaches**: one, or several with their first day
+  ("6; 2026-07-01: 6,5"). **EBITDA aus**: the last twelve finished months, or the last finished fiscal year (with the month it ends
+  in) – from the area's cash flow for now (income and expenses as paid, VAT included, wage tax and a car's tax among them; without taxes on income (Körperschaft-, Gewerbe-, Einkommensteuer) and
+  their refunds, interest, investment
+  income, contributions and withdrawals, changes in value), not the books. **Bereinigungen**: reason, amount (+ raises, − lowers
+  EBITDA), einmalig (spread evenly over its months) / je Monat / je Jahr, from month to month (empty: goes on; einmalig: that month
+  only). **Zusätzlich zählen**: properties and tangible assets the business does not need – the others are in the multiple already.
+A company with a corporation's legal form (GmbH, UG, AG) is never worth less than 0 by a method.
+Unknown, never estimated (then nothing is booked and the participation account stays as it is): fewer than twelve full months (an
+account that began with a balance counts from the month after its first booking), a transaction without a category in the twelve
+months, a tax payment that does not say which tax ("Steuern" alone, its text silent too), no multiple for the day, an adjusted EBITDA of 0 or less, an account in another currency, companies that hold one another
+in a circle. If a bank account was last fetched before a month was over, the twelve months end before that month (it says so); booked monthly, that month's end
+waits until it is fetched and is then booked by itself.
+
 ### accounts.rules.companies.preview — Soll und Ist
 The line under the participation account, today:
 - **Soll**: what the participation account should show now = share × the company's value, "(= 49 % × X € Wert der Gesellschaft)"
   – the value is the sum of all balances of the company's accounts today (assets minus debts; partners' capital accounts count as
-  debts; guarantees and "nicht bilanzieren" left out).
+  debts; guarantees and "nicht bilanzieren" left out), or by the method chosen (accounts.rules.companies.value).
+- "Wert unbekannt: …" instead of Soll: the chosen method gives no value today, and why.
+- **Herleitung**: every step to the value, beside the page (drawer.value).
 - **Ist**: the participation account's balance in MoneyMoney now.
 - "✓ aktuell": nothing to book; else "N Buchungen offen": the bookings the rule would make (over the whole period from "Buchen ab",
   not only today; a click lists them). No separate difference is shown – the amounts are those bookings.

@@ -63,6 +63,7 @@ with it to the cent; below them:
 - Eigenes Geld: the sum of all payment rows -- the user's own money in (−) or back (+).
 - Wert, Restschuld (negative), Eigenkapital = Wert − Restschuld: from the balance sheet, per year at the year's end (the current
   year: now). A loan without an account (only categories): what was taken up less what was repaid, if the drawdown is booked.
+  "Herleitung" beside Wert (a participation): how the company is valued and every step to the user's share (drawer.value).
 - Ergebnis: Gesamt = Eigenkapital + Eigenes Geld (= change in value − purchase and sale costs + income − costs − interest), before
   income tax (that is the investor's, not the investment's; after tax: properties.result.tax); per year = change of the
   Eigenkapital in the year + that year's Eigenes Geld (the years add up to Gesamt). Sold: its account at 0, the result is all

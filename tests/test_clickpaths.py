@@ -3247,6 +3247,8 @@ class Walk:
             self.counter_accounts(random.Random("counter accounts way %d %d" % (self.c.seed, self.n)))
         if random.Random("mirror fold %d %d" % (self.c.seed, self.n)).random() < 0.5:
             self.mirror_fold(random.Random("mirror fold way %d %d" % (self.c.seed, self.n)))
+        if random.Random("company value %d %d" % (self.c.seed, self.n)).random() < 0.5:
+            self.company_value(random.Random("company value way %d %d" % (self.c.seed, self.n)))
         if random.Random("booked page %d %d" % (self.c.seed, self.n)).random() < 0.5 and not self.booked_page(random.Random("booked page way %d %d" % (self.c.seed, self.n))):
             return
         # a company's card is folded as a loan's row: its head unfolds it (and it stays so when the page is drawn anew)
@@ -3512,6 +3514,50 @@ class Walk:
         if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
             self.problem("Gegenbuchungsregel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))
         self.settle()
+
+    def company_value(self, rnd):
+        """Booking rules, a company's card: another method chosen shows only its own fields, a line added and removed again leaves
+        nothing, back to the method before: nothing to save. "Herleitung" opens the calculation beside the page -- its last line
+        is the value the rule keeps, or it says why there is none -- and closes again."""
+        n = self.js("document.querySelectorAll('.co-card').length")
+        if not n:
+            return
+        i, clean = rnd.randrange(n), self.js("document.querySelector('#save-rules').disabled")
+        card, was = self.pg.locator(".co-card").nth(i), self.js("i => document.querySelectorAll('.co-card')[i].open", i)
+        if not was:
+            card.locator("summary h3").click()
+        before = card.locator(".c-fw").input_value()
+        for how in rnd.sample(["area", "substance", "ebitda"], 3) + [before]:
+            card.locator(".c-fw").select_option(how)
+            seen = self.js("i => [...new Set([...document.querySelectorAll('.co-card')[i].querySelectorAll('[data-fwm]')].filter(x => x.getClientRects().length).map(x => x.dataset.fwm))]", i)
+            if seen != ([] if how == "area" else [how]):
+                self.problem("Firmenwert nach %s: zu sehen sind die Felder von %s" % (how, seen))
+            if how != "area":
+                add = card.locator(".fw-add:visible").first
+                rows = lambda: card.locator(".fw-list > .row").count()
+                had = rows(); add.click()
+                if rows() != had + 1:
+                    self.problem("Firmenwert: der Knopf fügt keine Zeile hinzu")
+                card.locator(".fw-list:visible .fw-del").last.click()
+                if rows() != had:
+                    self.problem("Firmenwert: ✕ entfernt die Zeile nicht")
+        if self.js("document.querySelector('#save-rules').disabled") != clean:
+            self.problem("Firmenwert wie zuvor: Speichern %s" % ("möglich" if clean else "nicht möglich"))
+        if self.until("i => !!document.querySelectorAll('.co-card')[i].querySelector('.fw-open')", 5, i):
+            link = card.locator(".fw-open").first
+            area = link.get_attribute("data-fw"); link.click()
+            if not self.until("document.querySelector('#drawer').classList.contains('open') && !!document.querySelector('#drawer [data-ex=\"drawer.value\"]')", 5):
+                self.problem("„Herleitung“ öffnet nichts")
+            else:
+                got = self.js("a => { const d = RPV.values[a], r = [...document.querySelectorAll('#drawer .fw-end td.num')].map(x => x.textContent); return [d.target == null ? null : F(d.target), r[0] || null, d.unknown.length > 0 === !!document.querySelector('#drawer .banner')]; }", area)
+                if got[0] != got[1] or not got[2]:
+                    self.problem("Herleitung: %r statt %r" % (got[1], got[0]))
+                self.pg.keyboard.press("Escape")
+                if not self.until("!document.querySelector('#drawer').classList.contains('open')", 3):
+                    self.problem("Herleitung schließt nicht mit Esc")
+        if not was:
+            card.locator("summary h3").click()
+        self.count["Firmenwert"] += 1
 
     def mirror_fold(self, rnd):
         """Booking rules, the account mirrors: each a rule folded as a loan's -- drawn folded, its head naming its two accounts
