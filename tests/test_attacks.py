@@ -880,7 +880,7 @@ class Attack:
         rnd, books = self.rnd, self.run.app.books
         areas = list(service.accounting_areas(self.run.app)) + [self.plausible(), self.value()]
         ids = [e["id"] for e in books.entries()] + [self.value(), "../config", "0" * 16]
-        what = rnd.choice(["upload", "upload", "update", "delete", "backup"])
+        what = rnd.choice(["upload", "upload", "update", "delete", "backup", "arrange"])
         said = {k: v for k, v in (("kind", rnd.choice(["susa", "bwa", "proof", self.value()])), ("from", rnd.choice(["2026-01", self.value()])), ("to", rnd.choice(["2026-10", "9999-99", self.value()])))
                 if rnd.random() < 0.4}
         if what == "upload":
@@ -896,12 +896,18 @@ class Attack:
                     "fixes": rnd.choice([self.value(), {str(rnd.choice(ref)): rnd.choice([None, 1, -1, "1", rnd.choice(cols), 10 ** 6, {"v": self.value()}, {"out": True}, {"v": 1.5, "no": self.value()}, self.value()]) for _ in range(rnd.randint(1, 6))}])}
         elif what == "delete":
             body = {"id": rnd.choice(ids)}
+        elif what == "arrange":                          # a chart of accounts, items of accounts: nonsense refused, what is taken is one there is
+            body = {"area": rnd.choice(areas), **({"chart": rnd.choice(["SKR03", "SKR04", "", self.value()])} if rnd.random() < 0.5 else {}), "to": rnd.choice(["2026-10", self.value()]),
+                    **({"own": rnd.choice([self.value(), {str(rnd.choice(["1200", "8400", "99999", self.value()])): rnd.choice(["stock", "bank", None, "result", self.value()]) for _ in range(rnd.randint(1, 5))}])} if rnd.random() < 0.8 else {}),
+                    **({"begins": rnd.choice([0, 1, 7, 12, 13, -1, True, "7", self.value()])} if rnd.random() < 0.4 else {})}
         else:                                            # a backup without a password, its bookkeeping part not of Kontor's making
             part = books.export()
             for _ in range(rnd.randint(1, 3)):
                 x = rnd.choice(part["files"]) if part.get("files") and isinstance(part["files"], list) else part
                 if isinstance(x, dict):
                     x[rnd.choice(list(x) or ["files"])] = self.value()
+            if rnd.random() < 0.3:
+                part["areas"] = rnd.choice([self.value(), {str(self.value()): self.value()}, {areas[0]: {"chart": self.value(), "own": {str(self.value()): self.value()}, "begins": rnd.choice([7, self.value()])}}])
             r = self.send("POST", "/api/backup/restore", {"backup": {"kontor_backup": 1, "version": "3.0.0", "config": copy.deepcopy(self.run.app.config), "accounting": rnd.choice([part, self.value()])}, "wait": True})
             self.answered(r, "restore a backup with hostile bookkeeping")
         if what != "backup":
@@ -928,6 +934,15 @@ class Attack:
             self.t.assertRegex(i, r"\A[0-9a-f]{16}\Z", what)
             r = self.send("GET", "/api/accounting/file?id=" + i)
             self.answered(r, what); self.t.assertEqual(r.code, 200, "%s: %s" % (what, r))
+        import accounting
+        said = (self.run.app.store.load("accounting.json", {}) or {}).get("areas") or {}
+        self.t.assertTrue(all(accounting.area_form(k, v) for k, v in said.items()), "%s: kept what no company's accounts are: %.300r" % (what, said))
+        for area in list(service.accounting_areas(self.run.app)) + [self.plausible()]:
+            r = self.send("GET", "/api/accounting/statement?area=%s" % urllib.parse.quote(str(area)))
+            self.answered(r, what)
+            if r.code == 200 and r.json().get("now"):    # whatever was said: the difference is what is named
+                now = r.json()["now"]
+                self.t.assertAlmostEqual(now["diff"], sum(now["off"].values()), 1, "%s: %s" % (what, now["off"]))
         folder = os.path.join(self.run.dir, "accounting")
         there = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
         self.t.assertEqual({n.split(".")[0] for n in there}, set(ids), "%s: %s" % (what, there))

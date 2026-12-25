@@ -410,6 +410,8 @@ def get_requests(w, ds):
         for kind in ("balance", "cashflow", "planning", "tax", "transactions", "holdings", "accounts"):
             out.append("/api/export/%s.xlsx?area=%s" % (kind, q))
         out.append("/api/export/cashflow.xlsx?area=%s&mode=years" % q)
+        if ((ds.get("area_info") or {}).get(key) or {}).get("kind") != "private":
+            out.append("/api/accounting/statement?area=" + q)
     for a in w.accounts:
         if not a["group"]:
             out.append("/api/history?account=" + urllib.parse.quote(a["uuid"]))

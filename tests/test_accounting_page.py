@@ -83,6 +83,36 @@ class ServiceTests(T._AppBase):
         self.call("/api/lock", {}); self.csrf = None
         self.assertEqual((self.call("/api/accounting")[0], self.call("/api/accounting/original?id=" + fid)[0], self.up("SuSa.csv", data)[0]), (401, 401, 401))
 
+    def test_the_statement_and_what_the_user_says(self):
+        """The balance sheet out of the trial balance: of the month asked for, else the newest; the chart and an account's item as the user says,
+        for this company alone, in the backup too; nonsense refused."""
+        get = lambda area=None, to="": self.call("/api/accounting/statement?area=%s&to=%s" % (area or self.area, to))
+        self.assertEqual((get()[0], "now" in get()[1], get()[1]["months"]), (200, False, []))
+        co = W.Company(7)
+        for m in (9, 10):
+            self.up("SuSa %d.csv" % m, W.as_csv(susa(m)[0]))
+        code, r = get()
+        self.assertEqual((code, r["now"]["to"], [m["to"] for m in r["months"]], r["now"]["diff"], r["now"]["chart"], r["chart_set"]), (200, "2026-10", ["2026-10", "2026-09"], 0, "SKR03", ""))
+        self.assertEqual(r["now"]["result"], round(-sum(v for k, v in co.balances(10).items() if k in W.RESULT) / 100, 2))
+        self.assertEqual((get(to="2026-09")[1]["now"]["to"], get(to="1999-01")[1]["now"]["to"]), ("2026-09", "2026-10"))
+        rent = next(a["v"] for a in r["now"]["accounts"]["other_expense"] if a["no"] == "4210")
+        code, r2 = self.call("/api/accounting/arrange", {"area": self.area, "own": {"4210": "personnel"}, "to": "2026-10"})
+        self.assertEqual((code, round(r2["now"]["posts"]["personnel"] - r["now"]["posts"]["personnel"], 2), r2["now"]["result"]), (200, rent, r["now"]["result"]))
+        other = self.call("/api/accounting")[1]["areas"][1]["id"]
+        self.up("SuSa 10.csv", W.as_csv(susa(10)[0]), other)
+        self.assertEqual(get(other)[1]["now"]["posts"], r["now"]["posts"])
+        code, enc = self.call("/api/backup", {"password": "sicherung-123"})
+        self.call("/api/accounting/arrange", {"area": self.area, "own": {"4210": None}})
+        self.assertEqual(get()[1]["now"], r["now"])
+        self.assertEqual(self.call("/api/backup/restore", {"backup": enc, "password": "sicherung-123"})[0], 200)
+        self.assertEqual(get()[1]["now"], r2["now"])
+        private = next(b["id"] for b in self.app.config["areas"] if b.get("kind") == "private")
+        for body in ({"area": private}, {"area": "x"}, {"chart": "SKR99"}, {"chart": 3}, {"own": []}, {"own": {"4210": "x"}}, {"own": {"../": "stock"}}, {"own": {"4210": 5}}, {"begins": 13}, {"begins": -1}, {"begins": "7"}, {"begins": True}, {"begins": 7.5}):
+            self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, **body})[0], 400, body)
+        self.assertEqual((get(private)[0], get("x")[0], get()[1]["now"]), (404, 404, r2["now"]))
+        self.call("/api/lock", {}); self.csrf = None
+        self.assertEqual((get()[0], self.call("/api/accounting/arrange", {"area": self.area, "chart": "SKR04"})[0]), (401, 401))
+
     def test_pdf_and_the_wrong_company(self):
         rows, truth = susa()
         areas = self.call("/api/accounting")[1]["areas"]
@@ -128,7 +158,7 @@ class ServiceTests(T._AppBase):
         parts = service.backup_parts(service.backup_decrypt(enc, "sicherung-123"))
         with mock.patch.object(self.app, "save_config", side_effect=[OSError("full"), None]):
             self.assertRaises(OSError, service.restore_backup, self.app, dict(service.backup_decrypt(enc, "sicherung-123")))
-        self.assertEqual((len(parts["accounting"]), self.app.books.entries(), [n for n in self.store.files() if n.startswith("accounting/")]), (1, [], []))
+        self.assertEqual((len(parts["accounting"]["files"]), parts["accounting"]["areas"], self.app.books.entries(), [n for n in self.store.files() if n.startswith("accounting/")]), (1, {}, [], []))
         self.up("SuSa.csv", W.as_csv(rows))
         self.assertEqual(self.call("/api/reset", {"password": self.PW})[0], 200)
         self.assertEqual([n for n in self.store.files() if n.startswith("accounting")], [])
@@ -324,6 +354,72 @@ class PageTests(unittest.TestCase):
             self.go(pg, "#accounting/" + teur)
             self.assertIn("in TEUR", pg.inner_text("#main .note")); self.assertEqual(pg.evaluate("document.querySelectorAll('#bu-col').length"), 0)
         self._page(check)
+
+    LIST = ("Summen- und Saldenliste Juli 2026\nKonto;Bezeichnung;Saldo;S/H\n0800;Gezeichnetes Kapital;25.000,00;H\n1200;Bank;18.500,00;S\n1400;Forderungen;7.900,00;S\n1576;Abziehbare Vorsteuer 19 %;300,00;S\n"
+            "5900;Projekt Lager mit einem recht langen Namen;24.700,00;S\n8400;Erlöse 19 % USt;26.400,00;H\n")
+    VALUES = "Wertenachweis\nKonto;Bezeichnung;31.07.2026\n1200;Bank;18.500,00\n1400;Forderungen;7.950,00\n8400;Erlöse;26.400,00\n"
+
+    def test_the_balance_sheet_by_hand(self):
+        """An account the chart leaves free: the difference is it, to the cent; its item chosen, both sides are equal. Another account moved and
+        moved back; the chart chosen; another month; the statement of values beside it."""
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            self.go(pg, "#accounting/statement"); self.assertIn("Noch keine SuSa", pg.inner_text("#main"))
+            app.books.add(area, "SuSa Juni 2026.csv", self.LIST.replace("Juli", "Juni").encode("utf-8"))
+            fid = app.books.add(area, "SuSa Juli 2026.csv", self.LIST.encode("utf-8"))["id"]
+            app.books.add(area, "Wertenachweis.csv", self.VALUES.encode("utf-8"))
+            self.go(pg, "#accounting"); pg.click(".tabs button[data-next='#accounting/statement']")
+            pg.wait_for_selector(".bu-st")
+            said = lambda: pg.evaluate("[...document.querySelectorAll('.bu-sums .v')].map(x => x.textContent.trim()).join('|')")
+            self.assertEqual(said(), "26.700,00 €|51.400,00 €|-24.700,00 €|26.400,00 €")
+            self.assertIn("1 Konto ohne Posten: -24.700,00 €", pg.inner_text(".bu-why"))
+            self.assertIn("1 Konto anders als im Wertenachweis Wertenachweis.csv", pg.inner_text("[data-ex='accounting.proof'] summary"))
+            self.assertIn("Projekt Lager", pg.inner_text(".bu-loose"))
+            pg.select_option(".bu-loose select", "stock")
+            T.until(pg, "!document.querySelector('.bu-loose') && !document.querySelector('.bu-why')")
+            self.assertEqual(said(), "51.400,00 €|51.400,00 €|0,00 €|26.400,00 €")
+            pg.click("[data-bo='stock']"); T.until(pg, "document.querySelectorAll('.bu-st tr.det').length === 1")
+            self.assertIn("von dir", pg.inner_text(".bu-st tr.det"))
+            self.assertEqual(pg.evaluate("document.activeElement.dataset.bo"), "stock")          # (the keyboard stays where it was)
+            pg.click(".bu-move"); pg.wait_for_selector(".bu-st select.bu-item")
+            self.assertEqual(pg.input_value(".bu-st select.bu-item"), "stock")
+            pg.press(".bu-st select.bu-item", "Escape"); pg.wait_for_selector(".bu-move")
+            pg.click(".bu-move"); pg.wait_for_selector(".bu-st select.bu-item"); pg.select_option(".bu-st select.bu-item", "")
+            pg.wait_for_selector(".bu-loose")
+            self.assertEqual(app.books.areas(), {})
+            pg.select_option("#bu-to", "2026-06"); T.until(pg, "BU.st.now.to === '2026-06' && document.querySelector('#bu-to').value === '2026-06'")
+            self.assertEqual(pg.evaluate("document.querySelectorAll('[data-ex=\"accounting.proof\"]').length"), 0)
+            pg.select_option("#bu-to", "2026-07"); T.until(pg, "BU.st.now.to === '2026-07'")
+            pg.select_option("#bu-chart", "SKR04"); T.until(pg, "BU.st.chart_set === 'SKR04' && document.querySelector('#bu-chart').value === 'SKR04'")
+            self.assertEqual(app.books.areas(), {area: {"chart": "SKR04", "own": {}}})
+            pg.select_option("#bu-chart", ""); T.until(pg, "BU.st.chart_set === '' && document.querySelectorAll('.bu-loose tr').length === 1")
+            app.books.add(area, "SuSa August.csv", self.LIST.replace("Juli 2026", "01.08.2026 - 31.08.2026").encode("utf-8"))
+            self.go(pg, "#accounting"); self.go(pg, "#accounting/statement")
+            heads = "[...document.querySelectorAll('#main h2')].map(h => h.textContent.trim()).pop()"
+            pg.select_option("#bu-to", "2026-08"); T.until(pg, "BU.st.now.to === '2026-08'")
+            self.assertEqual(pg.evaluate(heads), "Gewinn- und Verlustrechnung Januar – August 2026")
+            self.assertIn("Die Datei nennt August 2026.", pg.inner_text(".bu-why"))
+            pg.select_option("#bu-begins", "7"); T.until(pg, "BU.st.begins === 7 && document.querySelector('#bu-begins').value === '7'")
+            self.assertEqual((pg.evaluate(heads), app.books.areas()), ("Gewinn- und Verlustrechnung Juli – August 2026", {area: {"chart": "", "own": {}, "begins": 7}}))
+            pg.select_option("#bu-begins", "0"); T.until(pg, "BU.st.begins === 0"); self.assertEqual(app.books.areas(), {})
+            pg.select_option("#bu-to", "2026-07"); T.until(pg, "BU.st.now.to === '2026-07'")
+            pg.click("[data-ex='accounting.source'] a"); T.until(pg, "S.sub === '%s'" % fid)
+        self._page(check)
+
+    def test_the_balance_sheet_on_the_phone(self):
+        """Every item open, an account being moved: nothing wider than the page; locked, nothing of it stays."""
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            app.books.add(area, "SuSa Juli 2026.csv", self.LIST.encode("utf-8")); app.books.add(area, "Wertenachweis.csv", self.VALUES.encode("utf-8"))
+            self.go(pg, "#accounting/statement")
+            pg.evaluate("document.querySelectorAll('#main details').forEach(d => d.open = true); BU.open = new Set(Object.keys(BU.st.now.accounts)); BU.move = '1400'; route()")
+            pg.wait_for_selector(".bu-st select.bu-item")
+            self.assertGreater(pg.evaluate("document.querySelectorAll('.bu-st tr.det').length"), 4)
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main .wrap')].filter(w => w.scrollWidth > w.clientWidth + 1).map(w => w.dataset.ex || w.parentElement.dataset.ex).join()"), "")
+            pg.evaluate("lockNow()"); pg.wait_for_selector("#login-pw", state="visible")
+            self.assertEqual(pg.evaluate("[BU.st, BU.r, BU.open.size, BU.move, BU.to]"), [None, None, 0, "", ""])
+        self._page(check, phone=True)
 
     def test_a_file_on_its_way_when_it_locks(self):
         """Locked while a file is being loaded: no name of it stands over the sign-in, the ones after it are not sent."""

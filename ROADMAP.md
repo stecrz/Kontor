@@ -2326,8 +2326,9 @@ Fertig, wenn
 Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehbaren Firmenwert, der anteilig ins Privatvermögen
 fließt; die Bilanz stimmt mit der des Steuerberaters überein.
 Die Dateien gibt es (Seite Buchhaltung, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
-PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Noch nicht gelesen: Wertenachweise mit
-getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
+PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Daraus Bilanz und GuV
+(`statement.py`): jedes Konto nach SKR03/SKR04 oder wie der Nutzer sagt an seinem Posten, jede Abweichung der Bilanzsumme mit Grund.
+Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
 - das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);

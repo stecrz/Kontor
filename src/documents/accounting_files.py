@@ -24,7 +24,7 @@ import skr
 import table_text
 from skr import fold
 
-V = 1                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
+V = 2                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
 KINDS = ("susa", "bwa", "proof")
 MAX_LINES = 60000                                        # accounts of one file at most
 MAX_UNSURE = 2000                                        # lines listed for the user at most
@@ -35,7 +35,7 @@ MAX_PERIODS = 60                                         # columns of a statemen
 MAX_SECONDS = 15                                         # reading one file at most this long
 
 Cell = Tuple[str, str, str]
-_due = threading.local()                                 # (read: until when the file this thread is reading may take)
+_due = threading.local()                                 # (read: until when the file this thread is reading may take, when its company's business year begins)
 
 
 def _in_time() -> None:
@@ -76,6 +76,12 @@ def month_no(s: str) -> int:
 def shift(s: str, months: int) -> str:
     n = month_no(s) + months
     return ym(n // 12, n % 12 + 1)
+
+
+def year_of(to: str, first: int = 0) -> str:
+    """The first month of the business year a month is in: as the user said for the company (first; read), else January."""
+    first = first or getattr(_due, "first", 0) or 1
+    return ym(int(to[:4]) - (int(to[5:7]) < first), first)
 
 
 def is_month(s: Any) -> bool:
@@ -139,7 +145,7 @@ def periods(text: str) -> List[Tuple[str, str, str]]:
 def _period(title: List[str], heads: List[str], name: str) -> dict:
     """The period of a file: from its title, else its columns' headings, else its name. {"from", "to", "by": "file" | "name" |
     "", "assumed": the start is January because only the month (or the day) is named; "year": only its business year is, "end": that year and
-    how far in it}.
+    how far in it; "begin": that year's first month, where a stretch in it is named too}.
     Two different ends in the title, and none of them above a column: nobody can tell -- none (the user says it)."""
     here = [p for t in title for p in periods(t)]
     above = [p for t in heads for p in periods(t)]
@@ -162,7 +168,7 @@ def _period(title: List[str], heads: List[str], name: str) -> dict:
             return {"from": a, "to": max(inside), "by": "file", "assumed": False, "end": True} if inside else {"from": a, "to": b, "by": "file", "assumed": False, "year": True}
         if all(a <= p[1] <= b for p in rest) and len({p[1] for p in rest}) == 1:
             starts = [p[0] for p in rest if p[2] == "range"]
-            return {"from": min(starts or [a]), "to": rest[0][1], "by": "file", "assumed": False, "end": not starts}
+            return {"from": min(starts or [a]), "to": rest[0][1], "by": "file", "assumed": False, "end": not starts, "begin": a}
     ends = {p[1] for p in here}
     if len(ends) > 1:
         both = ends & {p[1] for p in above}
@@ -180,7 +186,7 @@ def _period(title: List[str], heads: List[str], name: str) -> dict:
         for a, b in _month_names(_PRINTED.sub(" ", fold(t)[:400])):
             if b == int(to[5:]):
                 starts.append(ym(int(to[:4]) - (a > b), a))
-    out = {"from": min(starts) if starts else to[:5] + "01", "to": to, "by": by, "assumed": not starts}
+    out = {"from": min(starts) if starts else year_of(to), "to": to, "by": by, "assumed": not starts}
     return {**out, "year": True} if here and all(p[2] == "year" for p in here) else out
 
 
@@ -207,7 +213,7 @@ def _in_year(title: List[str], start: str) -> Any:
     calendar = start[5:] == "01"
     at = lambda n: shift(start, (n - int(start[5:])) % 12)          # a month of the calendar in that year
     for text in title:
-        t = _PRINTED.sub(" ", fold(text)[:400])
+        t = _RANGES[0][0].sub(lambda m: " " if any(month_no(b) - month_no(a) == 11 for a, b, _ in periods(m.group(0))) else m.group(0), _PRINTED.sub(" ", fold(text)[:400]))          # (Juli 2025 bis Juni 2026, Januar - Dezember 2025: the year itself)
         for m in _PERIOD_NO.finditer(t):
             a, b = int(m.group(1) or 1), int(m.group(2))
             if 1 <= a <= b <= 16:                        # (13 to 16: the closing entries)
@@ -465,13 +471,17 @@ def _kind(sheets: List[_Sheet], name: str) -> str:
     return "bwa" if known >= 4 else ""
 
 
-def read(book: dict, name: str = "", kind: str = "", fixes: Optional[Dict[str, Any]] = None, seen: str = "") -> dict:
-    """_read, within MAX_SECONDS (table_text.Unreadable: it takes longer, or shows more periods than any statement does)."""
-    _due.at = time.monotonic() + MAX_SECONDS
+def read(book: dict, name: str = "", kind: str = "", fixes: Optional[Dict[str, Any]] = None, seen: str = "", first: int = 0) -> dict:
+    """_read, within MAX_SECONDS (table_text.Unreadable: it takes longer, or shows more periods than any statement does). first: the month the
+    company's business year begins with, where the user said it (year_of)."""
+    _due.at, _due.first = time.monotonic() + MAX_SECONDS, first
     try:
-        return _read(book, name, kind, fixes, seen)
+        r = _read(book, name, kind, fixes, seen)
+        if first and r["assumed"] and r["from"] != r["to"] and not r.get("named"):
+            r["assumed"] = False                         # (the user said when its business year begins; "named": the heading says another -- _since)
+        return r
     finally:
-        del _due.at
+        del _due.at, _due.first
 
 
 def _read(book: dict, name: str, kind: str, fixes: Optional[Dict[str, Any]], seen: str) -> dict:
@@ -493,7 +503,7 @@ def _read(book: dict, name: str, kind: str, fixes: Optional[Dict[str, Any]], see
                    checks={"debit": 0, "credit": 0, "diff": 0, "with_personal": 0, "sums": 0, "sums_equal": 0, "sums_wrong": []})
     elif kind:
         {"susa": _susa, "bwa": _bwa, "proof": _proof}[kind](sheets, name, out, _Fixes(fixes), book.get("source") == "pages")
-    out.pop("end", None)
+    out.pop("end", None); out.pop("begin", None)
     if out.pop("year", False) and seen and out["to"] > seen:
         out.update({"from": "", "to": "", "by": "", "assumed": False})
     return out
@@ -816,7 +826,7 @@ class _Said:
         t, e, w, to = self.text(o), self.on(o)[1], self.when, self.to
         out = set()
         if e:
-            first = w["from"] if to and not w["assumed"] and w["from"] != to else to[:4] + "-01" if to else shift(e, 1)
+            first = w["from"] if to and not w["assumed"] and w["from"] != to else year_of(to) if to else shift(e, 1)
             out |= {"month"} if to and e == shift(to, -1) else set()
             out |= {"year"} if e == shift(first, -1) and first[5:] in ("01", w["from"][5:]) else set()
         elif re.search(r"vormonat|vorperiode", t):
@@ -1143,6 +1153,45 @@ def _marks_of(cols: List[int], marks: List[int], other: Iterable[int]) -> Dict[i
     return of
 
 
+_YEAR_ITSELF = re.compile(r"(?<!laufendes )(?<!aktuelles )\b(rumpf)?(?:geschaefts|wirtschafts)jahr:? *(?:vom |von )?(?=\d\d?[./]|(?:jan|feb|maer|mrz|apr|mai|jun|jul|aug|sep|okt|nov|dez))")
+
+
+def _is_year(text: str, a: str, b: str) -> bool:
+    """Whether a heading names this stretch as the business year itself: the word, and right after it these dates -- not the year first and then a
+    stretch in it ("Wirtschaftsjahr 2025/2026 01.06.2026 - 30.06.2026"), and one month only where it is called a short year."""
+    said = " ".join(fold(text).split())
+    for m in _YEAR_ITSELF.finditer(said):
+        first = next(iter(periods(said[m.end():])), None)
+        if first == (a, b, "range") and (m.group(1) or a != b):
+            return True
+    return False
+
+
+def _since(when: dict, parts: List[dict], title: List[str]) -> dict:
+    """The period of a trial balance, from where the accounts of the year's result run: a list that balances holds them since the last closing,
+    whatever stretch its heading says (01.10. - 31.10.) -- the start of the business year then ("named": what the heading says): the one the
+    heading names, the one the user said, else January. That they had no opening balance proves nothing: those of 1 January have none either.
+    As the heading says where the stretch is the business year itself (a short one too: _is_year), or is neither a month nor a quarter and either
+    starts before the year the user said -- an earlier one, before it was moved -- or nobody said one: assumed then, unless it goes past a
+    January (July to March: the year does not begin with January)."""
+    a, to = when["from"], when["to"]
+    said = when.pop("begin", "")
+    begin = said or (year_of(to) if to else "")
+    if not to or when["assumed"] or a == begin or "end" in when and not said or when.get("year"):
+        return when
+    if said:
+        return {**when, "from": said, "named": a}
+    if any(_is_year(t, a, to) for t in title):
+        return when
+    ran = any(lay and lay.opening and lay.move and not p["read"].ask and _lines_named(p["s"], p["lines"], _RESULT) and _results(lay.opening, p["lines"])
+              for p in parts for lay in [p["read"].lay])          # (they had something when the stretch began)
+    n = month_no(to) - month_no(a) + 1
+    usual = n == 1 or n == 3 and a[5:] in ("01", "04", "07", "10")
+    if not usual and (a < begin or not _due.first and not ran):
+        return {**when, "assumed": True} if a > begin else when
+    return {**when, "from": begin, "assumed": not (_due.first and (usual or ran)), "named": a}
+
+
 def _susa(sheets: List[_Sheet], name: str, out: dict, fixes: _Fixes, pages: bool) -> None:
     parts: List[dict] = []
     last: Optional[dict] = None
@@ -1164,7 +1213,7 @@ def _susa(sheets: List[_Sheet], name: str, out: dict, fixes: _Fixes, pages: bool
     else:
         _agree(parts, fixes, out)
         when = _when(parts, title + [p["s"].name for p in parts[:1]], name)
-    out.update(when, title=_said(title))
+    out.update(_since(when, parts, title), title=_said(title))
     lines: List[dict] = []
     count = {"proven": 0, "fixed": 0, "left_out": 0}
     groups = [e for p in parts for e in _numbered_sums(p)]
@@ -1566,7 +1615,7 @@ def _one_period(parts: List[dict], name: str, fixes: _Fixes, out: dict) -> Tuple
             if not w["to"]:
                 how, to = _dated(p["s"].name, file)
                 to = "" if re.search(r"vorjahr|\bvj\b|\balt|\bplan|budget", fold(p["s"].name)) or how in ("start", "odd") else to
-                w = {"from": to[:5] + "01", "to": to, "by": "file", "assumed": True} if to else w
+                w = {"from": year_of(to), "to": to, "by": "file", "assumed": True} if to else w
             own.append(w)
         old = [bool(re.search(r"vorjahr|\bvj\b|\balt|\bplan|budget|vormonat", fold(p["s"].name))) for p in every]
         best = next((i for i, p in enumerate(every) if p["s"].i == chosen), None) if type(chosen) is int else None
@@ -1898,13 +1947,13 @@ class _When:
     def __init__(self, to: str, file: dict, across: bool, balance: bool) -> None:
         self.to, self.file, self.across, self.balance, self.whole = to, file, across, balance, False
         end = to or file["to"]
-        first = file["from"] if file["from"] and not file["assumed"] and file["from"] != file["to"] else end[:5] + "01"
-        self.full = bool(end) and end == shift(first, 11)          # the end is the last month of the business year
+        first = file["from"] if file["from"] and not file["assumed"] and file["from"] != file["to"] else year_of(end) if end else ""
+        self.full = bool(first) and end == shift(first, 11)          # the end is the last month of the business year
 
     def _start(self, end: str) -> str:
         """The first month of the business year, for the figures so far; "" when it runs over two calendar years and nobody says from when."""
         f = self.file
-        return f["from"] if end == f["to"] and self.to == f["to"] and not f["assumed"] and f["from"] != end else "" if self.across else end[:5] + "01"
+        return f["from"] if end == f["to"] and self.to == f["to"] and not f["assumed"] and f["from"] != end else "" if self.across and not getattr(_due, "first", 0) else year_of(end)
 
     def of(self, own: str, wide: str) -> Tuple[Optional[Tuple[str, str]], str]:
         """(its period, None when nobody can tell; how: "" of now, "old" of the year before, "beside": the year before the column beside it)."""
