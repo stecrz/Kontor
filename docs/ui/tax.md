@@ -94,7 +94,9 @@ value as typed in ELSTER (a click copies it and selects the next number, so the 
 copied one shows ✓ until another period or area is opened); Steuer = the tax ELSTER works out on 81 (19 %) and 86 (7 %) – at the
 iPhone below the name; Kz 83 = that tax + Kz 74 − Kz 66 − Kz 67 − Kz 39 (50 and 37 are contained in the numbers above them); after
 a change "abgegeben: <value>" under each number that moved.
-Notes below: "Zu N Ausgaben liegt keine Rechnung in Kontor – X € Vorsteuer" = the payments of Kz 66 with no receipt that is an
+
+## tax.vatnotes — Hinweise zur Voranmeldung
+Notes below the figures: "Zu N Ausgaben liegt keine Rechnung in Kontor – X € Vorsteuer" = the payments of Kz 66 with no receipt that is an
 invoice (nor a contract, "Unterlage", linked to this payment or an earlier one of the same amount to the same payee, where there
 are several), and the input tax in them -- contained in Kz 66 all the same ("Anzeigen": those payments; also said under Offen while
 the return is due, where the area's invoices are kept in Kontor); "N Ausgaben ohne Rechnungsdatum" = with an invoice that has no
