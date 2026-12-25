@@ -494,6 +494,6 @@ and drives or in the Library but its cloud folders is not handed out (it says so
 ### properties.documents.missing — Rechnung fehlt
 Only for a property whose area files VAT returns and keeps invoices in Kontor: "Zu N Ausgaben liegt keine Rechnung in Kontor –
 X € Vorsteuer" = the payments of this year and the last in the property's category or below it that count as input tax (Kz 66) and
-have no invoice (tax.vatkz says which count as having one), and the input tax in them. "Anzeigen": those payments. No figure
+have no invoice (tax.vatnotes says which count as having one), and the input tax in them. "Anzeigen": those payments. No figure
 changes by it.
 

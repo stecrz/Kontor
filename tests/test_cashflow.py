@@ -6697,7 +6697,7 @@ class VatReturn(unittest.TestCase):
         rows = self.rows(txs, cfg)
         backed = None if receipts is None else vat.with_receipt([t for t, _, _ in rows], receipts)
         return vat.build_vat(rows, year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY,
-                             cfg["tax"].get("vat_of") or {}, backed)
+                             cfg["tax"].get("vat_of") or {}, backed=backed)
 
     @staticmethod
     def kz(**got):
