@@ -4607,7 +4607,7 @@ class Assistant:
     def _help_folded(self, lang: str, secs: list) -> list:
         """The sections' titles and lines as search_help compares them (memory's folding: ä as ae, no punctuation), made once."""
         if (self._help_fold or (None, None))[0] is not secs:
-            self._help_fold = (secs, [(_fold_text(s["title"]), [_fold_text(p) for p in s["parts"]]) for s in secs])
+            self._help_fold = (secs, [(_fold_text(s["title"]), [_fold_text(_without_links(p)) for p in s["parts"]]) for s in secs])
         return self._help_fold[1]
 
     def _screen(self) -> Dict[str, dict]:
@@ -4656,7 +4656,7 @@ class Assistant:
         if not words:
             raise ToolError("Give a few words to look for.")
         secs = self._help_sections()
-        docs = {str(i): {"id": str(i), "text": s["title"] + " " + " ".join(s["parts"])} for i, s in enumerate(secs)}
+        docs = {str(i): {"id": str(i), "text": s["title"] + " " + _without_links(" ".join(s["parts"]))} for i, s in enumerate(secs)}
         lang = i18n.lang()
         if (self._help_ix or (None, None))[0] != lang:
             self._help_ix = (lang, memory_mod._Index(docs.values()))
@@ -7323,6 +7323,11 @@ def _fold_text(text: str) -> str:
     """A line of the help as _hits compares it: folded, Kontor's name taken out -- it stands in nearly every section, and it is
     no Konto (a search for it finds it as KONTOR, see _hits)."""
     return re.sub(r"(?<!\S)kontors?(?!\S)", "KONTOR", memory_mod._fold(text))
+
+
+def _without_links(text: str) -> str:
+    """The help's text without the addresses of its links: `[Sicherung](#backup)` says "Sicherung", not "backup"."""
+    return re.sub(r"\]\(#[\w-]*\)", "]", text)
 
 
 def _hits(folded: str, word: str) -> int:

@@ -11500,7 +11500,7 @@ function vEinstellungenAllgemein() {
     ${S.STATUS.local && !DEMO_PAGE ? `<label>${t('dienst_label')}${hq('beenden')}</label><div class="chk"><button id="quit-go" class="secondary small">${t('kontor_beenden')}</button></div>` : ''}
   </div>
   <div data-ex="settings.reminders"><h2>${t('rem_titel')}${hq('hinweise')}</h2><div class="form">${[['vat', t('rem_an_vat'), t('rem_an_vat_d')], ['fixed_rate', t('rem_an_zins'), t('rem_an_zins_d')], ['cash', t('rem_an_cash'), t('rem_an_cash_d')], ['payments', t('rem_an_zahlungen'), t('rem_an_zahlungen_d')], ['rent_invoice', t('rem_an_dr'), t('rem_an_dr_d')], ['safety', t('rem_an_saf'), t('rem_an_saf_d')]].map(([k, l, d]) =>
-    `<label for="e-rem-${k}">${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
+    `<label for="e-rem-${k}"${k === 'safety' ? ' data-ex="settings.reminders.safety"' : ''}>${l}</label><label class="chk"><input type="checkbox" id="e-rem-${k}"${remindOn(k) ? ' checked' : ''}> <span class="small muted">${d}</span></label>`).join('')}
   </div>${saveBar()}</div></div>`;          // the device's own take effect at once, the hints are Kontor's settings (saved with every change)
 }
 // Kontor as an app: running as one; at the Mac Kontor's own app (built there, mac_app.py) -- else a button (Chrome, Edge) or
@@ -11787,7 +11787,7 @@ function collectSettings() {
     cfg.schedule = { automatic: $('#e-auto').checked, interval_minutes: Math.max(5, parseInt($('#e-intervall').value) || 30), full_read_days: Math.max(1, parseInt($('#e-voll').value) || 30) };
     cfg.balance = Object.assign(cfg.balance || {}, { months_back: parseInt($('#e-monate').value) || 0 });
   }
-  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries(['vat', 'fixed_rate', 'cash', 'payments', 'rent_invoice'].map(k => [k, $('#e-rem-' + k).checked]));
+  if ($('#e-rem-vat')) cfg.reminders = Object.fromEntries($$('input[id^="e-rem-"]').map(e => [e.id.slice(6), e.checked]));
   if ($('#e-bl-sub') && subPatternProblem($('#e-bl-sub').value.trim())) { $('#e-bl-sub').classList.add('invalid'); $('#e-bl-sub').focus(); throw new Error(subPatternProblem($('#e-bl-sub').value.trim())); }
   if ($('#e-bl-ordner')) cfg.receipts = Object.assign(cfg.receipts || {}, { folder: $('#e-bl-ordner').value.trim() || '~/Documents/Kontor-Belege', subfolder: $('#e-bl-sub').value.trim() || '{year}',
       folder_confirmed: !!(cfg.receipts || {}).folder_confirmed || $('#e-bl-ordner').value.trim() !== ((S.CFG.receipts || {}).folder || '') });    // ein hier gewählter Ordner gilt als bestätigt
