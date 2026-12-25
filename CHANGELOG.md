@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.361 (2026-12-25 22:56)
+- Tests: Der Browser-Test der Planung wartet, bis die Zahlen geladen sind
+
 ## 3.18.360 (2026-12-25 22:20)
 - Schnellsuche: zeigt nach den Worttreffern auch, was nach Bedeutung passt (mit dem Modell dafür) – „Streaming“ findet die Dienste
 - Umsätze & Belege: neben den Suchergebnissen stehen Namen, deren Umsätze nach Bedeutung passen
