@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.18.344 (2026-12-25 20:23)
+- Mieter: Zurückgebuchte Lastschriften gelten nicht mehr als bezahlt
+- Mieter: Monate vor den ältesten bekannten Buchungen sind „unbekannt“ statt offen
+- Mieter: Kein falscher Rückstand mehr bei Daueraufträgen mit festem Text und bei Miete, die am 20. des Vormonats kommt
+- Mieter: Hat ein Zahler mehrere Verträge, zählt eine Zahlung zuerst für den genannten oder genau passenden
+- Mieter: Kaution und Nebenkosten-Nachzahlung zählen nicht als Miete
+- Mieter: Monatstabelle passt am iPhone ganz auf die Karte, überfällige Monate sind rot
+- Entwicklung: Tests, die nebeneinander laufen, löschen sich die Demo-Ordner nicht mehr gegenseitig
+
 ## 3.18.343 (2026-12-25 20:15)
 - Belege: Kontor liest E-Rechnungen – XRechnung als .xml und ZUGFeRD/Factur-X in der PDF – und zeigt sie als ordentliche Rechnung (Knopf „E-Rechnung“ am Beleg)
 - Belege: Nummer, Datum, Brutto und Umsatzsteuer stehen aus den Daten der Rechnung direkt am Beleg; das Rechnungsdatum schlägt Kontor vor

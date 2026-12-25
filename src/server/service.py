@@ -721,8 +721,9 @@ def charges_paid(app: "App", im: dict, lzs: List[dict], period: str) -> Dict[str
         return {}
     txs = [t for a in area["leaves"] if not getattr(a, "group", False) for t in app.ledger.transactions(a.uuid)]
     today = date.today()
+    known = leases.known_days(app.ledger, app.config, group, area["leaves"], leases.first_day(period) - timedelta(days=62))
     accs = leases.account_many(group, txs, period, "%04d-%02d" % (today.year, today.month), today, holidays,
-                               lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date))
+                               lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date), known)
     out: Dict[str, Optional[Dict[str, float]]] = {}
     for lz, acc, own in zip(group, accs, mine):
         if own:
