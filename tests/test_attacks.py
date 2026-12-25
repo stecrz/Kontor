@@ -28,6 +28,7 @@ import base64
 import copy
 import errno
 import hashlib
+import io
 import json
 import os
 import random
@@ -45,6 +46,7 @@ import urllib.parse
 import warnings
 import zipfile
 from unittest import mock
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -53,6 +55,8 @@ import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
 import doc_links                      # noqa: E402
+import einvoice_read                  # noqa: E402
+import einvoices                      # noqa: E402
 from mm_bridge import as_read          # noqa: E402
 import history_import                 # noqa: E402
 import receipt_text                   # noqa: E402
@@ -829,10 +833,17 @@ class Attack:
         txs = [x["id"] for x in self.w.txs]
         if kind == "receipt":
             content = rnd.choice([os.urandom(rnd.randint(1, 20000)), b"%PDF-1.4\n" + os.urandom(500), b"", b"\x89PNG\r\n\x1a\n" + os.urandom(100)])
+            if rnd.random() < 0.5:                                # (an electronic invoice, changed or hostile -- under any name)
+                content, name = self.einvoice(), rnd.choice([name, "Rechnung.xml", "../Rechnung.xml", "RECHNUNG.XML"])
             body = {"content": base64.b64encode(content).decode() if rnd.random() < 0.9 else rnd.choice(["!!!", "a", "====", self.value()]),
                     "file_name": name, "id": rnd.choice(txs + [self.value()]) if txs else self.value(), "note": rnd.choice(self.strings[:40])}
             self.post_checked("/api/receipts/upload", body)
             self.receipts_inside()
+            ids = [e.get("id") for e in (self.run.call("/api/receipts")[1] or {}).get("entry_list") or []]
+            for rid in rnd.sample(ids, min(3, len(ids))) + [rnd.choice(self.strings[:40])]:      # looked at as an invoice: shown or refused with a reason
+                r = self.send("GET", "/api/receipts/invoice?" + urllib.parse.urlencode({"id": rid}, errors="surrogatepass"))      # (odd ones: as sent)
+                self.answered(r, "receipt %s as an invoice" % rid)
+                self.t.assertIn(r.code, (200, 400, 404), "receipt %s as an invoice" % rid)
         elif kind == "remove":
             got = self.run.call("/api/receipts")[1] or {}
             paths = [e.get("path") for e in (got.get("receipts") or got.get("entries") or []) if isinstance(e, dict) and e.get("path")]
@@ -1121,7 +1132,7 @@ class Attack:
         n = rnd.randint(20, 60)
         self.note("parsers ×%d" % n)
         for _ in range(n):
-            kind = rnd.choice(["cbor", "der", "assertion", "registration", "xlsx", "csv", "balances", "fields", "backup", "b64u"])
+            kind = rnd.choice(["cbor", "der", "assertion", "registration", "xlsx", "csv", "balances", "fields", "backup", "b64u", "einvoice", "einvoice"])
             t0 = time.monotonic()
             what = "parser %s" % kind
             try:
@@ -1151,6 +1162,9 @@ class Attack:
                     sh = next(iter(book_.get("sheets") or []), None) if isinstance(book_, dict) else None
                     if sh:
                         table_text.render(book_, None, rnd.choice(["", "A1:Z99", "XFD1048576", "A0", "ZZZZ1", "B2:A1", self.rnd.choice(self.strings[:20])]))
+                elif kind == "einvoice":
+                    inv = einvoice_read.parse(self.einvoice())
+                    json.dumps([einvoice_read.shown(inv), einvoice_read.told(einvoice_read.facts(inv)), einvoice_read.compare(einvoice_read.facts(inv), rnd.choice(self.strings[:60]) * 20)])
                 elif kind == "csv":
                     data = rnd.choice([os.urandom(rnd.randint(1, 3000)), ("a;b\n" * rnd.randint(1, 3000)).encode(), b'"' * 5000, b"\xef\xbb\xbf" + b";" * 10000,
                                        "\n".join(";".join(rnd.choice(self.strings[:40]) for _ in range(5)) for _ in range(20)).encode("utf-8", "surrogatepass")])
@@ -1213,6 +1227,35 @@ class Attack:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", "Duplicate name", UserWarning)     # (the sheet in place of the book's own: one name twice)
             return book([("T", "", None)], SHARED, parts={"xl/worksheets/sheet1.xml": sheet})
+
+    def einvoice(self):
+        """An electronic invoice (CII, UBL, inside a PDF) as an attacker sends it: changed bytes, a document type with entities that
+        grow or read files of this machine, nested without end, elements twice, odd values and markup in its fields, wrong encodings."""
+        rnd = self.rnd
+        good = rnd.choice((einvoices.cii, einvoices.ubl))(einvoices.some(rnd.randrange(10 ** 9)))
+        kind, (head, body) = rnd.randrange(9), good.split(b"\n", 1)
+        value = lambda: escape(str(rnd.choice([self.value(), rnd.choice(self.strings)]))).encode("utf-8", "replace")[:3000]
+        if kind == 0:
+            out = self.mutate(good)
+        elif kind == 1:
+            lol = re.search(r"<!DOCTYPE.*\]>", zipfile.ZipFile(io.BytesIO(self.entity_xml())).read("xl/worksheets/sheet1.xml").decode()).group(0).encode()
+            out = head + lol + re.sub(rb">[^<>]+<", b">&f;&xxe;<", body, count=rnd.randint(1, 5))
+        elif kind == 2:
+            tag = rnd.choice([b"ram:Name", b"cbc:Name", b"x"])
+            n = rnd.choice([10, 1000, 200000])
+            out = head + body.replace(b"><", b">" + b"<%s>" % tag * n + b"</%s>" % tag * rnd.choice([n, 0]) + b"<", 1)
+        elif kind == 3:                                            # one element twice, somewhere
+            m = rnd.choice(list(re.finditer(rb"<([\w:]+)(?: [^<>]*)?>[^<>]*</\1>", body)))
+            out = head + body[:m.end()] + m.group(0) + body[m.end():]
+        elif kind in (4, 5):                                       # odd values in some of its fields
+            out = head + re.sub(rb">([^<>]+)<", lambda m: b">" + value() + b"<" if rnd.random() < 0.15 else m.group(0), body)
+        elif kind == 6:
+            out = rnd.choice([good.decode().encode(e, "replace") for e in ("utf-16", "utf-16-le", "latin-1", "utf-7", "utf-32")] + [good.replace(b"UTF-8", rnd.choice([b"rot13", b"zlib", b"idna", b"utf_8_sig", b"\xff"]), 1)])
+        elif kind == 7:                                            # an attribute, a comment, an instruction, a CDATA where none belongs
+            out = head + re.sub(rb">([^<>]+)<", lambda m: b">" + rnd.choice([b"<!--x-->" + m.group(1), b"<![CDATA[" + m.group(1) + b"]]>", b"<?php x?>" + m.group(1), m.group(1) + b"<x:y xmlns:x='z'/>"]) + b"<", body)
+        else:
+            out = good
+        return einvoices.pdf([(rnd.choice(einvoices.NAMES + ("../x.xml",)), out)], ["Rechnung"]) if rnd.random() < 0.15 else out
 
     def zip_slip(self):
         """An .xlsx with parts named out of any folder."""

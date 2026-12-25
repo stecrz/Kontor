@@ -82,7 +82,8 @@ import demo
 import devices as devices_mod
 import qr
 import webauthn
-from receipts import Belege, HINTS as RECEIPT_HINTS, KINDS as RECEIPT_KINDS, file_status, invoice_day, own_ids, pattern_problem, reads_here
+from receipts import Belege, EINVOICE as RECEIPT_EINVOICE, HINTS as RECEIPT_HINTS, KINDS as RECEIPT_KINDS, file_status, invoice_day, own_ids, pattern_problem, reads_here
+import einvoice_read
 import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
@@ -5063,20 +5064,47 @@ class App:
         if changed or forget:                             # (what was only written changes no figure: it counted already)
             self.request_rebuild("categories filled in")
 
+    def receipt_invoice(self, full: str) -> dict:
+        """The electronic invoice in a receipt's file, read anew, as the page shows it: {"invoice": einvoice_read.shown, "problems":
+        [what does not add up, in words], "pdf": it sits in a PDF} -- Unreadable or TextUnavailable where there is none to read."""
+        ext = os.path.splitext(full)[1].lower()
+        if ext not in RECEIPT_EINVOICE:
+            raise einvoice_read.Unreadable("other")
+        if ext == ".xml" and os.path.getsize(full) > einvoice_read.MAX_XML:
+            raise einvoice_read.Unreadable("big")
+        if ext == ".pdf" and self.DEMO:                        # (the demo starts no helper)
+            raise receipt_text.TextUnavailable(tr("s_demo_beleg_nicht"))
+        with open(full, "rb") as f:
+            data = f.read()
+        if ext == ".xml":
+            inv = einvoice_read.parse(data)
+        else:
+            files = receipt_text.invoices_of(data, self.store.data_dir)["files"]
+            if not files:
+                raise receipt_text.TextFailed(tr("er_keine"))
+            inv = einvoice_read.inside(files)
+        return {"invoice": einvoice_read.shown(inv), "problems": einvoice_read.problem_texts(inv["problems"]), "pdf": ext == ".pdf"}
+
+    def reads_text(self) -> bool:
+        """Does this Kontor read PDFs and pictures (the receipt reader: on a Mac, never in the demo)?"""
+        return reads_here() and not self.DEMO
+
     def read_receipts_later(self) -> None:
         """Reads in the background what the text of each receipt not read yet proposes -- its kind and invoice date
         (Belege.read_hints) -- with the receipt reader on this Mac (receipt_text: in its sandbox, nothing goes out); only the
-        proposal is kept, never the text. Never in the demo (its receipts are made up) and only with the data open."""
-        if self.DEMO or not self.store.is_open or not reads_here():
+        proposal is kept, never the text, and of an electronic invoice what it says of itself (einvoice_read.facts). An .xml needs
+        no receipt reader: it is read everywhere, in the demo too (which starts none). Only with the data open."""
+        if not self.store.is_open:
             return
-        bl = Belege(self.store, self.config)
-        if bl.reading_now() or not bl.to_read():         # (one reading at a time; none while nothing is here to read)
+        bl, text = Belege(self.store, self.config), self.reads_text()
+        if bl.reading_now() or not bl.to_read(text=text):         # (one reading at a time; none while nothing is here to read)
             return
-        read = {"text": lambda data: receipt_text.text_of(data, self.store.data_dir)["text"]}
+        read = {"text": lambda data: receipt_text.text_of(data, self.store.data_dir)["text"],
+                "invoices": lambda data: receipt_text.invoices_of(data, self.store.data_dir)}
 
         def run() -> None:
             try:
-                n = bl.read_hints(read["text"])
+                n = bl.read_hints(read["text"], invoices=read["invoices"], text=text)
                 if n:
                     log.info("Receipts read for their kind and invoice date: %d", n)
             except Exception as e:                   # (locked meanwhile, the folder gone): the rest the next time
@@ -5387,7 +5415,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # tests/test_security.py makes sure every request of the service is in one of them). Reading its own data, the pages, the
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
-                      "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
+                      "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
@@ -7921,12 +7949,25 @@ def make_handler(app: App):
                 return self._json(200, {"rates": vat_rates(app, [a for a in str(q.get("areas") or "").split(",") if a][:50])})
             if path == "/api/receipts":
                 bl = Belege(app.store, app.config)
-                hints, waiting = bl.hints(), (len(bl.to_read()) if reads_here() and not app.DEMO else 0)
+                hints, waiting = bl.hints(), len(bl.to_read(text=app.reads_text()))
                 app.read_receipts_later()                    # (what their text proposes: read in the background, there the next time)
+                for h in hints.values():
+                    if h.get("einvoice"):
+                        h["einvoice"] = einvoice_read.told(h["einvoice"])
                 return self._json(200, {"entry_list": [dict(e, **({"status": file_status(bl.full_path(e))} if e.get("external") else {}),
                                                             **({"hint": hints[e["id"]]} if e.get("id") in hints else {})) for e in reversed(bl.entries())],
                                         "missing": bl.check(), "folder": "" if app.DEMO else bl.folder, "files": bl.listing() if q.get("files") == "1" else [],
                                         "reading": waiting})
+            if path == "/api/receipts/invoice":              # the electronic invoice in a receipt, read anew from its file, to look at
+                bl = Belege(app.store, app.config)
+                e = next((x for x in bl.entries() if x["id"] == q.get("id")), None)
+                full = bl.servable(e) if e else None
+                if not full:
+                    return self._json(404, {"error": tr("s_datei_fehlt_oder_nicht_geladen") % e["path"] if e else tr("s_beleg_nicht_im_index")})
+                try:
+                    return self._json(200, dict(app.receipt_invoice(full), id=e["id"], file=os.path.basename(full)))
+                except (einvoice_read.Unreadable, receipt_text.TextUnavailable) as x:
+                    return self._json(400, {"error": str(x)})
             if path == "/api/receipts/file":
                 bl = Belege(app.store, app.config)
                 e = next((x for x in bl.entries() if x["id"] == q.get("id")), None)
