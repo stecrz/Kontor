@@ -1307,7 +1307,7 @@ function showLogin() {
     try { sessionStorage.setItem('kontor.login', 'demo'); } catch (e) {}
     history.replaceState(null, '', location.pathname); location.reload(); return;
   }
-  asMicStop(false);          // a recording does not run on behind the lock
+  asMicStop(false); asPointEnd();          // a recording does not run on behind the lock
   lockScreen();
   if (FIND.open) findBar(false);
   keysShow();                // locked: the keys (and the Mac app's menu entries) that need Kontor open are off
@@ -13942,6 +13942,7 @@ function asLayout() {
   pageKeep();                     // where the page stands, before the panel docks or goes
   const page = S.tab === 'assistant' && asOn(), open = (AS.open && asOn()) || page, as = $('#assist');
   document.body.classList.toggle('as-open', open && !page); document.body.classList.toggle('as-page', page);
+  document.body.classList.toggle('as-blind', AS_HIDDEN.includes(S.tab));          // (a page it never reads: nothing to point at)
   as.classList.toggle('open', open); $('#assist-btn').classList.toggle('on', open && !page); $('#assist-btn').classList.toggle('hidden', !asOn() || page);
   if (page) { const m = $('main').getBoundingClientRect(), top = $('#main').getBoundingClientRect().top + pageY(); as.style.left = m.left + 'px'; as.style.top = Math.max(0, top) + 'px'; }
   else { as.style.left = as.style.top = ''; }
@@ -14388,7 +14389,7 @@ function asHead() {
 }
 function asDraw() {
   $('#assist').innerHTML = `<div class="as-head" id="as-head"></div><div class="as-body" id="as-body"></div>
-    <form class="as-form" id="as-form"><div class="as-refs hidden" id="as-refs"></div><div class="as-field" id="as-field"><button type="button" id="as-add" class="as-add" title="${esc(t('ki_anhang'))}" aria-label="${esc(t('ki_anhang'))}">${AS_PLUS}</button>
+    <form class="as-form" id="as-form"><div class="as-refs hidden" id="as-refs"></div><div class="as-field" id="as-field"><button type="button" id="as-add" class="as-add" title="${esc(t('ki_anhang'))}" aria-label="${esc(t('ki_anhang'))}">${AS_PLUS}</button><button type="button" id="as-point" class="as-add as-point" title="${esc(t('ki_zeigen_tip'))}" aria-label="${esc(t('ki_zeigen'))}">${AS_POINT}</button>
     <div class="as-ta"><textarea id="as-in" rows="1" maxlength="${(AS.st || {}).question_limit || 9000}" placeholder="${esc(t('ki_frage_ph'))}" aria-label="${esc(t('ki_frage_ph'))}"></textarea><div class="as-ghost" id="as-ghost" aria-hidden="true"></div></div>
     <div class="as-btns" id="as-btns"><button type="button" id="as-x" class="as-x secondary hidden" title="${esc(t('ki_diktat_verwerfen'))}" aria-label="${esc(t('ki_diktat_verwerfen'))}">${AS_CROSS}</button>
     ${(AS.st || {}).dictation ? `<button type="button" id="as-mic" class="as-mic secondary"></button>` : ''}<button type="submit" id="as-go" class="as-go"></button></div></div>
@@ -14405,7 +14406,7 @@ function asDraw() {
     AS.ro = new ResizeObserver(onResizeFrame(() => { const nw = body.clientWidth; if (Math.abs(nw - w) < 24 || PRINT.on || document.body.classList.contains('print-one')) return;          /* printing a chart alone: drawn as it is */ w = nw; if (!AS.list && AS.msgs.some(m => (m.parts || []).some(p => p.k === 'chart'))) asMsgs(); }));
     AS.ro.observe(body); }
   const ta = $('#as-in'), mic = $('#as-mic'); if (mic) mic.addEventListener('click', asMic);
-  $('#as-add').addEventListener('click', asAdd); $('#as-x').addEventListener('click', asCancel);
+  $('#as-add').addEventListener('click', asAdd); $('#as-point').addEventListener('click', asPoint); $('#as-x').addEventListener('click', asCancel);
   ta.addEventListener('scroll', () => { const g = $('#as-ghost'); if (g) g.scrollTop = ta.scrollTop; });
   $('#as-file').addEventListener('change', e => { const f = [...(e.target.files || [])]; e.target.value = ''; if (f.length) asFiles(f); });
   asFit(ta); ta.addEventListener('input', () => { asFit(ta); if (!ta.value) AS.pasted = false; if (AS.busy) asGo(); });          // (while it answers: ↑ with text, ■ without)
@@ -14485,6 +14486,7 @@ function asMicLearn() {
   try { LS.set('kontor.mic.zeros', REC.zeros ? '1' : '0'); } catch (e) {}
 }
 const MIC_SVG = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.6" y="1.4" width="4.8" height="8.2" rx="2.4" fill="currentColor"/><path d="M3.2 7.6a4.8 4.8 0 0 0 9.6 0M8 12.4v2.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const AS_POINT = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v3.4M8 11.6V15M1 8h3.4M11.6 8H15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const AS_PLUS = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 const AS_CROSS = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const AS_ACCEPT = '.txt,.csv,.tsv,.md,.json,.xml,.html,.htm,.yaml,.yml,.toml,.log,.ini,.cfg,.conf,.sql,.py,.js,.ts,.sh,.swift,.pdf,.png,.jpg,.jpeg,.heic,.gif,.xlsx,.xlsm';          // only what can be read: the rest greyed out in the picker
@@ -15418,6 +15420,35 @@ function asAskAbout(ref) {
   if (S.tab !== 'assistant' && !AS.open) asShow(true); else asLayout();
   asRefsDraw(); const ta = $('#as-in'); if (ta) ta.focus();
 }
+// Without a right click (a touch screen: a long touch opens rows there): the button beside "+" steps the chat aside, the next tap on the
+// page says what is meant -- a figure, a row, a chart -- and goes into the chat with it, as a right click does. Until then nothing on
+// the page takes a touch (no row opens, no button acts); it scrolls, and the menu leads to another page
+const PT = {bar: null};
+const PT_EVS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu', 'click'];
+function asPoint() {
+  asPointEnd(); asShow(false);
+  const b = document.createElement('div'); b.id = 'as-pointing'; b.className = 'as-pointing'; b.setAttribute('role', 'status');
+  b.innerHTML = `<span>${t('ki_zeigen_leiste')}</span><button type="button" class="small secondary">${t('abbrechen')}</button>`;
+  document.body.appendChild(b); PT.bar = b; $('button', b).addEventListener('click', () => { asPointEnd(); asShow(true); });
+  PT_EVS.forEach(ev => window.addEventListener(ev, asPointAt, true)); window.addEventListener('keydown', asPointKey, true);
+}
+function asPointEnd() {
+  if (PT.bar) { PT.bar.remove(); PT.bar = null; }
+  PT_EVS.forEach(ev => window.removeEventListener(ev, asPointAt, true)); window.removeEventListener('keydown', asPointKey, true);
+}
+function asPointAt(e) {
+  if (!S.csrf) { asPointEnd(); return; }
+  if (!e.target.closest || e.target.closest('#as-pointing, .side, .side-scrim, .topbar')) return;
+  if (e.type === 'pointerdown') idleReset();
+  e.stopImmediatePropagation(); if (e.type !== 'pointerdown' && e.cancelable) e.preventDefault();
+  if (e.type !== 'click') return;
+  // (a chart: its hover box for the place tapped, as under a mouse -- that point is what is meant)
+  if (e.target.closest(REF_CHARTS)) e.target.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse'}));
+  const ref = refAt(e); if (!ref) { toast(t('ki_zeigen_nichts')); return; }
+  if (e.target.closest(REF_CHARTS)) e.target.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse'}));
+  asPointEnd(); asAskAbout(ref);
+}
+const asPointKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); asPointEnd(); asShow(true); } };
 // A quick explanation: asked at once (without thinking, read-only, not in the chat), answered in a small box at the pointer --
 // "in the chat" takes it there (the reference with what was explained) for a question of one's own.
 const QK = {job: null, box: null};

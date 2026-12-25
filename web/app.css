@@ -841,6 +841,10 @@ body.as-page .as-head { border-bottom:0; padding:0 10px 4px 16px; } body.as-page
 .as-mic > *, .as-add > *, .as-go > *, .as-x > * { pointer-events:none; }          /* the click lands on the button, whatever is drawn in it */
 .as-add { flex:none; width:30px; height:30px; padding:0; border:0; border-radius:15px; background:none; color:var(--muted); display:inline-flex; align-items:center; justify-content:center; }
 .as-add:hover { color:var(--fg); background:none; filter:none; }
+/* pointing at a place of the page instead of a right click: only where there is none (a touch screen), beside a page the assistant reads */
+.as-add.as-point { display:none; margin-left:-4px; } @media (hover:none) { body:not(.as-page):not(.as-blind) .as-field:not(.dict) .as-point { display:inline-flex; } }
+.as-pointing { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:70; display:flex; align-items:center; gap:12px; width:max-content; max-width:calc(100vw - 24px); padding:8px 8px 8px 16px; border:1px solid var(--line); border-radius:14px; background:var(--head); box-shadow:var(--shadow); font-size:13.5px; }
+.as-pointing button { flex:none; } body:has(> .as-pointing) .toast { bottom:calc(76px + env(safe-area-inset-bottom)); }
 .as-go.hidden { display:none; }
 .as-mic.rec { background:var(--neg); border-color:var(--neg); color:#fff; animation:asrec 1.4s ease-in-out infinite; } .as-mic .as-rec-t { font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
 .as-mic.busy { opacity:1; } .as-mic.start { cursor:default; filter:none; transform:none; } .as-mic .spin { margin:0; } @keyframes asrec { 50% { box-shadow:0 0 0 5px color-mix(in srgb, var(--neg) 28%, transparent); } } @media (prefers-reduced-motion: reduce) { .as-mic.rec { animation:none; } }
