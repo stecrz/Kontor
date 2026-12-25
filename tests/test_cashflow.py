@@ -8706,7 +8706,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
         cfg = {"companies": [{"area": "Muster GbR", "participation": "Beteiligung an Muster GbR"}],
                "cashflow": {"positions": {"Privatentnahme": "ignore"}}}
         config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **cfg))
-        methods = list(report.PLAN_METHODS)
+        methods, worlds, self.followed = list(report.PLAN_METHODS), 0, 0
         for seed in F.fuzz_seeds("Planung"):
             with self.subTest(seed=seed), F.case(seed):
                 rnd = random.Random(seed)
@@ -8753,6 +8753,9 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                         self.assertGreyIsWhatApplies(random.Random("grey %d %s" % (seed, name)), fresh, plan, config)
                     self.assertGrowsByItsRate(ds, plan)
                 self.assertFollowsNames(random.Random("renamed %d" % seed), txs, today, data, plans)
+                worlds += 1
+        if worlds >= 40:
+            self.assertGreater(self.followed, worlds, "hardly a renamed area's plan compared")          # (every other world is renamed, three areas each)
 
     def assertGreyIsWhatApplies(self, rnd, fresh, plan, config):
         """What the planning shows in grey in an empty field of the loan plan and of the change in value (plan_basis) is what is
@@ -8800,6 +8803,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             return datasets(led, of_now(), today)
         kept = {"areas": {"g-" + n: {k: v for k, v in p.items() if k != "budgets"} for n, p in plans.items()}}
         last = whole(built())
+        marks = set()                                        # accounts that were ever called as a row of another one is
         for _ in range(rnd.choice([1, 1, 2])):
             how = rnd.choice(["new", "new", "swap", "same", "marks"])
             a, b = rnd.sample(["giro", "tg", "darl", "kredit", "ford", "auto", "stake", "usd", "depot"] if rnd.random() < 0.8 else ["kk", "vd", "kap"], 2)
@@ -8807,6 +8811,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                 names[a], names[b] = names[b], names[a]
             else:
                 names[a] = {"new": "Konto %d" % rnd.randrange(100, 999), "same": names[b], "marks": names[b] + rnd.choice([" / Tilgung", " → Depot", " / Zinsen"])}[how]
+            marks |= {k for k, n in names.items() if " / " in n or " → " in n}
             data = built()
             now = whole(copy.deepcopy(data))
             plan_names.follow(kept, last, now)
@@ -8823,11 +8828,14 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             own = [names[k] for k, v in ACCOUNTS.items() if v[1] == n]
             if shared & set(own) or any(" / " in x or " → " in x for x in own):
                 continue                                     # (loans that share a name share their terms: their plan may differ; the rows: test_plan_names)
+            if marks & {k for k, v in ACCOUNTS.items() if v[1] == n}:
+                continue                                     # (once called as another one's row is: that name does not say which was meant)
             # a loan now called after the other area ("Beteiligung an Muster GbR"): its name ties its bookings to the payments to that
             # area (report.tied) -- the figures booked are others then, and the plan made of them. Only there, and nowhere else
             if booked(ds) != booked(planned[n]):
                 self.assertTrue([k for k, v in ACCOUNTS.items() if v[1] == n and k != "stake" and any(o != n and o in names[k] for o in data)], names)
                 continue
+            self.followed += 1
             ds["budgets"] = plans[n]["budgets"]
             report.apply_plan(ds, kept["areas"]["g-" + n], config)
             self.assertEqual(rows_of(ds), rows_of(planned[n]), names)

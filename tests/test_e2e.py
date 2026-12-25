@@ -17501,6 +17501,9 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.evaluate("localStorage.setItem('kontor.umsCols', JSON.stringify({v: 2, on: ['date', 'name', 'amount', 'category', 'receipts']}))"); pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                 self.assertTrue(pg.is_visible("#ums-table .ums-account-m"))
                 pg.click("#uf-f-cols summary"); pg.uncheck("#uf-f-cols input[data-col='account']"); until(pg, "!document.querySelector('#ums-table .ums-account-m')"); quiet(pg)
+                # (the name's heading has nothing below it now: still on one line with the others')
+                tops = pg.evaluate("[...document.querySelectorAll('#ums-table thead th:not(.c-sel)')].map(h => h.querySelector('.th-l').getBoundingClientRect().top)")
+                self.assertEqual(len(tops), 3); self.assertLessEqual(max(tops) - min(tops), 0.6, tops)
                 self.assertEqual(json.loads(pg.evaluate("localStorage.getItem('kontor.umsCols')"))["on"], ["date", "name", "amount", "category", "receipts"])
                 # turned (wide enough for columns): each its own again, and back
                 pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); pg.keyboard.press("Escape"); quiet(pg)

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.367 (2026-12-26 00:04)
+- Planung: Hieß ein Konto zwischendurch wie ein anderes, übernimmt es dessen Wertentwicklung nicht mehr
+- Umsätze & Belege: am iPhone stehen die Spaltennamen auf einer Linie, auch mit nur einem gewählten Konto
+- Entwicklung: Klickpfade im Nachtlauf notieren die Seitenstelle beim Zurück in Safari richtig
+
 ## 3.18.366 (2026-12-25 23:56)
 - Buchhaltung: neue Seite (Alpha) – SuSa, BWA und Wertenachweise je Gesellschaft laden, als CSV, Excel oder PDF
 - Buchhaltung: jede Datei an sich selbst geprüft (Soll = Haben, Summenzeilen); nicht sicher Gelesenes zählt erst nach deinem Klick

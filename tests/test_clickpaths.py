@@ -62,6 +62,7 @@ FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKi
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
 FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again in twenty walks, some under load): back on the overview, it stood
                                 # at the top instead of where it was left -- the cause not found, so every night walks it again
+                                # (found since: the walk's own -- the place Safari scrolled to on a step forward taken for the one of the page left, PLACES)
 FOUND_CLICKS += [198859429]     # (by hand, iPhone, before its release): a tap in the middle of a transaction's date took the "add a
                                 # receipt" below it instead of opening the row
 FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
@@ -124,6 +125,8 @@ FOUND_CLICKS += [206592213, 194420796, 654109755]     # the night of 3.18.299: t
                                 # line fed without what Kontor sends first (the walk's own; nine more alike)
 FOUND_CLICKS += [307]           # 3.18.323 (no night: run by hand; iPhone, before MoneyMoney is connected): the quick search led to a setting
                                 # whose place is not there yet (an area's e-mail) and marked nothing
+FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone): with one account chosen the heading "Name" has nothing
+                                # below it and stood between the lines of its neighbours
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -178,9 +181,12 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
 # read as the walk sees the page, not from Kontor's record of it (do_back checks against this). And on every scroll while the step
 # is shown at its own address: Kontor may draw the new address before its hashchange comes (go() and route() at once -- the
 # receipts' folder declined: Einstellungen → Belege), the step left already then (a night of 3.18.278: its place before that taken)
-PLACES = """window.__places = {}; (() => { const note = changed => { try { const c = NAV.list[NAV.i];
+# A step in the history: at its popstate -- by the hashchange WebKit has scrolled the page to where the entry gone to stood, and
+# with a busy page that came after the walk had set the place itself (_back; a night of 3.18.310)
+PLACES = """window.__places = {}; (() => { let popped = null; const note = changed => { try { const c = NAV.list[NAV.i];
     if (c && NAV.shown === c && (changed || (location.hash || '#overview') === c.h)) window.__places[c.id] = Math.round(pageY()); } catch (e) { /* (before Kontor is loaded) */ } };
-  addEventListener('hashchange', () => note(true)); addEventListener('scroll', () => note(false), {capture: true, passive: true}); })();"""
+  addEventListener('popstate', () => { popped = location.href; note(true); });
+  addEventListener('hashchange', e => { if (popped !== e.newURL) note(true); popped = null; }); addEventListener('scroll', () => note(false), {capture: true, passive: true}); })();"""
 SHELL = """window.webkit = {messageHandlers: {kontor: {postMessage: m => { if (m.commands) window.__menu = m.commands;
     if (m.notify) (window.__told = window.__told || []).push(m.notify);
     return Promise.resolve(m.notify ? 'on' : m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};

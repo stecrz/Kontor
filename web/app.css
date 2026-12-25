@@ -1545,6 +1545,7 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
    umsCut; "end": the last name alone) -- without room, but there for copying, printing and VoiceOver */
 .cp i { font-style:normal; } .cp:not([data-cut="0"], [data-cut="end"])::before { content:"… › "; }
 .cp[data-cut="1"] i:nth-child(-n+1), .cp[data-cut="2"] i:nth-child(-n+2), .cp[data-cut="3"] i:nth-child(-n+3), .cp:not([data-cut="0"], [data-cut="1"], [data-cut="2"], [data-cut="3"]) i { font-size:0; }
+#ums-table thead th:not(.c-sel) { vertical-align:top; }          /* (iPhone: headings of one and of two lines -- the first ones on one line) */
 #ums-table .th-2 { margin-top:1px; font-size:11px; font-weight:400; } #ums-table th.num .th-2 { display:flex; justify-content:flex-end; }
 #ums-table .c-sel { padding-left:0; padding-right:0; text-align:center; text-overflow:clip; } #ums-table .c-sel input { margin-left:0; margin-right:0; }          /* the box whole in its narrow column (UMS_SEL_W): with the cells' room beside it, it ran over -- cut, with "…" after it */
 #ums-table .d-s, #ums-table.ds-date td.c-date .d-l, #ums-table.ds-value_date td.c-value_date .d-l { display:none; }

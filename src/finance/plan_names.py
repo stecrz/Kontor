@@ -137,7 +137,7 @@ def _move_growth(growth: dict, was: dict, now: dict) -> bool:
     for at in (1, 2):
         for k in [k for k in growth if k not in was]:
             held = [u for u in was if u in now and was[u][at] == k]
-            if any(now[u][at] != k for u in held):
+            if held and set(held) != {u for u in now if now[u][at] == k}:           # (called differently now, or another account took its name: never that one's)
                 v = growth.pop(k)
                 for u in held:
                     if u not in done:

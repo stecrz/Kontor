@@ -95,6 +95,17 @@ class Follows(unittest.TestCase):
         a = self.move(plan(appreciation={"Privat / Auto": {"percent_pa": -10}}), before, now)
         self.assertEqual(a["appreciation"], {"a": {"percent_pa": -10}})
 
+    def test_growth_is_never_anothers_of_the_same_name(self):
+        """An account called for a while as another one: the growth under that name stays the other one's, also once it is called
+        differently again -- and the other one's own, should that be renamed first."""
+        named = lambda a, b: ds([account("a", a, "tangibles", "Privat / " + a), account("b", b, "liabilities", "Privat / " + b)])
+        for steps in ([("Auto", "Auto"), ("Auto", "Hauskredit")], [("Auto", "Auto"), ("Wagen", "Auto")], [("Auto", "Auto"), ("Wagen", "Hauskredit")]):
+            for growth in ({"Auto": {"percent_pa": -10}}, {"Privat / Auto": {"percent_pa": -10}}):
+                p, last = plan(appreciation=copy.deepcopy(growth)), named("Auto", "Kredit")
+                for step in steps:
+                    now = named(*step); plan_names.follow(p, last, now); last = now
+                self.assertEqual(p["areas"]["p"]["appreciation"], {"a": {"percent_pa": -10}}, (steps, growth))
+
     def test_an_area_and_a_property(self):
         """An area renamed in Kontor: the rows of the money to and from it; a property: its rent and its costs (a category there named
         alike in another section: untouched)."""

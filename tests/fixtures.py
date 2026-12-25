@@ -65,6 +65,9 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
        325538112,                   # night of 3.18.298 (suggestions): the only bookings of a counterparty with a category were ones the world put aside by chance
        629202913,                   # night of 3.18.299 (rule worlds): earlier month ends booked, a later one's cent of old waited only in the next run
        13495586, 529645357, 713054698,   # night of 3.18.299 (depreciation): declining, then 1 % a year -- longer than the 110 years the test asked for
+       96373390, 163863656, 240073178,   # night of 3.18.310 (planning): an account called for a while as another one took that one's growth with it
+       161115068, 407165414,        # ... one called for a while as another one's row ("Giro / Tilgung"): not said which was meant, by design
+       424240522,        # ... another account now called "Beteiligung an Muster GbR": its bookings read otherwise, by design
        593357220, 48780093, 355774929]   # night of 3.18.310 (planning): a loan called after the other area -- its name ties it to the payments there, the figures booked are others
 
 FOUND_ACCOUNTING: List[int] = []                      # tests/test_accounting.py
