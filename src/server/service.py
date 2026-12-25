@@ -87,7 +87,7 @@ import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
-from core import (ENTRY_LOCK, REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (DEFAULT_CONFIG, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
@@ -2362,6 +2362,44 @@ class App:
     def config_has_rules(self) -> bool:
         c = self.config
         return bool(c.get("loans") or c.get("companies") or c.get("areas") or c.get("real_estate"))
+
+    def setup_steps(self) -> Dict[str, dict]:
+        """How far the setup is, step by step -- the one place that says it: the page Einrichtung, the bar on the pages it leads
+        through and "Einrichtung prüfen" all show this, so they never say different things. Per step: done; open: how many of its
+        parts wait (accounts to confirm, areas proposed); findings: what check_config found for its page (an error: not done).
+        From the state read last -- MoneyMoney is not asked. The page adds what only it knows (Kontor opened as an app, the
+        assistant's model)."""
+        cfg, led = self.config, self.ledger
+        ui, kf, rc, tax_cfg = (cfg.get(k) or {} for k in ("ui", "cashflow", "receipts", "tax"))
+        std = DEFAULT_CONFIG["receipts"]
+        st = self.store.load_shared("state.json", {}) or {}
+        found: Dict[str, List[dict]] = {}
+        accounts = new = proposed = 0
+        if led is not None:
+            accounts = sum(1 for a in led.accounts.values() if not a.group)
+            check_config(led, self.categories_raw, cfg, found)
+            areas = bereiche_for(led, cfg)
+            new = len(konten_neu(led, cfg, areas, account_roles(led, cfg)))
+            proposed = 0 if cfg.get("areas") else len(areas)
+        done = {
+            "webapp": ui.get("webapp") is True,
+            "connect": accounts > 0,
+            "areas": bool(cfg.get("areas")),
+            "accounts": accounts > 0 and not new,
+            "history": bool(st.get("mm_history_src")),
+            "categories": kf.get("positions_confirmed") is True or bool(kf.get("positions")),
+            "rules": any(cfg.get(k) for k in ("loans", "companies", "account_mirrors", "counter_bookings")),
+            "properties": bool(cfg.get("real_estate") or cfg.get("investments")),
+            "tax": any(tax_cfg.get(k) for k in ("property_loans", "depreciation", "positions", "entities")),
+            "receipts": rc.get("folder_confirmed") is True or any((rc.get(k) or std[k]) != std[k] for k in ("folder", "subfolder")),
+            "iphone": (ui.get("bind") or "127.0.0.1") != "127.0.0.1",
+            "assistant": False}
+        waits = {"accounts": new, "areas": proposed}
+        out = {}
+        for k, ok in done.items():
+            bad = [f for f in found.get(k, []) if f["severity"] in ("error", "warning")]
+            out[k] = {"done": ok and not any(f["severity"] == "error" for f in bad), "open": waits.get(k, 0), "findings": bad}
+        return out
 
     # -- MoneyMoney-Stand zwischenspeichern ---------------------------------
     def _load_ledger_cache(self) -> None:
@@ -5350,7 +5388,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/r
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
                        "/api/confirm"))         # Face ID for a change from the iPhone whose passkey opened it (the real Kontor's devices)
 # ... and what it never answers (named, so that a request is never in no list at all)
-DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/transactions/manual/withdraw", "/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
+DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/transactions/manual/withdraw", "/api/setup", "/api/setup/steps", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
@@ -8085,6 +8123,8 @@ def make_handler(app: App):
                 txt = diagnose(app.store, app.data_dir, app.config, app.status(self._loopback()), mask_names=q.get("names") != "1")
                 return self._raw(200, txt.encode("utf-8"), "text/plain; charset=utf-8",
                                  {"Content-Disposition": 'attachment; filename="Kontor-Diagnose-%s.txt"' % date.today().isoformat()})
+            if path == "/api/setup/steps":
+                return self._json(200, {"steps": app.setup_steps()})
             if path == "/api/check/status":
                 return self._json(200, dict(getattr(app, "read_state", {"running": False}), now=time.time()))
             if path == "/api/update/status":
@@ -8968,7 +9008,7 @@ def make_handler(app: App):
                     app.request_rebuild("connection checked")      # Auswertung auf den frischen Stand bringen (im Hintergrund)
                     findings = check_config(ledger, app.categories_raw, app.config)
                     return self._json(200, {"available": True, "findings": findings, "accounts": account_tree(ledger, app.config),
-                                            "categories": app.categories()})
+                                            "categories": app.categories(), "steps": app.setup_steps()})
                 finally:
                     app.check_lock.release()
             if path == "/api/sync/look":

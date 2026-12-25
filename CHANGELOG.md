@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.334 (2026-12-25 19:03)
+- Einrichtung: der nächste nötige Schritt groß oben, mit Fortschritt; Optionales getrennt darunter
+- Einrichtung: abschließen nennt, was noch fehlt, als Links
+- Einrichtung: Stand jedes Schritts immer wie „Einrichtung prüfen“, Funde direkt am Schritt
+- Einrichtung: fertig eingerichtet zeigt sie nur, was neu dazugekommen ist
+
 ## 3.18.333 (2026-12-25 18:55)
 - Entwicklung: Nach fremden Versionen dauert das Nachprüfen nur noch wenige Minuten statt gut zehn
 

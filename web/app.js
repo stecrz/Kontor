@@ -1224,7 +1224,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL, STEPS});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -2607,47 +2607,92 @@ function ovWealth(D, W, H) {
 }
 
 // ---------------------------------------------------------------- Einrichtung (modular)
+// The steps, in the order of the tabs they lead to: the needed ones and the optional ones are counted and walked through apart.
+// How far each is says the service (/api/setup/steps, App.setup_steps -- the check says the same); here: what only this page knows.
 const MODULES = [
-  {id: 'webapp', t: t('mod_webapp'), d: t('mod_webapp_d'), done: () => APP_MODE || !!((S.CFG || {}).ui || {}).webapp, href: '#settings', optional: true},
-  {id: 'connect', t: t('mod_connect'), d: t('moneymoney_laeuft_und_ist_entsperrt'), done: () => S.KONTEN.length > 0, href: '#settings/moneymoney'},
-  {id: 'areas', t: t('mod_areas'), d: t('welche_konten_gehoeren_zusammen_privat'), done: () => (S.CFG.areas || []).length > 0 || !!S.DATA, href: '#accounts/areas'},
-  {id: 'accounts', t: t('mod_accounts'), d: t('jedes_konto_bestaetigen_bereich_und'), done: () => !!S.DATA && !((S.DATA.accounts_new || []).length), href: '#accounts'},
-  {id: 'history', t: t('mod_history'), d: t('bisherigen_verlauf_aller_konten_einmal'), done: () => !!((S.STATUS || {}).moneymoney || {}).history, href: '#accounts/history', optional: true},
-  {id: 'categories', t: t('mod_categories'), d: t('kategorien_auswaehlen_d'), done: () => positionsConfirmed(), href: '#accounts/positions'},
-  {id: 'rules', t: t('mod_rules'), d: t('darlehen_spiegeln_und_verzinsen_beteil'), done: () => hasRules(), href: '#accounts/rules', optional: true},
-  {id: 'properties', t: t('investitionen'), d: t('kalkulationen_anlegen_mit_konten_und'), done: () => (S.CFG.real_estate || []).length + (S.CFG.investments || []).length > 0, href: '#properties', optional: true},
-  {id: 'tax', t: t('mod_tax'), d: t('vermietungskategorie_darlehen_objekt_a'), done: () => ['property_loans', 'depreciation', 'positions', 'entities'].some(k => Object.keys((S.CFG.tax || {})[k] || {}).length), href: '#accounts/tax', optional: true},
-  {id: 'receipts', t: t('mod_receipts'), d: t('belegordner_und_ablagemuster_belege_zu'), done: () => !!(S.CFG.receipts || {}).folder_confirmed, href: '#settings/receipts', optional: true},
-  {id: 'iphone', t: t('mod_iphone'), d: t('zugriff_vom_iphone_d'), done: () => (((S.CFG || {}).ui || {}).bind || '127.0.0.1') !== '127.0.0.1', href: '#settings/access', optional: true},
-  {id: 'assistant', t: t('ki_assistent_lang'), d: t('mod_assistant_d'), done: () => asOn() && !!(AS.st || {}).ready, href: '#settings/assistant', optional: true},
+  {id: 'webapp', t: t('mod_webapp'), d: t('mod_webapp_d'), here: () => APP_MODE || !!((S.CFG || {}).ui || {}).webapp, href: '#settings', optional: true},
+  {id: 'connect', t: t('mod_connect'), d: t('moneymoney_laeuft_und_ist_entsperrt'), href: '#settings/moneymoney', waits: () => mmWaits()},
+  {id: 'areas', t: t('mod_areas'), d: t('welche_konten_gehoeren_zusammen_privat'), href: '#accounts/areas', waits: n => n ? tn('schritt_bereiche', n) : ''},
+  {id: 'accounts', t: t('mod_accounts'), d: t('jedes_konto_bestaetigen_bereich_und'), href: '#accounts', waits: n => n ? tn('schritt_konten', n) : ''},
+  {id: 'history', t: t('mod_history'), d: t('bisherigen_verlauf_aller_konten_einmal'), href: '#accounts/history', optional: true},
+  {id: 'categories', t: t('mod_categories'), d: t('kategorien_auswaehlen_d'), href: '#accounts/positions', waits: () => S.KONTEN.length ? t('schritt_positionen') : ''},
+  {id: 'rules', t: t('mod_rules'), d: t('darlehen_spiegeln_und_verzinsen_beteil'), href: '#accounts/rules', optional: true},
+  {id: 'properties', t: t('investitionen'), d: t('kalkulationen_anlegen_mit_konten_und'), href: '#properties', optional: true},
+  {id: 'tax', t: t('mod_tax'), d: t('vermietungskategorie_darlehen_objekt_a'), href: '#accounts/tax', optional: true},
+  {id: 'receipts', t: t('mod_receipts'), d: t('belegordner_und_ablagemuster_belege_zu'), href: '#settings/receipts', optional: true},
+  {id: 'iphone', t: t('mod_iphone'), d: t('zugriff_vom_iphone_d'), href: '#settings/access', optional: true},
+  {id: 'assistant', t: t('ki_assistent_lang'), d: t('mod_assistant_d'), here: () => asOn() && !!(AS.st || {}).ready, href: '#settings/assistant', optional: true},
 ];
-// the cash flow positions are filled in by Kontor's proposals; the step is done once you took them over (or chose one yourself)
-const positionsConfirmed = () => { const kf = (S.CFG || {}).cashflow || {}; return kf.positions_confirmed === true || Object.keys(kf.positions || {}).length > 0; };
+const STEPS = {by: {}};          // what the service said last: per step {done, open, findings}
+const stepsTake = r => { if (r && r.steps) STEPS.by = r.steps; };
+const stepsLoad = async () => stepsTake(await api('/api/setup/steps'));
+const stepSaid = m => STEPS.by[m.id] || {done: false, open: 0, findings: []};
+const stepBad = m => stepSaid(m).findings.some(f => f.severity === 'error');          // does not fit MoneyMoney any more: never "done"
+const stepDone = m => !stepBad(m) && (stepSaid(m).done || !!(m.here && m.here()));
+const stepWaits = m => !stepDone(m) && !stepBad(m) && m.waits ? m.waits(stepSaid(m).open) : '';
+const stepsNeeded = () => MODULES.filter(m => !m.optional), stepsOptional = () => MODULES.filter(m => m.optional);
+const mmWaits = () => { const m = (S.STATUS || {}).moneymoney || {}; return t(!m.running ? 'schritt_mm_aus' : m.locked === true ? 'schritt_mm_zu' : 'schritt_mm'); };
+const setupMissing = () => stepsNeeded().filter(m => !stepDone(m));
 // the setup stays in the menu (and guides from step to step) until you close it yourself: "Einrichtung abschließen"
 const nextModule = id => MODULES[MODULES.findIndex(m => m.id === id) + 1];          // the next step of the setup
-const setupMissing = () => MODULES.some(m => !m.optional && !m.done());
 const setupOpen = () => !((S.CFG || {}).ui || {}).setup_done;          // (also before the settings have arrived, just after signing in)
-function vEinrichtung() {
-  let h = `<div class="lang-pick" data-ex="setup.language"><label for="w-lang" class="small muted">${t('sprache_label')}</label><select id="w-lang">${langOpts()}</select></div>${S.KONTEN.length ? '' : `<div class="note">${t('noch_keine_konten_aus_moneymoney')}</div>`}<div class="setup-list" data-ex="setup.steps">`;
-  MODULES.forEach((m, i) => {
-    const ok = m.done();
-    h += `<div class="srow ${ok ? 'done' : ''}"><div class="n">${ok ? '✓' : i + 1}</div><div class="b"><div class="t">${esc(m.t)}<span class="pill ${ok ? 'ok' : (m.optional ? 'neutral' : 'warn')}">${ok ? t('eingerichtet') : (m.optional ? t('optional') : t('offen'))}</span></div><div class="d">${m.id === 'webapp' ? webappStep(ok) : esc(m.d)}</div></div><div class="a">${setupAction(m, ok)}</div></div>`;
-  });
-  h += '</div>';
-  const miss = setupMissing(), close = setupOpen()
-    ? `<button id="setup-done" ${miss ? `disabled title="${esc(t('einrichtung_erst_noetige'))}"` : `title="${esc(t('einrichtung_abschliessen_tip'))}"`}>${t('einrichtung_abschliessen')}</button>`
-    : `<button id="setup-again" class="secondary" title="${esc(t('einrichtung_wieder_tip'))}">${t('einrichtung_wieder')}</button>`;
-  h += `<div data-ex="setup.finish"><div class="actions">${close}<span class="act-hq"><button id="check-btn" class="secondary">${t('einrichtung_pruefen')}</button>${hq('einrichtung_knoepfe')}</span></div><div id="findings-e" class="findings"></div></div>`;
-  if (!S.DATA) h += `<div class="card" data-ex="setup.report"><h3>${t('erste_auswertung_erstellen')}</h3><div class="small muted">${t('liest_alle_umsaetze_aus_moneymoney')}</div><div class="actions"><button id="w-report" class="small">${t('auswertung_erstellen')}</button></div></div>`;
-  return h;
+// closed: the page shows only what is new -- a step that came with an update (none of those there when it was closed; closed
+// before that was kept: the first twelve), accounts new in MoneyMoney, what no longer fits it
+const SETUP_FIRST = ['webapp', 'connect', 'areas', 'accounts', 'history', 'categories', 'rules', 'properties', 'tax', 'receipts', 'iphone', 'assistant'];
+const setupKnown = () => { const k = ((S.CFG || {}).ui || {}).setup_known; return new Set(Array.isArray(k) ? [...SETUP_FIRST, ...k] : SETUP_FIRST); };
+const setupUnseen = () => { const k = setupKnown(); return MODULES.filter(m => !k.has(m.id)); };
+const setupNews = () => { const k = setupKnown(); return MODULES.filter(m => !k.has(m.id) || stepBad(m) || (m.id === 'accounts' && stepSaid(m).open > 0)); };
+// what the check found for a step (only what needs a look), and a step as one row
+function stepFindings(m) {
+  const f = stepSaid(m).findings; if (!f.length) return '';
+  return `<div class="findings">${f.slice(0, 6).map(x => `<div class="${x.severity === 'error' ? 'error' : 'warning'}">${esc(x.text)}</div>`).join('')}${f.length > 6 ? `<div class="hint">${tn('schritt_weitere', f.length - 6)}</div>` : ''}</div>`;
 }
-// a step's button: its page ("Einrichten", once done "Anpassen"); step 1 opens the Mac app or installs Kontor as an app where that
-// is still to do here -- and leads to Einstellungen -> Allgemein (appearance, colour scheme) once done
+const stepMark = (m, n) => stepBad(m) ? `<span class="n bad" role="img" aria-label="${esc(t('schritt_pruefen'))}">!</span>` : stepDone(m) ? `<span class="n" role="img" aria-label="${esc(t('eingerichtet'))}">✓</span>`
+  : `<span class="n${n ? '' : ' none'}" role="img" aria-label="${esc((n ? n + ', ' : '') + (m.optional ? t('optional') : t('offen')))}">${n || ''}</span>`;
+function stepRow(m, n, w) {          // w: what waits there, where the row is what counts now (new since the setup was closed)
+  const ok = stepDone(m);
+  return `<div class="srow${ok ? ' done' : ''}" data-step="${m.id}">${stepMark(m, n)}<div class="t">${esc(m.t)}</div><div class="d">${m.id === 'webapp' ? webappStep(ok) : esc(m.d)}${w ? ` <span class="w">${esc(w)}</span>` : ''}</div><div class="a">${setupAction(m, ok)}</div>${stepFindings(m)}</div>`;
+}
+const stepLinks = ms => ms.map(m => `<a href="${m.href}">${esc(m.t)}</a>`).join(', ');
+async function vEinrichtung() {
+  await stepsLoad();
+  const check = `<span class="act-hq"><button id="check-btn" class="secondary">${t('einrichtung_pruefen')}</button>${hq('einrichtung_knoepfe')}</span>`;
+  const all = () => { const need = stepsNeeded(); return need.map((m, i) => stepRow(m, i + 1)).join('') + stepsOptional().map(m => stepRow(m)).join(''); };
+  if (!setupOpen()) {
+    const news = setupNews();
+    return `<div data-ex="setup.news">` + (news.length ? `<div class="sec-head"><h2>${t('einrichtung_neu')}</h2>${setupUnseen().length ? `<button id="setup-seen" class="ghost small" title="${esc(t('einrichtung_gesehen_tip'))}">${t('einrichtung_gesehen')}</button>` : ''}</div><div class="setup-list">${news.map(m => stepRow(m, 0, stepWaits(m))).join('')}</div>`
+      : `<div class="setup-list"><div class="srow done all"><span class="n" aria-hidden="true">✓</span><div class="t">${t('einrichtung_nichts_neu')}</div></div></div>`) + '</div>'
+      + `<details class="setup-all" data-keep="setup-all"${keepOpen('setup-all')}><summary>${t('einrichtung_alle')}</summary><div class="setup-list" data-ex="setup.steps">${all()}</div></details>`
+      + `<div data-ex="setup.finish"><div class="actions">${check}<button id="setup-again" class="secondary" title="${esc(t('einrichtung_wieder_tip'))}">${t('einrichtung_wieder')}</button></div><div id="findings-e" class="findings"></div></div>`;
+  }
+  const need = stepsNeeded(), miss = setupMissing(), next = miss[0], done = need.length - miss.length;
+  // the next needed step, large, with the one button that counts now -- all done: closing the setup
+  const n = next ? need.indexOf(next) + 1 : 0, w = next ? stepWaits(next) : '';
+  const big = next
+    ? `<div class="srow next" data-step="${next.id}">${stepMark(next, n)}<div class="t">${t('einrichtung_naechstes', esc(next.t))}</div><div class="d">${esc(next.d)}${w ? `<div class="w">${esc(w)}</div>` : ''}</div><div class="a"><a href="${next.href}"><button>${stepBad(next) ? t('anpassen') : t('einrichten')}</button></a></div>${stepFindings(next)}</div>`
+    : `<div class="srow next done"><span class="n" aria-hidden="true">✓</span><div class="t">${t('einrichtung_noetiges_fertig')}</div><div class="d">${t('einrichtung_noetiges_fertig_d')}</div><div class="a"><button id="setup-done" title="${esc(t('einrichtung_abschliessen_tip'))}">${t('einrichtung_abschliessen')}</button></div></div>`;
+  const said = t('einrichtung_fortschritt', done, need.length);
+  return `<div class="setup-top"><div class="setup-prog" data-ex="setup.progress"><span id="setup-said">${said}</span><div class="prog" role="progressbar" aria-labelledby="setup-said" aria-valuemin="0" aria-valuemax="${need.length}" aria-valuenow="${done}"><i style="width:${(100 * done / need.length).toFixed(0)}%"></i></div></div>
+    <div class="lang-pick" data-ex="setup.language"><label for="w-lang" class="small muted">${t('sprache_label')}</label><select id="w-lang">${langOpts()}</select></div></div>
+    <div class="setup-list" data-ex="setup.steps" id="setup-needed">${big}${need.filter(m => m !== next).map(m => stepRow(m, need.indexOf(m) + 1)).join('')}</div>`
+    + (!S.DATA && S.KONTEN.length ? `<div class="card" data-ex="setup.report"><h3>${t('erste_auswertung_erstellen')}</h3><div class="small muted">${t('liest_alle_umsaetze_aus_moneymoney')}</div><div class="actions"><button id="w-report" class="small secondary">${t('auswertung_erstellen')}</button></div></div>` : '')
+    + `<h2>${t('einrichtung_optional')}</h2><div class="setup-list" data-ex="setup.steps" id="setup-optional">${stepsOptional().map(m => stepRow(m)).join('')}</div>`
+    + `<div data-ex="setup.finish"><div class="actions">${next ? `<button id="setup-done" disabled>${t('einrichtung_abschliessen')}</button>` : ''}${check}${next ? `<span class="small" id="setup-missing">${t('einrichtung_fehlt')} ${stepLinks(miss)}</span>` : ''}</div><div id="findings-e" class="findings"></div></div>`;
+}
+// the check, said below its button: the steps above show the same (one state: App.setup_steps)
+function setupChecked(n) {
+  const bad = MODULES.filter(m => stepSaid(m).findings.length), open = setupMissing().filter(m => !bad.includes(m)), el = $('#findings-e'); if (!el) return;
+  const all = tn('einrichtung_geprueft', n);
+  el.innerHTML = bad.length || (open.length && setupOpen()) ? `<div class="warning">${all}${bad.length ? ` ${t('einrichtung_zu_pruefen')} ${stepLinks(bad)}.` : ''}${open.length && setupOpen() ? ` ${t('einrichtung_fehlt')} ${stepLinks(open)}.` : ''}</div>`
+    : `<div class="ok">${all} ${t('einrichtung_alles_gut')}</div>`;
+}
+// a step's button: its page ("Einrichten", once done "Anpassen"); "App und Design" opens the Mac app or installs Kontor as an app
+// where that is still to do here -- and leads to Einstellungen -> Allgemein (appearance, colour scheme) once done
 function setupAction(m, ok) {
-  const page = `<a href="${m.href}"><button class="small ${ok ? 'secondary' : ''}">${ok ? t('anpassen') : t('einrichten')}</button></a>`;
+  const page = `<a href="${m.href}"><button class="small ${ok ? 'ghost' : 'secondary'}">${ok || stepBad(m) ? t('anpassen') : t('einrichten')}</button></a>`;
   if (m.id !== 'webapp') return page;
-  if (!SHELL && macApp() && macApp().ready) return `<button id="mac-app-open" class="small">${t('mac_app_oeffnen')}</button>${ok ? page : ''}`;
-  if (INSTALL_PROMPT && !ok) return `<button id="webapp-install" class="small">${t('als_app_installieren')}</button>`;
+  if (!SHELL && macApp() && macApp().ready) return `<button id="mac-app-open" class="small secondary">${t('mac_app_oeffnen')}</button>${ok ? page : ''}`;
+  if (INSTALL_PROMPT && !ok) return `<button id="webapp-install" class="small secondary">${t('als_app_installieren')}</button>`;
   return page;
 }
 function mmhStep1(st) {
@@ -12654,7 +12699,7 @@ async function route() {
   if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; S.uf.mit_beleg = !S.uf.ohne_beleg && p.get('with_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
   NAV.at = location.hash; navShow();
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview'}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
-  { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
+  { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup' && !setupUnseen().length)); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
@@ -12682,7 +12727,7 @@ async function route() {
     else if (S.tab === 'bookings') h = vBuchungen(await api('/api/runs'));
     else if (S.tab === 'tax') h = vSteuer();
     else if (S.tab === 'properties') h = vImmobilien(S.sub);
-    else if (S.tab === 'setup') h = vEinrichtung(S.sub);
+    else if (S.tab === 'setup') h = await vEinrichtung();
     else if (S.tab === 'accounts') h = await vKontenRegeln();
     else if (S.tab === 'transactions') h = await vUmsaetze();
     else if (S.tab === 'categories') h = await vKategorien();
@@ -12957,7 +13002,7 @@ function bind(main) {
     let r; try { r = await api('/api/check', {}); } catch (e) { stop(); wc.classList.remove('busy'); wc.disabled = false; if (busy) busy.classList.add('hidden'); showFindings($('#w-findings'), [], e.message, 'error'); return; }
     stop();
     if (!r.available) { wc.classList.remove('busy'); wc.disabled = false; if (busy) busy.classList.add('hidden'); showFindings($('#w-findings'), [], r.text, 'error'); return; }
-    S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; VB.checked = location.hash; await softRoute(); showFindings($('#w-findings'), r.findings, t('verbindung_steht') + r.accounts.length + t('konten_gelesen'), 'ok'); });
+    S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; VB.checked = location.hash; await softRoute(); showFindings($('#w-findings'), r.findings, t('verbindung_steht') + r.accounts.filter(k => !k.group).length + t('konten_gelesen'), 'ok'); });
   const wr = $('#w-report', main); if (wr) wr.addEventListener('click', () => rebuildReport(true));
   const ed = $('#e-dock', main); if (ed) ed.addEventListener('change', () => { try { LS.set('kontor.dock', ed.value); } catch (e) {} statusMini(); });
   const et = $('#e-theme', main); if (et) et.addEventListener('change', () => { try { LS.set('kontor.theme', et.value); } catch (e) {} applyTheme(et.value); route(); });
@@ -13446,10 +13491,15 @@ function bind(main) {
     DIRTY.leave = async () => { if (run) await run; open().forEach(i => { i.dataset.typed = '2'; }); if (open().length) await start(); };
   }
   const bs = $('#e-bl-sub', main); if (bs) bs.addEventListener('input', () => { const why = subPatternProblem(bs.value.trim()); bs.classList.toggle('invalid', !!why); bs.title = why; });
-  for (const [id, done] of [['#setup-done', true], ['#setup-again', false]]) { const b = $(id, main); if (b) b.addEventListener('click', async () => {
-    const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.ui = Object.assign({}, cfg.ui, {setup_done: done});
-    await saveConfig(cfg, $('#findings-e', main), false, null, false, () => { if (done) go('#overview'); else route(); }); }); }
-  const cb = $('#check-btn', main); if (cb) cb.addEventListener('click', async () => { toast(t('pruefe')); let r; try { r = await api('/api/check', {}); } catch (e) { showFindings($('#findings-e'), [], e.message, 'error'); return; } if (!r.available) { showFindings($('#findings-e'), [], r.text, 'error'); return; } S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; showFindings($('#findings-e'), r.findings, t('geprueft_gegen_den_aktuellen_stand') + r.accounts.length + t('konten_klammer_zu'), 'ok'); });
+  // closed: the steps there now are known (a later one shows as new); "Ausblenden" says it of those that came since
+  for (const [id, done] of [['#setup-done', true], ['#setup-again', false], ['#setup-seen', true]]) { const b = $(id, main); if (b) b.addEventListener('click', async () => {
+    const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.ui = Object.assign({}, cfg.ui, {setup_done: done}, done ? {setup_known: MODULES.map(m => m.id)} : {});
+    await saveConfig(cfg, $('#findings-e', main), false, null, false, () => { if (id === '#setup-done') go('#overview'); else route(); }); }); }
+  const cb = $('#check-btn', main); if (cb) cb.addEventListener('click', async () => {
+    toast(t('pruefe')); let r; try { r = await api('/api/check', {}); } catch (e) { showFindings($('#findings-e'), [], e.message, 'error'); return; }
+    if (!r.available) { showFindings($('#findings-e'), [], r.text, 'error'); return; }
+    S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; if (S.tab !== 'setup') return;
+    await route(); setupChecked(r.accounts.filter(k => !k.group).length); });
   const ap = $('#add-pos', main); if (ap) ap.addEventListener('click', e => { e.target.insertAdjacentHTML('beforebegin', posRow('', '')); bindDel(main); });
   const vrb = $('#vat-rates', main); if (vrb) { vatRatesLoad(vrb); $$('select.vat-mode', main).forEach(x => x.addEventListener('change', () => vatRatesLoad(vrb))); }
   const pw = $('#pw-save', main); if (pw) pw.addEventListener('click', async () => { try { const neu = $('#pw-neu').value; if (neu !== $('#pw-neu2').value) return toast(t('passwoerter_ungleich'), 4000);

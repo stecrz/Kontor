@@ -94,7 +94,7 @@ ACTS = frozenset(("/api/lock", "/api/password", "/api/reset", "/api/uninstall", 
                   # the settings themselves: every value of every setting is test_settings_values' (places on this Mac among them)
                   "/api/config", "/api/package/import", "/api/assistant/settings", "/api/backup/restore", "/api/receipts/link"))
 EVERY = sorted(service.DEMO_GET | service.DEMO_POST | service.DEMO_NEVER)
-GETS = sorted(service.DEMO_GET | {"/api/log", "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/devices", "/api/update/status",
+GETS = sorted(service.DEMO_GET | {"/api/log", "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/devices", "/api/update/status", "/api/setup/steps",
                                    "/api/history/mm-status", "/api/assistant/memory", "/api/diagnostics", "/api/properties/file", "/api/investments/file",
                                    "/api/properties/documents", "/api/investments/documents"})
 POSTS = sorted(p for p in EVERY if p not in service.DEMO_GET or p in service.DEMO_POST)
