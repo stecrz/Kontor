@@ -716,6 +716,12 @@ anhängen – nie löschen.
   daran. Der Abschluss nennt, was fehlt, als Links. Wer schon eingerichtet hat, sieht nur, was neu dazugekommen ist: neue
   Schritte nach einem Update, neue Konten, was nicht mehr passt. Keine neuen Einstellungen, nichts doppelt abgelegt.
   (umgesetzt in 3.18.334)
+- **Einrichtung: eine Leiste auf allen Seiten** (Nutzer, 2026-12-25): Der Weg von Schritt zu Schritt war je Seite anders gelöst
+  (Knöpfe unten, Knopf oben, schmale Zeile). Jetzt auf jeder Zielseite dieselbe schmale Leiste unter dem Titel: „Schritt n von m“,
+  was auf dieser Seite offen ist, „Zurück“, „Weiter“. Nötige und optionale Schritte sind je ein eigener Weg. „Weiter“ erledigt,
+  was der Schritt braucht (Konten lesen, speichern, übernehmen), und geht dann weiter – ein Knopf statt „Speichern und weiter: …“
+  und „Übernehmen und weiter: …“ (abgelöst). Weg ist sie, sobald die Einrichtung abgeschlossen oder eine andere Seite geöffnet
+  ist. (umgesetzt in 3.18.350)
 - **Planung nicht in der Einrichtung** (Nutzer, 2026-11-27, auf Empfehlung): Grund wie beim Abgleich – ihre Annahmen (Horizont,
   Inflation, Steigerungen) haben Standardwerte, der Schritt galt mit der ersten Auswertung von selbst als „eingerichtet“, ohne
   dass man etwas tat; die Seite ist noch ALPHA, ihre Annahmen prüft man auf ihr selbst. (umgesetzt in 3.17.110)
@@ -2402,8 +2408,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
 - Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen bis zu 0,4 s über der Anmeldung (ohne Daten); am iPhone verlangt die
   Offline-Ansicht nach jeder Sperre wieder das Passwort.
-- Einrichtung: der Weg von Schritt zu Schritt ist je Seite anders gelöst (Knöpfe unten, Knopf oben, schmale Zeile) –
-  vereinheitlichen.
 - Tests, die unter Last wackeln: `test_update_install_from_archive` (teilt den Temp-Ordner mit parallelen Läufen),
   `BrowserTest.test_ui` (Zeitgrenze 10 s am Verlaufsfenster), die Bedeutungssuche in `test_memory`.
 

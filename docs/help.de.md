@@ -96,12 +96,14 @@ Die **Einrichtung** ist ein geführter Weg durch genau diese Seiten, die du alle
 
 ![Einrichtung](img/de/setup.png)
 
+Auf jeder dieser Seiten steht unter dem Titel dieselbe schmale Leiste: „Schritt 2 von 4“ (ein Klick führt zurück zur Einrichtung), was dort noch offen ist, **Zurück** und **Weiter**. „Weiter“ erledigt gleich, was der Schritt braucht – liest die Konten, speichert die Bereiche, bestätigt die Konten, übernimmt die Positionen –, und geht dann zur nächsten Seite; was fehlt, steht auf der Seite. Die Leiste verschwindet, sobald du die Einrichtung abschließt oder eine andere Seite öffnest (die Hilfe kannst du zwischendurch lesen).
+
 Nötig – die Schritte bauen aufeinander auf:
 
 1. **MoneyMoney** – MoneyMoney läuft und ist entsperrt; macOS fragt beim ersten Mal, ob Kontor MoneyMoney steuern darf (Automation). Erlauben.
 2. **Bereiche** – welche Konten zusammengehören. Kontor schlägt je Gruppe der obersten Ebene einen vor; erledigt, sobald gespeichert.
 3. **Konten** – Bereich, Position und Verlauf jedes Kontos bestätigen.
-4. **Cashflow-Positionen** – wo jede Kategorie zählt; mit einer Empfehlung für deine Kategorien in MoneyMoney. Kontor füllt jede Kategorie mit einem Vorschlag; prüfe sie und übernimm sie mit **Übernehmen und weiter**.
+4. **Cashflow-Positionen** – wo jede Kategorie zählt; mit einer Empfehlung für deine Kategorien in MoneyMoney. Kontor füllt jede Kategorie mit einem Vorschlag; prüfe sie und übernimm sie mit **Weiter**.
 
 Optional: **App und Design** – Kontor in einem eigenen Fenster („Mac-App öffnen“, im Dock behalten und dort weitermachen, siehe [Als App](#app); „Anpassen“ führt zu Einstellungen → Allgemein mit Erscheinungsbild und Farbschema) –, **Historische Kontostände** (den bisherigen Verlauf einmalig aus MoneyMoney übernehmen), **Buchungsregeln** (Darlehen, Beteiligungen, Kontenspiegel), **Investitionen**, **Steuer**, **Belege**, **iPhone-Zugriff** und **KI-Assistent**.
 

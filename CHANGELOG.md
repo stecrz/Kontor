@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.350 (2026-12-25 21:09)
+- Einrichtung: auf jeder Seite dieselbe schmale Leiste – Schritt n von m, was dort offen ist, Zurück, Weiter
+- Einrichtung: „Weiter“ speichert, liest oder übernimmt gleich, was der Schritt braucht
+- Einrichtung: Die Leiste verschwindet, sobald die Einrichtung abgeschlossen oder verlassen ist
+
 ## 3.18.349 (2026-12-25 20:56)
 - Schnellsuche: findet Umsätze nach Name, Zweck, Betrag („1.200“, „1200,50“) und Tag und öffnet genau diesen Umsatz; „Alle unter Umsätze & Belege“ zeigt die ganze Liste
 - Schnellsuche: findet Belege nach Dateiname, Händler, Betrag und Datum und öffnet sie

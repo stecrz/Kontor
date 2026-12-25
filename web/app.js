@@ -816,6 +816,7 @@ async function api(path, body, method, netMode, renewed, confirm, waited) {
   if (!S.csrf && auth !== AUTH.n && path !== '/api/session' && !SIGN_IN.includes(path)) { const e = new Error(t('nicht_angemeldet')); e.status = 401; e.stale = true; throw e; }
   if (typed) for (const [el, v] of typed) if (TYPED.has(el)) TYPED.set(el, v);
   if (opts.method !== 'GET' && data && data.report === 'requested') afterRebuild(data);
+  if (WALK.on && opts.method !== 'GET') walkSoon();
   return data;
 }
 // ---------------------------------------------------------------- Passkeys: an iPhone added at the Mac, Face ID
@@ -1227,9 +1228,9 @@ const WIPE_KEEP = {
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
-  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
+  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL, STEPS});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW, DL, STEPS, WALK});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1268,7 +1269,7 @@ function lockWipe() {
   WIPE.done = true; WIPE.kept = null; WIPE.drawer = false;
   if (FIND.open) findBar(false);
   freePlace(); mainSet(''); closeDrawer(); $('#drawer').innerHTML = ''; $('#assist').innerHTML = '';
-  $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = '';
+  $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = ''; { const b = $('#setup-bar'); b.innerHTML = ''; b.classList.add('hidden'); }
   { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
   [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
@@ -1920,6 +1921,7 @@ function morphKids(a, b) {
 const proposalsN = l => !l ? 0 : Array.isArray(l.proposals) ? l.proposals.length : (+l.proposals_n || 0);
 function statusMini() {
   const st = S.STATUS; if (!st) return;
+  setupBar();          // (what it says of MoneyMoney)
   const mm = mmState(st), m = st.moneymoney || {}, b = st.report || {}, l = st.last_run, ba = m.bank_fetch;
   const zeile = (k, v, title) => `<div class="sm-row"${title ? ' title="' + esc(title) + '"' : ''}><span>${k}</span><b>${v}</b></div>`;
   let h = `<div class="sm-head"><span class="dot ${mm.cls}"></span>${mm.text} ${hq('abgleich')}</div>`;
@@ -2623,18 +2625,18 @@ function ovWealth(D, W, H) {
 // The steps, in the order of the tabs they lead to: the needed ones and the optional ones are counted and walked through apart.
 // How far each is says the service (/api/setup/steps, App.setup_steps -- the check says the same); here: what only this page knows.
 const MODULES = [
-  {id: 'webapp', t: t('mod_webapp'), d: t('mod_webapp_d'), here: () => APP_MODE || !!((S.CFG || {}).ui || {}).webapp, href: '#settings', optional: true},
-  {id: 'connect', t: t('mod_connect'), d: t('moneymoney_laeuft_und_ist_entsperrt'), href: '#settings/moneymoney', waits: () => mmWaits()},
-  {id: 'areas', t: t('mod_areas'), d: t('welche_konten_gehoeren_zusammen_privat'), href: '#accounts/areas', waits: n => n ? tn('schritt_bereiche', n) : ''},
-  {id: 'accounts', t: t('mod_accounts'), d: t('jedes_konto_bestaetigen_bereich_und'), href: '#accounts', waits: n => n ? tn('schritt_konten', n) : ''},
-  {id: 'history', t: t('mod_history'), d: t('bisherigen_verlauf_aller_konten_einmal'), href: '#accounts/history', optional: true},
-  {id: 'categories', t: t('mod_categories'), d: t('kategorien_auswaehlen_d'), href: '#accounts/positions', waits: () => S.KONTEN.length ? t('schritt_positionen') : ''},
-  {id: 'rules', t: t('mod_rules'), d: t('darlehen_spiegeln_und_verzinsen_beteil'), href: '#accounts/rules', optional: true},
-  {id: 'properties', t: t('investitionen'), d: t('kalkulationen_anlegen_mit_konten_und'), href: '#properties', optional: true},
-  {id: 'tax', t: t('mod_tax'), d: t('vermietungskategorie_darlehen_objekt_a'), href: '#accounts/tax', optional: true},
-  {id: 'receipts', t: t('mod_receipts'), d: t('belegordner_und_ablagemuster_belege_zu'), href: '#settings/receipts', optional: true},
-  {id: 'iphone', t: t('mod_iphone'), d: t('zugriff_vom_iphone_d'), href: '#settings/access', optional: true},
-  {id: 'assistant', t: t('ki_assistent_lang'), d: t('mod_assistant_d'), here: () => asOn() && !!(AS.st || {}).ready, href: '#settings/assistant', optional: true},
+  {id: 'webapp', t: t('mod_webapp'), d: t('mod_webapp_d'), here: () => APP_MODE || !!((S.CFG || {}).ui || {}).webapp, href: '#settings', optional: true, waits: () => t('schritt_app')},
+  {id: 'connect', t: t('mod_connect'), d: t('moneymoney_laeuft_und_ist_entsperrt'), href: '#settings/moneymoney', waits: () => mmWaits(), does: n => t('schritt_liest', n)},
+  {id: 'areas', t: t('mod_areas'), d: t('welche_konten_gehoeren_zusammen_privat'), href: '#accounts/areas', waits: n => n ? tn('schritt_bereiche', n) : '', does: n => t('schritt_speichert', n)},
+  {id: 'accounts', t: t('mod_accounts'), d: t('jedes_konto_bestaetigen_bereich_und'), href: '#accounts', waits: n => n ? tn('schritt_konten', n) : '', does: n => t('schritt_speichert', n)},
+  {id: 'history', t: t('mod_history'), d: t('bisherigen_verlauf_aller_konten_einmal'), href: '#accounts/history', optional: true, waits: () => t('schritt_verlauf')},
+  {id: 'categories', t: t('mod_categories'), d: t('kategorien_auswaehlen_d'), href: '#accounts/positions', waits: () => S.KONTEN.length ? t('schritt_positionen') : '', does: n => t('schritt_uebernimmt', n)},
+  {id: 'rules', t: t('mod_rules'), d: t('darlehen_spiegeln_und_verzinsen_beteil'), href: '#accounts/rules', optional: true, waits: () => t('schritt_regel')},
+  {id: 'properties', t: t('investitionen'), d: t('kalkulationen_anlegen_mit_konten_und'), href: '#properties', optional: true, waits: () => t('schritt_investition')},
+  {id: 'tax', t: t('mod_tax'), d: t('vermietungskategorie_darlehen_objekt_a'), href: '#accounts/tax', optional: true, waits: () => t('schritt_steuer')},
+  {id: 'receipts', t: t('mod_receipts'), d: t('belegordner_und_ablagemuster_belege_zu'), href: '#settings/receipts', optional: true, waits: () => t('schritt_belege')},
+  {id: 'iphone', t: t('mod_iphone'), d: t('zugriff_vom_iphone_d'), href: '#settings/access', optional: true, waits: () => t('schritt_iphone')},
+  {id: 'assistant', t: t('ki_assistent_lang'), d: t('mod_assistant_d'), here: () => asOn() && !!(AS.st || {}).ready, href: '#settings/assistant', optional: true, waits: () => t('schritt_assistent')},
 ];
 const STEPS = {by: {}};          // what the service said last: per step {done, open, findings}
 const stepsTake = r => { if (r && r.steps) STEPS.by = r.steps; };
@@ -2647,7 +2649,6 @@ const stepsNeeded = () => MODULES.filter(m => !m.optional), stepsOptional = () =
 const mmWaits = () => { const m = (S.STATUS || {}).moneymoney || {}; return t(!m.running ? 'schritt_mm_aus' : m.locked === true ? 'schritt_mm_zu' : 'schritt_mm'); };
 const setupMissing = () => stepsNeeded().filter(m => !stepDone(m));
 // the setup stays in the menu (and guides from step to step) until you close it yourself: "Einrichtung abschließen"
-const nextModule = id => MODULES[MODULES.findIndex(m => m.id === id) + 1];          // the next step of the setup
 const setupOpen = () => !((S.CFG || {}).ui || {}).setup_done;          // (also before the settings have arrived, just after signing in)
 // closed: the page shows only what is new -- a step that came with an update (none of those there when it was closed; closed
 // before that was kept: the first twelve), accounts new in MoneyMoney, what no longer fits it
@@ -2667,6 +2668,48 @@ function stepRow(m, n, w) {          // w: what waits there, where the row is wh
   return `<div class="srow${ok ? ' done' : ''}" data-step="${m.id}">${stepMark(m, n)}<div class="t">${esc(m.t)}</div><div class="d">${m.id === 'webapp' ? webappStep(ok) : esc(m.d)}${w ? ` <span class="w">${esc(w)}</span>` : ''}</div><div class="a">${setupAction(m, ok)}</div>${stepFindings(m)}</div>`;
 }
 const stepLinks = ms => ms.map(m => `<a href="${m.href}">${esc(m.t)}</a>`).join(', ');
+// The way through the setup: every page a step leads to has the same slim bar under its title -- where you are, what is still
+// open there, back and on. It comes with you from the page Einrichtung until you close the setup or leave its way (a page no
+// step leads to; the help may be read in between). "Weiter" first does what the step needs (WALK.take, set by the page as it is
+// drawn: the accounts read, the areas saved ...) -- then on; what keeps it from that stands on the page
+const WALK = {on: false, take: null, busy: false, html: '', tm: null};
+try { WALK.on = sessionStorage.getItem('kontor.setup') === '1'; } catch (e) {}          // (the page loaded anew on the way)
+const stepHere = () => S.tab === 'setup' ? undefined : MODULES.find(m => { const [tab, sub] = m.href.slice(1).split('/'); return S.tab === tab && (tab === 'properties' || (S.sub || '') === (sub || '')); });
+const walking = () => WALK.on && !!S.csrf && !!S.CFG && setupOpen() && !demoOn() && !!stepHere();
+const walkGroup = m => m.optional ? stepsOptional() : stepsNeeded();          // counted and walked through apart, as the page shows them
+const walkLoad = () => stepsLoad().then(setupBar, () => {});
+const walkSoon = () => { clearTimeout(WALK.tm); WALK.tm = setTimeout(() => { if (walking()) walkLoad(); }, 200); };          // something was changed (api): the bar follows
+function walkRoute() {          // another page (route)
+  const on = S.tab === 'setup' ? setupOpen() : WALK.on && setupOpen() && (S.tab === 'help' || !!stepHere());
+  if (on !== WALK.on) { WALK.on = on; try { sessionStorage.setItem('kontor.setup', on ? '1' : '0'); } catch (e) {} }
+  WALK.take = null; setupBar(); if (walking()) walkLoad();
+}
+function setupBar() {
+  const el = $('#setup-bar'), m = walking() ? stepHere() : null; let h = '';
+  if (m) {
+    const l = walkGroup(m), i = l.indexOf(m), to = x => x ? x.t : t('einrichtung_kurz'), bad = stepSaid(m).findings, ok = stepDone(m);
+    const says = bad.length ? `${t('einrichtung_zu_pruefen')} ${bad[0].text}${bad.length > 1 ? ' ' + tn('schritt_weitere', bad.length - 1) : ''}` : ok ? t('eingerichtet') : stepWaits(m) || t(S.KONTEN.length ? 'schritt_kein_bereich' : 'schritt_erst_mm');
+    h = `<a href="#setup" title="${esc(t('einrichtung_schritt_tip'))}">${t('einrichtung_schritt', i + 1, l.length)}${m.optional ? ` · ${t('optional')}` : ''}</a>`
+      + `<span class="w${stepBad(m) ? ' bad' : ok ? ' ok' : ''}" title="${esc(says)}">${esc(says)}</span>`
+      + `<span class="b"><button id="setup-back" class="small secondary" title="${esc(t('zurueck_zu', to(l[i - 1])))}">${t('nav_zurueck')}</button><button id="setup-next" class="small"${WALK.busy ? ' disabled' : ''} title="${esc(m.does && !ok ? m.does(to(l[i + 1])) : t('weiter_zu', to(l[i + 1])))}">${t('weiter')}</button></span>`;
+  }
+  el.classList.toggle('hidden', !h); if (h === WALK.html) return;
+  const f = el.contains(document.activeElement) ? document.activeElement.id : '';
+  el.innerHTML = WALK.html = h; if (f) { const b = $('#' + f); if (b) b.focus({preventScroll: true}); }          // (drawn anew under the keyboard: it stays there)
+}
+async function walkOn(d) {
+  const m = walking() ? stepHere() : null; if (!m || WALK.busy) return;
+  WALK.busy = true; setupBar();
+  try {
+    for (let i = 0; ROUTE_LIVE && i < 200; i++) await new Promise(ok => setTimeout(ok, 50));          // the page being drawn (anew): it says first what the step needs
+    if (!walking() || stepHere() !== m) return;
+    const l = walkGroup(m), n = l[l.indexOf(m) + d], on = () => go(n ? n.href : '#setup');
+    if (d < 0 || !WALK.take || (stepDone(m) && !DIRTY.on)) { on(); return; }
+    await WALK.take(on);
+    const f = stepHere() === m && $('#main .findings :is(.error, .warning)'); if (f) f.scrollIntoView({block: 'center'});
+  } finally { WALK.busy = false; setupBar(); }
+}
+$('#setup-bar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) walkOn(b.id === 'setup-back' ? -1 : 1); });
 async function vEinrichtung() {
   await stepsLoad();
   const check = `<span class="act-hq"><button id="check-btn" class="secondary">${t('einrichtung_pruefen')}</button>${hq('einrichtung_knoepfe')}</span>`;
@@ -2715,7 +2758,7 @@ function mmhStep1(st) {
 async function vMMHistorie() {
   let r = {}; try { r = await api('/api/sync'); } catch (e) {}
   const rest = depotSection(r) + histImportSection();
-  return setupNav('history') + `<div data-ex="accounts.history"><div data-ex="accounts.history.moneymoney"><h2>${t('verlauf_aus_mm_h')}${S.STATUS.local ? hq('mmhist') : ''}</h2>` + (S.STATUS.local ? vMMImport() : `<div class="note">${t('nur_direkt_am_mac_moeglich')}</div>`) + '</div>' + rest + '</div>';
+  return `<div data-ex="accounts.history"><div data-ex="accounts.history.moneymoney"><h2>${t('verlauf_aus_mm_h')}${S.STATUS.local ? hq('mmhist') : ''}</h2>` + (S.STATUS.local ? vMMImport() : `<div class="note">${t('nur_direkt_am_mac_moeglich')}</div>`) + '</div>' + rest + '</div>';
 }
 function histImportSection() {
   return `<div data-ex="accounts.history.import"><h2>${t('saldenverlauf_importieren_0', hq('verlauf_import'))}</h2><div class="note">${t('fuer_depots_und_konten_ohne')}</div>
@@ -2868,7 +2911,7 @@ function vBereicheEditor() {
   if (!(S.CFG.areas || []).length) list = list.map((b, i) => [b, i]).sort((x, y) => (!x[0].main_area - !y[0].main_area) || (!privateArea(x[0]) - !privateArea(y[0])) || x[1] - y[1]).map(x => x[0]);
   let h = `<div data-ex="accounts.areas"><div class="note">${t('bereiche_note', S.KONTEN.length ? '' : ` <b>${t('noch_keine_konten_geladen_zuerst')}</b>`)}</div><div class="list" id="bereiche">`;
   list.forEach((b, i) => { h += bereichForm(b, i); });
-  h += `</div><div class="actions"><button id="add-bereich" class="secondary">${t('bereich_hinzufuegen')}</button><button id="save-bereiche" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts" data-save="areas">${t('speichern_und_weiter_konten')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-b" class="findings"></div></div>`;
+  h += `</div><div class="actions"><button id="add-bereich" class="secondary">${t('bereich_hinzufuegen')}</button><button id="save-bereiche" class="${walking() ? 'secondary' : ''}">${t('speichern')}</button></div><div id="findings-b" class="findings"></div></div>`;
   return h;
 }
 function bereichForm(b, i) {
@@ -3042,7 +3085,7 @@ async function vKontenEditor() {
       <td><select class="k-show" title="${auto ? t('kein_bestand_und_kein_umsatz') + (cfg.balance.inactive_months ?? 12) + t('monaten') : t('mit_bestand_oder_umsatz_in') + (cfg.balance.inactive_months ?? 12) + t('monaten')}"><option value="">${t('nach_aktivitaet')}</option><option value="show" ${vis === 'show' ? 'selected' : ''}>${t('immer_anzeigen')}</option><option value="hide" ${vis === 'hide' ? 'selected' : ''}>${t('ausblenden')}</option></select></td>
       <td class="num ${(k.balance_amount || 0) < 0 ? 'neg' : 'pos'}">${FCur(k.balance_amount, k.currency)}</td></tr>`;
   }
-  h += `</tbody></table></div>${mrgEditor(leaves)}<div class="actions"><button id="save-konten" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts/history" data-save="accounts">${t('speichern_und_weiter_kontostaende_aus')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-k2" class="findings"></div><div class="small muted acct-legend">${t('konten_note')}</div></div>`;
+  h += `</tbody></table></div>${mrgEditor(leaves)}<div class="actions"><button id="save-konten" class="${walking() ? 'secondary' : ''}">${t('speichern')}</button></div><div id="findings-k2" class="findings"></div><div class="small muted acct-legend">${t('konten_note')}</div></div>`;
   return h;
 }
 // Konten zusammenfassen (shown as one row in the balance sheet, report.merged_accounts): a line per combination -- its name
@@ -11309,9 +11352,6 @@ const kp12 = r => {
   const a = (k, v) => `<a href="#" class="kp-tx ${v > 0 ? 'pos' : 'neg'}" data-tx="${k}" title="${esc(t(k === 'in' ? 'einnahmen' : 'ausgaben'))}">${FS0(v, '')}</a>`;
   return !r.in_12m && !r.out_12m ? `<a href="#" class="kp-tx" data-tx="12m">0</a>` : (r.in_12m ? a('in', r.in_12m) : '') + (r.out_12m ? a('out', r.out_12m) : '');
 };
-// while you set Kontor up: take the positions over as they stand (Kontor's proposals and your choices) and go on to the next step
-const kpNext = () => { const n = nextModule('categories'); return `<button id="kp-next" title="${esc(t('kp_weiter_tip'))}">${esc(n ? t('uebernehmen_und_weiter', n.t) : t('uebernehmen'))}</button>`; };
-const kpOn = () => go((nextModule('categories') || {href: '#setup'}).href);
 // the positions a category can have: what the legal forms of the areas it is booked in can have (Bereiche -> Rechtsform; a
 // person has no staff, a company no living costs) -- a choice that fits none of them stays shown, marked: Kontor counts its
 // proposal there (report.fits)
@@ -11319,14 +11359,14 @@ let KP_FITS = {};
 const kpOk = forms => (forms || []).length && Object.keys(KP_FITS).length ? new Set(forms.flatMap(f => KP_FITS[f] || [])) : null;
 async function vPositionen() {
   const d = await api('/api/categories/positions'); KB_KINDS = d.kinds || ['private']; KP_FITS = d.fits || {};
-  if (!d.categories.length) return `<div class="card" data-ex="accounts.positions"><div class="d">${esc(d.hint || t('noch_keine_kategorien_geladen_abgleich'))}</div>${setupOpen() ? `<div class="actions">${kpNext()}</div>` : ''}</div>`;
+  if (!d.categories.length) return `<div class="card" data-ex="accounts.positions"><div class="d">${esc(d.hint || t('noch_keine_kategorien_geladen_abgleich'))}</div></div>`;
   const secs = []; for (const [k, sec] of d.positions) { if (k === 'ignore') continue; let g = secs.find(x => x[0] === sec); if (!g) secs.push(g = [sec, []]); g[1].push(k); }
   const opts = (sel, firma, ok) => `<option value=""></option>` + secs.map(([sec, ks]) => [sec, ks.filter(k => !ok || ok.has(k) || k === sel)]).filter(([, ks]) => ks.length)
     .map(([sec, ks]) => `<optgroup label="${esc(t(POS_SEC[sec] || sec))}">${ks.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k, firma))}</option>`).join('')}</optgroup>`).join('')
     + `<optgroup label="${esc(t('sonstiges'))}">${['transfer', 'ignore'].map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k))}</option>`).join('')}</optgroup>`;
   // a property's categories have its own rows (rent, costs); only saving, financing or leaving out takes them elsewhere
   const objOpts = sel => `<option value=""></option>` + OBJ_OUT.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k))}</option>`).join('');
-  let h = `<div data-ex="accounts.positions"><div class="toolbar"><a class="small" href="#cashflow">${t('zum_cashflow')}</a><span class="sp"></span><button id="kp-save" ${setupOpen() ? 'class="secondary" ' : ''}disabled>${t('speichern')}</button>${setupOpen() ? kpNext() : ''}</div>
+  let h = `<div data-ex="accounts.positions"><div class="toolbar"><a class="small" href="#cashflow">${t('zum_cashflow')}</a><span class="sp"></span><button id="kp-save" ${walking() ? 'class="secondary" ' : ''}disabled>${t('speichern')}</button></div>
     ${kbCard()}<div class="wrap auto kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table" data-from="${esc(d.since || '')}" data-to="${esc(d.today || '')}"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th><div class="kp-pz"><span class="kp-ph">${t('cashflow_position')} ${hq('position_kat')}</span><span>${t('zielkonto')} ${hq('zielkonto')}</span></div></th></tr></thead><tbody>`;
   // categories Kontor does not know and you did not place, with payments between your areas: those count as contributions or
   // withdrawals, not under the "other" shown here -- named, so that a later choice changing the figures is no surprise
@@ -11534,9 +11574,9 @@ function bindPositionen(main) {
     txPanel(CP(p) + (k === 'in' ? ' · ' + t('einnahmen') : k === 'out' ? ' · ' + t('ausgaben') : ''),
       {kats: [p], counted: true, date_from: y ? tb.dataset.from || yearAgo() : '', date_to: y ? tb.dataset.to || isoToday() : '', min: k === 'in' ? '0' : '', max: k === 'out' ? '0' : ''});
   }));
-  const rows = $$('.kp-table tr[data-p]', main), next = $('#kp-next', main);
+  const rows = $$('.kp-table tr[data-p]', main);
   if (!rows.length) {                 // no categories yet: the setup's step can still be taken over
-    if (next) next.onclick = async () => { next.disabled = true; try { const r = await api('/api/categories/positions', {confirmed: true}); S.CFG = r.config; kpOn(); } catch (e) { next.disabled = false; toast(e.message, 6000); } };
+    WALK.take = async then => { try { const r = await api('/api/categories/positions', {confirmed: true}); S.CFG = r.config; stepsTake(await api('/api/setup/steps')); then(); } catch (e) { toast(e.message, 6000); } };
     return;
   }
   const by = Object.fromEntries(rows.map(r => [r.dataset.p, r]));
@@ -11583,18 +11623,18 @@ function bindPositionen(main) {
     if (o) { sel.value = o.value; b.remove(); upd2(); }
   }));
   upd2();
-  // saving counts as having dealt with the positions (the setup's step is done); "Übernehmen und weiter" saves too, then goes on
+  // saving counts as having dealt with the positions (the setup's step is done); the setup's "Weiter" saves too, also with nothing changed (taken over as they stand), then goes on
   const store = async (btn, then) => {
     const positionen = {}, konten = {};
     rows.forEach(r => { if ($('.kp-pos', r) && own(r) !== r.dataset.init) positionen[r.dataset.p] = own(r); const k = $('.kp-konto', r); if (k && acc(k.value) !== acc(r.dataset.konto)) konten[r.dataset.p] = k.value; });
     const empfaenger = {};
     kaDirty().forEach(r => { (empfaenger[r.dataset.area] = empfaenger[r.dataset.area] || {})[r.dataset.key] = $('.ka-ziel', r).value; });
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try { const r = await api('/api/categories/positions', {positions: positionen, accounts: konten, recipient: empfaenger, confirmed: true}); S.CFG = r.config; DIRTY.on = false; toast(t('gespeichert')); afterRebuild(r); then(); }
-    catch (e) { btn.disabled = false; toast(e.message, 6000); }
+    catch (e) { if (btn) btn.disabled = false; toast(e.message, 6000); }
   };
   save.onclick = () => store(save, route);
-  if (next) next.onclick = () => store(next, kpOn);
+  WALK.take = then => store(null, then);
 }
 
 // ---------------------------------------------------------------- Zuordnen: Kategorien kommen aus MoneyMoney, Kontor trägt dort ein
@@ -12048,8 +12088,8 @@ async function vEinstellungenMM() {
   const ok = mmStepDone(S.STATUS) && S.KONTEN.length > 0 && VB.checked !== location.hash;     // just checked here: the page stays as it was
   const conn = ok ? `<details class="conn-fold" data-keep="mm-conn"${keepOpen('mm-conn')}><summary><h2>${t('verbindung')}${hq('mm_kontor')}</h2><span class="dot ok"></span><span class="small muted">${t('mm_verbunden')}</span></summary>${vVerbindung()}</details>`
     : `<h2>${t('verbindung')}${hq('mm_kontor')}</h2>${vVerbindung()}`;
-  // while you set Kontor up: the connection first, open (it is this step), the way on right below it
-  const setup = setupNav('connect'), first = setup ? `<h2>${t('verbindung')}${hq('mm_kontor')}</h2>${vVerbindung()}${setup.replace('class="setup-nav', 'class="setup-nav below')}` : ok ? '' : conn;
+  // while you set Kontor up: the connection first, open -- it is this step
+  const setup = walking(), first = setup ? `<h2>${t('verbindung')}${hq('mm_kontor')}</h2>${vVerbindung()}` : ok ? '' : conn;
   return `<div data-ex="settings.moneymoney">` + first + `<div data-ex="settings.moneymoney.sync"><h2>${t('synchronisierung')}</h2>${await vSync()}</div>
   <div data-ex="settings.moneymoney.schedule"><h2>${t('abgleich_h')}</h2><div class="form">
     <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><span class="e-pre"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_abstand')}</span> <input type="number" id="e-intervall" min="5" value="${esc(z.interval_minutes ?? 30)}" style="width:70px"> ${t('minuten_und_nach_neuen_daten')}</label>
@@ -12057,8 +12097,6 @@ async function vEinstellungenMM() {
     <label>${t('umsaetze_lesen_0', hq('months_back'))}</label><label class="chk"><span class="e-pre">${t('die_letzten')}</span> <input type="number" id="e-monate" min="0" value="${esc(b.months_back ?? 0)}" style="width:70px"> ${t('monate_0_alle')}</label>
   </div>${saveBar()}</div>` + (ok && !setup ? conn : '') + '</div>';
 }
-// the setup's way on, as one slim line above a page it leads through (only while the setup is open)
-const setupNav = id => { const n = nextModule(id); return setupOpen() && n ? `<div class="setup-nav small"><span class="muted">${t('einrichtung_kurz')}</span><a href="#setup">‹ ${esc(t('zurueck_zur_einrichtung'))}</a><a href="${n.href}" class="next">${esc(t('weiter_zu', n.t))} ›</a></div>` : ''; };
 // the sub-folder pattern: braces only around the placeholders (as the service checks)
 const SUB_PLACEHOLDERS = ['year', 'month', 'entity', 'account'];
 const subPatternProblem = v => /[{}]/.test(String(v || '').replace(new RegExp(`\\{(${SUB_PLACEHOLDERS.join('|')})\\}`, 'g'), '')) ? t('muster_nur_platzhalter', SUB_PLACEHOLDERS.map(x => `{${x}}`).join(', ')) : '';
@@ -13177,6 +13215,7 @@ async function route() {
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
+  walkRoute();
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
   if (!sameTab) sideOpen(false);          // another page, or a step back or forward: the menu over it closes -- the same drawn anew
                                           // (in the background: a category written) leaves it as it is (an entry closes it: #nav)
@@ -13305,21 +13344,18 @@ const guarded = () => GUARDED.includes(S.tab + (S.sub ? '/' + S.sub : ''));
 function guardDirty(main) {
   DIRTY.on = false; DIRTY.hash = location.hash; CFG_DRAWN = cfgCopy(S.CFG);
   $$('[data-next]', main).forEach(b => b.addEventListener('click', () => { go(b.dataset.next); }));     // Rueckfrage bei Ungespeichertem: route()
-  $$('[data-savenext]', main).forEach(b => b.addEventListener('click', async () => {
+  if (S.tab === 'accounts' && (!S.sub || S.sub === 'areas')) WALK.take = async then => {          // the setup's "Weiter": saved, then on
     $$('.findings', main).forEach(f => { f.innerHTML = ''; });
-    b.disabled = true;
     SAVE_NEXT = async () => {          // what follows the save (saveConfig runs it -- also after "Trotzdem speichern")
       try {
         await api('/api/report/rebuild', {});
         if (!(await waitRebuild(t('auswertung_wird_mit_den_gespeicherten')))) return;
         await loadAll();
-        go(b.dataset.savenext);
+        then();
       } catch (e) { toast(e.message, 6000); }
     };
-    try {
-      if (!(await SAVE[b.dataset.save]())) return;          // Fehler stehen auf der Seite
-    } finally { SAVE_NEXT = null; b.disabled = false; }
-  }));
+    try { await SAVE[S.sub || 'accounts'](); } finally { SAVE_NEXT = null; }          // (errors stand on the page)
+  };
 }
 async function waitRebuild(title) {
   // Ladeanzeige mit Fortschritt, bis die Auswertung im Hintergrund fertig ist. Laufende Streifen und Sekundenzähler zeigen,
@@ -13351,7 +13387,7 @@ async function waitRebuild(title) {
   } finally { clearInterval(tick); ov.remove(); }
 }
 // Speichern je Einrichtungsschritt (true = gespeichert); then: what follows the save (saveConfig) -- given by the page's own
-// save button, or SAVE_NEXT of "Speichern und weiter"
+// save button, or SAVE_NEXT of the setup's "Weiter"
 let SAVE_NEXT = null;
 const SAVE = {
   areas: async (then = SAVE_NEXT) => {
@@ -13471,13 +13507,21 @@ function bind(main) {
     + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&mrg=${encodeURIComponent(Object.keys(S.mrgOpen || {}).filter(k => S.mrgOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
 
   // Einrichtung
-  const wc = $('#w-check', main); if (wc) wc.addEventListener('click', async () => {
-    wc.classList.add('busy'); wc.disabled = true; const busy = $('#w-busy'); if (busy) busy.classList.remove('hidden'); $('#w-findings').innerHTML = '';
-    const stop = readProgress();
-    let r; try { r = await api('/api/check', {}); } catch (e) { stop(); wc.classList.remove('busy'); wc.disabled = false; if (busy) busy.classList.add('hidden'); showFindings($('#w-findings'), [], e.message, 'error'); return; }
-    stop();
-    if (!r.available) { wc.classList.remove('busy'); wc.disabled = false; if (busy) busy.classList.add('hidden'); showFindings($('#w-findings'), [], r.text, 'error'); return; }
-    S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; VB.checked = location.hash; await softRoute(); showFindings($('#w-findings'), r.findings, t('verbindung_steht') + r.accounts.filter(k => !k.group).length + t('konten_gelesen'), 'ok'); });
+  const wc = $('#w-check', main); if (wc) {
+    // read from MoneyMoney; then: what follows once the accounts are there (the setup's "Weiter") -- else the page says so
+    const read = async then => {
+      wc.classList.add('busy'); wc.disabled = true; const busy = $('#w-busy'); if (busy) busy.classList.remove('hidden'); $('#w-findings').innerHTML = '';
+      const stop = readProgress(); let r;
+      const no = msg => { wc.classList.remove('busy'); wc.disabled = false; if (busy) busy.classList.add('hidden'); showFindings($('#w-findings'), [], msg, 'error'); };
+      try { r = await api('/api/check', {}); } catch (e) { stop(); no(e.message); return; }
+      stop();
+      if (!r.available) { no(r.text); return; }
+      S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; stepsTake(r);
+      if (then && r.accounts.some(k => !k.group)) { then(); return; }
+      VB.checked = location.hash; await softRoute(); showFindings($('#w-findings'), r.findings, t('verbindung_steht') + r.accounts.filter(k => !k.group).length + t('konten_gelesen'), 'ok');
+    };
+    wc.addEventListener('click', () => read()); WALK.take = read;
+  }
   const wr = $('#w-report', main); if (wr) wr.addEventListener('click', () => rebuildReport(true));
   const ed = $('#e-dock', main); if (ed) ed.addEventListener('change', () => { try { LS.set('kontor.dock', ed.value); } catch (e) {} statusMini(); });
   const et = $('#e-theme', main); if (et) et.addEventListener('change', () => { try { LS.set('kontor.theme', et.value); } catch (e) {} applyTheme(et.value); route(); });
