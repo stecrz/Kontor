@@ -799,7 +799,7 @@ class Walk:
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.count["✕ auf neuer Zeile"] = 0
-        self.count["Schnellsuche: gesprungen"] = self.count["Schnellsuche: geschlossen"] = 0
+        self.count["Schnellsuche: gesprungen"] = self.count["Schnellsuche: geschlossen"] = self.count["Schnellsuche: während die Seite aufgeht"] = 0
         self.count["IBAN mit Leerzeichen eingegeben"] = 0
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
@@ -2785,6 +2785,20 @@ class Walk:
         self.count["Schnellsuche: gesprungen"] += 1
         self.until("!document.querySelector('.seek-hit')", 6)          # (the mark gone by itself: the page then stands as it was led to)
         if self.settle():
+            self.check()
+        soon = random.Random("seek soon %d %d" % (self.c.seed, self.n))
+        if len(self.problems) < 8 and soon.random() < 0.4:          # opened again while the next page is only on its way (also one that shortens its own address): it stays open
+            to = soon.choice(self.js("(a => a.filter(x => x.includes('?')).concat(a.slice(0, 3)))([...new Set(seekItems().map(x => x.to || '').filter(x => x.startsWith('#') && !x.startsWith('#help')))])"))
+            self.note("Schnellsuche, während %s aufgeht" % to)
+            self.js("t => { go(t); seekShow(); }", to)
+            if not self.until("t => location.hash.split('?')[0] === t && !ROUTE_LIVE && asDrawn()", 12, to.split("?")[0]) or not self.settle():
+                self.problem("%s geht unter der Schnellsuche nicht auf (steht auf %s)" % (to, self.js("location.hash")))
+            elif not self.js("SEEK.open && document.activeElement.id === 'seek-q'"):
+                self.problem("die Schnellsuche schließt sich, während %s aufgeht" % to)
+            if self.js("SEEK.open"):
+                self.pg.keyboard.press("Escape")
+            self.tidy(); self.settle(); self.count["Schnellsuche: während die Seite aufgeht"] += 1
+            self.stepped = True          # (its address says which tab: not as it was left)
             self.check()
 
     def do_width(self, rnd):

@@ -15795,7 +15795,7 @@ function bindAssistent(main) {
 }
 
 window.addEventListener('hashchange', route);
-window.addEventListener('hashchange', () => { if (location.hash !== SEEK.hash) seekShut(true); });          // (gone back or forward with the quick search open -- not the page on its way when it was opened)
+window.addEventListener('hashchange', e => { if (SEEK.open && location.hash !== SEEK.hash && new URL(e.newURL).hash !== SEEK.hash) seekShut(true); });          // (gone back or forward with the quick search open -- not the page on its way when it was opened, also where that page shortens its own address as it opens: route)
 $('#seek-btn').addEventListener('click', seekShow);
 document.addEventListener('click', e => { const b = e.target.closest('#modus-seg button'); if (b) { S.mode = b.dataset.m; route(); } });
 document.addEventListener('click', e => {

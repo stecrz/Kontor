@@ -426,6 +426,23 @@ class SeekBrowserTest(unittest.TestCase):
         T.until(pg, "location.hash === '#settings/access' && !!document.querySelector('.seek-hit') && !document.querySelector('.side.open')")
         self.assertEqual(self.errors, [])
 
+    def test_opened_while_a_page_is_on_its_way(self):
+        """The quick search opened right after a page was asked for -- one that shortens its own address as it opens (?tab=leases) --
+        stays open and takes what is typed; gone back to another page it closes."""
+        pg = self.page()
+        self.open(pg)
+        pg.fill("#seek-q", "Muster Laden"); to = pg.evaluate("SEEK.rows[0].to")
+        self.assertIn("?", to)
+        pg.keyboard.press("Escape"); T.until(pg, "!SEEK.open")
+        pg.evaluate("to => { window.__moved = 0; addEventListener('hashchange', () => window.__moved++); go(to); seekShow(); }", to)          # (in one go: the page's own turn comes after)
+        T.until(pg, "window.__moved > 0 && asDrawn() && !location.hash.includes('?')")
+        self.assertTrue(pg.evaluate("SEEK.open && document.activeElement.id === 'seek-q'"))
+        pg.keyboard.type("Bilanz"); pg.keyboard.press("Enter")
+        T.until(pg, "!SEEK.open && location.hash === '#balance' && asDrawn()")
+        self.open(pg)
+        pg.evaluate("history.back()"); T.until(pg, "!SEEK.open && location.hash.startsWith('#properties/')")
+        self.assertEqual(self.errors, [])
+
     # ------------------------------------------------------------------ what stays, and what the lock takes
     def test_opened_last_and_locked(self):
         pg = self.page()

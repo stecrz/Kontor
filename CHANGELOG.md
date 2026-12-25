@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.323 (2026-12-25 17:04)
+- Schnellsuche: Geöffnet, während eine Seite noch aufgeht, schließt sie sich nicht mehr von selbst
+
 ## 3.18.322 (2026-12-25 16:55)
 - Entwicklung: Tests der Fristen und der Mac-App unabhängig vom Tag und vom Tempo des Rechners
 
