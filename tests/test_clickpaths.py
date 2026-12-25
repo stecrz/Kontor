@@ -743,6 +743,9 @@ class Case:
         # "Neue Investition": now and then at night a step of its own after the others, drawn from the number and the step alone as
         # above (Walk.walk, do_new_investment)
         self.news = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("new investment %d" % seed).random() < 0.3
+        # bookings by hand that were not made or are unclear, above the transactions and Eingetragen (dropped with a button held:
+        # do_hold): now and then at night, drawn from the number alone as above
+        self.hands = not fixed and seed not in FOUND_CLICKS and self.kind == "test" and random.Random("by hand %d" % seed).random() < 0.4
         # the window narrower and wide again at the Mac, the list of Umsätze & Belege scrolled down: now and then at night a step of
         # its own after the others, drawn from the number and the step alone as above (Walk.walk, do_width)
         self.widths = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("width %d" % seed).random() < 0.3
@@ -761,7 +764,7 @@ class Case:
                                     " %d×%d" % self.size if self.device == "mac" else "", "WebKit" if self.engine == "webkit" else "Chromium",
                                     "englisch" if self.lang == "en" else "deutsch")
         return "Fall %d (%s; %s%s%s%s)" % (self.seed, world, view, "; Mac-App" if self.shell else "", "; Assistent an" if self.assistant else "",
-                                           "; zurück/vor" if self.backs else "")
+                                           ("; zurück/vor" if self.backs else "") + ("; Buchungen von Hand offen" if self.hands else ""))
 
 
 class Walk:
@@ -3384,10 +3387,22 @@ class _Kontor:
         app = App(store, d, bridge_factory=T.MockBridge)
         app.price_reader = lambda req: {"ok": False, "error": "network"}         # "Kaufkraft": the price index is never fetched in a test
         app.do_run(False, True)
+        if c.hands and app.ledger is not None:
+            self.by_hand_open(app, day)
         if c.assistant:
             import test_assistant as TA
             TA.install(app)
         return app, store, day
+
+    def by_hand_open(self, app, day):
+        import hand_queue
+        off = next(u for u, a in app.ledger.accounts.items() if not a.group and app.ledger.writable(u, app.config))
+        for i, (state, why) in enumerate(((hand_queue.THERE, "In MoneyMoney steht an diesem Tag schon eine Buchung über diesen Betrag."), (hand_queue.UNCLEAR, ""),
+                                          (hand_queue.REFUSED, "Dieses Konto gibt es in MoneyMoney nicht (mehr)."))):
+            key = "offen%015d" % i
+            app.hand.add(key, "x", {"account": off, "date": day, "name": "Handwerker mit einem langen Namen %d" % i, "purpose": "Reparatur Dach", "amount": -250.5 * 10 ** i,
+                                    "category": "" if i else "Wohnen / Miete"}, "", app.ledger.txs)
+            app.hand.mark(key, state, why)
 
     def sign_in(self, pg, base, c, errors=None):
         pg.goto(base)

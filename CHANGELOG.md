@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.307 (2026-12-25 03:45)
+- Buchung von Hand: Ist MoneyMoney geschlossen oder gesperrt, wartet die Buchung und wird genau einmal angelegt, sobald es wieder läuft; sie steht als „ausstehend“ über der Liste und lässt sich bis dahin verwerfen
+- Buchung von Hand: Steht dieselbe inzwischen in MoneyMoney oder gibt es Konto oder Kategorie dort nicht mehr, bucht Kontor nicht und sagt warum – auch auf der Übersicht unter Offen
+- Buchung von Hand: Antwortet MoneyMoney nicht klar, steht die Buchung als „zu prüfen“ da; gibst du sie danach neu ein und sie war doch angelegt, bucht Kontor nicht still ein zweites Mal
+
 ## 3.18.306 (2026-12-25 02:24)
 - Knöpfe zum Halten: zu früh losgelassen bewirkt auch dann nichts, wenn der Mac so ausgelastet ist, dass das Loslassen spät ankommt
 

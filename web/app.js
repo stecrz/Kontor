@@ -1207,7 +1207,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, AF, NK, HW});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1249,7 +1249,7 @@ function lockWipe() {
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = '';
   { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
-  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
+  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
   const parts = wipeParts();
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
@@ -2130,6 +2130,7 @@ async function openItems(D) {
   if (lastRun && lastRun.dry_run && proposalsN(lastRun)) items.push(['warn', tn('0_buchungsvorschlaege', proposalsN(lastRun)), '#bookings', 'bookings']);
   if (open) items.push(['warn', tn('n_umsaetze', open) + t('ohne_kategorie_zuordnen'), '#categories', 'categorize']);
   if (S.STATUS.category_conflicts) items.push(['warn', tn('ov_konflikte', S.STATUS.category_conflicts, S.STATUS.category_conflicts), '#categories/conflicts', 'categorize']);
+  if (S.STATUS.by_hand_look) items.push(['warn', tn('ov_hand', S.STATUS.by_hand_look), '#categories/written', '']);
   if ((S.DATA.accounts_new || []).length) items.push(['warn', nKonten(S.DATA.accounts_new.length) + t('ohne_bestaetigte_zuordnung_bereich_pos'), '#accounts', '']);
   const lo = (S.DATA.investments_loose || []).length, inc = invList().filter(x => x.open).length;          // (Investitionen: an account no investment names; one not set up fully)
   if (lo) items.push(['warn', tn('inv_ov_lose', lo), '#properties', '']);
@@ -8902,11 +8903,60 @@ function openByHand(fill = null) {
     const b = $('#hb-ok', d); b.disabled = true;
     try {
       const r = await api('/api/transactions/manual', {key, account: acc.uuid, date: day, name, purpose, amount, category: cat ? cat.split(' › ').join(' / ') : ''});
-      if (r.ok) { toast(r.text, 4000); closeDrawer(); afterRebuild(r); return; }
+      if (r.ok) { toast(r.text, r.waits ? 7000 : 4000); closeDrawer(); if (r.waits) route(); else afterRebuild(r); return; }
       err(r.text); if (!r.unknown) b.disabled = false;          // perhaps booked: this form books no more (a new one may, after a look)
     } catch (e) { err(e.message); b.disabled = false; }
   };
   setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
+}
+// bookings by hand that wait for MoneyMoney (closed or locked when you confirmed them) or were not made: above the transactions --
+// those of the accounts shown -- and above Eingetragen; dropped with the button held (nothing changes in MoneyMoney then)
+const HW = {r: null, timer: 0};
+async function handLoad() {
+  const r = S.STATUS && S.STATUS.demo ? null : await api('/api/transactions/manual').catch(() => null);
+  if (!S.csrf) return null;          // (locked meanwhile: nothing of it into the emptied page)
+  HW.r = r;
+  if (r && S.STATUS) S.STATUS.by_hand_look = r.items.filter(x => x.state !== 'waits' && x.state !== 'tried').length;          // (what the overview says under Offen, before the next status)
+  return r;
+}
+const handShown = f => { const all = (S.DATA && S.DATA.accounts) || [], g = f.account && all.find(k => k.uuid === f.account);
+  return x => { const k = all.find(a => a.uuid === x.account); if (f.entity && !(k && k.path.startsWith(BN(f.entity)))) return false;
+    return !f.account || x.account === f.account || !!(g && g.group && k && k.path.startsWith(g.path + ' / ')); }; };
+function handCard(r, shown = () => true) {
+  const items = ((r && r.items) || []).filter(shown); if (!items.length) return '';
+  const wait = x => x.state === 'waits' || x.state === 'tried', cat = x => x.category ? esc(CP(x.category)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
+  const tag = x => `<span class="tag${x.state === 'tried' ? '' : ' warn'} tipped" tabindex="0" data-tip="${esc(t(wait(x) ? 'hw_wartet_tip' : 'hw_offen_tip'))}">${t(x.state === 'waits' ? 'kz_ausstehend' : x.state === 'tried' ? 'hw_wird' : x.state === 'unclear' ? 'hw_pruefen' : 'hw_nicht')}</span>`;
+  const drop = x => `<button type="button" class="small secondary hold hw-drop" data-key="${esc(x.key)}" ${r.local ? `title="${esc(holdTip(t('hw_verwerfen_tip')))}"` : t('disabled_title_mac_oder_iphone') + ' disabled'}>${t('ki_verwerfen')}</button>`;
+  return `<div class="hw" data-ex="transactions.waiting"><div class="small muted hw-head">${t('hw_titel')}${hq('hand')}${r.mm_running || !items.some(wait) ? '' : ` · ${t('kz_mm_laeuft_nicht')}`}</div>
+    <div class="wrap auto"><table class="plain small kw-table hw-table"><thead><tr><th class="kw-x">${t('datum')}</th><th class="kw-x">${t('konto_2')}</th><th>${t('name')}</th><th class="kw-x">${t('kategorie')}</th><th class="num">${t('betrag')}</th><th class="kw-x"></th><th class="kw-x"></th></tr></thead><tbody>`
+    // (on the iPhone date, account, category and tag stand under the name, the button under the amount: the table stays within the screen)
+    + items.map(x => `<tr${wait(x) ? '' : ' class="hw-said"'} data-key="${esc(x.key)}"><td class="kw-x nowrap">${FD(x.date)}</td><td class="kw-x">${esc(x.account_name || '–')}</td><td><b>${esc(x.name || '–')}</b>${x.purpose ? `<div class="muted hw-pur">${esc(x.purpose)}</div>` : ''}`
+      + `<div class="kw-m small muted">${FD(x.date)} · ${esc(x.account_name || '–')}</div><div class="kw-m small">${cat(x)} ${tag(x)}</div></td><td class="kw-x">${cat(x)}</td>`
+      + `<td class="num nowrap ${x.amount < 0 ? 'neg' : 'pos'}">${x.currency !== 'EUR' ? esc(x.currency) + ' ' : ''}${F(x.amount)}<div class="kw-m">${drop(x)}</div></td><td class="kw-x nowrap">${tag(x)}</td><td class="kw-x num">${drop(x)}</td></tr>`
+      + (wait(x) ? '' : `<tr class="hw-why"><td colspan="7">${esc(x.why || t('s_hand_unklar'))}</td></tr>`)).join('')
+    + '</tbody></table></div></div>';
+}
+// while one waits: asked again now and then as long as the page stays open, drawn anew only when something came of it
+function handWatch(r, wait = 4000) {
+  clearTimeout(HW.timer);
+  const sig = q => q.items.map(x => x.key + x.state).join(), at = S.tab + '/' + S.sub, here = () => S.csrf && S.tab + '/' + S.sub === at && HW.r === r;
+  if (!r || !r.items.some(x => x.state === 'waits' || x.state === 'tried')) return;
+  HW.timer = setTimeout(async () => {
+    if (!here()) return;
+    const n = document.hidden ? null : await api('/api/transactions/manual').catch(() => null);
+    if (!here()) return;
+    if (n && sig(n) !== sig(r) && await redrawQuiet()) return;
+    if (here()) handWatch(r, Math.min(20000, wait * 1.5));
+  }, wait);
+}
+function bindHand(main) {
+  if (!$('.hw', main)) return clearTimeout(HW.timer);
+  handWatch(HW.r);
+  $$('.hw-drop', main).forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { const r = await api('/api/transactions/manual/withdraw', {keys: [b.dataset.key]}); toast(t(r.withdrawn ? 'hw_verworfen' : 'hw_zu_spaet'), 5000); route(); }
+    catch (e) { toast(e.message, 7000); b.disabled = false; }
+  }));
 }
 // "N Umsätze", with a filter set "N Suchergebnisse" -- the count never breaks inside; "Filter aufheben" right beside it
 function umsHits() {          // the matches of all (how many rows are on the page says the list itself: it loads more as it is scrolled)
@@ -9337,7 +9387,7 @@ function ufBar(f) {
 async function vUmsaetze() {
   if (!S.DATA) return noData;
   if (S.uf.entity && !(S.DATA.areas || {})[S.uf.entity]) S.uf.entity = '';          // (an area kept that is gone: all)
-  await Promise.all([loadUms(), loadUmsChart()]);
+  const [, , hand] = await Promise.all([loadUms(), loadUmsChart(), handLoad()]);
   const f = S.uf, st = S.STATUS, side = uaGet();
   // what came with a figure clicked elsewhere (bookings by their ids, a figure of the cash flow): named below the bar, taken off by its ✕
   // (the categories chosen stand in their pop-up button)
@@ -9348,7 +9398,7 @@ async function vUmsaetze() {
   <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span><span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
-    ${umsColsPop()}</div>`;          // (the exports: of the selection, in its bar)
+    ${umsColsPop()}</div>${handCard(hand, handShown(f))}`;          // (the exports: of the selection, in its bar)
   if (S.sel.size) h += `<div class="banner info" data-ex="transactions.selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', F0(S.sel.size), `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small hold" title="${esc(holdTip(t('kategorie_zuweisen_tip')))}">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-bl-export" class="small secondary" title="${esc(t('bulk_belege_tip'))}">${t('belege_exportieren')}</button><button id="bulk-xlsx" class="xlsx small secondary" title="${esc(t('uf_excel_tip'))}">Excel</button>${hq('ums_export')}<button id="bulk-clear" class="small secondary" style="margin-left:auto">${t('auswahl_aufheben')}</button></div>`;          // (at the end: the "?" with the exports)
   h += umsTable(f);
   return h + '</div></div>';
@@ -10390,11 +10440,11 @@ function bindKonflikte(main) {
 // waits to be written ("ausstehend": MoneyMoney not running, or being written right now) -- withdrawn with the same button,
 // nothing changes in MoneyMoney then.
 async function vEingetragen() {
-  const seq = ROUTE_SEQ, r = await api('/api/categories/written'); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
+  const seq = ROUTE_SEQ, [r, hand] = await Promise.all([api('/api/categories/written'), handLoad()]); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
   KZ.w = r; KZ.written = r.total;
   const can = x => x.pending || x.undo;
   KZ.wsel = new Set([...(KZ.wsel || [])].filter(i => r.items.some(x => x.id === i && can(x))));
-  let h = `<div class="note">${t('kz_eingetragen_note', hq('kz_eingetragen'))}</div>`;
+  let h = `<div class="note">${t('kz_eingetragen_note', hq('kz_eingetragen'))}</div>` + handCard(hand);
   if (!r.items.length) return h + `<div class="card" data-ex="categories.written"><div class="v s">${t('kz_eingetragen_leer')}</div></div>`;
   const n = r.items.filter(can).length, cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
   const tag = x => x.pending ? `<span class="tag warn tipped" tabindex="0" data-ex="categories.written.pending" data-tip="${esc(t(x.back ? 'kz_ausstehend_zurueck_tip' : 'kz_ausstehend_tip'))}">${t('kz_ausstehend')}</span>`
@@ -11987,6 +12037,7 @@ async function route() {
     // and not to where the page was left
     if (back) S.ovGo = null;          // (gone back or forward to: where the step stood, not a place of its own)
     const led = !back && (ovArrive(main) || (S.tab === 'help' && (!!S.sub || !!HELP.q)));
+    if (S.tab === 'transactions' || S.tab === 'categories') bindHand(main);
     if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); kzTxBind(main); }
     if (S.tab === 'accounts' && S.sub === 'positions') bindPositionen(main);
     if (S.tab === 'settings' && S.sub === 'access') bindZugang(main);

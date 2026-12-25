@@ -118,7 +118,19 @@ only one MoneyMoney has (not a folder, not its "Unkategorisiert"); Betrag shows,
 again from MoneyMoney, checks it is still an offline account and adds exactly this one new booking – nothing existing is changed;
 the form books once (sent again: the first answer; with other figures: refused, a new form is needed). A row's right-click menu
 opens it filled in (transactions.rowmenu). Afterwards it counts like a booking typed in MoneyMoney: no Kontor mark, in the
-list, balances and reports after the next rebuild; changed or deleted only in MoneyMoney.
+list, balances and reports after the next rebuild; changed or deleted only in MoneyMoney. MoneyMoney closed or locked: checked
+against what Kontor read last, kept and booked later (transactions.waiting).
+
+## transactions.waiting — Buchungen von Hand, noch nicht in MoneyMoney
+Above the list (those of the area or account shown) and above Eingetragen (all): bookings by hand not in MoneyMoney yet, newest
+first; nothing there when there is none. Datum, Konto, Name with purpose, Kategorie, Betrag (in the account's currency, signed) as
+typed in the form; none of them counts in the list, a balance or a report before it is in MoneyMoney. Tag "ausstehend" = MoneyMoney was closed or
+locked when the user confirmed it; Kontor books it exactly once as soon as MoneyMoney runs unlocked (looked for every few seconds
+and at every sync), after reading the account again. "wird gebucht" = right now. "nicht gebucht" = Kontor will not book it, the reason
+below it: MoneyMoney has a booking of the same day and amount in this account that Kontor did not know when the user confirmed (whoever made it), or the account or category is gone. "zu prüfen" = MoneyMoney gave no clear answer and the booking was not found there: never tried again, the user looks
+there (also when Kontor's data folder was brought back from elsewhere: it may be booked long since); found there word for word later, the row
+goes by itself, and the same booking typed in again after it is not made a second time without a word. "Verwerfen" (held; at the Mac or an added iPhone) drops the row – nothing changes in MoneyMoney; one being booked just then
+can no longer be dropped. "nicht gebucht" and "zu prüfen" also stand on the overview under Offen until dropped.
 
 ## transactions.table — Umsätze
 One row per transaction, newest first (booking date, a day's pending ones first, then MoneyMoney's id), every match (loading: transactions.hits). A click on the heading Datum, Konto, Name, Betrag or Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). Grey, italic row = pending (vorgemerkt).

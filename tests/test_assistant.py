@@ -2208,9 +2208,10 @@ class Tools(_Assist):
         self.assertGreaterEqual(len(ums), 2)
         keep = list(ums)
         try:
-            ums.append(dict(ums[0], id=-7))
-            got = MA.filter_transactions(self.app, {"ids": "%d,-7,--3,x,%s" % (ums[1]["id"], "9" * 19)})[0]
-            self.assertEqual(sorted(u["id"] for u in got), sorted([ums[1]["id"], -7]))
+            new = min([0] + [u["id"] for u in ums]) - 7            # (a number not taken: what the run just wrote may stand here as -1, -2 ... until it is read back)
+            ums.append(dict(ums[0], id=new))
+            got = MA.filter_transactions(self.app, {"ids": "%d,%d,--3,x,%s" % (ums[1]["id"], new, "9" * 19)})[0]
+            self.assertEqual(sorted(u["id"] for u in got), sorted([ums[1]["id"], new]))
             self.assertEqual(MA.filter_transactions(self.app, {"ids": "--3,x"})[0], [])
         finally:
             ums[:] = keep

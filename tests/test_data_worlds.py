@@ -46,6 +46,7 @@ import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import core                           # noqa: E402
 import service                        # noqa: E402
+from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
 import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
 import receipts                       # noqa: E402
@@ -1510,6 +1511,51 @@ def check_account_list(t, run, rows, rnd):
         t.assertEqual([x["id"] for x in r["transactions"]], [x["id"] for x in rows if x["account"] in below], g["name"])
 
 
+def check_booking_by_hand_waits(t, run, form, key, n0):
+    """... with MoneyMoney closed or locked: two alike wait (nothing in MoneyMoney, in the list nor in a balance), both are booked once
+    it runs, exactly as typed, each once; a third like them, typed there by hand meanwhile: not booked, said and dropped."""
+    w, app = run.w, run.app
+    path, factory = "/api/transactions/manual", app.bridge_factory
+    states = lambda: sorted(x["state"] for x in run.call(path)[1]["items"])
+
+    def closed(dry_run=True, timeout=0):
+        raise (MoneyMoneyNotRunning if n0 % 2 else MoneyMoneyLocked)("closed (a test)")
+
+    def opened():
+        app.bridge_factory = factory
+        app.flush_by_hand(); run.wait_report()
+    ready, app.mm_ready = app.mm_ready, lambda: False          # (booked when told to here, not by the look beside it)
+    try:
+        app.bridge_factory = closed
+        two = [dict(form, key=key()) for _ in range(2)]
+        for f in two:
+            code, r = run.call(path, f)
+            t.assertEqual((code, r.get("ok"), r.get("waits")), (200, True, True), r)
+        t.assertEqual(states(), ["waits", "waits"])
+        with w.lock:
+            t.assertEqual(len(w.txs), n0, "in MoneyMoney though it was closed")
+        opened()
+        with w.lock:
+            new = [dict(x) for x in w.txs[n0:]]
+        t.assertEqual([(x["accountUuid"], x["amount"], x["name"], x["purpose"]) for x in new], [(form["account"], form["amount"], form["name"], form["purpose"])] * 2)
+        t.assertEqual(states(), [])
+        t.assertEqual([run.call(path, f)[1].get("again") for f in two], [True, True])
+        app.bridge_factory = closed
+        third = dict(form, key=key()); run.call(path, third)
+        with w.lock:
+            w._id += 1
+            w.txs.append(dict(new[0], id=w._id, name="Dort getippt", purpose=""))
+            next(a for a in w.accounts if a["uuid"] == form["account"])["balance"][0][0] += form["amount"]
+        opened(); opened()
+        t.assertEqual(states(), ["there"])
+        with w.lock:
+            t.assertEqual(len(w.txs), n0 + 3, "booked beside the same one typed there")
+        t.assertEqual(run.call(path + "/withdraw", {"keys": [third["key"]]})[1].get("withdrawn"), 1)
+        t.assertEqual(states(), [])
+    finally:
+        app.bridge_factory, app.mm_ready = factory, ready
+
+
 def check_booking_by_hand(t, run):
     """Buchung von Hand on this world, last (it changes the world): into an offline account exactly what was typed, once -- the same
     form again gets the first answer and writes nothing -- read again and in the list (with the balance after it, today's balance
@@ -1543,6 +1589,11 @@ def check_booking_by_hand(t, run):
     t.assertEqual(run.call("/api/transactions/manual", form)[1].get("again"), True)
     t.assertEqual(run.call("/api/transactions/manual", dict(form, amount=round(form["amount"] + 0.01, 2)))[0], 409)      # its key, other figures
     t.assertEqual(run.call("/api/transactions/manual", dict(form, key=key(), amount=form["amount"] + 0.005))[0], 400)    # more than cents
+    check_booking_by_hand_waits(t, run, dict(form, amount=round(form["amount"] + 7.77, 2)), key, n0 + 1)
+    with w.lock:
+        w.txs, more = w.txs[:n0 + 1], w.txs[n0 + 1:]          # (what waited, taken out again: the checks below look at the first one)
+        next(a for a in w.accounts if a["uuid"] == u)["balance"][0][0] -= sum(x["amount"] for x in more)
+    app.set_ledger(service.refresh_accounts(w.bridge(False), app.ledger, app.config, w.today, {u}))
     with w.lock:
         t.assertEqual(len(w.txs), n0 + 1, "booked once")
         new = dict(w.txs[-1])

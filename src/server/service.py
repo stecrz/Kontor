@@ -62,6 +62,7 @@ import pdf_write
 import security_names
 import history_import
 import categorize
+import hand_queue
 import investments
 import updates
 import changelog
@@ -80,11 +81,11 @@ import webauthn
 from receipts import Belege, HINTS as RECEIPT_HINTS, KINDS as RECEIPT_KINDS, file_status, invoice_day, own_ids, pattern_problem, reads_here
 import receipt_text
 import doc_links
-from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
+from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
-from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
+                     follow_plan, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
@@ -1866,6 +1867,7 @@ class App:
     def _init_writer(self) -> None:
         """What writing to MoneyMoney needs (an own function: __init__ stays below the size the update check allows)."""
         self._writing = threading.Lock()                 # one writing of what waits at a time (flush_pending_categories)
+        self.hand = hand_queue.HandQueue(self.store)     # the bookings by hand that wait for MoneyMoney (flush_by_hand)
         self._writer_guard = threading.Lock()            # the writer in the background (write_waiting): whether it runs, whether due
         self._writer_on, self._write_due = False, False
         self._inflight: set = set()                      # the transactions being written right now (writing_now)
@@ -3467,6 +3469,7 @@ class App:
                 if write or not d:
                     self.flush_pending_categories()
                 self._name_dropped(res, with_report)
+                self._by_hand_synced()
             except Exception:  # pragma: no cover
                 log.exception("Pending categories")
             return res
@@ -3596,12 +3599,12 @@ class App:
         finally:
             self.running = False
 
-    def _by_hand_reread(self, bridge, uuid: str) -> None:
+    def _by_hand_reread(self, bridge, *uuids: str) -> None:
         """After a booking by hand (or an answer MoneyMoney did not give): its account read again, so the list shows what MoneyMoney
         holds, and the report built anew. A failure here: at the next sync."""
         t0 = time.time()
         try:
-            self.set_ledger(refresh_accounts(bridge, self.ledger, self.config, date.today(), {uuid}))
+            self.set_ledger(refresh_accounts(bridge, self.ledger, self.config, date.today(), set(uuids)))
             self.categories_since(t0)                          # a category you assigned meanwhile: on the new state too
         except MoneyMoneyError as e:
             log.info("Booking by hand: account not read again (%s)", type(e).__name__)
@@ -3611,17 +3614,25 @@ class App:
         """A booking you typed in under Umsätze & Belege, after your click (from an added iPhone with Face ID): the account read
         fresh from MoneyMoney right before and checked again (write_by_hand: an offline account), one attempt, then read again
         so the list shows it. The form's key books once: the same form sent again gets the first answer back, also while it
-        is being written -- after an answer MoneyMoney did not give (it may have booked), too. Nothing else is written, nothing
-        existing changed or deleted; no amount, name or text in the log. Returns (status, answer)."""
+        is being written -- after an answer MoneyMoney did not give (it may have booked), too. MoneyMoney closed or locked: it
+        waits (hand_queue) and is booked once it runs (flush_by_hand). Nothing else is written, nothing existing changed or
+        deleted; no amount, name or text in the log. Returns (status, answer)."""
         sig = hashlib.sha256(json.dumps(entry, sort_keys=True, default=str).encode()).hexdigest()
         with self.lock:
             done = self.by_hand.get(key)
+            self.hand.check()
+            if (done is None or done[1].get("unknown")) and (kept := self.hand.find(key)) is not None:      # (unclear then: how it stands by now)
+                if kept[1] == "dropped":
+                    return 409, {"error": tr("s_hand_ungueltig")}      # withdrawn: a new form for a new booking
+                done = (kept[0], self._by_hand_answer(kept[1], kept[2]))
             if done is not None:                                 # (sig, answer): the same form again -- with other figures it is no longer that form
                 return (200, dict(done[1], again=True)) if done[0] == sig else (409, {"error": tr("s_hand_anders")})
             if self.running:
                 return 409, {"error": tr("s_ein_abgleich_laeuft_bereits"), "running": True}
             if self.ledger is None:
                 return 409, {"error": tr("s_noch_kein_stand_aus_moneymoney")}
+            if like := self.hand.found(entry["account"], entry["date"], entry["amount"]):
+                return self._by_hand_found(like)               # (a sync found it meanwhile: it stands in the list by now)
             self.running = True
             self.by_hand[key] = (sig, {"ok": False, "pending": True, "text": tr("s_hand_laeuft")})
             base = self.ledger
@@ -3637,24 +3648,38 @@ class App:
                 led = Ledger(accounts_from_export(bridge.export_accounts()), list(base.txs))
                 cats = mm_categories.with_paths(bridge.export_categories())
             except MoneyMoneyError as e:
-                self.by_hand.pop(key, None)                    # nothing was written: the same form may be sent again
-                return 503, {"error": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)}
+                return self._by_hand_wait(key, sig, entry, e)          # nothing was written: it waits, or the same form may be sent again
             try:
-                by_hand_booking(led, entry, cats, self.config)      # refused: nothing is sent
+                path = by_hand_booking(led, entry, cats, self.config)[5]      # refused: nothing is sent
             except MoneyMoneyError as e:
                 self.by_hand.pop(key, None)
                 return 403, {"error": str(e)}
             try:
+                before = self._by_hand_day(bridge, entry)      # (what is there already is never taken for this one, whatever comes)
+            except MoneyMoneyError as e:
+                return self._by_hand_wait(key, sig, entry, e)
+            self.hand.settle(before)
+            if like := self.hand.found(uuid, entry["date"], entry["amount"]):
+                self.by_hand.pop(key, None)
+                self._by_hand_reread(bridge, uuid)
+                return self._by_hand_found(like)
+            self.hand.add(key, sig, entry, self._category_id(cats, path), list(base.txs) + before, now=True)      # on the disk before it is sent: Kontor ending now leaves it unclear, never sent twice
+            try:
                 written = True                                 # from here on MoneyMoney may have booked it, whatever it answers
                 write_by_hand(bridge, led, entry, cats, self.config)
-            except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted) as e:      # (asked before anything is sent)
-                self.by_hand.pop(key, None)
-                return 503, {"error": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)}
+                if self.hand.others(key, uuid, entry["date"], entry["amount"]):
+                    self._by_hand_made(bridge, entry, before)
+                self.hand.booked(key)
+            except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted) as e:      # (it said so: not booked)
+                written = False
+                return self._by_hand_wait(key, sig, entry, e, sent=True)
             except MoneyMoneyError as e:                       # a timeout, an error of its own: perhaps booked -- this form books no more
                 res = {"ok": False, "unknown": True, "text": tr("s_hand_unklar"), "report": "requested"}
                 self.by_hand[key] = (sig, res)
+                self.hand.mark(key, hand_queue.UNCLEAR)
                 log.warning("Booking by hand: no clear answer from MoneyMoney (%s)", type(e).__name__)
                 self._by_hand_reread(bridge, uuid)            # what MoneyMoney holds: in the list, if it booked it after all
+                self._by_hand_settle(bridge)
                 return 200, res
             res = {"ok": True, "text": tr("s_hand_gebucht"), "report": "requested"}
             self.by_hand[key] = (sig, res)
@@ -3664,12 +3689,221 @@ class App:
             log.exception("Booking by hand failed")
             if not written:
                 self.by_hand.pop(key, None)
+                self.hand.forget(key)
                 return 500, {"error": tr("s_unerwarteter_fehler_s") % e}
             res = {"ok": False, "unknown": True, "text": tr("s_hand_unklar")}
             self.by_hand[key] = (sig, res)
             return 200, res
         finally:
             self.running = False
+
+    # -- a booking by hand that waits for MoneyMoney (hand_queue) ------------------------------------------------------------
+    @staticmethod
+    def _by_hand_answer(state: str, why: str = "") -> dict:
+        """What the page is told of a form that was queued, sent again."""
+        if state in (hand_queue.WAITS, hand_queue.TRIED):
+            return {"ok": True, "waits": True, "text": tr("s_hand_wartet")}
+        if state == "booked":
+            return {"ok": True, "text": tr("s_hand_gebucht")}
+        return {"ok": False, "unknown": True, "text": why or tr("s_hand_unklar")}
+
+    @staticmethod
+    def _by_hand_found(name: str) -> Tuple[int, dict]:
+        """One like it had no clear answer and is there after all: said once, nothing booked -- the same form sent again is a second one."""
+        return 409, {"error": tr("s_hand_doch_gebucht") % name[:80]}
+
+    @staticmethod
+    def _category_id(cats: list, path: str) -> str:
+        """MoneyMoney's own id of a category (its path as MoneyMoney writes it): kept with one that waits, it may be renamed meanwhile."""
+        return next((c["uuid"] for c in mm_categories.index(cats).values() if path and c["mm_path"] == path), "") or ""
+
+    def _by_hand_wait(self, key: str, sig: str, entry: dict, e: Exception, sent: bool = False) -> Tuple[int, dict]:
+        """MoneyMoney could not be asked, nothing was booked. Closed or locked: the booking waits -- checked against what was read
+        last (an account with a bank, a category MoneyMoney lacks: refused now, not later). Else (no right to ask it, an error
+        of its own): said, the same form may be sent again. sent: MoneyMoney said so only when it was to book it (checked and kept
+        already)."""
+        self.by_hand.pop(key, None)
+        if not isinstance(e, (MoneyMoneyNotRunning, MoneyMoneyLocked)):
+            if sent:
+                self.hand.forget(key)
+            return 503, {"error": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)}
+        if sent:
+            self.hand.mark(key, hand_queue.WAITS, sent=True)
+        else:
+            try:
+                path = by_hand_booking(self.ledger, entry, self.categories_raw, self.config)[5]
+            except MoneyMoneyError as why:
+                return 403, {"error": str(why)}
+            if not self.hand.add(key, sig, entry, self._category_id(self.categories_raw, path), self.ledger.txs):
+                return 409, {"error": tr("s_hand_zu_viele") % hand_queue.MOST}
+        log.info("Booking by hand: MoneyMoney closed or locked -- it waits (%d)", len(self.hand.items(hand_queue.WAITS)))
+        self._write_later(None if sent else "start", anew=True)
+        return 200, self._by_hand_answer(hand_queue.WAITS)
+
+    def _by_hand_day(self, bridge, e: dict) -> List[Tx]:
+        """The account's transactions of that day as MoneyMoney shows them right now (e: the entry, its day as a date) -- read as
+        a sync reads one account (core.read_transactions); one MoneyMoney does not export on its own: out of all of them (not when it
+        gives no answer at all: asked once, not again for longer)."""
+        since = min(e["date"], getattr(self.ledger, "since", None) or e["date"])
+        try:
+            rows = read_transactions(bridge, since, date.today(), account=e["account"])
+        except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyTimeout):
+            raise
+        except MoneyMoneyError:
+            rows = read_transactions(bridge, since, date.today())
+        return [t for t in tx_from_export(rows) if t.account_uuid == e["account"] and t.booking_date == e["date"]]
+
+    def _by_hand_made(self, bridge, e: dict, before: List[Tx]) -> None:
+        """Another one like the one just booked waits: this one is Kontor's, not the same booking typed there meanwhile. One only: a
+        second new one is not this one (an unclear one that came late: settle). (Not read again now: the one that waits is held
+        back then, and says so -- never booked in doubt.)"""
+        had = {t.id for t in before}
+        try:
+            new = [t for t in self._by_hand_day(bridge, e) if t.id not in had and hand_queue.cents(t.amount) == hand_queue.cents(e["amount"])]
+            self.hand.know(e["account"], e["date"], e["amount"], [max(new, key=lambda t: (hand_queue.typed(e, t), t.id)).id] if new else [])
+        except (MoneyMoneyError, StoreError) as x:
+            log.info("Booking by hand: the account not read again (%s)", type(x).__name__)
+
+    def _by_hand_synced(self) -> None:
+        """At the end of a sync: the unclear ones MoneyMoney shows after all; what waits is booked right after it (_write_watch)."""
+        if self.ledger is None:
+            return
+        self.hand.settle(self.ledger.txs)
+        if self._by_hand_todo():
+            self._write_later("start")
+
+    def _by_hand_early(self) -> List[dict]:
+        """The unclear ones on a day before what a sync reads: no sync shows them, their day is asked for (_by_hand_settle)."""
+        since = getattr(self.ledger, "since", None)
+        return [e for e in self.hand.items(hand_queue.UNCLEAR) if since is not None and e["date"] < since.isoformat()]
+
+    def _by_hand_todo(self) -> bool:
+        return self.ledger is not None and bool(self.hand.items(hand_queue.WAITS, hand_queue.TRIED) or self._by_hand_early())
+
+    def _by_hand_settle(self, bridge) -> None:
+        """The unclear ones MoneyMoney shows by now are booked after all: among what was read last, or on their day asked for now."""
+        self.hand.settle(self.ledger.txs)
+        try:
+            for e in self._by_hand_early():
+                self.hand.settle(self._by_hand_day(bridge, self._by_hand_entry(e)))
+        except MoneyMoneyError as x:
+            log.info("Booking by hand: the account not read again (%s)", type(x).__name__)
+
+    @staticmethod
+    def _by_hand_entry(e: dict) -> dict:
+        """One that is kept, as the form was read (its day as a date)."""
+        return dict({k: e[k] for k in hand_queue.FIELDS}, date=date.fromisoformat(e["date"]))
+
+    def flush_by_hand(self) -> None:
+        """Book what waits (hand_queue), oldest first, each once: MoneyMoney's accounts, categories and the account's day read
+        right before, the account and category checked again as at your click (by_hand_booking). Nothing where MoneyMoney has the
+        same booking by now, where it refuses, or once an answer was unclear: said under Eingetragen and at the account, yours
+        to drop. MoneyMoney closed, locked or busy, or a sync running: later (_write_watch). As a sync itself: one at a time.
+        Kontor being quit: the rest after the next start."""
+        if self.ledger is None or not self.store.is_open or self.ending() or not self._by_hand_todo():
+            return
+        with self.lock:
+            busy, self.running = self.running, True
+        if busy:
+            return self._write_later("start")
+        try:
+            self._flush_by_hand()
+        finally:
+            self.running = False
+
+    def _flush_by_hand(self) -> None:
+        self.hand.check()
+        read: set = self.hand.stopped()                        # the accounts read again at the end
+        bridge = None
+        try:
+            bridge = self.bridge_factory(False)
+            led = Ledger(accounts_from_export(bridge.export_accounts()), list(self.ledger.txs))
+            cats = mm_categories.with_paths(bridge.export_categories())
+            for e in self.hand.items(hand_queue.WAITS):
+                if self.ending():
+                    break
+                try:
+                    if self._book_waiting(bridge, led, cats, e):
+                        read.add(e["account"])
+                except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyTimeout):
+                    raise                                      # (no answer: each further question would take as long, Kontor busy meanwhile)
+                except MoneyMoneyError as x:                   # its account not read: the others are still booked
+                    log.info("Booking by hand waits: its account was not read (%s)", type(x).__name__)
+                    self._write_later(None)
+                if self.hand.find(e["key"])[1] == hand_queue.UNCLEAR:
+                    self._write_later(None)                    # no clear answer: perhaps a dialog is open there -- the rest later
+                    break
+        except MoneyMoneyError as e:
+            log.info("Bookings by hand wait for MoneyMoney (%s)", type(e).__name__)
+            # (closed or locked: as soon as it runs unlocked -- said only when asked to book: in a while, never in a tight circle)
+            asked = any(x.get("sent") for x in self.hand.items(hand_queue.WAITS))
+            self._write_later("start" if isinstance(e, (MoneyMoneyNotRunning, MoneyMoneyLocked)) and not asked else None)
+            if isinstance(e, MoneyMoneyTimeout):
+                return                                         # (its accounts at the next sync: not one more question now)
+        read &= set(self.ledger.accounts)
+        if bridge is not None and not self.ending():
+            if read:
+                self._by_hand_reread(bridge, *read)
+            self._by_hand_settle(bridge)
+
+    def _book_waiting(self, bridge, led: Ledger, cats: list, e: dict) -> bool:
+        """One that waits: booked, or marked why not. True: its account is to be read again (sent, or one like it is there)."""
+        key, entry = e["key"], self._by_hand_entry(e)
+        now = next((p for p, c in mm_categories.index(cats).items() if e.get("category_id") and c["uuid"] == e["category_id"]), None)
+        if now:
+            entry["category"] = now                            # renamed or moved in MoneyMoney while it waited: still that one
+        try:
+            by_hand_booking(led, entry, cats, self.config)
+        except MoneyMoneyError as why:
+            self.hand.mark(key, hand_queue.REFUSED, str(why))
+            return False
+        before = self._by_hand_day(bridge, entry)
+        self.hand.settle(before)                               # an unclear one alike that is there after all: that one's, not in this one's way
+        e = next((x for x in self.hand.items(hand_queue.WAITS) if x["key"] == key), None)       # (as it is now: what Kontor made meanwhile is known)
+        same = hand_queue.alike(e, before) if e else []
+        if same:
+            t = next((t for t in same if hand_queue.typed(e, t)), same[0])
+            if e.get("sent") and hand_queue.typed(e, t):       # MoneyMoney closed just as it was asked to book it -- and had
+                self.hand.know(entry["account"], entry["date"], entry["amount"], [t.id])
+                self.hand.booked(key)
+                return True
+            self.hand.mark(key, hand_queue.THERE, tr("s_hand_steht_schon") % (t.name or t.purpose or "–")[:80])
+            self.hand.know(entry["account"], entry["date"], entry["amount"], [t.id])      # (another one alike that waits: that one is still to be booked)
+            log.info("Booking by hand: not booked, MoneyMoney has one like it by now")
+            return True
+        if not self.hand.start(key):
+            return False                                       # withdrawn meanwhile
+        try:
+            write_by_hand(bridge, led, entry, cats, self.config)
+        except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted):              # (it said so: not booked)
+            self.hand.mark(key, hand_queue.WAITS, sent=True)
+            raise
+        except Exception as x:                                 # perhaps booked: never sent again by itself
+            self.hand.mark(key, hand_queue.UNCLEAR)
+            log.warning("Booking by hand: no clear answer from MoneyMoney (%s)", type(x).__name__)
+            return True
+        if self.hand.others(key, entry["account"], entry["date"], entry["amount"]):
+            self._by_hand_made(bridge, entry, before)
+        self.hand.booked(key)
+        return True
+
+    def by_hand_waiting(self) -> dict:
+        """The bookings by hand that wait or could not be made, newest first, for the page (at the account and under Eingetragen)."""
+        accs = self.ledger.accounts if self.ledger is not None else {}
+        out = []
+        self.hand.check()
+        for e in reversed(self.hand.items()):
+            a = accs.get(e["account"])
+            out.append(dict({k: e[k] for k in ("key", "time") + hand_queue.FIELDS}, state=self.hand.state(e), why=e.get("why") or "",
+                            account_name=a.name if a is not None else "", currency=(a.currency or "EUR").upper() if a is not None else "EUR"))
+        return {"items": out, "mm_running": self.mm_ready()}
+
+    def by_hand_look(self) -> int:
+        """How many of them are yours to look at (Offen on the overview)."""
+        try:
+            return sum(1 for e in self.hand.items() if self.hand.state(e) in hand_queue.LOOK)
+        except Exception:                                      # not signed in (no data): none known
+            return 0
 
     def _baseline(self, ledger: Ledger) -> None:
         """Kontenstand eines vollstaendigen Lesens merken: nur spaetere Aenderungen in MoneyMoney loesen den naechsten Lauf aus."""
@@ -4288,17 +4522,24 @@ class App:
                         self.relearn()
                 except Exception:  # pragma: no cover - the service keeps running
                     log.exception("Writing categories")
+                try:
+                    self.flush_by_hand()
+                except Exception:  # pragma: no cover - the service keeps running
+                    log.exception("Bookings by hand that wait")
         except BaseException:  # pragma: no cover
             with self._writer_guard:
                 self._writer_on = False
             raise
 
-    def _write_later(self) -> None:
-        """What waits could not be written. MoneyMoney not running or locked: written as soon as it runs unlocked -- within
-        seconds of opening it, not only at the scheduler's next look; it ran and did not answer (a dialog open there): again
-        after WRITE_RETRY. A light look of its own (_write_watch) while anything waits so."""
-        self._write_retry = time.time() + (0 if self._write_waits_for == "start" else WRITE_RETRY)
+    def _write_later(self, waits_for: Optional[str], anew: bool = False) -> None:
+        """What waits could not be written. MoneyMoney not running or locked (waits_for "start"): written as soon as it runs
+        unlocked -- within seconds of opening it, not only at the scheduler's next look; it ran and did not answer (a dialog open
+        there): again after WRITE_RETRY -- also a booking by hand after categories in the same round (else asked every WRITE_LOOK
+        seconds beside that dialog); anew: the round's first. A light look of its own (_write_watch) while anything waits so."""
         with self._writer_guard:
+            due, first = time.time() + (0 if waits_for == "start" else WRITE_RETRY), anew or self._write_retry is None
+            self._write_waits_for = waits_for if first or waits_for != "start" else self._write_waits_for
+            self._write_retry = due if first else max(self._write_retry, due)
             if self._watch_on:
                 return
             self._watch_on = True
@@ -4340,13 +4581,13 @@ class App:
         if not self._write_boot and self._write_retry is None and self.store.is_open and self.ledger is not None:
             self._write_boot = True
             try:
-                waits = any(categorize.waiting(z) for z in categorize.load(self.store)["assignment"].values())
+                waits = self._by_hand_todo() \
+                    or any(categorize.waiting(z) for z in categorize.load(self.store)["assignment"].values())
             except Exception as e:  # pragma: no cover - the next sync writes it
                 log.debug("Waiting categories not looked at (%s)", type(e).__name__)
                 waits = False
             if waits:
-                self._write_waits_for = "start"
-                self._write_later()
+                self._write_later("start")
                 return
         if self._write_retry is not None and not self._watch_on:
             with self._writer_guard:
@@ -4429,7 +4670,7 @@ class App:
             self._write_waits_for = None
             self._flush_pending(out, only, ask)
         if out["open"]:
-            self._write_later()
+            self._write_later(self._write_waits_for, anew=True)
         return out
 
     def _flush_pending(self, out: Dict[str, list], only: Optional[set], ask: bool) -> None:
@@ -4883,6 +5124,7 @@ class App:
             "restart_pending": self.code_changed(),
             "update": self.update_info,
             "touchid": auth.touchid_available() and loopback, "touchid_active": self.touchid_on(),
+            "by_hand_look": self.by_hand_look(),                   # bookings by hand that waited and were not made, or unclear (Kategorisieren -> Eingetragen)
             "category_conflicts": self.conflicts_count(),          # yours waited, MoneyMoney got another meanwhile (Kategorisieren -> Konflikte)
             "meaning_work": self.meaning_work() if loopback else None,          # texts made searchable by meaning: the sidebar says why the Mac is busy
             "local": loopback,
@@ -4940,7 +5182,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/r
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
                        "/api/confirm"))         # Face ID for a change from the iPhone whose passkey opened it (the real Kontor's devices)
 # ... and what it never answers (named, so that a request is never in no list at all)
-DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
+DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/transactions/manual/withdraw", "/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
@@ -7396,6 +7638,8 @@ def make_handler(app: App):
                 return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
+            if path == "/api/transactions/manual":           # the bookings by hand that wait for MoneyMoney
+                return self._json(200, dict(app.by_hand_waiting(), local=self._may_change(s)))
             if path == "/api/transactions/balance":          # the chart above the transactions: these accounts' balance each day
                 ids = [u for u in str(q.get("accounts") or "").split(",") if re.fullmatch(r"[0-9A-Za-z-]{1,64}", u)]
                 return self._json(200, balance_curve(app, ids, str(q.get("from") or ""), str(q.get("to") or "")))
@@ -8608,6 +8852,15 @@ def make_handler(app: App):
                     return self._json(400, {"error": err})
                 code, res = app.book_by_hand(entry, body["key"])
                 return self._json(code, res)
+            if path == "/api/transactions/manual/withdraw":
+                # one that waits (or was not made), dropped: nothing in MoneyMoney changes
+                if not local:
+                    return self._json(403, {"error": tr("s_buchen_nur_von_diesem_mac")})
+                keys = body.get("keys")
+                if not isinstance(keys, list) or not 0 < len(keys) <= hand_queue.MOST or not all(isinstance(k, str) and BY_HAND_KEY.fullmatch(k) for k in keys):
+                    return self._json(400, {"error": tr("s_hand_ungueltig")})
+                n, busy, gone = app.hand.drop(keys)
+                return self._json(200, {"ok": True, "withdrawn": n, "busy": busy, "gone": gone})
             if path == "/api/bookings/refresh":
                 # "Aktualisieren" under Auto bookings: only the accounts of the rules read again, the approval list planned again
                 res = app.refresh_bookings()
@@ -8822,7 +9075,7 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
                 if self._wrong_password(body.get("password")):
                     return
-                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json"]
+                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID]
                 if body.get("with_password"):
                     dateien.append("auth.json")
                 for name in dateien:
@@ -8866,7 +9119,7 @@ def make_handler(app: App):
                 if self._wrong_password(body.get("password")):
                     return
                 try:
-                    n = access.renew(app.store, str(body.get("password") or ""))
+                    n = app.hand.anew(lambda: access.renew(app.store, str(body.get("password") or "")))
                 except StoreError as e:
                     return self._json(409, {"error": str(e)})
                 return self._json(200, {"ok": True, "files": n, "left": list(app.store.renew_left)})      # left: no key opens them (damaged) -- they stay as they are
@@ -10222,7 +10475,7 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|assistant|chats)(?=\s|$)")

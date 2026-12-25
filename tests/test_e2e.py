@@ -4730,7 +4730,8 @@ class AppTests(_AppBase):
         """Buchung von Hand: after the click (the request) into an offline account only, the account read right before; exactly what
         was typed, without Kontor's mark, a category only one MoneyMoney has and takes (by its path); the same form books once --
         also after an answer MoneyMoney did not give; refused with nothing written: a bank account, no amount, a mark, a folder or
-        MoneyMoney's "no category", an odd form; MoneyMoney not there: nothing written, the form may come again."""
+        MoneyMoney's "no category", an odd form; MoneyMoney may not be asked: nothing written, the form may come again (closed or
+        locked: it waits -- test_booking_by_hand_waits_while_moneymoney_is_closed)."""
         import service
         self.login(); self.run_and_wait()
         led = self.app.ledger
@@ -4819,11 +4820,11 @@ class AppTests(_AppBase):
             self.assertEqual((r.get("unknown"), r.get("again")), (True, True)); self.assertEqual(len(adds()), n0 + 3)       # asked once only
         finally:
             MockBridge.add_transaction = orig
-        # MoneyMoney not there: nothing written, the same form may come again; while a sync runs: not now
+        # MoneyMoney may not be asked (macOS: no right to): nothing written, the same form may come again; while a sync runs: not now
         factory = self.app.bridge_factory
 
         def away(dry_run=True, timeout=0):
-            raise mm_bridge.MoneyMoneyNotRunning("not running")
+            raise mm_bridge.MoneyMoneyNotPermitted("not permitted")
         self.app.bridge_factory = away
         try:
             self.assertEqual(self.call("/api/transactions/manual", form(key="q" * 20))[0], 503)
@@ -4841,6 +4842,370 @@ class AppTests(_AppBase):
         # from another device: only with Face ID for exactly this request; never in the demo
         self.assertTrue(service.remote_change("/api/transactions/manual", form()))
         self.assertNotIn("/api/transactions/manual", service.CONFIRM_FREE); self.assertIn("/api/transactions/manual", service.DEMO_NEVER)
+
+    def test_booking_by_hand_waits_while_moneymoney_is_closed(self):
+        """MoneyMoney closed or locked (user, 2026-12-14): a booking by hand waits in Kontor instead of being refused -- nothing in the
+        list or a balance --, can be withdrawn, and is booked exactly once as soon as MoneyMoney runs, also after a restart; not where
+        MoneyMoney has the same booking by then (typed there by hand meanwhile; one Kontor knew when it was confirmed does not count,
+        two alike that wait are both booked). Refused at once: what could never be booked. The account gone or with a bank by then, the
+        category gone, no clear answer: said, never sent again by itself. Its category renamed meanwhile: still that one."""
+        import service, hand_queue
+        self.login(); self.run_and_wait()
+        led = self.app.ledger
+        accs = [u for u, a in led.accounts.items() if not a.group and not a.portfolio and led.writable(u, self.app.config)]
+        off, off2 = accs[0], accs[1]
+        adds = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "add"]
+        n0, state = len(adds()), {"why": None}
+        real_accounts, real_add, day = MockBridge.export_accounts, MockBridge.add_transaction, date(2026, 11, 10)
+
+        def closed(why=None):
+            state["why"] = why
+            self.app.mm_ready = lambda: why is None
+
+        def accounts(b):
+            if state["why"] is not None:
+                raise state["why"]("not there")
+            return real_accounts(b)
+        MockBridge.export_accounts = accounts
+        form = lambda key, **k: dict({"key": key * 20, "account": off, "date": day.isoformat(), "name": "Handwerker", "purpose": "Reparatur Dach",
+                                      "amount": -250.5, "category": "Wohnen / Miete"}, **k)
+        send = lambda *a, **k: self.call("/api/transactions/manual", form(*a, **k))
+        waiting = lambda: self.call("/api/transactions/manual")[1]["items"]
+        states = lambda: {x["key"][0]: x["state"] for x in waiting()}
+        look = lambda: self.call("/api/status")[1]["by_hand_look"]
+        balance = lambda u=off: next(a["balance"][0][0] for a in MockBridge.state["accounts"] if a["uuid"] == u)
+
+        def go():
+            closed(None); self.app.write_waiting(); self.assertTrue(self.app.writing_done(30)); self.wait_report()
+        try:
+            for why in (mm_bridge.MoneyMoneyNotRunning, mm_bridge.MoneyMoneyLocked):
+                closed(why)
+                code, r = send("a")
+                self.assertEqual((code, r["ok"], r["waits"]), (200, True, True), r)
+            self.assertTrue(r["again"])                                             # (the same form: kept once)
+            self.assertEqual(send("a", amount=-55.0)[0], 409)                       # its key with other figures
+            self.assertEqual(send("b", name="Kiosk", purpose="", category="", amount=3.5)[1]["waits"], True)
+            for bad in (dict(account=F.uid("priv.giro")), dict(category="Gibtsnicht"), dict(name="#kontor-x")):         # never to be booked: said now
+                self.assertEqual(send("z", **bad)[0], 403, bad)
+            got = waiting()
+            self.assertEqual([(x["key"][0], x["state"], x["amount"], x["category"], x["account_name"]) for x in got],
+                             [("b", "waits", 3.5, "", led.accounts[off].name), ("a", "waits", -250.5, "Wohnen / Miete", led.accounts[off].name)])
+            self.assertEqual((len(adds()), look()), (n0, 0))
+            self.assertFalse([x for x in self.call("/api/transactions?limit=5000&account=" + off)[1]["transactions"] if x["name"] in ("Handwerker", "Kiosk")])
+            self.assertGreater(self.app._write_retry, 0)                             # looked after: booked once MoneyMoney runs
+            # withdrawn: nothing in MoneyMoney; the same form books no more; one that is not there
+            drop = lambda *keys: self.call("/api/transactions/manual/withdraw", {"keys": [k * 20 for k in keys]})
+            self.assertEqual(drop("b")[1], {"ok": True, "withdrawn": 1, "busy": 0, "gone": 0}); self.assertEqual(states(), {"a": "waits"})
+            self.assertEqual(drop("b", "y")[1], {"ok": True, "withdrawn": 0, "busy": 0, "gone": 2})
+            self.assertEqual(send("b", name="Kiosk", purpose="", category="", amount=3.5)[0], 409)
+            for bad in ({}, {"keys": []}, {"keys": "a" * 20}, {"keys": ["kurz"]}, {"keys": ["a" * 20] * 201}, {"keys": [5]}):
+                self.assertEqual(self.call("/api/transactions/manual/withdraw", bad)[0], 400, bad)
+            # MoneyMoney runs, and Kontor was started anew meanwhile: the scheduler looks after what waited, booked within seconds
+            was, self.app.by_hand, self.app._write_retry, self.app._write_boot = balance(), {}, None, False
+            self.app._watch_on = False; self.app.hand = hand_queue.HandQueue(self.store)
+            closed(None); self.app.moneymoney_gesperrt = lambda max_age=0: False
+            self.app._write_watch_alive()
+            for _ in range(100):
+                if not waiting() and self.app.writing_done(0.05):
+                    break
+                time.sleep(0.1)
+            self.assertEqual([w[1:4] for w in adds()[n0:]], [(off, day, -250.5)]); self.assertEqual(waiting(), [])
+            self.assertAlmostEqual(balance(), was - 250.5, 2); self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "Wohnen\\Miete")
+            self.wait_report()
+            self.assertEqual(len([x for x in self.call("/api/transactions?limit=5000&account=" + off)[1]["transactions"] if x["name"] == "Handwerker"]), 1)
+            code, r = send("a"); self.assertEqual((code, r["ok"], r["again"], r.get("waits")), (200, True, True, None))        # done long ago: not again
+            go(); self.assertEqual(len(adds()), n0 + 1)
+            # alike: one Kontor knew when you confirmed does not count (the one just booked), two that wait are both booked
+            closed(mm_bridge.MoneyMoneyNotRunning)
+            send("c"); send("d")
+            go(); self.assertEqual((len(adds()), waiting()), (n0 + 3, []))
+            # ... typed in MoneyMoney by hand meanwhile (named otherwise there): one of the two is that one, the other is booked
+            closed(mm_bridge.MoneyMoneyNotRunning)
+            send("e", amount=-80.0); send("f", amount=-80.0); send("g", amount=-81.0, account=off2)
+            key = [k for k, u in F.U.items() if u == off][0]
+            MockBridge.state["txs"].append(F.tx(key, day, -80.0, "Handwerk Meier", "bar"))
+            go(); self.assertEqual([w[1:4] for w in adds()[n0 + 3:]], [(off, day, -80.0), (off2, day, -81.0)])
+            self.assertEqual((states(), look()), ({"e": "there"}, 1)); self.assertIn("Handwerk Meier", waiting()[0]["why"])
+            r = send("e", amount=-80.0)[1]; self.assertEqual((r["ok"], r["again"]), (False, True)); self.assertIn("Handwerk Meier", r["text"])
+            go(); self.assertEqual(len(adds()), n0 + 5)                              # (yours to drop, never tried again)
+            drop("e"); self.assertEqual((waiting(), look()), ([], 0))
+            # ... and one booked directly from another form while one like it waits: Kontor's own, both stand there
+            closed(mm_bridge.MoneyMoneyNotRunning); send("h", amount=-90.0)
+            closed(None); self.assertEqual(send("i", amount=-90.0)[1].get("waits"), None)
+            go(); self.assertEqual((len(adds()), waiting()), (n0 + 7, []))
+            # its category renamed in MoneyMoney while it waited: still that one; gone, or its account gone: said, nothing sent
+            closed(mm_bridge.MoneyMoneyNotRunning)
+            MockBridge.extra_cats = []; cats = list(MockBridge.CATS)
+            send("j", amount=-91.0); send("k", amount=-92.0, category="Einnahmen / Gehalt"); send("l", amount=-93.0, account=off2)
+            real_uid = F.uid("cat:Miete")
+            MockBridge.CATS = [c for c in cats if c[0] not in ("Miete", "Gehalt")]
+            MockBridge.extra_cats = [("Wohnen neu", 0, True, {}), ("Kaltmiete", 1, False, {"uuid": real_uid})]
+            gone = next(a for a in MockBridge.state["accounts"] if a["uuid"] == off2); MockBridge.state["accounts"].remove(gone)
+            try:
+                go()
+                self.assertEqual(len(adds()), n0 + 8); self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "Wohnen neu\\Kaltmiete")
+                self.assertEqual((states(), look()), ({"k": "refused", "l": "refused"}, 2))
+                self.assertTrue(all(x["why"] for x in waiting()))
+            finally:
+                MockBridge.CATS, MockBridge.extra_cats = cats, []
+                MockBridge.state["accounts"].append(gone)
+            go(); self.assertEqual((len(adds()), states()), (n0 + 8, {"k": "refused", "l": "refused"})); drop("k", "l")
+            # no clear answer: unclear, the others wait for the next round, never sent again by itself -- MoneyMoney shows it later: booked
+            closed(mm_bridge.MoneyMoneyNotRunning); send("m", amount=-94.0); send("n", amount=-95.0)
+
+            def no_answer(b, account_ref, booking_date, payee, amount, purpose="", category=None):
+                b.written.append(("add", account_ref, booking_date, amount, purpose))
+                raise mm_bridge.MoneyMoneyTimeout("timeout")
+            MockBridge.add_transaction = no_answer
+            go(); self.assertEqual((len(adds()), states(), look()), (n0 + 9, {"m": "unclear", "n": "waits"}, 1))
+            MockBridge.add_transaction = real_add
+            go(); self.assertEqual((len(adds()), states()), (n0 + 10, {"m": "unclear"}))
+            MockBridge.state["txs"].append(F.tx(key, day, -94.0, "Handwerker", "Reparatur Dach"))
+            self.app.do_run(True, False, full=True); self.assertEqual(waiting(), [])
+            # Kontor stopped while one was sent: unclear, not sent again
+            closed(mm_bridge.MoneyMoneyNotRunning); send("o", amount=-96.0); self.app.hand.start("o" * 20)
+            self.assertEqual(drop("o")[1]["busy"], 1)                                # (being sent right now: not withdrawn)
+            self.app.hand = hand_queue.HandQueue(self.store)
+            go(); self.assertEqual((len(adds()), states()), (n0 + 10, {"o": "unclear"})); drop("o")
+            # ... said as that at once, not "being booked" until MoneyMoney runs again; the one it left is there after all: booked, and
+            # one alike that waits is still booked (it is not taken for that one's, nor that one's for its)
+            closed(mm_bridge.MoneyMoneyNotRunning); send("t", amount=-98.0); send("u", amount=-98.0); self.app.hand.start("t" * 20)
+            self.app.hand = hand_queue.HandQueue(self.store)
+            self.assertEqual((states(), look(), send("t", amount=-98.0)[1]["ok"]), ({"t": "unclear", "u": "waits"}, 1, False))
+            MockBridge.state["txs"].append(F.tx(key, day, -98.0, "Handwerker", "Reparatur Dach"))
+            go(); self.assertEqual((len(adds()), states()), (n0 + 11, {})); n0 += 1
+            # ... no answer in time, and MoneyMoney books it only once the one alike is in: that one's as well
+            closed(mm_bridge.MoneyMoneyNotRunning); send("v", amount=-99.0); send("w", amount=-99.0)
+            MockBridge.add_transaction = no_answer
+            go(); self.assertEqual((len(adds()), states()), (n0 + 11, {"v": "unclear", "w": "waits"}))
+
+            def late(b, *a, **k):
+                MockBridge.state["txs"].append(F.tx(key, day, -99.0, "Handwerker", "Reparatur Dach"))
+                return real_add(b, *a, **k)
+            MockBridge.add_transaction = late
+            go(); MockBridge.add_transaction = real_add; self.assertEqual((len(adds()), states()), (n0 + 12, {})); n0 += 2
+            # booked directly, Kontor ends right after it was sent: unclear, that form not sent again; found there: booked
+            def killed(b, *a, **k):
+                real_add(b, *a, **k)
+                raise SystemExit
+            MockBridge.add_transaction = killed
+            entry = service.by_hand_entry(form("x", amount=-100.0))[0]
+            with self.assertRaises(SystemExit):
+                self.app.book_by_hand(dict(entry), "x" * 20)
+            MockBridge.add_transaction = real_add; self.app.by_hand, self.app.hand = {}, hand_queue.HandQueue(self.store)
+            self.assertEqual((states(), send("x", amount=-100.0)[1]["ok"], len(adds())), ({"x": "unclear"}, False, n0 + 11))
+            go(); self.assertEqual((states(), send("x", amount=-100.0)[1]["ok"], len(adds())), ({}, True, n0 + 11)); n0 += 1
+            # MoneyMoney says it is closed only when it is to book: waits, tried again in a while (not every few seconds); booked it all the
+            # same, just before it closed: not a second time, and not said to be missing
+            def says_closed(b, account_ref, booking_date, payee, amount, purpose="", category=None):
+                b.written.append(("add", account_ref, booking_date, amount, purpose))
+                raise mm_bridge.MoneyMoneyLocked("password")
+            MockBridge.add_transaction = says_closed
+            closed(None); self.assertEqual(send("y", amount=-101.0)[1]["waits"], True)
+            self.assertGreater(self.app._write_retry, time.time() + 60); go()
+            self.assertGreater(self.app._write_retry, time.time() + 60); self.assertEqual((states(), len(adds())), ({"y": "waits"}, n0 + 12))
+            MockBridge.state["txs"].append(F.tx(key, day, -101.0, "Handwerker", "Reparatur Dach"))
+            MockBridge.add_transaction = real_add
+            go(); self.assertEqual((states(), len(adds())), ({}, n0 + 12)); n0 += 2
+            # the question for the account's day not answered: asked once, not once more for each that waits (Kontor would be busy for long)
+            closed(mm_bridge.MoneyMoneyNotRunning)
+            for i in range(4):
+                send(str(5 + i), amount=-110.0 - i)
+            read, asked = MockBridge.export_transactions, []
+
+            def hangs(b, from_date, to_date=None, account=None):
+                asked.append(account)
+                raise mm_bridge.MoneyMoneyTimeout("timeout")
+            MockBridge.export_transactions = hangs
+            closed(None); self.app.flush_by_hand(); MockBridge.export_transactions = read
+            self.assertEqual((len(asked), len(adds()), [x["state"] for x in waiting()]), (1, n0 + 10, ["waits"] * 4))
+            # Kontor being quit in the middle: the rest stays for the next start
+            ending, self.app.ending = self.app.ending, lambda: len(adds()) > n0 + 10
+            self.app.flush_by_hand(); self.assertEqual((len(adds()), len(waiting())), (n0 + 11, 3)); self.app.ending = ending
+            go(); self.assertEqual((len(adds()), waiting()), (n0 + 14, [])); n0 += 4
+            # a day before what Kontor reads: one there already is named, not booked beside; one MoneyMoney took without an answer is found
+            old = self.app.ledger.since - timedelta(40)
+            MockBridge.state["txs"].append(F.tx(key, old, -120.0, "Altbestand", ""))
+            closed(mm_bridge.MoneyMoneyNotRunning); send("0", amount=-120.0, date=old.isoformat()); send("1", amount=-121.0, date=old.isoformat())
+
+            def took(b, *a, **k):
+                real_add(b, *a, **k)
+                raise mm_bridge.MoneyMoneyTimeout("timeout")
+            MockBridge.add_transaction = took
+            go(); MockBridge.add_transaction = real_add
+            self.assertEqual((states(), len(adds())), ({"0": "there"}, n0 + 11)); self.assertIn("Altbestand", waiting()[0]["why"]); drop("0"); n0 += 1
+            # Kontor's data folder brought back (Time Machine, a copy): what waited then may be booked by now -- nothing by itself
+            closed(mm_bridge.MoneyMoneyNotRunning); send("2", amount=-130.0)
+            path = self.store.path("by-hand.json"); shutil.copy2(path, path + ".old"); shutil.copy2(self.store.path("by-hand-id.json"), path + ".id")
+            go(); self.assertEqual((len(adds()), waiting()), (n0 + 11, []))
+            MockBridge.state["txs"][-1]["amount"] = -135.0                          # (put right in MoneyMoney since: no longer the same there)
+            os.replace(path + ".old", path); os.replace(path + ".id", self.store.path("by-hand-id.json")); self.app.hand = hand_queue.HandQueue(self.store); self.app.by_hand = {}
+            self.assertEqual((states(), look()), ({"2": "unclear"}, 1)); self.assertIn("zurückgeholt", waiting()[0]["why"])
+            go(); self.assertEqual(len(adds()), n0 + 11); drop("2"); n0 += 1
+            # ... a new data key writes the file anew: still Kontor's own, what waits is booked
+            closed(mm_bridge.MoneyMoneyNotRunning); send("3", amount=-140.0)
+            self.assertEqual(self.call("/api/key/renew", {"password": "sehr-geheimes-passwort"})[0], 200)
+            self.assertEqual(states(), {"3": "waits"}); go(); self.assertEqual((len(adds()), waiting()), (n0 + 11, [])); n0 += 1
+            # a sync runs: right after it; its account not read on its own: out of all of them
+            closed(mm_bridge.MoneyMoneyNotRunning); send("p", amount=-97.0); closed(None)
+            self.app.running = True
+            try:
+                self.app.flush_by_hand(); self.assertEqual((len(adds()), states()), (n0 + 10, {"p": "waits"}))
+            finally:
+                self.app.running = False
+            read = MockBridge.export_transactions
+
+            def not_alone(b, from_date, to_date=None, account=None):
+                if account:
+                    raise mm_bridge.MoneyMoneyError("export failed")
+                return read(b, from_date, to_date, account)
+            MockBridge.export_transactions = not_alone
+            try:
+                go()
+            finally:
+                MockBridge.export_transactions = read
+            self.assertEqual((len(adds()), states()), (n0 + 11, {}))
+            # too many: said; the reset takes them along; never in a backup; kept encrypted; from another device only with Face ID
+            closed(mm_bridge.MoneyMoneyNotRunning)
+            with mock.patch.object(hand_queue, "MOST", 2):
+                send("q", amount=-1.0); send("r", amount=-2.0); self.assertEqual(send("s", amount=-3.0)[0], 409)
+            pack = service.backup_decrypt(self.call("/api/backup", {"password": "sicherung-123"})[1], "sicherung-123")
+            self.assertIn("config", pack); self.assertNotIn("q" * 20, json.dumps(pack, default=str))
+            files = os.listdir(self.dir)
+            self.assertIn("by-hand.json.enc", files); self.assertNotIn("by-hand.json", files)
+            self.assertTrue(service._KONTOR_FILE.fullmatch("by-hand.json.enc"))
+            self.assertIn("/api/transactions/manual/withdraw", service.DEMO_NEVER)
+            self.assertTrue(service.remote_change("/api/transactions/manual/withdraw", {"keys": ["q" * 20]}))
+            self.assertEqual(self.call("/api/reset", {"password": "sehr-geheimes-passwort"})[0], 200)
+            self.assertFalse(self.store.exists("by-hand.json"))
+        finally:
+            MockBridge.export_accounts, MockBridge.add_transaction = real_accounts, real_add
+        self.assertFalse([w for b in MockBridge.instances for w in b.written if w[0] not in ("add", "set")])
+
+    def test_booking_by_hand_typed_in_again(self):
+        """After an unclear answer you look and type it in again: never booked twice without a word, never said to be booked when it is
+        not -- MoneyMoney closed or running, one alike there before that Kontor had not read, two unclear ones and one of them there;
+        and a data folder brought back is recognised whatever happens first (a sync that settles one before anybody looks)."""
+        import hand_queue
+        self.login(); self.run_and_wait()
+        led = self.app.ledger
+        off = next(u for u, a in led.accounts.items() if not a.group and not a.portfolio and led.writable(u, self.app.config))
+        acc = [k for k, u in F.U.items() if u == off][0]
+        real_accounts, real_add, real_read, day = MockBridge.export_accounts, MockBridge.add_transaction, MockBridge.export_transactions, date(2026, 11, 10)
+        why = {"accounts": None, "read": None}
+
+        def accounts(b):
+            if why["accounts"] is not None:
+                raise why["accounts"]("not there")
+            return real_accounts(b)
+
+        def read(b, from_date, to_date=None, account=None):
+            if why["read"] is not None:
+                raise why["read"]("not there")
+            return real_read(b, from_date, to_date, account)
+        MockBridge.export_accounts, MockBridge.export_transactions = accounts, read
+
+        def closed(yes=True):
+            why["accounts"] = mm_bridge.MoneyMoneyNotRunning if yes else None
+            self.app.mm_ready = lambda: not yes
+        send = lambda key, amount: self.call("/api/transactions/manual", {"key": key * 20, "account": off, "date": day.isoformat(), "name": "Handwerker",
+                                                                          "purpose": "Reparatur Dach", "amount": amount, "category": ""})
+        waiting = lambda: self.call("/api/transactions/manual")[1]["items"]
+        states = lambda: {x["key"][0]: x["state"] for x in waiting()}
+        there = lambda amount: len([t for t in MockBridge.state["txs"] if t["name"] == "Handwerker" and abs(t["amount"] - amount) < 0.001])
+        typed = lambda amount: MockBridge.state["txs"].append(F.tx(acc, day, amount, "Handwerker", "Reparatur Dach"))
+
+        def go():
+            closed(False); self.app.write_waiting(); self.assertTrue(self.app.writing_done(30)); self.wait_report()
+
+        def silent(b, *a, **k):                                    # booked, but no answer -- and none to the question after it
+            real_add(b, *a, **k); why["read"] = mm_bridge.MoneyMoneyTimeout
+            raise mm_bridge.MoneyMoneyTimeout("timeout")
+
+        def refuses(kind):
+            def add(b, *a, **k):
+                raise kind("not booked")
+            return add
+
+        def direct(key, amount, add):
+            MockBridge.add_transaction = add
+            try:
+                closed(False); return send(key, amount)
+            finally:
+                MockBridge.add_transaction, why["read"] = real_add, None
+        try:
+            # no clear answer, MoneyMoney closed, typed in again: it was there after all -- the second one is held back and says so
+            r = direct("a", -50.0, silent)[1]; self.assertTrue(r["unknown"]); self.assertIn("verwerfen", r["text"])
+            self.assertEqual((states(), there(-50.0)), ({"a": "unclear"}, 1))
+            closed(); self.assertTrue(send("b", -50.0)[1]["waits"])
+            go(); self.assertEqual((there(-50.0), states()), (1, {"b": "there"})); self.assertIn("Handwerker", waiting()[0]["why"])
+            go(); self.assertEqual((there(-50.0), states()), (1, {"b": "there"}))
+            self.assertEqual(self.call("/api/transactions/manual/withdraw", {"keys": ["b" * 20]})[1]["withdrawn"], 1)
+            # ... MoneyMoney runs: said, nothing booked; the same form sent again is a second one
+            direct("c", -51.0, silent); closed(False)
+            code, r = send("d", -51.0); self.assertEqual((code, there(-51.0), states()), (409, 1, {}), r); self.assertIn("doch in MoneyMoney", r["error"])
+            code, r = send("d", -51.0); self.assertEqual((code, r["ok"], there(-51.0)), (200, True, 2))
+            code, r = send("m", -51.0); self.assertEqual((code, r["ok"], there(-51.0)), (200, True, 3))          # (said once, not from now on)
+            # ... a sync found it before it is typed in again, also with MoneyMoney closed and after a restart: said once all the same;
+            # another amount or the form itself sent again: nothing of that
+            for k, amount, shut in (("n", -60.0, False), ("p", -61.0, True)):
+                direct(k, amount, silent); closed(False); self.app.do_run(True, False, full=True); self.assertEqual((states(), there(amount)), ({}, 1))
+                self.app.hand = hand_queue.HandQueue(self.store); closed(shut)
+                self.assertTrue(send(k, amount)[1]["ok"]); self.assertEqual(send(k.upper(), amount - 100)[0], 200)
+                code, r = send(chr(ord(k) + 1), amount); self.assertEqual((code, there(amount)), (409, 1), r); self.assertIn("doch in MoneyMoney (Handwerker)", r["error"])
+                self.assertEqual(send(chr(ord(k) + 1), amount)[0], 200); go(); self.assertEqual((states(), there(amount)), ({}, 2))
+            # one alike there before, not read by Kontor yet: never taken for the one that was not booked (closed while asked; no answer)
+            typed(-52.0); self.assertTrue(direct("e", -52.0, refuses(mm_bridge.MoneyMoneyLocked))[1]["waits"])
+            self.assertEqual((states(), there(-52.0)), ({"e": "waits"}, 1)); go(); self.assertEqual((states(), there(-52.0)), ({}, 2))
+            typed(-53.0); self.assertTrue(direct("f", -53.0, refuses(mm_bridge.MoneyMoneyTimeout))[1]["unknown"])
+            go(); self.app.do_run(True, False, full=True); self.assertEqual((states(), there(-53.0)), ({"f": "unclear"}, 1))
+            # the day not read right before: nothing is sent, the same form may come again
+            why["read"] = mm_bridge.MoneyMoneyTimeout; closed(False); self.assertEqual((send("g", -54.0)[0], there(-54.0)), (503, 0))
+            why["read"] = None; self.assertEqual((send("g", -54.0)[1]["ok"], there(-54.0)), (True, 1))
+            # two unclear ones, the second typed in after the first, one of them there: the other stays unclear, however often looked at
+            for k in "hi":
+                direct(k, -55.0, refuses(mm_bridge.MoneyMoneyTimeout))
+            typed(-55.0)
+            for _ in range(3):
+                self.app.do_run(True, False, full=True)
+                self.assertEqual(states(), {"f": "unclear", "i": "unclear"})
+            # a data folder brought back, and a sync settles an unclear one before anybody asks for what waits: still not booked again
+            closed(); send("j", -56.0); self.assertTrue(self.app.hand.start("j" * 20)); self.app.hand.mark("j" * 20, hand_queue.UNCLEAR); send("k", -57.0)
+            files = [self.store.path(n) for n in (hand_queue.FILE, hand_queue.FILE_ID)]
+            for f in files:
+                shutil.copy2(f, f + ".old")
+            typed(-56.0); go(); self.assertEqual((there(-56.0), there(-57.0), "k" in states()), (1, 1, False))
+            next(t for t in MockBridge.state["txs"] if t["amount"] == -57.0)["amount"] = -58.0          # (put right in MoneyMoney since)
+            for f in files:
+                os.replace(f + ".old", f)
+            self.app.hand = hand_queue.HandQueue(self.store); self.app.by_hand = {}
+            self.app.do_run(True, False, full=True); go()
+            self.assertEqual((there(-56.0), there(-57.0), states()), (1, 0, {"f": "unclear", "i": "unclear", "k": "unclear"}))
+            # a damaged file holds up no new key (it is set aside once it is read for the page)
+            path = self.store.path(hand_queue.FILE)
+            with open(path, "rb") as f:
+                whole = f.read()
+            with open(path, "wb") as f:
+                f.write(whole[:-9] + b"x" * 9)
+            self.app.hand = hand_queue.HandQueue(self.store); code, r = self.call("/api/key/renew", {"password": "sehr-geheimes-passwort"})
+            self.assertEqual(code, 200, r); code, r = self.call("/api/transactions/manual"); self.assertTrue(code == 200 or r["error"], r); self.assertEqual(waiting(), [])
+            # a new data key written halfway, finished at the next sign-in: not booked by itself either, and said why
+            closed(); send("l", -59.0)
+            import storage
+            real, n = storage.write_key_record, []
+
+            def half(*a):
+                n.append(1)
+                if len(n) == 2:
+                    raise OSError("disk")
+                return real(*a)
+            with mock.patch.object(storage, "write_key_record", half):
+                self.call("/api/key/renew", {"password": "sehr-geheimes-passwort"})
+            code, r = self.call("/api/login", {"password": "sehr-geheimes-passwort"}); self.assertEqual(code, 200); self.csrf = r["csrf"]
+            self.assertEqual(states()["l"], "unclear")
+            self.assertIn("unterbrochen", next(x["why"] for x in waiting() if x["key"][0] == "l")); go(); self.assertEqual(there(-59.0), 0)
+        finally:
+            MockBridge.export_accounts, MockBridge.add_transaction, MockBridge.export_transactions = real_accounts, real_add, real_read
 
     def test_umsaetze_belege_exports(self):
         self.login(); self.run_and_wait()
@@ -17663,8 +18028,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(adds(), [])
                 # the service's answer itself waited for (the panel closing alone once came without a booking on GitHub, 3.18.88 --
                 # what closed it is then said in the message)
-                pg.evaluate("""() => { const a0 = api; api = async (u, ...r) => { const x = await a0(u, ...r).catch(e => { if (u === '/api/transactions/manual') window.__hb = {error: e.message}; throw e; });
-                    if (u === '/api/transactions/manual') window.__hb = x; return x; }; }""")
+                pg.evaluate("""() => { const a0 = api; api = async (u, ...r) => { const own = u === '/api/transactions/manual' && r.length;          // (with a form: not the question what waits)
+                    const x = await a0(u, ...r).catch(e => { if (own) window.__hb = {error: e.message}; throw e; }); if (own) window.__hb = x; return x; }; }""")
                 # held by a finger (as on the iPhone) with the amount still being typed: it is left first and shown as read before the
                 # booking; the panel closes while the finger rests -- lifted then, nothing under it is clicked (no row's details open)
                 pg.fill("#hb-amount", "-1234,5"); self.assertEqual(pg.evaluate("document.activeElement.id"), "hb-amount")
@@ -17685,6 +18050,72 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(errors, [])
                 b.close()
         finally:
+            self._close(d, app, srv)
+
+    def test_booking_by_hand_waits_on_the_page(self):
+        """＋ Buchung with MoneyMoney closed: held, the form closes and says that it waits; it stands above the transactions of its
+        account ("ausstehend", not in the list; another account chosen: not there) and above Eingetragen; dropped only when held, a
+        plain click changes nothing; MoneyMoney running: booked once, the open page shows it by itself and the card is gone. One like
+        it typed there meanwhile: "nicht gebucht" with the reason, on the overview under Offen, until dropped."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        adds = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "add" and w[4] == "Kassensturz"]
+        made, ready, shut = app.bridge_factory, app.mm_ready, [True]
+
+        def bridge(*a, **kw):
+            if shut[0]:
+                raise mm_bridge.MoneyMoneyNotRunning("closed (a test)")
+            return made(*a, **kw)
+        app.bridge_factory, app.mm_ready = bridge, lambda: not shut[0]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                led = app.ledger
+                offs = [u for u, a in led.accounts.items() if not a.group and not a.portfolio and led.writable(u, app.config)]
+                off, other = offs[0], offs[1]
+                rows = "[...document.querySelectorAll('.hw-table tbody tr[data-key]')].map(r => r.querySelector('b').textContent)"
+
+                def enter(name, amount):
+                    pg.evaluate("u => { S.uf.account = u; location.hash = '#transactions'; }", off); until(pg, "S.tab === 'transactions' && S.uf.account === %r && !!document.querySelector('#ums-book')" % off); quiet(pg)
+                    pg.click("#ums-book"); pg.wait_for_selector("#drawer.open #hb-acc"); quiet(pg)
+                    until(pg, "['hb-name', 'hb-acc'].includes(document.activeElement.id)")
+                    pg.fill("#hb-name", name); pg.fill("#hb-purpose", "Kassensturz"); pg.fill("#hb-amount", amount); pg.click("#hb-ok", delay=HELD)
+                    until(pg, "!document.querySelector('#drawer.open') && %s.includes(%s)" % (rows, json.dumps(name)))
+                enter("Bar gezählt", "-41,30")
+                self.assertIn(pg.evaluate("t('s_hand_wartet')"), pg.inner_text("#toast"))
+                self.assertIn("ausstehend", pg.inner_text(".hw-table")); self.assertIn("−41,30", pg.inner_text(".hw-table").replace("-", "−")); self.assertIn("läuft nicht", pg.inner_text(".hw-head"))
+                self.assertFalse(pg.evaluate("UMS.transactions.some(u => u.name === 'Bar gezählt')")); self.assertEqual(adds(), [])
+                pg.evaluate("u => { S.uf.account = u; route(); }", other); until(pg, "!document.querySelector('.hw')")          # (not that account's)
+                pg.evaluate("location.hash = '#categories/written'"); until(pg, rows + ".includes('Bar gezählt')"); quiet(pg)
+                drop = ".hw-table td:last-child .hw-drop"
+                pg.click(drop); until(pg, "document.querySelector('#toast').textContent === t('halten_tip')"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(rows), ["Bar gezählt"])
+                pg.click(drop, delay=HELD); until(pg, "!document.querySelector('.hw') && document.querySelector('#toast').textContent === t('hw_verworfen')")
+                self.assertEqual(app.by_hand_waiting()["items"], [])
+                enter("Bar nachgezählt", "-12,70")
+                shut[0] = False                                             # MoneyMoney runs: booked by itself, the page follows
+                until(pg, "!document.querySelector('.hw') && UMS.transactions.some(u => u.name === 'Bar nachgezählt')", 40)
+                self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -12.7)])
+                shut[0] = True
+                enter("Bar zum dritten", "-9,99")
+                MockBridge.state["txs"].append(dict(MockBridge.state["txs"][-1], id=max(t["id"] for t in MockBridge.state["txs"]) + 1, name="Dort getippt", purpose="", amount=-9.99))
+                shut[0] = False
+                until(pg, "(document.querySelector('.hw-table .hw-why') || {}).textContent", 40)
+                self.assertIn("nicht gebucht", pg.inner_text(".hw-table")); self.assertIn("9,99", pg.inner_text(".hw-why") + pg.inner_text(".hw-table")); self.assertEqual(len(adds()), 1)
+                pg.evaluate("location.hash = '#overview'"); go = "[...document.querySelectorAll('#main [data-go], #main a')].find(a => a.textContent.includes('Buchung von Hand'))"
+                until(pg, "!!(%s)" % go, 20); quiet(pg); pg.evaluate("(%s).click()" % go); until(pg, "S.sub === 'written' && !!document.querySelector('.hw-why')")
+                quiet(pg); pg.click(drop, delay=HELD); until(pg, "!document.querySelector('.hw')"); self.assertEqual(app.by_hand_look(), 0); self.assertEqual(len(adds()), 1)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.bridge_factory, app.mm_ready = made, ready
             self._close(d, app, srv)
 
     def test_row_menu_and_counter_booking(self):

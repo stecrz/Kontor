@@ -9,6 +9,22 @@ Dateien: service.py, standby.py, updates.py, llm_local.py, web_search.py, web_re
 - Jede Verbindung ins Internet steht im Protokoll, ausnahmslos und hervorgehoben: eine Zeile unter `kontor.net` in `kontor.log` (`netlog.py`), geschrieben dort, wo die Verbindung entsteht – `updates._get`, `updates._clone` (git fetch), `llm_local._open` (auch Kontors eigenes Python), `security_names._post`, `web_search.Reader.run` (der abgeschirmte Leser schreibt selbst nichts), `tls_cert.issue` (das Zertifikat, das Tailscale für Kontor bei Let's Encrypt holt) –, auch wenn sie scheitert (ein Download erst beim Schließen: wie viel von wie viel, Abbruch als Fehler – `netlog.Answer`); die Seite Protokoll hebt sie hervor und zeigt sie unter „Internet“ allein. Methode, Host, wofür, Ergebnis, Größe (wo bekannt), Dauer – nie, was gefragt oder gesendet wurde (Suchbegriffe, ISINs, Frage an Claude, Schlüssel), einen Pfad nur bei festen, öffentlichen Adressen, nie die Abfrage einer Adresse. Ein neuer Weg nach außen schreibt seine Zeile genauso und kommt in `test_security.NothingGoesOut.LOGGED` (eine Verbindung, die auf dem Mac bleibt, in `LOCAL`). Nicht darunter: `xcode-select --install` (lädt macOS selbst, nach dem Klick im Dialog von Apple).
 - Links, die Kontor nur nennt, sind kein Weg nach außen: der Nutzer öffnet sie in seinem Browser (in der Mac-App ebenso, nie in ihrem Fenster), Kontor verbindet sich nicht – etwa das Formular der Umsatzsteuer-Voranmeldung bei ELSTER (`vat.ELSTER_URL`; keine Registrierung, kein ERiC, keine Fernsteuerung des Portals). Ein solcher Host steht in `test_security.NothingGoesOut.HOSTS` als „named only“, `vat.py` lädt nichts, was verbindet.
 
+## Buchung von Hand
+Dateien: hand_queue.py, service.py (book_by_hand, flush_by_hand), core.py (write_by_hand)
+
+- Freigabe ist sein gehaltener Knopf; gebucht wird genau das Formular, nur in ein Offline-Konto, genau einmal je Formular (`key`), auch
+  über einen Neustart hinweg.
+- Der Versuch steht auf der Platte (`tried`), bevor MoneyMoney gefragt wird – sofort gebucht wie wartend. Keine klare Antwort oder Kontor
+  endet mittendrin: `unclear` („zu prüfen“), nie von selbst noch einmal; steht sie wörtlich dort, ist sie gebucht (`settle`). Eine danach
+  neu eingegebene gleiche wird dann nicht still daneben gebucht; nur was schon neben ihr wartete, als sie gesendet wurde, ist eine zweite
+  (`beside`). Was vor dem Senden dort stand, gilt nie als die eigene – darum den Tag auch beim sofortigen Buchen direkt vorher lesen.
+- Wartet nur, wenn MoneyMoney nicht läuft oder gesperrt ist (sonst abgelehnt). Direkt vor dem Buchen das Konto neu lesen: Steht dort
+  eine mit Tag und Betrag, die Kontor beim Bestätigen nicht kannte, wird nicht gebucht. Antwortet MoneyMoney nicht: eine Frage je
+  Runde, dann Pause – Kontor darf dabei nicht lange beschäftigt sein. Beim Beenden bleibt der Rest für den nächsten Start.
+- Nie in einer Sicherung. Kommt der Datenordner anders zurück (Time Machine, Kopie, neuer Mac), ist die Datei nicht mehr die, die Kontor
+  schrieb (Nummer auf der Platte, `by-hand-id.json`): Nichts darin wird von selbst gebucht (`check`, vor jeder Änderung der Datei) – es kann längst gebucht sein.
+- Zurücksetzen löscht beide Dateien. Verschlüsselt wie alle Daten; vor der Anmeldung liest und bucht nichts. Nie in der Demo.
+
 ## Assistent
 Dateien: assistant.py, llm_local.py, receipt_text.py, table_text.py, pdf_tables.py
 

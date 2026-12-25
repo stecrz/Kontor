@@ -800,7 +800,12 @@ anhängen – nie löschen.
   Jede Änderung wartet in Kontor mit dem, was MoneyMoney beim Entscheiden zeigte, zählt sofort, und ein Schreiber im Hintergrund
   trägt sie ein, sobald MoneyMoney gefragt werden kann (danach alle 2 Minuten, solange es läuft, und bei jedem Abgleich) – nur über
   genau diesen Stand oder Kontors eigenen Eintrag, sonst ein Konflikt; Ausstehendes lässt sich unter „Eingetragen“ verwerfen. Die
-  Karte des Assistenten schreibt weiter vor ihrer Antwort. Für die Buchung von Hand noch offen (siehe Als Nächstes). (umgesetzt in 3.18.99)
+  Karte des Assistenten schreibt weiter vor ihrer Antwort. (umgesetzt in 3.18.99)
+  Die Buchung von Hand ebenso: Bei geschlossenem oder gesperrtem MoneyMoney wartet sie als „ausstehend“ (über den Umsätzen und unter
+  Eingetragen), lässt sich verwerfen und wird genau einmal gebucht, sobald es läuft. Selbst entschieden: Steht dort inzwischen eine
+  Buchung mit demselben Tag und Betrag in diesem Konto (auch anders benannt), bucht Kontor nicht und sagt es – lieber einmal
+  nachfragen als doppelt; bis zur Buchung zählt sie in keinem Saldo (Kontor zeigt Kontostände nur, wie MoneyMoney sie hat); in
+  Sicherungen steht sie nie. (umgesetzt in 3.18.307)
 - **„sehr wahrscheinlich“ statt „sicher“** (Nutzer, 2026-11-28): Die oberste Stufe der Vorschläge hieß „sicher“ – irreführend, auch ein
   solcher Vorschlag kann falsch sein; es ist Kontors Einschätzung, die man nicht überbewerten soll. Umgesetzt: Stufen „sehr
   wahrscheinlich“ (ab 80 %), „wahrscheinlich“ (ab 60 %), „unsicher“; der Tooltip sagt „stimmt nach Kontors Erfahrung zu etwa P %“, der
@@ -2181,10 +2186,6 @@ Fertig, wenn
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.
-- Buchung von Hand bei geschlossenem MoneyMoney wie die Kategorien in die Warteschlange (Entschieden: „Übertragung nach
-  MoneyMoney“, 2026-12-14). Fertig, wenn: sie wartet statt abgelehnt zu werden, unter Eingetragen bzw. am Konto als „ausstehend“
-  steht, sich verwerfen lässt und genau einmal gebucht wird, sobald MoneyMoney läuft – nicht, wenn dort inzwischen dieselbe Buchung
-  steht.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
 - Später: Assistent mit vorbereiteten Beispielfragen in der Demo; Firmenwert der UG aus EBITDA, sobald es die gibt.

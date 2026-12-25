@@ -185,6 +185,7 @@ there are conflicts; the overview names them under Offen. Assignments from the a
 category counts.
 
 ## categories.written — Eingetragen
+(Bookings by hand not in MoneyMoney yet stand in a table of their own above: transactions.waiting.)
 Every category Kontor wrote into MoneyMoney, newest first, and above them what still waits to be written (at most 2,000 rows;
 "N Einträge" = Kontor's log; "· M ausstehend" = what waits, "– MoneyMoney läuft nicht" while it is closed). Columns: checkbox (only for
 rows that can be taken back or withdrawn, at the Mac or on an added iPhone), "Eingetragen am" (date and time Kontor wrote it; for a

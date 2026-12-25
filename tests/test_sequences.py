@@ -41,7 +41,7 @@ from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
 import service                        # noqa: E402
 import report                         # noqa: E402
-from mm_bridge import MoneyMoneyError  # noqa: E402
+from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
 
 FOUND = [444030935, 780602242, 503440098, 899213934, 718516315]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
@@ -78,7 +78,7 @@ class Sequence:
 
         def bridge(dry_run=True, timeout=0):        # Kontor's bridge_factory: every bridge kept, for what it wrote
             if self.offline_mm:
-                raise MoneyMoneyError("MoneyMoney is not running (a test)")
+                raise MoneyMoneyNotRunning("MoneyMoney is not running (a test)")
             b = made(dry_run, timeout)
             self.bridges.append(b)
             return b
@@ -91,6 +91,8 @@ class Sequence:
         self.syncing, self.synced = False, True
         self.hand_rnd = random.Random("by hand %d" % seed)      # its own: the other edits go as they went before
         self.hand = []                              # (account, day) of each booking by hand MoneyMoney was asked for
+        self.wait_rnd = random.Random("by hand waits %d" % seed)       # its own as well: what becomes of one that waits for MoneyMoney
+        self.waits = {}                             # ... by its key: (the form as sent, the id of one typed in MoneyMoney meanwhile or None)
         self.receipt_rnd = random.Random("receipts %d" % seed)  # its own as well: receipts for one transaction or a selection
         self.queue_rnd = random.Random("queue %d" % seed)       # its own as well: in the background as the pages, the question for
         #                                                          a change that waits, withdrawing one, MoneyMoney asked by the writer
@@ -297,6 +299,7 @@ class Sequence:
                 self.note("MoneyMoney %s" % ("not running" if self.offline_mm else "running again"))
         if kind == "offline":
             self.written_by_itself()
+            self.check_waits()
 
     def back_to_kontor(self):
         """You come back to Kontor at the Mac (/api/sync/look) -- now and then after a fetch in MoneyMoney that brought nothing new,
@@ -545,8 +548,8 @@ class Sequence:
 
     def by_hand(self):
         """Buchung von Hand, now and then between the edits: into an offline account it is booked once, exactly as typed (the
-        same form again writes nothing); into one with a bank, a depot, with no amount, a category MoneyMoney lacks or while
-        MoneyMoney is closed: refused with a message, nothing written."""
+        same form again writes nothing); into one with a bank, a depot, with no amount or a category MoneyMoney lacks: refused
+        with a message, nothing written. While MoneyMoney is closed it waits instead (waits_by_hand)."""
         rnd, w, app = self.hand_rnd, self.w, self.run.app
         with w.lock:
             accs = [a for a in w.accounts if not a["group"]]
@@ -565,7 +568,7 @@ class Sequence:
             body["purpose"] = "Zweck"
         led = app.ledger
         cents = body["amount"] in (-12.34, 0.01, 999.99, -250.0, 664430465.69, -1234567890.12)     # whole cents (1,005: refused -- shown 1,01, it would book 1,00)
-        fine = (not self.offline_mm and led is not None and acc in offline and led.writable(acc, app.config) and abs(body["amount"]) >= 0.005 and cents
+        fine = (led is not None and acc in offline and led.writable(acc, app.config) and abs(body["amount"]) >= 0.005 and cents
                 and (not body["category"] or body["category"] in leaves))
         self.note("by hand %s into %s" % (body["amount"], "an offline account" if acc in offline else "an account with a bank"))
         self.hand.append((acc, day))
@@ -581,6 +584,9 @@ class Sequence:
             self.t.assertEqual(n1, n0, "written though refused: %s" % r)
             return
         self.t.assertTrue(acc in offline and abs(body["amount"]) >= 0.005 and cents, "booked where it may not: %s" % body)
+        if self.offline_mm:
+            self.t.assertEqual((r.get("waits"), n1), (True, n0), r)
+            return self.waits_by_hand(body)
         self.t.assertEqual(n1, n0 + 1)
         name = body["name"].replace("\u2028", "").replace("\u202e", "")                # (control and format characters dropped)
         self.t.assertEqual((new["accountUuid"], new["amount"], new["name"], new["purpose"]), (acc, body["amount"], name, body["purpose"]))
@@ -590,6 +596,70 @@ class Sequence:
         self.t.assertEqual(code, 409, other)
         with w.lock:
             self.t.assertEqual(len(w.txs), n1, "the same form booked twice")
+
+    def waits_by_hand(self, body):
+        """One that waits for MoneyMoney: kept once; now and then withdrawn, or the same typed in MoneyMoney by hand meanwhile
+        (named otherwise there). Two alike at a time: test_e2e (test_booking_by_hand_waits_while_moneymoney_is_closed)."""
+        rnd, w, key = self.wait_rnd, self.w, body["key"]
+        slot = lambda b: (b["account"], b["date"], b["amount"])
+        self.note("... waits for MoneyMoney")
+        code, again = self.run.call("/api/transactions/manual", body)
+        self.t.assertEqual((code, again.get("again"), again.get("waits")), (200, True, True), again)
+        self.t.assertEqual(self.run.call("/api/transactions/manual", dict(body, amount=round(body["amount"] - 1, 2)))[0], 409)
+        if rnd.random() < 0.25 or any(slot(b) == slot(body) for b, _ in self.waits.values()):
+            self.note("... withdrawn")
+            code, r = self.run.call("/api/transactions/manual/withdraw", {"keys": [key]})
+            self.t.assertEqual((code, r.get("withdrawn"), r.get("busy")), (200, 1, 0), r)
+            self.t.assertEqual(self.run.call("/api/transactions/manual", body)[0], 409)          # (that form books no more)
+            self.hand.remove((body["account"], date.fromisoformat(body["date"])))
+            return
+        typed = None
+        if rnd.random() < 0.35:
+            with w.lock:
+                a = next(a for a in w.accounts if a["uuid"] == body["account"])
+                w._id += 1
+                typed = w._id
+                day = date.fromisoformat(body["date"])
+                w.txs.append({"id": typed, "accountUuid": a["uuid"], "bookingDate": D.stamp(day), "valueDate": D.stamp(day), "amount": body["amount"],
+                              "currency": a["currency"], "name": "Dort getippt", "purpose": "", "category": "", "categoryPath": "", "categoryUuid": "",
+                              "accountNumber": "", "bankCode": "", "booked": True, "checkmark": False, "comment": "", "bookingText": ""})
+                a["balance"][0][0] = round(a["balance"][0][0] + body["amount"], 2)
+                self.cats[typed] = {""}
+            self.note("... typed in MoneyMoney meanwhile")
+        self.waits[key] = (body, typed)
+
+    def check_waits(self):
+        """What waited is in MoneyMoney exactly once, within seconds of it running again -- or not, with the reason, where MoneyMoney
+        has one like it by then or refuses it; closed: still waiting, nothing of it there."""
+        if not self.waits:
+            return
+        state = lambda: {x["key"]: x for x in self.run.call("/api/transactions/manual")[1]["items"]}
+        end = time.time() + 4 * service.WRITE_LOOK + 40
+        kept = state()
+        while not self.offline_mm and time.time() < end and any(x["state"] in ("waits", "tried") for x in kept.values()):
+            time.sleep(0.05); kept = state()
+        self.done_writing()
+        for key, (body, typed) in list(self.waits.items()):
+            x, day = kept.get(key), date.fromisoformat(body["date"])
+            name = body["name"].replace("\u2028", "").replace("\u202e", "")
+            with self.w.lock:
+                like = [t for t in self.w.txs if t["accountUuid"] == body["account"] and t["bookingDate"] == D.stamp(day) and t["amount"] == body["amount"]]
+            sent = [b for br in self.bridges for b in br.written if b[0] == "add" and b[1:4] == (body["account"], day, body["amount"])]
+            if self.offline_mm:
+                self.t.assertEqual((x or {}).get("state"), "waits", "a booking by hand that waits: %s" % x)
+                continue
+            if x is None:                              # booked: there, as typed
+                self.t.assertTrue(sent, "gone from what waits, never booked: %s" % body)
+                self.t.assertTrue(any((t["name"], t["purpose"]) == (name, body["purpose"]) for t in like), "not as typed: %s" % body)
+                self.t.assertFalse(typed and any(t["id"] == typed for t in like), "booked beside the same one typed there")
+            else:
+                self.t.assertIn(x["state"], ("there", "refused"), x); self.t.assertTrue(x["why"], x)
+                if x["state"] == "there":
+                    self.t.assertTrue(like, "said to be there, it is not: %s" % body)
+                    self.t.assertFalse(typed is None and all(t["name"] == name and t["purpose"] == body["purpose"] for t in like) and sent, "booked and said not to be")
+                self.t.assertEqual(self.run.call("/api/transactions/manual/withdraw", {"keys": [key]})[1].get("withdrawn"), 1)
+                self.hand.remove((body["account"], day))
+            del self.waits[key]
 
     # -- receipts: a file for one transaction or for a selection (stored once, linked to each), linked at the Mac or out of the
     # receipts folder, taken off again (with the file or without) --------------------------------------------------------------
@@ -785,6 +855,10 @@ class Sequence:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False
         self.note("sync at the end")
+        try:
+            self.check_waits()
+        except AssertionError as e:
+            raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.sync()
         try:
             self.check(sync=True, every_request=True)
