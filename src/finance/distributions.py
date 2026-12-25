@@ -13,6 +13,9 @@ repayment of its loans. So a proposal per year:
     unless a rate is planned: by a property's calculation, or entered. Where the money is not enough, all get up to the same
     level per share, and each one's missing tax is named.
 
+A corporation pays its own tax; its owners get profit (payout): at most the net retained profit of the annual accounts -- typed in,
+Kontor does not keep them (§ 29 GmbHG) -- and at most the money there; it withholds 25 % and the solidarity surcharge for them.
+
 Nothing here pays or books."""
 import re
 from calendar import monthrange
@@ -28,6 +31,8 @@ from report import fold_text
 
 MONTHS = 3                 # the next months whose obligations are kept back (tax.distribution, 1 to 12)
 MONTHS_MAX = 12
+WITHHELD = 25              # % of a corporation's distribution it withholds for the owner (§ 43a EStG), the surcharge on it (§ 4 SolZG)
+SURCHARGE = Fraction(11, 2)
 NOBODY = "-"               # your choice for a payment: no partner's (it counts for none)
 
 
@@ -51,6 +56,41 @@ def clean(raw: Any) -> dict:
                 got["reserve"] = round(float(r), 2)
         if got:
             out[str(area)[:80]] = got
+    return out
+
+
+def clean_profit(raw: Any) -> dict:
+    """tax.profit as Kontor keeps it: {area: {"2025": {"profit": net retained profit, "paid": of it paid out already}}} -- of the
+    annual accounts, a loss below 0; anything else is dropped."""
+    out: dict = {}
+    num = lambda v, low: isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= 1e12
+    for area, ys in raw.items() if isinstance(raw, dict) else ():
+        for y, v in ys.items() if isinstance(ys, dict) else ():
+            if re.fullmatch(r"(19|20|21)[0-9]{2}", str(y)) and isinstance(v, dict):
+                got = {k: round(float(v[k]), 2) for k, low in (("profit", -1e12), ("paid", 0)) if num(v.get(k), low)}
+                if got:
+                    out.setdefault(str(area)[:80], {})[str(y)] = got
+    return out
+
+
+def payout(profit: Optional[float], paid: float, share: Optional[float], available: Optional[float]) -> dict:
+    """What a corporation can pay out of a year's profit: "gross" -- the net retained profit less what was paid out of it, at most
+    the money there, never below 0 --, and a row for you (share: yours, 0 to 1) and one for the others: gross, the tax withheld
+    (25 %, to the cent) and the surcharge on it (5.5 %, fractions of a cent left out: § 4 SolZG), net. None: unknown."""
+    c = lambda x: round(x * 100)
+    out: dict = {"open": None if profit is None else max(c(profit) - c(paid), 0) / 100, "gross": None, "rows": [], "short": False}
+    if profit is None or available is None:
+        return out
+    free, there = max(c(profit) - c(paid), 0), max(c(available), 0)
+    gross = min(free, there)
+    you = None if share is None else int(Fraction(str(share)) * gross + Fraction(1, 2))
+    parts = [("all", gross)] if you is None else [("you", you), ("others", gross - you)]
+    for who, g in parts:
+        tax = int(Fraction(g * WITHHELD, 100) + Fraction(1, 2))
+        extra = int(tax * SURCHARGE / 100)
+        if who != "others" or share < 1:
+            out["rows"].append({"who": who, "gross": g / 100, "tax": tax / 100, "surcharge": extra / 100, "net": (g - tax - extra) / 100})
+    out.update(gross=gross / 100, short=there < free)
     return out
 
 
