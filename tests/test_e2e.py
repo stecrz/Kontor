@@ -16373,6 +16373,12 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url + "#properties/o1?tab=leases"); pg.wait_for_selector(".ls-inv-make", timeout=30000)
                 self.assertEqual(pg.get_attribute(".ls-inv-toggle", "aria-expanded"), "true")
                 self.assertEqual(pg.input_value(".ls-inv-month"), "2026-11")
+                # with VAT the PDF is an e-invoice as well: said before the click -- or what is missing for it
+                self.assertEqual(pg.evaluate("LSI.data.l1.e_invoice"), []); self.assertIn("zugleich die E-Rechnung", pg.inner_text(".ls-inv"))
+                said = pg.evaluate("""() => { const e = LSI.data.l1.e_invoice, im = S.CFG.real_estate[0]; try { LSI.data.l1.e_invoice = ['address', 'iban'];
+                    const d = document.createElement('div'); d.innerHTML = lsInvHtml(im.leases[0], im); LSI.data.l1.e_invoice = null; const none = lsInvHtml(im.leases[0], im);
+                    return [[...d.querySelectorAll('.note.warn')].pop().textContent, none.includes('E-Rechnung')]; } finally { LSI.data.l1.e_invoice = e; } }""")
+                self.assertIn("nicht als E-Rechnung: die Anschrift des Mieters", said[0]); self.assertIn("; die IBAN", said[0]); self.assertFalse(said[1])
                 # the preview: the PDF in a new tab, marked; no number given, nothing written
                 pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }")
                 pg.click(".ls-inv-preview")
@@ -19968,6 +19974,56 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url + "#settings"); self._sign_in(ph); ph.wait_for_selector("#e-rem-cash"); quiet(ph)
                 self.assertEqual(ph.evaluate("[document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#e-rem-vat').checked, document.querySelector('#e-rem-cash').checked]"), [True, False, True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_amount_axis_wheel_and_drag(self):
+        """The amount axis of the balance sheet's charts, large and small, and of an account's history: the wheel makes the value range
+        wider or closer around the pointer, dragging moves it (the value taken hold of stays under the pointer), a click makes it
+        automatic again; on a touch screen one finger moves it and a second one zooms."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        geo = "i => { const G = i === 'bch-svg' ? BCH.geo : i === 'h-svg' ? HC.geo : LC[i.slice(3, -4)].geo; return G.min == null ? HC.yr : [G.min, G.max]; }"
+        val = """([i, y]) => { const e = document.getElementById(i), G = i === 'bch-svg' ? BCH.geo : i === 'h-svg' ? HC.geo : LC[i.slice(3, -4)].geo, r = e.getBoundingClientRect();
+            return G.max - ((y - r.top) * G.H / r.height - G.P.t) * (G.max - G.min) / (G.H - G.P.t - G.P.b); }"""
+        finger = """([i, kind, id, x, y]) => { const s = document.getElementById(i); s.querySelector('.bch-yax').dispatchEvent(new PointerEvent(kind, {pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true})); }"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.goto(url + "#balance"); pg.wait_for_selector("#bch-svg .bch-yax"); pg.wait_for_selector("#lc-nw-svg .bch-yax"); quiet(pg)
+                for svg in ("bch-svg", "lc-nw-svg", "h-svg"):
+                    if svg == "h-svg":
+                        pg.evaluate("u => void openHistDrawer(u)", F.uid("priv.giro")); pg.wait_for_selector("#drawer.open #h-svg .bch-yax"); quiet(pg)
+                    axis = pg.query_selector("#%s .bch-yax" % svg); axis.scroll_into_view_if_needed(); r = axis.bounding_box()
+                    x, y = r["x"] + r["width"] / 2, r["y"] + r["height"] * 0.4
+                    auto = pg.evaluate(geo, svg); wide = lambda g: g[1] - g[0]
+                    pg.mouse.move(x, y); held = pg.evaluate(val, [svg, y]); page = pg.evaluate("scrollY")
+                    pg.mouse.wheel(0, -100); until(pg, "!!document.querySelector('#%s .bch-yax') && (%s)('%s')[1] !== %r" % (svg, geo, svg, auto[1]))
+                    near = pg.evaluate(geo, svg); self.assertAlmostEqual(wide(near) / wide(auto), 0.74, delta=0.01)          # closer ...
+                    self.assertAlmostEqual(pg.evaluate(val, [svg, y]), held, delta=wide(auto) / 500)                         # ... around the pointer
+                    self.assertEqual(pg.evaluate("scrollY"), page)
+                    pg.mouse.wheel(0, 100); until(pg, "Math.abs((%s)('%s')[1] - %r) < 0.01" % (geo, svg, auto[1])); pg.mouse.wheel(0, 100); pg.wait_for_timeout(100)
+                    far = pg.evaluate(geo, svg); self.assertGreater(wide(far), wide(auto) * 1.3)
+                    held = pg.evaluate(val, [svg, y]); pg.mouse.down(); pg.mouse.move(x, y + 40, steps=4); pg.mouse.up(); pg.wait_for_timeout(100)
+                    moved = pg.evaluate(geo, svg); self.assertAlmostEqual(wide(moved) / wide(far), 1, places=6); self.assertGreater(moved[1], far[1])
+                    self.assertAlmostEqual(pg.evaluate(val, [svg, y + 40]), held, delta=wide(auto) / 500)
+                    pg.mouse.click(x, y); pg.wait_for_timeout(100); self.assertEqual(pg.evaluate(geo, svg), auto)
+                    # fingers: one moves it, a second one zooms, lifted the first moves on; a tap: automatic
+                    f = lambda kind, n, yy: pg.evaluate(finger, [svg, kind, n, x, yy])
+                    f("pointerdown", 7, y); f("pointermove", 7, y + 20); one = pg.evaluate(geo, svg); self.assertAlmostEqual(wide(one) / wide(auto), 1, places=6); self.assertGreater(one[1], auto[1])
+                    f("pointerdown", 8, y + 60); f("pointermove", 8, y + 100); two = pg.evaluate(geo, svg); self.assertAlmostEqual(wide(two) / wide(auto), 0.5, delta=0.01)
+                    f("pointerup", 7, y + 20); f("pointermove", 8, y + 90); last = pg.evaluate(geo, svg); self.assertAlmostEqual(wide(last), wide(two), delta=0.01); self.assertLess(last[1], two[1])
+                    f("pointerup", 8, y + 90); self.assertEqual(pg.evaluate(geo, svg), last)
+                    f("pointerdown", 9, y); f("pointerup", 9, y); self.assertEqual(pg.evaluate(geo, svg), auto)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

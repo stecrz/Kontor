@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.332 (2026-12-25 18:52)
+- Dauerrechnung: Mit Umsatzsteuer ist die PDF jetzt zugleich eine E-Rechnung (ZUGFeRD nach EN 16931), wie sie gegenüber Firmen ab 2027 schrittweise Pflicht wird – dem Mieter die Datei selbst schicken, keinen Ausdruck
+- Dauerrechnung: Fehlt etwas für die E-Rechnung, etwa Postleitzahl und Ort in der Anschrift des Mieters, steht es vor dem Erstellen am Vertrag
+- Bilanz: Auf der Betragsachse der Grafiken vergrößert oder verkleinert das Mausrad jetzt den Wertebereich, Ziehen verschiebt ihn – am iPhone verschiebt ein Finger, ein zweiter dazu zoomt
+
 ## 3.18.331 (2026-12-25 18:44)
 - Umsätze & Belege: Der Export nach Excel ist bei vielen Umsätzen fast doppelt so schnell fertig
 

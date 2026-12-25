@@ -2816,8 +2816,10 @@ class App:
 
     def letter_state(self, pid: str) -> Dict[str, dict]:
         """For each lease of the property: its Dauermietrechnungen (newest first), from which month a new one is due (None:
-        the last still holds) and why."""
+        the last still holds) and why; whether one made now carries its figures as an e-invoice (letters.e_invoice)."""
         im = next((x for x in self.config.get("real_estate") or [] if isinstance(x, dict) and str(x.get("id")) == pid), None)
+        area = next((b for b in self.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == str((im or {}).get("area") or "")), None) or {}
+        comp = self.letter_company(area)
         issued = [x for x in self.letters_issued() if x.get("property") == pid and x.get("kind") == "rent_invoice"]
         out: Dict[str, dict] = {}
         for raw in ((im or {}).get("leases") if isinstance((im or {}).get("leases"), list) else None) or []:
@@ -2833,7 +2835,7 @@ class App:
                 due = letters.proposal(lz, date.today(), None)
             key = letters.reason_key(lz, due) if due and last else ""
             out[lz["id"]] = {"issued": list(reversed(mine)), "due": due, "reason": letters.REASONS.get(key, ""), "reason_key": key,
-                             "needed": bool(due) and (lz["vat"] == "taxable" or last is not None),
+                             "needed": bool(due) and (lz["vat"] == "taxable" or last is not None), "e_invoice": letters.e_invoice(comp, lz),
                              "index": self.letter_index_state(pid, lz, bool(mine))}
         return out
 
@@ -2983,7 +2985,7 @@ class App:
             entry = {"number": no, "kind": "rent_invoice", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
                      "tenant": lz["tenant"], "month": month, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
                      "net": amounts["net"], "vat": amounts["vat"], "gross": amounts["gross"], "rate": amounts["rate"],
-                     "replaces": (last or {}).get("number") or "", "reason": why, "company": comp["name"]}
+                     "replaces": (last or {}).get("number") or "", "reason": why, "company": comp["name"], "e_invoice": letters.e_invoice(comp, lz) == []}
             try:
                 with os.fdopen(fd, "wb") as f:
                     f.write(pdf)

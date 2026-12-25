@@ -3943,8 +3943,8 @@ function bchFocus(key, blink) {
 // Touch and drag on a chart, attached once to the (persistent) <svg>; the plot inside is redrawn on every change.
 // - one finger or the mouse on the x-axis strip (.bch-pan): drag sideways to move the range; the mouse over it shows the
 //   values (as above the plot, without marking an area), a click jumps to the table, two fingers sideways move the range
-// - on the y-axis strip (.bch-yax): drag up/down zooms the value range in/out around that point, the wheel moves it
-//   (with Ctrl or a pinch on the trackpad: zoom); a tap or click there restores the automatic range
+// - on the y-axis strip (.bch-yax): the wheel (or a pinch on the trackpad) zooms the value range in/out around that point,
+//   dragging up/down moves it; on a touch screen a second finger zooms it; a tap or click there restores the automatic range
 // - two fingers in the plot: move = shift, spread/pinch = zoom; the value tip stays hidden meanwhile
 // o: {pt(e) -> x in svg units, pty(e) -> y in svg units, geo(), ygeo(), range() -> [f0, f1], view(f0, span, keepBtn),
 //     yview(lo, hi) / yview(null), hide()}
@@ -3955,21 +3955,27 @@ function chartGestures(svg, o) {
   const both = () => { const v = [...tp.values()]; return [(v[0] + v[1]) / 2, Math.abs(v[0] - v[1])]; };
   const onY = e => e.target.classList && e.target.classList.contains('bch-yax');
   const valAt = (G, yy) => G.max - (yy - G.P.t) * (G.max - G.min) / Math.max(1, G.H - G.P.t - G.P.b);
-  const yscale = (G, a, f) => o.yview(a - (a - G.min) * f, a + (G.max - a) * f);
+  const perPx = G => (G.max - G.min) / Math.max(1, G.H - G.P.t - G.P.b);
+  // the value range f times as wide around the value at height y0, which then stands at y1
+  const yset = (G, y0, y1, f) => { const a = valAt(G, y0), sh = (y1 - y0) * perPx(G) * f; o.yview(a - (a - G.min) * f + sh, a + (G.max - a) * f + sh); };
   svg.addEventListener('touchstart', e => { if (onY(e)) e.preventDefault(); }, {passive: false});      // no page scrolling there
   const onX = e => e.target.classList && e.target.classList.contains('bch-pan');
   svg.addEventListener('wheel', e => {
     if (onX(e) && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       const G = o.geo(); if (!G) return; const [f0, f1] = o.range(); e.preventDefault(); o.view(f0 + e.deltaX * (f1 - f0) / width(G), f1 - f0, true); return;
     }
-    if (!onY(e)) return; const G = o.ygeo(); if (!G) return; e.preventDefault();
-    if (e.ctrlKey) yscale(G, valAt(G, o.pty(e)), Math.exp(e.deltaY * 0.01));
-    else { const sh = e.deltaY * (G.max - G.min) / Math.max(1, G.H - G.P.t - G.P.b); o.yview(G.min - sh, G.max - sh); }
+    if (!onY(e) || !e.cancelable) return; const G = o.ygeo(); if (!G) return; e.preventDefault();          // (not cancelable: the page is scrolling, the axis only came under the pointer)
+    const y = o.pty(e); yset(G, y, y, Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * (e.ctrlKey ? 0.01 : 0.003)))));       // up: closer, down: wider range
   }, {passive: false});
   svg.addEventListener('pointerdown', e => {
+    if (yz && !yz.b && e.pointerType === 'touch') {          // a second finger beside the one on the axis: both zoom and move
+      yz = {id: yz.id, y: yz.now, now: yz.now, G: Object.assign({}, o.ygeo()), moved: true, b: {id: e.pointerId, y: o.pty(e), now: o.pty(e)}};
+      try { svg.setPointerCapture(e.pointerId); } catch (x) {}
+      e.preventDefault(); return;
+    }
     if (onY(e)) {
       const G = o.ygeo(); if (!G) return;
-      yz = {id: e.pointerId, y: o.pty(e), G: Object.assign({}, G), moved: false};
+      yz = {id: e.pointerId, y: o.pty(e), now: o.pty(e), G: Object.assign({}, G), moved: false};
       try { svg.setPointerCapture(e.pointerId); } catch (x) {}
       e.preventDefault(); return;
     }
@@ -3984,9 +3990,13 @@ function chartGestures(svg, o) {
     if (tp.size === 2) { o.hide(); const [m, d] = both(), [f0, f1] = o.range(); two = {d: Math.max(d, 24), span: f1 - f0, c: f0 + (m - G.P.l) * (f1 - f0) / width(G)}; }
   });
   svg.addEventListener('pointermove', e => {
-    if (yz && e.pointerId === yz.id) {
-      const dy = o.pty(e) - yz.y; if (Math.abs(dy) > 3) yz.moved = true;
-      if (yz.moved) { e.preventDefault(); yscale(yz.G, valAt(yz.G, yz.y), Math.exp(dy * 0.01)); }       // down: wider range, up: closer
+    if (yz && (e.pointerId === yz.id || (yz.b && e.pointerId === yz.b.id))) {
+      const b = yz.b; (e.pointerId === yz.id ? yz : b).now = o.pty(e);
+      if (Math.abs(yz.now - yz.y) > 3) yz.moved = true;
+      if (!yz.moved) return;
+      e.preventDefault();
+      if (b) yset(yz.G, (yz.y + b.y) / 2, (yz.now + b.now) / 2, Math.max(24, Math.abs(yz.y - b.y)) / Math.max(24, Math.abs(yz.now - b.now)));
+      else yset(yz.G, yz.y, yz.now, 1);          // the value taken hold of stays under the pointer
       return;
     }
     const G = o.geo(); if (!G) return;
@@ -4005,7 +4015,12 @@ function chartGestures(svg, o) {
   });
   let lastTwo = 0;
   const end = e => {
-    if (yz && e.pointerId === yz.id) { if (!yz.moved && e.type === 'pointerup') o.yview(null); yz = null; return; }    // tap: automatic range again
+    if (yz && (e.pointerId === yz.id || (yz.b && e.pointerId === yz.b.id))) {
+      const left = yz.b && (e.pointerId === yz.id ? yz.b : yz);          // (one of two fingers lifted: the other moves it on)
+      if (left) { yz = {id: left.id, y: left.now, now: left.now, G: Object.assign({}, o.ygeo()), moved: true}; return; }
+      if (!yz.moved && e.type === 'pointerup') o.yview(null);          // tap: automatic range again
+      yz = null; lastTwo = Date.now(); return;
+    }
     if (pan && e.pointerId === pan.id) { if (!pan.moved && e.type === 'pointerup' && o.panTap) o.panTap(o.pt(e)); pan = null; } tp.delete(e.pointerId); if (tp.size < 2 && two) { two = null; lastTwo = Date.now(); }
   };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
@@ -7654,7 +7669,7 @@ function lsInvHtml(l, im) {
   const last = inv.issued[0], doc = last && (im.documents || []).find(d => d.number === last.number || d.path === last.file), open = LSI.open === l.id;
   const why = inv.reason_key ? t(`ls_dr_why_${inv.reason_key}`) : '';
   let h = '';
-  if (last) h += `<div class="small">${t('ls_dr_letzte', esc(last.number), ML(last.month), FD(last.date))}${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}${inv.issued.length > 1 ? ` <span class="muted">${tn('ls_dr_fruehere', inv.issued.length - 1)}</span>` : ''}</div>`;
+  if (last) h += `<div class="small">${t('ls_dr_letzte', esc(last.number), ML(last.month), FD(last.date))}${last.e_invoice ? ` · ${t('ls_dr_erechnung_ja')}` : ''}${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}${inv.issued.length > 1 ? ` <span class="muted">${tn('ls_dr_fruehere', inv.issued.length - 1)}</span>` : ''}</div>`;
   if (inv.needed) h += `<div class="note warn">${esc(t(last ? 'ls_dr_neu_faellig' : 'ls_dr_noch_keine', ML(inv.due)) + (why ? ' – ' + why : ''))}</div>`;
   h += `<div class="row tight"><button type="button" class="small secondary ls-inv-toggle" aria-expanded="${open}" title="${esc(t('ls_dr_tip'))}">${t('ls_dr_knopf')}</button>${hq('dauerrechnung')}</div>`;
   if (!open) return h;
@@ -7664,7 +7679,7 @@ function lsInvHtml(l, im) {
   return h + `<div class="row tight ls-inv-form" style="align-items:flex-end"><label class="im-ges-f" for="${mid}"><span>${t('ls_dr_ab')}</span><input type="month" id="${mid}" class="ls-inv-month" value="${esc(LSI.month || inv.due || isoToday().slice(0, 7))}" style="width:150px"></label>`
     + (last ? `<label class="im-ges-f" for="${rid}"><span>${t('ls_dr_grund')}</span><input type="text" id="${rid}" class="ls-inv-reason" maxlength="200" value="${esc(LSI.reason)}" placeholder="${esc(why || t('ls_dr_grund_ph'))}" style="width:240px"></label>` : '')
     + `<button type="button" class="small secondary ls-inv-preview" title="${esc(t('ls_dr_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold ls-inv-make" title="${esc(holdTip(t('ls_dr_erstellen_tip')))}">${t('ls_dr_erstellen')}</button></div>`
-    + (l.vat === 'taxable' && (LSI.month || inv.due || isoToday().slice(0, 7)) >= '2027-01' ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : '')
+    + (!inv.e_invoice ? '' : !inv.e_invoice.length ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : `<div class="note warn">${esc(t('ls_dr_erechnung_fehlt', inv.e_invoice.map(k => t(`ls_dr_erechnung_${k}`)).join('; ')))}</div>`)
     + (LSI.err ? `<div class="err small" role="alert">${esc(LSI.err)}</div>` : '');
 }
 // the letter to the tenant on the rent last set by the index (letters.index_letter): the index then and now, the calculation,

@@ -4,13 +4,15 @@ letters used (pdf_fonts.py: only where the font allows it), every letter it hold
 else Helvetica and Helvetica-Bold, two of the 14 fonts every PDF reader holds (not embedded), in the WinAnsi encoding (German,
 the euro sign, typographic quotes and dashes; what it cannot hold stands as "?"). Text flows onto as many pages as it needs
 (Flow); the footer of each page can name "page n of m". The same input gives the same bytes (no clock, no random name): a
-document can be checked against itself.
+document can be checked against itself. A file can go along inside (Writer.attach: the invoice as XML) -- the PDF is then PDF/A-3
+(ISO 19005-3, level b: everything to show it is in it), with its colours named by a profile written here (_srgb).
 
 The widths of the letters in Helvetica: Adobe's font metrics (AFM) of Helvetica and Helvetica-Bold, as below -- with the notices
 they ask for."""
 from __future__ import annotations
 
 import hashlib
+import re
 import struct
 import zlib
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -474,6 +476,30 @@ def _font_objects(add: Callable[[bytes], int], f) -> int:
     return add(b"<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>" % (name, cid, tou))
 
 
+def _srgb() -> bytes:
+    """The colours of the screen (sRGB, IEC 61966-2-1) as an ICC profile (version 2, ICC.1:2001-04): white and the three primaries as
+    the profile's white point (D50) wants them, one curve for all three -- so a reader knows which red a red is."""
+    s15 = lambda *v: b"".join(struct.pack(">i", round(x * 65536)) for x in v)
+    xyz = lambda *v: b"XYZ \0\0\0\0" + s15(*v)
+    text = b"sRGB"
+    curve = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (i / 1023 for i in range(1024))]
+    trc = b"curv\0\0\0\0" + struct.pack(">I1024H", 1024, *(round(v * 65535) for v in curve))
+    white = (0.9642, 1.0, 0.8249)
+    tags = [(b"desc", b"desc\0\0\0\0" + struct.pack(">I", len(text) + 1) + text + b"\0" + bytes(4 + 4 + 2 + 1 + 67)),
+            (b"cprt", b"text\0\0\0\0" + b"No copyright, use freely\0"), (b"wtpt", xyz(*white)),
+            (b"rXYZ", xyz(0.43607, 0.22249, 0.01392)), (b"gXYZ", xyz(0.38515, 0.71687, 0.09708)), (b"bXYZ", xyz(0.14307, 0.06061, 0.7141)),
+            (b"rTRC", trc), (b"gTRC", trc), (b"bTRC", trc)]
+    at, table, data, seen = 128 + 4 + 12 * len(tags), b"", b"", {}
+    for name, body in tags:
+        if body not in seen:                        # (the curve once, named three times)
+            seen[body] = at + len(data)
+            data += body + bytes(-len(body) % 4)
+        table += name + struct.pack(">II", seen[body], len(body))
+    head = struct.pack(">I4sI4s4s4s6H4s4sI4s4sQI", at + len(data), b"\0" * 4, 0x02100000, b"mntr", b"RGB ", b"XYZ ", 2000, 1, 1, 0, 0, 0,
+                       b"acsp", b"\0" * 4, 0, b"\0" * 4, b"\0" * 4, 0, 0) + s15(*white) + bytes(48)
+    return head + struct.pack(">I", len(tags)) + table + data
+
+
 class Writer:
     """Pages, then the PDF: one document, the fonts once, a page tree, a table of where each object starts. fonts: (regular,
     bold) -- Helvetica where none are given (embedded(pdf_fonts.system_pair()) for the Mac's own)."""
@@ -484,6 +510,57 @@ class Writer:
         self.images: List[Image] = []
         self.info = {"Title": title, "Author": author, "Subject": subject, "Creator": "Kontor", "Producer": "Kontor"}
         self.created = created                      # "YYYYMMDDHHMMSS" -- given, never the clock: the same input, the same bytes
+        self.files: List[Tuple[str, bytes, str, str]] = []
+        self.xmp = ""
+
+    def attach(self, name: str, data: bytes, kind: str, about: str, xmp: str = "") -> None:
+        """A file that goes along in the PDF: the same content in another form (name, bytes, media type, what it is); xmp: what its
+        format wants said in the document's metadata (rdf:Description elements)."""
+        self.files.append((name, data, kind, about))
+        self.xmp += xmp
+
+    @property
+    def archival(self) -> bool:
+        """Can the PDF say of itself that it is PDF/A-3? Every font in it, no picture in printing colours (no profile for them)."""
+        return all(f.embedded for f in self.fonts) and not any(i.space == b"/DeviceCMYK" for i in self.images)
+
+    def _attached(self, add: Callable[[bytes], int]) -> bytes:
+        """The objects of the files that go along; what the catalog says of them (and of the document: metadata, colours)."""
+        when = b"D:%s" % clean(self.created).encode("ascii", "replace")[:14] if self.created else b""
+        specs = []
+        for name, data, kind, about in self.files:
+            params = b"<< /Size %d /CheckSum <%s>%s >>" % (len(data), hashlib.md5(data, usedforsecurity=False).hexdigest().encode(),
+                                                            b" /ModDate (%s)" % when if when else b"")
+            f = add(_stream(b" /Type /EmbeddedFile /Subtype /%s /Params %s" % (kind.replace("/", "#2F").encode("ascii"), params), data))
+            specs.append((name, add(b"<< /Type /Filespec /F %s /UF %s /Desc %s /AFRelationship /Alternative /EF << /F %d 0 R /UF %d 0 R >> >>"
+                                    % (_lit(name), _info_text(name), _info_text(about), f, f))))
+        names = b" ".join(b"%s %d 0 R" % (_lit(n), k) for n, k in sorted(specs))
+        out = b" /AF [%s] /Names << /EmbeddedFiles << /Names [%s] >> >>" % (b" ".join(b"%d 0 R" % k for _, k in specs), names)
+        if self.archival:                           # (said only where it is true)
+            icc = add(_stream(b" /N 3", _srgb()))
+            meta = add(_stream(b" /Type /Metadata /Subtype /XML", self._metadata(), compress=False))
+            out += b" /Metadata %d 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) /Info (sRGB) /DestOutputProfile %d 0 R >>]" % (meta, icc)
+        return out
+
+    def _metadata(self) -> bytes:
+        """What the document is, as XMP: PDF/A-3 b, title, author, date -- and what the files in it want said."""
+        x = lambda s: str(s)[:300].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        c = self.created
+        when = "%s-%s-%sT%s:%s:%sZ" % (c[:4], c[4:6], c[6:8], c[8:10], c[10:12], c[12:14]) if re.fullmatch(r"\d{14}", c) else ""
+        i = self.info
+        body = ['<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>3</pdfaid:part>'
+                '<pdfaid:conformance>B</pdfaid:conformance></rdf:Description>',
+                '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:format>application/pdf</dc:format>'
+                '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">%s</rdf:li></rdf:Alt></dc:title>'
+                '<dc:creator><rdf:Seq><rdf:li>%s</rdf:li></rdf:Seq></dc:creator>'
+                '<dc:description><rdf:Alt><rdf:li xml:lang="x-default">%s</rdf:li></rdf:Alt></dc:description></rdf:Description>'
+                % (x(i["Title"]), x(i["Author"]), x(i["Subject"])),
+                '<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">'
+                '<xmp:CreatorTool>%s</xmp:CreatorTool>%s<pdf:Producer>%s</pdf:Producer></rdf:Description>'
+                % (x(i["Creator"]), "<xmp:CreateDate>%s</xmp:CreateDate>" % when if when else "", x(i["Producer"])), self.xmp]
+        return ('<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+                '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n%s\n</rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>'
+                % "\n".join(b for b in body if b)).encode("utf-8")
 
     def page(self) -> Page:
         p = Page(self.fonts, self.images)
@@ -515,14 +592,14 @@ class Writer:
             xo = b" /XObject << %s >>" % b" ".join(b"/Im%d %d 0 R" % (n, ims[n]) for n in p.used) if p.used else b""
             kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> /Contents %d 0 R >>"
                             % (tree, _num(PAGE_W), _num(PAGE_H), f1, f2, xo, content)))
-        objs[cat - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % tree
+        objs[cat - 1] = b"<< /Type /Catalog /Pages %d 0 R%s >>" % (tree, self._attached(add) if self.files else b"")
         objs[tree - 1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % k for k in kids), len(kids))
         info = {k: v for k, v in self.info.items() if v}
         parts = [b"/%s %s" % (k.encode(), _info_text(v)) for k, v in info.items()]
         if self.created:
             parts.append(b"/CreationDate (D:%s)" % clean(self.created).encode("ascii", "replace")[:14])
         inf = add(b"<< " + b" ".join(parts) + b" >>")
-        out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+        out = bytearray(b"%PDF-1." + (b"7" if self.files else b"4") + b"\n%\xe2\xe3\xcf\xd3\n")
         offs = []
         for i, b in enumerate(objs, 1):
             offs.append(len(out))

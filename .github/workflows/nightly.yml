@@ -70,6 +70,7 @@ jobs:
           - {name: "Investitionen einrichten (Konten ohne Investition, Vorschläge, Schritte) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_setups", fixed: "1000"}
           - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
+          - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
           - {name: "Briefvorlage (PDF lesbar, Schrift eingebettet, Logo – PNG auf das Byte, JPEG ohne Metadaten –, Beträge auf den Cent, Ränder) · feste + neue Fälle", tests: "tests/test_letters.py -k random_letters", fixed: "1000"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}

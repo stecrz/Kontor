@@ -2018,6 +2018,11 @@ anhängen – nie löschen.
   Umsetzung: `release.py --sichern` als einziger Weg dorthin (sucht nach Persönlichem, weil das Repo öffentlich ist; nie
   Force-Push; der Guard sperrt den Push von Hand wie bisher), das Lagebild nennt den eigenen Zwischenstand in einem neuen Klon; bei
   längerer Arbeit eine stündliche geplante Aufgabe im Chat, die von selbst weitermacht. (umgesetzt in 3.18.326)
+- **Bilanz-Grafiken: Mausrad und Ziehen auf der Betragsachse getauscht** (Nutzer, 2026-12-25): Das Mausrad vergrößert oder verkleinert
+  den Wertebereich (um den Wert unter dem Zeiger), nach oben/unten ziehen verschiebt ihn; bisher umgekehrt. Umsetzung: gilt für alle
+  Grafiken der Bilanz und den Verlauf im Seitenfenster (`chartGestures`); am iPhone, wo es kein Mausrad gibt, verschiebt ein Finger und ein zweiter
+  dazu zoomt. Selbst entschieden: Beim monatlichen Cashflow vergrößern weiter beide – dort beginnen die Balken bei null, zu
+  verschieben gibt es nichts. (umgesetzt in 3.18.332)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
@@ -2255,9 +2260,9 @@ Fertig, wenn
 - **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
   auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung, die Mieterhöhung nach Index und die Nebenkostenabrechnung; fehlt: eine fällige Dauerrechnung auch unter „Offen“;
-  E-Rechnung (XRechnung/ZUGFeRD) – Pflicht für Leistungen ab 2027, wenn die Gesellschaft im Vorjahr mehr als 800.000 €
-  umgesetzt hat, ab 2028 für jede Rechnung an Unternehmer (§ 27 Abs. 38 UStG; bis dahin nennt die Dauerrechnung es als Hinweis);
+  Dauermietrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD), die Mieterhöhung nach Index und die Nebenkostenabrechnung;
+  fehlt: eine fällige Dauerrechnung auch unter „Offen“; die Nebenkostenabrechnung mit Umsatzsteuer als E-Rechnung (Pflicht wie dort:
+  ab 2027 bei mehr als 800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
   sobald es ihn gibt (der von 2025 erschien im September 2025);

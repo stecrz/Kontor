@@ -371,8 +371,11 @@ the one it replaces; empty: the stage's reason), "Vorschau" (the PDF marked as a
 (held: the next number of the area's series PREFIX-YEAR-NN, never given twice -- also not one the register lost: the files under
 Rechnungen in the receipt folder and the documents count; the PDF written into the receipt folder, in a folder per area and
 year, never over a file; kept in Kontor's register and linked under Dokumente -- a link that fails is said, the invoice stands).
-Needs the tenant and their address on the lease (at most six lines); a lease with VAT from 2027 on: a line on the e-invoice
-duty (a PDF suffices from 2027 only for a company with at most €800,000 turnover the year before, from 2028 not at all). The amounts: the rent stage
+Needs the tenant and their address on the lease (at most six lines). A lease with VAT: the PDF is an e-invoice as well (ZUGFeRD,
+EN 16931: the same figures as XML inside the file; an invoice to a business must be one for services from 2027 where the company's
+turnover of the year before was above €800,000, else from 2028; the file itself has to be sent, not a printout); a yellow note
+names what is missing for it -- then only the PDF is made (postcode and town not readable in the tenant's address, a wrong
+postcode, VAT ID or IBAN of the letterhead, no VAT rate); the last one made says "E-Rechnung" where it was one. The amounts: the rent stage
 of that month -- net rent, service charge and heating advances, other; with VAT: subtotal, VAT at the lease's rate, gross;
 exempt: the total and § 4 Nr. 12a UStG. The company's details are the area's letterhead as it is that day
 (accounts.areas.letterhead); missing ones are named with a link there.

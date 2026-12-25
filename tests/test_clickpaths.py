@@ -1416,10 +1416,44 @@ class Walk:
                 self.problem("ein Tap neben das Menü ändert die Seite: %s → %s" % (before, after))
             self.check()
 
+    def amount_axis(self):
+        """The amount axis of one of the balance sheet's charts, by the wheel and by dragging: the wheel makes the value range wider
+        (down) or closer (up) and leaves the value under the pointer where it is, dragging moves the range along with the pointer and
+        keeps its width; a click makes it automatic again."""
+        ids = self.js("[...document.querySelectorAll('.bch-yax')].map(e => e.closest('svg').id).filter(i => i === 'bch-svg' || /^lc-.*-svg$/.test(i))")
+        if not ids:
+            return
+        svg = self.rnd.choice(ids); self.note("Betragsachse von %s" % svg)
+        geo = "i => { const G = i === 'bch-svg' ? BCH.geo : LC[i.slice(3, -4)].geo; return [G.min, G.max, G.P.t, G.H - G.P.b]; }"
+        box = "i => { const e = document.querySelector('#' + i + ' .bch-yax'); e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(), s = e.closest('svg'); return [r.x, r.y, r.width, r.height, s.viewBox.baseVal.height / s.getBoundingClientRect().height]; }"
+        first = self.js(geo, svg)
+        for _ in range(self.rnd.randint(1, 5)):
+            x, y, w, h, k = self.js(box, svg); a = self.js(geo, svg)
+            py = y + a[2] / k + self.rnd.uniform(0.1, 0.9) * (a[3] - a[2]) / k; at = lambda g, p: g[1] - ((p - y) * k - g[2]) * (g[1] - g[0]) / (g[3] - g[2])
+            self.pg.mouse.move(x + w / 2, py)
+            if self.rnd.random() < 0.6:
+                dy = self.rnd.choice((-240, -100, -30, 30, 100, 240)); self.pg.mouse.wheel(0, dy); self.note("Rad %d" % dy)
+                moved, fine = 0, lambda b: (b[1] - b[0] > a[1] - a[0]) == (dy > 0) and b[:2] != a[:2]
+            else:
+                moved = self.rnd.choice((-60, -25, 25, 60)); self.note("ziehen %d" % moved)
+                self.pg.mouse.down(); self.pg.mouse.move(x + w / 2, py + moved, steps=3); self.pg.mouse.up()
+                fine = lambda b: abs((b[1] - b[0]) / (a[1] - a[0]) - 1) < 1e-6 and (b[1] > a[1]) == (moved > 0)
+            self.pg.wait_for_timeout(120)
+            b = self.js(geo, svg)
+            if not fine(b) or abs(at(b, py + moved) - at(a, py)) > (a[1] - a[0]) * 0.02:
+                self.problem("Betragsachse von %s: %s → %s" % (svg, [round(v, 2) for v in a], [round(v, 2) for v in b]))
+        x, y, w, h, k = self.js(box, svg); self.pg.mouse.click(x + w / 2, y + h / 2); self.pg.wait_for_timeout(120)
+        if self.js(geo, svg)[:2] != first[:2]:
+            self.problem("Betragsachse von %s: ein Klick macht den Wertebereich nicht wieder automatisch" % svg)
+        if self.settle():
+            self.check()
+
     def do_toggle(self):
         """A switch of the view: an area, months or years, a level, a period, a row or section opened or closed."""
         if self.rnd.random() < 0.15 and self.js("S.tab === 'transactions' && !!document.querySelector('#uf-ent')"):
             return self.pick_area()
+        if not self.mobile and self.rnd.random() < 0.1 and self.js("S.tab === 'balance' && !!document.querySelector('.bch-yax')"):
+            return self.amount_axis()
         got = self.pick("[...document.querySelectorAll(%s)].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()) && !el.disabled && getComputedStyle(el).visibility !== 'hidden')" % json.dumps(TOGGLES))
         if not got:
             return self.do_page()
