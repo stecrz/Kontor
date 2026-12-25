@@ -689,7 +689,7 @@ Der Reiter **Rechnung** zeigt je Jahr, was eine Immobilie gebracht hat und bring
 - **mit Plan**: das laufende Jahr mit dem Plan der Monate, die noch kommen.
 - **Plan**: aus der aktiven Kalkulation. Nach einem Verkauf steht keiner mehr da.
 
-**Ergebnis (Steuer)** ist auf den Cent das Ergebnis unter [Steuer](#tax), mit der Steuer je Gesellschafter und dem Ergebnis nach Steuern; **Cashflow**, Wert und Restschuld stimmen mit Cashflow und Bilanz. Beides kann in einem Jahr auseinanderliegen: Die Januarmiete vom 30. Dezember, eine über Jahre verteilte Reparatur oder die Rücklage der Eigentümergemeinschaft zählen steuerlich anders, als sie gezahlt wurden.
+**Ergebnis (Steuer)** ist auf den Cent das Ergebnis unter [Steuer](#tax), mit der Steuer je Gesellschafter (gebuchte Jahre nach den [Anteilen](#areas) von damals) und dem Ergebnis nach Steuern; **Cashflow**, Wert und Restschuld stimmen mit Cashflow und Bilanz. Beides kann in einem Jahr auseinanderliegen: Die Januarmiete vom 30. Dezember, eine über Jahre verteilte Reparatur oder die Rücklage der Eigentümergemeinschaft zählen steuerlich anders, als sie gezahlt wurden.
 
 **Soll / Ist** ist der Vergleich: für jedes Jahr Kalkulation und Buchungen nebeneinander, mit der Abweichung; grün ist besser als geplant. Beim laufenden Jahr zählt der restliche Plan mit, sonst fehlte die halbe Miete. **Excel** sichert beide Tabellen auf den Cent.
 

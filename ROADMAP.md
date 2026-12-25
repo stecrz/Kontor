@@ -2113,6 +2113,10 @@ anhängen – nie löschen.
     Teileinkünfteverfahren nur benannt; laufende Kosten und Steuern der GmbH nicht geschätzt, sondern als Rücklage einzutragen.
     Gewerbliche Personengesellschaften noch nicht: Ihr Gewinn steht nicht in Kontor, und die Gewerbesteuer wird angerechnet
     (§ 35 EStG) – sinnvoll erst mit den Buchhaltungsdaten (4.). (umgesetzt in dieser Version)
+  - **Rechnung je Immobilie nach den Anteilen von damals** (Nutzer: „dieselbe Rechnung benutzen – keine zweite“): Gebuchte Jahre mit
+    anderen Gesellschaftern, Anteilen oder Sätzen als heute rechnen die Steuer dort und im Konto der Immobilie nach Steuern wie
+    unter Steuer; ausgeschiedene Gesellschafter haben eine Zeile. Plan und Szenarien mit eigener Gesellschafterliste bleiben bei
+    ihrer Liste. (umgesetzt in dieser Version)
 
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.

@@ -793,6 +793,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                                          if afa_quelle == "register" and len(sp) > 1 else ())
                     if len(sp) > 1:
                         obj_out[name]["split"] = cut
+                    among = partners.others(e["of"], sp, obj_out[name])
+                    if among:                      # (not as today: the property's account and its statement by year tax these)
+                        obj_out[name]["among"] = among
                     if e["marked"]:                # (your share: the row that is you, as it was then -- none: you were no partner)
                         obj_out[name]["share_result"] = partners.yours(sp, cut)["amount"]
                 if any(any(w in fold_text(k) for w in HOA_WORDS) for k in o["kinds"]) or name in hoa_used:

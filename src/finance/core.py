@@ -1940,6 +1940,12 @@ def immo_active(im: dict) -> Optional[dict]:
     return next((k for k in kalks if k.get("active")), kalks[0])
 
 
+def own_partners(im: dict) -> bool:
+    """Does its active calculation name partners of its own, not its area's (partners_from_area: false)?"""
+    inputs = (immo_active(im) or {}).get("inputs")
+    return isinstance(inputs, dict) and inputs.get("partners_from_area") is False
+
+
 def property_inputs(config: dict, im: Optional[dict], inputs: Any) -> Any:
     """A calculation's inputs with the partners of its property's area, when that area is a partnership naming them (Konten &
     Regeln -> Bereiche) -- the list kept there only, every scenario of the property using it (realestate.mit_gesellschaftern)."""
@@ -2062,7 +2068,7 @@ def property_accounts(ledger: Ledger, config: dict, datasets: Dict[str, dict], b
                 money[aid] = property_years.partner_money(cf, cf.get("cf_ids") or {}, tx_of.get, [a.uuid for a in b["leaves"]])
             partners = res["partners"] if res else realestate.taxed_partners({"partners": realestate.gesellschafter(as_set.get(aid))}) if form in PARTNERSHIPS else None
             entry["account"] = property_years.account(
-                im, inv, objekte.get(pid), res, today.isoformat(), partners or None,
+                im, inv, objekte.get(pid), res, today.isoformat(), partners or None, own_list=own_partners(im),
                 rate=res["figures"].get("tax_rate") if res else sum(p["share"] * p["rate"] for p in partners) if partners else None,
                 vat=None if b is None else vat.settings(config, aid) is not None, money=money.get(aid),
                 whole=sum(1 for x in anlagen if x.get("area") == aid) == 1 if form in PARTNERSHIPS else None,
@@ -2731,7 +2737,8 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     # the tax rate of each property's active calculation (all its partners): its account after tax, from the overview's result
     rates = {pid: r["figures"].get("tax_rate") for pid, r in immo_res.items() if r and "error" not in r and r["figures"].get("tax_rate") is not None}
     try:                                             # every investment's account, from the cash flows just built
-        anlagen = investments.build(ledger, config, datasets, bereiche, roles, steuer, rates, today)
+        anlagen = investments.build(ledger, config, datasets, bereiche, roles, steuer, rates, today,
+                                    own_lists={str(im.get("id")) for im in config.get("real_estate") or [] if own_partners(im)})
     except Exception:  # pragma: no cover
         log.exception("Investments failed")
         anlagen = []

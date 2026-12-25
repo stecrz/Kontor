@@ -21,6 +21,7 @@ from model import cents, part
 
 TOLERANCE = 0.05          # the shares make up the whole: 100 % as far as two digits hold it (3 x 33.33)
 BEFORE_MAX = 30           # earlier lists kept
+RATE = 42.0               # the tax rate (%) a property's account and calculation take where a partner has none (realestate.gesellschafter)
 
 
 def day(v: Any) -> Optional[date]:
@@ -171,6 +172,17 @@ def of_objects(sp: List[dict], objects: Iterable[dict]) -> List[dict]:
     if not any(s["partners"] for s in sp) or not per or len(per) != len(objects):
         return []
     return of_year(sp, [cents(sum(x[i] for x in per)) for i in range(len(sp))])
+
+
+def others(area: Optional[dict], sp: List[dict], obj: dict) -> List[dict]:
+    """What a year's object (as of_objects) brought each partner, where they were not today's all year, their shares or tax rates
+    others: [{"name", "me", "rate" (as given, None: none), "amount"}] -- none where the year is as today, or not all of the result
+    is someone's (a time that names nobody, shares that make up no whole)."""
+    key = lambda lst: [(str(x.get("name") or "").strip().casefold(), x["share_percent"], RATE if x.get("tax_rate_percent") is None else x["tax_rate_percent"], x.get("me") is True) for x in lst]
+    if len(sp) == 1 and key(sp[0]["partners"]) == key(_lists(area)[1]):
+        return []
+    out = [{k: x[k] for k in ("name", "me", "rate", "amount")} for x in of_objects(sp, [obj])]
+    return out if _c(sum(x["amount"] for x in out)) == _c(obj["result"]) else []
 
 
 def marked(area: Optional[dict]) -> bool:

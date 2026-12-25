@@ -49,7 +49,7 @@ from datetime import date, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
-from model import Ledger, accounts_from_export, tx_from_export   # noqa: E402
+from model import Ledger, accounts_from_export, part, tx_from_export   # noqa: E402
 import core                                                         # noqa: E402
 import report                                                       # noqa: E402
 import categorize                                                   # noqa: E402
@@ -773,8 +773,13 @@ def check_years(case, acc, inv, obj, calc, msg="", rate=None):
                 if not acc["net"]:
                     case.assertAlmostEqual(c["rent"] + c["costs"] + c.get("vat", 0.0) + c["interest"],
                                            sum((o.get("kinds") or {}).values()) + (o.get("loan_interest") or 0.0), 2, at)
+                among = o.get("among") or []                   # (other partners, shares or rates than today's: each one's part at their own)
+                case.assertTrue(not among or abs(sum(x["amount"] for x in among) - o["result"]) < 0.005, at)
                 if rate is not None:
-                    case.assertAlmostEqual(c["tax"], round(-c["result"] * rate, 2), 2, at)
+                    case.assertAlmostEqual(c["tax"], sum(part(-x["amount"], 42 if x["rate"] is None else x["rate"], 100) for x in among) if among
+                                           else round(-c["result"] * rate, 2), 2, at)
+                    paid = (inv.get("tax") or {}).get("years") or {}       # (its account: from the year of its first payment on)
+                    case.assertAlmostEqual(paid.get(ys, c["tax"]), c["tax"], 2, "%s: not its account's tax" % at)
             L = {k: v["years"].get(ys, 0.0) for k, v in inv["lines"].items()}
             for row, keys in ((("paid", "reserve"), ("income", "costs", "vat")), (("cash_interest",), ("interest",)), (("repayment", "payoff"), ("repayment",)),
                               (("purchase",), ("price", "purchase_costs")), (("sale",), ("proceeds", "sale_costs")), (("drawdown",), ("drawdown",))):
