@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.329 (2026-12-25 18:35)
+- Tests: Die Prüfung der Seite neben dem Assistenten wartet, bis die Diagramme in der neuen Breite stehen – an Kontor ändert sich nichts
+
 ## 3.18.328 (2026-12-25 18:33)
 - Umsätze & Belege: Spalten so breit wie ihr Inhalt, Konten und Namen ganz lesbar
 - Umsätze & Belege: Kategorien von vorn gekürzt („… › Hausgeld“)
