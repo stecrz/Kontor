@@ -1599,6 +1599,8 @@ function keysShow() {
   $$('[data-find]').forEach(f => { f.title = f.placeholder + hint('find'); });
 }
 
+// a field that searches: searched is what was typed -- macOS and the iPhone neither correct nor capitalize it
+const ASTYPED = 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
 // Find on the page (⌘F): the page's own search where it has one (the help, transactions: marked data-find) -- else, in the
 // Mac app (it has no find of its own), a find bar: every hit marked, the current one stronger, ⌘G / ⇧⌘G or ↩ / ⇧↩ go on;
 // gone with esc, ⌘F again or a click anywhere else.
@@ -1625,7 +1627,7 @@ function findBar(open) {
   }
   if (!bar) {
     bar = document.createElement('div'); bar.id = 'find'; bar.className = 'find'; bar.setAttribute('role', 'search');
-    bar.innerHTML = `<input type="search" id="find-q" placeholder="${t('find_ph')}" aria-label="${t('find_ph')}" autocomplete="off" spellcheck="false">
+    bar.innerHTML = `<input type="search" id="find-q" placeholder="${t('find_ph')}" aria-label="${t('find_ph')}" ${ASTYPED}>
       <span id="find-n" class="small muted" aria-live="polite"></span>
       <button class="ico" id="find-prev" title="${t('find_zurueck')} (⇧⌘G)" aria-label="${t('find_zurueck')}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <button class="ico" id="find-next" title="${t('find_weiter')} (⌘G)" aria-label="${t('find_weiter')}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
@@ -9656,6 +9658,7 @@ function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }
 const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id, a] : null; };          // (the categories' field too)
 // ... and it is the same field as before, put where the new one stands: ⌘Z takes back what was typed also after its search has drawn
 // the page anew (a field made anew knows of nothing typed; Chrome forgets it all the same, Safari's engine and the Mac app do not)
+// -- nothing may correct it (ASTYPED): left for a moment as it moves, macOS made "Xyz" of "xyz"
 function ufqStay(at) {
   const o = at && at[3] === 'uf-q' ? at[4] : null, n = o && $('#uf-q'); if (!n || n === o || n.value !== o.value) return;
   o.placeholder = n.placeholder; o.title = n.title; n.replaceWith(o);
@@ -9817,7 +9820,7 @@ function ufBar(f) {
     ${menu('uf-konto', t('uf_alle_konten'), kOpts, f.account, t('konto_2'))}
     ${period}${kats}${amtPop('uf', 'data-ex="transactions.amount"', 'ums_betrag', ufAmt(f), true)}
     <button id="uf-ob" class="uf-tog${f.ohne_beleg || f.mit_beleg ? ' on' : ''}" aria-pressed="${!!(f.ohne_beleg || f.mit_beleg)}" title="${esc(t(f.ohne_beleg ? 'uf_ohne_beleg_on_tip' : f.mit_beleg ? 'uf_mit_beleg_tip' : 'uf_ohne_beleg_tip'))}">${t(f.mit_beleg ? 'mit_beleg_2' : 'ohne_beleg_2')}</button>
-    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(UFQ.typed ?? f.q)}">${ufqPop(f)}</span></div>`;
+    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find ${ASTYPED} placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(UFQ.typed ?? f.q)}">${ufqPop(f)}</span></div>`;
 }
 async function vUmsaetze() {
   if (!S.DATA) return noData;
@@ -12375,7 +12378,7 @@ function mdHtml(md) {
 async function vHilfe() {
   if (HELP.md === null || HELP.lang !== LANG) { try { const r = await api('/api/help?lang=' + LANG); HELP.md = r.text || ''; HELP.images = r.images || {}; HELP.lang = LANG; } catch (e) { return `<div class="card">${esc(e.message)}</div>`; } }
   const toc = [...HELP.md.matchAll(/<a id="([\w-]+)"><\/a>\n##\s+(.*)/g)].map(m => [m[1], m[2]]);
-  return `<div class="help-top" data-ex="help.search"><input type="search" id="help-q" data-find placeholder="${t('hilfe_durchsuchen')}" value="${esc(HELP.q)}"><span class="small muted" id="help-n"></span></div>
+  return `<div class="help-top" data-ex="help.search"><input type="search" id="help-q" data-find ${ASTYPED} placeholder="${t('hilfe_durchsuchen')}" value="${esc(HELP.q)}"><span class="small muted" id="help-n"></span></div>
     <div class="help-layout"><nav class="help-toc" data-ex="help.toc">${toc.map(([id, title]) => `<a href="#help/${id}" data-a="${id}">${mdInline(title)}</a>`).join('')}<a href="#log" class="help-toc-x">${t('protokoll')}</a></nav>
     <div class="help" id="help-body" data-ex="help.article">${mdHtml(HELP.md)}</div></div>`;
 }
@@ -12706,7 +12709,7 @@ function seekShow() {
   if (CTX.close) CTX.close(); TIP.hide(); asQuickClose();
   Object.assign(SEEK, {open: true, q: '', sel: '', moved: false, all: {}, items: null, from: document.activeElement, hash: location.hash});
   const w = document.createElement('div'); w.id = 'seek'; w.className = 'seek-back';
-  w.innerHTML = `<div class="seek" role="dialog" aria-modal="true" aria-label="${esc(t('seek_titel'))}" data-ex="kontor.search"><div class="seek-top">${ICON.lens}<input type="text" id="seek-q" role="combobox" aria-expanded="false" aria-controls="seek-list" aria-autocomplete="list" aria-label="${esc(t('seek_titel'))}" placeholder="${esc(t('seek_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">`
+  w.innerHTML = `<div class="seek" role="dialog" aria-modal="true" aria-label="${esc(t('seek_titel'))}" data-ex="kontor.search"><div class="seek-top">${ICON.lens}<input type="text" id="seek-q" role="combobox" aria-expanded="false" aria-controls="seek-list" aria-autocomplete="list" aria-label="${esc(t('seek_titel'))}" placeholder="${esc(t('seek_ph'))}" ${ASTYPED} enterkeyhint="go">`
     + `${hq('schnellsuche')}<button type="button" class="ghost small" id="seek-x">${t('abbrechen')}</button></div><div id="seek-list" role="listbox" aria-label="${esc(t('seek_treffer'))}"></div><div class="seek-say" id="seek-say" role="status"></div></div>`;
   document.body.appendChild(w);
   const q = $('#seek-q', w), list = $('#seek-list', w);
@@ -15887,7 +15890,7 @@ async function vEinstellungenAssistent() {
   </div><div data-ex="settings.assistant.memory"><h2>${t('ki_gedaechtnis')}${hq('ki_gedaechtnis')}</h2>
   <div class="row tight">${swCtl('as-mem', st.memory !== false, t('ki_g_verwenden'))}<span class="muted small" id="as-mem-n"></span></div>
   <div class="as-mem"><div class="as-mem-bar"><input type="text" id="as-mem-new" maxlength="600" placeholder="${esc(t('ki_g_neu'))}" aria-label="${esc(t('ki_g_merken'))}" autocomplete="off" value="${esc(AS.memNew || '')}"><button class="small" id="as-mem-add" ${AS.memNew ? '' : 'disabled'}>${t('ki_g_merken')}</button></div>
-    <div class="as-mem-bar${AS.memQ || (AS.mem || {}).notes ? '' : ' hidden'}"><input type="search" id="as-mem-q" placeholder="${esc(t('ki_g_suchen'))}" aria-label="${esc(t('ki_g_suchen'))}" value="${esc(AS.memQ || '')}"></div>
+    <div class="as-mem-bar${AS.memQ || (AS.mem || {}).notes ? '' : ' hidden'}"><input type="search" id="as-mem-q" ${ASTYPED} placeholder="${esc(t('ki_g_suchen'))}" aria-label="${esc(t('ki_g_suchen'))}" value="${esc(AS.memQ || '')}"></div>
     <div id="as-mem-warn"></div>
     <div class="as-list" id="as-mem-list"><div class="as-item muted small"><span>${t('ki_laedt_kurz')}</span></div></div>
     <div class="row tight as-mem-foot"><button class="small secondary" id="as-mem-export" title="${esc(t('ki_g_exportieren_tip'))}" disabled>${t('ki_g_exportieren')}</button><input type="file" id="as-mem-file" class="file-in" accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json"><label for="as-mem-file" class="file-btn" id="as-mem-import" title="${esc(t('ki_g_importieren_tip'))}">${t('ki_g_importieren')}</label><button class="small secondary hidden" id="as-mem-unimport"></button><button class="small secondary" id="as-mem-all" disabled>${t('ki_g_alles_vergessen')}</button></div>

@@ -242,6 +242,8 @@ class InTheApp(OnMac):
                   {"js": UNTIL + "const d = document.querySelector('.co-card'); d.open = true; const f = d.querySelector('.c-sw'); f.focus(); f.select(); return document.activeElement === f;"},
                   {"key": "7"}, self.seen("!document.querySelector('#save-rules').disabled"), {"key": "s", "mods": "⌘"},
                   self.seen("document.querySelector('#save-rules').disabled && !DIRTY.on && String(S.CFG.companies[0].threshold) === '7'"), {"js": "return window.__n.save;"},
+                  # (rules saved sync by themselves: that one done, counted from here on)
+                  self.seen("window.__n.sync > 0 && !SYNC.busy && cmds().find(c => c.id === 'sync').on"), {"wait": 500}, {"js": "window.__n.sync = 0; return 'counted anew';"},
                   {"key": "r", "mods": "⇧⌘"}, self.seen("window.__n.sync > 0 && !SYNC.busy", "window.__n.sync"),
                   # find on the page: the bar, what is typed marked, ⌘G and ⇧⌘G on and back, Esc closes it
                   self.at("cashflow"), {"key": "f", "mods": "⌘"}, self.seen("document.activeElement.id === 'find-q'"), {"key": "e"}, {"key": "n"},
@@ -261,7 +263,7 @@ class InTheApp(OnMac):
         i = next(i for i, x in enumerate(steps) if x.get("js", "") == "return window.__n.save;")
         self.assertEqual(out[i], 0)
         j = next(j for j in range(i + 1, len(steps)) if steps[j].get("js", "") == "return window.__n.save;")
-        self.assertEqual(out[j], 1); self.assertEqual(out[j + 2], 1)          # one ⌘S: one click; one ⇧⌘R: one sync
+        self.assertEqual(out[j], 1); self.assertEqual(out[out.index("counted anew") + 2], 1, out)          # one ⌘S: one click; one ⇧⌘R: one sync
         g = [out[i] for i, x in enumerate(steps) if x.get("js", "") == "return [FIND.i, FIND.hits.length];"]
         at = next(out[i] for i, x in enumerate(steps) if "FIND.hits.length > 2" in x.get("js", ""))
         self.assertEqual([x[0] for x in g], [(at + 1) % g[0][1], at], (at, g))

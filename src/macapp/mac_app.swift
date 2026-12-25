@@ -668,9 +668,25 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
     // a command of the page (its menu entry): the page does it, as with its key in a browser
     @objc func command(_ sender: NSMenuItem) {
+        if withoutShift(sender) { return }
         guard let id = sender.representedObject as? String, id.range(of: "^[A-Za-z0-9_]{1,32}$", options: .regularExpression) != nil else { return }
         if !window.isVisible { showWindow() }
         web.evaluateJavaScript("typeof kontorCmd === 'function' && kontorCmd('\(id)')", completionHandler: nil)
+    }
+
+    // macOS hands a key also to an entry with the same letter and ⇧ that stands further up: ⌘R synced (⇧⌘R, under "Ablage")
+    // instead of loading the page anew. So a command with ⇧ called by its letter without it goes to the entry whose key that is
+    // (chosen by the mouse or by Return in the open menu it is meant itself). True: answered here
+    private func withoutShift(_ sender: NSMenuItem) -> Bool {
+        guard sender.keyEquivalentModifierMask.contains(.shift), let e = NSApp.currentEvent, e.type == .keyDown,
+              e.modifierFlags.contains(.command), !e.modifierFlags.contains(.shift),
+              e.charactersIgnoringModifiers?.lowercased() == sender.keyEquivalent.lowercased() else { return false }
+        let all = (NSApp.mainMenu?.items ?? []).flatMap { $0.submenu?.items ?? [] }.flatMap { $0.submenu?.items ?? [$0] }
+        if let right = all.first(where: { $0.keyEquivalent == sender.keyEquivalent && $0.keyEquivalentModifierMask == .command }), let action = right.action,
+           action != #selector(command(_:)) || validateMenuItem(right) {
+            NSApp.sendAction(action, to: right.target, from: right)
+        }
+        return true
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

@@ -3135,6 +3135,9 @@ class Walk:
                 self.problem("Suche getippt %r: gesucht %r, im Feld %r, gefragt %r" % (want, got[0], got[1], got[2]))
             if not self.js("document.querySelector('#uf-q') === window.__cpField"):          # (made anew it knows of nothing typed: ⌘Z took nothing back)
                 self.problem("Suche getippt %r: danach steht dort ein anderes Feld" % want)
+            corrected = self.js("[...document.querySelectorAll('input[type=search]')].filter(f => f.spellcheck || f.getAttribute('autocorrect') !== 'off' || f.getAttribute('autocapitalize') !== 'off').map(f => f.id)")
+            if corrected:          # (the Mac app: "xyz" became "Xyz" as the field was put back)
+                self.problem("Suchfeld, in dem macOS Getipptes berichtigt: %s" % corrected)
             self.check()
             if self.c.engine == "webkit" and not self.mobile and want != was and rnd.random() < 0.5:
                 self.note("Suche: Widerrufen")

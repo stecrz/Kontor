@@ -17872,6 +17872,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.input_value("#uf-q"), "xyz")
                 until(pg, "!UFQ.timer && S.uf.q === 'xyz'"); quiet(pg)
                 self.assertEqual(pg.evaluate("[document.activeElement.id, umsQuery().get('q')]"), ["uf-q", "xyz"])
+                plain = "(() => { const f = document.querySelector('%s'); return [f.spellcheck, f.getAttribute('autocorrect'), f.getAttribute('autocapitalize')]; })()"          # searched is what was typed
+                self.assertEqual(pg.evaluate(plain % "#uf-q"), [False, "off", "off"])
                 pg.keyboard.press(undo); until(pg, "!UFQ.timer && S.uf.q === ''"); quiet(pg)
                 self.assertEqual(pg.input_value("#uf-q"), "")
                 self.assertEqual(errors, [])

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.340 (2026-12-25 19:52)
+- Mac-App: ⌘R lädt die Seite neu statt zu synchronisieren (dafür ⇧⌘R)
+- Suchfelder: macOS und iPhone ändern Getipptes nicht mehr („xyz“ wurde „Xyz“)
+
 ## 3.18.339 (2026-12-25 19:36)
 - Schnellsuche: Der Sprung zu einer Position ohne Betrag in den gezeigten Monaten blendet die leeren Zeilen ein – vorher führte er zu einer Tabelle ohne sie
 - Schnellsuche: Vor dem Verbinden mit MoneyMoney markiert sie bei Einstellungen, die es noch nicht gibt (z. B. Briefkopf), was die Seite stattdessen sagt
