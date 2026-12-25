@@ -289,11 +289,15 @@ TYPE = r"""async ([sel, text]) => { const T = window.__tempo, frame = () => new 
   for (;;) { await frame(); const now = performance.now(); if (!T.open && now - Math.max(T.edit, T.last) > 700 && now - t1 > 900) break; if (now - t1 > 60000) break; }
   seen.disconnect();
   return {key: Math.max(...keys), result: Math.max(0, (T.edit || t1) - t1 + 60), net: T.net.map(x => [x[0], Math.round(x[1]), x[2]])}; }"""
-SCROLL = r"""async () => { const frame = () => new Promise(r => requestAnimationFrame(r)), gaps = []; const el = document.scrollingElement;
-  let last = await frame(); const h0 = el.scrollHeight; window.scrollTo(0, 0); last = await frame();
-  for (let i = 0; i < 120; i++) { window.scrollBy(0, 900); const now = await frame(); gaps.push(now - last); last = now; }
-  const jump0 = performance.now(); window.scrollTo(0, el.scrollHeight); await frame(); await frame(); const jump = performance.now() - jump0;
-  gaps.sort((a, b) => a - b); return {longest: gaps[gaps.length - 1], usual: gaps[gaps.length >> 1], jump, height: h0, nodes: document.querySelectorAll('*').length}; }"""
+# the list scrolled as with the wheel (its own frame scrolls, not the window), then to its end at once -- until its rows stand there
+SCROLL = r"""async () => { const frame = () => new Promise(r => requestAnimationFrame(r)), gaps = [], T = window.__tempo;
+  let el = document.querySelector('#ums-table'); while (el && !(el.scrollHeight > el.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+  el = el || document.scrollingElement; el.scrollTop = 0; let last = await frame(); const h0 = el.scrollHeight;
+  for (let i = 0; i < 120; i++) { el.scrollTop += 900; const now = await frame(); gaps.push(now - last); last = now; }
+  const moved = el.scrollTop, there = () => { const b = el.getBoundingClientRect(), r = [...document.querySelectorAll('#ums-rows tr[data-id]')].filter(x => { const y = x.getBoundingClientRect(); return y.bottom > b.top + 60 && y.top < b.bottom; });
+    return r.length > 3 && !T.open; };
+  const jump0 = performance.now(); el.scrollTop = el.scrollHeight; await frame(); while (!there() && performance.now() - jump0 < 20000) await frame(); const jump = performance.now() - jump0;
+  gaps.sort((a, b) => a - b); return {longest: gaps[gaps.length - 1], usual: gaps[gaps.length >> 1], jump, moved, height: h0, nodes: document.querySelectorAll('*').length}; }"""
 PAGES = ("#overview", "#balance", "#cashflow", "#planning", "#properties", "#tax", "#transactions", "#categories", "#categories/doubts", "#bookings",
          "#accounts", "#settings", "#overview")
 SEARCHES = (("#transactions", "#uf-q", "Fibaba"), ("#transactions", "#uf-q", "Rechnung"), ("#help", "#help-q", "Kategorie"))
@@ -350,6 +354,8 @@ def pages(info: dict, child, say) -> dict:
         pg.evaluate(GO, ["hash", "#transactions"])
         r = pg.evaluate(SCROLL)
         out["scroll"].append(r)
+        if not r["moved"]:
+            raise SystemExit("the list of bookings did not scroll: nothing measured")
         say("  scrolling: longest pause %.0f ms, usual %.0f ms, to the end %.0f ms (%d elements)" % (r["longest"], r["usual"], r["jump"], r["nodes"]))
         out["errors"] = errors
         if errors:
