@@ -7641,6 +7641,7 @@ def make_handler(app: App):
                 app.tries.right(remote, not auth.is_loopback(remote))
                 s = app.sessions.create(remote, via, device=device)
                 return self._json(200, {"ok": True, "csrf": s["csrf"]}, self._set_cookie(s["token"]))
+            app.tries.opened()
             try:
                 s = app.demo_box.open_session(remote, make_handler, via, opened_by=device)
             except ValueError as e:
@@ -9308,7 +9309,7 @@ def make_handler(app: App):
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested")
                 return self._json(200, {"ok": ok, "text": err, "report": app.bericht_status()})
             if path == "/api/safety/mine":                   # the wrong sign-ins the page showed were yours: not told any more
-                n = app.tries.mine(body.get("away"), body.get("count"), body.get("at"))
+                n = app.tries.mine(body.get("away"), body.get("at"))
                 log.info("Wrong sign-ins confirmed as one's own: %d (%s), by %s", n, "other devices" if body.get("away") else "this Mac", self._remote())
                 return self._json(200, {"ok": True})
             if path == "/api/backup":
