@@ -2523,6 +2523,50 @@ class PlanRules(PlanAddsUp):
             self.assertEqual((got["amounts"]["2026-07"], {k: got["rule"][k] for k in ("method", "from")}), (by_category, rule), what)
             self.assertEqual((ds["cashflow"]["sums"]["2026-07"]["financing"], ds["cashflow"]["sums"]["2026-07"]["cash_change"]), (total, total), what)
             self.assertEqual(round(f["Darlehen Hausbau / Tilgung"]["plan"]["amounts"]["2026-07"] + f["Darlehen Hausbau / Zinsen"]["plan"]["amounts"]["2026-07"], 2), -500.0, what)
+            self.assertEqual(ds["plan_notes"], [], what)
+        # the first month of the loan's own rows still runs: whether the category pays once more is not known -- planned in both,
+        # and said; not with nothing of the loan booked yet, nor with the category's row booked beside it, nor for another size
+        from i18n import tr
+        june = lambda n, sides=paired: [(n + i,) + t[1:] for i, t in enumerate(sides([(2026, 6)]))]
+        for what, txs, note in (
+                ("moving this month", base + whole(months) + june(900), True),
+                ("nothing of it booked this month", base + whole(months), False),
+                ("the category's row beside it this month", base + whole(months + [(2026, 6)]) + june(900), False),
+                ("of another size", base + whole(months, -120.0) + june(900), False)):
+            ds = plan_ds(only, txs=txs, immo=immo)
+            self.assertPlanAddsUp(ds)
+            self.assertEqual(tr("plan_rate_wechsel", "Darlehen Hausbau", tr("cf_g_tilgung")) in ds["plan_notes"], note, (what, ds["plan_notes"]))
+
+    def test_random_calculations_whose_rate_moves(self):
+        """A loan's rate moves from a category to the loan account in any month up to the running one: planned once, or in both
+        with the line under the loan plan that says so -- never twice in silence, never not at all."""
+        from i18n import tr
+        fut = ["2026-%02d" % m for m in range(6, 13)]
+        months = [(2025, 7 + k) if 7 + k <= 12 else (2026, k - 5) for k in range(12)]          # July 2025 .. June 2026 (running)
+        for seed in F.fuzz_seeds("Rate wechselt aufs Darlehenskonto", fixed_default=12, found=[]):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                i, t, at = rnd.randrange(10, 61) * 10.0, rnd.randrange(5, 41) * 10.0, rnd.choice([11, 11, 10, rnd.randrange(3, 11), 12])
+                immo = [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {"L": "Darlehen Hausbau"},
+                         "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {},
+                                         "loans": {"L": {"interest": {m: -i for m in fut}, "repayment": {m: -t for m in fut},
+                                                         "balance_amount": {m: -100000.0 + t * k for k, m in enumerate(fut)}}}}}]
+                txs = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"}), (2, "darl", date(2025, 6, 20), -100000.0, {"name": "Bank", "purpose": "Auszahlung"}),
+                       (3, "giro", date(2025, 6, 20), 100000.0, {"iban": "DE13"})]
+                for n, (y, m) in enumerate(months):
+                    if n < at and n < 11:                # by the category (at 12: nothing of June is booked yet)
+                        txs.append((100 + n, "giro", date(y, m, 1), -(i + t), {"cat": "Finanzierung\\Darlehen", "name": "Bank", "purpose": "Rate"}))
+                    elif n >= at:                        # against the loan account
+                        txs += [(300 + 3 * n, "giro", date(y, m, 1), -(i + t), {"iban": "DE13"}), (301 + 3 * n, "darl", date(y, m, 1), i + t, {"iban": "DE11"}),
+                                (302 + 3 * n, "darl", date(y, m, 1), -i, {"purpose": "Zinsen"})]
+                ds = plan_ds({"horizon_months": 6, "defaults": {"income": {"method": "none"}, "expenses": {"method": "rolling6"}}}, txs=txs, immo=immo)
+                self.assertPlanAddsUp(ds)
+                got = -ds["cashflow"]["sums"]["2026-07"]["financing"]
+                self.assertGreaterEqual(got, (i + t) * 0.99, "the rate is missing")
+                if got > (i + t) * 1.02:
+                    self.assertTrue([n for n in ds["plan_notes"] if n.startswith("Darlehen Hausbau")], (at, got, i + t))
+                if at == 11:
+                    self.assertIn(tr("plan_rate_wechsel", "Darlehen Hausbau", tr("cf_g_tilgung")), ds["plan_notes"])
 
     def test_the_loans_whose_rates_rows_by_category_hold_are_found_together(self):
         """Rows by category name no loan. Which calculation's loan's rate they hold was decided loan by loan, one after the other,
@@ -6228,6 +6272,28 @@ class PlanInterestAsBooked(PlanAddsUp):
         self.assertEqual(zins["2028-01"], -part(part(-proj["2027-12"], 3.0, 100), 1, 12))          # the next year: the balance again
 
 
+    def test_what_the_empty_fields_of_the_loan_plan_say(self):
+        """plan_basis: the rate of the booking rule in the first plan month and the average payment -- what stands in grey is what
+        is planned; without a rule the loan's rows go by their own rule; a payment of 0 is none (it counted as "empty"), a minus
+        before a payment does not turn it round (nothing was repaid then)."""
+        rates = [{"from_date": "2026-01-01", "percent": 0.6}, {"from_date": "2026-07-01", "percent": 0.9}]
+        cfg = lambda r: core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}},
+                                                **({"loans": [{"name": "Hausbau", "loan_account": "Darlehen Hausbau", "source_accounts": ["Giro"],
+                                                               "interest": {"model": "remaining_debt_monthly", "rate_list": rates, "booking_day": "ultimo"}}]} if r else {})))
+        def run(entry, rule=True):
+            c = cfg(rule); ds = build(self.TXS, {k: v for k, v in c.items() if k == "loans" and rule})["Privat"]
+            report.apply_plan(ds, {"loans": {"Darlehen Hausbau": entry}} if entry else {}, c)
+            self.assertPlanAddsUp(ds)
+            u = next(iter(ds["plan_basis"]["loans"]))
+            return ds["plan_basis"]["loans"][u], rows(ds, "financing")["Darlehen Hausbau / Tilgung"]["plan"]["amounts"], rows(ds, "financing")["Darlehen Hausbau / Zinsen"]["plan"]["amounts"], ds["plan_months"]
+        b, repaid, interest, pm = run(None)
+        self.assertEqual((b["from"], b["rate"]), ("rule", 0.9 if pm[0] >= "2026-07" else 0.6)); self.assertGreater(b["payment"], 0)
+        self.assertEqual(round(-(repaid[pm[0]] + interest[pm[0]]), 2), b["payment"])
+        self.assertEqual(run({"payment": b["payment"]})[1:3], (repaid, interest)); self.assertEqual(run({"payment": -b["payment"]})[1:3], (repaid, interest))
+        none = run({"payment": 0})
+        self.assertFalse(any(abs(v) > 0.005 for v in none[1].values())); self.assertEqual(none[0], b)          # (what applies when empty stays the same)
+        self.assertEqual(run(None, rule=False)[0], {"from": "row", "rate": None, "payment": b["payment"], "months": b["months"]})
+
     def test_a_rate_changed_later_in_the_rule(self):
         """A later rate in the booking rule (the fixed rate ends): the plan's interest follows it from that month -- on the debt
         each month, on the year's base from the year it applies on 1 January; 0 % is a rate as well (3.17.162)."""
@@ -8271,10 +8337,41 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                     if gr.random() < 0.6:
                         plan["appreciation"] = {n: {"percent_pa": gr.choice([-100, -7.5, 0, 2, 6, 150]), "base": gr.choice(["", "", 5000, -1200.5])} for n in ("Auto", "Depot") if gr.random() < 0.7}
                     plans[name] = copy.deepcopy(dict(plan, budgets=ds["budgets"]))
+                    fresh = copy.deepcopy(ds) if seed % 2 else None
                     report.apply_plan(ds, plan, config)
                     self.assertPlanAddsUp(ds)
+                    if fresh:
+                        self.assertGreyIsWhatApplies(random.Random("grey %d %s" % (seed, name)), fresh, plan, config)
                     self.assertGrowsByItsRate(ds, plan)
                 self.assertFollowsNames(random.Random("renamed %d" % seed), txs, today, data, plans)
+
+    def assertGreyIsWhatApplies(self, rnd, fresh, plan, config):
+        """What the planning shows in grey in an empty field of the loan plan and of the change in value (plan_basis) is what is
+        planned: typed in as a figure, the plan stays the same to the cent. A payment of 0 is none -- the debt stays --, one typed
+        with a minus is a payment all the same."""
+        names = {r["id"]: r["name"] for r in fresh["balance"]["rows"] if not r.get("group")}
+        rate = {names[u]: {"interest_percent_pa": rnd.choice([0, 1.5, 4.2])} for u in names if rnd.random() < 0.8}          # (of a loan without a booking rule: its own rate, or none)
+        empty = dict(plan, loans=copy.deepcopy(rate), appreciation={})
+        def run(p):
+            ds = copy.deepcopy(fresh); report.apply_plan(ds, copy.deepcopy(p), config); return ds
+        def figures(ds):
+            return (ds["balance"]["projection"], ds["cashflow"]["sums"], {z["row"]: z["plan"]["amounts"] for s in ds["cashflow"]["sections"] for z in s["rows"]})
+        one = run(empty)
+        basis, typed = one["plan_basis"], dict(empty, loans=copy.deepcopy(rate), appreciation={})
+        for u, b in basis["loans"].items():
+            self.assertEqual((b["from"], b["rate"]), ("row", None))
+            if names[u] in rate:
+                typed["loans"][names[u]]["payment"] = b["payment"] * rnd.choice([1, -1])
+        for u in names:
+            by = basis["accounts"].get(u)
+            self.assertNotEqual(by, "property")
+            typed["appreciation"][u] = {"percent_pa": one["plan"]["return_percent_pa"] if by == "return" else 0}
+        self.assertEqual(figures(run(typed)), figures(one))
+        for u in basis["loans"]:
+            if names[u] in rate:
+                none = run(dict(empty, loans=dict(rate, **{names[u]: dict(rate[names[u]], payment=0)}), rows={}, events=[]))
+                z = next((z for s in none["cashflow"]["sections"] for z in s["rows"] if z["kind"] == "repayment" and z.get("account") == u), None)
+                self.assertFalse(z and any(abs(v) > 0.005 for v in z["plan"]["amounts"].values()), names[u])
 
     def assertFollowsNames(self, rnd, txs, today, planned, plans):
         """Accounts renamed in MoneyMoney (a new name, two swapped, one that several have, one with the marks rows are called by):
