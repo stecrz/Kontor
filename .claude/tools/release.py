@@ -35,7 +35,7 @@ changed (since_green, named_parts) -- where that would take over five minutes, o
 short test files, of the long ones the tests either side changed, and names taken out that the own change still uses
 (short_runs, gone). Own files changed since that green check (a conflict resolved otherwise than keeping both, something put
 right): the tests they touch again, whole; all again only when what picks the checks changed. A red run does not stop the
-others: all failures at once.
+others: all failures at once -- and after them only what was red, what came after it and what differs since (left_red).
 
     python3 .claude/tools/release.py --sichern [claude/<branch>]
         unfinished work to GitHub, so that it outlives this container (a usage limit, a session that ends): the working tree as
@@ -97,7 +97,7 @@ NIGHT = ".github/workflows/nightly.yml"                             # the nightl
 NIGHT_HELPERS = ("tests/data_worlds.py",)                           # ... or for the worlds its tests draw (test_data_worlds)
 PROGRAM = re.compile(r"^(src/.+\.(py|jxa|swift)|web/app\.js|kontor\.py)$")
 WHY = {"night": "", "gone": []}                                     # --ohne-nachtlauf, --test-entfernt: said in the version's commit
-GREEN = os.path.join(STATE, "green.json")                           # the last green check: the main it ran on, the own files, --tests
+GREEN = os.path.join(STATE, "green.json")                           # the last check that ran to its end: the main it ran on, the own files, --tests; "red": the test files red then
 FULL_AGAIN = ("tests/affected.py", "tests/conftest.py")              # what picks the checks: changed on main -> all again
 PICKS = 1                                                           # ... and the rules here by which they are picked: +1 when they pick more than before -> all again, for every chat
 JOBS = int(os.environ["KONTOR_CHECK_JOBS"]) if os.environ.get("KONTOR_CHECK_JOBS", "").isdigit() else 0
@@ -290,8 +290,9 @@ def since_green(own, extra, main):
     own_lines: only main's lines are new -- one of main's files, by the same rule). Any other -- a conflict resolved by hand,
     changed further, new, no longer changed -- is one of the second list: its tests run again whole, never only in part (short_runs).
     (Each of these once meant all again: with a version of another chat every ten minutes a large change met a conflict in
-    nearly every check, began from scratch and never came through.) None: check everything (nothing green yet, or what picks
-    the checks changed)."""
+    nearly every check, began from scratch and never came through.) A check that ran to its end with something red counts as
+    well: everything else was green in that state -- what was red (left_red) runs again whole. (It too once meant all again: half
+    an hour for one test of another chat's that was red.) None: check everything (no check yet, or what picks the checks changed)."""
     try:
         with open(GREEN, encoding="utf-8") as f:
             green = json.load(f)
@@ -318,6 +319,17 @@ def green_main():
             return json.load(f).get("main") or ""
     except (OSError, ValueError, AttributeError):
         return ""
+
+
+def left_red():
+    """What the last check that ran to its end left to do beside what differs since: (its red test files, whether the runs after
+    the tests -- the help's search, --tests -- never came: something was red before them)."""
+    try:
+        with open(GREEN, encoding="utf-8") as f:
+            was = json.load(f)
+        return [str(t) for t in was.get("red") or []], bool(was.get("after"))
+    except (OSError, ValueError, AttributeError):
+        return [], False
 
 
 def named_parts(files, delta):
@@ -687,11 +699,13 @@ def named_tests(files):
     return (set(r.stdout.split()), "") if r.returncode == 0 else (None, r.stderr.strip()[-600:])
 
 
-def run_checks(extra, files=None, delta=None, before="", mine=()):
+def run_checks(extra, files=None, delta=None, before="", mine=(), red_then=(), after=False, left=None):
     """Code checks and the tests the change touches (without a browser) plus `extra` (with one): (ok, text for the chat).
     `delta` (the files main changed since the last green check, see since_green) and `mine` (own files that differ since): the
     code checks and the test for personal data again, of the rest only what those files touch as well (tests/affected.py for
-    both) -- what they do not touch stays as it was green, by the same rule that picks the tests at all. Where that would take longer than SHORT
+    both) -- what they do not touch stays as it was green, by the same rule that picks the tests at all. `red_then`, `after`: what
+    that check left red or never came to (left_red): whole. `left`: filled when all tests ran and some were red -- their files
+    ("red"), and "after". Where that would take longer than SHORT
     (`before`: the main that check ran on), the short check (short_runs): with many chats at once the next version came sooner
     than the check was through, and a change of the page was never published. GitHub runs everything after the push."""
     start = time.time()
@@ -721,6 +735,8 @@ def run_checks(extra, files=None, delta=None, before="", mine=()):
         must, why = named_tests(mine + named_parts(files, mine))
         if users is None or must is None:
             return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der eigenen Dateien nicht\n%s" % (wrong or why)
+        must |= set(red_then)
+        tests = sorted(set(tests) | {t for t in red_then if os.path.exists(os.path.join(ROOT, t))})         # (red on main's own account: no test of this change)
         touched |= users | must
         again = lambda test, group: test in touched or any(f in group for f in delta + mine)
         held = [t for t in tests if t != PRIVACY and not again(t, ())]
@@ -748,10 +764,10 @@ def run_checks(extra, files=None, delta=None, before="", mine=()):
             return False, "Python 3.9 für den Starter fehlt: erst `bash .claude/tools/setup.sh`."
         runs.append(("Starter mit Python 3.9", [PY39, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_python.py"], quiet, "tests/test_python.py"))
     browser = []                                                    # then, alone as before: in a browser, on a busy machine they were flaky
-    if any(f in HELP_SEARCH for f in files) and again("tests/test_findable.py", HELP_SEARCH):   # a few seconds; twice it was red only on GitHub
+    if any(f in HELP_SEARCH for f in files) and (after or again("tests/test_findable.py", HELP_SEARCH)):   # a few seconds; twice it was red only on GitHub
         browser.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
     browser += [("Tests " + e, pytest + shlex.split(e), env) for e in extra      # (as a shell splits it: -k 'a or b' is one word)
-                if not test_files(e) or cut or any(again(t, ()) for t in test_files(e)) and not (pages and test_files(e) == {PAGES})]
+                if not test_files(e) or cut or (after or any(again(t, ()) for t in test_files(e))) and not (pages and test_files(e) == {PAGES})]
     for name, cmd, e in steps:
         code, since = run_logged(cmd, e)
         if code != 0:
@@ -762,12 +778,16 @@ def run_checks(extra, files=None, delta=None, before="", mine=()):
         again_red = {n for n, _ in run_side_by_side([r for r in runs if r[0] in loaded], jobs=1)}
         red = [x for x in red if not x[0].startswith("Seiten") or x[0] in again_red]
         loaded = [n for n in loaded if n not in again_red]
+    kept = left if left is not None else {}
     if red:
+        names = {n for n, _ in red}
+        kept.update(red=sorted({r[3] for r in runs if r[0] in names}), after=bool(browser))
         return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (
             ", ".join(n for n, _ in red)[:200], "\n".join("[%s]\n%s" % (n, f) if len(red) > 1 else f for n, f in red[:6]), LOG)
     for name, cmd, e in browser:
         code, since = run_logged(cmd, e)
         if code != 0:
+            kept.update(red=[], after=True)
             return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (name[:200], failures(since), LOG)
     took = int(time.time() - start)
     text = "Geprüft in %d:%02d – %s; %s" % (
@@ -785,6 +805,8 @@ def run_checks(extra, files=None, delta=None, before="", mine=()):
         text += ("\nSeit der letzten grünen Prüfung nur nachgeprüft, was die neuen Versionen auf main mitberühren (%d Dateien)%s; schon grün und nicht berührt: %s"
                  % (len(delta), " und was du seither geändert hast (%s)" % ", ".join(mine[:12] + ["…"] * (len(mine) > 12)) if mine else "",
                     " ".join(t[6:-3] for t in held) or "–"))
+        if red_then:
+            text += "\nZuletzt rot, jetzt grün: %s." % " ".join(t[6:-3] for t in red_then)
     if cut:
         text += ("\nKurz nachgeprüft: aus %s nur die Tests, die deine Änderung oder die neuen Versionen anfassen – den Rest prüft GitHub nach dem Push."
                  % " ".join(t[6:-3] for t in cut))
@@ -852,8 +874,9 @@ def checks(extra):
         files, main = changed_files(), base_rev()
         own = own_state(files, tree, main)
         delta, mine = since_green(own, extra, main) or (None, [])
+        red, after = left_red() if delta is not None else ([], False)
         with open(os.path.join(STATE, key + ".plan"), "w", encoding="utf-8") as f:
-            json.dump({"main": main, "files": files, "own": own, "delta": delta, "mine": mine, "before": green_main()}, f)
+            json.dump({"main": main, "files": files, "own": own, "delta": delta, "mine": mine, "before": green_main(), "red": red, "after": after}, f)
         open(LOG, "w").close()
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--run-checks", key] + sum([["--tests", e] for e in extra], []),
                              cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -897,7 +920,8 @@ def running(key):
 
 def background(key, extra):
     """The worker of checks(): runs them and keeps the result for the key -- only if the files did not change meanwhile. Green:
-    kept as the last green check (GREEN), so that after newer versions on main only what they touch is checked again."""
+    kept as the last check (GREEN), so that after newer versions on main only what they touch is checked again -- red ones too,
+    once all tests ran: with what was red (left_red). One that broke off earlier (pyflakes, a name gone) says nothing of the tests."""
     listed = os.path.join(STATE, key + ".files")
     new_files = open(listed, encoding="utf-8").read().split("\n") if os.path.exists(listed) else []
     try:
@@ -905,12 +929,13 @@ def background(key, extra):
             plan = json.load(f)
     except (OSError, ValueError):
         plan = {}
-    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"), plan.get("before", ""), plan.get("mine") or [])
+    left = {}
+    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"), plan.get("before", ""), plan.get("mine") or [], plan.get("red") or [], bool(plan.get("after")), left)
     if files_key(extra, [f for f in new_files if f])[0] != key:      # what the tests make themselves does not count
-        ok, text = False, "Dateien während der Prüfung geändert – denselben Befehl erneut."
-    if ok and plan.get("main"):
+        ok, text, left = False, "Dateien während der Prüfung geändert – denselben Befehl erneut.", {}
+    if (ok or left) and plan.get("main"):
         with open(GREEN + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"main": plan["main"], "own": plan["own"], "extra": extra, "picks": PICKS}, f)
+            json.dump({"main": plan["main"], "own": plan["own"], "extra": extra, "picks": PICKS, **left}, f)
         os.replace(GREEN + ".tmp", GREEN)
     with open(os.path.join(STATE, key + ".json.tmp"), "w", encoding="utf-8") as f:
         json.dump({"ok": ok, "text": text}, f)

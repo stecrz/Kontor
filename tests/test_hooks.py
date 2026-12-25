@@ -1897,7 +1897,7 @@ class ReleaseScript(unittest.TestCase):
         got, out = checked({"other.py": "C = 0\n"}, 1)                                                  # wrong now: said, nothing of it stays green
         self.assertIn("test_other", out); self.assertEqual(got, ["both"])
         self.assertEqual(checked({"other.py": "C = 0\n", "app.py": "A = 1\nB = 7\n"}, 1)[0], ["app", "both"])
-        self.assertEqual(checked({"other.py": "C = 3\n"})[0], ["app", "both", "other"])                  # (B = 7 was never green)
+        self.assertEqual(checked({"other.py": "C = 3\n"})[0], ["both", "other"])                         # (B = 7: green beside the red one)
         # a file more, and one taken back: each by its tests; an own file that names the part changed since: its tests too
         self.assertEqual(checked({"user.py": "import other\n\nU = other.C + 2\n"})[0], ["user"])
         self.assertEqual(checked({"app.py": "A = 1\nB = 1\n"})[0], ["both"])                            # (as on main again: only what the own change touches is asked at all)
@@ -1910,6 +1910,45 @@ class ReleaseScript(unittest.TestCase):
             json.dump({"test_both": 400, "test_other": 400, "test_user": 400}, f)
         got, out = checked({"user.py": "import other\n\nU = other.C + 3\n"}, KONTOR_SHORT_SECONDS="0")
         self.assertEqual(got, ["user"]); self.assertIn("Kurz nachgeprüft: aus test_both nur", out)       # (test_both: long, neither side changed a test in it)
+
+    def test_after_a_red_check_only_what_was_red_and_what_differs(self):
+        # one test of another chat's was red, the other half an hour of the check green: all of it ran again. What was red runs
+        # again whole, and what never came because something was red before it (--tests); the rest by the same rule as after a
+        # green check -- and nothing counts as green before all tests of a state have run
+        runs, flag, s = os.path.join(self.dir, "runs"), os.path.join(self.dir, "flag"), self.clone("s")
+        env = {"KONTOR_RUNS": runs}
+        weak = self.marking("weak", ["app"]).replace("assert app", "assert app and not os.path.exists(%r)" % flag)
+        self.write(s, {"other.py": "C = 1\n", "third.py": "D = 1\n", "tests/test_app.py": self.marking("app", ["app"]), "tests/test_weak.py": weak,
+                       "tests/test_other.py": self.marking("other", ["other"]), "tests/test_third.py": self.marking("third", ["third"])})
+        self.assertEqual(self.release(s, "tests", "Entwicklung: Tests", "--by", "Claude S: l", env=env)[0], 0)
+        for d in (self.a, self.b):
+            self.git(d, "pull", "-q", "--rebase", "origin", "main")
+
+        def checked(change, code=0):
+            self.runs(runs)
+            self.write(self.a, change)
+            got, out = self.release(self.a, "--check", "--tests", "tests/test_third.py", env=env)
+            self.assertEqual(got, code, out)
+            return self.runs(runs), out
+        open(flag, "w").close()
+        got, out = checked({"app.py": "A = 1\nB = 5\n", "other.py": "C = 2\n"}, 1)
+        self.assertEqual(got, ["app", "other"]); self.assertIn("test_weak", out)
+        self.assertEqual(checked({}, 1)[0], [])                                                         # red still: it alone, said again
+        os.remove(flag)
+        got, out = checked({})                                                                         # green now, and what never came
+        self.assertEqual(got, ["third", "weak"]); self.assertIn("Zuletzt rot, jetzt grün: test_weak", out)
+        self.assertEqual(checked({"other.py": "C = 3\n"})[0], ["other"])                                # (green: nothing left of it)
+        # red, then overtaken by a newer version, and something of the own change put right: the red one, theirs and that
+        open(flag, "w").close()
+        self.assertEqual(checked({"app.py": "A = 1\nB = 6\n"}, 1)[0], ["app"])
+        os.remove(flag)
+        self.write(self.b, {"third.py": "D = 2\n"})
+        self.assertEqual(self.release(self.b, "third", "Entwicklung: drei", "--by", "Claude Y: l", env=env)[0], 0)
+        self.git(self.a, "commit", "-qam", "wip"); self.git(self.a, "pull", "-q", "--rebase", "origin", "main")
+        self.assertEqual(checked({"other.py": "C = 4\n"})[0], ["other", "third", "weak"])
+        # broken off before the tests (a line Python cannot read): says nothing of them -- the last state they ran in still counts
+        self.assertEqual(checked({"app.py": "A = (\n"}, 1)[0], [])
+        self.assertEqual(checked({"app.py": "A = 1\nB = 7\n"})[0], ["app", "weak"])
 
     def test_what_the_own_change_uses_of_a_newer_version_is_checked_again(self):
         # (the independent review) on a newer main the own tests ran again only if they named a file of the newer versions:

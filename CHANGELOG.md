@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.363 (2026-12-25 23:17)
+- Entwicklung: Nach einer roten Prüfung läuft nur noch, was rot war und was sich seither geändert hat – statt alles von vorn
+
 ## 3.18.362 (2026-12-25 22:57)
 - Nachtlauf: Kalkulationsdarlehen mit wechselndem Zins hat einen eigenen Job
 

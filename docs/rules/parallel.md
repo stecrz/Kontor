@@ -38,7 +38,8 @@ geschrieben oder geändert haben (`differing`; ändert sich eine Hilfsfunktion d
 `gone`, ob die eigene Änderung noch einen Namen aus einem Programmteil benutzt, den eine neue Version entfernt oder umbenannt hat –
 den Fall, den Git ohne Konflikt zusammenführt. Jede Seite für sich war schon ganz grün; den Rest prüft GitHub nach dem Push in
 Minuten, Rotes behebt der nächste Chat. Eigene Dateien, die seit der grünen Prüfung anders sind, waren es noch nirgends: ihre Tests
-laufen ganz. Anlass: Bei über zehn Chats kam alle 15 min eine Version, eine Änderung an der Seite wurde
+laufen ganz. War die letzte Prüfung rot, zählt sie genauso, sobald alle Tests gelaufen sind: Noch einmal läuft, was rot war (ganz), was
+danach nicht mehr drankam (`--tests`) und was die Änderungen seither berühren (`left_red`) – nicht wieder alles. Anlass: Bei über zehn Chats kam alle 15 min eine Version, eine Änderung an der Seite wurde
 nie fertig geprüft. Die erste Prüfung der eigenen Änderung bleibt immer vollständig.
 Lehnt GitHub aus einem anderen Grund ab (geschützter Zweig, kein Schreibrecht, kein Netz), steht der Grund im Wortlaut da und
 das Skript hört auf; antwortet GitHub nicht, bricht es nach fünf Minuten ab. Wie auch immer es endet – Sperre, Ablehnung, kein
