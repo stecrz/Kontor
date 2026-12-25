@@ -12778,6 +12778,66 @@ class WaitsBrowserTest(unittest.TestCase):
             srv.shutdown()
 
 
+class BookedWhileLookedAt(unittest.TestCase):
+    """Auto-Buchungen is open and a sync books by itself: the page shows what it booked at once -- not only when the report has been
+    calculated (it reads the check itself, /api/runs), and not lost where the side panel was open or a field typed in meanwhile."""
+
+    def test_the_page_follows_a_booking_by_itself(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        paid = lambda days, amount: MockBridge.state["txs"].append(F.tx("ga.kk", TODAY - timedelta(days=days), -amount, "Verkäufer", F.ANNUITY_TEXT, "Umbuchung", F.SELLER_IBAN))
+        head = "document.querySelector('h2[data-ex=\"bookings.list\"]').textContent"
+        gate, build = threading.Event(), app._rebuild_now
+
+        def later():
+            gate.wait(60)
+            return build()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                app.do_run(False, True)          # nothing new: checked, nothing booked
+                pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".mode-chip.auto"); quiet(pg)
+                self.assertNotIn("gebucht", pg.evaluate(head)); made = pg.evaluate("document.querySelectorAll('.bk-made tbody tr').length"); self.assertGreater(made, 0)
+                # a sync books while its report is still being calculated: shown at the next look, which comes by itself (every 10 s here)
+                with mock.patch.object(app, "_rebuild_now", later):
+                    paid(3, 777.0); res = app.do_run(False, True)
+                    self.assertEqual((res["status"], store.load("state.json")["last_run"]["written"] > 0), ("ok", True), res)
+                    until(pg, head + ".includes('gebucht')", 20)
+                    self.assertTrue(app.bericht_status()["running"])
+                    self.assertIn("777,00", pg.inner_text("[data-ex='bookings.list'].wrap"))
+                    self.assertEqual(pg.evaluate("document.querySelector('.bk-made').textContent.includes('777,00')"), True)
+                    # drawn once for one check, however often the status is asked
+                    pg.evaluate("document.querySelector('.mode-chip').__same = 1; (async () => { for (let i = 0; i < 3; i++) await pollStatus(); })()")
+                    self.assertEqual(pg.evaluate("document.querySelector('.mode-chip').__same"), 1)
+                    gate.set(); quiet(pg)
+                # the side panel open, then a field typed in: put off, not lost
+                pg.evaluate("id => openDrawer(id)", next(t.id for t in app.ledger.txs if t.id > 0)); pg.wait_for_selector("#drawer.open")
+                paid(2, 888.0); app.do_run(False, True); quiet(pg)
+                self.assertNotIn("888,00", pg.inner_text("#main")); self.assertTrue(pg.evaluate("BER.redraw"))
+                pg.evaluate("closeDrawer()"); pg.evaluate("pollStatus()"); until(pg, "document.querySelector('#main').textContent.includes('888,00')")
+                self.assertFalse(pg.evaluate("BER.redraw"))
+                pg.evaluate("""() => { const i = document.createElement('input'); i.type = 'number'; i.id = 'typed-here'; document.querySelector('#main').appendChild(i); i.focus(); }""")
+                pg.keyboard.type("12"); paid(1, 999.0); app.do_run(False, True); quiet(pg)
+                self.assertEqual(pg.evaluate("(document.querySelector('#typed-here') || {}).value"), "12"); self.assertNotIn("999,00", pg.inner_text("#main"))
+                pg.keyboard.press("Tab"); pg.evaluate("pollStatus()"); until(pg, "document.querySelector('#main').textContent.includes('999,00')")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            gate.set(); srv.shutdown(); srv.server_close(); app.stop.set(); shutil.rmtree(d, ignore_errors=True)
+
+
 class TargetAccountsBrowserTest(unittest.TestCase):
     """Cashflow-Positionen in the browser: money that arrives as a booking on none of your accounts ("Umschichtungen ohne
     Gegenbuchung"). Only what is open stands there to see -- what has its account is folded away under "Zugeordnet (n)"; an

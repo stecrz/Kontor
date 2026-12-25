@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.312 (2026-12-25 13:43)
+- Auto-Buchungen: Bucht Kontor von selbst, aktualisiert sich die geöffnete Seite sofort – nicht erst, wenn die Auswertung neu gerechnet ist
+- Seiten: Neue Zahlen gehen nicht mehr verloren, wenn gerade die Seitenleiste offen war oder du in ein Zahlen- oder Datumsfeld getippt hast – sie erscheinen gleich danach
+
 ## 3.18.311 (2026-12-25 13:28)
 - Seiten: Aufgeklapptes bleibt offen, wenn sich die Seite im Hintergrund aktualisiert – z. B. „Änderungen“ des KI-Assistenten, umgelegte Buchungen der Nebenkosten, Monate eines Mietvertrags
 - Entwicklung: Nachtlauf – eigener Job für Mieten um den Jahreswechsel

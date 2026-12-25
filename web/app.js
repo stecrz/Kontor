@@ -1941,7 +1941,9 @@ $('#banner').addEventListener('click', async e => {
   if (e.target.id !== 'dmg-ok') return;
   try { await api('/api/storage/notice', {}); S.STATUS.storage.damaged = []; banner(''); } catch (err) { toast(err.message, 5000); }
 });
-const BER = {as_of: '', timer: null, redraw: false};          // (redraw: a redraw in the background put off, redrawQuiet)
+const BER = {as_of: '', timer: null, redraw: false, run: null};          // (redraw: a redraw in the background put off, redrawQuiet; run: the check Auto-Buchungen was drawn anew for)
+// what Auto-Buchungen shows of the last check -- without the bookings waiting themselves, of which the status tells only how many
+const runSig = l => l ? JSON.stringify([proposalsN(l), ...Object.entries(l).filter(([k]) => k !== 'proposals' && k !== 'proposals_n')]) : '';
 const SYNC = {busy: false};
 const MMH = {busy: false};
 const DATA_TABS = ['overview', 'balance', 'cashflow', 'planning', 'tax', 'properties', 'transactions', 'categories', 'accounts/', 'accounts/positions', 'bookings'];   // 'accounts/': the accounts list itself
@@ -1952,7 +1954,10 @@ async function pollStatus(all) {
   if (checkVersion(S.STATUS.version)) return;
   if (S.CFG && S.STATUS.webapp && !(S.CFG.ui || {}).webapp) { S.CFG.ui = Object.assign({}, S.CFG.ui, {webapp: true}); webappDraw(); }
   if (S.STATUS.restart_pending) { clearTimeout(BER.timer); BER.timer = setTimeout(() => pollStatus().catch(e => { if (e.status !== 401 && !e.stale) waitAndReload(true); }), 3000); return; }      // locked meanwhile: the sign-in, not the cover
-  const b = S.STATUS.report || {};
+  const b = S.STATUS.report || {}, run = runSig(S.STATUS.last_run);
+  // Auto-Buchungen open, and a sync has booked or found something since: drawn anew at once -- it reads the check itself, not the
+  // report, which is only being calculated now (it stood unchanged until then, and for good where the side panel was open)
+  if (S.tab === 'bookings' && BOOK.runs && run !== runSig(BOOK.runs.last_run) && run !== BER.run) { BER.run = run; BER.redraw = true; await redrawQuiet(); }
   clearTimeout(BER.timer);
   if (b.running || (S.STATUS.service || {}).running) { BER.timer = setTimeout(() => pollStatus(all).catch(() => {}), 3000); return; }
   if ((b.as_of || '') !== BER.as_of) {
@@ -1960,20 +1965,22 @@ async function pollStatus(all) {
     if (b.error) { toast(t('auswertung_konnte_nicht_aktualisiert_w') + b.error, 6000); return; }
     await loadAll();
     const dr = $('#drawer');
-    if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
+    const data = all || DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub);          // (its figures are on this page)
+    if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (data) BER.redraw = true; if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
     else if (S.tab === 'categories' && (S.sub === 'doubts' || (!S.sub && KZ.worked)) && !all) { kzTabsAgain($('#main')); if (!S.sub) await kzFollow(); }          // (working through the list: it stays)
-    else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) { BER.redraw = true; if (!(await redrawQuiet())) return; }
+    else if (data) { BER.redraw = true; if (!(await redrawQuiet())) return; }
     toastQuiet(t('auswertung_aktualisiert'));
   } else if (BER.redraw) await redrawQuiet();          // (put off while a field was typed in: now, once it is left)
 }
 // the page drawn anew in the background with the figures just loaded (pollStatus) -- never while a text field of it is typed in:
-// what is typed there and not handed on yet (its change event: saved, or taken as a filter) would be lost. Put off then to the
-// next look (every 30 s, or when Kontor is shown again; any route() before draws the figures loaded and takes it along). Only
+// what is typed there and not handed on yet (its change event: saved, or taken as a filter) would be lost -- nor with the side panel
+// open or something not saved. Put off then to the next look (every 30 s, on Auto-Buchungen every 10, or when Kontor is shown
+// again; any route() before draws the figures loaded and takes it along). Only
 // stood in (or saved with Enter), the field keeps the cursor where it was (a new investment's name, selected to be typed over). -> drawn
 (function typedListeners() { const m = $('#main'); m.addEventListener('input', e => { e.target.__typed = true; }); m.addEventListener('change', e => { e.target.__typed = false; }); })();
 async function redrawQuiet() {
   if ($('#drawer').classList.contains('open') || DIRTY.on || HELD.btn) return false;          // (a button being held: drawn anew it would be gone from under the finger, the hold lost)
-  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search)$/.test(a.type))) ? a : null;
+  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
   if (f && f.__typed) return false;
   const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
   await quietRoute();
@@ -15338,7 +15345,9 @@ viewApply(viewLoad());
 let SNAP_T = null;
 window.addEventListener('resize', () => { clearTimeout(SNAP_T); SNAP_T = setTimeout(() => { if (!PRINT.on && ['balance', 'cashflow', 'planning'].includes(S.tab)) $$('#main .wrap.snap').forEach(w => { const l = w.scrollLeft; snapTable(w); w.scrollLeft = snapLeft(w, l); }); }, 150); });
 window.addEventListener('beforeunload', () => { try { LS.set('kontor.ui', JSON.stringify({real: S.real, realB: S.realB, area: S.area})); } catch (e) {} });
-setInterval(async () => { if (S.csrf && !document.hidden && !OFFLINE.mode) { try { await pollStatus(); } catch (e) {} } }, 30000);
+// (every 30 s; on Auto-Buchungen every 10: a sync that booked something shows there soon)
+const LOOK = {n: 0};
+setInterval(async () => { if (++LOOK.n % 3 && S.tab !== 'bookings') return; if (S.csrf && !document.hidden && !OFFLINE.mode) { try { await pollStatus(); } catch (e) {} } }, 10000);
 // a newer version of the assistant found meanwhile (the service looks once a day): marked without a reload -- only the status, asked on this Mac
 setInterval(async () => { if (S.csrf && !document.hidden && asOn() && AS.st.local && !asLoading() && !(S.tab === 'settings' && S.sub === 'assistant')) { try { const st = await api('/api/assistant/status'); if (asOn()) { AS.st = st; statusMini(); } } catch (e) { /* the next time */ } } }, 600000);
 // Zurück im Fenster (z. B. nach MoneyMoney): sofort nachsehen statt bis zu 30 s einen alten Stand zu zeigen

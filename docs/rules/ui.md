@@ -97,6 +97,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Aufklapper (`<details>`): Kontor zeichnet Seiten von selbst neu (neue Zahlen im Hintergrund, etwas gespeichert) – was offen ist,
   bleibt offen: `data-keep="<name>"` und `${keepOpen('<name>')}`, je Eintrag einer Liste mit seiner Kennung im Namen
   (`test_tour.FoldsKeepTheirState`, in `test_clickpaths` `do_redraw`).
+- Eine offene Seite folgt von selbst, was im Hintergrund geschieht (`pollStatus`, `DATA_TABS`; Auto-Buchungen: gleich mit dem Abgleich,
+  `runSig`) – nie erst nach einem Klick; geht es gerade nicht (Seitenleiste offen, Feld in Arbeit), aufgeschoben, nicht verloren
+  (`BER.redraw`).
 - Mauszeiger zeigt, was ein Klick tut: Hand auf allem Klickbaren (Knöpfe, Links, Aufklapper, klickbare Zeilen und Zellen, auch
   sortierbare Spaltenköpfe); Pfeil auf Deaktiviertem, in Menüs (Rechtsklick, wie macOS), auf Beschriftungen von Haken und
   Auswahlfeldern (wie macOS) und auf Diagrammteilen, die nur einen Tooltip zeigen; Hilfe-Zeiger auf „?“ und Erklärtem, das sonst nichts tut (`.tipped`; ein erklärter Link oder Knopf zeigt die Hand);

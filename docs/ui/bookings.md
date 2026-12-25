@@ -4,7 +4,8 @@ what they have booked. The chip at the top right says which mode applies: "Mit F
 approval) or "Vollautomatisch" (each sync books what is new since the last check; older ones still wait). "Freigeben (N)": N =
 bookings ticked for booking. Every amount on this page is a booking into an offline account, signed as in that account: positive
 raises its balance, negative lowers it (a debt is a negative balance, so a repayment is positive and interest negative). The
-user's bank transactions are never changed here.
+user's bank transactions are never changed here. Open, the page follows by itself: a sync that booked or found
+something shows within seconds, before the figures of the other pages are calculated anew.
 
 ## bookings.list — Wartet auf Freigabe / Zuletzt geprüft
 Heading "Wartet auf Freigabe N": N bookings from the last check wait for approval – not in MoneyMoney yet. Otherwise "Zuletzt

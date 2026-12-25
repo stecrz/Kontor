@@ -770,7 +770,8 @@ class Case:
 class Walk:
     """A browser page walked at random through Kontor; problems are collected with the step they appeared in."""
 
-    def __init__(self, test, case, pg, store):
+    def __init__(self, test, case, pg, store, app=None):
+        self.app = app
         self.t, self.c, self.pg, self.rnd, self.store = test, case, pg, case.rnd, store
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
@@ -1168,6 +1169,14 @@ class Walk:
                 try:                                     # new figures while the page is looked at: its own stream, in the step's line
                     self.tidy()
                     self.do_redraw(random.Random("redraw way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("booked %d %d" % (self.c.seed, self.n)).random() < 0.5 and self.js("location.hash") == "#bookings":
+                try:                                     # a sync of its own while Auto-Buchungen is open: its own stream, in the step's line
+                    self.tidy()
+                    self.do_booked(random.Random("booked way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2695,6 +2704,29 @@ class Walk:
             self.until("k => !KEEP_OPEN.has(k)", 3, own)
         self.settle()
 
+    def do_booked(self, rnd):
+        """Auto-Buchungen open while a sync of its own books or finds something (a loan payment came in): the page shows that
+        check by itself, whatever the report is at. In the demo, which reads no MoneyMoney of this world: nothing."""
+        if self.app is None or self.c.kind == "demo" or self.js("location.hash") != "#bookings":
+            return
+        if self.c.kind == "test":
+            for _ in range(rnd.choice([0, 1, 1, 2])):
+                T.MockBridge.state["txs"].append(F.tx("ga.kk", T.TODAY - datetime.timedelta(days=rnd.randint(1, 20)), -round(rnd.uniform(500, 7000), 2), "Verkäufer",
+                                                      F.ANNUITY_TEXT, "Umbuchung", F.SELLER_IBAN))
+        self.note("Abgleich von selbst, Auto-Buchungen offen")
+        self.app.do_run(None, True)
+        self.count["von selbst abgeglichen"] = self.count.get("von selbst abgeglichen", 0) + 1
+        last = self.store.load("state.json").get("last_run") or {}
+        want = [last.get("time"), last.get("written"), len(last.get("proposals") or [])]
+        seen = "(() => { const l = (BOOK.runs || {}).last_run || {}; return [l.time, l.written, (l.proposals || []).length]; })()"
+        self.js("pollStatus().catch(() => {})")
+        if not self.until("w => JSON.stringify(%s) === JSON.stringify(w)" % seen, 20, want):
+            self.problem("Auto-Buchungen zeigt den Abgleich von eben nicht: %s statt %s" % (self.js(seen), want))
+        self.snaps.clear(); self.latest.clear()          # (booked: what the other pages show has changed, as after "Sync")
+        if self.ref:
+            self.ref["stale"] = True
+        self.settle()
+
     def do_new_investment(self, rnd):
         """"Neue Investition" (Investitionen, above the list): a kind chosen in its menu makes one at once -- no question in a
         window --, its page opens with the name selected in its field. Typed over -- a redraw in the background meanwhile (the report
@@ -3499,7 +3531,7 @@ class ClickPathTest(_Kontor, unittest.TestCase):
                     ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
                 pg = ctx.new_page()
                 pg.set_default_timeout(15000)
-                walk = Walk(self, c, pg, store)
+                walk = Walk(self, c, pg, store, app)
                 self.sign_in(pg, base, c, walk.errors)
                 walk.log.append("0. angemeldet")
                 walk.check()
