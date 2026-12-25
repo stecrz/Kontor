@@ -6252,6 +6252,8 @@ def _plan_update(app: "App", body: dict) -> dict:
                 entry["model"] = params["model"]
             if entry:
                 d[name] = entry
+        if not d:
+            plan.pop("loans", None)
     if "appreciation" in body:
         w = plan.setdefault("appreciation", {})
         for name, params in _named(body["appreciation"], "appreciation").items():
@@ -6263,6 +6265,8 @@ def _plan_update(app: "App", body: dict) -> dict:
                 entry.setdefault("share", 1.0)
             if entry:
                 w[name] = entry
+        if not w:
+            plan.pop("appreciation", None)
     if "event" in body:
         ev = _named(body["event"], "event")
         lst = plan.setdefault("events", [])
@@ -10852,7 +10856,8 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
         if v is None:
             return None
         if not ok(v):
-            raise ValueError(tr("s_sicherung_teil_form") % tr(label))
+            why = next((w for w in map(_plan_fault, (v.get("areas") or {}).values()) if w), None) if name == "plan" and isinstance(v, dict) and _opt(v.get("areas"), dict) else None
+            raise ValueError(tr("s_sicherung_teil_form") % (tr(label) + (" (%s)" % why if why else "")))          # (the planning: which entry)
         return v
     plan = part("plan", "s_teil_planung", _plan_form)
     if plan is not None:

@@ -126,6 +126,12 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   oder Esc schließt (Esc zurück auf den Knopf), beim Neuzeichnen bleibt es offen (`data-keep`); das Feld liegt über der Seite, unter
   der Leiste oben (darunter Liegendes mit eigenen stehenbleibenden Teilen: `isolation:isolate`); in `test_clickpaths` eine Ebene
   (`LAYER`, `FREE`) mit eigenem Schritt (`do_filter`).
+- Selbstspeichern mit „Rückgängig“ (Planung: `PLU`, `PLAN_FIELDS`, `planUndo` in app.js): Jedes Feld nennt mit `data-pk` seinen Platz
+  und mit `data-pf`, was gesendet wird; der Dienst merkt sich je Änderung den Stand davor (`plan_update`, `_plan_undo`, nur im
+  Arbeitsspeicher). Was sich zurücknehmen lässt, fragt nicht vorher (Löschen); was alles abräumt („Plan zurücksetzen“), fragt
+  trotzdem. Was zusammen erst einen Sinn ergibt (neues Ereignis), trägt `data-wait` und hat einen Knopf.
+- Seltenes je Zeile steht hinter einem Schild neben dem Namen (`.tag[data-rule]` mit „▾“, `role="button"`, `aria-expanded`; Klick, ↩,
+  Leertaste): Es sagt, was gilt; umrandet (`own`) heißt, es weicht ab. Die Felder werden erst beim Öffnen gezeichnet (`planEdit`).
 - Aufklapper (`<details>`): Kontor zeichnet Seiten von selbst neu (neue Zahlen im Hintergrund, etwas gespeichert) – was offen ist,
   bleibt offen: `data-keep="<name>"` und `${keepOpen('<name>')}`, je Eintrag einer Liste mit seiner Kennung im Namen
   (`test_tour.FoldsKeepTheirState`, in `test_clickpaths` `do_redraw`).

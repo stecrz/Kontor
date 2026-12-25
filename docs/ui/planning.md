@@ -35,7 +35,8 @@ Nettovermögen and Zahlungsmittel at the end of the plan's last month, below it 
 state. The tooltip says what the figure is made of: the actual state on its day, then what the plan adds up to its end – Überschuss
 (income and expenses by the planning rules), changes in value (from the rates the user entered under Wertentwicklung and Rendite),
 investing, financing, the rest – and the result. Tiefster Geldstand: the smallest cash at the end of any plan month and which month
-that is (the first of several alike), red below zero; within a month cash can be lower than at its end.
+that is (the first of several alike), red below zero; within a month cash can be lower than at its end. The plan starts at the
+actual state of today: what is still to be booked in the running month (salary, rent, rates) is in no plan figure.
 
 ## planning.params — Parameter
 The plan's settings for the whole area. Under "Regel für Einnahmen und Ausgaben" (folded; the rules in effect stand beside its name)
@@ -132,13 +133,14 @@ the sum of its categories, to the cent.
 
 ## planning.loans — Darlehensplan
 One row per loan account of the area that has repayment or interest rows in the cash flow (two loans of one name: a row each,
-named as there; their settings, kept under the name, are shared). Columns: "Darlehen" (the loan account; tag
-"Regel: <Modell>" where a booking rule for it exists),
-"Zins p.a." (% for the whole plan; empty = the booking rule's rates, each month the one in force – a change entered there for a later date counts from then, on the year's base from the year it applies on 1 January; without a rule rate at the first plan month either, the loan's rows are
-planned by their method instead), "Modell" ("Restschuld monatlich": each month's interest on the current remaining debt;
-"Jahresbasis (31.12.)": on the debt at the end of the year before (or the base the booking rule sets for that year), a twelfth of the year's interest each month and December the cent left over; each month's interest computed exactly and rounded to the cent half a cent up, as the booking rule books it; without an own entry a loan uses its booking rule's
-model, shown in the selection), "Zahlung je Monat" (interest + repayment; empty, grey "Durchschnitt" = the average of the
-last up to 12 closed months). A loan with nothing owed (repaid, or overpaid: its balance on the other side of what its booking
+named as there; their settings, kept under the name, are shared). Every field saves itself; left empty it shows in grey what is
+planned then. Columns: "Darlehen" (the loan account; "aus der Immobilienkalkulation" = planned by its property's calculation, no
+fields),
+"Zins % p.a." (for the whole plan; empty, grey "<rate> (Buchungsregel)" = the booking rule's rates, each month the one in force – on the year's base the one of 1 January; without a rule rate at the first plan month either, grey "wie Tabelle": the loan's rows are
+planned by their method in the table instead, and a payment entered does not count, which the row says), "Modell" ("Restschuld monatlich": each month's interest on the current remaining debt;
+"Jahresbasis (31.12.)": on the debt at the end of the year before (or the base the booking rule sets for that year), a twelfth of the year's interest each month, December the cent left over; rounded to the cent as the booking rule books it; without an own entry a loan uses its booking rule's
+model, "… (Buchungsregel)", else "Restschuld monatlich (Standard)"), "Zahlung je Monat" (interest + repayment; empty, grey "Ø <amount>" = the average of the
+last up to 12 closed months; 0 = no payment; a minus before it does not matter). A loan with nothing owed (repaid, or overpaid: its balance on the other side of what its booking
 rule or its account's role says) gets neither in the plan.
 
 Per plan month: interest = the model's base × rate ÷ 12, repayment = payment − interest (not below 0, never more than the debt
@@ -169,28 +171,35 @@ kinds and the row by category goes on by its rule, so a rate may stand twice -- 
 <kinds>: … Geplant ist es aus der Kalkulation, vielleicht doppelt – enthält die Zeile es, stelle ihre Regel um (etwa auf
 „keine“)". The same line where the readings "paid before goes on" and "ended" differ, come within a fifth of the figures they
 differ in, and the closer plans from the calculation; where it plans in the row by category: "… Geplant ist es dort, nicht aus der
-Kalkulation". No such case: no line.
+Kalkulation". A rate so far paid by the row "Nach Kategorie" and booked in the loan's own row for the first time in the running
+month: both are planned until that month is closed, with the line "… Bis der Monat abgeschlossen ist, steht die Rate in beiden –
+vielleicht doppelt". No such case: no line.
 
 ## planning.appreciation — Wertentwicklung je Konto
-One row per account of the area except bank accounts (also liabilities and hidden accounts, tag "ausgeblendet"; kept per account,
-so two accounts of one name each have their own): "Konto" (its path, without the name of the area chosen above),
-"Position" (its balance-sheet position), "% p.a." (yearly change in value), "Basis (€)" (a fixed amount the percentage
-applies to; empty, grey "Saldo" = the projected balance itself), "Kopplung an Bereich" (another area), "Anteil" (0–1, empty = 1). Per plan month:
+One row per account of the area except bank accounts (kept per account, so two accounts of one name each have their own;
+liabilities and hidden accounts, tag "ausgeblendet", folded under "Verbindlichkeiten und ausgeblendete Konten" unless something is
+entered for them). Every field saves itself. "Konto": its path, without the name of the area chosen above, small beside it its
+balance-sheet position. "Wertänderung": % p.a.; empty, in grey what applies: "<rate> (Rendite)" from the parameters, or 0. Beside it a
+tag (framed when it is not the balance), a click opens what the percentage is on: "Basis (€)" (a fixed amount, tag "auf <amount> €";
+empty, grey "Saldo <amount>" = the projected balance itself), "Kopplung an Bereich" (another area; then no percentage but "Anteil"
+in %, empty = 100, tag "<share> % von <area>"). "aus der Immobilienkalkulation" = the account follows a calculation. Per plan month:
 balance × (1 + %)^(1/12) -- after twelve months exactly the rate --, with a Basis balance + Basis × % ÷ 12 (the same sum
 each month). Coupled: the balance = Anteil × that area's planned net worth (a participation at its share).
-Without an entry: portfolios, securities and term investments change by "Rendite Wertpapiere/Anlagen" (Parameter), other accounts
+Without an entry: portfolios, securities and term investments change by "Rendite Anlagen" (Parameter), other accounts
 stay; an account of a property calculation grows as the calculation's object value does, from what the account shows at the end of the
 last actual month (a value set by hand stays the starting point). These changes have no payment: they show as Wertänderungen in
 the plan columns and in the projected net worth.
 
 ## planning.events — Geplante Ereignisse
-One line per planned event, the last one empty for a new event. Fields: "Bezeichnung", kind (Umschichtung, Ausgabe, Einnahme),
-"Betrag" (€), "Monat" (its first month), repetition (einmalig, monatlich, je Quartal, jährlich), "bis" (the last month; empty = to
-the end of the plan), "Von" → "Nach" (accounts – combined ones as one, named as in the balance sheet: chosen, the amount goes into
-their newest account, or stays in the one already chosen; empty = "Zahlungsmittel (Bereich)", the area's cash; "fehlt: <name>" = the account
-stored for the event is not in the area any more – it counts as the area's cash until another is chosen), "aktiv" (inactive events
-do not count). Only plan months count; "Monat" and "bis" are months as JJJJ-MM (anything else is refused), a new event starts in
-the first plan month.
+One line per planned event, by month, read as a sentence ("Dach Ausgabe 60.000 €, einmalig im Juni 2027 ▾"); tag "ruht" = inactive,
+does not count; "außerhalb des Plans" = none of its months is a plan month, or its amount is 0. A click on it opens the same sentence
+with its fields, each saving itself: kind (Ausgabe, Einnahme, Umschichtung), amount, "für" (its name), for an Umschichtung "von" and
+"nach" (accounts – combined ones as one, named as in the balance sheet: chosen, the amount goes into
+their newest account, or stays in the one already chosen; "den Bankkonten" = the area's cash; "fehlt: <name>" = the account
+stored for the event is not in the area any more – it counts as the area's cash until another is chosen), repetition (einmalig,
+monatlich, je Quartal, jährlich), its first month ("im", with a repetition "ab"), with a repetition "bis" (the last month; "Ende des
+Plans" = none), "aktiv" and "Löschen" (no question: "Rückgängig" takes it back). The months to choose from are the plan's. The last
+line, "Neues Ereignis", is the sentence for a new one: saved as a whole with "Hinzufügen"; what is missing is said beneath it.
 
 Effect: Einnahme/Ausgabe = a row "Ereignis: <text>" under "Geplante Ereignisse" in Einnahmen or Ausgaben with + or − the amount in
 each event month – it changes cash and net worth (Von/Nach do not matter). Umschichtung = the amount moves from Von to Nach: between

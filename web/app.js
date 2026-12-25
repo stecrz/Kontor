@@ -80,7 +80,7 @@ if (SHELL) {
     .observe(document.body, {subtree: true, attributes: true, attributeFilter: ['disabled']});
 }
 // pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
-const ALPHA_TABS = new Set(['planning', 'properties', 'tax']);
+const ALPHA_TABS = new Set(['properties', 'tax']);
 const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_tip')}">${t('alpha')}</em>`;
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
@@ -5088,17 +5088,21 @@ function planEdit(D, key, cat, nOwn) {
   const at = (f, w) => `data-pk="r:${esc(id)}:${f}" data-with="r:${esc(id)}:${w}"`, lab = k => esc(name + ': ' + t(k));
   return `<div class="edit" data-plan-part data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''} data-name="${esc(name)}">`
     + `<select class="meth" ${at('m', 'a')} data-pf="rule" title="${esc(t('pr_methode_tip'))}" aria-label="${lab('pr_methode')}"><option value="">${t(isCat ? 'pr_wie_position' : 'standard')}</option>${Object.entries(METH).map(([mm, ml]) => `<option value="${mm}" ${m === mm ? 'selected' : ''}>${ml}</option>`).join('')}</select>`
-    + `<input type="text" inputmode="decimal" autocomplete="off" class="amount${planNeeds(m) ? '' : ' hidden'}" ${at('a', 'm')} data-pf="rule" placeholder="${esc(t('betrag'))}" value="${esc(numShow(own.amount))}" title="${esc(t('betrag_fuer_fester_betrag_jahresbetrag'))}" aria-label="${lab('betrag')}">`
+    + `<input type="text" inputmode="decimal" autocomplete="off" class="amount${planNeeds(m) ? '' : ' hidden'}" ${at('a', 'm')} data-pf="rule" placeholder="${esc(t('betrag'))}" value="${esc(amtShow(own.amount))}" title="${esc(t('betrag_fuer_fester_betrag_jahresbetrag'))}" aria-label="${lab('betrag')}">`
     + `<select class="steig-art" ${at('i', 'g')} data-pf="rule" title="${esc(t('pr_steig_tip'))}" aria-label="${lab('steigerung')}"><option value="">${t(isCat ? 'pr_steig_wie_position' : 'pr_steig_standard')}</option><option value="0" ${gs === '0' ? 'selected' : ''}>${t('pr_steig_keine')}</option><option value="own" ${gs === 'own' ? 'selected' : ''}>${t('pr_steig_eigene')}</option></select>`
     + `<input type="text" inputmode="decimal" autocomplete="off" class="pct steig${gs === 'own' ? '' : ' hidden'}" ${at('g', 'i')} data-pf="rule" placeholder="${esc(t('pct_pa'))}" value="${gs === 'own' ? esc(numShow(g)) : ''}" title="${esc(t('pr_steig_tip'))}" aria-label="${lab('pct_pa')}">`
     + (nOwn ? `<button class="small secondary reset-row" data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''} title="${esc(t('alle_ueberschreibungen_loeschen'))}">${esc(tn('pr_werte_weg', nOwn))}</button>` : '') + '<div class="findings" data-plan-err role="status"></div></div>';
 }
 // the amount and the percentage are there where their choice asks for them
-const planShow = box => { $('.amount', box).classList.toggle('hidden', !planNeeds($('.meth', box).value)); $('.steig', box).classList.toggle('hidden', $('.steig-art', box).value !== 'own'); syncNamesOf(box); };
+const planShow = box => { if (!box || !$('.meth', box)) return; $('.amount', box).classList.toggle('hidden', !planNeeds($('.meth', box).value)); $('.steig', box).classList.toggle('hidden', $('.steig-art', box).value !== 'own'); syncNamesOf(box); };
 function planToggle(tag) {
-  const td = tag.parentElement, box = $(':scope > .edit', td), id = tag.dataset.rule, D = B();
+  const td = tag.closest('td') || tag.parentElement, box = $(':scope > .edit, :scope > .ev-edit', td), id = tag.dataset.rule, D = B();
   if (box) { PLU.open.delete(id); $$('[data-pk]', box).forEach(e => delete PLU.bad[e.dataset.pk]); box.remove(); }          // (what was typed is saved by leaving its field; what cannot be saved goes with the fields)
-  else {
+  else if (id.startsWith('e:')) {          // (a planned event)
+    PLU.open.add(id); const e = (D.plan.events || []).find(x => 'e:' + (x.id ?? '') === id); if (e) { td.insertAdjacentHTML('beforeend', planEvEdit(D, e)); evShow(td.parentElement); }
+  } else if (id.startsWith('a:')) {          // (an account's change in value: what it is on)
+    PLU.open.add(id); const r = D.balance.rows.find(x => !x.group && 'a:' + planAcct(D, x).key === id); if (r) td.insertAdjacentHTML('beforeend', planAcctEdit(D, r));
+  } else {
     const [key, cat] = id.split('\u0001'), [sec, row] = [key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)];
     const z = (D.cashflow.sections.find(s => s.name === sec) || {rows: []}).rows.find(x => x.row === row), p = ((cat == null ? z : ((z || {}).details || []).find(d => (d.category || '') === cat)) || {}).plan || {};
     PLU.open.add(id); tag.insertAdjacentHTML('afterend', planEdit(D, key, cat ?? null, new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m))).size));
@@ -5245,7 +5249,7 @@ function bindPlanOutlook(main) {
 const PLAN_STD = {horizon_months: 24, inflation_percent_pa: 2, income_increase_percent_pa: 0, return_percent_pa: 0};
 const numShow = v => v == null || v === '' ? '' : String(v).replace('.', DEC);          // a figure as it is typed in (2,5)
 // a field of the planning that saves itself (planLeft): data-pk names it on the page, data-pf and the rest say what it changes
-const planInput = (pk, pf, attrs, value, ph, label) => `<input type="text" inputmode="decimal" autocomplete="off" data-pk="${esc(pk)}" data-pf="${pf}" ${attrs} value="${esc(numShow(value))}" placeholder="${esc(ph)}" aria-label="${esc(label)}">`;
+const planInput = (pk, pf, attrs, value, ph, label, show = numShow) => `<input type="text" inputmode="decimal" autocomplete="off" data-pk="${esc(pk)}" data-pf="${pf}" ${attrs} value="${esc(show(value))}" placeholder="${esc(ph)}" aria-label="${esc(label)}">`;
 function vPlanParams(D) {
   const P = D.plan || {}, d = P.defaults || {}, di = d.income || {}, de = d.expenses || {}, own = new Set(P.set || []);
   const plain = s => s.replace(/<[^>]*>/g, '').trim();
@@ -5478,6 +5482,30 @@ function vKapitalfluss(editable) {
   else h += vCfCharts(D);
   return h;
 }
+// an account's change in value as entered: under the account's id -- two accounts of one name are two rows, each with its own. An
+// entry under its name or path counts first, as the report reads it, and stays where it is
+function planAcct(D, r) {
+  const ap = (D.plan || {}).appreciation || {}, key = [r.name, r.path].find(k => k != null && Object.prototype.hasOwnProperty.call(ap, k)) || r.id;
+  return {key, own: ap[key], w: ap[key] || {}};
+}
+const planShortPath = p => { const own = BN() + ' / '; return String(p || '').startsWith(own) ? String(p).slice(own.length) : String(p || ''); };          // the area is chosen above: not in every row again
+const planShareOf = w => w.share == null ? 100 : +(+w.share * 100).toFixed(4);          // (stored 0-1)
+function planAcctRow(D, r) {
+  const {key, w} = planAcct(D, r), P = D.plan || {}, from = ((D.plan_basis || {}).accounts || {})[r.id], name = planShortPath(r.path), id = 'a:' + key, area = w.area && ((S.DATA || {}).area_names || {})[w.area] || w.area, open = PLU.open.has(id);
+  const label = `${esc(name)}${r.inactive ? `<span class="tag">${t('ausgeblendet')}</span>` : ''} <span class="pl-role">${(ROLE[r.role] || [r.role])[0]}</span>`;
+  const on = w.area ? t('pl_von_bereich', numShow(planShareOf(w)), area) : w.base != null ? t('pl_auf_betrag', typeof w.base === 'number' ? F0(w.base) : w.base) : t(from === 'property' ? 'plan_aus_kalkulation' : 'pl_auf_saldo');
+  const pct = w.area || from === 'property' ? '' : planInput(id + ':percent_pa', 'account', 'data-k="percent_pa"', w.percent_pa, from === 'return' ? t('pl_aus_rendite', numShow(P.return_percent_pa || 0)) : '0', t('pct_pa') + ', ' + name) + `<span class="pl-u">${t('pct_pa')}</span>`;
+  return `<tr data-acct="${esc(key)}" data-name="${esc(name)}"><td>${label}</td><td><span class="pl-i">${pct}<span class="tag${w.area || w.base != null ? ' own' : ''}" role="button" tabindex="0" aria-expanded="${open}" data-rule="${esc(id)}" title="${esc(t('pl_worauf_tip'))}">${esc(on)}</span></span>${open ? planAcctEdit(D, r) : ''}</td></tr>`;
+}
+// what the percentage is on: the balance or a fixed amount -- or the account follows another area's net worth
+function planAcctEdit(D, r) {
+  const {key, w} = planAcct(D, r), name = planShortPath(r.path), id = 'a:' + key, others = Object.entries((S.DATA || {}).area_names || {}).filter(([k]) => k !== S.area), last = (r.amounts || {})[D.actual_until];
+  const f = (l, inner, u = '') => `<label class="pl-f"><span class="pl-l">${l}</span><span class="pl-i">${inner}${u}</span></label>`, lab = k => t(k) + ', ' + name;
+  return `<div class="edit pl-acct-edit">`
+    + (w.area ? '' : f(t('basis_eur'), planInput(id + ':base', 'account', 'data-k="base"', w.base, last == null ? t('saldo') : t('pl_saldo_0', F0(last)), lab('basis_eur'), amtShow)))
+    + f(`${t('kopplung_an_bereich')} ${hq('wert_bereich')}`, `<select data-pk="${esc(id)}:area" data-pf="account" data-k="area" aria-label="${esc(lab('kopplung_an_bereich'))}"><option value="">${t('pl_keine_kopplung')}</option>${others.map(([k, n]) => `<option value="${esc(k)}" ${w.area === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}${w.area && !others.some(([k]) => k === w.area) ? `<option value="${esc(w.area)}" selected>${esc(w.area)}</option>` : ''}</select>`)
+    + (w.area ? f(t('anteil'), planInput(id + ':share', 'account', 'data-k="share" data-scale="100"', w.share == null || planShareOf(w) === 100 ? '' : planShareOf(w), '100', lab('anteil')), '<span class="pl-u">%</span>') : '') + '</div>';
+}
 function vPlanExtras(D) {
   const P = D.plan || {}, loans = D.loan_config || {};
   const fin = (D.cashflow.sections.find(s => s.name === 'financing') || {rows: []}).rows;
@@ -5485,70 +5513,115 @@ function vPlanExtras(D) {
   // report plans the loan by (the name of its row there)
   const accRow = id => D.balance.rows.find(r => r.id === id);
   const loanIds = [...new Set(fin.filter(z => z.account && (z.kind === 'repayment' || z.kind === 'interest')).map(z => z.account))].filter(id => accRow(id) && accRow(id).name);
-  let h = `<h2>${t('darlehensplan')} ${hq('darlehensplan')}</h2><div class="wrap auto" data-ex="planning.loans"><table class="plain pl-form"><thead><tr><th>${t('darlehen')}</th><th class="num">${t('zins_p_a')}</th><th>${t('modell')}</th><th class="num">${t('zahlung_je_monat')}</th><th></th></tr></thead><tbody>`;
-  for (const id of loanIds) {
-    const r = accRow(id), name = r.name, shown = loanIds.some(x => x !== id && accRow(x).name === name) ? CP(r.path || name) : name;
-    const d = (P.loans || {})[name] || {}; const cfgLoan = loans[id];          // (the booking rule of this very account)
-    // the model as it is calculated: set here, else the booking rule's -- a click on ✓ (to change the payment) keeps it
-    const MODEL = {remaining_debt_monthly: t('restschuld_monatlich'), yearly_base: t('jahresbasis_31_12')}, md = d.model || (cfgLoan || {}).model || 'remaining_debt_monthly';
-    h += `<tr data-loan="${esc(name)}"><td>${esc(shown)}${cfgLoan ? `<span class="tag">${t('regel')} ` + esc(MODEL[cfgLoan.model] || cfgLoan.model || '') + '</span>' : ''}</td><td class="num" data-l="${t('zins_p_a')}"><input type="number" step="0.01" class="lz" value="${d.interest_percent_pa ?? ''}" style="width:90px"></td><td data-l="${t('modell')}"><select class="lm">${Object.entries(MODEL).map(([k, l]) => `<option value="${k}" ${md === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td class="num" data-l="${t('zahlung_je_monat')}"><input type="number" step="0.01" class="lp" value="${d.payment ?? ''}" placeholder="${t('durchschnitt')}" aria-label="${esc(t('zahlung_je_monat') + ', ' + shown)}" style="width:130px"></td><td><button class="small save-loan" title="${t('uebernehmen')}">✓</button></td></tr>`;
+  const basis = D.plan_basis || {}, byLoan = basis.loans || {}, MODEL = {remaining_debt_monthly: t('restschuld_monatlich'), yearly_base: t('jahresbasis_31_12')};
+  // every field saves itself (PLAN_FIELDS.loan, .account); left empty, it shows in grey what applies then
+  let h = `<h2>${t('darlehensplan')} ${hq('darlehensplan')}</h2>`;
+  if (!loanIds.length) h += `<div class="card muted" data-ex="planning.loans">${t('keine_darlehenszeilen_im_kapitalfluss')}</div>`;
+  else {
+    h += `<div class="wrap auto" data-plan-part data-ex="planning.loans"><table class="plain pl-form pl-loans"><thead><tr><th>${t('darlehen')}</th><th>${t('zins_p_a')}</th><th>${t('zahlung_je_monat')}</th><th>${t('modell')}</th></tr></thead><tbody>`;
+    for (const id of loanIds) {
+      const r = accRow(id), name = r.name, shown = loanIds.some(x => x !== id && accRow(x).name === name) ? CP(r.path || name) : name, b = byLoan[id] || {};
+      const d = (P.loans || {})[name] || {}, rule = loans[id] || {}, head = `<tr data-loan="${esc(name)}" data-name="${esc(shown)}"><td>${esc(shown)}`;          // (rule: the booking rule of this very account)
+      if (b.from === 'property') { h += head + `</td><td colspan="3" class="pl-fixed"><span class="tag">${t('plan_aus_kalkulation')}</span></td></tr>`; continue; }          // (planned by its property's calculation: nothing entered here counts)
+      const pay = b.payment == null ? '' : t(b.from === 'row' && d.interest_percent_pa == null ? 'pl_wie_zeile' : 'pl_schnitt', F0(b.payment)), idle = d.payment != null && d.interest_percent_pa == null && b.from === 'row';
+      const field = (k, v, ph, label, tip, show) => `<td data-l="${esc(label)}">${planInput('l:' + id + ':' + k, 'loan', `data-k="${k}" title="${esc(tip)}"`, v, ph, label + ', ' + shown, show)}</td>`;
+      h += head + (idle ? ` <span class="tag warn">${t('pl_zins_fehlt')}</span>` : '') + '</td>'
+        + field('interest_percent_pa', d.interest_percent_pa, b.from === 'rule' ? t('pl_aus_regel', numShow(b.rate)) : t('pl_wie_zeile'), t('zins_p_a'), t('pl_zins_tip'))
+        + field('payment', d.payment, pay, t('zahlung_je_monat'), t('pl_zahlung_tip'), amtShow)
+        + `<td data-l="${t('modell')}"><select data-pk="l:${esc(id)}:model" data-pf="loan" data-k="model" aria-label="${esc(t('modell') + ', ' + shown)}" title="${esc(t('pl_modell_tip'))}"><option value="">${esc(t(rule.model ? 'pl_aus_regel' : 'pl_standard', MODEL[rule.model || 'remaining_debt_monthly'] || rule.model))}</option>${Object.entries(MODEL).map(([k, l]) => `<option value="${k}" ${d.model === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`;
+    }
+    h += '</tbody></table><div class="findings" data-plan-err role="status"></div></div>';
   }
-  if (!loanIds.length) h += `<tr><td colspan="5" class="muted">${t('keine_darlehenszeilen_im_kapitalfluss')}</td></tr>`;
-  h += '</tbody></table></div>';
   // a calculation's rate the report cannot tell for certain is held by a row by category or not: said, with where it is planned
   if ((D.plan_notes || []).length) h += `<div class="note" data-ex="planning.loans.notes">${D.plan_notes.map(esc).join('<br>')}</div>`;
-  const leafs = D.balance.rows.filter(r => !r.group && r.role !== 'cash');
-  const others = Object.entries((S.DATA && S.DATA.area_names) || {}).filter(([k]) => k !== S.area);
-  h += `<h2>${t('wertentwicklung_je_konto_0', hq('wertentwicklung'))}</h2><div class="wrap auto" data-ex="planning.appreciation"><table class="plain pl-form pl-acc"><thead><tr><th>${t('konto_2')}</th><th>${t('position')}</th><th class="num">${t('pct_pa')}</th><th class="num">${t('basis_eur')}</th><th>${t('kopplung_an_bereich')} ${hq('wert_bereich')}</th><th class="num">${t('anteil')}</th><th></th></tr></thead><tbody>`;
-  const ownArea = BN() + ' / ', shortPath = p => String(p || '').startsWith(ownArea) ? String(p).slice(ownArea.length) : p;          // the area is chosen above: not in every row again
-  const ap = P.appreciation || {}, apHas = k => k != null && Object.prototype.hasOwnProperty.call(ap, k);
-  for (const r of leafs) {
-    // set under the account's id: two accounts of one name are two rows, each with its own. An entry under its name or path
-    // counts first, as the report reads it -- it stays where it is
-    const key = [r.name, r.path].find(apHas) || r.id, w = ap[key] || {};
-    h += `<tr data-acct="${esc(key)}"><td>${esc(shortPath(r.path))}${r.inactive ? `<span class="tag">${t('ausgeblendet')}</span>` : ''}</td><td class="small">${(ROLE[r.role] || [r.role])[0]}</td><td class="num" data-l="${t('pct_pa')}"><input type="number" step="0.1" class="wp" value="${esc(w.percent_pa ?? '')}" style="width:80px"></td><td class="num" data-l="${t('basis_eur')}"><input type="number" step="1" class="wb" value="${esc(w.base ?? '')}" placeholder="${t('saldo')}" aria-label="${esc(t('basis_eur') + ', ' + shortPath(r.path))}" style="width:130px"></td><td data-l="${t('kopplung_an_bereich')}"><select class="wbr"><option value="">–</option>${others.map(([k, n]) => `<option value="${esc(k)}" ${w.area === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td class="num" data-l="${t('anteil')}"><input type="number" step="0.01" min="0" max="1" class="wa" value="${esc(w.share ?? '')}" placeholder="1" aria-label="${esc(t('anteil') + ', ' + shortPath(r.path))}" style="width:70px"></td><td><button class="small save-wert" title="${t('uebernehmen')}">✓</button></td></tr>`;
-  }
-  h += '</tbody></table></div>';
-  // planned events
-  const evs = P.events || [];
-  const konten = D.balance.rows.filter(r => !r.group);
-  // from / to: the account as the report finds it -- by its id, else by its name (an account set up anew in MoneyMoney); one it
-  // does not find is named as missing and stays stored until you choose another (saving the row must not empty it unseen)
-  // accounts combined: one choice (bilAccs, named as in the balance sheet) -- the money goes into the newest of them (the one that
-  // names it), or stays in the one already chosen; shown, they are one anyway
-  const shown = [...new Set(konten.map(k => k.role))].flatMap(role => bilAccs(D, role));
-  const kOpt = sel => { const s = String(sel || ''), id = s.split('|')[0].trim(), nm = s.includes('|') ? s.split('|').slice(1).join('|').trim() : s.trim();
-    const hit = konten.find(k => k.id === id) || konten.find(k => k.name === nm) || null, at = hit && shown.find(x => x === hit || (x.merged && x.members.includes(hit)));
-    const into = x => x === at ? hit : x.merged ? x.members.find(y => y.name === x.auto) || x.members[x.members.length - 1] : x;
-    return `<option value="">${t('liquiditaet_bereich')}</option>` + (s && !hit ? `<option value="${esc(s)}" selected>${esc(t('ev_konto_fehlt', nm || id))}</option>` : '')
-      + shown.map(x => { const k = into(x); return `<option value="${esc(k.id)} | ${esc(k.name)}" ${x === at ? 'selected' : ''}>${esc(x.name)}${x.role ? ' · ' + esc((ROLE[x.role] || [x.role])[0]) : ''}</option>`; }).join(''); };
-  const WH = {once: t('einmalig'), monthly: t('monatlich'), quarterly: t('je_quartal'), yearly: t('jaehrlich')};
-  // a new event: the first plan month (the month after the running one, by the calendar here -- not UTC's, not the 31st plus a month)
-  const nextM = (D.plan_months || [])[0] || (() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
-  const evRow = (e, isNew) => `<div class="ev-row item" data-id="${esc(e.id || '')}"><div class="grow">
-    <div class="row tight"><input type="text" class="ev-text" value="${esc(e.text || '')}" placeholder="${t('bezeichnung')}">
-      <select class="ev-art" aria-label="${t('art')}">${[['reallocation', t('umschichtung')], ['expense', t('ausgabe')], ['income', t('einnahme')]].map(([v, l]) => `<option value="${v}" ${(e.kind || 'reallocation') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="chk small">${t('betrag')} <input type="number" step="0.01" class="ev-betrag" value="${esc(e.amount ?? '')}" style="width:120px"></label>
-      <label class="chk small">${t('monat_2')} <input type="month" class="ev-monat" value="${esc(e.month || (isNew ? nextM : ''))}"></label>
-      <span class="ev-rep"><select class="ev-wdh">${Object.entries(WH).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="chk small">${t('bis')} <input type="month" class="ev-bis" value="${esc(e.date_to || '')}" title="${t('enddatum_bei_wiederholung_leer_horizon')}"></label></span></div>
-    <div class="row tight"><label class="chk small">${t('von')} <select class="ev-von">${kOpt(e.date_from)}</select></label><label class="chk small"><span class="muted" aria-hidden="true">→</span> ${t('nach')} <select class="ev-nach">${kOpt(e.after)}</select></label>
-      <label class="chk small"><input type="checkbox" class="ev-aktiv" ${e.active !== false ? 'checked' : ''}> ${t('ev_aktiv')}</label>
-      <button class="small ev-save">${e.id ? t('speichern') : t('hinzufuegen')}</button>${e.id ? `<button class="small danger ev-del">${t('loeschen')}</button>` : ''}</div></div></div>`;
+  // change in value: one line an account -- what the percentage is on (a fixed amount, another area) behind its tag; liabilities and
+  // hidden accounts, which hardly ever change in value, folded unless something is entered
+  const leafs = D.balance.rows.filter(r => !r.group && r.role !== 'cash'), set = r => !!planAcct(D, r).own;
+  const rare = leafs.filter(r => (r.role === 'liabilities' || r.inactive) && !set(r)), usual = leafs.filter(r => !rare.includes(r));
+  const table = rs => `<table class="plain pl-form pl-acc"><thead><tr><th>${t('konto_2')}</th><th>${t('pl_aenderung')}</th></tr></thead><tbody>${rs.map(r => planAcctRow(D, r)).join('')}</tbody></table>`;
+  h += `<h2>${t('wertentwicklung_je_konto_0', hq('wertentwicklung'))}</h2><div class="wrap auto" data-plan-part data-ex="planning.appreciation">${usual.length ? table(usual) : ''}`
+    + (rare.length ? `<details class="pl-more pl-rare" data-keep="plan-accounts"${keepOpen('plan-accounts')}><summary>${t('pl_weitere_konten', rare.length)}</summary>${table(rare)}</details>` : '') + '<div class="findings" data-plan-err role="status"></div></div>';
   h += `<h2>${t('geplante_ereignisse_0', hq('event'))}</h2><div class="list" data-ex="planning.events">`;
-  for (const e of evs) h += evRow(e, false);
-  h += evRow({}, true) + '</div>';
-  return h;
+  for (const e of [...(P.events || [])].sort((a, b) => String(a.month || '').localeCompare(String(b.month || '')))) h += planEvRow(D, e);
+  return h + planEvNew(D) + '</div>';
 }
-// A planned event's month and "until": a month as JJJJ-MM. Some browsers show a month field as plain text (Safari on the Mac), where
-// anything can be typed -- checked here before the row is sent (first on the way to its button; the service checks again): a month
-// that is none would be stored and never take effect, or stop the area's planning
-$('#main').addEventListener('click', e => {
-  const b = e.target.closest('.ev-save'), tr = b && b.closest('.ev-row'); if (!tr) return;
-  const bad = [$('.ev-monat', tr), $('.ev-bis', tr)].find((f, i) => f && (i ? f.value.trim() !== '' : true) && !MKEY.test(f.value.trim()));
-  if (!bad) return;
-  e.stopImmediatePropagation(); e.preventDefault(); toast(t('monat_ungueltig'), 6000); bad.focus();
-}, true);
+// ---- planned events: each a sentence -- what, how much, for what, from where to where, when. One that stands there is read as a
+// sentence; a click on it opens the same sentence with its fields, each saving itself (PLAN_FIELDS.event). A new one is written in
+// the last line and added with its button (data-wait: nothing of it is saved before)
+const EV_KINDS = [['expense', t('ausgabe')], ['income', t('einnahme')], ['reallocation', t('umschichtung')]], EV_REP = {once: 'ev_w_once', monthly: 'ev_w_monthly', quarterly: 'ev_w_quarterly', yearly: 'ev_w_yearly'};
+const amtShow = v => typeof v === 'number' ? FN(v, Number.isInteger(v) ? 0 : 2) : v == null ? '' : String(v);          // an amount in a field: 60.000 or 99,50 (one kept that is no number: as it is)
+const evMon = m => MKEY.test(String(m || '')) ? ploMon(m) : String(m || '–');
+const evKind = e => EV_KINDS.some(([k]) => k === e.kind) ? e.kind : 'reallocation';
+// from / to: the account as the report finds it -- by its id, else by its name (an account set up anew in MoneyMoney); one it
+// does not find is named as missing and stays stored until you choose another (saving the row must not empty it unseen).
+// Accounts combined: one choice (bilAccs, named as in the balance sheet) -- the money goes into the newest of them (the one that
+// names it), or stays in the one already chosen; shown, they are one anyway
+function evAccounts(D, sel) {
+  const konten = D.balance.rows.filter(r => !r.group), shown = [...new Set(konten.map(k => k.role))].flatMap(role => bilAccs(D, role));
+  const s = String(sel || ''), id = s.split('|')[0].trim(), nm = s.includes('|') ? s.split('|').slice(1).join('|').trim() : s.trim();
+  const hit = s ? konten.find(k => k.id === id) || konten.find(k => k.name === nm) || null : null, at = hit && shown.find(x => x === hit || (x.merged && x.members.includes(hit)));
+  const into = x => x === at ? hit : x.merged ? x.members.find(y => y.name === x.auto) || x.members[x.members.length - 1] : x;
+  const none = t('ev_konten'), missing = s && !hit ? t('ev_konto_fehlt', nm || id) : '';
+  return {said: missing || (at ? at.name : none), options: `<option value="">${esc(none)}</option>` + (missing ? `<option value="${esc(s)}" selected>${esc(missing)}</option>` : '')
+    + shown.map(x => { const k = into(x); return `<option value="${esc(k.id)} | ${esc(k.name)}" ${x === at ? 'selected' : ''}>${esc(x.name)}${x.role ? ' · ' + esc((ROLE[x.role] || [x.role])[0]) : ''}</option>`; }).join('')};
+}
+// the months an event can be in: the plan's (one stored outside them stays a choice) -- by year, so no month has to be typed
+function evMonths(D, m, empty) {
+  const pm = (D.plan_months || []).length ? D.plan_months : [(() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })()];
+  const all = m && !pm.includes(m) ? [m, ...pm].sort() : pm, years = [...new Set(all.map(x => String(x).slice(0, 4)))];
+  return (empty ? `<option value="">${esc(empty)}</option>` : '') + years.map(y => `<optgroup label="${esc(y)}">${all.filter(x => String(x).slice(0, 4) === y).map(x => `<option value="${esc(x)}" ${x === m ? 'selected' : ''}>${esc(evMon(x))}</option>`).join('')}</optgroup>`).join('');
+}
+function evSaid(D, e) {          // an event as a sentence
+  const kind = evKind(e), a = amtShow(e.amount) + ' €', rep = EV_REP[e.recurrence] && e.recurrence !== 'once' ? e.recurrence : 'once';
+  const what = kind === 'reallocation' ? t('ev_s_reallocation', a, evAccounts(D, e.date_from).said, evAccounts(D, e.after).said) : t(`ev_s_${kind}`, a);
+  return `${what}, ${rep === 'once' ? t('ev_s_once', evMon(e.month)) : t(e.date_to ? 'ev_s_rep_bis' : 'ev_s_rep', t(EV_REP[rep]), evMon(e.month), evMon(e.date_to))}`;
+}
+// the sentence with its fields: what does not belong to the kind or to the repetition chosen is not there (evShow)
+function evFields(D, e, id) {
+  const wait = id === 'n' ? ' data-wait' : '', at = (f, l) => `data-pk="e:${esc(id)}:${f}" data-pf="event"${wait} aria-label="${esc(l)}"`, kind = evKind(e);
+  const w = (k, cls = '') => `<span class="ev-w${cls}">${t(k)}</span>`;
+  return `<div class="ev-say"><select class="ev-art" ${at('kind', t('art'))}>${EV_KINDS.map(([v, l]) => `<option value="${v}" ${kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+    + `<span class="nw"><input type="text" inputmode="decimal" autocomplete="off" class="ev-betrag" ${at('amount', t('betrag'))} value="${esc(amtShow(e.amount))}" placeholder="${esc(t('betrag'))}"> €</span>`
+    + `<span class="ev-c">${w('ev_w_fuer')} <input type="text" class="ev-text" ${at('text', t('bezeichnung'))} value="${esc(e.text || '')}" maxlength="80" placeholder="${esc(t('ev_wofuer'))}"></span>`
+    + `<span class="ev-c ev-accs">${w('ev_w_von')} <select class="ev-von" ${at('date_from', t('von'))}>${evAccounts(D, e.date_from).options}</select></span><span class="ev-c ev-accs">${w('ev_w_nach')} <select class="ev-nach" ${at('after', t('nach'))}>${evAccounts(D, e.after).options}</select></span>`
+    + w('ev_w_aus_konten', ' ev-cash-expense') + w('ev_w_auf_konten', ' ev-cash-income')
+    + `<select class="ev-wdh" ${at('recurrence', t('ev_wdh'))}>${Object.entries(EV_REP).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>`
+    + `<span class="ev-c">${w('ev_w_im', ' ev-once')}${w('ev_w_ab', ' ev-again')} <select class="ev-monat" ${at('month', t('monat_2'))}>${evMonths(D, e.month || (D.plan_months || [])[0])}</select></span>`
+    + `<span class="ev-c ev-again">${w('ev_w_bis')} <select class="ev-bis" ${at('date_to', t('bis'))}>${evMonths(D, e.date_to, t('ev_planende'))}</select></span></div>`;
+}
+function planEvRow(D, e) {
+  const id = String(e.id ?? ''), key = 'e:' + id, open = PLU.open.has(key), counts = (D.plan_events || []).some(x => x.id === id), off = e.active === false;
+  const tag = off ? `<span class="tag">${t('ev_ruht')}</span>` : counts || !D.plan_events ? '' : `<span class="tag warn">${t('ev_ausserhalb')}</span>`;
+  return `<div class="ev-row item${off ? ' off' : ''}" data-plan-part data-id="${esc(id)}"><div class="grow"><div class="ev-line" role="button" tabindex="0" aria-expanded="${open}" data-rule="${esc(key)}"><b>${esc(e.text || t('ev_ohne_name'))}</b> <span class="ev-said">${esc(evSaid(D, e))}</span>${tag}</div>`
+    + (open ? planEvEdit(D, e) : '') + '</div></div>';
+}
+const planEvEdit = (D, e) => `<div class="ev-edit">${evFields(D, e, String(e.id ?? ''))}<div class="ev-acts"><label class="chk small"><input type="checkbox" class="ev-aktiv" data-pk="e:${esc(e.id ?? '')}:active" data-pf="event" aria-label="${esc(t('ev_aktiv'))}" ${e.active !== false ? 'checked' : ''}> ${t('ev_aktiv')}</label><button class="small danger ev-del">${t('loeschen')}</button></div><div class="findings" data-plan-err role="status"></div></div>`;
+const planEvNew = D => `<div class="ev-row item ev-new" data-plan-part data-id=""><div class="grow"><b>${t('ev_neu')}</b><div class="ev-edit">${evFields(D, {kind: 'expense'}, 'n')}<div class="ev-acts"><button class="small ev-save">${t('hinzufuegen')}</button></div><div class="findings" data-plan-err role="status"></div></div></div></div>`;
+function evShow(row) {          // the words and fields that belong to the kind and the repetition chosen
+  const kind = $('.ev-art', row).value, again = $('.ev-wdh', row).value !== 'once', on = (sel, yes) => $$(sel, row).forEach(x => x.classList.toggle('hidden', !yes));
+  on('.ev-accs', kind === 'reallocation'); on('.ev-cash-expense', kind === 'expense'); on('.ev-cash-income', kind === 'income'); on('.ev-once', !again); on('.ev-again', again);
+}
+// an event as its fields hold it now, on top of what is stored -- or why it cannot be saved: {pk, error}
+function evOf(row) {
+  const id = row.dataset.id, was = id ? (B().plan.events || []).find(x => String(x.id) === id) || {} : {}, v = c => $(c, row).value.trim(), kind = v('.ev-art'), amount = numIn(v('.ev-betrag')), pk = f => `e:${id || 'n'}:${f}`;
+  if (!amount && !Number.isNaN(amount)) return {pk: pk('amount'), error: t('betrag_fehlt')};
+  if (Number.isNaN(amount)) return {pk: pk('amount'), error: t('zahl_unlesbar', v('.ev-betrag').slice(0, 40))};
+  if (!v('.ev-text')) return {pk: pk('text'), error: t('bezeichnung_fehlt')};
+  if (!MKEY.test(v('.ev-monat'))) return {pk: pk('month'), error: t('monat_ungueltig')};
+  const cash = x => !x || (B().balance.rows || []).some(r => r.role === 'cash' && !r.group && x.split('|')[0].trim() === r.id);
+  if (kind === 'reallocation' && (v('.ev-von') === v('.ev-nach') || cash(v('.ev-von')) && cash(v('.ev-nach')))) return {pk: pk('after'), error: t('ev_gleich')};
+  const again = v('.ev-wdh') !== 'once', bis = v('.ev-bis');
+  if (again && bis && bis < v('.ev-monat')) return {pk: pk('date_to'), error: t('ev_bis_davor')};
+  return {event: {id: id || undefined, text: v('.ev-text'), kind, amount, month: v('.ev-monat'), recurrence: v('.ev-wdh'), date_to: again ? bis : '', date_from: kind === 'reallocation' ? v('.ev-von') : was.date_from || '', after: kind === 'reallocation' ? v('.ev-nach') : was.after || '',
+    active: id ? $('.ev-aktiv', row).checked : true}};
+}
+function planEvAdd(row) {          // the new event: its fields belong together and are saved with the button (or ↩)
+  const fs = $$('[data-pk]', row); if (fs.some(f => f.dataset.sent != null)) return;          // (on its way: a second click adds no second one)
+  const r = evOf(row); fs.forEach(f => delete PLU.bad[f.dataset.pk]);
+  if (r.error) { PLU.bad[r.pk] = r.error; planErrs(); fs.find(f => f.dataset.pk === r.pk).focus(); return; }
+  fs.forEach(f => { f.dataset.sent = fieldNow(f); f.dataset.typed = '2'; });
+  return planPost({event: r.event}, `${t('ev_ereignis')} ${r.event.text}`.trim(), fs.map(f => f.dataset.pk));
+}
 
 // ---------------------------------------------------------------- Cashflow: Diagramme
 // One period for all of them (the row above): the last 12 months, a calendar year, or everything; actual figures of closed
@@ -13645,10 +13718,6 @@ function bind(main) {
   $$('#p_model button', main).forEach(b => b.addEventListener('click', () => planRule({model: b.dataset.m}, `${t('pp_modell', '').trim()} ${b.textContent}`)));
   const pu = $('#plan-undo', main); if (pu) pu.addEventListener('click', () => planUndo());
   const pr = $('#p_reset', main); if (pr) pr.addEventListener('click', () => { if (confirm(t('alle_planeinstellungen_und_ueberschrei') + BN() + t('loeschen_2'))) plan({reset_flag: true}, t('plan_was_alles')); });
-  $$('.save-loan', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('tr'); plan({loans: {[tr.dataset.loan]: {interest_percent_pa: $('.lz', tr).value, model: $('.lm', tr).value, payment: $('.lp', tr).value}}}); }));
-  $$('.save-wert', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('tr'); const p = $('.wp', tr).value, bs = $('.wb', tr).value, br = $('.wbr', tr).value, an = $('.wa', tr).value; plan({appreciation: {[tr.dataset.acct]: (p === '' && bs === '' && !br) ? null : {percent_pa: p, base: bs, area: br, share: an}}}); }));
-  $$('.ev-save', main).forEach(b => b.addEventListener('click', async e => { const tr = e.target.closest('.ev-row'); const ev = {id: tr.dataset.id || undefined, text: $('.ev-text', tr).value, kind: $('.ev-art', tr).value, amount: $('.ev-betrag', tr).value, month: $('.ev-monat', tr).value, recurrence: $('.ev-wdh', tr).value, date_to: $('.ev-bis', tr).value, date_from: $('.ev-von', tr).value, after: $('.ev-nach', tr).value, active: $('.ev-aktiv', tr).checked}; if (!ev.text.trim()) return toast(t('bezeichnung_fehlt')); if (!ev.amount) return toast(t('betrag_fehlt')); b.disabled = true; await plan({event: ev}); b.disabled = false; }));          // (off while it saves: a second click adds no second event)
-  $$('.ev-del', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('.ev-row'); if (confirm(t('ereignis_loeschen'))) plan({event: {id: tr.dataset.id, delete: true}}); }));
   $$('.own-del', main).forEach(b => b.addEventListener('click', () => plan(Object.assign({row: b.dataset.key, month: b.dataset.m, value: ''}, b.dataset.cat != null ? {category: b.dataset.cat} : {}))));          // (planError: a value of your own, out)
 
   // Buchungen
@@ -14198,7 +14267,7 @@ function planAgain() { for (const e of planFields()) if (PLU.bad[e.dataset.pk] &
 const planLast = (area = planArea()) => PLU.steps.filter(x => x.area === area).pop() || null;
 const planUndoBtn = () => { const l = planLast(); return `<button id="plan-undo" class="small secondary" title="${esc(l ? t('plan_zurueck_tip', l.what) : t('plan_zurueck_leer'))}"${l ? '' : ' disabled'}>${t('plan_zurueck')}</button>`; };
 function planUndo(area = planArea()) { const l = planLast(area); return l ? planPost({undo: l.id, area}, l.what) : Promise.resolve(false); }
-// What a field changes: {body, what, ask}; {error} when it holds nothing that can be saved; {wait} for the figure its choice needs
+// What a field changes: {body, what, ask}; {error} when it holds nothing that can be saved (pk: another field of its entry does); {wait} for the figure its choice needs
 const planBox = el => ({row: el.closest('.edit').dataset.key, ...(el.closest('.edit').dataset.cat != null ? {category: el.closest('.edit').dataset.cat} : {})});
 const PLAN_FIELDS = {
   param: (el, n) => ({body: {parameter: {[el.dataset.k]: n}}}),
@@ -14209,23 +14278,36 @@ const PLAN_FIELDS = {
     if (el === sel) planShow(box);
     if (el === sel && needs) {          // the figure is typed first -- an amount a month put as one a year and back: the same plan
       const was = [...sel.options].find(o => o.defaultSelected);
-      if (rule && v != null && !Number.isNaN(v) && was && planNeeds(was.value) && was.value !== sel.value && num.value === num.defaultValue) num.value = numShow(+(sel.value === 'fix' ? v / 12 : v * 12).toFixed(2));
+      if (rule && v != null && !Number.isNaN(v) && was && planNeeds(was.value) && was.value !== sel.value && num.value === num.defaultValue) num.value = amtShow(+(sel.value === 'fix' ? v / 12 : v * 12).toFixed(2));
       if (v == null) { setTimeout(() => { if (num.isConnected) num.focus(); }); return {wait: true}; }
     }
     if (needs && v == null) return {error: t(rule ? 'betrag_fehlt' : 'pr_pct_fehlt')};
     if (needs && Number.isNaN(v)) return {error: t('zahl_unlesbar', num.value.trim().slice(0, 40))};
     return {body: Object.assign(planBox(el), rule ? {method: sel.value, amount: needs ? numIn(num.value) : ''} : {increase: needs ? v : sel.value}), what, ask: true};
   },
+  loan: (el, n) => { const tr = el.closest('[data-loan]'), k = tr.dataset.loan; return {body: {loans: {[k]: planEntry(tr, (B().plan.loans || {})[k], el, n)}}, what: `${tr.dataset.name}: ${t('darlehensplan')}`}; },
+  event: el => {
+    const row = el.closest('.ev-row'); evShow(row);
+    const r = evOf(row); return r.error ? r : {body: {event: r.event}, what: `${t('ev_ereignis')} ${r.event.text}`.trim()};
+  },
+  account: (el, n) => { const tr = el.closest('[data-acct]'), k = tr.dataset.acct, e = planEntry(tr, (B().plan.appreciation || {})[k], el, n); if (!e.area) delete e.share; return {body: {appreciation: {[k]: e}}, what: `${tr.dataset.name}: ${t('pl_aenderung')}`}; },
 };
+// a loan's or an account's entry is saved whole: what holds, with what its fields hold now (one that cannot be read: as it holds)
+function planEntry(root, cur, el, n) {
+  const e = Object.assign({}, cur), scaled = (f, v) => v == null || v === '' ? '' : f.dataset.scale ? +(v / +f.dataset.scale).toFixed(6) : v;
+  for (const f of $$('[data-k]', root)) { const v = f === el ? n : f.tagName === 'SELECT' ? f.value : numIn(f.value); if (!Number.isNaN(v) && (f === el || fieldNow(f) !== fieldDrawn(f))) e[f.dataset.k] = f.tagName === 'SELECT' ? f.value : scaled(f, v); }
+  return e;
+}
 const planPair = el => [el].concat(el.dataset.with ? $$('#main [data-pk]').filter(e => e.dataset.pk === el.dataset.with) : []);          // a choice and the figure it needs are saved as one
 function planLeft(el) {          // a field left, confirmed or chosen: saved when it holds something else than before
-  if (PLU.drawing || WIPE.locked || !el.isConnected || el.dataset.wait != null) return;          // (locked: nothing is sent, what is typed is saved after the sign-in, DIRTY.leave)
+  if (PLU.drawing || WIPE.locked || !el.isConnected) return;          // (locked: nothing is sent, what is typed is saved after the sign-in, DIRTY.leave)
+  if (el.dataset.wait != null) { evShow(el.closest('.ev-row')); if (PLU.bad[el.dataset.pk]) { delete PLU.bad[el.dataset.pk]; planErrs(); } return; }          // (part of the new event: saved with it)
   const pair = planPair(el), drawn = pair.every(e => fieldNow(e) === fieldDrawn(e)), sent = pair.some(e => e.dataset.sent != null);
-  if (sent ? pair.every(e => fieldNow(e) === (e.dataset.sent ?? fieldDrawn(e))) : drawn) { if (!sent) { pair.forEach(e => { delete e.dataset.typed; delete PLU.bad[e.dataset.pk]; }); if (el.closest('.edit')) planShow(el.closest('.edit')); planErrs(); planMark(); } return; }
+  if (sent ? pair.every(e => fieldNow(e) === (e.dataset.sent ?? fieldDrawn(e))) : drawn) { if (!sent) { pair.forEach(e => { delete e.dataset.typed; delete PLU.bad[e.dataset.pk]; }); planShow(el.closest('.edit')); planErrs(); planMark(); } return; }
   const n = el.type === 'text' && el.inputMode === 'decimal' ? numIn(el.value) : null;
   el.dataset.typed = '1';
   const job = Number.isNaN(n) ? {error: t('zahl_unlesbar', el.value.trim().slice(0, 40))} : PLAN_FIELDS[el.dataset.pf](el, n ?? '', pair);
-  if (!job.body) { pair.forEach(e => delete PLU.bad[e.dataset.pk]); if (job.error) PLU.bad[el.dataset.pk] = job.error; planErrs(); planMark(); return; }          // stays in its field: not saved, not thrown away
+  if (!job.body) { pair.forEach(e => delete PLU.bad[e.dataset.pk]); if (job.error) PLU.bad[job.pk || el.dataset.pk] = job.error; planErrs(); planMark(); return; }          // stays in its field: not saved, not thrown away
   pair.forEach(e => { e.dataset.sent = fieldNow(e); e.dataset.typed = '2'; }); planMark();
   return planPost(job.body, job.what || el.getAttribute('aria-label') || '', pair.map(e => e.dataset.pk), !!job.ask);
 }
@@ -14245,9 +14327,12 @@ function planErrs() {
   for (const ev of ['change', 'focusout']) main.addEventListener(ev, e => { const el = of(e); if (el && (ev === 'change' || el.tagName === 'INPUT' && planPair(el).some(x => x.dataset.typed))) planLeft(el); });
   main.addEventListener('keydown', e => { const el = e.key === 'Escape' && of(e); if (el && planPair(el).some(x => x.dataset.typed === '1') && el.tagName === 'INPUT' && el.type !== 'checkbox') { e.stopPropagation(); planPair(el).forEach(planReset); planLeft(el); } });          // Esc: what holds stands there again
   // a row's rule: its tag opens and closes the fields, by the keyboard too; its own values out
-  const tag = e => S.tab === 'planning' && e.target.closest ? e.target.closest('.tag[data-rule]') : null;
+  const tag = e => S.tab === 'planning' && e.target.closest ? e.target.closest('[data-rule]') : null;
   main.addEventListener('click', e => { const tg = tag(e), x = !tg && S.tab === 'planning' && e.target.closest('.reset-row'); if (tg) planToggle(tg);
     else if (x) plan(Object.assign({row: x.dataset.key, clear_all_overrides: true}, x.dataset.cat != null ? {category: x.dataset.cat} : {}), t('pr_werte_von', planRowName(x.dataset.key, x.dataset.cat ?? null))); });
+  main.addEventListener('click', e => { if (S.tab !== 'planning') return; const add = e.target.closest('.ev-save'), del = e.target.closest('.ev-del'), row = e.target.closest('.ev-row'); if (add) planEvAdd(row);
+    else if (del) { const ev = (B().plan.events || []).find(x => String(x.id) === row.dataset.id) || {}; plan({event: {id: row.dataset.id, delete: true}}, `${t('ev_ereignis')} ${ev.text || ''}`.trim()); } });
+  main.addEventListener('keydown', e => { const el = e.key === 'Enter' && of(e); if (el && el.dataset.wait != null && el.tagName === 'INPUT') { e.preventDefault(); planEvAdd(el.closest('.ev-row')); } });
   main.addEventListener('keydown', e => { const tg = (e.key === 'Enter' || e.key === ' ') && tag(e); if (tg) { e.preventDefault(); planToggle(tg); } });
 })();
 // what is typed in the planning and not saved yet, by field, and where the cursor is -- put back once the page is drawn anew
@@ -14263,10 +14348,11 @@ function planPut(held) {
   for (const f of (held || {}).fields || []) {
     const e = by(f.pk); if (!e) continue;
     if (e.type === 'checkbox') e.checked = f.v; else e.value = f.v;
+    if (f.sent == null && !PLU.bad[f.pk] && fieldNow(e) === fieldDrawn(e)) continue;          // (saved meanwhile, with another field of its entry)
     e.dataset.typed = f.typed; if (f.sent != null) e.dataset.sent = f.sent; kept.add(f.pk); TYPED.set(e, null);
   }
   for (const pk of Object.keys(PLU.bad)) if (!kept.has(pk)) delete PLU.bad[pk];
-  $$('#main .edit[data-plan-part]').forEach(planShow);
+  $$('#main .edit[data-plan-part]').forEach(planShow); $$('#main .ev-row').forEach(r => { if ($('.ev-say', r)) evShow(r); });
   planErrs(); planMark();
   DIRTY.leave = async () => { planFields().filter(e => e.dataset.typed === '1').forEach(planLeft); if (PLU.run) await PLU.run; };
   const f = (held || {}).focus, nth = f && f.nth >= 0 ? planStops()[f.nth] : null, e = f && (f.pk ? by(f.pk) : f.id ? document.getElementById(f.id) : nth && nth.tagName + ' ' + nth.className === f.as ? nth : null), a = document.activeElement;

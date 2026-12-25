@@ -41,7 +41,7 @@ interest), participations (share × value), account mirrors; these bookings carr
 under Auto-Buchungen. Kontor never changes bank accounts, never transfers money and writes into MoneyMoney only what the user
 approved (and the category of transactions the user assigns under Kategorisieren).
 
-Pages marked "Alpha" (Planung, Immobilien, Steuer, Umsätze & Belege) are still being finished.
+Pages marked "Alpha" (Investitionen, Steuer) are still being finished.
 
 ## kontor.search — Schnellsuche
 The quick search (⇧⌘K, or "Suchen" at the top of the menu; on the iPhone in the menu): one field over the page, like Spotlight. It finds
