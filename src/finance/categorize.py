@@ -41,6 +41,7 @@ def load(store) -> dict:
     d = store.load(FILE, None) or {}
     if d.get("version") != 3:
         return empty()
+    d = {k: v for k, v in d.items() if v is not None}                    # (null, from a backup changed by hand: as if it were missing)
     d.setdefault("assignment", {}); d.setdefault("rules", []); d.setdefault("conflicts", {})
     return d
 

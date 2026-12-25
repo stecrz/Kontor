@@ -87,6 +87,8 @@ jobs:
           - {name: "Einstellungen 1 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "1/3"}
           - {name: "Einstellungen 2 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "2/3"}
           - {name: "Einstellungen 3 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "3/3"}
+          - {name: "Was die Seiten speichern 1 (Immobilien mit Kalkulation, Mietverträgen, Register und Nebenkosten, Belege, Zugang, Sicherung: jeder Wert jeder Angabe, eine Hälfte) · feste + neue Fälle", tests: "tests/test_settings_values.py -k each_value", fixed: "0", shard: "1/2", minutes: "150"}
+          - {name: "Was die Seiten speichern 2 (Immobilien mit Kalkulation, Mietverträgen, Register und Nebenkosten, Belege, Zugang, Sicherung: jeder Wert jeder Angabe, eine Hälfte) · feste + neue Fälle", tests: "tests/test_settings_values.py -k each_value", fixed: "0", shard: "2/2", minutes: "150"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true}
           - {name: "Anmeldung vom iPhone (Face ID von selbst, Sperren, App-Wechsel, Abbrechen, Symbol) · feste + neue Fälle", tests: "tests/test_passkeys.py -k sign_in_paths", fixed: "100", browsers: true, minutes: "30"}
@@ -116,7 +118,7 @@ jobs:
           KONTOR_SEQ_SEEDS: ${{ matrix.fixed }}
           KONTOR_ATTACK_SEEDS: ${{ matrix.fixed }}
           KONTOR_GROWTH_SEEDS: ${{ matrix.fixed }}
-          KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' night: each job a third of them
+          KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' and the forms' night: each job its share
           KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # the data worlds' pages: their fixed worlds in every view first (~20 min)
           # the jobs with browsers: one that does not start is an error (tests/conftest.py, test_clickpaths.py) -- never a
           # night that walks Chromium alone, or not at all, and reads green

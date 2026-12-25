@@ -7995,7 +7995,7 @@ function bindImmo(main) {
       inp.classList.toggle('invalid', bad);
     }
     else if (inp.type === 'number') v = v === '' ? null : parseFloat(v.replace(',', '.'));
-    else if (v === 'true') v = true; else if (v === 'false') v = false;
+    else if (inp.tagName === 'SELECT' && (v === 'true' || v === 'false')) v = v === 'true';                // (a menu yes/no -- a name may read "true")
     setp(IM.edit, inp.dataset.p, v);
     clearTimeout(IM.timer); IM.timer = setTimeout(immoCalc, 600);
   }));
