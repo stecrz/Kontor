@@ -3443,7 +3443,7 @@ function vBilanzChart(D) {
   // what the chart shows, in Kontor's description of the page (docs/ui/balance.md): the balance sheet, or a small chart shown large
   const tex = type === 'nw' ? 'data-ex="balance.nw"' : type === 'sel' ? 'data-ex="balance.sel"' : type === 'pos' ? 'data-ex="balance.pos"' : 'data-ex="balance.bil"';
   const title = type === 'nw' ? `<b class="bch-title" ${tex}>${t('nettovermoegen')}</b>`
-    : type === 'sel' ? (([tx, tip]) => `<b class="bch-title${tip ? ' tipped' : ''}" ${tex} data-tip="${esc(tip)}" tabindex="0">${esc(tx)}</b>`)(lcSelTitle(sel, avail, true))
+    : type === 'sel' ? (([tx, tip]) => `<b class="bch-title${tip ? ' tipped' : ''}" ${tex} data-tip="${esc(tip)}"${tip ? ' tabindex="0"' : ''}>${esc(tx)}</b>`)(lcSelTitle(sel, avail, true))
     : type === 'pos' ? `<select id="big-pos-sel" class="lc-pos-sel" title="${t('lc_pos_tip')}">${avail.map(r => `<option value="${r}" ${r === pr ? 'selected' : ''}>${esc(ROLE[r][0])}</option>`).join('')}</select>${pr && lcHasDepot(D, pr) ? `<button class="lc-mode${lcPosMode(D, pr) === 'depot' ? ' on' : ''}" id="big-pos-mode" title="${t('lc_depot_tip')}">${t('lc_depot')}</button>` : ''}`
     : '';
   const below = type === 'sel' ? `<div class="lc-chips below" id="big-chips" ${tex}>${avail.map(r => `<label class="lc-chip"><input type="checkbox" data-r="${r}" ${sel.includes(r) ? 'checked' : ''}><i style="background:${ROLE[r][1]}"></i>${esc(ROLE[r][0])}</label>`).join('')}</div>`
@@ -4347,7 +4347,7 @@ function vBilanzLines(D) {
   const card = {
     nw: () => `<div class="card bch lc" data-lc="nw" data-ex="balance.nw">${head('nw', t('nettovermoegen'))}${plot('nw')}<div class="lc-stats" id="lc-nw-stats" data-ex="balance.nw.stats"></div></div>`,
     bil: () => `<div class="card bch lc" data-lc="bil" data-ex="balance.bil">${head('bil', t('lc_bilanz'), '', true)}${plot('bil')}<div class="lc-legend" id="lc-bil-legend"></div></div>`,
-    sel: () => `<div class="card bch lc" data-lc="sel" data-ex="balance.sel">${head('sel', (([tx, tip]) => `<span id="lc-sel-title" class="${tip ? 'tipped' : ''}" data-tip="${esc(tip)}" tabindex="0">${esc(tx)}</span>`)(lcSelTitle(sel, avail)))}${plot('sel')}<div class="lc-chips below" id="lc-chips">${chips}</div></div>`,
+    sel: () => `<div class="card bch lc" data-lc="sel" data-ex="balance.sel">${head('sel', (([tx, tip]) => `<span id="lc-sel-title" class="${tip ? 'tipped' : ''}" data-tip="${esc(tip)}"${tip ? ' tabindex="0"' : ''}>${esc(tx)}</span>`)(lcSelTitle(sel, avail)))}${plot('sel')}<div class="lc-chips below" id="lc-chips">${chips}</div></div>`,
     pos: () => `<div class="card bch lc" data-lc="pos" data-ex="balance.pos">${head('pos', `<select id="lc-pos-sel" class="lc-pos-sel" title="${t('lc_pos_tip')}">${avail.map(r => `<option value="${r}" ${r === lcPosRole(D) ? 'selected' : ''}>${esc(ROLE[r][0])}</option>`).join('')}</select><button class="lc-mode hidden" id="lc-pos-mode" title="${t('lc_depot_tip')}">${t('lc_depot')}</button>`)}${plot('pos')}<div class="lc-chips below" id="lc-pos-accs"></div></div>`};
   // the small ones in their order (enlarging one swaps it with the large one, so any order is possible)
   return `<div class="cards lc-grid" id="lc-grid" data-ex="balance.lines">${(S.lcOrder || VIEW_ORDER).slice(1).map(x => card[x === 'balance' ? 'bil' : x]()).join('')}</div>`;
@@ -4588,7 +4588,7 @@ function bindBilanzLines(main) {
     const sel = $$('#lc-chips input:checked', grid).map(x => x.dataset.r);
     S.lcSel = sel.slice();
     const keep = LC.sel ? [LC.sel.i0, LC.sel.i1, LC.sel.btn] : null, [tx, tip] = lcSelTitle(sel, lcSelection(D).avail), te = $('#lc-sel-title', grid);
-    if (te) { te.textContent = tx; te.dataset.tip = tip; te.classList.toggle('tipped', !!tip); }
+    if (te) { te.textContent = tx; te.dataset.tip = tip; te.classList.toggle('tipped', !!tip); if (tip) te.tabIndex = 0; else te.removeAttribute('tabindex'); }          // (nothing to explain: no stop for Tab)
     lcInit('sel', D, sel, sel.map(r => ROLE[r][0]).join(' + '), lcMix(sel));
     if (keep) Object.assign(LC.sel, {i0: keep[0], i1: keep[1], f0: keep[0], f1: keep[1], btn: keep[2]});
     lcDraw('sel');

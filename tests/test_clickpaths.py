@@ -4298,6 +4298,42 @@ class KeyboardTest(_Kontor, unittest.TestCase):
             app.assistant_stop(); app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_the_eye_of_hidden_rows(self):
+        """The balance's eye (hidden accounts shown or not) is a stop for Tab, shows its focus, and Space switches it; without any
+        account the chart's title explains nothing -- no stop where nothing is (found on GitHub with the data worlds, 3.18.314)."""
+        from playwright.sync_api import sync_playwright
+        for kind in ("random", "empty"):
+            c = Case(0, False)
+            c.kind, c.world_seed, c.assistant, c.lang = kind, 825156183, False, "de"          # (a world with hidden accounts, as below)
+            d = tempfile.mkdtemp(prefix="kontor-eye-")
+            app, store, day = self.world(c, d)
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            base = "http://127.0.0.1:%d/" % srv.server_address[1]
+            try:
+                with sync_playwright() as p:
+                    b = p.chromium.launch()
+                    for dev in (dict(viewport={"width": 1360, "height": 850}), TT.DEVICES["iphone"]):
+                        ctx = b.new_context(**dev); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                        pg = ctx.new_page()
+                        self.sign_in(pg, base, c)
+                        pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#main .card, #main table", state="attached"); TT.settle(pg)
+                        self.assertEqual(pg.evaluate(TT.KEYS), [], kind)
+                        self.assertEqual(TT.standards(pg, colours_only=True), [], kind)
+                        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#lc-sel-title, .bch-title')].filter(e => (e.tabIndex >= 0) !== !!e.dataset.tip).length"), 0, kind)
+                        if kind == "random":
+                            pg.wait_for_selector(".th-hid #alle-zeilen", state="attached")
+                            on = "document.querySelector('#alle-zeilen').checked"
+                            for want in (True, False):
+                                pg.focus("#alle-zeilen"); pg.keyboard.press("Space"); T.until(pg, "%s === %s" % (on, json.dumps(want))); TT.settle(pg)
+                            pg.click(".th-hid"); T.until(pg, on)                                    # (a click on it as before)
+                        ctx.close()
+                    b.close()
+            finally:
+                srv.shutdown(); srv.server_close()
+                app.assistant_stop(); app.stop.set()
+                shutil.rmtree(d, ignore_errors=True)
+
     def test_focus_stays_in_sight(self):
         """Tab never leads to where nobody looks (what the first walks with Tab found): a long table's stop is no empty cell beneath
         its names, a cell the arrow keys reach comes out from under the names and the heading, a control beneath the page's title
