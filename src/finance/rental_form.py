@@ -259,14 +259,6 @@ def _month_of(t: Any, named: List[Tuple[int, int]]) -> str:
     return leases.month_of(k)
 
 
-class _Back:
-    """A payment of rent that went back (a returned debit) as the one that came in: its amount turned round, for its lease (leases.pays)."""
-
-    def __init__(self, t: Any) -> None:
-        self.amount, self.booking_date = -t.amount, t.booking_date
-        self.counter_iban, self.name = getattr(t, "counter_iban", ""), getattr(t, "name", "")
-
-
 def rent_parts(t: Any, amount: float, row: str, lzs: List[dict], named: List[Tuple[int, int]], rate: Optional[int], separate: bool, own: bool,
                year: int) -> List[Tuple[str, float]]:
     """A payment of rent by the lines it goes to: the rent, the advances for utilities, the VAT -- as its lease has them for the
@@ -276,7 +268,7 @@ def rent_parts(t: Any, amount: float, row: str, lzs: List[dict], named: List[Tup
     all of it rent (less its VAT). A rent for months of earlier years only goes to the line for those. A category for parking spaces
     holds their rent alone, whatever else its payer rents. Paid back (a returned debit): off the lines it came in on."""
     if amount < 0:
-        back = _Back(t)
+        back = leases.Back(t)
         return [(k, -v) for k, v in rent_parts(back, -amount, row, lzs, named, rate, separate, own, year)]
     who = [lz for lz in lzs if leases.pays(lz, t)]
     m = _month_of(t, named)
