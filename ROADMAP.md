@@ -2285,7 +2285,7 @@ Fertig, wenn
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
   sobald es ihn gibt (der von 2025 erschien im September 2025); Verzugszinsen und Kosten einer Mahnung, die der Mieter mitzahlt, sind
-  Schadensersatz ohne Umsatzsteuer (UStAE 1.3 Abs. 6) – die Voranmeldung zählt sie heute mit der Miete als Umsatz (im Mietkonto sind sie
+  Schadensersatz ohne Umsatzsteuer (UStAE 1.3) – die Voranmeldung zählt sie heute mit der Miete als Umsatz (im Mietkonto sind sie
   schon getrennt: `leases.extras_of`);
 - die **Rechnung je Immobilie** wie die Tabellen des Nutzers dasteht, aus den Buchungen für vergangene Jahre und aus der
   Kalkulation für künftige: Mieteinnahmen, Kosten (davon umlagefähig), Zinsen je Darlehen, AfA, Ergebnis, Steuer je
