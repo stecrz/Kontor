@@ -4790,6 +4790,86 @@ class KeyboardTest(_Kontor, unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class LeaseOrderTest(_Kontor, unittest.TestCase):
+    """A lease edited in any order, its saves slow and the requests' ways of any length: fields typed, the editor closed and opened,
+    the rent change Kontor proposes entered ("Eintragen") in between. In the end Kontor has what was typed last in every field and
+    the new rent stage, once, with the index month it rests on. (Entered while an earlier save still waited its turn, the stage was
+    gone again -- that save brought the lease back as it was before; closed and opened at once, the editor began with the old values
+    and the next field saved them.) At night as many fixed orders as the click paths, up to 60, and 20 new ones."""
+
+    def seeds(self):
+        if os.environ.get("KONTOR_FUZZ_SEED"):
+            return [int(x) for x in os.environ["KONTOR_FUZZ_SEED"].replace(",", " ").split()]
+        n = int(os.environ.get("KONTOR_CLICK_SEEDS") or 4)
+        return list(range(min(n, 60))) + [random.SystemRandom().randrange(10 ** 6, 10 ** 9) for _ in range(20 if n > 10 else 0)]
+
+    def test_what_was_typed_and_entered_stays(self):
+        from playwright.sync_api import sync_playwright
+        import leases
+        d = tempfile.mkdtemp(prefix="kontor-lease-")
+        cfg = T.config_for_test(os.path.join(d, "Belege"))
+        first = leases.normalized({"id": "w1", "tenant": "Erika Beispiel", "start": "2021-01", "units": [{"name": "Wohnung 1", "kind": "housing"}], "vat": "exempt",
+                                   "rents": [{"from": "2021-01", "net": 800, "utilities": 150, "reason": "start"}],
+                                   "adjust": {"kind": "index", "index": {"base_month": "2021-01", "threshold_percent": 5, "effective": "notice_second"}}})
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "leases": [first]}]
+        store = new_store(d); store.save("config.json", cfg); store.save("state.json", dict(T.ALL_NEW))
+        T.reset_mock(); T.patch_today()
+        app = App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        kept = lambda: app.config["real_estate"][0]["leases"][0]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                try:
+                    pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                    pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(base); pg.fill("#login-pw", PASSWORD); pg.fill("#login-pw2", PASSWORD); pg.click("#login-btn"); T.wait_shell(pg)
+                    # each request to the properties on a way of its own length, as over a slow line (the next of __ways)
+                    pg.evaluate("window.__ways = []; window.__out = 0; const real = api; window.api = async (u, b) => { if (u !== '/api/properties' || !b) return real(u, b);"
+                                " window.__out++; try { await new Promise(r => setTimeout(r, window.__ways.shift() || 0)); return await real(u, b); } finally { window.__out--; } }; 0")
+                    for seed in self.seeds():
+                        with self.subTest(seed=seed), F.case(seed):
+                            self.one(random.Random(seed), pg, first, kept)
+                            self.assertEqual(errors, [])
+                finally:
+                    b.close()
+        finally:
+            srv.shutdown(); srv.server_close(); app.stop.set(); shutil.rmtree(d, ignore_errors=True)
+
+    def one(self, rnd, pg, first, kept):
+        pg.evaluate("async l => { window.__ways = []; await LZ.saving; await api('/api/properties', {action: 'lease_save', id: 'o1', lease: l, wait: true}); await loadAll();"
+                    " LZ.open = LZ.edit = null; LZ.err = ''; location.hash = '#properties/o1?tab=leases'; await route(); }", json.loads(json.dumps(first)))
+        self.assertEqual(kept()["rents"], first["rents"])
+        pg.wait_for_selector(".ls-apply[data-what='index']")
+        pg.evaluate("w => { window.__ways = w; }", [rnd.choice([0, 0, 40, 150, 400]) for _ in range(12)])
+        want = {"tenant": first["tenant"], "utilities": 150}
+        steps = ["type"] * rnd.randint(2, 5) + ["fold"] * rnd.randint(0, 3)
+        rnd.shuffle(steps)
+        steps.insert(rnd.randint(1, len(steps)), "enter")
+        way = []
+        for i, s in enumerate(steps):
+            if s == "type":
+                if not pg.evaluate("!!LZ.open"):
+                    pg.click(".ls-edit"); way.append("open")
+                k = rnd.choice(["tenant", "utilities"])
+                want[k] = "Mieter %d" % i if k == "tenant" else 100 + 10 * i
+                at = "#ls-w1-tenant" if k == "tenant" else "#ls-w1-rents-0-utilities"
+                pg.fill(at, str(want[k])); pg.dispatch_event(at, "change"); way.append("%s=%s" % (k, want[k]))
+            elif s == "fold":
+                pg.click(".ls-edit"); way.append("fold")
+            else:
+                pg.evaluate("document.querySelector(\".ls-apply[data-what='index']\").click()"); way.append("enter")
+            pg.wait_for_timeout(rnd.choice([0, 0, 30, 200, 700]))
+        pg.evaluate("async () => { do { await LZ.saving; await new Promise(r => setTimeout(r, 50)); } while (window.__out); await loadAll(); }")
+        for who, now in (("Kontor", kept()), ("page", pg.evaluate("S.CFG.real_estate[0].leases[0]")), ("editor", pg.evaluate("LZ.edit"))):
+            if now is None:
+                continue                                    # (closed at the end)
+            got = {"tenant": now["tenant"], "utilities": now["rents"][0].get("utilities")}
+            self.assertEqual(got, want, (who, way))
+            self.assertEqual([(r["from"], r["reason"], bool(r.get("index_month"))) for r in now["rents"]], [("2021-01", "start", False), ("2027-01", "index", True)], (who, way))
+
+
 class CheckerTest(unittest.TestCase):
     """The layout check finds what it looks for, on a page made of mistakes -- and lets pass what is meant so."""
 

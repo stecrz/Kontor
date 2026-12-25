@@ -7940,7 +7940,7 @@ async function fileSha(file) { const h = await crypto.subtle.digest('SHA-256', a
 // Each lease as Kontor reads it (leases.py, report "leases"): the rent now, what was due this year and what came in, what is late,
 // and what its clause lets change now -- entered as a new rent stage only by the click. Its editor saves with every change; a
 // lease that cannot be read is not saved: what was typed stays and the field is named below it.
-const LZ = {open: null, edit: null, err: ''};
+const LZ = {open: null, edit: null, err: '', saving: null, pending: null};
 const LS_ERR = {lease: 'mv_err_lease', units: 'mv_err_units', 'units.kind': 'mv_err_units', end: 'mv_err_end', rents: 'mv_err_rents',
   'rents.reason': 'mv_err_rents', 'rents.from': 'mv_err_rents_from', 'rents.first': 'mv_err_rents_first', vat: 'mv_err_vat',
   'vat.housing': 'mv_err_vat_housing', adjust: 'mv_err_adjust', 'adjust.kind': 'mv_err_adjust', 'adjust.index.base': 'mv_err_index_base',
@@ -8163,8 +8163,16 @@ function lsEditor(l) {
 // never under what is being typed; what was typed stays in LZ.edit as typed, the order of its rows too)
 // (one after the other: of two fields left quickly, the first one's save must not arrive last -- it would bring the second one's old value back)
 function lsSave(id, redraw) {
-  const lease = LZ.edit, save = () => lsSaveNow(id, lease, redraw);
-  return LZ.saving = (LZ.saving || Promise.resolve()).then(save, save);
+  const lease = LZ.edit;
+  return lsLine(lease, () => lsSaveNow(id, lease, redraw));
+}
+// (LZ.pending: the lease as typed whose changes still wait here -- closed and opened again meanwhile it goes on with them, not with
+// what Kontor still has: the next field saved would bring that back)
+function lsLine(lease, run) {
+  const p = (LZ.saving || Promise.resolve()).then(run, run), mine = LZ.saving = p.catch(() => {});
+  if (lease) LZ.pending = lease;
+  mine.then(() => { if (LZ.saving === mine) LZ.saving = LZ.pending = null; });
+  return p;
 }
 async function lsSaveNow(id, lease, redraw) {
   try {
@@ -8193,7 +8201,15 @@ function bindLsApply(root, im) {
   $$('.ls-apply', root).forEach(b => b.addEventListener('click', async () => {
     const l = (im.leases || []).find(x => x.id === b.closest('.ls-card').dataset.ls); if (!l) return;
     b.disabled = true;
-    try { await api('/api/properties', {action: 'lease_apply', id: im.id, lease_id: l.id, what: b.dataset.what, wait: true}); if (LZ.edit && LZ.edit.id === l.id) LZ.edit = null; await loadAll(); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); }
+    const open = [LZ.edit, LZ.pending].find(x => x && x.id === l.id);
+    // (in the line of the saves: one still waiting would arrive after it with the lease as it was before -- the new stage gone. What is
+    // open gets the stage too: it is saved whole, also what is typed meanwhile)
+    const enter = async () => {
+      const r = await api('/api/properties', {action: 'lease_apply', id: im.id, lease_id: l.id, what: b.dataset.what, wait: true});
+      const now = (r.property.leases || []).find(x => x.id === l.id);
+      if (open && now) (open.rents = open.rents || []).push(JSON.parse(JSON.stringify(now.rents[now.rents.length - 1])));
+    };
+    try { await lsLine(null, enter); await loadAll(); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); }
   }));
 }
 // the page again with the cursor where it was (a field of the editor: by its id)
@@ -8205,7 +8221,8 @@ async function lsRedraw() {
 }
 function bindLeases(main, im) {
   const id = im.id;
-  const card = el => el.closest('.ls-card'), lease = el => (im.leases || []).find(x => x.id === card(el).dataset.ls);
+  // (as Kontor has it now: a save meanwhile renews the cards, not what this page was drawn from)
+  const card = el => el.closest('.ls-card'), lease = el => ((immoOf(id) || im).leases || []).find(x => x.id === card(el).dataset.ls);
   const add = $('#ls-add', main); if (add) add.addEventListener('click', async () => {
     const m = new Date().toISOString().slice(0, 7);
     try {
@@ -8218,7 +8235,7 @@ function bindLeases(main, im) {
   });
   $$('.ls-edit', main).forEach(b => b.addEventListener('click', () => {
     const l = lease(b); if (!l) return;
-    if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } else { LZ.open = l.id; LZ.edit = JSON.parse(JSON.stringify(l)); }
+    if (LZ.open === l.id) { LZ.open = null; LZ.edit = null; } else { LZ.open = l.id; LZ.edit = LZ.pending && LZ.pending.id === l.id ? LZ.pending : JSON.parse(JSON.stringify(l)); }
     LZ.err = ''; route();
   }));
   $$('.ls-del', main).forEach(b => b.addEventListener('click', async () => {
@@ -8229,13 +8246,14 @@ function bindLeases(main, im) {
   bindLsApply(main, im);
   bindLsInv(main, im);
   const box = $('.ls-edit-box', main); if (!box || !LZ.edit) return;
+  const mine = LZ.edit;          // (a field taken from the page while the cursor is in it still says "change": closed by then, nothing of it)
   const read = el => { let v = el.type === 'checkbox' ? el.checked : el.value; if (el.dataset.num) v = v === '' ? null : numIn(v); return v; };
   box.addEventListener('input', e => {
-    const el = e.target; if (!el.dataset || !el.dataset.lf || el.type === 'checkbox' || el.tagName === 'SELECT') return;
+    const el = e.target; if (!el.dataset || !el.dataset.lf || el.type === 'checkbox' || el.tagName === 'SELECT' || LZ.edit !== mine) return;
     const v = read(el); if (!Number.isNaN(v)) setp(LZ.edit, el.dataset.lf, v);
   });
   box.addEventListener('change', e => {
-    const el = e.target; if (!el.dataset || !el.dataset.lf) return;
+    const el = e.target; if (!el.dataset || !el.dataset.lf || LZ.edit !== mine) return;
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.num) { v = v === '' ? null : numIn(v); if (Number.isNaN(v)) { el.classList.add('invalid'); return; } el.classList.remove('invalid'); }
     setp(LZ.edit, el.dataset.lf, v);

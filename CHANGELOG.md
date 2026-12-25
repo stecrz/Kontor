@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.352 (2026-12-25 21:21)
+- Mietverträge: eine eingetragene Mieterhöhung geht nicht mehr verloren, wenn kurz davor noch etwas am Vertrag geändert wurde
+- Mietverträge: gleich nach einer Eingabe geschlossen und wieder geöffnet, bleibt die Eingabe erhalten
+
 ## 3.18.351 (2026-12-25 21:17)
 - Planung: Parameter geordnet – Modell zuerst, Annahmen in einer Zeile, Seltenes zugeklappt
 - Planung: jede Änderung speichert sich selbst, „Rückgängig“ nimmt sie nacheinander zurück
