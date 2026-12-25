@@ -51,6 +51,27 @@ def company(raw) -> Dict[str, str]:
     return out
 
 
+def company_now(raw, ledger=None) -> Dict[str, str]:
+    """The details as a letter made now takes them: the bank from the account chosen in MoneyMoney (IBAN, and BIC where
+    MoneyMoney holds one) as read now -- as typed where none is chosen or its UUID is not found (never another account by its
+    name: a tenant would pay into it). The bank's name stays as typed (MoneyMoney names none)."""
+    comp = company(raw)
+    if comp["account"] and ledger is not None:
+        uid = comp["account"].split("|", 1)[0].strip()          # (by its UUID only -- never another account of the same name)
+        a = ledger.accounts.get(uid.lower()) or ledger.accounts.get(uid) or ledger.accounts.get(uid.upper())
+        if a is not None and not a.group and a.iban:
+            comp["iban"] = "".join(a.iban.split()).upper()
+            bic = (a.bank_code or "").strip().upper()
+            if re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", bic):
+                comp["bic"] = bic
+    return comp
+
+
+def ibans(config: dict, ledger=None) -> Dict[str, str]:
+    """The account each area's letters name, by the area's id ("" where none)."""
+    return {str(b.get("id")): company_now(b.get("letterhead"), ledger)["iban"] for b in (config or {}).get("areas") or [] if isinstance(b, dict)}
+
+
 def missing(c: Dict[str, str], invoice: bool = True) -> List[str]:
     """What an invoice (else a letter: name and address) needs and the company's details lack (the fields' names); empty: it
     can be made."""
@@ -657,6 +678,91 @@ def index_letter(c: Dict[str, str], lease: dict, prop: dict, month: str, made: d
     let.para(" ".join(said))
     let.closing()
     return let.finish()
+
+
+# -- a reminder of rent in arrears -----------------------------------------------------------------------------------------------
+def stage(level: int) -> str:
+    """What a letter of this level is called: a reminder first, then the Mahnungen, counted from the second on."""
+    return "Zahlungserinnerung" if level <= 0 else "Mahnung" if level == 1 else "%d. Mahnung" % level
+
+
+def reminder_letter(c: Dict[str, str], lease: dict, prop: dict, fig: dict, made: date, preview: bool = False, fonts=None, logo=None) -> bytes:
+    """The reminder (or Mahnung) of a lease's rent in arrears, made on the day made, from its figures (arrears.figures): the open
+    months with the day each had to be paid by, what came in and what is open, the sum, the day to pay by, into which account and
+    with which text; up to when payments are counted; that it is void where already paid; that it defers nothing. A Mahnung names
+    the reminders before, which months they were about (a new one is said apart), and that the rent, due by the calendar, is in default without one (§ 286 (2) No. 1 BGB). Interest and costs
+    only where the user chose them, each with its ground and reckoning. No threat of a termination or a court. ValueError
+    "reminder.company" / "reminder.iban" / "reminder.recipient" where the company's details lack name, address or account, or the
+    lease the tenant or their address (or they take more than the window holds)."""
+    if missing(c, invoice=False):
+        raise ValueError("reminder.company")
+    if not c["iban"]:
+        raise ValueError("reminder.iban")
+    what = stage(fig["level"])
+    let = Letter(c, made, what, lease.get("tenant") or "", fonts, logo)
+    try:
+        to = recipient(lease, let.fonts[0])
+    except ValueError:
+        raise ValueError("reminder.recipient") from None
+    let.address(to)
+    let.date_line()
+    let.title((INDEX_PREVIEW + ": " if preview else "") + what)
+    units = ", ".join(u["name"] for u in lease.get("units") or [] if u.get("name"))
+    let.refs([("Bezug", "Mietvertrag" + (" " + lease["contract"] if lease.get("contract") else "") + " (Beginn %s)" % month_de(lease["start"])),
+              ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units)])
+    let.para("Sehr geehrte Damen und Herren,", after=8)
+    ms = fig["months"]
+    known = "Zahlungseingänge bis zum %s sind berücksichtigt." % _dmy(fig["seen_to"])          # (the day before the bank was asked: whole)
+    lacks = lambda xs: "nicht" if not any(m["paid"] for m in xs) else "nicht vollständig" if len(xs) == 1 else "nicht oder nicht vollständig"
+    these = lambda xs: "die folgende Miete" if len(xs) == 1 else "die folgenden Mieten"
+    rents = lambda xs: ("die Miete für %s" if len(xs) == 1 else "die Mieten für %s") % _and([month_de(m["month"]) for m in xs])
+    told, new = [m for m in ms if m["reminded"]], [m for m in ms if not m["reminded"]]
+    if told and fig["earlier"]:
+        # each reminder named as what it was (noted by hand: no letter); a month none of them named is said apart
+        before = _and(["unserer %s vom %s" % ("Erinnerung" if x["by_hand"] else stage(x["level"]), _dmy(x["date"])) for x in fig["earlier"]])
+        let.para("trotz %s haben wir %s %s erhalten. %s%s" % (
+            before, rents(told) if new else these(told), lacks(told),
+            "Außerdem %s %s %s eingegangen. " % ("ist" if len(new) == 1 else "sind", rents(new), lacks(new)) if new else "", known), after=10)
+    else:
+        let.para("bei der Durchsicht unserer Konten haben wir festgestellt, dass wir %s %s erhalten haben. %s" % (these(ms), lacks(ms), known), after=10)
+    rows = [([month_de(m["month"]), _dmy(m["due"]), euro(m["gross"]), euro(m["paid"]), euro(m["open"])], "row") for m in ms]
+    rows.append((["Offene Miete", "", "", "", euro(fig["open"])], "total"))
+    let.table([("Monat", 0.26, "left"), ("Fällig am", 0.17, "right"), ("Miete", 0.19, "right"), ("Gezahlt", 0.19, "right"), ("Offen", 0.19, "right")], rows)
+    parts = [LABELS[k] for k in ("utilities", "heating", "other") if any((leases.rent_in(lease, m["month"]) or {}).get(k) for m in ms)]
+    incl = (["der vereinbarten " + _and([p + "en" if p.endswith("ung") else "sonstigen Entgelte" for p in parts])] if parts else []) + \
+        (["der Umsatzsteuer"] if lease.get("vat") == "taxable" else [])
+    if incl:
+        let.para("Die Miete versteht sich einschließlich %s." % " und ".join(incl))
+    if fig["interest_rows"]:
+        points = "5 Prozentpunkte" if fig["interest_kind"] == "consumer" else "9 Prozentpunkte"
+        let.para("Außerdem machen wir Verzugszinsen geltend, nach § 288 Abs. %s BGB %s über dem Basiszinssatz (§ 247 BGB), taggenau vom Tag nach der "
+                 "Fälligkeit bis zum %s. Die Miete ist nach dem Kalender bestimmt; einer Mahnung bedarf es für den Verzug nicht (§ 286 Abs. 2 "
+                 "Nr. 1 BGB)." % ("1" if fig["interest_kind"] == "consumer" else "2", points, _dmy(fig["interest_until"])), after=10)
+        rows = [(["%s/%s" % (r["month"][5:7], r["month"][:4]), euro(r["open"]), "%s – %s" % (_dmy(r["from"]), _dmy(r["to"])), "%d" % r["days"],
+                  ("%.2f %%" % r["rate"]).replace(".", ","), euro(r["amount"])], "row") for r in fig["interest_rows"]]
+        rows.append((["Zinsen", "", "", "", "", euro(fig["interest"])], "subtotal"))
+        let.table([("Monat", 0.12, "left"), ("Offen", 0.19, "right"), ("Zeitraum", 0.32, "right"), ("Tage", 0.09, "right"), ("Zinssatz", 0.13, "right"),
+                   ("Zinsen", 0.15, "right")], rows)
+    if fig["total"] != fig["open"]:
+        rows = [("Offene Miete", fig["open"], "row")]
+        rows += [("Verzugszinsen bis %s" % _dmy(fig["interest_until"]), fig["interest"], "row")] if fig["interest"] else []
+        rows += [("Auslagen für Porto und Papier", fig["costs"], "row")] if fig["costs"] else []
+        rows += [("Pauschale nach § 288 Abs. 5 BGB", fig["flat"], "row")] if fig["flat"] else []
+        let.f.room(13 * len(rows) + 23)                          # (what the sum is made of beside it, on one page)
+        let.amounts(rows + [("Gesamtbetrag", fig["total"], "total")])
+    elif fig["level"]:
+        let.para("Die Miete ist nach dem Kalender bestimmt; einer Mahnung bedarf es für den Verzug nicht (§ 286 Abs. 2 Nr. 1 BGB).")
+    let.para("Bitte überweisen Sie %s bis zum %s auf unser Konto %s%s mit dem Verwendungszweck „%s“." % (
+        euro(fig["total"]), _dmy(fig["until"]), _iban(c["iban"]), " (%s)" % c["bank"] if c["bank"] else "", fig["purpose"]))
+    let.para("Dieses Zahlungsziel ist keine Stundung: Die Fälligkeit der Miete bleibt unverändert.")
+    let.para("Falls Sie bereits gezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos. Sind Sie mit einer Forderung nicht "
+             "einverstanden, melden Sie sich bitte bei uns.")
+    let.closing()
+    return let.finish()
+
+
+def _and(items: List[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " und " + items[-1]
 
 
 # -- a letter of made-up content: how the company's letters look ------------------------------------------------------------

@@ -78,7 +78,7 @@ def saved_work():
 
 
 NIGHT_TESTS = ("tests/test_fuzz.py tests/test_cashflow.py tests/test_scenarios.py tests/test_worlds.py tests/test_rule_worlds.py tests/test_valuation.py tests/test_categories.py "
-               "tests/test_clickpaths.py tests/test_data_worlds.py tests/test_sequences.py tests/test_settings_values.py tests/test_attacks.py tests/test_passkeys.py tests/test_harden.py tests/test_receipt_text.py tests/test_letters.py tests/test_growth.py tests/test_einvoice_read.py tests/test_vat_rent.py")      # what nightly.yml runs (fixed + new cases)
+               "tests/test_clickpaths.py tests/test_data_worlds.py tests/test_sequences.py tests/test_settings_values.py tests/test_attacks.py tests/test_passkeys.py tests/test_harden.py tests/test_receipt_text.py tests/test_letters.py tests/test_arrears.py tests/test_growth.py tests/test_einvoice_read.py tests/test_vat_rent.py")      # what nightly.yml runs (fixed + new cases)
 
 # (one line each from here on: two chats that add a file at the same time do not meet in one line)
 NIGHT_TESTS += " tests/test_quick_find.py"
