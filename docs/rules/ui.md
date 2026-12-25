@@ -110,7 +110,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   (`test_tour`, `BIG_LISTS`: eine neue große Liste dort eintragen; frei sind nur Freitexte wie der Verwendungszweck). Breiten aus dem
   Inhalt aller Zeilen, nicht nur der gezeigten (`umsLevels`, `tx_usual` – beim Scrollen und Suchen springt nichts); ein
   Kategoriepfad verliert seine oberen Glieder, nie das letzte (`umsPath`: im Dokument bleibt der ganze Pfad, für Kopieren und
-  VoiceOver); am iPhone eine zweite, graue Zeile statt weiterer Spalten.
+  VoiceOver); am iPhone eine zweite, graue Zeile statt weiterer Spalten. Viele fast gleiche Zeilen (Raten eines Darlehens): eine Zeile
+  mit Zeitraum und Summe, die sich aufklappt (`bkGroups`, `BK_GROUP`) – nie, was der Nutzer einzeln ansehen soll; ist darin etwas zu
+  prüfen, beginnt sie aufgeklappt.
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben

@@ -15,7 +15,7 @@ Buchungen nötig." when nothing). A red pill beside the heading: writing stopped
 Columns: checkbox (only while waiting, at the Mac or on an added iPhone: ticked = booked on approval, unticked = left out this time and keeps
 waiting); Datum = the booking date it gets (for loans editable; for a mirrored booking whose credit the bank data leave open, one of its possible days to choose via ✎ – see the note; a day
 chosen holds the others, whose days are shown as recalculated for it; approved, it is booked only on the day shown); Konto = the offline account booked into, its area small below;
-Art (on a narrow screen: small below the area, not a column of its own): "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
+Art: "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
 reversed sign); "Zinsen" = one month's interest on the loan account (negative for a debt: it grows; positive for a receivable);
 "Wertanpassung" = participation account: the difference between its target (share × the company's net worth) and its balance on
 that day; "Kontenspiegel" = a booking of the source account copied with reversed sign (a payment between two areas: dated on
@@ -23,8 +23,19 @@ the day its money came into the other side's bank account); "Gegenbuchung" = a p
 with reversed sign into the rule's offline account on the payment's day (e.g. a contribution into a capital account) – never
 booked by Kontor on its own, also in "Vollautomatisch": it always waits here. Betrag = € with cents, green positive, red
 negative; struck through when "entfällt". Last column: pencil (change) and ✕ (do not book – moves it to "Nicht gebucht").
+Many of one loan or participation stand in one row that unfolds: bookings.list.group.
+On the iPhone two lines instead of columns: text and amount; below day, account (its area only when another area has an account of
+that name), kind and – while waiting – the category's last name. In an unfolded row the day and kind lead, the text stands below.
 Leaving out or changing a booking moves every later balance of that account, so Kontor recalculates the list at once (nothing is
 booked by that) and books exactly the amounts shown; if MoneyMoney changed meanwhile, it books nothing and shows the new ones.
+
+### bookings.list.group — Zeile für mehrere Buchungen
+Five or more bookings of one loan (repayment and interest) or value adjustments of one participation, from the same rule, stand in
+one row that unfolds (triangle; a click anywhere on the row): Datum = the first and the last day, Konto = the account, which is not
+repeated below, Betrag = the sum of what is ticked (nothing ticked: of all), Text = "N Buchungen" ("n von N Buchungen" when some are
+unticked), beside it the sum per kind, below the rule · the categories they get. Its checkbox chooses or leaves out all of them (a
+dash: some). It starts folded – unfolded when one of them is to be checked ("prüfen"). Mirrored and counter bookings always stand
+alone: each is another payment.
 
 ### bookings.list.text — Text
 The purpose the booking gets in MoneyMoney, shown without Kontor's mark (#kontor-…, added when booked). By default: repayment
@@ -32,7 +43,8 @@ The purpose the booking gets in MoneyMoney, shown without Kontor's mark (#kontor
 (month, rate, base = the debt the interest is computed on: yearly model the debt on 31 Dec of the year before, monthly model the
 debt at the end of the month before); value "Anteilswertanpassung: 40 % × 133.000,00 € (Wert <company>) = 53.200,00 €" (share ×
 company value = the target balance – the amount booked is only the difference to the current balance); mirror "<original text> ·
-gespiegelt von <account>"; counter booking "<payment's text> · Gegenbuchung zu <account the payment is on>". Grey line below: the rule's name · the category the booking gets.
+gespiegelt von <account>"; counter booking "<payment's text> · Gegenbuchung zu <account the payment is on>". Grey line below: the rule's name · the category the booking
+gets (in a row that unfolds: named in that row).
 Tags: "geändert" = changed here, not booked yet; "angepasst" = amount recalculated because another booking was left out or changed
 (the next value adjustment, for loans the later interest, makes up for it); "neu" = added by that recalculation (the difference that
 would otherwise stay open); "älter" (fully automatic mode only) = dated before the last check – backdated, or deleted again in
@@ -62,8 +74,8 @@ counterpart waits with it).
 ## bookings.created — Von Kontor angelegt N
 The bookings in MoneyMoney that carry Kontor's mark (bookings as Kontor makes them: no counterparty account, no booking text – not a
 bank payment whose sender wrote such a mark into its text) – read from MoneyMoney at every sync (Kontor keeps no list of its own), newest
-first; N = how many (at most 500; the table shows 300). Columns: Datum, Konto (area below), Art (from the mark; on a narrow screen
-below the account, as in the list above), Betrag (as it stands
+first; N = how many (at most 500; the table shows 300). Many of one loan or participation stand in one row that unfolds, with their
+sum, as in the list above. Columns (on the iPhone two lines, without the mark): Datum, Konto (area below), Art (from the mark), Betrag (as it stands
 in MoneyMoney now – a change made there counts), Text (purpose without the mark, else the counterparty), Markierung: #kontor-tx-<id>
 = repayment for the payment with that MoneyMoney id; #kontor-zins-2026-10 = interest for that month; #kontor-wert-20261104-1 = value
 adjustment of that day; #kontor-gk-<id> = mirror of the booking with that id; #kontor-gb-<id> = counter booking of the payment with that id.

@@ -465,6 +465,20 @@ TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b &&
 # a reference clicked: what it points to is marked, in view -- or Kontor says that the place is no longer on the page
 # Bilanz, Cashflow, Planung: the running month's head shows the day its figures stand at (never after the figures' own day), its
 # tooltip "Ist bis …"; no other column shows a day; a plan column's tooltip says "Plan"
+# Auto bookings: a loan's or participation's many bookings in one row that unfolds -- its sum that of the ticked ones (none ticked: of
+# all), its box what theirs say, folded as its triangle tells; a mirrored or counter booking never folded away
+BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')).replace(/[^\d.-]/g, '');
+  for (const t of document.querySelectorAll('#main .bk-table')) for (const g of t.querySelectorAll('tr.bk-g')) {
+    const rows = [...t.querySelectorAll('tr[data-in]')].filter(r => r.dataset.in === g.dataset.group), d = g.querySelector('.disc'), open = d.getAttribute('aria-expanded') === 'true', name = d.getAttribute('aria-label');
+    if (rows.length < BK_GROUP) out.push(name + ': nur ' + rows.length + ' Buchungen');
+    if (rows.some(r => r.hidden === open)) out.push(name + ': Dreieck und Zeilen passen nicht');
+    if (!/\|(loan|value)\|/.test(g.dataset.group)) out.push(name + ': falsche Art zusammengefasst');
+    const on = rows.filter(r => !r.classList.contains('off')), of = on.length ? on : rows, sum = of.reduce((a, r) => a + num((r.querySelector('.num .v') || r.querySelector('.num')).textContent), 0), said = num(g.querySelector('.num').textContent);
+    if (Math.abs(sum - said) > 0.005) out.push(name + ': Summe ' + said + ' statt ' + sum.toFixed(2));
+    const c = g.querySelector('.bk-gon'), xs = rows.map(r => r.querySelector('.bk-on')).filter(x => x && !x.disabled), n = xs.filter(x => x.checked).length;
+    if (c && (c.checked !== (n > 0 && n === xs.length) || c.indeterminate !== (n > 0 && n < xs.length))) out.push(name + ': Häkchen passt nicht (' + n + ' von ' + xs.length + ')');
+  }
+  return out; })()"""
 DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [...document.querySelectorAll('#main .bil-tbl thead th[data-key], #main table.cf-tbl thead th[data-key]')];
   if (!D || !D.actual_until || !ths.length || document.querySelector('#main .loading')) return [];
   const out = [], day = standDay(D), today = String(D.today || '').slice(0, 10);
@@ -807,7 +821,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Tab": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Kontenspiegel auf-/zugeklappt": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Buchungen aufgeklappt": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Tab": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Kontenspiegel auf-/zugeklappt": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0, "Seitenfenster mit Pfeiltaste": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
@@ -1069,6 +1083,8 @@ class Walk:
             return bad ? u.join(' → ') : null; })()""")
         if order:
             self.problem("Auto-Buchungen in anderer Reihenfolge: %s" % order)
+        for x in self.js(BK_GROUPS)[:3]:
+            self.problem("Auto-Buchungen, zusammengefasst: %s" % x)
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
         for x in self.js(CF_MARKS)[:3]:
@@ -1331,6 +1347,10 @@ class Walk:
             const b = bs.find(x => neu.has(x.closest('tr').dataset.key)) || bs[0]; if (!b) return null;
             const k = b.closest('tr').dataset.key, r = rs.find(x => x.k === k) || {v: {}};
             return [k, r.v.account_name || r.v.account || '', r.v.kind || '', !!r.new, rs.filter(x => x.k && !x.off && !x.gone && x.k !== k).map(x => x.k)]; }"""
+        # (a loan's many stand folded in one row: now and then unfolded first, else only those alone are in reach)
+        if random.Random("fold %d %d" % (self.c.seed, self.n)).random() < 0.7 and self.js("""(() => { const d = [...document.querySelectorAll('#main .bk-g .disc[aria-expanded=false]')].filter(x => x.getClientRects().length)[0]; if (!d) return false; d.click(); return true; })()"""):
+            self.note("Zeile mit mehreren Buchungen aufgeklappt")
+            self.count["Buchungen aufgeklappt"] += 1
         got = self.js("(%s)()" % pick)
         if not got:
             return

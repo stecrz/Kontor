@@ -11706,7 +11706,7 @@ class BrowserTest(unittest.TestCase):
                 # its tooltip names the setting it tells ("Aus" alone read as approval being off)
                 self.assertTrue(pg.get_attribute(".mode-chip", "title").startswith("Vollautomatisch buchen: " + ("An" if auto else "Aus")))
                 cells = pg.evaluate("""[...document.querySelectorAll('#main table.plain')].flatMap(tb => { const i = [...tb.querySelectorAll('thead th')].findIndex(th => th.textContent.trim() === 'Konto');
-                    return i < 0 ? [] : [...tb.querySelectorAll('tbody tr')].map(r => r.cells[i]).filter(Boolean).map(c => [c.firstChild && c.firstChild.textContent, (c.querySelector('.small.muted') || {}).textContent || '']); })""")
+                    return i < 0 ? [] : [...tb.querySelectorAll('tbody tr:not([data-in])')].map(r => r.cells[i]).filter(Boolean).map(c => [c.firstChild && c.firstChild.textContent, (c.querySelector('.small.muted') || {}).textContent || '']); })""")
                 self.assertTrue(cells and all(a in ("Privat", "Alpha GbR", "Beta GbR") for _, a in cells[:5]), cells[:5])      # each account with its area below it
                 self.assertIsNone(pg.query_selector("#run-dry"))              # checked at every sync, no button of its own
                 # the approval list with your selection: left out, recalculated (adjusted), new, not needed any more
@@ -12786,6 +12786,85 @@ class WaitsBrowserTest(unittest.TestCase):
             srv.shutdown()
 
 
+class BookingsInGroups(unittest.TestCase):
+    """Auto-Buchungen: a loan's many almost equal bookings in one row that unfolds -- its sum, its box, what is to be checked never
+    folded away; mirrored bookings always alone; the same rows at the iPhone on two lines."""
+
+    WORLD = """async part => { const L = {account: 'Darlehen Muster', account_name: 'Darlehen Muster', account_id: 'l1', rule: 'Rate Muster'}, M = {account: 'Beteiligung Muster', account_name: 'Beteiligung Muster', account_id: 'b1'};
+        const p = [], m2 = m => String(m).padStart(2, '0'), n = part.months;
+        for (let m = 1; m <= n; m++) p.push({...L, key: 'l1|#kontor-tx-' + m, kind: 'repayment', date: `2026-${m2(m)}-01`, amount: 1000.1, text: `Annuität 01.${m2(m)}.2026 von Musterkonto`, category: 'Darlehen / Tilgung', note: m === part.note ? 'Prüfen: …' : ''});
+        for (let m = 1; m <= n; m++) p.push({...L, key: 'l1|#kontor-zins-2026-' + m2(m), kind: 'interest', date: `2026-${m2(m)}-28`, amount: -400.05, text: `Zinsen ${m2(m)}/2026 · 3 % p.a. auf 160.000,00 €`, category: 'Darlehen / Zinsen'});
+        for (let m = 1; m <= 6; m++) p.push({...M, key: 'b1|#kontor-gk-' + m, kind: 'mirror', date: `2026-06-${m2(m)}`, amount: m, text: 'Spiegel ' + m, rule: 'Spiegel', category: ''});
+        for (let m = 1; m <= 4; m++) p.push({...M, key: 'b1|#kontor-wert-' + m, kind: 'value', date: `2026-07-${m2(m)}`, amount: m, text: 'Wert ' + m, rule: 'Anteil', category: ''});
+        const made = p.map(x => ({...x, purpose: x.text, mark: x.key.split('|')[1]})).reverse();
+        window.__runs = {last_run: {time: part.time, dry_run: true, proposals: p}, history_source: [], created_at: made, not_book: []};
+        if (!window.__api) { window.__api = api; api = async (path, b) => path === '/api/runs' ? window.__runs : path === '/api/bookings/plan' ? (window.__held = b.hold, {proposals: window.__runs.last_run.proposals.filter(x => !b.hold.includes(x.key)), waiting: []}) : window.__api(path, b); }
+        S.CFG.dry_run = true; if (location.hash !== '#bookings') go('#bookings'); await new Promise(r => setTimeout(r, 300)); await route(); await new Promise(r => setTimeout(r, 300)); }"""
+    LOOK = """() => { const t = document.querySelector("[data-ex='bookings.list'] .bk-table"), g = t.querySelector('tr.bk-g'); if (!g) return null;
+        const rows = [...t.querySelectorAll('tr[data-in]')], c = g.querySelector('.bk-gon');
+        return {groups: t.querySelectorAll('tr.bk-g').length, rows: rows.length, shown: rows.filter(r => r.getClientRects().length).length, open: g.querySelector('.disc').getAttribute('aria-expanded'),
+                sum: g.querySelector('.num').textContent, box: c.indeterminate ? 'some' : c.checked, n: document.querySelector('#sel-n').textContent, text: g.textContent}; }"""
+
+    def test_a_loans_bookings_in_one_row(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1360, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg); quiet(pg)
+                pg.evaluate(self.WORLD, {"months": 12, "time": "T-1"})
+                got = pg.evaluate(self.LOOK)          # 24 bookings of the loan folded: 12 × 1000.10 − 12 × 400.05; mirrored ones and four adjustments alone
+                self.assertEqual({k: got[k] for k in ("groups", "rows", "shown", "open", "sum", "box", "n")},
+                                 {"groups": 1, "rows": 24, "shown": 0, "open": "false", "sum": "7.200,60", "box": True, "n": "34"}, got)
+                self.assertIn("24 Buchungen", got["text"]); self.assertIn("12.001,20", got["text"]); self.assertIn("-4.800,60", got["text"]); self.assertIn("Darlehen › Tilgung", got["text"])
+                self.assertEqual(pg.evaluate("document.querySelectorAll(\".bk-made tr.bk-g\").length"), 1)
+                # unfolded with the keyboard; one left out: the box a dash, the sum of the ticked ones, still open after the list is worked out anew
+                pg.focus(".bk-g .disc"); pg.keyboard.press("Enter")
+                self.assertEqual(pg.evaluate("[document.activeElement.className, document.activeElement.getAttribute('aria-expanded')]"), ["disc", "true"])
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('tr[data-in]')].filter(r => r.getClientRects().length).slice(0, 3).map(r => r.dataset.key.split('#')[1])"),
+                                 ["kontor-tx-1", "kontor-zins-2026-01", "kontor-tx-2"])          # (by day: each month's two together)
+                pg.click("tr[data-key='l1|#kontor-tx-2'] .bk-on"); until(pg, "document.querySelector('.bk-g .num').textContent === '6.200,50'")
+                got = pg.evaluate(self.LOOK)
+                self.assertEqual([got[k] for k in ("shown", "open", "box", "n")], [24, "true", "some", "33"]); self.assertIn("23 von 24 Buchungen", got["text"])
+                # its box: all of them again, then none -- the others stay as they are
+                pg.click(".bk-gon"); until(pg, "document.querySelector('#sel-n').textContent === '34'"); self.assertEqual(pg.evaluate(self.LOOK)["box"], True)
+                pg.click(".bk-gon"); until(pg, "document.querySelector('#sel-n').textContent === '10'")
+                got = pg.evaluate(self.LOOK); self.assertEqual((got["box"], got["sum"]), (False, "7.200,60")); self.assertEqual(len(pg.evaluate("window.__held")), 24)
+                pg.click("#bk-all"); pg.click("#bk-all") if pg.evaluate("document.querySelector('#sel-n').textContent") == "0" else None
+                until(pg, "document.querySelector('#sel-n').textContent === '34'"); self.assertEqual(pg.evaluate(self.LOOK)["box"], True)
+                # a click on the row (not its box) folds it; redrawn by itself it stays as you left it
+                pg.click(".bk-g .bk-acct"); self.assertEqual(pg.evaluate(self.LOOK)["shown"], 0)
+                pg.evaluate("route()"); quiet(pg); self.assertEqual(pg.evaluate(self.LOOK)["shown"], 0)
+                # a new list in which one is to be checked: unfolded, that one not ticked, said in the row
+                pg.evaluate(self.WORLD, {"months": 12, "time": "T-2", "note": 5}); until(pg, "document.querySelector('#sel-n').textContent === '33'")
+                got = pg.evaluate(self.LOOK); self.assertEqual((got["shown"], got["box"]), (24, "some")); self.assertIn("prüfen", got["text"])
+                # few: no group (two months: four rows)
+                pg.evaluate(self.WORLD, {"months": 2, "time": "T-3"}); self.assertIsNone(pg.evaluate(self.LOOK)); self.assertEqual(pg.evaluate("document.querySelectorAll('tr.bk-g').length"), 0)
+                # turned to the iPhone's width: two lines, the kind and day lead in the group; what you change is changed there as well
+                pg.evaluate(self.WORLD, {"months": 12, "time": "T-4"}); pg.set_viewport_size({"width": 390, "height": 844}); until(pg, "!!document.querySelector('.bk-l2')"); quiet(pg)
+                self.assertEqual(pg.evaluate(self.LOOK)["shown"], 24)          # (unfolded since T-2)
+                pg.click(".bk-g .bk-l1"); self.assertEqual(pg.evaluate(self.LOOK)["shown"], 0); pg.click(".bk-g .bk-l1"); self.assertEqual(pg.evaluate(self.LOOK)["shown"], 24)
+                self.assertEqual(pg.evaluate("[...document.querySelector(\"tr[data-key='l1|#kontor-tx-2']\").querySelectorAll('.bk-l1, .bk-l2 > .small')].map(x => x.textContent.trim())"), ["01.02.26 · Rate (Tilgung)1.000,10", "Annuität 01.02.2026 von Musterkonto"])
+                self.assertEqual(pg.evaluate("document.querySelector(\"tr[data-key='b1|#kontor-gk-2'] .bk-l2\").textContent.trim().split('✕')[0]"), "02.06.26 · Beteiligung Muster · Kontenspiegel")
+                self.assertTrue(pg.evaluate("(w => w.scrollWidth <= w.clientWidth)(document.querySelector('.bk-table').closest('.wrap'))"))
+                pg.click("tr[data-key='l1|#kontor-tx-2'] .bk-edit"); pg.fill("tr[data-key='l1|#kontor-tx-2'] .bk-b", "900"); pg.keyboard.press("Tab")
+                until(pg, "document.querySelector('.bk-g .num').textContent === '7.100,50'"); self.assertEqual(pg.evaluate("BOOK.edits['l1|#kontor-tx-2'].amount"), 900)
+                self.assertTrue(pg.evaluate("(w => w.scrollWidth <= w.clientWidth)(document.querySelector('.bk-table').closest('.wrap'))"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
+
+
 class BookedWhileLookedAt(unittest.TestCase):
     """Auto-Buchungen is open and a sync books by itself: the page shows what it booked at once -- not only when the report has been
     calculated (it reads the check itself, /api/runs), and not lost where the side panel was open or a field typed in meanwhile."""
@@ -12824,7 +12903,7 @@ class BookedWhileLookedAt(unittest.TestCase):
                     self.assertEqual((res["status"], store.load("state.json")["last_run"]["written"] > 0), ("ok", True), res)
                     until(pg, head + ".includes('gebucht')", 20)
                     self.assertTrue(app.bericht_status()["running"])
-                    self.assertIn("777,00", pg.inner_text("[data-ex='bookings.list'].wrap"))
+                    self.assertIn("777,00", pg.text_content("[data-ex='bookings.list'].wrap"))
                     self.assertEqual(pg.evaluate("document.querySelector('.bk-made').textContent.includes('777,00')"), True)
                     # drawn once for one check, however often the status is asked
                     pg.evaluate("document.querySelector('.mode-chip').__same = 1; (async () => { for (let i = 0; i < 3; i++) await pollStatus(); })()")
@@ -20485,19 +20564,26 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.goto(url); self._sign_in(pg, first=True)
                 in_view = """sel => { const w = document.querySelector(sel).closest('.wrap'), r = w.getBoundingClientRect();
                     return [...w.querySelectorAll('tbody tr')].slice(0, 12).every(tr => { const c = tr.querySelector('td.num'); return c && c.getBoundingClientRect().right <= r.right + 1 && c.getBoundingClientRect().left >= r.left; }); }"""
-                # scrolled sideways, the first heading stays above its own column (it stood still above the amounts)
-                with_head = """sel => { const t = document.querySelector(sel), w = t.closest('.wrap'); w.scrollLeft = 120; const th = t.tHead.rows[0].cells[0], td = t.tBodies[0].rows[0].cells[0];
-                    const ok = w.scrollLeft > 50 && Math.abs(th.getBoundingClientRect().left - td.getBoundingClientRect().left) < 1.5; w.scrollLeft = 0; return ok; }"""
+                # scrolled sideways, the first heading stays above its own column (it stood still above the amounts) -- these lists fit now: made
+                # wider for the check, as a column chosen or drawn wider would
+                with_head = """sel => { const t = document.querySelector(sel), w = t.closest('.wrap'); t.style.minWidth = w.clientWidth + 200 + 'px'; w.scrollLeft = 120; const th = t.tHead.rows[0].cells[0], td = t.tBodies[0].rows[0].cells[0];
+                    const ok = w.scrollLeft > 50 && Math.abs(th.getBoundingClientRect().left - td.getBoundingClientRect().left) < 1.5; w.scrollLeft = 0; t.style.minWidth = ''; return ok; }"""
                 # --- Umsätze: date, name with the account below it and the amount in view
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                 self.assertTrue(pg.evaluate(in_view, "#ums-table")); self.assertTrue(pg.evaluate("(w => w.scrollWidth <= w.clientWidth)(document.querySelector('#ums-table').closest('.wrap'))"))          # (no wider than its room: nothing to scroll sideways)
+                self.assertTrue(pg.evaluate(with_head, "#ums-table"))
                 # (the account no column of its own at the iPhone, unless chosen: below the name)
                 self.assertEqual(pg.evaluate("[!!document.querySelector('#ums-table td.ums-acc'), getComputedStyle(document.querySelector('#ums-table .ums-account-m')).display]"), [False, "block"])
                 self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.ums-hits .uh-k'); return !document.querySelector('.ums-hits .hq') && n.getClientRects().length === 1; })()"))          # the count in one line, no "?"
-                # --- Auto-Buchungen: the kind below the account, the amount in view -- in both lists
+                # --- Auto-Buchungen: two lines a booking, the amount in view, nothing to scroll sideways -- in both lists, unfolded too
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".bk-made tbody tr"); quiet(pg)
-                self.assertTrue(pg.evaluate(in_view, "[data-ex='bookings.list'] .bk-table")); self.assertTrue(pg.evaluate(in_view, ".bk-made .bk-table")); self.assertTrue(pg.evaluate(with_head, ".bk-made .bk-table"))
-                self.assertEqual(pg.evaluate("[getComputedStyle(document.querySelector('.bk-table td.bk-art')).display, getComputedStyle(document.querySelector('.bk-table .bk-art-m')).display, getComputedStyle(document.querySelector('.bk-made')).maxHeight]"), ["none", "block", "none"])
+                pg.evaluate("document.querySelectorAll('.bk-g .disc').forEach(d => d.click())")
+                for sel in ("[data-ex='bookings.list'] .bk-table", ".bk-made .bk-table"):
+                    self.assertEqual(pg.evaluate("""sel => { const t = document.querySelector(sel), w = t.closest('.wrap'), r = w.getBoundingClientRect(), rows = [...t.querySelectorAll('tbody tr')].filter(x => x.getClientRects().length);
+                        return [rows.length > 5, w.scrollWidth <= w.clientWidth, rows.every(x => { const c = x.querySelector('.num').getBoundingClientRect(); return c.right <= r.right && c.left >= r.left; }),
+                                Math.max(...[...t.querySelectorAll('tr[data-in]')].map(x => x.offsetHeight)) <= 50, !!t.querySelector('td.bk-art')]; }""", sel), [True, True, True, True, False], sel)
+                self.assertTrue(pg.evaluate(with_head, ".bk-made .bk-table"))
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.bk-made')).maxHeight"), "none")
                 # --- Cashflow: every name of the table whole, with its "?" (the short names left out); Planung: results break as there
                 pg.evaluate("location.hash = '#cashflow'"); pg.wait_for_selector(".cf-names tbody td"); quiet(pg)
                 got = pg.evaluate("""[[...document.querySelectorAll('.cf-names tbody td')].filter(td => td.scrollWidth > td.clientWidth).map(td => td.textContent.trim()),

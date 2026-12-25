@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.335 (2026-12-25 19:12)
+- Auto-Buchungen: am iPhone zwei Zeilen je Buchung, Text ganz lesbar
+- Auto-Buchungen: viele fast gleiche Raten eines Darlehens in einer Zeile, aufklappbar, zusammen aus- und abwählbar
+
 ## 3.18.334 (2026-12-25 19:03)
 - Einrichtung: der nächste nötige Schritt groß oben, mit Fortschritt; Optionales getrennt darunter
 - Einrichtung: abschließen nennt, was noch fehlt, als Links

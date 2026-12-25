@@ -1857,6 +1857,10 @@ anhängen – nie löschen.
     Datum, ganzer Pfad. Eine gezogene Breite gilt weiter wie gezogen. Am iPhone zwei Zeilen je Umsatz statt Spalten außerhalb des
     Bildes. Selbst entschieden (zurückzunehmen auf Wunsch): am Mac bleibt es eine Zeile (zwei wären ein Viertel höher); die
     Kontenliste bleibt 290 px breit (2026-12-13 so gewünscht) und lässt sich wie bisher ziehen und ausblenden. (umgesetzt in 3.18.328)
+  - **Auto-Buchungen**: am iPhone zwei Zeilen je Buchung (Text und Betrag; darunter Tag, Konto, Art). Fast gleiche Buchungen – Tilgung
+    und Zinsen eines Darlehens, Wertanpassungen einer Beteiligung – ab fünf in einer aufklappbaren Zeile mit Zeitraum und Summe, auch
+    am Mac und unter „Von Kontor angelegt“; Spiegel- und Gegenbuchungen nie (jede steht für eine andere Zahlung), und was zu prüfen
+    ist, steht aufgeklappt. (umgesetzt in 3.18.335)
 - **Suche: Klammern, Und vor Oder, entweder–oder** (Nutzer, 2026-12-19: „Bau auch Klammern für die Oder-Gruppen in der Suche. Und
   bindet stärker als Oder. Es sollte auch ein exklusives Oder geben, also entweder A oder B aber nicht beides“): bisher band „|“
   enger als die Wörter nebeneinander (`a | b c` = (a oder b) und c, wie bei Google). Jetzt wie in Logik und SQL: nebeneinander vor
