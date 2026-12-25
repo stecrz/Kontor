@@ -11464,6 +11464,7 @@ class BrowserTest(unittest.TestCase):
                 # sensitivity of the variant below, its figure switched; back under Kalkulation the typed price still there
                 pg.once("dialog", lambda d: d.accept("Variante")); pg.click("#im-kalk-new")
                 until(pg, "(S.CFG.real_estate[0].calcs || []).length === 2 && IM.kalk === S.CFG.real_estate[0].calcs[1].id")
+                until(pg, "document.querySelectorAll('#im-kalk option').length === 2")          # (its own form drawn: until then the first one's stands there, what is typed goes with it)
                 pg.wait_for_selector("input[data-p='purchase_price']"); pg.fill("input[data-p='purchase_price']", "1650000")
                 pg.click(".tabs button[data-t='compare']"); pg.wait_for_selector("[data-ex='properties.compare.scenarios'] table.im-cmp")
                 heads = [h.strip() for h in pg.eval_on_selector_all(".im-cmp thead th", "a => a.map(x => x.innerText)")]

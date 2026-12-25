@@ -6977,6 +6977,29 @@ class VatReturn(unittest.TestCase):
                 got = core.import_package(mine, p_, None, mode)[0]["tax"]
                 self.assertEqual((got["vat_filed"], got["year_of"]), (mine["tax"]["vat_filed"], {"13": 2027}), mode)
 
+    def test_random_sales_paid_around_the_turn_of_the_year(self):
+        """Rent paid months late or early around two turns of the year, its text naming any month: each year's return holds
+        exactly the sales whose month of service it is -- one or two months before the payment where the text names it, else
+        the month paid -- also those paid in January and February of the year after, which a return must not leave out."""
+        import vat
+        for seed in F.fuzz_seeds("Umsatzsteuer: Einnahmen um den Jahreswechsel"):
+            rnd, txs, want = random.Random("turn %s" % seed), [], {}
+            for n in range(1, rnd.randrange(2, 25)):
+                day = date(2025, 10, 1) + timedelta(days=rnd.randrange(0, 560))
+                back = rnd.choice([-2, -1, 0, 1, 1, 2, 2, 3, 4])
+                m = day.year * 12 + day.month - 1 - back
+                named = rnd.random() < 0.8
+                txs.append((n, "kk", day, round(rnd.uniform(1, 3000), 2), {"cat": self.RENT, "purpose": "Miete %02d/%d" % (m % 12 + 1, m // 12) if named else "Miete"}))
+                of = m if named and back in (1, 2) else day.year * 12 + day.month - 1
+                want.setdefault(of // 12, {}).setdefault("%04d-%02d" % (of // 12, of % 12 + 1), []).append(n)
+            with self.subTest(seed=seed), F.case(seed):
+                cfg = self.cfg({}, mode="monthly", basis="soll")
+                rows = self.rows(txs, cfg)
+                for year in range(2024, 2029):
+                    got = vat.build_vat(rows, year, vat.settings(cfg, "m"), {}, {}, {}, date(2027, 6, 1))
+                    self.assertEqual({p["key"]: sorted(x["id"] for x in p["rows"]) for p in got["periods"] if p["rows"]}, want.get(year, {}), year)
+                    self.assertEqual(sum(c["count"] for c in got["rates"]), sum(len(v) for v in want.get(year, {}).values()), year)
+
     def test_random_vat_returns(self):
         """Random payments of an area over three years -- sales and costs at random rates (yours or proposed), invoices with and
         without a date, texts naming a month --, a random mode, basis, extension, figures marked filed and a random day; payments

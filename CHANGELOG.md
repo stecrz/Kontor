@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.310 (2026-12-25 06:10)
+- Steuer: Die Umsatzsteuer-Voranmeldung und die Hinweise dazu unter „Offen“ rechnen bei vielen Umsätzen mehrfach schneller, mit denselben Zahlen
+
 ## 3.18.309 (2026-12-25 05:47)
 - Übersicht: Unter „Offen“ weist Kontor von selbst auf fällige, überfällige und nach der Abgabe geänderte Umsatzsteuer-Voranmeldungen hin, auf Zinsbindungen, die in den nächsten zwölf Monaten enden, und wenn die Zahlungsmittel laut Planung unter null fallen
 - Einstellungen: Unter Allgemein schaltest du jeden dieser Hinweise einzeln aus

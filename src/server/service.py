@@ -262,7 +262,13 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
 
 
 def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
-    """The VAT return of one area for each period of the year (vat.build_vat) -- from its payments (tax.area_rows), your rates,
+    """The VAT return of one area and year (vat_returns)."""
+    got = vat_returns(app, area_id, [year])
+    return got[year] if got else None
+
+
+def vat_returns(app: "App", area_id: str, years: List[int]) -> Optional[Dict[int, dict]]:
+    """The VAT return of one area for each period of each of these years (vat.build_vat), its payments read once -- from its payments (tax.area_rows), your rates,
     the invoice dates of its receipts that are invoices (the kind yours, else as its text proposes it; a date only as you entered it
     -- one left empty stays empty, the payment then counts by the day booked and the page says so). None: no such area;
     {"settings": None}: it files none."""
@@ -274,7 +280,7 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
         return None
     sett = vat_mod.settings(app.config, area_id)
     if sett is None:
-        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year)}
+        return {y: {"year": y, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(y)} for y in years}
     st = app.config.get("tax") or {}
     rows, fx = tax_mod.area_rows(app.ledger, app.config, area, account_roles(app.ledger, app.config))
     bl = Belege(app.store, app.config)
@@ -283,9 +289,10 @@ def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
     for e in bl.entries():
         if isinstance(e.get("tx_id"), int) and kind_of(e, hints.get(e.get("id"))) == "invoice":
             invoices.setdefault(e["tx_id"], []).append(str(e.get("invoice_date") or ""))
-    out = vat_mod.build_vat(rows, year, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
-                            st.get("vat_of") or {})
-    out["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
+    out = {y: vat_mod.build_vat(rows, y, sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(),
+                                st.get("vat_of") or {}) for y in years}
+    for got in out.values():
+        got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
     return out
 
 
@@ -300,7 +307,7 @@ def reminders_of(app: "App") -> dict:
         for area in bereiche_for(app.ledger, app.config):
             if vat_mod.settings(app.config, area["id"]) is None:
                 continue
-            periods = [p for y in (today.year - 1, today.year) for p in (vat_return(app, area["id"], y) or {}).get("periods") or []]
+            periods = [p for got in (vat_returns(app, area["id"], [today.year - 1, today.year]) or {}).values() for p in got["periods"]]
             due = reminders.vat_due(periods, filed.get(area["id"]))
             if any(due.values()):
                 out["vat"].append(dict(due, area=area["id"], name=area["name"]))

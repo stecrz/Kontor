@@ -245,6 +245,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
                                 "uncategorized": 0} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
+    of_path: Dict[str, Tuple[str, str, bool]] = {}            # (a category's choice, worked out once: the same for each of its payments)
     for t, what, path in rows:
         if what == "interest":
             continue
@@ -258,7 +259,9 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             sd, rate = mark.split(":") if ":" in mark else ("out" if t.amount > 0 else "in", "none")
             proposed = False
         else:
-            sd, rate, proposed = choice_of(path, chosen, side[path] > 0)
+            if path not in of_path:
+                of_path[path] = choice_of(path, chosen, side[path] > 0)
+            sd, rate, proposed = of_path[path]
         out = sd == "out"                                      # sales (else input tax)
         fix = mark in ("17", "17u")                            # a correction under § 17: in the month it is paid
         day, by = t.booking_date, "17" if fix else "booking"
@@ -269,6 +272,8 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         elif fix:
             pass
         elif out and sett["basis"] == "soll":
+            if not 1 <= (t.booking_date.year - year) * 12 + t.booking_date.month <= 14:       # (its text names one of the two months before at most:
+                continue                                       # paid outside the year and the two months after it, it is none of this year's -- not read)
             m = _text_month(t)
             if m:
                 day, by = m, "text"
