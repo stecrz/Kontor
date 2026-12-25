@@ -224,6 +224,9 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   von der gezeichneten Seite – wird unter ihrem Namen gefunden, jede Stelle geöffnet, markiert und im Bild, ohne etwas zu ändern;
   jede Art von Daten, Tippfehler, Umlaute; Tasten, VoiceOver, iPhone; zuletzt Geöffnetes; gesperrt nichts; Tempo je Buchstabe. In den
   Datenwelten `SEEK_ALL`, in den Klickpfaden `do_seek`)
+- `test_quick_find` (Umsätze und Belege der Schnellsuche: jede zufällige Suche – Wörter, Teile, Beträge, Tage, die Zeichen der Seite – findet genau,
+  was die Umsatzseite Zeile für Zeile findet; Beträge und Tage, wie man sie schreibt; Tippfehler; Belege; Unsinn; 100.000 Umsätze unter
+  50 ms. In den Datenwelten `check_quick_find`)
 - `test_clickpaths` (Klickpfade: Seiten, Dialoge, Seitenfenster und Bezüge – Rechtsklick, „Im Chat fragen“, zurück per Klick – in
   wechselnder Reihenfolge, hell/dunkel, Mac/iPhone, Chromium/WebKit, auf wechselnden Welten: Testwelt, Demo, Zufallswelt aus
   `test_worlds`, leeres Kontor; nachts auf dem Mac etwa jeder dritte Fall in einem Stand-in der Mac-App (`SHELL`: Streifen zum

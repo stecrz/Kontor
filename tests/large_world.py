@@ -381,6 +381,7 @@ def requests(info: dict) -> List[str]:
            "/api/categories/positions", "/api/categories/written", "/api/categories/conflicts",
            "/api/transactions?limit=300", "/api/transactions?limit=300&entity=" + q(big), "/api/transactions?limit=300&q=" + q(named(42) + " GmbH"),
            "/api/transactions?limit=300&q=nirgends-zu-finden", "/api/transactions?limit=300&year=%s&entity=%s" % (y, q(big)),
+           "/api/find?q=" + q(named(42) + " GmbH"), "/api/find?q=1.200", "/api/find?q=nirgends-zu-finden",
            "/api/transactions/balance?accounts=" + info["account"], "/api/transactions/balance?accounts=" + ",".join(info["accounts"]),
            "/api/history?account=" + info["account"], "/api/price_index?area=%s&from=2016-06&to=%s-06" % (q(home), y),
            "/api/vat/rates?areas=" + ",".join(info["areas"][1:]), "/api/properties/charges?id=" + info["properties"][0],

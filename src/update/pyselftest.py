@@ -24,6 +24,7 @@ def parts() -> None:
         import memory, mirror_worlds, netlog, mm_bridge, mm_categories, mm_history, model, pdf_fonts, pdf_tables, pdf_write, plan_names, price_index, pyboot, pyruntime, realestate, receipt_text, reminders, rental_form
         import receipts, report, rules, security_names, service, service_charges, standby, storage, table_text, tax, tls_cert, update_guard, updates
         import web_reader, web_search, webauthn, devices, qr, vat, vat_rent
+        import quick_find
 
 
 def certificates_and_database() -> dict:
