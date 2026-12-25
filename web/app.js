@@ -2573,7 +2573,7 @@ async function mmhNames(openList) {
   const base = x => x.mm || x.looked_up || '';
   el.innerHTML = `<div class="b"><b>${t('wp_suche_titel')} <span class="pill neutral">${t('optional')}</span>${hq('wp_namen')}</b>`
     + (list.length ? `<div class="small muted">${t('wp_aus_mm', r.from_mm, list.length)}</div>` : '')
-    + (n ? `<div>${t('wp_suche_text', n === 1 ? t('wp_suche_eins') : t('wp_suche_n', n))}</div><details class="small"><summary>${t('wp_suche_liste')}</summary><div class="mono">${r.open.map(esc).join(', ')}</div></details>` : '')
+    + (n ? `<div>${t('wp_suche_text', n === 1 ? t('wp_suche_eins') : t('wp_suche_n', n))}</div><details class="small" data-keep="wp-open"${keepOpen('wp-open')}><summary>${t('wp_suche_liste')}</summary><div class="mono">${r.open.map(esc).join(', ')}</div></details>` : '')
     + (had ? `<div class="small muted">${t('wp_suche_stand', r.found, r.without, esc(fmtZeit(r.time)))}</div>` : '')
     + (list.length ? `<details class="small"${openList ? ' open' : ''}><summary>${t('wp_suche_bearbeiten', list.length)}</summary><div class="small muted">${t('wp_suche_bearbeiten_tip')}</div>`
       + `<div class="wp-edit">${list.map(x => `<label><span class="mono" title="${esc(x.mm ? t('wp_in_mm', x.mm) : t('wp_in_mm_ohne'))}">${esc(x.isin)}</span><input data-isin="${esc(x.isin)}" value="${esc(x.own_name || base(x))}" placeholder="${esc(base(x) || t('wp_suche_kein_name'))}" maxlength="120"></label>`).join('')}</div>`
@@ -2954,7 +2954,7 @@ function holdingsBox(uuid) {
   // Depot: Positionen aus MoneyMoney (Stand des letzten Lesens), aufklappbar oben im Verlaufsfenster
   const d = ((S.DATA && S.DATA.depots) || []).find(x => x.account === uuid); if (!d || !d.positions.length) return '';
   const gv = d.cost_basis ? d.sum - d.cost_basis : null, cur = d.currency && d.currency !== 'EUR' ? esc(d.currency) : '€';
-  return `<details class="holdings" data-ex="drawer.hist.holdings"><summary>${tn('0_positionen', d.positions.length)} · ${F0(d.sum)} ${cur}${gv != null ? ` · <span class="${R0(gv) >= 0 ? 'pos' : 'neg'}">${FS0(gv)} ${cur} (${FN((d.sum / d.cost_basis - 1) * 100, 1)}${PCT})</span>` : ''}</summary>
+  return `<details class="holdings" data-keep="${esc('hold-' + uuid)}" data-ex="drawer.hist.holdings"${keepOpen('hold-' + uuid)}><summary>${tn('0_positionen', d.positions.length)} · ${F0(d.sum)} ${cur}${gv != null ? ` · <span class="${R0(gv) >= 0 ? 'pos' : 'neg'}">${FS0(gv)} ${cur} (${FN((d.sum / d.cost_basis - 1) * 100, 1)}${PCT})</span>` : ''}</summary>
     <div class="small muted" style="margin:4px 0">${t('bestaende_aus_moneymoney_stand_des')} ${xlsxBtn('holdings')}</div>
     <table class="plain small"><thead><tr><th>${t('position')}</th><th class="num">${t('menge')}</th><th class="num">${t('wert')}${cur !== '€' ? ' (' + cur + ')' : ''}</th><th class="num">${t('gv_kurz')}</th></tr></thead><tbody>`
     + d.positions.map(p => `<tr><td title="${esc([p.isin, p.asset_class].filter(Boolean).join(' · '))}">${esc(p.name)}</td><td class="num">${p.quantity.toLocaleString(LOCALE, {maximumFractionDigits: 4})}</td><td class="num">${F(p.value)}</td><td class="num ${p.value - p.cost_basis >= 0 ? 'pos' : 'neg'}">${p.cost_basis ? F(p.value - p.cost_basis) : ''}</td></tr>`).join('')
@@ -6750,7 +6750,7 @@ async function steuerUst(box, r) {
     + `</tbody></table></div>`
     + notes.map(n => `<div class="note small">${n}</div>`).join('')
     + `<div class="actions">${cur.state === 'filed' ? '' : `<button id="ust-filed" class="${cur.state === 'running' ? 'secondary ' : ''}small" title="${esc(t('ust_abgegeben_tip'))}">${t(cur.state === 'changed' ? 'ust_neu_abgegeben' : 'ust_abgegeben')}</button>`}${cur.filed ? `<button id="ust-undo" class="secondary small">${t('ust_zuruecknehmen')}</button>` : ''}</div><div id="ust-fe" class="findings"></div>`
-    + (cur.rows.length ? `<details class="ust-rows" data-ex="tax.vatrows"><summary>${tn('ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
+    + (cur.rows.length ? `<details class="ust-rows" data-keep="ust-rows" data-ex="tax.vatrows"${keepOpen('ust-rows')}><summary>${tn('ust_zahlungen', cur.rows.length)}</summary><div class="wrap auto"><table class="plain ust-pay"><thead><tr><th>${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="ust-x">${t('ust_kz')}</th><th class="num">${t('betrag')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
       + cur.rows.map(x => `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' ? `<div class="small muted">${t('ust_by_invoice')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t('ust_by_ohne')}</span></div>` : ''}</td>`
         + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>` : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
@@ -7555,7 +7555,7 @@ function lsFigures(s) {
     ${s.credit ? `<tr><th style="white-space:nowrap">${t('ls_guthaben')}</th><td class="num">${F(s.credit)}</td><td class="muted">${t('ls_guthaben_was')}</td></tr>` : ''}
   </tbody></table>`;
   const ms = (s.months || []).slice().reverse();
-  if (ms.length) h += `<details class="ls-months" data-ex="properties.leases.months"><summary>${tn('ls_monate', ms.length)}</summary><table class="plain"><thead><tr><th>${t('ls_monat')}</th><th>${t('ls_faellig')}</th><th class="num">${t('ls_soll')}</th><th class="num">${t('ls_bezahlt')}</th><th class="num">${t('ls_offen')}</th></tr></thead><tbody>`
+  if (ms.length) h += `<details class="ls-months" data-keep="ls-months" data-ex="properties.leases.months"${keepOpen('ls-months')}><summary>${tn('ls_monate', ms.length)}</summary><table class="plain"><thead><tr><th>${t('ls_monat')}</th><th>${t('ls_faellig')}</th><th class="num">${t('ls_soll')}</th><th class="num">${t('ls_bezahlt')}</th><th class="num">${t('ls_offen')}</th></tr></thead><tbody>`
     + ms.map(m => `<tr class="${m.late ? 'neg' : ''}"><td>${ML(m.month)}</td><td>${FD(m.due)}</td><td class="num">${F(m.gross)}</td><td class="num">${F(m.paid)}</td><td class="num">${m.open ? F(m.open) : ''}</td></tr>`).join('') + '</tbody></table></details>';
   return h;
 }
@@ -8234,7 +8234,7 @@ function nkCosts(im, st) {
       <label class="im-ges-f"><span>${t('sc_ust_satz')}</span><select class="nk-add-rate">${[0, 7, 19].map(r => `<option value="${r}">${r}${PCT}</option>`).join('')}</select></label>
       <button type="button" class="small nk-add-go">${t('hinzufuegen')}</button><button type="button" class="small secondary nk-add-toggle">${t('abbrechen')}</button></div>`
     : `<div class="row tight" style="margin-top:8px"><button type="button" class="small secondary nk-add-toggle" title="${esc(t('sc_eintragen_tip'))}">${t('sc_kosten_eintragen')}</button></div>`;
-  if (st.bookings.length) h += `<details class="nk-books"><summary>${tn('sc_buchungen_umgelegt', st.bookings.length)}</summary><table class="plain"><thead><tr><th>${t('datum')}</th><th>${t('sc_buchung')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('sc_umlegen')}</th></tr></thead><tbody>`
+  if (st.bookings.length) h += `<details class="nk-books" data-keep="nk-books"${keepOpen('nk-books')}><summary>${tn('sc_buchungen_umgelegt', st.bookings.length)}</summary><table class="plain"><thead><tr><th>${t('datum')}</th><th>${t('sc_buchung')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('sc_umlegen')}</th></tr></thead><tbody>`
     + st.bookings.map(b => `<tr class="${b.skipped ? 'muted' : ''}"><td>${FD(b.date)}</td><td>${esc(b.text)}${b.receipts ? ' 📎' : ''}</td><td>${esc(b.path.split(' / ').pop())}</td><td class="num">${F(b.amount)}</td><td><label class="switch"><input type="checkbox" class="nk-skip" data-id="${b.id}" ${b.skipped ? '' : 'checked'} aria-label="${esc(t('sc_umlegen_von', b.text || FD(b.date)))}"><i></i></label></td></tr>`).join('') + '</tbody></table></details>';
   return h + '</div>';
 }
@@ -11310,7 +11310,7 @@ function vTsHarden(ts, r) {
   const port = (r && r.port) || 8765;
   const rule = JSON.stringify({acls: [{action: 'accept', src: ['autogroup:member'], dst: [ts.ip + ':' + port]}]}, null, 2);
   const a = (href, txt) => `<a href="${href}" target="_blank" rel="noopener">${txt}</a>`;
-  return `<details class="adv" style="margin-top:12px"><summary id="fz-acl-sum">${t('fern_absichern')}</summary>
+  return `<details class="adv" data-keep="fz-acl"${keepOpen('fz-acl')} style="margin-top:12px"><summary id="fz-acl-sum">${t('fern_absichern')}</summary>
     <div class="banner small info" id="fz-acl-state">${t('acl_wird_geprueft')}</div>
     <div class="banner small info hidden" id="fz-serve"></div><div class="banner small info hidden" id="fz-lock"></div>
     <div class="note">${t('fern_absichern_text', port)}</div>
@@ -11340,7 +11340,7 @@ async function vEinstellungenZugang() {
     <label>${t('automatische_sperre')}</label><label class="chk">${t('nach_2')} <input type="number" id="e-sperre" min="1" value="${o.lock_minutes ?? 15}" style="width:70px" ${lokal ? '' : `disabled title="${esc(t('nur_am_mac'))}"`}> ${t('minuten_ohne_aktivitaet')}</label>
     <label>Touch ID ${hq('touchid')}</label><label class="chk"><input type="checkbox" id="e-touchid" ${o.touchid !== false ? 'checked' : ''} ${S.STATUS.touchid && lokal ? '' : 'disabled'}> ${t('am_mac_mit_touch_id', S.STATUS.touchid ? '' : t('an_diesem_geraet_nicht_verfuegbar'))}</label>
   </div>
-  <details class="adv"><summary>${t('erweitert_adresse_port')}</summary><div class="form">
+  <details class="adv" data-keep="e-port"${keepOpen('e-port')}><summary>${t('erweitert_adresse_port')}</summary><div class="form">
     <label>${t('adresse_0', hq('bind'))}</label><input type="text" id="e-bind" value="${esc(o.bind || '127.0.0.1')}" placeholder="${t('127_0_0_1_oder')}">
     <label>${t('port')} ${hq('port')}</label><input type="number" id="e-port" value="${o.port ?? 8765}" style="width:100px">
     <label>${t('tls_zertifikat_optional_0', hq('tls'))}</label><input type="text" id="e-cert" value="${esc(o.tls_cert || '')}" placeholder="${esc(t('ph_tls_zertifikat'))}">
@@ -11603,13 +11603,13 @@ function clSeries(g) {
   const sum = g.highlights.length ? clHtml(g.highlights.join('\n')) : g.topics.length ? `<p class="cl-topics">${esc(t('themen_0', g.topics.join(', ')))}</p>` : '';
   const span = g.first === g.last ? g.first : t('0_bis_1', g.first, g.last), when = [g.released ? '' : t('in_arbeit'), clRange(g.from, g.to)].filter(Boolean).join(' · ');
   return `<section class="cl-series${g.released ? '' : ' wip'}" data-series="${esc(g.series)}"><h3>${esc(g.series)}<span class="vdate">${esc(when)}</span></h3>${sum}
-    <details class="cl-versions"><summary>${esc(tn('alle_0_versionen', g.count, span))}</summary>${clHtml(g.text, 'h4')}</details></section>`;
+    <details class="cl-versions" data-keep="cl-${esc(g.series)}"${keepOpen('cl-' + g.series)}><summary>${esc(tn('alle_0_versionen', g.count, span))}</summary>${clHtml(g.text, 'h4')}</details></section>`;
 }
 function clHistory(hist) {
   if (!hist || !hist.length) return '';
   const old = hist.slice(CL_SHOWN);
   return `<h2>${t('aenderungen_je_hauptversion')}${hq('aenderungen')}</h2>${hist.slice(0, CL_SHOWN).map(clSeries).join('')}`
-    + (old.length ? `<details class="cl-older"><summary>${tn('aeltere_hauptversionen_0', old.length, old.length > 1 ? t('0_bis_1', old[0].series, old[old.length - 1].series) : old[0].series)}</summary>${old.map(clSeries).join('')}</details>` : '');
+    + (old.length ? `<details class="cl-older" data-keep="cl-older"${keepOpen('cl-older')}><summary>${tn('aeltere_hauptversionen_0', old.length, old.length > 1 ? t('0_bis_1', old[0].series, old[old.length - 1].series) : old[0].series)}</summary>${old.map(clSeries).join('')}</details>` : '');
 }
 // An update whose files hold something that can be a risk (update_guard.py read them before any of it runs): one entry per
 // finding or way out, its title in plain words; opened, what it can do and what to look for, then where it is and -- folded
@@ -11622,13 +11622,15 @@ const UP_KINDS = {guard: ['upd_t_check', 'upd_w_check'], rule: ['upd_t_rules', '
 function upLines(x) {
   if (!Array.isArray(x.lines) || !x.lines.length) return '';
   const row = l => { const s = String(l), c = s[0]; return s === '…' ? '<span class="up-gap">⋯</span>' : `<span class="${c === '+' ? 'up-add' : c === '-' ? 'up-del' : 'up-ctx'}">${c === '+' ? '+' : c === '-' ? '−' : ' '} ${esc(s.slice(1))}</span>`; };
-  return `<details class="up-lines"><summary>${esc(tn('upd_zeilen_zeigen', x.lines.length))}</summary><pre class="up-diff">${x.lines.map(row).join('\n')}${x.more ? `\n<span class="up-gap">${esc(tn('upd_mehr_zeilen', x.more))}</span>` : ''}</pre></details>`;
+  const keep = `up-l-${x.file || ''}-${x.where || x.what || ''}`;
+  return `<details class="up-lines" data-keep="${esc(keep)}"${keepOpen(keep)}><summary>${esc(tn('upd_zeilen_zeigen', x.lines.length))}</summary><pre class="up-diff">${x.lines.map(row).join('\n')}${x.more ? `\n<span class="up-gap">${esc(tn('upd_mehr_zeilen', x.more))}</span>` : ''}</pre></details>`;
 }
 function upEntry(xs) {
   const x = xs[0], k = UP_KINDS[x.kind] || UP_KINDS.unreadable, crit = xs.some(y => y.level !== 'review');
   const arg = esc(x.arg != null ? x.arg : x.kind === 'extra' ? x.what : x.file || x.what || '');
   const parts = xs.filter(y => !y.dup).map(y => `<div class="up-part"><div class="up-where">${esc(y.file || '')}${y.where ? ` · <code>${esc(y.where)}</code>` : !y.lines && y.what && y.what !== y.file ? ` · ${esc(y.what)}` : ''} <span class="muted">${t(y.gone ? 'upd_entfernt' : y.new ? 'upd_neu' : 'upd_geaendert')}</span></div>${upLines(y)}</div>`).join('');
-  return `<details class="up-find${crit ? ' crit' : ''}"><summary><b>${t(x.title || k[0], arg)}</b></summary><div class="up-body"><p class="up-why">${t(x.why || k[1], arg)}</p>${parts}</div></details>`;
+  const keep = `up-${x.topic || x.kind + ':' + x.file}`;          // (grouped by the same: upReview)
+  return `<details class="up-find${crit ? ' crit' : ''}" data-keep="${esc(keep)}"${keepOpen(keep)}><summary><b>${t(x.title || k[0], arg)}</b></summary><div class="up-body"><p class="up-why">${t(x.why || k[1], arg)}</p>${parts}</div></details>`;
 }
 function upReview(info) {
   const f = upFinds(info), plain = upPlain(info).filter(x => !x.dup);
@@ -11639,7 +11641,7 @@ function upReview(info) {
   const why = crit && rev ? `${tn('upd_satz_krit', crit)}, ${tn('upd_satz_pruef', rev)}.` : crit ? `${tn('upd_satz_krit', crit)}.` : tn('upd_satz_pruef_allein', rev);
   const asks = f.length ? `<div class="up-review" id="up-review" data-digest="${esc(info.review.digest || '')}"><div class="note warn"><b>${t('upd_titel', esc(info.available))}</b><div>${why} ${t('upd_text')}${more('updates')}</div></div>
     <div class="up-list">${entries.map(upEntry).join('')}</div></div>` : '';
-  return asks + (plain.length ? `<details class="up-plain" id="up-plain"><summary>${tn('upd_ruhig', plain.length)}</summary><div class="up-quiet">${plain.map(x => `<div>${esc(x.file || '')}${x.where ? ` · <code>${esc(x.where)}</code>` : ''}</div>`).join('')}</div></details>` : '');
+  return asks + (plain.length ? `<details class="up-plain" id="up-plain" data-keep="up-plain"${keepOpen('up-plain')}><summary>${tn('upd_ruhig', plain.length)}</summary><div class="up-quiet">${plain.map(x => `<div>${esc(x.file || '')}${x.where ? ` · <code>${esc(x.where)}</code>` : ''}</div>`).join('')}</div></details>` : '');
 }
 // the click is the decision: installed without a second question (the button rests meanwhile -- a double click installs once).
 // With findings too (user, 2026-11-28: a pop-up on top of the findings shown only alarms): "Freigeben und installieren" next
@@ -14974,7 +14976,7 @@ async function vEinstellungenAssistent() {
   <div class="as-rights">${[['ki_rg_lesen', ['read']], ['ki_rg_zeigen', ['navigate']], ['ki_rg_aendern', ['enter_values', 'categorize', 'book', 'rules', 'receipts']], ['ki_rg_zugang', ['remote']], ['ki_rg_internet', ['internet']]].map(([g, ks]) =>
     `<div class="as-rg"><div class="as-rg-h">${t(g)}${g === 'ki_rg_aendern' ? hq('ki_eintragen') : g === 'ki_rg_internet' ? hq('ki_internet') : ''}</div>${ks.map(k => `<label class="chk"><input type="checkbox" class="as-right" data-r="${k}" ${(k === 'read' ? r.figures && r.transactions && r.page : r[k]) ? 'checked' : ''}> <span>${t(`ki_r_${k}`)}</span></label>${k === 'internet' ? webKey : ''}`).join('')}</div>`).join('')}</div>
   <div class="note">${t('ki_nie')}</div>
-  </div><details class="as-log" id="as-log" data-ex="settings.assistant.changes"><summary title="${esc(t('ki_aenderungen_tip'))}">${t('ki_aenderungen')}</summary><div id="as-log-list" class="muted small">${t('ki_laedt_kurz')}</div></details></div>`;
+  </div><details class="as-log" id="as-log" data-keep="as-log" data-ex="settings.assistant.changes"${keepOpen('as-log')}><summary title="${esc(t('ki_aenderungen_tip'))}">${t('ki_aenderungen')}</summary><div id="as-log-list" class="muted small">${t('ki_laedt_kurz')}</div></details></div>`;
 }
 // Einstellungen -> KI-Assistent -> Gedächtnis: what it was told to remember -- look, add, change, pin, forget (only at the Mac)
 async function asMemLoad(body, more, path) {
@@ -15048,7 +15050,7 @@ async function asChangesLoad() {
   const row = (c, r) => 'old_text' in r || 'new_text' in r ? `<tr><td>${esc(r.label || '')}</td><td class="muted">${esc(r.old_text || '–')}</td><td><b>${esc(r.new_text || '–')}</b></td></tr>`
     : c.kind === 'book' || c.kind === 'hold' ? `<tr><td class="nowrap">${esc(FD(r.label || ''))}</td><td>${[r.account, r.counterparty].filter(Boolean).map(esc).join(' · ')}<div class="muted">${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`
     : `<tr><td>${esc(/^\d{4}-\d{2}$/.test(r.label || '') ? MLL(r.label) : r.label || '')}</td><td class="num muted">${r.old != null ? num(c, r.old) : r.shown != null ? num(c, r.shown) : '–'}</td><td class="num"><b>${num(c, r.new)}</b></td></tr>`;
-  const rows = c => (c.rows || []).length ? `<details class="as-log-rows"><summary class="muted small">${tn('ki_a_zeilen', c.rows.length, c.rows.length)}</summary><table class="as-e-t"><tbody>${c.rows.map(r => row(c, r)).join('')}</tbody></table></details>` : '';
+  const rows = c => (c.rows || []).length ? `<details class="as-log-rows" data-keep="${esc('as-lr-' + c.time + (c.title || ''))}"${keepOpen('as-lr-' + c.time + (c.title || ''))}><summary class="muted small">${tn('ki_a_zeilen', c.rows.length, c.rows.length)}</summary><table class="as-e-t"><tbody>${c.rows.map(r => row(c, r)).join('')}</tbody></table></details>` : '';
   el.classList.toggle('muted', !list.length);
   el.innerHTML = !list.length ? t('ki_aenderungen_keine') : `<div class="as-tw"><div class="as-tw-in"><table><thead><tr><th>${t('ki_a_zeit')}</th><th>${t('ki_a_was')}</th><th>${t('ki_a_grund')}</th><th>${t('ki_a_stand')}</th></tr></thead><tbody>${list.map(c => c.kind === 'memory' ? mem(c) : `<tr>
     <td class="nowrap">${esc(FDT(c.time))}</td><td><b>${esc(kind(c.kind))}</b> · ${esc(c.title || '')}${c.category ? ' → ' + esc(c.category.replace(/ \/ /g, ' › ')) : ''}${c.sub ? `<div class="muted small">${esc(c.sub)}</div>` : ''}${c.kind === 'web' && c.usage ? `<div class="muted small">${esc(t('ki_a_tokens', asN(c.usage.in || 0), asN(c.usage.out || 0)) + (c.usage.searches ? ' · ' + tn('ki_a_suchen', c.usage.searches, asN(c.usage.searches)) : ''))}</div>` : ''}${c.count && c.kind !== 'web' ? `<div class="muted small">${tn(c.kind === 'book' || c.kind === 'hold' ? 'ki_e_buchungen' : 'ki_a_umsaetze', c.count, c.count)}${c.sum != null ? ' · ' + fmt.format(c.sum) : ''}</div>` : ''}${c.kind !== 'web' ? rows(c) : ''}</td><td>${esc(c.reason || '–')}</td>

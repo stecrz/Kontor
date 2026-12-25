@@ -1164,6 +1164,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("redraw %d %d" % (self.c.seed, self.n)).random() < 0.1:
+                try:                                     # new figures while the page is looked at: its own stream, in the step's line
+                    self.tidy()
+                    self.do_redraw(random.Random("redraw way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
                 self.moved_aside()
                 self.n += 1
@@ -2659,6 +2667,33 @@ class Walk:
                 self.problem("erste Zeile im Blick bei %d px Breite: %d (%d px) statt %d (%d px)" % (min(width, self.c.size[0]), now[0], now[1], was[0], was[1]))
             self.check()
             was = now
+
+    def do_redraw(self, rnd):
+        """Kontor draws the page anew by itself (figures read in the background) while it is looked at: what is unfolded stays
+        unfolded -- the log of changes under Einstellungen shut itself while it was read (GitHub, 3.18.310). Nothing unfolded:
+        one of its folds first, and folded again at the end -- the page as it was."""
+        folds = "[...document.querySelectorAll('#main details[data-keep]:not(.fpop)')].filter(d => d.checkVisibility ? d.checkVisibility() : d.getClientRects().length)"
+        keys = lambda which: self.js(folds + ".filter(d => d.open === %s).map(d => d.dataset.keep)" % which)
+        was, own = keys("true"), None
+        if not was:
+            shut = keys("false")
+            if not shut:
+                return
+            own = rnd.choice(shut)
+            self.js("k => { document.querySelector('#main details[data-keep=\"' + CSS.escape(k) + '\"]').open = true; }", own)
+            if not self.until("k => KEEP_OPEN.has(k)", 3, own):
+                return self.problem("Aufgeklappt, aber nicht gemerkt: %s" % own)
+            was = [own]
+        self.note("Neu gezeichnet im Hintergrund, aufgeklappt: %s" % ", ".join(was[:4]))
+        if self.js("(async () => await redrawQuiet())()"):
+            for k in was:          # (parts that arrive after the page is drawn: a moment)
+                if not self.until("k => { const d = document.querySelector('#main details[data-keep=\"' + CSS.escape(k) + '\"]'); return !!d && d.open; }", 8, k):
+                    self.problem("Neu gezeichnet im Hintergrund: zugeklappt, was offen war: %s" % k)
+            self.count["neu gezeichnet"] = self.count.get("neu gezeichnet", 0) + 1
+        if own:
+            self.js("k => { const d = document.querySelector('#main details[data-keep=\"' + CSS.escape(k) + '\"]'); if (d) d.open = false; }", own)
+            self.until("k => !KEEP_OPEN.has(k)", 3, own)
+        self.settle()
 
     def do_new_investment(self, rnd):
         """"Neue Investition" (Investitionen, above the list): a kind chosen in its menu makes one at once -- no question in a

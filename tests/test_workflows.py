@@ -259,7 +259,7 @@ class NightJobs(unittest.TestCase):
                                           ("Seiten", "tests/test_data_worlds.py -k Pages", 150)], 240))
         self.assertEqual(sorted(t for _, _, t in chosen(jobs[0][1])),
                          ["test_random_calculations_loans_beside_rows_by_category", "test_random_depreciation", "test_random_forms_and_choices", "test_random_forms_and_taxes", "test_random_leases", "test_random_months_add_up", "test_random_months_saving_by_bank",
-                          "test_random_plans_add_up", "test_random_property_calculations", "test_random_property_lives", "test_random_rental_forms", "test_random_service_charges", "test_random_setups", "test_random_turn_of_year",
+                          "test_random_plans_add_up", "test_random_property_calculations", "test_random_property_lives", "test_random_rental_forms", "test_random_sales_paid_around_the_turn_of_the_year", "test_random_service_charges", "test_random_setups", "test_random_turn_of_year",
                           "test_random_vat_returns"])
 
 

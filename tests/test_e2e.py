@@ -17242,6 +17242,16 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual((lz["costs"], lz["prepaid"], lz["balance"]), (1112.72, 2000.0, -887.28))
                 self.assertIn("887,28", pg.inner_text("[data-ex='properties.charges.result']"))
                 self.assertIn("Guthaben", pg.inner_text("[data-ex='properties.charges.result']"))
+                # the bookings of a category passed on: a tick taken away draws the tab anew -- their list stays open
+                kind = "tr.nk-item[data-path='%s'] select.nk-kind" % hg
+                pg.select_option(kind, "2"); until(pg, "NK.st && NK.st.bookings.length > 0", seconds=20)
+                pg.click("details.nk-books > summary"); pg.wait_for_selector("details.nk-books[open] .nk-skip", state="attached")
+                tid = pg.evaluate("NK.st.bookings[0].id")
+                for skipped in ("true", "false"):
+                    pg.evaluate("document.querySelector(\".nk-skip[data-id='%s']\").click()" % tid)
+                    until(pg, "NK.st && NK.st.bookings.find(b => b.id === %s).skipped === %s && !document.querySelector('.nk-skip[data-id=\"%s\"]').checked === %s" % (tid, skipped, tid, skipped), seconds=20)
+                    self.assertTrue(pg.evaluate("document.querySelector('details.nk-books').open"))
+                pg.select_option(kind, ""); until(pg, "NK.st && !NK.st.bookings.length", seconds=20)
                 # a wrong number: said, nothing saved
                 pg.fill("tr.nk-item[data-item='h1'] .nk-amount", "abc"); pg.press("tr.nk-item[data-item='h1'] .nk-amount", "Tab")
                 pg.wait_for_selector("#nk-root .banner.err")

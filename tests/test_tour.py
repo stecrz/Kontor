@@ -510,6 +510,26 @@ def _hue_chroma(h):
     return math.degrees(math.atan2(B, A)) % 360, math.hypot(A, B)
 
 
+class FoldsKeepTheirState(unittest.TestCase):
+    """Kontor draws a page anew by itself (figures read in the background, an answer saved): a fold (<details>) that is open stays
+    open. Every one in the page's code says how: `data-keep` with keepOpen() -- or an ` open` it works out itself. The log of
+    changes under Einstellungen shut itself while it was read, the bookings of a service charge statement with each tick
+    (found by a test on GitHub that waited for the log, 3.18.310)."""
+    # in a window or a form that is never drawn anew under the user: shut with it
+    FREE = ('class="fpop am-pop"',)
+
+    def test_every_fold_keeps_open_what_is_open(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "app.js"), encoding="utf-8") as f:
+            text = f.read()
+        tags = re.findall(r"<details\b(?:\$\{(?:[^{}`]|`[^`]*`|\{[^{}]*\})*\}|[^>$]|\$(?!\{))*>", text)
+        self.assertGreater(len(tags), 30)
+        self.assertEqual(len(tags), len(re.findall(r"<details\b", text)), "a fold this test does not read")
+        shuts = [x for x in tags if not any(f in x for f in self.FREE) and "keepOpen(" not in x and not re.search(r"\? ' open' : ''\}", x)]
+        self.assertEqual(shuts, [], "folds that shut when the page is drawn anew: data-keep=\"…\" and ${keepOpen('…')}")
+        odd = [x for x in tags if ("keepOpen(" in x) != ("data-keep=" in x)]
+        self.assertEqual(odd, [], "data-keep and keepOpen() belong together")
+
+
 class ColourSchemes(unittest.TestCase):
     """The colour schemes by the numbers (docs/rules/ui.md#farbschemata): each in light and dark with the same tokens; every text
     on what lies behind it at least 4.5:1 (WCAG AA, Apple's guidelines) -- also money in and out on the tinted grounds; only the

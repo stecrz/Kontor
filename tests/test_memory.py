@@ -4152,6 +4152,8 @@ class Browser(unittest.TestCase):
             until(pg, "document.querySelector('#as-mem-unimport').textContent === 'Import zurücknehmen' && !document.querySelector('#as-mem-unimport').classList.contains('hidden')")       # (the import before it)
             pg.click("#as-log summary")                                           # the log: how many, never what
             until(pg, "document.querySelector('#as-log-list table')")
+            pg.evaluate("document.querySelector('#as-log-list').innerHTML = ''"); pg.evaluate("(async () => await redrawQuiet())()")          # drawn anew in the background: it stays open, and is read again
+            until(pg, "document.querySelector('#as-log').open && document.querySelector('#as-log-list table')")
             logged = pg.text_content("#as-log-list")
             self.assertIn("Exportiert · 2 Notizen", logged); self.assertIn("Importiert · 2 Notizen", logged); self.assertNotIn("Otto Beispiel", logged)
             self.assertIn("Import zurückgenommen · 1 Notiz", logged)

@@ -94,6 +94,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   oder Esc schließt (Esc zurück auf den Knopf), beim Neuzeichnen bleibt es offen (`data-keep`); das Feld liegt über der Seite, unter
   der Leiste oben (darunter Liegendes mit eigenen stehenbleibenden Teilen: `isolation:isolate`); in `test_clickpaths` eine Ebene
   (`LAYER`, `FREE`) mit eigenem Schritt (`do_filter`).
+- Aufklapper (`<details>`): Kontor zeichnet Seiten von selbst neu (neue Zahlen im Hintergrund, etwas gespeichert) – was offen ist,
+  bleibt offen: `data-keep="<name>"` und `${keepOpen('<name>')}`, je Eintrag einer Liste mit seiner Kennung im Namen
+  (`test_tour.FoldsKeepTheirState`, in `test_clickpaths` `do_redraw`).
 - Mauszeiger zeigt, was ein Klick tut: Hand auf allem Klickbaren (Knöpfe, Links, Aufklapper, klickbare Zeilen und Zellen, auch
   sortierbare Spaltenköpfe); Pfeil auf Deaktiviertem, in Menüs (Rechtsklick, wie macOS), auf Beschriftungen von Haken und
   Auswahlfeldern (wie macOS) und auf Diagrammteilen, die nur einen Tooltip zeigen; Hilfe-Zeiger auf „?“ und Erklärtem, das sonst nichts tut (`.tipped`; ein erklärter Link oder Knopf zeigt die Hand);

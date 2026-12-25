@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.311 (2026-12-25 13:28)
+- Seiten: Aufgeklapptes bleibt offen, wenn sich die Seite im Hintergrund aktualisiert – z. B. „Änderungen“ des KI-Assistenten, umgelegte Buchungen der Nebenkosten, Monate eines Mietvertrags
+- Entwicklung: Nachtlauf – eigener Job für Mieten um den Jahreswechsel
+
 ## 3.18.310 (2026-12-25 06:10)
 - Steuer: Die Umsatzsteuer-Voranmeldung und die Hinweise dazu unter „Offen“ rechnen bei vielen Umsätzen mehrfach schneller, mit denselben Zahlen
 
