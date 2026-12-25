@@ -7449,9 +7449,26 @@ function immoResultHtml(r) {
     ${(r.hints || []).map(x => `<div class="banner" style="margin:4px 0">${esc(x)}</div>`).join('')}
     ${(K.rent_adjustments || []).length ? `<div class="small muted">${t('mietanpassungen')} ` + K.rent_adjustments.slice(0, 6).map(a => a.year + ': +' + FN(a.raise_percent) + PCT + ' → ' + F0(a.net_rent_new) + ' €').join(' · ') + (K.rent_adjustments.length > 6 ? ELL : '') + '</div>' : ''}
     <div class="im-chart" data-ex="properties.calc.chart">${immoChart(J)}</div></div>
-    <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3><div class="wrap auto"><table class="plain im-years"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete')}</th><th class="num">${t('kosten')}</th><th class="num">${t('zinsen')}</th><th class="num">${t('tilgung')}</th><th class="num">${t('afa')}</th><th class="num">${t('ergebnis')}</th><th class="num">${t('im_k_ausschuettung')}</th><th class="num">${t('im_k_cashflow')}</th><th class="num">${t('im_k_vermoegensaufbau')}</th><th class="num">${t('ek_rendite_2')}</th><th class="num">${t('im_k_restschuld')}</th></tr></thead><tbody>`
-    + J.slice(0, 12).map(j => `<tr><td class="nowrap">${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td><td class="num">${F0(j.rent)}</td><td class="num">${F0(j.costs + j.reserve)}</td><td class="num">${F0(j.interest)}</td><td class="num">${F0(j.repayment + j.special_repayment)}</td><td class="num">${F0(j.depreciation)}</td><td class="num ${j.result < 0 ? 'neg' : 'pos'}">${F0(j.result)}</td><td class="num">${F0(j.distribution)}</td><td class="num ${j.cashflow < 0 ? 'neg' : 'pos'}">${F0(j.cashflow)}</td><td class="num">${F0(j.wealth_build)}</td><td class="num">${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + PCT}</td><td class="num">${F0(j.remaining_debt)}</td></tr>`).join('') + '</tbody></table></div></div>';
+    <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3>` + immoYears(J.slice(0, 12)) + '</div>';
   return h;
+}
+// the first years, twelve columns: on one line where the card has room for them, else each year on two lines, on three at the
+// iPhone -- the headings above in the same places, nothing beyond the edge (immoYearsFit measures it). The roles: a row laid out
+// as a grid is no row of a table to VoiceOver any more
+function immoYears(years) {
+  const sign = x => x < 0 ? 'neg' : 'pos';
+  const cols = [[t('miete'), j => F0(j.rent)], [t('kosten'), j => F0(j.costs + j.reserve)], [t('zinsen'), j => F0(j.interest)], [t('tilgung'), j => F0(j.repayment + j.special_repayment)],
+    [t('afa'), j => F0(j.depreciation)], [t('ergebnis'), j => F0(j.result), j => sign(j.result)], [t('im_k_ausschuettung'), j => F0(j.distribution)], [t('im_k_cashflow'), j => F0(j.cashflow), j => sign(j.cashflow)],
+    [t('im_k_vermoegensaufbau'), j => F0(j.wealth_build)], [t('ek_rendite_2'), j => j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + PCT], [t('im_k_restschuld'), j => F0(j.remaining_debt)]];
+  return `<div class="wrap auto"><table class="plain im-years" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">${t('jahr_2')}</th>${cols.map(c => `<th role="columnheader" class="num">${c[0]}</th>`).join('')}</tr></thead><tbody role="rowgroup">`
+    + years.map(j => `<tr role="row"><td role="cell" class="nowrap">${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td>${cols.map(c => `<td role="cell" class="num${c[2] ? ' ' + c[2](j) : ''}">${c[1](j)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
+}
+function immoYearsFit() {
+  const tb = $('.im-years'), w = tb && tb.closest('.wrap'); if (!w || !w.clientWidth) return;
+  tb.classList.remove('two', 'three');
+  if (w.scrollWidth <= w.clientWidth) return;
+  tb.classList.add('two');
+  if ([...tb.querySelectorAll('th, td')].some(c => c.scrollWidth > c.clientWidth + 1)) tb.classList.replace('two', 'three');
 }
 // Vergleich: every scenario of the property side by side (the one chosen with what is typed into it, not saved yet), then the
 // sensitivity of the one chosen -- computed only here (some twenty calculations), never while typing
@@ -7541,7 +7558,16 @@ function immoChart(J, W = 560) {
   for (const [t, ref] of axisTicks(0, rmax, 4)) s += `<text x="${W - P.r + 6}" y="${yr(t) + 4}">${Fk(t, ref)}</text>`;
   return s + `</svg><div class="chart-legend"><span><i style="background:var(--c-ein)"></i>${t('cashflow_je_jahr_links')}</span><span><i style="background:var(--c-verb)"></i>${t('restschuld_rechts')}</span><span><i style="background:var(--c-immo)"></i>${t('objektwert_rechts')}</span></div>`;
 }
-function immoChartFit() { const box = $('#im-result .im-chart'); if (box && IM.res) box.innerHTML = immoChart(IM.res.years, Math.max(260, Math.floor(box.clientWidth))); }
+function immoChartFit() {
+  const box = $('#im-result .im-chart'); if (box && IM.res) box.innerHTML = immoChart(IM.res.years, Math.max(260, Math.floor(box.clientWidth)));
+  immoYearsFit();
+  if (IM.ro) IM.ro.disconnect(); if (!box || typeof ResizeObserver !== 'function') return;
+  // another width of the card (the window, the assistant beside it): both drawn for it again
+  let last = box.clientWidth;
+  IM.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on || !box.isConnected || Math.abs(box.clientWidth - last) < 2) return; last = box.clientWidth;
+    if (IM.res) box.innerHTML = immoChart(IM.res.years, Math.max(260, Math.floor(last))); immoYearsFit(); }));
+  IM.ro.observe(box);
+}
 function vImmoJahre(d) {
   const J = d.years || []; if (!J.length) return `<div class="note">${t('keine_kalkulation_vorhanden_oder_beric')}</div>`;
   const names = d.loan_names || [];

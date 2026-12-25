@@ -20451,7 +20451,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 broken = pg.evaluate(self.BROKEN, ".cf-names tbody td")
                 self.assertTrue(any("Darlehen Lindenstraße" in n for n, _ in broken), broken); self.assertTrue(all(d <= 1 for _, d in broken), broken)
                 # Immobilien, an object's page: each of a partner's fields under its own name (they broke apart from a heading row), the
-                # chart drawn at the width of its card (its axes stood at 6 px), the first years' table pinned at its year when scrolled
+                # chart drawn at the width of its card (its axes stood at 6 px), the first years in the picture: three lines a year, each
+                # figure under its heading, nothing to scroll sideways (it scrolled, the year pinned at the left)
                 pg.evaluate("""async () => { const r = await api('/api/properties', {action: 'create', name: 'Lindenstraße 12', area: S.area}); S.CFG = await api('/api/config'); const id = r.property.id;
                     const tpl = (await api('/api/properties/template')).inputs; Object.assign(tpl, {name: 'Lindenstraße 12', purchase_price: 420000, partners: [{name: 'Eigentümer', share_percent: 100, tax_rate_percent: 42}]}); tpl.rent.net_rent_month = 1650;
                     tpl.loans = [{name: 'Darlehen 1', amount: 300000, interest_percent: 3.6, kind: 'annuity', annuity_month: 1500, settlement: 'monthly', deductible: true}];
@@ -20459,7 +20460,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.wait_for_selector("#im-result .im-chart svg"); pg.wait_for_selector(".im-years")
                 got = pg.evaluate("""(() => { const fs = [...document.querySelectorAll('#im-ges .im-ges-f')], svg = document.querySelector('#im-result .im-chart svg'), w = document.querySelector('.im-years').closest('.wrap');
                     const under = fs.every(f => { const s = f.querySelector('span').getBoundingClientRect(), i = f.querySelector('input').getBoundingClientRect(); return s.height > 0 && s.bottom <= i.top + 1 && Math.abs(s.left - i.left) < 2; });
-                    w.scrollLeft = 80; const y = w.querySelector('tbody td'), pinned = w.scrollLeft > 40 && Math.abs(y.getBoundingClientRect().left - w.getBoundingClientRect().left) < 2; w.scrollLeft = 0;
+                    const tb = w.querySelector('table'), at = c => Math.round(c.getBoundingClientRect().right), tops = r => new Set([...r.cells].slice(1).map(c => Math.round(c.getBoundingClientRect().bottom))).size;
+                    const pinned = w.scrollWidth <= w.clientWidth && tb.classList.contains('three') && [...tb.tBodies[0].rows].every(r => tops(r) === 3 && [...r.cells].every((c, i) => at(c) === at(tb.tHead.rows[0].cells[i])));
                     return [fs.length, under, Math.abs(+svg.getAttribute('viewBox').split(' ')[2] - svg.getBoundingClientRect().width) < 2, parseFloat(getComputedStyle(svg.querySelector('text')).fontSize) >= 10, pinned]; })()""")
                 self.assertEqual(got, [3, True, True, True, True])
                 # the first years: the columns add up to the cash flow -- Miete + Kosten + Zinsen + Tilgung + Ausschüttung (the tax stood
@@ -20468,6 +20470,10 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     const num = s => +s.trim().replace(/\\./g, '').replace(',', '.').replace('−', '-');
                     return [hs.slice(ix('Ergebnis')), [...tb.tBodies[0].rows].map(r => { const v = n => num(r.cells[ix(n)].textContent); return Math.abs(v('Miete') + v('Kosten') + v('Zinsen') + v('Tilgung') + v('Ausschüttung') - v('Cashflow')); })]; })()""")
                 self.assertEqual(got[0][:3], ["Ergebnis", "Ausschüttung", "Cashflow"]); self.assertEqual(len(got[1]), 12); self.assertLessEqual(max(got[1]), 2, got[1])
+                # at the Mac: on one line where the card has room, else on two -- followed as the window changes, never beyond the edge
+                for wide, lines in ((1360, ("two",)), (1900, ("",)), (1512, ("", "two")), (390, ("three",))):
+                    pg.set_viewport_size({"width": wide, "height": 844}); until(pg, "%s.includes([...document.querySelector('.im-years').classList].filter(c => ['two', 'three'].includes(c)).join())" % json.dumps(list(lines)))
+                    self.assertTrue(pg.evaluate("(w => w.scrollWidth <= w.clientWidth && ![...w.querySelectorAll('th, td')].some(c => c.scrollWidth > c.clientWidth + 1))(document.querySelector('.im-years').closest('.wrap'))"), wide)
                 # --- Kategorisieren: no "?" alone on a line (the levels', the progress line's -- the line of the count is gone)
                 pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-group"); quiet(pg)
                 got = pg.evaluate("""(() => { const seg = document.querySelector('.kz-lvs').getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect(), n = document.querySelector('[data-ex="categories.progress"] .nw');

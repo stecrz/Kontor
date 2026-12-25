@@ -464,6 +464,13 @@ TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b &&
 # a reference clicked: what it points to is marked, in view -- or Kontor says that the place is no longer on the page
 # Bilanz, Cashflow, Planung: the running month's head shows the day its figures stand at (never after the figures' own day), its
 # tooltip "Ist bis …"; no other column shows a day; a plan column's tooltip says "Plan"
+# the first years of a property: every column in the picture (on two or three lines where the card is narrow), each figure under its
+# heading; only figures wider than a quarter of the iPhone may still scroll
+IM_YEARS = r"""(() => { const t = document.querySelector('#main .im-years'), w = t && t.closest('.wrap'); if (!w || !w.clientWidth) return [];
+  const out = [], long = [...t.querySelectorAll('tbody td.num')].some(c => c.textContent.trim().length > 10), at = c => c.getBoundingClientRect().right;
+  if (w.scrollWidth > w.clientWidth + 1 && !long) out.push('scrollt seitlich: ' + w.scrollWidth + ' statt ' + w.clientWidth + ' px (' + t.className + ')');
+  [...t.tBodies[0].rows].forEach(r => { const i = [...r.cells].findIndex((c, k) => Math.abs(at(c) - at(t.tHead.rows[0].cells[k])) > 1.5); if (i >= 0) out.push('Spalte ' + i + ' nicht unter ihrem Kopf'); });
+  return out; })()"""
 # Auto bookings: a loan's or participation's many bookings in one row that unfolds -- its sum that of the ticked ones (none ticked: of
 # all), its box what theirs say, folded as its triangle tells; a mirrored or counter booking never folded away
 BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')).replace(/[^\d.-]/g, '');
@@ -1082,6 +1089,10 @@ class Walk:
             return bad ? u.join(' → ') : null; })()""")
         if order:
             self.problem("Auto-Buchungen in anderer Reihenfolge: %s" % order)
+        if self.js(IM_YEARS):          # (the card changing its width just now: laid out in the next frame)
+            self.pg.wait_for_timeout(300)
+            for x in self.js(IM_YEARS)[:2]:
+                self.problem("Erste Jahre: %s" % x)
         for x in self.js(BK_GROUPS)[:3]:
             self.problem("Auto-Buchungen, zusammengefasst: %s" % x)
         for x in self.js(DAY_HEAD)[:3]:

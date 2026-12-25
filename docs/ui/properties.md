@@ -276,7 +276,8 @@ loans. Tilgung = regular + special. AfA = depreciation. Ergebnis = taxable resul
 (Ergebnis > 0: −Ergebnis × distribution %), or in a loss year the partners' tax refund (if chosen). Cashflow = Miete + Kosten +
 Zinsen + Tilgung + Ausschüttung (AfA and Ergebnis are no payments: they only decide the Ausschüttung). Vermögensaufbau = cash flow
 minus repayments (repaid debt counts as wealth, so it adds). EK-Rendite = Vermögensaufbau ÷ (equity incl. closing costs +
-Vermögensaufbau of earlier years). Restschuld = debt left at year end.
+Vermögensaufbau of earlier years). Restschuld = debt left at year end. Where the card is too narrow for twelve columns, a year takes
+two lines (six figures each; at the iPhone three of four), its headings above in the same places – nothing to scroll sideways.
 
 ## properties.compare — Vergleich
 Tab Vergleich: every scenario of the property, computed by the same engine as Kalkulation when the tab opens – the one chosen with

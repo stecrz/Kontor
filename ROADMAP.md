@@ -1852,6 +1852,9 @@ anhängen – nie löschen.
     und Zinsen eines Darlehens, Wertanpassungen einer Beteiligung – ab fünf in einer aufklappbaren Zeile mit Zeitraum und Summe, auch
     am Mac und unter „Von Kontor angelegt“; Spiegel- und Gegenbuchungen nie (jede steht für eine andere Zahlung), und was zu prüfen
     ist, steht aufgeklappt. (umgesetzt in dieser Version)
+  - **Erste Jahre** einer Immobilie: zwölf Spalten brauchen etwa 730 px, neben den Eingaben sind es bei 1360 px keine 600. Wo sie
+    nicht in eine Zeile passen, nimmt ein Jahr zwei (am iPhone drei), die Köpfe darüber an derselben Stelle – keine Spalte
+    weggelassen, keine Schrift verkleinert, die Eingaben bleiben so breit. (umgesetzt in dieser Version)
 - **Suche: Klammern, Und vor Oder, entweder–oder** (Nutzer, 2026-12-19: „Bau auch Klammern für die Oder-Gruppen in der Suche. Und
   bindet stärker als Oder. Es sollte auch ein exklusives Oder geben, also entweder A oder B aber nicht beides“): bisher band „|“
   enger als die Wörter nebeneinander (`a | b c` = (a oder b) und c, wie bei Google). Jetzt wie in Logik und SQL: nebeneinander vor
@@ -2320,8 +2323,7 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Guard (Entwicklung): liest nicht, was nur ein Skript oder die Shell weiß – eine ausgeführte Datei (am Mac auch
   `osascript x.scpt`), eine Pipe an eine Shell, `$G push`, ein Alias; für den Push nach main hält Gits Hook. Die
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
-- Oberfläche: „Erste Jahre“ einer Immobilie scrollt unter etwa
-  1500 px Fensterbreite seitwärts; der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
+- Oberfläche: der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
   gekennzeichnet); Status-Marken („new“, „hidden“) beginnen im Englischen klein.
 - Gedächtnis vom iPhone: Regel und Schnittstelle erlauben, Notizen vom hinzugefügten iPhone vergessen zu lassen, die Seite zeigt
   die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
