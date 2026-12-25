@@ -7603,7 +7603,7 @@ function lsInvHtml(l, im) {
   const last = inv.issued[0], doc = last && (im.documents || []).find(d => d.number === last.number || d.path === last.file), open = LSI.open === l.id;
   const why = inv.reason_key ? t(`ls_dr_why_${inv.reason_key}`) : '';
   let h = '';
-  if (last) h += `<div class="small">${t('ls_dr_letzte', esc(last.number), ML(last.month), FD(last.date))}${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}${inv.issued.length > 1 ? ` <span class="muted">${tn('ls_dr_fruehere', inv.issued.length - 1)}</span>` : ''}</div>`;
+  if (last) h += `<div class="small">${t('ls_dr_letzte', esc(last.number), ML(last.month), FD(last.date))}${last.e_invoice ? ` · ${t('ls_dr_erechnung_ja')}` : ''}${doc ? ` <a href="${docUrl(docOwner('property', im), doc)}" target="_blank" rel="noopener" aria-label="${esc(t('doc_ansehen', doc.title))}">${t('ansehen')}</a>` : ''}${inv.issued.length > 1 ? ` <span class="muted">${tn('ls_dr_fruehere', inv.issued.length - 1)}</span>` : ''}</div>`;
   if (inv.needed) h += `<div class="note warn">${esc(t(last ? 'ls_dr_neu_faellig' : 'ls_dr_noch_keine', ML(inv.due)) + (why ? ' – ' + why : ''))}</div>`;
   h += `<div class="row tight"><button type="button" class="small secondary ls-inv-toggle" aria-expanded="${open}" title="${esc(t('ls_dr_tip'))}">${t('ls_dr_knopf')}</button>${hq('dauerrechnung')}</div>`;
   if (!open) return h;
@@ -7613,7 +7613,7 @@ function lsInvHtml(l, im) {
   return h + `<div class="row tight ls-inv-form" style="align-items:flex-end"><label class="im-ges-f" for="${mid}"><span>${t('ls_dr_ab')}</span><input type="month" id="${mid}" class="ls-inv-month" value="${esc(LSI.month || inv.due || isoToday().slice(0, 7))}" style="width:150px"></label>`
     + (last ? `<label class="im-ges-f" for="${rid}"><span>${t('ls_dr_grund')}</span><input type="text" id="${rid}" class="ls-inv-reason" maxlength="200" value="${esc(LSI.reason)}" placeholder="${esc(why || t('ls_dr_grund_ph'))}" style="width:240px"></label>` : '')
     + `<button type="button" class="small secondary ls-inv-preview" title="${esc(t('ls_dr_vorschau_tip'))}">${t('vorschau')}</button><button type="button" class="small hold ls-inv-make" title="${esc(holdTip(t('ls_dr_erstellen_tip')))}">${t('ls_dr_erstellen')}</button></div>`
-    + (l.vat === 'taxable' && (LSI.month || inv.due || isoToday().slice(0, 7)) >= '2027-01' ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : '')
+    + (!inv.e_invoice ? '' : !inv.e_invoice.length ? `<div class="muted small">${esc(t('ls_dr_erechnung'))}</div>` : `<div class="note warn">${esc(t('ls_dr_erechnung_fehlt', inv.e_invoice.map(k => t(`ls_dr_erechnung_${k}`)).join('; ')))}</div>`)
     + (LSI.err ? `<div class="err small" role="alert">${esc(LSI.err)}</div>` : '');
 }
 // the letter to the tenant on the rent last set by the index (letters.index_letter): the index then and now, the calculation,

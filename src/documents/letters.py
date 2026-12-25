@@ -11,7 +11,8 @@ The Dauermietrechnung of a lease (leases.py) holds what § 14 (4) UStG asks of a
 name and address, the landlord's tax number or VAT ID, the day it is made, a number given once, what is let (the units, the
 property) and for when (each calendar month from the month named, until a new one replaces it -- with the payment of the month
 it is that month's invoice, UStAE 14.5 (17)), the amounts without tax by rate, the rate and the tax -- or, without the option,
-that the letting is free of tax (§ 4 Nr. 12 a UStG). A letter of made-up content shows how the company's letters look (sample)."""
+that the letting is free of tax (§ 4 Nr. 12 a UStG). With tax it is an "E-Rechnung" as well: the same figures as XML in the PDF
+(einvoice.py), once a number is given (a preview is no invoice). A letter of made-up content shows how the company's letters look (sample)."""
 from __future__ import annotations
 
 import calendar
@@ -19,8 +20,10 @@ import re
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 
+import einvoice
 import leases
 import pdf_write as P
+import vat
 from service_charges import NAMES as NAMES_SC
 from model import cents
 
@@ -309,14 +312,21 @@ class Letter:
         return self.f.finish()
 
 
+def e_invoice(c: Dict[str, str], lease: dict) -> Optional[List[str]]:
+    """Does the lease's Dauermietrechnung carry its figures as XML too (einvoice.py)? None: a letting free of tax needs none; else
+    what is missing for it, named -- empty: it does."""
+    return einvoice.missing(c, lease) if lease["vat"] == "taxable" else None
+
+
 def rent_invoice(c: Dict[str, str], lease: dict, prop: dict, month: str, no: str, made: date, replaces: Optional[dict] = None,
                  fonts=None, logo=None) -> bytes:
     """The Dauermietrechnung of the lease from month on, number no, made on the day made -- replacing an earlier one where
-    given ({number, date: YYYY-MM-DD, reason}). ValueError when the company's details lack what an invoice needs or the
-    lease has no rent in that month."""
+    given ({number, date: YYYY-MM-DD, reason}); with tax and everything it needs (e_invoice), the same as XML goes along in it.
+    ValueError when the company's details lack what an invoice needs or the lease has no rent in that month."""
     if missing(c):
         raise ValueError("company")
     amounts = invoice_lines(lease, month)
+    structured = e_invoice(c, lease) == []
     to = recipient(lease, P.HELVETICA[0] if fonts is None else fonts[0])
     let = Letter(c, made, "Dauerrechnung %s" % no, lease.get("tenant") or "", fonts, logo)
     let.address(to)
@@ -324,7 +334,8 @@ def rent_invoice(c: Dict[str, str], lease: dict, prop: dict, month: str, no: str
     let.title("Dauerrechnung Nr. %s" % no)
     units = ", ".join(u["name"] for u in lease.get("units") or [] if u.get("name"))
     let.refs([("Bezug", "Mietvertrag" + (" " + lease["contract"] if lease.get("contract") else "") + " (Beginn %s)" % month_de(lease["start"])),
-              ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units)])
+              ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units),
+              ("E-Rechnung", "%s nach %s, in dieser Datei als %s" % (einvoice.FORMAT, einvoice.LEVEL, einvoice.NAME) if structured else "")])
     let.para("Sehr geehrte Damen und Herren,", after=8)
     let.para("gemäß dem oben genannten Mietvertrag stellen wir Ihnen ab %s monatlich wiederkehrend, jeweils für den Kalendermonat "
              "(Leistungszeitraum), folgende Beträge in Rechnung:" % month_de(month), after=10)
@@ -335,16 +346,26 @@ def rent_invoice(c: Dict[str, str], lease: dict, prop: dict, month: str, no: str
     else:
         rows.append(("Gesamtbetrag monatlich", amounts["gross"], "total"))
     let.amounts(rows)
-    let.para("Der Vermieter hat nach § 9 UStG auf die Steuerbefreiung der Vermietung verzichtet." if amounts["taxable"] else
-             "Die Vermietung ist nach § 4 Nr. 12 Buchstabe a UStG von der Umsatzsteuer befreit.")
-    let.para("Diese Dauerrechnung gilt ab dem %s für die monatlichen Leistungszeiträume, bis eine geänderte Dauerrechnung sie ersetzt. "
-             "Zusammen mit dem Zahlungsbeleg des Monats ist sie die Rechnung für diesen Monat." % leases.first_day(month).strftime("%d.%m.%Y"))
+    notes = ["Der Vermieter hat nach § 9 UStG auf die Steuerbefreiung der Vermietung verzichtet." if amounts["taxable"] else
+             "Die Vermietung ist nach § 4 Nr. 12 Buchstabe a UStG von der Umsatzsteuer befreit.",
+             "Diese Dauerrechnung gilt ab dem %s für die monatlichen Leistungszeiträume, bis eine geänderte Dauerrechnung sie ersetzt. "
+             "Zusammen mit dem Zahlungsbeleg des Monats ist sie die Rechnung für diesen Monat." % leases.first_day(month).strftime("%d.%m.%Y")]
+    for x in notes:
+        let.para(x)
     due = "bis zum %d. %s eines Monats" % (lease.get("due_day") or 3, "Werktag" if lease.get("due_workday", True) else "Tag")
     pay = "Die Miete ist %s %s auf das unten genannte Konto zu zahlen." % (due, "im Voraus" if lease.get("in_advance", True) else "für den Vormonat")
-    let.para(pay if c["iban"] else pay.replace(" auf das unten genannte Konto", ""))
+    pay = pay if c["iban"] else pay.replace(" auf das unten genannte Konto", "")
+    let.para(pay)
     if replaces:
-        let.para("Sie ersetzt die Dauerrechnung Nr. %s vom %s%s." % (replaces.get("number") or "", _dmy(replaces.get("date") or ""),
-                                                                    (" (%s)" % replaces["reason"]) if replaces.get("reason") else ""))
+        old = "die Dauerrechnung Nr. %s vom %s%s." % (replaces.get("number") or "", _dmy(replaces.get("date") or ""),
+                                                      (" (%s)" % replaces["reason"]) if replaces.get("reason") else "")
+        let.para("Sie ersetzt " + old)
+        notes.append("Diese Dauerrechnung ersetzt " + old)
+    if structured and no != PREVIEW:                                  # (a preview shows the line, it carries nothing)
+        about = " · ".join(x for x in (units, prop.get("address") or prop.get("name") or "") if x)
+        let.w.attach(einvoice.NAME, einvoice.rent_invoice(c, lease, amounts, month, no, made, leases.due_date(lease, month, vat.holidays),
+                                                          ["Dauerrechnung über die monatliche Miete ab %s" % month_de(month)] + notes, LABELS, about, pay),
+                     "text/xml", "E-Rechnung (%s, %s)" % (einvoice.FORMAT, einvoice.LEVEL), einvoice.metadata())
     let.closing()
     return let.finish()
 

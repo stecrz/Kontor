@@ -16367,6 +16367,12 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url + "#properties/o1?tab=leases"); pg.wait_for_selector(".ls-inv-make", timeout=30000)
                 self.assertEqual(pg.get_attribute(".ls-inv-toggle", "aria-expanded"), "true")
                 self.assertEqual(pg.input_value(".ls-inv-month"), "2026-11")
+                # with VAT the PDF is an e-invoice as well: said before the click -- or what is missing for it
+                self.assertEqual(pg.evaluate("LSI.data.l1.e_invoice"), []); self.assertIn("zugleich die E-Rechnung", pg.inner_text(".ls-inv"))
+                said = pg.evaluate("""() => { const e = LSI.data.l1.e_invoice, im = S.CFG.real_estate[0]; try { LSI.data.l1.e_invoice = ['address', 'iban'];
+                    const d = document.createElement('div'); d.innerHTML = lsInvHtml(im.leases[0], im); LSI.data.l1.e_invoice = null; const none = lsInvHtml(im.leases[0], im);
+                    return [[...d.querySelectorAll('.note.warn')].pop().textContent, none.includes('E-Rechnung')]; } finally { LSI.data.l1.e_invoice = e; } }""")
+                self.assertIn("nicht als E-Rechnung: die Anschrift des Mieters", said[0]); self.assertIn("; die IBAN", said[0]); self.assertFalse(said[1])
                 # the preview: the PDF in a new tab, marked; no number given, nothing written
                 pg.evaluate("window.__opened = []; window.open = u => { if (typeof u === 'string') window.__opened.push(u); return null; }")
                 pg.click(".ls-inv-preview")

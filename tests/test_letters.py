@@ -4,6 +4,7 @@ Dauermietrechnung of a lease (letters.py -- what § 14 (4) UStG asks of an invoi
 given once and never again, the one it replaces named); the service (made only after the click: numbered, written into the
 receipt folder without overwriting anything, kept in the register, linked to the property; a preview gives no number and keeps
 nothing; never in the demo). All names, addresses, numbers and amounts are made up."""
+import hashlib
 import json
 import os
 import random
@@ -17,11 +18,13 @@ import time
 import unittest
 import zlib
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import einvoice as E            # noqa: E402
 import fixtures as F            # noqa: E402
 import leases                   # noqa: E402
 import letters as LT            # noqa: E402
@@ -331,9 +334,248 @@ class Invoice(unittest.TestCase):
             self.assertIn("".join(P.clean(v).split()), flat, v)
 
 
-# -- the declaration of a rent set by the index (letters.index_letter, leases.notice) ------------------------------------------
-from decimal import ROUND_HALF_UP, Decimal  # noqa: E402
+# -- the Dauermietrechnung as an e-invoice: its figures as XML in the PDF (einvoice.py, pdf_write.Writer.attach) ----------------
+RAM = "{urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100}"
+# the order the format's schema asks for (UN/CEFACT D16B as ZUGFeRD 2.x prints it), of what Kontor writes
+CII = {
+    "CrossIndustryInvoice": "ExchangedDocumentContext ExchangedDocument SupplyChainTradeTransaction",
+    "ExchangedDocumentContext": "GuidelineSpecifiedDocumentContextParameter", "GuidelineSpecifiedDocumentContextParameter": "ID",
+    "ExchangedDocument": "ID TypeCode IssueDateTime IncludedNote", "IncludedNote": "Content",
+    "SupplyChainTradeTransaction": "IncludedSupplyChainTradeLineItem ApplicableHeaderTradeAgreement ApplicableHeaderTradeDelivery ApplicableHeaderTradeSettlement",
+    "IncludedSupplyChainTradeLineItem": "AssociatedDocumentLineDocument SpecifiedTradeProduct SpecifiedLineTradeAgreement SpecifiedLineTradeDelivery SpecifiedLineTradeSettlement",
+    "AssociatedDocumentLineDocument": "LineID", "SpecifiedTradeProduct": "Name Description", "SpecifiedLineTradeAgreement": "NetPriceProductTradePrice",
+    "NetPriceProductTradePrice": "ChargeAmount", "SpecifiedLineTradeDelivery": "BilledQuantity",
+    "SpecifiedLineTradeSettlement": "ApplicableTradeTax BillingSpecifiedPeriod SpecifiedTradeSettlementLineMonetarySummation",
+    "ApplicableTradeTax": "CalculatedAmount TypeCode BasisAmount CategoryCode RateApplicablePercent", "BillingSpecifiedPeriod": "StartDateTime EndDateTime",
+    "SpecifiedTradeSettlementLineMonetarySummation": "LineTotalAmount",
+    "ApplicableHeaderTradeAgreement": "SellerTradeParty BuyerTradeParty ContractReferencedDocument", "ContractReferencedDocument": "IssuerAssignedID",
+    "SellerTradeParty": "ID Name Description DefinedTradeContact PostalTradeAddress URIUniversalCommunication SpecifiedTaxRegistration",
+    "BuyerTradeParty": "Name PostalTradeAddress", "PostalTradeAddress": "PostcodeCode LineOne LineTwo LineThree CityName CountryID",
+    "DefinedTradeContact": "PersonName TelephoneUniversalCommunication EmailURIUniversalCommunication", "TelephoneUniversalCommunication": "CompleteNumber",
+    "EmailURIUniversalCommunication": "URIID", "URIUniversalCommunication": "URIID", "SpecifiedTaxRegistration": "ID",
+    "ApplicableHeaderTradeDelivery": "ActualDeliverySupplyChainEvent", "ActualDeliverySupplyChainEvent": "OccurrenceDateTime",
+    "ApplicableHeaderTradeSettlement": "PaymentReference InvoiceCurrencyCode SpecifiedTradeSettlementPaymentMeans ApplicableTradeTax BillingSpecifiedPeriod "
+                                       "SpecifiedTradePaymentTerms SpecifiedTradeSettlementHeaderMonetarySummation",
+    "SpecifiedTradeSettlementPaymentMeans": "TypeCode PayeePartyCreditorFinancialAccount PayeeSpecifiedCreditorFinancialInstitution",
+    "PayeePartyCreditorFinancialAccount": "IBANID AccountName", "PayeeSpecifiedCreditorFinancialInstitution": "BICID",
+    "SpecifiedTradePaymentTerms": "Description DueDateDateTime",
+    "SpecifiedTradeSettlementHeaderMonetarySummation": "LineTotalAmount TaxBasisTotalAmount TaxTotalAmount GrandTotalAmount DuePayableAmount",
+    "IssueDateTime": "DateTimeString", "StartDateTime": "DateTimeString", "EndDateTime": "DateTimeString", "OccurrenceDateTime": "DateTimeString",
+    "DueDateDateTime": "DateTimeString"}
+SEVERAL = {"IncludedNote", "IncludedSupplyChainTradeLineItem", "SpecifiedTaxRegistration"}
 
+
+def attached(pdf: bytes):
+    """The files that go along in a PDF: {name: (bytes, media type)} -- each reached from the catalog (/Names and /AF), its size and
+    check sum as it says."""
+    objs = objects(pdf)
+    cat = objs[int(re.search(rb"/Root (\d+) 0 R", pdf).group(1))]
+    out = {}
+    named = re.search(rb"/Names << /EmbeddedFiles << /Names \[(.*?)\] >> >>", cat)
+    if not named:
+        assert b"/AF" not in cat and b"/EmbeddedFile" not in pdf
+        return out
+    for name, k in re.findall(rb"\(([^)]*)\) (\d+) 0 R", named.group(1)):
+        assert b"%s 0 R" % k in re.search(rb"/AF \[(.*?)\]", cat).group(1)
+        spec = objs[int(k)]
+        assert b"/AFRelationship /Alternative" in spec and b"/F (%s)" % name in spec, spec
+        o = objs[int(re.search(rb"/EF << /F (\d+) 0 R", spec).group(1))]
+        m = re.match(rb"<< /Length (\d+) /Filter /FlateDecode /Type /EmbeddedFile /Subtype /(\S+) /Params << /Size (\d+) /CheckSum <([0-9a-f]+)>.*?>> >>\nstream\n(.*)\nendstream$", o, re.S)
+        data = zlib.decompress(m.group(5))
+        assert len(data) == int(m.group(3)) and hashlib.md5(data).hexdigest().encode() == m.group(4) and len(m.group(5)) == int(m.group(1))
+        out[name.decode()] = (data, m.group(2).decode().replace("#2F", "/"))
+    return out
+
+
+class EInvoice(unittest.TestCase):
+    """The e-invoice in the PDF of a Dauermietrechnung with VAT: what stands in the letter, as the European standard wants it -- its
+    elements in the order of the schema, none empty, its sums as the standard's rules reckon them. (The published schema and
+    rules themselves, and PDF/A: .claude/tools/einvoice_check.py, run by hand after a change here.)"""
+    PROP = {"name": "Parkweg", "address": "Parkweg 10, 12345 Musterstadt"}
+
+    def made(self, c=None, more=None, month="2027-01", no="MV-2027-01", replaces=None, prop=None, **kw):
+        lz = lease(**(more or {}))
+        return lz, LT.rent_invoice(LT.company(c or COMPANY), lz, prop or self.PROP, month, no, date(2026, 12, 21), replaces, **kw)
+
+    def tree(self, pdf):
+        """The XML in the PDF, its form checked: the order of the schema, nothing empty, nothing Kontor does not name."""
+        from xml.etree import ElementTree as ET
+        files = attached(pdf)
+        self.assertEqual([(k, v[1]) for k, v in files.items()], [("factur-x.xml", "text/xml")])
+        root = ET.fromstring(files["factur-x.xml"][0])
+
+        def walk(e):
+            name, kids = e.tag.rsplit("}", 1)[1], [k.tag.rsplit("}", 1)[1] for k in e]
+            if not kids:
+                self.assertTrue((e.text or "").strip(), "leer: " + name)
+                return
+            order = CII[name].split()
+            self.assertEqual(kids, sorted(kids, key=order.index), name)
+            self.assertEqual([k for k in set(kids) if kids.count(k) > 1 and k not in SEVERAL], [], name)
+            for k in e:
+                walk(k)
+        walk(root)
+        return root
+
+    @staticmethod
+    def at(e, path):
+        f = e.findall("/".join(p if p == "." else "{*}" + p for p in path.split("/")))
+        return [x.text for x in f]
+
+    def test_what_the_letter_says_stands_in_it(self):
+        lz, pdf = self.made(dict(COMPANY, vat_id="DE 123 456 789", phone="+49 30 1234", management="Geschäftsführung: A. Muster & Söhne <x>"),
+                            {"address": "z. Hd. Frau Beispiel\nHandelsweg 5\nD-54321 Beispielstadt"},
+                            replaces={"number": "MV-2025-07", "date": "2025-12-01", "reason": "Staffelmiete"})
+        r = self.tree(pdf); s = text(pdf)
+        self.assertIn("E-Rechnung: ZUGFeRD nach EN 16931, in dieser Datei als factur-x.xml", s)
+        head = "SupplyChainTradeTransaction/ApplicableHeaderTrade"
+        for path, want in (
+                ("ExchangedDocumentContext/GuidelineSpecifiedDocumentContextParameter/ID", ["urn:cen.eu:en16931:2017"]),
+                ("ExchangedDocument/ID", ["MV-2027-01"]), ("ExchangedDocument/TypeCode", ["380"]), ("ExchangedDocument/IssueDateTime/DateTimeString", ["20261221"]),
+                ("SupplyChainTradeTransaction/IncludedSupplyChainTradeLineItem/SpecifiedTradeProduct/Name", ["Miete", "Betriebskostenvorauszahlung", "Heizkostenvorauszahlung"]),
+                ("SupplyChainTradeTransaction/IncludedSupplyChainTradeLineItem/SpecifiedLineTradeSettlement/SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount", ["9500.00", "1200.00", "300.00"]),
+                (head + "Agreement/SellerTradeParty/Name", [COMPANY["name"]]), (head + "Agreement/SellerTradeParty/ID", []),
+                (head + "Agreement/SellerTradeParty/Description", ["Amtsgericht Musterstadt, GsR 123 · Geschäftsführung: A. Muster & Söhne <x>"]),
+                (head + "Agreement/SellerTradeParty/SpecifiedTaxRegistration/ID", ["123/456/78901", "DE123456789"]),
+                (head + "Agreement/BuyerTradeParty/Name", ["Muster Handel GmbH"]),
+                (head + "Agreement/ContractReferencedDocument/IssuerAssignedID", ["Mietvertrag vom 01.03.2024"]),
+                (head + "Settlement/BillingSpecifiedPeriod/StartDateTime/DateTimeString", ["20270101"]), (head + "Settlement/BillingSpecifiedPeriod/EndDateTime/DateTimeString", ["20270131"]),
+                (head + "Delivery/ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString", ["20270131"]),
+                (head + "Settlement/SpecifiedTradePaymentTerms/DueDateDateTime/DateTimeString", ["20270106"]),          # (the third working day: 1 January a holiday)
+                (head + "Settlement/SpecifiedTradePaymentTerms/Description", ["Die Miete ist bis zum 3. Werktag eines Monats im Voraus auf das unten genannte Konto zu zahlen."]),
+                (head + "Settlement/SpecifiedTradeSettlementPaymentMeans/TypeCode", ["58"]),
+                (head + "Settlement/SpecifiedTradeSettlementPaymentMeans/PayeePartyCreditorFinancialAccount/IBANID", [COMPANY["iban"]]),
+                (head + "Settlement/ApplicableTradeTax/RateApplicablePercent", ["19.00"]), (head + "Settlement/ApplicableTradeTax/CategoryCode", ["S"])):
+            self.assertEqual(self.at(r, path), want, path)
+        place = r.find("{*}" + (head + "Agreement/BuyerTradeParty/PostalTradeAddress").replace("/", "/{*}"))
+        self.assertEqual([(k.tag.rsplit("}", 1)[1], k.text) for k in place], [("PostcodeCode", "54321"), ("LineOne", "Handelsweg 5"), ("LineTwo", "z. Hd. Frau Beispiel"),
+                                                                           ("CityName", "Beispielstadt"), ("CountryID", "DE")])
+        tot = r.find("{*}" + (head + "Settlement/SpecifiedTradeSettlementHeaderMonetarySummation").replace("/", "/{*}"))
+        self.assertEqual([k.text for k in tot], ["11000.00", "11000.00", "2090.00", "13090.00", "13090.00"]); self.assertEqual(tot[2].attrib, {"currencyID": "EUR"})
+        notes = self.at(r, "ExchangedDocument/IncludedNote/Content")
+        self.assertEqual(notes[0], "Dauerrechnung über die monatliche Miete ab Januar 2027")                   # (that it holds on: its own content says so)
+        self.assertTrue(any("bis eine geänderte Dauerrechnung sie ersetzt" in x for x in notes)); self.assertTrue(any("§ 9 UStG" in x for x in notes))
+        self.assertIn("Diese Dauerrechnung ersetzt die Dauerrechnung Nr. MV-2025-07 vom 01.12.2025 (Staffelmiete).", notes)
+        # without a VAT ID the seller is told apart by the tax number (the standard wants one of them), without a bank no way to pay
+        _, pdf = self.made(dict(COMPANY, iban="", bic="", email="", register=""))
+        r = self.tree(pdf)
+        self.assertEqual(self.at(r, head + "Agreement/SellerTradeParty/ID"), ["123/456/78901"]); self.assertEqual(self.at(r, head + "Settlement/SpecifiedTradeSettlementPaymentMeans/TypeCode"), [])
+        self.assertNotIn("DefinedTradeContact", [x.tag.rsplit("}", 1)[1] for x in r.iter()])
+
+    def test_when_there_is_none(self):
+        """Free of tax: none needed, nothing said; something missing: named, the PDF alone as ever; a preview is no invoice."""
+        lz, pdf = self.made(more={"vat": "exempt"})
+        self.assertIsNone(LT.e_invoice(LT.company(COMPANY), lz)); self.assertEqual(attached(pdf), {}); self.assertTrue(pdf.startswith(b"%PDF-1.4\n"))
+        self.assertNotIn("E-Rechnung", text(pdf))
+        _, pdf = self.made(no=LT.PREVIEW)
+        self.assertEqual(attached(pdf), {}); self.assertIn("E-Rechnung: ZUGFeRD", text(pdf))
+        for c, more, want in ((COMPANY, {"address": "Handelsweg 5\nBeispielstadt"}, ["address"]), (dict(COMPANY, zip="1234"), {}, ["zip"]),
+                              (dict(COMPANY, vat_id="DE12"), {}, ["vat_id"]), (dict(COMPANY, iban="DE02100100100006820102"), {}, ["iban"]),
+                              (COMPANY, {"vat_rate": 0}, ["rate"]), (dict(COMPANY, zip="x", iban="x"), {"address": "x"}, ["address", "zip", "iban"])):
+            with self.subTest(want=want):
+                c = LT.company(c); lz = lease(**more)
+                self.assertEqual(LT.e_invoice(c, lz), want)
+                if want != ["address", "zip", "iban"]:
+                    _, pdf = self.made(c, more)
+                    self.assertEqual(attached(pdf), {}); self.assertNotIn("E-Rechnung", text(pdf))
+                with self.assertRaises(ValueError):
+                    E.rent_invoice(c, lz, LT.invoice_lines(lz, "2027-01"), "2027-01", "X", date(2026, 12, 21), date(2027, 1, 5), [], LT.LABELS, "", "")
+                for k in want:                                                 # (each has its words on the page)
+                    self.assertNotEqual(tr("ls_dr_erechnung_" + k), "ls_dr_erechnung_" + k)
+
+    def test_the_parts_of_an_address(self):
+        for text_, want in (("Weg 5\n54321 Ort", ("54321", "Ort", "DE", "Weg 5", [])), ("Weg 5, D-54321 Ort am See", ("54321", "Ort am See", "DE", "Weg 5", [])),
+                            ("c/o Beispiel\n2. OG\nWeg 5\nDE 54321 Ort", ("54321", "Ort", "DE", "Weg 5", ["c/o Beispiel", "2. OG"])),
+                            ("Ring 1\n1010 Wien\nÖsterreich", ("1010", "Wien", "AT", "Ring 1", [])), ("Ring 1\nA-1010 Wien", ("1010", "Wien", "AT", "Ring 1", [])),
+                            ("Gasse 2\nCH-8000 Zürich\nSchweiz", ("8000", "Zürich", "CH", "Gasse 2", [])),
+                            ("Ring 1\n1010 Wien", None), ("54321 Ort", None), ("Weg 5\nOrt", None), ("", None), (None, None), ("Weg 5\n54321", None),
+                            ("Weg 5\nD-1010 Wien", None), ("Weg 5\nD-54321 Ort\nÖsterreich", None), ("Weg 5\nX-54321 Ort", None), ("Weg 5\n54321 Ort\nAtlantis", None)):
+            with self.subTest(text=text_):
+                a = E.address(text_)
+                self.assertEqual(a and (a["zip"], a["city"], a["country"], a["street"], a["more"]), want)
+        for v, want in (("DE123456789", "DE123456789"), ("de 123.456-789", "DE123456789"), ("DE12345678", ""), ("ATU12345678", "ATU12345678"), ("123456789", ""), ("", ""), (None, "")):
+            self.assertEqual(E.vat_id(v), want, v)
+        for v, want in ((COMPANY["iban"], COMPANY["iban"]), ("de02 1001 0010 0006 8201 01", COMPANY["iban"]), (COMPANY["iban"][:-1] + "2", ""), ("DE", ""), (None, "")):
+            self.assertEqual(E.iban(v), want, v)
+
+    def test_the_pdf_says_what_it_is_only_where_it_is(self):
+        """PDF/A-3 b with the fonts in the file: metadata, colours, the file named; without them (Helvetica of the reader) the
+        invoice goes along all the same, and the PDF claims nothing. The same input, the same bytes."""
+        face = PF.TrueType(sfnt(font_tables()[0]))
+        with mock.patch.object(P.Embedded, "clean", lambda self, s: "".join(ch for ch in str(s) if self.face.glyph(ch))):      # (a font of few letters)
+            fonts = lambda: P.embedded((face, face))
+            _, pdf = self.made(fonts=fonts()); _, again = self.made(fonts=fonts()); _, plain = self.made()
+            _, cmyk = self.made(fonts=fonts(), logo=P.Image(1, 1, b"/DeviceCMYK", 8, b"x", b"/DCTDecode"))
+        self.assertEqual(pdf, again)
+        self.assertTrue(pdf.startswith(b"%PDF-1.7\n"))
+        self.assertEqual(attached(pdf)["factur-x.xml"], attached(plain)["factur-x.xml"])
+        for other in (plain, cmyk):
+            self.assertEqual(len(attached(other)), 1); self.assertNotIn(b"pdfaid", other); self.assertNotIn(b"/OutputIntents", other)
+        objs = objects(pdf); cat = objs[int(re.search(rb"/Root (\d+) 0 R", pdf).group(1))]
+        meta = objs[int(re.search(rb"/Metadata (\d+) 0 R", cat).group(1))]
+        from xml.etree import ElementTree as ET
+        x = ET.fromstring(re.search(rb"stream\n<\?xpacket[^>]*\?>\n(.*)\n<\?xpacket end", meta, re.S).group(1))
+        said = {e.tag.rsplit("}", 1)[1]: e.text for e in x.iter()}
+        self.assertEqual([said[k] for k in ("part", "conformance", "DocumentFileName", "DocumentType", "ConformanceLevel")], ["3", "B", "factur-x.xml", "INVOICE", "EN 16931"])
+        self.assertIn("Dauerrechnung MV-2027-01", [e.text for e in x.iter()]); self.assertEqual(said["CreateDate"], "2026-12-21T00:00:00Z")
+        icc = objs[int(re.search(rb"/DestOutputProfile (\d+) 0 R", cat).group(1))]
+        data = zlib.decompress(re.search(rb"stream\n(.*)\nendstream$", icc, re.S).group(1))
+        self.assertEqual((struct.unpack(">I", data[:4])[0], data[12:24], data[36:40]), (len(data), b"mntrRGB XYZ ", b"acsp"))
+        n = struct.unpack(">I", data[128:132])[0]; tags = {}
+        for i in range(n):
+            name, off, size = struct.unpack(">4sII", data[132 + 12 * i:144 + 12 * i])
+            self.assertEqual(off % 4, 0); self.assertLessEqual(off + size, len(data)); tags[name] = data[off:off + size]
+        xyz = lambda k: [v / 65536 for v in struct.unpack(">3i", tags[k][8:20])]
+        for i in range(3):                                                     # red, green and blue together are the white they are named for
+            self.assertAlmostEqual(xyz(b"rXYZ")[i] + xyz(b"gXYZ")[i] + xyz(b"bXYZ")[i], xyz(b"wtpt")[i], places=3)
+
+    def test_random_e_invoices(self):
+        """Random companies, leases and months: the XML is well formed and in order, every text as given, its sums as the standard
+        reckons them (lines = net, net x rate = tax, net + tax = to pay) and to the cent what the lease asks that month."""
+        for seed in F.fuzz_seeds("E-Rechnungen"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.random_case(random.Random("e-invoice %d" % seed))
+
+    def random_case(self, rnd):
+        words = ["Müller", "O'Neil", "A & B", "<Test>", "„Haus“", "Straße", "Łódź", "Co. KG", "]]>", "7a", "&amp;", "\u00a0", "x" * 30, "\u0007"]
+        say = lambda n: " ".join(rnd.choice(words) for _ in range(rnd.randint(1, n)))
+        maybe = lambda v: v if rnd.random() < 0.6 else ""
+        c = LT.company(dict(COMPANY, name="Firma " + say(4), street=say(2) + " 1", city="Ort " + say(2), register=maybe(say(5)), management=maybe(say(4)), phone=maybe("030 1"), email=maybe("a@example.org"),
+                            vat_id=maybe(rnd.choice(("DE123456789", "de 987 654 321"))), iban=maybe(COMPANY["iban"]), bic=maybe(rnd.choice(("MUSTDEXX", "falsch"))), prefix=maybe("ab")))
+        k0 = leases.month_key("2025-01") + rnd.randint(0, 30)
+        stages = sorted(rnd.sample(range(k0, k0 + 40), rnd.randint(1, 3)))
+        amount = lambda most: rnd.randint(0, most) / 100
+        street, city = say(1) + " %d" % rnd.randint(1, 99), "Stadt " + say(1)
+        lz = lease(tenant="Mieter " + say(2), contract=maybe(say(3)), start=leases.month_of(stages[0]), vat_rate=rnd.choice((19, 19, 7, 16, 10.5)), due_day=rnd.randint(1, 28),
+                   due_workday=rnd.random() < 0.5, in_advance=rnd.random() < 0.7, address="\n".join([say(1)] * rnd.randint(0, 2) + [street, "%05d %s" % (rnd.randint(1, 99999), city)]),
+                   rents=[{"from": leases.month_of(k), "net": amount(10 ** 7), "utilities": rnd.choice((0, amount(10 ** 6))), "heating": rnd.choice((0, amount(10 ** 5))), "other": rnd.choice((0, amount(10 ** 4)))}
+                          for k in stages])
+        m = leases.month_of(rnd.randint(stages[0], stages[-1] + 12))
+        self.assertEqual(LT.e_invoice(c, lz), [])
+        try:
+            pdf = LT.rent_invoice(c, lz, {"name": say(2), "address": maybe(say(4))}, m, LT.number(c["prefix"], 2027, 3), date(2027, 3, 1),
+                                  {"number": "X-1", "date": "2026-01-01", "reason": say(3)} if rnd.random() < 0.4 else None)
+        except ValueError as e:                                                # (more lines of an address than the window holds)
+            return self.assertEqual(str(e), "recipient")
+        r = self.tree(pdf); asked = leases.rent_in(lz, m)
+        end = "SupplyChainTradeTransaction/ApplicableHeaderTradeSettlement/"
+        cent = lambda x: Decimal(x).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        lines = [Decimal(x) for x in self.at(r, "SupplyChainTradeTransaction/IncludedSupplyChainTradeLineItem/SpecifiedLineTradeSettlement/SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount")]
+        price = [Decimal(x) for x in self.at(r, "SupplyChainTradeTransaction/IncludedSupplyChainTradeLineItem/SpecifiedLineTradeAgreement/NetPriceProductTradePrice/ChargeAmount")]
+        net, base, tax, gross, due = [Decimal(x.text) for x in r.find("{*}" + (end + "SpecifiedTradeSettlementHeaderMonetarySummation").replace("/", "/{*}"))]
+        self.assertEqual((lines, sum(lines), base, gross, due), (price, net, net, net + tax, gross))
+        self.assertEqual(tax, cent(net * Decimal(str(lz["vat_rate"])) / 100)); self.assertEqual(self.at(r, end + "ApplicableTradeTax/CalculatedAmount"), ["%.2f" % tax])
+        self.assertEqual((float(net), float(tax), float(gross)), (asked["total_net"], asked["vat"], asked["gross"]))
+        due_day = date.fromisoformat("-".join(re.match(r"(\d{4})(\d\d)(\d\d)", self.at(r, end + "SpecifiedTradePaymentTerms/DueDateDateTime/DateTimeString")[0]).groups()))
+        k = leases.month_key(m) + (0 if lz["in_advance"] else 1)
+        self.assertEqual((due_day.year * 12 + due_day.month - 1 >= k, (due_day - date(k // 12, k % 12 + 1, 1)).days >= lz["due_day"] - 1), (True, True))
+        clean = lambda v: " ".join(v.replace("\u0007", "").split())
+        self.assertEqual([clean(x) for x in self.at(r, "SupplyChainTradeTransaction/ApplicableHeaderTradeAgreement/BuyerTradeParty/Name")], [clean(lz["tenant"])])
+        self.assertEqual([clean(x) for x in self.at(r, "SupplyChainTradeTransaction/ApplicableHeaderTradeAgreement/SellerTradeParty/Name")], [clean(c["name"])])
+        self.assertEqual([clean(x) for x in self.at(r, "SupplyChainTradeTransaction/ApplicableHeaderTradeAgreement/BuyerTradeParty/PostalTradeAddress/LineOne")], [clean(street)])
+
+
+# -- the declaration of a rent set by the index (letters.index_letter, leases.notice) ------------------------------------------
 HOME = {"id": "w1", "tenant": "Erika Beispiel", "address": "Parkweg 10\n12345 Musterstadt", "start": "2023-01",
         "units": [{"name": "Wohnung 2. OG links", "kind": "housing"}], "vat": "exempt",
         "rents": [{"from": "2023-01", "net": 850, "utilities": 180, "heating": 70, "reason": "start"}],
@@ -768,7 +1010,10 @@ class Service(T._AppBase):
         self.assertTrue(e["file"].startswith(os.path.join(self.folder, "Export", "Dokumente") + os.sep))   # (where the tax package goes: not
         self.assertNotIn(e["file"], [os.path.join(self.folder, x["path"]) for x in Belege(self.app.store, self.app.config).listing()])  # a receipt)
         with open(e["file"], "rb") as f:
-            self.assertIn("Dauerrechnung Nr. " + e["number"], text(f.read()))
+            made = f.read()
+        self.assertIn("Dauerrechnung Nr. " + e["number"], text(made))
+        self.assertEqual((st["e_invoice"], e["e_invoice"]), ([], True)); self.assertIn(b"<ram:ID>" + e["number"].encode() + b"</ram:ID>", attached(made)["factur-x.xml"][0])
+        self.assertEqual(attached(data), {})                       # (the preview: no invoice in it)
         self.assertEqual(oct(os.stat(e["file"]).st_mode & 0o777), "0o600")
         doc = next(d for d in r["property"]["documents"] if d["path"] == e["file"])
         self.assertEqual(doc["title"], "Dauerrechnung " + e["number"])
@@ -790,6 +1035,18 @@ class Service(T._AppBase):
             self.assertIn("Sie ersetzt die Dauerrechnung Nr. %s" % e["number"], text(f.read()))
         self.assertEqual([x["number"] for x in self.app.letters_issued()], [e["number"], e2["number"]])
         self.assertEqual([x["number"] for x in self.call("/api/properties/invoices?id=o1")[1]["leases"]["l1"]["issued"]], [e2["number"], e["number"]])
+
+    def test_without_what_the_e_invoice_needs_the_pdf_alone(self):
+        """The tenant's address without a postcode: said before the click, made as a PDF, the register says it carries none."""
+        cfg = json.loads(json.dumps(self.app.config))
+        cfg["real_estate"][0]["leases"][0]["address"] = "Handelsweg 5\nBeispielstadt"
+        self.app.save_config(cfg)
+        st = self.call("/api/properties/invoices?id=o1")[1]["leases"]["l1"]
+        self.assertEqual(st["e_invoice"], ["address"])
+        code, r = self.call("/api/properties/invoice", {"id": "o1", "lease_id": "l1", "month": st["due"], "reason": ""})
+        self.assertEqual((code, r["letter"]["e_invoice"]), (200, False))
+        with open(r["letter"]["file"], "rb") as f:
+            self.assertEqual(attached(f.read()), {})
 
     def test_what_cannot_be_made_makes_nothing(self):
         cases = [({"id": "o9", "lease_id": "l1", "month": "2027-01"}, 404), ({"id": "o1", "lease_id": "l9", "month": "2027-01"}, 404),
