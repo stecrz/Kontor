@@ -568,7 +568,7 @@ anhängen – nie löschen.
 - **Nur nötige MCP-Dienste, nur `main` auf GitHub** (Nutzer, 2026-11-24 – Credits für hohe Denkstufen statt für Kontext): Claude in
   Chrome, Claude Docs und `github` gesperrt (Code über Klon, `git` und `gh`); `claude-code-remote` bleibt, weil es die Plattform selbst
   ist (Umgebung, Netz, Schlüssel). Der Zweig `claude/…` jeder Cloud-Sitzung bleibt lokal, der Guard sperrt den Push dorthin;
-  übrig gebliebene Zweige werden gelöscht. (umgesetzt in 3.17.49–3.17.52)
+  übrig gebliebene Zweige werden gelöscht. (umgesetzt in 3.17.49–3.17.52) – seit 2026-12-25 dient er für Zwischenstände (siehe dort).
   Geändert 2026-11-24 (Nutzer): keine MCP-Dienste gesperrt – die Ersparnis war gering, nichts soll später fehlen (`github` schon
   in 3.17.53 wieder frei, weil seine Werkzeuge erst bei Bedarf laden; umgesetzt in 3.17.55). Übrig gebliebene Zweige löscht kein
   Chat: der Proxy der Cloud-Sitzung verbietet das Löschen auf GitHub; Sitzungszweige werden nie hochgeladen (umgesetzt in 3.17.54).
@@ -1368,6 +1368,11 @@ anhängen – nie löschen.
   Nachprüfung nach konfliktfreiem Daraufsetzen – Git erkennt nur Textkonflikte, keine logischen (eine Funktion umbenannt, die
   eigene Änderung ruft den alten Namen); die Nachprüfung der gemeinsamen Dateien kostet Minuten, ein roter `main` Stunden, solange
   GitHubs Läufe hinter dem Nachtlauf warten. (umgesetzt in 3.18.107)
+  Ergänzt 2026-12-25, näher an seinem Vorschlag: Bei über zehn Chats kam alle 15 min eine Version, das Nachprüfen einer Änderung an
+  Seite oder Dienst dauerte 25 – sie wurde nie fertig. Dauert es länger als fünf Minuten, läuft nur noch, was zeigt, ob sich beide
+  Seiten vertragen: die kurzen Testdateien, aus den langen die Tests, die eine der beiden Seiten geändert hat, und die Suche nach
+  umbenannten oder entfernten Namen, die die eigene Änderung noch benutzt; den Rest prüft GitHub nach dem Push. Die erste Prüfung
+  jeder Änderung bleibt vollständig. (umgesetzt in 3.18.326)
 - **Umsätze & Belege: Bereich, Spalte Beleg, Reihenfolge am Tag, alle Konten** (Nutzer, 2026-12-14): Die Wahl im Menü „Bereich“
   soll gespeichert bleiben (umgesetzt in 3.18.109: je Gerät, auch über Neuladen und Updates; ein Bereich, den ein Klick auf eine
   Zahl anderswo setzt, wird nicht gemerkt). Die Spalte „Beleg“ standardmäßig so schmal, dass gerade „Beleg“ lesbar ist (umgesetzt in 3.18.113: so breit wie ihre Überschrift, gleich wie breit das Fenster; erst breiter gezogen wächst sie wie die anderen mit). Am selben
@@ -1978,6 +1983,13 @@ anhängen – nie löschen.
     kann, wird genannt statt still zu fehlen; eigene Termine und Haken kommen nie in ein Einstellungspaket. Eine Erklärung für ein
     Jahr vor der Gründung zeigt Kontor trotzdem: Die erste Buchung in MoneyMoney belegt kein Gründungsjahr, und ein Haken zu viel
     kostet nichts, eine fehlende Frist Geld.
+
+- **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
+  dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.
+  Ändert „nur `main` auf GitHub“ (2026-11-24): Versionen weiter nur auf `main`, dazu je Sitzung ihr Zweig `claude/…` für Unfertiges.
+  Umsetzung: `release.py --sichern` als einziger Weg dorthin (sucht nach Persönlichem, weil das Repo öffentlich ist; nie
+  Force-Push; der Guard sperrt den Push von Hand wie bisher), das Lagebild nennt den eigenen Zwischenstand in einem neuen Klon; bei
+  längerer Arbeit eine stündliche geplante Aufgabe im Chat, die von selbst weitermacht. (umgesetzt in 3.18.326)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die

@@ -4,7 +4,9 @@ sample IBANs from banks' documentation, example addresses and placeholder folder
 import os
 import re
 import subprocess
+import tempfile
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # public sample IBANs from banks' documentation (some with a changed last digit for a second account) -- add one here only
@@ -12,15 +14,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLE_IBANS = {"DE02100100100006820101", "DE02100100100006820102", "DE02100500000054540402", "DE02120300000000202051",
                 "DE02300209000106531065", "DE02500105170137075030", "DE02500105170137075031", "DE02500105170137075032",
                 "DE02701500000000594937", "DE02701500000000594938"}
-IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[0-9A-Z]{12,30}|(?: [0-9A-Z]{4}){3,7}(?: [0-9A-Z]{1,3})?)\b")
+# (it may stand right behind the word IBAN or an underscore: "Umsaetze_DE02...csv")
+IBAN = re.compile(r"(?:(?<![A-Za-z0-9])|(?<=IBAN))[A-Z]{2}\d{2}(?:[0-9A-Z]{12,30}|(?: [0-9A-Z]{4}){3,7}(?: [0-9A-Z]{1,3})?)(?![A-Za-z0-9])")
 # ... and an IBAN written any other way: in small letters, in groups of any size, with blanks (also the ones that do not
 # break), hyphens, dots, %20 or a line break between them -- drawn together, then its country and check digits must fit
 BETWEEN = r"(?:[ \t    .-]|%20|\r?\n[ \t]*)"
-LOOSE = re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:" + BETWEEN + r"{0,3}[0-9A-Z]){11,30}(?![0-9A-Z])")       # (not the start of a longer run: a hash)
-MAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+LOOSE = re.compile(r"(?i)(?:(?<![A-Za-z0-9])|(?<=IBAN))[A-Z]{2}\d{2}(?:" + BETWEEN + r"{0,3}[0-9A-Z]){11,30}(?![0-9A-Z])")       # (not the start of a longer run: a hash)
+MAIL = re.compile(r"[\w.%+-]+@(?:[^\W_]|-)+(?:\.(?:[^\W_]|-)+)*\.[^\W\d_]{2,}")
 # (x: the placeholder; runner: GitHub's machines -- each only as the whole name: with more behind a hyphen or a dot it is a name)
 HOME = re.compile(r"/Users/(?!(?:x|runner)(?!\.?[\w-])|<)[^\W_][\w.-]*")
-BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".icns", ".pdf", ".zip", ".xlsx", ".woff", ".woff2")
+DOCUMENTS = (".pdf", ".zip", ".xlsx")                      # nobody looks into them here, and they are what a bank or a tenant sends: never in the repository
+BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".icns", ".woff", ".woff2") + DOCUMENTS
 # The countries that have IBANs (the registry of ISO 13616). Two letters, two digits and groups of four are an IBAN with one
 # of them in front -- whatever the check digits say: an account number with a digit changed is still one. Any other two
 # letters ("DL01 2026 2027 2028": a loan and three years) only when the check digits fit (a country that joined since).
@@ -61,11 +65,22 @@ def ibans(text):
 
 def files():
     try:
-        out = subprocess.run(["git", "-C", ROOT, "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, check=True).stdout
-        names = [n for n in out.splitlines() if n]
+        # (-z: names as they are -- without it Git writes one with an umlaut in quotes and numbers, and the file went unread)
+        out = subprocess.run(["git", "-C", ROOT, "ls-files", "-coz", "--exclude-standard"], capture_output=True, check=True).stdout
+        names = [os.fsdecode(n) for n in out.split(b"\0") if n]
     except (OSError, subprocess.CalledProcessError):
         names = [os.path.relpath(os.path.join(r, f), ROOT) for r, _, fs in os.walk(ROOT) if "/." not in r for f in fs]
     return [n for n in names if not n.lower().endswith(BINARY) and os.path.isfile(os.path.join(ROOT, n))]
+
+
+def made_up(name):
+    """A file of the tests' and the demo's world: made-up data, where the sample IBANs may stand."""
+    return name.startswith("tests/") or name == "src/server/demo.py"
+
+
+def without_claude(text):
+    """A commit's words without the address Claude signs with: nobody's."""
+    return text.replace("noreply@" + "anthropic.com", "")
 
 
 def found_in(name, text, made_up=False):
@@ -86,21 +101,48 @@ def found_in(name, text, made_up=False):
 
 
 class PrivacyTests(unittest.TestCase):
+    def test_no_documents_in_the_repository(self):
+        """A PDF, an Excel file, an archive: nothing here can look into it -- the tests make theirs while they run."""
+        try:
+            listed = subprocess.run(["git", "-C", ROOT, "ls-files", "-coz", "--exclude-standard"], capture_output=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("kein Git-Arbeitsstand")
+        self.assertEqual([n for n in map(os.fsdecode, listed.split(b"\0")) if n.lower().endswith(DOCUMENTS)], [])
+
     def test_no_personal_data_in_the_repository(self):
         found = []
         for name in files():
+            found += found_in("file name", name)
             try:
                 text = open(os.path.join(ROOT, name), encoding="utf-8").read()
-            except (UnicodeDecodeError, OSError):
+            except OSError:
                 continue
-            found += found_in(name, text, name.startswith("tests/") or name == "src/server/demo.py")      # made-up data: the tests' and the demo's world
+            except UnicodeDecodeError:
+                found.append("%s: no text that can be searched (a picture and the like: BINARY)" % name)
+                continue
+            found += found_in(name, text, made_up(name))
         self.assertEqual(found, [])
+
+    def test_every_file_is_read_whatever_its_name(self):
+        """A name with an umlaut, a blank or a quote: Git's list writes it in quotes unless asked not to -- its file was never read."""
+        name = 'Kontoauszüge "neu".csv'
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True, capture_output=True)
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                f.write("x\n")
+            with unittest.mock.patch.dict(globals(), ROOT=d):
+                self.assertEqual(files(), [name])
 
     def test_finds_what_it_looks_for(self):
         # the patterns themselves (release.py reads a version's subject and changelog points with them): made up, put together here
         iban, mail, home = "DE02 1001 0010 0006 8201 01", "someone" + chr(64) + "posteo.de", "/Users/" + "anna/Documents"
         self.assertEqual(found_in("x", "Konto %s, %s, %s" % (iban, mail, home)), ["x: IBAN DE0210…", "x: e-mail address @posteo.de", "x: home folder " + home[:11]])
         self.assertEqual(found_in("tests/x", "Konto " + iban, True), [])                # a bank's sample IBAN, in the tests' world only
+        # as names of files have them: behind an underscore or the word itself, before one; an address with an umlaut in it
+        whole = iban.replace(" ", "")
+        for name in ("Umsaetze_%s.csv" % whole, "konto_%s_2026" % whole, "IBAN%s" % whole, "iban%s" % whole.lower(), "x_" + iban):
+            self.assertEqual(found_in("x", name), ["x: IBAN DE0210…"], name)
+        self.assertEqual(found_in("x", "anna" + chr(64) + "müller-bau.de"), ["x: e-mail address @müller-bau.de"])
         self.assertEqual(found_in("x", "Zugang: Mail an hilfe" + chr(64) + "example.org, Ordner /Users/x/Kontor, 3.17.175"), [])
 
     def test_what_only_looks_like_it_passes(self):

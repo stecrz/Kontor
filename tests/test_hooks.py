@@ -94,6 +94,27 @@ class Briefing(unittest.TestCase):
         self.assertEqual(self.briefing(self.a, "hook"), "")
         self.assertIn("main steht bei 1.0.1", self.briefing(self.a))                # by hand: always the state
 
+    def test_the_sessions_saved_work_is_named_in_a_new_clone(self):
+        """Unfinished work saved on the session's branch (release.py --sichern): a new clone of that session is told what lies there
+        and how to go on -- not once it has it or saved it itself, never another session's."""
+        self.git(self.b, "checkout", "-q", "-b", "claude/x-1"); os.makedirs(os.path.join(self.b, "web"), exist_ok=True)
+        with open(os.path.join(self.b, "web", "half.js"), "w") as f:
+            f.write("half\n")
+        self.git(self.b, "add", "-A"); self.git(self.b, "commit", "-q", "-m", "wip"); self.git(self.b, "push", "-q", "origin", "HEAD:refs/heads/claude/x-1")
+        self.assertNotIn("Zwischenstand", self.briefing(self.a))                     # on main
+        self.git(self.a, "checkout", "-q", "-b", "claude/y-1"); self.assertNotIn("Zwischenstand", self.briefing(self.a))
+        self.git(self.a, "checkout", "-q", "-b", "claude/x-1")
+        out = self.briefing(self.a)
+        self.assertIn("Auf GitHub liegt der Zwischenstand dieser Sitzung (claude/x-1, 1 Datei, ungeprüft: web/half.js)", out)
+        with open(os.path.join(self.a, "own.txt"), "w") as f:
+            f.write("x\n")
+        self.assertIn("Zwischenstand", self.briefing(self.a)); os.remove(os.path.join(self.a, "own.txt"))          # (with work of its own above all: it would save over it)
+        tip = self.git(self.a, "rev-parse", "FETCH_HEAD"); self.git(self.a, "update-ref", "refs/kontor/saved", tip)
+        self.assertNotIn("Zwischenstand", self.briefing(self.a)); self.git(self.a, "update-ref", "-d", "refs/kontor/saved")          # saved from here
+        way = re.search(r"weiter damit[^`]*: `([^`]+)`", out).group(1)
+        self.assertEqual(subprocess.run(way, shell=True, cwd=self.a, env=ENV, capture_output=True).returncode, 0)
+        self.assertTrue(os.path.exists(os.path.join(self.a, "web", "half.js"))); self.assertNotIn("Zwischenstand", self.briefing(self.a))
+
     def test_own_work_is_never_touched_and_overlap_is_named(self):
         self.briefing(self.a, "hook")
         with open(os.path.join(self.a, "web", "app.js"), "w") as f:
@@ -1199,6 +1220,137 @@ class ReleaseScript(unittest.TestCase):
     def main_file(self, name):
         return self.git(os.path.join(self.dir, "origin.git"), "show", "main:" + name)
 
+    def test_unfinished_work_saved_on_the_sessions_branch(self):
+        """--sichern: the working tree with its new files and own commits on the session's branch, nothing here changed; again after
+        a rebase without a force-push; taken up in a new clone and published as one version; emptied when nothing is left. Never
+        main, nothing personal, never by hand."""
+        origin = os.path.join(self.dir, "origin.git"); wip = lambda name: self.git(origin, "show", "claude/x-1:" + name)
+        self.assertEqual(self.release(self.a, "--sichern")[0], 2); self.assertEqual(self.release(self.a, "--sichern", "main")[0], 2)      # on main, no branch named
+        self.git(self.a, "checkout", "-q", "-b", "claude/x-1")
+        self.assertIn("Nichts zu sichern", self.release(self.a, "--sichern")[1])
+        self.write(self.a, {"app.py": "A = 1\nB = 2\n"}); self.git(self.a, "commit", "-qam", "wip b")
+        self.write(self.a, {"app.py": "A = 1\nB = 3\n", "new.txt": "neu\n"})
+        head, state = self.git(self.a, "rev-parse", "HEAD"), self.git(self.a, "status", "--porcelain")
+        code, said = self.release(self.a, "--sichern")
+        self.assertEqual(code, 0, said); self.assertIn("claude/x-1, 2 Dateien", said)
+        self.assertEqual((wip("app.py"), wip("new.txt"), self.main_file("app.py")), ("A = 1\nB = 3", "neu", "A = 1\nB = 1"))
+        self.assertEqual((self.git(self.a, "rev-parse", "HEAD"), self.git(self.a, "status", "--porcelain")), (head, state))
+        self.assertIn("Schon gesichert", self.release(self.a, "--sichern")[1])
+        # personal: nothing goes out -- in the files as they are, in one of the commits only, in a commit's message
+        saved = self.git(origin, "rev-parse", "claude/x-1"); mail = "jemand" + "@" + "firma.de"
+        self.write(self.a, {"new.txt": "neu %s\n" % mail}); code, said = self.release(self.a, "--sichern")
+        self.assertEqual(code, 4, said); self.assertIn("new.txt: e-mail address", said)
+        self.git(self.a, "add", "-A"); self.git(self.a, "commit", "-qm", "wip c"); self.write(self.a, {"new.txt": "neu 2\n"})
+        self.assertEqual(self.release(self.a, "--sichern")[0], 4)
+        self.git(self.a, "commit", "-q", "--amend", "-am", "wip c " + mail); self.assertEqual(self.release(self.a, "--sichern")[0], 4)
+        self.git(self.a, "commit", "-q", "--amend", "-m", "wip c"); self.assertEqual(self.git(origin, "rev-parse", "claude/x-1"), saved)
+        # rebased onto another chat's version: saved again, what was there before stays in its history
+        self.write(self.b, {"other.txt": "y\n"}); self.assertEqual(self.release(self.b, "other", "Entwicklung: y", "--by", "C: https://claude.ai/code/session_01B")[0], 0)
+        self.git(self.a, "pull", "-q", "--rebase", "origin", "main")
+        code, said = self.release(self.a, "--sichern"); self.assertEqual(code, 0, said)
+        self.assertEqual((wip("new.txt"), wip("other.txt")), ("neu 2", "y")); self.git(origin, "merge-base", "--is-ancestor", saved, "claude/x-1")
+        # a worktree beside the clone does not know what the clone saved: it is not lost -- its own under a name of its own, or taken up first
+        beside = os.path.join(self.dir, "beside"); self.git(self.a, "worktree", "add", "-q", "--detach", beside, "HEAD")
+        self.write(beside, {"new.txt": "neu 3\n"}); code, said = self.release(beside, "--sichern"); self.assertEqual(code, 4); self.assertIn("den dieser Arbeitsbaum nicht kennt", said)
+        code, said = self.release(beside, "--sichern", "claude/x-1-2"); self.assertEqual(code, 0, said); self.assertEqual((wip("new.txt"), self.git(origin, "show", "claude/x-1-2:new.txt")), ("neu 2", "neu 3"))
+        self.write(self.a, {"new.txt": "neu 3\n"}); self.assertEqual(self.release(self.a, "--sichern")[0], 0)
+        # the container is gone: a new clone takes it up and publishes it as one version
+        c = self.clone("c"); self.git(c, "checkout", "-q", "-b", "claude/x-1")
+        self.write(c, {"own.txt": "eigenes\n"}); code, said = self.release(c, "--sichern"); self.assertEqual(code, 4)          # (its own first: what lies there is not lost)
+        os.remove(os.path.join(c, "own.txt")); self.assertEqual(wip("new.txt"), "neu 3")
+        self.git(c, "fetch", "-q", "origin", "claude/x-1"); self.git(c, "merge", "-q", "--no-edit", "FETCH_HEAD")
+        self.write(c, {"wrong.txt": "falsch\n"}); self.assertEqual(self.release(c, "--sichern")[0], 0); os.remove(os.path.join(c, "wrong.txt"))
+        code, said = self.release(c, "B is three", "Bilanz: B zählt dreifach", "--by", "C: https://claude.ai/code/session_01C")
+        self.assertEqual(code, 0, said); self.assertEqual((self.main_file("app.py"), self.main_file("new.txt")), ("A = 1\nB = 3", "neu 3"))
+        self.assertEqual(self.git(origin, "log", "--format=%s", "main").splitlines(), ["1.0.2: B is three", "1.0.1: other", "1.0.0: start"])
+        # published without a file that was saved: put aside or given up, nobody knows -- it stays and is named; --sichern says it is given up
+        self.assertIn("bleibt liegen – nicht in dieser Version: wrong.txt.", said); self.assertEqual(wip("wrong.txt"), "falsch")
+        self.assertIn("geleert", self.release(c, "--sichern")[1]); same = lambda name: self.git(origin, "rev-parse", name + "^{tree}") == self.git(origin, "rev-parse", "main^{tree}")
+        self.assertTrue(same("claude/x-1"))
+        self.assertIn("Schon gesichert", self.release(c, "--sichern")[1])
+        # emptied: a clone that never saw it may save -- once it is on the main the branch is on (or the version in between would be taken back with it)
+        self.git(self.b, "checkout", "-q", "-b", "claude/x-1"); self.write(self.b, {"b.txt": "b\n"}); code, said = self.release(self.b, "--sichern")
+        self.assertEqual(code, 4, said); self.assertIn("beruht auf einer neueren Version", said); os.remove(os.path.join(self.b, "b.txt"))
+        self.git(self.b, "pull", "-q", "--rebase", "origin", "main"); self.write(self.b, {"new.txt": "neu 4\n"})
+        self.assertEqual(self.release(self.b, "--sichern")[0], 0); self.assertEqual(wip("new.txt"), "neu 4")
+        # taken up and published without saving again, the work gone on: emptied by itself, nothing locks what comes after
+        d = self.clone("d"); self.git(d, "checkout", "-q", "-b", "claude/x-1"); self.git(d, "fetch", "-q", "origin", "claude/x-1"); self.git(d, "merge", "-q", "--no-edit", "FETCH_HEAD")
+        self.write(d, {"new.txt": "neu 5\n"}); code, said = self.release(d, "new is five", "Bilanz: fünf", "--by", "D: https://claude.ai/code/session_01D")
+        self.assertEqual(code, 0, said); self.assertNotIn("bleibt liegen", said); self.assertTrue(same("claude/x-1"))
+        tip = self.git(origin, "rev-parse", "claude/x-1"); self.write(d, {"six.txt": "6\n"}); self.assertEqual(self.release(d, "six", "Bilanz: sechs")[0], 0)
+        self.assertEqual(self.git(origin, "rev-parse", "claude/x-1"), tip)                              # (nothing saved since: the branch is left alone)
+        # a clone that never took it up, its work holding all that was saved: nothing would be lost
+        self.write(d, {"seven.txt": "7\n"}); self.assertEqual(self.release(d, "--sichern")[0], 0)
+        e = self.clone("e"); self.git(e, "checkout", "-q", "-b", "claude/x-1"); self.write(e, {"seven.txt": "7\n", "eight.txt": "8\n"})
+        self.assertEqual(self.release(e, "--sichern")[0], 0); self.assertEqual(wip("eight.txt"), "8")
+
+    def test_saved_work_put_aside_for_another_version_stays(self):
+        """A feature saved, put aside, something else published first: the feature stays on the branch and is named. Under a name of its
+        own the branch is remembered and emptied like the session's. GitHub away after the version is out: it is published, and said so."""
+        origin = os.path.join(self.dir, "origin.git"); by = ("--by", "C: https://claude.ai/code/session_01A")
+        same = lambda name: self.git(origin, "rev-parse", name + "^{tree}") == self.git(origin, "rev-parse", "main^{tree}")
+        self.git(self.a, "checkout", "-q", "-b", "claude/x-1"); self.write(self.a, {"feature.txt": "halb\n", "app.py": "A = 1\nB = 2\n"})
+        self.assertEqual(self.release(self.a, "--sichern", "claude/x-1-2")[0], 0)
+        self.git(self.a, "stash", "-q", "-u"); self.write(self.a, {"fix.txt": "x\n"}); code, said = self.release(self.a, "fix ci: x", "Tests: x", *by)
+        self.assertEqual(code, 0, said); self.assertIn("Zwischenstand auf claude/x-1-2 bleibt liegen – nicht in dieser Version: app.py, feature.txt.", said)
+        self.assertEqual(self.git(origin, "show", "claude/x-1-2:feature.txt"), "halb")
+        self.git(self.a, "stash", "pop", "-q"); self.write(self.a, {"feature.txt": "ganz\n"}); code, said = self.release(self.a, "feature", "Bilanz: neu", *by)
+        self.assertEqual(code, 0, said); self.assertNotIn("bleibt liegen", said); self.assertTrue(same("claude/x-1-2"))
+        self.assertEqual(self.git(origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/claude"), "claude/x-1-2")
+        # GitHub refuses the branch after the version is out
+        self.write(self.a, {"more.txt": "m\n"}); self.assertEqual(self.release(self.a, "--sichern")[0], 0)
+        hook = os.path.join(origin, "hooks", "update"); self.write(origin, {"hooks/update": "#!/bin/sh\ncase $1 in refs/heads/claude/*) echo nein >&2; exit 1;; esac\n"}); os.chmod(hook, 0o755)
+        code, said = self.release(self.a, "more", "Bilanz: mehr", *by); self.assertEqual(code, 0, said)
+        self.assertIn("1.0.3 veröffentlicht", said); self.assertIn("nicht gesichert – GitHub lehnt ab", said)
+
+    def test_nothing_personal_goes_out_with_unfinished_work(self):
+        """All that a push takes along is searched: names (with an umlaut too), every commit -- of a branch merged in as well --, what
+        no text is; a big file, a clone without a common state with main stop it. Claude's own address in a commit is nobody's."""
+        origin = os.path.join(self.dir, "origin.git"); mail = "jemand" + "@" + "firma.de"
+        self.git(self.a, "checkout", "-q", "-b", "claude/x-1")
+        gone = lambda: self.git(origin, "for-each-ref", "refs/heads/claude")
+        def refused(files, why):
+            self.write(self.a, files); code, said = self.release(self.a, "--sichern")
+            self.assertEqual((code, gone()), (4, ""), said); self.assertIn(why, said)
+            for name in files:
+                os.remove(os.path.join(self.a, name))
+        refused({"Kontoauszüge.csv": "a;%s\n" % mail}, "Kontoauszüge.csv: e-mail address")
+        refused({'Auszug "%s".txt' % mail: "x\n"}, "Dateiname: e-mail address")
+        refused({"big.txt": "x\n" * 1100000}, "big.txt: neu und über 2 MB")
+        with open(os.path.join(self.a, "auszug.dat"), "wb") as f:
+            f.write(mail.encode("utf-16"))
+        code, said = self.release(self.a, "--sichern"); self.assertEqual((code, gone()), (4, ""), said); self.assertIn("auszug.dat: kein lesbarer Text", said)
+        os.remove(os.path.join(self.a, "auszug.dat"))
+        with open(os.path.join(self.a, "b.pdf"), "wb") as f:
+            f.write(b"%PDF " + mail.encode())
+        code, said = self.release(self.a, "--sichern"); self.assertEqual((code, gone()), (4, ""), said); self.assertIn("b.pdf: ein Dokument, nicht zu durchsuchen", said)
+        # the same content under a second name: that one is searched too; a link named like a document: where it leads
+        os.rename(os.path.join(self.a, "b.pdf"), os.path.join(self.a, "a.png")); refused({"b.txt": "%%PDF %s" % mail}, "b.txt: e-mail address"); os.remove(os.path.join(self.a, "a.png"))
+        os.symlink("/" + "Users/jemand/x", os.path.join(self.a, "l.pdf")); code, said = self.release(self.a, "--sichern")
+        self.assertEqual((code, gone()), (4, ""), said); self.assertIn("l.pdf: home folder", said); os.remove(os.path.join(self.a, "l.pdf"))
+        # a name given up again in a later commit is in the public history all the same; so is that of a copy of a file main has
+        for first in (lambda: self.write(self.a, {"Auszug %s.txt" % mail: "x\n"}), lambda: shutil.copy(os.path.join(self.a, "app.py"), os.path.join(self.a, "Kopie %s.py" % mail))):
+            first(); self.git(self.a, "add", "-A"); self.git(self.a, "commit", "-qm", "wip 1"); old = [n for n in os.listdir(self.a) if mail in n][0]
+            self.git(self.a, "mv", old, "auszug.txt"); self.git(self.a, "commit", "-qm", "wip 2"); code, said = self.release(self.a, "--sichern")
+            self.assertEqual((code, gone()), (4, ""), said); self.assertIn("Dateiname: e-mail address", said); self.git(self.a, "reset", "-q", "--hard", "origin/main")
+        # in a branch merged in, taken out again there
+        self.git(self.a, "checkout", "-q", "-b", "side"); self.write(self.a, {"s.txt": mail + "\n"}); self.git(self.a, "add", "-A"); self.git(self.a, "commit", "-qm", "s1")
+        self.write(self.a, {"s.txt": "x\n"}); self.git(self.a, "commit", "-qam", "s2"); self.git(self.a, "checkout", "-q", "claude/x-1")
+        self.git(self.a, "merge", "-q", "--no-ff", "-m", "merge", "side")
+        code, said = self.release(self.a, "--sichern"); self.assertEqual((code, gone()), (4, ""), said); self.assertIn("s.txt: e-mail address", said)
+        self.git(self.a, "reset", "-q", "--hard", "origin/main")
+        # a clone cut apart from main: nothing would be searched against it
+        self.write(self.b, {"other.txt": "y\n"}); self.assertEqual(self.release(self.b, "other", "Entwicklung: y", "--by", "C: https://claude.ai/code/session_01B")[0], 0)
+        flat = os.path.join(self.dir, "flat"); self.git(self.dir, "clone", "-q", "--depth", "1", "file://" + origin, "flat"); self.git(flat, "checkout", "-q", "-b", "claude/z-1")
+        self.git(flat, "checkout", "-q", "--orphan", "claude/z-2"); self.git(flat, "commit", "-qm", "apart " + mail)
+        code, said = self.release(flat, "--sichern"); self.assertEqual((code, gone()), (4, ""), said); self.assertIn("Kein gemeinsamer Stand", said)
+        # what may: Claude's line under a commit, a picture (named: nobody looked into it)
+        self.write(self.a, {"docs/x.png": "x\n"}); self.git(self.a, "add", "-A"); self.git(self.a, "commit", "-qm", "wip\n\nCo-Authored-By: Claude <noreply@" + "anthropic.com>")
+        code, said = self.release(self.a, "--sichern"); self.assertEqual(code, 0, said); self.assertIn("nicht durchsucht: docs/x.png", said)
+        # ... and a version is searched the same way
+        self.write(self.a, {"Kontoauszüge.csv": mail + "\n"}); code, said = self.release(self.a, "z", "Entwicklung: z", "--by", "C: https://claude.ai/code/session_01A")
+        self.assertEqual(code, 1, said); self.assertIn("Kontoauszüge.csv: e-mail address", said)
+
     def test_one_commit_per_version_and_the_faster_chat(self):
         self.write(self.a, {"app.py": "A = 1\nB = 2\n"})
         self.git(self.a, "commit", "-qam", "local step")                     # local steps are squashed into the one version
@@ -1748,6 +1900,77 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(self.release(self.b, "renamed", "Entwicklung: umbenannt")[0], 0)
         code, out = self.release(self.a, "new test", "Entwicklung: neu")
         self.assertEqual(code, 1, out); self.assertIn("test_new", out); self.assertEqual(self.main_file("VERSION"), "1.0.3")
+
+    def test_overtaken_the_check_again_is_short(self):
+        # fifteen chats: a new version every 15 minutes, the check again of what it touches 25 -- a change of the page came never
+        # through. Where that would take long, only what sees both sides meet runs again: the short files, of the long ones the
+        # tests either side wrote or changed, and what the own change uses of a part of the program is still there
+        runs, s = os.path.join(self.dir, "runs"), self.clone("s")
+        env, slow = {"KONTOR_RUNS": runs, "KONTOR_SHORT_SECONDS": "0"}, {"KONTOR_RUNS": runs, "KONTOR_SHORT_SECONDS": "9999"}
+        note = "import os\nimport unittest\n\nimport app\n\n\ndef ran(name):\n    with open(os.environ['KONTOR_RUNS'], 'a') as f:\n        f.write(name + '\\n')\n"
+        case = lambda n, more="": "    def test_%s(self):\n        ran('%s')%s\n" % (n, n, more)
+        long = lambda one, last="": (note + "\n\nclass Base(unittest.TestCase):\n" + case("one", one) + "\n" * 8 + case("two", "; assert app.A == 1") + "\n" * 8 + case("three", last)
+                                     + "\n\nclass Second(Base):\n" + case("four"))
+        self.write(s, {"app.py": "A = 1\nB = 1\n\n\n\n\nZ = 0\n", "lib.py": "def f():\n    return 1\n", "tests/test_long.py": long(""),
+                       "tests/test_app.py": self.marking("app", ["app"])})
+        self.assertEqual(self.release(s, "tests", "Entwicklung: Tests", "--by", "Claude S: l", env=slow)[0], 0)
+        for d in (self.a, self.b):
+            self.git(d, "pull", "-q", "--rebase", "origin", "main")
+
+        def long_ago(clone):
+            state = os.path.join(clone, ".git", "kontor-checks")
+            os.makedirs(state, exist_ok=True)
+            with open(os.path.join(state, "took.json"), "w", encoding="utf-8") as f:
+                json.dump({"test_long": 400}, f)
+        self.write(self.a, {"app.py": "A = 1\nB = 5\n\n\n\n\nZ = 0\n", "tests/test_long.py": long("; assert app.B == 5")})
+        long_ago(self.a)
+        self.runs(runs)
+        code, out = self.release(self.a, "--check", env=env)                          # never green yet: everything
+        self.assertEqual(code, 0, out); self.assertNotIn("Kurz", out)
+        self.assertEqual(self.runs(runs), sorted(["app", "four", "one", "one", "three", "three", "two", "two"]))
+        self.write(self.b, {"app.py": "A = 1\nB = 1\n\n\n\n\nZ = 9\n", "tests/test_long.py": long("", "; assert app.Z == 9")})
+        self.assertEqual(self.release(self.b, "z nine", "Entwicklung: z", "--by", "Claude Y: l", env=slow)[0], 0)
+        self.runs(runs)
+        long_ago(self.a)
+        code, out = self.release(self.a, "b five", "Bilanz: B fünf", "--by", "Claude X: l", env=env)
+        self.assertEqual(code, 0, out); self.assertIn("1.0.3 veröffentlicht", out); self.assertIn("Kurz nachgeprüft: aus test_long nur", out)
+        # the own test and theirs, in the class that inherits them too; not "two" and "four", which neither side touched
+        self.assertEqual(self.runs(runs), sorted(["app", "one", "one", "three", "three"]))
+        self.assertEqual(self.main_file("app.py"), "A = 1\nB = 5\n\n\n\n\nZ = 9")
+        # what the own change uses is gone on main: said by its name, without a test that runs the line
+        self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.a, {"app.py": "import lib\n\nA = 1\nB = 5\n\n\n\n\nZ = 9\n\n\ndef late():\n    return lib.f()\n"})
+        self.assertEqual(self.release(self.a, "--check", env=env)[0], 0)
+        self.write(self.b, {"lib.py": "def g():\n    return 1\n"})
+        self.assertEqual(self.release(self.b, "f is g", "Entwicklung: g", env=slow)[0], 0)
+        long_ago(self.a)
+        code, out = self.release(self.a, "late", "Bilanz: spät", env=env)
+        self.assertEqual(code, 1, out); self.assertIn("app.py: lib.f", out); self.assertEqual(self.main_file("VERSION"), "1.0.4")
+
+    def test_which_tests_differ(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("release", RELEASE)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        differing = script.differing
+        base = ("import os\n\nN = 3\n\n\ndef helper():\n    return N\n\n\nclass A(unittest.TestCase):\n    def setUp(self):\n        self.x = 1\n\n"
+                "    def test_a(self):\n        pass\n\n    def test_b(self):\n        pass\n\n\nclass B(A):\n    def test_b(self):\n        self.x\n\n\n"
+                "def test_alone():\n    pass\n")
+        for old, new, found in [
+                ("", "", set()),
+                ("    def test_a(self):\n        pass", "    def test_a(self):\n        self.x = 2", {("A", "test_a"), ("B", "test_a")}),       # inherited too
+                ("    def test_b(self):\n        pass", "    def test_b(self):\n        self.x = 2", {("A", "test_b")}),                        # B has its own
+                ("        self.x = 1", "        self.x = 2", {("A", ""), ("B", "")}),                                                       # setUp: the class
+                ("    def test_a(self):\n        pass", "    def test_a(self):\n        # why\n\n        pass", set()),                        # a comment
+                ("import os\n", "import os\nimport re\n\n\ndef more():\n    pass\n", set()),                                            # only new beside them
+                ("import os\n", "import re\n", set()),
+                ("def test_alone():\n    pass", "def test_alone():\n    assert N", {("", "test_alone")}),
+                ("def test_alone():\n    pass", "class C(unittest.TestCase):\n    def test_c(self):\n        pass", {("C", ""), ("C", "test_c")}),
+                ("N = 3", "N = 4", None), ("    return N", "    return 7", None), ("import os\n", "import os\nos.environ['X'] = '1'\n", None),
+                ("def helper", "def other", None), ("def test_alone():\n    pass", "class C(A):\n    browser = 'webkit'", None),                  # (a class that only inherits)
+                ("N = 3", "N = (", None)]:
+            with self.subTest(new=new):
+                self.assertIn(old, base); self.assertEqual(differing(base, base.replace(old, new, 1)), found)
 
     def test_a_long_file_runs_in_parts_side_by_side(self):
         # a test file that took long the last time (test_update_guard alone 9 minutes, the rest side by side long done): its classes

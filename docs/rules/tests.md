@@ -65,8 +65,8 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   400 Zufallsfälle); die mit Browser danach allein. Hintereinander brauchte eine Änderung am Dienst, die die Hälfte der Dateien
   berührt, 30–45 min. Deshalb muss **jeder Test neben anderen laufen können**, auch neben Klassen derselben Datei und Tests derselben Klasse: eigene
   temporäre Ordner, nie im gemeinsamen Temp-Ordner nach Dateien sehen, die auch ein anderer Test anlegen könnte (`test_e2e`,
-  Update, und `test_python`, Selbsttest: in einem eigenen `tempfile.tempdir`). Überholt beim Veröffentlichen: nur nachprüfen, was die neuen Versionen mitberühren
-  (`docs/rules/parallel.md`). Alles lokal (`python3 -m pytest -q tests`, ~30 min) nur, wenn es wirklich nötig ist – GitHub macht es ohnehin.
+  Update, und `test_python`, Selbsttest: in einem eigenen `tempfile.tempdir`). Überholt beim Veröffentlichen: nur nachprüfen, was die neuen Versionen mitberühren,
+  kurz, wenn das zu lange dauert (`docs/rules/parallel.md`). Alles lokal (`python3 -m pytest -q tests`, ~30 min) nur, wenn es wirklich nötig ist – GitHub macht es ohnehin.
 - Zufallsfälle von Hand: `KONTOR_FUZZ_SEEDS=400 python3 -m pytest -q tests/test_fuzz.py` (feste Fälle 0–399), dazu neue:
   `KONTOR_FUZZ_RANDOM=<Anzahl>` oder `KONTOR_FUZZ_MINUTES=<Minuten>`; einen Fall aus einer Fehlermeldung („seed …“) wiederholen:
   `KONTOR_FUZZ_SEED=<Nummer>`. `pytest -rs` nennt Übersprungenes.

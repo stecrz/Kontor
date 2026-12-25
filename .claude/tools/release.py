@@ -31,14 +31,23 @@ background and are kept per state of the files: a call waits at most ~9 minutes;
 again waits on -- also when main moved meanwhile: the check runs to its end, then the work goes onto the newer main. On a newer
 main the same own change is not checked from scratch: the code checks, the test for personal data and of the rest what the newer
 versions touch as well (a file both changed and merged by Git among them), and the tests of own files that name a part they
-changed (since_green, named_parts); all again when the own lines differ (a conflict resolved otherwise than keeping both) or what
+changed (since_green, named_parts) -- where that would take over five minutes, only what shows whether both sides get on: the
+short test files, of the long ones the tests either side changed, and names taken out that the own change still uses
+(short_runs, gone); all again when the own lines differ (a conflict resolved otherwise than keeping both) or what
 picks the checks changed. A red run does not stop the others: all failures at once.
+
+    python3 .claude/tools/release.py --sichern [claude/<branch>]
+        unfinished work to GitHub, so that it outlives this container (a usage limit, a session that ends): the working tree as
+        it stands on the session's own branch claude/... -- never main, never a version, not checked but for personal data (the
+        repository is public). Never a force-push: what was saved there before stays its history. The only way there: the guard
+        locks a push of claude/... by hand. How to take it up again: said by the call and by the briefing of a new clone.
 
 A conflict while rebasing: the files are named, the rebase stays open -- resolve (keep both sides), `git add`,
 `git rebase --continue`, run the same command again. However a call ends between writing the version and the push's answer
 (a lock, a refusal, the lock itself broken, cut off at the tool's time limit), the clone is back at plain own work (send); one
 that could not do that any more (killed) is mended by the next call (leftover). Exit codes: 0 done, 1 checks failed, 2 usage,
 3 conflict, 4 refused, 5 checks still running; 128 + the signal's number when cut off."""
+import ast
 import glob
 import hashlib
 import importlib.util
@@ -50,6 +59,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 
@@ -78,6 +88,7 @@ HELP_SEARCH = ("docs/help.de.md", "docs/help.en.md", "tests/search_words.json", 
 PRIVACY = "tests/test_privacy.py"                                   # the repository is public: every version, whatever it touches (under a second)
 WRITTEN = ["tests/test_rules.py", "-k", "ChangelogTests or HighlightsTests"]      # the tests that read VERSION and CHANGELOG.md: again once they are written
 POINT = re.compile(r"^[^:\n]{2,40}: \S[^\n]*$")
+SAVED_ON = os.path.join(GIT_DIR, "kontor-saved-on")              # the branch this working tree saved its unfinished work on (--sichern)
 BIG = 2 * 1024 * 1024
 WAIT = float(os.environ.get("KONTOR_RELEASE_WAIT", "540"))         # seconds one call waits for the checks
 PUSH_WAIT = float(os.environ.get("KONTOR_PUSH_WAIT", "300"))       # ... and for GitHub to take the push
@@ -93,6 +104,7 @@ TOOK = os.path.join(STATE, "took.json")                             # seconds pe
 TOOK_TESTS = os.path.join(STATE, "took-tests.json")                 # seconds per test (pytest's report of each run): how a long file is split
 MEASURED = os.path.join(ROOT, ".claude", "tools", "test_times.json")  # both, measured once, in the repository: every chat starts in a fresh clone
 LONG_FILE = 150                                                     # a test file that took longer: its classes in several runs
+SHORT = float(os.environ.get("KONTOR_SHORT_SECONDS", "300"))       # overtaken, and checking again what the newer versions touch would take longer: the short check (short_runs)
 PAGES = "tests/test_e2e.py"                                         # the page tests: in a browser here too when the page changed (page_runs)
 PAGE_PART = 6                                                       # tests per run of a big class of them: no run holds the others up ...
 PAGE_SECONDS = 30                                                   # ... once their times are known: runs of about this many seconds
@@ -296,6 +308,15 @@ def since_green(own, extra, main):
     return delta
 
 
+def green_main():
+    """The main the last green check ran on ("" if there was none)."""
+    try:
+        with open(GREEN, encoding="utf-8") as f:
+            return json.load(f).get("main") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def named_parts(files, delta):
     """The own files that name a part of the program the newer versions changed (or renamed, or removed) -- its name as a word,
     as tests/affected.py finds a test of a part: what the own change uses of it may no longer be there (a function renamed,
@@ -314,6 +335,154 @@ def named_parts(files, delta):
         except (OSError, UnicodeDecodeError):
             pass
     return found
+
+
+def at(rev, path):
+    """A file's text in the state `rev` (None: as it is here); "" where it does not exist."""
+    if rev is not None:
+        r = git("show", "%s:%s" % (rev, path))
+        return r.stdout if r.returncode == 0 else ""
+    try:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def differing(old, new):
+    """The tests that differ between two texts of a test file: {(class or "", test)}, (class, "") for all of a class (its setUp or
+    a helper in it changed, or the class is new) -- with every class that inherits from it --, None for the whole file (what its
+    tests share changed: a helper, a constant, or a class without tests). Comments and places do not count; what is only new
+    beside the tests (a helper, an import) has no old test that knows it."""
+    is_test = lambda n: isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")
+
+    def parts(text):
+        tests, own, shared, bases = {}, {}, {}, {}
+        for n in ast.parse(text).body:
+            if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
+                continue                                              # (the file's own description)
+            if isinstance(n, ast.ClassDef) and any(is_test(x) for x in n.body):
+                tests.update({(n.name, x.name): ast.dump(x) for x in n.body if is_test(x)})
+                own[n.name] = "\n".join(ast.dump(x) for x in n.bases + n.keywords + n.decorator_list + [x for x in n.body if not is_test(x)])
+                bases[n.name] = {x.id for b in n.bases for x in ast.walk(b) if isinstance(x, ast.Name)}
+            elif is_test(n):
+                tests[("", n.name)] = ast.dump(n)
+            else:
+                name = getattr(n, "name", "") or " ".join(sorted(t.id for t in getattr(n, "targets", []) if isinstance(t, ast.Name)))
+                quiet = (name or isinstance(n, (ast.Import, ast.ImportFrom, ast.AnnAssign))) and not (isinstance(n, ast.ClassDef) and n.bases)
+                shared[name or ast.dump(n)] = (ast.dump(n), bool(quiet))      # (a class of its own that only inherits tests: not quiet)
+        return tests, own, shared, bases
+    try:
+        (t0, c0, s0, _), (t1, c1, s1, bases) = parts(old), parts(new)
+    except (SyntaxError, ValueError):
+        return None
+    imports = ("Import(", "ImportFrom(")                             # (an import gone: pyflakes says whether it is missed)
+    if any(s1.get(k) != v for k, v in s0.items() if not k.startswith(imports)) or any(not v[1] for k, v in s1.items() if k not in s0):
+        return None
+    found = {k for k, v in t1.items() if t0.get(k) != v} | {(c, "") for c, v in c1.items() if c0.get(c) != v}
+    while True:                                                       # the classes that inherit what differs
+        more = {(c, t) for c, over in bases.items() for b, t in found if b in over and (c, t) not in t1} - found
+        if not more:
+            return found
+        found |= more
+
+
+def picked(test, marks, cmd, env):
+    """The runs of the tests `marks` (differing) names in `test`, as pytest collects them; the whole file if it cannot say."""
+    r = subprocess.run(cmd + ["--collect-only", test], cwd=ROOT, capture_output=True, text=True, env=env, timeout=600)
+    if r.returncode not in (0, 5):
+        return [(test[6:-3] + " (alles)", cmd + [test], env, test)]
+    classes, known, usual = {}, times()["pages" if test == PAGES else "tests"], 5 if test == PAGES else 0.1
+    for x in r.stdout.splitlines():
+        if x.startswith(test + "::"):
+            names = x.split("[")[0].split("::")[1:]
+            cls = names[0] if len(names) > 1 else ""
+            if (cls, names[-1]) in marks or cls and (cls, "") in marks:
+                classes.setdefault(cls, []).append(x)
+    out = []                                                          # runs of about PAGE_SECONDS, one class each (its setUpClass)
+    for cls, ids in classes.items():
+        part, secs = [], 0
+        for i, x in enumerate(ids):
+            part.append(x)
+            secs += known.get(x, usual)
+            if secs >= PAGE_SECONDS or i == len(ids) - 1:
+                # (named so that its time is not taken for the file's: run_side_by_side)
+                name = "%s, geänderte Tests (%d)" % ("Seiten" if test == PAGES else test[6:-3], len(out) + 1)
+                HINT[name] = secs
+                out.append((name, cmd + part, env, test))
+                part, secs = [], 0
+    return out
+
+
+def short_runs(tests, files, delta, before, main, cmd, env, pages):
+    """The short check after being overtaken: the own change was green on `before`, the newer versions (`before`..`main`) were
+    green there without it -- new is only that both meet. What sees that: every test file of up to LONG_FILE seconds that both
+    touch, whole (among them those of the rules over the whole repository: texts, help, places, data going out), and of the
+    longer ones the tests either side wrote or changed (differing) -- the own ones on their code, theirs on the own.
+    `env`: the environments without a browser and with one -- the second for the page tests, if they run here (`pages`).
+    -> (runs, the long files of which only that ran)"""
+    known, runs, cut = times()["runs"], [], []
+    for t in tests:
+        seen = pages and t == PAGES
+        whole = (lambda: page_runs(cmd, env[1])) if seen else (lambda: file_runs(t, cmd, env[0]))
+        if not seen and known.get(t[6:-3], 0) <= LONG_FILE:
+            runs += whole()
+            continue
+        marks = [differing(at(a, t), at(b, t)) for there, a, b in ((delta, before, main), (files, main, None)) if t in there]
+        if None in marks:
+            runs += whole()
+            continue
+        cut.append(t)
+        runs += picked(t, set().union(*marks), cmd, env[1 if seen else 0]) if any(marks) else []
+    return runs, cut
+
+
+def gone(files, delta, before):
+    """What the own change still uses of a part of the program though a newer version took it out or renamed it: ["src/…/x.py:
+    core.f"]. Git merges that without a conflict, and only a run of the very line would show it."""
+    def names(text):
+        found = set()
+        try:
+            queue = list(ast.parse(text).body)
+        except (SyntaxError, ValueError):
+            return found
+        while queue:
+            n = queue.pop()
+            if isinstance(n, (ast.If, ast.Try, ast.With, ast.For, ast.While)):
+                queue += [x for k in ("body", "orelse", "finalbody") for x in getattr(n, k, [])] + [x for h in getattr(n, "handlers", []) for x in h.body]
+            elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                found |= {(a.asname or a.name).split(".")[0] for a in n.names}
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                found.add(n.name)
+            else:
+                found |= {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
+        return found
+    lost = {}
+    for f in delta:
+        if f.endswith(".py") and (f.startswith("src/") or "/" not in f):
+            stem = os.path.splitext(os.path.basename(f))[0]
+            lost[stem] = lost.get(stem, set()) | names(at(before, f))
+    for f in delta:                                                   # (moved to another folder: its names are still there)
+        if f.endswith(".py") and os.path.splitext(os.path.basename(f))[0] in lost:
+            lost[os.path.splitext(os.path.basename(f))[0]] -= names(at(None, f))
+    found = set()
+    for f in files:
+        if not f.endswith(".py") or not any(lost.values()):
+            continue
+        try:
+            tree = ast.parse(at(None, f))
+        except (SyntaxError, ValueError):
+            continue
+        known = {}                                                    # the name a part has in this file -> the part
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                known.update({a.asname or a.name: a.name for a in n.names if a.name in lost})
+            elif isinstance(n, ast.ImportFrom) and n.module in lost:
+                found |= {"%s: %s.%s" % (f, n.module, a.name) for a in n.names if a.name in lost[n.module]}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.attr in lost.get(known.get(n.value.id), ()):
+                found.add("%s: %s.%s" % (f, known[n.value.id], n.attr))
+    return sorted(found)
 
 
 def test_files(arguments):
@@ -364,13 +533,7 @@ def run_side_by_side(runs, jobs=None):
     except (OSError, ValueError):
         took = {}
     known, per_test = times()["runs"], {}
-    size = lambda path: os.path.getsize(os.path.join(ROOT, path)) / 2000 if path and os.path.exists(os.path.join(ROOT, path)) else 0
-
-    def guess(run):                             # seconds: its own time, else its share of its file's time or size
-        part = re.search(r" \d+/(\d+)$", run[0])
-        whole = run[0][:part.start()] if part else run[0]
-        return HINT.get(run[0]) or known.get(run[0]) or known.get(whole, size(run[3])) / (int(part.group(1)) if part else 1)
-    waiting = sorted(runs, key=lambda r: -guess(r))
+    waiting = sorted(runs, key=lambda r: -guess(r, known))
     logs = os.path.join(STATE, "logs", str(os.getpid()))
     os.makedirs(logs, exist_ok=True)
     going, red, n = [], [], 0
@@ -493,11 +656,22 @@ def browser_here():
         return False
 
 
-def run_checks(extra, files=None, delta=None):
+def guess(run, known):
+    """About how long a run takes: measured, else its share of its file's time or size."""
+    part = re.search(r" \d+/(\d+)$", run[0])
+    whole = run[0][:part.start()] if part else run[0]
+    path = os.path.join(ROOT, run[3] or "")
+    size = os.path.getsize(path) / 2000 if run[3] and os.path.exists(path) else 0
+    return HINT.get(run[0]) or known.get(run[0]) or known.get(whole, size) / (int(part.group(1)) if part else 1)
+
+
+def run_checks(extra, files=None, delta=None, before=""):
     """Code checks and the tests the change touches (without a browser) plus `extra` (with one): (ok, text for the chat).
     `delta` (the files main changed since the last green check of the same own change, see since_green): the code checks and
     the test for personal data again, of the rest only what those files touch as well (tests/affected.py for both) -- what they
-    do not touch stays as it was green, by the same rule that picks the tests at all. GitHub runs everything after the push."""
+    do not touch stays as it was green, by the same rule that picks the tests at all. Where that would take longer than SHORT
+    (`before`: the main that check ran on), the short check (short_runs): with many chats at once the next version came sooner
+    than the check was through, and a change of the page was never published. GitHub runs everything after the push."""
     start = time.time()
     files = changed_files() if files is None else files
     env = dict(os.environ, TZ="Europe/Berlin")
@@ -539,6 +713,14 @@ def run_checks(extra, files=None, delta=None):
     runs = [r for t in tests if not (pages and t == PAGES) for r in file_runs(t, pytest, quiet)]      # side by side, without a browser
     if pages:
         runs += page_runs(pytest, env)
+    cut, wrong = [], []
+    if delta and before and sum(guess(r, times()["runs"]) for r in runs) / JOBS > SHORT:
+        again = lambda test, group: test in delta or any(f in group for f in delta)       # (400 random cases, the starter: only if they changed there)
+        runs, cut = short_runs(tests, files, delta, before, base_rev(), pytest, (quiet, env), pages)
+        wrong = gone(files, delta, before)
+    if wrong:
+        return False, ("Prüfung fehlgeschlagen: Eine neuere Version auf main hat entfernt oder umbenannt, was deine Änderung noch benutzt:\n%s"
+                       % "\n".join(wrong[:12]))
     if any(f in CALC for f in files) and again("tests/test_fuzz.py", CALC):
         runs.append(("400 Zufallsfälle", pytest + ["tests/test_fuzz.py"], dict(quiet, KONTOR_FUZZ_SEEDS="400"), "tests/test_fuzz.py"))
     if any(f in STARTER for f in files) and again("tests/test_python.py", STARTER):
@@ -549,7 +731,7 @@ def run_checks(extra, files=None, delta=None):
     if any(f in HELP_SEARCH for f in files) and again("tests/test_findable.py", HELP_SEARCH):   # a few seconds; twice it was red only on GitHub
         browser.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
     browser += [("Tests " + e, pytest + shlex.split(e), env) for e in extra      # (as a shell splits it: -k 'a or b' is one word)
-                if not test_files(e) or any(again(t, ()) for t in test_files(e)) and not (pages and test_files(e) == {PAGES})]
+                if not test_files(e) or cut or any(again(t, ()) for t in test_files(e)) and not (pages and test_files(e) == {PAGES})]
     for name, cmd, e in steps:
         code, since = run_logged(cmd, e)
         if code != 0:
@@ -582,6 +764,9 @@ def run_checks(extra, files=None, delta=None):
     if delta is not None:
         text += ("\nNach den neuen Versionen auf main nur nachgeprüft, was sie mitberühren (%d Dateien); schon grün und nicht berührt: %s"
                  % (len(delta), " ".join(t[6:-3] for t in held) or "–"))
+    if cut:
+        text += ("\nKurz nachgeprüft: aus %s nur die Tests, die deine Änderung oder die neuen Versionen anfassen – den Rest prüft GitHub nach dem Push."
+                 % " ".join(t[6:-3] for t in cut))
     return True, text
 
 
@@ -646,7 +831,7 @@ def checks(extra):
         files, main = changed_files(), base_rev()
         own = own_state(files, tree, main)
         with open(os.path.join(STATE, key + ".plan"), "w", encoding="utf-8") as f:
-            json.dump({"main": main, "files": files, "own": own, "delta": since_green(own, extra, main)}, f)
+            json.dump({"main": main, "files": files, "own": own, "delta": since_green(own, extra, main), "before": green_main()}, f)
         open(LOG, "w").close()
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--run-checks", key] + sum([["--tests", e] for e in extra], []),
                              cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -698,7 +883,7 @@ def background(key, extra):
             plan = json.load(f)
     except (OSError, ValueError):
         plan = {}
-    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"))
+    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"), plan.get("before", ""))
     if files_key(extra, [f for f in new_files if f])[0] != key:      # what the tests make themselves does not count
         ok, text = False, "Dateien während der Prüfung geändert – denselben Befehl erneut."
     if ok and plan.get("main"):
@@ -879,8 +1064,214 @@ def personal(texts):
     patterns as the files (tests/test_privacy.py): they go into the public history with the version and cannot be taken back."""
     if not os.path.exists(os.path.join(ROOT, PRIVACY)):
         return []
-    found = load("kontor_privacy", PRIVACY).found_in
-    return [x for what, text in texts for x in found(what, text)]
+    priv = load("kontor_privacy", PRIVACY)
+    texts = list(texts) + [("Autor der Commits (git config user.email)", priv.without_claude(out("var", "GIT_AUTHOR_IDENT") + "\n" + out("var", "GIT_COMMITTER_IDENT")))]
+    return [x for what, text in texts for x in priv.found_in(what, text)]
+
+
+WIP_BRANCH = re.compile(r"claude/[\w.-]+")
+
+
+def own_branch(given=""):
+    """The session's branch claude/...: the one given, the one this working tree saved on last, the one this checkout is on, or
+    (a worktree beside it) the clone's own."""
+    try:
+        with open(SAVED_ON, encoding="utf-8") as f:
+            given = given or f.read().strip()
+    except OSError:
+        pass
+    if given:
+        return given
+    for repo in (ROOT, os.path.dirname(os.path.abspath(os.path.join(ROOT, out("rev-parse", "--git-common-dir"))))):
+        name = subprocess.run(["git", "-C", repo, "symbolic-ref", "-q", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        if WIP_BRANCH.fullmatch(name):
+            return name
+    return ""
+
+
+def ref(name):
+    """The commit a reference names, "" without it."""
+    return out("rev-parse", "-q", "--verify", name + "^{commit}")
+
+
+def raw(*args, given=None):
+    """Git's answer in bytes: names and contents as they are (no quoting, no guess at their encoding). A question Git does not
+    answer is no "nothing found"."""
+    r = subprocess.run(["git", "-C", ROOT] + list(args), input=given, capture_output=True, timeout=300)
+    if r.returncode != 0:
+        stop("Was hinausginge, lässt sich nicht durchsuchen – nichts gesichert:\n" + r.stderr.decode("utf-8", "replace").strip()[-600:], 4)
+    return r.stdout
+
+
+def going_out(tip, known):
+    """What a push of tip brings to GitHub beyond main and what was saved before (known): every version of every file in any of its
+    commits, under every name it had, their messages and authors -- as (what of it is personal or cannot be looked through,
+    pictures and the like: only named). Of a file only its lines that main does not have: what is published already is no news."""
+    priv = load("kontor_privacy", PRIVACY)
+    beyond = [tip, "--not", "origin/main"] + ([known] if known else [])
+    found = priv.found_in("Commit", priv.without_claude(raw("log", "--format=%an <%ae>%n%cn <%ce>%n%B", *beyond).decode("utf-8", "replace")))
+    # every (name, content) a commit brought, commit by commit (rev-list names each content once: a file renamed or copied kept its
+    # other name to itself); of a merge what none of its parents had. ":<mode>.. <mode> <sha>.. <sha> <status>\0<name>\0"
+    cells, sent = raw("-c", "log.showRoot=true", "log", "-c", "--raw", "-z", "--no-abbrev", "--no-renames", "--format=", *beyond).split(b"\0"), {}
+    for i, cell in enumerate(cells[:-1]):
+        if re.fullmatch(rb"\n?:+\d{6} [0-7 ]*[0-9a-f ]{40,}[A-Z]+\d*", cell):
+            n = len(cell.strip()) - len(cell.strip().lstrip(b":"))
+            part = cell.strip().lstrip(b":").split(b" ")
+            if part[2 * n + 1].strip(b"0"):                    # (not: taken away)
+                sent.setdefault(cells[i + 1].decode("utf-8", "replace"), {})[part[2 * n + 1]] = part[n]
+    shas = sorted({sha for per in sent.values() for sha, mode in per.items() if mode != b"160000"})       # (another repository's commit: only its name goes)
+    answer, at, contents = raw("cat-file", "--batch", given=b"\n".join(shas) + b"\n") if shas else b"", 0, {}
+    while at < len(answer):                                    # "<sha> <type> <size>\n<content>\n"
+        head, at = answer[at:answer.index(b"\n", at)].split(), answer.index(b"\n", at) + 1
+        contents[head[0]] = answer[at:at + int(head[2])]
+        at += int(head[2]) + 1
+    pictures = set()
+    for name in sorted(sent):
+        found += priv.found_in("Dateiname", name)
+        there = subprocess.run(["git", "-C", ROOT, "show", "origin/main:" + name], capture_output=True)
+        was = set(there.stdout.split(b"\n")) if there.returncode == 0 else None
+        for sha, mode in sent[name].items():
+            content = contents.get(sha, b"")
+            if was is None and len(content) > BIG:
+                found.append("%s: neu und über 2 MB" % name)
+            if name.lower().endswith(priv.DOCUMENTS) and mode != b"120000":        # (a link's content is where it leads)
+                found.append("%s: ein Dokument, nicht zu durchsuchen" % name)
+                continue
+            if name.lower().endswith(priv.BINARY) and mode != b"120000":
+                pictures.add(name)
+                continue
+            try:
+                text = b"\n".join(line for line in content.split(b"\n") if was is None or line not in was).decode("utf-8")
+                assert "\0" not in text
+            except (UnicodeDecodeError, AssertionError):
+                found.append("%s: kein lesbarer Text, nicht zu durchsuchen" % name)
+                continue
+            found += priv.found_in(name, text, priv.made_up(name))
+    return list(dict.fromkeys(found)), sorted(pictures)
+
+
+NO_BASE = ("Kein gemeinsamer Stand mit origin/main in diesem Klon (flach geholt? `git rev-parse --is-shallow-repository`) – mehr "
+           "Geschichte holen: `git fetch --deepen=200 origin main` (reicht es nicht: erneut, oder `git fetch --unshallow origin main`), "
+           "dann denselben Befehl erneut. ")
+SAVED, SAVED_HERE = "refs/kontor/saved", "refs/worktree/kontor-saved"       # what this clone / this working tree saved last on GitHub
+
+
+def put_wip(branch, tree, before):
+    """The commit of a saved state on the session's branch: its tree on the own commits and on what was saved before. "" or why not."""
+    head = out("rev-parse", "HEAD")
+    parents = ["-p", head] + (["-p", before] if before and git("merge-base", "--is-ancestor", before, head).returncode != 0 else [])
+    tip = git("commit-tree", tree, *parents, "-m", "wip: unfinished work, not checked", check=True).stdout.strip()
+    found, pictures = going_out(tip, before)
+    if found:
+        return ("Persönliches oder nicht zu Durchsuchendes im Zwischenstand (öffentliches Repo, nicht zurückzuholen; auch in früheren "
+                "eigenen Commits) – nichts gesichert:\n- " + "\n- ".join(found[:20])), pictures
+    sent = git("push", "--no-follow-tags", "origin", "%s:refs/heads/%s" % (tip, branch))        # (a tag's text was not searched)
+    if sent.returncode != 0:
+        return "Der Zwischenstand ist nicht gesichert – GitHub lehnt ab:\n" + sent.stderr.strip()[-600:], pictures
+    for name in (SAVED, SAVED_HERE):
+        git("update-ref", name, tip)
+    with open(SAVED_ON, "w", encoding="utf-8") as f:
+        f.write(branch + "\n")
+    return "", pictures
+
+
+def saved_far(branch):
+    """What lies on the session's branch on GitHub, fetched: its commit, "" for nothing, None: GitHub does not answer."""
+    far = git("ls-remote", "origin", "refs/heads/" + branch)
+    if far.returncode != 0:
+        return None
+    before = far.stdout.split()[0] if far.stdout.split() else ""
+    return before if not before or git("fetch", "-q", "origin", "refs/heads/" + branch).returncode == 0 else None
+
+
+def names_differing(a, b):
+    return {x for x in raw("diff", "--name-only", "-z", "--no-renames", a, b).split(b"\0") if x}
+
+
+def left_open(state, tree, version=()):
+    """The files a saved state had changed that tree does not hold as they were there -- without those the version changed itself
+    (the work went on after it was saved)."""
+    since = out("merge-base", state, "origin/main")
+    if not since:
+        return ["?"]
+    return sorted(os.fsdecode(x) for x in (names_differing(since, state) & names_differing(state, tree)) - set(version))
+
+
+def take_up():
+    """Before publishing: a saved state this clone merged is its own from here on (it is squashed into the version right after,
+    and nothing would tell any more where it came from)."""
+    branch = own_branch()
+    try:
+        far = saved_far(branch) if WIP_BRANCH.fullmatch(branch) else ""
+        if far and far != ref(SAVED_HERE) and git("merge-base", "--is-ancestor", far, "HEAD").returncode == 0:
+            git("update-ref", SAVED_HERE, far)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def save_wip(given=""):
+    """--sichern: the working tree as it stands (index and branch untouched) as a commit on the session's branch on GitHub."""
+    branch = own_branch(given)
+    if not WIP_BRANCH.fullmatch(branch):
+        stop("Welcher Zweig? `--sichern claude/<name>` – der Zweig dieser Sitzung (nie main).", 2)
+    before = saved_far(branch) if git("fetch", "-q", "origin", "main").returncode == 0 else None
+    if before is None:
+        stop("GitHub nicht erreichbar – der Zwischenstand ist nicht gesichert.", 4)
+    base = out("merge-base", "HEAD", "origin/main")
+    if not base:
+        stop(NO_BASE + "Nichts gesichert.", 4)
+    fd, index = tempfile.mkstemp(prefix="kontor-index-")
+    os.close(fd); os.remove(index)
+    try:
+        env = dict(os.environ, GIT_INDEX_FILE=index)
+        git("read-tree", "HEAD", check=True, env=env)
+        git("add", "-A", check=True, env=env)
+        tree = git("write-tree", check=True, env=env).stdout.strip()
+    finally:
+        if os.path.exists(index):
+            os.remove(index)
+    if before and before != ref(SAVED_HERE) and git("merge-base", "--is-ancestor", before, "HEAD").returncode != 0 and left_open(before, tree):
+        stop("Auf %s liegt schon ein Zwischenstand, den dieser Arbeitsbaum nicht kennt – er ginge verloren. Erst übernehmen: eigene "
+             "Änderungen committen, `git fetch origin %s && git merge --no-edit FETCH_HEAD`, dann erneut. Gehört er zu einem anderen "
+             "Arbeitsbaum oder Chat: `--sichern claude/<eigener Name>`." % (branch, branch), 4)
+    if before and git("merge-base", "--is-ancestor", out("merge-base", before, "origin/main") or before, "HEAD").returncode != 0:
+        # (both are parents of the commit saved: the versions in between would count as taken back on purpose)
+        stop("Der Zwischenstand auf %s beruht auf einer neueren Version von main als dein Arbeitsbaum – so gesichert, nähme er sie zurück. Erst "
+             "Eigenes committen, `git pull --rebase origin main`, dann erneut." % branch, 4)
+    if before and tree == out("rev-parse", before + "^{tree}"):
+        return say("Schon gesichert: %s auf GitHub entspricht deinem Stand." % branch)
+    files = raw("diff", "--name-status", "--no-renames", base, tree).decode("utf-8", "replace").splitlines()
+    if not before and not files:
+        return say("Nichts zu sichern: kein Unterschied zu main.")
+    why, pictures = put_wip(branch, tree, before)
+    if why:
+        stop(why, 4)
+    if not files:
+        return say("Zwischenstand auf GitHub geleert: %s entspricht main, nichts mehr offen." % branch)
+    new = [x.split("\t", 1)[1] for x in files if x.startswith("A")]
+    say("Zwischenstand gesichert (ungeprüft, keine Version): %s, %d %s gegenüber main%s%s.\nIn einem neuen Klon weiter: "
+        "`git fetch origin %s && git merge --no-edit FETCH_HEAD`." % (branch, len(files), "Datei" if len(files) == 1 else "Dateien",
+                                                                     ", neu: " + ", ".join(new[:12]) + (" …" if len(new) > 12 else "") if new else "",
+                                                                     " – nicht durchsucht: " + ", ".join(pictures[:12]) if pictures else "", branch))
+
+
+def empty_wip():
+    """After publishing: what this working tree had saved is in main now -- the branch says so, or a new clone would bring it back.
+    Only a state this very tree saved or took up, and only where the version holds it: work put aside for the version stays there,
+    named. Whatever fails here leaves the version as it is."""
+    try:
+        branch, mine = own_branch(), ref(SAVED_HERE)
+        if not mine or not WIP_BRANCH.fullmatch(branch) or saved_far(branch) != mine or not names_differing(out("merge-base", mine, "origin/main"), mine):
+            return
+        left = left_open(mine, "HEAD", names_differing("HEAD~1", "HEAD"))
+        if left:
+            return say("Der Zwischenstand auf %s bleibt liegen – nicht in dieser Version: %s%s. Ist davon nichts mehr offen: `release.py --sichern` "
+                       "leert den Zweig." % (branch, ", ".join(left[:12]), " …" if len(left) > 12 else ""))
+        why = put_wip(branch, out("rev-parse", "HEAD^{tree}"), mine)[0]
+        if why:
+            say(why)
+    except (SystemExit, subprocess.SubprocessError, OSError) as e:
+        say("Veröffentlicht ist die Version; nur der Zwischenstand auf GitHub ist nicht geleert (%s) – nachholen: `release.py --sichern`." % type(e).__name__)
 
 
 def written_right():
@@ -972,10 +1363,9 @@ def publish(subject, points, by, wanted, wait, extra):
     leftover()
     base = out("merge-base", "HEAD", "origin/main")
     if not base:                        # a shallow clone whose history no longer reaches main: never "nothing to publish"
-        stop("Kein gemeinsamer Stand mit origin/main in diesem Klon (flach geholt? `git rev-parse --is-shallow-repository`) – mehr "
-             "Geschichte holen: `git fetch --deepen=200 origin main` (reicht es nicht: erneut, oder `git fetch --unshallow origin main`), "
-             "dann denselben Befehl erneut. Nichts veröffentlicht, deine Änderungen liegen unverändert hier.", 4)
+        stop(NO_BASE + "Nichts veröffentlicht, deine Änderungen liegen unverändert hier.", 4)
     git("add", "-A", check=True)
+    take_up()
     big = [f for f in out("diff", "--cached", "--name-only", "--diff-filter=A", base).splitlines()
            if os.path.isfile(os.path.join(ROOT, f)) and os.path.getsize(os.path.join(ROOT, f)) > BIG]
     if big:
@@ -1029,6 +1419,7 @@ def publish(subject, points, by, wanted, wait, extra):
             added = out("diff", "--name-only", "--diff-filter=A", "HEAD~1", "HEAD").splitlines()
             say("%s veröffentlicht (%s, %d Dateien%s). Tests auf GitHub laufen; ein rotes Ergebnis meldet das Lagebild."
                 % (version, sha[:7], n, ", neu: " + ", ".join(added[:12]) + (" …" if len(added) > 12 else "") if added else ""))
+            empty_wip()
             if wait:
                 wait_for_github(sha)
             return
@@ -1037,7 +1428,7 @@ def publish(subject, points, by, wanted, wait, extra):
 
 
 def main():
-    args, by, wanted, wait, check_only, extra, worker = [], None, None, False, False, [], None
+    args, by, wanted, wait, check_only, extra, worker, keep = [], None, None, False, False, [], None, False
     it = iter(sys.argv[1:])
     for a in it:
         if a == "--by":
@@ -1056,6 +1447,8 @@ def main():
             check_only = True
         elif a == "--zeiten":
             return save_times()
+        elif a == "--sichern":
+            keep = True
         elif a == "--run-checks":
             worker = next(it, "")
         elif a in ("-h", "--help"):
@@ -1067,6 +1460,8 @@ def main():
         return background(worker, extra)
     if git("config", "core.hooksPath").stdout.strip() != ".githooks":
         git("config", "core.hooksPath", ".githooks")
+    if keep:
+        return save_wip(args[0] if args else "")
     if check_only:
         if git("rev-parse", "--verify", "-q", "origin/main").returncode != 0:
             git("fetch", "-q", "origin", "main")

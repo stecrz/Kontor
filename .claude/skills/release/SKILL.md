@@ -31,7 +31,7 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
      wird geteilt wie in einer Shell – mehrere Tests in einfachen Anführungszeichen:
      `--tests "tests/test_e2e.py -k 'drawer or sheet'"`.
    - „Prüfung läuft noch“ (Ausgang 5): denselben Befehl erneut – die Prüfung läuft im Hintergrund weiter. Haben andere Chats
-     inzwischen veröffentlicht: ebenso – sie läuft zu Ende, danach prüft das Skript nur nach, was die neuen Versionen mitberühren;
+     inzwischen veröffentlicht: ebenso – sie läuft zu Ende, danach prüft das Skript nur nach, was die neuen Versionen mitberühren (dauert das zu lange: kurz, in Minuten);
      keine eigene Schleife oder Wiederholung von Hand. Wurde der Aufruf
      abgeschnitten oder hart beendet (Zeitgrenze): ebenso – was liegen blieb (der Versions-Commit, oder `VERSION` und Changelog
      schon geschrieben), nimmt das Skript von selbst zurück. Einen Commit `X.Y.Z: …` von Hand ersetzt es nicht: es hält an (4)
@@ -46,5 +46,5 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
    nichts nachschieben – eine Korrektur ist eine neue Version. Nur Regeln, Tests oder CI geändert: mit der nächsten Version
    mitnehmen, außer es muss sofort für die anderen Chats gelten.
 5. **Antwort an den Nutzer:** auf Deutsch, kurz – was sich für ihn ändert und die Version. Keine Aufzählung der Arbeitsschritte.
-   Den Mac aktualisiert der Nutzer selbst: nicht darauf zugreifen, nicht erwähnen. Ebenso nicht erwähnen, dass der Zweig `claude/…`
-   der Sitzung lokal bleibt – er weiß es.
+   Den Mac aktualisiert der Nutzer selbst: nicht darauf zugreifen, nicht erwähnen. Ebenso nicht erwähnen, was auf dem Zweig `claude/…`
+   der Sitzung liegt – er weiß es.

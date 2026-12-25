@@ -104,8 +104,8 @@ SAID = {"Grep": ("pattern",), "Edit": ("old_string", "new_string"), "MultiEdit":
 NOTES = {"Bash": ("description",)}      # ... and words to the user about the call: no rule reads them (only his word may stand there)
 FORCE = "Kein Force-Push."
 NO_MAIN = "main nie löschen."
-ONLY_MAIN = ("Kontor veröffentlicht nur auf main (release.py); der Zweig claude/…, den die Cloud-Sitzung vorgibt, bleibt lokal – "
-             "auf GitHub gibt es nur main.")
+ONLY_MAIN = ("Kontor veröffentlicht nur auf main (release.py). Unfertiges sichern: `.claude/tools/release.py --sichern` – nur so auf den "
+             "Zweig claude/… der Sitzung (sieht nach Persönlichem, nie Force-Push).")
 HOOKS = ("Die Push-Prüfung (.githooks/pre-push, `core.hooksPath .githooks`) nie abschalten oder umgehen – kein `--no-verify`, kein "
          "anderes `core.hooksPath`. Veröffentlichen: `.claude/tools/release.py`.")
 AROUND = "`%s` geht an der Push-Prüfung (.githooks/pre-push) vorbei – veröffentlicht wird nur mit `.claude/tools/release.py` (bzw. `git push`)."

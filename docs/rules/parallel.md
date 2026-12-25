@@ -26,6 +26,16 @@ alle 23 min eine). Rückt `main` weiter, während die
 Prüfung noch läuft (Ausgang 5, derselbe Befehl erneut), läuft sie zu Ende, statt neu zu beginnen; erst dann setzt das Skript auf und
 prüft nach. Was zusammengeführt wird und wie gesperrt wird, ändert das nicht. Anlass: fünf fremde Versionen in einer Stunde
 starteten eine 45-minütige Prüfung fünfmal von vorn.
+
+**Kurze Nachprüfung:** Würde das Nachprüfen länger als fünf Minuten dauern (`SHORT`, geschätzt aus den gemessenen Zeiten; bei einer
+Änderung an Seite oder Dienst sind es sonst wieder alle Tests, 25 min), läuft nur, was zeigt, ob sich beide Seiten vertragen
+(`short_runs`): alle betroffenen Testdateien bis `LONG_FILE` ganz – darunter die Regel-Tests über das ganze Repo (Texte, Hilfe,
+`docs/ui`, Wege nach außen) –, aus den längeren und den Seiten-Tests die Tests, die die eigene Änderung oder die neuen Versionen
+geschrieben oder geändert haben (`differing`; ändert sich, was die Tests einer Datei teilen, die ganze Datei), und `--tests`. Dazu prüft
+`gone`, ob die eigene Änderung noch einen Namen aus einem Programmteil benutzt, den eine neue Version entfernt oder umbenannt hat –
+den Fall, den Git ohne Konflikt zusammenführt. Jede Seite für sich war schon ganz grün; den Rest prüft GitHub nach dem Push in
+Minuten, Rotes behebt der nächste Chat. Anlass: Bei über zehn Chats kam alle 15 min eine Version, eine Änderung an der Seite wurde
+nie fertig geprüft. Die erste Prüfung der eigenen Änderung bleibt immer vollständig.
 Lehnt GitHub aus einem anderen Grund ab (geschützter Zweig, kein Schreibrecht, kein Netz), steht der Grund im Wortlaut da und
 das Skript hört auf; antwortet GitHub nicht, bricht es nach fünf Minuten ab. Wie auch immer es endet – Sperre, Ablehnung, kein
 Netz, ein Fehler der Sperre selbst, der Aufruf an der Zeitgrenze abgeschnitten –, liegt die Arbeit danach wieder als ein Commit
@@ -42,9 +52,24 @@ Zeit – ohne sie sperrt die Versionskette); direkt vor dem Versions-Commit, nac
 `git merge-base --is-ancestor origin/main HEAD` (sonst zurück zum Holen); eigene Zwischencommits zusammenfassen
 (`git reset --soft origin/main` nur dann!), ein Commit `X.Y.Z: …` mit Modell und Sitzungslink, `git push origin HEAD:main`.
 
-## Nur `main` auf GitHub
-Die Cloud-Sitzung legt je Chat einen Zweig `claude/<name>` an und nennt ihn als Push-Ziel. Für Kontor gilt das nicht: der Zweig
-bleibt lokal, veröffentlicht wird nur über `release.py` auf `main` (`guard.py` sperrt `git push … claude/…`). Anlass: ein Chat hatte seinen Zweig zusätzlich gepusht, ein alter CI-Testzweig lag noch da – auf GitHub braucht es nur `main`.
+## Veröffentlicht nur auf `main`, Zwischenstände auf dem Zweig der Sitzung
+Die Cloud-Sitzung legt je Chat einen Zweig `claude/<name>` an und nennt ihn als Push-Ziel. Für Kontor ist er nur die Sicherung des
+Unfertigen: veröffentlicht wird über `release.py` auf `main`, `guard.py` sperrt `git push … claude/…` von Hand.
+- **Sichern:** `python3 .claude/tools/release.py --sichern` (in einem Arbeitsbaum daneben ebenso; sonst `--sichern claude/<name>`):
+  Arbeitsstand samt neuen Dateien und den eigenen Zwischencommits als ein Commit obendrauf, ohne Index und Zweig hier zu ändern. Das
+  Skript durchsucht alles, was dabei hinausgeht (jede Fassung jeder Datei in jedem Zwischencommit, jeden Namen, den sie hatte,
+  Commit-Texte, Autor), nach Persönlichem – das Repo ist öffentlich – und sichert dann nichts; ebenso bei neuen Dateien über 2 MB,
+  solchen, die kein lesbarer Text sind, und Dokumenten (PDF, Excel, ZIP: nie ins Repo). Bilder kann es nicht durchsuchen: es nennt sie.
+  Nie Force-Push: der vorige Zwischenstand bleibt in der Geschichte. Keine Prüfung, keine Version, keine Tests auf GitHub.
+- **Je Arbeitsbaum ein Zweig:** Liegt dort ein Stand, den dieser Arbeitsbaum weder gesichert noch übernommen hat, hält das Skript an –
+  er ginge sonst verloren. Ein zweiter Arbeitsbaum sichert unter eigenem Namen (`--sichern claude/<name>-2`).
+- **Weiter in einem neuen Klon:** das Lagebild nennt den Zwischenstand der eigenen Sitzung und den Befehl (`git fetch origin
+  claude/<name> && git merge --no-edit FETCH_HEAD`); veröffentlicht wird danach wie immer – `release.py` macht einen Commit daraus.
+- **Fertig:** veröffentlicht `release.py` in dem Arbeitsbaum, der gesichert oder übernommen hat, leert es den Zweig danach selbst (er
+  entspricht dann `main`) – außer, etwas Gesichertes ist nicht in der Version (beiseitegelegt, verworfen): das nennt es und lässt es
+  liegen; ist davon nichts mehr offen, leert `--sichern` den Zweig. Aus einem anderen Arbeitsbaum: dort noch einmal `--sichern`.
+- Ein fremder Zweig `claude/…` gehört einem anderen Chat: nicht anfassen, nichts daraus übernehmen.
+
 Einen übrig gebliebenen Zweig löscht der Nutzer auf GitHub: aus der Cloud-Sitzung verbietet der Proxy das Löschen (3.17.54). Wo es
 geht (`git push origin --delete <zweig>`; die Versionsprüfung lässt das durch, `main` nie), nur, wenn `git log origin/main..origin/<zweig>`
 leer ist oder sein Inhalt nachweislich in `main` steckt.

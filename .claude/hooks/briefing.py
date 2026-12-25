@@ -60,6 +60,23 @@ def own_files():
     return files - OWN
 
 
+def saved_work():
+    """The unfinished work this session saved on GitHub (release.py --sichern) and this clone does not hold: a line how to take
+    it up again. Only the branch the clone is on -- another chat's is its own."""
+    name = git("symbolic-ref", "-q", "--short", "HEAD")[1]
+    if not re.fullmatch(r"claude/[\w.-]+", name) or not git("ls-remote", "origin", "refs/heads/" + name, timeout=10)[1]:
+        return ""
+    if git("fetch", "-q", "origin", "refs/heads/" + name, timeout=20)[0] != 0:
+        return ""
+    tip = git("rev-parse", "FETCH_HEAD")[1]
+    base = git("merge-base", tip, "origin/main")[1]
+    if not base or git("diff", "--quiet", base, tip)[0] != 1 or git("merge-base", "--is-ancestor", tip, "HEAD")[0] == 0 or tip == git("rev-parse", "-q", "--verify", "refs/kontor/saved")[1]:
+        return ""                       # (nothing in it, taken up already, or saved from here)
+    files = [f for f in git("diff", "--name-only", base, tip)[1].split("\n") if f]
+    return ("Auf GitHub liegt der Zwischenstand dieser Sitzung (%s, %d %s, ungeprüft: %s%s) – weiter damit, vor allem anderen (Eigenes erst committen): `git fetch origin %s && git merge --no-edit FETCH_HEAD`."
+            % (name, len(files), "Datei" if len(files) == 1 else "Dateien", ", ".join(files[:6]), " …" if len(files) > 6 else "", name))
+
+
 NIGHT_TESTS = ("tests/test_fuzz.py tests/test_cashflow.py tests/test_scenarios.py tests/test_worlds.py tests/test_rule_worlds.py tests/test_categories.py "
                "tests/test_clickpaths.py tests/test_data_worlds.py tests/test_sequences.py tests/test_settings_values.py tests/test_attacks.py tests/test_passkeys.py tests/test_harden.py tests/test_receipt_text.py tests/test_letters.py tests/test_growth.py")      # what nightly.yml runs (fixed + new cases)
 
@@ -217,6 +234,7 @@ def main() -> int:
                     return 0            # nothing new since the last briefing
         except OSError:
             pass
+    saved = saved_work()
     foreign = foreign_commits()
     ahead = git("rev-list", "--count", "origin/main..HEAD")[1]
     ahead = int(ahead) if ahead.isdigit() else 0
@@ -246,6 +264,8 @@ def main() -> int:
         lines.append(ci)
     if apart:
         lines.append(apart)
+    if saved:
+        lines.append(saved)
     if hook and len(lines) == 1 and not ci:
         pass                            # only the version, and it is the clone's own: not worth a line
     else:

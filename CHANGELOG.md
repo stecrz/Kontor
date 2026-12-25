@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.326 (2026-12-25 17:55)
+- Entwicklung: Zwischenstände eines Chats liegen auf GitHub und gehen nicht mehr verloren, wenn das Nutzungslimit erreicht ist
+- Entwicklung: Arbeiten viele Chats gleichzeitig, kommen Änderungen schneller bei dir an – nach fremden Versionen wird nur noch kurz nachgeprüft, ob beides zusammenpasst
+
 ## 3.18.325 (2026-12-25 17:33)
 - Übersicht: Rechtsklick auf die Karte „Offen“ und die nächsten Termine erklärt sie wieder
 
