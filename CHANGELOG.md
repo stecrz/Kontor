@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.348 (2026-12-25 20:48)
+- Umsätze & Belege: Diagramm nennt das Konto, das einen Sprung auslöst („ab hier mit …“), mit Betrag
+
 ## 3.18.347 (2026-12-25 20:42)
 - Nachtlauf: Die Rechen-Zufallswelten haben jetzt auch Konten, die über und unter null laufen oder genau darauf stehen, und sehr viele Bereiche – jeder Kontostand, Vermögen, Geld und Schulden je Monat nachgerechnet
 

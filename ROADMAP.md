@@ -1867,6 +1867,9 @@ anhängen – nie löschen.
   - **Erste Jahre** einer Immobilie: zwölf Spalten brauchen etwa 730 px, neben den Eingaben sind es bei 1360 px keine 600. Wo sie
     nicht in eine Zeile passen, nimmt ein Jahr zwei (am iPhone drei), die Köpfe darüber an derselben Stelle – keine Spalte
     weggelassen, keine Schrift verkleinert, die Eingaben bleiben so breit. (umgesetzt in 3.18.337)
+  - **Diagramm über den Umsätzen**: Ein Sprung von 1 Mio. auf fast 0 war nicht erklärt – ein Darlehen begann an dem Tag mit seiner
+    Auszahlung. Dort steht jetzt „ab hier mit …“ samt Betrag beim Darüberfahren; die Linie selbst bleibt, wie sie war (kein Stand vor
+    der ersten Buchung geschätzt, kein Konto herausgerechnet). (umgesetzt in 3.18.348)
 - **Suche: Klammern, Und vor Oder, entweder–oder** (Nutzer, 2026-12-19: „Bau auch Klammern für die Oder-Gruppen in der Suche. Und
   bindet stärker als Oder. Es sollte auch ein exklusives Oder geben, also entweder A oder B aber nicht beides“): bisher band „|“
   enger als die Wörter nebeneinander (`a | b c` = (a oder b) und c, wie bei Google). Jetzt wie in Logik und SQL: nebeneinander vor

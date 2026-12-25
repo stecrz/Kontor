@@ -96,7 +96,11 @@ history, Kontor's monthly record) and today; in between the last one stands. Ano
 what its entered balances add. Hover or touch: the date and the balance that evening. "ohne …":
 accounts left out, never estimated – an account in another currency than the rest (several currencies are never added; alone, an
 account in another currency is shown in it), and beside other accounts a depot whose value is unknown for part of the days
-("Stand erst ab …": its first known month; alone, the chart starts after it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading ("Diagramm") hides
+("Stand erst ab …": its first known month; alone, the chart starts after it). A dashed line, "ab hier mit <account>": the line jumps
+there because this account begins – its first booking, nothing on it before (e.g. a loan entered at its payout: the sum falls by the
+whole debt); it did not count before that day, and Kontor does not estimate what it may have held. Marked where the jump is at least a
+twelfth of the chart's height and most of it is the account's (not where a transfer from another account evens it out); several on a
+day: the largest named, "und N weiteren". Touching it lists each with its balance that evening. "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading ("Diagramm") hides
 or shows the chart; kept on this device.
 
 ## transactions.hits — Umsätze, Suchergebnisse

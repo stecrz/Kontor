@@ -6988,13 +6988,15 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
     Kontor's daily record), at each known month's end and today. Left out, never estimated: groups
     (their accounts count), accounts in another currency than the chart's (never converted: euros, or the one currency all of
     them share), and with other accounts a depot whose value is unknown for part of the days (alone: the chart starts with its
-    first known value). frm/to: the days shown (ISO, '' open); never past today unless a booking is. Answer: {start, end,
+    first known value). An account that begins after the chart's first day (its first booking; nothing on it before) moves the sum by
+    its whole balance -- a loan entered later: a jump from a million to almost nothing. Named (begins), so that the chart can tell it. frm/to: the days shown (ISO, '' open); never past today unless a booking is. Answer: {start, end,
     opening (the balance at the end of the day before start), points [[day, balance at its end], ...] for each day it changes,
-    currency ('' = euros), counted (accounts in the sum), left_out [{uuid, name, why, from (why "from": the month from which on
+    currency ('' = euros), counted (accounts in the sum), begins [{uuid, name, day (its first booking), amount (its balance at
+    the end of that day)}], left_out [{uuid, name, why, from (why "from": the month from which on
     it is known)}]}."""
     led = app.ledger
     today = today or date.today()
-    out: Dict[str, Any] = {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "left_out": []}
+    out: Dict[str, Any] = {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "begins": [], "left_out": []}
     if led is None:
         return out
     accs: List[Account] = []
@@ -7024,6 +7026,7 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
     ends: Dict[str, Dict[date, float]] = {}
     before: Dict[str, float] = {}
     begins: Dict[str, Optional[date]] = {}
+    new: Dict[str, date] = {}          # accounts that begin with their first booking: nothing on them before, or nothing known
     known: Dict[str, date] = {}
     st = mmh = None
     for a in accs:
@@ -7044,6 +7047,8 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
             bal = round(bal - day_sum[d], 2)
         ends[a.uuid], before[a.uuid] = e, bal
         begins[a.uuid] = min(e) if e and full else None          # (an account without bookings: its balance, all along)
+        if e and (full or abs(bal) < 0.005):
+            new[a.uuid] = min(e)
     all_days = sorted({d for e in ends.values() for d in e})
     first = min((b for b in begins.values() if b), default=None)
     start = max([d for d in (lo, first, None if full else earliest_needed(app.config, today)) if d], default=None) \
@@ -7082,6 +7087,8 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
     now = {u: at_end_of(u, start - timedelta(days=1)) for u in ends}
     total = round(sum(now.values()), 2)
     out.update(start=start.isoformat(), end=end.isoformat(), opening=total)
+    out["begins"] = [{"uuid": u, "name": led.accounts[u].name, "day": b.isoformat(), "amount": ends[u][b]}
+                     for u, b in sorted(((u, b) for u, b in new.items() if start < b <= end), key=lambda x: (x[1], -abs(ends[x[0]][x[1]])))]
     for d in days:
         if d < start or d > end:
             continue

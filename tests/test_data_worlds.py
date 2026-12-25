@@ -1556,7 +1556,7 @@ def check_balance_chart(t, run):
     hist = lambda u: hists.get(u) or hists.setdefault(u, run.call("/api/history?account=" + u)[1])
     me = lambda mk: (date(int(mk[:4]), int(mk[5:7]), 1) + timedelta(days=31)).replace(day=1) - timedelta(days=1)
     curve = lambda ids, frm="", to="": run.call("/api/transactions/balance?" + urllib.parse.urlencode({"accounts": ",".join(ids), "from": frm, "to": to}))[1]
-    first = {u: min((x.booking_date for x in led.transactions(u)), default=None) for u in led.accounts}
+    first = first_day = {u: min((x.booking_date for x in led.transactions(u)), default=None) for u in led.accounts}
 
     def ref(u, d):          # the balance at the end of day d as the chart must have it; None: unknown
         a = led.accounts[u]
@@ -1613,6 +1613,13 @@ def check_balance_chart(t, run):
                     t.assertGreaterEqual(first, r["start"], a.name)
         counted = [u for u in dict.fromkeys(ids) if u not in out and not led.accounts[u].group]
         t.assertEqual(r["counted"], len(counted), ids)
+        # what begins within the days shown (its first booking, nothing on it before or everything read): named, with its balance that evening
+        s, e = (date.fromisoformat(r["start"]), date.fromisoformat(r["end"])) if r["start"] else (today, today)
+        new = {u: first_day[u] for u in counted if not from_bal(u) and first_day[u] and s < first_day[u] <= e
+               and (full or abs(led.balance_at(u, first_day[u] - timedelta(days=1))) < 0.005)}
+        t.assertEqual({x["uuid"]: (x["name"], x["day"], x["amount"]) for x in r["begins"]},
+                      {u: (led.accounts[u].name, d.isoformat(), led.balance_at(u, d)) for u, d in new.items()}, ids)
+        t.assertEqual([x["day"] for x in r["begins"]], sorted(x["day"] for x in r["begins"]))
         return counted
 
     leaves = [u for u, a in led.accounts.items() if not a.group]

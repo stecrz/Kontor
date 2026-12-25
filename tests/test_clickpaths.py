@@ -482,6 +482,15 @@ TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b &&
 # a reference clicked: what it points to is marked, in view -- or Kontor says that the place is no longer on the page
 # Bilanz, Cashflow, Planung: the running month's head shows the day its figures stand at (never after the figures' own day), its
 # tooltip "Ist bis …"; no other column shows a day; a plan column's tooltip says "Plan"
+# the chart above the transactions where accounts begin: each dashed line on a day the service names, its name in the picture, no name
+# over another
+UC_BEGINS = r"""(() => { const g = document.querySelector('#main #uc-svg'); if (!g || !UC.geo || !UC.data || !g.getClientRects().length) return [];
+  const out = [], s = g.getBoundingClientRect(), days = UC.geo.begins.map(b => UC.geo.x(b.d)), r = [...g.querySelectorAll('.uc-beg-t')].map(x => [x.textContent, x.getBoundingClientRect()]);
+  if (Math.abs(UC.geo.W - s.width) > 2) return [];          // (its width changing just now: drawn anew in the next frame)
+  for (const l of g.querySelectorAll('.uc-beg')) if (!days.some(d => Math.abs(d - l.getAttribute('x1')) < 0.2)) out.push('Linie ohne beginnendes Konto');
+  r.forEach(([n, a], i) => { if (a.left < s.left - 1 || a.right > s.right + 1) out.push('„' + n + '“ außerhalb des Diagramms');
+    r.forEach(([m, b], k) => { if (k > i && a.left < b.right && b.left < a.right && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push('„' + n + '“ über „' + m + '“'); }); });
+  return out; })()"""
 # the first years of a property: every column in the picture (on two or three lines where the card is narrow), each figure under its
 # heading; only figures wider than a quarter of the iPhone may still scroll
 IM_YEARS = r"""(() => { const t = document.querySelector('#main .im-years'), w = t && t.closest('.wrap'); if (!w || !w.clientWidth) return [];
@@ -1119,6 +1128,8 @@ class Walk:
             self.pg.wait_for_timeout(300)
             for x in self.js(IM_YEARS)[:2]:
                 self.problem("Erste Jahre: %s" % x)
+        for x in self.js(UC_BEGINS)[:3]:
+            self.problem("Diagramm über den Umsätzen: %s" % x)
         for x in self.js(BK_GROUPS)[:3]:
             self.problem("Auto-Buchungen, zusammengefasst: %s" % x)
         for x in self.js(DAY_HEAD)[:3]:

@@ -1492,6 +1492,8 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .uc-line { fill:none; stroke:var(--accent); stroke-width:1.7; stroke-linejoin:round; } .uc-line.neg { stroke:var(--neg); }
 .uc-area { fill:var(--accent); opacity:.1; }
 .uc-dot { fill:var(--head); stroke:var(--accent); stroke-width:2.2; } .uc-dot.neg { stroke:var(--neg); }
+/* a day on which accounts begin: dashed, named beside it; pale while the pointer tells a day */
+.uc-beg { stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; opacity:.7; } .uc-beg-t { font-size:11px; font-weight:500; fill:var(--muted); paint-order:stroke; stroke:var(--head); stroke-width:3px; } .uc-svg.hov .uc-beg-t { opacity:0; } .uc-beg-l { font-weight:500; }
 .uc-empty { padding:22px 4px; text-align:center; }
 /* the list's columns: as wide as umsFit gives them (shares of the room, each at least its least width); a text longer than its
    column ends in "…" (the row's details show it whole); a heading's right edge is the handle that drags it wider or narrower */
