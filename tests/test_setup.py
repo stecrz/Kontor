@@ -5,7 +5,6 @@ rules, the steps recounted after each: test_sequences.check_setup.)"""
 import copy
 import os
 import random
-import re
 import shutil
 import sys
 import tempfile
