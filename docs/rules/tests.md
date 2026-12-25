@@ -129,7 +129,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   anderen Test zu gebrauchen; `requests`: jede Anfrage der Seiten)
 - `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten;
   ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf;
-  `check_quick`: die abgekürzten Wege der Neuberechnung – Texte falten, Kategoriezweige, Buchungen je Kategorie, Kopien – gegen den
+  `check_quick`: die abgekürzten Wege der Neuberechnung – Texte falten, Kategoriezweige, Buchungen je Kategorie, Zellen der Excel-Dateien, Kopien – gegen den
   ausgeschriebenen Weg, mit Zufallswerten)
 - `program.py` (wo die Dateien des Programms liegen: `src/<bereich>/` im Suchpfad, `path()`, `files()`; `conftest.py` lädt es für pytest
   und macht auf GitHub einen fehlenden Browser zum Fehler – `KONTOR_BROWSERS`, siehe oben)

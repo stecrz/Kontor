@@ -19,12 +19,14 @@ import unittest
 from collections import Counter
 from datetime import date, timedelta
 from unittest import mock
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import categorize  # noqa: E402
 import core  # noqa: E402
 import data_worlds as D  # noqa: E402
+import excel  # noqa: E402
 import fixtures as F  # noqa: E402
 import leases  # noqa: E402
 import report  # noqa: E402
@@ -248,6 +250,7 @@ def check_quick(test, seed):
     got = core.immo_soll_ist(ledger, {}, im, res, {}, today, rnd.choice((None, core.bookings_by_category(ledger))))
     test.assertEqual([(y["year"], y["rent_actual"], y["costs_actual"], y["interest_actual"], y["remaining_debt_actual"]) for y in got],
                      plain_years(ledger, {}, im, res, today))
+    check_sheet(test, rnd)
     # copies: equal, and nothing in common that could change with the other
     leaf = lambda: rnd.choice((1, 2.5, "a", None, True, date(2026, 1, 1), (1, [2])))
     tree = lambda d: leaf() if d == 0 or rnd.random() < 0.2 else [tree(d - 1) for _ in range(3)] if rnd.random() < 0.5 else {k: tree(d - 1) for k in ("a", 7, "c")}
@@ -271,6 +274,49 @@ def check_quick(test, seed):
     twin.pairs.append(1)
     twin.reasons["ignored"]["2026-01"] = 0
     test.assertEqual(re.sub(r"0x[0-9a-f]+", "", repr(rows.__dict__)), re.sub(r"0x[0-9a-f]+", "", was))
+
+
+def plain_cells(idx, values, bold, formats, styles):
+    """An Excel row's cells, written out: each asks for its place, its format and its style by itself."""
+    cells = []
+    for j, v in enumerate(values):
+        n, col = j + 1, ""
+        while n:
+            n, k = divmod(n - 1, 26)
+            col = chr(65 + k) + col
+        fmt = v.fmt if isinstance(v, excel.Fmt) else formats[j] if j < len(formats) else None
+        if fmt == excel.DATE and isinstance(v, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
+            try:
+                v = (date.fromisoformat(v) - date(1899, 12, 30)).days
+            except ValueError:
+                pass
+        if v is None or v == "" or isinstance(v, float) and (v != v or abs(v) == float("inf")):
+            continue
+        if isinstance(v, bool):
+            v = "ja" if v else "nein"
+        if isinstance(v, (int, float)):
+            if fmt == excel.INT:
+                v, fmt = (int(v), fmt) if float(v).is_integer() else (v, None)
+            cells.append('<c r="%s%d" s="%d"><v>%s</v></c>' % (col, idx, styles.of(fmt, True, bold), repr(float(v)) if isinstance(v, float) else v))
+        else:
+            text = "".join(c for c in str(v) if c in "\t\n\r" or ord(c) >= 32)
+            cells.append('<c r="%s%d" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (col, idx, 2 if bold else 0, escape(text)))
+    return "".join(cells)
+
+
+def check_sheet(test, rnd):
+    """Any values in any columns' formats: the cells as written out one by one."""
+    eur, usd = excel.money("EUR"), excel.money("USD")
+    value = lambda: rnd.choice((None, "", "Müller & Söhne <GmbH>", "a\x00b\x1fc\n", "2026-02-28", "2026-02-30", "12.03.2026", "7", True, False, 0, -0.0, 3, 1e22, 2.0, 2.5, -1234.56,
+                                float("nan"), float("inf"), excel.Fmt(rnd.randrange(-10 ** 7, 10 ** 7) / 100, rnd.choice((eur, usd, None, excel.INT))), rnd.randrange(10 ** 6), date(2026, 1, 1)))
+    formats = [rnd.choice((None, excel.DATE, excel.INT, eur, usd)) for _ in range(rnd.randrange(0, 31))]
+    rows = [[value() for _ in range(rnd.randrange(0, 31))] for _ in range(12)]
+    fat = set(rnd.sample(range(12), 3))
+    mine, plain = excel._Styles(), excel._Styles()
+    xml = excel.Sheet("x", ["A", "&"], rows, bold_rows=fat, formats=formats).xml(mine)
+    test.assertEqual(re.findall(r"<row [^>]*>(.*?)</row>", xml, re.S), [plain_cells(1, ["A", "&"], True, [], plain)] + [
+        plain_cells(i + 2, r, i in fat, formats, plain) for i, r in enumerate(rows)], (formats, rows))
+    test.assertEqual(mine.xml(), plain.xml())
 
 
 def plain_rows(r):

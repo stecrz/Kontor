@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.331 (2026-12-25 18:44)
+- Umsätze & Belege: Der Export nach Excel ist bei vielen Umsätzen fast doppelt so schnell fertig
+
 ## 3.18.330 (2026-12-25 18:42)
 - Umsätze & Belege: ⌘Z nimmt Getipptes im Suchfeld auch zurück, wenn schon danach gesucht wurde
 

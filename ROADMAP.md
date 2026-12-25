@@ -1614,6 +1614,7 @@ anhängen – nie löschen.
   17,3 → 6,2 s, nach einer Einstellung 5,0 → 1,0 s, ohne Änderung 5,1 → 2,4 s, der erste Bericht 12,3 → 6,2 s (umgesetzt in dieser
   Version). Bewusst nicht: Pythons Speichersuche (`gc`) seltener laufen lassen – brächte beim Abgleich ein Fünftel, stünde dafür in der
   Prüfung vor dem Update als kritische Änderung.
+  Danach die Umsätze als Excel 4,5 → 2,6 s: jede Zeile einmal und ohne Umwege geschrieben (umgesetzt in 3.18.331).
 - **Buchungsregeln: was gebucht ist, auf einen Klick** (Nutzer, 2026-12-17 – „diese kleine hellgraue Zeile überall klickbar
   machen“; die Gegenbuchungen „sollte auch so heißen“: Gegenbuchungsregeln oder Auto-Gegenbuchungen): Jede Regel nennt, wie viele
   Buchungen sie schon gebucht hat – Darlehen und Beteiligungen „N gebucht“, Kontenspiegel „N gespiegelt“, Gegenbuchungsregeln
