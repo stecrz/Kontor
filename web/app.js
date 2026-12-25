@@ -9377,10 +9377,16 @@ const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.acc
 // the search typed: searched once the typing pauses. Typed while the page is drawn anew (a search on its way, the bookings read
 // anew in the background): the field keeps what was typed since and where its cursor stands -- drawn with the text searched
 // before, it lost letters typed meanwhile --, and a search on its way for an older text is dropped, the newer one follows it
-const UFQ = {timer: 0, typed: null, took: 0, field: 'name', neg: false, join: ''};          // (field, neg, join -- '', '|' or '^': the condition to add, as chosen last -- ufqPop)
+const UFQ = {timer: 0, typed: null, took: 0, busy: false, field: 'name', neg: false, join: ''};          // (field, neg, join -- '', '|' or '^': the condition to add, as chosen last -- ufqPop)
 // how long a word typed waits for its next letter before it is searched: hardly at all while a search is there at once -- where
 // the last one took longer (a slow Mac, a phone far away), as long as that one, at most a third of a second
-const ufqWait = () => UFQ.took < 150 ? 60 : Math.min(350, UFQ.took);
+const ufqWait = () => UFQ.took < 250 ? 60 : Math.min(350, UFQ.took);
+// one search at a time, the next with what stands in the field by then: several at once only slow each other down
+function ufqRun(uf) {
+  UFQ.timer = 0; if (UFQ.busy) return;
+  if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; UFQ.busy = true; const t0 = performance.now();
+  route().finally(() => { UFQ.took = performance.now() - t0; UFQ.busy = false; if (UFQ.typed !== null && !UFQ.timer) ufqRun(uf); });
+}
 function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
 const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id] : null; };          // (the categories' field too)
@@ -13059,7 +13065,7 @@ function bind(main) {
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   uaSumsBind(main); ucBind(main);
   const q = $('#uf-q', main); if (q) q.addEventListener('input', () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();
-    UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; const t0 = performance.now(); route().then(() => { UFQ.took = performance.now() - t0; }); }, ufqWait()); });
+    UFQ.timer = setTimeout(() => ufqRun(uf), ufqWait()); });
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   ufqBind(main, uf);
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;

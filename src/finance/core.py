@@ -1887,6 +1887,16 @@ def calculated(inputs: Any, today: date) -> dict:
     return _calculations.get([inputs, today.isoformat(), i18n.lang()], make)
 
 
+def calculated_loans(inputs: Any, today: date) -> dict:
+    """The loans of the same calculation over time, as the hints and the deadlines read them (each asks for all properties again):
+    {"figures", "years": [{"year", "loans"}], "months": [{"month", "loans"}]} -- worked out once, as calculated."""
+    def make() -> dict:
+        res = realestate.berechne(inputs, today)
+        return {"figures": res["figures"], "years": [{"year": y["year"], "loans": y["loans"]} for y in res["years"]],
+                "months": [{"month": m["month"], "loans": m["loans"]} for m in res["months"]]}
+    return _calculations.get(["loans", inputs, today.isoformat(), i18n.lang()], make)
+
+
 def forget_calculations() -> None:
     """The program is reset: nothing of its data stays in memory."""
     _calculations.clear()

@@ -88,7 +88,7 @@ import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, is_running
 from core import shape as shape_config
-from core import (ENTRY_LOCK, REPORT_LOCK, day_order, forget_calculations, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (ENTRY_LOCK, REPORT_LOCK, day_order, calculated_loans, forget_calculations, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
@@ -353,7 +353,7 @@ def reminders_of(app: "App") -> dict:
 def rates_ending(app: "App", today: date) -> List[dict]:
     """The property loans whose fixed rate ends within twelve months (reminders.fixed_rates), over their active calculation."""
     return reminders.fixed_rates(app.config.get("real_estate"), immo_active,
-                                 lambda im, inputs: realestate.berechne(property_inputs(app.config, im, inputs), today), today)
+                                 lambda im, inputs: calculated_loans(property_inputs(app.config, im, inputs), today), today)
 
 
 def deadlines_of(app: "App") -> dict:
@@ -406,7 +406,7 @@ def deadlines_of(app: "App") -> dict:
         inputs = (immo_active(im) or {}).get("inputs")
         if isinstance(inputs, dict) and inputs.get("loans"):
             take("%s · %s" % (tr("dl_q_darlehen"), name), at + "?tab=calc",
-                 lambda: deadlines.loans(im, inputs, realestate.berechne(property_inputs(cfg, im, inputs), today), today, ending))
+                 lambda: deadlines.loans(im, inputs, calculated_loans(property_inputs(cfg, im, inputs), today), today, ending))
         if im.get("leases"):
             def of_leases() -> List[dict]:
                 state = app.letter_state(pid)
@@ -416,7 +416,7 @@ def deadlines_of(app: "App") -> dict:
                 return got
             take("%s · %s" % (tr("dl_q_miete"), name), at + "?tab=leases", of_leases)
         take("%s · %s" % (tr("dl_q_nk"), name), at + "?tab=charges", lambda: deadlines.charges(im, due.get(pid) or []))
-    planned, shown = app.plan_all()["areas"], app.dataset().get("areas") or {}
+    planned, shown = app.plan_all()["areas"], app.dataset(shared=True).get("areas") or {}
     for b in areas:
         take("%s · %s" % (tr("dl_q_plan"), b["name"]), "#planning",
              lambda: deadlines.events(b, (planned.get(b["id"]) or {}).get("events"), today, _event_months)
@@ -4798,7 +4798,7 @@ class App:
                 open_category_items(self, None, None, q.get("minimum"), q.get("limit", 300), q.get("level"), q.get("maximum"), q.get("direction", ""))
                 self.rule_proposals(categorize.load(self.store))
                 category_doubts(self)
-                _search_index(self)                  # (the search of Umsätze & Belege: its first letter waits for nothing)
+                filter_transactions(self, {"q": "a"})          # (what a search of Umsätze & Belege reads: its first letter waits for nothing)
             except Exception as e:                       # (locked meanwhile, a file that does not open): the page works it out itself
                 log.debug("Categories not worked out ahead: %s", type(e).__name__)
 
@@ -6594,12 +6594,13 @@ def search_scope(v: Any) -> frozenset:
 _search_lock = threading.Lock()
 
 
-def _search_index(app: "App") -> Tuple[Dict[int, Tuple[str, str, str, str, str]], Dict[str, str]]:
+def _search_index(app: "App") -> Tuple[Dict[int, Tuple[str, str, str, str, str]], Dict[str, str], Dict[int, str]]:
     """Per transaction the whole of what a search reads in it (the list on the page keeps only the start of a purpose):
     (name, purpose, booking text, comment, numbers), folded (search_fold; the numbers without spaces, lower case) -- built once
     per state read from MoneyMoney, by the first who asks (App._warm, before a page does); from the state before it what a
     transaction says the same is taken over. With it the other texts folded so far (a category's, an account's name, the texts
-    of a booking only planned): text -> folded, for as long as that state holds."""
+    of a booking only planned): text -> folded, for as long as that state holds -- and the five of each as one line, what a word
+    is looked for in first (_searched)."""
     led = app.ledger
     of = kept.number_of(led)                           # (its number: the state itself is not held by its index)
     got = getattr(app, "_search_idx", None)
@@ -6607,30 +6608,39 @@ def _search_index(app: "App") -> Tuple[Dict[int, Tuple[str, str, str, str, str]]
         with _search_lock:
             got = getattr(app, "_search_idx", None)
             if got is None or got[0] != of:
-                was, said_was = (got[1], got[3]) if got is not None else ({}, {})
+                was, said_was, line_was = (got[1], got[3], got[4]) if got is not None else ({}, {}, {})
                 idx: Dict[int, Tuple[str, str, str, str, str]] = {}
                 said: Dict[int, tuple] = {}
+                lines: Dict[int, str] = {}
                 for t in (led.txs if led is not None else []):
                     if t.id > 0:
                         says = said[t.id] = (t.name, t.purpose, t.booking_text, t.comment, t.counter_iban, t.counter_bic, t.e2e, t.mandate, t.creditor_id)
-                        idx[t.id] = was[t.id] if said_was.get(t.id) == says else (
-                            search_fold(t.name), search_fold(t.purpose), search_fold(t.booking_text), search_fold(t.comment),
-                            " ".join(x for x in says[4:] if x).replace(" ", "").lower())
-                got = app._search_idx = (of, idx, {}, said)
-    return got[1], got[2]
+                        if said_was.get(t.id) == says:
+                            idx[t.id], lines[t.id] = was[t.id], line_was[t.id]
+                            continue
+                        idx[t.id] = (search_fold(t.name), search_fold(t.purpose), search_fold(t.booking_text), search_fold(t.comment),
+                                     " ".join(x for x in says[4:] if x).replace(" ", "").lower())
+                        lines[t.id] = "\0".join(idx[t.id])
+                got = app._search_idx = (of, idx, {}, said, lines)
+    return got[1], got[2], got[4]
 
 
 def _searched(app: "App", rows: List[dict], words: List[Tuple[str, Any]], scope: frozenset, either: bool, whole: bool, invert: bool) -> List[dict]:
     """The rows of the transactions page that fit the search -- the same as search_match of each of them, but word by word over all
     rows instead of row by row over all words: what a word asks is settled once (which fields, which amounts, which days), and
     each next word is looked for only where it still matters."""
-    idx, folded = _search_index(app)
+    idx, folded, lines = _search_index(app)
 
     def fold(x: str) -> str:
         got = folded.get(x)
         if got is None:
             got = folded[x] = search_fold(x)
         return got
+
+    def line_of(t: dict) -> str:                       # (a booking Kontor only plans: what the list has)
+        return lines.get(t["id"]) or "\0".join((fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", ""))
+
+    every = app.tx_lists.lines(rows, lines, line_of) if rows is app.umsaetze else None
 
     def named(key: str, w: str, some: List[dict], full: bool) -> set:          # (a category, an account: whether its name holds the word, once for each)
         return {x for x in {t[key] or "" for t in some} if _has(fold(x), w, full)}
@@ -6653,22 +6663,23 @@ def _searched(app: "App", rows: List[dict], words: List[Tuple[str, Any]], scope:
         cats = named("category", w, some, whole) if "category" in within else set()
         accs = named("account_name", w, some, whole) if "account" in within else set()
         ref = c.refs if "refs" in within and not (c.short and "amount" in within) else ""
-        out = []
-        if within == SEARCH_ALL and not whole:                                 # (what one types mostly)
-            for t in some:
-                # (a booking Kontor only plans: what the list has)
-                n, p, bt, k, refs = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")
-                if w in n or w in p or w in bt or w in k or (ref and ref in refs) or (t["category"] or "") in cats or (t["account_name"] or "") in accs \
-                        or t["amount"] in near or t["date"] in days:
-                    out.append(t)
-            return out
         at = [i for i, f in enumerate(("name", "purpose", "type", "comment")) if f in within]
-        for t in some:
-            r = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")
-            if (t["category"] or "") in cats or (t["account_name"] or "") in accs or t["amount"] in near or t["date"] in days \
-                    or (ref and ref in r[4]) or any(_has(r[i], w, whole) for i in at):
-                out.append(t)
-        return out
+
+        def fits_in(t: dict) -> bool:
+            five = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")
+            for i in at:
+                if _has(five[i], w, whole):
+                    return True
+            return bool(ref) and ref in five[4] or (t["category"] or "") in cats or (t["account_name"] or "") in accs or t["amount"] in near or t["date"] in days
+        # first the word in the whole line of a booking: what does not stand there stands in none of its texts. Only what is left is
+        # asked text by text -- and mostly not even that (all texts asked, as typed: the line says it already)
+        said = every if some is rows and every is not None else [line_of(t) for t in some]
+        if cats or accs or near or days or (ref and ref != w):
+            some = [t for t, x in zip(some, said) if w in x or (ref and ref in x) or (t["category"] or "") in cats
+                    or (t["account_name"] or "") in accs or t["amount"] in near or t["date"] in days]
+        else:
+            some = [t for t, x in zip(some, said) if w in x]
+        return some if within == SEARCH_ALL and not whole and ref == w and "\0" not in w else [t for t in some if fits_in(t)]
 
     def rest(some: List[dict], got: List[dict]) -> List[dict]:                 # those of some that are not in got
         if not got:
@@ -6820,11 +6831,20 @@ class TxLists:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._lists: Dict[str, dict] = {}                # token -> the list (in the order made: the oldest goes first)
+        self._lines: tuple = (None, None, [])            # what a search reads of each of all bookings, in the list's order (_searched)
 
     def get(self, token: str, key: str, ums: list) -> Optional[dict]:
         with self._lock:
             got = self._lists.get(token) if re.fullmatch(r"[0-9a-f]{16}", token or "") else None
             return got if got is not None and got["key"] == key and got["ums"] is ums else None
+
+    def lines(self, ums: list, of: dict, line_of: Callable[[dict], str]) -> List[str]:
+        got = self._lines
+        if got[0] is not ums or got[1] is not of:
+            got = (ums, of, [line_of(t) for t in ums])
+            with self._lock:
+                self._lines = got
+        return got[2]
 
     def put(self, got: dict) -> str:
         token = secrets.token_hex(8)
@@ -6839,6 +6859,7 @@ class TxLists:
     def clear(self) -> None:
         with self._lock:
             self._lists.clear()
+            self._lines = (None, None, [])
 
 
 def tx_list_key(q: dict) -> str:

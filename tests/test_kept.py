@@ -468,12 +468,13 @@ class KeptByTheService(unittest.TestCase):
         w.txs.append(dict(mine[-3], id=max(x["id"] for x in w.txs) + 9, name="Eben Gekommen"))
         app.do_run(False, False, full=True)
         self.settled()
-        idx, _names = service._search_index(app)
+        idx, _names, lines = service._search_index(app)
         self.assertEqual({i for i in idx if idx[i] is not was.get(i)}, {other["id"], max(idx)}, "read anew: only what changed")
         self.assertNotIn(gone["id"], idx)
         self.assertEqual(idx[other["id"]][:2], ("ganz neuer naeme", "zweck mit e"))
         app._search_idx = None
-        self.assertEqual(idx, service._search_index(app)[0])
+        self.assertEqual((idx, lines), service._search_index(app)[::2])
+        self.assertEqual({i: tuple(x.split("\0")) for i, x in lines.items()}, idx)
         code, r = self.run_.call("/api/transactions?q=Ganz%20Neuer%20N%C3%A4me")
         self.assertEqual((code, [x["id"] for x in r["transactions"]]), (200, [other["id"]]))
 
