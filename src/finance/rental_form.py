@@ -377,8 +377,11 @@ def lines(got: List[dict], year: int, ctx: dict) -> dict:
             text = fold_text("%s %s" % (t.purpose, t.booking_text))
             if row in RENT and not own and SETTLE.search(text):
                 row = "settle"                               # (a statement's balance paid with the rent's category: its text names it)
+            free = ctx["beside"](t) if rate and brings and "beside" in ctx else 0.0      # (interest and costs of a reminder: income, without VAT)
+            put(row, free, "cat", path, 0 if amount - free else 1)
+            amount = cents(amount - free)
             if row in RENT:
-                for k, v in rent_parts(t, amount, row, ctx["leases"], named, rate, separate, own, year):
+                for k, v in rent_parts(t, amount, row, ctx["leases"], named, rate, separate, own, year) if amount else ():
                     put(k, v, "cat", path)
                 continue
             vat = cents(amount - amount / (1 + rate / 100.0)) if rate else 0.0

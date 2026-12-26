@@ -4,6 +4,7 @@ first, the stages (reminder, Mahnung, 2. Mahnung ...) and when each waits, inter
 to the cent, costs only as the law allows, the hint at § 543 BGB for the user alone -- and the service: a preview writes nothing,
 made only after the click, kept, linked, never in the demo, nothing sent, no letter once the rent is paid. All names, accounts and
 amounts are made up."""
+import copy
 import json
 import os
 import random
@@ -30,6 +31,7 @@ from i18n import tr             # noqa: E402
 from vat import holidays        # noqa: E402
 import service as MS            # noqa: E402
 import test_e2e as T            # noqa: E402
+import test_worlds              # noqa: E402  (the module: its cases do not run here again)
 
 IBAN = "DE02100100100006820101"            # the letterhead's account (a bank's public sample IBAN, like the others)
 SECOND, PRIVATE = "DE02120300000000202051", "DE02500105170137075031"
@@ -638,6 +640,49 @@ class Service(T._AppBase):
         self.assertEqual(next(r for r in rep["leases"]["o1"] if r["id"] == "w1")["months"], row["months"])
         im = self.app.config["real_estate"][0]
         self.assertEqual(MS.charges_paid(self.app, im, MS.property_leases(im), "2026-08")["w1"], {"2026-08": 950.0, "2026-09": 950.0, "2026-10": 950.0, "2026-11": 0.0})
+
+    def test_interest_and_costs_paid_hold_no_vat(self):
+        """The same with VAT: 2,150.00 net a month and 408.50 on it. September asked for with interest and costs, paid in November: the
+        return, the property's account, its rows for the planning, plan against actual and the form for letting hold the VAT of
+        the rent alone -- by what was agreed as by what was paid; the letter taken back: all of it is a sale again."""
+        area = self.app.config["real_estate"][0]["area"]
+        self.assertEqual(self.make("g1", months=["2026-09"], open=2558.5, interest="business", costs=1.8)[0], 200)
+        x = self.app.letters_issued()[0]
+        extra = round(x["interest"] + x["costs"] + (x.get("flat") or 0), 2)
+        self.assertTrue(extra > 1.8 and x["total"] == round(2558.5 + extra, 2), x)
+        self.book(date(2026, 11, 4), x["total"], OTHER, "Miete 09/2026"); self.run_and_wait()
+        n = next(t.id for t in self.app.ledger.txs if t.amount == x["total"])
+        cat = "Vermietung\\Eckhaus\\Miete"
+        for t in T.MockBridge.state["txs"]:
+            if t["amount"] in (2558.5, x["total"]):
+                t["categoryPath"] = cat
+        sales = {}
+        for basis in ("soll", "ist"):
+            cfg = copy.deepcopy(self.app.config)
+            cfg["real_estate"][0].update(category=cat.rsplit("\\", 1)[0], in_planning=True)
+            cfg["tax"].update(vat={area: {"mode": "monthly", "basis": basis}}, vat_rates={cat.replace("\\", " / "): "out:19"})
+            self.app.save_config(cfg); self.run_and_wait()
+            for sale in (False, True):                                             # (last: the letter taken back)
+                if sale:
+                    kept = json.loads(json.dumps(self.app.store.load("letters.json", {})))
+                    self.app.store.save("letters.json", {"issued": [dict(y, void="2026-11-04") for y in kept["issued"]]})
+                free = 0.0 if sale else extra
+                held = round(x["total"] - (round((x["total"] - free) / 1.19, 2) + free), 2)
+                p = next(p for p in MS.vat_return(self.app, area, 2026)["periods"] if p["key"] == "2026-11")
+                self.assertEqual([(b["id"], b["amount"]) for b in p["beside"]], [] if sale else [(n, extra)], (basis, sale))
+                sales[basis, sale] = p["exact"]["81"]
+                rep = core.build_report(self.app.store, self.app.ledger, self.app.config, {}, T.TODAY, [], None)
+                rent = next(z for s in rep["areas"][area]["cashflow"]["sections"] for z in s["rows"] if s["name"] == "income" and z.get("property_name"))
+                months = [m for m in rent["vat_in"] if m != "2026-11"]
+                self.assertEqual((rent["vat_in"]["2026-11"], {rent["vat_in"][m] for m in months}), (held, {408.5} if months else set()), (basis, sale))
+                acc = next(e for e in rep["real_estate"] if e["id"] == "o1")["account"]
+                year = next(v for (y, kind), v in test_worlds.year_table(acc).items() if y == 2026 and kind != "plan")
+                self.assertEqual(year["vat"], round(held + 408.5 * len(months), 2), (basis, sale))
+                form = MS.rental_forms(self.app, area, 2026)["objects"][0]
+                self.assertEqual(next(r["amount"] for r in form["rows"] if r["row"] == "vat_in"), round(held + 408.5 * len(months), 2), (basis, sale))
+            self.app.store.save("letters.json", kept)
+        # (by what was paid: the interest and costs are a sale once the letter is taken back -- the area's other sales are the same)
+        self.assertEqual(round(sales["ist", True] - sales["ist", False], 2), round(round(x["total"] / 1.19, 2) - 2150.0, 2))
 
     def test_never_in_the_demo(self):
         self.assertIn("/api/properties/reminder", MS.DEMO_NEVER)

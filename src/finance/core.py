@@ -2026,7 +2026,7 @@ def tax_with_parts(ledger: Ledger, config: dict, today: date, bereiche: List[dic
     forms: dict = {}
     out = build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, results), forms=forms)
     return [out, property_years.from_tax(forms, out, config, lambda *a: vat.rate_in(config, *a),
-                                         lambda im: service_charges.settings(im.get("charges"))["cats"])]
+                                         lambda im: service_charges.settings(im.get("charges"))["cats"], lambda t: vat.beside_in(config, t))]
 
 
 def property_accounts(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: List[dict], steuer: dict, objekte: Dict[str, dict],
@@ -2161,7 +2161,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
             if t.account_uuid in fx:
                 left.add(ledger.accounts[t.account_uuid].name)
                 continue
-            amount = vat.net_of(t.amount, vat.rate_in(config, area, t, full, t.amount > 0)) if net else t.amount
+            amount = vat.net_in(config, area, t, full, t.amount > 0) if net else t.amount
             if t.amount > 0:
                 miete += amount
             else:
@@ -2658,6 +2658,21 @@ def with_property_categories(config: dict, ledger: Optional[Ledger]) -> dict:
     return cfg
 
 
+def beside_rent(ledger: Optional[Ledger], config: dict, bereiche: List[dict], issued: Any, today: date) -> Dict[str, float]:
+    """The interest and costs of a reminder in what the tenants paid (leases.beside), by the payment's id as text."""
+    from tax import period_refs
+    from vat import holidays
+    return {str(k): v for k, v in leases.beside(ledger, config, bereiche, issued, today, holidays,
+                                                lambda t: period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)).items()}
+
+
+def with_beside(config: dict, ledger: Optional[Ledger], bereiche: List[dict], issued: Any, today: date) -> dict:
+    """The settings as the figures use them, with the interest and costs in the tenants' payments ("vat_beside" of the tax): no VAT
+    is in them (vat.beside_in). Never saved."""
+    got = beside_rent(ledger, config, bereiche, issued, today)
+    return dict(config, tax=dict(config.get("tax") or {}, vat_beside=got)) if got else config
+
+
 def lease_status(ledger: Ledger, config: dict, bereiche: List[dict], today: date, series: Dict[str, float], issued: Any, since: str = "") -> Dict[str, List[dict]]:
     """Each property's leases as they stand today (leases.status), with the holidays and what a payment's text names; issued:
     the letters made (what a tenant was told, reminded of and asked for beside the rent); since: the first month reckoned (none: January of last year)."""
@@ -2699,6 +2714,16 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     state["history_mm"], state["history_mm_start"] = mmh.get("accounts") or {}, mmh.get("opening") or {}
     state["history_mm_sec"] = mmh.get("securities") or {}
     bereiche = bereiche_for(ledger, config)
+    try:                                                          # (a declaration of a rent set by the index made: told)
+        reg = store.load("letters.json", {}) or {}
+    except Exception:                                             # (a register that cannot be read: nothing told -- the leases stand)
+        log.warning("Letters register unreadable: leases reckoned as if nothing were told")
+        reg = {}
+    issued = reg.get("issued") if isinstance(reg, dict) else None
+    try:
+        config = with_beside(config, ledger, bereiche, issued, today)
+    except Exception:  # pragma: no cover
+        log.exception("Interest and costs in the rent paid failed")
     haupt = main_bereich(bereiche)
     roles = account_roles(ledger, config)
     budgets = budgets_from_categories(categories or [])
@@ -2789,12 +2814,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         log.exception("Investment setup failed")
         lose = []
     try:                                             # each property's leases: the rent due and paid, what is late, what may change now
-        try:                                                      # (a declaration of a rent set by the index made: told)
-            reg = store.load("letters.json", {}) or {}
-        except Exception:                                         # (a register that cannot be read: nothing told -- the leases stand)
-            log.warning("Letters register unreadable: leases reckoned as if nothing were told")
-            reg = {}
-        pacht = lease_rows(ledger, config, bereiche, today, (state or {}).get(price_index.STATE), reg.get("issued") if isinstance(reg, dict) else None)
+        pacht = lease_rows(ledger, config, bereiche, today, (state or {}).get(price_index.STATE), issued)
         fremd = leases.unclaimed(ledger, config, bereiche, today)
     except Exception:  # pragma: no cover
         log.exception("Leases failed")

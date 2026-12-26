@@ -7409,6 +7409,7 @@ async function steuerUst(box, r) {
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
   if (cur.special) notes.push(`${t('ust_sonder')} <a href="#transactions?year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('ust_sonder_suchen')}</a>`);
+  for (const x of cur.beside || []) notes.push(`${t('ust_verzug', esc(x.name), FD(x.date), F(x.amount) + ' €')} <a href="#" class="ust-tx" data-id="${x.id}">${t('ust_rv_zahlung')}</a>`);
   if (cur.rent) notes.push(...vatRentNotes(cur.rent));
   const byLease = cur.rows.some(x => VAT_ROW[x.by]);
   const was = kz => cur.filed && cur.changed.includes(kz) ? `<div class="small muted">${t('ust_vorher', vatShown(kz, cur.filed[kz] || 0))}</div>` : '';
@@ -8117,8 +8118,11 @@ const catText = p => CP(String(p || '').split('\\').join(' / '));          // a 
 // (a word of its name in a category), else the way to its page
 function invUnlinked() {
   return (S.CFG.real_estate || []).filter(im => !im.category && !(im.categories || []).length).map(im => { const s = (immoData(im.id) || {}).category_suggested;
-    return `<div class="note inv-loose">${esc(t('inv_nicht_verknuepft', im.name))} ${s ? `${esc(t('inv_vorschlag_0', catText(s)))} <button type="button" class="small" data-take="${esc(im.id)}" data-cat="${esc(s)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(s)) + ', ' + im.name)}" title="${esc(t('inv_vorschlag_tip'))}">${t('uebernehmen')}</button>` : `<a href="#properties/${esc(im.id)}">${t('inv_verknuepfen')}</a>`}</div>`; }).join('');
+    return invLooseRow(im.name, t('inv_nicht_verknuepft') + (invAreas() && BN(im.area) ? ' · ' + BN(im.area) : ''), s ? t('inv_vorschlag_0', catText(s)) : '', s ? `<button type="button" class="small secondary" data-take="${esc(im.id)}" data-cat="${esc(s)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(s)) + ', ' + im.name)}" title="${esc(t('inv_vorschlag_tip'))}">${t('uebernehmen')}</button>` : `<a class="small" href="#properties/${esc(im.id)}">${t('inv_verknuepfen')}</a>`); }).join('');
 }
+// a row of the list "Noch nicht zugeordnet": its name, below it what it is and its area, Kontor's proposal, what can be done
+const invLooseRow = (name, what, sug, acts) => `<div class="set-row inv-loose"><div class="grow"><b>${esc(name)}</b><div class="small muted">${esc(what)}</div></div>${sug ? `<div class="inv-sug">${esc(sug)}</div>` : ''}<div class="acts">${acts}</div></div>`;
+const invAreas = () => new Set(invLooseList().map(x => x.area)).size > 1 || Object.keys((S.DATA && S.DATA.area_names) || {}).length > 1;          // (more than one: each named)
 const invHref = inv => '#properties/' + (inv.kind === 'property' ? inv.property : inv.id);
 // the accounts of MoneyMoney that no investment names but one should (investments.loose: a property's worth, a loan of an area with
 // an investment) -- each with Kontor's proposal to take over, else a menu of its area's investments (an account of worth also as a
@@ -8127,14 +8131,14 @@ const invLooseList = () => (S.DATA && S.DATA.investments_loose) || [];
 const invMineIn = area => [...(S.CFG.real_estate || []).filter(im => String(im.area || '') === String(area)).map(im => ['property:' + im.id, im.name]),
   ...(S.CFG.investments || []).filter(iv => String(iv.area || '') === String(area)).map(iv => ['investment:' + iv.id, iv.name])];
 function invLoose() {
-  const many = new Set(invLooseList().map(x => x.area)).size > 1 || Object.keys((S.DATA && S.DATA.area_names) || {}).length > 1;
+  const many = invAreas();
   return invLooseList().map((x, i) => {
-    const name = x.name + (many && BN(x.area) ? ` (${BN(x.area)})` : '');
     const mine = invMineIn(x.area);          // (none in its area: an account of worth can only become a property of its own -- one button)
-    const act = x.to ? `${esc(t('inv_lose_zu', x.to_name))} <button type="button" class="small" data-loose="${i}" data-to="${esc(x.to)}" aria-label="${esc(t('inv_lose_zu_nehmen', x.name, x.to_name))}" title="${esc(t('inv_lose_nehmen_tip'))}">${t('uebernehmen')}</button>`
-      : !mine.length ? `<button type="button" class="small" data-loose="${i}" data-to="new" aria-label="${esc(t('inv_als_immobilie_0', x.name))}" title="${esc(t('inv_als_immobilie_tip'))}">${t('inv_als_immobilie')}</button>`
+    const act = x.to ? `<button type="button" class="small secondary" data-loose="${i}" data-to="${esc(x.to)}" aria-label="${esc(t('inv_lose_zu_nehmen', x.name, x.to_name))}" title="${esc(t('inv_lose_nehmen_tip'))}">${t('uebernehmen')}</button>`
+      : !mine.length ? `<button type="button" class="small secondary" data-loose="${i}" data-to="new" aria-label="${esc(t('inv_als_immobilie_0', x.name))}" title="${esc(t('inv_als_immobilie_tip'))}">${t('inv_als_immobilie')}</button>`
       : `<select class="inv-assign" data-loose="${i}" aria-label="${esc(t('inv_zuordnen_zu', x.name))}" title="${esc(t('inv_zuordnen_tip'))}"><option value="">${t('inv_zuordnen')}</option>${mine.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}${x.kind === 'value' ? `<option value="new">${t('inv_als_immobilie')}</option>` : ''}</select>`;
-    return `<div class="note inv-loose">${esc(t(x.kind === 'loan' ? 'inv_lose_loan' : 'inv_lose_value', name))} ${act} <button type="button" class="small secondary" data-loose-hide="${i}" aria-label="${esc(t('inv_lose_ausblenden', x.name))}" title="${esc(t('inv_lose_ausblenden_tip'))}">${t('inv_ausblenden')}</button></div>`;
+    return invLooseRow(x.name, t(x.kind === 'loan' ? 'inv_lose_loan' : 'inv_lose_value') + (many && BN(x.area) ? ' · ' + BN(x.area) : ''), x.to ? t('inv_lose_zu', x.to_name) : '',
+      act + `<button type="button" class="small secondary" data-loose-hide="${i}" aria-label="${esc(t('inv_lose_ausblenden', x.name))}" title="${esc(t('inv_lose_ausblenden_tip'))}">${t('inv_ausblenden')}</button>`);
   }).join('');
 }
 // a loose account taken to an investment: a property's first account of worth is its account, else one more of its accounts or loans
@@ -8293,7 +8297,7 @@ function vImmobilien(id) {
   const hid = (S.CFG.investments_hidden || []).map(ref => { const k = S.KONTEN.find(x => x.uuid === refUid(ref)), n = k ? k.name : refName(ref) || ref;
     return `<span class="chip">${esc(n)}<button class="icon ghost iv-show" data-ref="${esc(ref)}" aria-label="${esc(t('inv_einblenden', n))}" title="${esc(t('inv_einblenden', n))}">↺</button></span>`; }).join('');
   return h + (inv || `<div class="card" data-ex="properties.list"><div class="v s">${t('inv_noch_keine')}</div><div class="d">${t('inv_noch_keine_d')}${more('setup-property')}</div></div>`)
-    + (loose ? `<div data-ex="properties.unlinked">${loose}</div>` : '')
+    + (loose ? `<h2>${t('inv_ohne')}</h2><div class="group" data-ex="properties.unlinked">${loose}</div>` : '')
     + (hid ? `<div class="inv-hidden" data-ex="properties.hidden">${t('inv_ausgeblendet')} ${hid}</div>` : '');
 }
 const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['account', t('iy_tab')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)

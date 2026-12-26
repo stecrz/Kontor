@@ -680,7 +680,8 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     [{date, amount, back}] -- its payments that went back, back: the day --, "aside": [{id, why, amount}] -- its payments no month
     from the first known on was paid with, or with a part of them only: "deposit", "charges" (a statement's balance), "older" (an
     older month), "ahead" (a month to come), "extra" (interest and costs a letter asked for, with its months before frm); amount: how much of it (of a
-    payment for several leases at the first of them)}], "spare": {id: amount} -- its payments (or a part of them) no month was open
+    payment for several leases at the first of them)}], "beside": {id: amount} -- the interest and costs alone in a payment a letter
+    asked for, "spare": {id: amount} -- its payments (or a part of them) no month was open
     for, "shared": {id: (month, amount)} -- those of a payer in common that went to another lease: the newest month they paid there, how much}"""
     txs = list(txs)
     payer = payers_of(group)
@@ -692,6 +693,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     credit = [0.0 for _ in group]
     aside: List[Dict[Any, dict]] = [{} for _ in group]
     spare: List[Dict[Any, float]] = [{} for _ in group]
+    beside: List[Dict[Any, float]] = [{} for _ in group]
     went: Dict[Any, Dict[int, Tuple[str, float]]] = {}            # a payment -> per lease the newest month it paid there, how much
     his = whose(group)
     back = gone_back(his, txs)
@@ -767,6 +769,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
             left = cents(t.amount - c["extra"])
             older = min(left, cents(sum(o for m, o in c["months"].items() if month_key(m) < month_key(frm))))       # (its months before the first)
             leave(t, i, "extra", cents(c["extra"] + older))
+            beside[i][t.id] = c["extra"]
             left = put(t, [(i, m) for m in c["months"] if m in begun[i]], cents(left - older))
             left = put(t, sorted(((j, s["month"]) for j in who for s in sched[j] if month_key(s["month"]) >= start[j]),
                                  key=lambda x: (x[0] != i, x[1], x[0])), left)
@@ -853,7 +856,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
                     "late": [r["month"] for r in rows if r["late"]],
                     "returned": [{"date": t.booking_date.isoformat(), "amount": cents(t.amount), "back": r.booking_date.isoformat()}
                                  for t, r in back if i in his(t)],
-                    "aside": [x for x in aside[i].values() if x["amount"] or x["why"] != "ahead"], "spare": spare[i], "shared": shared[i]})
+                    "aside": [x for x in aside[i].values() if x["amount"] or x["why"] != "ahead"], "beside": beside[i], "spare": spare[i], "shared": shared[i]})
     return out
 
 
@@ -962,6 +965,26 @@ def extras_of(issued: Any) -> Dict[Tuple[str, str], List[dict]]:
             out.setdefault((str(x.get("property")), str(x.get("lease"))), []).append(
                 {"date": day, "total": cents(num(x["total"])), "extra": extra, "months": {str(m["month"]): num(m.get("open")) for m in x["months"] if isinstance(m, dict) and is_month(m.get("month"))}})
     return {k: sorted(v, key=lambda c: c["date"]) for k, v in out.items()}
+
+
+def beside(ledger, config: dict, bereiche: List[dict], issued: Any, today: date, holidays=None, refs=None) -> Dict[Any, float]:
+    """The interest and costs of a reminder in what the tenants paid, per payment (its id), of every area: what account_many finds,
+    from the first month any of the area's letters asked for on -- however long ago: a VAT return filed stays as it was."""
+    asked, out = extras_of(issued), {}
+    for area, items in (by_area(config)[1] if asked and ledger else {}).items():
+        extras = [asked.get((pid, lz["id"])) or [] for pid, _, lz in items]
+        months = [m for x in extras for c in x for m in c["months"]]
+        b = next((x for x in bereiche if str(x.get("id")) == area), None)
+        if not months or b is None:
+            continue
+        group, frm = [lz for _, _, lz in items], min(months)
+        txs = [t for a in b["leaves"] if not getattr(a, "group", False) for t in ledger.transactions(a.uuid)]
+        known = known_days(ledger, config, group, b["leaves"], [first_day(frm) - timedelta(days=62)] * len(group))
+        for at, theirs in apart(group, txs):
+            if any(extras[i] for i in at):
+                for acc in account_many([group[i] for i in at], theirs, frm, _this_month(today), today, holidays, refs, [known[i] for i in at], [extras[i] for i in at]):
+                    out.update(acc["beside"])
+    return out
 
 
 def by_area(config: Any) -> Tuple[Dict[str, List[dict]], Dict[str, List[Tuple[str, int, dict]]]]:

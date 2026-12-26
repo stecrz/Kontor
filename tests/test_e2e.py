@@ -11471,7 +11471,7 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(100)
                 self.assertNotEqual(pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder"), before)
                 self.assertEqual(pg.input_value("#drawer input[data-mk='2026-03']"), "1.000,00")
-                pg.click("#drawer .hq-q[data-q='transactions']"); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='transactions']", timeout=10000)
+                pg.click("#drawer .hq-q[data-q='transactions']"); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='transactions']")
                 for _ in range(100):
                     if pg.is_disabled("#drawer input[data-mk='2026-03']"):
                         break
@@ -11479,7 +11479,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(pg.is_disabled("#drawer input[data-mk='2026-03']"))                     # Umsaetze: eigene Werte zaehlen nicht
                 self.assertEqual(pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder"), before)
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
-                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.tr")); pg.wait_for_selector("#drawer.open #h-grid", timeout=10000)
+                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.tr")); pg.wait_for_selector("#drawer.open #h-grid")
                 self.assertIn("Broker Giro", pg.query_selector("#drawer").inner_text())
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
                 self.assertTrue(pg.query_selector("#k-show-inactive").is_checked())        # ausgeblendete standardmaessig sichtbar
@@ -16571,7 +16571,7 @@ class PageLogicBrowserTest(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
-        line = lambda pg, name: pg.evaluate("n => { const l = [...document.querySelectorAll('[data-ex=\"properties.unlinked\"] .inv-loose')].find(x => x.textContent.startsWith(n)); return l ? l.innerText.trim() : null; }", name)
+        line = lambda pg, name: pg.evaluate("n => { const l = [...document.querySelectorAll('[data-ex=\"properties.unlinked\"] .inv-loose')].find(x => x.textContent.startsWith(n)); return l ? l.innerText.trim().split(/\\s*\\n\\s*/).join(' | ') : null; }", name)
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()
@@ -16579,8 +16579,9 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto(url + "#properties"); self._sign_in(pg, True)
                 pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-loose]")
-                self.assertEqual(line(pg, "Verkäuferdarlehen"), "Verkäuferdarlehen (Alpha GbR): Darlehen – gehört zu keiner Investition. Vorschlag: zu Parkweg Übernehmen Ausblenden")
-                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").startswith("Immobilie Bahnhofstraße (Beta GbR): Konto für den Wert einer Immobilie – gehört zu keiner Investition."))
+                self.assertEqual(line(pg, "Verkäuferdarlehen"), "Verkäuferdarlehen | Darlehen · Alpha GbR | Vorschlag: zu Parkweg | Übernehmen | Ausblenden")
+                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").startswith("Immobilie Bahnhofstraße | Konto für den Wert einer Immobilie · Beta GbR | "))
+                self.assertEqual(pg.inner_text("h2:has(+ [data-ex='properties.unlinked'])"), "Noch nicht zugeordnet")
                 self.assertIsNotNone(line(pg, "Immobilie Lindenstraße"))
                 self.assertIsNone(line(pg, "Kapitalkonto"))                     # a partner's capital account is no loan
                 self.assertFalse(app.config["real_estate"][0].get("loans"))         # nothing counts before the click
@@ -16598,7 +16599,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # Bahnhofstraße fits nothing: a property of its own, its page opened -- its category missing, said there and in the list
                 # (no investment in its area: one button instead of the menu -- the menu's "Als neue Immobilie" does the same)
                 pg.goto(url + "#properties"); pg.wait_for_selector("button[data-to='new']")
-                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").endswith("Als neue Immobilie Ausblenden"))
+                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").endswith(" | Als neue Immobilie | Ausblenden"))
                 self.assertEqual(pg.evaluate("""(() => { const k = S.CFG.investments, a = S.DATA.investments_loose.find(x => x.name === 'Immobilie Bahnhofstraße').area;
                     S.CFG.investments = [{id: 'z', name: 'Fonds Nord', area: a}]; const d = document.createElement('div'); d.innerHTML = invLoose(); S.CFG.investments = k;
                     return [...d.querySelectorAll('select.inv-assign option')].map(o => o.textContent); })()"""), ["Zuordnen …", "Fonds Nord", "Als neue Immobilie"])
@@ -17314,7 +17315,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url + "#properties"); self._sign_in(pg, True)
                 pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
                 # (the block names the accounts no investment names as well -- each a line of its own: properties.unlinked)
-                self.assertEqual(pg.inner_text("[data-ex='properties.unlinked'] .inv-loose:has(button[data-take])").strip(), "Parkweg: keine Kategorie verknüpft. Vorschlag: Vermietung › Parkweg Übernehmen")
+                self.assertEqual([x.strip() for x in pg.inner_text("[data-ex='properties.unlinked'] .inv-loose:has(button[data-take])").splitlines() if x.strip()],
+                                 ["Parkweg", "Keine Kategorie verknüpft · Alpha GbR", "Vorschlag: Vermietung › Parkweg", "Übernehmen"])
                 self.assertFalse([r for r in rows() if r.startswith("Parkweg ·")])          # the suggestion counts for nothing yet
                 self.assertFalse(app.config["real_estate"][0].get("category"))
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
@@ -17329,7 +17331,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertIn("Parkweg · Miete", rows())
                 # linked by a further category of its own alone: not listed; without any: listed, with the way to its page
                 self.assertEqual(pg.evaluate("""(() => { const re = S.CFG.real_estate; S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg', categories: ['Wohnen']}]);
-                    const a = invUnlinked(); S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg'}]); const b = invUnlinked(); S.CFG.real_estate = re; return [a, b.includes('Feldweg: keine Kategorie verknüpft.'), b.includes('href="#properties/o2"')]; })()"""), ["", True, True])
+                    const a = invUnlinked(); S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg'}]); const b = invUnlinked(); S.CFG.real_estate = re; const d = document.createElement('div'); d.innerHTML = b; const r = [...d.children].find(x => x.textContent.startsWith('Feldweg'));
+                    return [a, r.querySelector('.muted').textContent.startsWith('Keine Kategorie verknüpft'), !!r.querySelector('a[href="#properties/o2"]')]; })()"""), ["", True, True])
                 self.assertEqual(errors, [])
                 b.close()
         finally:
