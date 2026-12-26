@@ -87,7 +87,7 @@ purchase or sale with an ISIN, a fixed deposit -- never fees, dividends or contr
 Konten & Regeln → Cashflow-Positionen → Umschichtungen ohne Gegenbuchung; a transfer that says nothing stands under Unklar until a target is
 chosen there. The price and the purchase
 costs of a property count here too, also from a category below its own (never as its costs): paid for the property once its
-account is named there, else a price without counter-booking: "Anlage ohne Zielkonto". Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose
+account is named there, else a price without counter-booking: "Anlage nicht zugeordnet". Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose
 another account for a recipient; "… → kein Konto in MoneyMoney" = money that leaves the wealth Kontor sees). A kind's row is the sum
 of its rows. Plan columns: saving by category and loans granted planned like positions; transfers into or out of accounts,
 contributions and withdrawals not planned (0).
@@ -157,8 +157,8 @@ corrections of accounts kept by balances ("<Konto> / Korrektur Kontostand"), boo
 the account's other side stands under Investitionen/Finanzierung: "<Konto> / Rückzahlung", "<Konto> / Tilgung", "<Konto> / Aufnahme" for a bill booked as owed, or the asset's row), the value of a
 participation beyond the money paid in, an asset kept by its bookings less what was paid for it by a category (price and
 purchase costs under Investitionen, in the row of a property whose account is named at it or of a participation that is the
-category's target account: its bookings alone say its worth, so purchase costs lower this row instead of raising the value),
-"Anfangssaldo <Konto>" (an account starting with a balance), "Anlage ohne Zielkonto" (saving
+category's Anlage, chosen or by its link: its bookings alone say its worth, so purchase costs lower this row instead of raising the value),
+"Anfangssaldo <Konto>" (an account starting with a balance), "Anlage nicht zugeordnet" (saving
 whose account is unknown – it offsets the rise of the depot it went into; link "Ziel festlegen"), "Darlehen ohne Konto" (a loan
 taken up or repaid by category: its debt is in none of the user's accounts, so the net worth Kontor sees moves by that amount). One row per account; a depot
 with no balance known before some month has a second row "<Depot> (vor <Monat> kein Stand)", e.g. "vor Nov 26": up to that month its first known

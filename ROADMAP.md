@@ -2516,8 +2516,9 @@ Fertig, wenn
   Buchungen als Beleg; verschoben oder umbenannt wiedergefunden – Entschieden: „Dokumente: verschoben oder umbenannt
   wiederfinden, auch vom iPhone verknüpfen“); verknüpfte Dateien
   findet „Überall suchen“;
-- „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
-  Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
+- „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt – steht (Kauf unter
+  der Kategorie einer Immobilie; jede Zahlung unter einer Kategorie, die mit einer Investition mit genau einem Konto verknüpft
+  ist – bei mehreren Konten wählt der Nutzer, welches das Geld aufnahm).
 
 ## Immobilienverwaltung (Nutzer, 2026-12-21)
 Ziel: Jede Immobilie – privat, in einer GbR oder einer anderen Gesellschaft, eine oder mehrere – lässt sich in Kontor führen:

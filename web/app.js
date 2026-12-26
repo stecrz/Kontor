@@ -12819,7 +12819,7 @@ function bindPositionen(main) {
     const dirty = rows.some(r => own(r) !== r.dataset.init || ($('.kp-konto', r) && acc($('.kp-konto', r).value) !== acc(r.dataset.konto))) || kaDirty().length > 0;
     save.disabled = !dirty; DIRTY.on = dirty;
   };
-  // the account per recipient (Zielkonto je Empfänger): a choice of its own, or Kontor's proposal taken over
+  // the account per recipient (Umschichtungen ohne Gegenbuchung): a choice of its own, or Kontor's proposal taken over
   const ka = $$('.ka-table tr[data-key]', main), kaVal = r => { const v = $('.ka-ziel', r).value; return v === 'external' ? v : acc(v); };
   const kaDirty = () => ka.filter(r => kaVal(r) !== (r.dataset.init === 'external' ? 'external' : acc(r.dataset.init)));
   const upd2 = () => { ka.forEach(r => r.classList.toggle('kp-own', !!$('.ka-ziel', r).value)); upd(); };

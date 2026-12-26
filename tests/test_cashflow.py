@@ -1537,6 +1537,41 @@ class Positions(Reconciles):
             self.assertAddsUp(data)
             self.assertNotEqual(rows(data["Privat"], "investing")["Vermietung / Parkweg / Rücklage"]["account"], "haus")
 
+    def test_an_investments_category_names_its_account(self):
+        """A payment under "Sparen & Anlegen" below a category linked to an investment you set up goes into that investment's one
+        account by itself -- to the cent as if you had chosen the account for the category --, price and purchase costs alike.
+        Your own choice (of the category or a recipient, also "no account in MoneyMoney") comes first. With several accounts, an
+        account gone, a bank account, or an investment of another area: nothing by itself, as before; and a change of the link
+        counts at once (the kept calculation knows the investments)."""
+        from unittest import mock
+        more = {"bet": ("Beteiligung Extern AG", "Privat", "participations", None, "offline"), "bet2": ("Kapitalkonto Extern AG", "Privat", "participations", None, "offline")}
+        txs = [(1, "giro", date(2025, 1, 10), 500000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2025, 4, 1), -200000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufpreis"}),
+               (3, "giro", date(2025, 4, 2), -3000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufnebenkosten"}),
+               (4, "bet", date(2025, 4, 20), 210000.0, {"purpose": "Wert"})]
+        iv = {"id": "iv1", "name": "Extern AG", "kind": "company", "area": "g-Privat", "accounts": ["Beteiligung Extern AG"], "categories": ["Beteiligungen\\Extern AG"]}
+        flow = lambda ds: [(sec["name"], z["row"], z.get("account"), z["nw"], z["amounts"]) for sec in ds["Privat"]["cashflow"]["sections"] for z in sec["rows"]]
+        chosen = lambda to: {"cashflow": {"category_to_account": {"Beteiligungen\\Extern AG": to}}}
+        with mock.patch.dict(ACCOUNTS, more):
+            none, mine, linked = build(txs), build(txs, chosen("Beteiligung Extern AG")), build(txs, {"investments": [iv]})
+            for d in (none, mine, linked):
+                self.assertAddsUp(d)
+            self.assertEqual(flow(linked), flow(mine))
+            self.assertNotEqual(flow(linked), flow(none))
+            p, val = rows(linked["Privat"], "investing"), rows(linked["Privat"], "valuation")
+            for cat, amount in (("Kaufpreis", -200000.0), ("Kaufnebenkosten", -3000.0)):
+                z = p["Beteiligungen / Extern AG / " + cat]
+                self.assertEqual((z["amounts"]["2025-04"], z["account"], z["nw"]), (amount, "bet", False), cat)
+            self.assertEqual(val["Beteiligung Extern AG"]["amounts"]["2025-04"], 7000.0)            # worth 210.000, paid 203.000
+            self.assertEqual({(a["target"], a["how"], a["open"]) for a in linked["Privat"]["cashflow"]["saving_recipients"]}, {("bet", "category", 0)})
+            for to in ("external", "Kapitalkonto Extern AG"):                                          # your choice comes first
+                self.assertEqual(flow(build(txs, dict(chosen(to), investments=[iv]))), flow(build(txs, chosen(to))), to)
+            for other in (dict(iv, accounts=["Beteiligung Extern AG", "Kapitalkonto Extern AG"]), dict(iv, accounts=[]), dict(iv, accounts=["Gibt es nicht"]),
+                          dict(iv, accounts=["Girokonto"]), dict(iv, area="g-Kinder"), dict(iv, categories=[]), dict(iv, categories=None, accounts=None)):
+                got = build(txs, {"investments": [other]})
+                self.assertAddsUp(got)
+                self.assertEqual(flow(got), flow(none), other)
+
     def test_buying_a_property_is_no_cost_of_it(self):
         """Price and purchase costs booked below the property's own category: an investment, not its costs -- the price finds
         its counter-booking in the property's account (it counted as costs, the counter-booking as a change in value), the

@@ -1013,7 +1013,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(re.findall(r"\+ ' %'|\} %[)<]|' …'", js[js.index("\n", js.index("const PCT")):]), [])          # appended by the page: PCT and ELL
 
     def test_target_account_tip_answers(self):
-        """The tooltip of "Zielkonto" (Cashflow-Positionen) answers in three sentences what it is for, when to choose and
+        """The tooltip of "Anlage" (Cashflow-Positionen) answers in three sentences what it is for, when to choose and
         what happens without one -- quoting the labels as the page shows them (the position, the select's first entry in each
         of its forms: Kontor's own choice, which may stay unless it says "missing"; the table per recipient below), so that it
         can be followed; the table's own tooltip says the same about "without". (Before, it was five sentences and did not say

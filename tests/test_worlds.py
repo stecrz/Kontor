@@ -1027,6 +1027,36 @@ def check_categories_once(case, w, data, label):
             case.assertAlmostEqual(sum(i["lines"][key]["total"] for i in mine), whole["investment:all-" + bid]["lines"][key]["total"], 2, "%s %s" % (at, key))
 
 
+def check_linked_category(case, w, label):
+    """A category linked to an investment of one account (config "investments"), drawn from the world at random and counted as
+    saving: its payments go into that account by themselves -- the area's every row, recipient and month to the cent as if the
+    account had been chosen for the category; linked to an investment of two accounts, as if it were not linked."""
+    rnd = random.Random("linked %r" % (w.seed,))
+    led = w.ledger()
+    settings = w.settings()
+    areas = core.bereiche_for(led, core.merged_config(dict(settings)))
+    pick = []                                           # (area, category, its assets)
+    for a in w.areas:
+        cats = sorted({str((x or {}).get("cat") or "") for _, k, _, _, x in w.txs if w.accounts[k][1] == a and w.accounts[k][2] == "cash"} - {""})
+        assets = [k for k, v in sorted(w.accounts.items()) if v[1] == a and v[2] in report.ASSET_LIKE]
+        if cats and len(assets) > 1:
+            pick.append((a, rnd.choice(cats), rnd.sample(assets, 2)))
+    if not pick:
+        return
+    area, cat, (one, two) = rnd.choice(pick)
+    b = next(x for x in areas if x["name"] == area)
+    ref = lambda k: w.uid[k] + " | " + w.accounts[k][0]
+
+    def flow(accounts=None, chosen=None):
+        cfg = core.merged_config(dict(settings, cashflow={"positions": {core.norm_cat(cat): "saving"}, "category_to_account": {cat: chosen} if chosen else {}},
+                                      investments=[{"id": "l1", "name": "Verknüpft", "area": w.uid[area], "accounts": accounts, "categories": [cat]}] if accounts else []))
+        ds = report.build_dataset(led, cfg, {}, w.today, b, dict(settings["balance"]["roles"]))
+        return ds["cashflow"]["sections"], ds["cashflow"]["saving_recipients"], ds["cashflow"].get("checks")
+    at = "%s: %s in %s, linked to %s" % (label, cat, area, one)
+    case.assertEqual(flow([ref(one)]), flow(chosen=ref(one)), at)
+    case.assertEqual(flow([ref(one), ref(two)]), flow(), at)
+
+
 def section_total(ds, *names):
     return round(sum(v for s in ds["cashflow"]["sections"] if s["name"] in names for z in s["rows"] for v in z["amounts"].values()), 2)
 
@@ -1357,6 +1387,7 @@ class RandomWorlds(unittest.TestCase):
                     self.assertAlmostEqual(i["value"], worth, 2, at)
                 check_your_investments(self, w, data, inv, "seed %d (%s)" % (seed, w.describe()))
                 check_categories_once(self, w, data, "seed %d (%s)" % (seed, w.describe()))
+                check_linked_category(self, w, "seed %d (%s)" % (seed, w.describe()))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------

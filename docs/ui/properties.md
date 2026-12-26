@@ -48,7 +48,7 @@ account), Bereich (whose cash flow and balance sheet it is taken from), Notizen,
   account there (left out, it counts for nothing). Money paid into them counts as paid in, out of them as back.
 - Darlehen: loan accounts that finance it -- their debt is its Restschuld, their interest and repayment its payments.
 - Kategorien: MoneyMoney categories (with all their subcategories) whose transactions belong to it -- price, purchase costs,
-  income, costs, interest, repayment by their names; greyed without ✕: categories whose target account (Konten & Regeln →
+  income, costs, interest, repayment by their names; greyed without ✕: categories whose Anlage (Konten & Regeln →
   Cashflow-Positionen) is one of its accounts.
 An account and a category count in one investment only, the first that names them (properties first, then the user's in their
 order, then participations alone); a payment in a subcategory counts where its category is named most closely. One of another
