@@ -15520,8 +15520,27 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual(got, []); self.assertFalse(pg.evaluate("['busy', 'dl-done'].some(c => document.querySelector('#bulk-xlsx').classList.contains(c))"))
         self._page(check)
 
+    def test_small_window_and_iphone_show_it_whole(self):
+        """A window of 1360 px: the accounts' table with its balance whole (nothing to push sideways), the log's buttons in one row.
+        The iPhone: the tax page's figures two in a line, year and area in one -- the area's name readable, not squeezed to two letters."""
+        def check(pg, app, store, dialogs):
+            pg.set_viewport_size({"width": 1360, "height": 820})
+            pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector(".acct-table td.num"); quiet(pg)
+            wide = pg.evaluate("(b => [b.scrollWidth, b.clientWidth])(document.querySelector('.acct-table').closest('.wrap'))")
+            self.assertLessEqual(wide[0], wide[1] + 1)
+            pg.evaluate("location.hash = '#log'"); pg.wait_for_selector("#diag3"); quiet(pg)
+            rows = pg.evaluate("[...document.querySelector('[data-ex=\"log.tools\"]').children].filter(e => e.offsetHeight).map(e => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })")
+            self.assertLess(max(rows) - min(rows), 8, rows)
+            pg.set_viewport_size({"width": 390, "height": 844})
+            pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("[data-ex='tax.cards'] .card"); quiet(pg)
+            cards = pg.evaluate("[...document.querySelectorAll('.cards[data-ex=\"tax.cards\"] > .card')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left)]; })")
+            self.assertEqual(len(cards), 4); self.assertEqual(len({t for t, _ in cards}), 2, cards); self.assertEqual(len({x for _, x in cards}), 2, cards)
+            year, area = pg.evaluate("['#st-jahr', '#st-ent'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width)]; })")
+            self.assertEqual(year[0], area[0]); self.assertGreater(area[1], 120)
+        self._page(check)
+
     def test_diagnostics_file(self):
-        """Protokoll, "Diagnosedatei (ohne/mit Kontonamen)": a click fetches the file and saves it (the button turns while it is
+        """Protokoll, "Diagnosedatei (ohne/mit Namen)": a click fetches the file and saves it (the button turns while it is
         made) -- never a link to the address, which Kontor's Mac app saved without a sign or not at all (a click "did nothing");
         without names the accounts are Konto01 …, with names as they are. The service fails: why, no file. In the Mac
         app (no list of downloads there) a note says the file is in Downloads -- as for every file saved there."""

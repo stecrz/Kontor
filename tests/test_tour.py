@@ -324,6 +324,8 @@ CHECKS = r"""(() => {
     if (/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(s)) out.keys.push(s);
     if (/\bundefined\b|\bNaN\b|\[object Object\]|\bInfinity\b|\{\d\}|%s/.test(s)) out.junk.push(s.slice(0, 80));
   }
+  // what is marked as hidden is not there (a class that lays it out must not bring it back: a "Pausieren" with nothing running)
+  for (const el of document.querySelectorAll('[hidden]')) if (el.getClientRects().length) out.junk.push('hidden, but shown: ' + desc(el));
   // contrast of visible text against the backgrounds behind it (charts and pictures left out)
   // rgb()/rgba(), and color(srgb ...) as browsers give mixed colours (color-mix); any other colour space: unknown (null)
   const rgba = c => { let m = c.match(/^rgba?\(([^)]+)\)/), f = 1; if (!m) { m = c.match(/^color\(srgb ([^)]+)\)/); f = 255; } if (!m) return null;
@@ -552,6 +554,7 @@ class CheckerTest(unittest.TestCase):
           <p style="background:color-mix(in srgb, #fff 90%, #000);color:color-mix(in srgb, #000 90%, #fff)">gemischt gut lesbar</p>
           <p style="background:color-mix(in srgb, #fff 50%, #000);color:color-mix(in srgb, #fff 40%, #000)">gemischt kaum lesbar</p>
           <p style="color:oklch(0.3 0.1 200)">anderer Farbraum: unbekannt</p>
+          <div hidden id="weg">nichts</div><div hidden style="display:flex" id="doch">Pausieren</div>
           <div style="overflow-x:auto;width:100px"><div style="width:900px">darf scrollen</div></div><code>im_code_ok</code></body></html>"""
         with sync_playwright() as p:
             b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600})
@@ -560,7 +563,7 @@ class CheckerTest(unittest.TestCase):
             b.close()
         self.assertIsNotNone(r["overflow"]); self.assertIn("div", r["overflow"]["elements"])
         self.assertEqual(r["keys"], ["neuer_schluessel"])          # not the hidden one, not the one in code
-        self.assertEqual(r["junk"], ["Summe: NaN €", "Hallo {0}"])
+        self.assertEqual(r["junk"], ["Summe: NaN €", "Hallo {0}", "hidden, but shown: div#doch"])
         self.assertEqual([c["text"] for c in r["contrast"]], ["kaum lesbar", "gemischt kaum lesbar"])
 
 

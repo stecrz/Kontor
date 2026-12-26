@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.398 (2026-12-26 08:34)
+- Konten & Regeln → Konten: Der Saldo ist auch in einem kleineren Fenster ganz zu sehen, statt am rechten Rand abgeschnitten
+- Steuer & Buchhaltung am iPhone: Kennzahlen zu zweit nebeneinander, Jahr und Bereich in einer Zeile – das Wichtige auf einen Blick
+- Protokoll: Alle Knöpfe in einer Zeile; die Diagnosedatei heißt kürzer „ohne Namen“ bzw. „mit Namen“
+- Einstellungen → KI-Assistent: „Pausieren“ unter der Suche nach Bedeutung erscheint nur noch, wenn im Hintergrund wirklich etwas läuft
+
 ## 3.18.397 (2026-12-26 08:16)
 - Entwicklung: Die Tests jeder Version laufen auf GitHub je Teil vier nebeneinander – ein Fehler fällt nach rund zehn statt 28 Minuten auf, geprüft wird dasselbe
 
