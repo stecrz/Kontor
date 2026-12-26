@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.383 (2026-12-26 03:10)
+- Einstellungen: Wer eine Seite verlässt, während noch etwas getippt ist, speichert genau einmal – nicht kurz danach noch einmal
+
 ## 3.18.382 (2026-12-26 03:05)
 - Bilanz, Übersicht: Ware, Forderungen, Verbindlichkeiten, Rückstellungen und Gewinnvortrag laut Buchhaltung, mit Stand und Quelle
 - Bilanz, Übersicht: nur der Unterschied zu den Konten in MoneyMoney, nichts doppelt; das Nettovermögen bleibt gleich

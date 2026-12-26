@@ -15181,6 +15181,8 @@ class PageFlowsBrowserTest(unittest.TestCase):
             pg.evaluate("window.__free()"); drawn("overview")
             self.assertEqual((cfg()["schedule"]["interval_minutes"], cfg()["schedule"]["full_read_days"]), (45, 20))
             self.assertEqual(pg.evaluate("[window.__puts, DIRTY.on]"), [2, False])
+            # the field that went with its page says "change" as it goes: saved already, the page that is gone sends nothing more
+            pg.wait_for_timeout(500); self.assertEqual(pg.evaluate("window.__puts"), 2)
             pg.click("#nav a[href='#cashflow']"); drawn("cashflow"); self.assertEqual(dialogs, [])
             # field 2 changed while field 1 saves; the first save ends last
             pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-intervall"); quiet(pg)

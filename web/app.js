@@ -15015,7 +15015,8 @@ function bind(main) {
       return ok;
     };
     const start = () => { const p = save().finally(() => { if (run === p) run = null; }); return run = p; };
-    const later = () => { typed++; mark(); clearTimeout(tm); tm = setTimeout(start, 250); };
+    // (a field left by its page going -- the browser says "change" then, too --: DIRTY.leave has saved it, and the fields there now are another page's)
+    const later = () => { typed++; mark(); clearTimeout(tm); tm = setTimeout(() => { if (fe.isConnected) start(); }, 250); };
     page.addEventListener('input', e => { if (own(e)) { typed++; mark(); } });
     page.addEventListener('change', e => { if (own(e)) later(); });
     page.addEventListener('click', e => { if (e.target.closest('.del, .del-row')) setTimeout(later, 0); });
