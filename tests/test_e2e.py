@@ -11471,7 +11471,7 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(100)
                 self.assertNotEqual(pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder"), before)
                 self.assertEqual(pg.input_value("#drawer input[data-mk='2026-03']"), "1.000,00")
-                pg.click("#drawer .hq-q[data-q='transactions']"); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='transactions']", timeout=10000)
+                pg.click("#drawer .hq-q[data-q='transactions']"); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='transactions']")
                 for _ in range(100):
                     if pg.is_disabled("#drawer input[data-mk='2026-03']"):
                         break
@@ -11479,7 +11479,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(pg.is_disabled("#drawer input[data-mk='2026-03']"))                     # Umsaetze: eigene Werte zaehlen nicht
                 self.assertEqual(pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder"), before)
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
-                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.tr")); pg.wait_for_selector("#drawer.open #h-grid", timeout=10000)
+                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.tr")); pg.wait_for_selector("#drawer.open #h-grid")
                 self.assertIn("Broker Giro", pg.query_selector("#drawer").inner_text())
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
                 self.assertTrue(pg.query_selector("#k-show-inactive").is_checked())        # ausgeblendete standardmaessig sichtbar
