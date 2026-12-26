@@ -54,6 +54,7 @@ import arrears
 import auth
 import harden
 import i18n
+import journal
 import kept
 import mac_app
 import mm_categories
@@ -106,6 +107,7 @@ from core import lease_status          # noqa: E402 (area_report_figures)
 from core import beside_rent, lease_rows  # noqa: E402 (vat_beside, reminders_now)
 from core import (DEFAULT_CONFIG, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+from rules import present_marks
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -335,6 +337,7 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
 
 RECEIPT_FILES = ("receipts.json", "receipt-hints.json")       # the receipts and what their text proposes (receipts.Belege: entries, hints)
 RULE_ROWS = 50                                                # transactions shown at a rule (Kategorisieren -> Regeln)
+BOOKING_TRIED = "booking_tried"                               # state.json: bookings of the rules MoneyMoney did not answer in time (_note_bookings)
 RULE_STEP = 500                                               # ... written in one go, each kept beforehand as sent (_flush_pending)
 LETTER_FILES = ("letters.json",)                              # the letters made (App.letters_issued)
 
@@ -2462,8 +2465,9 @@ CORE_DOCS = ("config.json", "state.json", "auth.json")      # read at every sign
 # anew closed: no devices, "Nur mit Face ID" on; gone, the password alone would do from elsewhere) and the keys and counts of
 # the internet search (web_search.py: while it does not read, nothing goes out -- gone, the counts would start at 0)
 OWN_DAMAGE = frozenset((devices_mod.DEVICES_FILE, web_search.WEB_FILE))
-# what Kontor builds anew by itself (from MoneyMoney, the notes, the receipts' text): set aside without a note on the page -- nothing to restore
-REBUILT = re.compile(r"(?:dataset|transactions|cf-ids|receipt-hints)\.json|accounting/[0-9a-f]{16}\.read\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
+# what Kontor builds anew by itself (from MoneyMoney, the notes, the receipts' text), and the journal, which says so in its first
+# entry: set aside without a note on the page -- nothing to restore
+REBUILT = re.compile(r"(?:actions|dataset|transactions|cf-ids|receipt-hints)\.json|accounting/[0-9a-f]{16}\.read\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
 TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Touch ID request (random, made by the page)
 TID_LOCK = threading.Lock()
 LETTERS_LOCK = threading.Lock()                     # numbers of the letters Kontor writes: given one at a time (letter_make)
@@ -2587,7 +2591,7 @@ class App:
     def _init_writer(self) -> None:
         """What writing to MoneyMoney needs (an own function: __init__ stays below the size the update check allows)."""
         self._writing = threading.Lock()                 # one writing of what waits at a time (flush_pending_categories)
-        self.hand = hand_queue.HandQueue(self.store)     # the bookings by hand that wait for MoneyMoney (flush_by_hand)
+        self.hand = hand_queue.HandQueue(self.store, lambda e: journal.note(self.store, lambda: journal.by_hand(e, self.currency_of(e["account"]))))     # the bookings by hand that wait for MoneyMoney (flush_by_hand)
         self._writer_guard = threading.Lock()            # the writer in the background (write_waiting): whether it runs, whether due
         self._writer_on, self._write_due = False, False
         self._inflight: set = set()                      # the transactions being written right now (writing_now)
@@ -2673,6 +2677,8 @@ class App:
         notice); Kontor goes on without it -- the factory settings (nothing books by itself with them), an empty state. Never a
         new key, never a new setup."""
         kept = self.store.set_aside(name)
+        if name == journal.FILE:                         # (never in a backup: nothing to restore -- the new one says so itself)
+            journal.anew(self.store)
         log.error("%s does not read after the sign-in -- set aside as %s, going on without it", name, kept)
         return {"file": name, "kept": kept or "", "time": datetime.now().strftime("%Y-%m-%d %H:%M")}
 
@@ -4423,6 +4429,7 @@ class App:
             ledger = res.pop("_ledger", None)
             if ledger is not None:                        # the state in MoneyMoney (the report shows the planned bookings)
                 ledger = ledger.without_planned(res.pop("_booked", None) or ())
+            self._note_bookings(res.pop("_made", None), ledger)
             cats = res.pop("_categories", None)
             ums = res.pop("_transactions", None)
             if ums is not None:
@@ -4458,6 +4465,37 @@ class App:
             return self.last_result
         finally:
             self.running, self.run_step = False, None
+
+    def currency_of(self, account: str) -> str:
+        a = self.ledger.accounts.get(account) if self.ledger is not None else None
+        return (a.currency if a is not None else "") or "EUR"
+
+    def _note_bookings(self, made: Optional[tuple], ledger: Optional[Ledger]) -> None:
+        """What the booking rules booked in this run, into the journal -- approved by you, or by themselves as you set it. One that
+        MoneyMoney refused or did not answer in time is kept (state.json: BOOKING_TRIED) until a read shows its mark: booked after
+        all, it is noted then; booked anew by another run, it is that run's."""
+        done, tried, auto = made or ([], [], False)
+        key = lambda r: "%s|%s" % (r["account_id"], r["tag"])
+        try:
+            kept = (self.store.load_shared("state.json", {}) or {}).get(BOOKING_TRIED) or {}
+            late: List[dict] = []
+            if kept or tried:
+                there = {"%s|%s" % m for m in present_marks(ledger)} if kept and ledger is not None else set()
+                mine = {key(r) for r in done}
+                late = [e for k, e in kept.items() if k in there and k not in mine]
+                box = {k: e for k, e in kept.items() if k not in there and k not in mine}
+                box.update({key(r): {"row": {f: r[f] for f in ("date", "counterparty", "amount", "account_id", "text")}, "auto": auto} for r in tried})
+
+                def keep(st: dict) -> None:
+                    st.pop(BOOKING_TRIED, None)
+                    if box:
+                        st[BOOKING_TRIED] = dict(list(box.items())[-50:])
+                self.store.update("state.json", keep, {})
+            for a in (True, False):
+                rows = [e["row"] for e in late if bool(e.get("auto")) is a] + (done if auto is a else [])
+                journal.note(self.store, lambda: journal.bookings(rows, a, self.currency_of))
+        except Exception as e:                            # noqa: BLE001 - what was booked stands, only its entry is missing
+            log.warning("Bookings not noted (%s)", type(e).__name__)
 
     def _name_dropped(self, res: dict, report: bool = True) -> None:
         """Waiting assignments a sync dropped instead of writing them (flush_pending_categories: the transaction is another
@@ -4567,7 +4605,7 @@ class App:
             if ledger is not None:
                 self.set_ledger(ledger.without_planned())
                 self.categories_since(t0)
-            for k in ("_categories", "_transactions", "_booked"):
+            for k in ("_categories", "_transactions", "_booked", "_made"):
                 res.pop(k, None)
             log.info("Approval list %s from %d account(s) (%.1f s)", "refreshed" if ledger is not None else "not refreshed (%s)" % res.get("status"),
                      len(uuids), time.time() - t0)
@@ -5243,8 +5281,32 @@ class App:
         return is_running()
 
     def log_categories(self, written: List[Dict[str, Any]]) -> None:
-        """Kontor's log of what it entered in MoneyMoney (mm_categories.remember) -- kept while writing, part by part."""
-        self.store.update("state.json", lambda cur: mm_categories.remember(cur, written), {})
+        """Kontor's log of what it entered in MoneyMoney (mm_categories.remember) -- kept while writing, part by part -- and the
+        journal. From here on they count as answered: stopped in the middle, the next sync finds only the others (settle_tried)."""
+        def keep(cur: dict) -> None:
+            mm_categories.remember(cur, written)
+            mm_categories.answered(cur, [w["id"] for w in written])
+        self.store.update("state.json", keep, {})
+        self._note_categories(written)
+
+    def unlog_categories(self, written: List[Dict[str, Any]]) -> None:
+        """Taken back in MoneyMoney: out of that log, and into the journal."""
+        def keep(cur: dict) -> None:
+            mm_categories.forget(cur, {str(w["id"]) for w in written})
+            mm_categories.answered(cur, [w["id"] for w in written])
+        self.store.update("state.json", keep, {})
+        self._note_categories(written, back=True)
+
+    def _note_categories(self, written: List[Dict[str, Any]], back: bool = False) -> None:
+        """The journal's entries for these (a rule by what it is called now)."""
+        def named(rid: str) -> str:
+            r = next((r for r in category_rules.listed(self.store.load_shared(categorize.FILE, {}) or {}) if r["id"] == rid), None)
+            return (r["p"].get("name") or r["name"]) if r is not None else ""
+
+        def entries() -> List[dict]:
+            idx = mm_categories.index(self.categories_raw)
+            return journal.categories(written, back, named, next((p for p, c in idx.items() if c["default"]), ""))
+        journal.note(self.store, entries)
 
     def tried_categories(self, tried: List[Dict[str, Any]], undo: bool = False, done: Iterable[int] = ()) -> None:
         """A category sent to MoneyMoney without an answer in time (mm_categories.write: tried): kept, with the category from
@@ -5254,11 +5316,7 @@ class App:
         gone = {str(i) for i in done}
 
         def keep(cur: dict) -> None:
-            box = cur.get(mm_categories.TRIED_KEY) or {}
-            for k in gone & set(box):
-                box.pop(k)
-            if not box:
-                cur.pop(mm_categories.TRIED_KEY, None)
+            mm_categories.answered(cur, gone)
             if tried:
                 mm_categories.note_tried(cur, tried, undo)
         if tried or gone:
@@ -5278,15 +5336,13 @@ class App:
         done, settled = mm_categories.settle_tried(bridge, self.ledger, dict(tried))
 
         def keep(st: dict) -> None:
-            box = st.get(mm_categories.TRIED_KEY) or {}
-            for k in settled:
-                box.pop(k, None)
-            if not box:
-                st.pop(mm_categories.TRIED_KEY, None)
+            mm_categories.answered(st, settled)
             mm_categories.remember(st, [w for w in done if not w["undo"]])
             mm_categories.forget(st, [w["id"] for w in done if w["undo"]])
         if done or settled:
             self.store.update("state.json", keep, {})
+            self._note_categories([w for w in done if not w["undo"]])
+            self._note_categories([w for w in done if w["undo"]], back=True)
         self.hold_categories(done)
         if done:
             log.info("%d categor(y/ies) entered by MoneyMoney after no answer in time: in the log now", len(done))
@@ -5413,7 +5469,7 @@ class App:
             except MoneyMoneyError as e:
                 raise ValueError(tr("s_mm_nicht_erreichbar_nichts") + " (%s)" % e)
             res = mm_categories.write(bridge, led, items, idx, own, allow_default=True, only_own=True,
-                                      log_written=lambda ws: self.store.update("state.json", lambda cur: mm_categories.forget(cur, {str(w["id"]) for w in ws}), {}))
+                                      log_written=self.unlog_categories)
             self.tried_categories(res["tried"], undo=True)
             done = res["written"]
             self.hold_categories(done + [{"id": i, "new": back_of[i]} for i in res["equal"]] + [{"id": f["id"], "new": f["mm"]} for f in res["foreign"]], led)
@@ -5676,17 +5732,27 @@ class App:
             except ValueError as e:
                 raise ValueError(tr(str(e))) from None
             categorize.save(self.store, kat)
+        self._note_rule("new", rule)
         log.info("Rules for categories: %s", "added")
         if not self.apply_rules():
             self.request_rebuild("rules for categories", rules=True)
         return {"id": rid, "before": before, "after": next(r for r in category_rules.listed(kat) if r["id"] == rid)}
 
+    def _note_rule(self, what: str, r: Optional[dict], by: str = "you") -> None:
+        if r:
+            journal.note(self.store, lambda: journal.rule(what, r["p"].get("name") or r["name"], r["k"], by))
+
     def rule_back(self, was: dict) -> None:
         """The card taken back: its rule is gone again, with what of it still waits -- or as it stood before."""
         with categorize.LOCK:
             kat = categorize.load(self.store)
+            mine = lambda: next((r for r in category_rules.listed(kat) if r["id"] == str(was.get("id") or "")), None)
+            stood = copy.deepcopy(mine())
             category_rules.back(kat, str(was.get("id") or ""), was.get("before") or [], was.get("after"))
+            taken = mine() != stood                       # (one confirmed for more areas since is yours: it stays)
             categorize.save(self.store, kat)
+        if taken:
+            self._note_rule("back", was.get("after"))
         log.info("Rules for categories: %s", "removed")
         self.request_rebuild("rules for categories", rules=True)
 
@@ -5710,7 +5776,8 @@ class App:
                 if body.get("sig") != category_rules.sig(r, now):
                     raise ValueError(tr("s_kr_geaendert"))
                 return now
-            mine = next((r for r in category_rules.listed(kat) if r["id"] == rid), None)
+            mine = copy.deepcopy(next((r for r in category_rules.listed(kat) if r["id"] == rid), None))
+            new = True                                    # (switched on once more, nothing new to let pass: nothing happened, nothing noted)
             if body.get("add"):
                 p = next((x for x in self.rule_proposals(kat) if x["key"] == str(body["add"])), None)
                 r = category_rules.draft(p, self.ledger, ask["area_of"], ask["ids_of"].get(p["category"]) or "") if p is not None else None
@@ -5719,19 +5786,25 @@ class App:
                     rid = category_rules.add(kat, r)
                 except ValueError as e:
                     raise ValueError(tr(str(e))) from None
+                mine = r
             elif body.get("remove") is True:
                 ok = category_rules.remove(kat, rid)
             elif body.get("go_on") is True:
-                ok = category_rules.go_on(kat, rid, as_shown(mine)["clash"])
+                clash = as_shown(mine)["clash"]
+                ok = category_rules.go_on(kat, rid, clash)
+                new = mine is not None and not set(clash) <= set(mine["fine"])
             elif isinstance(body.get("on"), bool):
                 if body["on"] and mine is not None and not mine["on"]:
                     as_shown(mine)
                 ok = category_rules.switch(kat, rid, body["on"])
+                new = mine is not None and mine["on"] != body["on"]
             else:
                 raise ValueError(tr("s_kr_unbekannt"))
             if not body.get("add") and not ok:
                 raise ValueError(tr("s_kr_unbekannt"))
             categorize.save(self.store, kat)
+        if new:
+            self._note_rule("new" if body.get("add") else "removed" if body.get("remove") is True else "goes_on" if body.get("go_on") is True else "on" if body["on"] else "off", mine)
         log.info("Rules for categories: %s", "added" if body.get("add") else "removed" if body.get("remove") is True else "goes on" if body.get("go_on") is True
                  else "on" if body["on"] else "off")
         n = self.apply_rules()
@@ -6009,8 +6082,7 @@ class App:
                 undo, ahead = mode == "undo", [i for i in zs if i in ruled]
                 self.tried_categories([{"id": i, "old": categorize.expected(zs[i]), "new": path, "t": zs[i]["t"], "r": zs[i]["r"]} for i in ahead])
                 res = mm_categories.write(bridge, led, items, idx, own, allow_default=undo, only_empty=mode == "empty", stands=stands,
-                                          log_written=(lambda ws: self.store.update("state.json", lambda cur: mm_categories.forget(cur, {str(w["id"]) for w in ws}), {}))
-                                          if undo else self.log_categories)
+                                          log_written=self.unlog_categories if undo else self.log_categories)
                 self.tried_categories(res["tried"], undo=undo, done=ahead)
                 self.hold_categories(res["written"] + [{"id": i, "new": path} for i in res["equal"]] + [{"id": f["id"], "new": f["mm"]} for f in res["foreign"]], led)
                 results.append((path, mode, zs, res))
@@ -6528,7 +6600,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/r
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
                        "/api/confirm"))         # Face ID for a change from the iPhone whose passkey opened it (the real Kontor's devices)
 # ... and what it never answers (named, so that a request is never in no list at all)
-DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/transactions/manual/withdraw", "/api/setup", "/api/setup/steps", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
+DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/transactions/manual/withdraw", "/api/setup", "/api/setup/steps", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/actions", "/api/log",
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
@@ -9383,6 +9455,10 @@ def make_handler(app: App):
                 if q.get("net") == "1":                  # only the connections to the internet -- from the whole file (at most 2 MB)
                     lines = netlog.lines(lines)
                 return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
+            if path == "/api/actions":                       # what Kontor did (journal) -- with the assistant's changes for whom it may show them, without its lookups
+                accs = app.ledger.accounts if app.ledger is not None else {}
+                more = app.assistant.changes(self._trusted(s)) if self._assistant_ok(s) else []
+                return self._json(200, {"entries": journal.view(app.store, {u: (a.name, a.currency) for u, a in accs.items()}, [c for c in more if c.get("kind") != "web"])})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
             if path == "/api/find":                          # the quick search: transactions and receipts for what is typed (or those opened last)
@@ -10981,6 +11057,7 @@ def make_handler(app: App):
                 app.books.forget_all()                               # the companies' bookkeeping files go with the data
                 app.assistant.delete_chats(everything=True)          # ... and the saved conversations
                 app.store.delete(assistant_mod.CHANGES_FILE)         # ... and the log of what the assistant changed
+                app.store.delete(journal.FILE)                       # ... and what Kontor did
                 app.assistant.memory.forget_all(quiet=True, reset=True)      # ... and what it was told to remember (nothing listed as forgotten: the list goes too)
                 app.store.delete(assistant_mod.web_search.WEB_FILE)  # ... and your keys for the internet search (Tavily, Claude)
                 if app.devices is not None:
@@ -12319,8 +12396,13 @@ def _rules_off_where_moved(app: "App", old: dict, new: dict) -> None:
             kat = categorize.load(app.store)
         except StoreDamaged:
             return
-        if any(r["on"] for r in category_rules.listed(kat)) and category_rules.settle(kat, _same_areas(app, old, new)):
+        on = [r for r in category_rules.listed(kat) if r["on"]]
+        if on and category_rules.settle(kat, _same_areas(app, old, new)):
             categorize.save(app.store, kat)
+            still = {r["id"] for r in category_rules.listed(kat) if r["on"]}
+            for r in on:
+                if r["id"] not in still:
+                    app._note_rule("off", r, "moved")
             log.info("Rules for categories: %s", "off (their areas hold other accounts)")
 
 
@@ -12486,7 +12568,7 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|accounting|assistant|chats)(?=\s|$)")

@@ -1765,11 +1765,12 @@ def not_as_shown(p: Optional[Proposal], shown: dict) -> str:
 
 def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], made: Optional[List[Proposal]] = None,
                     config: Optional[dict] = None, progress: Optional[Callable[[str, int, int], None]] = None,
-                    categories: Optional[List[dict]] = None, notes: Optional[List[str]] = None) -> int:
+                    categories: Optional[List[dict]] = None, notes: Optional[List[str]] = None, tried: Optional[List[Proposal]] = None) -> int:
     """Writes the proposals: only new bookings (nothing existing is ever changed or deleted), only into offline accounts
     (Ledger.writable, checked again here for each one), each with Kontor's mark in its purpose and never one whose mark is
     in that account already. A category is passed only if MoneyMoney has it (categories: its list) -- otherwise the booking
-    goes without one, so MoneyMoney's category tree is never touched. The bookings written go into made.
+    goes without one, so MoneyMoney's category tree is never touched. The bookings written go into made; one MoneyMoney refused
+    or did not answer in time into tried -- it may have booked it all the same (its mark says so at the next read).
     progress("buchen", n, of) before each one."""
     done = 0
     present = rules.present_marks(ledger)                 # in MoneyMoney already (the last read)
@@ -1792,7 +1793,12 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
         cat = mm_categories.booking_category(categories, pr.category) if pr.category else None
         if pr.category and cat is None:
             unknown.add(pr.category)
-        bridge.add_transaction(acc.uuid, pr.booking_date, pr.payee, amount, pr.purpose, cat)
+        try:
+            bridge.add_transaction(acc.uuid, pr.booking_date, pr.payee, amount, pr.purpose, cat)
+        except MoneyMoneyError:
+            if tried is not None and not bridge.dry_run:
+                tried.append(pr)
+            raise
         present.add((acc.uuid, pr.tag))
         if made is not None and not bridge.dry_run:
             made.append(pr)
@@ -3142,11 +3148,12 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
 
         written, err = 0, None
         made: List[Proposal] = []
+        tried: List[Proposal] = []
         chosen = [] if dry or moved or failed else [p for p in result.proposals if wanted(p)]
         expect = {u: ledger.accounts[u].balance for u in {x.account_uuid for x in bookings}}      # balances after writing
         if chosen:
             try:
-                written = apply_proposals(bridge, ledger, chosen, made, config, progress, categories, result.warnings)
+                written = apply_proposals(bridge, ledger, chosen, made, config, progress, categories, result.warnings, tried)
             except MoneyMoneyError as e:
                 err = e
                 log.error("Writing aborted after %d booking(s): %s", written, e)
@@ -3217,6 +3224,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         store.update("state.json", _merge, {})      # Verlauf-Eingaben waehrend des Laufs bleiben erhalten
 
         return dict(summary, _ledger=ledger, _categories=categories, _transactions=ums, _booked=[p.key for p in made],
+                    _made=(proposal_rows(ledger, made), proposal_rows(ledger, tried), approve is None),          # (for the journal: which, and whether by themselves)
                     **({"_refused": refused} if refused else {}))
     finally:
         RUN_LOCK.release()

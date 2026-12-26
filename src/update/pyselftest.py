@@ -24,6 +24,7 @@ def parts() -> None:
         import area_report, area_report_pdf
         import access, assistant, auth, categorize, changelog, components, core, deadlines, demo, depreciation, doc_links, einvoice, excel, hand_queue, harden, history_import, i18n, investments, leases, letters, llm_local, mac_app
         import category_rules
+        import journal
         import partners
         import arrears, calendar_file
         import property_years

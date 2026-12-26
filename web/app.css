@@ -791,6 +791,9 @@ body.as-page .as-head { border-bottom:0; padding:0 10px 4px 16px; } body.as-page
 @media (max-width: 900px) { .as-web-key { grid-template-columns:1fr; } }
 .as-batch { display:flex; flex-direction:column; gap:8px; margin:2px 0 10px; } .as-batch.done { margin-top:-2px; }
 .as-log { margin-top:14px; } .as-log .as-tw-in > table > tbody > tr > td { white-space:normal; } .as-log .as-tw-in > table > tbody > tr > td:nth-child(2) { min-width:220px; overflow-wrap:anywhere; }          /* what was changed or looked up (a whole question to Claude): read in full, on several lines */
+.act > tbody > tr > td { vertical-align:top; } .act > tbody > tr > td:nth-child(2) { overflow-wrap:anywhere; } .act .act-by { display:none; }
+.act-rows { margin-top:4px; } .act-rows summary { cursor:pointer; } .act-rows .as-e-t { margin-top:4px; }
+@media (max-width:700px) { .act > * > tr > :nth-child(n+3) { display:none; } .act .act-by { display:block; } }          /* iPhone: amount and cause under the action */
 .as-log-rows { margin-top:4px; } .as-log .as-log-rows summary { cursor:pointer; font-weight:400; } .as-log-rows .as-e-t { margin-top:4px; } .as-log summary { cursor:pointer; font-weight:600; } .as-log #as-log-list { margin-top:8px; } .as-log .as-tw-in > table > tbody > tr > td.nowrap { white-space:nowrap; }
 .as-e-btn { display:flex; gap:8px; flex-wrap:wrap; } .as-e-st { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); } .as-e-st.ok { color:var(--ok-fg); } .as-e-st .as-undo { margin-left:auto; color:var(--muted); }
 .as-chart { margin:2px 0 10px; }

@@ -101,7 +101,7 @@ ACTS = frozenset(("/api/lock", "/api/password", "/api/reset", "/api/uninstall", 
                   # the settings themselves: every value of every setting is test_settings_values' (places on this Mac among them)
                   "/api/config", "/api/package/import", "/api/assistant/settings", "/api/backup/restore", "/api/receipts/link"))
 EVERY = sorted(service.DEMO_GET | service.DEMO_POST | service.DEMO_NEVER)
-GETS = sorted(service.DEMO_GET | {"/api/log", "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/devices", "/api/update/status", "/api/setup/steps",
+GETS = sorted(service.DEMO_GET | {"/api/log", "/api/actions", "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/devices", "/api/update/status", "/api/setup/steps",
                                    "/api/history/mm-status", "/api/assistant/memory", "/api/diagnostics", "/api/properties/file", "/api/investments/file",
                                    "/api/properties/documents", "/api/investments/documents"})
 POSTS = sorted(p for p in EVERY if p not in service.DEMO_GET or p in service.DEMO_POST)
@@ -1165,7 +1165,7 @@ class Attack:
                 self.t.assertNotEqual(res.get("status"), "crash", what)
                 self.run.wait_report()
                 for path in ["/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/receipts?files=1",
-                             "/api/transactions", "/api/categories/unassigned?min=", "/api/assistant/status", "/api/assistant/memory", "/api/log"]:
+                             "/api/transactions", "/api/categories/unassigned?min=", "/api/assistant/status", "/api/assistant/memory", "/api/log", "/api/actions"]:
                     r = self.send("GET", path)
                     self.answered(r, "%s: GET %s" % (what, path))
             else:

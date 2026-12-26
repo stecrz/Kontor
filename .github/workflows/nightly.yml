@@ -90,6 +90,7 @@ jobs:
           - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}
           - {name: "Eingeschleuste Befehle (ein Modell, das jedem gehorcht: ohne Klick ändert sich nichts, nichts geht nach außen) · feste + neue Fälle", tests: "tests/test_planted.py -k any_calls", fixed: "300", minutes: "10"}
           - {name: "Kontostände aus Tabellen (jede Form, Schreibweise, Notizspalte: genau gelesen oder abgelehnt, nie falsch) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_tables", fixed: "1000", minutes: "5"}
+          - {name: "Aktionsprotokoll (Zufallsfolgen: jede Aktion genau einmal, Summen auf den Cent) · feste + neue Fälle", tests: "tests/test_journal.py -k adds_up", fixed: "400", minutes: "5"}
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
           - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
           - {name: "Briefvorlage (PDF lesbar, Schrift eingebettet, Logo – PNG auf das Byte, JPEG ohne Metadaten –, Beträge auf den Cent, Ränder) · feste + neue Fälle", tests: "tests/test_letters.py -k random_letters", fixed: "1000"}

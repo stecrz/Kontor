@@ -123,6 +123,7 @@ Dateien: access.py, storage.py
   sobald er antwortet, sonst bleibt das Fenster bis zur Anmeldung zu (`test_e2e.LockEmptiesTest`). Der Speicher des
   Browsers (`LS`) hält nie Namen, Beträge oder ISINs – von der gespeicherten Ansicht der Bilanz nur Positionen, Zeiträume und, für
   aufgeklappte Depots, MoneyMoneys Kennung des Kontos (`test_e2e.PageLogicBrowserTest`).
+- Aktionen (`journal.py`, `actions.json`): nennt Umsätze, darum nur verschlüsselt im Datenordner, nie in `kontor.log`, in einer Sicherung oder für den Assistenten; Einträge des Gedächtnisses darin nur am Mac und auf einem hinzugefügten iPhone mit ihrem Text (`assistant.changes(local)`), Zurücksetzen löscht sie.
 
 ## Buchhaltungsdateien
 Dateien: accounting.py, accounting_files.py, statement.py, figures.py, service.py (_buchhaltung)

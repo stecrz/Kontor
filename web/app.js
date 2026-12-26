@@ -13655,12 +13655,31 @@ function logLines(lines, min) {
   return lines.map(l => { const m = l.match(/^\S+ \S+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) (\S+): /); if (m) { lv = m[1]; net = m[2] === 'kontor.net'; } return [lv, net, l]; })     // a traceback keeps its line's level
     .filter(([v, n]) => min === 'net' ? n : LOG_RANK[v] >= min).map(([v, n, l]) => `<span class="lg-${v.toLowerCase()}${n ? ' lg-net' : ''}">${esc(l)}</span>`).join('\n');
 }
+const logSeg = min => `<div class="seg small" id="log-min" role="group">${[['act', 'log_aktionen'], [0, 'log_alles'], [1, 'log_hinweise'], [2, 'log_probleme'], ['net', 'log_internet']].map(([k, l]) => `<button data-min="${k}" class="${min === k ? 'on' : ''}" aria-pressed="${min === k}"${k === 'net' || k === 'act' ? ` title="${esc(t(k === 'net' ? 'log_internet_tip' : 'log_aktionen_tip'))}"` : ''}>${t(l)}</button>`).join('')}</div>`;
+// what Kontor did (journal.py, with the assistant's changes): when, what, how much, what set it off -- its transactions folded
+function actHtml(list) {
+  const what = e => e.kind === 'assistant' ? (e.change === 'memory' ? [t(`ki_a_g_${e.what}`), e.title] : [asKind(e.change) || '', [e.title, e.category && CP(e.category)].filter(Boolean).join(' → ')])
+    : e.kind === 'anew' ? [t('act_anew'), t('act_anew_x')] : e.kind === 'rule' ? [t(`act_rule_${e.what}`), `${e.rule} → ${CP(e.title)}`]
+    : [t(`act_${e.kind}`), e.kind.startsWith('category') ? [e.title, ...(e.kind === 'category_back' ? [e.to] : [])].map(c => c ? CP(c) : t('act_ohne')).join(' → ') : ''];
+  const by = e => e.kind === 'assistant' ? (e.change !== 'memory' ? t('act_by_card') : ['settings', 'chat', 'backup'].includes(e.by) ? t(`ki_a_g_by_${e.by}`).replace(/^./, c => c.toUpperCase()) : t('ki_assistent')) : e.by === 'rule' ? (e.rule ? t('act_by_rule', esc(e.rule)) : t('act_by_rule_weg')) : t(`act_by_${e.by}`);
+  const rows = e => { const l = e.kind !== 'assistant' && e.rows || []; if (!l.length || e.kind === 'by_hand') return '';
+    const k = 'act-' + e.time + e.kind + (e.title || '');
+    return `<details class="act-rows" data-keep="${esc(k)}"${keepOpen(k)}><summary class="muted small">${esc(tn('n_umsaetze', e.n))}</summary><table class="as-e-t"><tbody>${l.map(line).join('')}${e.n > l.length ? `<tr><td colspan="3" class="muted">${esc(tn('act_mehr', e.n - l.length))}</td></tr>` : ''}</tbody></table></details>`; };
+  const line = r => `<tr><td class="nowrap">${esc(FD(r.d))}</td><td>${esc([r.n, r.account].filter(Boolean).join(' · '))}${r.t ? `<div class="muted">${esc(r.t)}</div>` : ''}</td><td class="num">${r.s == null ? '' : amount(r.s, r.c)}</td></tr>`;
+  const one = e => e.kind === 'by_hand' && e.rows[0] ? `<div class="muted small">${esc([FD(e.rows[0].d), e.rows[0].n, e.rows[0].account].filter(Boolean).join(' · '))}</div>` : '';
+  const amount = (v, c) => (c ? esc(c) + ' ' : '') + fmt.format(v || 0);
+  const money = e => e.kind === 'booking' || e.kind === 'by_hand' ? amount(e.sum, e.c) : '';
+  if (!list.length) return `<div class="card muted" data-ex="log.actions">${esc(t('act_leer'))}</div>`;
+  return `<div class="wrap auto" data-ex="log.actions"><table class="plain act"><thead><tr><th>${t('ki_a_zeit')}</th><th>${t('act_was')}</th><th class="num">${t('act_summe')}</th><th>${t('act_von')}</th></tr></thead><tbody>${list.map(e => { const [k, x] = what(e), undone = e.kind === 'assistant' && e.state === 'undone';
+    return `<tr><td class="nowrap">${esc(FDT(e.until || e.time))}</td><td><b>${esc(k)}</b>${x ? ' · ' + esc(x) : ''}${undone ? ` · <span class="muted">${esc(t('ki_e_undone'))}${e.state_time ? ' ' + esc(FDT(e.state_time)) : ''}</span>` : ''}${e.kind === 'assistant' && e.sub ? `<div class="muted small">${esc(e.sub)}</div>` : ''}${one(e)}<div class="act-by muted small">${[money(e), by(e)].filter(Boolean).join(' · ')}</div>${rows(e)}</td><td class="num nowrap">${money(e)}</td><td>${by(e)}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
 async function vProtokoll() {
-  const min = S.logMin ?? 1, r = await api('/api/log?n=2000' + (min === 'net' ? '&net=1' : ''));      // "Internet": from the whole file
+  const min = S.logMin ?? 'act', bar = `<div class="toolbar" data-ex="log.tools">${logSeg(min)}<button id="log-refresh" class="secondary small">${t('aktualisieren')}</button><button id="diag2" class="secondary small">${t('diagnosedatei_maskiert')}</button><button id="diag3" class="secondary small">${t('diagnosedatei_mit_kontonamen')}</button>${hq('diagnose')}${S.STATUS && S.STATUS.local ? `<button id="log-show" class="secondary small">${t('im_finder_zeigen')}</button>` : ''}</div>`;
+  if (min === 'act') return bar + actHtml((await api('/api/actions')).entries);
+  const r = await api('/api/log?n=2000' + (min === 'net' ? '&net=1' : ''));      // "Internet": from the whole file
   const ordner = (S.STATUS && S.STATUS.storage && S.STATUS.storage.folder) || t('library_application_support_kontor');
   const body = logLines(r.rows, min);
-  const seg = `<div class="seg small" id="log-min" role="group">${[[0, 'log_alles'], [1, 'log_hinweise'], [2, 'log_probleme'], ['net', 'log_internet']].map(([k, l]) => `<button data-min="${k}" class="${min === k ? 'on' : ''}" aria-pressed="${min === k}"${k === 'net' ? ` title="${esc(t('log_internet_tip'))}"` : ''}>${t(l)}</button>`).join('')}</div>`;
-  return `<div class="toolbar" data-ex="log.tools">${seg}<button id="log-refresh" class="secondary small">${t('aktualisieren')}</button><button id="diag2" class="secondary small">${t('diagnosedatei_maskiert')}</button><button id="diag3" class="secondary small">${t('diagnosedatei_mit_kontonamen')}</button>${hq('diagnose')}${S.STATUS && S.STATUS.local ? `<button id="log-show" class="secondary small">${t('im_finder_zeigen')}</button>` : ''}</div>
+  return `${bar}
     <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code></div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min === 'net' ? 'log_kein_internet' : min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
 }
 // Help: docs/help.de.md or docs/help.en.md (the same file as on GitHub), with contents, search and anchors (#help/<section>)
@@ -15251,7 +15270,7 @@ function bind(main) {
   pyBind();
   const lr = $('#log-refresh', main); if (lr) lr.addEventListener('click', route);
   const lg = $('pre.log', main); if (lg) fillWin(lg);
-  $$('#log-min button', main).forEach(bt => bt.addEventListener('click', () => { S.logMin = bt.dataset.min === 'net' ? 'net' : +bt.dataset.min; route(); }));
+  $$('#log-min button', main).forEach(bt => bt.addEventListener('click', () => { S.logMin = ['net', 'act'].includes(bt.dataset.min) ? bt.dataset.min : +bt.dataset.min; route(); }));
   const ls = $('#log-show', main); if (ls) ls.addEventListener('click', async () => { try { await api('/api/file/reveal', {path: ((S.STATUS.storage || {}).folder || '') + '/kontor.log'}); } catch (e) { toast(e.message, 5000); } });
 }
 function bindDel(main) {
