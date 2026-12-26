@@ -770,9 +770,9 @@ def check_years(case, acc, inv, obj, calc, msg="", rate=None):
             if c["result"] is not None:
                 case.assertAlmostEqual(c["result"], o.get("result") or 0.0, 2, "%s: not the tax overview's result" % at)
                 case.assertAlmostEqual(c["depreciation"], -(o.get("depreciation") or 0.0), 2, at)
-                if not acc["net"]:
-                    case.assertAlmostEqual(c["rent"] + c["costs"] + c.get("vat", 0.0) + c["interest"],
-                                           sum((o.get("kinds") or {}).values()) + (o.get("loan_interest") or 0.0), 2, at)
+                # (net or as paid: the VAT taken out of rent and costs stands in its own row)
+                case.assertAlmostEqual(c["rent"] + c["costs"] + c.get("vat", 0.0) + c["interest"],
+                                       sum((o.get("kinds") or {}).values()) + (o.get("loan_interest") or 0.0), 2, at)
                 among = o.get("among") or []                   # (other partners, shares or rates than today's: each one's part at their own)
                 case.assertTrue(not among or abs(sum(x["amount"] for x in among) - o["result"]) < 0.005, at)
                 if rate is not None:

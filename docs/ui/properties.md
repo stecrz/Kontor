@@ -335,9 +335,9 @@ The property's object under Steuer, to the cent, by the year a payment counts in
 - davon umlagefähig: the categories decided as passed on to the tenants under Nebenkosten ("unbekannt" while one of that year is
   open), of Hausgeld what its statement passes on; Plan: the advances. davon sofort abziehbare Kaufkosten, davon verteilte
   Erhaltung (§ 82b: the year's part).
-- Umsatzsteuer (only if any): paid to or refunded by the tax office for the property. With VAT set up for the area and these
-  payments below its category or added to it: Miete and Kosten net, the VAT they contained stands in this row, the result is the
-  same. Otherwise gross, with a note (the calculation is net).
+- Umsatzsteuer (only if any): paid to or refunded by the tax office for the property (below its category or added to it). With VAT
+  set up for the area Miete and Kosten are net, as the calculation; the VAT they contained stands in this row, the result is the
+  same. Payments booked for the whole area only are not in it (a note says how much came in); VAT not set up: gross, with a note.
 - Zinsen, each loan below (its name in the calculation, else its account; "nach Kategorie gebucht"); Abschreibung: the tab's.
 - Ergebnis = sum of these. Steuer = −Ergebnis × share × tax rate, all partners, each below (rates of the active calculation, else
   of the area's partners); a loss saves tax (+). Computed, not the tax office's bill. Ergebnis nach Steuern = both.

@@ -47,9 +47,9 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from functools import lru_cache
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from model import Tx
+from model import Tx, norm_cat
 from report import deposit_category, fold_text, purchase_kind
 
 RATES = ("19", "7", "free", "none")           # a category's VAT: 19 %, 7 %, tax-free (no input tax), none (not in the return)
@@ -217,6 +217,32 @@ def rate_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> Op
     mark = mark_of(st.get("vat_of") or {}, t)
     rate = (mark.split(":")[1] if ":" in mark else "none") if mark in CHOICES else choice_of(path, st.get("vat_rates") or {}, brings_in)[1]
     return PERCENT.get(rate, 0)
+
+
+def in_property_rows(config: dict, area_id: str, cashflow: dict, tx_of: Callable[[int], Any]) -> None:
+    """On each row a property has in the cash flow (its rent, its costs -- gross, as paid): the VAT in what was paid, per month
+    ("vat_in", signed as the row; only where there is any). A property's calculation reckons net: the planning puts this VAT back on
+    where it plans the payments to the tax office too (report._with_vat). Nothing where the area files no return."""
+    if settings(config, area_id) is None:
+        return
+    ids = cashflow.get("cf_ids") or {}
+    for sec in cashflow.get("sections") or []:
+        for z in sec["rows"]:
+            if not z.get("property_name"):
+                continue
+            got: Dict[str, float] = {}
+            for mk, some in (ids.get(sec["name"] + "\u001f" + z["row"]) or {}).items():
+                txs = [t for t in map(tx_of, some) if t is not None]
+                v = round(sum(t.amount - net_of(t.amount, rate_in(config, area_id, t, norm_cat(t.category_path), sec["name"] == "income")) for t in txs), 2)
+                if v:
+                    got[mk] = v
+            if got:
+                z["vat_in"] = got
+
+
+def net_of(amount: float, rate: Optional[int]) -> float:
+    """A payment without the VAT in it, to the cent (rate: in per cent, None or 0: none in it)."""
+    return round(amount / (1 + (rate or 0) / 100.0), 2) + 0.0
 
 
 def _easter(y: int) -> date:

@@ -241,14 +241,15 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
     if not own_cat and not (inv or {}).get("categories"):
         hints.append({"kind": "no_category"})
 
-    # rent and costs without the VAT in them, where the area files a VAT return and the VAT paid on is booked to the property:
-    # what was in them stands with it in the row of the VAT -- the result stays as it is
+    # rent and costs without the VAT in them, as the calculation reckons, where the area files a VAT return: what was in them
+    # stands in the row of the VAT, with what was paid on to the tax office where that is booked to the property -- the result
+    # stays as it is. Booked for the whole area (one return for several properties): that row holds what came in, said
     has_vat = any(b["vat"] for b in by_year.values())
     contained = r2(sum(b["in_rent"] + b["in_costs"] for b in by_year.values()))
-    net = bool(vat) and has_vat
-    if vat and not has_vat and any(b["in_rent"] for b in by_year.values()):
-        hints.append({"kind": "vat_gross", "amount": contained})
-    elif has_vat and vat is False:
+    net = bool(vat) and (has_vat or any(b["in_rent"] or b["in_costs"] for b in by_year.values()))
+    if net and not has_vat and any(b["in_rent"] for b in by_year.values()):
+        hints.append({"kind": "vat_general", "amount": contained})
+    elif vat is False and by_year and (has_vat or any(isinstance(x, dict) and x.get("vat") == "taxable" for x in im.get("leases") or [])):
         hints.append({"kind": "vat_unset"})
 
     # -- its loans: the calculation's by their names (with the account linked to each), then accounts it does not know of
