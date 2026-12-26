@@ -7569,9 +7569,31 @@ class Categories(_Assist):
         self.a.take_back(card["id"], True)
         self.assertEqual((self.rules(), self.mm(), self.a.changes()[0]["state"]), ([], {"Haushalt / Garten"}, "undone"))
 
+    def test_always_is_asked_again_at_the_click(self):
+        """Between the card and the click: the right switched off -- nothing is made; a booking more that the rule would catch -- the
+        categories are entered, there is no rule, the card says so."""
+        job, card, batch, _ = self.always()
+        self.a.set({"rights": {"rules": False}})
+        self.a.confirm(job, batch, True, None, True)
+        evs = events(self.a, job); self.settled()
+        self.assertEqual((next(e for e in evs if e["type"] == "entry_state")["state"], self.rules(), self.mm()), ("declined", [], {""}))
+        self.a.set({"rights": {"rules": True}})
+        job, card, batch, _ = self.always()
+        T.MockBridge.state["txs"].append(T.F.tx("priv.giro", date(2026, 10, 30), -444.0, "Bauhaus", "Regal"))
+        self.app.do_run(True, False, full=True); self.settled()
+        self.a.confirm(job, batch, True, None, True)
+        st = next(e for e in events(self.a, job) if e["type"] == "entry_state"); self.settled()
+        self.assertEqual((st["state"], self.rules()), ("done", [])); self.assertIn("Keine Regel angelegt", st["text"])
+        self.assertEqual([categorize.mm_of(t) for t in sorted((t for t in self.app.ledger.txs if t.name == "Bauhaus"), key=lambda t: t.booking_date)],
+                         ["Haushalt / Werkzeug"] * 2 + [""])
+        self.a.take_back(card["id"], True); self.settled()
+        self.assertEqual(self.mm(), {""})
+
     def test_a_rule_there_before_stays_as_it_was(self):
         """A rule of the user's, switched off: the card switches it on -- taken back, it is there and off again."""
-        rid = self.app.rule_keep(self.app.rule_for(self.ids, "Haushalt / Werkzeug")["rule"])["id"]
+        rule = self.app.rule_for(self.ids, "Haushalt / Werkzeug")["rule"]
+        self.a.hooks["assign"](self.ids, "Haushalt / Werkzeug", True)
+        rid = self.app.rule_keep(rule)["id"]
         self.assertEqual(self.app.rule_change({"id": rid, "on": False})["id"], rid)
         self.settled()
         self.call("/api/categories/undo", {"ids": self.ids, "wait": True}); self.app.do_run(True, False, full=True); self.settled()

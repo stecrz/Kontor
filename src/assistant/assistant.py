@@ -4030,7 +4030,7 @@ class Assistant:
                     try:
                         did["rule"] = self.hooks["rule_keep"](rule)
                         note.append(tr("ki_e_regel_laeuft"))
-                    except ValueError as e:                       # (too many rules: the categories stand, the card says that the rule does not)
+                    except ValueError as e:                       # (too many rules, or it would enter more by now than the card said: the categories stand, the card says that there is no rule)
                         note.append(str(e))
                 total = sum(amounts[i] for i in did["ids"]) if all(isinstance(amounts.get(i), (int, float)) for i in did["ids"]) else None
                 return {"written": res.get("written", 0), "later": later, "left_as_they_are": skipped, "note": " · ".join(note),
@@ -4053,7 +4053,7 @@ class Assistant:
                     raise ValueError(tr("s_ki_zurueck_mm_offen") % (len(gone), res["open"]))
                 k = did["kept"]
                 return {"note": tr("ki_e_zurueck_geblieben_1") if k == 1 else tr("ki_e_zurueck_geblieben") % k} if k else {}
-            out.append(self._propose(job, card, apply, undo, right="categorize", also=("transactions",), reason=a.get("reason"),
+            out.append(self._propose(job, card, apply, undo, right="categorize", also=("transactions",) + (("rules",) if rule is not None else ()), reason=a.get("reason"),
                                      targets={"tx %d" % i for i in ids}, undo_local=True))
         if not out:
             raise ToolError("Nothing proposed. " + " | ".join(errors[:8]))

@@ -1082,6 +1082,58 @@ class OverHttp(unittest.TestCase):
         client.csrf = r.get("csrf")
         return code, r, client
 
+    def test_no_category_rule_runs_from_a_device_that_only_looks(self):
+        """Your category rules write into MoneyMoney: a device signed in with the password only (no Face ID) sets them going with nothing
+        it may ask for -- they wait for the next sync at the Mac."""
+        import time
+        import fixtures as F
+        import test_e2e as T
+        service, a = self.MA, self.app
+
+        def settle():
+            for _ in range(3):
+                with a.rebuild_cv:
+                    a.rebuild_cv.wait_for(lambda: not a.rebuild_running and not a.rebuild_pending, timeout=60)
+                a.writing_done()
+        self.app.do_run(True, True, full=True); settle()
+        shop = [t.id for t in self.app.ledger.txs if t.name == "Baumarkt"]
+        self.assertEqual(self.at_mac("/api/categories/assign", {"ids": shop[:2], "category": "Vermietung / Parkweg / Hausgeld"})[0], 200); settle()
+        p = self.at_mac("/api/categories/proposals")[1]["proposals"][0]
+        self.assertEqual(self.at_mac("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})[0], 200); settle()
+        c = self.phone()
+        code, r = self.on_phone(c, "/api/login", {"password": "sehr-geheimes-passwort"}); c.csrf = r.get("csrf")
+        self.assertEqual(code, 200)
+        self.assertEqual(self.on_phone(c, "/api/categories/rules", {"id": "x", "on": True})[0], 403)          # (a change from there: refused)
+        new = []
+
+        def came():
+            t = F.tx("priv.giro", T.TODAY, -71.0 - len(new), "Baumarkt", "Farbe", "")
+            T.MockBridge.state["txs"].append(t); new.append(t)
+        free = sorted(service.CONFIRM_FREE | service.CONFIRM_MAYBE)
+        self.assertIn("/api/check", free)
+        for path in free:
+            if path in ("/api/lock", "/api/confirm"):        # (signs out, or asks for Face ID)
+                continue
+            came()
+            self.on_phone(c, path, {"dry_run": True} if path == "/api/run" else {})
+            for _ in range(200):
+                if not self.app.running:
+                    break
+                time.sleep(0.05)
+            settle()
+            self.assertEqual([t["id"] for t in new if t.get("categoryPath")], [], "POST " + path)
+        for path in sorted(service.DEMO_GET):
+            self.on_phone(c, path)
+        settle()
+        self.assertEqual([t["id"] for t in new if t.get("categoryPath")], [], "GET")
+        self.assertEqual(self.at_mac("/api/run", {"dry_run": True})[0], 202)
+        for _ in range(200):
+            if not self.app.running:
+                break
+            time.sleep(0.05)
+        settle()
+        self.assertEqual([t["id"] for t in new if not t.get("categoryPath")], [])
+
     def test_adding_an_iphone(self):
         self.assertEqual(self.app.devices_changing(), 0)                              # a new Kontor: only look from elsewhere
         self.assertTrue(self.app.remote_changes())                                    # ... decided per device: no switch for all

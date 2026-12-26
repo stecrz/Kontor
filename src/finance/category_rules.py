@@ -35,8 +35,11 @@ RULES_MAX = 200                 # rules at once
 SEEN_MAX = 20000                # transactions remembered as touched (the newest)
 _ID = re.compile(r"[0-9a-f]{12}")
 # payment services whose bookings carry their own name for every shop (as categorize._fold writes it; PayPal: categorize.names_paypal)
-SERVICES = re.compile(r"\b(klarna|amazon payments|adyen|stripe|sumup|mollie|ratepay|riverty|afterpay|zettle|nexi|concardis|payone|worldline|unzer|telecash|computop|elavon"
-                      r"|paydirekt|giropay|secupay|heidelpay|billpay|billie|wirecard|first data|vr payment|six payment|logpay|shopify|checkout com|trustly|sofort gmbh|payu|worldpay|izettle|hobex)")
+SERVICES = re.compile(r"\b(?:klarna|amazon payments|adyen|stripe|sumup|mollie|ratepay|riverty|afterpay|zettle|nexi|concardis|payone|worldline|unzer|telecash|computop|elavon"
+                      r"|paydirekt|giropay|secupay|heidelpay|billpay|billie|wirecard|first data|vr payment|six payment|logpay|shopify|checkout com|trustly|sofort gmbh|payu|worldpay"
+                      r"|izettle|hobex|gocardless|viva wallet|viva com|vivawallet|digital river|easycash|evo payments|micropayment|paysafe|skrill|neteller|2checkout|fastspring"
+                      r"|cleverbridge|mangopay|lemonway|saferpay|braintree|google pay|apple pay|alipay|wechat pay|ingenico|payplug|buckaroo|multisafepay|novalnet"
+                      r"|cardprocess|card process|datatrans|satispay|bluecode|scalapay|clearpay|(?:paddle|nets|square|sq|ppro|wero|ccv|twint|wallee|epay|epayments?)\b)")
 # words of a purpose that name neither a shop nor what was paid for: alone they tell nothing apart (as categorize._words writes them)
 COMMON = frozenset("""ihr ihre ihren ihrem ihrer sie einkauf einkaeufe einkaufs gekauft kauf kaeufe bei beim von vom fuer und oder mit der die das den dem des ein eine
 einen einer eines zur zum aus auf ueber per via nach bis dem danke dank vielen sagt sagen bestellung bestellungen bestellnummer bestellnr auftrag auftraege auftragsnummer
@@ -170,6 +173,7 @@ def add(d: dict, rule: dict) -> str:
         there = next((r for r in same if set(r["areas"]) <= set(rule["areas"])), None)
     if there is not None:
         there["on"], there["areas"] = True, sorted(set(there["areas"]) | set(rule["areas"]))
+        there["u"] = rule["u"] or there["u"]             # (its category made anew in MoneyMoney under the same name: the one that was shown)
         rid = there["id"]
     else:
         if len(rules) >= RULES_MAX:
@@ -208,11 +212,13 @@ def remove(d: dict, rid: str) -> bool:
     return True
 
 
-def back(d: dict, rid: str, before: List[dict]) -> None:
+def back(d: dict, rid: str, before: List[dict], after: Optional[dict] = None) -> None:
     """The assistant's card that made or widened a rule (add) is taken back: the rules of that kind as they stood before (before) -- what
-    you switched off or removed since stays so."""
+    you switched off or removed since stays so. One you confirmed for more areas since (after: as the card left it) is yours: it stays."""
     rules, was = {r["id"]: r for r in listed(d)}, {r["id"]: r for r in listed({"auto": before})}
     now = rules.get(rid)
+    if now is not None and after is not None and now["areas"] != after["areas"]:
+        return
     if rid not in was and now is not None:
         del rules[rid]
     for i, r in was.items():
@@ -221,8 +227,21 @@ def back(d: dict, rid: str, before: List[dict]) -> None:
         elif now is not None and not r["on"] and set(r["areas"]) <= set(now["areas"]):
             rules[i] = r                                 # (off, and taken into the card's rule whole)
     d["auto"] = list(rules.values())
-    if rid not in was or not rules.get(rid, {}).get("on"):
+    if now is None or rules.get(rid) != now:             # (gone, off or narrower: what waits goes -- in the areas left to it, it looks anew)
         withdraw(d, [rid])
+
+
+def settle(d: dict, steady: Iterable[str]) -> int:
+    """Rules in areas that are about to hold other accounts (steady: those that keep theirs) are switched off, with what of them waits.
+    How many."""
+    rules, same = listed(d), set(steady)
+    off = [r for r in rules if r["on"] and not set(r["areas"]) <= same]
+    for r in off:
+        r["on"] = False
+    if off:
+        d["auto"] = rules
+        withdraw(d, [r["id"] for r in off])
+    return len(off)
 
 
 def withdraw(d: dict, rids: Iterable[str]) -> int:
