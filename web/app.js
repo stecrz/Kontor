@@ -1374,6 +1374,7 @@ function lockWipe() {
   $('#toast').textContent = ''; $('#toast').classList.add('hidden');
   try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
   if (!(S.STATUS || S.CFG || S.DATA)) return;          // (locked again before anything was loaded: nothing to empty)
+  BU.look = null; $$('.bu-looked').forEach(x => x.remove());          // (bookings with names in them: gone even where the page stays)
   if (lockKeeps()) { WIPE.kept = location.hash; WIPE.drawer = $('#drawer').classList.contains('open'); return; }
   WIPE.done = true; WIPE.kept = null; WIPE.drawer = false;
   if (FIND.open) findBar(false);
@@ -7929,7 +7930,7 @@ function vSteuer() {
 // ---------------------------------------------------------------- Buchhaltung
 // The companies' bookkeeping files (accounting.py): the accountant's trial balance, income statement and statement of values, per company
 // and period -- what Kontor read, whether it adds up, and what it could not read for sure (never a guess: those lines wait here).
-const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year', beside: null};          // typed: what you entered for a line and did not take over yet, by file and line
+const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year', beside: null, look: null};          // typed: what you entered for a line and did not take over yet, by file and line
 const BU_SIDED = ['susa', 'items'];                      // the kinds whose amounts are debit or credit
 const BU_TYPES = '.csv,.txt,.xlsx,.xlsm,.pdf';
 const buKind = k => k ? t(`bu_${k}`) : t('bu_art_offen');
@@ -7986,6 +7987,20 @@ async function vBuchhaltung(id) {
 const buApart = (a, off) => !a ? '' : `<div class="small" data-ex="accounting.warehouse"><label>${t('dwh_zaehlt')} <select id="bu-first" ${off}><option value=""${a.counts === 'file' ? ' selected' : ''}>${esc(t('dwh_z_datei', a.file.name))}</option><option value="dwh"${a.counts === 'warehouse' ? ' selected' : ''}>${esc(t('dwh_z_dwh', FD(a.warehouse.at.slice(0, 10))))}</option></select></label>${hq('dwh_zaehlt')}</div>`
   + (!a.n ? `<div class="small muted" data-ex="accounting.warehouse">${t('dwh_gleich')}</div>` : `<details class="bu-gap" data-ex="accounting.warehouse" data-keep="bu-dwh"${keepOpen('bu-dwh')}><summary>${esc(tn('dwh_abweichung', a.n))}</summary><div class="wrap auto"><table class="plain bu-proof"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('bu_datei')}</th><th class="num">${t('dwh_tab')}</th><th class="num">${t('bu_unterschied')}</th></tr></thead><tbody>${a.lines.map(x =>
     `<tr><td>${esc(x.no)} ${esc(x.name)}</td><td class="num nowrap">${buSH(x.file)}</td><td class="num nowrap">${buSH(x.warehouse)}</td><td class="num nowrap neg">${F(x.by)}</td></tr>`).join('')}</tbody></table></div></details>`);
+// the bookings behind an account, asked of the data warehouse when opened and kept only while they are shown (BU.look): gone with the page, the month,
+// the company and the lock; never for the assistant (refFind, refSeen, asPage)
+const buLooks = (no, n) => !!BU.look && BU.look.no === no && BU.look.area === n.area && BU.look.to === n.to;
+function buLook() {
+  const {got, err} = BU.look, box = x => `<tr class="det bu-looked"><td colspan="2" data-ex="accounting.bookings">${x}</td></tr>`, sum = v => v ? F(v) : '';
+  if (err) return box(`<div class="small neg" role="alert">${esc(err)}</div>`);
+  if (!got) return box(`<div class="small muted" role="status">${t('dwh_b_laedt')}</div>`);
+  const same = got.off != null && Math.abs(got.off) < 0.005;
+  const per = buPeriod(got.from, got.to), said = [got.n ? tn('dwh_b_summe', got.n, per, `${t('bu_soll')} ${F(got.s)}, ${t('bu_haben')} ${F(got.h)}`) : t('dwh_b_keine', per),
+    got.off == null ? t('dwh_b_ohne') : same ? (got.n ? t('dwh_b_geht_auf') : '') : t('dwh_b_off', F(got.off), FD(got.at)), got.n > got.rows.length ? t('dwh_b_neueste', got.rows.length) : ''];
+  return box(`<div class="small ${got.off == null || same ? 'muted' : 'neg'}">${esc(said.filter(Boolean).join(' '))}</div>`
+    + (got.rows.length ? `<div class="wrap auto"><table class="plain"><thead><tr><th>${t('dwh_b_datum')}</th><th>${t('dwh_b_gegen')}</th><th>${t('dwh_b_beleg')}</th><th>${t('dwh_b_text')}</th><th class="num">${t('bu_soll')}</th><th class="num">${t('bu_haben')}</th></tr></thead><tbody>${got.rows.map(r =>
+      `<tr><td class="nowrap">${FD(r.at)}</td><td>${esc(r.other)}</td><td>${esc(r.ref)}</td><td>${esc(r.text)}</td><td class="num nowrap">${sum(r.s)}</td><td class="num nowrap">${sum(r.h)}</td></tr>`).join('')}</tbody></table></div>` : ''));
+}
 // The balance sheet and the income statement of a company out of its trial balance (statement.py): every account under the item it belongs
 // to, by its chart of accounts or as you say; what does not add up stands above, each part with its amount.
 async function buStatement() {
@@ -7993,7 +8008,9 @@ async function buStatement() {
   const areas = buAreas();
   if (!areas.length) return buTabs() + `<div class="card" data-ex="accounting.statement"><div class="v s">${t('bu_keine_gesellschaft')}</div><div class="d"><a href="#accounts/areas">${t('bu_bereiche')}</a></div></div>`;
   buPick(areas);
+  if (SCROLL.key !== 'accounting/statement') BU.look = null;          // (come from another page: asked anew when opened)
   const st = BU.st = await api(`/api/accounting/statement?area=${encodeURIComponent(BU.ent)}&to=${encodeURIComponent(BU.to || '')}`), n = st.now, off = buOff();
+  if (BU.look && !(n && BU.look.area === n.area && BU.look.to === n.to)) BU.look = null;
   let h = buTabs() + `<div class="toolbar">${buEnt(areas)}`;
   if (!n) return h + `</div><div class="card" data-ex="accounting.statement"><div class="v s">${t('bu_keine_susa')}</div><div class="d"><a href="#accounting">${t('bu_tab_dateien')}</a></div></div>` + buItems(st.items, 'data-ex="accounting.items"');
   h += ` <label>${t('bu_stand_monat')} <select id="bu-to">${st.months.map(m => `<option value="${esc(m.to)}"${m.to === n.to ? ' selected' : ''}>${esc(MLL(m.to))}</option>`).join('')}</select></label>
@@ -8024,7 +8041,7 @@ async function buStatement() {
     const open = BU.open.has(k), lab = t(`bu_p_${k}`);
     return `<tr class="ind1"><td>${list.length ? `<button class="disc" data-bo="${k}" aria-expanded="${open}" aria-label="${esc(lab)}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}">${open ? '▾' : '▸'}</button>` : '<span class="disc none"></span>'}${esc(lab)}</td><td class="num nowrap${v < -0.005 ? ' neg' : ''}">${F(v)}</td></tr>`
       + (open ? list.map(a => a.people ? `<tr class="ind2 det"><td>${esc(tn(a.people === 'customers' ? 'bu_n_kunden' : 'bu_n_lieferanten', a.n))}</td><td class="num nowrap">${F(a.v)}</td></tr>`
-        : `<tr class="ind2 det"><td>${BU.move === a.no ? `${esc(a.no)} ${esc(a.name)} ${buChoice(a, k, st)}` : `${esc(a.no)} ${esc(a.name)}${a.own ? ` <span class="pill neutral">${t('bu_von_dir')}</span>` : ''} <button class="icon ghost bu-move" data-no="${esc(a.no)}" title="${esc(t('bu_anderer_posten'))}" aria-label="${esc(t('bu_anderer_posten') + ', ' + a.no + ' ' + a.name)}" ${off}>✎</button>`}</td><td class="num nowrap">${F(a.v)}</td></tr>`).join('') : ''); };
+        : `<tr class="ind2 det"><td>${BU.move === a.no ? `${esc(a.no)} ${esc(a.name)} ${buChoice(a, k, st)}` : `${esc(a.no)} ${esc(a.name)}${a.own ? ` <span class="pill neutral">${t('bu_von_dir')}</span>` : ''} <button class="icon ghost bu-move" data-no="${esc(a.no)}" title="${esc(t('bu_anderer_posten'))}" aria-label="${esc(t('bu_anderer_posten') + ', ' + a.no + ' ' + a.name)}" ${off}>✎</button>${n.bookings && S.STATUS.local ? `<button class="icon ghost bu-move bu-look" data-no="${esc(a.no)}" aria-expanded="${buLooks(a.no, n)}" title="${esc(t('dwh_buchungen'))}" aria-label="${esc(t('dwh_buchungen') + ', ' + a.no + ' ' + a.name)}">≡</button>` : ''}`}</td><td class="num nowrap">${F(a.v)}</td></tr>${buLooks(a.no, n) ? buLook() : ''}`).join('') : ''); };
   const total = (l, v) => `<tr class="total"><td>${esc(l)}</td><td class="num nowrap${v < -0.005 ? ' neg' : ''}">${F(v)}</td></tr>`;
   const side = (groups, l, v) => `<div class="wrap auto" data-ex="accounting.balance"><table class="plain bu-st"><thead><tr><th>${esc(l)}</th><th class="num">€</th></tr></thead><tbody>${groups.map(([g, items]) => { const rows = items.map(item).join('');
     return !rows || (zero(n.sums[g]) && !items.some(k => (n.accounts[k] || []).length)) ? '' : items.length === 1 ? rows.replace('class="ind1"', 'class="bu-one"') : `<tr class="sub"><td>${esc(t(`bu_g_${g}`))}</td><td class="num nowrap${n.sums[g] < -0.005 ? ' neg' : ''}">${F(n.sums[g])}</td></tr>${rows}`; }).join('')}${total(t('bu_bilanzsumme'), v)}</tbody></table></div>`;
@@ -8245,7 +8262,13 @@ function buBind(main) {
     const fi = $('#bu-first', main); if (fi) fi.addEventListener('change', () => set({first: fi.value}));
     const ch = $('#bu-chart', main); if (ch) ch.addEventListener('change', () => set({chart: ch.value}));
     $$('[data-bo]', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.bo; if (!BU.open.delete(k)) BU.open.add(k); route().then(() => { const x = $(`[data-bo="${k}"]`); if (x) x.focus({preventScroll: true}); }); }));
-    $$('.bu-move', main).forEach(b => b.addEventListener('click', () => { BU.move = b.dataset.no; route().then(() => { const x = $('.bu-st .bu-item'); if (x) x.focus({preventScroll: true}); }); }));
+    $$('.bu-look', main).forEach(b => b.addEventListener('click', async () => {
+      const no = b.dataset.no, n = BU.st.now, was = buLooks(no, n), at = BU.look = was ? null : {no, area: n.area, to: n.to}, auth = AUTH.n;
+      const draw = async () => { if (auth !== AUTH.n || S.tab !== 'accounting' || S.sub !== 'statement') return; await route(); const x = $(`.bu-look[data-no="${no}"]`); if (x) x.focus({preventScroll: true}); };
+      await draw(); if (!at) return;
+      let got = null, err = ''; try { got = (await api('/api/warehouse', {action: 'bookings', area: n.area, no, to: n.to})).bookings; } catch (e) { err = e.message; }
+      if (auth !== AUTH.n || BU.look !== at) return; Object.assign(at, {got, err}); await draw(); }));
+    $$('.bu-move:not(.bu-look)', main).forEach(b => b.addEventListener('click', () => { BU.move = b.dataset.no; route().then(() => { const x = $('.bu-st .bu-item'); if (x) x.focus({preventScroll: true}); }); }));
     if (BU.move) $$('.bu-st .bu-item', main).forEach(x => x.addEventListener('keydown', e => { if (e.key === 'Escape') { BU.move = ''; route(); } }));
     $$('.bu-item', main).forEach(x => x.addEventListener('change', () => { BU.move = ''; set({own: {[x.dataset.no]: x.value || null}}); }));
     return;
@@ -16882,7 +16905,9 @@ function asPage() {
   const r = (((AS.st || {}).settings || {}).rights) || {};
   let text = '';
   if (r.page && !AS_HIDDEN.includes(S.tab) && asDrawn()) {
-    text = ($('#main').innerText || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, 9000);
+    const off = $$('.bu-looked', $('#main')); off.forEach(x => { x.style.display = 'none'; });          // (never the assistant's)
+    text = $('#main').innerText || ''; off.forEach(x => { x.style.display = ''; });
+    text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, 9000);
     const d = $('#drawer'); if (d.classList.contains('open')) text += '\n\n[' + t('ki_seitenfenster') + ']\n' + (d.innerText || '').slice(0, 2500);
   }
   const ti = $('#page-title').firstChild;
@@ -17267,7 +17292,7 @@ function refMake(label, lines, where, go) {
   const ti = $('#page-title').firstChild;
   return {label: refCut(label, 64), page: refOne(ti && ti.textContent), text: refHead(where).concat(lines).join('\n').slice(0, 1500), go};
 }
-const refSeen = el => el && el.getClientRects().length > 0;
+const refSeen = el => el && el.getClientRects().length > 0 && !el.closest('.bu-looked');
 const refOver = (a, b) => { const r = a.getBoundingClientRect(), s = b.getBoundingClientRect(), m = (r.left + r.right) / 2; return m >= s.left - 1 && m <= s.right + 1; };
 const refNum = s => s.replace(/−/g, '-');          // a figure for the clipboard: a minus Excel and Numbers read
 function refPath(tr, names) {          // a row's place: the rows above it it belongs to (cash flow by depth, balance sheet by group)
@@ -17456,6 +17481,7 @@ function refFind(e) {
   const tg = e.target, chat = tg.closest('#assist .as-chart');
   if (chat) return refChat(chat);
   const main = $('#main'), dr = $('#drawer');
+  if (tg.closest('.bu-looked')) return null;          // (bookings out of the data warehouse: shown, never the assistant's)
   if (AS_HIDDEN.includes(S.tab) || !(main.contains(tg) || dr.classList.contains('open') && dr.contains(tg))) return null;
   // a text the user selected before the click, and the click is on it: that text (several cells, a column dragged over). Never the
   // word Safari and the Mac app select under the pointer with the right click itself (REFSEL: what was selected before it), and never
@@ -17464,7 +17490,7 @@ function refFind(e) {
   if (st && sel.rangeCount) {
     const r = sel.getRangeAt(0), on = [...r.getClientRects()].some(x => e.clientX >= x.left - 4 && e.clientX <= x.right + 4 && e.clientY >= x.top - 4 && e.clientY <= x.bottom + 4);
     const box = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
-    if ((on || r.intersectsNode(tg)) && (main.contains(box) || dr.contains(box)) && !box.closest('td, th, text, .kpi, .lc-val, .ov-fig, li')) {
+    if ((on || r.intersectsNode(tg)) && !$$('.bu-looked').some(x => r.intersectsNode(x)) && (main.contains(box) || dr.contains(box)) && !box.closest('td, th, text, .kpi, .lc-val, .ov-fig, li')) {
       const where = refTitle(box);
       return Object.assign(refMake(t('ref_zitat', refCut(refOne(st), 40)), [`${t('ref_auswahl')}:`, st.slice(0, 1200)], where, refGo(where && !box.closest('#drawer') ? {mark: {text: where, column: ''}} : {})), {copy: st});
     }

@@ -97,6 +97,13 @@ dir" marks those). A deduction is negative. A bank account overdrawn is a debt t
 together are one claim on or debt to the tax office, clearing accounts likewise. Personal accounts of customers and suppliers are the detail of the collective
 accounts and are not counted twice. "Ergebnis des laufenden Jahres" is the result of the income statement below.
 
+## accounting.bookings — Buchungen eines Kontos
+Opened with ≡ beside an account (only at the Mac, where the data warehouse is set up and the company assigned): its bookings from the beginning of the
+business year to the end of the month shown, newest first, asked of the data warehouse (view kontor_buchungen) at that moment and not kept – Datum, Gegenkonto,
+Beleg, Buchungstext, Soll, Haben. Above: how many, the sums of all of them, and whether they make exactly the change of the account's balance; if not, by how much
+(booked since the list was fetched, or missing in one of the two views). Without a list from the data warehouse for the month: not compared, and said so.
+At most the newest 1,000 are listed; the sums are of all.
+
 ## accounting.income — Gewinn- und Verlustrechnung
 Since the beginning of the business year, total cost method (HGB § 275), costs negative. Rohertrag = Umsatzerlöse + Bestandsveränderung +
 aktivierte Eigenleistungen − Materialaufwand; Betriebsergebnis = Rohertrag + sonstige Erträge − Personal − Abschreibungen − sonstige

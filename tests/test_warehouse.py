@@ -72,6 +72,7 @@ class Google:
 
     def __init__(self, data, page=4, **fail):
         self.data, self.page, self.fail, self.asked, self.jobs, self.fields, self.wait = data, page, fail, [], {}, [list(f) for f in FIELDS], 0
+        self.extra = 0                                   # bookings of a cent too many on every account
         self.during = None                               # called once the state was told: the warehouse changes meanwhile
 
     def __call__(self, req):
@@ -96,11 +97,25 @@ class Google:
                 rows = [[g, m, str(len(v)), hashlib.sha256(json.dumps(sorted(v, key=str)).encode()).hexdigest()[:16]] for (g, m), v in hit.items()]
                 if self.during:
                     self.during()
+            elif name == "bookings":
+                rows = self.booked(says)
             else:
                 rows = [r for (g, m), v in hit.items() if m + g in says["welche"] for r in v]
             self.jobs["job_%d" % len(self.jobs)] = rows
             return self.answer("job_%d" % (len(self.jobs) - 1), 0)
         return self.answer(req["job"], int(req["page"] or 0))
+
+    def booked(self, says):
+        """The view of the bookings: what the last month of the time says was booked on the account since the year began, in pieces."""
+        out = []
+        for g, m, begin, no, _name, _a, s, h, _b in self.data.get((says["firma"][0], says["bis"][:7]), []):
+            if no.lstrip("0") in says["konto"]:
+                for side, c in ((0, round(float(s) * 100)), (1, round(float(h) * 100))):
+                    parts = [c // 3, c - c // 3] if c > 2 else [c] if c else []
+                    out += [[says["von"] if i else says["bis"], "1200", "RE %d" % i, "Müller <b>\nMiete", cents(0 if side else x), cents(x if side else 0)] for i, x in enumerate(parts)]
+        out += [[says["bis"], None, None, None, cents(1), cents(0)]] * self.extra
+        total = [str(len(out))] + [cents(sum(round(float(r[k]) * 100) for r in out)) for k in (4, 5)]
+        return [r + total for r in sorted(out, key=lambda r: r[0], reverse=True)[:W.SHOWN]]
 
     def answer(self, job, at):
         if self.wait:
@@ -541,6 +556,57 @@ class Fetched(Case):
         self.assertEqual((self.books.entries(), sorted(os.listdir(os.path.join(self.store.data_dir, "accounting")))), (was, folder))
 
 
+class Bookings(Case):
+    """The bookings behind one account, when asked for."""
+
+    def ask(self, google, no="1200", company="100", hi="2026-10-31"):
+        return W.bookings(google, self.key, CONF, company, no, "2026-01-01", hi, Still())
+
+    def test_all_of_an_account_and_nothing_else(self):
+        data = world()
+        for row in data[("100", "2026-10")]:
+            got = self.ask(Google(data, page=2), row[3])
+            s, h = (round(float(x) * 100) for x in row[6:8])
+            self.assertEqual((got["s"], got["h"], sum(r["s"] for r in got["rows"]), sum(r["h"] for r in got["rows"])), (s, h, s, h))
+            self.assertEqual(got["n"], len(got["rows"]))
+        self.assertEqual(got["rows"][0]["text"], "Müller <b> Miete")
+        g = Google(data)
+        self.assertEqual(self.ask(g, "0027"), self.ask(g, "27"))          # (as BigQuery may hold the number: without its noughts)
+        self.assertEqual(self.ask(g, "9999"), {"rows": [], "n": 0, "s": 0, "h": 0})
+        body = json.loads(g.asked[1]["body"])
+        self.assertEqual((body["query"], body["maximumBytesBilled"]), (W.QUERIES["bookings"], str(CONF["limit"] << 30)))
+        self.assertEqual({p["name"] for p in body["queryParameters"]}, {"von", "bis", "firma", "konto"})
+
+    def test_more_than_are_shown(self):
+        g = Google(world(), page=300)
+        g.extra = 2500
+        got = self.ask(g)
+        self.assertEqual((len(got["rows"]), got["n"] > 2500), (W.SHOWN, True))
+        self.assertGreater(got["s"], sum(r["s"] for r in got["rows"]))
+
+    def test_never_half_and_every_failure_said(self):
+        http = lambda s, *said: {"ok": False, "error": "http", "status": s, "said": list(said)}
+        for fail, code in (({"query": http(404, "notfound")}, "bookings"), ({"query": http(400, "invalidquery")}, "bookings"), ({"query": http(400, "bytesbilledlimitexceeded")}, "cost"),
+                           ({"token": http(400, "invalid_grant")}, "grant"), ({"page": {"ok": False, "error": "network"}}, "network")):
+            with self.assertRaises(W.Failed) as cm:
+                g = Google(world(), page=2)
+                g.fail = fail
+                self.ask(g)
+            self.assertEqual(cm.exception.code, code)
+        good = Google(world()).booked({"von": "2026-01-01", "bis": "2026-10-31", "firma": ["100"], "konto": ["1200"]})
+        for k, v in ((0, "31.10.2026"), (4, "viel"), (4, "0.01"), (6, "1"), (6, "99"), (6, "x"), (7, "0.02")):
+            for rows in ([r[:k] + [v] + r[k + 1:] for r in good], [good[0][:k] + [v] + good[0][k + 1:]] + good[1:]):
+                g = Google(world())
+                g.booked = lambda says, rows=rows: rows
+                with self.assertRaises(W.Failed, msg=(k, v)) as cm:
+                    self.ask(g)
+                self.assertEqual(cm.exception.code, "broken")
+        g.booked = lambda says: [r[:4] + ["0.125"] + r[5:] for r in good]          # (a view that does not round)
+        with self.assertRaises(W.Failed) as cm:
+            self.ask(g)
+        self.assertEqual(cm.exception.code, "rounded")
+
+
 class Beside(Case):
     """A file the user loaded and the data warehouse for one month."""
 
@@ -661,6 +727,14 @@ def check_world(seed: int) -> None:
                 assert b in ever[(g, to)] and to <= hi and e["sum"]["from"] == first(to)[:7], (seed, g, to)
                 assert (e["area"], to) not in now, (seed, "twice")
                 now[(e["area"], to)] = b
+            # what is booked on an account makes the change of its balance, however it is paged and however many there are
+            (g, m), rows = rnd.choice(sorted(data.items()))
+            row, still = rnd.choice(rows), Google(data, page=rnd.randint(1, 400))
+            still.extra = rnd.choice((0, 0, 1, 1500))
+            got = W.bookings(still, key, conf, g, row[3], row[2], m + "-28", Still())
+            twins = [r for r in rows if r[3].lstrip("0") == row[3].lstrip("0")]
+            assert got["s"] - got["h"] == sum(round(float(r[8]) * 100) - round(float(r[5]) * 100) for r in twins) + still.extra, (seed, g, m, row[3])
+            assert len(got["rows"]) == min(got["n"], W.SHOWN), seed
             for (g, m), rows in data.items():
                 area = next((a for a, x in conf["areas"].items() if x == g), None)
                 if area and m <= hi and m >= "2024-01":
