@@ -5144,7 +5144,7 @@ function planWhy(D, sec, z, d, m) {
   const P = D.plan || {}, x = d || z, p = x.plan || {}, r = p.rule || {}, b = p.base || {}, L = [];
   const v = (p.amounts || {})[m], s = (p.proposal || {})[m], own = (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m);
   if (own) L.push(t('pw_eigener_wert', F(v), F(s)));
-  if (r.from === 'fixed') return L.concat([t(PLAN_FIXED[r.method] || 'plan')]).join('\n');
+  if (r.from === 'fixed') return L.concat([t(PLAN_FIXED[r.method] || 'plan')], p.vat ? [t('plan_kalkulation_ust', F(Math.abs(p.vat)))] : []).join('\n');
   if (!d && p.cats) {          // a position with categories: their sum
     L.push(tn('pw_summe_kat', p.cats, F(s)));
     if (p.own_cats) L.push(tn('pw_kat_eigen', p.own_cats));
@@ -5186,7 +5186,7 @@ function planTag(D, sec, z, d) {
   const key = sec + '/' + z.row, cat = d ? d.category || '' : null, p = (d || z).plan || {}, r = p.rule || {}, n = new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m))).size;
   const values = n ? ' · ' + esc(tn('pr_werte', n)) : '';
   if (!d && PLAN_FIXED[p.method]) {          // rows the plan takes from elsewhere -- the loan plan, a planned event, a property's calculation: no rule of their own
-    return `<span class="tag${n ? ' own' : ''}">${t(PLAN_FIXED[p.method])}${values}</span>` + (n ? ` <button class="small secondary reset-row" data-key="${esc(key)}" title="${esc(t('alle_ueberschreibungen_loeschen'))}" aria-label="${esc(t('alle_ueberschreibungen_loeschen'))}">↺</button>` : '');
+    return `<span class="tag${n ? ' own' : ''}"${p.vat ? ` title="${esc(t('plan_kalkulation_ust', F(Math.abs(p.vat))))}"` : ''}>${t(PLAN_FIXED[p.method])}${values}</span>` + (n ? ` <button class="small secondary reset-row" data-key="${esc(key)}" title="${esc(t('alle_ueberschreibungen_loeschen'))}" aria-label="${esc(t('alle_ueberschreibungen_loeschen'))}">↺</button>` : '');
   }
   const own = n || !d && p.own_cats || r.from === (d ? 'category' : 'position') || r.inc_from === (d ? 'category' : 'position'), id = planRid(key, cat), open = PLU.open.has(id);
   const tip = planRuleLines(r, !!d, planSec(sec, z), D.plan || {}).concat(!d && p.own_cats ? [tn('pw_kat_eigen', p.own_cats)] : [], p.budget ? [t('pw_budget_mm', F0(p.budget))] : [], [t('pr_oeffnen')]).join('\n');
@@ -8577,7 +8577,7 @@ const IY_EX = {result: 'data-ex="properties.account.result"', cash: 'data-ex="pr
 function iyHints(d, A) {
   const to = (tab, text) => ` <a href="#properties/${encodeURIComponent(d.id)}?tab=${tab}">${text}</a>`, list = L => esc(L.map(CP).join(', '));
   const say = {shared: h => t('iy_h_shared', esc(h.name)), other_area: h => t('iy_h_other_area', F0(h.amount), esc(h.areas.map(a => BN(a) || a).join(', '))),
-    no_category: () => t('iy_h_no_category'), vat_gross: h => t('iy_h_vat_gross', F0(h.amount)), vat_unset: () => t('iy_h_vat_unset') + ` <a href="#tax/vat">${t('iy_zu_ust')}</a>`,
+    no_category: () => t('iy_h_no_category'), vat_general: h => t('iy_h_vat_general', F0(h.amount)), vat_unset: () => t('iy_h_vat_unset') + ` <a href="#tax/vat">${t('iy_zu_ust')}</a>`,
     foreign: h => t('iy_h_foreign', list(h.names)), loans: h => t('iy_h_loans', list(h.names)) + to('calc', t('kalkulation')), no_calc: () => t('iy_h_no_calc') + to('calc', t('kalkulation')),
     no_rate: () => t('iy_h_no_rate'), charges: h => t('iy_h_charges', list(h.names)) + to('charges', t('sc_tab')), partners: h => t('iy_h_partners', F0(h.amount)),
     general: h => t('iy_h_general', F0(h.amount)), since: h => t('iy_h_since', ML(h.month)), sold: h => t('iy_h_sold', ML(h.month))};

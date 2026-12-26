@@ -2028,6 +2028,11 @@ anhängen – nie löschen.
     Zahlungen ans Finanzamt der Immobilie zugeordnet sind (unter ihrer Kategorie oder als weitere Kategorie) und der Bereich eine
     Voranmeldung hat – die Steuer steht in eigener Zeile, das Ergebnis bleibt; sonst brutto mit Hinweis, denn die Kalkulation
     rechnet netto. (umgesetzt in 3.18.356)
+    **Netto vergleichen** (Nutzer, 2026-12-26, auf die Frage nach Soll und Ist bei Umsatzsteuer – die Kalkulation rechnet netto,
+    brutto läge das Ist 19 % zu hoch): netto, sobald der Bereich eine Voranmeldung hat, auch wenn die Zahlungen ans Finanzamt der ganzen
+    Gesellschaft gehören (dann enthält das Ergebnis die vereinnahmte Steuer, mit Hinweis wie viel); ebenso der Vergleich des
+    Assistenten. Selbst festgelegt, weil sonst doppelt abgezogen: Die Planung nimmt die Kalkulation netto und gibt Miete und Kosten die
+    Umsatzsteuer dazu, die zuletzt darin steckte, solange sie Zahlungen ans Finanzamt plant. (umgesetzt in 3.18.386)
   - **Zahlungserinnerung und Mahnung** (Nutzer, 2026-12-25: „Wichtig ist Richtigkeit vor Komfort: Der Brief wird nur angeboten, wenn
     die Buchungen aktuell sind … Kontor verschickt nichts.“): zum Mietrückstand ein Brief als PDF auf der Briefvorlage – offene Monate (Soll,
     gezahlt, offen, fällig am), Summe, Zahlungsziel, Bankverbindung, „falls bereits gezahlt“ –, unter „Offen“ und am Vertrag „Miete … fehlt seit …“,

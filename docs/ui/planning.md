@@ -112,7 +112,8 @@ the position is shared by its categories that follow it, by their share of the l
 against it – refunds in an expense position – gets no part: 0); a value of your own for the position goes to its categories without
 a value of their own, by their suggestion in the same direction (where every category has a value of its own, theirs count and the
 position's value shows without the bar, its tooltip saying it does not count). Rows of a loan show "Darlehensplan (Zins auf Restsaldo)", of events "aus geplantem Ereignis", of a property
-calculation "aus der Immobilienkalkulation": no rule of their own. A row "Nach Kategorie" (Zinsen, Tilgung) is planned no further
+calculation "aus der Immobilienkalkulation" (where payments of VAT are planned: its net rent and costs plus the VAT these
+held on average in the last 12 closed months, growing as the payments do; the tooltip says how much): no rule of their own. A row "Nach Kategorie" (Zinsen, Tilgung) is planned no further
 ("Keine – die Rate läuft jetzt über das Darlehenskonto") once its rate moved into the rows of a property calculation's loan: paid
 every month (its last three), then no more, and in every closed month since (one at least) that loan's own row of the kind was
 booked in its place, at about that size (80–125 %); a rule of its own still counts. Expenses negative, income positive.

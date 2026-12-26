@@ -600,6 +600,53 @@ def check_property_years(t, run):
         test_worlds.check_years_excel(t, e["account"], im["name"])
 
 
+def check_vat_planned_once(t, run):
+    """The VAT in what each property's rows of the cash flow were paid, as the report keeps it, reckoned here from the bookings behind
+    them; and planned by its calculation (net), rent and costs get it back where payments of VAT are planned -- by as much on
+    average as was in them, growing as the payments --, else they stay the calculation's."""
+    import report
+    app, cfg = run.app, run.app.config
+    kept, txs = app.store.load("cf-ids.json", {}) or {}, {x.id: x for x in app.ledger.txs}
+    calcs = core.immo_results(cfg, run.w.today)
+    taken_in = dict(cfg, real_estate=[dict(im, in_planning=True) for im in cfg.get("real_estate") or []])
+    for aid, d in (app.dataset().get("areas") or {}).items():
+        files, mine = vat_mod.settings(cfg, aid) is not None, []
+        for s in (d.get("cashflow") or {}).get("sections") or []:
+            for z in s["rows"]:
+                want = {}
+                for mk, ids in ((kept.get(aid) or {}).get(s["name"] + "\u001f" + z["row"]) or {}).items() if files and z.get("property_name") else ():
+                    held = 0
+                    for x in (txs[i] for i in ids if i in txs):
+                        rate = vat_mod.rate_in(cfg, aid, x, core.norm_cat(x.category_path), s["name"] == "income") or 0
+                        held += round(x.amount * 100) - round(round(x.amount / (100 + rate) * 100, 2) * 100)
+                    if held:
+                        want[mk] = held / 100.0
+                t.assertEqual({mk: round(v, 2) for mk, v in (z.get("vat_in") or {}).items()}, want, (aid, z["row"]))
+                if z.get("property_name"):
+                    mine.append((s["name"], z["row"]))
+        if not mine:
+            continue
+        plan, got = {"horizon_months": 12, "inflation_percent_pa": 2}, []
+        for with_vat in (True, False):
+            b = copy.deepcopy(d)
+            for s in b["cashflow"]["sections"]:
+                for z in s["rows"]:
+                    if not with_vat:
+                        z.pop("vat_in", None)
+            report.apply_plan(b, plan, cfg, immo=core.immo_for_plan(taken_in, aid, calcs), ledger_resolve=app.ledger.resolve)
+            got.append((b, {(s["name"], z["row"]): z for s in b["cashflow"]["sections"] for z in s["rows"]}))
+        (b, new), (_, old) = got
+        passed = any(any(z["plan"]["amounts"].values()) for z in new.values() if (z.get("lbl") or [""])[0] == "pos_vat" and z.get("plan"))
+        window = [mk for mk in b["months"] if mk < b["actual_until"]][-12:]
+        for k in mine:
+            if new[k]["plan"]["method"] != "property":
+                continue
+            each = sum((new[k].get("vat_in") or {}).get(mk, 0.0) for mk in window) / len(window) if window and passed else 0.0
+            for i, mk in enumerate(b["plan_months"]):
+                t.assertAlmostEqual(new[k]["plan"]["amounts"][mk] - old[k]["plan"]["amounts"][mk], each * 1.02 ** ((i + 1) / 12.0), delta=0.011, msg=(aid, k, mk))
+            t.assertEqual(bool(new[k]["plan"].get("vat")), abs(each) >= 0.005, (aid, k))
+
+
 def check_requests(t, run, ds):
     for path in get_requests(run.w, ds):
         raw = "/export/" in path or "/package/" in path
@@ -651,6 +698,7 @@ def check_requests(t, run, ds):
     check_after_tax(t, run)
     check_company_values(t, run, ds)
     check_property_years(t, run)
+    check_vat_planned_once(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):

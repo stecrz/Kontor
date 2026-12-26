@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.386 (2026-12-26 03:34)
+- Investitionen: Soll/Ist vergleicht netto, sobald die Umsatzsteuer eingerichtet ist – auch wenn die Gesellschaft sie für mehrere Immobilien zusammen zahlt
+- Planung: Bei Immobilien mit Umsatzsteuer zieht Kontor die Steuer nicht mehr doppelt ab
+- Assistent: Er vergleicht Kalkulation und Buchungen jetzt auch netto
+
 ## 3.18.385 (2026-12-26 03:21)
 - Steuer & Buchhaltung: ein Menüpunkt mit gemeinsamen Reitern statt zwei
 - Steuer & Buchhaltung: Taschenrechner als Symbol
