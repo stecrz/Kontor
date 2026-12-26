@@ -2318,6 +2318,12 @@ anhängen – nie löschen.
   mit jedem dasselbe. Selbst entschieden (zurückzunehmen auf Wunsch): Beim Kopieren aus der Seite wird daraus „-“, damit Excel und
   Numbers eine Zahl erkennen (mit „−“ bliebe es Text); Excel-Dateien enthalten ohnehin Zahlen. Den Bindestrich behalten die Texte, die
   nach MoneyMoney geschrieben werden (unverändert, sonst fände Kontor seine eigenen Buchungen anders vor), und die Briefe und PDFs.
+- **„Anlage“ statt „Zielkonto“ unter Cashflow-Positionen, unter dem Ast einer Investition von selbst** (Nutzer, 2026-12-26; umgesetzt in
+  dieser Version): Was unter der Kategorie einer angelegten Investition als „Sparen & Anlegen“ zählt, geht in ihr Konto – auch bei
+  Beteiligungen. Selbst entschieden (zurückzunehmen auf Wunsch): nur, wenn sie genau ein Anlagekonto im Bereich hat (bei mehreren
+  sagt die Kategorie nicht, welches); deine Wahl bei Kategorie oder Empfänger geht vor; es gilt der nächstliegende Ast, bei einer
+  Immobilie weiterhin nur Kauf und Ausbau. Die Zeile im Cashflow heißt „Anlage ohne Konto“. „Zielkonto“ bleibt bei den
+  Gegenbuchungsregeln – dort ist es das Konto, in das gebucht wird.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
@@ -2515,9 +2521,7 @@ Fertig, wenn
   Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu
   Buchungen als Beleg; verschoben oder umbenannt wiedergefunden – Entschieden: „Dokumente: verschoben oder umbenannt
   wiederfinden, auch vom iPhone verknüpfen“); verknüpfte Dateien
-  findet „Überall suchen“;
-- „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
-  Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
+  findet „Überall suchen“.
 
 ## Immobilienverwaltung (Nutzer, 2026-12-21)
 Ziel: Jede Immobilie – privat, in einer GbR oder einer anderen Gesellschaft, eine oder mehrere – lässt sich in Kontor führen:

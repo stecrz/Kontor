@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.412 (2026-12-26 14:36)
+- Cashflow-Positionen: „Zielkonto“ heißt jetzt „Anlage“
+- Cashflow-Positionen: Unter dem Ast einer Investition füllt sich die Anlage von selbst, auch bei Beteiligungen; eine eigene Wahl geht vor
+
 ## 3.18.411 (2026-12-26 14:24)
 - Python: Kontors eigenes Python in Version 3.15.3 – laden unter Einstellungen → Updates
 

@@ -181,7 +181,7 @@ levels above it (a group, the GbR's name) are free. Rent and costs count
 under Einnahmen and Ausgaben (own rows per property; without subcategories by the sign of each booking, a subcategory by its
 total), the purchase under Investitionen, a loan under Finanzierung -- the same for a property and a company bought.
 Investitionen and Finanzierung: best every investment and loan as an account in MoneyMoney; Sparen & Anlegen best one
-subcategory per investment (grey: "Depot ‹Bank› · Rentenversicherung ‹Anbieter›"), each with its account as Zielkonto. Darlehen: a parent row without a
+subcategory per investment (grey: "Depot ‹Bank› · Rentenversicherung ‹Anbieter›"), each with its account under Anlage. Darlehen: a parent row without a
 mark, Tilgung and Zinsen indented below it (two positions, two categories).
 Column **Empfohlen in MoneyMoney** (tooltip): every row with ✓ or ○ is one category to create; indented rows are subcategories
 counting in another position; grey names after "›" are only examples of finer subcategories, never required.
@@ -217,7 +217,7 @@ outside the user's areas (a company: its equity under financing; private: a comp
 under "Tilgung" counts as a loan taken up; "Nicht
   berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice also
   counts for the categories below without their own.
-- **Zielkonto** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (Kontor sees the counter-booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
+- **Anlage** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (Kontor sees the counter-booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
   purchase), "fehlt – bitte wählen" (marked: a payment of the category, or of one below it, went nobody knows where), an asset
   account chosen (any asset of the user: a portfolio, a pension plan, a participation, a property – never a bank account or a
   loan), or "Kein Konto in MoneyMoney" (the category's money leaves the wealth Kontor sees). A choice also counts for the
@@ -258,17 +258,16 @@ no target.
   an expense), **Kategorie** (at the iPhone under the name).
 - **Umsätze**: their number; **Summe**: their total in whole euros (outflows negative) over all months of the area's cash
   flow; a click lists them.
-- **Zielkonto**: "Bitte wählen" (no target known), "automatisch: <Konto>" (Kontor's choice: the category's
-  account, else the area's only portfolio, else the one account without bookings of the kind its words say (a trade: a
+- **Anlage**: "Bitte wählen" (no target known), "automatisch: <Konto>" (Kontor's choice: the category's
+  account, else that of the investment whose branch it lies under (a property's: purchase and building work only), else the area's only portfolio, else the one account without bookings of the kind its words say (a trade: a
   depot; a fixed deposit: its account) at the counter IBAN's bank, without one the paying account's (under a category only
   then); without a category else the one its words name, else the only one of its kind; "automatisch: Kein Konto in MoneyMoney" where the category is set so, or for the costs of a purchase), "je nach Kategorie", an asset account of the area, or "Kein Konto in MoneyMoney" (the
   money leaves the wealth Kontor sees; an estimated row counts as income or an expense again). "Vorschlag: <Konto>" counts only
   once taken and saved.
-Without a target the net worth is still right; the payment then shows in the cash flow as value change "Anlage ohne Zielkonto"
+Without a target the net worth is still right; the payment then shows in the cash flow as value change "Anlage ohne Konto"
 instead of being split into payment and gain. A target takes the money when it is an asset: a depot, an asset whose balances are
 entered, or one kept by its bookings (a property, a participation -- the payment is an investment in it; its bookings
-alone say its worth, so the payment stands against its change in value). Price, purchase costs and building work raising the value (modernisation, extension) below a property's
-category go into its account by themselves ("automatisch: <Konto>") once that account is named at the property. A bank account or a loan takes nothing without a booking of
+alone say its worth, so the payment stands against its change in value). A bank account or a loan takes nothing without a booking of
 its own (a choice of it counts as none).
 
 ## accounts.rules — Buchungsregeln

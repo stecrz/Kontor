@@ -1838,6 +1838,23 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 continue
             if u in root_leaves:
                 obj_konto[norm_cat(str(im["category"]))] = u
+    # the branch of an investment you set up (a participation, a fund ...) -> its account, where one of this area is what it is
+    # worth: all saving below it goes there (several: which one, its categories do not say)
+    inv_konto: Dict[str, str] = {}
+    for iv in config.get("investments") or []:
+        if not isinstance(iv, dict) or str(iv.get("area") or area_id) != str(area_id):
+            continue
+        us = set()
+        for ref in [x for x in iv.get("accounts") or [] if isinstance(x, str) and x]:
+            try:
+                us.add(ledger.resolve(ref).uuid)
+            except KeyError:
+                pass
+        us = {u for u in us if u in root_leaves and roles.get(u) in ASSET_LIKE}
+        if len(us) == 1:
+            for c in iv.get("categories") or []:
+                if isinstance(c, str) and norm_cat(c):
+                    inv_konto.setdefault(norm_cat(c), next(iter(us)))
     emp_zu_konto: Dict[str, str] = {}                 # recipient -> the account saving goes into ("extern": none in MoneyMoney)
     unsure: Dict[str, float] = {}                     # category -> amount between your areas counted as contribution/withdrawal
     for key, ref in ((kf.get("recipient_to_account") or {}).get(str(area_id)) or {}).items():
@@ -2673,8 +2690,14 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             parts = cat.split(" / ")
             c_to = next((kat_zu_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in kat_zu_konto), None)
             buy = buy_kind(cat)
-            if not c_to and buy:           # a property's purchase or building work below its own category: its account, by itself
-                c_to = next((obj_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in obj_konto), None)
+            for i in range(len(parts), 0, -1) if not c_to else ():         # below an investment's branch (the nearest): its account, by itself
+                up = " / ".join(parts[:i])
+                if up in objekte:          # a property's: its purchase and building work only
+                    c_to = obj_konto.get(up) if buy else None
+                    break
+                if up in inv_konto:
+                    c_to = inv_konto[up]
+                    break
             e_to = emp_zu_konto.get(key)
             # the costs of a purchase (notary, land transfer tax) go into no depot: without your choice they leave the net worth
             # Kontor sees, as "no account in MoneyMoney" (3.17.85; before, the area's only depot took them as paid in)
@@ -2941,8 +2964,9 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
             json.dumps(config.get("cashflow") or {}, sort_keys=True, default=str), tuple(months[0]) if months else None,
             tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, area_form(bereich), learned_sig, tuple(sorted(objekte.items())), props,
             json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors"),
-                        # (a property's account takes its purchase: classify, obj_konto)
-                        [[im.get("category"), im.get("property_account"), im.get("area")] for im in config.get("real_estate") or [] if isinstance(im, dict)]],
+                        # (a property's account takes its purchase, an investment's what goes under its branch: classify, obj_konto, inv_konto)
+                        [[im.get("category"), im.get("property_account"), im.get("area")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
+                        [[iv.get("categories"), iv.get("accounts"), iv.get("area")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
                        sort_keys=True, default=str))
     cache = ledger.__dict__.setdefault("_classify_cache", {})
     if ckey in cache:

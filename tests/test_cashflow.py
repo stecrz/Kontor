@@ -1537,6 +1537,66 @@ class Positions(Reconciles):
             self.assertAddsUp(data)
             self.assertNotEqual(rows(data["Privat"], "investing")["Vermietung / Parkweg / Rücklage"]["account"], "haus")
 
+    def test_saving_below_an_investments_branch_finds_its_account(self):
+        """What goes under the branch of an investment you set up is paid into its account by itself -- price, costs and savings
+        alike; not where two of its accounts could take it, none does, or it is another area's; your own choice for the
+        category or the recipient stays before it, and a property's category inside the branch follows the property."""
+        from unittest import mock
+        more = {"bet": ("Beteiligung Extern AG", "Privat", "participations", None, "offline"), "rente": ("Rentenplan", "Privat", "other", None, "offline"),
+                "haus": ("Haus Parkweg", "Privat", "real_estate", None, "offline")}
+        iv = {"id": "iv1", "name": "Extern AG", "kind": "participation", "area": "g-Privat", "accounts": ["Beteiligung Extern AG"], "loans": [], "categories": ["Beteiligungen\\Extern AG"]}
+        txs = [(1, "giro", date(2025, 1, 10), 500000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2025, 4, 1), -200000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufpreis", "name": "Notar Beispiel"}),
+               (3, "giro", date(2025, 4, 2), -3000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufnebenkosten"}),
+               (4, "giro", date(2025, 5, 2), -700.0, {"cat": "Beteiligungen\\Extern AG\\Aufstockung"}),
+               (5, "bet", date(2025, 4, 20), 210000.0, {"purpose": "Wert"})]
+        pos = {"Beteiligungen / Extern AG / Aufstockung": "saving"}
+        into = lambda data: {z["row"].split(" / ")[-1]: z.get("account") for z in rows(data["Privat"], "investing").values()
+                             if z["row"].startswith("Beteiligungen / Extern AG / ")}
+        with mock.patch.dict(ACCOUNTS, more):
+            def run(inv, cf=None, extra=(), **cfg):
+                data = build(txs + list(extra), dict({"investments": inv, "cashflow": dict({"positions": pos}, **(cf or {}))}, **cfg))
+                self.assertAddsUp(data)
+                return data
+            data = run([iv])
+            self.assertEqual(into(data), {"Kaufpreis": "bet", "Kaufnebenkosten": "bet", "Aufstockung": "bet"})
+            self.assertEqual(rows(data["Privat"], "valuation")["Beteiligung Extern AG"]["amounts"]["2025-04"], 7000.0)
+            self.assertFalse([a for a in data["Privat"]["cashflow"]["saving_recipients"] if a["open"]])
+            self.assertEqual(into(run([dict(iv, area="")])), into(data))
+            self.assertEqual(into(run([dict(iv, accounts=["Beteiligung Extern AG", "Gibt es nicht"])])), into(data))
+            for other in (dict(iv, accounts=["Beteiligung Extern AG", "Rentenplan"]), dict(iv, accounts=[]), dict(iv, area="g-Kinder")):
+                got = into(run([other]))
+                self.assertNotIn("bet", got.values(), other)
+            self.assertEqual(set(into(run([iv], {"category_to_account": {"Beteiligungen\\Extern AG": "Rentenplan"}})).values()), {"rente"})
+            im = {"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": "Beteiligungen\\Extern AG\\Parkweg", "property_account": "Haus Parkweg"}
+            p = rows(run([iv], extra=[(6, "giro", date(2025, 6, 2), -90.0, {"cat": "Beteiligungen\\Extern AG\\Parkweg\\Kaufpreis"})], real_estate=[im])["Privat"], "investing")
+            self.assertEqual(p["Beteiligungen / Extern AG / Parkweg / Kaufpreis"]["account"], "haus")
+            self.assertEqual(p["Beteiligungen / Extern AG / Kaufpreis"]["account"], "bet")
+
+    def test_random_investment_branches(self):
+        """Random branches with an account or none, one below the other, and payments under them: each saving payment is in the
+        account of the nearest branch that has one, and the cash flow adds up."""
+        from unittest import mock
+        for seed in F.fuzz_seeds("Anlage aus dem Ast"):
+            rnd = random.Random(seed)
+            more = {"a%d" % i: ("Anlage %d" % i, "Privat", rnd.choice(["participations", "other", "tangibles"]), None, "offline") for i in range(3)}
+            paths = ["Fonds", "Fonds\\Nord", "Fonds\\Nord\\Tranche", "Fonds\\Sued"]
+            invs = [{"id": "iv%d" % i, "name": p, "area": "g-Privat", "accounts": ["Anlage %d" % i], "loans": [], "categories": [p]}
+                    for i, p in enumerate(rnd.sample(paths, rnd.randint(1, 3)))]
+            txs = [(1, "giro", date(2025, 1, 10), 50000.0, {"cat": "Gehalt"})]
+            for n in range(2, rnd.randint(4, 12)):
+                txs.append((n, "giro", date(2025, rnd.randint(2, 11), rnd.randint(1, 28)), -round(rnd.uniform(1, 900), 2), {"cat": rnd.choice(paths), "name": "P%d" % n}))
+            with self.subTest(seed=seed), mock.patch.dict(ACCOUNTS, more):
+                data = build(txs, {"investments": invs, "cashflow": {"positions": {"Fonds": "saving"}}})
+                self.assertAddsUp(data)
+                got = rows(data["Privat"], "investing")
+                for path in {t[4]["cat"] for t in txs[1:]}:
+                    up = [i for i, iv in enumerate(invs) if path == iv["categories"][0] or path.startswith(iv["categories"][0] + "\\")]
+                    want = "a%d" % max(up, key=lambda i: len(invs[i]["categories"][0])) if up else None
+                    row = [z for z in got.values() if z["row"] == path.replace("\\", " / ")]
+                    if want:
+                        self.assertEqual([z["account"] for z in row], [want], path)
+
     def test_buying_a_property_is_no_cost_of_it(self):
         """Price and purchase costs booked below the property's own category: an investment, not its costs -- the price finds
         its counter-booking in the property's account (it counted as costs, the counter-booking as a change in value), the
