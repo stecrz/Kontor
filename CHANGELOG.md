@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.405 (2026-12-26 13:03)
+- KI-Assistent: Claude-Modell für die Recherche: Opus 5.6 und Sonnet 5.6 neu; neuere Modelle trägst du unter „Anderes…“ selbst ein
+- KI-Assistent: schaltet Anthropic ein Modell ab, sagt es die Karte
+
 ## 3.18.404 (2026-12-26 12:53)
 - Steuer: Ausschüttungsvorschlag auch für GmbH & Co. KG, KG, OHG und Einzelunternehmen – Gewinn aus der Buchhaltung, Gewerbesteuer und ihre Anrechnung je Gesellschafter
 

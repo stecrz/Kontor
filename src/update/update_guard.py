@@ -200,7 +200,7 @@ RULES = {"src/server/service.py": ("bind_allowed", "_sec_headers", "_host_ok", "
                            "reader_profile", "command", "python_exe", "READER", "SANDBOX", "HERE",
                            # ... a question to Claude (Anthropic's interface): the text of its POST (on the card, whole), what the reader
                            # is handed beside it, that it is asked every time, and that a page it names is a page on any website
-                           "claude_body", "CLAUDE_MODELS", "CLAUDE_TOKENS", "CLAUDE_SEARCHES", "CLAUDE_QUESTION", "CLAUDE_SYSTEM",
+                           "claude_body", "claude_model", "CLAUDE_MODELS", "_CLAUDE_ID", "CLAUDE_TOKENS", "CLAUDE_SEARCHES", "CLAUDE_QUESTION", "CLAUDE_SYSTEM",
                            "claude_request", "CLAUDE_URL", "CLAUDE_SECONDS", "CLAUDE_BYTES", "CLAUDE_SAID", "ASKED_ALWAYS", "ANYWHERE"),
          # ... and in the assistant: the index it is checked against, what goes without a card, no change once web text is there
          "src/assistant/assistant.py": ("_own", "_trusted", "_propose"),
@@ -362,7 +362,7 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
                                           "_PLAIN_LEAST", "prepare", "prepare_read", "_q", "_month", "_since", "_last", "_SERIES", "_DATASET",
                                           "_LEI", "_QID",
                                           # the text of a question to Claude: on its card whole, and that card is clicked every time
-                                          "claude_body", "CLAUDE_MODELS", "CLAUDE_TOKENS", "CLAUDE_SEARCHES", "CLAUDE_QUESTION", "CLAUDE_SYSTEM"),
+                                          "claude_body", "claude_model", "CLAUDE_MODELS", "_CLAUDE_ID", "CLAUDE_TOKENS", "CLAUDE_SEARCHES", "CLAUDE_QUESTION", "CLAUDE_SYSTEM"),
                         "src/assistant/assistant.py": ("_own",)}),
     # no change once text from the internet is in a chat -- not a way out, but what keeps foreign text from acting on your data
     ("web_changes", "risk", {"src/assistant/assistant.py": ("_propose",)}),

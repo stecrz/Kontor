@@ -5799,7 +5799,7 @@ class Assistant:
         if p.get("body"):
             it.update(sent=str(p["body"]), key=bool(x.get("key")))          # (without it: Tavily's access without an account)
         if p["what"] == "search" and p.get("model"):
-            it["model"] = web_search.CLAUDE_MODELS.get(p["model"], str(p["model"]))     # a question to Claude: which model is asked
+            it["model"] = web_search.claude_name(p["model"]) or str(p["model"])     # a question to Claude: which model is asked
         if p["what"] == "read" and p["source"] in web_search.ANYWHERE and p.get("hosts"):
             it["site"] = str(p["hosts"][0])                  # a page on some website: which one counts, not the search that found it
         if x.get("fallback"):
@@ -6122,7 +6122,7 @@ class Assistant:
         instead -- state "": taken out again (nothing went out after all). must: raises when the entry cannot be written (no
         entry, no fetch: _web_fetch); else a failure is only said in Kontor's log. usage: of an answer of Claude its figures --
         tokens in and out, searches it made -- and nothing else of it."""
-        model = web_search.CLAUDE_MODELS.get(str(p.get("model") or ""), "") if p["what"] == "search" else ""
+        model = web_search.claude_name(p.get("model")) if p["what"] == "search" else ""
         used = {k: usage[k] for k in ("in", "out", "searches") if isinstance(usage.get(k), int) and not isinstance(usage.get(k), bool) and usage[k] >= 0} if isinstance(usage, dict) else {}
         rec = {"id": entry or secrets.token_hex(6), "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "kind": "web", "what": p["what"],
                "title": str(p["query"])[:web_search.CLAUDE_QUESTION if model else 300],          # (a question to Claude whole, as it was sent)

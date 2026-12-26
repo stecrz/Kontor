@@ -17685,7 +17685,8 @@ async function vEinstellungenAssistent() {
     <label for="as-claude">${t('ki_claude')}${hq('ki_claude')}</label><div class="row tight">${(a.web || {}).claude
     ? `<span class="muted small" id="as-claude-n">${t('ki_claude_da', a.web.claude_used || 0, a.web.claude_limit || 20)}</span><button class="small secondary" id="as-claude-del">${t('ki_entfernen')}</button>`
     : `<input type="password" id="as-claude" placeholder="sk-ant-api…" autocomplete="off" spellcheck="false"><button class="small secondary" id="as-claude-save">${t('ki_tavily_sichern')}</button>`}</div>
-    ${(a.web || {}).claude ? `<label for="as-claude-model">${t('ki_claude_modell')}</label><label class="chk"><select id="as-claude-model">${(a.web.claude_models || []).map(m => { const k = `ki_claude_m_${m.id.replace(/\W/g, '_')}`; return opt(m.id, I18N[k] ? t(k) : esc(m.name), (st.claude || {}).model); }).join('')}</select></label>
+    ${(a.web || {}).claude ? `<label for="as-claude-model">${t('ki_claude_modell')}</label><div class="row tight"><select id="as-claude-model">${(a.web.claude_models || []).map(m => { const k = `ki_claude_m_${m.id.replace(/\W/g, '_')}`; return opt(m.id, I18N[k] ? t(k) : esc(m.name.replace(/^Claude /, '')), (st.claude || {}).model); }).join('')}${opt('other', t('ki_claude_m_anderes'), '')}</select>${''
+      }<input type="text" id="as-claude-other" hidden aria-label="${esc(t('ki_claude_m_kennung'))}" title="${esc(t('ki_claude_m_kennung_tip'))}" placeholder="claude-…" autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1 1 200px;margin:0"></div>
     <label for="as-claude-day">${t('ki_claude_tag')}${hq('ki_claude_tag')}</label><label class="chk"><select id="as-claude-day">${[...new Set([5, 10, 20, 50, 100, (st.claude || {}).per_day || 20])].sort((x, y) => x - y).map(n => opt(n, t('ki_claude_tag_n', n), (st.claude || {}).per_day || 20)).join('')}</select></label>` : ''}
     <span class="as-wk-l">${t('ki_vertraut')}${hq('ki_vertraut')}</span><div class="as-trust">${((a.web || {}).sources || []).map(x => `<label class="chk"><input type="checkbox" class="as-trust-src" value="${esc(x.id)}" ${(wt.sources || []).includes(x.id) ? 'checked' : ''}> <span>${esc(x.label)}</span></label>`).join('')}</div>
     <label for="as-websites">${t('ki_websites')}${hq('ki_websites')}</label><input type="text" id="as-websites" value="${esc((wt.hosts || []).join(', '))}" placeholder="${esc(t('ki_websites_ph'))}" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url"></div>` : '';
@@ -17995,7 +17996,10 @@ function bindAssistent(main) {
   const ckey = () => { const el = $('#as-claude', main), v = el ? el.value.trim() : ''; if (v) post('/api/assistant/web', {claude_key: v}); };
   on('#as-claude-save', 'click', ckey); on('#as-claude', 'keydown', (el, e) => { if (e.key === 'Enter') { e.preventDefault(); ckey(); } });
   on('#as-claude-del', 'click', () => { if (confirm(t('ki_claude_frage'))) post('/api/assistant/web', {claude_key: ''}); });
-  on('#as-claude-model', 'change', el => set({claude: {model: el.value}}));
+  // the model: one of the list, or another of Anthropic's by its id (a newer one, once those are switched off)
+  on('#as-claude-model', 'change', el => { const o = $('#as-claude-other', main); o.hidden = el.value !== 'other'; if (o.hidden) set({claude: {model: el.value}}); else o.focus(); });
+  on('#as-claude-other', 'change', el => { const v = el.value.trim().toLowerCase(); if (!v) return;
+    if (/^claude(-[a-z0-9]{1,12}){1,5}$/.test(v)) set({claude: {model: v}}); else toast(t('ki_claude_m_falsch'), 6000); });
   on('#as-claude-day', 'change', el => set({claude: {per_day: +el.value}}));
   on('.as-trust-src', 'change', () => set({web_trusted: {sources: $$('.as-trust-src', main).filter(x => x.checked).map(x => x.value)}}));
   on('#as-websites', 'change', el => set({web_trusted: {hosts: el.value}}));

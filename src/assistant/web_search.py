@@ -67,7 +67,8 @@ _KEY_RE = re.compile(r"tvly-[A-Za-z0-9_\-]{10,120}")
 # shown whole on the card (the model, the most it may answer, Kontor's fixed words on how to answer, the question, Anthropic's
 # own web search tool), your key in the header (never shown). The reader holds the address and the header itself (web_reader.py)
 CLAUDE_URL = "https://api.anthropic.com/v1/messages"
-CLAUDE_MODELS = {"claude-opus-5-5": "Claude Opus 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-fable-5-2": "Claude Fable 5.2"}     # the ones to choose from (the first: from the factory)
+CLAUDE_MODELS = {"claude-opus-5-6": "Claude Opus 5.6", "claude-sonnet-5-6": "Claude Sonnet 5.6", "claude-fable-5-2": "Claude Fable 5.2"}     # the ones offered (the first: from the factory) ...
+_CLAUDE_ID = re.compile(r"claude(?:-[a-z0-9]{1,12}){1,5}")             # ... another one of Anthropic's the user may name (a newer one, once these are switched off)
 CLAUDE_TOKENS = 8192                       # max_tokens: the most one answer may hold, with what the model thinks before it
 CLAUDE_SEARCHES = 5                        # searches of its own for one question at most (max_uses of Anthropic's web search tool)
 CLAUDE_QUESTION = 1000                     # characters of a question at most (the card shows it whole)
@@ -311,12 +312,27 @@ def set_claude_key(store, key: str) -> None:
     log.info("Assistant: Claude key %s", "saved" if key else "removed")
 
 
+def claude_model(value: Any = None) -> str:
+    """The model a question goes to: the one set, if it reads like an id of Anthropic's (whether there is one, only Anthropic can
+    say) -- anything else: the one from the factory."""
+    return value if isinstance(value, str) and _CLAUDE_ID.fullmatch(value) else next(iter(CLAUDE_MODELS))
+
+
+def claude_name(model: Any) -> str:
+    """A model's name for people: "claude-opus-5-6" -> "Claude Opus 5.6" ("" where it is no id of Anthropic's)."""
+    if not isinstance(model, str) or not _CLAUDE_ID.fullmatch(model):
+        return ""
+    words = [w for w in model.split("-") if not re.fullmatch(r"\d{8}", w)]          # (without the day it was made)
+    said = " ".join(w if w.isdigit() else w.capitalize() for w in words)
+    return CLAUDE_MODELS.get(model) or re.sub(r"(?<=\d) (?=\d)", ".", said)
+
+
 def claude_settings(value: Any = None) -> dict:
-    """What you set for Claude, checked (anything else: as from the factory): the model -- one of CLAUDE_MODELS -- and the most
-    requests a day."""
+    """What you set for Claude, checked (anything else: as from the factory): the model (claude_model) and the most requests a
+    day."""
     v = value if isinstance(value, dict) else {}
     n = v.get("per_day")
-    return {"model": v["model"] if isinstance(v.get("model"), str) and v["model"] in CLAUDE_MODELS else next(iter(CLAUDE_MODELS)),
+    return {"model": claude_model(v.get("model")),
             "per_day": max(1, min(CLAUDE_PER_DAY_MOST, n)) if isinstance(n, int) and not isinstance(n, bool) else CLAUDE_PER_DAY}
 
 
@@ -329,7 +345,7 @@ def claude_status(store, st: Any = None) -> dict:
     """Tier 4 as it is now: is there a key, the model, how many requests of the day's limit went out today, what can be chosen."""
     cs = claude_settings(st)
     return {"claude": bool(claude_key(store)), "claude_used": _claude_today(_load(store), date.today()), "claude_limit": cs["per_day"], "claude_model": cs["model"],
-            "claude_models": [{"id": k, "name": v} for k, v in CLAUDE_MODELS.items()]}
+            "claude_models": [{"id": k, "name": claude_name(k)} for k in list(CLAUDE_MODELS) + ([] if cs["model"] in CLAUDE_MODELS else [cs["model"]])]}
 
 
 def claude_spend(store, per_day: int, back: bool = False) -> bool:
@@ -1079,7 +1095,7 @@ def prepare(source: str, a: dict, lang: str, model: str = "") -> dict:
         p.update(query=" ".join(parts), url=FEEDS[parts[0].lower()], check=words, feed=parts[0].lower(), words=words)
     elif source == "claude":                             # its POST: the question in Kontor's fixed frame (the card shows this text whole; your key in the header)
         q = _q(a.get("query"), CLAUDE_QUESTION)
-        p.update(query=q, check=q, url=CLAUDE_URL, model=model if isinstance(model, str) and model in CLAUDE_MODELS else next(iter(CLAUDE_MODELS)))
+        p.update(query=q, check=q, url=CLAUDE_URL, model=claude_model(model))
         p["body"] = claude_body(q, p["model"])
     elif source == "eurostat":
         ds = str(a.get("query") or "").strip().lower()
@@ -1461,13 +1477,14 @@ _CLAUDE_REFUSED = {
     401: ("Anthropic refuses the user's API key (wrong, revoked or expired). Not something to retry: the user sets a valid key under Einstellungen -> KI-Assistent", "c_schluessel"),
     402: ("there is no API credit left at Anthropic (or its billing needs a look). Not something to retry: the user sees to it at Anthropic", "c_guthaben"),
     403: ("the user's API key may not do this at Anthropic (its rights or its workspace)", "c_recht"),
+    404: ("Anthropic does not know the model set for Claude (switched off there, or mistyped). Not something to retry: the user picks another one under Einstellungen -> KI-Assistent", "c_modell"),
     429: ("Anthropic's limit is reached (too many requests, or a spending limit) -- later, or tiers 1 to 3", "c_limit"),
     529: ("Anthropic is overloaded or has a fault right now -- later, or tiers 1 to 3", "c_last"),
     "web search": ("the web search is switched off for the user's organization at Anthropic (in its Console)", "c_websuche"),
     "": ("Anthropic does not take the request (the model may not be available for this key)", "c_anfrage")}
 # nothing was answered (so nothing billed): not counted for the day. Not among them: a reader that ran and handed nothing back
 # ("abbruch") -- the question may have gone out
-CLAUDE_FREE = frozenset(("c_schluessel", "c_guthaben", "c_recht", "c_limit", "c_last", "c_websuche", "c_anfrage", "start", "regel"))
+CLAUDE_FREE = frozenset(("c_schluessel", "c_guthaben", "c_recht", "c_limit", "c_last", "c_websuche", "c_modell", "c_anfrage", "start", "regel"))
 
 
 def _claude_got(res: Any) -> dict:
@@ -1520,7 +1537,7 @@ def _claude_told(data: dict, hits: List[dict]) -> dict:
     stop = str(data.get("stop") or "")
     use = data["usage"]
     count = lambda k: use[k] if isinstance(use.get(k), int) and not isinstance(use.get(k), bool) and use[k] >= 0 else 0
-    out: Dict[str, Any] = {"model": CLAUDE_MODELS.get(str(data.get("model") or ""), _strip(data.get("model"), 60)), "text": text, "results": list(known.values()),
+    out: Dict[str, Any] = {"model": claude_name(data.get("model")) or _strip(data.get("model"), 60), "text": text, "results": list(known.values()),
                            "usage": {"in": count("in"), "out": count("out"), "searches": count("searches")}}
     if cut or stop == "max_tokens":
         out["cut"] = True
@@ -1815,5 +1832,5 @@ class Reader:
                     ok=bool(res.get("ok")), outcome=outcome, since=t0, via=str(res.get("url") or ""))
 
 __all__ = ["SOURCES", "LABELS", "WebError", "prepare", "prepare_read", "run", "own_index", "privacy_problem", "Reader", "tavily_key", "set_tavily_key",
-           "tavily_status", "tavily_spend", "oecd_used", "oecd_spend", "WEB_FILE", "claude_key", "set_claude_key", "claude_settings", "claude_status",
+           "tavily_status", "tavily_spend", "oecd_used", "oecd_spend", "WEB_FILE", "claude_key", "set_claude_key", "claude_settings", "claude_status", "claude_model", "claude_name",
            "claude_spend", "ASKED_ALWAYS", "ANYWHERE", "CLAUDE_MODELS", "CLAUDE_FREE"]

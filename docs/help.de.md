@@ -1308,7 +1308,7 @@ Reicht die Suche nicht, kann der Assistent Claude von Anthropic eine Frage stell
 **Claude-Schlüssel einrichten:**
 1. In Anthropics [Console](https://platform.claude.com) einen API-Schlüssel anlegen (beginnt mit `sk-ant-api`).
 2. Hast du ein Claude-Abo mit API-Guthaben (Max, Ultra, Team): auf claude.ai in den Einstellungen bei „Abrechnung“ → „API-Guthaben“ die Console-Organisation verknüpfen und den Schlüssel in genau dieser Organisation anlegen – dann zählt das Guthaben des Abos. Ist es aufgebraucht und nichts dazugekauft, lehnt Anthropic ab, bis das nächste Monatsguthaben da ist; die Karte sagt es.
-3. Hier unter **Internet** bei „Claude-Schlüssel“ einfügen und **Speichern**. Danach das **Claude-Modell** wählen: Opus 5.5 für die meisten Fragen, Sonnet 5.5 schneller und günstiger, Fable 5.2 gründlicher und teurer.
+3. Hier unter **Internet** bei „Claude-Schlüssel“ einfügen und **Speichern**. Danach das **Claude-Modell** wählen: Opus 5.6 für die meisten Fragen, Sonnet 5.6 schneller und günstiger, Fable 5.2 gründlicher und teurer. Anthropic schaltet ältere Modelle nach einiger Zeit ab; die Karte sagt es dann. Unter **Anderes…** trägst du die Kennung eines neueren ein (aus Anthropics Modellübersicht, etwa `claude-opus-5-6`).
 
 Ein Abo-Login geht in Kontor nicht – Anthropic erlaubt es in fremden Programmen nicht; Kontor nimmt nur einen API-Schlüssel. Er liegt verschlüsselt in Kontors Datenordner, wird nie wieder angezeigt und ist nicht in Sicherungen; „Entfernen“ löscht ihn, ebenso Zurücksetzen und Deinstallieren.
 

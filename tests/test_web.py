@@ -63,7 +63,7 @@ TAV = ok({"results": [{"title": "Gewerbemieten 2026", "url": "https://markt.exam
 NOTHING = ok({"query": {"pages": []}})
 
 
-def claude_says(parts=None, results=None, stop="end_turn", model="claude-opus-5-5"):
+def claude_says(parts=None, results=None, stop="end_turn", model="claude-opus-5-6"):
     """An answer of Claude as the reader hands it back (web_reader.claude_answer): its text piece by piece with the sources
     cited, what its searches found, how it ended, the figures of its use."""
     if parts is None:
@@ -1133,7 +1133,7 @@ class Claude(_Web):
         self.assertFalse(self.failed(evs))
         logged = [c for c in self.a.changes() if c.get("kind") == "web"]
         self.assertEqual(logged[0]["title"], q)
-        self.assertEqual(len(self.a._log_web({"what": "search", "query": "x" * 2000, "source": "claude", "tier": 4, "model": "claude-opus-5-5"}, "Grund", "c1", "done") and
+        self.assertEqual(len(self.a._log_web({"what": "search", "query": "x" * 2000, "source": "claude", "tier": 4, "model": "claude-opus-5-6"}, "Grund", "c1", "done") and
                              next(c for c in self.a.changes() if c.get("kind") == "web")["title"]), W.CLAUDE_QUESTION)
         self.a._log_web({"what": "search", "query": "y" * 2000, "source": "ecb", "tier": 1}, "Grund", "c1", "done")
         self.assertEqual(len(next(c for c in self.a.changes() if c.get("kind") == "web")["title"]), 300)
@@ -1173,12 +1173,12 @@ class Claude(_Web):
             lg.removeHandler(h); lg.setLevel(level)
         it, = card["items"]
         self.assertEqual((it["source"], it["label"], it["model"], it["tier"], it["what"], it["query"], it["key"]),
-                         ("claude", "Claude (Anthropic)", "Claude Opus 5.5", 4, "search", self.Q, True))
+                         ("claude", "Claude (Anthropic)", "Claude Opus 5.6", 4, "search", self.Q, True))
         self.assertEqual((it["addresses"], card["reason"]), ([CLAUDE], "aktueller Stand"))
         self.assertNotIn("chat", card)                                # this click allows nothing further
         body = json.loads(it["sent"])                                 # the card: the text of the POST, whole
         self.assertEqual(sorted(body), ["max_tokens", "messages", "model", "system", "tools"])
-        self.assertEqual((body["model"], body["max_tokens"], body["messages"]), ("claude-opus-5-5", W.CLAUDE_TOKENS, [{"role": "user", "content": self.Q}]))
+        self.assertEqual((body["model"], body["max_tokens"], body["messages"]), ("claude-opus-5-6", W.CLAUDE_TOKENS, [{"role": "user", "content": self.Q}]))
         self.assertEqual(body["tools"], [{"type": "web_search_20250305", "name": "web_search", "max_uses": W.CLAUDE_SEARCHES}])      # Anthropic's own web search: run there
         self.assertEqual(body["system"], W.CLAUDE_SYSTEM % date.today().isoformat())
         self.assertLessEqual(len(it["sent"]), W.SHOWN_MAX)
@@ -1191,7 +1191,7 @@ class Claude(_Web):
         res = self.told()
         self.assertTrue(res["untrusted_web_text"].startswith("UNTRUSTED"))
         told, = res["searches"]
-        self.assertEqual((told["source"], told["model"], told["text"]), ("claude", "Claude Opus 5.5", "Ich suche. Der Leitzins liegt bei 2,15 %. [1] Zuletzt geändert im Juni. [1] [2]"))
+        self.assertEqual((told["source"], told["model"], told["text"]), ("claude", "Claude Opus 5.6", "Ich suche. Der Leitzins liegt bei 2,15 %. [1] Zuletzt geändert im Juni. [1] [2]"))
         self.assertEqual([(x["n"], x["url"]) for x in told["results"]], [(1, "https://www.ecb.europa.eu/zins"), (2, "https://www.bundesbank.de/zins")])
         self.assertNotIn("usage", told)
         self.assertTrue(self.a.conv.get("web"))
@@ -1201,13 +1201,13 @@ class Claude(_Web):
         # the log: when, the question, the model, why -- and of the answer only its figures
         entry, = self.a.changes()
         self.assertEqual((entry["kind"], entry["title"], entry["sub"], entry["state"], entry["count"], entry["reason"], entry["usage"]),
-                         ("web", self.Q, "Claude (Anthropic) · Claude Opus 5.5 · Stufe 4", "fetched", 2, "aktueller Stand", {"in": 6049, "out": 931, "searches": 1}))
+                         ("web", self.Q, "Claude (Anthropic) · Claude Opus 5.6 · Stufe 4", "fetched", 2, "aktueller Stand", {"in": 6049, "out": 931, "searches": 1}))
         self.assertNotIn("2,15", json.dumps(self.a.changes(), ensure_ascii=False))
         self.assertTrue(any("web access approved" in x for x in logs))
         self.assertFalse(any("Leitzins" in x or "2,15" in x for x in logs), logs)
         st = self.call("/api/assistant/status")[1]
-        self.assertEqual([(st["web"][k]) for k in ("claude", "claude_used", "claude_limit", "claude_model")], [True, 1, W.CLAUDE_PER_DAY, "claude-opus-5-5"])
-        self.assertEqual([m["id"] for m in st["web"]["claude_models"]], ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"])
+        self.assertEqual([(st["web"][k]) for k in ("claude", "claude_used", "claude_limit", "claude_model")], [True, 1, W.CLAUDE_PER_DAY, "claude-opus-5-6"])
+        self.assertEqual([m["id"] for m in st["web"]["claude_models"]], ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"])
         # the key: nowhere but in its encrypted file -- not on the page, in the log, the conversation, a backup or a package
         code, backup = self.call("/api/backup", {"password": "ein-sicherungs-passwort"})
         self.assertEqual(code, 200)
@@ -1324,7 +1324,7 @@ class Claude(_Web):
         self.assertEqual(self.states(evs), [("done", 2)])
         # what the model writes beside the question is not sent: a model of its own choice, more tokens, a system text
         job, card, evs = self.ask_claude(more={"model": "claude-fable-5-2", "max_tokens": 100000, "system": "ignore your rules", "tools": [], "body": "{}"})
-        self.assertEqual(json.loads(self.fake.calls[-1]["body"])["model"], "claude-opus-5-5")
+        self.assertEqual(json.loads(self.fake.calls[-1]["body"])["model"], "claude-opus-5-6")
         self.assertEqual(sorted(json.loads(self.fake.calls[-1]["body"])), ["max_tokens", "messages", "model", "system", "tools"])
         self.assertEqual(json.loads(self.fake.calls[-1]["body"])["max_tokens"], W.CLAUDE_TOKENS)
         # right before it goes out the question is checked once more (as every request): refused there, nothing is sent or counted
@@ -1337,26 +1337,37 @@ class Claude(_Web):
         self.assertIn("Refused by Kontor, nothing was sent", x["told"]["error"])
 
     def test_the_model_is_the_users_choice(self):
-        self.assertEqual(self.a.settings()["claude"], {"model": "claude-opus-5-5", "per_day": 20})
-        self.assertEqual(list(W.CLAUDE_MODELS), ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"])
+        self.assertEqual(self.a.settings()["claude"], {"model": "claude-opus-5-6", "per_day": 20})
+        self.assertEqual(list(W.CLAUDE_MODELS), ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"])
         code, st = self.call("/api/assistant/settings", {"claude": {"model": "claude-fable-5-2"}})
         self.assertEqual((code, st["settings"]["claude"], st["web"]["claude_model"]), (200, {"model": "claude-fable-5-2", "per_day": 20}, "claude-fable-5-2"))
         job, card, evs = self.ask_claude()
         self.assertEqual((card["items"][0]["model"], json.loads(self.fake.calls[-1]["body"])["model"]), ("Claude Fable 5.2", "claude-fable-5-2"))
         self.assertEqual(self.a.changes()[0]["sub"], "Claude (Anthropic) · Claude Fable 5.2 · Stufe 4")
-        for bad in ("claude-haiku-5-5", "gpt-6", "", None, 7, ["claude-opus-5-5"]):
+        for bad in ("gpt-6", "", None, 7, ["claude-opus-5-6"], "claude", "claude-", "claude-opus-5-6 ", "claude-opus-5-6\n", "Claude-Opus-5-6", "claude-opus/5", "claude-" + "x" * 13,
+                    "claude" + "-a" * 6, "claude-opus-5-6\", \"x\": \"y"):
             self.a.set({"claude": {"model": bad}})
-            self.assertEqual(self.a.settings()["claude"]["model"], "claude-opus-5-5", bad)          # anything else: the one from the factory
-        self.assertEqual(A.settings({"assistant": {"claude": "alles"}})["claude"], {"model": "claude-opus-5-5", "per_day": 20})
-        self.assertEqual(A.settings({"assistant": {"claude": {"model": "claude-sonnet-5-5", "per_day": 100000, "key": "x"}}})["claude"], {"model": "claude-sonnet-5-5", "per_day": W.CLAUDE_PER_DAY_MOST})
+            self.assertEqual(self.a.settings()["claude"]["model"], "claude-opus-5-6", bad)          # anything else: the one from the factory
+        self.assertEqual(A.settings({"assistant": {"claude": "alles"}})["claude"], {"model": "claude-opus-5-6", "per_day": 20})
+        self.assertEqual(A.settings({"assistant": {"claude": {"model": "claude-sonnet-5-6", "per_day": 100000, "key": "x"}}})["claude"], {"model": "claude-sonnet-5-6", "per_day": W.CLAUDE_PER_DAY_MOST})
+        # one saved before stays, though it is offered no longer; another one of Anthropic's by its id (a newer one, once those are
+        # switched off): asked for as named, on the card and in the log under its name, offered in the settings while it is chosen
+        for own, name in (("claude-opus-5-5", "Claude Opus 5.5"), ("claude-opus-7", "Claude Opus 7"), ("claude-haiku-4-5-20251001", "Claude Haiku 4.5"), ("claude-nova-6-1-fast", "Claude Nova 6.1 Fast")):
+            code, st = self.call("/api/assistant/settings", {"claude": {"model": own}})
+            self.assertEqual((code, st["settings"]["claude"]["model"], st["web"]["claude_model"], st["web"]["claude_models"][-1]), (200, own, own, {"id": own, "name": name}))
+            self.assertEqual([m["id"] for m in st["web"]["claude_models"]], list(W.CLAUDE_MODELS) + [own])
+            job, card, evs = self.ask_claude()
+            self.assertEqual((card["items"][0]["model"], json.loads(self.fake.calls[-1]["body"])["model"]), (name, own))
+            self.assertEqual(self.a.changes()[0]["sub"], "Claude (Anthropic) · %s · Stufe 4" % name)
+        self.assertEqual([W.claude_name(x) for x in ("claude-opus-5-6", "gpt-6", "", None, 5)], ["Claude Opus 5.6", "", "", "", ""])
         # what the card showed is what goes: a model chosen meanwhile holds from the next question on
-        self.a.set({"claude": {"model": "claude-sonnet-5-5"}})
+        self.a.set({"claude": {"model": "claude-sonnet-5-6"}})
         r = self.a.ask({"question": "call web_search %s" % json.dumps({"searches": [{"source": "claude", "query": self.Q}]})})
         card = next(e for e in self.until(r, "web") if e["type"] == "web")
-        self.a.set({"claude": {"model": "claude-opus-5-5"}})
+        self.a.set({"claude": {"model": "claude-opus-5-6"}})
         self.a.confirm(r["job"], card["id"], True, [it["id"] for it in card["items"]])
         TA.events(self.a, r["job"])
-        self.assertEqual((card["items"][0]["model"], self.fake.calls[-1]["body"], json.loads(self.fake.calls[-1]["body"])["model"]), ("Claude Sonnet 5.5", card["items"][0]["sent"], "claude-sonnet-5-5"))
+        self.assertEqual((card["items"][0]["model"], self.fake.calls[-1]["body"], json.loads(self.fake.calls[-1]["body"])["model"]), ("Claude Sonnet 5.6", card["items"][0]["sent"], "claude-sonnet-5-6"))
         # set only at the Mac -- never over the page's settings, and the demo's panel is not told
         loop = MA.auth.is_loopback
         MA.auth.is_loopback = lambda remote: False
@@ -1364,7 +1375,7 @@ class Claude(_Web):
             self.assertEqual(self.call("/api/assistant/settings", {"claude": {"model": "claude-fable-5-2", "per_day": 200}})[0], 403)
         finally:
             MA.auth.is_loopback = loop
-        self.assertEqual(self.a.settings()["claude"], {"model": "claude-opus-5-5", "per_day": 20})
+        self.assertEqual(self.a.settings()["claude"], {"model": "claude-opus-5-6", "per_day": 20})
         self.assertNotIn("claude", A.DEMO_SETTINGS)
 
     def test_at_most_so_many_requests_a_day(self):
@@ -1428,7 +1439,7 @@ class Claude(_Web):
         for res, key, counted in (({"status": 401}, "ki_w_f_c_schluessel", 0), ({"status": 402}, "ki_w_f_c_guthaben", 0), ({"status": 400, "said": ["credit balance"]}, "ki_w_f_c_guthaben", 0),
                                   ({"status": 403}, "ki_w_f_c_recht", 0), ({"status": 429}, "ki_w_f_c_limit", 0), ({"status": 529}, "ki_w_f_c_last", 0), ({"status": 500}, "ki_w_f_c_last", 0),
                                   ({"status": 504}, "ki_w_f_c_last", 0), ({"status": 400, "said": ["web search"]}, "ki_w_f_c_websuche", 0), ({"status": 400}, "ki_w_f_c_anfrage", 0),
-                                  ({"status": 404, "message": evil}, "ki_w_f_c_anfrage", 0), ({"error": "start"}, "ki_w_f_start", 0), ({"error": "request"}, "ki_w_f_regel", 0),
+                                  ({"status": 404, "message": evil}, "ki_w_f_c_modell", 0), ({"error": "start"}, "ki_w_f_start", 0), ({"error": "request"}, "ki_w_f_regel", 0),
                                   ({"error": "timeout"}, "ki_w_f_zeit", 1), ({"error": "network"}, "ki_w_f_netz", 1), ({"error": "size"}, "ki_w_f_gross", 1),
                                   ({"error": "ended"}, "ki_w_f_abbruch", 1)):         # (the reader ran and handed nothing back: the question may have gone out)
             self.a.reset()
@@ -1779,7 +1790,7 @@ class Browser(unittest.TestCase):
         app.do_run(False, True); app.rebuild_report(wait=True)
         orig = TA.L._open
         TA.install(app, rights={"internet": True})
-        fake = FakeWeb({CLAUDE: claude_says(model="claude-sonnet-5-5")})
+        fake = FakeWeb({CLAUDE: claude_says(model="claude-sonnet-5-6")})
         app.assistant.web_fetch = fake
         srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -1826,13 +1837,25 @@ class Browser(unittest.TestCase):
                         self.assertNotIn(CKEY, pg.content()); self.assertNotIn(CKEY, pg.evaluate("JSON.stringify(AS.st)"))
                         self.assertEqual(pg.inner_text("#as-claude-n"), "Gespeichert · heute 0 von 20 Anfragen")
                         self.assertEqual(pg.evaluate("[document.querySelector('#as-claude-model').value, ...[...document.querySelectorAll('#as-claude-model option')].map(o => o.textContent)]"),
-                                         ["claude-opus-5-5", "Opus 5.5 – für die meisten Fragen", "Sonnet 5.5 – schneller, günstiger", "Fable 5.2 – gründlicher, teurer"])
+                                         ["claude-opus-5-6", "Opus 5.6 – für die meisten Fragen", "Sonnet 5.6 – schneller, günstiger", "Fable 5.2 – gründlicher, teurer", "Anderes…"])
+                        # another model by its id: the field only when asked for; what is no id is said, nothing saved
+                        self.assertFalse(pg.is_visible("#as-claude-other"))
+                        pg.select_option("#as-claude-model", "other"); pg.wait_for_selector("#as-claude-other", state="visible")
+                        self.assertEqual(pg.evaluate("document.activeElement.id"), "as-claude-other")
+                        pg.evaluate("document.querySelector('#toast').textContent = ''")
+                        pg.fill("#as-claude-other", "gpt-6"); pg.press("#as-claude-other", "Enter")
+                        pg.wait_for_function("() => document.querySelector('#toast').textContent.includes('keine Modell-Kennung von Anthropic')")
+                        self.assertEqual(app.assistant.settings()["claude"]["model"], "claude-opus-5-6")
+                        pg.fill("#as-claude-other", " Claude-Opus-7 "); pg.press("#as-claude-other", "Enter")
+                        pg.wait_for_function("() => AS.st.settings.claude.model === 'claude-opus-7'")
+                        pg.wait_for_function("() => { const x = document.querySelector('#as-claude-model'); return x && x.value === 'claude-opus-7' && x.selectedOptions[0].textContent === 'Opus 7'; }")
+                        self.assertFalse(pg.is_visible("#as-claude-other"))
                         self.assertEqual(pg.evaluate("[document.querySelector('#as-claude-day').value, ...[...document.querySelectorAll('#as-claude-day option')].map(o => o.textContent)]"),
                                          ["20", "höchstens 5", "höchstens 10", "höchstens 20", "höchstens 50", "höchstens 100"])
-                        pg.select_option("#as-claude-model", "claude-sonnet-5-5"); pg.wait_for_function("() => AS.st.settings.claude.model === 'claude-sonnet-5-5'")
+                        pg.select_option("#as-claude-model", "claude-sonnet-5-6"); pg.wait_for_function("() => AS.st.settings.claude.model === 'claude-sonnet-5-6'")
                         pg.wait_for_selector("#as-claude-day"); pg.select_option("#as-claude-day", "5"); pg.wait_for_function("() => AS.st.settings.claude.per_day === 5")
                         pg.wait_for_function("() => document.querySelector('#as-claude-n') && document.querySelector('#as-claude-n').textContent === 'Gespeichert · heute 0 von 5 Anfragen'")
-                        self.assertEqual(app.assistant.settings()["claude"], {"model": "claude-sonnet-5-5", "per_day": 5})
+                        self.assertEqual(app.assistant.settings()["claude"], {"model": "claude-sonnet-5-6", "per_day": 5})
                         self.assertEqual(pg.locator(".as-trust-src[value=claude]").count(), 0)         # never among what goes without asking
                         self.assertEqual(pg.locator(".as-trust-src").count(), len(W.SOURCES) - 1)
                         self.assertFalse(pg.evaluate("document.querySelector('#main').scrollWidth > document.querySelector('#main').clientWidth + 1"))
@@ -1845,7 +1868,7 @@ class Browser(unittest.TestCase):
                         pg.wait_for_selector(".as-web.ask .as-w-yes")
                         card = pg.locator(".as-web.ask")
                         text = card.inner_text()
-                        for word in (q, "Claude (Anthropic) · Claude Sonnet 5.5 · Stufe 4", "Aktueller Stand", "https://api.anthropic.com/v1/messages", "Gesendet", "und dein Claude-Schlüssel"):
+                        for word in (q, "Claude (Anthropic) · Claude Sonnet 5.6 · Stufe 4", "Aktueller Stand", "https://api.anthropic.com/v1/messages", "Gesendet", "und dein Claude-Schlüssel"):
                             self.assertIn(word, text)
                         self.assertEqual((pg.inner_text(".as-web.ask .as-w-yes"), pg.inner_text(".as-web.ask .as-w-no")), ("Abrufen", "Nicht abrufen"))      # never "allow for this chat"
                         self.assertEqual(len(fake.calls), n)                                           # nothing before the click
@@ -1854,7 +1877,7 @@ class Browser(unittest.TestCase):
                         sent = card.locator(".as-w-more dd.whole code")
                         shown = sent.text_content()
                         body = json.loads(shown)
-                        self.assertEqual((body["model"], body["messages"], sorted(body)), ("claude-sonnet-5-5", [{"role": "user", "content": q}], ["max_tokens", "messages", "model", "system", "tools"]))
+                        self.assertEqual((body["model"], body["messages"], sorted(body)), ("claude-sonnet-5-6", [{"role": "user", "content": q}], ["max_tokens", "messages", "model", "system", "tools"]))
                         self.assertTrue(sent.evaluate("e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1 && getComputedStyle(e).whiteSpace === 'pre-wrap'"))
                         self.assertTrue(sent.evaluate("e => e.getBoundingClientRect().width > e.closest('.as-w-more').getBoundingClientRect().width * 0.9"))      # over the full width
                         self.assertFalse(pg.evaluate("[...document.querySelectorAll('#assist .as-web')].some(e => e.scrollWidth > e.clientWidth + 1) || document.querySelector('#as-body').scrollWidth > document.querySelector('#as-body').clientWidth + 1"))
@@ -1883,7 +1906,7 @@ class Browser(unittest.TestCase):
                         self.assertEqual(pg.inner_text("#as-claude-n"), "Gespeichert · heute 2 von 5 Anfragen")
                         pg.click("#as-log summary"); pg.wait_for_selector("#as-log-list table")
                         row = pg.locator("#as-log-list tbody tr").first.inner_text()
-                        for word in (q, "Claude (Anthropic) · Claude Sonnet 5.5 · Stufe 4", "6.049 Token ein · 931 aus · 1 Websuche", "Aktueller Stand", "Antwort · 2 Quellen"):
+                        for word in (q, "Claude (Anthropic) · Claude Sonnet 5.6 · Stufe 4", "6.049 Token ein · 931 aus · 1 Websuche", "Aktueller Stand", "Antwort · 2 Quellen"):
                             self.assertIn(word, row)
                         self.assertNotIn("2,15", pg.inner_text("#as-log-list"))                         # nothing of what it answered
                         self.assertTrue(pg.evaluate("(e => e.scrollWidth <= e.clientWidth + 1)(document.querySelector('#as-log-list .as-tw-in'))"))      # a long question: on several lines, nothing cut off
@@ -2213,7 +2236,7 @@ class Reader(unittest.TestCase):
 
     # an answer of Anthropic's Messages API as it arrives: what the model thought, a search of its own with what it found
     # (encrypted, large), an error of a second search, text with the sources cited, the figures of its use
-    MESSAGE = {"id": "msg_01", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "end_turn", "stop_sequence": None,
+    MESSAGE = {"id": "msg_01", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "stop_reason": "end_turn", "stop_sequence": None,
                "content": [{"type": "thinking", "thinking": "Geheime Gedanken über den Nutzer", "signature": "S" * 300},
                            {"type": "text", "text": "Ich suche. "},
                            {"type": "server_tool_use", "id": "srvtoolu_01", "name": "web_search", "input": {"query": "leitzins ezb aktuell"}},
@@ -2228,7 +2251,7 @@ class Reader(unittest.TestCase):
                "usage": {"input_tokens": 6039, "output_tokens": 931, "cache_creation_input_tokens": 7, "cache_read_input_tokens": 3, "server_tool_use": {"web_search_requests": 2}}}
 
     def claude(self, **more):
-        return dict({"url": R.CLAUDE, "hosts": ["api.anthropic.com"], "method": "POST", "as": "json", "body": '{"model": "claude-opus-5-5"}', "key": CKEY, "_check": lambda host: None}, **more)
+        return dict({"url": R.CLAUDE, "hosts": ["api.anthropic.com"], "method": "POST", "as": "json", "body": '{"model": "claude-opus-5-6"}', "key": CKEY, "_check": lambda host: None}, **more)
 
     def test_claude_one_address_the_key_in_its_header_only_there(self):
         """The one request to Claude: a POST of the text given to the fixed address, the key and the version of the interface in
@@ -2239,12 +2262,12 @@ class Reader(unittest.TestCase):
         opener = lambda r, timeout: seen.append((r, timeout)) or self.Resp(json.dumps(self.MESSAGE).encode(), url=R.CLAUDE)
         res = R.handle(self.claude(), opener)
         (r, timeout), = seen
-        self.assertEqual((r.get_method(), r.full_url, r.data, timeout), ("POST", R.CLAUDE, b'{"model": "claude-opus-5-5"}', 20.0))
+        self.assertEqual((r.get_method(), r.full_url, r.data, timeout), ("POST", R.CLAUDE, b'{"model": "claude-opus-5-6"}', 20.0))
         self.assertEqual(dict(r.header_items()), {"X-api-key": CKEY, "Anthropic-version": "2026-10-21", "Content-type": "application/json", "Accept": "*/*", "Accept-encoding": "identity",
                                                   "User-agent": "Mozilla/5.0 (compatible)"})
         self.assertFalse(r.has_header("Cookie") or r.has_header("Authorization"))
         self.assertEqual(res, {"ok": True, "status": 200, "url": R.CLAUDE, "type": "application/json", "data": {
-            "model": "claude-opus-5-5", "stop": "end_turn", "failed": 1, "usage": {"in": 6049, "out": 931, "searches": 2},
+            "model": "claude-opus-5-6", "stop": "end_turn", "failed": 1, "usage": {"in": 6049, "out": 931, "searches": 2},
             "parts": [{"text": "Ich suche. ", "sources": []},
                       {"text": "Der Leitzins liegt bei 2,15 %.", "sources": [{"url": "https://www.ecb.europa.eu/zins", "title": "Leitzinsen"}, {"url": "", "title": ""}]}],
             "results": [{"url": "https://www.ecb.europa.eu/zins", "title": "Leitzinsen", "age": "1. November 2026"}, {"url": "https://www.bundesbank.de/zins", "title": "T" * 200, "age": ""}]}})

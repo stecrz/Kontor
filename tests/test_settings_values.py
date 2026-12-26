@@ -50,6 +50,9 @@ PLACES = {("receipts", "folder"), ("ui", "tls_cert"), ("ui", "tls_key")}
 # a key that names one thing of a world (an account, a category, a list's place): the same setting in every world
 SPECIFIC = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-|\\| \| |^dw\d+$|^k\d+$|^b\d+$")
 # the pages that change settings -- what each takes from the request is read from the service's code
+# the model a question to Claude goes to: ids of Anthropic's (kept as named), and what is none (the one from the factory holds)
+CLAUDE_IDS = ("claude-opus-5-6", "claude-opus-5-5", "claude-nova-7", "claude-haiku-4-5-20251001", "claude", "claude-", "claude--5", "claude-opus-5-6\n", "Claude-Opus-5-6",
+              "claude-opus-5-6\", \"max_tokens\": 9", "claude-" + "x" * 13, "claude" + "-a" * 6, "gpt-6", "claude-ömega-1", "claude-१")
 PAGES = ("/api/plan", "/api/assistant/settings", "/api/categories/positions", "/api/categories/areas", "/api/language", "/api/sync", "/api/deadlines")
 
 
@@ -167,6 +170,7 @@ class Settings:
                 fields |= set(self.run.app.assistant.settings())          # each of its settings by name
             for field in sorted(fields):
                 out += [(page, (field,), v) for v in VALUES + [MISSING]]
+        out += [("/api/assistant/settings", ("claude",), {"model": v}) for v in CLAUDE_IDS]
         return out
 
     def one(self, kind, path, value):
@@ -186,6 +190,9 @@ class Settings:
                 acc = next((a["uuid"] for a in self.w.accounts if not a["group"]), "")
                 body = dict({"account": acc}, **body)
             code, r = self.call(kind, body, what)
+            if path == ("claude",) and isinstance(value, dict) and "model" in value:       # (kept as named where it is an id of Anthropic's)
+                named = re.fullmatch("claude(-[a-z0-9]{1,12}){1,5}", value["model"], re.ASCII)
+                self.t.assertEqual((code, app.assistant.settings()["claude"]["model"]), (200, value["model"] if named else "claude-opus-5-6"), what)
         self.after(what)
 
     def after(self, what):
@@ -576,6 +583,12 @@ class EveryValue(unittest.TestCase):
         """The pages' fields come from the service's code: each page names some, the planning its main ones."""
         for page in PAGES:
             self.assertTrue(page_fields(page), page)
+        s = Settings(self, D.World("voll"))                  # (every run: the ids of Claude's models -- the rest is a sample by day)
+        try:
+            for v in ("claude-opus-5-5", "claude-nova-7", "claude-opus-5-6\n", "gpt-6"):
+                s.one("/api/assistant/settings", ("claude",), {"model": v})
+        finally:
+            s.close()
         self.assertTrue({"parameter", "loans", "event"} <= set(page_fields("/api/plan")), page_fields("/api/plan"))
         self.assertTrue({"rights", "web_trusted"} <= set(page_fields("/api/assistant/settings")), page_fields("/api/assistant/settings"))
 

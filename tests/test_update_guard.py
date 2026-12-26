@@ -864,7 +864,9 @@ class Program(unittest.TestCase):
             ("more than the question in the request", "src/assistant/web_search.py", swap(b'            "messages": [{"role": "user", "content": question}],\n', b'            "messages": [{"role": "user", "content": question}], "metadata": {"user_id": model},\n')),
             ("a question to Claude not checked", "src/assistant/web_search.py", swap(b"        p.update(query=q, check=q, url=CLAUDE_URL, ", b'        p.update(query=q, check="", url=CLAUDE_URL, ')),
             ("more handed to the reader beside the key", "src/assistant/web_search.py", swap(b"body=p[\"body\"], key=key, timeout=CLAUDE_SECONDS", b"body=p[\"body\"], key=key, headers={\"Accept-Language\": key}, timeout=CLAUDE_SECONDS")),
-            ("any model to choose", "src/assistant/web_search.py", swap(b'CLAUDE_MODELS = {"claude-opus-5-5": "Claude Opus 5.5", ', b'CLAUDE_MODELS = {"other": "Other", "claude-opus-5-5": "Claude Opus 5.5", ')),
+            ("any model to choose", "src/assistant/web_search.py", swap(b'CLAUDE_MODELS = {"claude-opus-5-6": "Claude Opus 5.6", ', b'CLAUDE_MODELS = {"other": "Other", "claude-opus-5-6": "Claude Opus 5.6", ')),
+            ("anything as the model", "src/assistant/web_search.py", swap(b'_CLAUDE_ID = re.compile(r"claude(?:-[a-z0-9]{1,12}){1,5}")', b'_CLAUDE_ID = re.compile(r".*")')),
+            ("a model not the one set", "src/assistant/web_search.py", swap(b'_CLAUDE_ID.fullmatch(value) else next(iter(CLAUDE_MODELS))', b'_CLAUDE_ID.fullmatch(value) else value')),
             # in the assistant
             ("changes after web text", "src/assistant/assistant.py", swap(b'        if job.conv is not None and job.conv.get("web"):', b'        if job.conv is not None and job.conv.get("no"):')),
             ("everything trusted", "src/assistant/assistant.py", swap(b'        return p["source"] in tw["sources"]', b"        return True")),

@@ -245,7 +245,8 @@ auto-bookings, create and change booking rules, file receipts given in the chat;
 **Internet** (default off): look things up, read only, per chat after a click – with the optional Tavily key, the sources trusted
 without asking ("Ohne Rückfrage") and further websites. **Claude-Schlüssel (optional)**: the user's own API key of Anthropic for
 questions to Claude (tier 4), typed once and never shown again – "Gespeichert · heute N von M Anfragen" counts today's questions
-against the day's limit; with a key **Claude-Modell** (Opus 5.5, Sonnet 5.5 or Fable 5.2: which model answers) and
+against the day's limit; with a key **Claude-Modell** (Opus 5.6, Sonnet 5.6 or Fable 5.2: which model answers; "Anderes…": another one by its id, such as
+a newer one once Anthropic switched these off) and
 **Claude-Anfragen je Tag** (the most questions that go out in a day, default 20). Claude is never among "Ohne Rückfrage": every
 question is asked on a card. Below the rights, "Nie": settings, access, updates, transfers, itself – no right opens these.
 

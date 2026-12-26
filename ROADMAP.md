@@ -164,6 +164,9 @@ anhängen – nie löschen.
   eigenen API-Schlüssel des Nutzers (API-Guthaben seines Claude-Abos), nie über ein Abo-Login –, als stärkere Internetsuche neben
   Tavily: Kontor sendet, vorher steht der volle Wortlaut auf der Karte (immer mit Klick, auch in einer erlaubten Unterhaltung),
   gefiltert gegen eigene Daten; die Antwort gilt als Text aus dem Internet. (umgesetzt in 3.17.15)
+  Selbst entschieden (zurückzunehmen auf Wunsch): Neben den eingebauten Modellen (jetzt Opus 5.6, Sonnet 5.6, Fable 5.2) kann der
+  Nutzer die Kennung eines anderen eintragen („Anderes…“) – Anthropic schaltet ältere Modelle ab, und die Stufe soll auch ohne
+  Kontor-Update nutzbar bleiben; ein früher gewähltes Modell bleibt gewählt. (umgesetzt in 3.18.405)
 - **Modelle verständlich** (Nutzer, 2026-11-23): Die Modellauswahl erklärt jedes Modell in einfachen Worten (schnell oder
   gründlich, wofür gut, Speicherbedarf, ob es auf diesem Mac läuft) und führt auch größere Modelle für stärkere Rechner.
   (umgesetzt in 3.17.9 – die verständliche Auswahl – und 3.17.29 – größere Modelle, auch in mehreren Dateien)
