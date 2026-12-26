@@ -3243,13 +3243,16 @@ class App:
                 self.bericht = {"as_of": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f"), "duration": round(time.time() - t0, 1),
                                 "error": None if ok else err, "reason": ", ".join(reasons)}
                 self.rebuild_cv.notify_all()
-            if ok and rules:
+            if ok:
                 try:
-                    if self._apply_rules(after_report=True) is None:          # (the report knows which bookings are transfers: your rules' turn)
+                    if not rules:
+                        self._rules_look()               # (they enter nothing now, but whether one rests is said at once)
+                    elif self._apply_rules(after_report=True) is None:          # (the report knows which bookings are transfers: your rules' turn)
                         with self.rebuild_cv:
                             self.rebuild_rules = self.rebuild_rules or self.rebuild_pending          # (another one follows already: after that one)
                 except Exception:  # pragma: no cover - the service keeps running
                     log.exception("Category rules")
+            if ok and rules:
                 self.warm_categories()                   # (the transfers it paired: the list under Kategorisieren follows)
 
     def request_rebuild(self, grund: str = "", rules: bool = False) -> None:
@@ -5534,6 +5537,17 @@ class App:
         except Exception:                                # (a file that does not open, a full disk: the next sync tries again)
             self.rules_due = True
             raise
+
+    def _rules_look(self) -> None:
+        """How many of your rules rest (said under Offenes) -- only looked at: nothing is entered, nothing kept."""
+        if self.ledger is None or not self.categories_raw or not self.store.is_open:
+            return
+        kat = categorize.load(self.store)
+        on = [r["id"] for r in category_rules.listed(kat) if r["on"]]
+        if on:
+            categorize.follow_renamed(kat, self.categories_now())
+            now = category_rules.look(kat, self.ledger, **self._rules_ask())
+        self._rules_rest = sum(1 for i in on if now[i]["rest"])
 
     def _rules_catch_up(self) -> None:
         """What came with a look from another device, or could not be entered then: your rules' turn at a sync of the Mac that found
