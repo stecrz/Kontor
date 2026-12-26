@@ -2,8 +2,8 @@
 The bookkeeping files of the companies (every active area that is not private): trial balance (SuSa, Summen- und Saldenliste),
 short-term income statement (BWA) and statement of values (Wertenachweis) as the accountant hands them out – CSV, Excel or PDF, one
 company and one period per file. Kontor reads them at the Mac, keeps them encrypted, and checks them against themselves; nothing here
-changes MoneyMoney or, so far, any other figure in Kontor. Two views: the list per company, and one file ("‹ Alle Dateien" leads
-back). Amounts in €; a balance is marked S (Soll, debit) or H (Haben, credit) as the accountant writes it. No figure is ever
+changes MoneyMoney or, so far, any other figure in Kontor. Tabs: "Dateien" (the list per company; one opened shows that file,
+"‹ Alle Dateien" leads back) and "Bilanz und GuV" (both out of a company's trial balance). Amounts in €; a balance is marked S (Soll, debit) or H (Haben, credit) as the accountant writes it. No figure is ever
 guessed: a line that is not certain is counted nowhere until the user confirms or enters it.
 
 ## accounting.files — Dateien
@@ -45,3 +45,41 @@ the statement in every period the file has as a column, costs positive; "Rechnun
 Betriebsergebnis), else by how much not. Wertenachweis: each account with its figures, under the item of the balance sheet or income
 statement it belongs to. "ohne Zeitraum": headings of columns whose period nobody can tell from the file (or that repeat a day already read) – their
 figures are not read.
+
+## accounting.statement — Bilanz und GuV
+The company's balance sheet and income statement for the month chosen ("Stand", the newest first), out of the trial balance that counts for
+it. Every account belongs to one item, by the standard chart of accounts (Kontenrahmen SKR03 or SKR04, recognised by the names of the
+accounts, or as the user chose) or as the user assigned it. Without a trial balance there is nothing to show: a BWA has no balance sheet.
+"Geschäftsjahr ab" = the month the company's business year begins with: from there the income statement runs. January, or what the file
+says, unless the user chose a month.
+
+## accounting.source — Quelle
+The file these figures come from, and when it was loaded; the link opens it.
+
+## accounting.balance-check — Abstimmung
+Aktiva = everything the company owns, Passiva = equity (with the result of the current year) plus debts, Abweichung = Aktiva minus Passiva:
+0 when it adds up. Ergebnis = profit or loss since the beginning of the business year. Below, only what applies, each with its amount: lines of the file
+that do not count yet (not read for sure), debit and credit of the file differing, accounts without an item, accounts carried forward
+(class 9) that do not cancel out – together exactly the difference; besides: customers' or suppliers' accounts that do not add up to the collective
+account, a deficit (debts larger than what there is), and a heading that names a shorter period than the income accounts run (they run
+since the business year began, or debit and credit would not agree).
+
+## accounting.proof — Wertenachweis
+Each statement of values of the same month held against the trial balance: the accounts whose amounts differ, both figures and the
+difference (its sign left out: a statement of values prints debts and income without one).
+
+## accounting.unplaced — Konten ohne Posten
+Accounts the chart of accounts leaves free (or every account, while no chart is known), with their balance: they stand in no item until the
+user chooses one; it then holds for every period of the company.
+
+## accounting.balance — Bilanz
+Aktiva and Passiva in the order of the law (HGB § 266): each item with the sum of its accounts, ▸ shows them, ✎ assigns one to another item ("von
+dir" marks those). A deduction is negative. A bank account overdrawn is a debt to the bank, each account by itself; input and output tax
+together are one claim on or debt to the tax office, clearing accounts likewise. Personal accounts of customers and suppliers are the detail of the collective
+accounts and are not counted twice. "Ergebnis des laufenden Jahres" is the result of the income statement below.
+
+## accounting.income — Gewinn- und Verlustrechnung
+Since the beginning of the business year, total cost method (HGB § 275), costs negative. Rohertrag = Umsatzerlöse + Bestandsveränderung +
+aktivierte Eigenleistungen − Materialaufwand; Betriebsergebnis = Rohertrag + sonstige Erträge − Personal − Abschreibungen − sonstige
+Aufwendungen; Ergebnis nach Steuern = that plus income from investments and interest minus interest and taxes on income; Jahresergebnis =
+minus other taxes (such as car tax).

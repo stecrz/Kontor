@@ -114,7 +114,7 @@ Dateien: access.py, storage.py
   aufgeklappte Depots, MoneyMoneys Kennung des Kontos (`test_e2e.PageLogicBrowserTest`).
 
 ## Buchhaltungsdateien
-Dateien: accounting.py, accounting_files.py, service.py (_buchhaltung)
+Dateien: accounting.py, accounting_files.py, statement.py, service.py (_buchhaltung)
 
 - Nur Dateien, die der Nutzer lädt (CSV, Excel, PDF; höchstens 15 MB, 2.000 Dateien) – kein Abruf, kein Weg nach außen. CSV und Excel
   liest Kontor selbst (`table_text`, dessen Grenzen), eine PDF nur der abgeschirmte Helfer der Texterkennung
@@ -128,7 +128,9 @@ Dateien: accounting.py, accounting_files.py, service.py (_buchhaltung)
 - Sicherung: eigener Teil, beim Zurückspielen ganz geprüft (`backup_form`: Kennungen, Formen, Größe entpackt, SHA-256) oder die ganze
   Sicherung abgelehnt; passt nicht alles hinein, fehlen Originale und Kontor sagt wie viele. Zurücksetzen und Deinstallieren löschen
   alles.
-- Eine Zahl, die nicht sicher gelesen ist, zählt nirgends, bis der Nutzer sie bestätigt oder einträgt (`unsure`).
+- Eine Zahl, die nicht sicher gelesen ist, zählt nirgends, bis der Nutzer sie bestätigt oder einträgt (`unsure`). Bilanz und GuV daraus
+  sind reine Rechnung im Speicher; behalten werden je Gesellschaft nur Kontenrahmen und Zuordnungen des Nutzers (`area_form`: feste Werte,
+  Kontonummern aus Ziffern), auch aus einer Sicherung nur in dieser Form.
 
 ## Demo
 Dateien: demo.py, service.py (DemoApp)

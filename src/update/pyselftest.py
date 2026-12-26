@@ -31,7 +31,7 @@ def parts() -> None:
         import kept
         import web_reader, web_search, webauthn, devices, qr, vat, vat_rent
         import quick_find
-        import accounting, accounting_files, skr
+        import accounting, accounting_files, skr, statement
 
 
 def certificates_and_database() -> dict:

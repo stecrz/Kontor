@@ -1266,6 +1266,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.books and len(self.problems) < 8 and random.Random("statement %d %d" % (self.c.seed, self.n)).random() < 0.15:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_statement(random.Random("statement way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.widths and len(self.problems) < 8 and random.Random("width %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -3301,6 +3309,71 @@ class Walk:
                 and not self.js("(m => !!m && m.done() && m.t === t('investitionen'))(MODULES.find(m => m.id === 'properties'))"):
             self.problem("Einrichtung: Schritt Investitionen nach „Neue Investition“ (%s) nicht erledigt oder anders benannt als die Seite" % kinds[i])
         self.count["Neue Investition"] = self.count.get("Neue Investition", 0) + 1
+        self.settle()
+
+    def do_statement(self, rnd):
+        """Buchhaltung, Bilanz und GuV: a company, a month, items unfolded, accounts moved to other items and back, another chart. After each the
+        page shows what the service gives for the same company and month, and the difference is what stands below it."""
+        books = self.app.books
+        have = sorted({e["area"] for e in books.entries() if books.counting(e["area"])})
+        if not have:
+            return
+        self.js("location.hash = '#accounting/statement'")
+        ready = "S.tab === 'accounting' && S.sub === 'statement' && !document.querySelector('#main .loading') && !!document.querySelector('#bu-ent')"
+        if not self.until(ready, 8):
+            return self.problem("Bilanz und GuV öffnet nicht")
+        area = rnd.choice(have)
+        self.pg.select_option("#bu-ent", area, timeout=4000)
+        if not self.until("a => !!BU.st && BU.st.area === a && !!BU.st.now && document.querySelector('#bu-ent').value === a && !document.querySelector('#main .loading')", 8, area):
+            return self.problem("Bilanz und GuV: %s wird nicht gezeigt" % area)
+        for _ in range(rnd.randint(1, 5)):
+            self.snaps.clear(); self.latest.clear()      # (another company, month, item: not what stood there before)
+            self.settle(); self.check()
+            n = lambda sel: self.js("s => document.querySelectorAll(s).length", sel)
+            discs, moves, loose = n(".bu-st [data-bo]"), n(".bu-st .bu-move"), n(".bu-loose select")
+            what = rnd.choice(["chart", "month", "begins"] + ["open"] * 2 * bool(discs) + ["move"] * 3 * bool(moves) + ["loose"] * 2 * bool(loose))
+            self.note(what)
+            if what == "open":
+                self.pg.locator(".bu-st [data-bo]").nth(rnd.randrange(discs)).click(timeout=4000)
+            elif what in ("move", "loose"):
+                if what == "move":
+                    self.pg.locator(".bu-st .bu-move").nth(rnd.randrange(moves)).click(timeout=4000)
+                    if not self.until("!!document.querySelector('.bu-st select.bu-item')", 8):
+                        return self.problem("Bilanz: Stift öffnet keine Auswahl")
+                box = self.pg.locator(".bu-st select.bu-item" if what == "move" else ".bu-loose select").first
+                no, all_ = box.get_attribute("data-no"), self.js("[...document.querySelector('select.bu-item').options].map(o => o.value)")
+                to = rnd.choice(all_[1:] if what == "loose" else all_)
+                if box.input_value() == to:
+                    box.press("Escape") if what == "move" else None
+                    continue
+                box.select_option(to)
+                if not self.until("a => (BU.st.now.accounts[a[1]] || []).some(x => x.no === a[0]) || !BU.st.layout.assets.concat(BU.st.layout.claims, BU.st.layout.income).some(g => g[1].includes(a[1]))", 8, [no, to]):
+                    return self.problem("Bilanz: Konto %s steht nach der Wahl nicht unter %s" % (no, to))
+            elif what == "chart":
+                self.pg.select_option("#bu-chart", rnd.choice(["", "SKR03", "SKR04"]))
+            elif what == "begins":
+                month = rnd.randrange(13)
+                self.pg.select_option("#bu-begins", str(month))
+                if not self.until("m => BU.st.begins === m && (!m || !BU.st.now.from || +BU.st.now.from.slice(5) === m || BU.st.now.from >= BU.st.now.to)", 8, month):
+                    return self.problem("Bilanz und GuV: das Geschäftsjahr beginnt nach der Wahl nicht im Monat %d" % month)
+            else:
+                self.pg.select_option("#bu-to", index=rnd.randrange(n("#bu-to option")))
+            end = time.time() + 8
+            while True:
+                to = self.js("(document.querySelector('#bu-to') || {}).value")
+                want = service.accounting_statement(self.app, area, to or "")["now"]
+                got = self.js("""() => BU.st && BU.st.now ? [BU.st.now.id, BU.st.now.diff, BU.st.now.assets, BU.st.now.result, BU.st.now.loose.length, document.querySelectorAll('.bu-loose tr').length] : null""")
+                if got == [want["id"], want["diff"], want["assets"], want["result"], len(want["loose"]), len(want["loose"])] or (want["nothing"] and got and got[0] == want["id"]):
+                    break
+                if time.time() > end:
+                    return self.problem("Bilanz und GuV (%s): die Seite zeigt %s, Kontor hat %s" % (what, got, [want[k] for k in ("id", "diff", "assets", "result")]))
+                self.pg.wait_for_timeout(100)
+            if abs(want["diff"] - sum(want["off"].values())) > 0.02:
+                return self.problem("Bilanz: Abweichung %s nicht erklärt: %s" % (want["diff"], want["off"]))
+        self.snaps.clear(); self.latest.clear()
+        if self.ref:
+            self.ref["stale"] = True
+        self.count["Bilanz und GuV"] = self.count.get("Bilanz und GuV", 0) + 1
         self.settle()
 
     def do_books(self, rnd):

@@ -58,6 +58,9 @@ def accounting_files(app: App) -> list:
     out.append(app.books.add(areas[0], "BWA 2026-10.xlsx", W.as_excel(rows))["id"])
     text = "Summen- und Saldenliste August 2026\nKonto;Bezeichnung;Saldo A;Saldo B\n1200;Bank;18.500,00;21.250,00\n1400;Forderungen;7.900,00;6.400,00\n8400;Erlöse 19 % USt;-26.400,00;-27.650,00\n"
     out.append(app.books.add(areas[-1], "SuSa August 2026.csv", text.encode("utf-8"))["id"])
+    text = "Summen- und Saldenliste Juli 2026\nKonto;Bezeichnung;Saldo;S/H\n0800;Gezeichnetes Kapital;25.000,00;H\n1200;Bank;18.500,00;S\n1400;Forderungen;7.900,00;S\n1576;Abziehbare Vorsteuer 19 %;300,00;S\n5900;Projekt Lager;24.700,00;S\n8400;Erlöse 19 % USt;26.400,00;H\n"
+    app.books.add(areas[-1], "SuSa Juli 2026.csv", text.encode("utf-8"))
+    app.books.add(areas[-1], "Wertenachweis Juli 2026.csv", "Wertenachweis\nKonto;Bezeichnung;31.07.2026\n1200;Bank;18.500,00\n1400;Forderungen;7.950,00\n8400;Erlöse;26.400,00\n".encode("utf-8"))
     return out
 
 

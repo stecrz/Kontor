@@ -17,10 +17,12 @@ import secrets
 import threading
 import zlib
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import accounting_files as files
 import pdf_tables
+import skr
+import statement
 import table_text
 from i18n import tr
 from storage import Store, StoreDamaged, _names, _remove
@@ -33,6 +35,7 @@ MAX_FILES = 2000                                         # files in all at most
 MAX_FIXES = 3000                                         # lines of one file the user said something about
 MAX_BACKUP = 28 << 20                                    # characters of all of it in a backup, packed: what the files say first, then the files themselves, the newest first
 ID = re.compile(r"^[0-9a-f]{16}$")
+ITEMS = tuple(skr.POSTS) + tuple(skr.SIDED)              # what an account can belong to, as the user may set it
 LOCK = threading.RLock()                                 # the list and its files: one change at a time
 
 
@@ -78,6 +81,13 @@ def _fix_ok(src: Any, v: Any) -> bool:
         and (v.get("out") is True or (type(v.get("v")) is int and abs(v["v"]) <= files.MAX_CENTS)) and ("no" not in v or re.fullmatch(r"\d{3,9}", str(v["no"])) is not None)
 
 
+def area_form(area: Any, v: Any) -> bool:
+    """What the user said about a company's accounts, as Kontor writes it (also from a backup)."""
+    return isinstance(area, str) and 0 < len(area) <= 200 and isinstance(v, dict) and set(v) <= {"chart", "own", "begins"} and v.get("chart", "") in ("",) + skr.CHARTS \
+        and v.get("begins", 0) in range(13) and not isinstance(v.get("begins", 0), bool) and isinstance(v.get("own", {}), dict) and len(v.get("own", {})) <= MAX_FIXES \
+        and all(isinstance(n, str) and re.fullmatch(r"[1-9]\d{0,8}", n) is not None and p in ITEMS for n, p in v.get("own", {}).items())
+
+
 def summary(r: dict) -> dict:
     """What the list shows of a file, from what it says."""
     ask = "sheet" if r.get("which_sheet") else "columns" if r.get("which_columns") else "side" if r.get("which_side") else ""
@@ -86,7 +96,7 @@ def summary(r: dict) -> dict:
            "unsure": len(open_) + r.get("more_unsure", 0), "scan": bool(r.get("scan")), "title": str(r.get("title") or "")[:200], "ask": ask, **({"money": r["money"]} if r.get("money") else {})}
     if r["kind"] == "susa":
         c = r["checks"] if not r.get("empty") else {}
-        out.update(lines=len(r["lines"]) + len(r["personal"]), chart=r["chart"], diff=c.get("diff", 0), sums=c.get("sums", 0), sums_wrong=len(c.get("sums_wrong") or []),
+        out.update(lines=len(r["lines"]) + len(r["personal"]), chart=r["chart"], **({"named": r["named"]} if r.get("named") else {}), diff=c.get("diff", 0), sums=c.get("sums", 0), sums_wrong=len(c.get("sums_wrong") or []),
                    people=bool(r.get("people_only")))
     elif r["kind"] == "bwa":
         out.update(lines=len(r["rows"]), cols=len(r["cols"]), cols_ok=sum(1 for c in r["cols"] if c["ok"]), cols_wrong=sum(1 for c in r["cols"] if c["wrong"]))
@@ -170,6 +180,36 @@ def view(e: dict, r: dict) -> dict:
     return out
 
 
+def statement_view(e: dict, st: dict, proofs: List[Tuple[dict, dict]] = ()) -> dict:
+    """A statement for the page: euros, every amount in its item's own direction (a cost, a loss or a deduction negative); the accounts of
+    each item, customers and suppliers in one line. proofs: the company's statements of values (entry, reading), held against it."""
+    rows: Dict[str, List[dict]] = {}
+    many: Dict[tuple, List[int]] = {}
+    for a in st["accounts"]:
+        v = a["b"] * (statement.SIDES[skr.POSTS[a["post"]]] if a["post"] else 1)
+        if not a["post"] or not a["b"]:
+            continue
+        if a.get("person"):
+            many.setdefault((a["post"], "customers" if a["no"][0] in "123456" else "suppliers"), []).append(v)
+        else:
+            rows.setdefault(a["post"], []).append({"no": a["no"], "name": a["name"], "v": _eur(v), **({"own": True} if a["own"] else {}), **({"by_side": a["by_side"]} if a.get("by_side") else {})})
+    for (post, who), vs in many.items():
+        rows.setdefault(post, []).append({"people": who, "n": len(vs), "v": _eur(sum(vs))})
+    posts = {**st["posts"], "result": st["result"]}
+    sums = {k: sum(posts.get(i, 0) for i in items) for k, items in statement.ASSETS + statement.CLAIMS}
+    out = {"id": e["id"], "area": e["area"], "name": e["name"], "at": e["at"], "from": e["sum"]["from"], "to": e["sum"]["to"], "assumed": bool(e["sum"].get("assumed")), "named": e["sum"].get("named") or "",
+           "chart": st["chart"], "chart_by": st["chart_by"], "posts": {k: _eur(v) for k, v in posts.items()}, "sums": {k: _eur(v) for k, v in sums.items()},
+           "steps": {k: _eur(v) for k, v in statement.subtotals(st).items()}, "accounts": rows,
+           "loose": [{"no": a["no"], "name": a["name"], "v": _eur(a["b"])} for a in st["loose"] if a["b"]], "open": st["open"],
+           "off": {k: _eur(v) for k, v in st["off"].items()}, "nothing": not st["accounts"], "people": {**st["people"], "off": {k: _eur(v) for k, v in st["people"]["off"].items()}},
+           "claims": _eur(st["equity"] + st["liabilities"]), **{k: _eur(st[k]) for k in ("result", "assets", "equity", "liabilities", "diff")}, "proofs": []}
+    for pe, pr in proofs:
+        diff = statement.against(pr, e["sum"]["to"], st)
+        if diff is not None:
+            out["proofs"].append({"id": pe["id"], "name": pe["name"], "n": len(diff), "lines": [{"no": x["no"], "name": x["name"], "proof": _eur(x["proof"]), "susa": _eur(x["susa"]), "by": _eur(x["by"])} for x in diff[:SHOWN]]})
+    return out
+
+
 def _fix_eur(f: Optional[dict]) -> Optional[dict]:
     return None if not f else {"out": True} if f.get("out") else {"v": _eur(f.get("v")), **({"no": f["no"]} if f.get("no") else {})}
 
@@ -234,7 +274,7 @@ class Books:
         """What a file says, with what the user said about it: kept, and in short for the list."""
         said = e["said"]
         try:
-            r = files.read(book, e["name"], said.get("kind") or "", said.get("fixes"), e["at"][:7])
+            r = files.read(book, e["name"], said.get("kind") or "", said.get("fixes"), e["at"][:7], self._begins(e["area"]))
         except table_text.Unreadable as ex:
             raise _refused(ex)
         for k in ("from", "to"):
@@ -242,6 +282,11 @@ class Books:
                 r[k] = said[k]
         if said.get("to"):
             r["by"], r["assumed"] = "you", False
+        if said.get("from"):
+            r.pop("named", None)
+        elif said.get("to"):                             # (the end alone: since the business year began)
+            begins = self._begins(e["area"])
+            r["from"], r["assumed"] = files.year_of(said["to"], begins), not begins
         r["of"] = _mark(e)
         self.store.save(_part(e["id"], "read.json"), r)
         e["v"], e["sum"] = files.V, summary(r)
@@ -258,7 +303,7 @@ class Books:
                 try:
                     self._say(e, files.unpack(self.store.load(_part(e["id"], "json"))))
                 except (ValueError, KeyError, TypeError, StoreDamaged):      # its table does not read (or not in time): the file stays, and says nothing -- until it is opened again (read)
-                    e["v"], e["sum"] = files.V, {"kind": "", "from": "", "to": "", "by": "", "assumed": False, "empty": True, "unsure": 0, "broken": True}
+                    e.update(v=files.V, sum=dict(_BROKEN))
         self.store.save(INDEX, doc)
 
     def read(self, fid: str) -> dict:
@@ -266,6 +311,7 @@ class Books:
         with LOCK:
             self._read_again()
             e = self.of(fid)
+            keep = lambda **kv: self.store.update(INDEX, lambda doc: [x.update(kv) for x in doc.get("files") or [] if isinstance(x, dict) and x.get("id") == fid and _mark(x) == _mark(e)], {})
             try:
                 r = self.store.load_shared(_part(fid, "read.json"), None)
             except StoreDamaged:
@@ -274,9 +320,11 @@ class Books:
                 e = dict(e)
                 try:
                     r = self._say(e, files.unpack(self.store.load(_part(fid, "json"))))
-                except (ValueError, StoreDamaged):
+                except (ValueError, KeyError, TypeError, StoreDamaged):
+                    if e.get("sum") != _BROKEN:          # (it counts nowhere any more, and the list says so)
+                        keep(v=files.V, sum=dict(_BROKEN))
                     return {}
-                self.store.update(INDEX, lambda doc: [x.update(v=e["v"], sum=e["sum"]) for x in doc.get("files") or [] if isinstance(x, dict) and x.get("id") == fid and _mark(x) == _mark(e)], {})
+                keep(v=e["v"], sum=e["sum"])
             return r
 
     # -- changes --------------------------------------------------------------------------------------------------------------
@@ -382,6 +430,80 @@ class Books:
         except StoreDamaged:
             return None
 
+    # -- the statement --------------------------------------------------------------------------------------------------------
+    def areas(self) -> Dict[str, dict]:
+        """{company: {"chart": the chart of accounts the user chose, "own": {account: item}}} (shared: not to be changed)."""
+        doc = self.store.load_shared(INDEX, {}) or {}
+        got = doc.get("areas") if isinstance(doc, dict) else None
+        return {k: v for k, v in (got if isinstance(got, dict) else {}).items() if area_form(k, v)}
+
+    def _begins(self, area: str) -> int:
+        """The month a company's business year begins with, as the user said (0: nothing said)."""
+        return (self.areas().get(area) or {}).get("begins") or 0
+
+    def arrange(self, area: str, chart: Optional[str] = None, own: Optional[dict] = None, begins: Optional[int] = None) -> None:
+        """What the user says about a company's accounts: its chart ("": as Kontor recognises it), the item of single accounts (None: as the
+        chart has it), the month its business year begins with (0: January, as assumed) -- its files are read anew then. An account by its number without the noughts before it: an Excel file loses them, a CSV keeps them."""
+        with LOCK:
+            doc = self.store.load(INDEX, {}) or {}
+            here = dict(self.areas())
+            was = here.get(area, {})
+            now = {"chart": was.get("chart", ""), "own": dict(was.get("own") or {}), "begins": was.get("begins") or 0}
+            if begins is not None:
+                now["begins"] = begins
+            if chart is not None:
+                now["chart"] = chart
+            for no, post in ((str(k).lstrip("0"), v) for k, v in (own or {}).items()):
+                if post is None:
+                    now["own"].pop(no, None)
+                else:
+                    now["own"][no] = post
+            if not area_form(area, now):
+                raise Refused(tr("s_bu_angabe"))
+            here[area] = {k: v for k, v in now.items() if v or k != "begins"}
+            doc["areas"] = {k: v for k, v in here.items() if any(v.values())}
+            if now["begins"] != (was.get("begins") or 0):
+                for e in doc.get("files") or []:
+                    if isinstance(e, dict) and e.get("area") == area:
+                        e["v"] = 0                       # (read anew: _read_again)
+            self.store.save(INDEX, doc)
+
+    def counting(self, area: str, kind: str = "susa") -> List[dict]:
+        """The files of a company that count: one per month up to which they go (the last loaded), the newest first. One with a question open
+        (or in thousands) only where no other says anything of the month: nothing of it counts yet, and that is what is shown. Statements of
+        values: every one."""
+        with LOCK:
+            self._read_again()
+            entries = [e for e in self.entries() if e["area"] == area]
+        gone = replaced(entries)
+        got = [e for e in entries if e["id"] not in gone and (e.get("sum") or {}).get("kind") == kind and e["sum"].get("to") and not e["sum"].get("empty")]
+        if kind == "proof":
+            return sorted(got, key=lambda e: e["sum"]["to"], reverse=True)
+        best = {e["sum"]["to"]: e for e in sorted(got, key=lambda e: (not _idle(e), e["at"]))}
+        return [best[to] for to in sorted(best, reverse=True)]
+
+    def shown(self, area: str, to: str = "") -> Tuple[List[dict], Optional[dict]]:
+        """The trial balances of a company that count, and the one to show: of the month asked for, else the newest that says something (one with
+        a question open, or of customers alone, only where there is no other). One that turns out damaged counts no more (read)."""
+        got = self.counting(area)
+        while got:
+            e = next((x for x in got if x["sum"]["to"] == to), None) or next((x for x in got if not _idle(x)), got[0])
+            if self.read(e["id"]):
+                return got, e
+            left = [x for x in self.counting(area) if x["id"] != e["id"]]
+            got = left if len(left) < len(got) else []
+        return got, None
+
+    def statement(self, e: dict) -> dict:
+        """Balance sheet and income statement of one trial balance (statement.build), with the chart they go by and who says so."""
+        r, mine = self.read(e["id"]) or {"lines": [], "personal": []}, self.areas().get(e["area"]) or {}
+        chart, by = mine.get("chart") or "", "you"
+        if not chart:
+            chart, by = r.get("chart") or "", "names"
+        if not chart:                                    # (a short list names too little: as the company's other lists)
+            chart = next((x["sum"]["chart"] for x in self.counting(e["area"]) if x["sum"].get("chart")), "")
+        return dict(statement.build(r, chart, r.get("digits") or 4, mine.get("own")), chart=chart, chart_by=by if chart else "", digits=r.get("digits") or 4)
+
     # -- the backup ----------------------------------------------------------------------------------------------------------
     def export(self) -> dict:
         """For the backup, in the order they were loaded: the list, every table, then the files themselves, as many as fit (MAX_BACKUP; the
@@ -412,9 +534,9 @@ class Books:
                     item["file"] = packed
                 else:
                     left += 1
-            return {"files": out[::-1], **({"left_out": left} if left else {})}
+            return {"files": out[::-1], "areas": self.areas(), **({"left_out": left} if left else {})}
 
-    def take(self, parts: List[dict], put: Callable[[str, Callable[[], Any]], None]) -> int:
+    def take(self, given: dict, put: Callable[[str, Callable[[], Any]], None]) -> int:
         """The files of a backup (each checked before: backup_form), added to those here -- one that is here already (the same file of the
         same company) stays as it is. put(name, save): writes a file so that it can be put back. How many were added."""
         with LOCK:
@@ -422,7 +544,7 @@ class Books:
             here = [x for x in doc.get("files") or [] if isinstance(x, dict)]
             ids, had = {x.get("id") for x in here}, {(x.get("area"), x.get("sha")) for x in here}
             added = []
-            for p in parts:
+            for p in given["files"]:
                 e = {k: p["entry"][k] for k in ("id", "area", "name", "size", "sha", "at")}          # (only what Kontor writes there; what it says is read anew)
                 e["said"] = {k: v for k, v in p["entry"]["said"].items() if k in ("kind", "from", "to", "fixes")}
                 if (e["area"], e["sha"]) in had or len(here) + len(added) >= MAX_FILES:
@@ -436,9 +558,22 @@ class Books:
                 if data is not None:
                     put(_part(e["id"], "src"), lambda e=e, data=data: self.store.write_bytes(_part(e["id"], "src"), data))
                 added.append(e)
-            if added:
-                put(INDEX, lambda: self.store.save(INDEX, {**doc, "files": here + added}))
+            was = self.areas()
+            areas = {**(given.get("areas") or {}), **was}          # (what is set here stays)
+            for x in here:
+                if ((areas.get(x.get("area")) or {}).get("begins") or 0) != ((was.get(x.get("area")) or {}).get("begins") or 0):
+                    x["v"] = 0                           # (its business year is known now: read anew -- _read_again)
+            if added or areas != was:
+                put(INDEX, lambda: self.store.save(INDEX, {**doc, "files": here + added, "areas": areas}))
             return len(added)
+
+
+_BROKEN = {"kind": "", "from": "", "to": "", "by": "", "assumed": False, "empty": True, "unsure": 0, "broken": True}          # what the list says of a file that does not read any more
+
+
+def _idle(e: dict) -> bool:
+    """Whether nothing of a trial balance counts yet: a question is open, it is in thousands, or of customers and suppliers alone."""
+    return any(e["sum"].get(k) for k in ("ask", "money", "people"))
 
 
 def _refused(e: table_text.Unreadable) -> Refused:
@@ -455,8 +590,6 @@ def _said(kind: Any, lo: Any, hi: Any) -> dict:
     kind, lo, hi = str(kind or ""), str(lo or ""), str(hi or "")
     if kind not in ("",) + files.KINDS or any(v and not files.is_month(v) for v in (lo, hi)) or (lo and not hi) or (lo and hi and not 0 <= files.month_no(hi) - files.month_no(lo) <= 23):
         raise Refused(tr("s_bu_angabe"))
-    if hi and not lo:
-        lo = hi[:5] + "01"
     return {k: v for k, v in (("kind", kind), ("from", lo), ("to", hi)) if v}
 
 
@@ -480,7 +613,8 @@ def _loose(text: Optional[str], limit: int = 64 << 20) -> Optional[bytes]:
 
 def backup_form(v: Any) -> bool:
     """The part of a backup as export() writes it: every entry in its form, every table one that reads, every file the one its entry names."""
-    if not isinstance(v, dict) or not isinstance(v.get("files"), list) or len(v["files"]) > MAX_FILES:
+    if not isinstance(v, dict) or not isinstance(v.get("files"), list) or len(v["files"]) > MAX_FILES \
+            or not isinstance(v.get("areas", {}), dict) or not all(area_form(k, a) for k, a in v.get("areas", {}).items()):
         return False
     ids = set()
     room = 256 << 20                                     # all of them unpacked: bounded

@@ -2274,6 +2274,18 @@ def accounting_state(app: "App") -> dict:
     return {"areas": [{"id": k, "name": v} for k, v in areas.items()], "files": rows, "max_mb": accounting.MAX_FILE >> 20, "pdf": reads_here() and not app.DEMO}
 
 
+def accounting_statement(app: "App", area: str, to: str = "") -> Optional[dict]:
+    """The statement of a company for the page: of the month asked for (else the newest there is a trial balance of), with the months
+    there are. None: no such company."""
+    if area not in accounting_areas(app):
+        return None
+    files, e = app.books.shown(area, to)
+    out: Dict[str, Any] = {"area": area, "layout": {k: v for k, v in zip(("assets", "claims", "income"), (accounting.statement.ASSETS, accounting.statement.CLAIMS, accounting.statement.INCOME))}, "months": [{"to": e["sum"]["to"], "from": e["sum"]["from"], "id": e["id"]} for e in files], "chart_set": (app.books.areas().get(area) or {}).get("chart", ""), "begins": (app.books.areas().get(area) or {}).get("begins", 0)}
+    if e:
+        out["now"] = accounting.statement_view(e, app.books.statement(e), [(p, app.books.read(p["id"])) for p in app.books.counting(area, "proof")])
+    return out
+
+
 def bind_allowed(addr: str) -> bool:
     try:
         ip = ipaddress.ip_address(addr)
@@ -6027,14 +6039,14 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/distribution", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
-                      "/api/accounting", "/api/accounting/file", "/api/accounting/original",
+                      "/api/accounting", "/api/accounting/file", "/api/accounting/original", "/api/accounting/statement",
                       "/api/properties/reminder.pdf",
                       "/api/area_reports", "/api/area_report.pdf",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
-                       "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete",      # (its own files; a PDF is not read there)
+                       "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete", "/api/accounting/arrange",      # (its own files; a PDF is not read there)
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
                        "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
@@ -8926,6 +8938,9 @@ def make_handler(app: App):
                 except accounting.Refused as e:
                     return self._json(404, {"error": str(e)})
                 return self._json(200, got)
+            if path == "/api/accounting/statement":         # a company's balance sheet and income statement of a month, out of its trial balance
+                got = accounting_statement(app, str(q.get("area") or ""), str(q.get("to") or ""))
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_bu_gesellschaft")})
             if path == "/api/accounting/original":          # ... and the file as it came
                 try:
                     e, data = app.books.of(str(q.get("id") or "")), app.books.original(str(q.get("id") or ""))
@@ -10599,7 +10614,7 @@ def make_handler(app: App):
             """The bookkeeping files of the companies (accounting.Books): one added, what you say about one, one deleted."""
             text = lambda k: str(body.get(k) or "") if body.get(k) is None or isinstance(body.get(k), str) else "?"
             fid = text("id")
-            if path in ("/api/accounting/upload", "/api/accounting/update") and (path.endswith("upload") or body.get("area") is not None) and text("area") not in accounting_areas(app):
+            if path in ("/api/accounting/upload", "/api/accounting/update", "/api/accounting/arrange") and (not path.endswith("update") or body.get("area") is not None) and text("area") not in accounting_areas(app):
                 raise ValueError(tr("s_bu_gesellschaft"))
             if path == "/api/accounting/upload":
                 try:
@@ -10617,6 +10632,13 @@ def make_handler(app: App):
                     raise ValueError(tr("s_bu_angabe"))
                 app.books.change(fid, *(None if body.get(k) is None else text(k) for k in ("kind", "from", "to", "area")), fixes=accounting.fixes_in(body.get("fixes")))
                 log.info("Bookkeeping file changed: %s", ", ".join(k for k in ("kind", "from", "to", "area", "fixes") if body.get(k) is not None) or "nothing")
+            elif path == "/api/accounting/arrange":         # which chart of accounts, which item an account belongs to, when the business year begins
+                own, begins = body.get("own"), body.get("begins")
+                if (body.get("chart") is not None and body["chart"] not in ("",) + accounting.skr.CHARTS) or not isinstance(own if own is not None else {}, dict) or not (begins is None or type(begins) is int and 0 <= begins <= 12):
+                    raise ValueError(tr("s_bu_angabe"))
+                app.books.arrange(text("area"), body.get("chart"), own, begins)
+                log.info("Bookkeeping: %s set for a company", "its chart of accounts" if body.get("chart") is not None else "the start of its business year" if begins is not None else "the items of %d account(s)" % len(own or {}))
+                return self._json(200, dict(accounting_statement(app, text("area"), text("to")) or {}, ok=True))
             elif path == "/api/accounting/delete":
                 app.books.remove(fid)
                 log.info("Bookkeeping file deleted, with everything read from it")
@@ -11758,8 +11780,8 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     if let and let.get("issued"):
         out["letters"] = let
     books = part("accounting", "s_teil_buchhaltung", accounting.backup_form)
-    if books and books["files"]:
-        out["accounting"] = books["files"]
+    if books and (books["files"] or books.get("areas")):
+        out["accounting"] = books
     mem = backup.get("memory")                           # each note is checked by the memory itself (memory.merge)
     if mem is not None and not (isinstance(mem, dict) and isinstance(mem.get("notes"), list)):
         raise ValueError(tr("s_sicherung_teil_form") % tr("s_teil_gedaechtnis"))

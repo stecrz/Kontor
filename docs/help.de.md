@@ -922,6 +922,19 @@ Kontor erfindet keine Zahl. Was es nicht sicher liest, zählt nirgends mit und s
 
 **Minus bedeutet:** Manche Listen haben nur eine Spalte mit Vorzeichen, und nichts in der Datei sagt, ob das Minus Haben oder Soll ist. Dann fragt Kontor einmal, statt zu raten – meist bedeutet es Haben.
 
+<a id="accounting-statement"></a>
+### Bilanz und GuV
+
+Unter **Buchhaltung → Bilanz und GuV** macht Kontor aus der SuSa die Bilanz und die Gewinn- und Verlustrechnung, gegliedert wie im Gesetz (HGB §§ 266 und 275). Oben wählst du Gesellschaft und Stand; darunter steht, aus welcher Datei die Zahlen kommen. Ein Klick auf ▸ zeigt die Konten eines Postens.
+
+**Kontenrahmen:** Welches Konto wohin gehört, sagt der Standardkontenrahmen – SKR03 oder SKR04. Kontor erkennt ihn an den Namen der Konten; liegt es falsch, wählst du ihn. Ein einzelnes Konto ordnest du mit ✎ einem anderen Posten zu, etwa ein selbst angelegtes. Konten, die der Rahmen frei lässt, stehen unter **Konten ohne Posten**, bis du einen wählst. Beides gilt für alle Zeiträume der Gesellschaft.
+
+**Geschäftsjahr ab:** Die Konten der Gewinn- und Verlustrechnung laufen in jeder SuSa seit Beginn des Geschäftsjahres – auch wenn im Kopf „01.10.–31.10.“ steht, sonst ginge Soll = Haben nicht auf. Kontor nimmt Januar an oder den Monat, den die Datei nennt; beginnt das Jahr anders, wählst du den Monat einmal je Gesellschaft.
+
+**Abstimmung:** Aktiva und Passiva müssen gleich sein. Weichen sie ab, nennt Kontor jeden Grund mit seinem Betrag: Zeilen, die noch zu prüfen sind, Soll und Haben ungleich, Konten ohne Posten. Hast du für denselben Stand einen Wertenachweis geladen, vergleicht Kontor Konto für Konto.
+
+Ein überzogenes Bankkonto steht unter den Schulden, jedes Konto für sich. Vor- und Umsatzsteuer sind zusammen ein Guthaben oder eine Schuld beim Finanzamt. Kunden- und Lieferantenkonten zählen nicht neben ihren Sammelkonten. Das Ergebnis des laufenden Jahres ist vorläufig, solange der Steuerberater den Abschluss nicht gebucht hat – Abschreibungen, Rückstellungen und Warenbestand stimmen unterjährig oft noch nicht.
+
 <a id="receipts"></a>
 ## Umsätze & Belege
 

@@ -76,6 +76,21 @@ class Periods(unittest.TestCase):
                            ("Geschäftsjahr 2025", ("2025-01", "2025-12", "year")), ("2026-10-01", ("2026-10", "2026-10", "month"))):
             self.assertEqual(A.periods(text), [want], text)
 
+    def test_every_stretch_in_every_way(self):
+        """Any stretch of up to twelve months, whole years and those that cross a January among them, as programs write it: the same period each time."""
+        import calendar
+        names = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
+        for a in range(1, 13):
+            for n in range(2, 13):
+                y1, b = 2025 + (a + n - 2) // 12, (a + n - 2) % 12 + 1
+                day = calendar.monthrange(y1, b)[1]
+                ways = ["%s %d - %s %d" % (names[a - 1], 2025, names[b - 1], y1), "%s %d bis %s %d" % (names[a - 1], 2025, names[b - 1], y1), "%s/%d - %s/%d" % (names[a - 1][:3], 2025, names[b - 1][:3], y1),
+                        "01.%02d.2025 - %d.%02d.%d" % (a, day, b, y1), "01.%02d.2025 bis %d.%02d.%d" % (a, day, b, y1), "%02d/2025 - %02d/%d" % (a, b, y1), "vom 1.%d.2025 bis zum %d.%d.%d" % (a, day, b, y1)]
+                ways += ["%s - %s %d" % (names[a - 1], names[b - 1], y1), "%s bis %s %d" % (names[a - 1], names[b - 1], y1), "%s-%s/%d" % (names[a - 1][:3], names[b - 1][:3], y1)]
+                for way in ways:
+                    got = A._period(["Summen- und Saldenliste " + way], [], "x.csv")
+                    self.assertEqual((got["from"], got["to"], got["assumed"]), ("2025-%02d" % a, "%d-%02d" % (y1, b), False), way)
+
     def test_no_period(self):
         """A day in the middle of a month (when it was printed), a time, an account, an amount, a range the wrong way round: none."""
         for text in ("Datum 31.10.2026", "gedruckt am 30.11.2026 10:15", "18.11.2026", "4400", "1.234,56", "Blatt 2", "Berater 48213", "13/2026", "Dez/2026 - Jan/2026", "31.02.2026",
@@ -95,6 +110,48 @@ class Periods(unittest.TestCase):
         self.assertEqual(one(["Oktober 2026", "September 2026"], []), ("", "", "", False))
         self.assertEqual(one([], [], "Liste.csv"), ("", "", "", False))
         self.assertEqual(one(["Datum 18.11.2026"], [], "SuSa_2026-11-18.csv"), ("", "", "", False))          # the day it was exported
+
+    def test_the_accounts_of_the_result_run_since_the_year_began(self):
+        """A list that balances holds them since the last closing, whatever stretch its heading names: 01.10. - 31.10. is January to October; the
+        opening balances, a business year named, or the month the user said decide where they can."""
+        def read(title, first=0, heads="Saldo", vals=("10,00", "5,00", "-15,00")):
+            r = A.read(csv("Summen- und Saldenliste %s\nKonto;Bezeichnung;%s\n1200;Bank;%s\n0800;Gezeichnetes Kapital;%s\n8400;Umsatzerlöse;%s\n" % ((title, heads) + vals)), "x.csv", first=first)
+            return r["from"], r["to"], r["assumed"], r.get("named")
+        for title, want, july in (("Oktober 2026", ("2026-01", "2026-10", True, None), ("2026-07", "2026-10", False, None)), ("01.10.2026 - 31.10.2026", ("2026-01", "2026-10", True, "2026-10"), ("2026-07", "2026-10", False, "2026-10")),
+                                  ("April bis Juni 2026", ("2026-01", "2026-06", True, "2026-04"), ("2025-07", "2026-06", False, "2026-04")), ("Januar bis März 2026", ("2026-01", "2026-03", False, None), ("2025-07", "2026-03", False, "2026-01")),
+                                  ("01.07.2026 - 31.10.2026", ("2026-07", "2026-10", True, None), ("2026-07", "2026-10", False, None)), ("Juli 2025 bis März 2026", ("2025-07", "2026-03", False, None), ("2025-07", "2026-03", False, None)), ("Juli 2025 bis Juni 2026", ("2025-07", "2026-06", False, None),) * 1 + (("2025-07", "2026-06", False, None),),
+                                  ("Wirtschaftsjahr 01.07.2025 - 30.06.2026 Oktober 2025", ("2025-07", "2025-10", False, None), ("2025-07", "2025-10", False, None))):
+            self.assertEqual((read(title), read(title, 7)), (want, july), title)
+        heads = "EB-Wert;Soll;Haben;Saldo"
+        began, ran = ("8,00;2,00;0,00;10,00", "-8,00;0,00;0,00;-8,00", "0,00;0,00;2,00;-2,00"), ("8,00;2,00;0,00;10,00", "-5,00;0,00;0,00;-5,00", "-3,00;0,00;2,00;-5,00")
+        # accounts of the result without an opening balance: those of 1 January have none either, whatever month the heading names -- no proof that
+        # the figures are the month's (a company founded in October: the same sum, the start named as assumed)
+        self.assertEqual(read("01.10.2026 - 31.10.2026", 0, heads, began), ("2026-01", "2026-10", True, "2026-10"))
+        self.assertEqual(read("01.10.2026 - 31.10.2026", 7, heads, began), ("2026-07", "2026-10", False, "2026-10"))
+        self.assertEqual(read("01.10.2026 - 31.10.2026", 0, "EB-Wert;Soll Monat;Haben Monat;Soll kumuliert;Haben kumuliert;Saldo",
+                              ("8,00;1,00;0,00;2,00;0,00;10,00", "-8,00;0,00;0,00;0,00;0,00;-8,00", "0,00;0,00;1,00;0,00;2,00;-2,00")), ("2026-01", "2026-10", True, "2026-10"))
+        # ... nor is a month or a quarter the business year because that word stands in the heading as well
+        for title, year, named in (("Wirtschaftsjahr 2025/2026 01.06.2026 - 30.06.2026", ("2025-07", "2026-06"), "2026-06"), ("Laufendes Geschäftsjahr 01.10.2026 - 31.10.2026", ("2026-07", "2026-10"), "2026-10"),
+                                   ("Wirtschaftsjahr: 2026/2027 Periode: 01.09.2026-30.09.2026", ("2026-07", "2026-09"), "2026-09"), ("Geschäftsjahr 2025/2026 01.04.2026 - 30.06.2026", ("2025-07", "2026-06"), "2026-04"),
+                                   ("Geschäftsjahr 01.10.2026 - 31.10.2026", ("2026-07", "2026-10"), "2026-10"), ("Geschäftsjahr Periode 01.10.2026 - 31.10.2026", ("2026-07", "2026-10"), "2026-10")):
+            self.assertEqual(read(title, 7, heads, began), (*year, False, named), title)
+            self.assertEqual(read(title, 0, heads, began)[2:] in ((True, named), (False, named)), True, title)
+        for title in ("Rumpfgeschäftsjahr vom 01.12.2026 - 31.12.2026", "Rumpfwirtschaftsjahr: Dezember 2026"):
+            self.assertEqual(read(title, 7, heads, began)[0], "2026-12" if "vom" in title else "2026-07", title)
+        # the business year named: from its first month; a stretch that is the business year itself, or an earlier one than the user said: as it stands
+        for title, want in (("Wirtschaftsjahr 2026 01.10.2026 - 31.10.2026", ("2026-01", "2026-10", False, "2026-10")), ("Wirtschaftsjahr 01.01.2025 - 30.06.2025", ("2025-01", "2025-06", False, None)),
+                            ("Rumpfgeschäftsjahr 01.10.2026 - 31.12.2026", ("2026-10", "2026-12", False, None)), ("01.01.2024 - 30.09.2024", ("2024-01", "2024-09", False, None))):
+            for first in (0, 7):
+                self.assertEqual(read(title, first, heads, began), want, (title, first))
+        self.assertEqual(read("01.01.2025 - 30.06.2025", 7, heads, began), ("2024-07", "2025-06", True, "2025-01"))          # (the user says July, the heading January: said to be assumed)
+        self.assertEqual(read("01.10.2026 - 31.10.2026", 0, heads, ran), ("2026-01", "2026-10", True, "2026-10"))
+        self.assertEqual(read("01.07.2026 - 31.10.2026", 0, heads, ran), ("2026-01", "2026-10", True, "2026-07"))
+
+    def test_the_business_year_in_a_statement(self):
+        """Kumuliert runs since the business year began: as the user said for the company, where the file does not name it."""
+        text = csv("Betriebswirtschaftliche Auswertung Oktober 2026\nBezeichnung;Monat;Kumuliert\nUmsatzerlöse;1,00;4,00\nRohertrag;1,00;4,00\nGesamtkosten;0,00;0,00\nBetriebsergebnis;1,00;4,00\n")
+        cols = lambda first: [(c["from"], c["to"]) for c in A.read(text, "x.csv", first=first)["cols"]]
+        self.assertEqual((sorted(cols(0)), sorted(cols(7))), ([("2026-01", "2026-10"), ("2026-10", "2026-10")], [("2026-07", "2026-10"), ("2026-10", "2026-10")]))
 
     def test_how_far_in_the_business_year(self):
         """Only the business year is named with a year: the month, period or quarter beside it says how far; what cannot be told is asked."""
@@ -906,17 +963,17 @@ class Filed(unittest.TestCase):
         self.assertTrue(B.backup_form(saved))
         self.assertNotIn("left_out", saved)
         other, put = self.fresh("b"), lambda name, save: save()
-        self.assertEqual(other.take(saved["files"], put), 2)
+        self.assertEqual(other.take(saved, put), 2)
         self.assertEqual(other.listing(), self.books.listing())
         self.assertEqual({f: other.original(f) for f in (fid, two)}, {f: self.books.original(f) for f in (fid, two)})
         self.assertEqual(other.read(fid), self.books.read(fid))
-        self.assertEqual(other.take(saved["files"], put), 0)          # once more: nothing twice
+        self.assertEqual(other.take(saved, put), 0)          # once more: nothing twice
         # what somebody wrote into it: only what Kontor writes there is taken, the reading is made anew
         fake = json.loads(json.dumps(saved))
         fake["files"][0]["entry"].update(v=A.V, sum={"kind": "susa", "to": 5, "diff": "x"}, extra="x"); fake["files"][0]["entry"]["said"]["more"] = 1
         self.assertTrue(B.backup_form(fake))
         third = self.fresh("forged")
-        self.assertEqual((third.take(fake["files"], put), third.listing()), (2, self.books.listing()))
+        self.assertEqual((third.take(fake, put), third.listing()), (2, self.books.listing()))
         self.assertFalse(any(set(e) - {"id", "area", "name", "size", "sha", "at", "said", "v", "sum"} or "more" in e["said"] for e in third.entries()))
         for bad in ({"size": -5}, {"size": B.MAX_FILE + 1}, {"said": {"fixes": []}}, {"said": {"fixes": {"columns": "x"}}}):
             fake = json.loads(json.dumps(saved)); fake["files"][0]["entry"].update(bad)
@@ -926,7 +983,7 @@ class Filed(unittest.TestCase):
             small = self.books.export()
         self.assertEqual((small["left_out"], ["file" in x for x in small["files"]]), (1, [True, False]))
         third = self.fresh("third")
-        self.assertEqual(third.take(small["files"], put), 2)
+        self.assertEqual(third.take(small, put), 2)
         gone = small["files"][1]["entry"]["id"]
         self.assertIsNone(third.original(gone))
         self.assertEqual(third.read(gone), self.books.read(gone))
@@ -968,9 +1025,9 @@ class Filed(unittest.TestCase):
         as it did alone, nothing is left on the disk that the list does not know."""
         for seed in F.fuzz_seeds("Buchhaltung ablegen", found=F.FOUND_ACCOUNTING):
             rnd = random.Random(seed)
-            books, model = self.fresh("r%d" % seed), {}
+            books, model, begins = self.fresh("r%d" % seed), {}, {}
             for step in range(rnd.randint(4, 12)):
-                what, say = rnd.choice(["add", "add", "add", "period", "area", "fix", "remove", "backup"]), "seed %d, step %d" % (seed, step)
+                what, say = rnd.choice(["add", "add", "add", "period", "area", "fix", "remove", "backup", "begins"]), "seed %d, step %d" % (seed, step)
                 fid = rnd.choice(sorted(model)) if model else None
                 if what == "add" or not fid:
                     co, area = W.Company(rnd.randint(0, 3)), rnd.choice("abc")
@@ -984,7 +1041,11 @@ class Filed(unittest.TestCase):
                 elif what == "period":
                     hi = "2026-%02d" % rnd.randint(1, 12)
                     books.change(fid, lo="", hi=hi)
-                    model[fid]["said"].update({"from": "2026-01", "to": hi})
+                    model[fid]["said"].update({"to": hi})
+                elif what == "begins":                   # when a company's business year begins: every file of it is read anew
+                    area = rnd.choice("abc")
+                    begins[area] = rnd.randint(0, 12)
+                    books.arrange(area, begins=begins[area])
                 elif what == "area":
                     area = rnd.choice("abc")
                     if any(m["area"] == area and m["data"] == model[fid]["data"] and k != fid for k, m in model.items()):
@@ -1003,14 +1064,17 @@ class Filed(unittest.TestCase):
                     saved = json.loads(json.dumps(books.export()))
                     self.assertTrue(B.backup_form(saved), say)
                     books = self.fresh("r%d-%d" % (seed, step))
-                    self.assertEqual(books.take(saved["files"], lambda name, save: save()), len(model), say)
+                    self.assertEqual(books.take(saved, lambda name, save: save()), len(model), say)
                 got = {x["id"]: x for x in books.listing()}
                 self.assertEqual(set(got), set(model), say)
                 self.assertEqual(self.on_disk(books), sorted(k + x for k in model for x in (".src.enc", ".json.enc", ".read.json.enc")), say)
             for fid, m in model.items():
                 e, r = books.of(fid), books.read(fid)
                 self.assertEqual((e["area"], e["name"], books.original(fid), {k: v for k, v in e["said"].items() if v}), (m["area"], m["name"], m["data"], {k: v for k, v in m["said"].items() if v}), "seed %d" % seed)
-                want = READ(X.read_csv(m["data"]) if e["name"].endswith("csv") else X.read_xlsx(m["data"]), e["name"], "", m["said"].get("fixes") or {})
+                first = begins.get(m["area"], 0)
+                want = READ(X.read_csv(m["data"]) if e["name"].endswith("csv") else X.read_xlsx(m["data"]), e["name"], "", m["said"].get("fixes") or {}, first=first)
+                hi = m["said"].get("to")
+                self.assertEqual((r["from"], r["to"], r["assumed"]), (A.year_of(hi, first), hi, not first) if hi else (want["from"], want["to"], want["assumed"]), "seed %d" % seed)
                 self.assertEqual({k: r[k] for k in ("lines", "rows", "unsure", "checks") if k in r}, json.loads(json.dumps({k: want[k] for k in ("lines", "rows", "unsure", "checks") if k in want})), "seed %d" % seed)
                 json.dumps(B.view(e, r), allow_nan=False)
 

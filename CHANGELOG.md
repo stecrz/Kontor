@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.374 (2026-12-26 01:07)
+- Buchhaltung: Bilanz und GuV aus der SuSa – jedes Konto nach SKR03 oder SKR04 an seinem Posten, von dir änderbar
+- Buchhaltung: Abstimmung – jede Abweichung der Bilanzsumme mit Betrag und Grund
+- Buchhaltung: Wertenachweis Konto für Konto mit der SuSa verglichen
+
 ## 3.18.373 (2026-12-26 01:00)
 - Planung: Planwerte bleiben auch dann beim richtigen Konto, wenn ein umbenanntes Konto wie die Zeile eines anderen hieß (etwa „Darlehen / Zinsen“)
 - Oberfläche: Zurück auf einer Seite steht sie auch dann an der alten Stelle, wenn sie dabei neu gezeichnet wird
