@@ -107,6 +107,18 @@ class Reading(unittest.TestCase):
             fmt, book = as_file(rows, rnd)
             r, say = A.read(book, "OPOS.x"), "seed %d (%s) %s" % (seed, fmt, what)
             self.assertEqual((r["kind"], r["asof"]), ("items", "2026-10-31"), say)
+            plain = ", plain" in what and what.startswith("suppliers")
+            if ", signed" in what or ", plain" in what:          # (a column with a sign alone: asked where its figures do not tell, never guessed)
+                shown = {w: [-t[5] if plain else t[5] for t in truth if t[0] == w] for w in O.WHO}
+                way = {w: (sum(1 if v > 0 else -1 for v in vs), sum(vs)) for w, vs in shown.items() if vs}
+                tells = {w: not (n < 0 and total < 0) if w == "customers" else n < 0 and total < 0 or n > 0 and total > 0 and not what.startswith("both") for w, (n, total) in way.items()}
+                if fmt != "pdf":
+                    self.assertEqual(bool(r.get("which_side")), not all(tells.values()), say)
+                if r.get("which_side"):
+                    r = A.read(book, "OPOS.x", fixes={"side": -1 if plain else 1})
+                    self.assertFalse(r.get("which_side"), say)
+                elif plain and all(v < 0 for v in way["suppliers"]):          # (mostly credits: nobody can tell it from a ledger's, whose minus is what is owed)
+                    truth = [t[:5] + (-t[5],) for t in truth]
             for x in r["lines"]:                         # (the page of a PDF may run two headings into one: a day, a number is then missing, never wrong)
                 same = [t for t in truth if (t[0], t[5]) == (x["who"], x["v"]) and x["no"] in (t[1], "") and (x["ref"] == t[2] or fmt == "pdf") and x["date"] in (t[3], "") and x["due"] in (t[4], "")]
                 self.assertTrue(same, "%s: %s" % (say, x))

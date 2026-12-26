@@ -5928,6 +5928,48 @@ class Leases(unittest.TestCase):
         a = leases.account(lz, txs, "2025-01", "2026-03", date(2026, 3, 31), holidays, self.refs)
         self.assertEqual((a["late"], a["credit"]), (["2025-12", "2026-01", "2026-02", "2026-03"], 1000.0))
 
+    def test_a_text_that_came_too_early_for_its_month_names_none(self):
+        """"Miete August" on 12 June and again on 12 July, the first two payments known: it came too early to mean August, so it is
+        a text that never changes -- June and July paid, not June and August. One of them missing: that one is late."""
+        lz = self.lease(start="2023-08", due_day=15, due_workday=False, rents=[{"from": "2023-08", "net": 500, "reason": "start"}], vat="exempt")
+        june, july = (self.tx(m, date(2026, m, 12), 500.0, iban="DE0012345678", purpose="Miete August") for m in (6, 7))
+        at = lambda *txs, day=date(2026, 8, 3): leases.account_many([lz], list(txs), "2025-01", "2026-08", day, holidays, self.refs, [date(2026, 5, 23)])[0]
+        a = at(june, july)
+        self.assertEqual((a["late"], a["open"], a["credit"], a["aside"]), ([], 500.0, 0.0, []))                    # (August, due on the 15th)
+        self.assertEqual(at(june)["late"], ["2026-07"])
+        self.assertEqual(at(june, july, day=date(2026, 8, 20))["late"], ["2026-08"])
+        # the next year's August is another one: taken at its word again
+        a = at(june, self.tx(9, date(2027, 7, 28), 500.0, iban="DE0012345678", purpose="Miete August"), day=date(2027, 7, 30))
+        self.assertEqual(a["aside"], [{"id": 9, "why": "ahead", "amount": 500.0}])
+
+    def test_what_was_paid_before_the_accounts_were_known_is_unknown_not_late(self):
+        """The first payment known, on 15 January, is for February: January's came a month before it, the day before the accounts were
+        known -- unknown, not late. Known for longer, it would show: late. Paid after all, it is paid."""
+        lz = self.lease(start="2025-02", due_day=15, due_workday=False, rents=[{"from": "2025-02", "net": 1000, "reason": "start"}], vat="exempt")
+        first = self.tx(1, date(2027, 1, 15), 1000.0, iban="DE0012345678", purpose="Miete Februar")
+        at = lambda known, *txs, day=date(2027, 1, 24): leases.account_many([lz], [first, *txs], "2026-01", day.isoformat()[:7], day, holidays, self.refs, [known])[0]
+        a = at(date(2026, 12, 16))
+        self.assertEqual((a["late"], a["months"][-1]["month"], a["months"][-1]["unknown"], a["credit"], a["open"]), ([], "2027-01", True, 1000.0, 0.0))
+        self.assertEqual(at(date(2026, 12, 1))["late"], ["2027-01"])
+        self.assertEqual(at(date.min)["late"][-1], "2027-01")
+        after = self.tx(2, date(2027, 1, 20), 1000.0, iban="DE0012345678", purpose="Nachzahlung Miete 01/2027")
+        a = at(date(2026, 12, 16), after)
+        self.assertEqual((a["months"][-1]["paid"], a["late"]), (1000.0, []))
+        a = at(date(2026, 12, 16), day=date(2027, 3, 20))                       # (from then on what is missing is seen as ever)
+        self.assertEqual(a["late"], ["2027-03"])
+
+    def test_last_years_rent_is_not_the_next_leases_first(self):
+        """One payer of two flats alike, the second from February on, each rent paid on the 25th without a text: the one of 25 December
+        is December's of the first flat -- it used to be taken for the second one's February, and a month seemed missing a year on."""
+        one, two = (self.lease(start=s, in_advance=False, due_day=3, rents=[{"from": s, "net": 500, "reason": "start"}], vat="exempt") for s in ("2025-08", "2026-02"))
+        txs = [self.tx(10 * k + i, date(2025 + (7 + k) // 12, (7 + k) % 12 + 1, 25), 500.0, iban="DE0012345678") for k in range(18) for i in ((0, 1) if k >= 6 else (0,))]
+        for known in (date.min, date(2025, 7, 6)):
+            at = lambda txs: leases.account_many([one, two], txs, "2026-01", "2027-02", date(2027, 2, 23), holidays, self.refs, [known] * 2)
+            self.assertEqual([(a["late"], a["credit"]) for a in at(txs)], [([], 0.0)] * 2, known)
+            self.assertEqual(sum(x["amount"] for a in at(txs) for x in a["aside"]), 2500.0, known)                   # August to December 2025
+            self.assertEqual(sum(len(a["late"]) for a in at(txs[:-1])), 1, known)
+            self.assertEqual(sum(len(a["late"]) for a in at(txs[:9] + txs[10:])), 1, known)
+
     def test_the_days_each_leases_accounts_are_known_from(self):
         """Known from the day the last of the accounts its tenant paid into begins; before the first payment: of all with an IBAN; one kept
         by hand only where there is no other."""
@@ -5988,8 +6030,7 @@ class Leases(unittest.TestCase):
         seen = [r for r in rows if r[2].booking_date <= today and (known is None or r[2].booking_date >= known)]
         since = [known] * n if known else None
         accs = leases.account_many(group, [t for _, _, t in seen], frm, now, today, holidays, self.refs, since)
-        said = style == "fixed name" and day > 14 and len({t.booking_date.strftime("%Y-%m") for _, _, t in seen}) < 3
-        for lz, a in zip(group, accs) if not said else ():        # (paid at the month's end, twice at most, by the next one's name: that one's)
+        for lz, a in zip(group, accs):
             self.assertEqual(a["late"], [], (style, day, known, today, lz["start"], a["months"]))
         # one month left out
         if n > 1 or not seen:
@@ -7962,13 +8003,13 @@ class VatReturn(unittest.TestCase):
                 if 0 < (first - 1 + len(rows)) % n < 5:                   # (a last page of a few lines has no margin to read: refused, not guessed)
                     n = 26
                 doc = sheet(year, rows, first, n, rnd.uniform(-4, 8), rnd.uniform(24, 28))
-                if lost:
+                if 0 < (first - 1 + len(rows)) % n < 5:                   # (whatever is lost besides: its lines come first)
+                    with self.assertRaises(vat_form.Unfit):
+                        vat_form.read(doc)
+                elif lost:
                     with self.assertRaises(vat_form.Unfit) as e:
                         vat_form.read(doc)
                     self.assertEqual((e.exception.code, e.exception.kz), ("kz", lost))
-                elif 0 < (first - 1 + len(rows)) % n < 5:
-                    with self.assertRaises(vat_form.Unfit):
-                        vat_form.read(doc)
                 else:
                     self.assertEqual(vat_form.read(doc), {"year": year, "lines": {k: lines(rows, first)[k] for k in vat.KZ}})
 
