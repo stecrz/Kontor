@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.389 (2026-12-26 04:48)
+- Fristen & Termine und Bereichsbericht: Mit vielen Immobilien und Umsätzen öffnen sie wieder in etwa 2 statt 30 Sekunden
+
 ## 3.18.388 (2026-12-26 04:22)
 - Assistent: liest Kennzahlen, Bilanz, GuV und Posten ohne Bankkonto aus der Buchhaltung einer Gesellschaft
 

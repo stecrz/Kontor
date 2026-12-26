@@ -447,6 +447,10 @@ class Large(unittest.TestCase):
                 self.assertEqual(code, 200, path)
                 if "/export/" not in path:
                     self.assertLess(len(raw), 12_000_000 if path == "/api/dataset" else 1_500_000, path)
+            app.kept.clear()                                        # (the leases: reckoned once, not anew for each property)
+            with mock.patch.object(service, "lease_rows", side_effect=service.lease_rows) as reckoned:
+                call("/api/deadlines"), call("/api/properties/invoices?id=" + info["properties"][-1])
+                self.assertEqual(reckoned.call_count, 1)
             # -- nothing kept is out of date
             paths = kept_requests(app, w.today)
             paths = paths[:4] + rnd.sample(paths[4:], 6)

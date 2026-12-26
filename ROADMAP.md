@@ -1639,6 +1639,8 @@ anhängen – nie löschen.
   Danach der Abgleich: MoneyMoneys Antwort ist XML (bei 100.000 Umsätzen rund 100 MB), allein das Zerlegen kostete 6 s – die Messwelt
   lieferte fertige Daten und zeigte das nicht, jetzt antwortet sie wie MoneyMoney. Zerlegt wird nur noch, was sich seit dem letzten Lesen
   geändert hat: ohne neue Umsätze 4,6–5,7 → 1,2–2,0 s, mit einem neuen 5,5 → 2,8–3,7 s, alles neu gelesen 8,3 → 4,8 s (umgesetzt in 3.18.387).
+  Eine erneute Messung danach zeigte Fristen und Bereichsbericht bei 30 s: die Mahnungen hatten die Mietkonten aller 20 Immobilien für
+  jede einzelne neu gerechnet; jetzt einmal für alle: 31 → 2,1 s, erneut geöffnet unter 0,1 s (umgesetzt in 3.18.389).
   Bewusst nicht: die Konten der Buchungsregeln auf einmal statt einzeln lesen – gleich schnell, MoneyMoney müsste aber doppelt so viel liefern.
   Stand: bei 100.000 Umsätzen jede Seite unter 0,25 s, Bereichswechsel und Suche um 0,2 s, Abgleich ohne neue Umsätze meist unter 2 s
   (gleich nach einer großen Neuberechnung bis 2,6 s) – ohne die Zeit, die MoneyMoney selbst für seine Antwort braucht (nur am Mac messbar:

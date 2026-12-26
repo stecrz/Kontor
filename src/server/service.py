@@ -3517,11 +3517,15 @@ class App:
     # -- a reminder of rent in arrears (arrears.py, letters.reminder_letter) ------------------------------------------------------
     def reminders_now(self, pid: str) -> Dict[str, Optional[dict]]:
         """What there is to remind each tenant of the property of right now (arrears.state, by the lease's id) -- as the report
-        has it (core.lease_rows), from the bookings and the register as they are."""
+        has it (core.lease_rows), from the bookings and the register as they are. Worked out for all properties at once and kept
+        (keep): one after the other they ask for the same."""
         if self.ledger is None:
             return {}
-        rows = lease_rows(self.ledger, self.config, bereiche_for(self.ledger, self.config), date.today(), self.price_state(), self.letters_issued())
-        return {r["id"]: r.get("reminder") for r in rows.get(pid) or []}
+
+        def make() -> Dict[str, Dict[str, Optional[dict]]]:
+            rows = lease_rows(self.ledger, self.config, bereiche_for(self.ledger, self.config), date.today(), self.price_state(), self.letters_issued())
+            return {k: {r["id"]: r.get("reminder") for r in rs} for k, rs in rows.items()}
+        return copy.deepcopy(self.keep("reminders-now", make, ("state.json",) + LETTER_FILES).get(pid) or {})
 
     def letter_reminder_state(self, st: Optional[dict], lz: dict, comp: Dict[str, str]) -> Optional[dict]:
         """The state of a lease's arrears as its page shows it: with what keeps a letter from being made, in words ("error": said

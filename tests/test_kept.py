@@ -41,7 +41,7 @@ def kept_requests(app, today):
                 "/api/tax/package?entity=%s&year=%d" % (q(a), today.year)]
     for x in app.config.get("real_estate") or []:
         if isinstance(x, dict) and x.get("id"):
-            out += ["/api/properties/charges?id=" + q(str(x["id"])), "/api/properties/depreciation?id=" + q(str(x["id"]))]
+            out += ["/api/properties/%s?id=%s" % (k, q(str(x["id"]))) for k in ("charges", "depreciation", "invoices")]
     return out
 
 
@@ -293,6 +293,11 @@ class KeptByTheService(unittest.TestCase):
             app.store.save("letters.json", {"issued": [{"number": "NK-1", "kind": "statement", "property": prop["id"], "lease": lz["id"], "area": prop["area"],
                                                         "date": w.today.isoformat(), "period": "%d-01" % (w.today.year - 1), "balance": 1190.0, "prepaid": 0.0}]})
 
+        def rent_reminded():                                 # (the months due now asked for by phone: no longer due, but waiting)
+            with mock.patch.object(app, "request_rebuild"):
+                app.letter_reminder_told(prop["id"], "m0", w.today)
+            self.assertEqual(app.letter_state(prop["id"])["m0"]["reminder"]["state"], "waiting")
+
         def rent_raised(c):
             for lz in next(p for p in c["real_estate"] if p["id"] == prop["id"])["leases"]:
                 lz["rents"][-1]["net"] = round(lz["rents"][-1]["net"] + 200, 2)
@@ -316,6 +321,7 @@ class KeptByTheService(unittest.TestCase):
                  ("the VAT settings", lambda: saved(lambda c: c["tax"].setdefault("vat", {}).update({area: {"mode": "monthly", "basis": "soll", "extension": True}}))),
                  ("an area's legal form", lambda: saved(lambda c: next(b for b in c["areas"] if b["id"] == prop["area"]).update(form="asset_partnership"))),
                  ("a property's calculation", lambda: saved(of_the_property)), ("a property's costs assigned to another category", lambda: assigned(paid)),
+                 ("a tenant reminded of the rent", rent_reminded),
                  ("a lease's rent", lambda: saved(rent_raised)), ("a service charge statement made", statement_made),
                  ("an electronic invoice", an_electronic_invoice),
                  ("a category's position", lambda: run.call("/api/categories/positions", {"positions": {t["category"]: "other_expenses"}, "wait": True})),
@@ -347,6 +353,32 @@ class KeptByTheService(unittest.TestCase):
             changed |= {p.split("?")[0] for p in differ}
             before = now
         self.assertEqual({p.split("?")[0] for p in paths} - changed, set(), "never another answer: nothing checked there")
+
+    def test_the_leases_are_reckoned_once_for_all_properties(self):
+        """What the pages say of the leases of several properties rests on one reckoning of all of them -- made anew once the
+        register of letters, the price index, the settings or the bookings are others."""
+        app, w = self.app, self.w
+        self.settled()
+        props = [x["id"] for x in app.config["real_estate"]]
+        self.assertGreater(len(props), 1)
+
+        def reckoned():
+            with mock.patch.object(service, "lease_rows", side_effect=service.lease_rows) as rows:
+                for p in ["/api/deadlines", "/api/reminders"] + ["/api/properties/invoices?id=" + x for x in props]:
+                    self.assertEqual(self.ask(p)[0], 200, p)
+            return rows.call_count
+        app.kept.clear()
+        self.assertEqual((reckoned(), reckoned()), (1, 0))
+        for name in ("letters.json", "state.json"):
+            app.store.update(name, lambda cur: cur.update(seen=1), {})
+            self.assertEqual((name, reckoned(), reckoned()), (name, 1, 0))
+        w.txs[-1]["purpose"] += " (ergänzt)"                 # (MoneyMoney holds something else)
+        app.do_run(False, False, full=False)
+        self.settled()
+        self.assertEqual((reckoned(), reckoned()), (1, 0))
+        got = app.reminders_now(props[0])                    # (its reader's own: changed, nothing kept is)
+        got.clear()
+        self.assertTrue(app.reminders_now(props[0]))
 
     def test_the_transfers_the_report_finds(self):
         """Which bookings are a transfer the report finds, once it is built: what was asked while it was being built goes with it
