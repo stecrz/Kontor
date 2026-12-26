@@ -7169,7 +7169,7 @@ class DemoTests(_AppBase):
     def test_only_its_own_requests(self):
         self.login(); self.call("/api/lock", {}); self.csrf = None
         d = self._demo()
-        for path in ("/api/log", "/api/offline/verifier", "/api/update/status", "/api/remote", "/api/diagnostics", "/api/timemachine",
+        for path in ("/api/log", "/api/actions", "/api/offline/verifier", "/api/update/status", "/api/remote", "/api/diagnostics", "/api/timemachine",
                      "/api/remote/acl", "/api/history/mm-status", "/api/assistant/memory"):
             self.assertEqual(self.call(path), (403, {"error": "In der Demo nicht verfügbar."}), path)
         for path in ("/api/password", "/api/uninstall", "/api/reset", "/api/backup", "/api/backup/restore", "/api/key/renew", "/api/setup",

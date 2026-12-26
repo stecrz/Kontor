@@ -2350,7 +2350,6 @@ Fertig, wenn
   `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
 - **Regeln statt Einzelklicks** (siehe Entschieden; für Kategorien da: Kategorisieren → Regeln, auch vom Assistenten vorgeschlagen):
   Regeln für anderes Wiederkehrendes;
-- **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
 - **Vergleiche:** Zeiträume, Bereiche, Objekte, Gesellschaften; Vergleichszahlen von außen als Datei oder über die freigegebene
   Internetsuche;
 - **KI-Dokumentmodell für schwierige PDFs und Scans:** nur die Struktur vom Modell, jede Zahl aus dem Text des Dokuments; bewährte
@@ -2485,8 +2484,8 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   macOS' Sandbox ohne ausgehendes Netz.
 - Filter der Internetsuche: Ziffern statt Buchstaben, rückwärts Geschriebenes und Umlaut-Schreibweisen erkennt er erst ab sechs
   Buchstaben (kürzere Namen gingen so durch) – jede Suche steht vorher auf einer Karte im Chat.
-- Beschädigte Dateien: Planung, Kategorien und Belegindex nennen die Seiten mit Dateinamen (nicht beiseitegelegt); sind Einstellungen,
-  Stand und Anmeldedaten zugleich beschädigt, sperrt die Anmeldung („Schlüssel passt nicht“) – ein falscher Schlüssel sieht gleich aus.
+- Beschädigte Dateien: Sind Einstellungen, Stand und Anmeldedaten zugleich beschädigt, sperrt die Anmeldung („Schlüssel passt
+  nicht“) – ein falscher Schlüssel sieht gleich aus. (Jede andere Datei wird beiseitegelegt, Kontor macht ohne sie weiter.)
 - Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
   Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
 - Die Kalkulation einer Immobilie hat Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie speichern sich

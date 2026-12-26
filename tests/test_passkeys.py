@@ -1242,7 +1242,7 @@ class OverHttp(unittest.TestCase):
         with open(program.path("service.py"), encoding="utf-8") as f:
             src = f.read()
         handler = src[src.index("def make_handler("):src.index("\nBACKUP_ITER")]
-        posts = set(self.MA.DEMO_POST | self.MA.DEMO_NEVER) - set(self.MA.DEMO_GET) - {"/api/offline/verifier", "/api/log", "/api/remote/acl",
+        posts = set(self.MA.DEMO_POST | self.MA.DEMO_NEVER) - set(self.MA.DEMO_GET) - {"/api/offline/verifier", "/api/log", "/api/actions", "/api/remote/acl",
                                                                                          "/api/timemachine", "/api/diagnostics", "/api/update/status",
                                                                                          "/api/history/mm-status", "/api/devices"}
         posts |= {p_ for p_ in set(re.findall(r'path == "(/api/[^"]+)"', handler)) if p_ not in self.MA.DEMO_GET}

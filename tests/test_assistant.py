@@ -42,6 +42,7 @@ import categorize               # noqa: E402
 import category_rules                                       # noqa: E402
 import fake_llama as HELP_OF     # noqa: E402
 import llm_local as L          # noqa: E402
+import journal  # noqa: E402
 import service as MA           # noqa: E402
 import test_e2e as T           # noqa: E402
 
@@ -9192,6 +9193,8 @@ class Http(_Assist):
         card = next(e for e in events(self.a, r["job"], until="batch") if e["type"] == "batch")
         self.call("/api/assistant/confirm", {"job": r["job"], "id": card["id"], "ok": True}); events(self.a, r["job"])
         self.assertTrue(self.a.changes())
+        journal.note(self.app.store, journal.rule("new", "Laden", "Umbuchung"))
+        self.assertEqual({e["kind"] for e in self.call("/api/actions")[1]["entries"]} >= {"rule", "assistant"}, True)
         proc = self.a.ai.proc
         self.assertTrue(self.a.conv["messages"] and self.a.undo and proc.poll() is None)
         code, r = self.call("/api/reset", {"password": "sehr-geheimes-passwort"})
@@ -9200,6 +9203,7 @@ class Http(_Assist):
         self.assertEqual((self.a.conv["messages"], self.a.undo, self.a.page), ([], {}, {}))
         self.assertFalse(self.a.settings()["enabled"])                                # off again, as at the beginning
         self.assertEqual(self.a.changes(), [])                                        # the log of changes goes with the data
+        self.assertEqual(self.app.store.load(journal.FILE, None), None)               # ... and what Kontor did
         self.assertTrue(os.path.exists(self.a.ai.model_path("unsloth/Qwen3.6-35B-A3B-GGUF", QWEN)))     # what was downloaded stays (public files)
         st = self.a.status(True)                                                      # where it lies: shown at the Mac, in the data folder
         self.assertEqual((st["folder"], st["folder_exists"]), (os.path.join(self.dir, "assistant"), True))
@@ -9209,6 +9213,7 @@ class Http(_Assist):
     def test_uninstall_takes_the_folder_along(self):
         self.assertIsNotNone(MA._KONTOR_FILE.fullmatch("assistant"))
         self.assertIsNotNone(MA._KONTOR_FILE.fullmatch("assistant-changes.json.enc"))
+        self.assertIsNotNone(MA._KONTOR_FILE.fullmatch(journal.FILE + ".enc"))
         self.assertIsNone(MA._KONTOR_FILE.fullmatch("assistant2"))
         self.assertIsNone(MA._KONTOR_FILE.fullmatch("assistant-chat-x.json.enc"))
         self.assertIsNotNone(MA._KONTOR_FILE.fullmatch("chats"))

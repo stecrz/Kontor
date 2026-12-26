@@ -2989,9 +2989,16 @@ class Http(_Assist):
             self.assertEqual(code, 200)
             self.assertEqual({(c["what"], c["title"], json.dumps(c["rows"])) for c in r["changes"] if c["kind"] == "memory"}, {("remember", "", "[]"), ("edit", "", "[]")})
             self.assertNotIn("Urlaub", json.dumps(r, ensure_ascii=False))
+            code, r = self.call("/api/actions")                                  # ... Protokoll -> Aktionen the same: with the right "remote" that, not what
+            self.assertEqual((code, sorted(e["what"] for e in r["entries"] if e.get("change") == "memory")), (200, ["edit", "remember", "remember"]))
+            self.assertNotIn("Urlaub", json.dumps(r, ensure_ascii=False))
+            self.a.set({"rights": {"remote": False}})                            # ... without it nothing of the assistant's at all
+            self.assertEqual([e for e in self.call("/api/actions")[1]["entries"] if e["kind"] == "assistant"], [])
+            self.a.set({"rights": {"remote": True}})
         finally:
             self.remote(False)
         self.assertIn("Urlaub", json.dumps(self.call("/api/assistant/changes")[1], ensure_ascii=False))
+        self.assertIn("Urlaub", json.dumps(self.call("/api/actions")[1], ensure_ascii=False))
         self.assertEqual(self.a.memory_list({})["notes"], 2)
         code, st = self.call("/api/assistant/status")
         self.assertNotIn("finanziell", json.dumps(st, ensure_ascii=False))       # the status tells nothing of the notes

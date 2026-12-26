@@ -6044,7 +6044,7 @@ class Assistant:
         def mark(lst: list) -> None:
             for r in lst:
                 if isinstance(r, dict) and r.get("id") == aid:
-                    r["state"] = state
+                    r["state"], r["state_time"] = state, datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     if note:
                         r["undo_note"] = note
         try:

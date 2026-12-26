@@ -1637,7 +1637,8 @@ class LinkedDocuments(unittest.TestCase):
     def test_searches_are_never_kept_offline(self):
         """What the quick search was asked and answered: not in the iPhone's offline copy (each letter typed would be an entry)."""
         with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
-            self.assertIn("'/api/find'", re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1))
+            no = re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1)
+            self.assertIn("'/api/find'", no); self.assertIn("'/api/actions'", no)          # (nor what Kontor did: it holds the assistant's log)
 
     def test_files_are_never_kept_offline(self):
         """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") or a file Kontor makes (an

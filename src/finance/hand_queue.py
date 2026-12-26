@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import threading
 from datetime import date, datetime
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from i18n import tr
 from model import Tx
@@ -57,8 +57,10 @@ def typed(e: dict, t: Tx) -> bool:
 
 
 class HandQueue:
-    def __init__(self, store):
+    def __init__(self, store, on_booked: Optional[Callable[[dict], None]] = None):
+        """on_booked(entry): told of each one that is in MoneyMoney now -- also one found there only after an unclear answer."""
         self.store = store
+        self.on_booked = on_booked
         self.writing: Optional[str] = None         # the key of the one being sent right now (this process)
         self._guard = threading.RLock()            # what is read and then changed
 
@@ -194,11 +196,14 @@ class HandQueue:
     def _done(self, keys: Iterable[str], how: str, late: bool = False) -> None:
         """late: MoneyMoney showed it only after an unclear answer -- what it was is kept with it (found)."""
         keys = set(keys)
+        told = [{k: e[k] for k in FIELDS} for e in self.items() if e["key"] in keys] if how == "booked" and self.on_booked is not None else []
 
         def go(d: dict) -> None:
             d["done"] += [[e["key"], e["sig"], how] + ([{k: e[k] for k in FIELDS}] if late else []) for e in d["items"] if e["key"] in keys]
             d["items"] = [e for e in d["items"] if e["key"] not in keys]
         self._change(go)
+        for e in told:
+            self.on_booked(e)
 
     def booked(self, key: str) -> None:
         """In MoneyMoney: it waits no more."""

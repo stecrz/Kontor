@@ -35,6 +35,7 @@ import threading
 import time
 import unittest
 import zipfile
+from collections import Counter
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -47,6 +48,7 @@ import category_rules                 # noqa: E402
 from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
 import core                           # noqa: E402
+import journal                        # noqa: E402
 import service                        # noqa: E402
 import report                         # noqa: E402
 import webauthn                       # noqa: E402
@@ -1453,8 +1455,22 @@ class Sequence:
             if tid in listed:
                 self.t.assertEqual(listed[tid] or 0, n, "receipts of %s" % tid)
 
+    def check_journal(self):
+        """Protokoll -> Aktionen (journal.py): as many categories and bookings as MoneyMoney was asked to write and wrote -- not one
+        missing, not one twice; a rule named where a rule entered it."""
+        entries = (self.run.app.store.load(journal.FILE, {}) or {}).get("entries") or []
+        if len(entries) >= journal.KEEP:
+            return
+        n = lambda *kinds: sum(e["n"] for e in entries if e["kind"] in kinds)
+        asked = Counter(x[0] for b in self.bridges for x in b.written)
+        self.t.assertEqual((n("category", "category_back"), n("booking", "by_hand")), (asked["set"], asked["add"]), "the journal against what reached MoneyMoney")
+        for e in entries:
+            self.t.assertTrue(e["by"] != "rule" or e["kind"] == "category", e)
+            self.t.assertLessEqual(len(e["rows"]), min(e["n"], journal.ROWS))
+
     def check(self, sync=False, every_request=False):
         self.check_writes(sync)
+        self.check_journal()
         run, app = self.run, self.run.app
         if app.ledger is not None:                           # (while the report of the step is still being built: check_kept looks again after it)
             for p in self.few_pages():

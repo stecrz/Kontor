@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.395 (2026-12-26 06:58)
+- Protokoll: Zuerst steht dort, was Kontor getan hat – eingetragene und zurückgenommene Kategorien, Buchungen, Kategorieregeln, Änderungen über den Assistenten – mit Zeitpunkt und wer es angestoßen hat (du, eine deiner Regeln, die Buchungsregeln)
+- Protokoll: Jeder Eintrag lässt sich aufklappen und zeigt die Umsätze dazu; verschlüsselt auf deinem Mac, die neuesten 500
+- Protokoll: Auch was MoneyMoney erst nach Ablauf der Wartezeit gebucht oder eingetragen hat, steht dort – genau einmal
+
 ## 3.18.394 (2026-12-26 06:31)
 - Kontostände aus einer Tabelle: Beträge mit drei Nachkommastellen (0,125) werden nicht mehr als Tausender gelesen; was sich nicht eindeutig lesen lässt, wird mit Grund abgelehnt
 - Kontostände aus einer Tabelle: Spalten mit Notizen gelten nicht mehr als Konten, eine Tabelle mit nur einem Stichtag findet den Kontonamen, ein 31.02. wird beim Namen genannt

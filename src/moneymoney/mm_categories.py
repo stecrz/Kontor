@@ -320,6 +320,15 @@ def settle_tried(bridge, ledger: Ledger, tried: Dict[str, Dict[str, Any]]) -> Tu
     return done, settled
 
 
+def answered(state: dict, ids) -> None:
+    """These are settled: no longer among those MoneyMoney did not answer in time (or that were kept before they were sent)."""
+    box = state.get(TRIED_KEY) or {}
+    for i in ids:
+        box.pop(str(i), None)
+    if not box:
+        state.pop(TRIED_KEY, None)
+
+
 def own_category(own: Dict[str, Dict[str, Any]], t) -> str:
     """The category Kontor entered last for this transaction (its log) -- '' when it entered none, or entered it for another
     transaction that had this number then (MoneyMoney's database restored or changed since): never Kontor's own to overwrite."""
