@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.379 (2026-12-26 02:21)
+- Buchhaltung: Die Auswahl der Gesellschaft hat einen Tooltip
+
 ## 3.18.378 (2026-12-26 02:00)
 - Hilfe: öffnet und durchsucht in Safari sofort – bisher stand die Seite Sekunden, beim Suchen bis über eine Minute still
 - Umsätze & Belege: Spalte oder Kontoliste ziehen, während Kontor im Hintergrund neu zeichnet: bleibt nicht mehr im Ziehen hängen

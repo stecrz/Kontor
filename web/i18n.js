@@ -2997,6 +2997,7 @@ const I18N = {
 "bu_art_offen":["unbekannt", "unknown"],
 "bu_ohne_zeitraum":["ohne Zeitraum", "no period"],
 "bu_gesellschaft":["Gesellschaft", "Company"],
+"bu_gesellschaft_tip":["Wessen Dateien und Zahlen hier stehen. Jede Gesellschaft hat ihre eigenen.", "Whose files and figures are shown here. Each company has its own."],
 "bu_datei":["Datei", "File"],
 "bu_stand":["Prüfung", "Check"],
 "bu_geladen":["geladen am {0}", "loaded on {0}"],

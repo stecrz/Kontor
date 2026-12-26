@@ -62,7 +62,9 @@ def until(pg, js, seconds=15.0):
         if pg.evaluate(js):
             return
         pg.wait_for_timeout(80)
-    raise AssertionError("not reached: " + js)
+    said = {x: pg.evaluate("(() => { try { return String(%s); } catch (e) { return String(e); } })()" % x)          # (where it stood instead)
+            for x in sorted(set(re.findall(r"window\.__\w+|DIRTY\.on|S\.\w+", js)) | {"location.hash", "window.__puts", "window.__answered", "!!S.csrf"})}
+    raise AssertionError("not reached: %s -- %s" % (js, said))
 
 
 # a button to hold (what writes to MoneyMoney: HOLD_MS in app.js) pressed long enough -- pg.click(sel, delay=HELD)

@@ -7802,7 +7802,7 @@ function buTable(files) {
 }
 const buTabs = () => subTabs('accounting', [['', t('bu_tab_dateien')], ['statement', t('bu_tab_bilanz')], ['figures', t('bu_tab_kennzahlen')]]);
 const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
-const buEnt = areas => `<label>${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
+const buEnt = areas => `<label title="${esc(t('bu_gesellschaft_tip'))}">${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
 async function vBuchhaltung(id) {
   if (id === 'statement') return buStatement();
   if (id === 'figures') return buFigures();
