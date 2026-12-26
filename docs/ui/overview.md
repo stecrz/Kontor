@@ -156,7 +156,7 @@ when none is. Lines (yellow dot: to look at; grey: for information; blue: news):
 - "n Konten gehören zu keiner Investition" – accounts with the position Immobilien and loans of an area with investments that
   no investment names (Investitionen, below the list).
 - "Umsatzsteuer <Bereich>: … fällig am / überfällig seit …", "Zinsbindung endet …", "Zahlungsmittel laut Planung unter null: <Monat>",
-  "n Zahlungen fallen auf", "Neue Dauerrechnung ab <Monat>: <Mieter>" – Kontor's hints (what each says: settings.reminders).
+  "n Zahlungen fallen auf", "Neue Dauerrechnung ab <Monat>: <Mieter>" – Kontor's hints (settings.reminders).
 - "<Mieter>: Miete … fehlt seit …" – properties.leases.reminder.
 - "Überfällig seit …" / "n überfällige Termine" – dates no line above names (deadlines.overdue).
 - Leases (properties.leases.hints, .unclaimed): in arrears, rent can or must change, to be told, "Miete ohne Mietvertrag".
