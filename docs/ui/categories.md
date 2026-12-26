@@ -212,7 +212,7 @@ for MoneyMoney. "Ausschalten" stops it at once, what still waits is dropped; tag
 "ruht" = the rule enters nothing: its category no longer exists in MoneyMoney (or twice), or a transaction it matches has another
 category (shown under "N Umsätze") – "Weiterlaufen lassen" (held) makes those transactions exceptions, "Dann eingetragen" as above.
 "Bei N Umsätzen will eine andere Regel eine andere Kategorie" = neither enters it there. ✕ deletes the rule, what it entered stays.
-A category renamed or moved in MoneyMoney is followed. A sync asked for from another device runs no rule: the next one at the Mac does.
+A category renamed or moved in MoneyMoney is followed. What another device asks for without Face ID (a sync, a check) runs no rule: the next sync at the Mac does, also when it finds nothing new.
 
 ## categories.conflicts — Konflikte
 Transactions you assigned in Kontor while MoneyMoney could not be reached (locked, not running) and that you then categorised differently in MoneyMoney itself, before Kontor could enter yours: before each write Kontor reads MoneyMoney fresh and writes only over what it showed when you assigned (or what Kontor itself entered since). Newest first (at most

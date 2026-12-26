@@ -415,7 +415,12 @@ class Sequence:
         self.remember(every, cat)
         before = categorize.load(app.store).get("auto") or []
         res = service.assistant_assign_categories(app, every, cat, True)
-        was = app.rule_keep(got["rule"])
+        try:
+            was = app.rule_keep(got["rule"])
+        except ValueError:                              # (something left the rule would enter or rest over -- one that MoneyMoney showed otherwise by now)
+            self.done_writing()
+            self.t.assertEqual([r for r in category_rules.listed(categorize.load(app.store)) if r["id"] not in {x["id"] for x in before}], [], "a rule all the same")
+            return
         self.done_writing()
         if rnd.random() < 0.5:
             self.check()

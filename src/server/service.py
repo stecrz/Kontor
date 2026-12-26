@@ -3265,7 +3265,7 @@ class App:
 
     def rebuild_report(self, wait: bool = False, grund: str = "", timeout: float = 600.0, rules: bool = False):
         """Neubau anstossen. wait=True wartet auf das Ergebnis und liefert (ok, fehler); sonst ('angefordert', None)."""
-        self.request_rebuild(grund, rules)
+        self.request_rebuild(grund, rules=rules)
         if not wait:
             return "requested", None
         with self.rebuild_cv:

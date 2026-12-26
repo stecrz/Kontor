@@ -1,6 +1,7 @@
 """Rules of your own (Kategorisieren -> Regeln, category_rules): what a proposal becomes, what a rule enters and what it never touches --
 the rules themselves, the way through the service into a stand-in of MoneyMoney (confirmed, entered, seen, taken back, off, resting)
 and random worlds held against a plain reckoning of their own."""
+import ast
 import copy
 import os
 import random
@@ -11,7 +12,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-import program  # noqa: E402,F401
+import program  # noqa: E402
 import categorize as C                                       # noqa: E402
 import category_rules as R                                   # noqa: E402
 import fixtures as F                                         # noqa: E402
@@ -346,6 +347,23 @@ class Running(unittest.TestCase):
         self.assertEqual(look(self.d, led)[good["id"]]["open"], [1])
         R.touch(self.d, [led.txs[0]])
         self.assertEqual(look(self.d, led)[good["id"]]["open"], [])
+
+
+class WhoSetsThemGoing(unittest.TestCase):
+    def test_only_the_places_that_may(self):
+        """A report lets the rules run only where the call says so: the start, a sync, the pages' own report at the Mac, a click on a rule --
+        a new place that says it is looked at here (it must be the Mac or a confirmed click, never a device that only looks)."""
+        with open(program.path("service.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        said = set()
+        for fn in ast.walk(tree):
+            for x in ast.walk(fn) if isinstance(fn, ast.FunctionDef) and fn.name != "make_handler" else ():          # (_route is in it)
+                if isinstance(x, ast.Call) and getattr(x.func, "attr", "") in ("request_rebuild", "rebuild_report"):
+                    how = [ast.unparse(k.value) for k in x.keywords if k.arg == "rules"]
+                    self.assertLessEqual(len(x.args), 2)          # (never by its place, where nobody sees it)
+                    said |= {(fn.name, h) for h in how}
+        self.assertEqual(said, {("_load_ledger_cache", "True"), ("do_run", "write"), ("do_run", "True"), ("_apply_rules", "True"), ("rule_keep", "True"), ("rule_back", "True"),
+                                ("rule_change", "True"), ("_route", "mac"), ("rebuild_report", "rules")})
 
 
 class Service(T._AppBase):
@@ -809,6 +827,21 @@ class Service(T._AppBase):
                 self.run_and_wait(); self.settle()
                 self.assertEqual(([(r["id"], r["on"]) for r in self.view()["rules"]], self.shown()[there["id"]]), ([(rid, False)], ""))
                 self.assertIn(there["accountUuid"], [a.uuid for b in service.bereiche_for(self.app.ledger, self.app.config) if b["name"] == "Privat" for a in b["leaves"]])
+
+    def test_a_settings_package_that_moves_accounts_switches_a_rule_off(self):
+        self.ready(); rid = self.confirm()
+        there = F.tx("gb.kk", T.TODAY, -88.0, "Baumarkt", "Farbe", ""); T.MockBridge.state["txs"].append(there)
+        areas = copy.deepcopy(self.app.config["areas"])
+        self.assertEqual(self.call("/api/package/import", {"package": {"kontor_package": 1, "name": "x", "config": {"areas": areas}}, "anyway": True})[0], 200)
+        self.run_and_wait(); self.settle()
+        self.assertEqual([(r["id"], r["on"]) for r in self.view()["rules"]], [(rid, True)])          # (the same accounts: goes on)
+        by = {a["name"]: a for a in areas}
+        by["Privat"]["accounts"] += by["Beta GbR"]["accounts"]; by["Beta GbR"]["accounts"] = []
+        code, r = self.call("/api/package/import", {"package": {"kontor_package": 1, "name": "x", "config": {"areas": areas}}, "anyway": True})
+        self.assertEqual((code, r.get("ok")), (200, True), r)
+        self.app.request_rebuild("package", rules=True); self.settle(); self.run_and_wait(); self.settle()
+        self.assertEqual(([(r["id"], r["on"]) for r in self.view()["rules"]], self.shown()[there["id"]]), ([(rid, False)], ""))
+        self.assertIn(there["accountUuid"], [a.uuid for b in service.bereiche_for(self.app.ledger, self.app.config) if b["name"] == "Privat" for a in b["leaves"]])
 
     def test_the_list_of_one_rule_has_all_of_it(self):
         self.ready(); rid = self.confirm()
