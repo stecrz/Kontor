@@ -1618,6 +1618,7 @@ const I18N = {
 "kr_von_tip":["Von Kontor nach deiner Regel für „{0}“ eingetragen", "Entered by Kontor by your rule for “{0}”"],
 "kr_von_weg_tip":["Von Kontor nach einer Regel eingetragen, die es nicht mehr gibt", "Entered by Kontor by a rule that no longer exists"],
 "ov_regeln_ruhen":["{0} Kategorieregel ruht|{0} Kategorieregeln ruhen", "{0} category rule is paused|{0} category rules are paused"],
+"s_kr_geaendert":["Der Vorschlag hat sich gerade geändert. Sieh ihn dir noch einmal an.", "The proposal has just changed. Please look at it again."],
 "s_kr_unbekannt":["Diese Regel gibt es nicht mehr. Lade die Seite neu.", "This rule no longer exists. Reload the page."],
 "s_kr_zu_viele":["So viele Regeln sind nicht möglich. Lösche zuerst eine.", "That many rules are not possible. Delete one first."],
 "keine_regelvorschlaege":["Keine Vorschläge", "No proposals"],

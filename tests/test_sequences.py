@@ -332,14 +332,14 @@ class Sequence:
         """Kategorisieren -> Regeln: a proposal confirmed, a rule switched, let go on, removed -- and what makes no sense."""
         code, r = self.call("/api/categories/proposals")
         self.t.assertEqual(code, 200, r)
-        rnd, able, mine = self.auto_rnd, [p["key"] for p in r["proposals"] if p.get("auto")], [x["id"] for x in r.get("rules") or []]
-        body = rnd.choice([{"add": rnd.choice(able)} if able else {}] * 3 + [{"id": rnd.choice(mine), "on": rnd.random() < 0.6} if mine else {"on": True},
+        rnd, able, mine = self.auto_rnd, {p["key"]: p["auto"]["sig"] for p in r["proposals"] if p.get("auto")}, [x["id"] for x in r.get("rules") or []]
+        body = rnd.choice([{"add": k, "sig": able[k]} for k in ([rnd.choice(sorted(able))] if able else [])] * 3 + [{"id": rnd.choice(mine), "on": rnd.random() < 0.6} if mine else {"on": True},
                           {"id": rnd.choice(mine), "go_on": True} if mine else {"go_on": 1}, {"id": rnd.choice(mine), "remove": True} if mine else {"remove": True},
                           {"add": rnd.choice([None, "x", 5, ["a"], {"p": {}}])}, {"id": rnd.choice([None, -1, "0" * 12]), "on": "ja"}])
         self.note("rule for categories %s" % str(body)[:80])
         code, got = self.call("/api/categories/rules", body)
         self.t.assertIn(code, (200, 400), got)
-        if body.get("add") in able:
+        if body.get("sig"):
             self.t.assertEqual(code, 200, got)
         self.done_writing()
         if rnd.random() < 0.4:

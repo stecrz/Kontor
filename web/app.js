@@ -13015,7 +13015,7 @@ function krRule(x, r) {
 }
 function krProposal(v, r) {
   const a = v.auto, off = r.local ? '' : 'disabled', key = 'v|' + v.key;
-  return `<div class="item rv" data-key="${esc(v.key)}" data-ex="categories.rules.proposal"><div class="grow">
+  return `<div class="item rv" data-key="${esc(v.key)}" data-sig="${esc((v.auto || {}).sig || '')}" data-ex="categories.rules.proposal"><div class="grow">
     <div class="row tight"><b>${esc(CP(v.category))}</b><span class="small muted">${tn('aus_n_zuordnungen', v.yours, v.yours)} · ${tn('trifft_n', v.hits, v.hits)}${v.open ? ' · ' + tn('davon_n_offen', v.open, v.open) : ''}</span></div>
     ${a ? `<div class="row tight"><button class="small hold rv-auto" ${off} title="${esc(holdTip(a.open ? tn('kr_selbst_tip', a.open, fmt0.format(a.open), CP(v.category)) : t('kr_selbst_neu_tip', CP(v.category))))}">${t('kr_selbst')}</button><span class="small">${esc(krText(a))}</span>${a.open ? krMore(key, a.open) : ''}</div>${a.open && KZ.expanded[key] ? krRows(a) : ''}` : `<div class="small muted">${t('kr_nicht_selbst')}</div>`}
     <div class="row tight"><code class="rv-expr" tabindex="0">${esc(v.phrase)}</code><button class="small secondary rv-copy" title="${esc(t('kr_kopieren_tip'))}">${t('kr_kopieren')}</button><button class="small secondary rv-done" title="${t('regel_erledigt_tip')}">${t('erledigt')}</button></div></div></div>`;
@@ -13044,7 +13044,7 @@ function bindKzRegeln(main) {
   each('.kr-go', 'click', (b, box) => send({id: box.dataset.id, go_on: true}));
   each('.kr-seen', 'click', (b, box) => { KZ.wrule = box.dataset.id; go('#categories/written'); });
   each('.kr-del', 'click', (b, box) => { const x = rule(box); if (x && confirm(t('kr_loeschen_frage', x.name))) send({id: x.id, remove: true}, t('kr_geloescht')); });
-  each('.rv-auto', 'click', (b, box) => { b.classList.add('busy'); send({add: box.dataset.key}, t('kr_laeuft')); });
+  each('.rv-auto', 'click', (b, box) => { b.classList.add('busy'); send({add: box.dataset.key, sig: box.dataset.sig}, t('kr_laeuft')); });
   each('.rv-copy', 'click', async (b, box) => {
     const ex = $('.rv-expr', box);
     try { await navigator.clipboard.writeText(ex.textContent); toast(t('kopiert')); }

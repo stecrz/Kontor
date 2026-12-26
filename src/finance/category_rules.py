@@ -125,6 +125,13 @@ def draft(proposal: dict, ledger: Ledger, area_of: Dict[str, str], cat_id: str =
             "areas": areas, "made": "", "on": True, "fine": []}
 
 
+def sig(rule: dict) -> str:
+    """What a draft matches, its category and areas in a few signs: the page sends back what it showed, only that is confirmed --
+    a proposal that grew meanwhile (another area, a shorter name) is shown again first."""
+    p = pattern(rule["p"]) or {}
+    return hashlib.sha1(repr((sorted(p.items(), key=lambda x: x[0]), rule["k"], rule["u"], rule["areas"])).encode()).hexdigest()[:12]
+
+
 def _own_words(p: dict, mine: List[Tx], ids: Set[int], ledger: Ledger) -> List[str]:
     """Up to two words all of yours have in the purpose and (nearly) no other booking of that counterparty: told apart only where
     there are others to compare with -- else "Einkauf" says as much as the shop's name."""

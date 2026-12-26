@@ -5530,7 +5530,7 @@ class App:
                         rows=rows(s["clash"] or s["open"]))
         return {"rules": [dict(shown(r), id=r["id"], category=r["k"], made=r["made"], on=r["on"], entered=len(entered.get(r["id"], [])),
                                waiting=waits.get(r["id"], 0), last=max(entered.get(r["id"], []), default="")) for r in rules],
-                "proposals": [dict({k: v for k, v in p.items() if k not in ("p", "mine")}, auto=shown(drafts[p["key"]]) if p["key"] in drafts else None)
+                "proposals": [dict({k: v for k, v in p.items() if k not in ("p", "mine")}, auto=dict(shown(drafts[p["key"]]), sig=category_rules.sig(drafts[p["key"]])) if p["key"] in drafts else None)
                               for p in props]}
 
     @staticmethod
@@ -5597,7 +5597,7 @@ class App:
 
     def rule_change(self, body: dict) -> dict:
         """A click under Kategorisieren -> Regeln: a proposal confirmed (add: its key -- looked up among Kontor's own proposals, the
-        page never says what a rule matches), a rule switched, let go on over its exceptions, or removed. What is due is entered
+        page never says what a rule matches; sig: as it was shown, another one by now is refused), a rule switched, let go on over its exceptions, or removed. What is due is entered
         at once."""
         if self.ledger is None:
             raise ValueError(tr("s_noch_kein_lauf_moneymoney_lesen"))
@@ -5611,6 +5611,8 @@ class App:
                 r = category_rules.draft(p, self.ledger, ask["area_of"], ask["ids_of"].get(p["category"]) or "") if p is not None else None
                 if r is None:
                     raise ValueError(tr("s_kr_unbekannt"))
+                if body.get("sig") != category_rules.sig(r):
+                    raise ValueError(tr("s_kr_geaendert"))
                 try:
                     rid = category_rules.add(kat, r)
                 except ValueError as e:

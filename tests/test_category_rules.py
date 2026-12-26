@@ -189,6 +189,16 @@ class Running(unittest.TestCase):
         for f in (lambda: R.remove(self.d, rid), lambda: R.switch(self.d, rid, True), lambda: R.go_on(self.d, rid, [1])):
             self.assertFalse(f())
 
+    def test_only_what_was_shown_is_confirmed(self):
+        """The sign of a proposal: the same for the same, another as soon as it would match or do something else."""
+        r = {"id": "0" * 12, "p": R.pattern({"name": "Kiosk"}), "k": "Essen", "u": "u1", "name": "Kiosk", "areas": ["privat"], "made": "", "on": True, "fine": []}
+        was = R.sig(r)
+        look(self.d, world([tx(1, "Kiosk")]), drafts=[r])
+        self.assertEqual((R.sig(r), R.sig(dict(r, id="1" * 12, name="KIOSK", made="x"))), (was, was))
+        others = [{"areas": ["gmbh", "privat"]}, {"k": "Freizeit"}, {"u": "u2"}] + [{"p": R.pattern(p)} for p in (
+            {"name": "Kiosk", "more": True}, {"name": "Kios"}, {"name": "Kiosk", "sign": -1}, {"name": "Kiosk", "purpose": ["eis"]}, {"name": "Kiosk", "iban": IBAN})]
+        self.assertEqual(len({R.sig(dict(r, **o)) for o in others} | {was}), len(others) + 1)
+
     def test_the_same_rule_is_found_after_it_was_looked_at(self):
         """What looking at a rule keeps on it is not part of it: neither saved nor another rule."""
         r = {"id": "0" * 12, "p": R.pattern({"name": "Kiosk"}), "k": "Essen", "u": "", "name": "Kiosk", "areas": ["privat"], "made": "", "on": True, "fine": []}
@@ -271,7 +281,7 @@ class Service(T._AppBase):
         self.assertEqual([(x["category"], x["auto"]["name"], x["auto"]["areas"], x["auto"]["open"]) for x in p], [(self.CAT, "Baumarkt", ["Privat"], len(self.shop) - 2)])
         self.assertEqual([x["name"] for x in p[0]["auto"]["rows"]], ["Baumarkt"] * (len(self.shop) - 2))
         self.assertNotIn("mine", p[0])
-        code, r = self.call("/api/categories/rules", {"add": p[0]["key"]})
+        code, r = self.call("/api/categories/rules", {"add": p[0]["key"], "sig": p[0]["auto"]["sig"]})
         self.assertEqual(code, 200, r)
         self.settle()
         return r["id"]
@@ -376,7 +386,7 @@ class Service(T._AppBase):
 
     def confirm_waiting(self):
         p = self.view()["proposals"][0]
-        code, r = self.call("/api/categories/rules", {"add": p["key"]})
+        code, r = self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})
         self.assertEqual((code, r["entered"]), (200, len(self.shop) - 2), r)
         self.wait_report()
         return r["id"]
@@ -384,13 +394,13 @@ class Service(T._AppBase):
     def test_only_kontors_own_proposals_and_only_who_may_change(self):
         self.ready()
         p = self.view()["proposals"][0]
-        for body in ({"add": "Wohnen / Miete|name:\"*\""}, {"add": {"p": {}}}, {"add": p["key"] + "x"}, {"id": "a" * 12, "on": True}, {"id": "a" * 12, "remove": True},
+        for body in ({"add": "Wohnen / Miete|name:\"*\""}, {"add": {"p": {}}}, {"add": p["key"] + "x"}, {"add": p["key"]}, {"add": p["key"], "sig": "0" * 12}, {"id": "a" * 12, "on": True}, {"id": "a" * 12, "remove": True},
                      {"id": "a" * 12, "go_on": True}, {}, {"id": None}, {"on": "ja"}):
             code, r = self.call("/api/categories/rules", body)
             self.assertEqual((code, bool(r.get("error"))), (400, True), (body, r))
         self.assertEqual(self.view()["rules"], [])
         # a rule whose text the page sends along: only the key counts
-        code, r = self.call("/api/categories/rules", {"add": p["key"], "p": {"name": "Arbeitgeber"}, "category": "Wohnen / Miete"})
+        code, r = self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"], "p": {"name": "Arbeitgeber"}, "category": "Wohnen / Miete"})
         self.assertEqual(code, 200)
         self.settle()
         v = self.view()["rules"][0]
