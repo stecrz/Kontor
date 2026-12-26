@@ -81,6 +81,7 @@ import category_rules
 import hand_queue
 import investments
 import updates
+import valuation
 import changelog
 import pyboot
 import pyruntime
@@ -3152,6 +3153,7 @@ class App:
         """Neuen MoneyMoney-Stand uebernehmen. reuse=True: sind die Daten unveraendert, bleibt der bisherige Stand mit seinen
         Zwischenergebnissen (Kategorien, Zahlungsstroeme) in Gebrauch -- nur der Lesezeitpunkt wird aktualisiert."""
         old = self.ledger
+        ledger.books = ledger.books or accounting.for_values(self.store)
         if old is not None and old is not ledger and getattr(old, "_paired", None) and not getattr(ledger, "_paired", None):
             ledger._paired = dict(old._paired)             # Kategorien -> Zuordnen: transfers stay out until the report is rebuilt
         if reuse and old is not None and old is not ledger:
@@ -11290,14 +11292,23 @@ def make_handler(app: App):
                     raise ValueError(tr("s_bu_angabe"))
                 app.books.arrange(text("area"), body.get("chart"), own, begins)
                 log.info("Bookkeeping: %s set for a company", "its chart of accounts" if body.get("chart") is not None else "the start of its business year" if begins is not None else "the items of %d account(s)" % len(own or {}))
+                self._values_follow()
                 return self._json(200, dict(accounting_statement(app, text("area"), text("to")) or {}, ok=True))
             elif path == "/api/accounting/delete":
                 app.books.remove(fid)
                 log.info("Bookkeeping file deleted, with everything read from it")
+                self._values_follow()
                 return self._json(200, dict(accounting_state(app), ok=True, local=True))
             else:
                 return self._json(404, {"error": "unknown"})
+            self._values_follow()
             return self._json(200, dict(accounting_state(app), ok=True, local=True, id=fid, file=accounting.view(app.books.of(fid), app.books.read(fid))))
+
+        def _values_follow(self) -> None:
+            """The files say something else: where a company is valued by its EBITDA, the figures are worked out anew (what its rule books, at the
+            next sync)."""
+            if app.ledger is not None and any(valuation.method(c) == "ebitda" for c in valuation.chosen(app.config)):
+                app.request_rebuild("bookkeeping files")
 
         def _belege(self, path: str, body: dict, local: bool):
             bl = Belege(app.store, app.config)

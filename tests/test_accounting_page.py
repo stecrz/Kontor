@@ -114,6 +114,31 @@ class ServiceTests(T._AppBase):
         self.call("/api/lock", {}); self.csrf = None
         self.assertEqual((get()[0], self.call("/api/accounting/arrange", {"area": self.area, "chart": "SKR04"})[0]), (401, 401))
 
+    def test_the_value_follows_the_files(self):
+        """A company valued by its EBITDA: loaded, the files are its source at once -- in the page's figures and in the preview of the rule --, deleted
+        the cash flow is again; a value the rule would book by another source than before waits with a note."""
+        import copy
+        cfg = copy.deepcopy(self.app.config)
+        co = next(c for c in cfg["companies"] if c.get("participation"))
+        self.area = str(co["area"])
+        co["valuation"] = {"method": "ebitda", "multiples": [{"from_date": "", "factor": 5}]}
+        self.app.save_config(cfg)
+        ask = lambda: (self.app.rebuild_report(wait=True), self.call("/api/dataset")[1]["valuations"][self.area])[1]
+        self.assertEqual(ask()["source"], "cashflow")
+        old = W.Company(8, 2025)
+        new, ids = W.Company(7, before=old), []
+        for c, m in ((old, 10), (old, 12), (new, 10)):
+            ids.append(self.up("SuSa %d-%d.csv" % (c.year, m), W.as_csv(W.trial_balance(c, m, random.Random(1), bal="signed", opening="signed")[0]))[1]["id"])
+        d, year = ask(), self.call("/api/accounting/figures?area=" + self.area)[1]["now"]["year"]
+        self.assertEqual((d["source"], d["period"]), ("books", [year["from"], year["to"]] if "from" in year else ["2025-11", "2026-10"]))
+        self.assertEqual(next(x["amount"] for x in d["lines"] if x.get("lbl") == ["fw_l_ebitda"]), year["v"])
+        pre = self.call("/api/rules/preview", {"config": cfg})[1]["values"][self.area]
+        self.assertEqual((pre["source"], pre["value"], pre["lines"]), ("books", d["value"], d["lines"]))
+        self.call("/api/accounting/delete", {"id": ids[0]})
+        self.assertEqual((ask()["source"], ask()["period"]), ("books", ["2025-01", "2025-12"]))
+        self.call("/api/accounting/delete", {"id": ids[1]})
+        self.assertEqual(ask()["source"], "cashflow")
+
     def test_key_figures(self):
         """What the page gets: the newest month for the business year so far, else as asked; nonsense asked is the newest month, no other company's."""
         get = lambda area=None, **q: self.call("/api/accounting/figures?" + urllib.parse.urlencode({"area": area or self.area, **q}))

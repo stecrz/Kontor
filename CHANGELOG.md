@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.407 (2026-12-26 13:23)
+- Firmenwert: EBITDA und Nettofinanzschulden kommen aus der Buchhaltung, sobald sie zwölf Monate vollständig belegt – Quelle, Zeitraum und Stand stehen dabei, die Quelle ist je Gesellschaft wählbar
+- Firmenwert: Wechselt die Quelle, wartet die Wertanpassung auf deine Freigabe
+
 ## 3.18.406 (2026-12-26 13:16)
 - KI-Assistent: vergleicht Zeiträume, Bereiche, Immobilien und Gesellschaften nebeneinander – Unterschied in Betrag und Prozent, je m², je Monat, Margen; sagt, was fehlt (ab 32 Tsd. Token Kontext)
 - KI-Assistent: Kaufjahr oder laufendes Jahr zählen beim Vergleich nicht als volles Jahr

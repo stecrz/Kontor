@@ -12658,6 +12658,12 @@ class CompanyValueBrowserTest(unittest.TestCase):
                 for x in ("102.089,50", "-12.000,00", "90.089,50", "× 15,5", "1.396.387,25", eur(value), "× 40 %", eur(round(value * 0.4, 2)), "Nicht enthalten", "11/2025 bis 10/2026", "Stand 04.11.2026"):
                     self.assertIn(x, text)
                 pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                # its source: always the books, which have no twelve months here -- said, no value; an adjustment for one source only; both back
+                pg.select_option(card + ".fw-source", "books"); until(pg, line + ".includes('die Buchhaltung belegt noch keine zwölf Monate vollständig')")
+                pg.select_option(card + ".fw-source", "cashflow"); pg.select_option(card + ".a-source", "books")
+                until(pg, line + ".includes(%s)" % json.dumps(eur(round((round(102089.5 * 15.5, 2) + rest) * 0.4, 2))))
+                self.assertEqual(pg.evaluate("[collectRules(true).companies[0].valuation].map(v => [v.source, v.adjustments[0].source])[0]"), ["cashflow", "books"])
+                pg.select_option(card + ".fw-source", ""); pg.select_option(card + ".a-source", "")
                 # another method and back: what was typed is still there; a line added by mistake removed again
                 pg.select_option(card + ".c-fw", "substance"); self.assertTrue(pg.is_hidden(card + ".fw-x")); self.assertTrue(pg.is_visible(card + ".fw-add[data-add=worths]"))
                 pg.click(card + ".fw-add[data-add=worths]"); pg.click(card + ".fw-worth .fw-del"); self.assertIsNone(pg.query_selector(card + ".fw-worth"))

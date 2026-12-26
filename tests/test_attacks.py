@@ -376,7 +376,7 @@ class Attack:
         """No sync and no report under way (what an earlier attack started writes its files when it ends)."""
         until = time.monotonic() + 120
         busy = lambda: self.run.app.running or self.run.app.rebuild_running or self.run.app.rebuild_pending or \
-            any(t.name == "kontor-cache-save" and t.is_alive() for t in threading.enumerate())      # (MoneyMoney's data, kept after a sync)
+            any(t.name in ("kontor-cache-save", "receipt-hints") and t.is_alive() for t in threading.enumerate())      # (MoneyMoney's data, kept after a sync; what a receipt loaded before proposes, read behind the answer)
         while time.monotonic() < until and busy():
             time.sleep(0.05)
 

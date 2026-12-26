@@ -754,6 +754,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         days.append(None)
     res.booked += [t for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose))]          # its value adjustments (once each)
     mine = sorted((t.booking_date, _seq(t)) for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose)))
+    said = {(t.booking_date, _seq(t)): t.purpose or "" for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose))}
     mine_days, mine_top = [x for x, _ in mine], list(accumulate((n for _, n in mine), max))
 
     def stays(d: Optional[date], have: float, value: float) -> bool:
@@ -833,13 +834,17 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         new = d is None or seen.since(d) or (fresh_from is not None and fresh_from <= d) or waits(d)
         if auto and not new:
             continue
-        p = Proposal(rule, "value", target.uuid, target.path, day, diff, payee, purpose(src_value, tag, want), cfg.get("category") or "", tag,
+        p = Proposal(rule, "value", target.uuid, target.path, day, diff, payee, purpose(src_value, tag, want, d), cfg.get("category") or "", tag,
                      group=group, retro=not new)
+        k = bisect_right(mine_days, day)
+        before = said.get(mine[k - 1], "") if k else ""          # (the value adjustment before this one: what the account stands by)
+        if series.by_method:
+            p.note = series.switched(d, before)
         t = _emit(res, ledger, p, edits)
         used.add(tag)
         # made last of all, also for an earlier day: a later day's cent of old no longer stays by itself -- its own booking
         # planned in this run, not in the next one (a night of 3.18.299: a cent waited again right after "Heute buchen")
-        k = bisect_right(mine_days, day)
+        said[(day, _seq(t))] = before if auto and p.note else p.purpose          # (left out of a run on its own: what follows waits as well)
         mine.insert(k, (day, _seq(t))); mine_days.insert(k, day); mine_top[k:] = [_seq(t)] * (len(mine) - k)
         if d is not None:
             posted += t.amount
@@ -1765,7 +1770,7 @@ def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Opti
             fresh_from = None if seen.max_id is None else min(
                 (t.booking_date for a in accs for t in ledger.transactions(a.uuid) if seen.new_tx(t)), default=None)
             _keep_value(ledger, res, rule, target, series, cfg, today, payee,
-                        lambda v, tag, want: _fill(DEFAULT_TEXTS["value_text"], share=pct, source=name + valued.label(), value=fmt_eur(v), target=fmt_eur(want), tag=tag),
+                        lambda v, tag, want, d: _fill(DEFAULT_TEXTS["value_text"], share=pct, source=name + valued.label(d), value=fmt_eur(v), target=fmt_eur(want), tag=tag),
                         pv, skip, str(area["id"]), edits, seen, begin, fresh_from, auto)
             res.preview.append(pv)
     return res

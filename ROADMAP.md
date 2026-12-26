@@ -2249,6 +2249,17 @@ anhängen – nie löschen.
   latente Steuern im Substanzwert (Hinweis in der Herleitung), Pensionen, normalisiertes Working Capital, Abschläge für Minderheit
   oder fehlende Handelbarkeit, die Haftsumme eines Kommanditisten (§ 171 HGB – die Rechtsform sagt nicht, wer er ist; Hinweis in
   der Hilfe). In der Demo rechnet die UG so. (umgesetzt in 3.18.336)
+  - **EBITDA aus der Buchhaltung** (die Entscheidung oben, eingelöst; Auftrag des Nutzers, 2026-12-26: „alle Features
+    implementieren, die noch sinnvoll sind“). Selbst entschieden (zurückzunehmen auf Wunsch): Die Buchhaltung gilt ab den ersten zwölf Monaten, die ihre
+    Dateien belegen und in denen nichts mehr zu prüfen ist (kein Konto ohne Posten, Soll = Haben, Geschäftsjahr nicht nur
+    angenommen, nicht SuSa und BWA gemischt); danach kein stiller Rückfall auf den Cashflow, nur weil sie alt wird – ihr Alter steht
+    dabei, nach 18 Monaten (ein Jahr und die Zeit, den nächsten Abschluss zu erstellen) ist der Wert unbekannt. Quelle je
+    Gesellschaft auch fest wählbar. Nettofinanzschulden: die Konten am Bewertungstag plus was die letzte vollständige SuSa an ihrem Stichtag
+    über die Konten hinaus zeigt – am Stichtag genau die Nettofinanzschulden der Buchhaltung, danach von jeder Zahlung
+    fortgeschrieben (so sinkt der Wert weiter mit dem Geld). Schulden bei Gesellschaftern zählen bei Kapitalgesellschaften als Schuld, bei
+    Personengesellschaften nicht (oft Kapital); Rückstellungen und Finanzanlagen ohne Konto nur benannt. Bereinigungen gelten für beide
+    Quellen oder nur für eine (sonst doppelt, was die Buchhaltung schon abgrenzt). Wechselt die Quelle seit der letzten Buchung, wartet
+    die Wertanpassung immer auf Freigabe, auch bei „Vollautomatisch buchen“. (umgesetzt in 3.18.407)
 - **Steuer und Buchhaltung ein Menüpunkt** (Vorschlag des Nutzers als Frage, 2026-12-26: „Steuer und Buchhaltung liegt ja schon nah
   beisammen … Lässt sich das irgendwie zusammenfügen?“; Zuschnitt, Name und Symbol von Claude entschieden, vom Nutzer noch nicht
   bestätigt – auf Wunsch zurückzunehmen): „Steuer & Buchhaltung“ statt zweier Menüpunkte, mit einer Reiterleiste –
@@ -2464,14 +2475,13 @@ Die Dateien gibt es (Steuer & Buchhaltung → Dateien, `accounting.py`): SuSa, B
 PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Daraus Bilanz und GuV
 (`statement.py`): jedes Konto nach SKR03/SKR04 oder wie der Nutzer sagt an seinem Posten, jede Abweichung der Bilanzsumme mit Grund.
 Kennzahlen (`figures.py`): Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Nettofinanzschulden, Eigenkapital – mit
-Herleitung, Stand, Quelle und Vorjahr, nur für Zeiträume, die die Dateien belegen; das EBITDA der letzten zwölf Monate für den
-Firmenwert liefert `Books.ebitda`.
+Herleitung, Stand, Quelle und Vorjahr, nur für Zeiträume, die die Dateien belegen; das EBITDA der letzten zwölf Monate und die
+Nettofinanzschulden für den Firmenwert liefert `Books.worth` (`valuation.py`).
 Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht der Gesellschaft je Posten Buchhaltung minus Konten in
 MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
 Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
-- das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
 - Zahlungsziele von Forderungen und Verbindlichkeiten in Bilanz und Übersicht erscheinen (offene Posten – eine SuSa nennt sie nicht);
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);

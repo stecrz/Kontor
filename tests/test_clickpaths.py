@@ -4449,6 +4449,12 @@ class Walk:
             seen = self.js("i => [...new Set([...document.querySelectorAll('.co-card')[i].querySelectorAll('[data-fwm]')].filter(x => x.getClientRects().length).map(x => x.dataset.fwm))]", i)
             if seen != ([] if how == "area" else [how]):
                 self.problem("Firmenwert nach %s: zu sehen sind die Felder von %s" % (how, seen))
+            if how == "ebitda":                      # its source, one after the other: the company's calculation names it (or why it is unknown), and back
+                src = card.locator(".fw-source"); kept = src.input_value()
+                for s in rnd.sample(["", "books", "cashflow"], 2) + [kept]:
+                    src.select_option(s)
+                    if self.js("i => (collectRules(false).companies.find(c => String(c.area) === document.querySelectorAll('.co-card')[i].dataset.b) || {valuation: {}}).valuation.source || ''", i) != s:
+                        self.problem("Firmenwert: Quelle %r nicht übernommen" % s)
             if how != "area":
                 add = card.locator(".fw-add:visible").first
                 rows = lambda: card.locator(".fw-list > .row").count()

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Context, Decimal
 from functools import lru_cache
 from operator import attrgetter
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from mm_bridge import local_date, local_datetime
 from i18n import tr
@@ -275,6 +275,7 @@ class Ledger:
         self.accounts = accounts
         self.txs: List[Tx] = list(txs)
         self.hints: List[str] = []      # Hinweise zu Kontoreferenzen (umbenannt, nur ueber Namen gefunden)
+        self.books: Optional[Callable[[str], dict]] = None      # what the companies' files say (accounting.for_values), by area
         self._by_account: Dict[str, List[Tx]] = {}
         for t in self.txs:
             self._by_account.setdefault(t.account_uuid, []).append(t)
@@ -470,6 +471,7 @@ class Ledger:
         out = Ledger({u: dataclasses.replace(a) for u, a in self.accounts.items()}, self.txs)
         out._next_virtual_id = self._next_virtual_id
         out._earnings = self.__dict__.setdefault("_earnings", {})          # (valuation.earnings: kept by content, the same for every copy)
+        out.books = self.books
         return out
 
     # -- In-Memory-Buchung (fuer Probelauf und Reihenfolge innerhalb eines Laufs)

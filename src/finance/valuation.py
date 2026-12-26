@@ -7,8 +7,11 @@ booking rule "Beteiligung" (rules.plan_company) keeps the participation account 
                business does not need = equity value (the "equity bridge")
 
 Nothing is estimated: a month without all its bookings, a booking without a category, a multiple missing for a day -- then the
-value is unknown, it says why, and nothing is booked. EBITDA comes from a source (SOURCES): today the area's cash flow (what
-was received and paid, by position), later its books -- the rest of the calculation does not change with it.
+value is unknown, it says why, and nothing is booked. EBITDA comes from a source: the company's books from the first twelve
+months on its files prove (accounting.Books.worth, handed in as Ledger.books), before that the area's cash flow (what was received
+and paid, by position; SOURCES) -- or always the one you chose. With the books go the debts and the money only they know: what
+they show at the end of their month beyond the accounts, carried on by the accounts since. What a file leaves open never counts,
+and the derivation says which source it is, up to when, and what the other one says.
 
 One calculation for all: Valued.derive(day) lists every line with its amount, and what is booked is its result.
 """
@@ -22,12 +25,14 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from i18n import tr, trn
 from model import AMOUNT_MAX, Account, Ledger, cents, fmt_eur, month_end, months_between, part
-from report import ASSET_ROLES, OFF_BALANCE, ROLE_KEYS, area_form, area_names, classify, fold_text, foreign_currency, norm_cat, verlauf_quelle
+from report import ASSET_ROLES, OFF_BALANCE, ROLE_KEYS, area_form, area_names, classify, fold_text, foreign_currency, norm_cat, owed_as, shareholder_ids, verlauf_quelle
 from rules import BOOKED_IDS, VALUE_OFF, ValueSeries, has_mark
 
 METHODS = ("area", "substance", "ebitda")
 PERIODS = ("rolling12", "year")               # the last twelve finished months | the last finished fiscal year (year_end: its last month)
 PER = ("once", "month", "year")               # an adjustment: its amount over its whole period | for each month | for each year of it
+FROM = ("books", "cashflow")                  # where EBITDA comes from, if you say so; else the books as soon as they have twelve months
+BOOKS_AGE = 18                                # months the books' EBITDA counts on: a year's accounts and the time to draw up the next ones
 OPERATING = ("real_estate", "tangibles")      # what the business works with: its worth is in EBITDA x multiple already
 FACTOR_MAX = 100.0
 LIST_MAX = 200                                # entries of a list (multiples, adjustments, market values)
@@ -85,11 +90,13 @@ def clean(raw: Any) -> dict:
         out["multiples"] = ms
     if txt(raw.get("period"), 20) not in ("", "rolling12"):
         out["period"] = txt(raw.get("period"), 20)
+    if txt(raw.get("source"), 20):
+        out["source"] = txt(raw.get("source"), 20)
     ye = raw.get("year_end")
     if isinstance(ye, int) and not isinstance(ye, bool) and ye != 12:
         out["year_end"] = ye
     adj = [{"amount": number(a.get("amount")), "per": txt(a.get("per"), 10) or "once", "from": txt(a.get("from"), 10), "to": txt(a.get("to"), 10),
-            "reason": txt(a.get("reason"), 200)} for a in rows("adjustments")]
+            "reason": txt(a.get("reason"), 200), **({"source": txt(a.get("source"), 20)} if txt(a.get("source"), 20) else {})} for a in rows("adjustments")]
     adj = [a for a in adj if a["amount"] is not None or a["reason"] or a["from"] or a["to"]]
     if adj:
         out["adjustments"] = adj
@@ -118,13 +125,15 @@ def chosen(config: Optional[dict]) -> List[dict]:
 
 def basis(ledger: Ledger, config: dict) -> list:
     """What the rules depend on beside their own settings and the bookings, once a method is chosen (core.run_once): the cash
-    flow's positions, the properties, and up to when each account was fetched. Nothing without one."""
+    flow's positions, the properties, up to when each account was fetched, and what the companies' files say. Nothing without one."""
     cs = chosen(config)
     if not cs:
         return []
     fetched = sorted((a.uuid, a.refresh.strftime("%Y-%m")) for a in ledger.accounts.values() if a.refresh is not None) \
         if any(method(c) == "ebitda" for c in cs) else []
-    return [config.get("cashflow"), config.get("real_estate"), fetched]
+    ask = ledger.books
+    books = [(str(c.get("area")), ask(str(c.get("area")))["mark"]) for c in cs if method(c) == "ebitda"] if ask else []
+    return [config.get("cashflow"), config.get("real_estate"), fetched] + ([books] if books else [])
 
 
 def _day(s: Any) -> Optional[date]:
@@ -168,6 +177,8 @@ def problems(cfg: dict) -> List[Reason]:
             out.append(["fw_e_vielfaches_ab"])
         if v.get("period", "rolling12") not in PERIODS or not 1 <= v.get("year_end", 12) <= 12:
             out.append(["fw_e_zeitraum"])
+        if v.get("source", FROM[0]) not in FROM or any(a.get("source", FROM[0]) not in FROM for a in v.get("adjustments") or []):
+            out.append(["fw_e_quelle"])
         for i, a in enumerate(v.get("adjustments") or [], 1):
             name = a["reason"] or str(i)
             if a["amount"] is None or abs(a["amount"]) < 0.005 or abs(a["amount"]) > AMOUNT_MAX:
@@ -407,6 +418,8 @@ def adjustment(a: dict, lo: int, hi: int) -> Optional[float]:
 
 # the balance sheet's positions in the bridge from enterprise to equity value: financial debts and cash first (net financial
 # debt), then what the business does not need for its earnings
+BOOK_PARTS = {"gross": "bu_f_gross", "costs": "bu_t_costs"}          # what a part of the books' EBITDA is called where it is no item of the income statement
+BY_CASH, BY_BOOKS = ", EBITDA-Multiplikator", " laut Buchhaltung"
 BRIDGE = ("liabilities", "cash", "securities", "term_investments", "participations", "receivables", "other") + OPERATING
 
 
@@ -430,7 +443,10 @@ class Valued(ValueSeries):
         self.wrong = problems(cfg)
         self.limited = area_form(area) == "corporation"
         self.earn: Optional[Earnings] = None
-        self._windows: Dict[Tuple[int, bool], dict] = {}
+        self._windows: Dict[tuple, dict] = {}
+        self.files: List[dict] = []                   # what the books say: every twelve months they prove, every balance sheet
+        self.sheets: List[dict] = []
+        self.owners: Set[str] = set()                 # the partners' own accounts
         self.worths: Dict[str, List[Tuple[date, float, str]]] = {}
         self.missing: List[Tuple[Reason, Optional[date]]] = []          # why it is unknown, and until which day (None: every day)
         self.gone: Dict[Tuple[str, date], date] = {}  # (account, a market value's day) -> the day its balance went to 0 after it
@@ -472,11 +488,19 @@ class Valued(ValueSeries):
                     self.extra.add(ledger.resolve(ref).uuid)
                 except KeyError:
                     pass                              # an account gone from MoneyMoney: nothing left to count
-            self.earn = earnings(ledger, area, roles, config or {}, today, self.cfg.get("source") or "cashflow")
+            self.earn = earnings(ledger, area, roles, config or {}, today)
             if self.earn.first is not None:
                 last = today.year * 12 + today.month - 2
                 days.update(_end(i) for i in range(self.earn.first + 11, last + 1) if self._year() is None or i % 12 + 1 == self._year())
             days.update(date.fromisoformat(m["from_date"]) for m in self.cfg["multiples"] if m["from_date"])
+            ask = ledger.books if self.cfg.get("source") != "cashflow" else None
+            if ask:
+                got = ask(str(area.get("id")))
+                self.files = [dict(w, hi=_idx(w["to"])) for w in got["windows"] if self._year() in (None, int(w["to"][5:]))]
+                self.sheets = [dict(b, at=_idx(b["to"])) for b in got["balances"]]
+                self.owners = shareholder_ids(ledger)
+                days.update(_end(i) for w in self.files if not w["why"] for i in (w["hi"], w["hi"] + BOOKS_AGE + 1))
+                days.update(_end(b["at"]) for b in self.sheets if not b["why"])
         begun = self.change_days[0] if self.change_days else date.min       # (never before the company's first booking: "alles" begins there)
         self.change_days = sorted(d for d in days if begun <= d <= today)
 
@@ -515,11 +539,95 @@ class Valued(ValueSeries):
     def behind(self, day: date) -> bool:
         """A month's end whose own month is not fetched in full yet: its EBITDA would still be the one of the months before."""
         return bool(self.method == "ebitda" and self.earn is not None and self.earn.last_why and day == month_end(day.year, day.month)
-                    and self._earned(day.year * 12 + day.month - 1)["stale"])
+                    and not self.by_books(day) and self._earned(day.year * 12 + day.month - 1)["stale"])
+
+    def _month(self, day: Optional[date]) -> int:
+        """The last month over at the end of a day (None: now, or a month still running: the one before)."""
+        d = day or self.today
+        i = d.year * 12 + d.month - 1
+        return i - 1 if day is None or d != _end(i) else i
+
+    def by_books(self, day: Optional[date]) -> bool:
+        """Whether EBITDA is the books' at the end of a day: as you say, else as soon as they have twelve months nothing is open in --
+        from then on, never back to the cash flow because they are old."""
+        source = self.cfg.get("source")
+        return self.method == "ebitda" and (source == "books" or not source and self._proved(self._month(day)) is not None)
+
+    def _proved(self, end: int) -> Optional[dict]:
+        return max((w for w in self.files if w["hi"] <= end and not w["why"]), key=lambda w: w["hi"], default=None)
+
+    def _waiting(self, end: int) -> Optional[dict]:
+        """The newest twelve months of the books that do not count yet, newer than those that do."""
+        now, w = self._proved(end), max((w for w in self.files if w["hi"] <= end), key=lambda w: w["hi"], default=None)
+        return w if w and w["why"] and (now is None or w["hi"] > now["hi"]) else None
+
+    def _adjust(self, out: dict, source: str) -> dict:
+        """The adjustments of the window's months (without those meant for the other source: what the books have right already would
+        count twice), and what is earned with them."""
+        for a in self.cfg.get("adjustments") or []:
+            v = adjustment(a, out["lo"], out["hi"]) if a.get("source", source) == source else None
+            if v is not None:
+                out["adjustments"].append({"name": a["reason"], "amount": v})
+        out["adjusted"] = round(out["ebitda"] + sum(x["amount"] for x in out["adjustments"]), 2)
+        out["source"] = source
+        return out
+
+    def _booked(self, end: int) -> dict:
+        """The same as _earned out of the books: the newest twelve months (or fiscal year) up to `end` nothing is open in."""
+        w = self._proved(end)
+        key = ("books", w and w["hi"], w is None or end - w["hi"] > BOOKS_AGE)
+        if key not in self._windows:
+            hi = w["hi"] if w else end
+            out: dict = {"lo": hi - 11, "hi": hi, "stale": False, "unknown": [], "lines": [], "adjustments": [], "left": {}, "ids": [], "open": []}
+            if w is None:
+                out["unknown"].append(["fw_u_keine_buchhaltung"])
+            elif end - hi > BOOKS_AGE:
+                out["unknown"].append(["fw_u_buchhaltung_alt", _shown(hi), str(BOOKS_AGE)])
+            out["lines"] = [{"lbl": ["fw_l_ebitda_bwa" if k == "ebitda" else BOOK_PARTS.get(k) or "bu_p_" + k], "name": k, "amount": v / 100} for k, v in (w or {"parts": {}})["parts"].items() if v]
+            out["ebitda"] = round((w["v"] if w else 0) / 100, 2)
+            self._windows[key] = self._adjust(out, "books")
+        return self._windows[key]
+
+    def _beside(self, end: int) -> Tuple[List[dict], List[dict], List[Reason], List[Reason]]:
+        """The debts and the money only the books know (lines of the bridge), what else they name (left out), why it is unknown, notes: the
+        newest balance sheet up to `end` nothing is open in, less what the accounts showed the same evening -- so that the accounts of the
+        day and this together are the books' net debt, carried on by every payment since."""
+        b = max((b for b in self.sheets if b["at"] <= end and not b["why"]), key=lambda b: b["at"], default=None)
+        if b is None:
+            return [], [], [], [["fw_n_buch_ohne_bilanz"]]
+        day, p = _end(b["at"]), lambda *keys: sum(b["posts"].get(k, 0) for k in keys)
+        shown = day.strftime("%d.%m.%Y")
+        cash = debts = partners = 0.0
+        blind, paper = [], False
+        for k, a in enumerate(self.accs):
+            role = self.roles.get(a.uuid) or "other"
+            paper = paper or role in ("securities", "participations")
+            if role not in ("cash", "term_investments", "liabilities") or (a.currency or "EUR").upper() != "EUR":
+                continue
+            v = self._balance(k, day)
+            if v is None:
+                if a.name in self.unknown:
+                    blind.append(a.name)
+                continue
+            owed = owed_as(a, role, self.owners)
+            if owed == "partner":
+                partners += v
+            elif role == "liabilities" or v < 0:          # (a credit card is owed like a supplier: not among the books' loans)
+                debts += 0.0 if owed == "owed" else v
+            else:
+                cash += v
+        lines = [{"k": "item", "lbl": ["fw_l_buch_schulden", shown], "amount": round(-p("bonds", "loans_bank", "loans_other", "payables_group") / 100 - debts, 2)},
+                 {"k": "item", "lbl": ["fw_l_buch_gesellschafter", shown], "amount": round(min(0.0, -p("payables_partners") / 100 - min(partners, 0.0)), 2) if self.limited else 0},
+                 {"k": "item", "lbl": ["fw_l_buch_geld", shown], "amount": round(p("cash") / 100 - cash, 2)},
+                 {"k": "item", "lbl": ["fw_l_buch_wertpapiere", shown], "amount": 0 if paper else round(p("securities") / 100, 2)}]
+        left = [{"lbl": ["fw_x_buch_rueckstellungen", shown], "amount": round(-p("provisions") / 100, 2)},
+                {"lbl": ["fw_x_buch_finanzanlagen", shown], "amount": 0 if paper else round(p("financial") / 100, 2)},
+                {"lbl": ["fw_x_buch_gesellschafter", shown], "amount": 0 if self.limited or partners else round(-p("payables_partners") / 100, 2)}]
+        return [x for x in lines if x["amount"]], [x for x in left if x["amount"]], [["fw_u_verlauf", ", ".join(blind[:3])]] if blind else [], []
 
     def _earned(self, end: int) -> dict:
-        """EBITDA of the twelve months up to `end` (or the last fiscal year finished by then), adjusted, line by line; what is
-        unknown in them, and why."""
+        """EBITDA of the twelve months up to `end` (or the last fiscal year finished by then) out of the cash flow, adjusted, line by
+        line; what is unknown in them, and why."""
         e = self.earn
         hi = end if e.last is None else min(end, e.last)
         stale = hi < end
@@ -551,11 +659,7 @@ class Valued(ValueSeries):
             if a:
                 out["lines"].append(dict(meta, amount=a))
         out["ebitda"] = round(sum(x["amount"] for x in out["lines"]), 2)
-        for a in self.cfg.get("adjustments") or []:
-            v = adjustment(a, lo, hi)
-            if v is not None:
-                out["adjustments"].append({"name": a["reason"], "amount": v})
-        out["adjusted"] = round(out["ebitda"] + sum(x["amount"] for x in out["adjustments"]), 2)
+        self._adjust(out, "cashflow")
         out["left"] = {k: round(sum(per.get(i, 0.0) for i in range(lo, hi + 1)), 2) for k, per in e.left.items()}
         self._windows[(hi, stale)] = out
         return out
@@ -616,13 +720,13 @@ class Valued(ValueSeries):
         def group(role: str, items: List[dict]) -> dict:
             return {"k": "group", "role": role, "lbl": [ROLE_KEYS[role]], "amount": round(sum(x["amount"] for x in items), 2), "items": items}
         if self.method == "ebitda":
-            end = d.year * 12 + d.month - 1
-            if day is None or d != _end(end):             # the month still running is no month of its own yet
-                end -= 1
-            w = self._earned(end)
+            end, books = self._month(day), self.by_books(day)
+            w = self._booked(end) if books else self._earned(end)
             unknown.extend(w["unknown"])
             out["ids"] = w["ids"]
-            out["period"], out["source"] = [_mk(w["lo"]), _mk(w["hi"])], self.earn.source
+            out["period"], out["source"] = [_mk(w["lo"]), _mk(w["hi"])], w["source"]
+            if day is None:
+                self._say_source(out, w, end)
             if w["stale"] and self.earn.last_why and not w["unknown"]:
                 out["notes"].append(["fw_n_abruf"] + self.earn.last_why)
             m = self.multiple(d)
@@ -658,6 +762,15 @@ class Valued(ValueSeries):
                 if items:
                     lines.append(group(role, items))
                     total = round(total + lines[-1]["amount"], 2)
+            if books:
+                more, beside, blind_, notes = self._beside(end)
+                lines.extend(more)
+                total = round(total + sum(x["amount"] for x in more), 2)
+                out["left"] += beside
+                out["notes"] += notes
+                unknown.extend(blind_)
+                if unknown:
+                    return out
         else:
             total = 0.0
             for role in sorted(groups, key=lambda r: (r == "liabilities", BRIDGE.index(r) if r in BRIDGE else 99)):
@@ -676,13 +789,32 @@ class Valued(ValueSeries):
             out["notes"].append(["fw_n_latente_steuer"])
         return out
 
-    def label(self) -> str:
+    def _say_source(self, out: dict, w: dict, end: int) -> None:
+        """What the source of EBITDA leaves to say today: how old the books are, what in them does not count yet, what the other one says."""
+        books, waits = w["source"] == "books", self._waiting(end)
+        if books and not w["unknown"] and end - w["hi"] >= 3:
+            out["notes"].append(["fw_n_buch_alt", end - w["hi"], _shown(w["hi"])])
+        if waits:
+            out["notes"] += [["fw_n_buch_wartet", _shown(waits["hi"] - 11), _shown(waits["hi"])]] + waits["why"][:5]
+        if books and not w["unknown"]:
+            c = self._earned(end)
+            if not c["unknown"]:
+                out["notes"].append(["fw_n_vergleich", _shown(c["lo"]), _shown(c["hi"]), fmt_eur(c["adjusted"])])
+
+    def label(self, day: Optional[date] = None) -> str:
         """How the value came about, in the purpose of a booking (German, as every text written to MoneyMoney)."""
         if self.method == "substance":
             return ", Substanzwert"
         if self.method == "ebitda":
-            return ", EBITDA-Multiplikator"
+            return BY_CASH + (BY_BOOKS if self.by_books(day) else "")
         return ""
+
+    def switched(self, day: Optional[date], before: str) -> str:
+        """Why a value adjustment waits for you although others do not: its EBITDA comes from another source than that of the one before
+        it (before: its purpose) -- a jump of the method, not of the business."""
+        if self.method != "ebitda" or BY_CASH not in before or (BY_CASH + BY_BOOKS in before) == self.by_books(day):
+            return ""
+        return tr("s_wert_quelle_neu") % tr("fw_q_books" if self.by_books(day) else "fw_q_cashflow")
 
 
 def overview(ledger: Ledger, config: dict, bereiche: List[dict], roles: Dict[str, str], today: date) -> Dict[str, dict]:

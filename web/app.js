@@ -11906,9 +11906,10 @@ const fwAccts = (bid, roles) => S.KONTEN.filter(k => !k.group && k.area_id === S
 const fwNum = v => (v == null ? '' : Number.isInteger(v) ? v.toLocaleString(LOCALE) : F(v));
 const fwDel = `<button type="button" class="ghost small fw-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button>`;
 const fwIn = (cls, v, key, more = '') => `<input type="text" class="${cls}" value="${esc(v)}" placeholder="${esc(t(key))}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${more}>`;
+const fwFrom = (cls, lab, v, name) => `<select class="${cls}" aria-label="${esc(t(name))}" title="${esc(t(name))}">${['', 'books', 'cashflow'].map(k => `<option value="${k}"${(v || '') === k ? ' selected' : ''}>${lab(k)}</option>`).join('')}</select>`;
 const fwAdj = a => `<div class="row tight fw-adj">${fwIn('a-reason', a.reason || '', 'fw_b_grund', ' maxlength="200"')}<input type="text" class="a-amount num" value="${esc(fwNum(a.amount))}" placeholder="${esc('−' + fwNum(120000))}" aria-label="${esc(t('fw_b_betrag'))}" title="${esc(t('fw_b_betrag'))}">`
   + `<select class="a-per" aria-label="${esc(t('fw_b_je'))}">${['once', 'month', 'year'].map(k => `<option value="${k}"${(a.per || 'once') === k ? ' selected' : ''}>${t(`fw_je_${k}`)}</option>`).join('')}</select>`
-  + `<span class="fw-span"><input type="month" class="a-from" value="${esc(a.from || '')}" aria-label="${esc(t('fw_b_von'))}" title="${esc(t('fw_b_von'))}"><span class="muted">–</span><input type="month" class="a-to" value="${esc(a.to || '')}" aria-label="${esc(t('fw_b_bis'))}" title="${esc(t('fw_b_bis'))}"></span>${fwDel}</div>`;
+  + `<span class="fw-span"><input type="month" class="a-from" value="${esc(a.from || '')}" aria-label="${esc(t('fw_b_von'))}" title="${esc(t('fw_b_von'))}"><span class="muted">–</span><input type="month" class="a-to" value="${esc(a.to || '')}" aria-label="${esc(t('fw_b_bis'))}" title="${esc(t('fw_b_bis'))}"></span>${fwFrom('a-source', k => t(`fw_bq_${k}`), a.source, 'fw_b_quelle')}${fwDel}</div>`;
 function fwWorth(bid, w) {
   const list = fwAccts(bid, FW_WORTH), lab = acctLabels(list), id = String(w.account || '').split('|')[0].trim();
   return `<div class="row tight fw-worth"><select class="w-acct" aria-label="${esc(t('fw_w_konto'))}"><option value="">${t('waehlen')}</option>`
@@ -11920,13 +11921,14 @@ function fwWorth(bid, w) {
 function fwRows(bid, v, row) {
   const m = v.method || 'area', per = v.period || 'rolling12', ye = v.year_end || 12, assets = fwAccts(bid, FW_ASSETS);
   const all = 'data-ex="accounts.rules.companies.value"', on = k => `${all} data-fwm="${k}"${m === k ? '' : ' hidden'}`;          // (a row only of one method)
+  const earn = `data-ex="accounts.rules.companies.ebitda" data-fwm="ebitda"${m === 'ebitda' ? '' : ' hidden'}`;
   const month = i => new Date(2000, i, 1).toLocaleDateString(LOCALE, {month: 'long'});
   return row(t('fw_verfahren'), 'h_fw_verfahren', `<div class="row tight"><select class="c-fw">${['area', 'substance', 'ebitda'].map(k => `<option value="${k}"${m === k ? ' selected' : ''}>${t(`fw_m_${k}`)}</option>`).join('')}`
       + (['area', 'substance', 'ebitda'].includes(m) ? '' : `<option value="${esc(m)}" selected>${esc(m)}</option>`) + `</select></div>`, all)
     + row(t('fw_vielfaches'), 'h_fw_vielfaches', `<input type="text" class="fw-x" value="${esc((v.multiples || []).map(x => (x.from_date ? x.from_date + ': ' : '') + fwNumX(x.factor)).join('; '))}" placeholder="${esc(t('fw_vielfaches_ph'))}" aria-label="${esc(t('fw_vielfaches'))}">`, on('ebitda'))
     + row(t('fw_zeitraum'), 'h_fw_zeitraum', `<div class="row tight"><select class="fw-period">${['rolling12', 'year'].map(k => `<option value="${k}"${per === k ? ' selected' : ''}>${t(`fw_z_${k}`)}</option>`).join('')}</select>`
-      + `<label class="chk small fw-ye${per === 'year' ? '' : ' hidden'}">${t('fw_jahresende')} <select class="fw-year-end">${Array.from({length: 12}, (_, i) => `<option value="${i + 1}"${ye === i + 1 ? ' selected' : ''}>${esc(month(i))}</option>`).join('')}</select></label></div>`, on('ebitda'))
-    + row(t('fw_bereinigungen'), 'h_fw_bereinigungen', `<div class="fw-list" data-l="adjustments">${(v.adjustments || []).map(fwAdj).join('')}</div><button type="button" class="small secondary fw-add" data-add="adjustments">${t('fw_b_neu')}</button>`, on('ebitda'))
+      + `<label class="chk small fw-ye${per === 'year' ? '' : ' hidden'}">${t('fw_jahresende')} <select class="fw-year-end">${Array.from({length: 12}, (_, i) => `<option value="${i + 1}"${ye === i + 1 ? ' selected' : ''}>${esc(month(i))}</option>`).join('')}</select></label>${fwFrom('fw-source', k => t(`fw_q_${k}`), v.source, 'fw_quelle')}</div>`, earn)
+    + row(t('fw_bereinigungen'), 'h_fw_bereinigungen', `<div class="fw-list" data-l="adjustments">${(v.adjustments || []).map(fwAdj).join('')}</div><button type="button" class="small secondary fw-add" data-add="adjustments">${t('fw_b_neu')}</button>`, earn)
     + row(t('fw_extra'), 'h_fw_extra', assets.length || (v.extra || []).length ? acctMulti('fw-extra-in', v.extra || [], k => assets.includes(k), t('keine_2'), t('fw_extra')) : `<span class="small muted">${t('fw_extra_keine')}</span>`, on('ebitda'))
     + row(t('fw_marktwerte'), 'h_fw_marktwerte', `<div class="fw-list" data-l="worths">${(v.worths || []).map(w => fwWorth(bid, w)).join('')}</div><button type="button" class="small secondary fw-add" data-add="worths">${t('fw_w_neu')}</button>`, on('substance'));
 }
@@ -11944,8 +11946,9 @@ function fwOf(card, amount, strict) {
   const multiples = ms.filter(x => x.ok).map(x => ({from_date: x.from_date, factor: x.percent})).sort((a, b) => (a.from_date < b.from_date ? -1 : a.from_date > b.from_date ? 1 : 0));
   if (multiples.length) v.multiples = multiples;
   if (val('.fw-period', card) === 'year') v.period = 'year';
+  if (val('.fw-source', card)) v.source = val('.fw-source', card);
   if (val('.fw-year-end', card) !== '12') v.year_end = +val('.fw-year-end', card);
-  const adj = $$('.fw-adj', card).map(x => ({amount: num(val('.a-amount', x), 'ebitda'), per: val('.a-per', x), from: val('.a-from', x), to: val('.a-to', x), reason: val('.a-reason', x).trim()})).filter(a => a.amount != null || a.reason || a.from || a.to);
+  const adj = $$('.fw-adj', card).map(x => ({amount: num(val('.a-amount', x), 'ebitda'), per: val('.a-per', x), from: val('.a-from', x), to: val('.a-to', x), reason: val('.a-reason', x).trim(), ...(val('.a-source', x) ? {source: val('.a-source', x)} : {})})).filter(a => a.amount != null || a.reason || a.from || a.to);
   if (adj.length) v.adjustments = adj;
   const ws = $$('.fw-worth', card).map(x => ({account: val('.w-acct', x), amount: num(val('.w-amount', x), 'substance'), from_date: val('.w-from', x), reason: val('.w-reason', x).trim()})).filter(w => w.account || w.amount != null);
   if (ws.length) v.worths = ws;
@@ -11972,7 +11975,7 @@ function fwDrawer(d) {
   const left = d.left.map(x => line(esc(fwLabel(x)), x.amount) + (x.items || []).map(item).join('')).join('');
   const table = r => `<div class="wrap auto dr-wrap"><table class="plain small dr-fw"><colgroup><col><col class="c-a"></colgroup><tbody>${r}</tbody></table></div>`;
   el.innerHTML = `${CLOSE_BTN}<h2>${esc(d.name || '')}</h2><div data-ex="drawer.value"><div class="note">${esc(t(['area', 'substance', 'ebitda'].includes(d.method) ? `fw_m_${d.method}` : 'fw_kein_wert'))} · ${esc(t('fw_stand', FD(d.day)))}`
-    + (d.period && d.source === 'cashflow' ? `<br>${esc(t('fw_aus_cashflow', ...d.period.map(fwMonth)))}` : '') + `</div>`
+    + (d.period && d.source ? `<br>${esc(t(`fw_aus_${d.source}`, ...d.period.map(fwMonth)))}` : '') + `</div>`
     + (d.unknown.length ? `<div class="banner small"><b>${t('fw_kein_wert')}</b>: ${esc(fwWhy(d))}${d.ids.length ? ` <a href="#" id="fw-ids">${t('fw_zu_umsaetzen')}</a>` : ''}</div>` : '')
     + (rows ? table(rows) : '') + (left ? `<h3>${t('fw_nicht_enthalten')}</h3>${table(left)}` : '') + d.notes.map(n => `<div class="note">${esc(fwText(n))}</div>`).join('') + `</div>`;
   el.classList.add('open'); $('.close', el).onclick = closeDrawer;

@@ -35,6 +35,7 @@ import price_index
 import property_years
 import realestate
 import service_charges
+import accounting
 import valuation
 import categorize
 from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
@@ -2721,6 +2722,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     step = progress or (lambda f, t: None)
     t0 = time.time()                                 # where the time goes, in the log (no names, no amounts): what makes a report slow
     config = with_property_categories(config, ledger)
+    ledger.books = ledger.books or accounting.for_values(store)
     step(0.05, tr("s_schritt_kategorien"))
     kat = prepare_categories(store, ledger, config, categories, lambda f, t: step(0.05 + 0.2 * f, t))
     t_cat = time.time()
@@ -3052,6 +3054,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                 return {"status": "unavailable", "text": txt}
             log.error("MoneyMoney error: %s", e)
             return {"status": "error", "text": tr("s_moneymoney_fehler_s") % e}
+        ledger.books = accounting.for_values(store)          # (what the companies' files say: read when a value rests on them)
         # a new version builds the report again (new figures, e.g. after an update); the rules run again when their basis
         # changed: their settings (your "Don't book" among them) and the day (interest at month end, values)
         basis = json.dumps([[config.get(k) for k in ("loans", "companies", "account_mirrors", "counter_bookings", "areas", "fetch", "dry_run", "balance",

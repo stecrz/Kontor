@@ -102,7 +102,7 @@ never booked without approval. At most 300 are listed; all of them wait for appr
 ## drawer.value — Herleitung eines Firmenwerts
 How the value of a company and the user's share of it come about (title: the company), opened with "Herleitung" from Konten &
 Regeln → Buchungsregeln (with the rule as currently edited) or from "Wert" of an investment (as saved, of the last report). At the
-top the method, the day, and for EBITDA the months it is taken from and that it comes from the cash flow, not the books. Then line
+top the method, the day, and for EBITDA the months it is taken from and whether it comes from the books or the cash flow. Then line
 by line, every amount signed so that the lines add up to the next bold sum: income and expenses by position = EBITDA, adjustments
 = Bereinigtes EBITDA, × Vielfaches = Unternehmenswert, Verbindlichkeiten, Zahlungsmittel and other positions with their accounts =
 Firmenwert (Substanzwert: the positions with their accounts, a market value with its day, source and the account's balance),
@@ -113,6 +113,11 @@ transactions without a category it is missing. "Letzter Monat fehlt noch": a ban
 over. "… zählt mit dem zuletzt gebuchten Stand": the value of a company it holds is unknown today. "Marktwert von … zählt nicht mehr":
 its account has stood at 0 since that day (sold); "… wurden seit dem Marktwert vom … gebucht": bought or sold on the account since
 the market value – it may be out of date. "Lohnsteuer und sonstige Steuern": taxes that are an expense, not on income.
+With EBITDA from the books: "Schulden/Geld: Buchhaltung minus Konten am …" is what the newest trial balance showed beyond the accounts that evening
+(a loan or cash box on no account; for a corporation also what it owes its partners), carried on by the accounts since; "Nicht enthalten" names provisions,
+financial assets on no account and a partnership's debts to partners. Notes: "Die Buchhaltung ist … alt"; "geladen, zählt aber noch nicht" with
+what is open in which file (lines to check, accounts without an item, debit ≠ credit, assumed start of the business year, partly BWA); "Zum Vergleich": the adjusted EBITDA the
+cash flow gives.
 
 ## drawer.booked — Gebuchte Buchungen einer Regel
 What a booking rule counts as booked (title: the rule), opened from its count on Konten & Regeln → Buchungsregeln ("12 gebucht",

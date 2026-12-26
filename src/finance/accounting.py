@@ -628,6 +628,32 @@ class Books:
                         "files": used, "assumed": assumed, "mixed": got["mixed"], "ready": not got["mixed"] and not assumed and not any(x["open"] or x["loose"] or x["off"] for x in used)}
         return None
 
+    def worth(self, area: str) -> dict:
+        """What the company's value rests on (valuation.py), all in cents: {"windows": [{"to", "from", "v", "parts", "names": the files it is from,
+        "why": what keeps it from counting (a reason of valuation.text each; none: it counts)}] -- the EBITDA of every twelve months the files
+        prove, by their end --, "balances": [{"to", "posts": the financial items and what stands beside them, "why"}] of every trial balance}."""
+        steps, built, about = self._months(area)
+
+        def why(x: dict, whole: bool = True) -> List[list]:
+            return [r for r, on in ((["fw_f_offen", x["open"], x["name"]], x["open"]), (["fw_f_ohne_posten", x["loose"], x["name"]], x["loose"]),
+                                    (["fw_f_soll_haben", x["name"]], x["off"]), (["fw_f_beginn", x["name"]], whole and x["assumed"])) if on]
+        out: dict = {"windows": [], "balances": [{"to": to, "why": why(about[e["id"]], False), "posts": {k: st["posts"].get(k, 0) for k in WORTH if st["posts"].get(k)}}
+                                                 for to, (e, st) in sorted(built.items())]}
+        for end in sorted({x["b"] for x in steps.steps}):
+            lo, to = figures.month_of(end - 12), figures.month_of(end - 1)
+            got = steps.between(lo, to, "ebitda")
+            if got:
+                used = [about[i] for i in dict.fromkeys(i for i, _ in got["of"])]
+                out["windows"].append({"from": lo, "to": to, "v": got["v"], "parts": got["parts"], "names": [x["name"] for x in used],
+                                       "why": [r for x in used for r in why(x)] + ([["fw_f_gemischt"]] if got["mixed"] else [])})
+        return out
+
+    def _state(self, area: str) -> str:
+        """What the files of a company and what was said about them are, in short: the same as long as they say the same."""
+        with LOCK:
+            self._read_again()
+            return hashlib.sha256(json.dumps([[(e["id"], _mark(e), e.get("sum")) for e in self.entries() if e["area"] == area], self.areas().get(area)], sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
     def _months(self, area: str) -> Tuple["figures.Months", Dict[str, Tuple[dict, dict]], Dict[str, dict]]:
         """What a company's files say of its months: (the steps, {month: (file, its statement)}, {file: what to know of it})."""
         steps, built, about = figures.Months(), {}, {}
@@ -717,6 +743,22 @@ class Books:
             if added or areas != was:
                 put(INDEX, lambda: self.store.save(INDEX, {**doc, "files": here + added, "areas": areas}))
             return len(added)
+
+
+WORTH = ("bonds", "loans_bank", "loans_other", "payables_group", "payables_partners", "cash", "securities", "financial", "provisions")          # what a company's value looks at of its balance sheet
+
+
+def for_values(store: Store) -> Callable[[str], dict]:
+    """What valuation.py asks the books (Ledger.books): area -> Books.worth with "mark" (another one: something changed), worked out once per state
+    of the files. No file read before somebody asks."""
+    books, had = Books(store, lambda _data: {}), {}
+
+    def ask(area: str) -> dict:
+        mark = books._state(area)
+        if (had.get(area) or {}).get("mark") != mark:
+            had[area] = dict(books.worth(area), mark=mark)
+        return had[area]
+    return ask
 
 
 _BROKEN = {"kind": "", "from": "", "to": "", "by": "", "assumed": False, "empty": True, "unsure": 0, "broken": True}          # what the list says of a file that does not read any more

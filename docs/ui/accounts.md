@@ -307,7 +307,7 @@ when the page is drawn anew). Head: the company's name, a pill "Anteil 49 %" (fr
 drawer.booked), "✓ aktuell" or "N Buchungen offen" (a click lists them). On the iPhone the state stands on a line of its own below
 the name, for loans and counter booking rules alike. Unfolded:
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).
-- **Firmenwert nach** and its fields: accounts.rules.companies.value.
+- **Firmenwert nach** and its fields: accounts.rules.companies.value, accounts.rules.companies.ebitda.
 - **Buchungshäufigkeit**: täglich (the difference at every sync, dated today) or monatlich (one booking at each month-end); a hint
   says which fits "Vollautomatisch buchen". With monatlich, "Heute buchen" beside it (held; App.book_today, core.plan_today, rules
   TODAY_KEY) books today's value once – only the value adjustments of this participation's own rule (its open month-ends and today),
@@ -327,18 +327,26 @@ How the company is valued; only the fields of the chosen method are shown (what 
   sale are not deducted.
 - **EBITDA × Vielfaches**: adjusted EBITDA × multiple = Unternehmenswert (enterprise value); less debts, plus cash, deposits,
   securities, participations, receivables = Firmenwert (equity value). **Vielfaches**: one, or several with their first day
-  ("6; 2026-07-01: 6,5"). **EBITDA aus**: the last twelve finished months, or the last finished fiscal year (with the month it ends
-  in) – from the area's cash flow for now (income and expenses as paid, VAT included, wage tax and a car's tax among them; without taxes on income (Körperschaft-, Gewerbe-, Einkommensteuer) and
-  their refunds, interest, investment
-  income, contributions and withdrawals, changes in value), not the books. **Bereinigungen**: reason, amount (+ raises, − lowers
-  EBITDA), einmalig (spread evenly over its months) / je Monat / je Jahr, from month to month (empty: goes on; einmalig: that month
-  only). **Zusätzlich zählen**: properties and tangible assets the business does not need – the others are in the multiple already.
+  ("6; 2026-07-01: 6,5"). Which EBITDA:
+  accounts.rules.companies.ebitda. **Zusätzlich zählen**: properties and tangible assets the business does not need – the others are in the multiple already.
 A company with a corporation's legal form (GmbH, UG, AG) is never worth less than 0 by a method.
-Unknown, never estimated (then nothing is booked and the participation account stays as it is): fewer than twelve full months (an
-account that began with a balance counts from the month after its first booking), a transaction without a category in the twelve
-months, a tax payment that does not say which tax ("Steuern" alone, its text silent too), no multiple for the day, an adjusted EBITDA of 0 or less, an account in another currency, companies that hold one another
-in a circle. If a bank account was last fetched before a month was over, the twelve months end before that month (it says so); booked monthly, that month's end
-waits until it is fetched and is then booked by itself.
+Unknown, never estimated (then nothing is booked and the participation account stays as it is): no proven EBITDA, no multiple for the day, an adjusted EBITDA of 0 or less, an account in another
+currency, companies that hold one another in a circle.
+
+### accounts.rules.companies.ebitda — EBITDA aus, Quelle und Bereinigungen
+The EBITDA the multiple is applied to: of the last twelve finished months, or of the last finished fiscal year (with the month it ends in).
+- **Quelle**: "automatisch" = the books (Steuer & Buchhaltung → Dateien) from the first twelve months on that their files prove with nothing left to check, before that the
+  cash flow; or always "Buchhaltung" or "Cashflow". A value whose source changed since the last booking waits for approval.
+- From the books: the newest such twelve months, up to 18 months old; debts and cash are those of the accounts today plus what the newest trial balance showed beyond the
+  accounts on its own day.
+- From the area's cash flow: income and expenses as paid, VAT included, wage tax and a car's tax among them; without taxes on income (Körperschaft-, Gewerbe-,
+  Einkommensteuer) and their refunds, interest, investment income, contributions and withdrawals, changes in value.
+- **Bereinigungen**: reason, amount (+ raises, − lowers EBITDA), einmalig (spread evenly over its months) / je Monat / je Jahr, from month to month (empty: goes on;
+  einmalig: that month only), for both sources or for one only (what the books have right already must not be corrected again).
+Unknown: books chosen without twelve proven months or older than 18 months; from the cash flow: fewer than twelve full months (an account that began with a balance counts
+from the month after its first booking), a transaction without a category in the twelve months, a tax payment that does not say which tax ("Steuern" alone, its text silent
+too). If a bank account was last fetched before a month was over, the twelve months end before that month (it says so); booked monthly, that month's end waits until it is
+fetched and is then booked by itself.
 
 ### accounts.rules.companies.preview — Soll und Ist
 The line under the participation account, today:

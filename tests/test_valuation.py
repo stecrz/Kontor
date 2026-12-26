@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import random
+import shutil
+import tempfile
 import unittest
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -308,6 +310,124 @@ class EbitdaTests(ValuationCase):
         led = world({}, business(extra=[F.tx("v.b.fest", date(2019, 1, 2), 10000.0, "Eigene", "Anlage", "Umbuchung"), F.tx("v.b.fest", date(2026, 8, 3), -4000.0, "Eigene", "Teil", "Umbuchung")]))
         _, _, d = self.plan(led, config({"b": self.X6}, balance={"months_back": 24}))
         self.assertEqual(d["value"], 72000.0 * 6 + 72000.0 + 6000.0)
+
+
+def files(windows=(), balances=()) -> dict:
+    """What accounting.Books.worth says of the company: windows (end month, parts in cents, why), balances (month, posts in cents, why)."""
+    n = lambda mk: "%04d-%02d" % divmod(int(mk[:4]) * 12 + int(mk[5:]) - 1 - 11, 12)
+    first = lambda mk: "%s-%02d" % (n(mk)[:4], int(n(mk)[5:]) + 1)
+    return {"mark": "1", "windows": [{"from": first(to), "to": to, "v": sum(p.values()), "parts": p, "names": ["susa.csv"], "why": list(why)} for to, p, why in windows],
+            "balances": [{"to": to, "posts": p, "why": list(why)} for to, p, why in balances]}
+
+
+class BooksTests(ValuationCase):
+    """EBITDA out of the company's files, by hand."""
+    X6 = EbitdaTests.X6
+    YEAR = {"gross": 9000000, "personnel": -3000000}          # 60,000.00
+    OPEN = [["fw_f_offen", 2, "susa.csv"]]
+
+    def books(self, *a, **more) -> Ledger:
+        led = world({"v.b.dar": -100000.0}, business(extra=more.pop("extra", None)))
+        led.books = lambda area: files(*a) if area == "b" else files()
+        return led
+
+    def test_by_hand(self):
+        """60,000 x 6 = 360,000. In the books on 31 Oct: loans 130,000, cash 75,000; the accounts that evening: loan 100,000, bank 72,000 --
+        30,000 of debt and 3,000 of cash on no account. 360,000 + 72,000 - 100,000 - 30,000 + 3,000 = 305,000; a quarter 76,250."""
+        led = self.books([("2026-10", self.YEAR, [])], [("2026-10", {"loans_bank": 10000000, "loans_other": 3000000, "cash": 7500000, "provisions": 400000}, [])])
+        res, _, d = self.plan(led, config({"b": self.X6}))
+        self.assertEqual((d["ebitda"], d["value"], d["target"], d["source"], d["period"]), (60000.0, 305000.0, 76250.0, "books", ["2025-11", "2026-10"]))
+        self.assertEqual([(x["lbl"][0], x["amount"]) for x in d["lines"] if x.get("lbl") and x["lbl"][0].startswith("fw_l_buch")], [("fw_l_buch_schulden", -30000.0), ("fw_l_buch_geld", 3000.0)])
+        self.assertIn((["fw_x_buch_rueckstellungen", "31.10.2026"], -4000.0), [(x["lbl"], x["amount"]) for x in d["left"]])
+        self.assertIn(["fw_n_vergleich", "11/2025", "10/2026", "72.000,00 €"], d["notes"])          # (what the cash flow says beside it)
+        self.assertIn("(Wert Seefeld Technik GmbH, EBITDA-Multiplikator laut Buchhaltung)", res.proposals[-1].purpose)
+
+    def test_the_debts_follow_the_accounts_since(self):
+        """10,000 paid off since the books' day, out of the bank: the value stays; 5,000 taken out: it is 5,000 less."""
+        sheet = [("2026-10", {"loans_bank": 13000000, "cash": 7200000}, [])]
+        base = self.plan(self.books([("2026-10", self.YEAR, [])], sheet), config({"b": self.X6}))[2]["value"]
+        paid = [F.tx("v.b.kk", date(2026, 11, 3), -10000.0, "Bank", "Tilgung", "Umbuchung"), F.tx("v.b.dar", date(2026, 11, 3), 10000.0, "Bank", "Tilgung", "Umbuchung")]
+        # (an account with a single booking begins with it: the loan gets an earlier one)
+        early = [F.tx("v.b.dar", date(2025, 11, 1), -100000.0, "Bank", "Auszahlung", "Umbuchung")]
+        for more, off in ((paid, 0.0), ([F.tx("v.b.kk", date(2026, 11, 3), -5000.0, "Ich", "Entnahme", "Umbuchung")], -5000.0)):
+            led = world({}, business(extra=early + more))
+            led.books = lambda area: files([("2026-10", self.YEAR, [])], sheet)
+            self.assertEqual(self.plan(led, config({"b": self.X6}))[2]["value"], base + off)
+
+    def test_open_files_do_not_count(self):
+        """A file with lines to check: the cash flow goes on, and the page says why; a newer open one leaves the older sound one counting."""
+        d = self.plan(self.books([("2026-10", self.YEAR, self.OPEN)]), config({"b": self.X6}))[2]
+        self.assertEqual((d["source"], d["ebitda"]), ("cashflow", 72000.0))
+        self.assertEqual(d["notes"], [["fw_n_buch_wartet", "11/2025", "10/2026"], ["fw_f_offen", 2, "susa.csv"]])
+        d = self.plan(self.books([("2026-06", self.YEAR, []), ("2026-10", {"gross": 1}, self.OPEN)]), config({"b": self.X6}))[2]
+        self.assertEqual((d["source"], d["ebitda"], d["period"][1]), ("books", 60000.0, "2026-06"))
+        self.assertEqual([n[0] for n in d["notes"]], ["fw_n_buch_alt", "fw_n_buch_wartet", "fw_f_offen", "fw_n_vergleich", "fw_n_buch_ohne_bilanz"])
+        d = self.plan(self.books([("2026-10", self.YEAR, self.OPEN)]), config({"b": dict(self.X6, source="books")}))[2]
+        self.assertEqual(self.why(d), ["fw_u_keine_buchhaltung"])
+
+    def test_old_books(self):
+        """18 months old: they still count; a month more: unknown -- never quietly the cash flow again. As you choose it: the cash flow."""
+        for to, why in (("2025-04", []), ("2025-03", ["fw_u_buchhaltung_alt"])):
+            d = self.plan(self.books([(to, self.YEAR, [])]), config({"b": self.X6}))[2]
+            self.assertEqual((d["source"], self.why(d)), ("books", why), to)
+        d = self.plan(self.books([("2026-10", self.YEAR, [])]), config({"b": dict(self.X6, source="cashflow")}))[2]
+        self.assertEqual((d["source"], d["ebitda"], d["notes"]), ("cashflow", 72000.0, []))
+
+    def test_adjustments_of_one_source(self):
+        adj = [{"amount": 1000, "per": "once", "from": "2026-05", "to": "", "reason": k or "beide", **({"source": k} if k else {})} for k in ("", "books", "cashflow")]
+        led = self.books([("2026-10", self.YEAR, [])])
+        for source, want in (("books", 62000.0), ("cashflow", 74000.0)):
+            self.assertEqual(self.plan(led, config({"b": dict(self.X6, adjustments=adj, source=source)}))[2]["ebitda"], want)
+        self.assertEqual(self.why(self.plan(led, config({"b": dict(self.X6, source="x")}))[2]), ["fw_e_quelle"])
+
+    def test_partners(self):
+        """What a corporation owes its partners is a debt, once; a partnership's may be capital: named beside it."""
+        led = self.books([("2026-10", self.YEAR, [])], [("2026-10", {"payables_partners": 2000000, "loans_bank": 10000000, "cash": 7200000}, [])])
+        a, b = (self.plan(led, config({"b": self.X6}, form=f))[2] for f in ("corporation", "trading_partnership"))
+        self.assertEqual(a["value"], b["value"] - 20000.0)
+        self.assertIn((["fw_x_buch_gesellschafter", "31.10.2026"], -20000.0), [(x["lbl"], x["amount"]) for x in b["left"]])
+
+    def test_another_source_waits_for_you(self):
+        """Booked by the cash flow before, now by the books: the jump is never booked by itself -- once approved, what follows is."""
+        cfg = config({"b": self.X6}, share=1.0)
+        led = self.books()
+        p = rules.plan_all(led.fork(), cfg, TODAY).proposals[-1]
+        self.assertEqual(p.note, "")
+        had = [F.tx("v.p.b", TODAY - timedelta(days=1), p.amount, p.payee, p.purpose.replace("20261118", "20261117"), "")]
+        for purpose, noted in ((had[0]["purpose"], True), (had[0]["purpose"].replace("EBITDA-Multiplikator", "EBITDA-Multiplikator laut Buchhaltung"), False)):
+            led = world({"v.b.dar": -100000.0}, business() + [dict(had[0], purpose=purpose)])
+            led.books = lambda area: files([("2026-10", self.YEAR, [])])
+            for auto in (False, True):
+                got = [x for x in rules.plan_all(led.fork(), cfg, TODAY, auto=auto).proposals if x.account_uuid == F.uid("v.p.b")]
+                self.assertEqual([bool(x.note) for x in got], [noted], purpose)
+
+    def test_out_of_real_files(self):
+        """From the files themselves to the value: a made-up firm's trial balances of two years, loaded, read, valued -- against its own entries."""
+        import accounting as B
+        import accounting_worlds as W
+        from storage import Store
+        folder = tempfile.mkdtemp(prefix="kontor-worth-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        store = Store(folder)
+        books = B.Books(store, lambda data: {})
+        last = W.Company(5, 2025)
+        firm = W.Company(5, 2026, before=last)
+        for co, m in ((last, 10), (last, 12), (firm, 10)):
+            books.add("b", "SuSa %d-%02d.csv" % (co.year, m), W.as_csv(W.trial_balance(co, m, random.Random(1), bal="signed")[0]))
+        ask = B.for_values(store)
+        self.assertEqual([w["to"] for w in ask("b")["windows"]], ["2025-12", "2026-10"])
+        mark = ask("b")["mark"]
+        self.assertIs(ask("b"), ask("b"))
+        for w in ask("b")["windows"]:
+            self.assertEqual(w["v"], books.figures("b", w["to"], "12")["flows"]["ebitda"]["v"])
+        books.arrange("b", begins=1)
+        self.assertNotEqual(ask("b")["mark"], mark)
+        self.assertEqual([w["why"] for w in ask("b")["windows"]], [[], []], ask("b"))
+        led = world({"v.b.dar": -100000.0}, business())
+        led.books = ask
+        d = self.plan(led, config({"b": self.X6}, form="trading_partnership"))[2]
+        self.assertEqual((d["source"], d["period"]), ("books", ["2025-11", "2026-10"]))
+        self.assertEqual(next(x["amount"] for x in d["lines"] if x.get("lbl") == ["fw_l_ebitda"]), ask("b")["windows"][-1]["v"] / 100)
 
 
 class SubstanceTests(ValuationCase):
@@ -648,6 +768,52 @@ class ValueWorlds(unittest.TestCase):
         self.form = rnd.choice(["corporation", "trading_partnership", "asset_partnership"])
         self.holder, self.share = rnd.choice(["v.p.b", "v.h.b"]), rnd.choice([1.0, 0.5, 0.3333, 0.25, 0.005, 0.749])
         self.above = rnd.choice(["area", "substance"])
+        self.build_books(random.Random(repr((self.today, len(self.txs), self.v))), first, n)          # (of its own numbers: the worlds above stay as they were)
+
+    def build_books(self, rnd: random.Random, first: int, n: int) -> None:
+        """What the company's files say: every twelve months and balance sheets in some months, some of them with a line still open; which
+        source is chosen, and adjustments for one of them only."""
+        self.books = None
+        if self.v["method"] != "ebitda" or rnd.random() < 0.4:
+            return
+        mk = lambda i: "%04d-%02d" % (i // 12, i % 12 + 1)
+        some = lambda: sorted(rnd.sample(range(first - 14, first + n + 1), min(rnd.randint(0, 6), n + 15)))
+        why = lambda: [["fw_f_offen", 1, "susa.csv"]] if rnd.random() < 0.25 else []
+        windows, balances = [], []
+        for i in some():
+            parts = {"gross": rnd.randint(1, 9000000), "personnel": -rnd.randint(0, 5000000), "other_income": rnd.randint(0, 9999)}
+            windows.append({"from": mk(i - 11), "to": mk(i), "v": sum(parts.values()), "parts": parts, "names": ["susa.csv"], "why": why()})
+        for i in some():
+            posts = {k: rnd.randint(1, 4000000) for k in ("loans_bank", "loans_other", "bonds", "payables_group", "payables_partners", "cash", "securities", "financial", "provisions") if rnd.random() < 0.5}
+            balances.append({"to": mk(i), "why": why(), "posts": posts})
+        self.books = {"mark": "m", "windows": windows, "balances": balances}
+        if rnd.random() < 0.4:
+            self.v["source"] = rnd.choice(["books", "cashflow"])
+        for a in self.v.get("adjustments") or []:
+            if rnd.random() < 0.4:
+                a["source"] = rnd.choice(["books", "cashflow"])
+
+    def of_books(self, d: date) -> Optional[tuple]:
+        """(last month of the twelve, their EBITDA or None: unknown, the net debt and securities only the books know) at the end of a day, where
+        the books are the source; None: the cash flow is."""
+        if not self.books and self.v.get("source") != "books" or self.v.get("source") == "cashflow":
+            return None
+        num = lambda mk: int(mk[:4]) * 12 + int(mk[5:]) - 1
+        over = d.year * 12 + d.month - 1 - (0 if (d + timedelta(days=1)).month != d.month and d < self.today else 1)
+        got = self.books or {"windows": [], "balances": []}
+        fit = [w for w in got["windows"] if not w["why"] and num(w["to"]) <= over and (self.v.get("period") != "year" or num(w["to"]) % 12 + 1 == self.v["year_end"])]
+        if not fit:
+            return (over, None, Decimal(0)) if self.v.get("source") == "books" else None
+        w = max(fit, key=lambda w: w["to"])
+        more = Decimal(0)
+        sheets = [b for b in got["balances"] if not b["why"] and num(b["to"]) <= over]
+        if sheets:
+            b = max(sheets, key=lambda b: b["to"])
+            p, there = lambda *ks: Decimal(sum(b["posts"].get(k, 0) for k in ks)) / 100, month_end(int(b["to"][:4]), int(b["to"][5:]))
+            more = p("cash", "securities") - p("loans_bank", "loans_other", "bonds", "payables_group") - sum(self.at(k, there) for k in ("v.b.kk", "v.b.fest", "v.b.dar"))
+            if self.form == "corporation":
+                more -= p("payables_partners")
+        return num(w["to"]), Decimal(w["v"]) / 100 if over - num(w["to"]) <= 18 else None, more
 
     # -- the second calculation ---------------------------------------------------------------------------------------------
     def at(self, key: str, d: date) -> Decimal:
@@ -679,19 +845,28 @@ class ValueWorlds(unittest.TestCase):
                     balance[key] = self.at(key, d) if full is not None and not all(since[full:]) else money(w["amount"])
             total = sum(balance.values())
         else:
-            lo, hi = self.window(d)
-            mine = [t for t in self.of["v.b.kk"]]
-            if not mine:
-                return None
-            begin = min(t["_day"] for t in mine)
-            if lo < begin.year * 12 + begin.month - 1 + (1 if self.open_["v.b.kk"] else 0):
-                return None
+            books, more = self.of_books(d), Decimal(0)
             factor = [m["factor"] for m in self.v["multiples"] if m["from_date"] <= d.isoformat()]
-            inside = [t for t in mine if lo <= t["_day"].year * 12 + t["_day"].month - 1 <= hi]
-            if not factor or any(not t["categoryPath"] or t.get("_kind") == "vague" for t in inside):
-                return None
-            earned = sum((money(t["amount"]) for t in inside if t["categoryPath"] in self.EARNED or t.get("_kind") == "earned"), Decimal(0))
+            if books:
+                hi, earned, more = books
+                lo = hi - 11
+                if earned is None or not factor:
+                    return None
+            else:
+                lo, hi = self.window(d)
+                mine = [t for t in self.of["v.b.kk"]]
+                if not mine:
+                    return None
+                begin = min(t["_day"] for t in mine)
+                if lo < begin.year * 12 + begin.month - 1 + (1 if self.open_["v.b.kk"] else 0):
+                    return None
+                inside = [t for t in mine if lo <= t["_day"].year * 12 + t["_day"].month - 1 <= hi]
+                if not factor or any(not t["categoryPath"] or t.get("_kind") == "vague" for t in inside):
+                    return None
+                earned = sum((money(t["amount"]) for t in inside if t["categoryPath"] in self.EARNED or t.get("_kind") == "earned"), Decimal(0))
             for a in self.v.get("adjustments") or []:
+                if a.get("source") == ("cashflow" if books else "books"):
+                    continue
                 num = lambda mk: int(mk[:4]) * 12 + int(mk[5:]) - 1
                 a0, a1 = num(a["from"]), num(a["to"]) if a["to"] else num(a["from"]) if a["per"] == "once" else 10 ** 6
                 n = len([i for i in range(lo, hi + 1) if a0 <= i <= a1])
@@ -705,7 +880,7 @@ class ValueWorlds(unittest.TestCase):
             if earned <= 0:
                 return None
             extra = {x.split(" | ")[0] for x in self.v.get("extra") or []}
-            total = money(earned * Decimal(str(factor[-1]))) + sum(b for k, b in balance.items() if k not in ("v.b.masch", "v.b.halle") or F.uid(k) in extra)
+            total = money(earned * Decimal(str(factor[-1]))) + sum(b for k, b in balance.items() if k not in ("v.b.masch", "v.b.halle") or F.uid(k) in extra) + more
         return max(total, Decimal(0)) if self.form == "corporation" else total
 
     def check(self, seed: int) -> str:
@@ -717,6 +892,7 @@ class ValueWorlds(unittest.TestCase):
             self.of[next(k for k in KEYS if F.uid(k) == t["accountUuid"])].append(t)
         first = min((t["_day"] for k in ("v.b.kk", "v.b.fest", "v.b.halle", "v.b.masch") for t in self.of[k]), default=None)
         led = world(self.open_, self.txs, self.fetched)
+        led.books = (lambda area: self.books if area == "b" else {"mark": "", "windows": [], "balances": []}) if self.books else None
         cfg = config(dict({"b": self.v}, **({"h": {"method": self.above}} if self.above != "area" else {})), holder=self.holder, share=self.share, form=self.form)
         for c in cfg["companies"]:
             c["retroactive_from"] = "all"
@@ -779,14 +955,16 @@ class ValueWorlds(unittest.TestCase):
                 t["categoryPath"] = t["_cat"] if day == self.today or t.get("_told", day) <= day else ""
                 t["category"] = t["categoryPath"].split("\\")[-1]
             led = world(self.open_, there, fetched)
+            led.books = (lambda area: self.books) if self.books else None
             seen = rules.Seen.from_state(json.loads(json.dumps(seen.dump())) if seen else None, led, day)
             got = rules.plan_all(led.fork(), cfg, day, seen=seen, auto=True)
-            for p in got.proposals:
+            for p in got.proposals:                  # (one whose EBITDA comes from another source now waits for a click: given here)
                 self.assertFalse(p.retro, where)
                 number += 1
                 key = next(k for k in KEYS if F.uid(k) == p.account_uuid)
                 there.append(dict(F.tx(key, p.booking_date, p.amount, p.payee, p.purpose, p.category), id=number, _day=p.booking_date, _no=number))
             led = world(self.open_, there, fetched)
+            led.books = (lambda area: self.books) if self.books else None
             seen = rules.Seen(rules.Seen.top_id(led), day, got.waited)
             self.assertEqual([(p.booking_date, p.amount) for p in rules.plan_all(led.fork(), cfg, day, seen=seen, auto=True).proposals], [], "%s: a second run on %s" % (where, day))
         self.of = {k: [t for t in self.txs if F.uid(k) == t["accountUuid"]] for k in KEYS}
@@ -794,6 +972,10 @@ class ValueWorlds(unittest.TestCase):
         first = min((t["_day"] for k in ("v.b.kk", "v.b.fest", "v.b.halle", "v.b.masch") for t in self.of[k]), default=None)
         if last < begin or first is None or last < first or self.value(self.today) is None or self.value(last) is None:
             return "unknown"
+        # an account that stood at something without a booking counts as begun with its first one: where that comes after the month's end,
+        # the value booked for it changes later -- an older day, which waits for you (rules._keep_value: retro), as it should
+        if any(v and self.of[k] and min(t["_day"] for t in self.of[k]) > last for k, v in self.open_.items()):
+            return "begun later"
         have = sum((money(t["amount"]) for t in there if t["accountUuid"] == F.uid(self.holder)), Decimal(0))
         self.assertEqual(have, money(self.value(last) * Decimal(str(self.share))), where)
         return "known"

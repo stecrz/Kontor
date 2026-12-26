@@ -4881,7 +4881,7 @@ class Assistant:
             return out
         out["as_of"] = d.get("day")
         if d.get("period"):
-            out["ebitda_from"] = "the area's cash flow %s to %s, not the books" % tuple(d["period"])
+            out["ebitda_from"] = ("the company's books %s to %s" if d.get("source") == "books" else "the area's cash flow %s to %s, not the books") % tuple(d["period"])
         if d.get("unknown"):
             out["value_unknown_because"] = [valuation.text(r) for r in d["unknown"]]
         else:
