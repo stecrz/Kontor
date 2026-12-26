@@ -24,7 +24,7 @@ import skr
 import table_text
 from skr import fold
 
-V = 3                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
+V = 4                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
 KINDS = ("susa", "bwa", "proof")
 MAX_LINES = 60000                                        # accounts of one file at most
 MAX_UNSURE = 2000                                        # lines listed for the user at most
@@ -504,7 +504,7 @@ def read_own(book: dict) -> dict:
         no = text(r, 0)
         if not re.fullmatch(r"\d{1,9}", no) or a + s - h != b or max(map(abs, (a, s, h, b))) > MAX_CENTS:
             raise table_text.Unreadable("a line that does not add up")
-        lines.append({"src": "0:%d" % r, "sheet": "", "row": r + 1, "no": no, "name": text(r, 1), "b": b})
+        lines.append({"src": "0:%d" % r, "sheet": "", "row": r + 1, "no": no, "name": text(r, 1), "a": a, "b": b})
     zero = [d for d in skr.DIGITS if sum(1 for e in lines if len(e["no"]) <= d and e["b"]) >= 3 and sum(e["b"] for e in lines if len(e["no"]) <= d) == 0]
     chart, digits, sure = skr.recognise([(e["no"], e["name"]) for e in lines], zero)
     out: Dict[str, Any] = {"v": V, "kind": "susa", "from": "", "to": "", "by": "", "assumed": False, "unsure": [], "title": "", "chart": chart, "digits": digits, "digits_sure": sure,

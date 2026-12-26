@@ -959,7 +959,7 @@ Alles bleibt auf deinem Mac: Datei und Gelesenes liegen verschlüsselt in Kontor
 
 Liegen die Zahlen aus DATEV in deinem eigenen Data-Warehouse bei Google (BigQuery), holt Kontor die Summen- und Saldenlisten von dort, statt dass du jeden Monat eine Datei lädst: **Einstellungen → Data-Warehouse**, nur am Mac, ab Werk aus. Was ankommt, behandelt Kontor wie eine geladene SuSa – dieselbe Bilanz, dieselben Kennzahlen, dieselben Prüfungen. Gelesen wird nur, nie geschrieben.
 
-**1. Die Sicht anlegen.** Kontor stellt keine freien Abfragen, sondern liest genau eine Sicht (View) mit dem Namen `kontor_salden`. Sie liefert eine Zeile je Gesellschaft, Monat und Konto:
+**1. Die Sicht anlegen.** Kontor stellt keine freien Abfragen, sondern liest eine Sicht (View) mit dem Namen `kontor_salden`; eine zweite für einzelne Buchungen ist freiwillig (unten). Sie liefert eine Zeile je Gesellschaft, Monat und Konto:
 
 | Spalte | Typ | Inhalt |
 |---|---|---|
@@ -1006,13 +1006,32 @@ GROUP BY k.firma, k.jahr_beginn, m.monat, k.konto, k.name, k.eroeffnung
 
 **Wann ein Monat zählt.** Der laufende Monat nie. Einen vergangenen übernimmt Kontor ab Werk 40 Tage nach seinem Ende: Bis die Buchhaltung fertig ist (mit Dauerfristverlängerung bis zum 10. des übernächsten Monats), fehlen Kosten, und das Ergebnis sähe zu gut aus. Ändert sich später etwas an einem Monat, holt der nächste Abruf ihn neu – nur ihn, nicht alles. Bleibt „Ab Jahr“ leer, beginnt Kontor mit dem Januar vor zwei Jahren.
 
+**Einzelne Buchungen** (freiwillig): Mit einer zweiten Sicht `kontor_buchungen` zeigt Kontor unter **Bilanz und GuV**, auch, woraus eine Zahl entstand. Eine Zeile je Buchung und Kontonummer, Eröffnungsbuchungen weglassen:
+
+```
+CREATE OR REPLACE VIEW kontor.kontor_buchungen AS
+SELECT
+  CAST(firma AS STRING) AS gesellschaft,
+  datum,
+  CAST(konto AS STRING) AS konto,
+  CAST(gegenkonto AS STRING) AS gegenkonto,
+  beleg,
+  buchungstext AS text,
+  ROUND(CAST(soll AS NUMERIC), 2) AS soll,
+  ROUND(CAST(haben AS NUMERIC), 2) AS haben
+FROM daten.buchungen
+WHERE NOT ist_eroeffnung
+```
+
+Was die Liste zeigt und womit Kontor sie vergleicht: [Bilanz und GuV](#accounting-statement).
+
 **Datei oder Data-Warehouse?** Gibt es für denselben Monat beides, zählt deine Datei – du hast sie bewusst geladen, der Abruf kommt von selbst. Unter **Bilanz und GuV** steht dann, welche Quelle zählt, und wo beide auseinanderliegen, je Konto; dort lässt sich für die Gesellschaft auch das Data-Warehouse vorziehen. Je Monat zählt genau eine der beiden Listen. Ein einzelner Monat in den Kennzahlen ist die Differenz zweier Listen: Kommt eine aus der Datei und die davor aus dem Data-Warehouse, steckt eine Abweichung zwischen beiden darin.
 
 **Ganz oder gar nicht.** Jede Zeile muss aufgehen, jedes Konto genau einmal da sein, alle Salden zusammen null ergeben (sonst ist der Monat dort erst halb geladen), und es müssen so viele Zeilen ankommen, wie Google zuvor genannt hat. Sonst nimmt Kontor von dieser Gesellschaft nichts und nennt Monat, Konto und Grund; die anderen Gesellschaften betrifft das nicht. Fällt ein Abruf aus oder fehlt ein Monat plötzlich, bleibt stehen, was da war. Löschst du eine abgerufene Liste unter **Dateien**, kommt sie mit dem nächsten Abruf wieder – dafür die Zuordnung der Gesellschaft entfernen. Ordnest du einer Gesellschaft eine andere aus dem Data-Warehouse zu, verschwinden die Listen der bisherigen.
 
-**Kosten.** Google rechnet nach gelesenen Daten ab. Ein Abruf braucht eine Abfrage, die vergleicht, und nur bei Änderungen eine zweite. Jede bekommt die **Kostengrenze** mit: Läse sie mehr, führt Google sie nicht aus und berechnet nichts.
+**Kosten.** Google rechnet nach gelesenen Daten ab. Ein Abruf braucht eine Abfrage, die vergleicht, und nur bei Änderungen eine zweite; jedes Öffnen von Buchungen ist eine eigene. Jede bekommt die **Kostengrenze** mit: Läse sie mehr, führt Google sie nicht aus und berechnet nichts.
 
-**Sicherheit.** Der Schlüssel liegt verschlüsselt im Datenordner und ist erst nach deiner Anmeldung lesbar. Er steht in keiner Sicherung, keinem Paket und keinem Protokoll, der Assistent erreicht ihn nicht, und an Google geht nie er selbst, nur eine damit unterschriebene Anfrage, die zehn Minuten gilt. Kontor verbindet sich nur mit `oauth2.googleapis.com` (Anmeldung) und `bigquery.googleapis.com`; hinaus gehen die feste Abfrage, der Zeitraum und die Kennungen der Gesellschaften. **Widerrufen:** In Kontor **Entfernen** – und bei Google den Schlüssel oder das Dienstkonto löschen, das wirkt sofort und auch dann, wenn dieser Mac verloren ist.
+**Sicherheit.** Der Schlüssel liegt verschlüsselt im Datenordner und ist erst nach deiner Anmeldung lesbar. Er steht in keiner Sicherung, keinem Paket und keinem Protokoll, der Assistent erreicht ihn nicht, und an Google geht nie er selbst, nur eine damit unterschriebene Anfrage, die zehn Minuten gilt. Kontor verbindet sich nur mit `oauth2.googleapis.com` (Anmeldung) und `bigquery.googleapis.com`; hinaus gehen die feste Abfrage, der Zeitraum, die Kennungen der Gesellschaften und, öffnest du einzelne Buchungen, die Kontonummer. **Widerrufen:** In Kontor **Entfernen** – und bei Google den Schlüssel oder das Dienstkonto löschen, das wirkt sofort und auch dann, wenn dieser Mac verloren ist.
 
 <a id="accounting-check"></a>
 ### Prüfen, was gelesen wurde
@@ -1033,6 +1052,8 @@ Unter **Steuer & Buchhaltung → Bilanz und GuV** macht Kontor aus der SuSa die 
 **Kontenrahmen:** Welches Konto wohin gehört, sagt der Standardkontenrahmen – SKR03 oder SKR04. Kontor erkennt ihn an den Namen der Konten; liegt es falsch, wählst du ihn. Ein einzelnes Konto ordnest du mit ✎ einem anderen Posten zu, etwa ein selbst angelegtes. Ein Konto ohne Posten – der Rahmen lässt seine Nummer frei – steht unter **Konten ohne Posten**, bis du einen wählst. Beides gilt für alle Zeiträume der Gesellschaft.
 
 **Geschäftsjahr ab:** Die Konten der Gewinn- und Verlustrechnung laufen in jeder SuSa seit Beginn des Geschäftsjahres – auch wenn im Kopf „01.10.–31.10.“ steht, sonst ginge Soll = Haben nicht auf. Kontor nimmt Januar an oder den Monat, den die Datei nennt; beginnt das Jahr anders, wählst du den Monat einmal je Gesellschaft.
+
+**Buchungen eines Kontos:** Ist das [Data-Warehouse](#warehouse) dafür eingerichtet, zeigt ≡ neben einem Konto (nur am Mac), woraus der Saldo entstand. Kontor fragt erst bei diesem Klick und behält nichts davon, auch der Assistent sieht sie nicht: Buchungstexte nennen oft Personen, und gerechnet wird aus den Salden. Darüber steht, ob alle Buchungen seit Beginn des Geschäftsjahres genau die Veränderung des Saldos ergeben. Weichen sie ab, wurde seit dem Abruf der Liste noch gebucht (**Jetzt abrufen**), oder im Data-Warehouse fehlt etwas. Bei vielen zeigt Kontor die neuesten 1.000, summiert aber alle.
 
 **Abstimmung:** Aktiva und Passiva müssen gleich sein. Weichen sie ab, nennt Kontor jeden Grund mit seinem Betrag: Zeilen, die noch zu prüfen sind, Soll und Haben ungleich, Konten ohne Posten. Hast du für denselben Stand einen Wertenachweis geladen, vergleicht Kontor Konto für Konto.
 

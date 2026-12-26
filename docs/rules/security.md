@@ -151,11 +151,11 @@ Dateien: accounting.py, accounting_files.py, statement.py, figures.py, service.p
   wo es einen Bereich dafür gibt (`ASKED_FOR`), alle drei erst ab 32 Tsd. Token Kontext (`ROOMY`); ebenso der Vergleich (`compare`, `compare.py`: Bereiche, Immobilien, Gesellschaften, Zeiträume – nur Namen und Kontors Zahlen, kein Wortlaut aus Dateien); was Kontor getan hat (`get_actions`, `journal.view`) nur mit dem Recht auf Umsätze, ohne den Wortlaut von Notizen (`changes(False)`).
 
 ## Data-Warehouse
-Dateien: warehouse.py, web_reader.py (ask_google), service.py (warehouse_soon, _warehouse_run, _warehouse)
+Dateien: warehouse.py, web_reader.py (ask_google), service.py (warehouse_soon, _warehouse_run, _warehouse_bookings, _warehouse)
 
 - Ab Werk aus; eingerichtet, angesehen und angestoßen nur am Mac (`MAC_ONLY`), nie in der Demo (`DEMO_NEVER`), nie vom Assistenten. Danach von selbst
   täglich oder wöchentlich, nur angemeldet (`store.is_open`).
-- **Abfragen**: genau die zwei in `QUERIES`, auf die Sicht `kontor_salden`. Projekt und Datensatz stehen in `defaultDataset`, die Region in `location`, Zeitraum und
+- **Abfragen**: genau die in `QUERIES` – zwei auf die Sicht `kontor_salden`, eine auf `kontor_buchungen` (die Buchungen eines Kontos, nur auf Klick am Mac, gezeigt und nie gespeichert: `_warehouse_bookings`; auch nicht als Seitentext oder Verweis für den Assistenten, und beim Sperren immer weg: `.bu-looked` in `app.js`). Projekt und Datensatz stehen in `defaultDataset`, die Region in `location`, Zeitraum und
   Gesellschaften als Parameter – nichts vom Nutzer oder aus dem Data-Warehouse wird je Teil einer Abfrage. Projekt, Datensatz und Region zählen nur in ihrer
   strengen Form (`PROJECT_RE`, `DATASET_RE`, `REGION_RE`), beim Speichern und bei jedem Lesen der Einstellungen. Jede Abfrage mit `maximumBytesBilled`.
 - **Verbindung**: nur `oauth2.googleapis.com` und `bigquery.googleapis.com`, über den abgeschirmten Leser (immer `strict`); er baut die Anfrage aus einzelnen, je in
