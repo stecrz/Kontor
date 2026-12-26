@@ -1626,7 +1626,7 @@ function cmds() {
     {id: 'save', menu: 'file', key: 's', where: 'all', t: t('mac_m_sichern'), on: !!save && !save.disabled, run: () => { const b = $('#main [data-cmd-s]'); if (b && !b.disabled) b.click(); }},
     {id: 'lock', menu: 'file', key: 'l', where: 'all', shown: 'app', t: t('btn_sperren'), on: inside, run: lockNow},          // (a browser mostly keeps ⌘L: not shown there)
     {id: 'find', menu: 'find', key: 'f', where: 'all', t: t('mac_m_suchen'), on: true, run: findOpen},
-    {id: 'seek', menu: 'find', key: 'k', shift: true, where: 'all', t: t('seek_m'), on: inside && !!S.CFG, run: seekShow},
+    {id: 'seek', menu: 'find', key: ' ', alt: true, where: 'all', t: t('seek_m'), on: inside && !!S.CFG, run: seekShow},
     {id: 'findNext', menu: 'find', key: 'g', where: 'shell', t: t('find_weiter'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(1)},
     {id: 'findPrev', menu: 'find', key: 'g', shift: true, where: 'shell', t: t('find_zurueck'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(-1)},
     {id: 'assistant', menu: 'view', key: 'k', where: 'all', t: t('ki_assistent'), on: inside && asOn() && S.tab !== 'assistant', run: () => asShow(!AS.open)},
@@ -1639,13 +1639,13 @@ function cmds() {
 }
 const keyLive = c => c.where === 'all' || (c.where === 'app' && APP_MODE) || SHELL;
 const keyShown = c => keyLive(c) && (c.shown !== 'app' || APP_MODE);
-const keyText = c => (c.shift ? '⇧' : '') + '⌘' + c.key.toUpperCase();
+const keyText = c => (c.alt ? '⌥' : (c.shift ? '⇧' : '') + '⌘') + (c.key === ' ' ? t('taste_leer') : c.key.toUpperCase());
 function keyHint(id) { const c = cmds().find(x => x.id === id); return c && keyShown(c) ? ` (${keyText(c)})` : ''; }
 const cmdFree = c => !!c.on && (c.id === 'lock' || !$('.dlg-back'));          // (a question open: first its answer, as with every window of macOS -- locking always)
 function kontorCmd(id) { const c = cmds().find(x => x.id === id), on = !!c && cmdFree(c); if (on) { if (c.id !== 'seek') seekShut(); c.run(); } return on; }          // the Mac app's menu
 document.addEventListener('keydown', e => {
   if (!e.metaKey || e.altKey || e.ctrlKey || SHELL) return;          // the Mac app: its menu answers
-  const k = (e.key || '').toLowerCase(), c = cmds().find(x => x.key === k && !!x.shift === e.shiftKey);
+  const k = (e.key || '').toLowerCase(), c = cmds().find(x => x.key === k && !x.alt && !!x.shift === e.shiftKey);
   if (!c || !keyLive(c)) return;
   if (!cmdFree(c) && $('.dlg-back')) { e.preventDefault(); return; }
   if (c.id !== 'seek' && c.id !== 'save') seekShut();          // (another command: the quick search gives way)
@@ -1653,6 +1653,17 @@ document.addEventListener('keydown', e => {
   if (c.id === 'save' && $('#main [data-cmd-s]')) e.preventDefault();          // (not the browser's "save page", also while nothing changed)
   if (c.on) { e.preventDefault(); c.run(); }
 });
+// The quick search: ⌥Leertaste, beside Spotlight's ⌘Leertaste. The page answers it itself, in the Mac app too (there the menu shows
+// it, but in a field macOS would type a fixed space before the menu is asked). Before every other answer to the space bar. Not in a
+// password (every key is a character there), nor with the ⌥ still held that just typed a character ("Rewe | Edeka": | is ⌥7).
+let OPT_TYPED = false;
+window.addEventListener('keydown', e => {
+  if (e.key === 'Alt') OPT_TYPED = false;
+  else if (e.altKey && e.code !== 'Space' && (e.key === 'Dead' || (e.key || '').length === 1)) OPT_TYPED = true;
+  if (e.code !== 'Space' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing || OPT_TYPED || (e.target && e.target.type === 'password')) return;
+  const c = cmds().find(x => x.id === 'seek'); if (!cmdFree(c)) return;
+  e.preventDefault(); e.stopPropagation(); if (!e.repeat) c.run();
+}, true);
 // the title bar's height (taller in a narrow window): what sticks right below it (the help's search) sits there -- set in the
 // next frame and only when it changed: a style set inside the observer restyles the whole page while the browser still delivers
 // sizes, and it reports "ResizeObserver loop completed with undelivered notifications" (a click path on the iPhone, 3.17.96)
@@ -1665,7 +1676,7 @@ let SHELL_CMDS = '';
 function keysShow() {
   const list = cmds();
   if (SHELL) {
-    const menu = list.map(c => ({id: c.id, menu: c.menu, key: c.key, shift: !!c.shift, title: c.t, on: !!c.on})), sig = JSON.stringify(menu);
+    const menu = list.map(c => ({id: c.id, menu: c.menu, key: c.key, shift: !!c.shift, alt: !!c.alt, title: c.t, on: !!c.on})), sig = JSON.stringify(menu);
     if (sig !== SHELL_CMDS) { SHELL_CMDS = sig; shellPost({commands: menu}); }
   }
   const hint = id => { const c = list.find(x => x.id === id); return c && keyShown(c) ? ` (${keyText(c)})` : ''; };
@@ -13705,7 +13716,7 @@ function bindHilfe(main) {
 }
 
 // ---------------------------------------------------------------- Schnellsuche
-// One field for everything, as Spotlight (⇧⌘K, the field in the menu): pages and their tabs, settings, booking rules, areas,
+// One field for everything, as Spotlight (⌥Leertaste, the field in the menu): pages and their tabs, settings, booking rules, areas,
 // accounts, investments, leases, categories, cash flow positions, linked documents, the help -- and transactions and receipts,
 // looked up by the service (/api/find, seekAskService). A hit opens its place and marks it.
 // It only looks and jumps: nothing is changed by it and nothing leaves the Mac. Of what was opened only a short sign of each

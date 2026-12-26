@@ -5250,6 +5250,7 @@ const I18N = {
 "seek_feld":["Suchen", "Search"],
 "seek_m":["Schnellsuche …", "Quick search…"],
 "seek_titel":["Schnellsuche", "Quick search"],
+"taste_leer":["Leertaste", "Space"],
 "seek_tip":["Seiten, Einstellungen, Konten, Umsätze und mehr finden und direkt öffnen", "Find pages, settings, accounts, transactions and more and open them directly"],
 "seek_ph":["Was suchst du?", "What are you looking for?"],
 "seek_treffer":["Treffer", "Results"],

@@ -1,4 +1,4 @@
-"""The quick search (web/app.js: SEEK, ⇧⌘K): every page, tab and setting is found by the name it is shown with -- read from the
+"""The quick search (web/app.js: SEEK, ⌥Leertaste): every page, tab and setting is found by the name it is shown with -- read from the
 code and from the pages drawn, so that nothing new is forgotten --, every kind of data is found and its place opened and marked;
 keys, what stays on the device, locked (nothing found), and that typing never waits."""
 import json
@@ -219,7 +219,7 @@ class SeekBrowserTest(unittest.TestCase):
         T.until(pg, "S.CFG && S.DATA && S.KONTEN.length && S.KATS.length && S.tab && asDrawn()")
 
     def open(self, pg):
-        pg.keyboard.press("Meta+Shift+K")
+        pg.keyboard.press("Alt+Space")
         pg.wait_for_selector("#seek-q")
         T.until(pg, "!!SEEK.help && SEEK.got.has('')")
 
@@ -380,10 +380,34 @@ class SeekBrowserTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     # ------------------------------------------------------------------ the window
+    def test_its_key_among_what_is_typed(self):
+        """⌥Leertaste: from within a field, too, without a space left in it; held down it opens once; ⇧⌘K is free again. Not with the ⌥
+        still held that typed a character ("Rewe | Edeka": | is ⌥7), nor in a password. In the Mac app the page answers it as well,
+        its menu gets it with ⌥."""
+        pg = self.page()
+        pg.evaluate("go('#transactions')"); T.until(pg, "S.tab === 'transactions' && asDrawn() && !!document.querySelector('#main [data-find]')")
+        pg.focus("#main [data-find]"); pg.keyboard.type("ab"); pg.keyboard.press("Alt+Space"); pg.wait_for_selector("#seek-q")
+        self.assertEqual(pg.evaluate("[document.activeElement.id, document.querySelector('#seek-q').value, document.querySelector('#main [data-find]').value]"), ["seek-q", "", "ab"])
+        pg.keyboard.press("Escape")
+        pg.keyboard.down("Alt"); pg.keyboard.down("Space"); pg.keyboard.down("Space"); pg.keyboard.down("Space")          # (held: repeated)
+        self.assertTrue(pg.is_visible("#seek-q")); pg.keyboard.up("Space"); pg.keyboard.up("Alt")
+        pg.keyboard.press("Alt+Space"); T.until(pg, "!document.querySelector('#seek')")
+        pg.keyboard.press("Meta+Shift+K"); self.assertFalse(pg.evaluate("SEEK.open"))
+        says = """([key, code, el]) => { const e = new KeyboardEvent('keydown', {key, code, altKey: true, bubbles: true, cancelable: true}); (el ? document.querySelector(el) : document.body).dispatchEvent(e); return [e.defaultPrevented, SEEK.open]; }"""
+        pg.evaluate(says, ["Alt", "AltLeft", ""]); pg.evaluate(says, ["|", "Digit7", ""])
+        self.assertEqual(pg.evaluate(says, ["\u00a0", "Space", ""]), [False, False])
+        pg.evaluate("document.body.insertAdjacentHTML('beforeend', '<input type=\"password\" id=\"pw-x\">')")
+        pg.evaluate(says, ["Alt", "AltLeft", ""])          # (⌥ pressed anew)
+        self.assertEqual(pg.evaluate(says, ["\u00a0", "Space", "#pw-x"]), [False, False])
+        self.assertEqual(pg.evaluate(says, ["\u00a0", "Space", ""]), [True, True])
+        pg.keyboard.press("Escape")
+        self.assertEqual(pg.evaluate("(c => [c.key, !!c.shift, c.alt, keyText(c)])(cmds().find(c => c.id === 'seek'))"), [" ", False, True, "⌥Leertaste"])
+        self.assertEqual(self.errors, [])
+
     def test_keys(self):
         pg = self.page()
         self.assertTrue(pg.is_visible("#seek-btn"))
-        self.assertEqual(pg.inner_text("#seek-key"), "⇧⌘K")
+        self.assertEqual(pg.inner_text("#seek-key"), "⌥Leertaste")
         pg.focus("#nav a[href='#balance']")
         self.open(pg)
         self.assertEqual(pg.evaluate("document.activeElement.id"), "seek-q")
@@ -425,7 +449,7 @@ class SeekBrowserTest(unittest.TestCase):
         pg.keyboard.type("bilanz"); pg.keyboard.press("Enter")
         T.until(pg, "S.tab === 'balance' && !document.querySelector('#seek') && asDrawn()")
         # the same key closes it again; a click beside it, too; ⌘K stays the assistant's
-        self.open(pg); pg.keyboard.press("Meta+Shift+K"); T.until(pg, "!document.querySelector('#seek')")
+        self.open(pg); pg.keyboard.press("Alt+Space"); T.until(pg, "!document.querySelector('#seek')")
         pg.click("#seek-btn"); pg.wait_for_selector("#seek-q"); pg.mouse.click(8, 890); T.until(pg, "!document.querySelector('#seek')")
         self.open(pg); pg.keyboard.press("Meta+k"); T.until(pg, "!document.querySelector('#seek') && AS.open")
         pg.keyboard.press("Meta+k"); T.until(pg, "!AS.open")
@@ -436,7 +460,7 @@ class SeekBrowserTest(unittest.TestCase):
         self.assertEqual(pg.evaluate("[!!document.querySelector('#seek'), !!document.querySelector('#drawer.open')]"), [False, True])
         # not over a question that is open
         pg.evaluate("void choose('Frage', [['ja', 'Ja'], ['nein', 'Nein']])"); pg.wait_for_selector(".dlg-back")
-        pg.keyboard.press("Meta+Shift+K")
+        pg.keyboard.press("Alt+Space")
         self.assertFalse(pg.evaluate("!!document.querySelector('#seek')"))
         self.assertEqual(self.errors, [])
 
@@ -524,7 +548,7 @@ class SeekBrowserTest(unittest.TestCase):
         pg.evaluate("document.querySelector('#lock-btn').click()")
         pg.wait_for_selector("#login:not(.hidden)")
         self.assertEqual(pg.evaluate("[!!document.querySelector('#seek'), SEEK.open, SEEK.q, SEEK.items, SEEK.rows.length, SEEK.help, localStorage.getItem('kontor.seek')]"), [False, False, "", None, 0, None, None])
-        pg.keyboard.press("Meta+Shift+K")
+        pg.keyboard.press("Alt+Space")
         pg.evaluate("seekShow()")
         self.assertFalse(pg.evaluate("!!document.querySelector('#seek')"))
         self.assertNotIn("Hausbank", pg.evaluate("document.body.textContent"))
@@ -538,7 +562,7 @@ class SeekBrowserTest(unittest.TestCase):
         pg.wait_for_selector("#login-pw")
         pg.evaluate("localStorage.setItem('kontor.seek', '[\"abc123\"]')")          # (left by a page closed without locking)
         pg.reload(); pg.wait_for_selector("#login-pw")
-        pg.keyboard.press("Meta+Shift+K"); pg.evaluate("seekShow()")
+        pg.keyboard.press("Alt+Space"); pg.evaluate("seekShow()")
         self.assertEqual(pg.evaluate("[!!document.querySelector('#seek'), document.querySelector('#seek-btn').getClientRects().length, localStorage.getItem('kontor.seek')]"), [False, 0, None])
         self.assertFalse(pg.evaluate("cmds().some(c => c.id === 'seek' && c.on)"))
         self.assertEqual(pg.evaluate("Promise.all(['/api/find?q=hausbank', '/api/find?tx=1&receipts=', '/api/find'].map(u => fetch(u).then(async r => [r.status, /hausbank|transactions/i.test(await r.text())])))"), [[401, False]] * 3)

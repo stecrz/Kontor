@@ -3080,7 +3080,7 @@ class Walk:
         self.settle()
 
     def do_seek(self, rnd):
-        """The quick search (⇧⌘K, or its field in the menu): something of this very world typed in -- whole, its beginning,
+        """The quick search (⌥Leertaste, or its field in the menu): something of this very world typed in -- whole, its beginning,
         with a letter wrong --, found; then away with Esc or beside it (the page below as it was), or opened with Enter or a click:
         its page stands there and its place is marked and in view. The assistant is not asked (do_think)."""
         before = self.js("[location.hash, S.area]")
@@ -3092,7 +3092,11 @@ class Walk:
         elif rnd.random() < 0.5:
             self.pg.locator("#seek-btn").click(timeout=4000)
         else:
-            self.pg.keyboard.press("Meta+Shift+K")
+            # its key -- also from within the page's own search field, which keeps what it holds
+            field = self.js("(f => { if (!f || !f.getClientRects().length) return null; f.focus(); return f.value; })(document.querySelector('#main [data-find]'))")
+            self.pg.keyboard.press("Alt+Space")
+            if field is not None and self.js("(document.querySelector('#main [data-find]') || {}).value") != field:
+                return self.problem("⌥Leertaste schreibt in das Suchfeld der Seite")
         if not self.until("document.activeElement && document.activeElement.id === 'seek-q' && !!SEEK.help", 6):
             return self.problem("die Schnellsuche öffnet nicht mit dem Fokus im Feld")
         ids = self.js("seekItems().map(x => [x.id, x.g, x.t])")

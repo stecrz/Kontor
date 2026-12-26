@@ -291,7 +291,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             }
             let items = (NSApp.mainMenu?.items ?? []).flatMap { $0.submenu?.items ?? [] }.flatMap { $0.submenu?.items ?? [$0] }
             let mine = items.filter { $0.action == #selector(Shell.command(_:)) }
-            d["commands"] = mine.map { [$0.title, ($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "") + $0.keyEquivalent] }
+            d["commands"] = mine.map { [$0.title, ($0.keyEquivalentModifierMask.contains(.option) ? "⌥" : "") + ($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "") + $0.keyEquivalent] }
             d["reload"] = items.first { $0.action == #selector(Shell.reload(_:)) }.map { ($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "") + $0.keyEquivalent } ?? ""
             if let find = mine.first(where: { $0.representedObject as? String == "find" }) { self?.command(find) }
             webView.evaluateJavaScript("!!document.getElementById('find')") { r, _ in      // (after the command: scripts run in turn)
@@ -565,11 +565,11 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         guard let id = c["id"] as? String, id.range(of: "^[A-Za-z0-9_]{1,32}$", options: .regularExpression) != nil,
               let menu = c["menu"] as? String, Shell.menus.contains(menu),
               let key = c["key"] as? String, key.count == 1, let title = c["title"] as? String, !title.isEmpty, title.count <= 80 else { return nil }
-        return ["id": id, "menu": menu, "key": key.lowercased(), "title": title, "shift": c["shift"] as? Bool == true, "on": c["on"] as? Bool == true]
+        return ["id": id, "menu": menu, "key": key.lowercased(), "title": title, "shift": c["shift"] as? Bool == true, "alt": c["alt"] as? Bool == true, "on": c["on"] as? Bool == true]
     }
 
     static func shape(_ list: [[String: Any]]) -> String {
-        return list.map { c in ["id", "menu", "key", "title"].map { c[$0] as? String ?? "" }.joined(separator: "|") + (c["shift"] as? Bool == true ? "|s" : "") }.joined(separator: "\n")
+        return list.map { c in ["id", "menu", "key", "title"].map { c[$0] as? String ?? "" }.joined(separator: "|") + (c["shift"] as? Bool == true ? "|s" : "") + (c["alt"] as? Bool == true ? "|a" : "") }.joined(separator: "\n")
     }
 
     static func micState() -> String {
@@ -622,7 +622,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         func commandItems(_ menuID: String) -> [NSMenuItem] {
             return commands.filter { $0["menu"] as? String == menuID }.map { c in
                 let i = NSMenuItem(title: c["title"] as? String ?? "", action: #selector(command(_:)), keyEquivalent: c["key"] as? String ?? "")
-                i.keyEquivalentModifierMask = c["shift"] as? Bool == true ? [.command, .shift] : .command
+                i.keyEquivalentModifierMask = c["alt"] as? Bool == true ? .option : c["shift"] as? Bool == true ? [.command, .shift] : .command
                 i.target = self
                 i.representedObject = c["id"] as? String
                 return i

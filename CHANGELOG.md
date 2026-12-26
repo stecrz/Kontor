@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.381 (2026-12-26 02:54)
+- Schnellsuche: Kürzel jetzt ⌥Leertaste statt ⇧⌘K
+
 ## 3.18.380 (2026-12-26 02:44)
 - Offen: Kontor weist jetzt auf Zahlungen hin, die aus der Reihe fallen – teurer geworden, doppelt bezahlt, ausgeblieben, ungewöhnlich hoch; Einzelheiten unter Kategorisieren → Auffällig, „In Ordnung“ nimmt sie heraus
 - Offen: Ändert sich eine Miete, nennt Kontor die fällige neue Dauerrechnung

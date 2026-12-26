@@ -191,7 +191,7 @@ class InTheApp(OnMac):
     def test_the_menu_as_the_page_gives_it(self):
         """Every command of the page once in the menu, with its words and its key, on or off as the page says; the menus in macOS's
         order, no key twice; each entry chosen does what it says."""
-        said = "cmds().map(c => [c.id, c.t, (c.shift ? '⇧' : '') + '⌘' + c.key, cmdFree(c)])"
+        said = "cmds().map(c => [c.id, c.t, (c.alt ? '⌥' : (c.shift ? '⇧' : '') + '⌘') + c.key, cmdFree(c)])"
         pages = {"js": "return cmds().filter(c => c.href).map(c => [c.id, c.href]);"}
         out = self.run_app([self.at("accounts/rules"), {"js": "return [%s, Object.fromEntries(Object.entries(SHELL_MENU).map(([k, v]) => [k, t(v)]))];" % said}, {"menus": True}, pages,
                             {"menu": "find"}, self.seen("document.activeElement.id === 'find-q'"), {"menu": "find"}, self.seen("!document.querySelector('#find')"),
@@ -235,7 +235,8 @@ class InTheApp(OnMac):
         steps += [{"key": "[", "mods": "⌘"}, self.seen("location.hash === cmds().find(c => c.id === 'page5').href"), {"key": "]", "mods": "⌘"}, self.seen("location.hash === cmds().find(c => c.id === 'page6').href"),
                   {"key": "k", "mods": "⌘"}, self.seen("AS.open"), {"key": "k", "mods": "⌘"}, self.seen("!AS.open"),
                   # the quick search over everything: open once with the field focused; another command and it gives way
-                  {"key": "k", "mods": "⇧⌘"}, self.seen("document.querySelector('#seek') && document.activeElement.closest('#seek')"), {"key": "k", "mods": "⌘"}, self.seen("AS.open && !document.querySelector('#seek')"),
+                  {"key": "space", "mods": "⌥"}, self.seen("document.querySelector('#seek') && document.activeElement.id === 'seek-q'"), {"key": "space", "mods": "⌥"}, self.seen("!document.querySelector('#seek')"),
+                  {"key": "space", "mods": "⌥"}, self.seen("document.querySelector('#seek') && document.activeElement.closest('#seek')"), {"key": "k", "mods": "⌘"}, self.seen("AS.open && !document.querySelector('#seek')"),
                   {"key": "k", "mods": "⌘"}, self.seen("!AS.open"),
                   self.at("accounts/rules"),
                   {"key": "s", "mods": "⌘"}, {"js": "return window.__n.save;"},                                   # nothing changed: nothing saved

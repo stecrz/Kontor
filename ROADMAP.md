@@ -2076,6 +2076,11 @@ anhängen – nie löschen.
      Worttreffern und nie mitgezählt – in der Schnellsuche als eigene Gruppe darunter, neben den Suchfeldern als Zeile mit Namen;
      Umsätze als Name mit ihrer Zahl statt einzeln, wenn mindestens die Hälfte seiner Umsätze passt; erst nach einer kurzen Pause
      beim Tippen; Beträge, Tage und Suchzeichen fragen das Modell nicht. (umgesetzt in 3.18.360)
+  4. **Kürzel ⌥Leertaste statt ⇧⌘K** (Nutzer, 2026-12-26: möglichst zwei Tasten, leicht zu merken und zu erreichen, an Spotlights
+     ⌘Leertaste angelehnt, nicht anderweitig benutzt). ⇧⌘K entfällt. Selbst entschieden: macOS belegt ⌥Leertaste nicht (in Textfeldern
+     nur das geschützte Leerzeichen, das in Kontor niemand braucht); wirkt auch in Feldern, nicht in Passwortfeldern und nicht, solange
+     ⌥ noch von einem Zeichen gehalten ist („Rewe | Edeka“). Abgelehnt: ⌃Leertaste (wechselt in macOS die Eingabequelle),
+     ⇧Leertaste (vertippt man beim Schreiben). Grenze: Programme mit eigenem systemweitem ⌥Leertaste gehen vor. (umgesetzt in 3.18.381)
 - **Fristen & Termine** (Nutzer, 2026-12-25: „Baue in Kontor eine Übersicht aller Fristen und Termine der nächsten zwölf Monate …
   nichts neu erfinden, dieselbe Rechnung benutzen … ‚Offen‘ bleibt für das, was jetzt zu tun ist – keine doppelten Meldungen“).
   Entschieden:
