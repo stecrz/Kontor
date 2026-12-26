@@ -54,7 +54,7 @@ anhängen – nie löschen.
   Schlüsselbund), nur im Arbeitsspeicher entschlüsselt; nie im Protokoll, in Sicherungen, Paketen oder für die KI erreichbar.
   Verbindung nur zu Googles Adressen für BigQuery und Anmeldung, nur feste Abfragen aus Kontors Code (kein freies SQL), nichts
   nach außen außer der Abfrage. Abschaltbar; bei Google jederzeit widerrufbar. Ausnahme von „keine Zugangsdaten speichern“.
-  Salden (umgesetzt in 3.18.410), Buchungen offen (Abschnitt 4). Selbst entschieden (zurückzunehmen auf Wunsch):
+  Salden (umgesetzt in 3.18.410), Buchungen (umgesetzt in 3.18.420). Selbst entschieden (zurückzunehmen auf Wunsch):
   - Fester Vertrag statt freier Abfragen: der Nutzer legt eine Sicht `kontor_salden` mit festen Spalten an (Beispiel in der Hilfe). Grund: sein
     Data-Warehouse sieht aus, wie es aussieht – die Anpassung gehört in sein SQL, wo er sie prüfen kann, nicht als Einstellung nach Kontor; und
     nichts, was er eingibt, wird Teil einer Abfrage. Kontonamen stehen in derselben Sicht statt in einer zweiten.
@@ -65,6 +65,8 @@ anhängen – nie löschen.
   - Dateien des Nutzers zählen vor dem Data-Warehouse (bewusst geladen gegen automatisch), je Gesellschaft umstellbar; Abweichungen je Konto sichtbar.
   - Was im Data-Warehouse verschwindet, wird genannt, nie gelöscht; ordnet der Nutzer eine andere Gesellschaft zu, gehen die Listen der bisherigen.
     Salden, die zusammen nicht null ergeben, nimmt Kontor nicht (halb geladen). Eine fehlerhafte Zeile weist ihre Gesellschaft ab, die anderen nicht.
+  - Buchungen fragt Kontor erst ab, wenn der Nutzer ein Konto öffnet, und speichert sie nicht: gerechnet wird aus den Salden, Hunderttausende
+    Buchungen auf dem Mac brächten keine Zahl mehr, aber Texte mit Namen von Kunden und Mitarbeitern. Abstimmung gegen die Veränderung des Saldos.
   - Zugang nur je Mac, in keiner Sicherung: ein verlorener Datenträger soll keinen Zugang zur Buchhaltung aller Gesellschaften enthalten.
 - **Name:** Untertitel „Dein digitaler CFO“ (seit 23.11.2026 mit Punkt: „Dein digitaler CFO.“); in der Oberfläche heißt er weiter „KI-Assistent“.
 - **Internetsuche (nur lesen):** kostenlos, ohne Kreditkarte, nur über offizielle Schnittstellen, in drei Stufen – der Assistent
@@ -2435,7 +2437,7 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
 - Mac-App: Diagnosedatei, Export des Gedächtnisses, Excel und Einstellungspaket landen unter „Downloads“, ein Hinweis nennt dort
   die Datei (seit alle Downloads über die Seite geholt werden: ein Link auf die Adresse tat dort nichts); „Importieren …“ öffnet das Dateifenster.
 - PDF-Tabellen mit echten Auswertungen (BWA, SuSa, Wertenachweis).
-- Data-Warehouse: Schlüssel, Rollen und beide Abfragen mit echtem BigQuery (getestet mit einem Stand-in nach Googles Beschreibung der Schnittstelle; die
+- Data-Warehouse: Schlüssel, Rollen und alle drei Abfragen mit echtem BigQuery (getestet mit einem Stand-in nach Googles Beschreibung der Schnittstelle; die
   Abfragen nur auf ihre Schreibweise geprüft), Kosten je Abruf, Abschirmung des Lesers dabei am Mac.
 - „Sync“ mit seinen Daten: geht das komplette Lesen in Teilen durch (Protokoll: „reading in pieces“), wie lange dauert es, und
   bleibt MoneyMoney dabei bedienbar.
@@ -2534,8 +2536,6 @@ Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht de
 MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
 
 Fertig, wenn
-- aus dem Data-Warehouse (BigQuery) auch die Buchungen kommen (Konten und Salden nach Zeitplan: schon so, `warehouse.py`), mit Abstimmung gegen die Salden;
-- die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
 - Tests mit erfundenen Exporten; ohne „Alpha“.
 
 ## Investitionen (Nutzer, 2026-12-13)

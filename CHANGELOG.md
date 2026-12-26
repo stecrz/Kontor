@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.420 (2026-12-26 15:48)
+- Bilanz und GuV: ≡ neben einem Konto zeigt seine Buchungen aus deinem Data-Warehouse – mit Datum, Gegenkonto, Beleg und Text, und ob sie genau die Veränderung des Saldos ergeben (nur am Mac; braucht die zweite Sicht aus der Hilfe).
+- Data-Warehouse: Buchungen fragt Kontor nur auf Klick ab und speichert sie nicht; auch der Assistent sieht sie nicht.
+
 ## 3.18.419 (2026-12-26 15:29)
 - KI-Assistent: erklärt den Firmenwert (Verfahren, Herleitung, Quelle, Bereinigungen, was fehlt)
 - KI-Assistent: nennt offene Posten und Überfälliges je Gesellschaft

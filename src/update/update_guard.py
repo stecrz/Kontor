@@ -274,12 +274,12 @@ CHECKED["src/server/service.py"] = CHECKED["src/server/service.py"] + ("_update_
 READER_FILE, READER_CLASS = "src/assistant/web_search.py", "Reader"
 READER_PATH = "web_search." + READER_CLASS
 READER_HELD = frozenset(("web_fetch", "price_reader", "warehouse_reader"))
-READER_GATES: Dict[str, Tuple[str, ...]] = {"src/assistant/assistant.py": ("_reader", "_web_fetch"), "src/server/service.py": ("_price_refresh", "_warehouse_run")}
+READER_GATES: Dict[str, Tuple[str, ...]] = {"src/assistant/assistant.py": ("_reader", "_web_fetch"), "src/server/service.py": ("_price_refresh", "_warehouse_run", "_warehouse_bookings")}
 # ... and who may call a gate: by its name (an attribute, or a fixed text given to getattr) only in these functions of its
 # own file, themselves kept as a whole -- the assistant's card (_web: asked or trusted, the right) and the price index's
 # "when it is time"; anywhere else (also another file) that is a way out
 READER_ENTRIES: Dict[str, Dict[str, Tuple[str, ...]]] = {"src/assistant/assistant.py": {"_web_fetch": ("_web_run",), "_web_run": ("_web",)},
-                                                         "src/server/service.py": {"_price_refresh": ("price_refresh_soon",), "_warehouse_run": ("warehouse_soon",)}}
+                                                         "src/server/service.py": {"_price_refresh": ("price_refresh_soon",), "_warehouse_run": ("warehouse_soon",), "_warehouse_bookings": ("warehouse_bookings",)}}
 READER_CALLERS: Dict[str, Tuple[str, ...]] = {rel: tuple(sorted({c for cs in e.values() for c in cs})) for rel, e in READER_ENTRIES.items()}
 READER_NAMES = frozenset(READER_HELD | {n for e in READER_ENTRIES.values() for n in e} | {READER_CLASS})
 # ... and where a gate hands it on, as "fetch": (the functions that take it, the rules that alone build what it is asked --
@@ -288,7 +288,7 @@ READER_NAMES = frozenset(READER_HELD | {n for e in READER_ENTRIES.values() for n
 READER_HANDED: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]] = {
     "src/assistant/web_search.py": (("run", "_read"), ("_req", "claude_request"), ("_read",)),
     "src/finance/price_index.py": (("refresh",), ("request",), ()),
-    "src/finance/warehouse.py": (("run", "_rows"), ("token_request", "table_request", "query_request", "page_request"), ("_rows",))}
+    "src/finance/warehouse.py": (("run", "_rows", "_pass", "bookings"), ("token_request", "table_request", "query_request", "page_request"), ("_rows", "_pass"))}
 READER_PARAM = "fetch"
 for _rel, _names in list(READER_GATES.items()) + list(READER_CALLERS.items()):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + tuple(n for n in _names if n not in RULES.get(_rel, ()))
@@ -355,7 +355,7 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     ("reader_shield", "risk", {"src/assistant/web_search.py": ("command", "python_exe", "READER", "SANDBOX", "HERE"), "src/assistant/assistant.py": ("_reader",)}),
     # the places that ask the reader (READER_GATES): the assistant's last check before anything goes out (your own data, keys,
     # limits, the entry in its log) and the price index's fixed request -- no card shows a change there ...
-    ("reader_gate", "risk", {"src/assistant/assistant.py": ("_web_fetch", "_web_run", "_web"), "src/server/service.py": ("_price_refresh", "price_refresh_soon", "_warehouse_run", "warehouse_soon"),
+    ("reader_gate", "risk", {"src/assistant/assistant.py": ("_web_fetch", "_web_run", "_web"), "src/server/service.py": ("_price_refresh", "price_refresh_soon", "_warehouse_run", "warehouse_soon", "_warehouse_bookings", "warehouse_bookings"),
                              "src/finance/warehouse.py": WAREHOUSE_RULES,
                              "src/finance/price_index.py": ("request", "URL", "HOST", "BACK", "MAX_BYTES", "TIMEOUT")}),
     # what goes without a card in a chat you allowed: trusted sources and websites -- a change can let more out unasked

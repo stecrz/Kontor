@@ -2470,7 +2470,7 @@ def warehouse_text(code: str, about: Iterable[str] = ()) -> str:
     return text % tuple((a + [""] * text.count("%s"))[:text.count("%s")])
 
 
-WAREHOUSE_SAID = frozenset(("setting", "incomplete", "key", "grant", "denied", "missing", "columns", "cost", "busy", "refused", "large", "network", "broken", "slow", "empty", "gone", "fewer", "many", "changed", "begin", "total", "paused", "inside"))
+WAREHOUSE_SAID = frozenset(("setting", "incomplete", "key", "grant", "denied", "missing", "columns", "cost", "busy", "refused", "large", "network", "broken", "slow", "empty", "gone", "fewer", "many", "changed", "begin", "total", "paused", "bookings", "rounded", "inside"))
 
 
 def warehouse_state(app: "App") -> dict:
@@ -2496,7 +2496,8 @@ def accounting_statement(app: "App", area: str, to: str = "") -> Optional[dict]:
     if e:
         out["now"] = accounting.statement_view(e, app.books.statement(e), [(p, app.books.read(p["id"])) for p in app.books.counting(area, "proof")])
         apart = app.books.apart(area, e["sum"]["to"])
-        out["now"].update(src=e.get("src") or "", **({"apart": accounting.apart_view(apart, e["id"])} if apart else {}))
+        conf = warehouse.settings(app.store)
+        out["now"].update(src=e.get("src") or "", bookings=conf["on"] and area in conf["areas"] and not app.DEMO, **({"apart": accounting.apart_view(apart, e["id"])} if apart else {}))
     items = app.books.items(area, e["sum"]["to"] if e else "")
     if items:
         out["items"] = accounting.items_view(items)
@@ -3581,6 +3582,37 @@ class App:
         finally:
             with self._warehouse_lock:
                 self._warehouse_busy = False
+
+    def warehouse_bookings(self, area: str, no: str, to: str) -> dict:
+        """The bookings behind one account of the trial balance that counts for a month, asked for by the user's click and held against the
+        warehouse's own list of that month: "off", what they make other than its balance moved (None: there is no such list; "at": when it was
+        fetched). Asked for since that list's year began, else since the one shown. Shown, never kept; in the log no name."""
+        e = self.books.shown(area, to)[1] if area in accounting_areas(self) else None
+        if e is None or e["sum"]["to"] != to:
+            raise warehouse.Failed("incomplete")
+        own = next((x for x in self.books.entries() if x["area"] == area and x.get("src") and not x["sum"].get("broken") and x["sum"]["to"] == to), None)
+        since, last = (own or e)["sum"]["from"], calendar.monthrange(int(to[:4]), int(to[5:]))[1]
+        got = self._warehouse_bookings(area, no, since + "-01", "%s-%02d" % (to, last))
+        read = self.books.read(own["id"]) if own else {}
+        # (an account the list does not know did not move, as in Books.apart)
+        off = got["s"] - got["h"] - sum(x["b"] - x["a"] for x in read["lines"] + read["personal"] if x["no"].lstrip("0") == no.lstrip("0")) if own else None
+        log.info("Data warehouse: the bookings of an account read (%d)", got["n"])
+        eur = lambda c: None if c is None else c / 100
+        return {"area": area, "no": no, "from": since, "to": to, "at": own["at"][:10] if own else "", "n": got["n"], "s": eur(got["s"]), "h": eur(got["h"]), "off": eur(off),
+                "rows": [dict(r, s=eur(r["s"]), h=eur(r["h"])) for r in got["rows"]]}
+
+    def _warehouse_bookings(self, area: str, no: str, lo: str, hi: str) -> dict:
+        """... asked of the warehouse: only where it is set up and the company assigned, never in the demo."""
+        conf, key = warehouse.settings(self.store), warehouse.access(self.store)
+        if self.DEMO or not conf["on"] or key is None or area not in conf["areas"]:
+            raise warehouse.Failed("incomplete")
+        reader = self.warehouse_reader or web_search.Reader(self.data_dir, lambda: "strict", "data warehouse")
+
+        def ask(req: dict) -> dict:
+            if mm_history.AKTIV.is_set() or not self.store.is_open:
+                raise warehouse.Failed("paused")
+            return reader(req)
+        return warehouse.bookings(ask, key, conf, conf["areas"][area], no, lo, hi)
 
     # -- letters Kontor writes for a company (letters.py): the Dauermietrechnung of a lease ----------------------------------
     def letters_issued(self) -> List[dict]:
@@ -11606,6 +11638,11 @@ def make_handler(app: App):
                     with accounting.LOCK:
                         warehouse.forget(app.store)
                     log.info("Data warehouse: key and settings deleted")
+                elif action == "bookings":
+                    area, no, to = (body.get(k) for k in ("area", "no", "to"))
+                    if not (isinstance(area, str) and isinstance(no, str) and re.fullmatch(r"[0-9]{1,9}", no) and no.strip("0") and isinstance(to, str) and warehouse.MONTH_RE.fullmatch(to)):
+                        raise warehouse.Failed("incomplete")
+                    return self._json(200, {"bookings": app.warehouse_bookings(area, no, to), "ok": True})
                 elif action == "fetch":
                     if not app.warehouse_soon(by_hand=True) and not app._warehouse_busy:
                         raise warehouse.Failed("incomplete")
