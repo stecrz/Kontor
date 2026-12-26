@@ -8364,7 +8364,7 @@ function imNoteEdit(box) {
     el.insertAdjacentHTML('afterend', imNoteLine(key)); el.remove(); btn.classList.toggle('on', !!imNote(key)); if (back) btn.focus();
   };
   el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(ev.key === 'Enter', true); } });
-  el.addEventListener('blur', () => close(true)); el.focus();
+  el.addEventListener('blur', () => close(true)); el.focus(); el.__typed = true;          // (open is typed in: a redraw waits until it is left -- it took the field away)
 }
 function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
