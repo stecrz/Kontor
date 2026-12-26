@@ -182,7 +182,7 @@ def lease_error(e: Exception) -> str:
              "index_letter.threshold": tr("ix_err_threshold"), "index_letter.more": tr("ix_err_more"), "index_letter.wait": tr("ix_err_wait"),
              "index_letter.company": tr("ix_err_company"), "index_letter.recipient": tr("ix_err_recipient"),
              **{"reminder." + x: tr("rr_err_%s" % x) for x in ("none", "payers", "area", "offline", "stale", "letter_account", "company", "iban", "recipient",
-                                                             "months", "seen", "until", "interest", "business", "costs", "flat", "changed", "undo")}}
+                                                             "months", "seen", "until", "interest", "business", "rate", "costs", "flat", "changed", "undo")}}
     if k in ("index_letter.late", "index_letter.rebase"):        # (with the month: from when it can hold / the rent was agreed anew)
         m = (str(e).split(" ") + [""])[1]
         return tr("ix_err_late" if k == "index_letter.late" else "ix_err_rebase") % ("%s/%s" % (m[5:7], m[:4]) if re.fullmatch(r"\d{4}-\d{2}", m) else m)
@@ -192,8 +192,8 @@ def lease_error(e: Exception) -> str:
 
 
 def reminder_ask(q: Dict[str, str]) -> dict:
-    """What a preview's address asks of a reminder (arrears.figures): months and interest as they stand, the costs as a number --
-    what is none stays as it came (refused by name there)."""
+    """What a preview's address asks of a reminder (arrears.figures): months and interest as they stand, the costs as a number, base
+    rates entered by hand as "2027-07-01:1.77,..." -- what is none stays as it came (refused by name there)."""
     out: Dict[str, Any] = {"until": q.get("until") or "", "interest": q.get("interest") or "none", "flat": q.get("flat") == "1"}
     if q.get("months"):
         out["months"] = q["months"].split(",")
@@ -202,6 +202,11 @@ def reminder_ask(q: Dict[str, str]) -> dict:
             out["costs"] = float(q["costs"])
         except ValueError:
             out["costs"] = q["costs"]
+    if q.get("rates"):
+        try:
+            out["rates"] = {k: float(v) for k, v in (x.split(":") for x in q["rates"].split(","))}
+        except ValueError:
+            out["rates"] = q["rates"]
     return out
 
 
@@ -3597,9 +3602,14 @@ class App:
 
     def letter_reminder_state(self, st: Optional[dict], lz: dict, comp: Dict[str, str]) -> Optional[dict]:
         """The state of a lease's arrears as its page shows it: with what keeps a letter from being made, in words ("error": said
-        before the click)."""
+        before the click). "rates": the half-years interest on what is due would need a base rate for that Kontor does not hold yet
+        (arrears.missing_rates), each with the one entered for a letter before."""
         if st is None:
             return None
+        gaps = arrears.missing_rates(arrears.interest_since([m for m in st["months"] if m["state"] == "due"]), date.today()) if st["state"] == "due" else []
+        if gaps:
+            told = self.base_rates_told()
+            st = dict(st, rates=[{"from": s, "rate": told.get(s)} for s in gaps])
         why = st["why"]
         if not why and st["state"] == "due":
             why = "company" if letters.missing(comp, invoice=False) else "iban" if not comp["iban"] else ""
@@ -3609,6 +3619,17 @@ class App:
                 except ValueError:
                     why = "recipient"
         return dict(st, error=lease_error(ValueError("reminder.%s %s" % (why, st["account"]))) if why else "")
+
+    def base_rates_told(self) -> Dict[str, float]:
+        """The base rates entered by hand for a reminder made before (letters.json, the last one holds): asked for only once."""
+        out: Dict[str, float] = {}
+        for x in self.letters_issued():
+            for k, v in (x["base_rates"] if isinstance(x.get("base_rates"), dict) else {}).items():
+                try:
+                    out.update({s: float(r) for s, r in arrears.own_rates({k: v}, date.today()).items()})
+                except ValueError:                               # (none a letter of Kontor's could rest on)
+                    pass
+        return out
 
     def letter_reminder_pdf(self, pid: str, lid: str, made: date, ask: dict, preview: bool) -> Tuple[bytes, dict, dict, dict, dict, Dict[str, str]]:
         """The reminder of the lease's rent in arrears as the PDF and what it rests on: (pdf, figures, property, lease, area,
@@ -3637,7 +3658,8 @@ class App:
                 raise OSError(err)
             what = letters.stage(fig["level"])
             entry = dict(self._reminder_entry(pid, lid, im, lz, made, fig), interest=fig["interest"], costs=fig["costs"], flat=fig["flat"],
-                         total=fig["total"], as_of=fig["as_of"], company=comp["name"])
+                         total=fig["total"], as_of=fig["as_of"], company=comp["name"],
+                         **({"base_rates": {s: float(r) for s, r in fig["base_rates"].items()}} if fig["base_rates"] else {}))
             entry = self.letter_keep(bl.folder, area, comp, made, "%s %s" % (what if fig["level"] < 2 else "Mahnung %d" % fig["level"], made.isoformat()), pdf, entry)
         entry = self.letter_link(pid, entry["file"], entry, tr("rr_doc_titel_s") % (what, made.strftime("%d.%m.%Y")), tr("rr_doc_art"))
         if self.ledger is not None:

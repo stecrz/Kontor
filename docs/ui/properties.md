@@ -446,7 +446,9 @@ the whole block is gone by itself; paid with the interest and costs asked for: t
 Opened by "Zahlungserinnerung …" or "Mahnung …" on the lease: the months in the letter (all chosen), Zahlen bis (14 days after
 today, 10 for a Mahnung, moved to a working day; 3 to 90 days allowed), Verzugszinsen (none unless chosen; simple interest on what
 is open, from the day after each rent had to be paid to today, days / 365 or 366, base rate of each half-year -- § 247 BGB -- plus
-5 or 9 points, each half-year rounded to the cent; 9 only where no consumer is involved, never for a home), Porto, Papier (what it
+5 or 9 points, each half-year rounded to the cent; 9 only where no consumer is involved, never for a home), Basiszinssatz ab ... (only
+with interest chosen and only for a half-year whose rate Kontor does not hold yet: entered by the user as the Bundesbank announced it,
+kept with the letter and filled in for the next one; empty: no interest from that day on), Porto, Papier (what it
 really cost, at most 25 €), 40 € Pauschale (§ 288 Abs. 5 BGB; not for a home, not beside costs). Payments that might belong to it
 are listed first, the letter only after the checkmark: the tenant's own not booked yet, on another account, or counted for a later
 or older month, the deposit or a statement; "vom gemeinsamen Zahler, für einen anderen Vertrag gezählt": one payer of several leases;

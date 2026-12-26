@@ -236,6 +236,32 @@ class Figures(unittest.TestCase):
         self.assertEqual(k, list(range(k[0], k[0] + len(k))))
         self.assertTrue(all(s[5:] in ("01-01", "07-01") for s, _ in AR.BASE_RATES))
 
+    def test_base_rates_entered_by_hand_until_kontor_holds_them(self):
+        one = [{"month": "2026-06", "due": "2026-06-03", "open": 1000.0}]
+        with mock.patch.object(AR, "BASE_RATES", (("2025-07-01", "1.27"), ("2026-01-01", "1.27"))):
+            made = date(2027, 1, 12)
+            self.assertEqual(AR.missing_rates(date(2026, 6, 4), made), ["2026-07-01", "2027-01-01"])
+            self.assertEqual((AR.missing_rates(date(2027, 1, 2), made), AR.missing_rates(date(2026, 5, 1), date(2026, 6, 30))), (["2027-01-01"], []))
+            until = lambda own: [(r["from"], r["to"], r["rate"], r["amount"]) for r in AR.interest_rows(one, made, "5", own)]
+            first = ("2026-06-04", "2026-06-30", 6.27, 4.64)                                                  # 27 days: 4.6381
+            self.assertEqual(until({}), [first])
+            self.assertEqual(until({"2026-07-01": "1.52"}), [first, ("2026-07-01", "2026-12-31", 6.52, 32.87)])       # 184 days: 32.8679
+            self.assertEqual(until({"2026-07-01": "1.52", "2027-01-01": "2.02"})[2:], [("2027-01-01", "2027-01-12", 7.02, 2.31)])
+            self.assertEqual(until({"2027-01-01": "2.02"}), [first])                                         # never over a gap
+            # due only in the half-year entered: the one before is not needed
+            r, = AR.interest_rows([{"month": "2027-01", "due": "2027-01-05", "open": 1000.0}], made, "5", {"2027-01-01": "2.02"})
+            self.assertEqual((r["from"], r["to"], r["rate"]), ("2027-01-06", "2027-01-12", 7.02))
+            # what may be entered: half-years begun that the table lacks, a rate as the Bundesbank states it
+            self.assertEqual(AR.own_rates({"2026-07-01": 1.52, "2027-01-01": -0.88}, made), {"2026-07-01": "1.52", "2027-01-01": "-0.88"})
+            self.assertEqual(AR.own_rates({"2026-07-01": 0, "2027-01-01": -0.0}, made), {"2026-07-01": "0.00", "2027-01-01": "0.00"})
+            self.assertEqual([AR.own_rates(x, made) for x in (None, "", {}, {"2026-07-01": None, "2027-01-01": ""})], [{}] * 4)
+            self.assertEqual(AR.own_rates({"2026-01-01": 9.0, "2026-07-01": 1.52}, made), {"2026-07-01": "1.52"})     # (the table goes first)
+            for bad in ({"2027-07-01": 1.0}, {"2026-08-01": 1.0}, {"": 1.0}, {"2026-07-01": "1.52"}, {"2026-07-01": True}, {"2026-07-01": 1.525},
+                        {"2026-07-01": 20.01}, {"2026-07-01": -5.01}, {"2026-07-01": float("nan")}, {"2026-07-01": float("inf")}, {"2026-07-01": 10 ** 400},
+                        {"2026-07-01": [1]}, ["2026-07-01"], "2026-07-01:x", 5):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "^reminder.rate$"):
+                    AR.own_rates(bad, made)
+
     @unittest.skipUnless(os.environ.get("KONTOR_FUZZ_MINUTES"), "asked at night: the Bundesbank announces the next base rate a few days ahead")
     def test_base_rate_of_this_half_year_is_known_beside_random_reminders(self):
         """Red: the base rate changed -- look it up at the Bundesbank (Basiszinssatz nach § 247 BGB) and add it to arrears.BASE_RATES."""
@@ -566,6 +592,38 @@ class Service(T._AppBase):
         self.assertEqual(self.call("/api/properties/reminder.pdf?id=o1&lease=w1", raw=True)[0], 200)          # (a look is free)
         self.assertEqual(self.make(open=550.0, seen=[c["id"]])[0], 200)
 
+    def test_a_base_rate_kontor_does_not_hold_is_asked_for_once(self):
+        """The base rate of July 2026 not in the program yet: the form asks for it, the letter reckons with what was entered, the
+        next one (of another tenant) brings it along; empty: no interest for those days; held by the program meanwhile: that one."""
+        self.assertNotIn("rates", self.state())                                                             # (known: nothing to enter)
+        rates = lambda lid: [(x["from"], x["rate"]) for x in self.state(lid)["rates"]]
+        said = lambda q: " ".join(text(self.call("/api/properties/reminder.pdf?id=o1&lease=w1&interest=consumer" + q, raw=True)[1]).split())
+        with mock.patch.object(AR, "BASE_RATES", (("2025-07-01", "1.27"), ("2026-01-01", "1.27"))):
+            self.assertEqual((rates("w1"), rates("g1")), ([("2026-07-01", None)], [("2026-07-01", None)]))
+            self.assertNotIn("Verzugszinsen", said(""))
+            self.assertIn("Verzugszinsen bis 04.11.2026 2,95 EUR", said("&rates=2026-07-01:1.52"))
+            for bad in ("2026-07-01:x", "2026-07-01", "2026-07-01:30", "2027-01-01:2", "2026-07-01:nan", ":", ","):
+                self.assertEqual(self.call("/api/properties/reminder.pdf?id=o1&lease=w1&interest=consumer&rates=" + bad, raw=True)[0], 400, bad)
+            code, r = self.make(open=550.0, interest="consumer", rates={"2026-07-01": 99})
+            self.assertEqual((code, r["error"], self.app.letters_issued()), (400, tr("rr_err_rate"), []))
+            code, r = self.make(open=550.0, interest="none", rates={"2026-07-01": 1.52})                      # (no interest: nothing rests on it)
+            self.assertEqual((code, "base_rates" in r["letter"]), (200, False), r)
+            self.assertEqual(self.make(undo=r["letter"]["id"])[0], 200)
+            code, r = self.make(open=550.0, interest="consumer", rates={"2026-07-01": 1.52})
+            self.assertEqual((code, r["letter"]["interest"], r["letter"]["total"], r["letter"]["base_rates"]), (200, 2.95, 552.95, {"2026-07-01": 1.52}), r)
+            self.assertEqual(rates("g1"), [("2026-07-01", 1.52)])
+            # a register from elsewhere: what is no base rate is not offered
+            kept = self.app.store.load("letters.json", {})
+            for junk in ({"2026-07-01": "x"}, {"2026-07-01": 99}, {"x": 1}, ["2026-07-01"], None):
+                self.app.store.save("letters.json", {"issued": kept["issued"] + [{"kind": "rent_reminder", "base_rates": junk}]})
+                self.assertEqual(rates("g1"), [("2026-07-01", 1.52)], junk)
+            self.app.store.save("letters.json", kept)
+        self.assertNotIn("rates", self.state("g1"))
+        code, r = self.make("g1", open=5117.0, interest="business", rates={"2026-07-01": 9.99})
+        self.assertEqual((code, "base_rates" in r["letter"]), (200, False), r)
+        with mock.patch.object(AR, "BASE_RATES", (("2026-07-01", "1.52"),)):
+            self.assertEqual(self.app.base_rates_told(), {})
+
     def test_what_cannot_be_made_makes_nothing_and_says_why(self):
         for body, want, words in (({"id": "o9"}, 404, ""), ({"lease_id": "l9"}, 404, ""), ({"id": ["o1"], "lease_id": {"a": 1}}, 404, ""),
                                   ({"open": 550.0, "months": ["2026-08"]}, 400, "months"), ({"open": 550.0, "months": []}, 400, "months"),
@@ -698,7 +756,7 @@ class Service(T._AppBase):
 
     def test_the_lines_the_page_shows_exist_in_both_languages(self):
         for k in ["rr_err_" + x for x in ("none", "payers", "area", "offline", "stale", "letter_account", "company", "iban", "recipient", "months", "seen", "until",
-                                         "interest", "business", "costs", "flat", "changed", "undo")] + ["rr_err_offline_s", "rr_doc_titel_s", "rr_doc_art"] + \
+                                         "interest", "business", "rate", "costs", "flat", "changed", "undo")] + ["rr_err_offline_s", "rr_doc_titel_s", "rr_doc_art"] + \
                 ["rr_why_" + x for x in ("pending", "elsewhere", "other", "name", "amount", "rent", "ahead", "older", "deposit", "charges", "shared", "lease")] + ["rr_daneben_asked", "rr_daneben_first"] + ["rr_zinsen_" + x for x in AR.INTEREST] + ["rr_kuendigung_a", "rr_kuendigung_b"]:
             self.assertNotEqual(tr(k), k)
         self.assertEqual(LT.stage(0), tr("rr_stage_0")); self.assertEqual(LT.stage(1), tr("rr_stage_1")); self.assertEqual(LT.stage(3), tr("rr_stage_n").replace("{0}", "3"))
@@ -1241,8 +1299,20 @@ class RandomReminders(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"^reminder\.stale$"):
                 AR.figures(lz, st, told, today, ask)
             return
-        f = AR.figures(lz, st, told, today, ask)
         chosen = [m for m in due if ask["months"] is None or m["month"] in some]
+        # now and then the table ends earlier and the user entered some of the rates it lacks (dice of its own: the worlds stay the same)
+        dice, table = random.Random("%s|%s|%s" % (today, lz["id"], st["open"])), AR.BASE_RATES
+        if dice.random() < 0.4:
+            table = table[:dice.randint(1, len(table))]
+        half = lambda d: "%d-%s-01" % (d.year, "01" if d.month < 7 else "07")
+        lacks = sorted({half(date(y, m, 1)) for y in range(2024, today.year + 1) for m in (1, 7) if date(y, m, 1) <= today} - {s for s, _ in table} - {"2024-01-01"})
+        given = {s: dice.randint(-500, 2000) / 100 for s in lacks if dice.random() < 0.7}
+        with mock.patch.object(AR, "BASE_RATES", table):
+            f = AR.figures(lz, st, told, today, dict(ask, rates=given))
+        known = dict({s: Fraction(r) for s, r in table}, **{s: Fraction(round(v * 100), 100) for s, v in given.items()})
+        ends = min(date.fromisoformat(m["due"]) for m in chosen) + timedelta(days=1)          # the first day without a rate, or tomorrow
+        while ends <= today and half(ends) in known:
+            ends += timedelta(days=1)
         self.assertEqual([m["month"] for m in f["months"]], [m["month"] for m in chosen])
         # the stage: how many letters in a row led here
         level = 0
@@ -1251,19 +1321,22 @@ class RandomReminders(unittest.TestCase):
                 level = max(level, x["level"] + 1)
         self.assertEqual(f["level"], level)
         # interest day by day, in exact fractions, each half-year of each month rounded once
-        rate = lambda d: next(Fraction(r) for s, r in reversed(AR.BASE_RATES) if s <= d.isoformat())
+        used = set()
         points = {"none": None, "consumer": 5, "business": 9}[ask["interest"]]
         owed = 0
         if points is not None:
             for m in chosen:
                 halves, d = {}, date.fromisoformat(m["due"]) + timedelta(days=1)
-                while d <= min(today, AR.rates_until()):
+                while d < ends:
+                    used.add(half(d))
                     year = (date(d.year + 1, 1, 1) - date(d.year, 1, 1)).days
                     key = (d.year, d.month > 6)
-                    halves[key] = halves.get(key, 0) + Fraction(round(m["open"] * 100)) * (rate(d) + points) / 100 / year
+                    halves[key] = halves.get(key, 0) + Fraction(round(m["open"] * 100)) * (known[half(d)] + points) / 100 / year
                     d += timedelta(days=1)
                 owed += sum(int(v + Fraction(1, 2)) for v in halves.values())
         self.assertEqual(round(f["interest"] * 100), owed)
+        self.assertEqual({s: float(r) for s, r in f["base_rates"].items()}, {s: v for s, v in given.items() if s in used})
+        self.assertEqual(f["interest_until"], (ends - timedelta(days=1)).isoformat() if used else "")
         self.assertEqual(round(f["total"] * 100), sum(round(m["open"] * 100) for m in chosen) + owed + round(ask.get("costs", 0) * 100) + (4000 if ask.get("flat") else 0))
         until = date.fromisoformat(f["until"])
         self.assertTrue(until - today >= timedelta(days=14 if not level else 10) and until.weekday() < 5)
@@ -1276,7 +1349,7 @@ class RandomReminders(unittest.TestCase):
             self.assertIn(want, s)
         for never in NEVER:
             self.assertNotIn(never, s)
-        self.assertEqual("Verzugszinsen" in s, points is not None)
+        self.assertEqual("Verzugszinsen" in s, bool(used))
         if f["total"] != f["open"]:                                     # the sum and what it is made of on one page
             page = next(p for p in ([r[2] for r in p] for p in pages(pdf)) if "Gesamtbetrag" in p)
             parts = page[:page.index("Gesamtbetrag")]
