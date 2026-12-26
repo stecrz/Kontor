@@ -8085,7 +8085,7 @@ class RentalForm(unittest.TestCase):
         import service
         import tax
         led, cfg = make_ledger(txs), self.cfg(**kw)
-        app = type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make()})()          # (nothing kept)
+        app = type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "letters_issued": lambda self: []})()          # (nothing kept, no letter written)
         r = service.rental_forms(app, area, year)
         json.dumps(r)
         over = next(e for e in tax.build_tax(led, cfg, date.today(), core.bereiche_for(led, cfg))["entities"] if e["uuid"] == area)
@@ -8320,7 +8320,7 @@ class RentalForm(unittest.TestCase):
                 self.assertEqual(y, 2027)
                 over = tax.build_tax(led, cfg, date.today(), core.bereiche_for(led, cfg), None, core.immo_afa_map(cfg, res))
                 P = next(e for e in over["entities"] if e["uuid"] == area)["years"][str(y)]["properties_list"]["Wohnung"]
-                r = service.rental_forms(type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make()})(), area, y)
+                r = service.rental_forms(type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "letters_issued": lambda self: []})(), area, y)
                 self.assertEqual((r["result"], P["depreciation"] > 0), (P["result"], afa or not mine), (area, mine))
                 self.assertEqual(self.rows(r).get("afa_building", 0.0), P["depreciation"], (area, mine))
 
@@ -8844,7 +8844,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
     # ---- a property's calculation is net, the cash flow gross
     VAT_CATS = ("Umsatzsteuer", "Immobilien\\Parkweg\\Umsatzsteuer")
 
-    def let_with_vat(self, txs, calc, plan, files=True, more=(), cats=None):
+    def let_with_vat(self, txs, calc, plan, files=True, more=(), cats=None, beside=None):
         """(the planned area, its calculation's result, its year's comparison) of a property let by a partnership; `calc`: net rent
         and costs a month."""
         ims = [{"id": "p1", "name": "Parkweg", "area": "m", "category": "Immobilien\\Parkweg", "in_planning": True, "calcs": [{"id": "k", "name": "Basis", "active": True, "inputs": {
@@ -8854,6 +8854,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             "partners": [{"name": "Anna", "share_percent": 100, "tax_rate_percent": 42, "me": True}], "distribution_percent": 0, "tax_refund_in_cashflow": False}}]}]
         config = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "areas": LegalForms.areas("asset_partnership"), "real_estate": ims + list(more),
                                      "tax": dict({"vat_rates": cats or {}}, **({"vat": {"m": {"mode": "monthly"}}} if files else {}))})
+        config["tax"]["vat_beside"] = beside or {}
         led = make_ledger(txs)
         roles = {k: v[2] for k, v in ACCOUNTS.items()}
         ds = report.build_dataset(led, config, {}, TODAY, next(b for b in core.bereiche_for(led, config) if str(b["id"]) == "m"), roles)
@@ -8882,6 +8883,11 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             self.assertEqual(g["Parkweg · Miete"]["vat_in"], {m: 190.0 for m in ds["months"] if m < "2026-06"})
             # compared with the calculation: net as it is
             self.assertEqual([(y["year"], y["rent_actual"], y["costs_actual"], y["net"]) for y in years], [(2025, 12000.0, -1200.0, True), (2026, 5000.0, -500.0, True)])
+        # 45.00 of interest and costs of a reminder paid with January's rent: money received, no VAT in it
+        txs = [(i, k, d, 1235.0 if i == 10 else a, m) for i, k, d, a, m in self.let_months()]
+        for beside, rent, held in (({"10": 45.0}, 12045.0, 190.0), ({}, 12037.82, 197.18)):
+            ds, _, years = self.let_with_vat(txs, (1000, 100), flat, beside=beside)
+            self.assertEqual((years[0]["rent_actual"], rows(ds)["Parkweg · Miete"]["vat_in"]["2025-01"]), (rent, held))
         # the payments grow with the prices: what is passed on grows with them, what is left stays the calculation's
         ds, _, _ = self.let_with_vat(self.let_months(), (1000, 100), {"horizon_months": 60, "inflation_percent_pa": 3})
         self.assertTrue(all(abs(left(ds, m) - 900.0) <= 0.02 for m in ds["plan_months"]), [left(ds, m) for m in ds["plan_months"]])

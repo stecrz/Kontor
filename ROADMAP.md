@@ -1330,7 +1330,7 @@ anhängen – nie löschen.
   einzelne Dateien des Macs hängen, an eine Buchung als Beleg (das gab es schon); alles optional, die Dateien bleiben, wo sie
   sind. Abgelehnt: ganze Ordner einer Immobilie mit Baum und Suche verknüpfen (gebaut, nicht veröffentlicht) – seine Ordner
   am Mac ändern sich, Kontor soll nicht von ihnen abhängen; deshalb verknüpft Kontor keine Ordner. Verknüpfte Dateien in Kontor
-  suchen: nachrangig.
+  suchen: nachrangig (umgesetzt in 3.18.317: „Überall suchen“).
 
 - **Dokumente: verschoben oder umbenannt wiederfinden, auch vom iPhone verknüpfen** (Nutzer, 2026-12-15 – „Wenn eine Datei
   verschoben wird, soll Kontor sie trotzdem noch finden … Geht das, ohne dass ständig ein Programm im Hintergrund mit großem
@@ -2436,7 +2436,8 @@ Fertig, wenn
   (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
   Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu
   Buchungen als Beleg; verschoben oder umbenannt wiedergefunden – Entschieden: „Dokumente: verschoben oder umbenannt
-  wiederfinden, auch vom iPhone verknüpfen“); nachrangig: verknüpfte Dateien in Kontor suchen und finden;
+  wiederfinden, auch vom iPhone verknüpfen“); verknüpfte Dateien
+  findet „Überall suchen“;
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
 
@@ -2458,9 +2459,7 @@ Fertig, wenn
   Hinweistext – beide Wege erlaubt es nach DIHK und ZDH; das Original war beim Umsetzen nicht erreichbar);
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
-  sobald es ihn gibt (der von 2025 erschien im September 2025); Verzugszinsen und Kosten einer Mahnung, die der Mieter mitzahlt, sind
-  Schadensersatz ohne Umsatzsteuer (UStAE 1.3) – die Voranmeldung zählt sie heute mit der Miete als Umsatz (im Mietkonto sind sie
-  schon getrennt: `leases.extras_of`);
+  sobald es ihn gibt (der von 2025 erschien im September 2025);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
@@ -2522,8 +2521,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
 - Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen bis zu 0,4 s über der Anmeldung (ohne Daten); am iPhone verlangt die
   Offline-Ansicht nach jeder Sperre wieder das Passwort.
-- Tests, die unter Last wackeln: `test_update_install_from_archive` (teilt den Temp-Ordner mit parallelen Läufen),
-  `BrowserTest.test_ui` (Zeitgrenze 10 s am Verlaufsfenster), die Bedeutungssuche in `test_memory`.
 
 So umgesetzt nach den geschriebenen Regeln (strengere Lesart) – sag, wenn du es anders willst:
 - Eine Sicherung vom hinzugefügten iPhone enthält das Gedächtnis des Assistenten nicht (Regel: Gedächtnis mitnehmen nur am Mac).

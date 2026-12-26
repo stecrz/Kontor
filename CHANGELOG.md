@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.390 (2026-12-26 04:57)
+- Investitionen: Schreibst du im nächsten Feld gleich weiter, während das vorige gespeichert wird, bleibt alles stehen – bisher ging der Rest verloren und nur der Anfang wurde gespeichert
+- Einstellungen: Tippst du, während sich die Seite im Hintergrund neu lädt, bleibt deine Eingabe stehen – bisher konnte der alte Wert zurückkommen
+- Umsatzsteuer: Zahlt ein Mieter Verzugszinsen und Mahnkosten aus einer Mahnung mit, zählen sie nicht mehr als Umsatz – auch nicht in der Rechnung je Immobilie und in der Anlage V
+- Anlage V: Nimmst du ein Schreiben zurück, stimmen die Zahlen sofort wieder
+- Investitionen: Was noch nicht zugeordnet ist, steht als Liste – mit Bereich, Vorschlag und Knöpfen
+
 ## 3.18.389 (2026-12-26 04:48)
 - Fristen & Termine und Bereichsbericht: Mit vielen Immobilien und Umsätzen öffnen sie wieder in etwa 2 statt 30 Sekunden
 

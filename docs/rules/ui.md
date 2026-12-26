@@ -146,7 +146,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   (`test_tour.FoldsKeepTheirState`, in `test_clickpaths` `do_redraw`).
 - Eine offene Seite folgt von selbst, was im Hintergrund geschieht (`pollStatus`, `DATA_TABS`; Auto-Buchungen: gleich mit dem Abgleich,
   `runSig`) – nie erst nach einem Klick; geht es gerade nicht (Seitenleiste offen, Feld in Arbeit), aufgeschoben, nicht verloren
-  (`BER.redraw`).
+  (`BER.redraw`). Auch, wer erst tippt, während die Seite schon geladen wird, behält es: `route()` sieht direkt vor dem Zeichnen noch
+  einmal nach, dieselbe Seite bleibt stehen, bis es gespeichert ist, eine andere kommt erst danach (`SettingsOrderTest`). Speichert ein
+  Feld sich selbst, zeichnet danach `redrawQuiet()` (nicht `route()`), ein Teil der Seite hebt das Feld auf, in dem man steht
+  (`nkFill`, `afFill`): Wer im nächsten Feld weitertippt, verliert nichts (`PropertyOrderTest`).
 - Mauszeiger zeigt, was ein Klick tut: Hand auf allem Klickbaren (Knöpfe, Links, Aufklapper, klickbare Zeilen und Zellen, auch
   sortierbare Spaltenköpfe); Pfeil auf Deaktiviertem, in Menüs (Rechtsklick, wie macOS), auf Beschriftungen von Haken und
   Auswahlfeldern (wie macOS) und auf Diagrammteilen, die nur einen Tooltip zeigen; Hilfe-Zeiger auf „?“ und Erklärtem, das sonst nichts tut (`.tipped`; ein erklärter Link oder Knopf zeigt die Hand);

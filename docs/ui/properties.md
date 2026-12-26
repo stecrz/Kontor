@@ -184,11 +184,12 @@ The card shown when there is no investment yet: "Neue Investition" (top right) s
 or any other kind; participation accounts appear by themselves.
 
 ## properties.unlinked — Nicht verknüpft
-Under the list of investments. One line per property without a category of the user's (neither its own nor a further one):
-"<Name>: keine Kategorie verknüpft." -- none of its payments counts as its own until one is linked. With Kontor's suggestion (the
+Under the list of investments, headed "Noch nicht zugeordnet": a row each with its name, below it what it is and (with several areas)
+its area. First every property without a category of the user's (neither its own nor a further one):
+"Keine Kategorie verknüpft" -- none of its payments counts as its own until one is linked. With Kontor's suggestion (the
 one category under a rental context that a word of the property's name names): "Vorschlag: <Kategorie>" and **Übernehmen** (sets
 it as the property's category); without one, a link to the property's page.
-Then one line per account that no investment names but one should -- new in MoneyMoney or not: an account with the position
+Then one row per account that no investment names but one should -- new in MoneyMoney or not: an account with the position
 Immobilien (any area), a loan (position Verbindlichkeiten, a loan by its type or name; not a partner's capital account, a deposit
 or a current account's credit line) of an area with a property or an investment the user set up. "Vorschlag: zu <Investition>" with Übernehmen: the one of
 its area whose categories its bookings (or the categories whose target account it is) lie below; else the one whose name or

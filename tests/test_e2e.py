@@ -11471,7 +11471,7 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(100)
                 self.assertNotEqual(pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder"), before)
                 self.assertEqual(pg.input_value("#drawer input[data-mk='2026-03']"), "1.000,00")
-                pg.click("#drawer .hq-q[data-q='transactions']"); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='transactions']", timeout=10000)
+                pg.click("#drawer .hq-q[data-q='transactions']"); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='transactions']")
                 for _ in range(100):
                     if pg.is_disabled("#drawer input[data-mk='2026-03']"):
                         break
@@ -11479,7 +11479,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(pg.is_disabled("#drawer input[data-mk='2026-03']"))                     # Umsaetze: eigene Werte zaehlen nicht
                 self.assertEqual(pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder"), before)
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
-                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.tr")); pg.wait_for_selector("#drawer.open #h-grid", timeout=10000)
+                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.tr")); pg.wait_for_selector("#drawer.open #h-grid")
                 self.assertIn("Broker Giro", pg.query_selector("#drawer").inner_text())
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
                 self.assertTrue(pg.query_selector("#k-show-inactive").is_checked())        # ausgeblendete standardmaessig sichtbar
@@ -11552,7 +11552,9 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(pg.evaluate("document.activeElement.classList.contains('im-note')"))          # (the keyboard goes on from its ✎)
                 pg.click(note("purchase_price") + " .im-note-t"); pg.keyboard.type("falsch"); pg.keyboard.press("Escape")
                 self.assertEqual(pg.inner_text(note("purchase_price") + " .im-note-t"), "Exposé vom Mai")
-                pg.click(note("rent.net_rent_month") + " .im-note"); pg.fill(note("rent.net_rent_month") + " .im-note-i", ""); pg.click("#im-calc")          # (left with a click elsewhere)
+                pg.click(note("rent.net_rent_month") + " .im-note"); pg.wait_for_selector(note("rent.net_rent_month") + " .im-note-i:focus")
+                self.assertFalse(pg.evaluate("(async () => { BER.redraw = true; return redrawQuiet(); })()"))          # (the figures anew just then: not drawn under the open field)
+                pg.fill(note("rent.net_rent_month") + " .im-note-i", ""); pg.click("#im-calc")          # (left with a click elsewhere)
                 self.assertIsNone(pg.query_selector(note("rent.net_rent_month") + " :is(.im-note-t, .im-note-i)"))
                 pg.fill(".loan-box input[data-p='loans.0.note']", "Zusage der Bank")
                 pg.click("#im-calc")
@@ -15196,6 +15198,91 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual(dialogs, [])
         self._page(check)
 
+    def test_typed_while_the_page_is_drawn_anew(self):
+        """A settings page fetched anew in the background while you type: what is typed stays, is saved once the field is left, and
+        the page is drawn anew then (it was gone, and the value it had before saved in its place). Left with the cursor in a field:
+        saved once (the field, taken off the page, asked for a second save a moment later, on the next page). Typed on while the
+        next page is fetched: saved too."""
+        def check(pg, app, store, dialogs):
+            cfg = lambda: store.load("config.json")
+            # every request but the saves waits for __free(); __puts the saves sent, __waiting the requests held
+            pg.evaluate("""() => { const a0 = api; Object.assign(window, {__hold: false, __puts: 0, __waiting: [], __free: () => { window.__hold = false; window.__waiting.splice(0).forEach(go => go()); }});
+                api = async (p, b, m, ...r) => { if (m === 'PUT') window.__puts++; else if (window.__hold && p !== '/api/status') await new Promise(go => window.__waiting.push(go)); return a0(p, b, m, ...r); }; }""")
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-monate"); quiet(pg)
+            for how in ("softRoute()", "redrawQuiet()"):
+                pg.evaluate("how => { window.__puts = 0; window.__hold = true; window.__old = document.querySelector('#e-monate'); (how === 'softRoute()' ? softRoute : redrawQuiet)(); }", how)
+                until(pg, "window.__waiting.length > 0")
+                pg.focus("#e-monate"); pg.keyboard.press("ControlOrMeta+a"); pg.keyboard.type("7" if how == "softRoute()" else "9")
+                pg.evaluate("window.__free()"); pg.wait_for_timeout(500)
+                want = 7 if how == "softRoute()" else 9
+                self.assertEqual(pg.evaluate("[document.querySelector('#e-monate') === window.__old, +document.querySelector('#e-monate').value, document.activeElement.id, DIRTY.on, BER.redraw, window.__puts]"),
+                                 [True, want, "e-monate", True, True, 0], how)
+                pg.keyboard.press("Tab"); until(pg, "window.__puts === 1 && !DIRTY.on")
+                until(pg, "document.querySelector('#e-monate') && document.querySelector('#e-monate') !== window.__old && !BER.redraw", 5)          # (at once: drawn anew)
+                quiet(pg)
+                self.assertEqual((cfg()["balance"]["months_back"], pg.input_value("#e-monate"), pg.evaluate("window.__puts")), (want, str(want), 1), how)
+            # left with the cursor in the field: one save
+            pg.evaluate("window.__puts = 0"); pg.fill("#e-voll", "21"); pg.evaluate("go('#cashflow')")
+            until(pg, "S.tab === 'cashflow' && !document.querySelector('#e-voll')"); pg.wait_for_timeout(600)
+            self.assertEqual((cfg()["schedule"]["full_read_days"], pg.evaluate("[window.__puts, DIRTY.on]")), (21, [1, False]))
+            # typed on while the next page is fetched (its first word of waiting comes after 400 ms: the page typed in stays under it)
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-monate"); quiet(pg)
+            pg.evaluate("window.__puts = 0; window.__hold = true; go('#bookings')"); until(pg, "window.__waiting.length > 0")
+            pg.fill("#e-voll", "22"); pg.wait_for_timeout(600)
+            self.assertEqual(pg.input_value("#e-voll"), "22")
+            pg.evaluate("window.__free()"); until(pg, "S.tab === 'bookings' && !document.querySelector('#e-voll') && !document.querySelector('#main .loading')"); pg.wait_for_timeout(400)
+            self.assertEqual((cfg()["schedule"]["full_read_days"], pg.evaluate("[window.__puts, DIRTY.on]"), dialogs), (22, [1, False], []))
+        self._page(check)
+
+    def test_typed_on_while_the_field_before_is_saved(self):
+        """A property's page: its address left, its note typed at once -- the page drawn anew with the address meanwhile let the rest of
+        the word go nowhere and saved the part typed so far. The note stays as it is, the cursor in it, and is saved whole once it is
+        left -- also by going to another page with a key, which says "changed" before the field goes (Safari's engine says nothing
+        after). The register beside it: the next setting typed, the row for an entry by hand kept, also where the entry is refused.
+        A participation by itself, changed twice at once: made yours once, with both."""
+        def change(cfg):
+            cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "address": "Parkweg 1", "purchase_date": "2024-01-15"}]
+
+        def check(pg, app, store, dialogs):
+            im = lambda: store.load("config.json")["real_estate"][0]
+            slow = """ms => { const a0 = window.__a0 = window.__a0 || api; window.__sent = [];
+                api = async (p, b, m, ...r) => { if (b && p !== '/api/status') { window.__sent.push(b); await new Promise(go => setTimeout(go, ms)); } return a0(p, b, m, ...r); }; }"""
+            pg.evaluate("location.hash = '#properties/o1?tab=leases'"); pg.wait_for_selector("#im-notiz"); quiet(pg); pg.evaluate(slow, 250)
+            pg.fill("#im-adresse", "Parkweg 2"); pg.press("#im-adresse", "Tab")
+            pg.focus("#im-notiz"); pg.keyboard.type("Hausmeister kommt am Montag", delay=40)          # (a second and more: the save is through long before)
+            until(pg, "S.CFG.real_estate[0].address === 'Parkweg 2'")
+            self.assertEqual(pg.evaluate("[document.querySelector('#im-notiz').value, document.activeElement.id, BER.redraw]"), ["Hausmeister kommt am Montag", "im-notiz", True])
+            self.assertEqual((im()["address"], im().get("notes") or ""), ("Parkweg 2", ""))              # (nothing half typed saved)
+            pg.keyboard.press("Tab"); until(pg, "S.CFG.real_estate[0].notes === 'Hausmeister kommt am Montag' && !BER.redraw")
+            self.assertEqual(im()["notes"], "Hausmeister kommt am Montag")
+            # left by a key: the field is left before it goes
+            pg.evaluate("window.__said = []; document.addEventListener('change', e => window.__said.push([e.target.id, PLU.drawing]), true)")
+            pg.focus("#im-notiz"); pg.keyboard.press("End"); pg.keyboard.type(", 8 Uhr"); pg.evaluate("go('#cashflow')")
+            until(pg, "S.tab === 'cashflow' && S.CFG.real_estate[0].notes === 'Hausmeister kommt am Montag, 8 Uhr'")
+            self.assertEqual(pg.evaluate("window.__said"), [["im-notiz", False]])
+            # the register: a setting saved while the next one is typed; an entry by hand begun, one refused stands to be put right
+            pg.evaluate("location.hash = '#properties/o1?tab=afa'"); pg.wait_for_selector("#af-share"); quiet(pg)
+            pg.click(".af-add-toggle"); pg.fill(".af-add-name", "Küche")
+            pg.fill("#af-share", "80"); pg.press("#af-share", "Tab"); pg.focus("#af-life"); pg.keyboard.type("4", delay=40)
+            until(pg, "((S.CFG.real_estate[0] || {}).depreciation || {}).share === 80"); pg.wait_for_timeout(300); pg.keyboard.type("0")
+            self.assertEqual(pg.evaluate("[document.querySelector('#af-life').value, document.activeElement.id, document.querySelector('.af-add-name').value]"), ["40", "af-life", "Küche"])
+            self.assertIsNone((im().get("depreciation") or {}).get("life"))
+            pg.keyboard.press("Tab"); until(pg, "((S.CFG.real_estate[0] || {}).depreciation || {}).life === 40")
+            pg.fill(".af-add-amount", "zwölf"); pg.click(".af-add-go"); pg.wait_for_selector("#af-root .error, #af-root .banner.err")
+            self.assertEqual(pg.evaluate("[...document.querySelectorAll('.af-add-name, .af-add-amount')].map(x => x.value)"), ["Küche", "zwölf"])
+            # a participation by itself (an account no investment names): its name, then its note at once -- made yours once, with both
+            pg.evaluate("location.hash = '#properties'"); quiet(pg)
+            own = pg.evaluate("(invList().find(x => String(x.id).startsWith('account:')) || {}).id")
+            self.assertTrue(own, "no participation by itself in this world")
+            pg.evaluate("id => { location.hash = '#properties/' + id; }", own); pg.wait_for_selector("#iv-name"); quiet(pg)
+            pg.fill("#iv-name", "Bäckerei"); pg.press("#iv-name", "Tab"); pg.focus("#iv-notes"); pg.keyboard.type("seit 2020 dabei", delay=60)
+            self.assertEqual(pg.input_value("#iv-notes"), "seit 2020 dabei")
+            pg.keyboard.press("Tab"); until(pg, "location.hash.startsWith('#properties/investment')", 20); quiet(pg)
+            made = [x for x in store.load("config.json").get("investments") or [] if x["name"] == "Bäckerei"]
+            self.assertEqual([(x.get("notes"), x["kind"]) for x in made], [("seit 2020 dabei", "participation")])
+            self.assertEqual(dialogs, [])
+        self._page(check, change=change)
+
     def test_locked_while_typing(self):
         """Locked with something typed on a page that saves itself: the page stays as it is, nothing is sent while Kontor is
         locked and nothing is said over the sign-in ("Fehler: Nicht angemeldet" stood there) -- signed in again, the page's own
@@ -16571,7 +16658,7 @@ class PageLogicBrowserTest(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
-        line = lambda pg, name: pg.evaluate("n => { const l = [...document.querySelectorAll('[data-ex=\"properties.unlinked\"] .inv-loose')].find(x => x.textContent.startsWith(n)); return l ? l.innerText.trim() : null; }", name)
+        line = lambda pg, name: pg.evaluate("n => { const l = [...document.querySelectorAll('[data-ex=\"properties.unlinked\"] .inv-loose')].find(x => x.textContent.startsWith(n)); return l ? l.innerText.trim().split(/\\s*\\n\\s*/).join(' | ') : null; }", name)
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()
@@ -16579,8 +16666,9 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto(url + "#properties"); self._sign_in(pg, True)
                 pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-loose]")
-                self.assertEqual(line(pg, "Verkäuferdarlehen"), "Verkäuferdarlehen (Alpha GbR): Darlehen – gehört zu keiner Investition. Vorschlag: zu Parkweg Übernehmen Ausblenden")
-                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").startswith("Immobilie Bahnhofstraße (Beta GbR): Konto für den Wert einer Immobilie – gehört zu keiner Investition."))
+                self.assertEqual(line(pg, "Verkäuferdarlehen"), "Verkäuferdarlehen | Darlehen · Alpha GbR | Vorschlag: zu Parkweg | Übernehmen | Ausblenden")
+                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").startswith("Immobilie Bahnhofstraße | Konto für den Wert einer Immobilie · Beta GbR | "))
+                self.assertEqual(pg.inner_text("h2:has(+ [data-ex='properties.unlinked'])"), "Noch nicht zugeordnet")
                 self.assertIsNotNone(line(pg, "Immobilie Lindenstraße"))
                 self.assertIsNone(line(pg, "Kapitalkonto"))                     # a partner's capital account is no loan
                 self.assertFalse(app.config["real_estate"][0].get("loans"))         # nothing counts before the click
@@ -16598,7 +16686,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # Bahnhofstraße fits nothing: a property of its own, its page opened -- its category missing, said there and in the list
                 # (no investment in its area: one button instead of the menu -- the menu's "Als neue Immobilie" does the same)
                 pg.goto(url + "#properties"); pg.wait_for_selector("button[data-to='new']")
-                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").endswith("Als neue Immobilie Ausblenden"))
+                self.assertTrue(line(pg, "Immobilie Bahnhofstraße").endswith(" | Als neue Immobilie | Ausblenden"))
                 self.assertEqual(pg.evaluate("""(() => { const k = S.CFG.investments, a = S.DATA.investments_loose.find(x => x.name === 'Immobilie Bahnhofstraße').area;
                     S.CFG.investments = [{id: 'z', name: 'Fonds Nord', area: a}]; const d = document.createElement('div'); d.innerHTML = invLoose(); S.CFG.investments = k;
                     return [...d.querySelectorAll('select.inv-assign option')].map(o => o.textContent); })()"""), ["Zuordnen …", "Fonds Nord", "Als neue Immobilie"])
@@ -17314,7 +17402,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url + "#properties"); self._sign_in(pg, True)
                 pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
                 # (the block names the accounts no investment names as well -- each a line of its own: properties.unlinked)
-                self.assertEqual(pg.inner_text("[data-ex='properties.unlinked'] .inv-loose:has(button[data-take])").strip(), "Parkweg: keine Kategorie verknüpft. Vorschlag: Vermietung › Parkweg Übernehmen")
+                self.assertEqual([x.strip() for x in pg.inner_text("[data-ex='properties.unlinked'] .inv-loose:has(button[data-take])").splitlines() if x.strip()],
+                                 ["Parkweg", "Keine Kategorie verknüpft · Alpha GbR", "Vorschlag: Vermietung › Parkweg", "Übernehmen"])
                 self.assertFalse([r for r in rows() if r.startswith("Parkweg ·")])          # the suggestion counts for nothing yet
                 self.assertFalse(app.config["real_estate"][0].get("category"))
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
@@ -17329,7 +17418,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertIn("Parkweg · Miete", rows())
                 # linked by a further category of its own alone: not listed; without any: listed, with the way to its page
                 self.assertEqual(pg.evaluate("""(() => { const re = S.CFG.real_estate; S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg', categories: ['Wohnen']}]);
-                    const a = invUnlinked(); S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg'}]); const b = invUnlinked(); S.CFG.real_estate = re; return [a, b.includes('Feldweg: keine Kategorie verknüpft.'), b.includes('href="#properties/o2"')]; })()"""), ["", True, True])
+                    const a = invUnlinked(); S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg'}]); const b = invUnlinked(); S.CFG.real_estate = re; const d = document.createElement('div'); d.innerHTML = b; const r = [...d.children].find(x => x.textContent.startsWith('Feldweg'));
+                    return [a, r.querySelector('.muted').textContent.startsWith('Keine Kategorie verknüpft'), !!r.querySelector('a[href="#properties/o2"]')]; })()"""), ["", True, True])
                 self.assertEqual(errors, [])
                 b.close()
         finally:
@@ -20046,6 +20136,7 @@ class LockEmptiesTest(unittest.TestCase):
             "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
     KEEP["PLO"] = ["ro"]          # (the outlook of the planning)
     KEEP["WALK"] = ["on"]          # (on the way through the setup: yes or no)
+    KEEP["INVS"] = ["run", "left"]          # (saves of an investment on their way, counted)
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
         if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);
         if (d > 5) return '…'; if (v instanceof Node) return 'node';

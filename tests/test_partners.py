@@ -117,7 +117,7 @@ class SharesOnThePages(unittest.TestCase):
             {"id": "p", "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": ["Privat"]}, copy.deepcopy(a)],
             "tax": tax_ or {}, "real_estate": [dict({"id": "w", "name": "Parkweg", "category": "Vermietung\\Parkweg", "area": "m"},
                                                     **({"depreciation": depreciation_} if depreciation_ else {}))]})
-        return type("App", (), {"ledger": C.make_ledger(txs), "config": core._shape(cfg), "keep": lambda self, name, make, files=(): make()})()          # (nothing kept: worked out)
+        return type("App", (), {"ledger": C.make_ledger(txs), "config": core._shape(cfg), "keep": lambda self, name, make, files=(): make(), "letters_issued": lambda self: []})()          # (nothing kept: worked out, no letter written)
 
     def year(self, app, y=2025):
         out = tax.build_tax(app.ledger, app.config, C.TODAY, core.bereiche_for(app.ledger, app.config))

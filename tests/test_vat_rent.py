@@ -39,7 +39,7 @@ class World:
     """An area m (Muster GbR, account kk) with its leases, payments and statements -- and its returns."""
 
     def __init__(self, lzs=None, **vat_settings):
-        self.txs, self.n, self.statements, self.einvoices = [], 0, [], {}
+        self.txs, self.n, self.statements, self.einvoices, self.letters = [], 0, [], {}, []
         self.tax = {"vat": {"m": dict({"mode": "monthly", "basis": "soll"}, **vat_settings)}}
         self.properties = [{"id": "p1", "name": "Parkweg", "area": "m", "category": "Vermietung / Parkweg", "leases": lzs if lzs is not None else [lease()]}]
         self.pay(date(2025, 12, 1), -11.9, cat=REPAIR, iban="DE99", name="Handwerk")      # (the area's first booking: before every lease)
@@ -52,6 +52,13 @@ class World:
     def statement(self, day, balance, prepaid=2856.0, period="2026-01", lid="l1"):
         self.statements.append({"number": "R-%d" % (len(self.statements) + 1), "kind": "statement", "area": "m", "property": "p1", "lease": lid, "period": period,
                                 "date": day.isoformat(), "balance": balance, "prepaid": prepaid})
+
+    def reminder(self, day, month, open_, interest, costs, lid="l1", **more):
+        """A letter that asked for a month's rent with interest and costs beside it, as the register keeps it; the sum it asked for."""
+        self.letters.append(dict({"number": "", "kind": "rent_reminder", "id": "r%d" % len(self.letters), "property": "p1", "lease": lid, "date": day.isoformat(),
+                                  "open": open_, "months": [{"month": month, "open": open_}], "interest": interest, "costs": costs, "flat": 0,
+                                  "total": round(open_ + interest + costs, 2)}, **more))
+        return self.letters[-1]["total"]
 
     def config(self):
         cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.TurnOfYear.AREAS(), "real_estate": self.properties})
@@ -69,9 +76,11 @@ class World:
     def returns(self, year=2026, today=date(2027, 2, 15), leases_too=True, filed=None):
         cfg = self.config()
         rows, sett = self.rows(cfg), vat.settings(cfg, "m")
-        self.book = vat_rent.book(rows, cfg, "m", sett, self.statements, today) if leases_too else None
+        led = self.ledger()
+        beside = core.beside_rent(led, cfg, core.bereiche_for(led, cfg), self.letters, today)
+        self.book = vat_rent.book(rows, cfg, "m", sett, self.statements, today, beside) if leases_too else None
         return vat.build_vat(rows, year, sett, cfg["tax"].get("vat_rates") or {}, {i: [f["date"]] for i, (f,) in self.einvoices.items()}, filed or {}, today,
-                             cfg["tax"].get("vat_of") or {}, self.book, self.einvoices)["periods"]
+                             cfg["tax"].get("vat_of") or {}, self.book, self.einvoices, beside=beside)["periods"]
 
     def net(self, kz="81", **kw):
         """The exact base of a number, month by month."""
@@ -717,6 +726,32 @@ class ByHand(unittest.TestCase):
         got = w.returns(today=date(2026, 9, 20), filed=filed)[2]
         self.assertEqual((got["state"], got["changed"], got["filed"]["81"]), ("changed", ["81", "50", "83"], 1000))
 
+    def test_interest_and_costs_of_a_reminder_are_no_sale(self):
+        """March asked for with 5.20 of interest and 3.50 of costs, paid in April to the cent: damages, no consideration (UStAE 1.3) --
+        by the leases as by the payments the sales are the rent alone, and the 8.70 are named where they came in."""
+        for basis, want in (("soll", [1000.0] * 5), ("ist", [1000.0, 1000.0, 0.0, 2000.0, 1000.0])):
+            for how in ("one", "apart", "bare", "void", "yours"):
+                w = World(basis=basis)
+                monthly(w, [1, 2, 4, 5])
+                total = w.reminder(date(2026, 3, 20), "2026-03", 1190.0, 5.2, 3.5, **({"void": "2026-03-21"} if how == "void" else {}))
+                self.assertEqual(total, 1198.7)
+                if how == "apart":
+                    w.pay(date(2026, 4, 9), 1190.0, "Miete 03/2026")
+                n = w.pay(date(2026, 4, 10), 8.7 if how == "apart" else total, "Verzugszinsen und Mahnkosten" if how == "apart" else "Miete 03/2026",
+                          cat="" if how == "bare" else RENT)
+                if how == "yours":
+                    w.tax["vat_of"] = {str(n): "out:19"}
+                p = w.returns(today=date(2026, 6, 20))[:5]
+                named = [] if how in ("void", "yours") else [{"id": n, "date": "2026-04-10", "name": "Muster Handel GmbH", "amount": 8.7}]
+                self.assertEqual([x["beside"] for x in p], [[], [], [], named, []], (basis, how))
+                got = [x["exact"]["81"] for x in p]
+                if how == "bare" and basis == "ist":
+                    self.assertEqual((got[3], p[3]["uncategorized"]), (1000.0, 1))        # (nothing without a category is a sale by payment)
+                elif how in ("void", "yours"):                                             # (all of it a sale: 8.70 more, 7.31 net)
+                    self.assertAlmostEqual(sum(got) - sum(want), 7.31, places=2, msg=(basis, how))
+                else:
+                    self.assertEqual(got, want, (basis, how))
+
     def test_only_up_to_today(self):
         """No rent of months to come (the return of a month not begun is empty), this month's as it will be."""
         w = World()
@@ -1074,6 +1109,48 @@ class RandomWorlds(unittest.TestCase):
                     self.assertEqual({t["lease"]: (t["due"], t["paid"]) for t in p["rent"]["tenants"]}, {t["lease"]: (t["due"], t["paid"]) for t in rents[k]["rent"]["tenants"]})
                     if key(k) < "2024-12":
                         self.assertEqual(p["state"], "overdue" if want.get(key(k)) else "before", key(k))
+
+    def test_random_rents_beside_reminders(self):
+        """Months not paid, asked for with interest and costs, paid in one sum or apart, by one or more tenants at 19 %, 7 % or without
+        VAT: by the leases every month's return holds its rent, by the payments what of the rent came in -- the interest and costs in
+        neither, each named once in the month it came."""
+        for seed in F.fuzz_seeds("Umsatzsteuer: Verzugszinsen und Mahnkosten"):
+            rnd = random.Random("reminders %d" % seed)
+            kinds = [rnd.choice(((19, "81"), (7, "86"), (0, "48"))) for _ in range(rnd.randrange(1, 4))]
+            nets = [rnd.randrange(30000, 400000) / 100 for _ in kinds]
+            lzs = [lease("l%d" % i, "Mieter %d" % i, "DE7%d" % i, net=nets[i], utilities=0, **({"vat": "exempt"} if not r else {"vat_rate": r})) for i, (r, _) in enumerate(kinds)]
+            for basis in ("soll", "ist"):
+                w = World(lzs, basis=basis)
+                cats = ["Vermietung\\Parkweg\\Miete %d" % i for i in range(len(lzs))]
+                w.tax["vat_rates"] = {c.replace("\\", " / "): "out:" + (str(r) if r else "free") for c, (r, _) in zip(cats, kinds)}
+                want, named = {}, {}
+                for i, (r, kz) in enumerate(kinds):
+                    gross, who = round(nets[i] * (100 + r) / 100, 2), {"cat": cats[i], "iban": "DE7%d" % i, "name": "Mieter %d" % i}
+                    draw = random.Random("%d %d" % (seed, i))                    # (the same life under both)
+                    for m in range(1, 11):
+                        said = "Miete %02d/2026" % m
+                        day, late = date(2026, m, draw.randrange(1, 6)), draw.random() < 0.35
+                        if late:
+                            made = date(2026, m, draw.randrange(12, 28))
+                            extra = (draw.randrange(1, 4000) / 100, draw.choice((0, 0, 1.8, 3.5)))
+                            total = w.reminder(made, "2026-%02d" % m, gross, *extra, lid="l%d" % i)
+                            day = made + timedelta(days=draw.randrange(1, 40))
+                            apart = draw.random() < 0.3
+                            n = w.pay(day, gross if apart else total, draw.choice((said, said + " Mahnung vom " + made.strftime("%d.%m.%Y"))) if not apart else said, **who)
+                            if apart:
+                                day2 = day + timedelta(days=draw.randrange(0, 5))
+                                n = w.pay(day2, round(total - gross, 2), "Verzugszinsen %02d/2026" % m, **who)
+                            named.setdefault((day2 if apart else day).month, []).append((n, round(total - gross, 2)))
+                        else:
+                            w.pay(day, gross, said, **who)
+                        k = m if basis == "soll" else day.month
+                        want[k, kz] = round(want.get((k, kz), 0.0) + nets[i], 2)
+                with self.subTest(seed=seed, basis=basis), F.case(seed):
+                    for k, p in enumerate(w.returns(today=date(2027, 1, 20)), 1):
+                        if basis == "soll" and k > 10:                                           # (not paid any more: owed all the same)
+                            continue
+                        self.assertEqual({kz: p["exact"][kz] for kz in ("81", "86", "48")}, {kz: want.get((k, kz), 0.0) for kz in ("81", "86", "48")}, (basis, k))
+                        self.assertEqual(sorted((x["id"], x["amount"]) for x in p["beside"]), sorted(named.get(k, [])), (basis, k))
 
     def test_random_rents_mixed(self):
         """Whatever comes in: payments that name nothing, too much, refunds, statements, no category, a payer of several leases, someone

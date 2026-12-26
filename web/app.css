@@ -1003,11 +1003,14 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .immo-form input.b-lh-f:disabled { background:var(--sub); color:var(--muted); cursor:default; }   /* (from the account: as MoneyMoney holds it) */
 .immo-form input[type=color] { width:44px; height:26px; padding:2px; }   /* a colour well, as in macOS */
 .b-lh-logo { flex-wrap:nowrap; min-width:0; } .b-lh-logo button { flex:none; white-space:nowrap; } .b-lh-logo-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }   /* a long file name shortened, the buttons in the row */
-.im-sug { font-size:12.5px; } .inv-loose button { margin-left:4px; }
+.im-sug { font-size:12.5px; }
+/* what no investment names (a list as in the settings): name and what it is, Kontor's proposal, what can be done */
+.set-row.inv-loose { padding:9px 16px; gap:8px 12px; } .inv-loose + .inv-loose { border-top:1px solid var(--line); } .inv-sug { font-size:12.5px; color:var(--muted); min-width:0; overflow-wrap:anywhere; } .inv-loose .acts { display:flex; align-items:center; gap:8px; flex:none; }
 /* an investment's setup: what is missing or gone, proposals, the optional rest -- above its fields */
 .inv-setup { margin:0 0 12px; padding:0 0 10px; border-bottom:1px solid var(--line); font-size:12.5px; }
 .inv-setup h3 { margin:0 0 6px; font-size:13px; } .inv-step { margin:3px 0; } .inv-step button { margin-left:4px; }
-.inv-step.warn-fg { color:var(--warn-fg); } .inv-loose select { width:auto; margin-left:4px; padding:2px 6px; }
+.inv-step.warn-fg { color:var(--warn-fg); } .inv-loose select { width:auto; max-width:220px; padding:2px 6px; }
+@media (max-width:760px) { .set-row.inv-loose { flex-wrap:wrap; } .set-row.inv-loose .grow { flex:1 1 100%; } .inv-loose .inv-sug { flex:1 1 auto; } .inv-loose .acts { margin-left:auto; } }
 .immo-form h4 { grid-column:1 / -1; margin:12px 0 2px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .loan-box { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:6px 0; background:var(--sub); }
 .loan-box .immo-form { grid-template-columns:170px 1fr; }
