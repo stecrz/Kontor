@@ -15789,14 +15789,14 @@ function asEntry(p, ask) {
   }
   if (p.kind === 'receipt') {          // a receipt given in the panel, to be filed: with which transaction, where (the folder under the title), what differs
     const r = (p.rows || [])[0];
-    const tx = r ? `<table class="as-e-t as-e-tc"><tbody><tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}">${esc(r.text || '')}</td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr></tbody></table>` : `<div class="muted small">${t('ki_e_ohne_umsatz')}</div>`;
+    const tx = r ? `<table class="as-e-t as-e-tc"><tbody><tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}"><div>${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr></tbody></table>` : `<div class="muted small">${t('ki_e_ohne_umsatz')}</div>`;
     const diffs = (p.diffs || []).map(d => `<div class="as-e-fin">${esc(d.what === 'amount' ? t('ki_e_abw_betrag', fmt.format(d.receipt), fmt.format(d.transaction)) : d.what === 'date' ? tn('ki_e_abw_tage', d.days, d.days) : d.what === 'currency' ? t('ki_e_abw_waehrung', d.receipt, d.transaction) : d.what === 'direction' ? t(d.in ? 'ki_e_abw_ein' : 'ki_e_abw_aus') : d.what === 'wrong' ? t('ki_e_er_falsch') : t('ki_e_ungeprueft'))}</div>`).join('');
     return asCard(p, ask, kind, `${why}${tx}${diffs}${p.note ? `<div class="as-e-why">${esc(p.note)}</div>` : ''}${p.create && p.state === 'queued' ? `<div class="as-e-why">${t('ki_e_ordner_neu')}</div>` : ''}${p.same && p.state === 'queued' ? `<div class="as-e-why">${t('ki_e_schon_da')}</div>` : ''}`, fin, st);
   }
   if (p.kind === 'category') {          // a category for transactions without one: which, how many, the first of them
     const more = (p.count || 0) - (p.rows || []).length;
-    const trs = (p.rows || []).map(r => `<tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}">${esc(r.text || '')}</td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`).join('');
-    return asCard(p, ask, kind, `<div class="as-e-cat">→ <b>${esc(String(p.category || '').replace(/ \/ /g, ' › '))}</b></div><div class="muted small">${tn('ki_e_umsaetze', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${p.always ? `<div class="as-e-fin">${esc(t('ki_e_immer', krText(p.always)))}</div>` : ''}${why}
+    const trs = (p.rows || []).map(r => `<tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}"><div>${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`).join('');
+    return asCard(p, ask, kind, `<div class="as-e-cat">→ <b>${esc(String(p.category || '').replace(/ \/ /g, ' › '))}</b></div><div class="muted small">${tn('ki_e_umsaetze', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${p.always ? `<div class="as-e-always">${esc(t('ki_e_immer', krText(p.always)))}</div>` : ''}${why}
       <table class="as-e-t as-e-tc"><tbody>${trs}${more > 0 ? `<tr><td colspan="3" class="muted">${t('ki_e_weitere', more)}</td></tr>` : ''}</tbody></table>`, fin, st);
   }
   return asCard(p, ask, kind, `${ev}${why}

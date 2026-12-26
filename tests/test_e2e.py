@@ -22381,6 +22381,14 @@ class CategoryRulesBrowserTest(unittest.TestCase):
                 pg.click(".kr .switch"); pg.wait_for_selector(".kr:not(.off)"); self.assertTrue(category_rules.listed(service.categorize.load(store))[0]["on"])
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(200)
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                # the assistant's card of the same kind: what the rule matches is said; a long text ends before the amount (category, receipt)
+                said = pg.evaluate("""() => { const row = {label: '2026-10-27', text: 'Abschlag Strom Oktober Vertrag 4711 Kunde 0815', new: -63}, box = document.createElement('div');
+                    box.style.width = '340px'; document.body.append(box);
+                    const cards = [{kind: 'category', title: 'x', category: 'Wohnen / Strom', count: 1, sum: -63, state: 'queued', rows: [row], always: {name: 'Stadtwerke', more: true, iban: '', words: ['strom'], sign: 0, areas: ['Privat']}},
+                                   {kind: 'receipt', title: 'x', state: 'queued', rows: [row]}];
+                    const got = cards.map(c => { box.innerHTML = asEntry(c, true); const r = q => box.querySelector(q).getBoundingClientRect();
+                        return [r('.as-e-zw > div').right <= r('.as-e-tc td.num').left + 1, (box.querySelector('.as-e-always') || {}).textContent || '']; }); box.remove(); return got; }""")
+                self.assertEqual([g[0] for g in said], [True, True]); self.assertIn("„Stadtwerke“", said[0][1]); self.assertIn("„strom“", said[0][1])
                 pg.click(".kr-del"); pg.wait_for_selector(".kr", state="detached"); settle()
                 self.assertEqual(category_rules.listed(service.categorize.load(store)), [])
                 self.assertEqual(sum(1 for c in shown().values() if c.endswith("Hausgeld")), len(shop) - 1)          # (what it entered stays)
