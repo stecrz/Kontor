@@ -113,6 +113,9 @@ readable (its rent counts by the payment), a lease whose rate differs from its c
 the property's first booking (the lease began long before: enter the transfer in the register, tab AfA), the rent of the month the
 property was sold (not paid here by a tenant who paid the month before: the buyer's, not counted), the part of a payment that is a
 deposit by its purpose ("Miete … und Kaution": not taxed; "Zahlung ansehen" opens it), rent received without a lease in Kontor (counted by the payment).
+"X € der Zahlung sind Verzugszinsen und Mahnkosten" (link: "Zahlung ansehen") = the part of a tenant's payment that pays the interest and costs of a reminder made in
+Kontor (damages, not a sale: UStAE 1.3): in no figure of the return, by agreed and by received amounts alike; the property's net
+account and the form for letting count it without VAT.
 
 ## tax.vatrent — Miete nach Mietvertrag
 Only for an area taxed by what was agreed (Soll) with leases (properties, tab Mieter): per lease of the period opened Soll = the
