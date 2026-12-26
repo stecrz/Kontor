@@ -2387,6 +2387,12 @@ anhängen – nie löschen.
   - *Denkstufen:* umgesetzt (vorgeladenes Grundpaket, vier Stufen, zweites Modell nur für „Kurz erklären“, Neu-Eingelesenes unter der Antwort);
     ob ein zweiter Platz oder Vorausraten etwas bringt, entscheidet eine Messung („Am echten Gerät prüfen“).
 
+- **Projekt zu einem Abschluss bringen** (Nutzer, 2026-12-26): letzte Fehler beheben und alles umsetzen, was noch sinnvoll ist. Umgesetzt
+  in 3.18.400 bis 3.18.423: der Fahrplan ist abgearbeitet, bis auf das, was unter „Offen“ eine Entscheidung oder einen Vordruck braucht und
+  was nur am echten Gerät prüfbar ist.
+  Den Schlusspunkt setzt der große Sprung mit der
+  Gesamtprüfung (Skill `major`) – nach der Zustimmung des Nutzers.
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
@@ -2507,12 +2513,10 @@ Fertig, wenn
 ## 3. GbR-Entlastung: Immobilien, Steuer, Umsatzsteuer
 Ziel: Eine vermögensverwaltende GbR lässt sich mit Kontor führen – Objekte, Steuer, Voranmeldung, Nebenkosten, Ausschüttungen –
 und Kalkulation, Ist-Zahlen und Steuer passen zusammen.
+Gebaut (`docs/ui/properties.md`, `docs/ui/tax.md`); was die Voranmeldung noch nicht kann, steht unter „Offen“.
 
 Fertig, wenn
-- Objekte je GbR verknüpft sind und Soll (Kalkulation) und Ist (MoneyMoney) je Jahr nebeneinander stehen: Miete, Kosten, Zinsen, Restschuld;
-- die Steuer-Jahresauswertung je Entität (privat, je GbR, GmbH) aus Kategorien, AfA und Zinsen entsteht und sich gegen den Cashflow abstimmt;
-- AfA aus der Kalkulation kommt und von Hand überschrieben werden kann;
-- Tests rechnen auf den Cent gegen handgerechnete Tabellen; ohne „Alpha“.
+- die Gesamtprüfung des nächsten großen Sprungs die Seiten abgenommen hat: ohne „Alpha“.
 
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten
 Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehbaren Firmenwert, der anteilig ins Privatvermögen
@@ -2527,51 +2531,39 @@ Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht de
 MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
 
 Fertig, wenn
-- Tests mit erfundenen Exporten; ohne „Alpha“.
+- die Gesamtprüfung des nächsten großen Sprungs die Seite abgenommen hat: ohne „Alpha“; das Data-Warehouse mit echtem BigQuery steht
+  unter „Am echten Gerät prüfen“.
 
 ## Investitionen (Nutzer, 2026-12-13)
 Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben Rechnung: was hineinging, was zurückkam, was sie wert ist.
-Die Seite und die Rechnung gibt es (`investments.py`; Jahre als Spalten statt aufklappbar – alles auf einen Blick).
-
-Fertig, wenn
-- eine Immobilie Kalkulationen bekommt, mindestens wie die Tabellen des Nutzers (2026-12-14), aber professioneller – der
-  Rechenkern steht (Rendite Monat für Monat vor und nach Steuer und ohne Darlehen, Beleihung je Jahr, tilgungsfreie Zeit,
-  Sondertilgungsgrenze, Anschlusstilgung, AfA bis zum Ende ihrer Basis, Verkauf mit Steuer und Vorfälligkeitsentschädigung,
-  Kostenposten), die Gesellschafter einer GbR kommen aus ihrem Bereich (dort einmal gepflegt, die Zeile „ich“ ist der eigene
-  Anteil), die Szenarien stehen unter Vergleich nebeneinander, darunter die Sensitivität des gewählten (Anschlusszins, Leerstand,
-  Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis), Notiz oder Quelle an jeder Eingabe – steht;
-- sich an jede Investition einzelne Dateien verknüpfen lassen und Kontor sie zeigt und öffnet – alles optional, keine Ordner
-  (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
-  Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu
-  Buchungen als Beleg; verschoben oder umbenannt wiedergefunden – Entschieden: „Dokumente: verschoben oder umbenannt
-  wiederfinden, auch vom iPhone verknüpfen“); verknüpfte Dateien
-  findet „Überall suchen“.
+Gebaut (`investments.py`, `docs/ui/properties.md`; Jahre als Spalten statt aufklappbar – alles auf einen Blick), samt Kalkulation je Immobilie
+und verknüpften Dateien. Neues auf Wunsch.
 
 ## Immobilienverwaltung (Nutzer, 2026-12-21)
 Ziel: Jede Immobilie – privat, in einer GbR oder einer anderen Gesellschaft, eine oder mehrere – lässt sich in Kontor führen:
 Mietverträge, Miete Soll/Ist, Index und Staffel, Rechnungen und Nebenkostenabrechnung als Dokument, Abschreibung genau,
 Steuer (Anlage V, Feststellung je Gesellschafter, Umsatzsteuer-Voranmeldung) und eine saubere Rechnung je Immobilie (Ist wie
 Plan, Rendite, Vermögensaufbau). Richtig und vollständig vor einfach; was Kontor nicht selbst zuordnen kann, steht als Hinweis da.
-Baut auf „3. GbR-Entlastung“ und „Investitionen“ auf. Je Schritt eine kleine Version (Entschieden: „Immobilienverwaltung in Kontor“).
+Gebaut (Entschieden: „Immobilienverwaltung in Kontor“, „Dokumente: Briefkopf, Vorlage, Ablage“).
 
 Fertig, wenn
-- **Dokumente** aus Kontor entstehen, als PDF im Stil des Nutzers (Entschieden: „Dokumente: Briefkopf, Vorlage, Ablage“):
-  auf der Briefvorlage (`letters.Letter`), die mit Briefkopf je Bereich (Logo,
-  Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
-  Dauermietrechnung und die Nebenkostenabrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD: Pflicht ab 2027 bei mehr als
-  800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG), die Mieterhöhung nach Index,
-  Zahlungserinnerung und Mahnung. Vorauszahlungen in der E-Rechnung stehen als Summe im Feld dafür (BT-113), netto und Steuer im
-  Hinweistext (BT-22): so nennt es Randnummer 3 des BMF-Schreibens vom 15.10.2026 als nicht zu beanstanden, aber nur **bis zum
-  30.6.2030** (gelesen als Auszug der Suchmaschine aus dem PDF des BMF, nicht im Original – die Seite sperrt automatische Abrufe);
-  danach muss die Absetzung strukturiert sein: vorher `einvoice.statement` umstellen;
-- die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
-  Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
-  sobald er zu finden ist (am 26.12.2026 nicht im Formularverzeichnis der Finanzverwaltung – dort steht 2025 – und nicht bei
-  FragDenStaat; ELSTERs Anleitung 2026 gliedert die Zeilen genau wie 2025);
-- Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
+- die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck geprüft sind, sobald er zu finden ist (am
+  26.12.2026 nicht im Formularverzeichnis der Finanzverwaltung – dort steht 2025 – und nicht bei FragDenStaat; ELSTERs Anleitung
+  2026 gliedert die Zeilen genau wie 2025).
 
-## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
-- Erledigt; Neues nur auf Wunsch (Entscheidungen dazu oben).
+## Pflege mit Termin
+Was von selbst veraltet, obwohl niemand etwas ändert – ein Chat macht es, wenn der Termin da ist:
+- Basiszinssatz (`arrears.BASE_RATES`): zum 1. Januar und 1. Juli nach der Bekanntgabe der Bundesbank, nie geraten; fehlt einer, wird
+  der Nachtlauf rot.
+- Steuer-Vordrucke jedes Jahr, sobald sie veröffentlicht sind: Voranmeldung (`vat.FORMS`), Anlage V und FE-V-Objekt – bis dahin zeigt
+  Kontor „ungeprüft“. Dazu, was sich im Steuerrecht zum Jahreswechsel ändert (Freibeträge, Sätze, Grenzen).
+- E-Rechnung mit Vorauszahlungen: als Summe im Feld dafür (BT-113), netto und Steuer im Hinweistext (BT-22) – nach Randnummer 3 des
+  BMF-Schreibens vom 15.10.2026 nicht zu beanstanden, aber nur **bis zum 30.6.2030** (gelesen als Auszug der Suchmaschine aus dem PDF des
+  BMF, nicht im Original – die Seite sperrt automatische Abrufe); danach muss die Absetzung strukturiert sein: vorher
+  `einvoice.statement` umstellen. Die Pflicht zur E-Rechnung kommt ab 2027 bei mehr als 800.000 € Umsatz im Vorjahr, ab 2028 für jede
+  Rechnung an Unternehmer (§ 27 Abs. 38 UStG).
+- Kontors eigenes Python (`pyruntime.py`): Sicherheitsversionen etwa alle zwei Monate; llama.cpp und die Modelle (`llm_local`), wenn eine
+  Version etwas bringt; Claude-Modelle für die Recherche und der Verbraucherpreisindex beim großen Sprung (Skill `major`).
 
 ## Laufend
 - Sicherheit vor allem: nichts in MoneyMoney kaputt machen, keine Daten nach außen.

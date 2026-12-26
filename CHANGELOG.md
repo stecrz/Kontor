@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.424 (2026-12-26 16:18)
+- Entwicklung: Fahrplan bereinigt – nur noch wirklich Offenes, dazu was mit Termin gepflegt werden muss
+
 ## 3.18.423 (2026-12-26 16:15)
 - Entwicklung: Update-Test am Mac kommt damit zurecht, dass während des Laufs eine neuere Version erscheint
 
