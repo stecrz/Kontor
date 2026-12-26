@@ -17,7 +17,7 @@ import secrets
 import threading
 import zlib
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 import accounting_files as files
 import figures
@@ -36,6 +36,7 @@ MAX_FILES = 2000                                         # files in all at most
 MAX_FIXES = 3000                                         # lines of one file the user said something about
 MAX_BACKUP = 28 << 20                                    # characters of all of it in a backup, packed: what the files say first, then the files themselves, the newest first
 ID = re.compile(r"^[0-9a-f]{16}$")
+WAREHOUSE = "dwh"                                        # where a trial balance came from, when from the data warehouse (warehouse.py) and not as a file the user loaded
 ITEMS = tuple(skr.POSTS) + tuple(skr.SIDED)              # what an account can belong to, as the user may set it
 SPANS = ("year", "month", "12")                          # what the key figures are of: the business year so far, the month, the last twelve months
 LOCK = threading.RLock()                                 # the list and its files: one change at a time
@@ -63,7 +64,7 @@ def entry_form(e: Any) -> bool:
     return isinstance(e, dict) and isinstance(e.get("id"), str) and ID.match(e["id"]) is not None and isinstance(e.get("area"), str) and 0 < len(e["area"]) <= 200 \
         and isinstance(e.get("name"), str) and e["name"] == file_name(e["name"]) and os.path.splitext(e["name"])[1].lower() in TYPES \
         and type(e.get("size")) is int and 0 <= e["size"] <= MAX_FILE and isinstance(e.get("sha"), str) and re.fullmatch(r"[0-9a-f]{64}", e["sha"]) is not None \
-        and isinstance(e.get("at"), str) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?", e["at"]) is not None and isinstance(said, dict) and _said_ok(said)
+        and e.get("src", "") in ("", WAREHOUSE) and isinstance(e.get("at"), str) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?", e["at"]) is not None and isinstance(said, dict) and _said_ok(said)
 
 
 def _said_ok(said: dict) -> bool:
@@ -85,7 +86,7 @@ def _fix_ok(src: Any, v: Any) -> bool:
 
 def area_form(area: Any, v: Any) -> bool:
     """What the user said about a company's accounts, as Kontor writes it (also from a backup)."""
-    return isinstance(area, str) and 0 < len(area) <= 200 and isinstance(v, dict) and set(v) <= {"chart", "own", "begins"} and v.get("chart", "") in ("",) + skr.CHARTS \
+    return isinstance(area, str) and 0 < len(area) <= 200 and isinstance(v, dict) and set(v) <= {"chart", "own", "begins", "first"} and v.get("first", "") in ("", WAREHOUSE) and v.get("chart", "") in ("",) + skr.CHARTS \
         and v.get("begins", 0) in range(13) and not isinstance(v.get("begins", 0), bool) and isinstance(v.get("own", {}), dict) and len(v.get("own", {})) <= MAX_FIXES \
         and all(isinstance(n, str) and re.fullmatch(r"[1-9]\d{0,8}", n) is not None and p in ITEMS for n, p in v.get("own", {}).items())
 
@@ -107,14 +108,15 @@ def summary(r: dict) -> dict:
     return out
 
 
-def replaced(entries: List[dict]) -> Dict[str, str]:
+def replaced(entries: List[dict], first: Iterable[str] = ()) -> Dict[str, str]:
     """{file: the newer one that counts in its place}: of two trial balances (or income statements) of one company up to the same
     month the one loaded last counts -- a corrected one replaces the first (of one second: the later in the list). Statements of values stand
     side by side; a list of customers or suppliers alone, or one of which nothing counts yet (nothing in it, a question about the whole list
-    open, amounts in thousands), replaces none."""
+    open, amounts in thousands), replaces none. A file the user loaded goes before what the data warehouse says of the same month,
+    whichever came later -- he chose it, the other comes by itself --, but for the companies in first: there the warehouse does."""
     out: Dict[str, str] = {}
     last: Dict[tuple, dict] = {}
-    for e in sorted(entries, key=lambda e: e.get("at") or ""):
+    for e in sorted(entries, key=lambda e: ((e.get("src") == WAREHOUSE) == (e.get("area") in first), e.get("at") or "")):
         s = e.get("sum") or {}
         if s.get("kind") not in ("susa", "bwa") or not s.get("to") or any(s.get(k) for k in ("empty", "people", "ask", "money")):
             continue
@@ -161,7 +163,7 @@ def view(e: dict, r: dict) -> dict:
         if k in r:
             out[k] = [{**{x: c[x] for x in ("id", "label", "name") if x in c}, "v": _eur(c.get("v"))} for c in r[k]]
     out.update(id=e["id"], area=e["area"], name=e["name"], at=e["at"], size=e["size"], empty=bool(r.get("empty")) or not r.get("kind"), said={k: v for k, v in e["said"].items() if k != "fixes"},
-               side=(e["said"].get("fixes") or {}).get("side"))
+               side=(e["said"].get("fixes") or {}).get("side"), src=e.get("src") or "")
     unsure = [u for u in r.get("unsure") or [] if u["why"] != ask or u.get("fixed")]          # (asked once, not line by line)
     out["unsure"] = [{**{k: u[k] for k in ("src", "sheet", "row", "no", "name", "why", "text", "fixed") if k in u}, "v": _eur(u.get("v")),
                       **({"set": _fix_eur((e["said"].get("fixes") or {}).get(u["src"]))} if u.get("fixed") else {})} for u in unsure[:SHOWN]]
@@ -210,6 +212,12 @@ def statement_view(e: dict, st: dict, proofs: List[Tuple[dict, dict]] = ()) -> d
         if diff is not None:
             out["proofs"].append({"id": pe["id"], "name": pe["name"], "n": len(diff), "lines": [{"no": x["no"], "name": x["name"], "proof": _eur(x["proof"]), "susa": _eur(x["susa"]), "by": _eur(x["by"])} for x in diff[:SHOWN]]})
     return out
+
+
+def apart_view(a: dict, counts: str) -> dict:
+    """Where the user's file and the data warehouse say something else of the same month (Books.apart), in euros; counts: the entry shown."""
+    return {"counts": "warehouse" if counts == a["warehouse"]["id"] else "file", **{k: {x: a[k][x] for x in ("id", "name", "at")} for k in ("file", "warehouse")}, "n": len(a["lines"]),
+            "lines": [{**x, **{k: _eur(x[k]) for k in ("file", "warehouse", "by")}} for x in a["lines"][:SHOWN]]}
 
 
 EQUITY = ("capital", "reserves", "retained", "partners", "result")
@@ -278,8 +286,8 @@ class Books:
         with LOCK:
             self._read_again()
             entries = self.entries()
-        gone = replaced(entries)
-        out = [{**{k: e[k] for k in ("id", "area", "name", "size", "at")}, "said": {k: v for k, v in e["said"].items() if k != "fixes"}, "fixes": len(e["said"].get("fixes") or {}),
+        gone = replaced(entries, self.warehouse_first())
+        out = [{**{k: e[k] for k in ("id", "area", "name", "size", "at")}, **({"src": e["src"]} if e.get("src") else {}), "said": {k: v for k, v in e["said"].items() if k != "fixes"}, "fixes": len(e["said"].get("fixes") or {}),
                 **(e.get("sum") or {}), **({"diff": _eur(e["sum"]["diff"])} if "diff" in (e.get("sum") or {}) else {}), **({"replaced": gone[e["id"]]} if e["id"] in gone else {})} for e in entries]
         return sorted(out[::-1], key=lambda e: (e.get("to") or "9999", e["at"]), reverse=True)
 
@@ -302,7 +310,7 @@ class Books:
         """What a file says, with what the user said about it: kept, and in short for the list."""
         said = e["said"]
         try:
-            r = files.read(book, e["name"], said.get("kind") or "", said.get("fixes"), e["at"][:7], self._begins(e["area"]))
+            r = files.read_own(book) if e.get("src") == WAREHOUSE else files.read(book, e["name"], said.get("kind") or "", said.get("fixes"), e["at"][:7], self._begins(e["area"]))
         except table_text.Unreadable as ex:
             raise _refused(ex)
         for k in ("from", "to"):
@@ -384,6 +392,66 @@ class Books:
                 raise
         return e
 
+    def fetched(self, files_: List[dict]) -> int:
+        """Trial balances out of the data warehouse (warehouse.run), taken over together: every one read and written first, then the list
+        once -- before that nothing counts, and a failure leaves everything as it was. One of the same company and month from there is
+        replaced. How many were taken."""
+        with LOCK:
+            entries, added = self.entries(), []
+            old = [x for x in entries if x.get("src") == WAREHOUSE and any((f["area"], f["to"]) == (x["area"], x["said"].get("to")) for f in files_)]
+            if len(entries) - len(old) + len(files_) > MAX_FILES:
+                raise Refused(tr("s_bu_zu_viele") % MAX_FILES)
+            try:
+                for f in files_:
+                    e = {"id": secrets.token_hex(8), "area": f["area"], "name": file_name(f["name"]), "size": len(f["data"]), "sha": hashlib.sha256(f["data"]).hexdigest(),
+                         "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "src": WAREHOUSE, "mark": f["mark"], "said": _said("susa", f["from"], f["to"])}
+                    added.append(e)
+                    table = files.pack(self._table(f["data"], ".csv"))
+                    self.store.write_bytes(_part(e["id"], "src"), f["data"])
+                    self.store.save(_part(e["id"], "json"), table)
+                    r = self._say(e, files.unpack(table))
+                    if len(r["lines"]) + len(r["personal"]) != f["data"].count(b"\n") - 1:
+                        raise Refused(tr("s_bu_unlesbar"))
+                drop = {x["id"] for x in old}
+                self.store.update(INDEX, lambda doc: doc.__setitem__("files", [x for x in doc.get("files") or [] if isinstance(x, dict) and x.get("id") not in drop] + added), {})
+            except Exception:
+                for e in added:
+                    self._drop(e["id"])
+                raise
+            for x in old:
+                self._drop(x["id"])
+            return len(added)
+
+    def marks(self) -> Dict[Tuple[str, str], str]:
+        """{(company, month): the mark it was fetched from the data warehouse with}."""
+        return {(e["area"], e["said"].get("to", "")): str(e.get("mark") or "") for e in self.entries() if e.get("src") == WAREHOUSE}
+
+    def warehouse_first(self) -> frozenset:
+        return frozenset(k for k, v in self.areas().items() if v.get("first") == WAREHOUSE)
+
+    def apart(self, area: str, to: str) -> Optional[dict]:
+        """A month both the user's file and the data warehouse say something of: {"file", "warehouse": their entries, "lines": [{"no", "name", "file",
+        "warehouse", "by"}] -- the accounts whose balances differ, in cents}. None: only one of them does."""
+        got = [e for e in sorted(self.entries(), key=lambda e: e["at"]) if e["area"] == area and (e.get("sum") or {}).get("kind") == "susa" and e["sum"].get("to") == to and not e["sum"].get("empty") and not _idle(e)]
+        two = [next((e for e in reversed(got) if (e.get("src") == WAREHOUSE) == dwh), None) for dwh in (False, True)]
+        if None in two:
+            return None
+        said: List[Dict[str, List[Any]]] = []
+        for e in two:
+            have: Dict[str, List[Any]] = {}
+            r = self.read(e["id"])
+            for x in (r.get("lines") or []) + (r.get("personal") or []):
+                k = str(x["no"]).lstrip("0")
+                have[k] = [str(x["no"]), x["name"], have.get(k, [0, 0, 0])[2] + x["b"]]
+            said.append(have)
+        mine, theirs = said
+        lines = []
+        for k in sorted(set(mine) | set(theirs), key=lambda k: (len(k), k)):
+            a, b = mine.get(k), theirs.get(k)
+            if (a[2] if a else 0) != (b[2] if b else 0):
+                lines.append({"no": (a or b)[0], "name": (a or b)[1], "file": a[2] if a else None, "warehouse": b[2] if b else None, "by": (b[2] if b else 0) - (a[2] if a else 0)})
+        return {"file": two[0], "warehouse": two[1], "lines": lines}
+
     def _new(self, area: str, sha: str) -> None:
         entries = self.entries()
         if len(entries) >= MAX_FILES:
@@ -397,7 +465,8 @@ class Books:
         "no"} | {"out"} | None to take it back; "side", "sheet", "columns": about the whole list, accounting_files.read})."""
         with LOCK:
             doc = self.store.load(INDEX, {}) or {}
-            self.of(fid)
+            if self.of(fid).get("src"):
+                raise Refused(tr("s_bu_dwh_fest"))       # (it says what the warehouse says; fetched anew, a change would be gone)
             e = next(x for x in doc["files"] if isinstance(x, dict) and x.get("id") == fid)
             said = dict(e["said"])
             if area is not None:
@@ -469,14 +538,16 @@ class Books:
         """The month a company's business year begins with, as the user said (0: nothing said)."""
         return (self.areas().get(area) or {}).get("begins") or 0
 
-    def arrange(self, area: str, chart: Optional[str] = None, own: Optional[dict] = None, begins: Optional[int] = None) -> None:
+    def arrange(self, area: str, chart: Optional[str] = None, own: Optional[dict] = None, begins: Optional[int] = None, first: Optional[str] = None) -> None:
         """What the user says about a company's accounts: its chart ("": as Kontor recognises it), the item of single accounts (None: as the
         chart has it), the month its business year begins with (0: January, as assumed) -- its files are read anew then. An account by its number without the noughts before it: an Excel file loses them, a CSV keeps them."""
         with LOCK:
             doc = self.store.load(INDEX, {}) or {}
             here = dict(self.areas())
             was = here.get(area, {})
-            now = {"chart": was.get("chart", ""), "own": dict(was.get("own") or {}), "begins": was.get("begins") or 0}
+            now = {"chart": was.get("chart", ""), "own": dict(was.get("own") or {}), "begins": was.get("begins") or 0, "first": was.get("first") or ""}
+            if first is not None:
+                now["first"] = first
             if begins is not None:
                 now["begins"] = begins
             if chart is not None:
@@ -488,7 +559,7 @@ class Books:
                     now["own"][no] = post
             if not area_form(area, now):
                 raise Refused(tr("s_bu_angabe"))
-            here[area] = {k: v for k, v in now.items() if v or k != "begins"}
+            here[area] = {k: v for k, v in now.items() if v or k not in ("begins", "first")}
             doc["areas"] = {k: v for k, v in here.items() if any(v.values())}
             if now["begins"] != (was.get("begins") or 0):
                 for e in doc.get("files") or []:
@@ -503,7 +574,7 @@ class Books:
         with LOCK:
             self._read_again()
             entries = [e for e in self.entries() if e["area"] == area]
-        gone = replaced(entries)
+        gone = replaced(entries, self.warehouse_first())
         got = [e for e in entries if e["id"] not in gone and (e.get("sum") or {}).get("kind") == kind and e["sum"].get("to") and not e["sum"].get("empty")]
         if kind == "proof":
             return sorted(got, key=lambda e: e["sum"]["to"], reverse=True)
@@ -676,6 +747,8 @@ class Books:
             for p in given["files"]:
                 e = {k: p["entry"][k] for k in ("id", "area", "name", "size", "sha", "at")}          # (only what Kontor writes there; what it says is read anew)
                 e["said"] = {k: v for k, v in p["entry"]["said"].items() if k in ("kind", "from", "to", "fixes")}
+                if p["entry"].get("src"):
+                    e["src"] = p["entry"]["src"]         # (without its mark: the next fetch reads that month anew)
                 if (e["area"], e["sha"]) in had or len(here) + len(added) >= MAX_FILES:
                     continue
                 if e["id"] in ids:

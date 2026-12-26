@@ -11,6 +11,8 @@ hosts, keeps no cookies, reads at most max_bytes within timeout seconds, and wri
   csv   the rows                   html  {title, text, lang, paywall}     text  the text
 A question to Claude (Anthropic's Messages API) goes its own way (ask_claude): {"url", "body", "key", ...} -- the text given is
 sent to the one fixed address with your key in its header, and only what Kontor uses of the answer comes back.
+A question to the user's data warehouse (Google BigQuery; warehouse.py) goes its own way, too (ask_google): its two addresses stand
+here, what the request names is only looked at in the one form it may have, and rows of plain text come back.
 Nothing else ever leaves this process; what it read is gone when it ends.
 """
 import codecs
@@ -27,7 +29,7 @@ import time
 import urllib.error
 import urllib.request
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 from xml.parsers import expat
 
 MAX_BYTES = 8 << 20                 # an answer larger than this is never read
@@ -40,6 +42,14 @@ POST_ONLY = {"api.tavily.com": ("/search",), "api.anthropic.com": ("/v1/messages
 CLAUDE = "https://api.anthropic.com/v1/messages"
 CLAUDE_VERSION = "2026-10-21"
 CLAUDE_SECONDS = 300
+# Google's data warehouse (ask_google): where a signed statement is taken for a pass, and the interface the pass is sent to -- nowhere else
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_API = "https://bigquery.googleapis.com/bigquery/v2/"
+GOOGLE_FORM = {"project": re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]"), "dataset": re.compile(r"[A-Za-z0-9_]{1,200}"), "table": re.compile(r"kontor_[a-z]{1,40}"),
+               "job": re.compile(r"[A-Za-z0-9_-]{1,1024}"), "page": re.compile(r"[A-Za-z0-9_=+/.:-]{0,4000}"), "region": re.compile(r"EU|US|[a-z]{2,20}-[a-z]{2,20}[0-9]{1,2}"),
+               "token": re.compile(r"[A-Za-z0-9._~+/=-]{20,8000}"), "assertion": re.compile(r"[A-Za-z0-9_-]{1,4000}(?:\.[A-Za-z0-9_-]{1,4000}){2}")}
+GOOGLE_HOSTS = frozenset(urlparse(u).hostname for u in (GOOGLE_TOKEN, GOOGLE_API))
+OWN_WAY = GOOGLE_HOSTS | {"api.anthropic.com"}          # hosts only their own function here asks
 CLAUDE_KEY = re.compile(r"sk-ant-api[A-Za-z0-9_\-]{20,300}")
 SKIP = {"script", "style", "noscript", "svg", "template", "iframe", "nav", "footer", "header", "form", "aside", "button", "select", "canvas", "object"}
 BLOCK = {"p", "div", "br", "li", "ul", "ol", "tr", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "main", "blockquote", "pre", "dd", "dt", "dl"}
@@ -125,6 +135,8 @@ class Redirect(urllib.request.HTTPRedirectHandler):
         self.hosts, self.check = hosts, check
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if (urlparse(req.full_url).hostname or "") in GOOGLE_HOSTS:
+            raise Refused("redirect")                           # (the pass goes to the address it was made for, nowhere on)
         self.check(host_ok(newurl, self.hosts))                 # (a new host is checked and pinned like the first)
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None:
@@ -166,12 +178,12 @@ def _build(ctx, hosts, check, pins=None):
 
 def fetch(req: dict, open_=None, own=None, longest: float = MAX_SECONDS) -> dict:
     """The request carried out: {"ok", "status", "url", "type", "charset", "raw"} (raw: bytes) -- or Refused. own: headers a
-    function of this file adds itself, never taken from the request (ask_claude: nothing else reaches Claude's host);
+    function of this file adds itself, never taken from the request (ask_claude, ask_google: nothing else reaches their hosts);
     longest: the most seconds it may take."""
     url, hosts = str(req.get("url") or ""), list(req.get("hosts") or [])
     host = host_ok(url, hosts)
     method = "POST" if req.get("method") == "POST" else "GET"
-    if (method == "POST" and urlparse(url).path not in POST_ONLY.get(host, ())) or (host == urlparse(CLAUDE).hostname and own is None):
+    if (method == "POST" and own is None and urlparse(url).path not in POST_ONLY.get(host, ())) or (host in OWN_WAY and own is None):
         raise Refused("method")
     max_bytes = max(1, min(MAX_BYTES, int(req.get("max_bytes") or MAX_BYTES)))
     timeout = max(1.0, min(float(req.get("timeout") or 20), longest))
@@ -265,6 +277,68 @@ def ask_claude(req: dict, open_=None) -> dict:
     res = convert(res, {"as": "json"})
     res["data"] = claude_answer(res["data"])
     return res
+
+
+def ask_google(req: dict, open_=None) -> dict:
+    """One of four requests to Google's data warehouse: "token" (a signed statement for a pass), "table" (a view's columns), "query" (Kontor's text,
+    warehouse.query_request) or "page" (more of its answer). Address, host, method and headers are put together here, out of parts that each have
+    the one form they may have -- so a project, a dataset or a mark of a page can lead nowhere else, and the pass goes to BigQuery's
+    host only. A redirect is followed nowhere. Handed back is only what Kontor uses (google_answer)."""
+    kind = req.get("google")
+    part = {"token": ("assertion",), "table": ("token", "project", "dataset", "table"), "query": ("token", "project"), "page": ("token", "project", "region", "job", "page")}.get(kind if isinstance(kind, str) else "")
+    base, rows = GOOGLE_TOKEN if kind == "token" else GOOGLE_API, req.get("rows", 0)
+    if part is None or req.get("url") != base or not all(isinstance(req.get(k), str) and GOOGLE_FORM[k].fullmatch(req[k]) for k in part) \
+            or (kind == "query" and not isinstance(req.get("body"), str)) or type(rows) is not int or not 0 <= rows <= 100000:
+        raise Refused("request")
+    at = base + "projects/" + req.get("project", "")
+    ask = {"method": "GET", "hosts": [urlparse(base).hostname], "headers": {"Accept": "application/json"}}
+    if kind == "token":
+        ask.update(url=base, method="POST", body=urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": req["assertion"]}))
+        own = {"Content-Type": "application/x-www-form-urlencoded"}
+    else:
+        own = {"Authorization": "Bearer " + req["token"]}
+    if kind == "table":
+        ask["url"] = at + "/datasets/%s/tables/%s?prettyPrint=false&fields=schema" % (req["dataset"], req["table"])
+    elif kind == "query":
+        ask.update(url=at + "/queries?prettyPrint=false", method="POST", body=req["body"])
+        own["Content-Type"] = "application/json"
+    elif kind == "page":
+        ask["url"] = at + "/queries/" + req["job"] + "?" + urlencode({"prettyPrint": "false", "location": req["region"], "maxResults": rows, "timeoutMs": 20000, **({"pageToken": req["page"]} if req["page"] else {})})
+    ask.update({k: req[k] for k in ("timeout", "max_bytes", "user_agent", "error_words", "_check") if k in req})
+    res = fetch(ask, open_, own)
+    if not res.get("ok"):
+        return res
+    res = convert(res, {"as": "json"})
+    res["url"] = base                                   # (the log names the host alone; the address holds the project)
+    res["data"] = google_answer(kind, res["data"])
+    return res
+
+
+def google_answer(kind: str, d) -> dict:
+    """Of Google's answer what Kontor uses, each in its form -- anything else is refused."""
+    if not isinstance(d, dict):
+        raise Refused("parse")
+    if kind == "token":
+        if not isinstance(d.get("access_token"), str) or not GOOGLE_FORM["token"].fullmatch(d["access_token"]):
+            raise Refused("parse")
+        return {"token": d["access_token"]}
+    if kind == "table":
+        fields = (d.get("schema") if isinstance(d.get("schema"), dict) else {}).get("fields")
+        return {"fields": [[str(f.get(k) or "")[:300] for k in ("name", "type", "mode")] for f in (fields if isinstance(fields, list) else [])[:1000] if isinstance(f, dict)]}
+    ref, page = d.get("jobReference") if isinstance(d.get("jobReference"), dict) else {}, d.get("pageToken") or ""
+    out = {"done": d.get("jobComplete") is True, "job": str(ref.get("jobId") or ""), "page": page}
+    if not GOOGLE_FORM["job"].fullmatch(out["job"]) or not isinstance(page, str) or not GOOGLE_FORM["page"].fullmatch(page):
+        raise Refused("parse")
+    if out["done"]:
+        rows = d.get("rows") or []
+        try:
+            out["total"] = int(d["totalRows"])
+            out["rows"] = [[c["v"] for c in r["f"]] for r in rows]
+        except (KeyError, TypeError, ValueError):
+            raise Refused("parse")
+        if any(not (v is None or isinstance(v, str)) for r in out["rows"] for v in r):
+            raise Refused("parse")
+    return out
 
 
 def claude_answer(msg) -> dict:
@@ -473,6 +547,8 @@ def convert(res: dict, req: dict) -> dict:
 
 def handle(req: dict, open_=None) -> dict:
     try:
+        if "google" in req:                              # to the data warehouse: only ever its own way (and nothing else to its hosts: OWN_WAY)
+            return ask_google(req, open_)
         if "key" in req or urlparse(str(req.get("url") or "")).hostname == urlparse(CLAUDE).hostname:     # to Claude: only ever its own way
             return ask_claude(req, open_)
         res = fetch(req, open_)

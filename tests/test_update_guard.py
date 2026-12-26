@@ -733,6 +733,8 @@ class Program(unittest.TestCase):
                  {"assistant_py": b"\n\ndef later(ai, job, u):\n    return ai._web_fetch(job, '', {'p': u, 'told': {}, 'id': ''}, '', {})\n"}),
                 ("... the card's run of lookups", "src/assistant/assistant.py", {"assistant_py": b"\n\ndef later(ai, job, xs):\n    return ai._web_run(job, '', xs, '', {}, 1, {})\n"}),
                 ("... the price index, from another part", "src/finance/report.py", {"report_py": b"\n\ndef every(app):\n    return app._price_refresh()\n"}),
+                ("the data warehouse's reader", "src/finance/report.py", {"report_py": b"\n\ndef send(app, u):\n    return app.warehouse_reader({'url': u})\n"}),
+                ("... its run, past the question whether it is on", "src/server/service.py", {"service_py": b"\n\ndef every(app):\n    return app._warehouse_run()\n"}),
                 ("... in a thread", "src/server/service.py", {"service_py": b"\n\ndef every(app):\n    threading.Thread(target=app._price_refresh).start()\n"}),
                 ("... by getattr", "src/server/service.py", {"service_py": b"\n\ndef every(app):\n    return getattr(app, '_price_refresh')()\n"})):
             with self.subTest(name):
@@ -762,6 +764,7 @@ class Program(unittest.TestCase):
                 ("the price index asked for more", "src/finance/price_index.py", b'    url = URL % start\n', b'    url = URL % start + "&x=" + str(state)\n', "reader_gate", "critical"),
                 ("the price service's reader without the sandbox", "src/server/service.py", b'web_search.Reader(self.data_dir, lambda: "strict")',
                  b'web_search.Reader(self.data_dir, lambda: "off")', "reader_gate", "critical"),
+                ("the data warehouse asked with another right", "src/finance/warehouse.py", b"cloud-platform.read-only", b"cloud-platform", "reader_gate", "critical"),
                 ("the assistant's reader in another sandbox", "src/assistant/assistant.py", b'lambda: self.settings()["sandbox"])\n', b'lambda: "off")\n',
                  "reader_shield", "critical")):
             with self.subTest(name):
@@ -779,6 +782,7 @@ class Program(unittest.TestCase):
                  b'        res = fetch(dict(request(), url=str(state)))\n'),
                 ("... through its method", "src/finance/price_index.py", b"        res = fetch(request())\n", b"        res = fetch.run(dict(request(), url=str(state)), None)\n"),
                 ("... called as an object", "src/finance/price_index.py", b"        res = fetch(request())\n", b"        res = fetch.__call__(dict(request(), url=str(state)))\n"),
+                ("the data warehouse asking something else", "src/finance/warehouse.py", b"fetch(token_request(", b"fetch(dict("),
                 ("a rule's name taken by something else", "src/assistant/web_search.py", b"        out.update(_read(p, fetch))",
                  b"        _read = dict\n        out.update(_read(p, fetch))"),
                 ("... a rule's name given to a parameter", "src/finance/price_index.py", b"today: date, now: float) -> dict:",
@@ -788,7 +792,7 @@ class Program(unittest.TestCase):
             with self.subTest(name):
                 b = self.files[rel]
                 self.assertEqual(b.count(old), 1, old)
-                both = {r: self.files[r] for r in ("src/assistant/web_search.py", "src/finance/price_index.py")}      # (each part known to the other)
+                both = {r: self.files[r] for r in ("src/assistant/web_search.py", "src/finance/price_index.py", "src/finance/warehouse.py")}      # (each part known to the other)
                 got = [(f["kind"], f["level"], f["topic"]) for f in G.compare(both, dict(both, **{rel: b.replace(old, new)}))]
                 self.assertTrue(any(k == "call" and lv == "critical" and str(t).startswith("new_") for k, lv, t in got), got)
         # the assistant's gate keeps the reader itself: it hands nothing out

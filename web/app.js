@@ -346,6 +346,7 @@ const H = {
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_basis: t('h_rr_basis'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
   bericht: t('h_bericht'),
+  dwh_schluessel: t('h_dwh_schluessel'), dwh_datensatz: t('h_dwh_datensatz'), dwh_region: t('h_dwh_region'), dwh_warten: t('h_dwh_warten'), dwh_grenze: t('h_dwh_grenze'), dwh_gesellschaften: t('h_dwh_gesellschaften'), dwh_zaehlt: t('h_dwh_zaehlt'),
   bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_neben: t('h_bu_neben'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
@@ -380,9 +381,9 @@ const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'ca
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
   'accounts/tax': 'tax', 'tax/form': 'tax-form', 'tax/vat': 'tax-vat', 'tax/distribution': 'tax-distribution', 'tax/advisor': 'tax-package', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
-  'settings/backup': 'backup', 'settings/assistant': 'assistant-setup', assistant: 'assistant', log: 'log'};
+  'settings/backup': 'backup', 'settings/warehouse': 'warehouse', 'settings/assistant': 'assistant-setup', assistant: 'assistant', log: 'log'};
 // pages with tabs: the title stays, so the line names the tab it is about ("Belege: …")
-const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
+const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', warehouse: 'dwh_tab', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
   accounts: {areas: 'mod_areas', '': 'mod_accounts', history: 'kontostaende_tab', positions: 'cashflow_positionen', rules: 'nav_auto_regeln', tax: 'steuer'},
   categories: {'': 'kz_tab_offen', rules: 'kz_tab_regeln', written: 'kz_tab_eingetragen'}, accounting: {statement: 'bu_tab_bilanz', figures: 'bu_tab_kennzahlen', '': 'bu_tab_dateien'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', distribution: 'steuer_tab_aus', advisor: 'steuer_tab_berater'}};
 const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + '/' + sub : tab, id = PAGE_HELP[k]; if (id == null) return '';
@@ -515,6 +516,7 @@ Object.assign(HELP_AT, {iy: 'properties-account', iy_result: 'properties-account
   erechnung: 'e-invoices',
   ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_vfe: 'setup-loans', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
+for (const k of ['dwh_schluessel', 'dwh_datensatz', 'dwh_region', 'dwh_warten', 'dwh_grenze', 'dwh_gesellschaften', 'dwh_zaehlt']) HELP_AT[k] = 'warehouse';
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
 // a text with its "?" at the end: the mark stays with the last word (where a narrow screen breaks the text, never alone on a line)
@@ -1311,7 +1313,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL, STEPS, WALK, INVS});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, DWH, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL, STEPS, WALK, INVS});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -7886,8 +7888,8 @@ const buOff = () => BU.r && BU.r.local ? '' : t('disabled_title_mac_oder_iphone'
 function buTable(files) {
   return `<div class="wrap auto" data-ex="accounting.files"><table class="plain bu-t"><thead><tr><th>${t('zeitraum')}</th><th>${t('art')}</th><th>${t('bu_datei')}</th><th>${t('bu_stand')}</th></tr></thead><tbody>`
     + files.map(f => `<tr${f.replaced ? ' class="muted"' : ''}><td><a href="#accounting/${esc(f.id)}">${esc(buPeriod(f.from, f.to))}</a></td><td>${esc(buKind(f.kind))}</td>`
-      + `<td><span class="bu-n">${esc(f.name)}</span><div class="small muted">${t('bu_geladen', FD(f.at.slice(0, 10)))}</div></td>`
-      + `<td>${f.replaced ? `<span class="pill neutral" title="${esc(t('bu_ersetzt_tip'))}">${t('bu_ersetzt')}</span>` : buState(f)}</td></tr>`).join('') + `</tbody></table></div>`;
+      + `<td><span class="bu-n">${esc(f.name)}</span><div class="small muted">${t(f.src ? 'dwh_abgerufen' : 'bu_geladen', FD(f.at.slice(0, 10)))}</div></td>`
+      + `<td>${f.replaced ? `<span class="pill neutral" title="${esc(t((files.find(x => x.id === f.replaced) || {}).src === f.src ? 'bu_ersetzt_tip' : f.src ? 'dwh_datei_zaehlt' : 'dwh_dwh_zaehlt'))}">${t('bu_ersetzt')}</span>` : buState(f)}</td></tr>`).join('') + `</tbody></table></div>`;
 }
 const buTabs = () => { const of = tab => Object.entries(SUB_LABEL[tab]).map(([k, l]) => [k, t(l), tab]); return subTabs('tax', [...of('tax'), null, ...of('accounting')]); };          // the row of Steuer & Buchhaltung, on both (PART_OF)
 const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.steuerEnt) || areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
@@ -7915,6 +7917,10 @@ async function vBuchhaltung(id) {
   if (loose.length) h += `<h2>${t('bu_ohne_gesellschaft')}</h2>` + buTable(loose);
   return h;
 }
+// A month both a file and the data warehouse know: which of them counts (yours to say), and every account they differ on.
+const buApart = (a, off) => !a ? '' : `<div class="small" data-ex="accounting.warehouse"><label>${t('dwh_zaehlt')} <select id="bu-first" ${off}><option value=""${a.counts === 'file' ? ' selected' : ''}>${esc(t('dwh_z_datei', a.file.name))}</option><option value="dwh"${a.counts === 'warehouse' ? ' selected' : ''}>${esc(t('dwh_z_dwh', FD(a.warehouse.at.slice(0, 10))))}</option></select></label>${hq('dwh_zaehlt')}</div>`
+  + (!a.n ? `<div class="small muted" data-ex="accounting.warehouse">${t('dwh_gleich')}</div>` : `<details class="bu-gap" data-ex="accounting.warehouse" data-keep="bu-dwh"${keepOpen('bu-dwh')}><summary>${esc(tn('dwh_abweichung', a.n))}</summary><div class="wrap auto"><table class="plain bu-proof"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('bu_datei')}</th><th class="num">${t('dwh_tab')}</th><th class="num">${t('bu_unterschied')}</th></tr></thead><tbody>${a.lines.map(x =>
+    `<tr><td>${esc(x.no)} ${esc(x.name)}</td><td class="num nowrap">${buSH(x.file)}</td><td class="num nowrap">${buSH(x.warehouse)}</td><td class="num nowrap neg">${F(x.by)}</td></tr>`).join('')}</tbody></table></div></details>`);
 // The balance sheet and the income statement of a company out of its trial balance (statement.py): every account under the item it belongs
 // to, by its chart of accounts or as you say; what does not add up stands above, each part with its amount.
 async function buStatement() {
@@ -7929,7 +7935,7 @@ async function buStatement() {
     <label>${t('bu_rahmen')} <select id="bu-chart" ${off}><option value="">${esc(n.chart_by === 'names' ? t('bu_rahmen_erkannt', n.chart) : t(st.chart_set ? 'bu_rahmen_auto' : 'waehlen'))}</option>${['SKR03', 'SKR04'].map(c => `<option value="${c}"${st.chart_set === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>${hq('bu_rahmen')}
     ${buBegins(st.begins, n.from, off)}
     <span class="sp"></span></div>`;
-  h += `<div class="small muted" data-ex="accounting.source">${t('bu_quelle')}: <a href="#accounting/${esc(n.id)}" class="bu-n">${esc(n.name)}</a>, ${esc(t('bu_geladen', FD(n.at.slice(0, 10))))}</div>`;
+  h += `<div class="small muted" data-ex="accounting.source">${t('bu_quelle')}: <a href="#accounting/${esc(n.id)}" class="bu-n">${esc(n.name)}</a>, ${esc(t(n.src ? 'dwh_abgerufen' : 'bu_geladen', FD(n.at.slice(0, 10))))}</div>${buApart(n.apart, off)}`;
   if (n.nothing) return h + `<div class="note warn" data-ex="accounting.balance-check"><a href="#accounting/${esc(n.id)}">${t('bu_zaehlt_nicht')}</a></div>`;
   if (!n.chart) h += `<div class="note warn" data-ex="accounting.balance-check">${t('bu_rahmen_fehlt')}</div>`;
   const zero = v => Math.abs(v || 0) < 0.005, card = (l, v, neg) => `<div class="card"><div class="l">${l}</div><div class="v s${neg ? ' neg' : ''}">${F(v)} €</div></div>`;
@@ -8063,10 +8069,10 @@ function buOpenRow(u, susa, kind) {
       : (only ? '' : `<button class="small bu-take" aria-label="${lab(t('bu_uebernehmen'))}" ${off}>${t('bu_uebernehmen')}</button> `) + `<button class="small secondary bu-out" aria-label="${lab(t('bu_weglassen'))}" ${off}>${t('bu_weglassen')}</button>`}</div></td></tr>`;
 }
 function buFileHtml(f) {
-  const susa = f.kind === 'susa', off = buOff(), areas = buAreas(), named = areas.find(a => a.id === ((BU.r.files || []).find(x => x.id === f.id) || {}).other);
+  const susa = f.kind === 'susa', off = f.src ? 'disabled' : buOff(), areas = buAreas(), named = areas.find(a => a.id === ((BU.r.files || []).find(x => x.id === f.id) || {}).other);
   const cols = f.which_columns || f.columns_of || [], asked = f.which_sheet || f.which_columns;
-  const from = f.by === 'you' ? t('bu_von_dir') : f.by === 'name' ? t('bu_aus_name') : f.by === 'file' ? t('bu_aus_datei') : t('bu_bitte_angeben');
-  let h = `<div class="toolbar"><a href="#accounting" class="small">${t('bu_alle')}</a><h2 style="margin:0" class="bu-n">${esc(f.name)}</h2><span class="sp"></span><button id="bu-orig" class="small secondary">${t('bu_original')}</button><button id="bu-del" class="small secondary" ${off}>${t('loeschen')}</button></div>
+  const from = f.src ? t('dwh_abgerufen', FD(f.at.slice(0, 10))) : f.by === 'you' ? t('bu_von_dir') : f.by === 'name' ? t('bu_aus_name') : f.by === 'file' ? t('bu_aus_datei') : t('bu_bitte_angeben');
+  let h = `<div class="toolbar"><a href="#accounting" class="small">${t('bu_alle')}</a><h2 style="margin:0" class="bu-n">${esc(f.name)}</h2><span class="sp"></span><button id="bu-orig" class="small secondary">${t('bu_original')}</button><button id="bu-del" class="small secondary" ${buOff()}>${t('loeschen')}</button></div>
   <div class="card" data-ex="accounting.file"><div class="immo-form" id="bu-form">
     <label for="bu-area">${t('bu_gesellschaft')}</label><div><select id="bu-area" ${off}>${areas.some(a => a.id === f.area) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${areas.map(a => `<option value="${esc(a.id)}"${a.id === f.area ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>${named ? ` <span class="pill warn">${esc(t('bu_st_andere', named.name))}</span>` : ''}</div>
     <label for="bu-kind">${t('art')}</label><select id="bu-kind" ${off}>${(f.said.kind || f.kind) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${['susa', 'bwa', 'proof'].map(k => `<option value="${k}"${k === f.kind ? ' selected' : ''}>${esc(buKind(k))}</option>`).join('')}</select>
@@ -8128,6 +8134,7 @@ function buBind(main) {
     const set = async body => { try { await api('/api/accounting/arrange', Object.assign({area: own}, body)); } catch (e) { toast(e.message, 6000); } if (S.tab === 'accounting' && ['statement', 'figures'].includes(S.sub)) await route(); };
     const sp = $('#bu-span', main); if (sp) sp.addEventListener('change', () => { BU.span = sp.value; route(); });
     const by = $('#bu-begins', main); if (by) by.addEventListener('change', () => set({begins: +by.value}));
+    const fi = $('#bu-first', main); if (fi) fi.addEventListener('change', () => set({first: fi.value}));
     const ch = $('#bu-chart', main); if (ch) ch.addEventListener('change', () => set({chart: ch.value}));
     $$('[data-bo]', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.bo; if (!BU.open.delete(k)) BU.open.add(k); route().then(() => { const x = $(`[data-bo="${k}"]`); if (x) x.focus({preventScroll: true}); }); }));
     $$('.bu-move', main).forEach(b => b.addEventListener('click', () => { BU.move = b.dataset.no; route().then(() => { const x = $('.bu-st .bu-item'); if (x) x.focus({preventScroll: true}); }); }));
@@ -13196,7 +13203,7 @@ async function vEinstellungen() {
   // How Kontor runs (nothing here changes a figure): Allgemein · MoneyMoney & Abgleich · Zugang · Belege · Updates · Sichern.
   // What sets your figures (areas, accounts, positions, rules, tax) is under "Konten & Regeln".
   const due = settingsDue(S.STATUS), tabs = subTabs('settings', Object.entries(SUB_LABEL.settings).map(([k, l]) => [k, t(l) + dueMark(due[k])]));
-  const v = {moneymoney: vEinstellungenMM, access: vEinstellungenZugang, receipts: vEinstellungenBelege, assistant: vEinstellungenAssistent, updates: () => vUpdates(vEinstellungenUpdates()), backup: vSicherung}[S.sub] || vEinstellungenAllgemein;
+  const v = {moneymoney: vEinstellungenMM, access: vEinstellungenZugang, receipts: vEinstellungenBelege, warehouse: vEinstellungenDwh, assistant: vEinstellungenAssistent, updates: () => vUpdates(vEinstellungenUpdates()), backup: vSicherung}[S.sub] || vEinstellungenAllgemein;
   return tabs + await v();
 }
 const saveBar = () => `<div id="findings-e" class="findings" data-autosave></div>`;          // saved at once with every change (bind: autosave)
@@ -13286,6 +13293,53 @@ function vEinstellungenBelege() {
     <label>${t('belegordner_0', hq('belege_ordner'))}</label><div><input type="text" id="e-bl-ordner" value="${esc(bl.folder || '~/Documents/Kontor-Belege')}" style="width:100%"><div class="small muted">${bl.folder_confirmed ? t('wird_beim_ersten_beleg_angelegt') : t('noch_nicht_angelegt_beim_ersten')}</div></div>
     <label>${t('unterordner_muster_0', hq('belege_sub'))}</label><input type="text" id="e-bl-sub" value="${esc(bl.subfolder || '{year}')}" placeholder="${t('jahr_jahr_entitaet_entitaet_jahr')}">
   </div>${saveBar()}</div>`;
+}
+// The data warehouse (warehouse.py): the companies' trial balances from the user's own BigQuery. Set up and shown at the Mac only; every field saves itself.
+const DWH = {r: null, err: ''};
+async function vEinstellungenDwh() {
+  if (demoOn() || !S.STATUS.local) return `<div class="note" data-ex="settings.warehouse">${t(demoOn() ? 'dwh_nicht_demo' : 'dwh_nur_mac')}</div>`;
+  const r = DWH.r = await api('/api/warehouse'), c = r.settings, l = r.last, ready = r.key && c.project && c.dataset;
+  const pick = (id, now, list) => `<select id="${id}">${list.map(([v, txt]) => `<option value="${esc(String(v))}"${v === now ? ' selected' : ''}>${esc(txt)}</option>`).join('')}</select>`;
+  let h = `<div data-ex="settings.warehouse"><div class="form">
+    <label for="dwh-key">${t('dwh_schluessel')}${hq('dwh_schluessel')}</label><div>${r.key ? `<span class="muted small dwh-mail">${esc(r.key)}</span> <button id="dwh-forget" class="small secondary">${t('ki_entfernen')}</button>` : `<button id="dwh-key" class="small">${t('datei_waehlen')}</button>`}</div>
+    <label for="dwh-project">${t('dwh_projekt')}</label><input type="text" id="dwh-project" data-dwh="project" value="${esc(c.project)}" placeholder="${esc(t('dwh_projekt_leer'))}" autocomplete="off" spellcheck="false">
+    <label for="dwh-dataset">${t('dwh_datensatz')}${hq('dwh_datensatz')}</label><input type="text" id="dwh-dataset" data-dwh="dataset" value="${esc(c.dataset)}" autocomplete="off" spellcheck="false">
+    <label for="dwh-region">${t('dwh_region')}${hq('dwh_region')}</label><input type="text" id="dwh-region" data-dwh="region" value="${esc(c.region)}" placeholder="EU" autocomplete="off" spellcheck="false">
+    <label for="dwh-on">${t('dwh_an')}</label><div><input type="checkbox" id="dwh-on"${c.on ? ' checked' : ''}${ready || c.on ? '' : ' disabled'}></div>`;
+  if (c.on) h += `
+    <label for="dwh-every">${t('dwh_takt')}</label>${pick('dwh-every', c.every, [['daily', t('dwh_taeglich')], ['weekly', t('dwh_woechentlich')], ['never', t('dwh_von_hand')]])}
+    <label for="dwh-wait">${t('dwh_warten')}${hq('dwh_warten')}</label>${pick('dwh-wait', c.wait, [0, 10, 20, 40].map(n => [n, n ? t('dwh_tage', n) : t('dwh_sofort')]))}
+    <label for="dwh-since">${t('dwh_seit')}</label><input type="text" inputmode="numeric" id="dwh-since" value="${c.since || ''}" placeholder="${esc(r.since)}" maxlength="4">
+    <label for="dwh-limit">${t('dwh_grenze')}${hq('dwh_grenze')}</label>${pick('dwh-limit', c.limit, [1, 10, 100].map(n => [n, n + ' GB']))}`;
+  h += `</div><div id="dwh-err" class="findings">${DWH.err ? `<div class="banner err">${esc(DWH.err)}</div>` : ''}</div>`;
+  if (!c.on) return h + '</div>';
+  h += `<h2>${t('dwh_letzter')}</h2><div data-ex="settings.warehouse.last">${r.busy ? `<div class="small muted" id="dwh-busy" role="status">${t('dwh_laeuft')}</div>`
+    : `<div class="small">${!l ? t('dwh_noch_nie') : l.error ? `<span class="pill err">${t('dwh_fehler')}</span> ${esc(l.error)}` : esc(t('dwh_fertig', dwhAt(l.done), l.new, l.same))}</div>${l && l.error && l.done ? `<div class="small muted">${esc(t('dwh_zuletzt_gut', dwhAt(l.done)))}</div>` : ''}`}
+    ${!r.busy && l && l.problems.length ? `<ul class="small bu-why">${l.problems.map(p => `<li><b>${esc(p.company)}</b>: ${esc(p.text)}</li>`).join('')}</ul>` : ''}
+    <button id="dwh-fetch" class="small" ${r.busy ? 'disabled' : ''}>${t('dwh_jetzt')}</button></div>`;
+  h += `<h2>${t('dwh_gesellschaften')} ${hq('dwh_gesellschaften')}</h2><div data-ex="settings.warehouse.companies">`;
+  if (!r.companies.length) h += `<div class="small muted">${t('dwh_erst_abrufen')}</div>`;
+  else if (!r.areas.length) h += `<div class="small muted">${t('bu_keine_gesellschaft')}</div>`;
+  else h += `<div class="wrap auto"><table class="plain"><thead><tr><th>${t('bu_gesellschaft')}</th><th>${t('dwh_im_dwh')}</th></tr></thead><tbody>${r.areas.map(a => { const now = c.areas[a.id] || '', all = now && !r.companies.includes(now) ? [now, ...r.companies] : r.companies;
+    return `<tr><td>${esc(a.name)}</td><td><select class="dwh-area" data-area="${esc(a.id)}" aria-label="${esc(t('dwh_im_dwh') + ', ' + a.name)}"><option value="">–</option>${all.map(g => `<option value="${esc(g)}"${g === now ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>`;
+  return h + '</div></div>';
+}
+const dwhAt = s => { const d = new Date(s * 1000), z = n => String(n).padStart(2, '0'); return FDT(`${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`); };
+function dwhBind(main) {
+  const here = () => S.tab === 'settings' && S.sub === 'warehouse';
+  const send = async body => { const auth = AUTH.n; DWH.err = ''; try { await api('/api/warehouse', body); } catch (e) { if (auth !== AUTH.n || e.stale) return; DWH.err = e.message; } if (auth === AUTH.n && here()) await route(); };
+  const set = s => send({action: 'set', settings: s}), on = (sel, ev, fn) => { const el = $(sel, main); if (el) el.addEventListener(ev, () => fn(el)); };
+  on('#dwh-key', 'click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', '.json'); inp.removeAttribute('capture');
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const auth = AUTH.n, text = f.size > 20000 ? '' : await f.text(); if (auth === AUTH.n) await send({action: 'key', file: text}); }; inp.click(); });
+  on('#dwh-forget', 'click', () => { if (confirm(t('dwh_entfernen_frage'))) send({action: 'forget'}); });
+  $$('[data-dwh]', main).forEach(el => el.addEventListener('change', () => set({[el.dataset.dwh]: el.value.trim() || (el.dataset.dwh === 'region' ? 'EU' : '')})));
+  on('#dwh-on', 'change', el => set({on: el.checked}));
+  on('#dwh-every', 'change', el => set({every: el.value}));
+  for (const k of ['wait', 'limit']) on(`#dwh-${k}`, 'change', el => set({[k]: +el.value}));
+  on('#dwh-since', 'change', el => set({since: /^\d{4}$/.test(el.value.trim()) ? +el.value : el.value.trim() ? -1 : 0}));
+  on('#dwh-fetch', 'click', () => send({action: 'fetch'}));
+  $$('.dwh-area', main).forEach(el => el.addEventListener('change', () => { const a = Object.assign({}, DWH.r.settings.areas); if (el.value) a[el.dataset.area] = el.value; else delete a[el.dataset.area]; set({areas: a}); }));
+  if ($('#dwh-busy', main)) setTimeout(() => { const f = typedField(); if (here() && $('#dwh-busy') && !(f && f.__typed)) route(); }, 1500);
 }
 function vEinstellungenSteuer() {
   const st = S.CFG.tax || {}, loans = S.KONTEN.filter(k => !k.group && k.role === 'liabilities');
@@ -14018,6 +14072,7 @@ const SEEK_SET = {
   'settings/access': [['am_mac', 'automatische_sperre', 'am_mac_mit_touch_id', ['erweitert_adresse_port', 'adresse_0', 'port', 'tls_zertifikat_optional_0', 'tls_schluessel_optional']],
     ['passwort', 'altes_passwort', 'neues_passwort'], ['zugriff_vom_iphone', 'pk_geraete', 'pk_anmeldung', 'pk_nur_faceid', 'offline_ansicht_0', 'fern_absichern']],
   'settings/receipts': ['belegordner_0', 'unterordner_muster_0'],
+  'settings/warehouse': ['dwh_schluessel', 'dwh_projekt', 'dwh_datensatz', 'dwh_region', 'dwh_an', 'dwh_takt', 'dwh_warten', 'dwh_seit', 'dwh_grenze', 'dwh_gesellschaften', 'dwh_letzter'],
   'settings/assistant': [['ki_verwenden', 'ki_programm', 'ki_modelle', 'ki_kurz', ['ki_diktat', 'ki_sp_start', 'ki_mikrofilter'], 'ki_bedeutung', ['ki_aktualisierung', 'ki_auto_suchen', 'ki_auto_laden', 'ki_zuletzt_gesucht'], 'ki_ablage',
     ['ki_betrieb', 'ki_zustand', 'ki_auslastung', 'ki_kontext', 'ki_leerlauf', 'ki_speichern', 'ki_abschirmung'], ['ki_gedaechtnis', 'ki_g_verwenden', 'ki_g_importieren'],
     ['ki_rechte', 'ki_r_read', 'ki_r_navigate', 'ki_r_enter_values', 'ki_r_categorize', 'ki_r_book', 'ki_r_rules', 'ki_r_receipts', 'ki_r_remote', ['ki_r_internet', 'ki_tavily', 'ki_claude', 'ki_claude_modell', 'ki_claude_tag', 'ki_vertraut', 'ki_websites']], 'ki_aenderungen']],
@@ -15026,6 +15081,7 @@ function bind(main) {
   });
 
   if (S.tab === 'accounting') buBind(main);
+  if (S.tab === 'settings' && S.sub === 'warehouse') dwhBind(main);
 
   // Steuer
   const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { S.steuerJahr = e.target.value; route(); });
