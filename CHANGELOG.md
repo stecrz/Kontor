@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.408 (2026-12-26 13:29)
+- Buchhaltung: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva werden gelesen
+
 ## 3.18.407 (2026-12-26 13:23)
 - Firmenwert: EBITDA und Nettofinanzschulden kommen aus der Buchhaltung, sobald sie zwölf Monate vollständig belegt – Quelle, Zeitraum und Stand stehen dabei, die Quelle ist je Gesellschaft wählbar
 - Firmenwert: Wechselt die Quelle, wartet die Wertanpassung auf deine Freigabe

@@ -24,7 +24,7 @@ import skr
 import table_text
 from skr import fold
 
-V = 2                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
+V = 3                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
 KINDS = ("susa", "bwa", "proof")
 MAX_LINES = 60000                                        # accounts of one file at most
 MAX_UNSURE = 2000                                        # lines listed for the user at most
@@ -2165,14 +2165,16 @@ def _proof(sheets: List[_Sheet], name: str, out: dict, fixes: _Fixes, pages: boo
     pos, by, now, came = "", {}, {}, None                # (came: the sheet and columns the periods were last said on)
     loose: List[str] = []
     table: List[Tuple[dict, dict]] = []
+    found: List[Tuple[_Sheet, int, Dict[int, Tuple[str, str]], List[int]]] = []
     for s in sheets:
         col, accounts = s.accounts()
-        if col is None and parts:
-            col = parts[-1]["first"]
+        if col is None and found:
+            col = found[-1][1]
             accounts = {r: _account(s.rows[r].get(col)) for r in s.order if _account(s.rows[r].get(col))[0] and len(s.rows[r]) > 1}
-        if col is None or not accounts:
-            continue
-        mine = sorted(accounts)[:MAX_LINES]
+        if col is not None and accounts:
+            found.append((s, col, accounts, sorted(accounts)[:MAX_LINES]))
+    one, astray = _one_column_each([(s, col, mine) for s, col, _, mine in found], loose)
+    for s, (_, col, accounts, mine) in zip(one, found):
         marks = _marks(s, mine, col)
         amounts = [c for c in s.amounts(mine, col) if c not in marks]
         of = _marks_of(amounts, marks, {c for r in mine for c, v in s.rows[r].items() if c > col and not LETTERS.search(v[1])} - {*amounts, *marks})
@@ -2188,7 +2190,9 @@ def _proof(sheets: List[_Sheet], name: str, out: dict, fixes: _Fixes, pages: boo
                 low, first, end = blocks.pop(0)
                 miss: List[str] = []
                 now = _columns_by_period(s, amounts, first, title, name, low, miss, True)
-                if not now and by:
+                if s.i in astray:
+                    now, by, miss = {}, by or {-1: ("", "")}, []
+                elif not now and by:
                     now, miss = _as_columns_before(s, amounts, came, by), []
                 lost = not now and bool(by)
                 by, came = (now, (s, amounts)) if now else (by, came)
@@ -2241,6 +2245,161 @@ def _proof(sheets: List[_Sheet], name: str, out: dict, fixes: _Fixes, pages: boo
     out["chart"], out["digits"], out["digits_sure"] = skr.recognise([(e["no"], e["name"]) for e in lines])
     sums, equal, wrong = _own_sums([(at, {c if isinstance(c, int) else 2 + cols.index(c[1]): v for c, v in row.items()}) for at, row in table])
     out["checks"] = {"sums": sums, "sums_equal": equal, "sums_wrong": wrong}
+
+
+class _Sides:
+    """How a page of a statement of values says debit and credit. had: its columns of amounts, those with a heading alone too; pairs: (debit,
+    credit) of one balance each; out: columns with a side that belong to no such pair."""
+
+    def __init__(self, s: _Sheet, had: List[int], pairs: List[Tuple[int, int]], out: List[int]) -> None:
+        self.s, self.had, self.pairs, self.out = s, had, pairs, out
+
+
+_SIDE_WORDS = re.compile(r"(?i)\b(soll|haben|debit|credit|belastung(en)?|gutschrift(en)?|aktiva?|passiva?|[sh])\b")
+_BALANCE_BESIDE = re.compile(r"\bsaldo\b|\bsalden\b|bestand\b|buchwert|balance")
+
+
+def _side_of(text: str) -> Optional[int]:
+    """1: a heading of debits (Soll, Aktiva), -1: of credits (Haben, Passiva), 0: both, None: neither."""
+    t = re.sub(r"\b(eur|(konto)?bezeichnung|beschriftung|kontoname)\b|[\d./:€()\s-]+", " ", fold(text)).strip()          # (S 31.12.2026; Bezeichnung S)
+    debit, credit = bool(_SOLL.search(t) or _AKTIVA.search(t)), bool(_HABEN.search(t) or _PASSIVA.search(t))
+    return int(debit) - int(credit) if debit or credit else None
+
+
+def _sideless(text: str) -> str:
+    return re.sub(r"\s+", " ", _SIDE_WORDS.sub(" ", text)).strip(" -/|:")
+
+
+def _one_column_each(pages: List[Tuple[_Sheet, int, List[int]]], left: List[str]) -> Tuple[List[_Sheet], set]:
+    """Soll | Haben or Aktiva | Passiva, each balance on its side: every page with one column for the two of them, the figure with its side
+    (500.00 H). Only where the headings say both sides and no account of the whole file has a figure on both -- that is what was booked, no
+    balance. Columns with a side that make no such pair are taken out and listed in left: read alone, a debit of nothing would be a balance of
+    nothing. Second: the pages (_Sheet.i) without headings of which nobody can tell which column is which."""
+    for booked in (False, True):
+        out: List[_Sheet] = []
+        said: List[str] = []
+        astray: set = set()
+        before: Optional[_Sides] = None
+        both = False
+        for s, col, mine in pages:
+            sides, texts = _sides_said(s, col, mine, booked)
+            if sides is None and before is not None and not _own_periods(s, col, mine):
+                stood = _where_it_stood(s, col, mine, before)
+                if stood is None:
+                    astray.add(s.i)
+                else:
+                    s, by = stood
+                    both = both or any(_both(s, mine, (a + by, b + by)) for a, b in before.pairs)
+                    s = _put_together(s, mine, before, by)
+            elif sides is not None:
+                before = sides
+                both = both or any(_both(s, mine, p) for p in sides.pairs)
+                s = _put_together(s, mine, sides)
+            else:
+                before = None
+            out.append(s)
+            said += [t for t in texts if t not in said]
+        if not both:
+            break
+    left += [t for t in said if t not in left]
+    return out, astray
+
+
+def _both(s: _Sheet, lines: List[int], p: Tuple[int, int]) -> bool:
+    return bool(_filled(s, p[0], lines) & _filled(s, p[1], lines))
+
+
+def _own_periods(s: _Sheet, col: int, mine: List[int]) -> bool:
+    """Whether a page names a period of its own above each of its columns, no two the same: a table of its own."""
+    amounts = s.amounts(mine, col)
+    said = [tuple(periods(t)) for t in s.heads(mine[0], amounts)[0].values()] if amounts else []
+    return bool(said) and all(said) and len(set(said)) == len(said)
+
+
+def _sides_said(s: _Sheet, col: int, mine: List[int], booked: bool) -> Tuple[Optional[_Sides], List[str]]:
+    """What the headings of a page say of debit and credit, None: nothing; and the headings of the columns taken out."""
+    words = [c for c in {c for r in mine for c in s.rows[r]} if 2 * sum(1 for r in mine for v in [s.rows[r].get(c)] if v and v[0] == "t" and LETTERS.search(v[1])) > len(mine)]
+    named: Dict[int, int] = {}
+    for r in [r for r in s.order if r < mine[0]][-8:]:
+        here = {c: x for c, v in s.rows[r].items() if c > col and v[0] == "t" for x in [_side_of(v[1])] if x is not None}
+        if len(here) > 1 and len(set(here.values())) > 1:          # (a heading of both sides: two that ran into one -- which is whose?)
+            named = {c: x for c, x in here.items() if c not in words}
+    if not named:
+        return None, []
+    amounts = s.amounts(mine, col)
+    cols = sorted({*amounts, *named})
+    plain, wide = s.heads(mine[0], cols)
+    rest = {c: fold(_sideless(plain.get(c, ""))) for c in named}
+    order, pairs = sorted(named), []
+    beside = list(zip(order[::2], order[1::2]))
+    if 0 in named.values():
+        pass
+    elif len(order) % 2 == 0 and all(named[a] != named[b] and not any(a < c < b for c in cols) and (rest[a] == rest[b] or not periods(rest[a]) or not periods(rest[b])) for a, b in beside):
+        pairs = beside
+    else:                                                # (Soll of two days, then Haben of both)
+        for t in dict.fromkeys(rest.values()):
+            same = [c for c in order if rest[c] == t]
+            if len(same) == 2 and named[same[0]] != named[same[1]]:
+                pairs.append((same[0], same[1]))
+    pairs = [(a, b) if named[a] > 0 else (b, a) for a, b in pairs]
+    other = any(_BALANCE_BESIDE.search(fold(plain.get(c, ""))) for c in amounts if c not in named)          # (Soll, Haben, Saldo: the balance stands beside them)
+    again = {(c, _side_of(v[1])) for r in s.order if r > mine[0] for c, v in s.rows[r].items() if c in named and v[0] == "t" and _side_of(v[1]) is not None}
+    pairs = [p for p in pairs if not booked and not other and all(named[c] == x for c, x in again if c in p)
+             and not any(rx.search(fold(h.get(c, ""))) for rx in (_FLOW, _OPEN) for h in (plain, wide) for c in p)]
+    out = [c for c in order if not any(c in p for p in pairs)]
+    return _Sides(s, cols, pairs, out), [_shown(plain.get(c), c) for c in out if c in amounts]
+
+
+def _where_it_stood(s: _Sheet, col: int, mine: List[int], before: _Sides) -> Optional[Tuple[_Sheet, int]]:
+    """A page that goes on without headings, its columns of amounts numbered as on the page before, and how far to the right of them; None when nobody can tell which is which."""
+    amounts, here, there = s.amounts(mine, col), s.sh.get("ends"), before.s.sh.get("ends")
+    if len(amounts) == len(before.had):                  # (as many as before: in their order)
+        at = dict(zip(amounts, before.had))
+    elif here and there:
+        near = {c: [q for q in before.had if c < len(here) and here[c] is not None and q < len(there) and there[q] is not None and abs(there[q] - here[c]) <= 4.0] for c in amounts}
+        at = {c: q[0] for c, q in near.items() if len(q) == 1}
+    else:
+        at = {c: c for c in amounts if c in before.had}
+    if len(at) < len(amounts) or len(set(at.values())) < len(at):
+        return None
+    if all(c == q for c, q in at.items()) and not (here and there):
+        return s, 0
+    by = 1 + max(c for r in s.order for c in s.rows[r])          # (behind everything that stands on the page)
+    cells = {(r, by + at[c] if c in at else c): v for (r, c), v in s.sh["cells"].items()}
+    return _Sheet(s.i, {**s.sh, "cells": cells, "ends": [None] * by + list(there) if there else []}), by
+
+
+def _put_together(s: _Sheet, mine: List[int], sides: _Sides, by: int = 0) -> _Sheet:
+    """The page with one column for each pair, where the first of the two stands, and without the columns taken out. by: how far to the right
+    of the page before its columns stand."""
+    cells = dict(s.sh["cells"])
+    for c in sides.out:
+        for r in s.order:
+            if r >= mine[0]:
+                cells.pop((r, c + by), None)
+    for debit, credit in ((a + by, b + by) for a, b in sides.pairs):
+        pair, to = (_Column(s, debit, None, mine), _Column(s, credit, None, mine)), min(debit, credit)
+        for r in s.order:
+            two = [s.rows[r].get(c) for c in sorted((debit, credit))]
+            if two == [None, None]:
+                continue
+            cells.pop((r, debit), None)
+            cells.pop((r, credit), None)
+            if r < mine[0] or not any(v and v[0] in ("n", "m") for v in two):          # a heading: once, without the side
+                texts = list(dict.fromkeys(t for v in two if v for t in [_sideless(_text(v) or v[1])] if t))
+                if len(texts) == 1 and any(v and v[0] != "t" for v in two):
+                    cells[(r, to)] = next(v for v in two if v and v[0] != "t")
+                elif texts:
+                    cells[(r, to)] = ("t", " ".join(texts), "")
+                continue
+            try:
+                v = _pair_at(pair, r, True)
+            except Bad:                                  # (as it stands there: for the user to look at)
+                cells[(r, to)] = ("t", " | ".join(t for x in two if x for t in [(x[2] or _text(x) or x[1]).strip()]), "")
+                continue
+            if v is not None:
+                cells[(r, to)] = ("m", "%d.%02d %s" % (abs(v) // 100, abs(v) % 100, "S" if v > 0 else "H"), "") if v else ("n", "0", "")
+    return _Sheet(s.i, {**s.sh, "cells": cells})
 
 
 def _as_columns_before(s: _Sheet, amounts: List[int], came: Optional[Tuple[_Sheet, List[int]]], by: Dict[int, Tuple[str, str]]) -> Dict[int, Tuple[str, str]]:

@@ -626,6 +626,53 @@ class Statements(unittest.TestCase):
         r = A.read(csv(text), "x.csv")
         self.assertEqual({e["no"]: e["v"] for e in r["lines"]}, {"1200": [500000], "1400": [70000], "1600": [-300000]})
 
+    def test_debit_and_credit_in_columns_of_their_own(self):
+        """Soll | Haben, Aktiva | Passiva: one balance per account with its side -- for each day, in either order, the day above, beside or in the title."""
+        top, body = "Wertenachweis zur Bilanz zum 31.10.2026\n", "1000;Kasse;100,00;\n1200;Bank;5.000,00;\n1600;Verbindlichkeiten;;3.000,00\n0800;Kapital;;2.100,00\n;Summe;5.100,00;5.100,00\n"
+        want = {"1000": [10000], "1200": [500000], "1600": [-300000], "0800": [-210000]}
+        for head in ("Konto;Bezeichnung;31.10.2026 Soll;31.10.2026 Haben", "Konto;Bezeichnung;Soll;Haben", "Konto;Bezeichnung;Aktiva EUR;Passiva EUR", ";;31.10.2026;\nKonto;Bezeichnung;S;H",
+                     ";;;31.10.2026\nKonto;Bezeichnung;Soll;Haben", "Konto;Bezeichnung;Saldo Soll;Saldo Haben"):
+            r = A.read(csv(top + head + "\n" + body), "x.csv")
+            self.assertEqual(({e["no"]: e["v"] for e in r["lines"]}, [c["to"] for c in r["cols"]], r.get("left"), r["unsure"]), (want, ["2026-10"], None, []), head)
+            self.assertEqual((r["checks"]["sums_equal"], r["checks"]["sums_wrong"]), (1, []), head)          # (the sums of both sides are the accounts')
+        two = "Konto;Bezeichnung;%s\n1000;Kasse;%s\n1200;Bank;%s\n1600;Verbindlichkeiten;%s\n"
+        want = {"1000": [10000, 9000], "1200": [500000, -8000], "1600": [-300000, -7000]}
+        for text in (";;31.10.2026;;31.12.2025;\n" + two % ("Soll;Haben;Soll;Haben", "100,00;;90,00;", "5.000,00;;;80,00", ";3.000,00;;70,00"),
+                     two % ("Soll 31.10.2026;Soll 31.12.2025;Haben 31.10.2026;Haben 31.12.2025", "100,00;90,00;;", "5.000,00;;;80,00", ";;3.000,00;70,00"),
+                     two % ("Haben 31.10.2026;Soll 31.10.2026;Haben 31.12.2025;Soll 31.12.2025", ";100,00;;90,00", ";5.000,00;80,00;", "3.000,00;;70,00;")):
+            r = A.read(csv(top + text), "x.csv")
+            self.assertEqual(({e["no"]: e["v"] for e in r["lines"]}, [c["to"] for c in r["cols"]]), (want, ["2026-10", "2025-12"]), text)
+
+    def test_what_was_booked_is_no_balance(self):
+        """Soll and Haben of one account at once, turnover, opening values, or the balance beside them: neither side is read as one, both are named."""
+        top = "Wertenachweis zur Bilanz zum 31.10.2026\nKonto;Bezeichnung;%s\n"
+        body = "1000;Kasse;%s\n1200;Bank;5.000,00;%s\n1600;Verbindlichkeiten;;3.000,00%s\n"
+        for heads, rest, left in (("Soll;Haben", ("100,00;50,00", "", ""), ["Soll", "Haben"]), ("Umsatz Soll;Umsatz Haben", ("100,00;", "", ""), ["Umsatz Soll", "Umsatz Haben"]),
+                                  ("EB-Wert Aktiva;EB-Wert Passiva", ("100,00;", "", ""), ["EB-Wert Aktiva", "EB-Wert Passiva"]), ("Soll 31.10.2026;Haben 31.12.2025", ("100,00;", "", ""), ["Soll 31.10.2026", "Haben 31.12.2025"])):
+            r = A.read(csv(top % heads + body % rest), "x.csv")
+            self.assertEqual(([v for e in r["lines"] for v in e["v"]], r["left"]), ([], left), heads)
+        r = A.read(csv(top % "Soll;Haben;Saldo" + body % ("100,00;50,00;50,00", ";5.000,00", ";-3.000,00")), "x.csv")
+        self.assertEqual(({e["no"]: e["v"] for e in r["lines"]}, r["left"]), ({"1000": [5000], "1200": [500000], "1600": [-300000]}, ["Soll", "Haben"]))
+        r = A.read(csv(top % "Soll;Haben" + body % ("-5,00;", "", "") + "1700;Lohn;7,00 H;\n"), "x.csv")          # (a side the column does not have)
+        self.assertEqual([(u["no"], u["why"]) for u in r["unsure"]], [("1000", "figure"), ("1700", "figure")])
+        self.assertEqual({e["no"]: e["v"] for e in r["lines"]}, {"1000": [None], "1200": [500000], "1600": [-300000], "1700": [None]})
+
+    def test_debit_and_credit_on_the_next_page(self):
+        """The page after goes on in the columns of the one before: by where they stand, credits alone as credits -- else each line is listed."""
+        head = [[("t", "Wertenachweis zur Bilanz zum 31.10.2026")], [("t", "Konto"), ("t", "Bezeichnung"), ("t", "Soll"), ("t", "Haben")], [("a", "1000"), ("t", "Kasse"), ("c", 100)], [("a", "1200"), ("t", "Bank"), ("c", 200)],
+                [("a", "1210"), ("t", "Bank 1"), ("c", 300)]]
+        more = lambda i: [[("a", no), ("t", "Konto %s" % no)] + [None] * i + [("c", v)] for no, v in (("1400", 400), ("1500", 500), ("1600", 600))]
+        for i, want in ((0, 400), (1, -400)):
+            r = A.read(X.read_xlsx(W.as_workbook([("S1", head, None), ("S2", more(i), None)])), "x.xlsx")
+            self.assertEqual((next(e["v"] for e in r["lines"] if e["no"] == "1400"), len(r["lines"]), r["unsure"]), ([want], 6, []))
+        r = A.read(X.read_xlsx(W.as_workbook([("S1", head, None), ("S2", more(4), None)])), "x.xlsx")
+        self.assertEqual((len(r["lines"]), [(u["no"], u["why"]) for u in r["unsure"]]), (3, [("1400", "columns"), ("1500", "columns"), ("1600", "columns")]))
+        for at, want in ((400.0, -400), (300.0, 400), (350.0, None)):          # pages of a PDF: numbered anew on each, known by where the figures end
+            book = X.read_xlsx(W.as_workbook([("S1", head, None), ("S2", more(0), None)]))
+            book["sheets"][0]["ends"], book["sheets"][1]["ends"] = [50.0, 200.0, 300.0, 400.0], [50.0, 200.0, at]
+            r = A.read(book, "x.pdf")
+            self.assertEqual(([e["v"] for e in r["lines"] if e["no"] == "1400"], len(r["unsure"])), ([[want]], 0) if want else ([], 3), at)
+
     def test_the_next_page_without_headings(self):
         """A page that goes on without headings and with a column less: read by where its columns stand -- or listed, never lost."""
         head = [[("t", "Wertenachweis zur Bilanz zum 31.10.2026")], [("t", "Konto"), ("t", "Bezeichnung"), ("t", "31.10.2026"), ("t", "31.12.2025")], [("a", "1000"), ("t", "Kasse"), ("c", 100), ("c", 900)], [("a", "1200"), ("t", "Bank"), ("c", 200), ("c", 800)],
@@ -1193,6 +1240,29 @@ class Random(unittest.TestCase):
             got = {e["no"].zfill(4): {c["to"]: v for c, v in zip(r["cols"], e["v"]) if v is not None} for e in r["lines"]}
             self.assertEqual({k: {d: x for d, x in v.items() if truth[k].get(d) != x} for k, v in got.items() if any(truth[k].get(d) != x for d, x in v.items())}, {}, say)
             self.assertEqual({k for k in truth if not (set(truth[k]) - {"2025-12"} or set(truth[k])) <= set(got.get(k, {}))} - {u["no"].zfill(4) for u in r["unsure"]}, set(), say)
+
+    def test_random_sides(self):
+        """A statement of values with debit and credit in columns of their own (accounting_worlds.sided_proof), over one page or more: every balance with its
+        side or named as not read, never another figure; what was booked is never taken for a balance."""
+        for seed in F.fuzz_seeds("Soll und Haben getrennt", found=F.FOUND_ACCOUNTING):
+            rnd = random.Random("sides %d" % seed)
+            pages, truth, what = W.sided_proof(rnd)
+            if len(pages) == 1:
+                fmt, book = as_file(pages[0], rnd)
+            else:
+                fmt, book = "xlsx", X.read_xlsx(W.as_workbook([("S%d" % i, rows, None) for i, rows in enumerate(pages)], rnd.random() < 0.5))
+            r, say = A.read(book, "Wertenachweis.x"), "seed %d (%s) %s" % (seed, fmt, what)
+            got = {e["no"].zfill(4): {c["to"]: v for c, v in zip(r["cols"], e["v"]) if v is not None} for e in r["lines"]}
+            if truth is None:
+                self.assertEqual([v for e in got.values() for v in e.values()], [], say)
+                self.assertTrue(r["left"], say)
+            else:
+                wrong = {no: v for no, v in got.items() if any(truth[no].get(d) != x for d, x in v.items())}
+                self.assertEqual(wrong, {}, say)
+                if not r.get("left"):                    # (else a heading ran into another on the page of a PDF: its columns are named)
+                    self.assertEqual({**{u["no"].zfill(4): truth[u["no"].zfill(4)] for u in r["unsure"]}, **got}, truth, say)
+                    self.assertLess(len(r["unsure"]), len(truth), say)
+                self.assertTrue(fmt == "pdf" or not r.get("left"), say)
 
     def test_random_statements(self):
         """A short-term income statement: every line of every period as the entries give it, each period proven; with a slip in one figure

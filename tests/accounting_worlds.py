@@ -453,6 +453,44 @@ def any_proof(rnd: random.Random):
     return rows, truth, "%s, sums %s, last %s" % (side or "signed", sums, last)
 
 
+def sided_proof(rnd: random.Random):
+    """(pages, truth, what): a statement of values with a column for debit and one for credit (Soll | Haben, Aktiva | Passiva) for each day, on one
+    page or several of which only the first may have headings; truth: {account: {day: signed cents}}, None: nothing of it may be read --
+    what was booked in debit and credit, not a balance."""
+    booked, last, kept = rnd.random() < 0.25, rnd.random() < 0.5, rnd.random() < 0.5
+    a, b = rnd.choice([("Soll", "Haben"), ("Aktiva", "Passiva"), ("S", "H"), ("Saldo Soll", "Saldo Haben"), ("Soll EUR", "Haben EUR")])
+    turned = rnd.random() < 0.2
+    names = [b, a] if turned else [a, b]
+    days = ["31.12.2026"] + (["31.12.2025"] if last else [])
+    way = rnd.choice(["above", "inside", "behind"] + ([] if last else ["title"]))
+    top = [[("t", "Beispiel Handels GmbH")], [("t", "Wertenachweis zum 31.12.2026")]]
+    if way == "above":
+        heads = [[None, None] + [x for d in days for x in (("t", d), None)], [("t", "Konto"), ("t", "Bezeichnung")] + [("t", n) for _ in days for n in names]]
+    elif way == "title":
+        heads = [[("t", "Konto"), ("t", "Bezeichnung")] + [("t", n) for n in names]]
+    else:
+        heads = [[("t", "Konto"), ("t", "Bezeichnung")] + [("t", "%s %s" % ((d, n) if way == "inside" else (n, d))) for d in days for n in names]]
+    if booked:                                           # (one account at least booked on both sides)
+        heads = [[(c[0], c[1].replace("Saldo ", "")) if c else None for c in row] for row in heads]
+    pages, truth = [], {}
+    count = rnd.randint(1, 3)
+    for i in range(count):
+        rows = (top if i == 0 else []) + (heads if i == 0 or kept else [])
+        for k in range(rnd.randint(4, 9)):
+            no = "%04d" % (1000 + 200 * i + 10 * k)
+            row = [("a", no), ("t", "Konto %s" % rnd.choice(["Bank", "Darlehen", "Kapital", "Kasse"]))]
+            for d in days:
+                v = rnd.choice([1, -1]) * rnd.randint(1, 10 ** 8)
+                two = [("c", v) if v > 0 else None, ("c", -v) if v < 0 else None]
+                if booked and (k == 0 and i == count - 1 or rnd.random() < 0.3):
+                    two = [("c", abs(v)), ("c", rnd.randint(1, 10 ** 8))]
+                row += two[::-1] if turned else two
+                truth.setdefault(no, {})[d[6:] + "-" + d[3:5]] = v
+            rows.append(row)
+        pages.append(rows)
+    return pages, None if booked else truth, "%s | %s %s, %d pages%s%s" % (names[0], names[1], way, count, "" if kept else ", headings once", ", booked" if booked else "")
+
+
 # -- the same table as a file -------------------------------------------------------------------------------------------------
 def written(v: int, grouped: bool = True, english: bool = False) -> str:
     a = "{:,}".format(abs(v) // 100)

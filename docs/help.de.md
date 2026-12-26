@@ -950,7 +950,7 @@ Unter **Steuer & Buchhaltung → Dateien** lädst du, was der Steuerberater für
 
 Kontor erkennt Art und Zeitraum aus der Datei, sonst aus ihrem Namen; steht nur das Ende darin, gilt der Beginn des Jahres. Beides lässt sich in der Datei ändern, ebenso die Gesellschaft – nennt die Überschrift eine andere deiner Gesellschaften, sagt Kontor es. Gibt es zu einem Zeitraum zwei Dateien derselben Art, zählt die zuletzt geladene; die andere steht grau als „ersetzt“ da.
 
-Am besten eignet sich die SuSa mit Eröffnungssaldo, Soll, Haben und Saldo als CSV oder Excel: Dann prüft Kontor jede Zeile an sich selbst. Eine PDF liest dein Mac mit seiner eigenen Texterkennung, abgeschirmt; ein Scan geht auch, muss aber eher geprüft werden.
+Am besten eignet sich die SuSa mit Eröffnungssaldo, Soll, Haben und Saldo als CSV oder Excel: Dann prüft Kontor jede Zeile an sich selbst. Eine PDF liest dein Mac mit seiner eigenen Texterkennung, abgeschirmt; ein Scan geht auch, muss aber eher geprüft werden. Ein Wertenachweis darf je Jahr eine Spalte haben oder zwei – Soll und Haben, Aktiva und Passiva.
 
 Alles bleibt auf deinem Mac: Datei und Gelesenes liegen verschlüsselt in Kontors Datenordner und kommen mit in die Sicherung (passen sehr viele Dateien nicht hinein, fehlen zuerst die ältesten Originale – Kontor sagt es; was in ihnen steht, ist trotzdem dabei). **Original laden** speichert die Datei, wie sie war, **Löschen** entfernt sie mit allem, was daraus gelesen wurde.
 

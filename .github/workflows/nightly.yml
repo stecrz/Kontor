@@ -106,6 +106,7 @@ jobs:
           - {name: "Buchhaltungsdateien: beliebige Spaltenfolgen und Überschriften (SuSa) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_columns", fixed: "3000"}
           - {name: "Buchhaltungsdateien: beliebige Spaltenfolgen und Überschriften (BWA, Wertenachweis) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_headings", fixed: "3000"}
           - {name: "Buchhaltungsdateien: BWA und Wertenachweis (CSV, Excel, PDF; mehrere Zeiträume) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_statements", fixed: "1000"}
+          - {name: "Buchhaltungsdateien: Wertenachweise mit getrennten Spalten (Soll und Haben, Aktiva und Passiva) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_sides", fixed: "3000"}
           - {name: "Buchhaltungsdateien: laden, ändern, löschen, Sicherung in beliebiger Folge · feste + neue Fälle", tests: "tests/test_accounting.py -k random_books", fixed: "300"}
           - {name: "Bilanz und GuV aus der SuSa (jeder Posten, jede Abweichung erklärt; fehlende Zeilen, umgeordnete Konten) · feste + neue Fälle", tests: "tests/test_statement.py -k random_statements", fixed: "1000"}
           - {name: "Kennzahlen je Gesellschaft (jeder Zeitraum aus beliebigen SuSa und BWA, Teile und Vorjahr auf den Cent) · feste + neue Fälle", tests: "tests/test_figures.py -k random_figures", fixed: "1000"}

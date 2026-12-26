@@ -43,7 +43,7 @@ What Kontor read and counts. SuSa: account, name, balance with S or H; the headi
 (customers, suppliers – longer numbers), which are details of the collective accounts and not listed or added again. BWA: each line of
 the statement in every period the file has as a column, costs positive; "Rechnung" = whether each column's own sums follow from its lines (Umsatz to Rohertrag to
 Betriebsergebnis), else by how much not. Wertenachweis: each account with its figures, under the item of the balance sheet or income
-statement it belongs to. "ohne Zeitraum": headings of columns whose period nobody can tell from the file (or that repeat a day already read) – their
+statement it belongs to; two columns of one date (Soll and Haben, Aktiva and Passiva) are one balance with its side. "ohne Zeitraum": headings of columns whose period nobody can tell from the file (or that repeat a day already read) – their
 figures are not read.
 
 ## accounting.statement — Bilanz und GuV

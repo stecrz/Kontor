@@ -2260,6 +2260,9 @@ anhängen – nie löschen.
     Personengesellschaften nicht (oft Kapital); Rückstellungen und Finanzanlagen ohne Konto nur benannt. Bereinigungen gelten für beide
     Quellen oder nur für eine (sonst doppelt, was die Buchhaltung schon abgrenzt). Wechselt die Quelle seit der letzten Buchung, wartet
     die Wertanpassung immer auf Freigabe, auch bei „Vollautomatisch buchen“. (umgesetzt in 3.18.407)
+  - **Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva** (selbst entschieden, zurückzunehmen auf
+    Wunsch): Je Zeitraum zwei Spalten werden zu einem Saldo mit Seite. Stehen irgendwo in der Datei bei einem Konto beide Seiten,
+    sind es Bewegungen, keine Salden – dann zählt nichts daraus, und die Spalten sind genannt. (umgesetzt in 3.18.408)
 - **Steuer und Buchhaltung ein Menüpunkt** (Vorschlag des Nutzers als Frage, 2026-12-26: „Steuer und Buchhaltung liegt ja schon nah
   beisammen … Lässt sich das irgendwie zusammenfügen?“; Zuschnitt, Name und Symbol von Claude entschieden, vom Nutzer noch nicht
   bestätigt – auf Wunsch zurückzunehmen): „Steuer & Buchhaltung“ statt zweier Menüpunkte, mit einer Reiterleiste –
@@ -2479,7 +2482,6 @@ Herleitung, Stand, Quelle und Vorjahr, nur für Zeiträume, die die Dateien bele
 Nettofinanzschulden für den Firmenwert liefert `Books.worth` (`valuation.py`).
 Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht der Gesellschaft je Posten Buchhaltung minus Konten in
 MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
-Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
