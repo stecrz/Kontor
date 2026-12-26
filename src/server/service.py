@@ -5520,7 +5520,7 @@ class App:
 
         def shown(r: dict) -> dict:
             s = now[r["id"]]
-            return {"name": r["p"].get("name") or r["name"], "more": bool(r["p"].get("more")), "iban": r["p"].get("iban") or "", "words": r["p"].get("purpose") or [],
+            return {"name": r["p"].get("name") or r["name"], "more": bool(r["p"].get("more") or r["p"].get("iban")), "iban": r["p"].get("iban") or "", "words": r["p"].get("purpose") or [],
                     "sign": r["p"].get("sign") or 0, "areas": [names[a] for a in r["areas"] if a in names], "hits": s["hits"], "open": len(s["open"]),
                     "rest": s["rest"], "clash": len(s["clash"]), "split": len(s["split"]), "rows": rows(s["clash"] or s["open"])}
         return {"rules": [dict(shown(r), id=r["id"], category=r["k"], made=r["made"], on=r["on"], entered=len(entered.get(r["id"], [])),

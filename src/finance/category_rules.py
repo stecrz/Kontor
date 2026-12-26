@@ -64,6 +64,18 @@ def pattern(p: Any) -> Optional[dict]:
     return out
 
 
+def fits(p: dict, t: Tx) -> bool:
+    """Does a rule match a transaction -- narrower than MoneyMoney's search (categorize._matches: the words anywhere in the name):
+    the name starts with them, each a whole word ("Rewe" is neither "Zum Rewe" nor "Rewerk"), and without an IBAN one that does not
+    go on ("more") is the whole name."""
+    if not categorize._matches(p, t):
+        return False
+    if not p.get("name"):
+        return True
+    want, name = p["_name"], categorize._tokens(categorize._txt(t)[0])
+    return name == want or bool(p.get("more") or p.get("iban")) and name[:len(want)] == want
+
+
 def listed(d: dict) -> List[dict]:
     """Your rules, in the order made -- one that is not whole (a file changed by hand) is left out and never runs."""
     out, ids = [], set()
@@ -84,7 +96,7 @@ def listed(d: dict) -> List[dict]:
 def covered(rules: List[dict], proposal: dict, by_id: Dict[int, Tx], area_of: Dict[str, str]) -> bool:
     """Does one of your rules already say what a proposal says -- the category, for every transaction it comes from?"""
     mine = [by_id[i] for i in proposal["mine"] if i in by_id]
-    return any(r["k"] == proposal["category"] and all(str(area_of.get(t.account_uuid)) in r["areas"] and categorize._matches(r["p"], t) for t in mine)
+    return any(r["k"] == proposal["category"] and all(str(area_of.get(t.account_uuid)) in r["areas"] and fits(r["p"], t) for t in mine)
                for r in rules)
 
 
@@ -107,7 +119,7 @@ def draft(proposal: dict, ledger: Ledger, area_of: Dict[str, str], cat_id: str =
             return None
         p["purpose"] = words
     whole = pattern(p)
-    if whole is None or not all(categorize._matches(dict(whole), t) for t in mine):
+    if whole is None or not all(fits(dict(whole), t) for t in mine):
         return None
     return {"id": "0" * 12, "p": whole, "k": norm_cat(proposal["category"]), "u": cat_id, "name": str(proposal.get("name") or "")[:80],
             "areas": areas, "made": "", "on": True, "fine": []}
@@ -116,7 +128,7 @@ def draft(proposal: dict, ledger: Ledger, area_of: Dict[str, str], cat_id: str =
 def _own_words(p: dict, mine: List[Tx], ids: Set[int], ledger: Ledger) -> List[str]:
     """Up to two words all of yours have in the purpose and (nearly) no other booking of that counterparty: told apart only where
     there are others to compare with -- else "Einkauf" says as much as the shop's name."""
-    others = [categorize._txt(t)[1] for t in ledger.txs if t.id > 0 and t.id not in ids and categorize._matches(p, t)]
+    others = [categorize._txt(t)[1] for t in ledger.txs if t.id > 0 and t.id not in ids and fits(p, t)]
     if len(others) < 3:
         return []
     common = set.intersection(*(categorize._txt(t)[1] for t in mine))
@@ -251,22 +263,22 @@ def look(d: dict, ledger: Ledger, banks: Optional[set], area_of: Dict[str, str],
     wanted: Dict[int, List[dict]] = {}
     for t, area in _candidates(ledger, banks, area_of):
         iban = (t.counter_iban or "").replace(" ", "").upper()
-        fits = [r for r in by_iban.get(iban, []) + named if area in r["areas"] and categorize._matches(r["p"], t)]
-        if not fits:
+        hits = [r for r in by_iban.get(iban, []) + named if area in r["areas"] and fits(r["p"], t)]
+        if not hits:
             continue
         cat = categorize.effective(d, t)[0]
-        for r in fits:
+        for r in hits:
             res = out[r["id"]]
             res["hits"] += 1
             if cat and cat != r["k"] and t.id not in r["fine"]:
                 res["clash"].append(t.id)
                 res["rest"] = res["rest"] or "clash"
         if not cat and t.id not in skip and str(t.id) not in d["assignment"] and str(t.id) not in conflicts and not seen(d, t):
-            wanted[t.id] = fits
-    for tid, fits in wanted.items():
-        ready = [r for r in fits if r["id"] not in tried and r["on"] and out[r["id"]]["rest"] != "gone"]    # (one that rests over a clash still has its say)
+            wanted[t.id] = hits
+    for tid, hits in wanted.items():
+        ready = [r for r in hits if r["id"] not in tried and r["on"] and out[r["id"]]["rest"] != "gone"]    # (one that rests over a clash still has its say)
         cats = {r["k"] for r in ready}
-        for r in fits:
+        for r in hits:
             if r["id"] in tried and not cats and not out[r["id"]]["rest"]:
                 out[r["id"]]["open"].append(tid)
         for r in ready:

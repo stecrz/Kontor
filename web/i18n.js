@@ -1583,7 +1583,7 @@ const I18N = {
 "kr_deine":["Deine Regeln", "Your rules"],
 "kr_vorschlaege":["Vorschläge", "Proposals"],
 "kr_name_beginnt":["Name beginnt mit „{0}“", "Name starts with “{0}”"],
-"kr_name_ist":["Name enthält „{0}“", "Name contains “{0}”"],
+"kr_name_ist":["Name ist „{0}“", "Name is “{0}”"],
 "kr_worte":["Zweck enthält {0}", "Purpose contains {0}"],
 "kr_und":[" und ", " and "],
 "kr_ausgaben":["nur Ausgaben", "expenses only"],

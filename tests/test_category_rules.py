@@ -153,8 +153,15 @@ class Running(unittest.TestCase):
         self.assertTrue(C.follow_renamed(self.d, {"alt": "Leben / Essen"}))
         self.assertEqual((R.listed(self.d)[0]["k"], look(self.d, led, usable={"Leben / Essen"}, ids_of={"Leben / Essen": "alt"})[rid]["open"]), ("Leben / Essen", [1]))
 
+    def test_a_name_is_the_name_or_how_it_starts(self):
+        """Nobody looks at what a rule catches later: the words anywhere in a name (MoneyMoney's name:"…") are not enough."""
+        fits = lambda name, of="", **p: R.fits(R.pattern(dict({"name": "Rewe"}, **p)), tx(1, name, iban=of))
+        self.assertEqual([fits(n) for n in ("Rewe", "REWE", "Rewe Markt", "Zum Rewe", "Rewerk")], [True, True, False, False, False])
+        self.assertEqual([fits(n, more=True) for n in ("Rewe", "REWE Markt 12", "Zum Rewe", "Rewerk")], [True, True, False, False])
+        self.assertEqual([fits(n, IBAN, iban=IBAN) for n in ("Rewe Markt", "Zum Rewe")], [True, False])
+
     def test_two_rules_that_disagree_enter_nothing(self):
-        a, b = self.rule(), self.rule("Haushalt", name="Kiosk am Markt")
+        a, b = self.rule(name="Kiosk", more=True), self.rule("Haushalt", name="Kiosk am Markt")
         led = world([tx(1, "Kiosk am Markt"), tx(2, "Kiosk")])
         now = look(self.d, led)
         self.assertEqual((now[a]["open"], now[b]["open"], now[a]["split"], now[b]["split"]), ([2], [], [1], [1]))
@@ -162,7 +169,7 @@ class Running(unittest.TestCase):
         self.assertEqual(look(self.d, led)[a]["open"], [1, 2])
         # the same category twice: entered once
         self.d["auto"] = []
-        a, b = self.rule(), self.rule("Essen", name="Kiosk am Markt")
+        a, b = self.rule(name="Kiosk", more=True), self.rule("Essen", name="Kiosk am Markt")
         now = look(self.d, led)
         self.assertEqual((now[a]["open"], now[b]["open"]), ([1, 2], []))
 
@@ -397,7 +404,7 @@ class RandomWorlds(unittest.TestCase):
 
     def world(self, rnd):
         C._TXT.clear()
-        parties = [("Kiosk", ""), ("Kiosk am Markt", ""), ("Bäckerei Ähre", ""), ("Stadtwerke", IBAN), ("Hausverwaltung", IBAN), ("PayPal Europe", "DE02100100100006820102"), ("", "")]
+        parties = [("Kiosk", ""), ("Kiosk am Markt", ""), ("Zum Kiosk", ""), ("Kioskbedarf", ""), ("Bäckerei Ähre", ""), ("Stadtwerke", IBAN), ("Hausverwaltung", IBAN), ("PayPal Europe", "DE02100100100006820102"), ("", "")]
         cats, words = ["Essen", "Wohnen / Strom", "Wohnen / Miete", "Freizeit"], ["miete", "strom", "abschlag", "einkauf", "danke"]
         nr, txs = [0], []
 
@@ -467,8 +474,7 @@ class RandomWorlds(unittest.TestCase):
         """Does the transaction fit -- reckoned on its own, word by word."""
         fold = lambda s: s.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
         name, want = fold(t.name).split(), fold(p.get("name") or "").split()
-        hit = any(name[i:i + len(want) - 1] == want[:-1] and (name[i + len(want) - 1].startswith(want[-1]) if p.get("more") else name[i + len(want) - 1] == want[-1])
-                  for i in range(len(name) - len(want) + 1)) if want else True
+        hit = not want or name == want or (" ".join(name) + " ").startswith(" ".join(want) + " ") and bool(p.get("more") or p.get("iban"))
         return hit and (not p.get("iban") or t.counter_iban == p["iban"]) and all(w in fold(t.purpose).split() for w in p.get("purpose") or []) \
             and (not p.get("sign") or (t.amount < 0) == (p["sign"] < 0))
 
