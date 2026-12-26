@@ -4838,6 +4838,7 @@ const I18N = {
 "ki_zu_gross_frage":["„{0}“ braucht mehr Arbeitsspeicher, als dieser Mac dafür frei hat ({1}). Es läuft dann sehr langsam oder startet nicht. Trotzdem laden?", "“{0}” needs more RAM than this Mac has to spare ({1}). It will run very slowly or not start. Download anyway?"],
 "s_ki_passt_nicht":["Dieses Modell (%s GB) passt nicht in den Arbeitsspeicher dieses Macs (%s GB). Wähle unter Einstellungen → KI-Assistent ein kleineres.", "This model (%s GB) does not fit into this Mac's RAM (%s GB). Choose a smaller one under Settings → AI assistant."],
 "ki_tool_get_tax":["Liest die Steuerübersicht", "Reads the tax overview"],
+"ki_tool_get_company_books":["Liest die Buchhaltung", "Reads the bookkeeping"],
 "ki_tool_get_real_estate":["Liest die Immobilien", "Reads the properties"],
 "ki_tool_get_status":["Sieht nach, was offen ist", "Checks what is open"],
 "s_ki_denken_ende":["Genug überlegt – ich antworte jetzt mit dem, was ich habe.", "Enough thinking – I answer now with what I have."],

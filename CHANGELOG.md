@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.388 (2026-12-26 04:22)
+- Assistent: liest Kennzahlen, Bilanz, GuV und Posten ohne Bankkonto aus der Buchhaltung einer Gesellschaft
+
 ## 3.18.387 (2026-12-26 03:57)
 - Abgleich: Bei sehr vielen Umsätzen etwa dreimal so schnell – zerlegt wird nur noch, was sich in MoneyMoney geändert hat
 
