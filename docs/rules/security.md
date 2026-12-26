@@ -25,6 +25,15 @@ Dateien: hand_queue.py, service.py (book_by_hand, flush_by_hand), core.py (write
   schrieb (Nummer auf der Platte, `by-hand-id.json`): Nichts darin wird von selbst gebucht (`check`, vor jeder Änderung der Datei) – es kann längst gebucht sein.
 - Zurücksetzen löscht beide Dateien. Verschlüsselt wie alle Daten; vor der Anmeldung liest und bucht nichts. Nie in der Demo.
 
+## Kategorieregeln
+Dateien: `category_rules.py`, `categorize.py` (`rule_proposals`, `set_waiting`), `mm_categories.py` (`write`), `service.py` (`apply_rules`, `rule_change`, `rules_view`).
+- Regeln, nach denen Kontor selbst eine Kategorie einträgt: nur aus einem Vorschlag, den Kontor aus den eigenen Zuordnungen des Nutzers ableitet (was eine Regel eintrug, zählt nicht als Zuordnung), und nur nach seinem Klick (Halten; vom hinzugefügten iPhone mit Face ID, nie von einem Gerät, das nur liest). Die Seite nennt nur den Schlüssel des Vorschlags – was eine Regel trifft, leitet Kontor selbst her, nie die Anfrage. Der Assistent hat dafür kein Werkzeug.
+- Eine Regel ohne Gegenpartei (IBAN ab 8 Zeichen oder Name ab 3 Buchstaben) gibt es nicht (`pattern`): eine beschädigte oder von Hand geänderte Datei macht nie eine Regel für alles. Enger als der Ausdruck für MoneyMoney (`draft`): IBAN und Name, nur in den Bereichen der eigenen Zuordnungen, bei Zahlungsdiensten nur mit einem Wort, das den Händler unterscheidet – sonst keine Regel.
+- Eingetragen wird nur in gebuchte Umsätze von Bankkonten ohne Kategorie, ohne wartende Änderung und ohne Konflikt, nie in Umbuchungen (deshalb erst nach dem Bericht, der sie kennt), über denselben Weg wie alles andere (`set_waiting` mit `only_empty`: direkt vorher neu gelesen; steht dort irgendeine Kategorie, bleibt sie). Jeder Umsatz höchstens einmal (`rules_seen`): Zurückgenommenes, Verworfenes und in MoneyMoney Geleertes trägt keine Regel wieder ein.
+- Eine Sicherung schaltet nie eine Regel ein (`restored`): Nur was hier schon genauso läuft, läuft weiter; jede andere kommt ausgeschaltet. Was hier keine Regel mehr anfasst, bleibt so.
+- Sie ruht von selbst (Kategorie weg; passender Umsatz mit anderer Kategorie), bis der Nutzer entscheidet; widersprechen sich zwei, trägt keine ein. Aus oder gelöscht: auch was noch wartet, wird verworfen.
+- Jeder Eintrag steht mit seiner Regel unter Eingetragen und lässt sich dort zurücknehmen; das Protokoll nennt nur Anzahlen, nie Regel, Name oder Kategorie.
+
 ## Assistent
 Dateien: assistant.py, llm_local.py, receipt_text.py, table_text.py, pdf_tables.py, einvoice_read.py
 

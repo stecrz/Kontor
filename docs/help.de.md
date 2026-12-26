@@ -434,10 +434,10 @@ Alle Zahlen sind dieselben wie auf den Seiten. Ist ein Stand unbekannt – etwa 
 | In MoneyMoney | In Kontor |
 |---|---|
 | Kategorien anlegen und umbenennen | zuordnen, was noch keine Kategorie hat – Kontor trägt es in MoneyMoney ein |
-| feste Regeln (Einstellungen der Kategorie → Regeln) | Regeln vorschlagen, die du dort einfügst |
+| feste Regeln (Einstellungen der Kategorie → Regeln) | [eigene Regeln](#categories-rules), die du einmal bestätigst – oder Vorschläge, die du in MoneyMoney einfügst |
 | | festlegen, in welcher Position des Cashflows eine Kategorie zählt ([Cashflow-Positionen](#categories-positions), oben rechts auf der Seite verlinkt) |
 
-Die Seite hat vier Reiter: **Offen** (was noch keine Kategorie hat), **Auffällig** (Kategorien, die nicht zu Kontors Vorschlägen passen), **Regeln für MoneyMoney** und **Eingetragen** (was Kontor in MoneyMoney eingetragen hat).
+Die Seite hat vier Reiter: **Offen** (was noch keine Kategorie hat), **Auffällig** (Kategorien, die nicht zu Kontors Vorschlägen passen), **Regeln** (wonach Kontor selbst zuordnet) und **Eingetragen** (was Kontor in MoneyMoney eingetragen hat).
 
 **Offen** zeigt alle Umsätze deiner Bankkonten ohne Kategorie in MoneyMoney, nach Gegenpartei gruppiert (Darlehen, Beteiligungen und andere Konten zählen nach ihrer Position, nicht nach Kategorie). Die Filter stehen oben in einer Leiste: **Bereiche**, **Zeitraum** und **Betrag** als Knöpfe, die zeigen, was gerade gilt („Alle Bereiche“, „2026“, „Alle Beträge“) – ein Klick öffnet die Auswahl darunter –, daneben die Farben der Vorschläge ([Vorschläge](#categories-suggestions)).
 
@@ -494,14 +494,27 @@ Unter **Kategorisieren → Auffällig** stehen oben Zahlungen, die du dir ansehe
 **Umsätze ▾** zeigt die Zahlungen, um die es geht. **In Ordnung** nimmt die Zeile dauerhaft aus der Liste; steigt der Betrag später noch einmal, erscheint er neu. Geprüft werden die Bankkonten der Bereiche, die du unter Offen angehakt hast. An deinen Umsätzen ändert Kontor dabei nichts. Ausschalten: **Einstellungen → Allgemein**.
 
 <a id="categories-rules"></a>
-### Regeln für MoneyMoney
+### Regeln
 
-Kategorieregeln: Ordnest du eine Gegenpartei mehrmals in Kontor zu, hat MoneyMoney dafür offenbar keine Regel. Kontor schlägt sie unter Kategorisieren → Regeln für MoneyMoney vor – in MoneyMoneys Schreibweise, zum Beispiel `name:"Baumarkt*"` oder `remote_account:"DE…" AND purpose:"miete"`. Hat dieselbe Gegenpartei auch andere Kategorien, nimmt Kontor Wörter aus dem Verwendungszweck oder die Richtung der Zahlung dazu; vorgeschlagen wird nur, was keinen Umsatz einer anderen Kategorie trifft. Ausdruck kopieren, in MoneyMoney in den Einstellungen der Kategorie unter Regeln einfügen und „Nur auf noch nicht kategorisierte Umsätze anwenden“ wählen – dann „Erledigt“.
+Mit einer Kategorieregel kannst du Umsätze automatisch zuordnen lassen: Ordnest du eine Gegenpartei mehrmals in Kontor gleich zu, schlägt Kontor sie unter Kategorisieren → Regeln vor. Vorgeschlagen wird nur, was keinen Umsatz einer anderen Kategorie trifft; hat dieselbe Gegenpartei auch andere Kategorien, kommen Wörter aus dem Verwendungszweck oder die Richtung der Zahlung dazu. Dann hast du die Wahl:
+
+- **Automatisch eintragen** (gedrückt halten): Du bestätigst die Regel einmal, ab dann trägt Kontor die Kategorie selbst ein – sofort bei den passenden Umsätzen ohne Kategorie („Umsätze ▾“ zeigt sie dir vorher) und nach jedem Abgleich bei neuen.
+- **Für MoneyMoney kopieren**: Stattdessen legst du die Regel in MoneyMoney an – Ausdruck kopieren, dort in den Einstellungen der Kategorie unter Regeln einfügen und „Nur auf noch nicht kategorisierte Umsätze anwenden“ wählen, dann hier **Erledigt**. MoneyMoneys Schreibweise ist zum Beispiel `name:"Baumarkt*"` oder `remote_account:"DE…" AND purpose:"miete"`.
+
+Was eine Regel von Kontor darf, ist eng begrenzt:
+
+- Sie füllt nur Umsätze deiner Bankkonten **ohne Kategorie**. Eine vorhandene Kategorie ersetzt sie nie, Umbuchungen fasst sie nicht an.
+- Sie gilt nur in den **Bereichen**, in denen du die Gegenpartei zugeordnet hast – die Kategorie deiner privaten Telefonrechnung landet nicht bei der GmbH.
+- Jeden Umsatz fasst sie **höchstens einmal** an: Nimmst du einen Eintrag zurück oder leerst du die Kategorie in MoneyMoney, bleibt es so.
+- Sie **ruht** von selbst, wenn es ihre Kategorie in MoneyMoney nicht mehr gibt oder ein passender Umsatz eine andere Kategorie hat. Die Übersicht sagt es dir. „Weiterlaufen lassen“ macht diese Umsätze zu Ausnahmen. Widersprechen sich zwei Regeln, trägt keine etwas ein.
+- Bei Zahlungsdiensten (PayPal, Klarna …) stehen viele Händler unter einem Namen. Eine eigene Regel bietet Kontor dort nur an, wenn ein Wort im Verwendungszweck den Händler sicher unterscheidet.
+
+Unter **Deine Regeln** schaltest du jede Regel aus und wieder ein oder löschst sie; Eingetragenes bleibt. Aus einer Sicherung kommen Regeln, die hier nicht schon laufen, ausgeschaltet. „12 eingetragen“ öffnet genau diese Umsätze unter [Eingetragen](#categories-write-back) – dort machst du einzelne oder alle rückgängig.
 
 <a id="categories-write-back"></a>
 ### In MoneyMoney eintragen und rückgängig machen
 
-Einen Schalter dafür gibt es nicht: Dein Klick auf „Zuordnen“ ist die Freigabe – Kontor trägt nur ein, was du selbst zuordnest, und nie von sich aus. Eingetragen wird im Hintergrund: Deine Zuordnung zählt in Kontor sofort, du arbeitest weiter, und Kontor schreibt sie nach MoneyMoney, sobald es läuft – ist MoneyMoney geschlossen oder gesperrt, wartet sie und wird wenige Sekunden, nachdem du MoneyMoney öffnest und entsperrst, eingetragen – ohne Abgleich. Antwortet MoneyMoney nicht (etwa weil dort ein Dialog offen ist), versucht Kontor es nach zwei Minuten wieder. Sicherungen:
+Einen Schalter dafür gibt es nicht: Dein Klick auf „Zuordnen“ ist die Freigabe – Kontor trägt nur ein, was du selbst zuordnest oder was eine [Regel](#categories-rules) sagt, die du bestätigt hast (in der Liste mit „Regel“ gekennzeichnet). Eingetragen wird im Hintergrund: Deine Zuordnung zählt in Kontor sofort, du arbeitest weiter, und Kontor schreibt sie nach MoneyMoney, sobald es läuft – ist MoneyMoney geschlossen oder gesperrt, wartet sie und wird wenige Sekunden, nachdem du MoneyMoney öffnest und entsperrst, eingetragen – ohne Abgleich. Antwortet MoneyMoney nicht (etwa weil dort ein Dialog offen ist), versucht Kontor es nach zwei Minuten wieder. Sicherungen:
 
 - Kontor setzt nur das Kategoriefeld eines Umsatzes; Beträge, Daten und Löschen sind damit nicht möglich.
 - Direkt vor dem Schreiben liest Kontor den Umsatz neu aus MoneyMoney und schreibt nur, wenn er unverändert ist und noch zeigt, was beim Zuordnen dort stand (oder was Kontor selbst seitdem eingetragen hat). Hast du ihn inzwischen in MoneyMoney geändert, schreibt Kontor nichts – er erscheint unter [Konflikte](#categories-conflicts).

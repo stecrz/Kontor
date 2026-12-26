@@ -4,7 +4,8 @@
 * What has no category in MoneyMoney you assign in Kontor (Zuordnen); Kontor writes it into MoneyMoney right away (only the
   category field, see mm_categories) -- at the Mac directly, from elsewhere at the next sync at the Mac. Until it is written
   the assignment waits in Kontor (assignment: {"k": path, "p": 1, "t": the transaction as you saw it}) and counts already.
-* Kontor never assigns by itself: patterns learned from your categories are only suggestions.
+* Kontor never assigns by itself: patterns learned from your categories are only suggestions -- only a rule you confirmed
+  with a click runs by itself (category_rules).
 * Fixed rules belong in MoneyMoney (settings of a category); Kontor proposes them in MoneyMoney's search syntax.
 * MoneyMoney's default category ("Unkategorisiert") counts as none.
 
@@ -174,7 +175,8 @@ def follow_renamed(d: dict, now_at: Dict[str, str]) -> bool:
     old name meanwhile; so does the category MoneyMoney showed when you assigned ("ou" for "o"). Without the id, or with the
     category gone: the path stays as it is. True when something changed."""
     changed = False
-    for z in list((d.get("assignment") or {}).values()) + list((d.get("conflicts") or {}).values()):
+    auto = d.get("auto") if isinstance(d.get("auto"), list) else []          # (your rules' categories, too: category_rules)
+    for z in list((d.get("assignment") or {}).values()) + list((d.get("conflicts") or {}).values()) + auto:
         if not isinstance(z, dict):
             continue
         for key, idk in (("k", "u"), ("o", "ou")):
@@ -194,14 +196,15 @@ def tx_sig(t: Tx) -> list:
 
 def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = False, by_id: Optional[Dict[int, Tx]] = None,
                 cat_id: str = "", expect: Optional[Dict[int, str]] = None, expect_ids: Optional[Dict[str, str]] = None,
-                undo: bool = False) -> int:
+                undo: bool = False, rule: str = "") -> int:
     """Your assignment, to be written into MoneyMoney ('' takes back what still waits) -- the newest decision for a transaction
     replaces one that still waits. only_empty ("e"): from the assistant's card -- written, also later, only where MoneyMoney
     shows no category at all. by_id (the transactions Kontor holds, by their number): only these are set waiting, each with what
     it looks like ("t", tx_sig) -- it is entered later only while it still is that transaction. cat_id ("u"): the category's id
     in MoneyMoney, so the assignment follows a category renamed or moved there meanwhile. expect ("o"): transaction -> what
     MoneyMoney showed when you assigned (none: not kept) -- written only while it still shows that (expected); expect_ids
-    ("ou"): that category's id by its path, to follow it as well. undo: it takes Kontor's entry back. "time": when you assigned.
+    ("ou"): that category's id by its path, to follow it as well. undo: it takes Kontor's entry back. rule ("r"): the rule of yours it
+    comes from (category_rules). "time": when you assigned.
     Returns how many were set (or taken back)."""
     path = norm_cat(path)
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -217,6 +220,8 @@ def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = Fa
                 z["e"] = 1
             if undo:
                 z["undo"] = 1
+            if rule:
+                z["r"] = rule
             if by_id is not None:
                 z["t"] = tx_sig(by_id[tid])
             if cat_id:
@@ -1767,7 +1772,8 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
     (written into MoneyMoney by Kontor, or still waiting) -- MoneyMoney's rules evidently did not catch them. The rule is the
     counterparty (IBAN, else the start of the name); where the same counterparty also has other categories, words of the
     purpose (or the direction of the payment) that only this category has. Proposed only if it catches nothing of another
-    category. assignable: categories that exist in MoneyMoney (others are left out)."""
+    category. assignable: categories that exist in MoneyMoney (others are left out). p, mine: what it matches and your transactions,
+    for a rule Kontor runs itself (category_rules.draft)."""
     by_id = {t.id: t for t in ledger.txs if t.id > 0 and t.booked and not own_booking(t)}
     cats = {i: effective(d, t)[0] for i, t in by_id.items()}
     cat_of = lambda t: cats.get(t.id, "")
@@ -1775,11 +1781,13 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
     chosen: Dict[Tuple[str, str], List[Tx]] = defaultdict(list)            # (counterparty, category) -> your transactions
     for tid, w in (written or {}).items():
         t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
+        if w.get("r"):
+            continue                                # a rule of yours entered it (category_rules): no assignment of yours
         if t is not None and mm_of(t) and mm_of(t) == norm_cat(w.get("new") or "") and not pending(d["assignment"].get(tid), t):
             chosen[(_party(t), mm_of(t))].append(t)
     for tid, z in d["assignment"].items():
         t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
-        if t is not None and pending(z, t) and not z.get("undo") and target(z):        # (taking back is no choice of a category)
+        if t is not None and pending(z, t) and not z.get("undo") and not z.get("r") and target(z):        # (taking back is no choice of a category)
             chosen[(_party(t), z["k"])].append(t)
     by_party: Dict[str, List[Tx]] = defaultdict(list)
     by_iban: Dict[str, List[Tx]] = defaultdict(list)
@@ -1838,6 +1846,7 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
         if key in done or any(o["key"] == key for o in out) or (mm_of(latest) == cat and str(latest.id) not in (written or {})):
             continue                                # dismissed, twice, or the newest one MoneyMoney categorized itself: rule exists
         out.append({"key": key, "category": cat, "phrase": ausdruck, "name": mine[0].name[:80],
+                    "p": {k: v for k, v in p.items() if not k.startswith("_")}, "mine": sorted(t.id for t in mine),
                     "yours": len(mine), "hits": len(hits), "open": sum(1 for t in hits if not cat_of(t))})
     out.sort(key=lambda x: (-x["open"], -x["yours"], x["category"]))
     _keep_only(_TXT, ledger)

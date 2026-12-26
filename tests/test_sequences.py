@@ -43,6 +43,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
+import category_rules                 # noqa: E402
 from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
 import core                           # noqa: E402
@@ -201,6 +202,8 @@ class Sequence:
         self.back_rnd = random.Random("back %d" % seed)         # its own as well: back to Kontor at the Mac, a fetch without news
         self.race_rnd = random.Random("meanwhile %d" % seed)    # its own as well: a small change of the settings while a sync runs
         self.plan_rnd = random.Random("planning %d" % seed)     # its own as well: values of the planning, on rows called after an account
+        self.auto_rnd = random.Random("rules for categories %d" % seed)     # (its own: the numbers' sequences stay as they were)
+        self.auto = {}                                                      # rule -> (its categories, what it matches)
         self.undo_rnd = random.Random("planning undone %d" % seed)     # ... and which of them are taken back
         self.planned = {}                           # (area, section, account, kind) -> (month, the value typed in)
         self.rule_rnd = random.Random("planning settings %d" % seed)   # its own as well: the planning's rules, events, rates, values of any row
@@ -324,6 +327,21 @@ class Sequence:
                 if isinstance(i, int) and not isinstance(i, bool):
                     self.mine.add(i)
                     self.chosen.setdefault(i, set()).add(str(cat or ""))        # (as typed: compared in check_writes)
+
+    def auto_rules(self):
+        """Kategorisieren -> Regeln: a proposal confirmed, a rule switched, let go on, removed -- and what makes no sense."""
+        code, r = self.call("/api/categories/proposals")
+        self.t.assertEqual(code, 200, r)
+        rnd, able, mine = self.auto_rnd, [p["key"] for p in r["proposals"] if p.get("auto")], [x["id"] for x in r.get("rules") or []]
+        body = rnd.choice([{"add": rnd.choice(able)} if able else {}] * 3 + [{"id": rnd.choice(mine), "on": rnd.random() < 0.6} if mine else {"on": True},
+                          {"id": rnd.choice(mine), "go_on": True} if mine else {"go_on": 1}, {"id": rnd.choice(mine), "remove": True} if mine else {"remove": True},
+                          {"add": rnd.choice([None, "x", 5, ["a"], {"p": {}}])}, {"id": rnd.choice([None, -1, "0" * 12]), "on": "ja"}])
+        self.note("rule for categories %s" % str(body)[:80])
+        code, got = self.call("/api/categories/rules", body)
+        self.t.assertIn(code, (200, 400), got)
+        if body.get("add") in able:
+            self.t.assertEqual(code, 200, got)
+        self.done_writing()
 
     def undo(self):
         code, r = self.call("/api/categories/written")
@@ -634,9 +652,18 @@ class Sequence:
         c = categorize.norm_cat(as_read(str(cat or "")) if mm else str(cat or ""))
         return "" if c in self.none else c
 
+    def named(self, p):
+        """The transactions of the counterparty a rule names (plainly: the name's words, the IBAN)."""
+        words = categorize._fold(p.get("name") or "").split()
+        with self.w.lock:
+            return {x["id"] for x in self.w.txs if all(w in categorize._fold(as_read(str(x.get("name") or ""))) for w in words)
+                    and (not p.get("iban") or str(x.get("accountNumber") or "").replace(" ", "").upper() == p["iban"])}
+
     def check_writes(self, sync):
         """What reached MoneyMoney since the last look: categories only on your transactions (one you chose or one it had
         before), bookings only into accounts without a bank -- and only in a sync."""
+        for r in category_rules.listed(categorize.load(self.run.app.store)):          # (each category a rule had: renamed in MoneyMoney, it follows)
+            self.auto.setdefault(r["id"], (set(), r["p"]))[0].add(r["k"])
         written = [x for b in self.bridges for x in b.written]
         new, self.seen_written = written[self.seen_written:], len(written)
         offline = {a["uuid"] for a in self.w.accounts if not a["group"] and not a.get("iban") and not a.get("portfolio")}
@@ -644,6 +671,10 @@ class Sequence:
         for x in new:
             if x[0] == "set":
                 tid, cat = int(x[1]), self.plain(paths.get(x[2] or "", x[2] or ""))
+                # a rule you confirmed: its category, only for the counterparty it names and only where there was none
+                if any(cat in {self.plain(k, mm=False) for k in ks} and tid in self.named(p) and "" in {self.plain(c) for c in self.cats.get(tid, {""})}
+                       for ks, p in self.auto.values()):
+                    continue
                 self.t.assertIn(tid, self.mine, "a category on a transaction you did not assign: %s" % (x,))
                 # (one you chose: as the pages write it -- or, typed with MoneyMoney's backslashes, as MoneyMoney writes it: mm_categories.resolve)
                 ok = {self.plain(c) for c in self.cats.get(tid, set())} | {self.plain(c, mm="\\" in c) for c in self.chosen.get(tid, set())}
@@ -1517,6 +1548,9 @@ class Sequence:
                     self.check_receipts()
                 if self.queue_rnd.random() < 0.15:
                     self.write_queue()
+                    self.check()
+                if self.auto_rnd.random() < 0.25:
+                    self.auto_rules()
                     self.check()
                 if self.back_rnd.random() < 0.15:
                     self.check(sync=self.back_to_kontor())

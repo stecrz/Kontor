@@ -399,9 +399,9 @@ Per counterparty, **your category** stands beside **Kontor's suggestion** (point
 **Categorise → Unusual** starts with payments worth a look: a regular amount that went up, something paid twice, a regular income that did not come, a payment far higher than ever before; **All right** takes one off the list.
 
 <a id="categories-rules"></a>
-### Rules for MoneyMoney
+### Rules
 
-Category rules: if you assign a counterparty several times in Kontor, MoneyMoney evidently has no rule for it. Kontor proposes one under Categorise → Rules for MoneyMoney – in MoneyMoney's syntax, for example `name:"Baumarkt*"` or `remote_account:"DE…" AND purpose:"miete"`. If the same counterparty also has other categories, Kontor adds words of the purpose or the direction of the payment; it proposes only what matches no transaction of another category. Copy the expression, paste it in MoneyMoney into the settings of the category under rules and choose to apply it only to uncategorised transactions – then “Done”.
+Confirm a proposed rule once with **Enter automatically** and Kontor enters the category by itself from now on – only where there is none, switched off or undone at any time. Or add the rule in MoneyMoney instead: if you assign a counterparty several times in Kontor, MoneyMoney evidently has no rule for it. Kontor proposes one under Categorise → Rules – in MoneyMoney's syntax, for example `name:"Baumarkt*"` or `remote_account:"DE…" AND purpose:"miete"`. If the same counterparty also has other categories, Kontor adds words of the purpose or the direction of the payment; it proposes only what matches no transaction of another category. Copy the expression, paste it in MoneyMoney into the settings of the category under rules and choose to apply it only to uncategorised transactions – then “Done”.
 
 <a id="categories-write-back"></a>
 ### Entering in MoneyMoney and taking back
