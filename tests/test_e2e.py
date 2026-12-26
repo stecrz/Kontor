@@ -16635,6 +16635,50 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_property_statement_former_partner(self):
+        """Rechnung with other partners before: a former one has a row of the years it was taxed, none of later ones; the rows add
+        up to the tax. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "property_account": F.uid("ga.immo") + " | Immobilie Parkweg",
+                               "loan_accounts": {}, "calcs": [{"id": "k", "name": "Basis", "active": True, "inputs": GA_EINGABEN}]}]
+        area = next(a for a in cfg["areas"] if a["id"] == F.uid("ga"))
+        two = lambda a, b: [{"name": "Ich", "share_percent": 50, "tax_rate_percent": 42, "me": True}, {"name": a, "share_percent": 50, "tax_rate_percent": b}]
+        area.update(form="asset_partnership", partners=two("Berta", 30), partners_before=[{"until": "2024-12-31", "partners": two("Carl", 20)}])
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        row = "k => { const r = [...document.querySelectorAll('table.iy tbody tr')].find(r => r.cells[0].innerText.trim().startsWith(k)); return r && [...r.cells].slice(1).map(c => c.innerText.trim()); }"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                for phone in (False, True):
+                    pg = b.new_context(**({"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True, "color_scheme": "dark"} if phone else
+                                          {"viewport": {"width": 1400, "height": 900}})).new_page()
+                    pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url + "#properties/o1?tab=account"); self._sign_in(pg, not phone)
+                    pg.wait_for_selector("[data-ex='properties.account'] table.iy")
+                    whole, me, berta, carl = (pg.evaluate(row, k)[:2] for k in ("Steuer", "Ich", "Berta", "Carl"))
+                    self.assertTrue(whole[0] and carl[0] and berta[1], (whole, me, berta, carl))
+                    self.assertEqual((berta[0], carl[1]), ("\u2013", "\u2013"))
+                    n = lambda x: 0.0 if x == "\u2013" else float(x.replace(".", "").replace(",", "."))
+                    for k in (0, 1):
+                        self.assertAlmostEqual(n(whole[k]), n(me[k]) + n(berta[k]) + n(carl[k]), delta=1.01)      # (shown in whole euros)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_leases(self):
         """Mieter (a property's leases): a lease made with one click opens its editor; each field saved as typed, one that cannot
         be read named below it and nothing saved; Soll/Ist of this year from the tenant's payments into the area's account; an

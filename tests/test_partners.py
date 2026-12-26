@@ -176,6 +176,11 @@ class SharesOnThePages(unittest.TestCase):
         tax.build_tax(app.ledger, app.config, C.TODAY, core.bereiche_for(app.ledger, app.config), registers=regs)
         self.assertEqual((depreciation.windows(regs["w"], 2025), depreciation.at_once(regs["w"], 2025)), ([(4, 12, 3600.0)], {date(2025, 8, 5): 700.0}))
         self.assertEqual(depreciation.windows(regs["w"], 2026), [(1, 12, 4800.0)])
+        # entered by hand (900): over the same nine months -- 300 of it before the change, nothing for who had left before the purchase
+        for until, want in (("2025-06-30", [4500.0 - 300.0, 9000.0 - 600.0]), ("2025-03-31", [0.0, 13500.0 - 900.0])):
+            app = self.app(txs, area(THREE, (until, HALVES)), {"depreciation": {"Parkweg": {"2025": 900}}}, {"share": 80, "from": "2025-04", "rate": 2})
+            o = self.year(app)[0]["properties_list"]["Parkweg"]
+            self.assertEqual((o["depreciation"], o["depreciation_source"], o["split"]), (900.0, "manual", want))
 
     def test_afa_ends_and_small_assets_on_their_day(self):
         """A kitchen of 12,000 bought in April 2015 (10 years): AfA 300 in 2025, January to March -- all of it before a change after

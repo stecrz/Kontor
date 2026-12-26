@@ -9,7 +9,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from excel import Fmt, Sheet
 from i18n import tr
-from investments import tax_on
+from investments import tax_among, tax_on
 from model import norm_cat
 from rental_form import GENERAL
 from report import below, fold_text, property_branch
@@ -91,7 +91,7 @@ def booked(o: dict, shown: dict, cats: Dict[str, dict], rate_of: Callable) -> di
     out = {k: r2(v) for k, v in out.items()}
     return dict(out, spread=r2(spread), reserve=r2(hoa.get("reserve", 0.0)), recoverable=None if open_ else r2(passed), open=sorted(open_), first=first,
                 interest={k: r2(v) for k, v in (o.get("interest") or {}).items()}, depreciation=r2(-float(shown.get("depreciation") or 0.0)),
-                result=r2(float(shown.get("result") or 0.0)))
+                result=r2(float(shown.get("result") or 0.0)), among=[dict(x, tax=v) for x, v in zip(shown.get("among") or [], tax_among(shown))])
 
 
 def from_tax(forms: dict, tax: dict, config: dict, rate_of: Callable, charges: Callable[[dict], Dict[str, dict]]) -> Dict[str, dict]:
@@ -189,21 +189,26 @@ def rest_of_year(res: dict, year: int, after: str) -> Optional[Dict[str, Any]]:
 
 
 # -- the account --------------------------------------------------------------------------------------------------------------
-def taxes(cell: dict, total: Optional[float], partners: Optional[List[dict]]) -> None:
+def taxes(cell: dict, rate: Optional[float], partners: Optional[List[dict]], among: Optional[Dict[int, float]] = None, of: float = 0.0) -> None:
     """The tax on a year's result: in all (as the property's account has it) and each partner's part (share x result x rate, to
-    the cent). None: no rate is known."""
-    cell["tax"] = total
-    cell["result_after_tax"] = add(cell["result"], total)
-    if total is None or not partners:
+    the cent). None: no rate is known. A year that fell to other partners, or to other shares or rates than today's: each one's tax
+    on it as booked (among: partner's row -> tax, of the result `of`), the rest of the result at today's."""
+    if rate is None or cell["result"] is None:
+        cell["tax"], cell["result_after_tax"] = None, None
         return
-    for n, v in enumerate(to_sum([-cell["result"] * p["share"] * p["rate"] for p in partners], total)):
-        cell["partner:%d" % n] = v
+    here = r2(cell["result"] - of) if among else cell["result"]
+    total = tax_on(here, rate)
+    each = dict(enumerate(to_sum([-here * p["share"] * p["rate"] for p in partners], total))) if partners else {}
+    if among:
+        total, each = r2(total + sum(among.values())), {n: r2(each.get(n, 0.0) + among.get(n, 0.0)) for n in {*each, *among}}
+    cell["tax"], cell["result_after_tax"] = total, add(cell["result"], total)
+    cell.update({"partner:%d" % n: v for n, v in each.items()})
 
 
 def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[dict], today: str, partners: Optional[List[dict]] = None,
             rate: Optional[float] = None, vat: Optional[bool] = None, money: Optional[Dict[str, List[Tuple[str, float]]]] = None,
             whole: Optional[bool] = None, loan_accounts: Optional[Dict[str, Optional[str]]] = None, sold: Optional[str] = None,
-            general: float = 0.0, foreign: Optional[Dict[str, List[str]]] = None, since: str = "") -> dict:
+            general: float = 0.0, foreign: Optional[Dict[str, List[str]]] = None, since: str = "", own_list: bool = False) -> dict:
     """One property's account by year. im: its settings; inv: its account (investments.build); got: its parts of the tax overview
     (from_tax); res: its active calculation (core.immo_results), None without one; today: YYYY-MM-DD; partners: who is taxed on it
     ([{name, share, rate, me}], shares and rates as fractions), rate: all of them together (None: not known); vat: does its area
@@ -213,7 +218,8 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
     loan's name -> the name of its account (None: none linked); sold: the month it was sold in; general: the area's own costs of
     letting, of no property; foreign: what of it is kept in another currency, which Kontor does not convert: {"names": the
     accounts, "loans": those of its loans, "unknown": what is not known because of it (value, debt)}; since: the
-    first month of the cash flow (what was paid before it counts in the result only: said).
+    first month of the cash flow (what was paid before it counts in the result only: said); own_list: its calculation names partners
+    of its own, who are taxed on every year of it -- else a year with other partners than today goes to those (partners.others).
     {"today": as given, "columns": [{"year", "kind"}] (actual: booked; todate: the running year as booked; total: with the plan of
     the months after this one; plan), "both_years": the years with both (named as years: the filter of the internet search takes
     them for years, not amounts), "rows": [{"key", "block", "sub", "name", "me", "a", "p", "d": {year: amount}, "t": the running
@@ -273,6 +279,22 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
     if open_loans and actual:
         hints.append({"kind": "loans", "names": open_loans})
 
+    # -- whom it is taxed at: today's partners, then who was one in a year and is none today
+    people = [{"name": p["name"], "me": bool(p["me"])} for p in partners or []]
+    among: Dict[int, Dict[int, float]] = {}
+    fold = lambda x: str(x["name"] or "").strip().casefold()
+    for y in sorted((int(x) for x in by_year), reverse=True):
+        here = [dict(x, name=str(x["name"] or "").strip() or "Gesellschafter") for x in ([] if own_list else by_year[str(y)].get("among") or [])]
+        for x in sorted(here, key=lambda x: not x["me"]):        # (you first; two of one name: each a row of its own)
+            free = [i for i in range(len(people)) if i not in among.get(y, {})]
+            n = next((i for i in free if x["me"] and people[i]["me"]), None)
+            for mine in (False, True):
+                n = next((i for i in free if people[i]["me"] is mine and fold(people[i]) == fold(x)), None) if n is None else n
+            if n is None:
+                n = len(people)
+                people.append({"name": x["name"], "me": bool(x["me"])})
+            among.setdefault(y, {})[n] = x["tax"]
+
     A: Dict[int, Dict[str, Optional[float]]] = {}
     cost_before = cash_so_far = 0.0
     prev_debt: Optional[float] = 0.0
@@ -312,7 +334,7 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
             c["depreciation"], c["result"] = b["depreciation"], b["result"]
         elif got and got["shared"]:
             c.update({k: None for k, block, _ in ROWS if block == "result"}, recoverable=None)
-        taxes(c, None if rate is None or c["result"] is None else tax_on(c["result"], rate), partners)
+        taxes(c, rate, partners, among.get(y), c["result"])
 
         # the cash: its account's lines, what went into a reserve apart
         def line(*keys: str) -> float:
@@ -358,7 +380,7 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
         if str(this) not in by_year and a["depreciation"] is not None:
             T["depreciation"] = rest["afa"]                      # (nothing of it in the tax yet this year: the calculation's)
         T["result"] = add(*(T[k] for k in ("rent", "costs", "vat", "interest", "depreciation")))
-        taxes(T, None if rate is None or T["result"] is None else tax_on(T["result"], rate), partners)
+        taxes(T, rate, partners, among.get(this), a["result"])
         T["paid"], T["reserve"] = add(a["paid"], rest["rent"], rest["costs"]), add(a["reserve"], rest["reserve"])
         T["distribution"] = add(a["distribution"], rest["distribution"])
         for k in ("purchase", "drawdown", "sale"):
@@ -397,10 +419,9 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
         else:
             columns.append({"year": y, "kind": "plan"})
     compare = [y for y in actual if y in P]
-    shown_partners = partners if partners is not None else []
     subs = {"costs": [{"key": k} for k in SUBS["costs"]],
             "interest": [{"key": x["key"], "name": x["name"]} for x in names] if len(names) > 1 else [],
-            "tax": [{"key": "partner:%d" % n, "name": p["name"], "me": bool(p["me"])} for n, p in enumerate(shown_partners)] if len(shown_partners) > 1 else []}
+            "tax": [{"key": "partner:%d" % n, "name": p["name"], "me": p["me"]} for n, p in enumerate(people)] if len(people) > 1 else []}
     rows = []
     for key, block, always in ROWS:
         for sub in [None] + subs.get(key, []):

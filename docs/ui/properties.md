@@ -97,7 +97,8 @@ below the branch only, never from those above it (the group it is kept in: the G
 ### properties.result.tax — Nach Steuern
 Only for a property with an active calculation and a linked branch (its object under Steuer: the branch's last level). Steuer (gerechnet): per year its taxable
 result under Steuer (rent, costs, debt interest, AfA -- the result of its object there) × the calculation's tax rate (all partners:
-share × rate, summed); a loss above zero (tax saved), a gain below. Not the refund from the tax office (that mixes all income and
+share × rate, summed; a year in which the area had other partners or shares: theirs of that time, as in the tab Rechnung); a loss
+above zero (tax saved), a gain below. Not the refund from the tax office (that mixes all income and
 years). Ergebnis nach Steuern = Ergebnis + Steuer, per year too; Rendite p. a. nach Steuern: the same IRR with each year's tax at
 the year's last month (as the calculation does).
 
@@ -339,6 +340,9 @@ The property's object under Steuer, to the cent, by the year a payment counts in
 - Zinsen, each loan below (its name in the calculation, else its account; "nach Kategorie gebucht"); Abschreibung: the tab's.
 - Ergebnis = sum of these. Steuer = −Ergebnis × share × tax rate, all partners, each below (rates of the active calculation, else
   of the area's partners); a loss saves tax (+). Computed, not the tax office's bill. Ergebnis nach Steuern = both.
+- A booked year with other partners, shares or tax rates than today (Bereiche: "Anteile geändert"): each one's part of that year's
+  result as under Steuer × that rate; a former partner has a row too. The plan, the months still planned and a calculation with
+  its own list of partners go by that list for every year.
 
 ### properties.account.cash — Cashflow
 By the year it was paid, rows of the area's cash flow (tab Ergebnis has the same payments). Miete weniger Kosten (VAT included),

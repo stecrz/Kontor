@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.376 (2026-12-26 01:24)
+- Investitionen → Rechnung: gebuchte Jahre rechnen die Steuer je Gesellschafter nach den Anteilen von damals, wie unter Steuer; Ausgeschiedene haben eine Zeile
+
 ## 3.18.375 (2026-12-26 01:22)
 - Entwicklung: Der Angriffstest kennt die richtige Antwort auf überlange Adressen – abgelehnt, bevor Kontor sie liest
 
