@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.403 (2026-12-26 12:43)
+- Investitionen: Die Kalkulation speichert sich bei jeder Änderung selbst – kein Speichern-Knopf mehr
+- Investitionen: „Änderungen zurücknehmen“ stellt ein Szenario so wieder her, wie es beim Öffnen der Immobilie war
+- Investitionen: Beim Speichern eines Szenarios bleiben die Darlehenskonten der anderen erhalten
+
 ## 3.18.402 (2026-12-26 12:26)
 - Mietverträge: Basiszinssatz für Verzugszinsen selbst eintragen, wenn Kontor ihn für ein Halbjahr noch nicht kennt – einmal, der nächste Brief übernimmt ihn
 - Hilfe: Zinsen und Kosten einer Mahnung zählen in der Voranmeldung nicht mit

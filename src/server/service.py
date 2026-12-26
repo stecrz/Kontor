@@ -11876,6 +11876,17 @@ def make_handler(app: App):
                 realestate.berechne(property_inputs(cfg, im, eing), date.today())          # validiert
                 kid = str(k.get("id") or "")
                 existing = next((x for x in im["calcs"] if str(x.get("id")) == kid), None) if kid else None
+                if existing and "base" in body and body["base"] != existing.get("inputs"):          # (saves itself: never over what another window saved meanwhile)
+                    return self._json(409, {"error": tr("s_kalkulation_inzwischen_geaendert"), "stale": True})
+                if kid and not existing and "base" in body:                                          # (deleted meanwhile elsewhere: not back by itself)
+                    return self._json(404, {"error": tr("s_kalkulation_weg")})
+                if isinstance(body.get("loan_accounts"), dict):                                      # its loans' accounts with it: both or neither
+                    was = sum(self._holds(im), [])
+                    im["loan_accounts"] = {str(k_): v for k_, v in body["loan_accounts"].items()}
+                    try:
+                        self._parts(cfg, {}, im, "property:%s" % im.get("id"), was)
+                    except ValueError as e:
+                        return self._json(400, {"error": str(e)})
                 if existing:
                     existing["inputs"] = eing; existing["name"] = k.get("name") or existing.get("name"); existing["changed"] = now
                 else:

@@ -11596,7 +11596,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#im-new"); pg.wait_for_selector("#ctx")                                        # "Neue Investition": a menu of the kinds
                 pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-name:focus")       # made at once: named on its page
                 pg.keyboard.type("Parkweg"); pg.keyboard.press("Enter"); pg.wait_for_selector("h2:text-is('Parkweg')"); pg.wait_for_selector("#im-kalk-new")
-                pg.once("dialog", lambda d: d.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
+                pg.once("dialog", lambda d: d.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-kalk-name")
                 pg.fill("input[data-p='purchase_price']", "1500000"); pg.fill("input[data-p='rent.net_rent_month']", "9000")
                 pg.click("#im-loan-add"); pg.wait_for_selector(".loan-box")
                 pg.fill(".loan-box input[data-p='loans.0.amount']", "1200000"); pg.fill(".loan-box input[data-p='loans.0.annuity_month']", "6000")
@@ -11617,17 +11617,16 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.inner_text(note("purchase_price") + " .im-note-t"), "Exposé vom Mai")
                 pg.click(note("rent.net_rent_month") + " .im-note"); pg.wait_for_selector(note("rent.net_rent_month") + " .im-note-i:focus")
                 self.assertFalse(pg.evaluate("(async () => { BER.redraw = true; return redrawQuiet(); })()"))          # (the figures anew just then: not drawn under the open field)
-                pg.fill(note("rent.net_rent_month") + " .im-note-i", ""); pg.click("#im-calc")          # (left with a click elsewhere)
+                pg.fill(note("rent.net_rent_month") + " .im-note-i", ""); pg.click("#im-kalk-name")          # (left with a click elsewhere)
                 self.assertIsNone(pg.query_selector(note("rent.net_rent_month") + " :is(.im-note-t, .im-note-i)"))
                 pg.fill(".loan-box input[data-p='loans.0.note']", "Zusage der Bank")
-                pg.click("#im-calc")
+                pg.keyboard.press("Tab")
                 until(pg, "(document.querySelector('#im-result') || {}).innerText?.includes('Kaufpreisfaktor')")
                 until(pg, "(document.querySelector('[data-ex=\"properties.calc.returns\"]') || {}).innerText?.includes('Erlös Verkauf 2034')")
                 self.assertIn("IRR nach Steuern", pg.inner_text("[data-ex='properties.calc.returns']"))
-                pg.click("#im-kalk-save")
-                for _ in range(60):                                                                       # saved (a slow machine: not after a fixed time)
+                for _ in range(60):                                                                       # saved by itself, nothing to click (a slow machine: not after a fixed time)
                     cfg_im = store.load("config.json").get("real_estate") or []
-                    if cfg_im and cfg_im[0].get("calcs") and "purchase_price" in (cfg_im[0]["calcs"][0].get("inputs") or {}):
+                    if cfg_im and cfg_im[0].get("calcs") and ((cfg_im[0]["calcs"][0].get("inputs") or {}).get("loans") or [{}])[0].get("note"):
                         break
                     pg.wait_for_timeout(250)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["purchase_price"], 1500000)
@@ -11636,7 +11635,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["notes"], cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["note"]), ({"purchase_price": "Exposé vom Mai"}, "Zusage der Bank"))
                 # (on the page too, not only in the file: the settings put back below are the page's -- on a slow machine they came
                 # without the price just saved, and the comparison further down showed 0 €)
-                until(pg, "(((S.CFG.real_estate || [])[0] || {}).calcs || []).some(k => (k.inputs || {}).purchase_price === 1500000)")
+                until(pg, "!DIRTY.on && (((S.CFG.real_estate || [])[0] || {}).calcs || []).some(k => ((((k.inputs || {}).loans || [])[0] || {}).note) === 'Zusage der Bank')")          # (each field is saved for itself: the last one)
                 # in a partnership's area naming its partners (kept there): the scenario shows them read-only, "ich" marked, and computes
                 # with them; its own list chosen starts as their copy, the area's chosen back shows them again
                 pg.evaluate("""async () => { const c = JSON.parse(JSON.stringify(S.CFG)), a = c.areas.find(b => b.name === 'Alpha GbR');
@@ -11651,7 +11650,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual((pg.input_value("input[data-p='partners.0.name']"), pg.input_value("input[data-p='partners.1.share_percent']"), pg.input_value("input[data-p='partners.1.tax_rate_percent']")), ("Ich", "60", "42"))
                 pg.select_option("select[data-p='partners_from_area']", "true"); pg.wait_for_selector("#im-ges.im-ges-ro")
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_immobilie.png"), full_page=True)
-                # Vergleich: a variant of it, dearer and not saved yet -- both side by side (the variant as typed, tagged), the
+                # Vergleich: a variant of it, dearer -- saved as its field is left; both side by side, the
                 # sensitivity of the variant below, its figure switched; back under Kalkulation the typed price still there
                 pg.once("dialog", lambda d: d.accept("Variante")); pg.click("#im-kalk-new")
                 until(pg, "(S.CFG.real_estate[0].calcs || []).length === 2 && IM.kalk === S.CFG.real_estate[0].calcs[1].id")
@@ -11660,7 +11659,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click(".tabs button[data-t='compare']"); pg.wait_for_selector("[data-ex='properties.compare.scenarios'] table.im-cmp")
                 heads = [h.strip() for h in pg.eval_on_selector_all(".im-cmp thead th", "a => a.map(x => x.innerText)")]
                 self.assertEqual(heads[0], ""); self.assertTrue(heads[1].startswith("Basis") and "ungespeichert" not in heads[1], heads)
-                self.assertTrue(heads[2].startswith("Variante") and "ungespeichert" in heads[2], heads)
+                self.assertTrue(heads[2].startswith("Variante") and "ungespeichert" not in heads[2], heads)
                 price = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Kaufpreis')")
                 self.assertEqual(price, ["Kaufpreis", "1.500.000 €", "1.650.000 €"])
                 self.assertEqual(pg.eval_on_selector_all(".im-cmp tbody td.tipped.num", "a => a.map(x => [x.innerText.trim(), x.dataset.tip])"),          # (the note went with the copy)
@@ -11679,7 +11678,6 @@ class BrowserTest(unittest.TestCase):
                 pg.select_option("#im-sens-m", "cashflow_total"); until(pg, "document.querySelector('.im-sens td.base').innerText.includes('€')")
                 pg.click(".tabs button[data-t='calc']"); pg.wait_for_selector("input[data-p='purchase_price']")
                 self.assertEqual(pg.input_value("input[data-p='purchase_price']"), "1650000")
-                pg.click("#im-kalk-save")
                 stored(pg, lambda: store.load("config.json")["real_estate"][0]["calcs"][1]["inputs"]["purchase_price"] == 1650000)
                 pg.click(".tabs button[data-t='years']"); pg.wait_for_timeout(500)
                 self.assertIn("Restschuld", pg.query_selector("#main").inner_text())
@@ -18519,6 +18517,74 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_calculation_saves_itself(self):
+        """Immobilie → Kalkulation: every change saved as its field is left -- typed on in the next field meanwhile nothing is lost
+        and the cursor stays; a copy tried out leaves the other as it was; "Änderungen zurücknehmen" leads back; what cannot be
+        saved stays typed with the reason, and holds the scenario; changed elsewhere it is not overwritten."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        calcs = lambda: store.load("config.json")["real_estate"][-1]["calcs"]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 860}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=True)
+                pid = pg.evaluate("""async () => { const r = await api('/api/properties', {action: 'create', name: 'Haus', area: S.CFG.areas[0].id});
+                    const e = (await api('/api/properties/template')).inputs; e.purchase_price = 500000; e.loans = [{name: 'Bank', amount: 300000, interest_percent: 3, annuity_month: 1500}];
+                    await api('/api/properties', {action: 'calc_save', id: r.property.id, calc: {name: 'Basis', inputs: e}}); S.CFG = await api('/api/config'); return r.property.id; }""")
+                pg.evaluate("location.hash = '#properties/%s'" % pid); price, rent = "input[data-p='purchase_price']", "input[data-p='rent.net_rent_month']"
+                pg.wait_for_selector(price); self.assertTrue(pg.is_hidden("#im-kalk-undo")); self.assertIsNone(pg.query_selector("#im-kalk-save"))
+                # one field after the other, the answer slow: all of it saved, the field typed in never taken away
+                pg.evaluate("() => { window.__api = window.api; window.api = async (p, ...a) => { if (p === '/api/properties') await new Promise(r => setTimeout(r, 400)); return window.__api(p, ...a); }; }")
+                pg.fill(price, "610000"); pg.focus(rent); pg.wait_for_timeout(300); pg.fill(rent, ""); pg.keyboard.type("27", delay=90)
+                pg.evaluate("() => { BER.redraw = true; return redrawQuiet(); }"); pg.keyboard.type("50", delay=150)
+                self.assertEqual(pg.input_value(rent), "2750"); self.assertTrue(pg.evaluate("document.activeElement.dataset.p === 'rent.net_rent_month'"))
+                pg.keyboard.press("Tab")
+                stored(pg, lambda: (calcs()[0]["inputs"]["purchase_price"], calcs()[0]["inputs"]["rent"]["net_rent_month"]) == (610000, 2750))
+                pg.evaluate("() => { window.api = window.__api; }")
+                until(pg, "!DIRTY.on && !document.querySelector('#im-kalk-undo').classList.contains('hidden')")
+                # its name and a loan's account go with it; the loan renamed keeps its account
+                pg.fill("#im-kalk-name", "Vorsichtig"); pg.keyboard.press("Enter"); until(pg, "document.querySelector('#im-kalk').selectedOptions[0].text.startsWith('Vorsichtig')")
+                ref = pg.evaluate("(() => { const o = [...document.querySelector('.im-loan-konto').options].find(x => x.value); return o.value; })()")
+                pg.select_option(".im-loan-konto", ref); stored(pg, lambda: store.load("config.json")["real_estate"][-1]["loan_accounts"] == {"Bank": ref})
+                pg.fill("input[data-p='loans.0.name']", "Sparkasse"); pg.keyboard.press("Tab")
+                stored(pg, lambda: store.load("config.json")["real_estate"][-1]["loan_accounts"] == {"Sparkasse": ref})
+                # what cannot be saved: said, still there, nothing saved, the scenario not left; right again it goes through
+                until(pg, "!DIRTY.on"); pg.fill(price, "-5"); pg.keyboard.press("Tab"); pg.wait_for_selector("#im-err .error")
+                self.assertEqual((pg.input_value(price), calcs()[0]["inputs"]["purchase_price"]), ("-5", 610000))
+                pg.click(".tabs button[data-t='compare']"); pg.wait_for_selector(".im-cmp thead"); self.assertIn("ungespeichert", pg.inner_text(".im-cmp thead"))
+                pg.click(".tabs button[data-t='calc']"); pg.wait_for_selector(price); self.assertEqual(pg.input_value(price), "-5")
+                pg.click("#im-kalk-new"); pg.wait_for_timeout(500); self.assertEqual(len(calcs()), 1)          # (no question for a name, no copy)
+                pg.fill(price, "620000"); pg.keyboard.press("Tab"); stored(pg, lambda: calcs()[0]["inputs"]["purchase_price"] == 620000)
+                until(pg, "!document.querySelector('#im-err').innerHTML")
+                # a copy tried out: the first stays as it was -- also changed and left at once by its menu
+                pg.once("dialog", lambda dl: dl.accept("Probe")); pg.click("#im-kalk-new")
+                until(pg, "document.querySelector('#im-kalk').selectedOptions[0].text === 'Probe'"); first = calcs()[0]
+                pg.fill(price, "777000"); pg.select_option("#im-kalk", first["id"]); until(pg, "document.querySelector(\"%s\").value === '620000'" % price)
+                self.assertEqual((calcs()[0], calcs()[1]["inputs"]["purchase_price"]), (first, 777000))
+                self.assertEqual(store.load("config.json")["real_estate"][-1]["loan_accounts"], {"Sparkasse": ref})
+                # taken back: as it was when the property was opened -- inputs, name and accounts; the copy stays
+                pg.click("#im-kalk-undo"); stored(pg, lambda: calcs()[0]["name"] == "Basis" and calcs()[0]["inputs"]["purchase_price"] == 500000)
+                until(pg, "document.querySelector('#im-kalk-undo').classList.contains('hidden')"); self.assertEqual(pg.input_value(price), "500000")
+                self.assertEqual((calcs()[0]["inputs"]["loans"][0]["name"], calcs()[1]["inputs"]["purchase_price"]), ("Bank", 777000))
+                # a loan added and removed: saved without a click
+                pg.click("#im-loan-add"); stored(pg, lambda: len(calcs()[0]["inputs"]["loans"]) == 2)
+                pg.click(".im-loan-del[data-i='1']"); stored(pg, lambda: len(calcs()[0]["inputs"]["loans"]) == 1); until(pg, "!DIRTY.on")
+                # changed elsewhere meanwhile: not overwritten -- said, loaded anew it shows the other's
+                pg.evaluate("""async () => { const k = immoOf('%s').calcs[0], e = JSON.parse(JSON.stringify(k.inputs)); e.purchase_price = 444000;
+                    await api('/api/properties', {action: 'calc_save', id: '%s', calc: {id: k.id, name: k.name, inputs: e}}); }""" % (pid, pid))
+                pg.fill(rent, "3000"); pg.keyboard.press("Tab"); pg.wait_for_selector("#im-reload"); self.assertEqual(calcs()[0]["inputs"]["purchase_price"], 444000)
+                pg.click("#im-reload"); until(pg, "document.querySelector(\"%s\").value === '444000'" % price)
+                # typed and the page left by the menu at once: saved
+                pg.fill(price, "455000"); pg.evaluate("location.hash = '#overview'"); stored(pg, lambda: calcs()[0]["inputs"]["purchase_price"] == 455000)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_a_long_scenario_name_stays_in_the_row(self):
         """Immobilie → Kalkulation: a scenario's long name in its menu no wider than the row -- cut with "…" -- the page never
         sideways on the iPhone (a night's world with long names: 519 px at 390 px); on the Mac the whole name where it fits."""
@@ -20594,17 +20660,18 @@ class LockEmptiesTest(unittest.TestCase):
                 pg.click("#im-new"); pg.wait_for_selector("#ctx")
                 pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-name:focus")
                 pg.keyboard.type("Parkweg"); pg.keyboard.press("Enter"); pg.wait_for_selector("h2:text-is('Parkweg')"); pg.wait_for_selector("#im-kalk-new")
-                pg.once("dialog", lambda dl: dl.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
-                quiet(pg); pg.wait_for_selector("#im-calc")
+                pg.once("dialog", lambda dl: dl.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-kalk-name")
+                quiet(pg); pg.wait_for_selector("#im-kalk-name")
                 self.assertTrue(pg.evaluate("!!IM.edit")); self.assertFalse(keeps())
-                self.assertEqual(lock_and_back("#im-calc"), [False, False, False])
+                self.assertEqual(lock_and_back("#im-kalk-name"), [False, False, False])
                 pg.wait_for_selector("#main input[data-p]"); quiet(pg)
-                pg.evaluate("""() => { const f = [...document.querySelectorAll('#main input[data-p]')].find(x => x.type === 'number' && x.value !== ''); f.id = 'probe-field'; }""")
+                pg.evaluate("""() => { const f = [...document.querySelectorAll('#main input[data-p]')].find(x => x.dataset.p === 'rent.net_rent_month'); f.id = 'probe-field'; }""")
                 old = pg.input_value("#probe-field"); pg.fill("#probe-field", str(int(float(old.replace(",", "."))) + 1000)); self.assertTrue(keeps())
-                pg.keyboard.press("Tab"); until(pg, "immoTyped()"); self.assertTrue(keeps())
+                until(pg, "immoTyped()"); self.assertTrue(keeps())          # (the field not left yet: left, it is saved by itself)
                 kept = pg.evaluate("(async () => { await lockNow(); return [!!S.DATA, WIPE.kept === location.hash]; })()"); self.assertEqual(kept, [True, True])
-                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#im-calc")
-                pg.evaluate("IM.edit = null; route()"); pg.wait_for_selector("#im-calc"); self.assertFalse(keeps())
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#im-kalk-name")
+                stored(pg, lambda: str(int(float(old.replace(",", "."))) + 1000) in json.dumps(store.load("config.json")["real_estate"][-1]["calcs"][0]["inputs"]))          # (signed in again: saved)
+                until(pg, "!immoTyped()"); pg.evaluate("IM.edit = null; route()"); pg.wait_for_selector("#im-kalk-name"); until(pg, "!lockKeeps()")
                 # a page that saves itself (Einstellungen -> Belege: no button): typed, locked before it is saved -- no note over the
                 # sign-in, the page stays, and signing in saves what was typed
                 pg.evaluate("location.hash = '#settings/receipts'"); pg.wait_for_selector("#e-bl-ordner"); quiet(pg)

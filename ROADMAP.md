@@ -2252,6 +2252,13 @@ anhängen – nie löschen.
   zugeordnet sind – Kontor ordnet nie selbst zu. Der Ausschüttungsvorschlag bleibt bei seiner eigenen, vorsichtigen Rechnung.
   (umgesetzt in 3.18.396)
 
+- **Kalkulation speichert sich selbst** (Nutzer, 2026-12-26: Reste der Oberfläche einheitlich machen; umgesetzt in 3.18.403).
+  Selbst entschieden (zurückzunehmen auf Wunsch): (1) Ausprobiert wird in einer Kopie; dazu „Änderungen zurücknehmen“ auf den Stand
+  beim Öffnen der Immobilie – ohne Speichern-Knopf ginge sonst der Weg zurück verloren. (2) „Neu berechnen“ entfällt, das Ergebnis
+  folgt jeder Eingabe. (3) Was sich nicht speichern lässt, bleibt stehen und hält das Szenario fest, bis es stimmt oder zurückgenommen
+  ist. (4) Anderswo inzwischen geändert: abgelehnt statt überschrieben. (5) Die Darlehenskonten der anderen Szenarien bleiben beim
+  Speichern erhalten (bisher zählten nur die Namen des offenen).
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
@@ -2512,8 +2519,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   nicht“) – ein falscher Schlüssel sieht gleich aus. (Jede andere Datei wird beiseitegelegt, Kontor macht ohne sie weiter.)
 - Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
   Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
-- Die Kalkulation einer Immobilie hat Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie speichern sich
-  seit 3.18.102 selbst, die Planung auch).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
 - Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
   weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden

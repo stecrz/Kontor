@@ -211,8 +211,10 @@ Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: p
 
 ## properties.calc — Kalkulation
 Scenario menu ("(aktiv)" = the active one: it counts for planning, the AfA under Steuer and the list). Left the inputs, right the
-result – computed from the inputs as they stand on screen, again after each change and before saving; Jahrestabelle and Soll/Ist
-show the active scenario as saved.
+result – computed from the inputs as they stand on screen, again after each change. Every change is saved by itself when its field
+is left, so the active scenario's plan, AfA, Jahrestabelle and Soll/Ist follow; a copy ("Als neues Szenario kopieren") is changed
+without touching the scenario it came from; "Änderungen zurücknehmen" (shown once something differs) puts the scenario back as it
+was when the property was opened. What cannot be saved stays typed, its reason below the inputs.
 
 ### properties.calc.inputs — Eingaben
 The user's assumptions: Objekt (kind, m², units, purchase price, Übergang = first month with rent, costs, AfA and interest,
@@ -285,7 +287,7 @@ two lines (six figures each; at the iPhone three of four), its headings above in
 
 ## properties.compare — Vergleich
 Tab Vergleich: every scenario of the property, computed by the same engine as Kalkulation when the tab opens – the one chosen with
-its inputs as they stand on screen (not saved yet: tag "ungespeichert"), the others as saved.
+its inputs as they stand on screen (tag "ungespeichert" only where they cannot be saved as typed), the others as saved.
 
 ### properties.compare.scenarios — Szenarien
 One column per scenario, in the menu's order (tinted: the one chosen; "aktiv": the active one). Annahmen: Kaufpreis; Gesamtinvestition

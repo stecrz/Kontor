@@ -5625,6 +5625,27 @@ class PropertyOrderTest(SettingsOrderTest):
         return {"#im-name": im["name"], "#im-adresse": im.get("address") or "", "#im-notiz": im.get("notes") or ""}
 
 
+class CalculationOrderTest(SettingsOrderTest):
+    """The same with a property's calculation: its scenario's name, price, rent and a loan's amount, saved by itself as a field is left."""
+    PAGE, MARK = "#properties/o1?tab=calc", "#im-kalk-name"
+    PRICE, RENT, LOAN = ("#main [data-p='%s']" % x for x in ("purchase_price", "rent.net_rent_month", "loans.0.amount"))
+    FIELDS = {"#im-kalk-name": None, PRICE: (100000, 900000), RENT: (500, 9000), LOAN: (1000, 90000)}
+    AWAY = ("#cashflow", "#overview", "#bookings", "#properties", "#properties/o1?tab=leases")
+
+    def config(self, cfg):
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "calcs": [{"id": "k1", "name": "Basis", "active": True, "inputs": {
+            "purchase_price": 500000, "rent": {"net_rent_month": 2500}, "loans": [{"name": "Bank", "amount": 50000, "interest_percent": 3, "annuity_month": 300}],
+            "partners": [{"name": "Ich", "share_percent": 100, "tax_rate_percent": 42}]}}]}]
+        return cfg
+
+    def value(self, rnd, k):
+        return "Fall %d" % rnd.randint(1, 999) if k == self.MARK else super().value(rnd, k)
+
+    def saved(self, cfg):
+        k = cfg["real_estate"][0]["calcs"][0]; e = k["inputs"]
+        return {self.MARK: k["name"], self.PRICE: str(e["purchase_price"]), self.RENT: str(e["rent"]["net_rent_month"]), self.LOAN: str(e["loans"][0]["amount"])}
+
+
 class CheckerTest(unittest.TestCase):
     """The layout check finds what it looks for, on a page made of mistakes -- and lets pass what is meant so."""
 

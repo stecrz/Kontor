@@ -34,6 +34,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zlib
 import zipfile
 from collections import Counter
 from datetime import date, timedelta
@@ -1127,6 +1128,14 @@ class Sequence:
             if kind == "calc_copy":
                 c["id"] = ""
             body.update(action="calc_save", calc={"id": c["id"], "name": rnd.choice(ODD_NAMES[:8] + ["Variante"]), "inputs": c["inputs"], "active": rnd.random() < 0.4})
+            stale = False
+            if c["id"]:          # (as the page saves it by itself: what it knew as saved with it -- another window's change since: refused; its loans' accounts too)
+                known = next(k["inputs"] for k in im["calcs"] if k["id"] == c["id"])
+                stale = zlib.crc32(json.dumps(body, sort_keys=True, default=str).encode()) % 4 == 0          # (from the step itself: the other steps keep their chance)
+                body["base"] = dict(known, purchase_price=-1) if stale else copy.deepcopy(known)
+                if not stale:
+                    accs = ["%s | %s" % (x["uuid"], x["name"]) for x in self.w.accounts if not x["group"]]
+                    body["loan_accounts"] = {"Bank": accs[len(c["inputs"]) % len(accs)]} if accs else {}
         elif kind in ("calc_delete", "calc_activate"):
             body["calc_id"] = rnd.choice(im["calcs"])["id"] if im.get("calcs") and not odd else "k999"         # (deleted meanwhile on another device)
         elif kind == "update":
@@ -1159,6 +1168,10 @@ class Sequence:
             body["lease"] = dict(body["lease"], id=lease["id"])
         if kind == "afa_tx" and body["override"] is not None:
             self.t.assertEqual(now["depreciation"]["tx"][str(body["tx_id"])]["parts"], body["override"]["parts"])
+        if kind == "calc_save" and "base" in body:
+            self.t.assertFalse(stale, "saved over what another window had saved")
+            self.t.assertEqual(now["loan_accounts"], body["loan_accounts"], "the loans' accounts not saved with the calculation")
+            body["base"] = copy.deepcopy(next(k["inputs"] for k in now["calcs"] if k["id"] == body["calc"]["id"]))
         if kind == "calc_save" and not body["calc"].get("id"):          # (a copy: under the number it got -- never by its name, another may bear it)
             body["calc"] = dict(body["calc"], id=now["calcs"][-1]["id"])
         if kind in ("lease_edit", "lease_save", "afa_settings", "afa_tx", "charges_settings", "charges_cat", "charges_period", "charges_skip", "charges_done", "calc_save", "calc_activate", "update"):

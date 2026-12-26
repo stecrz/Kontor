@@ -1330,7 +1330,7 @@ function typedIn(root) {
   return [...TYPED].some(([el, saved]) => root.contains(el) && !['search', 'file', 'password', 'hidden'].includes(el.type) && !el.closest(AT_ONCE) && fieldNow(el) !== fieldDrawn(el) && fieldNow(el) !== saved);
 }
 // a property's calculation as typed: not saved only where it differs from the one stored (looking at it is no input)
-const immoTyped = () => { if (S.tab !== 'properties' || !S.sub || !IM.edit || !S.CFG) return false; const im = immoOf(S.sub), k = im && (im.calcs || []).find(x => x.id === IM.kalk); return JSON.stringify(IM.edit) !== JSON.stringify((k && k.inputs) || null); };
+const immoTyped = () => S.tab === 'properties' && !!S.sub && !!S.CFG && immoOpen();
 // (pages with a save button and pages that save themselves say it themselves: DIRTY; the planning also has fields that wait: a value in a cell, a new event)
 const lockKeeps = () => DIRTY.on || (!guarded() && (!DIRTY.leave || S.tab === 'planning') && typedIn($('#main'))) || ($('#drawer').classList.contains('open') && (drawerDirty() || typedIn($('#drawer'))))
   || !!(($('#as-in') || {}).value || '').trim() || AS.files.length > 0 || AS.refs.length > 0 || !!(AS.memNew || '').trim() || AS.memDraft != null
@@ -1353,7 +1353,7 @@ function lockWipe() {
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = ''; { const b = $('#setup-bar'); b.innerHTML = ''; b.classList.add('hidden'); }
   { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
-  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
+  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, IM.saver, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
   const parts = {...wipeParts(), ...planParts()};
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
@@ -2106,11 +2106,14 @@ function typedField(typed) {
   const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
   return f && (!typed || f.__typed) ? f : null;
 }
+// (going through a calculation's fields, each saved as it is left: the cursor stays in the next one, whatever is new)
+const immoAt = () => !!document.activeElement && document.activeElement.matches('[data-ex="properties.calc.inputs"] :is(input, select)');
 async function redrawQuiet() {
   if ($('#drawer').classList.contains('open') || DIRTY.on || HELD.btn) return false;          // (a button being held: drawn anew it would be gone from under the finger, the hold lost)
   if (DIRTY.self && $('#findings-e[data-autosave] > *')) return false;          // (what the last save has to say stands there: read first)
   const f = typedField();
   if (f && f.__typed) return false;
+  if (immoAt()) return false;
   const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
   await quietRoute();
   if (BER.redraw) return false;          // (typed in meanwhile: put off, route)
@@ -8340,7 +8343,8 @@ function vInvestment(id) {
 }
 
 // ---------------------------------------------------------------- Immobilien
-const IM = {edit: null, res: null, tab: 'calc', view: 'account', kalk: null, timer: null, named: null};          // (named: the page of one just made, invCreate)
+const IM = {edit: null, res: null, tab: 'calc', view: 'account', kalk: null, timer: null, named: null,          // (named: the page of one just made, invCreate)
+  name: '', refs: [], base: null, was: {}, save: null, saver: 0};          // (the scenario's name and its loans' accounts beside its inputs, edit; base: all three as saved, was: as they stood when the property was opened)
 const immoOf = id => (S.CFG.real_estate || []).find(x => String(x.id) === String(id));
 const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x.id) === String(id));
 function vImmobilien(id) {
@@ -8354,6 +8358,22 @@ function vImmobilien(id) {
     + (loose ? `<h2>${t('inv_ohne')}</h2><div class="group" data-ex="properties.unlinked">${loose}</div>` : '')
     + (hid ? `<div class="inv-hidden" data-ex="properties.hidden">${t('inv_ausgeblendet')} ${hid}</div>` : '');
 }
+// The scenario being worked on: its inputs (IM.edit), its name and the accounts of its loans (one per loan, in their order) -- saved by
+// itself with every change (immoSave). Nothing typed: taken as it is saved now (also when another window changed it meanwhile)
+const immoNow = () => JSON.stringify([IM.edit, IM.name, IM.refs]);
+const immoOpen = () => !!IM.edit && IM.base !== null && immoNow() !== IM.base;
+function immoPut(state) { const [e, name, refs] = JSON.parse(state); Object.assign(IM, {edit: e, name, refs}); }
+function immoTake(im, k) {
+  const key = im.id + '|' + IM.kalk, e = (k && k.inputs) || null, at = im.loan_accounts || {};
+  const stored = JSON.stringify([e, (k && k.name) || '', ((e && e.loans) || []).map(l => at[l.name] || '')]);
+  if (SCROLL.key !== 'properties/' + im.id) IM.was = {};          // (the property opened: from here on "Zurücknehmen" leads back)
+  if (IM.edit && IM.editFor === key && (immoOpen() || stored === IM.base)) return;
+  if (IM.editFor === key && IM.edit) delete IM.was[key];          // (changed elsewhere: nothing here to take back)
+  const inputs = IM.editFor === key && IM.edit ? JSON.stringify(IM.edit) : null;
+  immoPut(stored); IM.base = stored; IM.editFor = key;
+  if (e && !IM.was[key]) IM.was[key] = stored;
+  if (JSON.stringify(IM.edit) !== inputs) immoStale();
+}
 const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['account', t('iy_tab')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)
 function vImmobilie(id) {
   const im = immoOf(id); if (!im) return `<div class="banner err">${t('immobilie_nicht_gefunden')}</div>`;
@@ -8361,7 +8381,7 @@ function vImmobilie(id) {
   const kalks = im.calcs || [];
   if (!IM.kalk || !kalks.some(k => k.id === IM.kalk)) IM.kalk = (kalks.find(k => k.active) || kalks[0] || {}).id || null;
   const k = kalks.find(x => x.id === IM.kalk);
-  if (!IM.edit || IM.editFor !== id + '|' + IM.kalk) { IM.edit = JSON.parse(JSON.stringify((k && k.inputs) || null)); IM.editFor = id + '|' + IM.kalk; immoStale(); }
+  immoTake(im, k);
   const kats = S.KATS.filter(x => x.depth <= 1);
   let h = `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(im.name)}</h2><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(im.id)}" data-kalk="${esc(IM.kalk || '')}"`)}<button id="im-del" class="danger small">${t('objekt_loeschen')}</button></div>
   <div class="card" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}<div class="immo-form">
@@ -8407,16 +8427,17 @@ function imNoteEdit(box) {
   let done = false;
   const close = (keep, back) => {
     if (done) return; done = true;
-    if (keep) imNoteSet(key, el.value);
+    if (keep) { imNoteSet(key, el.value); immoLater(); }
     el.insertAdjacentHTML('afterend', imNoteLine(key)); el.remove(); btn.classList.toggle('on', !!imNote(key)); if (back) btn.focus();
   };
   el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(ev.key === 'Enter', true); } });
   el.addEventListener('blur', () => close(true)); el.focus(); el.__typed = true;          // (open is typed in: a redraw waits until it is left -- it took the field away)
 }
+const immoUndoable = () => !!IM.edit && !!IM.was[IM.editFor] && IM.was[IM.editFor] !== immoNow();
 function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
   let h = `<div class="row tight"><label class="im-kalk-l">${t('szenario')} <select id="im-kalk" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
-    <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}</div>`;
+    <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-undo" class="small secondary${immoUndoable() ? '' : ' hidden'}" title="${esc(t('im_zuruecknehmen_tip'))}">${t('im_zuruecknehmen')}</button><button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}</div>`;
   if (!IM.edit) return h + `<div class="note">${t('noch_keine_kalkulation_kalkulation_anl')}</div>`;
   const e = IM.edit;
   // a partnership naming its partners (Konten & Regeln -> Bereiche): the scenario takes them from there, unless it keeps its own
@@ -8424,7 +8445,8 @@ function vImmoKalk(im, k) {
   const noted = (path, label, field) => path === 'name' || path === 'partners_from_area' ? `<div class="im-f">${field}</div>` : `<div class="im-f" data-nf="${path}" data-nl="${esc(label)}">${field}${imNoteBtn(path, label)}${imNoteLine(path)}</div>`;
   const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label>${noted(path, label, `<input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`)}`; };
   const sel = (path, label, options, hqk) => `<label>${label}${hqk ? hq(hqk) : ''}</label>${noted(path, label, `<select data-p="${path}">${options.map(([v, l]) => `<option value="${v}" ${String(get(e, path) ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
-  h += `<div class="immo-grid" data-ex="properties.calc"><div class="card" data-ex="properties.calc.inputs"><h3>${t('eingaben')} <span class="muted" style="text-transform:none;letter-spacing:0">${t('szenario_0', esc(k ? k.name : t('neu')))}</span></h3><div class="immo-form">
+  h += `<div class="immo-grid" data-ex="properties.calc"><div class="card" data-ex="properties.calc.inputs"><h3>${t('eingaben')}</h3><div class="immo-form">
+    <label for="im-kalk-name">${t('szenario_name')}</label><input type="text" id="im-kalk-name" maxlength="200" value="${esc(IM.name)}">
     <h4>${t('objekt')}</h4>
     ${inp('name', t('bezeichnung'), 'text')}${sel('kind', t('art'), [['commercial', t('gewerbe')], ['housing', t('wohnen')]])}${inp('area_sqm', t('flaeche_m2'), 'number', {step: '0.1'})}${inp('units', t('einheiten'), 'number', {step: '1'})}
     ${inp('purchase_price', t('kaufpreis_2'), 'number', {step: '1000'})}${inp('transfer_date', t('uebergang_nutzen_lasten'), 'month', {hq: 'immo_uebergang'})}${inp('horizon_years', t('horizont_jahre'), 'number', {step: '1', min: '1', max: '60'})}
@@ -8442,7 +8464,7 @@ function vImmoKalk(im, k) {
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}${inp('sale.price_factor', t('im_verkaufsfaktor'), 'number', {step: '0.5', min: '0', placeholder: esc(t('im_verkaufsfaktor_leer')), hq: 'immo_verkaufsfaktor'})}${inp('sale.prepayment_penalty', t('im_vorfaelligkeit'), 'number', {step: '100', min: '0'})}${sel('sale.tax_rule', t('im_verkauf_steuer'), [['private', t('im_verkauf_privat')], ['always', t('im_verkauf_immer')]], 'immo_verkauf_steuer')}</div>
     <h4 style="margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">${t('finanzierung')}</h4><div id="im-loans">${(e.loans || []).map((l, i) => loanBox(l, i, im)).join('')}</div><div class="row tight"><button id="im-loan-add" class="small secondary">${t('darlehen_hinzufuegen')}</button></div>
-    <div class="actions"><button id="im-calc" class="small secondary">${t('neu_berechnen')}</button><label class="chk small">${t('szenario_name')} <input type="text" id="im-kalk-name" value="${esc(k ? k.name : t('kalkulation'))}" style="width:160px"></label><button id="im-kalk-save" class="small">${t('speichern')}</button></div><div id="im-err" class="findings"></div></div>
+    <div id="im-err" class="findings"></div></div>
     <div id="im-result">${IM.res ? immoResultHtml(IM.res) : `<div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div>`}</div></div>`;
   return h;
 }
@@ -8450,7 +8472,7 @@ const areaPartners = im => { const b = (S.CFG.areas || []).find(x => x.id === im
 function loanBox(l, i, im) {
   const p = k => `loans.${i}.${k}`;
   const v = k => l[k] == null ? '' : esc(l[k]);
-  const ref = (im.loan_accounts || {})[l.name] || '';
+  const ref = IM.refs[i] || '';
   const st = (l.special_repayments || []).map(x => `${x.date ? String(x.date).slice(0, 7) : ''}: ${x.amount}`).join('; ');
   return `<div class="loan-box" data-loan="${i}"><div class="immo-form">
     <label>${t('bezeichnung')}</label><input type="text" data-p="${p('name')}" value="${v('name')}">
@@ -8473,7 +8495,7 @@ function loanBox(l, i, im) {
     <label>${t('beginn_auszahlung')}</label><input type="month" data-p="${p('begin')}" value="${l.begin ? String(l.begin).slice(0, 7) : ''}" placeholder="${t('uebergang')}">
     <label>${t('abrechnung_0', hq('immo_abrechnung'))}</label><select data-p="${p('settlement')}">${[['monthly', t('monatlich_bank')], ['yearly', t('jaehrlich_stand_1_1')]].map(([a, b]) => `<option value="${a}" ${(l.settlement || 'monthly') === a ? 'selected' : ''}>${b}</option>`).join('')}</select>
     <label>${t('zinsen_abziehbar_0', hq('immo_abziehbar'))}</label><select data-p="${p('deductible')}"><option value="true" ${l.deductible !== false ? 'selected' : ''}>${t('ja')}</option><option value="false" ${l.deductible === false ? 'selected' : ''}>${t('nein')}</option></select>
-    <label>${t('darlehenskonto_in_moneymoney_0', hq('immo_darlehen_konten'))}</label><select class="im-loan-konto" data-loan-name="${esc(l.name || '')}">${acctOptions(ref, x => !x.group)}</select>
+    <label>${t('darlehenskonto_in_moneymoney_0', hq('immo_darlehen_konten'))}</label><select class="im-loan-konto" data-i="${i}">${acctOptions(ref, x => !x.group)}</select>
     <label>${t('im_notiz')}</label><input type="text" maxlength="300" data-p="${p('note')}" value="${v('note')}" placeholder="${esc(t('im_notiz_ph'))}">
   </div><div class="row tight"><button class="ghost small im-loan-del" data-i="${i}">${t('darlehen_entfernen')}</button></div></div>`;
 }
@@ -8518,11 +8540,13 @@ async function immoCompare(im) {
   const box = $('#im-cmp'); if (!box) return;
   const kalks = im.calcs || [];
   if (!kalks.length) { box.innerHTML = `<div class="note">${t('noch_keine_kalkulation_kalkulation_anl')}</div>`; return; }
-  const runs = await Promise.all(kalks.map(async k => {
+  while (immoOpen()) if (!await immoSave()) break;          // (a field just left: saved first -- refused, it is compared as typed, and marked)
+  im = immoOf(im.id); if (!im) return;
+  const runs = await Promise.all((im.calcs || []).map(async k => {
     const mine = k.id === IM.kalk && IM.edit, inputs = mine ? IM.edit : k.inputs || {};
-    try { return {k, changed: !!mine && JSON.stringify(IM.edit) !== JSON.stringify(k.inputs || null),
+    try { return {k, changed: !!mine && immoOpen(),
                   r: await api('/api/properties/calculate', {inputs, id: im.id, without_months: true, sensitivity: k.id === IM.kalk})}; }
-    catch (e) { return {k, err: e.message}; }
+    catch (e) { return {k, err: e.message, changed: !!mine && immoOpen()}; }
   }));
   if (!$('#im-cmp') || IM.tab !== 'compare') return;                  // (gone elsewhere meanwhile)
   $('#im-cmp').innerHTML = immoCompareHtml(runs);
@@ -9223,10 +9247,62 @@ function bindDocs(main, o) {
 }
 // what the result rests on changed: it goes, and an answer still on its way is not taken for the new one (its number is past)
 function immoStale() { IM.res = null; IM.nth = (IM.nth || 0) + 1; }
+// The scenario saved as it stands: with every change (a field left, a choice, a row added or removed), and before anything that
+// rests on it. One save after the other; what is typed meanwhile goes with the next, once that field is left. What the service does not take (a figure that
+// cannot be) stays typed, and why stands below the inputs. `base`: what was known as saved -- changed elsewhere meanwhile, the
+// service refuses instead of overwriting it. -> saved (or nothing to save)
+const immoSave = () => IM.save || (IM.save = immoSaveNow().finally(() => { IM.save = null; }));
+function immoLater() { immoMark(); clearTimeout(IM.saver); IM.saver = setTimeout(async () => { if (IM.save) await IM.save; immoSave(); }, 250); }
+// (not saved yet counts as for the settings: the page is not drawn anew under it, and leaving it waits for the save)
+function immoMark() {
+  if (S.tab !== 'properties') return;
+  if (immoOpen()) { DIRTY.on = true; DIRTY.n++; } else DIRTY.on = false;
+  const u = $('#im-kalk-undo'); if (u) u.classList.toggle('hidden', !immoUndoable());
+}
+// which account each loan has, by its name (one map for all scenarios of the property): of this scenario's loans as chosen here, of
+// the others' as it was; a name no scenario has any more goes
+function immoLoanAccounts(im, kid) {
+  const out = {}, was = im.loan_accounts || {}, loans = IM.edit.loans || [];
+  (im.calcs || []).filter(k => k.id !== kid).forEach(k => ((k.inputs || {}).loans || []).forEach(l => { if (was[l.name]) out[l.name] = was[l.name]; }));
+  loans.forEach(l => { delete out[l.name]; });
+  loans.forEach((l, i) => { if (IM.refs[i]) out[l.name] = IM.refs[i]; });
+  return out;
+}
+async function immoSaveNow() {
+  clearTimeout(IM.saver);
+  if (!immoOpen()) return true;
+  if (!S.csrf) return false;          // locked: it stays typed, saved after the sign-in
+  const key = IM.editFor, at = key.indexOf('|'), id = key.slice(0, at), kid = key.slice(at + 1), im = immoOf(id), sent = immoNow();
+  if (!im) return false;
+  const [inputs, name] = JSON.parse(sent), accounts = immoLoanAccounts(im, kid), sorted = o => JSON.stringify(Object.entries(o || {}).sort());
+  try {
+    const r = await api('/api/properties', Object.assign({action: 'calc_save', id, base: JSON.parse(IM.base)[0], calc: {id: kid, name, inputs}}, sorted(accounts) === sorted(im.loan_accounts) ? {} : {loan_accounts: accounts}));
+    if (IM.editFor === key) IM.base = sent;
+    S.CFG = await api('/api/config');
+    if (IM.editFor !== key) return true;
+    const er = $('#im-err'), o = $(`#im-kalk option[value="${CSS.escape(kid)}"]`), k = ((immoOf(id) || {}).calcs || []).find(x => x.id === kid);
+    if (er) er.innerHTML = '';
+    if (o && k) o.textContent = k.name + (k.active ? ` (${t('aktiv')})` : '');
+    typedSaved($('[data-ex="properties.calc.inputs"]')); immoMark(); afterRebuild(r);
+    return true;
+  } catch (e) {
+    if (e.status === 401) return false;
+    const er = $('#im-err'); if (!er) { toast(e.message, 6000); return false; }
+    const again = e.data && e.data.stale;
+    er.innerHTML = `<div class="error">${esc(e.message)}</div>` + (again ? `<div class="actions"><button type="button" class="small secondary" id="im-reload">${t('neu_laden')}</button></div>` : '');
+    if (again) $('#im-reload').addEventListener('click', async () => { IM.edit = null; DIRTY.on = false; await loadAll(); route(); });
+    return false;
+  }
+}
+// before another scenario or what rests on this one: saved -- refused, it stays here, and the reason is said where you clicked
+async function immoSaved() {
+  while (immoOpen()) if (!await immoSave()) { const er = $('#im-err .error'); toast(er ? er.textContent : t('im_nicht_gespeichert'), 8000); return false; }
+  return true;
+}
 async function immoCalc() {
   if (!IM.edit) return;
   const nth = IM.nth = (IM.nth || 0) + 1;
-  try { const res = await api('/api/properties/calculate', {inputs: IM.edit, id: (IM.editFor || '').split('|')[0], without_months: true}); if (nth !== IM.nth) return; IM.res = res; const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er) er.innerHTML = ''; }
+  try { const res = await api('/api/properties/calculate', {inputs: IM.edit, id: (IM.editFor || '').split('|')[0], without_months: true}); if (nth !== IM.nth) return; IM.res = res; const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er && !$('#im-reload')) er.innerHTML = ''; }
   catch (e) { const el = $('#im-err'); if (el && nth === IM.nth) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 // "Neue Investition": its kinds as a menu -- a property with its calculation, any other kind with what it is made of; named first
@@ -9316,21 +9392,22 @@ function bindImmo(main) {
   $$('.tabs button[data-t]', main).forEach(b => b.addEventListener('click', () => { IM.tab = b.dataset.t; route(); }));
   if (IM.tab === 'compare') immoCompare(im);
   if (IM.tab === 'account') bindImmoRechnung(main);
-  const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
+  const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; clearTimeout(IM.saver); if (IM.save) await IM.save; try { await api('/api/properties', {action: 'delete', id, wait: true}); IM.edit = null; DIRTY.on = false; await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   // its fields: saved with every change (leaving a field, a switch, a choice)
   for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-adresse', 'address'], ['#im-notiz', 'notes']]) {
     // (another area: perhaps other partners -- the result anew)
     const el = $(sel, main); if (el) el.addEventListener('change', () => { invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }
   bindParts(main, id, {accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []});
-  const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', e => { IM.kalk = e.target.value; IM.edit = null; route(); });
+  const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', async () => { const to = ks.value; if (!await immoSaved()) { ks.value = IM.kalk; return; } IM.kalk = to; IM.edit = null; route(); });
   const kn = $('#im-kalk-new', main); if (kn) kn.addEventListener('click', async () => {
+    if (!await immoSaved()) return;
     let eing = IM.edit ? JSON.parse(JSON.stringify(IM.edit)) : (await api('/api/properties/template')).inputs;
     if (!IM.edit) { eing.name = im.name; if (S.DATA && S.DATA.area_info && S.DATA.area_info[im.area] && S.DATA.area_info[im.area].kind === 'private') eing.partners = [{name: t('eigentuemer'), share_percent: 100, tax_rate_percent: 42}]; }
     const name = prompt(t('name_des_szenarios'), IM.edit ? t('variante') : t('basis')); if (!name) return;
     try { const r = await api('/api/properties', {action: 'calc_save', id, calc: {name, inputs: eing}}); S.CFG = await api('/api/config'); IM.kalk = r.property.calcs[r.property.calcs.length - 1].id; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
-  const ka = $('#im-kalk-aktiv', main); if (ka) ka.addEventListener('click', async () => { try { await api('/api/properties', {action: 'calc_activate', id, calc_id: IM.kalk}); await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
-  const kd = $('#im-kalk-del', main); if (kd) kd.addEventListener('click', async () => { if (!confirm(t('szenario_loeschen_2'))) return; try { await api('/api/properties', {action: 'calc_delete', id, calc_id: IM.kalk}); IM.kalk = null; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
+  const ka = $('#im-kalk-aktiv', main); if (ka) ka.addEventListener('click', async () => { if (!await immoSaved()) return; try { await api('/api/properties', {action: 'calc_activate', id, calc_id: IM.kalk}); await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
+  const kd = $('#im-kalk-del', main); if (kd) kd.addEventListener('click', async () => { if (!confirm(t('szenario_loeschen_2'))) return; clearTimeout(IM.saver); if (IM.save) await IM.save; try { await api('/api/properties', {action: 'calc_delete', id, calc_id: IM.kalk}); DIRTY.on = false; IM.kalk = null; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
   const ein = $('[data-ex="properties.calc.inputs"]', main); if (ein) ein.addEventListener('click', ev => { if (ev.target.closest('.im-note, .im-note-t')) imNoteEdit(ev.target.closest('[data-nf]')); });
   // Eingaben binden
   $$('[data-p]', main).forEach(inp => inp.addEventListener('input', () => {
@@ -9342,11 +9419,19 @@ function bindImmo(main) {
     }
     else if (inp.type === 'number') v = v === '' ? null : parseFloat(v.replace(',', '.'));
     else if (inp.tagName === 'SELECT' && (v === 'true' || v === 'false')) v = v === 'true';                // (a menu yes/no -- a name may read "true")
-    setp(IM.edit, inp.dataset.p, v);
+    setp(IM.edit, inp.dataset.p, v); immoMark();
     clearTimeout(IM.timer); IM.timer = setTimeout(immoCalc, 600);
   }));
-  const la = $('#im-loan-add', main); if (la) la.addEventListener('click', () => { IM.edit.loans = IM.edit.loans || []; IM.edit.loans.push({name: t('darlehen_2') + (IM.edit.loans.length + 1), amount: 0, interest_percent: 3.5, kind: 'annuity', settlement: 'monthly', deductible: true}); route(); });
-  $$('.im-loan-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.loans.splice(+b.dataset.i, 1); immoStale(); route(); }));
+  // saved by itself: a field left or confirmed, a choice; the rows added and removed below are drawn anew and saved then
+  $$('[data-p]', main).forEach(inp => inp.addEventListener('change', () => { if (!PLU.drawing) immoLater(); }));
+  const sn = $('#im-kalk-name', main); if (sn) {
+    sn.addEventListener('input', () => { IM.name = sn.value.trim() || JSON.parse(IM.base)[1]; immoMark(); });          // (emptied: it keeps the one it has)
+    sn.addEventListener('change', () => { if (PLU.drawing) return; sn.value = IM.name; immoLater(); });
+  }
+  $$('.im-loan-konto', main).forEach(sel => sel.addEventListener('change', () => { IM.refs[+sel.dataset.i] = sel.value; immoLater(); }));
+  const ku = $('#im-kalk-undo', main); if (ku) ku.addEventListener('click', () => { immoPut(IM.was[IM.editFor]); immoStale(); route(); });
+  const la = $('#im-loan-add', main); if (la) la.addEventListener('click', () => { IM.edit.loans = IM.edit.loans || []; IM.edit.loans.push({name: t('darlehen_2') + (IM.edit.loans.length + 1), amount: 0, interest_percent: 3.5, kind: 'annuity', settlement: 'monthly', deductible: true}); IM.refs.push(''); route(); });
+  $$('.im-loan-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.loans.splice(+b.dataset.i, 1); IM.refs.splice(+b.dataset.i, 1); immoStale(); route(); }));
   const kpa = $('#im-kp-add', main); if (kpa) kpa.addEventListener('click', () => { IM.edit.costs = IM.edit.costs || {}; (IM.edit.costs.items = IM.edit.costs.items || []).push({name: '', amount_pa: 0}); route(); });
   $$('.im-kp-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.costs.items.splice(+b.dataset.i, 1); immoStale(); route(); }));  // (a removed row: the result anew)
   // its own list chosen: it starts as a copy of the area's (to change for this scenario only)
@@ -9354,10 +9439,7 @@ function bindImmo(main) {
     if (IM.edit.partners_from_area === false && ab) IM.edit.partners = ab.partners.map(g => ({name: g.name, share_percent: g.share_percent, tax_rate_percent: g.tax_rate_percent ?? 42})); immoStale(); route(); });
   const ga = $('#im-ges-add', main); if (ga) ga.addEventListener('click', () => { IM.edit.partners = IM.edit.partners || []; IM.edit.partners.push({name: '', share_percent: 0, tax_rate_percent: 42}); route(); });
   $$('.im-ges-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.partners.splice(+b.dataset.i, 1); immoStale(); route(); }));
-  const cb = $('#im-calc', main); if (cb) cb.addEventListener('click', immoCalc);
-  const sv = $('#im-kalk-save', main); if (sv) sv.addEventListener('click', async () => {
-    const dk = {}; $$('.im-loan-konto', main).forEach(sel => { const name = sel.closest('.loan-box').querySelector('[data-p$=".name"]').value; if (sel.value) dk[name] = sel.value; });
-    try { await api('/api/properties', {action: 'update', id, loan_accounts: dk}); await api('/api/properties', {action: 'calc_save', id, calc: {id: IM.kalk, name: $('#im-kalk-name').value, inputs: IM.edit}}); toast(t('kalkulation_gespeichert')); await loadAll(); route(); } catch (e) { $('#im-err').innerHTML = `<div class="error">${esc(e.message)}</div>`; } });
+  if (IM.edit) { DIRTY.leave = immoSaved; if (immoOpen()) immoLater(); }
   if (IM.edit && !IM.res) immoCalc(); else immoChartFit();
   if (IM.tab === 'documents') { bindDocs(main, docOwner('property', im)); immoBare($('.im-bare', main), im); }
   if (IM.tab === 'leases') bindLeases(main, im);
@@ -14521,7 +14603,7 @@ function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
 function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); PLU.drawing = true; try { m.innerHTML = html; } finally { PLU.drawing = false; } }          // (drawing: a field of the planning taken off the page is not left by you, planLeft)
 // redraw unless something on the page is not saved yet or being typed in: then once it is (BER.redraw)
-const softRoute = () => { if (DIRTY.on || (typedField(true) && !ufqHeld())) { BER.redraw = true; return statusMini(); } NAV.soft = true; return route(); };
+const softRoute = () => { if (DIRTY.on || immoAt() || (typedField(true) && !ufqHeld())) { BER.redraw = true; return statusMini(); } NAV.soft = true; return route(); };
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place
 const quietRoute = () => { NAV.quiet = true; return route(); };
@@ -14725,7 +14807,7 @@ function bind(main) {
   S.toEarlier = false;
   if (S.tab === 'balance') { bindBilanzChart(main); bindBilanzLines(main); setTimeout(() => balFlash(main), 30); }
   const vs = $('#vorschlag-an', main); if (vs) vs.addEventListener('change', e => { S.proposal = e.target.checked; route(); });
-  $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => downloadBy(b, b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}${b.dataset.table ? `&table=${b.dataset.table}` : ''}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
+  $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', async () => (b.dataset.xlsx !== 'property' || await immoSaved()) && downloadBy(b, b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}${b.dataset.table ? `&table=${b.dataset.table}` : ''}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
     + (b.dataset.xlsx === 'transactions' ? '&' + umsQuery().toString() : '')
     + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&mrg=${encodeURIComponent(Object.keys(S.mrgOpen || {}).filter(k => S.mrgOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
 
