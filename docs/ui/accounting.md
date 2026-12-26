@@ -59,7 +59,8 @@ says, unless the user chose a month.
 ## accounting.warehouse — Datei und Data-Warehouse
 Only where this month has both a loaded file and a list from the data warehouse: which of the two counts, and the accounts whose balance differs, with
 the balance in each and the difference (data warehouse minus file; the balance itself where only one has the account). "Es zählt" chooses for all months of the
-company. Every figure comes from one of them, never from both.
+company. Each month's list comes from one of them; a single month among the key figures is the difference of two lists, which may come one from each. Customers and
+suppliers are compared only where both list them.
 
 ## accounting.source — Quelle
 The file these figures come from, and when it was loaded; the link opens it.

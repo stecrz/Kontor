@@ -64,7 +64,7 @@ def entry_form(e: Any) -> bool:
     return isinstance(e, dict) and isinstance(e.get("id"), str) and ID.match(e["id"]) is not None and isinstance(e.get("area"), str) and 0 < len(e["area"]) <= 200 \
         and isinstance(e.get("name"), str) and e["name"] == file_name(e["name"]) and os.path.splitext(e["name"])[1].lower() in TYPES \
         and type(e.get("size")) is int and 0 <= e["size"] <= MAX_FILE and isinstance(e.get("sha"), str) and re.fullmatch(r"[0-9a-f]{64}", e["sha"]) is not None \
-        and e.get("src", "") in ("", WAREHOUSE) and isinstance(e.get("at"), str) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?", e["at"]) is not None and isinstance(said, dict) and _said_ok(said)
+        and e.get("src", "") in ("", WAREHOUSE) and isinstance(e.get("of", ""), str) and re.fullmatch(r"(?:[0-9a-f]{16})?", e.get("of", "")) is not None and isinstance(e.get("at"), str) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?", e["at"]) is not None and isinstance(said, dict) and _said_ok(said)
 
 
 def _said_ok(said: dict) -> bool:
@@ -392,19 +392,23 @@ class Books:
                 raise
         return e
 
-    def fetched(self, files_: List[dict]) -> int:
+    def fetched(self, files_: List[dict], of: Optional[Dict[str, str]] = None) -> int:
         """Trial balances out of the data warehouse (warehouse.run), taken over together: every one read and written first, then the list
         once -- before that nothing counts, and a failure leaves everything as it was. One of the same company and month from there is
-        replaced. How many were taken."""
+        replaced. of: {area: where its lists come from now (warehouse.origins)} -- one of theirs from elsewhere (another company assigned
+        before, another project) goes: it says nothing of this company. How many were taken."""
+        of = of or {}
         with LOCK:
             entries, added = self.entries(), []
-            old = [x for x in entries if x.get("src") == WAREHOUSE and any((f["area"], f["to"]) == (x["area"], x["said"].get("to")) for f in files_)]
+            old = [x for x in entries if x.get("src") == WAREHOUSE and (of.get(x["area"], x.get("of", "")) != x.get("of", "") or any((f["area"], f["to"]) == (x["area"], x["said"].get("to")) for f in files_))]
+            if not files_ and not old:
+                return 0
             if len(entries) - len(old) + len(files_) > MAX_FILES:
                 raise Refused(tr("s_bu_zu_viele") % MAX_FILES)
             try:
                 for f in files_:
                     e = {"id": secrets.token_hex(8), "area": f["area"], "name": file_name(f["name"]), "size": len(f["data"]), "sha": hashlib.sha256(f["data"]).hexdigest(),
-                         "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "src": WAREHOUSE, "mark": f["mark"], "said": _said("susa", f["from"], f["to"])}
+                         "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "src": WAREHOUSE, "mark": f["mark"], "of": of.get(f["area"], ""), "said": _said("susa", f["from"], f["to"])}
                     added.append(e)
                     table = files.pack(self._table(f["data"], ".csv"))
                     self.store.write_bytes(_part(e["id"], "src"), f["data"])
@@ -422,9 +426,11 @@ class Books:
                 self._drop(x["id"])
             return len(added)
 
-    def marks(self) -> Dict[Tuple[str, str], str]:
-        """{(company, month): the mark it was fetched from the data warehouse with}."""
-        return {(e["area"], e["said"].get("to", "")): str(e.get("mark") or "") for e in self.entries() if e.get("src") == WAREHOUSE}
+    def marks(self, of: Optional[Dict[str, str]] = None) -> Dict[Tuple[str, str], str]:
+        """{(company, month): the mark it was fetched from the data warehouse with} -- of: only what comes from there now (fetched). One
+        that does not read any more has none: it is fetched again."""
+        return {(e["area"], e["said"].get("to", "")): "" if (e.get("sum") or {}).get("broken") else str(e.get("mark") or "") for e in self.entries()
+                if e.get("src") == WAREHOUSE and (of is None or of.get(e["area"]) == e.get("of", ""))}
 
     def warehouse_first(self) -> frozenset:
         return frozenset(k for k, v in self.areas().items() if v.get("first") == WAREHOUSE)
@@ -437,10 +443,11 @@ class Books:
         if None in two:
             return None
         said: List[Dict[str, List[Any]]] = []
-        for e in two:
+        both = [self.read(e["id"]) for e in two]
+        people = all(r.get("personal") for r in both)    # (customers and suppliers: their sum stands on the collective account anyway)
+        for r in both:
             have: Dict[str, List[Any]] = {}
-            r = self.read(e["id"])
-            for x in (r.get("lines") or []) + (r.get("personal") or []):
+            for x in (r.get("lines") or []) + ((r.get("personal") or []) if people else []):
                 k = str(x["no"]).lstrip("0")
                 have[k] = [str(x["no"]), x["name"], have.get(k, [0, 0, 0])[2] + x["b"]]
             said.append(have)
@@ -707,11 +714,13 @@ class Books:
     # -- the backup ----------------------------------------------------------------------------------------------------------
     def export(self) -> dict:
         """For the backup, in the order they were loaded: the list, every table, then the files themselves, as many as fit (MAX_BACKUP; the
-        newest go first) -- left_out: how many came without the file itself (what it says is there all the same), or not at all (damaged)."""
+        newest go first; lists out of the data warehouse after the user's own, without their file: Kontor wrote it, and fetches them again) -- left_out: how many came without the file itself (what it says is there all the same), or not at all (damaged)."""
         with LOCK:
             out: List[dict] = []
             room, left = MAX_BACKUP, 0
             entries = sorted(self.entries()[::-1], key=lambda e: e["at"], reverse=True)
+            order = {e["id"]: i for i, e in enumerate(entries)}
+            entries.sort(key=lambda e: bool(e.get("src")))
             for e in entries:
                 try:
                     table = self.store.read_bytes(_part(e["id"], "json"))
@@ -724,6 +733,8 @@ class Books:
                 room -= len(packed)
                 out.append({"entry": {k: v for k, v in e.items() if k not in ("v", "sum")}, "table": packed})
             for item in out:
+                if item["entry"].get("src"):
+                    continue
                 try:
                     data = self.store.read_bytes(_part(item["entry"]["id"], "src")) if item["entry"]["size"] <= room * 20 else None
                 except StoreDamaged:
@@ -734,7 +745,8 @@ class Books:
                     item["file"] = packed
                 else:
                     left += 1
-            return {"files": out[::-1], "areas": self.areas(), **({"left_out": left} if left else {})}
+            out.sort(key=lambda x: order[x["entry"]["id"]], reverse=True)
+            return {"files": out, "areas": self.areas(), **({"left_out": left} if left else {})}
 
     def take(self, given: dict, put: Callable[[str, Callable[[], Any]], None]) -> int:
         """The files of a backup (each checked before: backup_form), added to those here -- one that is here already (the same file of the
@@ -748,7 +760,7 @@ class Books:
                 e = {k: p["entry"][k] for k in ("id", "area", "name", "size", "sha", "at")}          # (only what Kontor writes there; what it says is read anew)
                 e["said"] = {k: v for k, v in p["entry"]["said"].items() if k in ("kind", "from", "to", "fixes")}
                 if p["entry"].get("src"):
-                    e["src"] = p["entry"]["src"]         # (without its mark: the next fetch reads that month anew)
+                    e["src"], e["of"] = p["entry"]["src"], p["entry"].get("of", "")         # (without its mark: the next fetch reads that month anew)
                 if (e["area"], e["sha"]) in had or len(here) + len(added) >= MAX_FILES:
                     continue
                 if e["id"] in ids:

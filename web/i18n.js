@@ -3194,6 +3194,8 @@ const I18N = {
 "s_dwh_line_twice":["Das Konto steht mehrfach da.", "The account is listed more than once."],
 "s_dwh_line_amount":["Ein Betrag fehlt oder hat mehr als zwei Nachkommastellen.", "An amount is missing or has more than two decimals."],
 "s_dwh_line_sum":["Eröffnung + Soll − Haben ergibt nicht den Saldo.", "Opening + debit − credit does not equal the balance."],
+"s_dwh_total":["%s: Alle Konten zusammen ergeben nicht null, sondern %s. Meist ist der Monat dort erst halb geladen, oder Kunden und Lieferanten stehen neben ihrem Sammelkonto.", "%s: All accounts together do not add up to zero but to %s. Usually the month is only half loaded there, or customers and suppliers are listed beside their collective account."],
+"s_dwh_paused":["Unterbrochen, weil Kontor gerade MoneyMoneys Datenbank liest oder abgemeldet wurde. Nichts davon wurde übernommen.", "Interrupted because Kontor is reading MoneyMoney’s database or was signed out. None of it was taken."],
 "s_dwh_inside":["Der Abruf ist in Kontor gescheitert. Nichts davon wurde übernommen.", "Fetching failed inside Kontor. None of it was taken."],
 "bu_ersetzt":["ersetzt", "replaced"],
 "bu_ersetzt_tip":["Für diesen Zeitraum zählt die später geladene Datei", "For this period the file loaded later counts"],

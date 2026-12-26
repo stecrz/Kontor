@@ -144,8 +144,9 @@ class Case(unittest.TestCase):
         self.key = W.access(self.store)
 
     def fetch(self, google, conf=None, today=TODAY):
-        got = W.run(google, self.key, conf or CONF, self.books.marks(), today, Still())
-        self.books.fetched(got["files"])
+        of = W.origins(conf or CONF)
+        got = W.run(google, self.key, conf or CONF, self.books.marks(of), today, Still())
+        self.books.fetched(got["files"], {a: of[a] for a in got["sound"]})
         return got
 
     def failed(self, google, code, conf=None):
@@ -434,6 +435,49 @@ class Fetched(Case):
         data[("100", "2026-09")][2][2] = "2026-02-01"
         self.assertEqual(W.run(Google(data), self.key, CONF, {}, TODAY, Still())["problems"], [["begin", "100", "2026-09"]])
 
+    def test_a_month_half_loaded_there_is_not_taken(self):
+        """Fewer accounts, each line in itself right: the balances together are not zero -- what is here stays."""
+        data = world()
+        self.fetch(Google(data))
+        was = self.books.entries()
+        data[("100", "2026-10")] = data[("100", "2026-10")][:2]
+        got = self.fetch(Google(data))
+        self.assertEqual((got["problems"][0][:3], got["bad"], got["sound"], self.books.entries()), (["total", "100", "2026-10"], ["a1"], ["a2"], was))
+        self.assertIn(got["problems"][0][3], service.warehouse_text("total", got["problems"][0][2:]))
+
+    def test_another_company_assigned_leaves_nothing_of_the_one_before(self):
+        data = world()
+        del data[("fremd", "2026-10")]
+        self.fetch(Google(data))
+        for conf in (dict(CONF, areas={"a1": "fremd", "a2": "Zweite GmbH"}), dict(CONF, areas={"a1": "fremd", "a2": "Zweite GmbH"}, dataset="neu")):
+            got = self.fetch(Google(data), conf)
+            self.assertEqual(got["problems"], [])
+            mine = {e["said"]["to"]: self.books.read(e["id"]) for e in self.books.entries() if e["area"] == "a1"}
+            self.assertEqual({m: {x["b"] for x in r["lines"]} for m, r in mine.items()}, {m: {int(round(float(x[8]) * 100)) for x in data[("fremd", m)]} for m in ("2026-08", "2026-09")})
+        self.assertEqual(self.fetch(Google(data), conf)["same"], 5)
+        self.assertEqual(len([e for e in self.books.entries() if e["area"] == "a2"]), 3)
+
+    def test_a_list_that_does_not_read_any_more_is_fetched_again(self):
+        data = world()
+        self.fetch(Google(data))
+        e = self.books.entries()[0]
+        self.store.update(accounting.INDEX, lambda d: d["files"][0].__setitem__("sum", dict(accounting._BROKEN)), {})
+        self.assertEqual(self.books.marks()[(e["area"], e["said"]["to"])], "")
+        self.assertEqual(len(self.fetch(Google(data))["files"]), 1)
+
+    def test_a_company_with_too_many_accounts(self):
+        self.assertLess((W.MAX_ACCOUNTS + 1) * 6, accounting.table_text.MAX_CELLS)
+        data = world()
+        with mock.patch.object(W, "MAX_ACCOUNTS", len(data[("100", "2026-10")]) - 1):
+            data[("Zweite GmbH", "2026-10")] = month_rows("Zweite GmbH", "2026-10", random.Random(1), 3)
+            self.assertIn(["many", "100", "2026-10"], self.fetch(Google(data))["problems"])
+
+    def test_a_key_file_made_to_keep_kontor_busy(self):
+        numbers = W._numbers(base64.b64decode("".join(key_text().split("-----")[2].split())))
+        for i, v in ((2, (1 << 2000) + 1), (6, numbers[6] + (1 << 60000)), (7, numbers[7] + (1 << 60000)), (8, numbers[8] + (1 << 60000))):
+            with mock.patch.object(W, "_numbers", lambda der, i=i, v=v: numbers[:i] + [v] + numbers[i + 1:]), self.assertRaises(ValueError):
+                W._sign(key_text(), b"x")
+
     def test_loaded_anew_while_it_was_read(self):
         data = world()
         g = Google(data)
@@ -537,6 +581,22 @@ class Beside(Case):
         self.books.remove(e["id"])                       # deleted: fetched again the next time
         self.assertEqual(len(self.fetch(Google(world()))["files"]), 1)
 
+    def test_customers_and_suppliers_are_compared_only_where_both_list_them(self):
+        self.both()
+        read = self.books.read
+        more = lambda fid: (lambda r: dict(r, personal=[{"no": "10001", "name": "Kunde", "b": 700}]) if not self.books.of(fid).get("src") else r)(read(fid))
+        with mock.patch.object(self.books, "read", more):
+            self.assertEqual([x["no"] for x in self.books.apart("a1", "2026-10")["lines"]], ["1200"])
+
+    def test_in_a_backup_the_users_own_files_come_first(self):
+        mine, _ = self.both()
+        with mock.patch.object(accounting, "MAX_BACKUP", 2500):
+            out = self.books.export()
+        self.assertIn(mine["id"], [x["entry"]["id"] for x in out["files"]])
+        out = self.books.export()
+        self.assertEqual([x["entry"]["id"] for x in out["files"] if "file" in x], [mine["id"]])
+        self.assertEqual((len(out["files"]), "left_out" in out), (7, False))
+
     def test_a_backup_keeps_where_a_list_came_from(self):
         self.both()
         self.books.arrange("a1", first="dwh")
@@ -580,14 +640,19 @@ def check_world(seed: int) -> None:
                     left[0] -= 1
                     return rnd.choice(({"ok": False, "error": "network"}, {"ok": False, "error": "http", "status": 500}, {})) if left[0] < 0 else None
                 google.fail = {k: cut for k in ("token", "table", "query", "page")}
-            was = books.entries()
+            was, was_conf = books.entries(), conf
             try:
-                got = W.run(google, key, conf, books.marks(), TODAY, Still())
+                if rnd.random() < .3:                    # another company assigned: nothing of the one before may stay
+                    conf = dict(conf, areas=dict(zip(("a1", "a2"), rnd.sample(("100", "Zweite GmbH", "dritte"), 2))))
+                of = W.origins(conf)
+                if not {g for g, m in data} >= set(conf["areas"].values()):
+                    conf, of = was_conf, W.origins(was_conf)
+                got = W.run(google, key, conf, books.marks(of), TODAY, Still())
             except W.Failed as e:
                 assert fails or e.code == "empty", (seed, e.code)
                 assert books.entries() == was, seed
                 continue
-            books.fetched(got["files"])
+            books.fetched(got["files"], {a: of[a] for a in got["sound"]})
             hi, now = W.span(conf, TODAY)[1][:7], {}
             for e in books.entries():
                 g, to = conf["areas"][e["area"]], e["sum"]["to"]

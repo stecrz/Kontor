@@ -154,7 +154,7 @@ warehouse no longer has. "Jetzt abrufen" fetches at once.
 
 ### settings.warehouse.companies — Gesellschaften
 Each company in Kontor (areas that are not private) with the one it is in the data warehouse, chosen from the marks the last fetch found there. Only
-assigned companies are fetched; each mark belongs to one company at most.
+assigned companies are fetched; each mark belongs to one company at most. Assigning another one removes the lists fetched of the one before.
 
 ## settings.assistant — KI-Assistent
 The language model on this Mac: program, models, operation, memory and rights. Only at the Mac; settings take effect at once.

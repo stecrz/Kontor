@@ -166,7 +166,8 @@ Dateien: warehouse.py, web_reader.py (ask_google), service.py (warehouse_soon, _
   die für zehn Minuten gültige Unterschrift und Googles Ausweis für eine Stunde. Nie im Protokoll, in einer Antwort der Oberfläche (nur die Adresse des Dienstkontos), einer
   Sicherung, einem Paket; ein neuer Weg zu ihm nur über `warehouse.access`. Entfernen und Zurücksetzen löschen ihn, auch während ein Abruf läuft: danach schreibt dieser nichts mehr.
 - **Nie halbe Daten**: ein Monat zählt nur mit genau so vielen Zeilen, wie die erste Abfrage nannte, jedes Konto einmal, jede Zeile auf den Cent
-  (`as_file`); sonst nichts von dieser Gesellschaft, mit Grund. Jeder Abbruch, jede unerwartete Antwort: nichts. Was fehlt, wird genannt, nie gelöscht.
+  (`as_file`), alle Salden zusammen null; sonst nichts von dieser Gesellschaft, mit Grund. Jeder Abbruch, jede unerwartete Antwort: nichts. Was fehlt, wird genannt, nie gelöscht; nur Listen anderer Herkunft (`warehouse.origins`: anderes Projekt, andere Gesellschaft zugeordnet) gehen, sie wären Zahlen einer fremden Gesellschaft.
+- **Nie endlos**: wann versucht wurde, steht vor der ersten Verbindung in `warehouse.json`; lässt es sich nicht schreiben, geht nichts hinaus. Nach einem Fehler frühestens nach sechs Stunden wieder.
 
 ## Demo
 Dateien: demo.py, service.py (DemoApp)
