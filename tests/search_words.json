@@ -25,7 +25,7 @@
  "categories-suggestions": ["wie sicher ist der Vorschlag", "Vorschlag Kategorie grün gelb rot", "wahrscheinliche übernehmen"],
  "categories-payments": ["Zahlung doppelt überwiesen", "Abo teurer geworden", "Gehalt nicht gekommen", "ungewöhnliche Zahlung"],
  "categories-doubts": ["falsche Kategorie finden", "Kategorie passt nicht", "Ausreißer Kategorien"],
- "categories-rules": ["Regeln für MoneyMoney", "Kategorieregel"],
+ "categories-rules": ["Regeln für MoneyMoney", "Kategorieregel", "automatisch zuordnen", "Kategorie automatisch eintragen"],
  "categories-write-back": ["rückgängig machen Kategorie", "eingetragen zurücknehmen"],
  "categories-conflicts": ["Konflikt Kategorie MoneyMoney", "anders kategorisiert"],
  "categories-positions": ["Cashflow-Positionen", "Kategorie Position zuordnen"],

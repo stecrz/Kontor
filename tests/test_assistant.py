@@ -39,6 +39,7 @@ import program  # noqa: E402
 import assistant as A          # noqa: E402
 TOLD = A.THINK_TOLD.format(A.THINK_BUDGET * 5 // 8)      # Kontor's line after a question with "balanced", for a model without levels of its own
 import categorize               # noqa: E402
+import category_rules                                       # noqa: E402
 import fake_llama as HELP_OF     # noqa: E402
 import llm_local as L          # noqa: E402
 import service as MA           # noqa: E402
@@ -7590,6 +7591,109 @@ class Categories(_Assist):
         self.a.take_back(card["id"], True)
         self.assertEqual(self.entry_part(card["id"])["state"], "undone")
         self.assertNotIn("warten", self.entry_part(card["id"])["text"])
+
+    def always(self, category="Haushalt / Werkzeug", **more):
+        g = self.group()
+        r = self.a.ask({"question": "call assign_categories %s" % json.dumps({"groups": [dict({"group": g["group"], "category": category, "always": True}, **more)]})})
+        evs = events(self.a, r["job"], until="batch")
+        return r["job"], next((e for e in evs if e["type"] == "entry"), None), next((e["id"] for e in evs if e["type"] == "batch"), None), evs
+
+    def rules(self):
+        return [(r["k"], r["p"], r["on"]) for r in category_rules.listed(categorize.load(self.store))]
+
+    def buy(self, day=30, name="Bauhaus", amount=-9.0):
+        """A new booking read by Kontor -- and what the rules made of it."""
+        T.MockBridge.state["txs"].append(T.F.tx("priv.giro", date(2026, 10, day), amount, name, "Farbe"))
+        self.app.do_run(True, False, full=True)
+        self.settled()
+        return next(categorize.mm_of(t) for t in self.app.ledger.txs if t.name == name and t.amount == amount)
+
+    def settled(self):
+        self.app.rebuild_report(wait=True)
+        for _ in range(4):
+            with self.app.rebuild_cv:
+                self.app.rebuild_cv.wait_for(lambda: not self.app.rebuild_running and not self.app.rebuild_pending, timeout=60)
+            self.assertTrue(self.app.writing_done())
+
+    def test_always_makes_a_rule_after_the_click(self):
+        """"Bauhaus always belongs to Werkzeug": the card says what the rule matches; before the click there is none, after it new
+        bookings get their category by themselves; taken back, the rule and what the card wrote are gone -- what the rule entered
+        since stays, seen under Eingetragen."""
+        job, card, batch, _ = self.always()
+        self.assertEqual((card["always"]["name"], card["always"]["more"], card["count"]), ("Bauhaus", False, 2))
+        self.assertEqual(self.rules(), [])                                           # proposed: nothing runs yet
+        self.a.confirm(job, batch, True, None, True); events(self.a, job)
+        self.assertEqual(self.rules(), [("Haushalt / Werkzeug", {"name": "Bauhaus", "more": False}, True)])
+        self.assertIn("Künftig automatisch", self.entry_part(card["id"])["text"]); self.assertEqual(self.mm(), {"Haushalt / Werkzeug"})
+        self.assertEqual((self.buy(), self.buy(29, "Bauhausfest", -8.0)), ("Haushalt / Werkzeug", ""))
+        self.a.take_back(card["id"], True); self.settled()
+        self.assertEqual((self.rules(), self.mm()), ([], {""}))
+        self.assertEqual(self.buy(31, amount=-7.0), "")                               # no rule any more
+        self.assertEqual({categorize.mm_of(t) for t in self.app.ledger.txs if t.name == "Bauhaus" and t.amount == -9.0}, {"Haushalt / Werkzeug"})
+
+    def test_always_declined_or_unsafe_makes_none(self):
+        job, card, batch, _ = self.always()
+        self.a.confirm(job, batch, False, None, True); events(self.a, job)
+        self.assertEqual((self.rules(), self.mm()), ([], {""}))
+        # the same name with another category: told apart by nothing -- no rule, the model is told to propose it without
+        self.call("/api/categories/assign", {"ids": self.ids[:1], "category": "Haushalt / Garten", "wait": True})
+        self.app.do_run(True, False, full=True); self.settled()
+        T.MockBridge.state["txs"].append(T.F.tx("priv.giro", date(2026, 10, 28), -5.0, "Bauhaus", "Werkzeug"))
+        self.app.do_run(True, False, full=True); self.settled()
+        _, card, _, evs = self.always("Haushalt / Werkzeug", group="", counterparty="Bauhaus")
+        self.assertIsNone(card); self.assertIn("without always", text_of(evs))
+        self.assertEqual(self.rules(), [])
+
+    def test_always_only_with_the_right_and_not_twice(self):
+        self.a.set({"rights": {"rules": False}})
+        _, card, _, evs = self.always()
+        self.assertIsNone(card); self.assertIn("not allowed you to propose rules", text_of(evs)); self.assertEqual(self.rules(), [])
+        self.a.set({"rights": {"rules": True}})
+        job, card, batch, _ = self.always()
+        self.a.confirm(job, batch, True, None, True); events(self.a, job); self.settled()
+        self.assertEqual(self.app.rule_for(self.ids, "Haushalt / Werkzeug"), {"why": "there"})
+        # everything the card wrote changed since: that stays, the rule still goes with the card
+        for raw in T.MockBridge.state["txs"]:
+            if raw["name"] == "Bauhaus":
+                raw["categoryPath"] = raw["category"] = "Haushalt\\Garten"
+        self.app.do_run(True, False, full=True); self.settled()
+        self.a.take_back(card["id"], True)
+        self.assertEqual((self.rules(), self.mm(), self.a.changes()[0]["state"]), ([], {"Haushalt / Garten"}, "undone"))
+
+    def test_always_is_asked_again_at_the_click(self):
+        """Between the card and the click: the right switched off -- nothing is made; a booking more that the rule would catch -- the
+        categories are entered, there is no rule, the card says so."""
+        job, card, batch, _ = self.always()
+        self.a.set({"rights": {"rules": False}})
+        self.a.confirm(job, batch, True, None, True)
+        evs = events(self.a, job); self.settled()
+        self.assertEqual((next(e for e in evs if e["type"] == "entry_state")["state"], self.rules(), self.mm()), ("declined", [], {""}))
+        self.a.set({"rights": {"rules": True}})
+        job, card, batch, _ = self.always()
+        T.MockBridge.state["txs"].append(T.F.tx("priv.giro", date(2026, 10, 30), -444.0, "Bauhaus", "Regal"))
+        self.app.do_run(True, False, full=True); self.settled()
+        self.a.confirm(job, batch, True, None, True)
+        st = next(e for e in events(self.a, job) if e["type"] == "entry_state"); self.settled()
+        self.assertEqual((st["state"], self.rules()), ("done", [])); self.assertIn("Keine Regel angelegt", st["text"])
+        self.assertEqual([categorize.mm_of(t) for t in sorted((t for t in self.app.ledger.txs if t.name == "Bauhaus"), key=lambda t: t.booking_date)],
+                         ["Haushalt / Werkzeug"] * 2 + [""])
+        self.a.take_back(card["id"], True); self.settled()
+        self.assertEqual(self.mm(), {""})
+
+    def test_a_rule_there_before_stays_as_it_was(self):
+        """A rule of the user's, switched off: the card switches it on -- taken back, it is there and off again."""
+        rule = self.app.rule_for(self.ids, "Haushalt / Werkzeug")["rule"]
+        self.a.hooks["assign"](self.ids, "Haushalt / Werkzeug", True)
+        rid = self.app.rule_keep(rule)["id"]
+        self.assertEqual(self.app.rule_change({"id": rid, "on": False})["id"], rid)
+        self.settled()
+        self.call("/api/categories/undo", {"ids": self.ids, "wait": True}); self.app.do_run(True, False, full=True); self.settled()
+        self.assertEqual(self.mm(), {""})
+        job, card, batch, _ = self.always()
+        self.a.confirm(job, batch, True, None, True); events(self.a, job)
+        self.assertEqual([r[2] for r in self.rules()], [True])
+        self.a.take_back(card["id"], True)
+        self.assertEqual([r[2] for r in self.rules()], [False])
 
     def test_two_groups_on_one_card(self):
         T.MockBridge.state["txs"].append(T.F.tx("priv.giro", date(2026, 10, 29), -12.0, "Obi", "Erde"))

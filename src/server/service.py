@@ -45,7 +45,7 @@ import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
 import access
@@ -75,6 +75,7 @@ import pdf_write
 import security_names
 import history_import
 import categorize
+import category_rules
 import hand_queue
 import investments
 import updates
@@ -333,6 +334,8 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
 
 
 RECEIPT_FILES = ("receipts.json", "receipt-hints.json")       # the receipts and what their text proposes (receipts.Belege: entries, hints)
+RULE_ROWS = 50                                                # transactions shown at a rule (Kategorisieren -> Regeln)
+RULE_STEP = 500                                               # ... written in one go, each kept beforehand as sent (_flush_pending)
 LETTER_FILES = ("letters.json",)                              # the letters made (App.letters_issued)
 
 
@@ -1744,6 +1747,8 @@ def assign_categories(app: "App", ids: List[int], pfad: str, modus: str = "auto"
             kat = categorize.load(app.store)
             busy = [i for i in ids if i in app.writing_now()]
             n = categorize.set_waiting(kat, [i for i in ids if i not in busy], "")
+            gone = {i for i in ids if i not in busy}
+            category_rules.touch(kat, [t for t in app.ledger.txs if t.id in gone] if app.ledger is not None else [])     # (no rule of yours sets it again)
             categorize.save(app.store, kat)
             app.conflicts_count(kat)
         mm["busy"] = len(busy)
@@ -1827,6 +1832,7 @@ def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confir
         if take == "mm":
             for i in mine:
                 kat["conflicts"].pop(str(i), None)
+            category_rules.touch(kat, [t for t in app.ledger.txs if t.id in set(mine)] if app.ledger is not None else [])      # (none there: no rule of yours fills it)
             out["kept"] = len(mine)
             categorize.save(app.store, kat)
             app.conflicts_count(kat)
@@ -1888,6 +1894,7 @@ def undo_written(app: "App", ids: List[int], withdraw: List[int], background: bo
                 out["busy"] += 1
             elif categorize.waiting(kat["assignment"].get(str(i))):
                 kat["assignment"].pop(str(i), None)
+                category_rules.touch(kat, [by_id[i]] if i in by_id else [])          # (no rule of yours sets it waiting again)
                 out["withdrawn"] += 1
             else:
                 out["error"] += 1
@@ -1912,6 +1919,7 @@ def undo_written(app: "App", ids: List[int], withdraw: List[int], background: bo
         for back, bids in backs.items():
             categorize.set_waiting(kat, bids, back, by_id=by_id, cat_id=(idx.get(back) or {}).get("uuid") or "", expect=expect,
                                    expect_ids=ids_of, undo=True)
+            category_rules.touch(kat, [by_id[i] for i in bids])          # (nor enters it again)
             queued += bids
         categorize.save(app.store, kat)
         app.conflicts_count(kat)
@@ -1951,6 +1959,11 @@ def assistant_assign_categories(app: "App", ids: List[int], pfad: str, local: bo
     return {"written": mm["written"], "later": mm["later"], "skipped": len(ids) - len(done), "done": done}
 
 
+class NothingToTakeBack(ValueError):
+    """Everything the card wrote was changed since: it stays (a rule of the card can still be taken back)."""
+    nothing_left = True
+
+
 def unassign_categories(app: "App", ids: List[int], pfad: str, local: bool) -> dict:
     """The assistant's card taken back (`ids`: only what it wrote or set waiting and has not taken back yet): only what is still the
     card's category. What was written into MoneyMoney gets the category from before -- at the Mac or from an added iPhone (Face ID), only where MoneyMoney still
@@ -1973,9 +1986,10 @@ def unassign_categories(app: "App", ids: List[int], pfad: str, local: bool) -> d
         for i in waits:
             kat["assignment"].pop(str(i), None)
         if waits:
+            category_rules.touch(kat, [t for t in app.ledger.txs if t.id in set(waits)] if app.ledger is not None else [])     # (no rule of yours sets it again)
             categorize.save(app.store, kat)
     if not (waits or res["undone"] or res["open"]):
-        raise ValueError(tr("s_ki_inzwischen_geaendert"))
+        raise NothingToTakeBack(tr("s_ki_inzwischen_geaendert"))
     if waits or res["undone"]:
         app.rebuild_report(wait=False, grund="assignment taken back")
     return {"undone": list(res["undone_ids"]), "dropped": waits, "open": res["open"],
@@ -2577,6 +2591,9 @@ class App:
         self._writer_guard = threading.Lock()            # the writer in the background (write_waiting): whether it runs, whether due
         self._writer_on, self._write_due = False, False
         self._inflight: set = set()                      # the transactions being written right now (writing_now)
+        self._rules_ready: Optional[tuple] = None        # the state and the accounts' areas the last whole report was built from (apply_rules)
+        self.rules_due = True                            # something came since your category rules last looked (_apply_rules)
+        self.rebuild_rules = False                       # the report asked for lets your category rules run after it (request_rebuild)
         self._write_retry: Optional[float] = None        # what waits could not be written: tried again from then on (_write_watch)
         self._write_waits_for: Optional[str] = None      # ... and why: MoneyMoney not running or locked ("start") -- else None
         self._watch_on = False                           # the look whether MoneyMoney runs again (_write_watch) is on its way
@@ -2865,6 +2882,7 @@ class App:
                     "restore_bookings": lambda keys: restore_bookings(self, keys),
                     "assign": lambda ids, path, local: assistant_assign_categories(self, ids, path, local),
                     "unassign": lambda ids, path, local: unassign_categories(self, ids, path, local),
+                    "rule_for": self.rule_for, "rule_keep": self.rule_keep, "rule_back": self.rule_back,
                     "own_data": lambda: (self.ledger, self.config, self.dataset(), self.umsatzliste(), self.categories_raw,          # what never goes out in an internet search
                                          {k: (self.store.load("state.json", {}) or {}).get(k) for k in ("last_run", "history")}),         # (bookings waiting, balances typed in)
                     "bookings": lambda: {"made": kontor_bookings(self.ledger)[:500], "held_back": len(self.config.get("not_book") or []),
@@ -2983,7 +3001,7 @@ class App:
         # Ohne erreichbares MoneyMoney liest der Zeitplaner nichts: Auswertung einmal im Hintergrund bauen, damit Zwischen-
         # ergebnisse (Kategorien, Zahlungsstroeme) bereitliegen und die erste Aenderung nach einem Neustart schnell geht
         if self.store.exists("dataset.json") and (not is_running() or self.moneymoney_gesperrt(max_age=0) is not False):
-            self.request_rebuild("start")
+            self.request_rebuild("start", rules=True)
 
     def _note_seen(self, ledger: Ledger) -> None:
         """A read that found the cached state unchanged: its time and the banks' fetch times kept (state.json: ledger_seen) --
@@ -3092,6 +3110,7 @@ class App:
                     self._note_seen(old)
                 return
         self.ledger, self.ledger_time, self.ledger_from_cache = ledger, datetime.now(), False
+        self.rules_due = True
         self.kept.clear()                               # what was worked out from the state before holds its bookings in memory
         if not self._save_ledger_cache(ledger):         # the same data as cached (a new day, changed rules, an approval): the
             self._note_seen(ledger)                     # cache stays -- this read's time kept beside it
@@ -3181,12 +3200,14 @@ class App:
         with REPORT_LOCK:       # one report at a time (dataset.json); a run (reading, rules, booking) goes on beside it
             st = self.store.load("state.json", {}) or {}
             self._lease_series = price_index.known(st.get(price_index.STATE))       # (its leases' hints reckon with this index)
+            led, cfg = self.ledger, self.config
             try:
                 warn = list((st.get("last_run") or {}).get("warnings") or [])       # the notes of the last run stay in the report
                 # ... and what a sync dropped of your waiting assignments, until you have seen it (a sync's new last run comes
                 # without them and gets them a moment later, _name_dropped: this report may be built in between)
                 warn += [n for n in self._kept_notes(st, unseen=True) if n not in warn]
-                ds = build_report(self.store, self.ledger, self.config, st, date.today(), warn, self.categories_raw, progress)
+                ds = build_report(self.store, led, cfg, st, date.today(), warn, self.categories_raw, progress)
+                self._rules_ready = (led, self.area_of(led, cfg))          # (which of its bookings are transfers is known now, in every area)
                 self.umsaetze = ds.pop("_transactions", None)
                 self.tx_lists.clear()                    # (the lists cut from the bookings before: of no use, they would only keep those in memory)
                 self._quick_tx = self._quick_rec = None
@@ -3208,6 +3229,7 @@ class App:
                     return
                 self.rebuild_pending = False
                 reasons, self.rebuild_reasons = self.rebuild_reasons, []
+                rules, self.rebuild_rules = self.rebuild_rules, False
             t0 = time.time()
             log.debug("Rebuilding report (%s)", ", ".join(reasons) or "requested")
             try:
@@ -3222,23 +3244,35 @@ class App:
                                 "error": None if ok else err, "reason": ", ".join(reasons)}
                 self.rebuild_cv.notify_all()
             if ok:
+                try:
+                    if not rules:
+                        self._rules_look()               # (they enter nothing now, but whether one rests is said at once)
+                    elif self._apply_rules(after_report=True) is None:          # (the report knows which bookings are transfers: your rules' turn)
+                        with self.rebuild_cv:
+                            self.rebuild_rules = self.rebuild_rules or self.rebuild_pending          # (another one follows already: after that one)
+                except Exception:  # pragma: no cover - the service keeps running
+                    log.exception("Category rules")
+            if ok and rules:
                 self.warm_categories()                   # (the transfers it paired: the list under Kategorisieren follows)
 
-    def request_rebuild(self, grund: str = "") -> None:
+    def request_rebuild(self, grund: str = "", rules: bool = False) -> None:
         """Berichtsneubau anstossen (kehrt sofort zurueck). Mehrere Anstoesse waehrend eines Laufs ergeben genau einen weiteren Lauf.
-        Kategorisieren is worked out anew beside it (a change of yours, a sync: warm_categories)."""
+        Kategorisieren is worked out anew beside it (a change of yours, a sync: warm_categories). rules=True: your category rules,
+        which write into MoneyMoney, run after it -- only where the Mac or a confirmed click asks for it, said each time. Else they
+        are due (rules_due) and look at the next sync at the Mac: a device that only looks never sets them going."""
         self.warm_categories()
         with self.rebuild_cv:
-            self.rebuild_pending = True
+            self.rebuild_pending = self.rules_due = True
+            self.rebuild_rules = self.rebuild_rules or rules
             if grund and grund not in self.rebuild_reasons:
                 self.rebuild_reasons.append(grund)
             if not self.rebuild_running:
                 self.rebuild_running = True
                 threading.Thread(target=self._rebuild_worker, name="kontor-report", daemon=True).start()
 
-    def rebuild_report(self, wait: bool = False, grund: str = "", timeout: float = 600.0):
+    def rebuild_report(self, wait: bool = False, grund: str = "", timeout: float = 600.0, rules: bool = False):
         """Neubau anstossen. wait=True wartet auf das Ergebnis und liefert (ok, fehler); sonst ('angefordert', None)."""
-        self.request_rebuild(grund)
+        self.request_rebuild(grund, rules=rules)
         if not wait:
             return "requested", None
         with self.rebuild_cv:
@@ -4364,7 +4398,8 @@ class App:
                approve: Optional[Dict[str, dict]] = None, write: bool = True, config: Optional[dict] = None,
                reserved: bool = False) -> dict:
         """A sync (dry: test run; None: as set). write=False (a test run asked for from another device): nothing goes into
-        MoneyMoney -- not even the waiting category assignments (they go with the next sync at the Mac). config: the settings
+        MoneyMoney -- not even the waiting category assignments, nor what your category rules would enter (they go with the next
+        sync at the Mac). config: the settings
         for this run only (book_today), never saved. reserved: the caller holds the slot already (running: book_today, from
         its planning on -- no other sync in between)."""
         with self.lock:
@@ -4400,12 +4435,14 @@ class App:
                 self.categories_since(t0)                 # a category you assigned while this sync was reading: on the new state too
                 if res.get("status") == "unchanged" and held is not None and self.ledger is not held and with_report:
                     # as at the last sync, but not what Kontor held (a category it entered, taken back by hand there): the figures follow
-                    self.request_rebuild("MoneyMoney differs from what Kontor held")
+                    self.request_rebuild("MoneyMoney differs from what Kontor held", rules=write)
                 self._baseline(ledger)
             if cats:
                 self.take_categories(cats)
             if res.get("status") in ("ok", "error") and with_report:
-                self.request_rebuild("after approval" if approve is not None else "after sync")   # the figures follow
+                self.request_rebuild("after approval" if approve is not None else "after sync", rules=write)   # the figures follow
+            elif res.get("status") == "unchanged" and with_report and write and self.rules_due:
+                self._rules_catch_up()
             self.last_result = res
             try:
                 if write or not d:
@@ -5209,13 +5246,23 @@ class App:
         """Kontor's log of what it entered in MoneyMoney (mm_categories.remember) -- kept while writing, part by part."""
         self.store.update("state.json", lambda cur: mm_categories.remember(cur, written), {})
 
-    def tried_categories(self, tried: List[Dict[str, Any]], undo: bool = False) -> None:
+    def tried_categories(self, tried: List[Dict[str, Any]], undo: bool = False, done: Iterable[int] = ()) -> None:
         """A category sent to MoneyMoney without an answer in time (mm_categories.write: tried): kept, with the category from
         before and the transaction -- MoneyMoney may carry it out all the same (a dialog was open there). The next sync reads
         the transaction again (settle_tried): entered after all, it is logged like any other, to be seen under Eingetragen and
-        taken back, instead of being cleared away unseen."""
-        if tried:
-            self.store.update("state.json", lambda cur: mm_categories.note_tried(cur, tried, undo), {})
+        taken back, instead of being cleared away unseen. done: kept before they were sent (a rule's), answered by now."""
+        gone = {str(i) for i in done}
+
+        def keep(cur: dict) -> None:
+            box = cur.get(mm_categories.TRIED_KEY) or {}
+            for k in gone & set(box):
+                box.pop(k)
+            if not box:
+                cur.pop(mm_categories.TRIED_KEY, None)
+            if tried:
+                mm_categories.note_tried(cur, tried, undo)
+        if tried or gone:
+            self.store.update("state.json", keep, {})
 
     def settle_tried(self) -> int:
         """At the sync, before what waits is written: what became of the categories MoneyMoney did not answer in time. Entered
@@ -5284,12 +5331,13 @@ class App:
             self._held_changed()
             self.request_rebuild("categories entered meanwhile")
 
-    def categories_written(self) -> dict:
+    def categories_written(self, rule: str = "") -> dict:
         """What Kontor entered in MoneyMoney (its log), newest first, with the transaction and whether it can be taken back:
         MoneyMoney still shows Kontor's category (as last read), the transaction is in what Kontor reads and no newer change of
         yours waits for it ("waits"). Before them what still waits to be written ("pending": an assignment, a conflict solved
         your way, a taking back -- "back") with what MoneyMoney showed when you decided ("old") and what goes in ("new"; ''
-        none): to be withdrawn as long as it waits."""
+        none): to be withdrawn as long as it waits. Each with the rule of yours that entered it (category_rules; rules: their
+        names) -- rule: only what this one did, however much there is."""
         own = (self.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {}
         kat = categorize.load(self.store)
         by_id = {t.id: t for t in self.ledger.txs if t.id > 0} if self.ledger is not None else {}
@@ -5305,7 +5353,7 @@ class App:
             t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
             waits.add(str(tid))
             pend.append(dict({"id": int(tid) if str(tid).lstrip("-").isdigit() else 0, "time": z.get("time"), "old": categorize.expected(z),
-                              "new": categorize.target(z), "pending": True, "back": bool(z.get("undo")), "undo": False, "waits": False,
+                              "new": categorize.target(z), "pending": True, "back": bool(z.get("undo")), "undo": False, "waits": False, "rule": z.get("r") or None,
                               "now": categorize.mm_of(t) if t is not None else None}, **tx(t)))
         pend.sort(key=lambda x: x["time"] or "", reverse=True)
         out = []
@@ -5313,9 +5361,12 @@ class App:
             t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
             now = categorize.mm_of(t) if t is not None else None
             out.append(dict({"id": int(tid), "time": e.get("time"), "old": e.get("old") or "", "new": e.get("new") or "", "now": now,
-                             "waits": str(tid) in waits, "pending": False, "back": False,
+                             "waits": str(tid) in waits, "pending": False, "back": False, "rule": e.get("r") or None,
                              "undo": t is not None and bool(now) and now == mm_categories.own_category(own, t) and str(tid) not in waits}, **tx(t)))
-        return {"items": (pend + out)[:2000], "total": len(out), "pending": len(pend), "mm_running": self.mm_ready()}
+        if rule:
+            pend, out = [x for x in pend if x["rule"] == rule], [x for x in out if x["rule"] == rule]
+        return {"items": (pend + out)[:2000], "total": len(out), "pending": len(pend), "mm_running": self.mm_ready(),
+                "rules": {r["id"]: r["name"] for r in category_rules.listed(kat)}}
 
     def categories_conflicts(self) -> dict:
         """Kategorisieren -> Konflikte: your assignment waited, MoneyMoney has another category now (set by hand there meanwhile)
@@ -5424,21 +5475,269 @@ class App:
         return categorize.Meaning(got[0], got[1], self._mean_cache)
 
     def rule_proposals(self, kat: dict) -> List[dict]:
-        """Rules worth adding in MoneyMoney (categorize.rule_proposals), only for categories that exist there."""
+        """Rules worth having (categorize.rule_proposals), only for categories that exist in MoneyMoney -- not where a rule of yours
+        says it already (category_rules)."""
         if self.ledger is None:
             return []
         own = (self.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {}
         idx = mm_categories.index(self.categories_raw)
         ok = {p for p in idx if mm_categories.assignable(idx, p) is None}
+        area_of = {a.uuid: str(b["id"]) for b in bereiche_for(self.ledger, self.config) for a in b["leaves"]}
         key = (id(self.ledger), hash(tuple((t.id, t.category_path) for t in self.ledger.txs)), json.dumps(
-            [own, kat.get("assignment"), kat.get("rule_done"), sorted(ok)], sort_keys=True, default=str))
+            [own, kat.get("assignment"), kat.get("rule_done"), sorted(ok), kat.get("auto"), area_of], sort_keys=True, default=str))
         with self._proposals_lock:                       # (as the hints)
             cached = getattr(self, "_proposals", None)
             if cached and cached[0] == key:
                 return cached[1]
             res = categorize.rule_proposals(kat, self.ledger, own, ok)
+            rules = category_rules.listed(kat)
+            if rules:
+                by_id = {t.id: t for t in self.ledger.txs if t.id > 0}
+                res = [p for p in res if not category_rules.covered(rules, p, by_id, area_of)]
             self._proposals = (key, res)
         return res
+
+    # -- rules of yours that assign by themselves (category_rules) ---------------------------------------------------------
+    @staticmethod
+    def area_of(led: Ledger, cfg: dict) -> Dict[str, str]:
+        """Each account's area."""
+        return {a.uuid: str(b["id"]) for b in bereiche_for(led, cfg) for a in b["leaves"]}
+
+    def _rules_ask(self, led: Optional[Ledger] = None) -> dict:
+        """What the rules are looked at with: the bank accounts, each account's area, MoneyMoney's categories and their ids."""
+        idx, led, cfg = mm_categories.index(self.categories_raw), led or self.ledger, self.config
+        return dict(banks=bank_accounts(account_roles(led, cfg)), area_of=self.area_of(led, cfg),
+                    usable={p for p in idx if mm_categories.assignable(idx, p) is None}, ids_of={p: c["uuid"] for p, c in idx.items() if c["uuid"]})
+
+    def apply_rules(self) -> int:
+        """Let your category rules enter what is due (_apply_rules). Returns how many."""
+        return self._apply_rules() or 0
+
+    def _apply_rules(self, after_report: bool = False) -> Optional[int]:
+        """The rules you confirmed (Kategorisieren -> Regeln), after every report -- it says which bookings are transfers: what
+        matches one and has no category gets its category, waiting like an assignment of yours (written in the background, only
+        where MoneyMoney shows none; seen under Eingetragen with the rule, taken back there). Each transaction at most once. Only
+        with a whole report of exactly what Kontor holds now, no other one under way: before, a transfer that just came looks like
+        any payment (rule_change and rule_keep ask for a report then; the rules run after it). after_report: called at its end.
+        Returns how many -- None: they could not look yet, it stays due."""
+        led, ready = self.ledger, self._rules_ready
+        if led is None or not self.store.is_open:
+            return None
+        if not any(r["on"] for r in category_rules.listed(categorize.load(self.store))):
+            self._rules_rest, self.rules_due = 0, False
+            return 0
+        if not self.categories_raw:
+            return None
+        with self.rebuild_cv:
+            if self.rebuild_pending or (self.rebuild_running and not after_report) or ready is None or ready[0] is not led:
+                return None
+            self.rules_due = False                       # (what comes from here on sets it again)
+        try:
+            return self._enter_by_rules(led, ready[1])
+        except Exception:                                # (a file that does not open, a full disk: the next sync tries again)
+            self.rules_due = True
+            raise
+
+    def _rules_look(self) -> None:
+        """How many of your rules rest (said under Offenes) -- only looked at: nothing is entered, nothing kept."""
+        if self.ledger is None or not self.categories_raw or not self.store.is_open:
+            return
+        kat = categorize.load(self.store)
+        on = [r["id"] for r in category_rules.listed(kat) if r["on"]]
+        if on:
+            categorize.follow_renamed(kat, self.categories_now())
+            now = category_rules.look(kat, self.ledger, **self._rules_ask())
+        self._rules_rest = sum(1 for i in on if now[i]["rest"])
+
+    def _rules_catch_up(self) -> None:
+        """What came with a look from another device, or could not be entered then: your rules' turn at a sync of the Mac that found
+        nothing new -- after a report of its own if they need one. Whatever fails here never fails the sync."""
+        try:
+            if self._apply_rules() is None and self.store.is_open and self.categories_raw:
+                self.request_rebuild("rules for categories", rules=True)
+        except Exception:
+            log.exception("Category rules")
+
+    def _enter_by_rules(self, led: Ledger, areas: Dict[str, str]) -> Optional[int]:
+        """_apply_rules, once they may look: on this ledger, with the accounts' areas its report was built with."""
+        n = 0
+        with categorize.LOCK:
+            kat = categorize.load(self.store)
+            moved = categorize.follow_renamed(kat, self.categories_now())
+            ask = self._rules_ask(led)
+            if ask["area_of"] != areas:                  # (an account changed its area since: another report is on its way)
+                self.rules_due = True
+                return None
+            now = category_rules.look(kat, led, **ask)
+            self._rules_rest = sum(1 for r in category_rules.listed(kat) if r["on"] and now[r["id"]]["rest"])
+            by_id = {t.id: t for t in led.txs if t.id > 0}
+            ran, seen = category_rules.due(kat, now), copy.copy(kat.get("rules_seen"))
+            category_rules.touch(kat, [by_id[i] for i in {i for x in now.values() for i in x["had"]}], room=True)      # (emptied later, it stays empty)
+            moved = moved or kat["rules_seen"] != seen
+            for r, ids in ran:
+                n += categorize.set_waiting(kat, ids, r["k"], only_empty=True, by_id=by_id, cat_id=r["u"] or ask["ids_of"].get(r["k"]) or "", rule=r["id"])
+                category_rules.touch(kat, [by_id[i] for i in ids])
+            if n or moved:
+                categorize.save(self.store, kat)
+        if n:
+            log.info("Rules for categories: %d transaction(s) assigned by %d rule(s)", n, len(ran))
+            self.write_waiting()
+            self.request_rebuild("rules for categories", rules=True)
+        return n
+
+    def rules_view(self) -> dict:
+        """Kategorisieren -> Regeln: your rules (what they match, how they stand, what they entered) and the proposals -- each with the
+        rule Kontor would run itself ("auto": what it matches, where, what it would enter now; None: only the expression for
+        MoneyMoney)."""
+        if self.ledger is None:
+            return {"proposals": [], "rules": []}
+        kat = categorize.load(self.store)
+        categorize.follow_renamed(kat, self.categories_now())
+        ask, props = self._rules_ask(), self.rule_proposals(kat)
+        drafts: Dict[str, dict] = {}
+        for i, p in enumerate(props):
+            r = category_rules.draft(p, self.ledger, ask["area_of"], ask["ids_of"].get(p["category"]) or "")
+            if r is not None:
+                drafts[p["key"]] = dict(r, id="%012x" % i)          # (an id of its own while it is looked at)
+        rules = category_rules.listed(kat)
+        now = category_rules.look(kat, self.ledger, drafts=drafts.values(), **ask)
+        drafts = {k: r for k, r in drafts.items() if not now[r["id"]]["rest"]}          # (one that would rest at once is no rule to offer)
+        by_id = {t.id: t for t in self.ledger.txs if t.id > 0}
+        names = {str(b["id"]): b["name"] for b in bereiche_for(self.ledger, self.config)}
+        own = (self.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {}
+        entered: Dict[str, List[str]] = {}
+        for e in own.values():
+            if e.get("r"):
+                entered.setdefault(e["r"], []).append(e.get("time") or "")
+        waits = Counter(z.get("r") for z in kat["assignment"].values() if categorize.waiting(z) and z.get("r"))
+
+        def rows(ids: List[int]) -> List[dict]:
+            got = sorted((by_id[i] for i in ids if i in by_id), key=lambda t: (t.booking_date, t.id), reverse=True)[:RULE_ROWS]
+            return [{"id": t.id, "date": t.booking_date.isoformat(), "name": t.name, "purpose": t.purpose, "amount": t.amount,
+                     "currency": (self.ledger.accounts[t.account_uuid].currency or "EUR") if t.account_uuid in self.ledger.accounts else "EUR",
+                     "category": categorize.effective(kat, t)[0]} for t in got]
+
+        def shown(r: dict) -> dict:
+            s = now[r["id"]]
+            return dict(self._rule_said(r, names), hits=s["hits"], open=len(s["open"]), rest=s["rest"], clash=len(s["clash"]), split=len(s["split"]),
+                        rows=rows(s["open"]), other=rows(s["clash"]), sig=category_rules.sig(r, s))
+        return {"rules": [dict(shown(r), id=r["id"], category=r["k"], made=r["made"], on=r["on"], entered=len(entered.get(r["id"], [])),
+                               waiting=waits.get(r["id"], 0), last=max(entered.get(r["id"], []), default="")) for r in rules],
+                "proposals": [dict({k: v for k, v in p.items() if k not in ("p", "mine")}, auto=shown(drafts[p["key"]]) if p["key"] in drafts else None)
+                              for p in props]}
+
+    @staticmethod
+    def _rule_said(r: dict, names: Dict[str, str]) -> dict:
+        """What a rule matches, as the pages say it (krText in app.js)."""
+        p = r["p"]
+        return {"name": p.get("name") or r["name"], "more": bool(p.get("more") or p.get("iban")), "iban": p.get("iban") or "", "words": p.get("purpose") or [],
+                "sign": p.get("sign") or 0, "areas": [names[a] for a in r["areas"] if a in names]}
+
+    def rule_for(self, ids: List[int], path: str) -> dict:
+        """The rule that does from now on what the assistant's card does for these transactions ("always", said by the user): found as
+        the proposals under Kategorisieren -> Regeln are -- as if they were assigned already, one is enough --, so it catches nothing
+        of another category and is as narrow. {"rule": ..., "said": what it matches, for the card, "more": what it would enter now
+        beside them} or {"why": "there" / "unsafe"}. Nothing is changed."""
+        if self.ledger is None:
+            return {"why": "unsafe"}
+        path, by_id = categorize.norm_cat(path), {t.id: t for t in self.ledger.txs if t.id > 0}
+        kat = categorize.load(self.store)
+        categorize.follow_renamed(kat, self.categories_now())
+        ask, as_if = self._rules_ask(), dict(copy.deepcopy(kat), rule_done=[])
+        categorize.set_waiting(as_if, ids, path, only_empty=True, by_id=by_id)
+        own = (self.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {}
+        p = next((x for x in categorize.rule_proposals(as_if, self.ledger, own, {path} & ask["usable"], limit=len(by_id) + 1, least=1) if set(ids) <= set(x["mine"])), None)
+        if p is not None and category_rules.covered([r for r in category_rules.listed(kat) if r["on"]], p, by_id, ask["area_of"]):
+            return {"why": "there"}
+        r = category_rules.draft(p, self.ledger, ask["area_of"], ask["ids_of"].get(path) or "") if p is not None else None
+        now = category_rules.look(kat, self.ledger, drafts=[r], **ask)[r["id"]] if r is not None else {"rest": "gone"}
+        if r is None or now["rest"]:
+            return {"why": "unsafe"}
+        if now["against"]:                               # (another rule of yours wants the same elsewhere: together they enter nothing)
+            return {"why": "against"}
+        return {"rule": dict(r, p=category_rules.pattern(r["p"])), "said": self._rule_said(r, {str(b["id"]): b["name"] for b in bereiche_for(self.ledger, self.config)}),
+                "more": [{"id": i, "date": by_id[i].booking_date.isoformat(), "purpose": by_id[i].purpose, "amount": by_id[i].amount, "currency":
+                          (self.ledger.accounts[by_id[i].account_uuid].currency or "EUR") if by_id[i].account_uuid in self.ledger.accounts else "EUR"}
+                         for i in now["open"] if i not in set(ids)]}
+
+    def rule_keep(self, rule: dict) -> dict:
+        """The rule of the assistant's card, after your click on it and what it assigned: nothing may be left that the rule would enter or
+        rest over -- what came since the card was not on it, then there is no rule (ValueError: said on the card). Returns its id, the
+        rules of that kind as they stood before, and itself as it is now -- for rule_back."""
+        with categorize.LOCK:
+            kat = categorize.load(self.store)
+            categorize.follow_renamed(kat, self.categories_now())
+            now = category_rules.look(kat, self.ledger, drafts=[copy.deepcopy(rule)], **self._rules_ask())[rule["id"]] if self.ledger is not None else {"rest": "gone"}
+            if now["rest"] or now["open"] or now["against"]:
+                raise ValueError(tr("s_kr_karte_geaendert"))
+            before = [r for r in category_rules.listed(kat) if r["p"] == rule["p"] and r["k"] == rule["k"]]
+            try:
+                rid = category_rules.add(kat, rule)
+            except ValueError as e:
+                raise ValueError(tr(str(e))) from None
+            categorize.save(self.store, kat)
+        log.info("Rules for categories: %s", "added")
+        if not self.apply_rules():
+            self.request_rebuild("rules for categories", rules=True)
+        return {"id": rid, "before": before, "after": next(r for r in category_rules.listed(kat) if r["id"] == rid)}
+
+    def rule_back(self, was: dict) -> None:
+        """The card taken back: its rule is gone again, with what of it still waits -- or as it stood before."""
+        with categorize.LOCK:
+            kat = categorize.load(self.store)
+            category_rules.back(kat, str(was.get("id") or ""), was.get("before") or [], was.get("after"))
+            categorize.save(self.store, kat)
+        log.info("Rules for categories: %s", "removed")
+        self.request_rebuild("rules for categories", rules=True)
+
+    def rule_change(self, body: dict) -> dict:
+        """A click under Kategorisieren -> Regeln: a proposal confirmed (add: its key -- looked up among Kontor's own proposals, the
+        page never says what a rule matches), a rule switched, let go on over its exceptions, or removed. Whatever lets a rule enter
+        something (add, on, go_on) comes with the sign of what the page showed (sig): other transactions, areas or words by now, and it
+        is refused -- to be looked at again. What is due is entered at once."""
+        if self.ledger is None:
+            raise ValueError(tr("s_noch_kein_lauf_moneymoney_lesen"))
+        rid = str(body.get("id") or "")
+        with categorize.LOCK:
+            kat = categorize.load(self.store)
+            categorize.follow_renamed(kat, self.categories_now())
+            ask = self._rules_ask()
+
+            def as_shown(r: Optional[dict], drafts: Tuple[dict, ...] = ()) -> dict:
+                now = category_rules.look(kat, self.ledger, drafts=drafts, **ask)[r["id"]] if r is not None else None
+                if now is None:
+                    raise ValueError(tr("s_kr_unbekannt"))
+                if body.get("sig") != category_rules.sig(r, now):
+                    raise ValueError(tr("s_kr_geaendert"))
+                return now
+            mine = next((r for r in category_rules.listed(kat) if r["id"] == rid), None)
+            if body.get("add"):
+                p = next((x for x in self.rule_proposals(kat) if x["key"] == str(body["add"])), None)
+                r = category_rules.draft(p, self.ledger, ask["area_of"], ask["ids_of"].get(p["category"]) or "") if p is not None else None
+                as_shown(r, (r,) if r is not None else ())
+                try:
+                    rid = category_rules.add(kat, r)
+                except ValueError as e:
+                    raise ValueError(tr(str(e))) from None
+            elif body.get("remove") is True:
+                ok = category_rules.remove(kat, rid)
+            elif body.get("go_on") is True:
+                ok = category_rules.go_on(kat, rid, as_shown(mine)["clash"])
+            elif isinstance(body.get("on"), bool):
+                if body["on"] and mine is not None and not mine["on"]:
+                    as_shown(mine)
+                ok = category_rules.switch(kat, rid, body["on"])
+            else:
+                raise ValueError(tr("s_kr_unbekannt"))
+            if not body.get("add") and not ok:
+                raise ValueError(tr("s_kr_unbekannt"))
+            categorize.save(self.store, kat)
+        log.info("Rules for categories: %s", "added" if body.get("add") else "removed" if body.get("remove") is True else "goes on" if body.get("go_on") is True
+                 else "on" if body["on"] else "off")
+        n = self.apply_rules()
+        if not n:
+            self.request_rebuild("rules for categories", rules=True)          # (withdrawn: the figures follow; not known yet what is a transfer: looked at after the report)
+        return {"ok": True, "id": rid, "entered": n}
 
     def write_waiting(self) -> None:
         """Write what waits, in the background (a thread of its own, one at a time): you go on working meanwhile. Asked again
@@ -5649,6 +5948,7 @@ class App:
         with categorize.LOCK:
             kat = categorize.load(self.store)
             dirty = categorize.follow_renamed(kat, self.categories_now())   # renamed or moved in MoneyMoney while it waited: still that one
+            dirty = bool(category_rules.withdraw(kat, category_rules.stray(kat))) or dirty          # (of a rule that is off or gone)
             changed = dirty
             for tid, z in list(kat["assignment"].items()):
                 if not categorize.waiting(z):
@@ -5696,15 +5996,22 @@ class App:
                 bridge = None
                 out["open"] += [i for zs in todo.values() for i in zs]
                 self._write_waits_for = "start"
-            groups = list(todo.items())
+
+            def stands(i: int) -> bool:                   # a rule switched off or removed while this writes, or your own choice there: nothing more of it
+                return i not in ruled or ((self.store.load_shared(categorize.FILE, {}) or {}).get("assignment") or {}).get(str(i)) == ruled[i]
+            ruled = {i: z for zs in todo.values() for i, z in zs.items() if z.get("r")}
+            # (of a rule: each kept beforehand as sent -- if Kontor stops in the middle, it is found in MoneyMoney next time and logged)
+            groups = [(k, dict(part)) for k, zs in todo.items() for its in [list(zs.items())]
+                      for part in ([its[m:m + RULE_STEP] for m in range(0, len(its), RULE_STEP)] if set(ruled) & set(zs) else [its])]
             for n, ((path, mode), zs) in enumerate(groups if bridge is not None else []):
-                items = [{"id": i, "new": path, "old": categorize.expected(z), "expect": None if mode == "empty" else categorize.expected(z)}
+                items = [{"id": i, "new": path, "old": categorize.expected(z), "expect": None if mode == "empty" else categorize.expected(z), "r": z.get("r")}
                          for i, z in zs.items()]
-                undo = mode == "undo"
-                res = mm_categories.write(bridge, led, items, idx, own, allow_default=undo, only_empty=mode == "empty",
+                undo, ahead = mode == "undo", [i for i in zs if i in ruled]
+                self.tried_categories([{"id": i, "old": categorize.expected(zs[i]), "new": path, "t": zs[i]["t"], "r": zs[i]["r"]} for i in ahead])
+                res = mm_categories.write(bridge, led, items, idx, own, allow_default=undo, only_empty=mode == "empty", stands=stands,
                                           log_written=(lambda ws: self.store.update("state.json", lambda cur: mm_categories.forget(cur, {str(w["id"]) for w in ws}), {}))
                                           if undo else self.log_categories)
-                self.tried_categories(res["tried"], undo=undo)
+                self.tried_categories(res["tried"], undo=undo, done=ahead)
                 self.hold_categories(res["written"] + [{"id": i, "new": path} for i in res["equal"]] + [{"id": f["id"], "new": f["mm"]} for f in res["foreign"]], led)
                 results.append((path, mode, zs, res))
                 if res.get("abort"):
@@ -6128,6 +6435,7 @@ class App:
             "update": self.update_info,
             "touchid": auth.touchid_available() and loopback, "touchid_active": self.touchid_on(),
             "by_hand_look": self.by_hand_look(),                   # bookings by hand that waited and were not made, or unclear (Kategorisieren -> Eingetragen)
+            "category_rules_rest": getattr(self, "_rules_rest", 0),      # rules of yours that rest (their category gone, a transaction assigned otherwise)
             "category_conflicts": self.conflicts_count(),          # yours waited, MoneyMoney got another meanwhile (Kategorisieren -> Konflikte)
             "meaning_work": self.meaning_work() if loopback else None,          # texts made searchable by meaning: the sidebar says why the Mac is busy
             "local": loopback,
@@ -6214,7 +6522,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/r
                        "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete", "/api/accounting/arrange",      # (its own files; a PDF is not read there)
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
-                       "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
+                       "/api/categories/undo", "/api/categories/conflicts", "/api/categories/rules", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
                        "/api/assistant/ask", "/api/assistant/add", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
                        "/api/assistant/listen", "/api/assistant/transcribe", "/api/assistant/attach", "/api/assistant/chats/delete", "/api/assistant/undo",
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
@@ -9438,7 +9746,7 @@ def make_handler(app: App):
                     return self._json(200, {"categories": [], "positions": [], "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
                 return self._json(200, app.keep("positions", lambda: positions_overview(app.ledger, app.config, app.categories_raw, date.today())))
             if path == "/api/categories/written":
-                return self._json(200, dict(app.categories_written(), local=self._may_change(s)))
+                return self._json(200, dict(app.categories_written(q.get("rule") or ""), local=self._may_change(s)))
             if path == "/api/categories/conflicts":
                 return self._json(200, dict(app.categories_conflicts(), local=self._may_change(s)))
             if path == "/api/categories/unassigned":
@@ -9470,9 +9778,7 @@ def make_handler(app: App):
                     return self._json(200, {"groups": [], "groups_total": 0, "count": 0, "payments": []})
                 return self._json(200, dict(category_doubts(app), payments=payments_unusual(app), local=self._may_change(s)))
             if path == "/api/categories/proposals":
-                if app.ledger is None:
-                    return self._json(200, {"proposals": []})
-                return self._json(200, {"proposals": app.rule_proposals(categorize.load(app.store))})
+                return self._json(200, dict(app.rules_view(), local=self._may_change(s)))
             if path == "/api/properties/template":
                 return self._json(200, {"inputs": realestate.normalize({"name": tr("neues_objekt"), "transfer_date": date.today().replace(day=1).isoformat()})})
             return self._json(404, {"error": "unknown"})
@@ -10440,7 +10746,7 @@ def make_handler(app: App):
                 ledger, err = app.refresh_ledger()
                 if ledger is None:
                     return self._json(200, {"ok": False, "text": err})
-                ok, err = app.rebuild_report(wait=True, grund="report from MoneyMoney")
+                ok, err = app.rebuild_report(wait=True, grund="report from MoneyMoney", rules=mac)
                 return self._json(200, {"ok": ok, "text": err})
             if path == "/api/plan":
                 return self._json(200, self._update_plan(body))
@@ -10477,6 +10783,7 @@ def make_handler(app: App):
                 findings = check_config(app.ledger, app.categories_raw, cfg) if app.ledger is not None else []     # checked first (it takes its time) ...
                 with RULES_LOCK:                           # ... then read, changed and saved in one go: nothing saved meanwhile is lost
                     cfg, unresolved, report = taken(app.config)
+                    _rules_off_where_moved(app, app.config, cfg)
                     app.save_config(cfg)                   # (a package never brings a planning: a "plan" in the file is not read)
                 log.info("Settings package '%s' imported (%s)", pkg.get("name"), body.get("mode") or "merge")
                 return self._json(200, {"ok": True, "report": report, "findings": findings, "config": app.config})
@@ -10607,7 +10914,7 @@ def make_handler(app: App):
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
             if path == "/api/report/rebuild":
-                ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested")
+                ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested", rules=mac)
                 return self._json(200, {"ok": ok, "text": err, "report": app.bericht_status()})
             if path == "/api/safety/mine":                   # the wrong sign-ins the page showed were yours: not told any more
                 n = app.tries.mine(body.get("away"), body.get("at"))
@@ -11046,6 +11353,11 @@ def make_handler(app: App):
                         kat["payment_ok"] = dict(list(mine.items())[-categorize.DOUBT_OK_MAX:])
                         categorize.save(app.store, kat)
                 return self._json(200, {"ok": True})
+            if path == "/api/categories/rules":
+                # a rule Kontor runs itself, confirmed, switched, let go on or removed (App.rule_change)
+                if not local:
+                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                return self._json(200, app.rule_change(body))
             if path == "/api/categories/proposals":
                 # a rule proposal you took over into MoneyMoney (or do not want): not shown again
                 key = str(body.get("done_items") or "")
@@ -11617,7 +11929,7 @@ def restored_config(current: dict, incoming: dict) -> dict:
     - booking without asking can be switched off by a backup, never on (on: as set here -- you switch it on yourself). Where
       it stays on, nothing of the backup books by itself: a booking rule that is not here already as it is in the file waits
       for your confirmation under Konten & Regeln (marked for review, like a rule from the assistant), and what you set
-      here not to be booked stays so;
+      here not to be booked stays so; the same for rules that assign categories by themselves (category_rules.restored);
     - the assistant's rights stay as they are here;
     - an area's logo (a picture on this Mac, chosen only here) stays as set here: the file never points Kontor at another
       file of this Mac (core.keep_logos)."""
@@ -11841,6 +12153,9 @@ def _categories_form(d: Any) -> bool:
         if not (d.get(said) is None or (isinstance(d[said], dict) and len(d[said]) <= categorize.DOUBT_OK_MAX
                                         and all(isinstance(k, str) and isinstance(v, str) for k, v in d[said].items()))):
             return False
+    seen = d.get("rules_seen")
+    if not _opt(d.get("auto"), list) or not (seen is None or (isinstance(seen, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in seen.items()))):
+        return False                                     # (a rule in it that is not whole is left out: category_rules.listed)
     return d.get("rule_done") is None or (isinstance(d["rule_done"], list) and all(isinstance(x, str) for x in d["rule_done"]))
 
 
@@ -11983,6 +12298,32 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     return out
 
 
+def _same_areas(app: "App", old: dict, new: dict) -> Set[str]:
+    """The areas that hold the same accounts, counted the same way, under both settings (none, where Kontor holds no accounts yet)."""
+    if app.ledger is None:
+        return set()
+
+    def held(cfg: dict) -> Dict[str, list]:
+        cfg = merged_config(cfg)
+        banks = bank_accounts(account_roles(app.ledger, cfg))
+        return {str(b["id"]): sorted((a.uuid, a.uuid in banks) for a in b["leaves"]) for b in bereiche_for(app.ledger, cfg)}
+    was, now = held(copy.deepcopy(old)), held(copy.deepcopy(new))
+    return {k for k in was if now.get(k) == was[k]}
+
+
+def _rules_off_where_moved(app: "App", old: dict, new: dict) -> None:
+    """Settings from a file (a backup, a package) are about to be taken over: your category rules whose areas hold other accounts with
+    them are switched off first -- for you to look at and switch on again. (Damaged categories: no rule runs from them.)"""
+    with categorize.LOCK:
+        try:
+            kat = categorize.load(app.store)
+        except StoreDamaged:
+            return
+        if any(r["on"] for r in category_rules.listed(kat)) and category_rules.settle(kat, _same_areas(app, old, new)):
+            categorize.save(app.store, kat)
+            log.info("Rules for categories: %s", "off (their areas hold other accounts)")
+
+
 def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List[str]:
     """A backup read back, whole or not at all: first every part is checked (backup_parts) and the settings are made as they
     are taken over (restored_config) -- a part in the wrong form refuses the file before anything changes; then all is
@@ -12015,10 +12356,18 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
                     here = categorize.load(app.store)
                     waits, clash = here.get("assignment") or {}, here.get("conflicts") or {}
                 except StoreDamaged:                     # (damaged: nothing of it can be written any more anyway)
-                    waits, clash = {}, {}
-                put(categorize.FILE, lambda: categorize.save(app.store, dict(parts["categories"], version=3, assignment=waits, conflicts=clash)))
+                    here, waits, clash = {}, {}, {}
+                # (rules that assign by themselves: only one that runs here already goes on, where its areas keep their accounts -- any
+                # other comes switched off, and what one that is off or gone now had set waiting goes)
+                got = dict(parts["categories"], version=3, assignment=waits, conflicts=clash, **category_rules.restored(here, parts["categories"], _same_areas(app, old_cfg, cfg)))
+                category_rules.withdraw(got, category_rules.stray(got))
+                put(categorize.FILE, lambda: categorize.save(app.store, got))
                 app._conflicts_n = None
             names.append(tr("s_teil_kategorien"))
+        else:                                            # (the settings alone may move accounts, too)
+            with categorize.LOCK:
+                back.append((lambda before: lambda: app.store.put_raw(categorize.FILE, before))(app.store.read_raw(categorize.FILE)))
+                _rules_off_where_moved(app, old_cfg, cfg)
         was = app.store.load("state.json", {}) or {}
         kept = {k: copy.deepcopy(was[k]) for k in ("history", "snapshots", "depot_days", DAMAGED_KEY) if k in was}
 

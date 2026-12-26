@@ -44,7 +44,7 @@ anhängen – nie löschen.
 - **Reihenfolge:** Sicherheit vorab, dann KI, dann GbR-Entlastung, dann Gesellschaften (Bewertung, Data-Warehouse), dann Planung.
 - **Automatik:** Die KI schlägt Regeln vor (z. B. „Umsätze von X immer Kategorie Y“); nach einmaligem Klick führt Kontor sie
   selbst aus – sichtbar, protokolliert, abschaltbar, jedes Ergebnis rückgängig zu machen. Die KI selbst ändert nie etwas.
-  Ersetzt „Kontor ordnet nie selbst zu“ durch: nur über so bestätigte Regeln.
+  Ersetzt „Kontor ordnet nie selbst zu“ durch: nur über so bestätigte Regeln. (umgesetzt in dieser Version: Kategorieregeln)
 - **Daten erst nach Anmeldung:** Kontors Daten sind ohne Anmeldung (Passwort oder Touch ID) unlesbar, auch für jemanden am
   entsperrten Mac; der Schlüssel liegt danach nur im Arbeitsspeicher, bis der Dienst endet. Nach Neustart oder Update einmal
   anmelden, danach läuft alles im Hintergrund weiter, auch bei gesperrtem Kontor. (Heute liegt der Schlüssel im Schlüsselbund und
@@ -2343,8 +2343,8 @@ Fertig, wenn
 - **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
   ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung, Sicherheitslage; je Art abschaltbar, `reminders.py`, `payments.py`,
   `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
-- **Regeln statt Einzelklicks** (siehe Entschieden): Vorschläge aus wiederkehrenden Mustern; Liste der Regeln mit Herkunft,
-  Ausführungen, Abschalten; jedes Ergebnis rückgängig zu machen;
+- **Regeln statt Einzelklicks** (siehe Entschieden; für Kategorien da: Kategorisieren → Regeln, auch vom Assistenten vorgeschlagen):
+  Regeln für anderes Wiederkehrendes;
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
 - **Vergleiche:** Zeiträume, Bereiche, Objekte, Gesellschaften; Vergleichszahlen von außen als Datei oder über die freigegebene
   Internetsuche;

@@ -1,12 +1,12 @@
 # categories — Kategorisieren
 Fills the gaps in the user's MoneyMoney categories: the categories are MoneyMoney's (Kontor has none of its own); what the user
-assigns here Kontor writes into MoneyMoney's category field, after his click only – in the background, as soon as MoneyMoney can
+assigns here Kontor writes into MoneyMoney's category field, after his click only (or by a rule he confirmed, categories.rules) – in the background, as soon as MoneyMoney can
 be asked (it counts in Kontor at once; MoneyMoney closed: it waits and is written once it runs, see categories.written). Tabs:
 "Offen (N)" =
 booked bank-account transactions still needing a category (as of the last report: no category in MoneyMoney – its default
 "Unkategorisiert" counts as none – and no assignment waiting; transfers between accounts of the same area and areas left out of
 categorising not counted); "Auffällig (N)" = groups of transactions whose category makes no sense to Kontor (see categories.doubts) and payments that stand out (categories.doubts.payment);
-"Regeln für MoneyMoney (N)" = number of rule proposals; "Konflikte (N)" only while there are; "Eingetragen" without a count
+"Regeln (N)" = number of rule proposals; "Konflikte (N)" only while there are; "Eingetragen" without a count
 (what Kontor wrote and what still waits – no task). The link "Cashflow-Positionen" leads to where each category counts in the cash flow – nothing
 on this page changes a figure except through the category written into MoneyMoney.
 
@@ -182,15 +182,37 @@ suggestion opens a third line, "Andere Kategorie", with a field for a category f
 message only where something is not as usual (MoneyMoney not running: "… sobald MoneyMoney läuft"). "Umsätze ▾": date, account,
 purpose, amount.
 
-## categories.rules — Regeln für MoneyMoney
-Proposed rules for MoneyMoney (Kontor cannot create rules there), sorted by how many still-open transactions they would catch, at
-most 60. Each: bold the category; "aus N Zuordnungen" = how many transactions of this counterparty the user assigned this category
-in Kontor (written by Kontor or waiting) – at least 2; "trifft N Umsätze" = how many booked transactions the rule would match;
-"N davon noch ohne Kategorie" = of those, how many have no category yet. The code is the rule in MoneyMoney's search syntax:
-remote_account:"IBAN" (counterparty), name:"…" (start of the name with *), purpose:"…" (words only this category's transactions
-have, when the counterparty also has other categories), amount<0 / amount>0 (direction). Proposed only if it matches no
-transaction of another category, the category exists in MoneyMoney, and MoneyMoney did not categorise the newest match itself
-(then a rule evidently exists). "Erledigt" removes a proposal for good. The card "Keine Vorschläge": nothing qualifies yet.
+## categories.rules — Regeln
+Proposals for rules, sorted by how many still-open transactions they would catch, at most 60; above them the user's own rules
+(categories.rules.mine). The tab's number counts the proposals. The card "Keine Vorschläge": nothing qualifies yet.
+
+### categories.rules.proposal — Vorschlag
+Bold the category; "aus N Zuordnungen" = how many transactions of this counterparty the user assigned this category
+in Kontor himself (written by Kontor or waiting; what a rule entered does not count) – at least 2; "trifft N Umsätze" = how many booked
+transactions the expression for MoneyMoney would match; "N davon noch ohne Kategorie" = of those, how many have no category yet.
+Proposed only if it matches no transaction of another category, the category exists in MoneyMoney, MoneyMoney did not categorise the
+newest match itself (then a rule evidently exists) and no rule of the user's says it already.
+"Automatisch eintragen" (held) makes it a rule Kontor runs itself – its line says what it matches: the start of the counterparty's
+name, its account's last digits, words of the purpose, the direction, the areas the user had assigned it in; "N Umsätze" = what it
+would enter right away (at most 50 shown). It is narrower than the expression for MoneyMoney. "Nur als Regel in MoneyMoney" = Kontor
+offers no rule of its own: the names under one IBAN share nothing, it is a payment service (PayPal, Klarna …) and no word of the
+purpose tells the shop apart, or only words that say nothing do ("Einkauf", "Rechnung"). What the page showed counts: grew the proposal
+meanwhile, a message says so and it is shown anew.
+The code is the rule in MoneyMoney's search syntax, to paste there instead: remote_account:"IBAN" (counterparty), name:"…" (start of
+the name with *), purpose:"…" (words only this category's transactions have, when the counterparty also has other categories),
+amount<0 / amount>0 (direction). "Erledigt" removes a proposal for good.
+
+### categories.rules.mine — Deine Regeln
+The rules the user confirmed. After every sync Kontor enters the rule's category in each booked transaction of a bank account that
+matches it, lies in its areas and has no category – never over a category, never a transfer within an area (a payment between two
+areas it does enter), each transaction at most once (taken back or emptied in MoneyMoney, it stays so – also one the user had given
+its category himself). "N eingetragen" = how many of its entries stand under Eingetragen (opens them there), "N ausstehend" = waiting
+for MoneyMoney. "Ausschalten" stops it at once, what still waits is dropped; tag "aus" = off. "Einschalten" (held) lets it run again;
+"Dann eingetragen: N Umsätze" beside it = what it would enter right away (at most 50 shown).
+"ruht" = the rule enters nothing: its category no longer exists in MoneyMoney (or twice), or a transaction it matches has another
+category (shown under "N Umsätze") – "Weiterlaufen lassen" (held) makes those transactions exceptions, "Dann eingetragen" as above.
+"Bei N Umsätzen will eine andere Regel eine andere Kategorie" = neither enters it there. ✕ deletes the rule, what it entered stays.
+A category renamed or moved in MoneyMoney is followed. What another device asks for without Face ID (a sync, a check) runs no rule: the next sync at the Mac does, also when it finds nothing new.
 
 ## categories.conflicts — Konflikte
 Transactions you assigned in Kontor while MoneyMoney could not be reached (locked, not running) and that you then categorised differently in MoneyMoney itself, before Kontor could enter yours: before each write Kontor reads MoneyMoney fresh and writes only over what it showed when you assigned (or what Kontor itself entered since). Newest first (at most
@@ -217,6 +239,11 @@ now (Kontor entered the category for a transaction with this account, day, amoun
 transaction is outside what Kontor reads; "Änderung ausstehend" = a newer change of the user's waits for it (the row above) –
 only that one can be undone. Taking back gives MoneyMoney the category from before (none: "Unkategorisiert") – it waits like any
 change and is written in the background, only while MoneyMoney still shows Kontor's category.
+
+### categories.written.rule — Regel
+Entered by a rule the user confirmed (categories.rules.mine), not by a click of his; the tooltip names the rule. Opened from a
+rule, the list shows only its entries – the button with its name shows all again. Taken back like any other; no rule enters it again.
+"Ausstehend" on one of a rule: written once MoneyMoney runs, only where it still shows no category there (never a conflict).
 
 ### categories.written.pending — ausstehend
 A change of the user's that is not in MoneyMoney yet: MoneyMoney was closed or locked, or it is being written right now (the list
