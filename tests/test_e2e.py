@@ -6556,6 +6556,68 @@ class BereichOrderTests(unittest.TestCase):
         self.assertTrue(out[0]["main_area"]); self.assertEqual([b["kind"] for b in out], ["private", "private", "company", "company"])
 
 
+class RunningMonthTests(_AppBase):
+    """The running month as planned (report.RUN) outside the page: the workbooks, and what follows another area."""
+
+    def test_in_the_workbooks(self):
+        import service as MS
+        self.login(); self.run_and_wait()
+        ds = self.app.dataset(); key = ds["main_area"]; b = ds["areas"][key]
+        cur, run, pm = b["actual_until"], b["plan_running"], b["plan_months"]
+        sums, y = b["cashflow"]["sums"], cur[:4]
+        self.assertEqual(run, cur + ".")
+        for was in ("cashflow", "planning"):
+            sh = MS.export_sheets(self.app, was, None, "months")[0]
+            i = sh.header.index(cur)
+            self.assertEqual(sh.header[i:i + 3], [cur, cur + " (Plan)", pm[0] + " (Plan)"], was)
+            row = {str(r[0]).strip(): r for r in sh.rows if r and r[0]}
+            get = lambda name, at: row[name][at] or 0
+            # both columns of the month begin with the bank balance of the last closed one; the next month with its expected end
+            self.assertEqual(get("Zahlungsmittel am Anfang", i), get("Zahlungsmittel am Anfang", i + 1)); self.assertEqual(get("Zahlungsmittel am Anfang", i), get("Zahlungsmittel am Ende", i - 1))
+            self.assertEqual((get("Zahlungsmittel am Ende", i), get("Zahlungsmittel am Ende", i + 1)), (sums[cur]["bank"], sums[run]["bank"]))
+            self.assertEqual(get("Zahlungsmittel am Anfang", i + 2), sums[run]["bank"])
+            for at in range(1, len(sh.header)):          # each column adds up, the running month as planned like any other
+                n = sh.header[at]
+                self.assertAlmostEqual(sum(get(k, at) for k in ("Veränderung Zahlungsmittel", "Umschichtungen", "Wertänderungen") if k in row), get("Veränderung Nettovermögen", at), delta=0.02, msg=n)
+                if at == i or "(Plan)" in n:              # from the first balance to the last; the running month may be off by what its check says
+                    off = row["Abgleich mit der Bilanz"][at] if at in (i, i + 1) else 0
+                    self.assertAlmostEqual(get("Zahlungsmittel am Anfang", at) + get("Veränderung Zahlungsmittel", at) + (off or 0), get("Zahlungsmittel am Ende", at), delta=0.02, msg=n)
+            # the year holds the month once: as planned
+            years = MS.export_sheets(self.app, was, None, "years")[0]
+            yrow, k = {str(r[0]).strip(): r for r in years.rows if r and r[0]}, next(j for j, h in enumerate(years.header) if str(h).startswith(y))
+            of = [j for j, h in enumerate(sh.header) if str(h).startswith(y) and j != i]
+            for name in ("Einnahmen", "Ausgaben", "Veränderung Zahlungsmittel", "Veränderung Nettovermögen"):
+                self.assertAlmostEqual(yrow[name][k] or 0, sum(get(name, j) for j in of), delta=0.05, msg=(was, name))
+        proj = b["balance"]["projection"]
+        bal = MS.export_sheets(self.app, "balance", None, "months")[0]
+        i = bal.header.index(cur); nw = next(r for r in bal.rows if r and r[0] == "Nettovermögen")
+        self.assertEqual(bal.header[i + 1], cur + " (Plan)")
+        self.assertEqual((nw[i], nw[i + 1], nw[i + 2]), (b["balance"]["net_worth"][cur], proj["net_worth"][run], proj["net_worth"][pm[0]]))
+        self.assertEqual(self.call("/api/export/balance.xlsx?mode=months&area=" + key, raw=True)[0], 200)
+
+    def test_a_share_in_another_area_follows_its_running_month(self):
+        """A company's value at the end of the running month is its own expected one -- a value of yours typed into the company's
+        running month reaches your net worth by your share."""
+        self.login(); self.run_and_wait()
+        ds = self.app.dataset(); key = ds["main_area"]
+        name = next(r["name"] for r in ds["areas"][key]["balance"]["projection"]["rows"] if r["name"] in {"Beteiligung an " + n for n in ds["area_names"].values()})
+        area, share = next(k for k, n in ds["area_names"].items() if name.endswith(" " + n)), 0.4
+        code, r = self.call("/api/plan", {"area": key, "appreciation": {name: {"area": area, "share": share}}}); self.assertEqual(code, 200, r)
+        ds = self.app.dataset(); b = ds["areas"][key]; run, cur = b["plan_running"], b["actual_until"]
+        proj, nw = {r["name"]: r["amounts"] for r in b["balance"]["projection"]["rows"]}, lambda d: d["areas"][area]["balance"]["projection"]["net_worth"]
+        for m in [run] + b["plan_months"]:
+            self.assertAlmostEqual(proj[name][m], share * nw(ds)[m], delta=0.02, msg=m)
+        z = next(z for s in ds["areas"][area]["cashflow"]["sections"] if s["name"] == "expenses" for z in s["rows"])
+        was = z["plan"]["amounts"][run]
+        code, r = self.call("/api/plan", {"area": area, "row": "expenses/" + z["row"], "month": cur, "value": round(min(was, 0.0) - 10000.0, 2)})
+        self.assertEqual(code, 200, r)
+        new = self.app.dataset(); mine = {r["name"]: r["amounts"] for r in new["areas"][key]["balance"]["projection"]["rows"]}
+        gone = nw(ds)[run] - nw(new)[run]
+        self.assertAlmostEqual(gone, was - round(min(was, 0.0) - 10000.0, 2), delta=0.02)
+        self.assertAlmostEqual(proj[name][run] - mine[name][run], share * gone, delta=0.02)
+        self.assertAlmostEqual(b["balance"]["projection"]["net_worth"][run] - new["areas"][key]["balance"]["projection"]["net_worth"][run], share * gone, delta=0.02)
+
+
 class SetupOnceTests(_AppBase):
     """The first password, clicked twice (or ↩ twice) on a store without a key yet: set once -- the first click signs in, the second
     is told to wait (never "locked" or "the key does not fit"), and the password then opens Kontor."""
@@ -15813,6 +15875,129 @@ class PlanningBrowserTest(unittest.TestCase):
             app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_the_running_month_beside_its_plan(self):
+        """The running month stands twice in the planning: what is booked so far, and beside it the month as planned -- which
+        follows every read from MoneyMoney by itself (booked and still to come), stays yours to change until it is closed, and is
+        what the next months, the year, the outlook and the cash flow with the plan go on from."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-lauf-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        cur = TODAY.strftime("%Y-%m")
+        late = [t for t in MockBridge.state["txs"] if mm_bridge.local_date(t["bookingDate"]).strftime("%Y-%m") == cur and abs(t["amount"]) in (600.0, 320.0) and "Darlehen" not in str(t.get("purpose")) + str(t.get("name")) + str(t.get("categoryPath"))]
+        self.assertGreaterEqual(len(late), 2)
+        def booked(there):          # with their payments or without: the account holds that much less or more
+            MockBridge.state["txs"] = [t for t in MockBridge.state["txs"] if t not in late] + (late if there else [])
+            for a in MockBridge.state["accounts"]:
+                a["balance"] = [[round(v - (1 if there else -1) * -sum(t["amount"] for t in late if t["accountUuid"] == a["uuid"]), 2), c] for v, c in a["balance"]] if a["uuid"] in {t["accountUuid"] for t in late} else a["balance"]
+        booked(False)
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        num = lambda x: float(x.strip().split("\n")[0].replace(".", "").replace(",", "."))
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
+                P, run, pm = pg.evaluate("[S.area || S.DATA.main_area, B().plan_running, B().plan_months]")
+                self.assertEqual(run, cur + ".")
+                stored = lambda: ((app.plan_all()["areas"].get(P) or {}).get("rows") or {})
+                heads = pg.eval_on_selector_all(".cf-tbl:not(.cf-names) thead th[data-key]", "e => e.map(x => [x.dataset.key, x.classList.contains('plan')])")
+                i = [h[0] for h in heads].index(cur)
+                self.assertEqual(heads[i:i + 3], [[cur, False], [run, True], [pm[0], True]])          # booked, as planned, the next month
+                self.assertIn("gebucht und was noch kommt", pg.get_attribute(".cf-tbl:not(.cf-names) th[data-key='%s']" % run, "title"))
+                td = lambda row, mk: '.cf-tbl:not(.cf-names) tr[data-key="expenses/%s"]:not([data-cat]) td[data-month="%s"]' % (row, mk)
+                row = "Versicherungen"
+                self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (0.0, -320.0))
+                self.assertIn("Plan: -320,00 · gebucht: 0,00 · noch offen: -320,00", pg.get_attribute(td(row, run), "data-tip"))
+                bank = lambda: pg.evaluate("[B().cashflow.sums['%s'].bank, B().cashflow.sums['%s'].bank, B().cashflow.sums['%s'].bank]" % (cur, run, pm[-1]))
+                now, end, last = bank()
+                # the year: what the month is expected to come to, once
+                year = pg.evaluate("[...document.querySelectorAll('%s')].map(e => e.textContent)" % td(row, cur[:4]))
+                self.assertAlmostEqual(num(year[0]), pg.evaluate("(z => Object.entries(z.amounts).filter(([m]) => m.startsWith('%s') && m !== '%s').reduce((a, [, v]) => a + v, 0) + Object.entries(z.plan.amounts).filter(([m]) => m.startsWith('%s')).reduce((a, [, v]) => a + v, 0))(B().cashflow.sections.find(s => s.name === 'expenses').rows.find(z => z.row === '%s'))" % (cur[:4], cur, cur[:4], row)), 2)
+                # the outlook: today between the last closed month and the end of this one, which is the plan's
+                out = pg.evaluate("(d => [d.months[d.ist - 1], d.nw[d.ist - 1], d.cash[d.ist - 1], d.now.cash, d.now.at, d.ist])(ploData(B()))")
+                self.assertEqual((out[0], out[2], out[3]), (cur, end, now)); self.assertTrue(out[5] - 2 < out[4] < out[5] - 1, out)
+                # ... also in the very first month, with no closed one before it
+                one = pg.evaluate("(d => [d.months[0], d.ist, d.cash[0], d.now.cash, Number.isFinite(d.now.at)])(ploData(Object.assign({}, B(), {months: [B().actual_until]})))")
+                self.assertEqual(one, [cur, 1, end, now, True])
+                # the payments come in: the column follows by itself, the end of the month and all after it stay
+                booked(True); app.do_run(False, True); app.rebuild_report(wait=True, grund="Zahlungen"); pg.evaluate("loadAll().then(() => route())")
+                until(pg, "B().cashflow.sums['%s'].bank !== %r" % (cur, now))
+                self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (-320.0, -320.0))
+                self.assertIn("gebucht: -320,00 · noch offen: 0,00", pg.get_attribute(td(row, run), "data-tip"))
+                self.assertAlmostEqual(bank()[0], now + sum(t["amount"] for t in late), 2); self.assertEqual(bank()[1:], [end, last])
+                # still yours to change: the field starts with the plan, the value is kept under its month; what is booked beside it stays
+                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input")
+                self.assertEqual(pg.input_value(td(row, run) + " input"), "-320,00")
+                pg.fill(td(row, run) + " input", "-500"); pg.press(td(row, run) + " input", "Enter")
+                until(pg, "(e => e && e.classList.contains('ov'))(document.querySelector('%s'))" % td(row, run))
+                self.assertEqual(stored()["expenses/" + row]["amounts"], {cur: -500.0})
+                self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (-320.0, -500.0))
+                self.assertAlmostEqual(bank()[1], end - 180.0, 2)
+                # less than what is booked: what is booked counts; the field still shows the plan
+                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input"); self.assertEqual(pg.input_value(td(row, run) + " input"), "-500,00")
+                pg.fill(td(row, run) + " input", "-100"); pg.press(td(row, run) + " input", "Enter")
+                until(pg, "(e => e && (e.dataset.plan || '').startsWith('-100'))(document.querySelector('%s'))" % td(row, run))
+                self.assertEqual(num(pg.inner_text(td(row, run))), -320.0); self.assertIn("Gebucht ist mehr als geplant", pg.get_attribute(td(row, run), "data-tip"))
+                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input"); self.assertEqual(pg.input_value(td(row, run) + " input"), "-100,00")
+                pg.fill(td(row, run) + " input", ""); pg.press(td(row, run) + " input", "Enter")
+                until(pg, "!(B().plan.rows || {})['expenses/%s']" % row); self.assertEqual(bank()[1:], [end, last])
+                # an event in it: chosen from the months, in the column of the month as planned
+                self.assertEqual(pg.eval_on_selector(".ev-row:last-of-type .ev-monat, .ev-new .ev-monat", "e => [...e.options].map(o => o.value)[0]"), cur)
+                # in the balance sheet and the cash flow with the plan: the same two columns, the year with the month as planned
+                for h, sel in (("#balance", ".bil-tbl"), ("#cashflow", ".cf-tbl:not(.cf-names)")):
+                    pg.evaluate("location.hash = '%s'" % h); until(pg, "S.tab === '%s' && !!document.querySelector('%s thead th[data-key]')" % (h[1:], sel))
+                    if not pg.evaluate("planOn()"):
+                        pg.evaluate("(() => { S.plan = true; return route(); })()")
+                    keys = pg.eval_on_selector_all(sel + " thead th[data-key]", "e => e.map(x => x.dataset.key)")
+                    self.assertEqual(keys[keys.index(cur):][:3], [cur, run, pm[0]], h)
+                    # what the assistant is told of a figure in it: the column's own place, beside it the table's as ever
+                    said = pg.evaluate("s => { const w = document.querySelector(s).closest('table') || document.querySelector(s + ' table'), i = [...w.tHead.rows[0].cells].findIndex(c => c.dataset.key === '%s'), td = w.tBodies[0].rows[1].cells[i]; return [refPlaces(w.tHead.rows[0].cells[i])[0], refPlaces(w.tHead.rows[0].cells[i - 1]).includes('planning.table.running'), td.classList.contains('plan')]; }" % run, sel)
+                    self.assertEqual(said, ["planning.table.running", False, True], h)
+                # its heading in the cash flow is no end for the charts (the running month's own is); the others are, as ever
+                hd = lambda k: ".cf-tbl:not(.cf-names) th[data-key='%s']" % k
+                self.assertEqual([pg.eval_on_selector(hd(k), "e => getComputedStyle(e).cursor") for k in (run, pm[0])], ["auto", "pointer"])
+                zeit = pg.evaluate("[S.cfZeit, S.cfVon, S.cfBis]"); pg.evaluate("s => document.querySelector(s).click()", hd(run)); self.assertEqual(pg.evaluate("[S.cfZeit, S.cfVon, S.cfBis]"), zeit)
+                self.assertNotIn("Diagramme", pg.get_attribute(hd(run), "title"))
+                # the charts of the cash flow over a period that goes on into the plan: the running month as expected, so that nothing
+                # is left over between the bank balances ("Abgleich"); a period of closed months only: as ever
+                gap = "(() => { const D = B(), [ms] = cfMonths(D, S.cfZeit), all = cfPick(D), s = cfSums(D), f = cfFlowItems(D, ms); return [ms.length, ms.includes(D.actual_until), cfSum(D, 'cash_change', ms), s[ms[ms.length - 1]].bank - s[all[all.indexOf(ms[0]) - 1]].bank, [...f.src, ...f.use].some(e => e.label === t('cf_abgleich'))]; })()"
+                pg.evaluate("(() => { S.cfZeit = 'custom'; S.cfVon = mShift('%s', -3); S.cfBis = '%s'; return route(); })()" % (cur, pm[2]))
+                until(pg, "!!document.querySelector('#cf-months svg')")
+                n, has, change, real, left = pg.evaluate(gap)
+                self.assertEqual((n, has, left), (7, True, False)); self.assertAlmostEqual(change, real, 2)
+                pg.evaluate("(() => { S.cfZeit = '12m'; return route(); })()"); until(pg, "!!document.querySelector('#cf-months svg')")
+                self.assertEqual(pg.evaluate(gap)[:2], [12, False]); self.assertIsNone(pg.evaluate("CF.on"))
+                # in today's money: the running month's figures are today's
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
+                before, was = [num(pg.inner_text(td(row, m))) for m in (run, pm[11])], pg.evaluate("document.querySelector('%s').textContent" % td(row, pm[11]))
+                pg.evaluate("(() => { S.real = true; return route(); })()"); until(pg, "S.real && document.querySelector('%s').textContent !== '%s'" % (td(row, pm[11]), was))
+                after = [num(pg.inner_text(td(row, m))) for m in (run, pm[11])]
+                self.assertEqual(after[0], before[0]); self.assertLess(abs(after[1]), abs(before[1]))
+                pg.evaluate("(() => { S.real = false; return route(); })()")
+                # on the iPhone both columns stand side by side when the page opens: what is booked and the month as planned
+                tel = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); tel.on("pageerror", lambda e: errors.append(str(e)))
+                tel.goto("http://127.0.0.1:%d/" % port); tel.fill("#login-pw", "sehr-geheimes-passwort"); tel.click("#login-btn"); wait_shell(tel)
+                tel.evaluate("location.hash = '#planning'"); tel.wait_for_selector("#p_model"); quiet(tel)
+                box = tel.evaluate("(() => { const w = document.querySelector('.ptable'), r = w.getBoundingClientRect(), n = w.querySelector('thead th').getBoundingClientRect(); return ['%s', '%s'].map(k => { const c = w.querySelector('.cf-tbl:not(.cf-names) th[data-key=\"' + k + '\"], th[data-key=\"' + k + '\"]').getBoundingClientRect(); return [c.left - n.right, r.right - c.left]; }); })()" % (cur, run))
+                self.assertGreaterEqual(box[0][0], -1.5); self.assertGreater(box[1][1], 60, box)          # not under the names; its figures begin in view
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_settings_the_plan_cannot_be_calculated_with(self):
         """Planning settings the plan cannot be calculated with (here: an event beyond every range, kept from before the limit):
         the page says so in a red line, its figures are Kontor's standard -- and its settings stay the saved ones, to be put
@@ -19612,8 +19797,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.fill(new + " .ev-text", "Sondertilgung"); pg.fill(new + " .ev-betrag", "5000")
                 # the months to choose from are the plan's: none can be typed that is no month (Safari on the Mac shows a month
                 # field as plain text) -- and the service refuses one all the same
-                self.assertEqual(pg.eval_on_selector_all(new + " .ev-monat option", "e => e.map(o => o.value)"), pm)
-                self.assertEqual(pg.eval_on_selector_all(new + " .ev-bis option", "e => e.map(o => o.value)"), [""] + pm)
+                self.assertEqual(pg.eval_on_selector_all(new + " .ev-monat option", "e => e.map(o => o.value)"), [pg.evaluate("B().actual_until")] + pm)          # (the running month too: what is still to come of it)
+                self.assertEqual(pg.eval_on_selector_all(new + " .ev-bis option", "e => e.map(o => o.value)"), ["", pg.evaluate("B().actual_until")] + pm)
                 for bad in ("2027-Q1", "03/2027", "2027-13"):
                     got = pg.evaluate("m => api('/api/plan', {area: S.area, event: {text: 'x', kind: 'income', amount: 1, month: m}}).then(() => '', e => e.message)", bad)
                     self.assertIn("JJJJ-MM", got, bad); self.assertEqual(plan().get("events") or [], [], bad)

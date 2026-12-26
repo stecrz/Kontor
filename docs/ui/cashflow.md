@@ -15,11 +15,12 @@ Finanzierung, green Einnahmen, red Ausgaben, beige Umschichtungen, grey-blue Wer
 
 Columns: one per month ("Okt 26" = the flows of October 2026); after each December and after the last column a year column "Σ 2026"
 = the sum of all months of that year in the table (" · 10 Mon." when fewer than 12) – for the running year this includes the running
-month (booked so far) and, with "Plan" on, its plan months: then it is "Ist + Plan" (its tooltip, faded), not a pure actual figure;
+month (booked so far; with "Plan" on as planned: booked and still to come) and, with "Plan" on, its plan months: then it is "Ist + Plan" (its tooltip, faded), not a pure actual figure;
 with "Plan" off it holds the actual months up to today. The running month is faded (not finished; its heading underlined) and headed by the day its figures stand at ("17.12.26": the
 flows from the 1st up to that day – the newest bank fetch in MoneyMoney as last read; tooltip "Ist bis 17.12.26 …"; the running
 year's tooltip names the day too); plan
-months and pure plan years (switch "Plan") faded and hatched, holding the planned values of the page Planung. The month view starts
+months and pure plan years (switch "Plan") faded and hatched, holding the planned values of the page Planung – the first of them the
+running month once more, as planned (planning.table.running). The month view starts
 at the year shown in "‹ ab 2025 ›" (default: the year before the running one); "Jahre": one column per year (sum of its months, the
 same rules). The heading of the last month of the charts' period is coloured.
 
@@ -176,7 +177,8 @@ balance sheet, without sign; Anfang + Veränderung (+ check) = Ende.
 All charts show one period, chosen in the row above them: von–bis (two month buttons; ‹ › shift it by a month), presets "12 Monate"
 (default: the last twelve closed months), the running year (its closed months) and the two years before. The running month is not in
 the presets (half booked); a period may reach into it and, with the plan on, into plan months – those months are hatched (where a
-chart has bars or cells) and count with booked-so-far resp. planned values. Comparison ("Vorjahr", "Vorperiode"): the same months
+chart has bars or cells) and count with booked-so-far resp. planned values; a period that goes on into plan months counts the
+running month as planned (booked and still to come). Comparison ("Vorjahr", "Vorperiode"): the same months
 one year earlier; for a period longer than twelve months whole years further back (13–24 months: two years); only where all those
 months are in the data – otherwise no change is shown. Colours: green inflow/income, red outflow/expenses; cyan Überschuss, yellow
 Investitionen, magenta Finanzierung, grey unclear/totals. A change is green or red only for income and expenses (more income, less

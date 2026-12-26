@@ -2,7 +2,8 @@
 Planning carries the past of the chosen area forward: on top the outlook (actual and plan in one course), the parameters, then the
 same cash flow table as on the page Cashflow, with the plan months always appended and editable, and below it the settings that
 drive the plan (loans, value per account, planned events). Plan months are the
-months after the running one – as many as the horizon says, always up to a December. Planned figures are amounts in euros per month
+months after the running one – as many as the horizon says, always up to a December –, before them the running month itself as
+planned (planning.table.running). Planned figures are amounts in euros per month
 of this area, computed by Kontor from the actual months and the rules; nothing is booked anywhere. Rules stand on three levels: the
 area's default (one for income, one for expenses), a position (a row of the cash flow) and a category of MoneyMoney inside it – the
 deepest level that sets a field counts, method and increase each on its own. A position with categories is the sum of its
@@ -20,23 +21,22 @@ no change of the planning helps there).
 
 ## planning.outlook — Vorschau
 How net worth and cash (Zahlungsmittel: the accounts of the position cash) of the area develop: two panels over one time axis, each
-in euros with a scale of its own. Solid line: the actual state at the end of each month; dotted: the running month, up to the day the
-figures stand at; dashed on the lighter ground: the plan, month end by month end, up to the plan's last month. The vertical dashed
-line stands at the last closed month. The plan's net worth and cash are the rows "Nettovermögen am Ende" and "Zahlungsmittel am Ende"
+in euros with a scale of its own. Solid line: the actual state at the end of each month; dotted: the running month, up to the dot
+on the day the figures stand at (there the vertical dashed line); dashed on the lighter ground: the plan from that day on – first the expected
+end of the running month, then month end by month end, up to the plan's last month. The plan's net worth and cash are the rows "Nettovermögen am Ende" and "Zahlungsmittel am Ende"
 of the table below (balance sheet with "Plan": the same). "Monate": from the year the table begins with; "Jahre": the last 36 months, or as many as
 the plan is long. Cash below zero is tinted red. The ring with an amount marks the lowest planned cash. Diamonds below the panels:
 planned events, in every month they fall in (a monthly one: a bar from its first to its last month); an event that is not ticked
 "aktiv" or lies outside the plan is not marked. Hovering a month (iPhone: a tap) shows its figures, whether they are Ist, the
-running month or Plan, and its events with their amounts (+ income, − expense, no sign: a reallocation); a click takes the table
+running month (its expected end, below it "Ist <day>": today's actual figure) or Plan, and its events with their amounts (+ income, − expense, no sign: a reallocation); a click takes the table
 to that month. A month whose state is unknown has no point ("unbekannt"). "inflationsbereinigt": plan figures in today's money.
 
 ### planning.outlook.figures — Nettovermögen, Zahlungsmittel, tiefster Geldstand
 Nettovermögen and Zahlungsmittel at the end of the plan's last month, below it that month and the change against today's actual
-state. The tooltip says what the figure is made of: the actual state on its day, then what the plan adds up to its end – Überschuss
+state. The tooltip says what the figure is made of: the actual state on its day, then what the plan adds up to its end (what is still to come of the running month, and the plan months) – Überschuss
 (income and expenses by the planning rules), changes in value (from the rates the user entered under Wertentwicklung and Rendite),
-investing, financing, the rest – and the result. Tiefster Geldstand: the smallest cash at the end of any plan month and which month
-that is (the first of several alike), red below zero; within a month cash can be lower than at its end. The plan starts at the
-actual state of today: what is still to be booked in the running month (salary, rent, rates) is in no plan figure.
+investing, financing, the rest – and the result. Tiefster Geldstand: the smallest cash at the end of the running or any plan month and which month
+that is (the first of several alike), red below zero; within a month cash can be lower than at its end.
 
 ## planning.params — Parameter
 The plan's settings for the whole area. Under "Regel für Einnahmen und Ausgaben" (folded; the rules in effect stand beside its name)
@@ -79,8 +79,9 @@ them.
 ## planning.table — Tabelle (Plan)
 The cash flow table of the area (same rows and levels as on the page Cashflow: Überschuss with Einnahmen and Ausgaben and their
 positions, Investitionen, Finanzierung, Unklar, Veränderung Zahlungsmittel, Umschichtungen, Wertänderungen, Veränderung Nettovermögen;
-opened at the level "Positionen", "Details" shows the categories). Columns: the actual months (the running month faded, headed by the day its figures stand at, "17.12.26"), then the plan
-months with a tinted background (headings hatched), year columns "Σ 2026" (the running year "Ist + Plan"). Figures without a + sign.
+opened at the level "Positionen", "Details" shows the categories). Columns: the actual months (the running month faded, headed by the day its figures stand at, "17.12.26"), then the running
+month as planned ("Dez 26", planning.table.running) and the plan months with a tinted background (headings hatched), year columns "Σ 2026" (the running year "Ist + Plan",
+its running month as planned). No + signs.
 
 Every plan cell has a tooltip saying how it came about – the same text a right click gives the assistant ("So berechnet"): your own
 value and Kontor's suggestion; the base (the months averaged and their average, the month a year before, the fixed or annual amount,
@@ -96,6 +97,20 @@ of the user's, or to a company not kept here, lowers the planned net worth as it
 columns = planned changes in value without a row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden. While it is on,
 the tooltip explains the amounts of the month itself and adds "In heutiger Kaufkraft: <the figure shown>"; cells take no value of
 your own then (switched off: a double click; ↩ takes it, leaving the field unchanged saves nothing).
+
+### planning.table.running — Laufender Monat als Plan
+The running month stands twice: headed by its day what is booked so far (actual figures only), beside it, headed by the month and
+hatched, what the month is expected to come to by its end = what is booked + what is still to come. Still to come, per category (a
+position without: per row) = its plan for the month − what is booked, never against the plan's direction: once as much or more is
+booked, nothing; a payment against it (a refund) does not lower it. So the column follows every read from MoneyMoney by itself: a payment as planned
+moves today's figure, not the month's end; more than planned moves it by the difference. The tooltip says "Plan · gebucht · noch
+offen" and how the plan came about. Its plan comes from the same rules as the plan months, without an increase; the user's own value is typed into this
+column (the field holds the plan, not the expected amount) and may be changed until the month is closed – then the month is
+actual, and its plan no longer counts. An amount planned for several categories together (own value, fixed amount, budget of the
+position) counts as a whole. A loan's rate is one payment, interest and repayment together. A planned event of this month counts as
+paid as far as a category of the same side (income, expense …) holds more than its plan – from a tenth of the event's amount on; its tooltip names
+the category. Payments without a category or under another one than planned count beside the plan until they are assigned. Changes in value: what
+the month has brought so far, no further growth (rates count from the next month on). Balances at its end are what the plan months go on from.
 
 ### planning.table.row — Zeile mit Planregel
 A position or account row of the plan. Beside its name a tag with the method in effect (Ø 12 Monate, Ø 6 Monate, Vorjahresmonat,
@@ -192,7 +207,7 @@ the plan columns and in the projected net worth.
 
 ## planning.events — Geplante Ereignisse
 One line per planned event, by month, read as a sentence ("Dach Ausgabe 60.000 €, einmalig im Juni 2027 ▾"); tag "ruht" = inactive,
-does not count; "außerhalb des Plans" = none of its months is a plan month, or its amount is 0. A click on it opens the same sentence
+does not count; "außerhalb des Plans" = none of its months is the running or a plan month, or its amount is 0. A click on it opens the same sentence
 with its fields, each saving itself: kind (Ausgabe, Einnahme, Umschichtung), amount, "für" (its name), for an Umschichtung "von" and
 "nach" (accounts – combined ones as one, named as in the balance sheet: chosen, the amount goes into
 their newest account, or stays in the one already chosen; "den Bankkonten" = the area's cash; "fehlt: <name>" = the account

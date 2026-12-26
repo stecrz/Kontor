@@ -1628,7 +1628,8 @@ class Positions(Reconciles):
         self.assertEqual((f["Privatkredit / Tilgung"]["plan"]["amounts"][first], f["Privatkredit / Zinsen"]["plan"]["amounts"][first]), (100.0, -100.0))
         proj = {r["id"]: r["amounts"][first] for r in ds["balance"]["projection"]["rows"]}
         owed = next(r for r in ds["balance"]["rows"] if r["id"] == "kredit")["amounts"][last]
-        self.assertEqual((round(proj["kredit"] - owed, 2), round(ds["balance"]["projection"]["cash"][first] - 25000.0, 2)), (-100.0, 0.0))
+        june = next(r for r in ds["balance"]["projection"]["rows"] if r["id"] == "kredit")["amounts"][ds["plan_running"]]          # its interest is still to come too
+        self.assertEqual((round(june - owed, 2), round(proj["kredit"] - june, 2), round(ds["balance"]["projection"]["cash"][first] - 25000.0, 2)), (-100.0, -100.0, 0.0))
 
     def test_a_rate_credited_in_parts(self):
         """The bank credits the whole rate on the loan in parts -- repayment and interest as credits of their own -- and
@@ -2025,17 +2026,22 @@ def cats_of(z):
 
 class PlanAddsUp(unittest.TestCase):
     def assertPlanAddsUp(self, ds):
-        """Every plan month: a position is the sum of its categories (suggestion and value, to the cent), each section the sum of
-        its rows, the bank balance the month before plus the change, the net worth the month before plus its change."""
-        sums, pm = ds["cashflow"]["sums"], ds["plan_months"]
-        # what the overview points out: the first of the next 12 months whose bank balance is below zero, unless it is so already
-        cash, now = ds["balance"]["projection"]["cash"], ds["plan_figures"]["cash"]
-        low = [mk for mk in pm[:12] if cash[mk] < 0] if now > 0 else []
-        self.assertEqual(ds["plan_figures"]["below_zero"], {"month": low[0], "amount": cash[low[0]]} if low else None)
+        """Every plan month, the running one before them (its key: plan_running): a position is the sum of its categories
+        (suggestion and value, to the cent), each section the sum of its rows, the bank balance the month before plus the change,
+        the net worth the month before plus its change -- in the running month: today's plus what is still to come of it."""
+        sums, run, cur = ds["cashflow"]["sums"], ds["plan_running"], ds["actual_until"]
+        self.assertEqual(run, cur + ".")
+        pm, named = [run] + ds["plan_months"], lambda mk: mk[:7]
+        self.assertNotIn(cur, ds["plan_months"])
+        # what the overview points out: the first of the running and the next 12 months whose bank balance is below zero, unless it is so already
+        cash, now = ds["balance"]["projection"]["cash"], sums[cur]["bank"]
+        self.assertEqual((ds["plan_figures"]["cash"], ds["plan_figures"]["cash_month"]), (cash[run], cur))
+        low = [mk for mk in pm[:13] if cash[mk] < 0] if now > 0 else []
+        self.assertEqual(ds["plan_figures"]["below_zero"], {"month": named(low[0]), "amount": cash[low[0]]} if low else None)
         # what the outlook marks: the lowest planned bank balance of the whole plan (the first month of several alike), and the
         # events that count, each in plan months only
         least = min(cash[mk] for mk in pm)
-        self.assertEqual(ds["plan_figures"]["lowest_cash"], {"month": next(mk for mk in pm if cash[mk] == least), "amount": least})
+        self.assertEqual(ds["plan_figures"]["lowest_cash"], {"month": named(next(mk for mk in pm if cash[mk] == least)), "amount": least})
         for ev in ds["plan_events"]:
             self.assertTrue(ev["months"] and set(ev["months"]) <= set(pm) and ev["months"] == sorted(set(ev["months"])), ev)
             self.assertTrue(abs(ev["amount"]) > 0 and ev["kind"] in ("reallocation", "income", "expense"), ev)
@@ -2046,14 +2052,56 @@ class PlanAddsUp(unittest.TestCase):
                     if ds_:
                         for f in ("amounts", "proposal"):
                             self.assertAlmostEqual(z["plan"][f][mk], round(sum(d["plan"][f][mk] for d in ds_), 2), 2, (z["row"], f, mk))
+                self.assertRunning(z, run, cur)
+                for d in ds_:
+                    self.assertRunning(d, run, cur)
             for mk in pm if sek["name"] != "valuation" else ():      # (changes in value: with the rest the projection finds, by design)
                 self.assertAlmostEqual(sums[mk][sek["name"]], round(sum(z["plan"]["amounts"].get(mk, 0.0) for z in sek["rows"]), 2), 2, (sek["name"], mk))
-        prev = ds["actual_until"]
+        fin = [z for sek in ds["cashflow"]["sections"] if sek["name"] == "financing" for z in sek["rows"] if (z.get("lbl") or [""])[0] != "cf_einlage_auf"]
+        for u in {z["account"] for z in fin if z.get("account")}:
+            of = {z["kind"]: z for z in fin if z.get("account") == u}
+            if of.get("repayment") or of.get("interest"):
+                self.assertRate(of.get("interest"), of.get("repayment"), run, cur)
+        nw = lambda mk: ds["balance"]["net_worth"].get(mk, ds["balance"]["projection"]["net_worth"].get(mk))
+        prev = cur
         for mk in pm:
-            self.assertAlmostEqual(sums[mk]["bank"] - sums[prev]["bank"], sums[mk]["cash_change"], 2, mk)
-            nw0 = ds["balance"]["net_worth"].get(prev, ds["balance"]["projection"]["net_worth"].get(prev))
-            self.assertAlmostEqual(ds["balance"]["projection"]["net_worth"][mk] - nw0, sums[mk]["net_worth_delta"], 2, mk)
+            before = sums[cur] if mk == run else {"cash_change": 0.0, "net_worth_delta": 0.0}          # (booked: in today's figures already)
+            self.assertAlmostEqual(sums[mk]["bank"] - sums[prev]["bank"], sums[mk]["cash_change"] - before["cash_change"], 2, mk)
+            self.assertAlmostEqual(nw(mk) - nw(prev), sums[mk]["net_worth_delta"] - before["net_worth_delta"], 2, mk)
             prev = mk
+
+    def assertRate(self, zins, tilg, run, cur):
+        """The running month of a loan's rows: together no more leaves the bank than the planned rate or what is paid; the
+        interest is the planned one or what is charged, the rest of the rate the repayment."""
+        got = lambda z, k: z["plan"]["running"][k] if z else 0.0
+        plan, paid = got(zins, "plan") + got(tilg, "plan"), got(zins, "booked") + got(tilg, "booked")
+        ends = sum(z["plan"]["amounts"][run] for z in (zins, tilg) if z)
+        if not tilg:
+            self.assertIn(round(ends, 2), (round(plan, 2), round(paid, 2)))
+        else:
+            left = tilg["plan"]["amounts"][run] - got(tilg, "booked")
+            self.assertTrue(min(plan, paid, 0.0) - 0.011 <= ends <= max(plan, paid, 0.0) + 0.011, (tilg["row"], plan, paid, ends))
+            if zins and zins["plan"]["amounts"][run] == got(zins, "booked") and abs(paid) >= abs(plan) and plan * paid > 0:
+                self.assertAlmostEqual(left, 0.0, 2, tilg["row"])          # (the rate is paid, its interest charged: nothing to come)
+
+    def assertRunning(self, z, run, cur):
+        """The running month of a row or a category: what is booked as in the actual figures; what is still to come goes the
+        plan's way, is never more than the plan and what went against it, and nothing where nothing is planned."""
+        p, r = z["plan"], z["plan"]["running"]
+        name = z.get("row") or z.get("category")
+        if z.get("kind") != "event":          # (an event is booked under a category, "as": its own row holds nothing)
+            self.assertEqual(r["booked"], round(z["amounts"].get(cur, 0.0), 2), name)
+            left = round(p["amounts"][run] - r["booked"], 2)
+        else:
+            left = p["amounts"][run]
+            self.assertAlmostEqual(left, r["plan"] - r["booked"], 2, name)
+        if z.get("account") and z.get("kind") in ("interest", "repayment"):          # (a loan's rate is one payment: assertRate)
+            return
+        self.assertGreaterEqual(left * r["plan"], 0.0, (name, r))
+        against = abs(r["booked"]) if r["booked"] * r["plan"] < 0 else 0.0
+        self.assertLessEqual(abs(left), abs(r["plan"]) + against + 0.005, (name, r))
+        if not r["plan"]:
+            self.assertEqual(left, 0.0, (name, r))
 
 
 class PlanRules(PlanAddsUp):
@@ -2357,7 +2405,7 @@ class PlanRules(PlanAddsUp):
         fut = ["2026-%02d" % m for m in range(6, 13)]
         series = {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {},
                   "loans": {"L": {"interest": {m: -300.0 for m in fut}, "repayment": {m: -200.0 for m in fut},
-                                  "balance_amount": {m: -100000.0 + 200.0 * i for i, m in enumerate(fut)}}}}
+                                  "balance_amount": {m: -100000.0 + 200.0 * (i + 1) for i, m in enumerate(fut)}}}}
         immo = [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {"L": "Darlehen Hausbau"}, "series_data": series}]
         txs = [(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Gehalt"}), (2, "darl", date(2026, 5, 20), -100000.0, {"name": "Bank", "purpose": "Auszahlung"}),
                (3, "giro", date(2026, 5, 20), 100000.0, {"iban": "DE13"})]
@@ -2369,8 +2417,10 @@ class PlanRules(PlanAddsUp):
         self.assertEqual((f["Darlehen Hausbau / Zinsen"]["lbl"], f["Darlehen Hausbau / Zinsen"]["glbl"]), (["cf_name", "Darlehen Hausbau"], ["cf_g_zinsen"]))
         proj, sums = ds["balance"]["projection"], ds["cashflow"]["sums"]
         debt = next(r for r in proj["rows"] if r["id"] == "darl")["amounts"]
-        self.assertEqual((debt["2026-07"], debt["2026-12"]), (-99800.0, -98800.0))
-        self.assertEqual((round(sums["2026-07"]["bank"] - sums["2026-06"]["bank"], 2), sums["2026-07"]["valuation"], sums["2026-07"]["net_worth_delta"]), (-500.0, 0.0, -300.0))
+        run = ds["plan_running"]          # June's rate is still to come: the bank and the debt at its end hold it
+        self.assertEqual((debt[run], debt["2026-07"], debt["2026-12"]), (-99800.0, -99600.0, -98600.0))
+        self.assertEqual((round(sums[run]["bank"] - sums["2026-06"]["bank"], 2), sums[run]["valuation"]), (-500.0, 0.0))
+        self.assertEqual((round(sums["2026-07"]["bank"] - sums[run]["bank"], 2), sums["2026-07"]["valuation"], sums["2026-07"]["net_worth_delta"]), (-500.0, 0.0, -300.0))
         # with the first rate booked the rows are the same ones (no second pair beside them)
         ds = plan_ds({"horizon_months": 6}, txs=txs + [(5, "giro", date(2026, 6, 1), -500.0, {"iban": "DE13"}), (6, "darl", date(2026, 6, 1), 500.0, {"iban": "DE11"}),
                                                        (7, "darl", date(2026, 6, 1), -300.0, {"purpose": "Zinsen"})], immo=immo)
@@ -2389,7 +2439,7 @@ class PlanRules(PlanAddsUp):
             return [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {"L": account},
                      "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {},
                                      "loans": {"L": {"interest": {m: interest for m in fut}, "repayment": {m: repay for m in fut},
-                                                     "balance_amount": {m: -100000.0 - repay * i for i, m in enumerate(fut)}}}}}]
+                                                     "balance_amount": {m: -100000.0 - repay * (i + 1) for i, m in enumerate(fut)}}}}}]
         months = [(2025, 7 + k) if 7 + k <= 12 else (2026, k - 5) for k in range(11)]          # July 2025 .. May 2026
         base = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"}), (2, "darl", date(2025, 6, 20), -100000.0, {"name": "Bank", "purpose": "Auszahlung"}),
                 (3, "giro", date(2025, 6, 20), 100000.0, {"iban": "DE13"})]
@@ -2402,7 +2452,7 @@ class PlanRules(PlanAddsUp):
                 ("interest by a category, nothing repaid", base + interest("Finanzierung\\Zinsen"), calc(-300.0, 0.0), {"Zinsen": -275.0}, -275.0),
                 ("... whatever the category is called", base + interest("Darlehenszinsen"), calc(-300.0, 0.0), {"Zinsen": -275.0}, -275.0),
                 ("the repayment a transfer into the loan, its interest by a category", base + interest("Finanzierung\\Zinsen") + repaid, calc(-300.0, -200.0),
-                 {"Darlehen Hausbau / Tilgung": -206.6, "Zinsen": -275.0}, -481.6),
+                 {"Darlehen Hausbau / Tilgung": -206.61, "Zinsen": -275.0}, -481.61),
                 ("the whole rate by a category", base + whole, calc(-300.0, -200.0), {"Tilgung": -458.33}, -458.33)):
             ds = plan_ds(only, txs=txs, immo=immo)
             self.assertPlanAddsUp(ds)
@@ -2416,7 +2466,7 @@ class PlanRules(PlanAddsUp):
         self.assertPlanAddsUp(ds)
         f = rows(ds, "financing")
         self.assertEqual({k: (z["plan"]["amounts"]["2026-07"], bool(z.get("synthetic"))) for k, z in f.items() if z["kind"] != "drawdown"},
-                         {"Darlehen Hausbau / Tilgung": (-206.6, False), "Darlehen Hausbau / Zinsen": (-293.4, True)})
+                         {"Darlehen Hausbau / Tilgung": (-206.61, False), "Darlehen Hausbau / Zinsen": (-293.39, True)})
         self.assertEqual((ds["cashflow"]["sums"]["2026-07"]["cash_change"], ds["cashflow"]["sums"]["2026-07"]["valuation"]), (-500.0, 0.0))
         # a loan from another area of yours, its rate booked against the loan account here: that row holds the rate
         txs = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"}), (2, "kredit", date(2025, 6, 20), -100000.0, {"purpose": "Darlehen Muster GbR"}),
@@ -2439,7 +2489,7 @@ class PlanRules(PlanAddsUp):
         the row from the calculation is planned -- and never twice."""
         fut = ["2026-%02d" % m for m in range(6, 13)]
         series = lambda interest, repay: {"interest": {m: interest for m in fut}, "repayment": {m: repay for m in fut},
-                                          "balance_amount": {m: -100000.0 - repay * i for i, m in enumerate(fut)}}
+                                          "balance_amount": {m: -100000.0 - repay * (i + 1) for i, m in enumerate(fut)}}
         calc = lambda **loans: [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {k: k for k in loans},
                                  "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {}, "loans": loans}}]
         house = {"Darlehen Hausbau": series(-300.0, -200.0)}
@@ -2464,9 +2514,9 @@ class PlanRules(PlanAddsUp):
                 ("a grace period: the interest by category, the calculation repays from now on", salary + long + by_cat(-300.0, "Finanzierung\\Zinsen", year[1:]), calc(**house),
                  {"Zinsen": -275.0, tilgung: -200.0}, [tilgung]),
                 ("only the repayment by category, the interest nowhere", salary + long + by_cat(-200.0, "Finanzierung\\Darlehen", year[1:], "Tilgung"), calc(**house),
-                 {"Tilgung": -183.33, zinsen: -300.0}, [zinsen]),
+                 {"Tilgung": -183.33, zinsen: -300.6}, [zinsen]),          # (repaid by category: the account still owes all of it)
                 ("its repayment in its own rows, its interest nowhere -- and another loan's repayment by category", salary + long + repaid
-                 + by_cat(-300.0, "Finanzierung\\Darlehen", year[1:], "Tilgung"), calc(**house), {"Tilgung": -275.0, tilgung: -206.6, zinsen: -293.4}, [zinsen]),
+                 + by_cat(-300.0, "Finanzierung\\Darlehen", year[1:], "Tilgung"), calc(**house), {"Tilgung": -275.0, tilgung: -206.61, zinsen: -293.39}, [zinsen]),
                 ("the repayment begins in a year: its row stands, empty until then", salary + long + by_cat(-300.0, "Finanzierung\\Zinsen", year[1:]),
                  calc(**{"Darlehen Hausbau": dict(series(-300.0, 0.0), repayment={m: (-200.0 if m >= "2026-10" else 0.0) for m in fut})}),
                  {"Zinsen": -275.0}, [tilgung]),
@@ -2893,6 +2943,212 @@ class PlanSavingTargets(PlanAddsUp):
         self.assertAlmostEqual(at(11, "depot"), now("depot") * 1.06, delta=0.12); self.assertEqual(at(11, "auto"), now("auto"))
         at, now = run({"appreciation": {"Auto": {"percent_pa": -100}}})
         self.assertEqual((at(0, "auto"), at(23, "auto")), (0.0, 0.0))
+
+
+class RunningMonthPlanned(PlanAddsUp):
+    """The running month as planned stands beside what is booked of it (report.RUN): the plan, followed by every booking by
+    itself -- what is booked counts, only the rest of the plan is still to come, until the month is closed."""
+
+    RUN = "2026-06."
+
+    def june(self, keep=lambda t: False, plus=()):
+        """The household of plan_txs() up to May 2026; of June what keep takes, and bookings of its own (key, day, amount, category)."""
+        return ([t for t in plan_txs() if t[2] < date(2026, 6, 1) or keep(t)]
+                + [(900 + i, key, date(2026, 6, day), amount, {"cat": cat}) for i, (key, day, amount, cat) in enumerate(plus)])
+
+    def run_of(self, ds, row, cat=None):
+        """(expected, planned, booked) of a row or its category in the running month."""
+        z = rows(ds)[row]
+        p = (cats_of(z)[cat] if cat else z)["plan"]
+        return p["amounts"][self.RUN], p["running"]["plan"], p["running"]["booked"]
+
+    def ends(self, ds):
+        """The bank balance today and as expected at the end of the month."""
+        self.assertPlanAddsUp(ds)
+        return ds["cashflow"]["sums"]["2026-06"]["bank"], ds["balance"]["projection"]["cash"][self.RUN]
+
+    def test_payments_as_planned_change_nothing_but_the_rest(self):
+        """The heart of it: payment by payment comes in as planned -- today's balance moves, the month's end and all months after it stay."""
+        first = plan_ds(txs=self.june())
+        plan = {c: d["plan"]["amounts"][self.RUN] for z in rows(first).values() for c, d in cats_of(z).items()}
+        self.assertEqual((sorted(plan), plan["Gehalt"], plan["Wohnen / Miete"], plan["Wohnen / Strom"]),
+                         (["Gehalt", "Lebensmittel / Markt", "Lebensmittel / Supermarkt", "Wohnen / Miete", "Wohnen / Strom"], 3105.0, -900.0, -70.5))
+        self.assertEqual(first["plan_running"], self.RUN); self.assertNotIn(self.RUN, first["plan_months"] + first["months"])
+        now, end = self.ends(first)
+        self.assertEqual(end, round(now + sum(plan.values()), 2))          # nothing booked yet: the whole plan is still to come
+        paid = []
+        for i, (cat, day) in enumerate([("Gehalt", 1), ("Wohnen / Miete", 3), ("Lebensmittel / Supermarkt", 5), ("Lebensmittel / Markt", 6), ("Wohnen / Strom", 8)]):
+            # the groceries in two halves: a part of a category's plan
+            for part in ([0.5, 0.5] if i == 2 else [1.0]):
+                paid.append(("giro", day, round(plan[cat] * part, 2), cat.replace(" / ", "\\")))
+                ds = plan_ds(txs=self.june(plus=paid), today=date(2026, 6, day))
+                today, at = self.ends(ds)
+                self.assertEqual((today, at), (round(now + sum(x[2] for x in paid), 2), end), paid[-1])
+                self.assertEqual(ds["balance"]["projection"]["cash"], first["balance"]["projection"]["cash"])
+                self.assertEqual({c: d["plan"]["amounts"][self.RUN] for z in rows(ds).values() for c, d in cats_of(z).items()}, plan)
+        self.assertEqual(today, end)          # all is booked: today is the end of the month
+
+    def test_more_booked_than_planned_counts_as_it_is(self):
+        ds = plan_ds(txs=self.june(plus=[("giro", 3, -1000.0, "Wohnen\\Miete"), ("giro", 1, 3500.0, "Gehalt"), ("giro", 5, -10.0, "Lebensmittel\\Markt")]))
+        now, end = self.ends(ds)
+        self.assertEqual(self.run_of(ds, "Wohnen", "Wohnen / Miete"), (-1000.0, -900.0, -1000.0))
+        self.assertEqual(self.run_of(ds, "Wohnen", "Wohnen / Strom"), (-70.5, -70.5, 0.0))
+        self.assertEqual(self.run_of(ds, "Wohnen"), (-1070.5, -970.5, -1000.0))          # the power is still to come: the rent being dearer does not pay it
+        self.assertEqual(self.run_of(ds, "Arbeitseinkommen", "Gehalt"), (3500.0, 3105.0, 3500.0))
+        self.assertEqual(self.run_of(ds, "Lebenshaltung", "Lebensmittel / Markt"), (-100.0, -100.0, -10.0))
+        self.assertEqual(round(end - now, 2), round(-70.5 - 352.5 - 90.0, 2))
+
+    def test_a_refund_is_no_part_of_the_plan(self):
+        ds = plan_ds(txs=self.june(plus=[("giro", 2, 40.0, "Wohnen\\Strom")]))
+        now, end = self.ends(ds)
+        self.assertEqual(self.run_of(ds, "Wohnen", "Wohnen / Strom"), (-70.5, -70.5, 40.0))          # expected as planned: 110.50 are still to come
+        # and an unplanned category (nothing in the last 12 months): what is booked, no more
+        ds = plan_ds(txs=self.june(plus=[("giro", 2, -250.0, "Freizeit\\Reisen")]))
+        self.ends(ds)
+        z = next(z for z in rows(ds).values() if "Freizeit / Reisen" in cats_of(z))
+        self.assertEqual(self.run_of(ds, z["row"], "Freizeit / Reisen"), (-250.0, 0.0, -250.0))
+
+    def test_an_amount_for_the_whole_position(self):
+        """A value of your own, a fixed amount or a budget planned for several categories together: the whole counts, not its parts."""
+        own = {"rows": {"expenses/Lebenshaltung": {"amounts": {"2026-06": -1000}}}}
+        fix = {"rows": {"expenses/Lebenshaltung": {"method": "fix", "amount": -1000}}}
+        for plan in (own, fix):
+            ds = plan_ds(plan, txs=self.june(plus=[("giro", 6, -900.0, "Lebensmittel\\Markt")]))
+            now, end = self.ends(ds)
+            self.assertEqual(self.run_of(ds, "Lebenshaltung"), (-1000.0, -1000.0, -900.0))
+            self.assertEqual(self.run_of(ds, "Lebenshaltung", "Lebensmittel / Supermarkt")[0], -100.0)          # one shop took most: 100 are left for the other
+            self.assertEqual(round(end - now, 2), round(3105.0 - 970.5 - 100.0, 2))
+            ds = plan_ds(plan, txs=self.june(plus=[("giro", 6, -1200.0, "Lebensmittel\\Markt")]))
+            self.ends(ds)
+            self.assertEqual(self.run_of(ds, "Lebenshaltung"), (-1200.0, -1000.0, -1200.0))
+
+    def test_your_own_value_is_the_plan_until_the_month_is_closed(self):
+        """Entered when June was still ahead (kept under its month), changed while it runs, history once it is closed."""
+        cat = {"rows": {"expenses/Wohnen": {"categories": {"Wohnen / Strom": {"amounts": {"2026-06": -200, "2026-05": -999}}}}}}
+        ds = plan_ds(cat, txs=self.june(plus=[("giro", 8, -77.0, "Wohnen\\Strom")]))
+        now, end = self.ends(ds)
+        self.assertEqual(self.run_of(ds, "Wohnen", "Wohnen / Strom"), (-200.0, -200.0, -77.0))
+        p = cats_of(rows(ds)["Wohnen"])["Wohnen / Strom"]["plan"]
+        self.assertEqual((p["overwritten"], p["proposal"][self.RUN]), ([self.RUN], -70.5))          # (May is closed: its value no longer counts)
+        self.assertEqual(rows(ds)["Wohnen"]["plan"]["amounts"]["2026-07"], round(p["amounts"]["2026-07"] + cats_of(rows(ds)["Wohnen"])["Wohnen / Miete"]["plan"]["amounts"]["2026-07"], 2))
+        # nothing expected any more: 0 -- what is booked stays
+        zero = {"rows": {"expenses/Wohnen": {"categories": {"Wohnen / Strom": {"amounts": {"2026-06": 0}}}}}}
+        ds = plan_ds(zero, txs=self.june(plus=[("giro", 8, -77.0, "Wohnen\\Strom")]))
+        self.ends(ds); self.assertEqual(self.run_of(ds, "Wohnen", "Wohnen / Strom"), (-77.0, 0.0, -77.0))
+        # July has begun: June is what was booked, its value has no effect any more, July runs
+        ds = plan_ds(cat, txs=self.june(plus=[("giro", 8, -77.0, "Wohnen\\Strom")]) + [(990, "giro", date(2026, 7, 1), 3105.0, {"cat": "Gehalt"})], today=date(2026, 7, 2))
+        self.assertPlanAddsUp(ds)
+        p = cats_of(rows(ds)["Wohnen"])["Wohnen / Strom"]
+        self.assertEqual((ds["plan_running"], ds["plan_months"][0], p["amounts"]["2026-06"], p["plan"].get("overwritten") or []), ("2026-07.", "2026-08", -77.0, []))
+        self.assertEqual(p["plan"]["base"]["months"], ["2025-07", "2026-06"])          # (now one of the closed months the plan rests on)
+
+    def test_as_the_year_before_takes_the_value_of_the_running_month(self):
+        """Planned like the year before: June 2027 follows June 2026 -- your own value for it, not the days booked of it so far."""
+        plan = {"rows": {"expenses/Wohnen": {"method": "prev_year", "increase_percent_pa": 10, "categories": {"Wohnen / Strom": {"amounts": {"2026-06": -200}}}}}}
+        ds = plan_ds(plan, txs=self.june(plus=[("giro", 8, -7.0, "Wohnen\\Strom")]))
+        self.assertPlanAddsUp(ds)
+        c = {k: d["plan"] for k, d in cats_of(rows(ds)["Wohnen"]).items()}
+        self.assertEqual((c["Wohnen / Strom"]["amounts"]["2027-06"], c["Wohnen / Strom"]["prev"]["2027-06"]), (-220.0, {"month": "2026-06", "value": -200.0, "years": 1}))
+        self.assertEqual((c["Wohnen / Miete"]["amounts"][self.RUN], c["Wohnen / Miete"]["amounts"]["2027-06"]), (-990.0, -1089.0))          # June 2025 with one and with two years' increase
+
+    def event(self, amount, booked=(), **more):
+        ev = dict({"id": "e1", "text": "Dach", "kind": "expense", "amount": amount, "month": "2026-06", "recurrence": "once", "active": True}, **more)
+        ds = plan_ds({"events": [ev]}, txs=self.june(plus=booked))
+        now, end = self.ends(ds)
+        z = next(z for z in rows(ds).values() if z["kind"] == "event")
+        return z["plan"]["amounts"][self.RUN], z["plan"]["running"], round(end - now, 2)
+
+    def test_an_event_of_the_running_month(self):
+        rest = 1682.0          # what the household still expects of June, nothing booked yet
+        self.assertEqual(self.event(6000), (-6000.0, {"plan": -6000.0, "booked": 0.0}, rest - 6000))
+        # paid, under a category: what that holds beyond its own plan is the event -- not once more on top of it
+        self.assertEqual(self.event(6000, [("giro", 5, -6000.0, "Wohnen\\Handwerker")]), (0.0, {"plan": -6000.0, "booked": -6000.0, "as": "Wohnen / Handwerker"}, rest))
+        self.assertEqual(self.event(6000, [("giro", 5, -6900.0, "Wohnen\\Miete")]), (0.0, {"plan": -6000.0, "booked": -6000.0, "as": "Wohnen / Miete"}, rest + 900))
+        # a first instalment; more than planned; a category only a little dearer than usual is none of it
+        self.assertEqual(self.event(6000, [("giro", 5, -2000.0, "Wohnen\\Handwerker")]), (-4000.0, {"plan": -6000.0, "booked": -2000.0, "as": "Wohnen / Handwerker"}, rest - 4000))
+        self.assertEqual(self.event(6000, [("giro", 5, -6500.0, "Wohnen\\Handwerker")]), (0.0, {"plan": -6000.0, "booked": -6000.0, "as": "Wohnen / Handwerker"}, rest))
+        self.assertEqual(self.event(6000, [("giro", 5, -1499.0, "Wohnen\\Miete")]), (-6000.0, {"plan": -6000.0, "booked": 0.0}, rest + 900 - 6000))          # 599 of 6000
+        self.assertEqual(self.event(6000, [("giro", 5, -1500.0, "Wohnen\\Miete")])[0], -5400.0)
+        # money coming in is no expense paid; an income planned and received
+        self.assertEqual(self.event(6000, [("giro", 5, 6000.0, "Wohnen\\Handwerker")])[0], -6000.0)
+        self.assertEqual(self.event(800, [("giro", 5, 800.0, "Steuererstattung")], kind="income")[0], 0.0)
+
+    def test_two_events_and_one_payment(self):
+        """One payment settles one event: the largest it can be, never both."""
+        evs = [{"id": "e%d" % i, "text": n, "kind": "expense", "amount": a, "month": "2026-06", "recurrence": "once", "active": True} for i, (n, a) in enumerate([("Dach", 6000), ("Bad", 5000)])]
+        ds = plan_ds({"events": evs}, txs=self.june(plus=[("giro", 5, -6000.0, "Wohnen\\Handwerker")]))
+        now, end = self.ends(ds)
+        left = {z["row"]: z["plan"]["amounts"][self.RUN] for z in rows(ds).values() if z["kind"] == "event"}
+        self.assertEqual((sorted(left.values()), round(end - now, 2)), ([-5000.0, 0.0], 1682.0 - 5000))
+
+    def loan(self, booked=(), plan=None, debt=-100000.0):
+        """A loan of 100,000 at 3 % (remaining debt, monthly) and 600 a month; its rates up to May paid, of June what is given."""
+        txs = [(1, "darl", date(2025, 12, 30), debt, {"iban": "DE11"}), (2, "giro", date(2025, 12, 30), 100000.0, {"iban": "DE13"})]
+        for i, m in enumerate(range(1, 6)):
+            txs += [(10 + i, "giro", date(2026, m, 1), -600.0, {"iban": "DE13"}), (20 + i, "darl", date(2026, m, 1), 600.0, {"iban": "DE11"}),
+                    (30 + i, "darl", date(2026, m, 28), -250.0, {"purpose": "Zinsen"})]
+        txs += [(50 + i, k, date(2026, 6, d), a, x) for i, (k, d, a, x) in enumerate(booked)]
+        ds = build(txs)["Privat"]
+        report.apply_plan(ds, plan or {"loans": {"Darlehen Hausbau": {"interest_percent_pa": 3.0, "model": "remaining_debt_monthly", "payment": 600.0}}},
+                          core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}))
+        now, end = self.ends(ds)
+        debt = next(r for r in ds["balance"]["projection"]["rows"] if r["id"] == "darl")["amounts"]
+        return ds, round(end - now, 2), debt
+
+    def test_a_loans_rate_is_one_payment(self):
+        """Paid on the 1st, its interest charged only at the end of the month: nothing more leaves the bank, the debt ends the same."""
+        paid = [("giro", 1, -600.0, {"iban": "DE13"}), ("darl", 1, 600.0, {"iban": "DE11"})]
+        ds0, left0, debt0 = self.loan()
+        ds1, left1, debt1 = self.loan(paid)
+        interest = rows(ds0, "financing")["Darlehen Hausbau / Zinsen"]["plan"]["amounts"][self.RUN]
+        self.assertEqual((left0, left1), (-600.0, 0.0))
+        self.assertEqual(debt0, debt1)          # this month and every one after it
+        z = rows(ds1, "financing")
+        self.assertEqual(round(z["Darlehen Hausbau / Zinsen"]["plan"]["amounts"][self.RUN] + z["Darlehen Hausbau / Tilgung"]["plan"]["amounts"][self.RUN], 2), -600.0)
+        self.assertEqual(z["Darlehen Hausbau / Zinsen"]["plan"]["amounts"][self.RUN], interest)
+        # the interest charged as well: the month is through
+        ds2, left2, debt2 = self.loan(paid + [("darl", 18, interest, {"purpose": "Zinsen"})])
+        owed = next(r for r in ds2["balance"]["rows"] if r["id"] == "darl")["amounts"]["2026-06"]
+        self.assertEqual((left2, debt2[self.RUN]), (0.0, owed)); self.assertEqual(debt2, debt0)
+        # an extra repayment on top: it stays, nothing more is due
+        ds3, left3, debt3 = self.loan([("giro", 1, -5600.0, {"iban": "DE13"}), ("darl", 1, 5600.0, {"iban": "DE11"})])
+        self.assertEqual(left3, 0.0); self.assertAlmostEqual(debt3[self.RUN] - debt0[self.RUN], 5000.0, 2)
+
+    def test_a_loan_paid_off_this_month_stays_paid(self):
+        owed = 100000.0 - 5 * 600 + 5 * 250
+        ds, left, debt = self.loan([("giro", 1, -owed, {"iban": "DE13"}), ("darl", 1, owed, {"iban": "DE11"})])
+        self.assertLessEqual(abs(left), 0.005); self.assertTrue(all(-251.0 <= v <= 0.005 for v in debt.values()), debt)          # (never repaid beyond zero; at most this month's interest)
+
+    def test_december_and_the_first_of_a_month(self):
+        """The running month at the end of a year: December as planned belongs to its year, January follows it."""
+        txs = [(i, "giro", date(2025, 12, 2) if i == 12 else date(2026, i + 1, 2), -100.0 if i < 11 or i == 12 else -30.0, {"cat": "Wohnen\\Strom"}) for i in range(13)]
+        ds = plan_ds({"inflation_percent_pa": 0}, txs=txs + [(50, "giro", date(2025, 12, 1), 5000.0, {"cat": "Gehalt"})], today=date(2026, 12, 15))
+        self.assertPlanAddsUp(ds)
+        self.assertEqual((ds["plan_running"], ds["plan_months"][0]), ("2026-12.", "2027-01"))
+        p = rows(ds)["Wohnen"]["plan"]
+        self.assertEqual((p["amounts"]["2026-12."], p["running"], p["amounts"]["2027-01"]), (-100.0, {"plan": -100.0, "booked": -30.0}, -100.0))
+        cash = ds["balance"]["projection"]["cash"]
+        self.assertEqual(round(cash["2027-01"] - cash["2026-12."], 2), round(ds["cashflow"]["sums"]["2027-01"]["cash_change"], 2))
+        # the first day of a month, nothing booked: the whole month is still to come
+        ds = plan_ds({"inflation_percent_pa": 0}, txs=[t for t in txs if t[0] != 11] + [(50, "giro", date(2025, 12, 1), 5000.0, {"cat": "Gehalt"})], today=date(2026, 12, 1))
+        self.assertPlanAddsUp(ds)
+        self.assertEqual(rows(ds)["Wohnen"]["plan"]["running"], {"plan": -100.0, "booked": 0.0})
+
+    def test_a_first_month_has_nothing_to_plan_from(self):
+        """Only the running month in the data: no closed month to plan from -- what is booked, nothing made up; your own value counts."""
+        txs = [(1, "giro", date(2026, 6, 2), 1000.0, {"cat": "Gehalt"}), (2, "giro", date(2026, 6, 3), -200.0, {"cat": "Wohnen\\Miete"})]
+        ds = plan_ds(txs=txs)
+        self.assertEqual(self.ends(ds), (800.0, 800.0))
+        ds = plan_ds({"rows": {"expenses/Wohnen": {"amounts": {"2026-06": -500}}}}, txs=txs)
+        self.assertEqual(self.ends(ds), (800.0, 500.0))
+
+    def test_a_portfolio_grows_only_from_the_next_month_on(self):
+        """The value today holds what this month has brought: a return is reckoned from the month after it."""
+        txs = [(1, "depot", date(2026, 1, 5), 10000.0, {}), (2, "giro", date(2026, 1, 5), 500.0, {"cat": "Gehalt"})]
+        ds = plan_ds({"return_percent_pa": 12}, txs=txs)
+        self.assertPlanAddsUp(ds)
+        a = next(r for r in ds["balance"]["projection"]["rows"] if r["id"] == "depot")["amounts"]
+        self.assertEqual(a[self.RUN], 10000.0); self.assertGreater(a["2026-07"], 10000.0)
 
 
 class StatementGroups(Reconciles):
@@ -6400,12 +6656,12 @@ class PlanInterestAsBooked(PlanAddsUp):
     def test_on_the_debt_of_the_month_before(self):
         rate = 4.14          # (one month of this debt at exactly half a cent -- the floats gave a cent less)
         ds, zins, proj, rules = self.plan("remaining_debt_monthly", rate)
-        pm, prev, floats_differ = ds["plan_months"], ds["actual_until"], False
+        pm, prev, floats_differ = [ds["plan_running"]] + ds["plan_months"], ds["actual_until"], False          # (nothing of June's rate is booked yet)
         for mk in pm:
             before = -(proj.get(prev) if prev in proj else next(r for r in ds["balance"]["rows"] if r.get("name") == "Darlehen Hausbau")["amounts"][prev])
-            want = rules._interest_of("remaining_debt_monthly", before, rate, int(mk[5:]))
+            want = rules._interest_of("remaining_debt_monthly", before, rate, int(mk[5:7]))
             self.assertEqual(zins[mk], -want, mk)
-            floats_differ = floats_differ or rules._interest_floats("remaining_debt_monthly", before, rate, int(mk[5:])) != want
+            floats_differ = floats_differ or rules._interest_floats("remaining_debt_monthly", before, rate, int(mk[5:7])) != want
             prev = mk
         self.assertTrue(floats_differ, "no month at half a cent: the case proves nothing -- choose another rate")
 
@@ -8819,6 +9075,11 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             own = (plan.get("appreciation") or {}).get(name)
             pct, base = (own["percent_pa"], own["base"]) if own else (plan.get("return_percent_pa", 0) if id_ == "depot" else 0, "")
             b = was["amounts"][ds["actual_until"]] or 0.0
+            run, cur = ds["plan_running"], ds["actual_until"]          # (the running month: what is still to come of it, no growth)
+            for z in paid:
+                if z.get("account") == id_:
+                    b = round(b - (z["plan"]["amounts"][run] - z["amounts"].get(cur, 0.0)), 2)
+            self.assertAlmostEqual(row["amounts"][run], b, delta=0.011, msg=(name, run))
             for m in pm:
                 for z in paid:
                     if z.get("account") == id_:
@@ -8872,6 +9133,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                         plan["return_percent_pa"] = gr.choice([-20, 3, 6.25, 40])
                     if gr.random() < 0.6:
                         plan["appreciation"] = {n: {"percent_pa": gr.choice([-100, -7.5, 0, 2, 6, 150]), "base": gr.choice(["", "", 5000, -1200.5])} for n in ("Auto", "Depot") if gr.random() < 0.7}
+                    self.plan_the_running_month(random.Random("running %d %s" % (seed, name)), ds, plan)
                     plans[name] = copy.deepcopy(dict(plan, budgets=ds["budgets"]))
                     fresh = copy.deepcopy(ds) if seed % 2 else None
                     report.apply_plan(ds, plan, config)
@@ -8883,6 +9145,77 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                 worlds += 1
         if worlds >= 40:
             self.assertGreater(self.followed, worlds, "hardly a renamed area's plan compared")          # (every other world is renamed, three areas each)
+
+    @staticmethod
+    def plan_the_running_month(rnd, ds, plan):
+        """Values of your own for the running month (positions, categories) and events in it -- drawn apart, like the growth."""
+        cur = ds["actual_until"]
+        for sek in ds["cashflow"]["sections"]:
+            for z in sek["rows"]:
+                if rnd.random() < 0.15:
+                    plan["rows"].setdefault(sek["name"] + "/" + z["row"], {}).setdefault("amounts", {})[cur] = rnd.choice([-1200.0, -33.33, 0.0, 700.0])
+                for d in z.get("details") or []:
+                    if rnd.random() < 0.15:
+                        plan["rows"].setdefault(sek["name"] + "/" + z["row"], {}).setdefault("categories", {}).setdefault(d["category"], {}).setdefault("amounts", {})[cur] = rnd.choice([-640.5, 0.0, 90.0])
+        if rnd.random() < 0.5:
+            plan["events"] = [{"id": "e%d" % i, "text": "Ereignis %d" % i, "kind": rnd.choice(["expense", "income"]), "amount": rnd.choice([80, 1500, 25000.55]), "month": cur,
+                               "recurrence": rnd.choice(["once", "monthly", "yearly"]), "active": True} for i in range(rnd.randint(1, 3))]
+
+    def test_random_plans_follow_the_bookings(self):
+        """The running month as planned follows what is booked, by itself: in a random world with a random plan, payments come in as
+        they are planned -- whole, in parts, across several categories -- and only today's balance moves; the end of the month and
+        every month after it stay, to the cent. One beyond its plan moves them by exactly what it is beyond."""
+        config = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}})
+        methods, cases, followed = [m for m in report.PLAN_METHODS if m != "budget"], 0, 0
+        for seed in F.fuzz_seeds("Laufender Monat"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd, cases = random.Random("running month %d" % seed), cases + 1
+                txs, today, _how = self.world(random.Random(seed), seed)
+                ds = build(txs, today=today)["Privat"]
+                plan = {"horizon_months": rnd.choice([1, 12, 30]), "rows": {}, "defaults": dict(report.PLAN_MODELS[rnd.choice([m for m in report.PLAN_MODELS if m != "budget"])])}
+                for sek in ds["cashflow"]["sections"]:
+                    for z in sek["rows"]:
+                        if sek["name"] in ("income", "expenses") and rnd.random() < 0.4:
+                            plan["rows"][sek["name"] + "/" + z["row"]] = {"method": rnd.choice(methods), "amount": rnd.choice([-900, -45.67, 800])}
+                self.plan_the_running_month(rnd, ds, plan)
+                plan.pop("events", None)          # (what is beyond a category's plan would settle one of them)
+                fresh = lambda more=(): build(txs + list(more), today=today)["Privat"]
+                def planned(ds):
+                    report.apply_plan(ds, copy.deepcopy(plan), config); self.assertPlanAddsUp(ds)
+                    return ds, ds["balance"]["projection"]["cash"], ds["cashflow"]["sums"][ds["actual_until"]]["bank"]
+                ds, cash, now = planned(ds)
+                run, used = ds["plan_running"], {(e[4] or {}).get("cat", "") for e in txs if e[1] == "giro"}
+                due = [(sek["name"] + "/" + z["row"], d, round(d["plan"]["amounts"][run] - d["plan"]["running"]["booked"], 2)) for sek in ds["cashflow"]["sections"] if sek["name"] in ("income", "expenses")
+                       for z in sek["rows"] if not z.get("account") for d in z.get("details") or [] if d.get("plan") and d.get("category")]
+                paths = {c.replace("\\", " / "): c for c in used if c}
+                due = [(key, d, left) for key, d, left in due if abs(left) >= 0.02 and d["category"] in paths]
+                if not due:
+                    continue
+                paid, n = [], 900000
+                for _key, d, left in rnd.sample(due, rnd.randint(1, min(3, len(due)))):
+                    part = left if rnd.random() < 0.5 else round(left * rnd.uniform(0.1, 0.9), 2)
+                    n += 1; paid.append((n, "giro", today, part, {"cat": paths[d["category"]]}))
+                more = fresh(paid)
+                keys = lambda ds: {(sek["name"], z["row"]) for sek in ds["cashflow"]["sections"] for z in sek["rows"] if z["kind"] != "event"}
+                if keys(more) != keys(ds):
+                    continue          # (a payment that made a row of its own, or moved one to the other side: not the row planned)
+                ds2, cash2, now2 = planned(more)
+                followed += 1
+                self.assertAlmostEqual(now2 - now, sum(p[3] for p in paid), 2)
+                for mk in cash:
+                    self.assertAlmostEqual(cash2[mk], cash[mk], 2, (mk, paid))
+                # beyond its plan: the end moves by that much (all of a category's rest, and 12.34 more)
+                key, d, left = rnd.choice(due)
+                over = 12.34 if left > 0 else -12.34
+                z, own = next(z for sek in ds["cashflow"]["sections"] for z in sek["rows"] if sek["name"] + "/" + z["row"] == key), plan["rows"].get(key) or {}
+                shared = z["plan"]["rule"].get("method") in ("fix", "yearly_amount") or ds["actual_until"] in (own.get("amounts") or {})
+                more = fresh([(n + 9, "giro", today, round(left + over, 2), {"cat": paths[d["category"]]})])
+                if not shared and keys(more) == keys(ds):          # (planned as a whole: another category's rest takes it)
+                    cash3 = planned(more)[1]
+                    for mk in cash:
+                        self.assertAlmostEqual(cash3[mk] - cash[mk], over, 2, (mk, d["category"], left))
+        if cases >= 40:
+            self.assertGreater(followed, cases // 4, "hardly a payment followed")
 
     def assertGreyIsWhatApplies(self, rnd, fresh, plan, config):
         """What the planning shows in grey in an empty field of the loan plan and of the change in value (plan_basis) is what is
@@ -8910,7 +9243,8 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             if names[u] in rate:
                 none = run(dict(empty, loans=dict(rate, **{names[u]: dict(rate[names[u]], payment=0)}), rows={}, events=[]))
                 z = next((z for s in none["cashflow"]["sections"] for z in s["rows"] if z["kind"] == "repayment" and z.get("account") == u), None)
-                self.assertFalse(z and any(abs(v) > 0.005 for v in z["plan"]["amounts"].values()), names[u])
+                self.assertFalse(z and any(abs(v - (z["amounts"].get(none["actual_until"], 0.0) if m == none["plan_running"] else 0.0)) > 0.005
+                                           for m, v in z["plan"]["amounts"].items()), names[u])          # (the running month: what is booked, no more)
 
     def assertFollowsNames(self, rnd, txs, today, planned, plans):
         """Accounts renamed in MoneyMoney (a new name, two swapped, one that several have, one with the marks rows are called by):
