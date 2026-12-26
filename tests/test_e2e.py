@@ -17945,6 +17945,13 @@ class PageLogicBrowserTest(unittest.TestCase):
                     y = pg.evaluate(top); e = pg.evaluate(timed, "")
                     self.assertLess(e["ms"], 2500, engine); self.assertEqual((e["n"], e["hidden"], e["note"], e["text"], e["focus"]), (0, 0, "", text, True), engine)
                     self.assertLessEqual(abs(pg.evaluate(top) - y), 2, engine)
+                    # ... on the iPhone too, where what else fits stands on a line of its own below the field: gone with the words, it
+                    # moves the text (17 px, seed 774257627)
+                    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(200); pg.evaluate("window.__read = null"); pg.evaluate(timed, "konto")
+                    pg.evaluate("document.documentElement.style.overflowAnchor = document.body.style.overflowAnchor = 'none'")          # (as on the iPhone: the engine moves nothing back by itself)
+                    pg.evaluate("meantLine(document.querySelector('#help-mean'), [['Kontostand', () => {}]])"); self.assertGreater(pg.evaluate("document.querySelector('#help-mean').getBoundingClientRect().height"), 8, engine)
+                    pg.evaluate("pageTo(pageY() + 900)"); pg.wait_for_timeout(100); y = pg.evaluate(top); pg.evaluate(timed, "")
+                    self.assertLessEqual(abs(pg.evaluate(top) - y), 2, engine); pg.evaluate("document.documentElement.style.overflowAnchor = document.body.style.overflowAnchor = ''")
                     # (2)
                     pg.set_viewport_size({"width": 390, "height": 844}); pg.evaluate("go('#transactions')"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                     g = pg.evaluate(self.UMS_GEO); self.assertLess(g["line"], 0.6, engine)
@@ -19669,6 +19676,17 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertFalse(pg.evaluate("async () => redrawQuiet()")); pg.wait_for_timeout(ms); pg.mouse.up(); pg.wait_for_timeout(100)
                 self.assertEqual(pg.evaluate("window.__m"), 1)
                 self.assertTrue(pg.evaluate("async () => redrawQuiet()")); self.assertFalse(pg.evaluate("!!document.querySelector('#hm')"))
+                # a row done with is gone the moment its button is clicked, where less motion is asked for, the next one stands in its place:
+                # the second click of a double click lands on that one's button and takes nothing (seed 501439335: the one transaction
+                # left out was assigned with the rest); a click of its own, later, does
+                pg.emulate_media(reduced_motion="reduce")
+                pg.evaluate("""() => { const d = document.createElement('div'); d.id = 'two'; d.style.cssText = 'position:fixed;left:500px;top:300px;z-index:9999;width:200px';
+                    window.__done = []; d.innerHTML = [1, 2, 3].map(i => `<div style="height:40px"><button style="height:36px;width:120px">Zeile ${i}</button></div>`).join('');
+                    d.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => { window.__done.push(i + 1); rowDone(b.parentNode); }));
+                    document.querySelector('#main').appendChild(d); }""")
+                pg.mouse.dblclick(520, 315); pg.wait_for_timeout(100); self.assertEqual(pg.evaluate("[window.__done, document.querySelectorAll('#two button').length]"), [[1], 2])
+                pg.wait_for_timeout(600); pg.mouse.click(520, 315); self.assertEqual(pg.evaluate("window.__done"), [1, 2])
+                pg.evaluate("document.querySelector('#two').remove()"); pg.emulate_media(reduced_motion="no-preference")
                 # ... begun before the hold, the redraw takes the button away under it: nothing happens (what it does may have changed,
                 # unseen), and it says so instead of nothing at all (seed 555689388) -- mouse and key
                 for way in ("mouse", " "):
@@ -20513,7 +20531,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE STAY HOLD HELD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME OPT_TYPED",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE STAY HOLD HELD ROW_GONE SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME OPT_TYPED",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",
@@ -22745,6 +22763,16 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 for wide, lines in ((1360, ("two",)), (1900, ("",)), (1512, ("", "two")), (390, ("three",))):
                     pg.set_viewport_size({"width": wide, "height": 844}); until(pg, "%s.includes([...document.querySelector('.im-years').classList].filter(c => ['two', 'three'].includes(c)).join())" % json.dumps(list(lines)))
                     self.assertTrue(pg.evaluate("(w => w.scrollWidth <= w.clientWidth && ![...w.querySelectorAll('th, td')].some(c => c.scrollWidth > c.clientWidth + 1))(document.querySelector('.im-years').closest('.wrap'))"), wide)
+                # ... with the chat beside it (400 px): the result below what is entered, not 216 px wide next to it (seed 806714115)
+                for wide in (1280, 1440, 1512):
+                    pg.set_viewport_size({"width": wide, "height": 844}); until(pg, "innerWidth === %d" % wide)
+                    pg.wait_for_timeout(200)          # (the page's own answer to the new width: it takes the class away)
+                    was = pg.evaluate("document.querySelector('.immo-grid').clientWidth"); pg.evaluate("document.body.classList.add('as-open')")
+                    until(pg, "document.querySelector('.immo-grid').clientWidth === %d" % (was - 380))
+                    room, needs = pg.evaluate("(w => { immoYearsFit(); return [w.clientWidth, w.scrollWidth]; })(document.querySelector('.im-years').closest('.wrap'))")
+                    pg.evaluate("document.body.classList.remove('as-open')"); until(pg, "document.querySelector('.immo-grid').clientWidth === %d" % was)
+                    self.assertGreater(room, 380, wide); self.assertLessEqual(needs, room, wide)
+                pg.set_viewport_size({"width": 390, "height": 844})
                 # --- Kategorisieren: no "?" alone on a line (the levels', the progress line's -- the line of the count is gone)
                 pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-group"); quiet(pg)
                 got = pg.evaluate("""(() => { const seg = document.querySelector('.kz-lvs').getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect(), n = document.querySelector('[data-ex="categories.progress"] .nw');

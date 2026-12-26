@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.432 (2026-12-26 23:36)
+- Kategorisieren: Doppelklick auf „Zuordnen“ ordnet bei „Bewegung reduzieren“ nicht mehr den Umsatz mit zu, den du abgewählt hast oder der nachrückt
+- Immobilien: Kalkulation neben dem offenen Assistenten bleibt lesbar – das Ergebnis steht dann unter den Eingaben
+- Assistent: am iPhone sagt auch ein Tipp auf einen gesperrten Knopf beim Zeigen, was gemeint ist oder dass dort nichts steht; ein Streifen im Flussdiagramm lässt sich zeigen
+- Hilfe: Suche geleert – die gelesene Stelle verrutscht am iPhone nicht mehr
+
 ## 3.18.431 (2026-12-26 22:52)
 - Bedienung: Aktualisiert sich die Seite, während du einen Knopf gedrückt hältst, sagt Kontor, dass nichts passiert ist – bisher blieb es stumm
 - Entwicklung: vier Prüfungen des Nachtlaufs berichtigt (Minuszeichen, Demo-Fragen, Firmenwerte ohne Buchung, gleich viele Umsätze bei mehr Immobilien)

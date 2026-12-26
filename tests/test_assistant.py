@@ -11455,6 +11455,13 @@ class Browser(unittest.TestCase):
                 # a chart: the month under the finger; ended by its button and by Escape -- the chat is back, nothing added
                 pg.goto(url + "#balance"); pg.wait_for_selector("#main #bch svg .bch-hit"); pg.evaluate("asDrawnWait()")
                 pg.evaluate("asShow(true)"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing")
+                # a button that can do nothing now: the tap means its row, or it is said that nothing is there (it said nothing: seed 747421523)
+                pg.evaluate("""() => { const b = document.createElement('button'); b.id = 'off-b'; b.disabled = true; b.textContent = '▲'; b.style.cssText = 'position:fixed;left:150px;top:300px;z-index:60;width:60px;height:40px';
+                    document.querySelector('#main').appendChild(b); document.querySelector('#toast').classList.add('hidden'); }""")
+                n = pg.evaluate("AS.refs.length"); pg.touchscreen.tap(180, 320)
+                pg.wait_for_function("n => AS.refs.length > n || !document.querySelector('#toast').classList.contains('hidden')", arg=n)
+                pg.evaluate("n => { document.querySelector('#off-b').remove(); document.querySelector('#toast').classList.add('hidden'); AS.refs = AS.refs.slice(0, n); asRefsDraw(); if (!document.querySelector('#as-pointing')) { asShow(true); document.querySelector('#as-point').click(); } }", n)
+                pg.wait_for_selector("#as-pointing")
                 was = pg.evaluate("location.hash"); pg.tap("#main #bch svg .bch-hit"); pg.wait_for_function("() => AS.refs.length === 2")
                 self.assertRegex(pg.evaluate("AS.refs[1].text"), r"Stelle in der Grafik: \w+ 20\d\d ")
                 self.assertEqual(pg.evaluate("location.hash"), was)
@@ -11467,6 +11474,28 @@ class Browser(unittest.TestCase):
                 pg.evaluate("asShow(false)"); pg.goto(url + "#assistant"); pg.wait_for_selector("#as-in"); self.assertFalse(pg.is_visible("#as-point"))
                 self.assertEqual(errors, [])
                 b.close()
+                # a band of the total cash flow, under a finger: Safari's engine dropped the tap, the band lifted above the others as under
+                # a mouse (seed 697408897) -- pointed at it goes into the chat, tapped it opens its transactions
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    pg = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
+                    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                    T.wait_shell(pg); pg.goto(url + "#cashflow"); pg.wait_for_selector("#cf-flow .cf-fl-g .cf-fl-b")
+                    pg.evaluate("asLoad()"); pg.wait_for_function("() => asOn()"); pg.evaluate("asDrawnWait()"); pg.evaluate("asShow(true)"); n = pg.evaluate("AS.refs.length")
+                    pg.wait_for_selector("#assist.open #as-point", state="visible"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing")
+                    x, y = pg.evaluate("""async () => { const g = [...document.querySelectorAll('#cf-flow .cf-fl-g')].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0], p = g.querySelector('.cf-fl-b');
+                        g.scrollIntoView({block: 'center'}); await new Promise(r => setTimeout(r, 300)); const r = p.getBoundingClientRect(); for (let y = r.top + 2; y < r.bottom; y += 2) for (let x = r.left + 4; x < r.right; x += 4)
+                            if (document.elementFromPoint(x, y) === p) return [Math.round(x), Math.round(y) + 1]; return null; }""")
+                    self.assertTrue(pg.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('.cf-fl-g')", [x, y]), engine)
+                    pg.touchscreen.tap(x, y); pg.wait_for_selector("#assist.open"); self.assertEqual((pg.evaluate("AS.refs.length"), pg.query_selector("#as-pointing")), (n + 1, None), engine)
+                    self.assertFalse(pg.evaluate("document.querySelector('#drawer').classList.contains('open') || !!document.querySelector('.cf-fl-veil')"), engine)
+                    self.assertEqual(errors, [], engine); b.close()
         finally:
             app.assistant_stop()
             L._open = orig

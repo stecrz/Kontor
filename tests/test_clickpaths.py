@@ -67,6 +67,11 @@ FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again i
 FOUND_CLICKS += [2, 642074976, 555689388]     # 3.18.429 (by hand): the walk read amounts without the minus the page writes since 3.18.409 and knew
                                 # no demo questions (3.18.421); an area without a row to rule; under load: a button to hold drawn
                                 # anew as it was held -- nothing happened, and nothing said so
+FOUND_CLICKS += [697408897]     # (by hand, WebKit, iPhone) pointing at a band of the cash flow's total: the tap got lost, the band moved in the picture
+FOUND_CLICKS += [501439335, 747421523, 774257627, 806714115, 13562393]     # (by hand, before 3.18.432) with less motion the second tap of a double
+                                # tap on "Zuordnen" took the transaction left out; a tap on a disabled button while pointing said
+                                # nothing; the help's words taken out, its text 17 px off (WebKit); a property's first years in
+                                # 180 px beside the chat; the walk's own: a file's first month as the user entered it
 FOUND_CLICKS += [198859429]     # (by hand, iPhone, before its release): a tap in the middle of a transaction's date took the "add a
                                 # receipt" below it instead of opening the row
 FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
@@ -3654,7 +3659,9 @@ class Walk:
             elif what == "begins":
                 month = rnd.randrange(13)
                 self.pg.select_option("#bu-begins", str(month))
-                if not self.until("m => BU.st.begins === m && (!m || !BU.st.now.from || +BU.st.now.from.slice(5) === m || BU.st.now.from >= BU.st.now.to)", 8, month):
+                # (what the user said of a file itself stands: its first month as entered there, whatever month the year begins with -- seed 13562393)
+                said = lambda: next((e["said"].get("from") for e in self.app.books.entries() if e["id"] == self.js("((BU.st || {}).now || {}).id")), None)
+                if not self.until("m => BU.st.begins === m && (!m || !BU.st.now.from || +BU.st.now.from.slice(5) === m || BU.st.now.from >= BU.st.now.to)", 8, month) and not (self.js("BU.st.begins") == month and said() and said() == self.js("BU.st.now.from")):
                     return self.problem("Bilanz und GuV: das Geschäftsjahr beginnt nach der Wahl nicht im Monat %d" % month)
             else:
                 self.pg.select_option("#bu-to", index=rnd.randrange(n("#bu-to option")))

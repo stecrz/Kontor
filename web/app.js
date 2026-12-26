@@ -6925,7 +6925,8 @@ function bindCfCharts(main) {
   const flEl = $('#cf-flow', main);
   if (flEl) {
     const off = () => { const h = CF.flHov; if (!h) return; CF.flHov = null; h.veil.remove(); if (h.next && h.next.parentNode === h.g.parentNode) h.g.parentNode.insertBefore(h.g, h.next); };
-    flEl.addEventListener('pointerover', e => { const g = e.target.closest('.cf-fl-g'); if (!g || (CF.flHov && CF.flHov.g === g)) return; off();
+    // (no finger: it hovers over nothing, and Safari drops the tap on a band moved in the picture meanwhile)
+    flEl.addEventListener('pointerover', e => { const g = e.pointerType === 'touch' ? null : e.target.closest('.cf-fl-g'); if (!g || (CF.flHov && CF.flHov.g === g)) return; off();
       const gs = flEl.querySelectorAll('.cf-fl-g'), veil = document.createElementNS('http://www.w3.org/2000/svg', 'rect'), next = g.nextSibling;
       veil.setAttribute('class', 'cf-fl-veil'); veil.setAttribute('width', '100%'); veil.setAttribute('height', '100%');
       gs[gs.length - 1].after(veil); veil.after(g); CF.flHov = {g, next, veil}; });
@@ -12490,7 +12491,7 @@ function bindAuffaellig(main) {
   }));
   const other = e => { const [box, g] = grp(e); enter(box, g, $('.kd-kat', box).value.trim()); };
   $$('.kd-change', main).forEach(b => b.addEventListener('click', other));
-  $$('.kd-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') other(e); }));
+  $$('.kd-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) other(e); }));
   // yours is right: not doubted again while it keeps it -- the row fades out at once, the page stays as it is
   $$('.kd-keep', main).forEach(b => b.addEventListener('click', async e => {
     const [box, g] = grp(e), gone = rowDone(box);
@@ -12500,7 +12501,9 @@ function bindAuffaellig(main) {
 }
 // a row you dealt with: fades out within half a second, then the rows below move up -- you see it is done (at once where the
 // Mac or iPhone asks for less motion). Its buttons take no second click meanwhile.
+let ROW_GONE = -1e9;          // (with less motion the row is gone the moment it was clicked: when that was)
 async function rowDone(el) {
+  if (calm()) ROW_GONE = performance.now();
   const still = calm(), wait = ms => new Promise(r => setTimeout(r, ms));
   el.classList.add('row-going'); el.setAttribute('aria-hidden', 'true'); el.inert = true;
   if (!still) await wait(500);
@@ -12509,6 +12512,12 @@ async function rowDone(el) {
   if (!still) await wait(400);
   el.remove();
 }
+// a double click or tap on such a button, the row gone at the first one: the second lands on what stands there now -- the next
+// row's button, or the one transaction left out on purpose --, and acts on nothing
+document.addEventListener('click', e => {
+  if (!e.isTrusted || performance.now() - ROW_GONE > (e.detail > 1 ? 500 : 300) || !e.target.closest || !e.target.closest('#main')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
 function kdTab(main) {          // the tab's number: categories in doubt and payments that stand out
   const n = kzDoubtN(KZ.d), tab = $('.tabs button[data-next="#categories/doubts"]', main);
   if (tab) tab.textContent = t('kz_tab_auffaellig') + (n ? ` (${n})` : '');
@@ -13280,7 +13289,7 @@ function bindZuordnen(main) {
   $$('.kz-save', main).forEach(b => b.addEventListener('click', e => { const box = e.target.closest('.kz-group'); assign(box, $('.kz-kat', box).value.trim()); }));
   // between two of your areas: a contribution or withdrawal gets your transfer category in one click
   $$('.kz-umb', main).forEach(b => b.addEventListener('click', e => assign(e.target.closest('.kz-group'), KZ.open.transfer)));
-  $$('.kz-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { const box = e.target.closest('.kz-group'); assign(box, e.target.value.trim()); } }));
+  $$('.kz-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { const box = e.target.closest('.kz-group'); assign(box, e.target.value.trim()); } }));
   const all = $('#kz-alle', main); if (all) all.addEventListener('click', async () => {
     // alle Vorschläge auf einmal, je Umsatz sein eigener Vorschlag (dieselben Prüfungen wie einzeln); Abgewähltes bleibt
     const items = vorschlagIds(KZ.open), by = {};
@@ -14194,9 +14203,9 @@ function bindHilfe(main) {
     // (the words taken out again: what was being read stays where it is, all sections back above it)
     const under = $('.help-top', main).getBoundingClientRect().bottom, read = pageY() > 0 && !helpWords(q).length ? [...body.children].find(e => e.getBoundingClientRect().bottom > under) : null, y = read && read.getBoundingClientRect().top;
     offPage(body, () => find(q)); step(1, true);
-    if (read) pageTo(pageY() + read.getBoundingClientRect().top - y);
     if (!HELP.words) $('#help-n', main).textContent = '';
     helpMeant(main, q, HELP.hits);
+    if (read) pageTo(pageY() + read.getBoundingClientRect().top - y);          // (last: the line under the field, gone with the words, moves the text too)
   };
   const find = q => {
     HELP.q = q; unmark(); body.normalize();
