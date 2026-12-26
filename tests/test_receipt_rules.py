@@ -68,6 +68,16 @@ class Certain(unittest.TestCase):
         self.assertIsNone(which(facts(number="17"), pay(purpose="Rechnung 17")))                                           # a number many invoices have
         self.assertIsNone(which(facts(), pay(purpose="RE-48213-07", name="", iban="")))
 
+    def test_the_issuer_by_a_word_that_tells_it_apart(self):
+        """Without the IBAN the payment must name the issuer -- by its own word, not by one half the world has, nor by the invoice's number."""
+        name = lambda n: facts(seller=dict(X.SELLER, name=n))
+        for issuer, said in (("Muster Bau GmbH", "Huber Bau GmbH"), ("Service Verwaltung Nordstern GmbH", "Verwaltung Meier"), ("Reinigung 2026 GmbH", "Malerei 2026")):
+            self.assertIsNone(which(name(issuer), pay(name=said, iban="")), (issuer, said))
+        self.assertIsNone(which(facts(number="RE-NORDSTERN-4821", seller=dict(X.SELLER, name="Nordstern GmbH")), pay(name="Huber", purpose="Rechnung RE-NORDSTERN-4821", iban="")))
+        for issuer, said in (("Muster Bau GmbH", "MUSTER BAU"), ("Bäckerei Blüm e.K.", "BÄCKEREI BLÜM"), ("Bau Service GmbH", "Bau Service GmbH")):
+            self.assertEqual(which(name(issuer), pay(name=said, iban="")), 1, (issuer, said))
+        self.assertIsNone(which(name("Bau Service GmbH"), pay(name="Bau Huber Service", iban="")))
+
     def test_never_with_a_second_one(self):
         for why, row in {"the same twice": pay(2), "a part of it": pay(2, amount=-500.0), "its money back": pay(2, amount=1190.0), "a transfer over it": pay(2, transfer=True, iban="", name="Umbuchung"),
                          "still pending": pay(2, booked_count=False), "years ago": pay(2, day="2022-01-01")}.items():
@@ -369,6 +379,9 @@ class Random(_Folder):
                 self.put("alt%d.txt" % n, b"x"); self.bl().link_existing(rows[-1], "alt%d.txt" % n)
             if not wrong:
                 want[path] = i
+            if wrong == "none" and rnd.random() < 0.5:                                  # (its number and amount, paid to somebody else, no account named: not certain)
+                i += 1
+                rows.append(pay(i, -gross / 100.0, rnd.choice(["Zahlung GmbH", "Huber Handel", "Verwaltung Nord GmbH", ""]) if who != 3 else "Huber Handel", "Rg. " + number, "", "2026-04-02"))
         for _ in range(rnd.randint(0, 20)):
             i += 1
             rows.append(pay(i, -rnd.randint(1, 900000) / 100.0, rnd.choice(names), rnd.choice(["Einkauf", "RE-90000-99", ""]), rnd.choice(X.IBANS + ("",)), "2026-04-01"))
@@ -456,6 +469,19 @@ class Service(T._AppBase):
         self.assertEqual(self.kinds(), [("receipt_rule", "on", "you", 1), ("receipt", None, "receipt_rule", 2), ("receipt_back", None, "you", 2), ("receipt_rule", "off", "you", 1)])
         self.assertEqual([x["kind"] for x in self.call("/api/actions")[1]["entries"] if x["kind"].startswith("receipt")], ["receipt_rule", "receipt_back", "receipt", "receipt_rule"])
         self.assertEqual([x for b in T.MockBridge.instances for x in b.written if x[0] == "set" or "RE-" in str(x)], [])             # nothing goes into MoneyMoney
+
+    def test_after_a_start_with_nothing_new(self):
+        """Kontor started anew, MoneyMoney unchanged: the report shown is the saved one. The rule asks for one of its own, instead of linking
+        nothing until the next booking; off, none is built."""
+        self.ready(); self.rule({"on": True, "sig": self.view()["sig"]}); self.app.rebuild_report(wait=True)
+        for on in (True, False):
+            if not on:
+                self.rule({"on": False}); self.app.rebuild_report(wait=True)
+            self.app.do_run(True, False); self.app.rebuild_report(wait=True)
+            self.app._rules_ready = None                                         # (as after a start: the ledger is the saved one)
+            with mock.patch.object(self.app, "request_rebuild") as asked:
+                self.app.do_run(True, False)
+            self.assertEqual((self.app.last_result["status"], [c.args[0] for c in asked.call_args_list]), ("unchanged", ["rule for electronic invoices"] if on else []))
 
     def test_only_as_the_page_showed_it(self):
         self.ready(); v = self.view()

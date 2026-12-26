@@ -116,11 +116,12 @@ def _copy(v: Any) -> Any:
 
 
 def _move_loans(loans: dict, was: dict, now: dict, debts: Set[str]) -> bool:
-    """A loan's terms stand under its account's name (loans of one name share them): now under each name those have."""
+    """A loan's terms stand under the name of its rows (report.row_names), once under its account's name, shared by the loans of
+    one name: now under the name each one's rows have."""
     names: Dict[str, List[str]] = {}
     for k in loans:
-        held = [u for u in was if u in now and was[u][1] == k]
-        names[k] = [now[u][1] for u in ([u for u in held if u in debts] or held)]
+        held = [u for u in was if u in now and was[u][0] == k] or [u for u in was if u in now and was[u][1] == k]
+        names[k] = [now[u][0] for u in ([u for u in held if u in debts] or held)]
     out = {k: v for k, v in loans.items() if not names[k]}                                      # (no account's: as they stand)
     for k, v in loans.items():
         for name in names[k]:

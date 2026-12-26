@@ -86,6 +86,14 @@ class Follows(unittest.TestCase):
                       ds([account("a", "Autokredit", "liabilities"), account("b", "Autokredit", "liabilities")]))
         self.assertEqual(a["loans"], {"Autokredit": {"payment": 2}})
 
+    def test_two_loans_of_one_name_keep_their_own_terms(self):
+        """Two loans of one name, each with its terms under the name of its rows (Muster / Kredit): one renamed takes its own along --
+        never the other's."""
+        two = ds([account("a", "Kredit", "liabilities", "Privat / Alt / Kredit", "Alt / Kredit"), account("b", "Kredit", "liabilities", "Privat / Neu / Kredit", "Neu / Kredit")])
+        apart = ds([account("a", "Kredit", "liabilities", "Privat / Alt / Kredit"), account("b", "Autokredit", "liabilities", "Privat / Neu / Autokredit")])
+        got = self.move(plan(loans={"Alt / Kredit": {"payment": 1}, "Neu / Kredit": {"payment": 2}}), two, apart)
+        self.assertEqual(got["loans"], {"Kredit": {"payment": 1}, "Autokredit": {"payment": 2}})
+
     def test_growth_by_name_or_path(self):
         """Its growth stood under its name or its path, by its name first (as the plan reads it): moved in MoneyMoney's tree, too."""
         before = ds([account("a", "Auto", "tangibles", "Privat / Auto"), account("b", "Boot", "tangibles", "Privat / Boot")])

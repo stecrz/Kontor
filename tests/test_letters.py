@@ -129,6 +129,7 @@ class Pdf(unittest.TestCase):
     def test_what_winansi_cannot_hold_and_controls(self):
         self.assertEqual(P.clean("a\tb\nc\r\x00d\x7f€\u2009x\u00a0y\u2212z😀Ω"), "a b c d€ x y-z??")
         self.assertEqual(P.clean(None), "")
+        self.assertEqual((P.clean("Gru\u0308\u00dfe"), P.clean("Re\u0301sume\u0301")), ("Grüße", "Résumé"))          # (as the Mac writes a file's name)
         self.assertEqual(P.width("", 10), 0)
         self.assertAlmostEqual(P.width("Hallo", 10), (722 + 556 + 222 + 222 + 556) / 100)
         self.assertAlmostEqual(P.width("€", 10, True), 5.56)
@@ -954,6 +955,13 @@ class IndexLetter(unittest.TestCase):
         done = leases.apply(lz, "index", made, series)
         r, prev = done["rents"][-1], done["rents"][-2]
         newest = max(series, key=leases.month_key)
+        if ix["effective"] == "auto" and not home:      # (by itself: the first month the index reached it, not the newest -- never before the rent stood min_months)
+            for m in sorted(series, key=leases.month_key):
+                moved = series[m] - base
+                far = abs(moved) >= ix["threshold_points"] - 1e-9 if "threshold_points" in ix else abs(moved / base * 100) >= ix["threshold_percent"] - 1e-9 and abs(moved) > 1e-9
+                if far and leases.month_key(m) > k0 - 3 and leases.month_key(m) + 1 >= k0 + max(ix["min_months"], 1):
+                    newest = m
+                    break
         self.assertEqual((r["index_month"], r["index_value"]), (newest, series[newest]))
         self.assertEqual(r["net"], by_hand(prev["net"], chk["base_value"], series[newest], ix["factor_percent"]))
         self.assertEqual({p: r[p] for p in leases.PARTS[1:]}, {p: prev[p] for p in leases.PARTS[1:]})
@@ -1101,6 +1109,7 @@ class Service(T._AppBase):
         e = r["letter"]
         self.assertEqual((e["number"], e["month"], e["gross"], e["replaces"]), ("MV-%d-01" % T.TODAY.year, month, 13090.0, ""))
         self.assertTrue(e["file"].startswith(os.path.join(self.folder, "Export", "Dokumente") + os.sep))   # (where the tax package goes: not
+        os.symlink("gone.pdf", os.path.join(self.folder, "nowhere.pdf"))                                   # (a link to nothing: left out, no error)
         self.assertNotIn(e["file"], [os.path.join(self.folder, x["path"]) for x in Belege(self.app.store, self.app.config).listing()])  # a receipt)
         with open(e["file"], "rb") as f:
             made = f.read()
@@ -1602,6 +1611,67 @@ class Charges(T._AppBase):
         self.assertEqual(code, 200)
         self.assertIn("112,00 EUR für Betriebskosten", text(data))
         self.assertIn("Dezember 2026", text(data))
+
+    def confirmed(self, **lease_more):
+        cfg = json.loads(json.dumps(self.app.config)); cfg["real_estate"][0]["leases"][0].update(lease_more); self.app.save_config(cfg)
+        for c in self.call("/api/properties/charges?id=o1")[1]["charges"]["items"]:
+            self.assertEqual(self.act(action="charges_cat", path=c["path"], setting={"kind": ""})[0], 200)
+        self.assertEqual(self.act(action="charges_settings", start=11, area=100)[0], 200)
+
+    def test_a_second_statement_names_the_one_it_replaces(self):
+        """A corrected statement of the same period says which one it replaces (number and day, § 31 Abs. 5 UStDV) -- the letter, its
+        data and the preview; one of another period or another lease does not."""
+        self.confirmed(vat="taxable", vat_rate=19, units=[{"name": "Laden", "kind": "commercial", "area_sqm": 80}])
+        make = lambda: self.call("/api/properties/charges/letter", {"id": "o1", "lease_id": "l1", "period": "2025-11"})
+        self.assertEqual(self.act(action="charges_item", item={"name": "", "kind": "1", "amount": 600, "rate": 0, "key": "area"})[0], 200)
+        self.assertEqual(self.act(action="charges_period", prepaid={"l1": 238})[0], 200)
+        code, r = make(); self.assertEqual(code, 200, r)
+        first = r["letter"]; self.assertNotIn("replaces", first)
+        with open(first["file"], "rb") as f:
+            self.assertNotIn("ersetzt", text(f.read()))
+        self.assertIsNone(self.app.statement_before("o1", "l1", "2024-11")); self.assertIsNone(self.app.statement_before("o1", "l2", "2025-11"))
+        says = "ersetzt die Betriebskostenabrechnung Nr. %s vom %s." % (first["number"], T.TODAY.strftime("%d.%m.%Y"))
+        self.assertIn(says, " ".join(text(self.call("/api/properties/charges.pdf?id=o1&lease=l1&period=2025-11", raw=True)[1]).split()))
+        code, r = make(); self.assertEqual((code, r["letter"]["replaces"]), (200, first["number"]))
+        with open(r["letter"]["file"], "rb") as f:
+            made = f.read()
+        self.assertIn(says, " ".join(text(made).split()))
+        self.assertIn("Diese Betriebskostenabrechnung ersetzt die Nr. %s vom" % first["number"], attached(made)["factur-x.xml"][0].decode())
+
+    def test_a_statement_with_no_cost_is_no_e_invoice(self):
+        """Nothing passed on, only advances to give back: an invoice needs a line -- the PDF alone, not an error."""
+        self.confirmed(vat="taxable", vat_rate=19, units=[{"name": "Laden", "kind": "commercial", "area_sqm": 80}])
+        code, r = self.act(action="charges_period", prepaid={"l1": 238}); self.assertEqual(code, 200, r)
+        self.assertIsNone(r["charges"]["leases"][0]["e_invoice"]); self.assertEqual(r["charges"]["leases"][0]["lines"], [])
+        code, r = self.call("/api/properties/charges/letter", {"id": "o1", "lease_id": "l1", "period": "2025-11"})
+        self.assertEqual((code, r.get("letter", {}).get("e_invoice")), (200, False), r)
+        with open(r["letter"]["file"], "rb") as f:
+            self.assertEqual(attached(f.read()), {})
+
+    def test_advances_before_the_transactions_kontor_knows(self):
+        """Kontor knows the account only from the middle of the period: what was paid before is unknown -- not nothing. No statement
+        until you enter it; without an advance in those months nothing is missing."""
+        self.confirmed(start="2025-11", rents=[{"from": "2025-11", "net": 9300, "utilities": 200, "reason": "start"}])
+        self.assertEqual(self.act(action="charges_item", item={"name": "", "kind": "1", "amount": 600, "rate": 0, "key": "area"})[0], 200)
+        row = lambda: self.call("/api/properties/charges?id=o1&period=2025-11")[1]["charges"]["leases"][0]
+        led = self.app.ledger; known = {u: [t for t in txs if t.booking_date >= date(2026, 3, 1)] for u, txs in led._by_account.items()}
+        with mock.patch.object(leases, "known_days", return_value=[date(2026, 3, 1)]), mock.patch.object(led, "_by_account", known):          # (known from March 2026 on)
+            self.assertIsNone(row()["prepaid"])
+            code, r = self.call("/api/properties/charges/letter", {"id": "o1", "lease_id": "l1", "period": "2025-11"})
+            self.assertEqual((code, r["error"]), (400, tr("sc_err_prepaid")))
+            self.assertEqual(self.act(action="charges_period", prepaid={"l1": 2400})[0], 200)
+            self.assertEqual(row()["prepaid"], 2400.0)
+
+    def test_a_letter_that_cannot_be_written_names_no_path(self):
+        """The page may stand on an iPhone: why, without where on the Mac."""
+        self.confirmed()
+        def full(*a, **k):
+            raise OSError(28, "No space left on device", os.path.join(self.folder, "x.pdf"))
+        for path, what in (("/api/properties/charges/letter", "statement_make"), ("/api/properties/invoice", "letter_make"), ("/api/properties/index_letter", "letter_index_make"),
+                           ("/api/properties/reminder", "letter_reminder_make")):
+            with mock.patch.object(self.app, what, side_effect=full):
+                code, r = self.call(path, {"id": "o1", "lease_id": "l1", "period": "2025-11", "month": "2026-01"})
+            self.assertEqual(code, 500, (path, r)); self.assertIn("No space left", r["error"]); self.assertNotIn(self.folder, r["error"], path)
 
     def test_a_statement_with_vat_is_an_e_invoice_too(self):
         """Through the service: a lease with VAT -- said on the tab before, in the file made, kept with it; the tenant's address without

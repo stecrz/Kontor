@@ -818,6 +818,7 @@ async function api(path, body, method, netMode, renewed, confirm, waited) {
     await inTask();          // (the decryption, too, ends outside the page's script)
     if (unread && r.ok) throw away();
   } else { try { data = await bodyOf(r, 'json'); } catch (e) { if (r.ok) throw away(); data = {}; } }
+  if (data && data.say && r.headers.get('X-Kontor-Offline') === '1') data.error = t(data.say);          // (the service worker's own answer: it knows no language)
   if (r.headers.get('X-Kontor-Offline') === '1') {
     const at = r.headers.get('X-Kontor-Cached-At'); if (at) OFFLINE.as_of = at;
     if (IS_LOCAL) throw new Error(t('err_dienst_antwortet_nicht'));
@@ -832,7 +833,8 @@ async function api(path, body, method, netMode, renewed, confirm, waited) {
   if (r.status === 401 && path !== '/api/session') { S.csrf = null; if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; checkSession(); } else if ($('#login').classList.contains('hidden')) { showLogin(); loginFlags(); } const e = new Error(t('nicht_angemeldet')); e.status = 401; throw e; }
   if (r.status === 403 && data.csrf === 'invalid' && !renewed) {
     // signed in again meanwhile (e.g. in another window): the token of this page is old -- take the current one, try once more
-    try { const s = await fetch('/api/session', {credentials: 'same-origin'}).then(x => bodyOf(x, 'json')); if (s.signed_in && s.csrf) { S.csrf = s.csrf; return await api(path, body, method, netMode, true, confirm); } } catch (e) {}
+    let s = null; try { s = await fetch('/api/session', {credentials: 'same-origin'}).then(x => bodyOf(x, 'json')); } catch (e) { /* no answer: the refusal below is said */ }
+    if (s && s.signed_in && s.csrf) { S.csrf = s.csrf; return await api(path, body, method, netMode, true, confirm); }          // (what the second try says goes to whoever asked)
   }
   if (r.status === 409 && IS_LOCAL && !waited && SYNC_WAIT.includes(path) && (data.running || data.status === 'already_running')) { await syncEnd(); return await api(path, body, method, netMode, renewed, confirm, true); }
   if (r.status === 403 && data.confirm === 'needed' && !faceId && !IS_LOCAL && confirm !== 'force') return await api(path, body, method, netMode, renewed, 'force');      // the service wants Face ID for this one (asked once: where none can be given, its "no" is the answer)
@@ -905,7 +907,7 @@ async function downloadBy(btn, url, said = '') {
   clearTimeout(btn._done); btn.classList.remove('dl-done'); btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
   try {
     const r = await fetch(url, {credentials: 'same-origin'});
-    if (!r.ok) { let m = ''; try { m = (await bodyOf(r, 'json')).error || ''; } catch (e) { /* not Kontor's answer */ } const e = new Error(m || t('fehler') + r.status); e.status = r.status; throw e; }
+    if (!r.ok) { let m = ''; try { const x = await bodyOf(r, 'json'); m = x.error || (x.say ? t(x.say) : ''); } catch (e) { /* not Kontor's answer */ } const e = new Error(m || t('fehler') + r.status); e.status = r.status; throw e; }
     const blob = await bodyOf(r, 'blob'), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = dispName(r.headers.get('Content-Disposition')) || 'Kontor.xlsx';
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -1385,7 +1387,8 @@ function lockWipe() {
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = ''; { const b = $('#setup-bar'); b.innerHTML = ''; b.classList.add('hidden'); }
   UPD_LATER = null; { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
-  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, IM.saver, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
+  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, IM.saver, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone)
+  [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
   const parts = {...wipeParts(), ...planParts()};
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
@@ -2129,7 +2132,7 @@ async function pollStatus(all) {
     await loadAll();
     const dr = $('#drawer');
     const data = all || DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub);          // (its figures are on this page)
-    if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (data) BER.redraw = true; if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
+    if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (data) BER.redraw = true; if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid, undefined, true); } catch (e) {} } }
     else if (S.tab === 'categories' && (S.sub === 'doubts' || (!S.sub && KZ.worked)) && !all) { kzTabsAgain($('#main')); if (!S.sub) await kzFollow(); }          // (working through the list: it stays)
     else if (data) { BER.redraw = true; if (!(await redrawQuiet())) return; }
     toastQuiet(t('auswertung_aktualisiert'));
@@ -2717,7 +2720,7 @@ function ovComposition(D, W, H) {
   const g = `<g data-ex="overview.comp.assets"><text class="ov-cap" x="2" y="11">${esc(t('ov_aktiva'))}</text>${side(aktiva, 0)}</g>`
     + `<g data-ex="overview.comp.funding"><text class="ov-cap" x="${(x2 + 2).toFixed(1)}" y="11">${esc(t('ov_passiva'))}</text>${side(passiva, x2)}</g>`;
   return {svg: `<svg class="cf-svg ov-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t('vermoegensstruktur'))}">${g}</svg>`,
-    fig: `<span class="ov-v">${F0(sumA)} €</span><span class="ov-s" title="${esc(t('ov_brutto_tip'))}"><span>${esc(t('ov_brutto_am', ML(k)))}</span>${has0 ? ` · <span>${esc(t('ov_vergleich', ML(k0)))}</span>` : ''}</span>`};          // the period: that month, against a year before
+    fig: `<span class="ov-v">${F0(sumA)} €</span><span class="ov-s" title="${esc(t('ov_brutto_tip'))}"><span>${esc(t('ov_brutto_am', ML(k)))}</span>${has0 ? ` · <span>${esc(t('ov_vergleich'))}</span>` : ''}</span>`};          // the period: that month, against a year before
 }
 // 3. The last twelve closed months: money in up, money out down (income, expenses, investing, financing), the change in cash as
 // a short stroke -- the upper part of the cash flow's monthly chart; a few far larger months are cut (marked) so the rest stays readable
@@ -3258,7 +3261,7 @@ async function vKontenEditor() {
       <td><select class="k-show" title="${auto ? t('kein_bestand_und_kein_umsatz') + (cfg.balance.inactive_months ?? 12) + t('monaten') : t('mit_bestand_oder_umsatz_in') + (cfg.balance.inactive_months ?? 12) + t('monaten')}"><option value="">${t('nach_aktivitaet')}</option><option value="show" ${vis === 'show' ? 'selected' : ''}>${t('immer_anzeigen')}</option><option value="hide" ${vis === 'hide' ? 'selected' : ''}>${t('ausblenden')}</option></select></td>
       <td class="num ${(k.balance_amount || 0) < 0 ? 'neg' : 'pos'}">${FCur(k.balance_amount, k.currency)}</td></tr>`;
   }
-  h += `</tbody></table></div>${mrgEditor(leaves)}<div class="actions"><button id="save-konten" class="${walking() ? 'secondary' : ''}">${t('speichern')}</button></div><div id="findings-k2" class="findings"></div><div class="small muted acct-legend">${t('konten_note')}</div></div>`;
+  h += `</tbody></table></div>${mrgEditor()}<div class="actions"><button id="save-konten" class="${walking() ? 'secondary' : ''}">${t('speichern')}</button></div><div id="findings-k2" class="findings"></div><div class="small muted acct-legend">${t('konten_note')}</div></div>`;
   return h;
 }
 // Konten zusammenfassen (shown as one row in the balance sheet, report.merged_accounts): a line per combination -- its name
@@ -3369,10 +3372,12 @@ function holdingsBox(uuid) {
     + d.positions.map(p => `<tr><td title="${esc([p.isin, p.asset_class].filter(Boolean).join(' · '))}">${esc(p.name)}</td><td class="num">${p.quantity.toLocaleString(LOCALE, {maximumFractionDigits: 4})}</td><td class="num">${F(p.value)}</td><td class="num ${p.value - p.cost_basis >= 0 ? 'pos' : 'neg'}">${p.cost_basis ? F(p.value - p.cost_basis) : ''}</td></tr>`).join('')
     + '</tbody></table></details>';
 }
-async function openHistDrawer(uuid, vorschau) {
+async function openHistDrawer(uuid, vorschau, again) {
   // vorschau: Verlaufsquelle, die erst angezeigt und mit „Speichern“ übernommen wird (z. B. aus der Kontentabelle)
-  if (drawerAgain('acc:' + uuid + ':' + (vorschau || ''))) return;
-  const r = await api('/api/history?account=' + encodeURIComponent(uuid) + (vorschau ? '&source=' + vorschau : ''));
+  // again: the open one drawn anew in the background -- it takes nothing from a panel asked for meanwhile, and stays away once that is there
+  if (!again && drawerAgain('acc:' + uuid + ':' + (vorschau || ''))) return;
+  const n = again ? DRW.n : ++DRW.n, r = await api('/api/history?account=' + encodeURIComponent(uuid) + (vorschau ? '&source=' + vorschau : ''));
+  if (n !== DRW.n || (again && HD.uuid !== uuid)) return;          // (another panel asked for meanwhile, or closed: this answer is late)
   const k = S.KONTEN.find(x => x.uuid === uuid) || {name: r.name || uuid};
   const d = $('#drawer');
   HD.uuid = uuid; HD.live = r.live;
@@ -5712,7 +5717,7 @@ function vPlanExtras(D) {
     h += `<div class="wrap auto" data-plan-part data-ex="planning.loans"><table class="plain pl-form pl-loans"><thead><tr><th>${t('darlehen')}</th><th>${t('zins_p_a')}</th><th>${t('zahlung_je_monat')}</th><th>${t('modell')}</th></tr></thead><tbody>`;
     for (const id of loanIds) {
       const r = accRow(id), name = r.name, shown = loanIds.some(x => x !== id && accRow(x).name === name) ? CP(r.path || name) : name, b = byLoan[id] || {};
-      const d = (P.loans || {})[name] || {}, rule = loans[id] || {}, head = `<tr data-loan="${esc(name)}" data-name="${esc(shown)}"><td>${esc(shown)}`;          // (rule: the booking rule of this very account)
+      const own = r.row_name || name, d = (P.loans || {})[own] || (P.loans || {})[name] || {}, rule = loans[id] || {}, head = `<tr data-loan="${esc(own)}" data-was="${esc(name)}" data-name="${esc(shown)}"><td>${esc(shown)}`;          // (rule: the booking rule of this very account)
       if (b.from === 'property') { h += head + `</td><td colspan="3" class="pl-fixed"><span class="tag">${t('plan_aus_kalkulation')}</span></td></tr>`; continue; }          // (planned by its property's calculation: nothing entered here counts)
       const pay = b.payment == null ? '' : t(b.from === 'row' && d.interest_percent_pa == null ? 'pl_wie_zeile' : 'pl_schnitt', F0(b.payment)), idle = d.payment != null && d.interest_percent_pa == null && b.from === 'row';
       const field = (k, v, ph, label, tip, show) => `<td data-l="${esc(label)}">${planInput('l:' + id + ':' + k, 'loan', `data-k="${k}" title="${esc(tip)}"`, v, ph, label + ', ' + shown, show)}</td>`;
@@ -8198,7 +8203,7 @@ function buChoice(a, now, st) {
   return `<select class="bu-item" data-no="${esc(a.no)}" aria-label="${esc(t('bu_posten') + ', ' + a.no + ' ' + a.name)}" ${buOff()}><option value="">${esc(now ? t('bu_nach_rahmen') : t('waehlen'))}</option>${grp(t('bu_aktiva'), st.layout.assets.flatMap(g => g[1]))}${grp(t('bu_passiva'), st.layout.claims.flatMap(g => g[1]))}${grp(t('bu_guv_kurz'), st.layout.income.flatMap(g => g[1]))}${grp(t('bu_je_saldo'), ['bank', 'clearing', 'vat'])}</select>`;
 }
 const buMany = f => new Set(f.unsure.map(u => u.sheet)).size > 1;          // (a page or sheet named only where there are several)
-const BU_WHY = ['figure', 'sum', 'side', 'double', 'group', 'account', 'columns', 'differs', 'scan'];
+const BU_WHY = ['figure', 'sum', 'side', 'double', 'group', 'account', 'columns', 'differs', 'scan', 'paid'];
 // a line whose amount was read and only needs a look: what "all" takes over (not one of several lines of an account, a sum, one without its side)
 const buSure = u => !u.fixed && u.v != null && !['double', 'group', 'account', 'side'].includes(u.why);
 // one line that Kontor could not read for sure: why, what stood there, what you say it is
@@ -8376,7 +8381,7 @@ async function invTake(x, to, b) {
     const pid = to.startsWith('property:') ? to.slice(9) : null, cur = pid ? immoOf(pid) : (S.CFG.investments || []).find(v => 'investment:' + v.id === to);
     if (!cur) { if (b) b.disabled = false; return; }
     const f = x.kind === 'loan' ? 'loans' : 'accounts';
-    await invSave(pid || to, pid && x.kind === 'value' && !cur.property_account ? {property_account: x.account} : {[f]: [...(cur[f] || []), x.account]});
+    await invSave(pid || to, now => pid && x.kind === 'value' && !now.property_account ? {property_account: x.account} : {[f]: [...(now[f] || []).filter(y => y !== x.account), x.account]});
     if (b && b.isConnected) b.disabled = false;          // (not saved: said where its page says it, the control usable again)
   } catch (e) { if (b) b.disabled = false; toast(e.message, 5000); }
 }
@@ -8649,7 +8654,7 @@ function loanBox(l, i, im) {
     <label>${t('anfangstilgung_p_a')}</label><input type="number" step="0.01" data-p="${p('initial_repayment_percent')}" value="${v('initial_repayment_percent')}">
     <label>${t('tilgung_monat_tilgungsdarlehen')}</label><input type="number" step="1" data-p="${p('repayment_month')}" value="${v('repayment_month')}">
     <label>${t('sondertilgung_monat_0', hq('immo_sonder'))}</label><input type="number" step="1" data-p="${p('special_repayment_month')}" value="${v('special_repayment_month')}">
-    <label>${t('ab_monat')}</label><input type="month" data-p="${p('special_repayment_from')}" value="${l.special_repayment_from ? String(l.special_repayment_from).slice(0, 7) : ''}">
+    <label>${t('ab_monat')}</label><input type="month" title="${esc(t('ab_monat_tip'))}" data-p="${p('special_repayment_from')}" value="${l.special_repayment_from ? String(l.special_repayment_from).slice(0, 7) : ''}">
     <label>${t('einzelne_sondertilgungen')}</label><input type="text" data-p="${p('special_repayments')}" data-kind="st" value="${esc(st)}" placeholder="2027-06: 50000; 2028-06: 50000">
     <label>${t('im_sonder_max')}</label><input type="number" step="1000" min="0" data-p="${p('special_repayment_max_pa')}" value="${v('special_repayment_max_pa')}" placeholder="${esc(t('im_sonder_max_leer'))}">
     <label>${t('im_tilgungsfrei_bis', hq('immo_tilgungsfrei'))}</label><input type="month" data-p="${p('repayment_free_until')}" value="${l.repayment_free_until ? String(l.repayment_free_until).slice(0, 7) : ''}">
@@ -8714,7 +8719,7 @@ async function immoCompare(im) {
                   r: await api('/api/properties/calculate', {inputs, id: im.id, without_months: true, sensitivity: k.id === IM.kalk})}; }
     catch (e) { return {k, err: e.message, changed: !!mine && immoOpen()}; }
   }));
-  if (!$('#im-cmp') || IM.tab !== 'compare') return;                  // (gone elsewhere meanwhile)
+  if (!$('#im-cmp') || IM.tab !== 'compare' || S.sub !== String(im.id)) return;                  // (gone elsewhere meanwhile)
   $('#im-cmp').innerHTML = immoCompareHtml(runs);
   bindImmoCompare(runs);
 }
@@ -8973,7 +8978,8 @@ const LH_FIELDS = ['name', 'short', 'street', 'zip', 'city', 'register', 'manage
 const lhMissing = lh => { lh = lh || {}; const m = ['name', 'street', 'zip', 'city'].filter(f => !String(lh[f] || '').trim());
   if (!String(lh.tax_number || '').trim() && !String(lh.vat_id || '').trim()) m.push('tax_number'); return m; };
 async function lsInvLoad(pid) {
-  try { LSI.data = (await api('/api/properties/invoices?id=' + encodeURIComponent(pid))).leases || {}; LSI.pid = pid; } catch (e) { LSI.data = null; }
+  const n = LSI.n = (LSI.n || 0) + 1;          // (another property's asked for meanwhile: that answer counts)
+  try { const got = (await api('/api/properties/invoices?id=' + encodeURIComponent(pid))).leases || {}; if (n === LSI.n) { LSI.data = got; LSI.pid = pid; } } catch (e) { if (n === LSI.n) LSI.data = null; }
 }
 function lsInvHtml(l, im) {
   const inv = im && LSI.pid === im.id && LSI.data ? LSI.data[l.id] : null;
@@ -9316,7 +9322,7 @@ function bindLeases(main, im) {
   // (as Kontor has it now: a save meanwhile renews the cards, not what this page was drawn from)
   const card = el => el.closest('.ls-card'), lease = el => ((immoOf(id) || im).leases || []).find(x => x.id === card(el).dataset.ls);
   const add = $('#ls-add', main); if (add) add.addEventListener('click', async () => {
-    const m = new Date().toISOString().slice(0, 7);
+    const m = isoToday().slice(0, 7);
     try {
       const r = await api('/api/properties', {action: 'lease_save', id, wait: true, lease: {tenant: '', units: [{name: '', kind: 'commercial'}], start: m, rents: [{from: m, net: 0, reason: 'start'}], vat: 'exempt'}});
       const l = r.property.leases[r.property.leases.length - 1];
@@ -9491,11 +9497,17 @@ async function invCreate(kind) {
 // next field meanwhile: drawn once that is left -- the page came anew under it, the rest of the word went nowhere and the part
 // typed so far was saved)
 const INVS = {run: Promise.resolve(), left: 0, now: {}};          // (now: a participation by itself -> the investment it has become)
-const invSave = (id, fields) => { INVS.left++; return INVS.run = INVS.run.then(() => invSaveNow(id, fields)).finally(() => { INVS.left--; }); };
+const invSave = (id, fields) => { INVS.left++; return INVS.run = INVS.run.catch(() => {}).then(() => invSaveNow(id, fields)).finally(() => { INVS.left--; }); };
+// (fields: what to save, or cur => fields -- worked out when its turn comes, from what the save before it left)
 async function invSaveNow(id, fields) {
   const from = '#properties/' + id, here = () => decodeURIComponent(location.hash) === from, err = $('#iv-err'); if (err) err.innerHTML = '';
   id = INVS.now[id] || id;
   try {
+    if (typeof fields === 'function') {
+      const inv = id.startsWith('account:') && invList().find(x => x.id === id), cur = inv ? {accounts: [inv.account + ' | ' + inv.name]} : id.startsWith('investment:') ? (S.CFG.investments || []).find(x => 'investment:' + x.id === id) : immoOf(id);
+      if (!cur) return;
+      fields = fields(cur);
+    }
     if (id.startsWith('account:')) {
       const inv = invList().find(x => x.id === id); if (!inv) return;
       const r = await api('/api/investments', Object.assign({action: 'create', kind: 'participation', name: inv.name, area: inv.area, accounts: [inv.account + ' | ' + inv.name], wait: true}, fields));
@@ -9513,9 +9525,9 @@ async function invSaveNow(id, fields) {
   } catch (e) { if (err) err.innerHTML = `<div class="error">${esc(e.message)}</div>`; else toast(e.message, 5000); }
 }
 // the chips of what an investment is made of: one more (its menu), one less (its ✕)
-function bindParts(main, id, cur) {
-  $$('select.iv-add', main).forEach(sel => sel.addEventListener('change', () => { if (sel.value) invSave(id, {[sel.dataset.f]: [...(cur[sel.dataset.f] || []), sel.value]}); }));
-  $$('.iv-x', main).forEach(b => b.addEventListener('click', () => { const f = b.dataset.f, v = b.closest('.chip').dataset.v; invSave(id, {[f]: (cur[f] || []).filter(x => x !== v)}); }));
+function bindParts(main, id) {
+  $$('select.iv-add', main).forEach(sel => sel.addEventListener('change', () => { const f = sel.dataset.f, v = sel.value; if (v) invSave(id, cur => ({[f]: [...(cur[f] || []).filter(x => x !== v), v]})); }));
+  $$('.iv-x', main).forEach(b => b.addEventListener('click', () => { const f = b.dataset.f, v = b.closest('.chip').dataset.v; invSave(id, cur => ({[f]: (cur[f] || []).filter(x => x !== v)})); }));
 }
 function bindImmo(main) {
   $$('.inv-list a', main).forEach(a => a.addEventListener('click', () => { IM.tab = 'result'; }));          // from the list of investments: to its account
@@ -9539,7 +9551,7 @@ function bindImmo(main) {
   if (nm) { IM.named = null; nm.focus(); nm.select(); }
   if (/^(account|investment):/.test(id)) {          // an investment's page
     const mine = id.startsWith('investment:') ? (S.CFG.investments || []).find(x => 'investment:' + x.id === id) : null, inv = invList().find(x => x.id === id);
-    bindParts(main, id, mine ? {accounts: mine.accounts || [], loans: mine.loans || [], categories: mine.categories || []} : {accounts: inv ? [inv.account + ' | ' + inv.name] : [], loans: [], categories: []});
+    bindParts(main, id);
     for (const [sel, f] of [['#iv-name', 'name'], ['#iv-kind', 'kind'], ['#iv-area', 'area'], ['#iv-notes', 'notes']]) {
       const el = $(sel, main); if (el) el.addEventListener('change', () => invSave(id, {[f]: el.value}));
     }
@@ -9564,7 +9576,7 @@ function bindImmo(main) {
     // (another area: perhaps other partners -- the result anew)
     const el = $(sel, main); if (el) el.addEventListener('change', () => { invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }
-  bindParts(main, id, {accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []});
+  bindParts(main, id);
   const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', async () => { const to = ks.value; if (!await immoSaved()) { ks.value = IM.kalk; return; } IM.kalk = to; IM.edit = null; route(); });
   const kn = $('#im-kalk-new', main); if (kn) kn.addEventListener('click', async () => {
     if (!await immoSaved()) return;
@@ -9713,7 +9725,7 @@ function afAssets(R, ys) {
     + `<tr><td>${t('dep_grund')}</td><td>${R.settings.from ? ML(R.settings.from) : ''}</td><td class="num">${F(R.land)}</td><td>${t('dep_keine_afa')}</td><td class="num"></td><td class="num">${F(R.land)}</td></tr>`
     + b.additions.map(a => `<tr class="ind1"><td>${t(`dep_zugang_${a.what}`)}${a.source !== 'booked' ? ` <span class="tag">${t(`dep_quelle_${a.source}`)}</span>` : ''}</td><td>${ML(a.start)}</td><td class="num">${F(a.cost)}</td><td></td><td></td><td></td></tr>`).join('')
     + `<tr class="total"><td>${t('dep_gebaeude')}</td><td></td><td class="num">${F(b.cost)}</td><td>${b.method === 'degressive' ? t('dep_m_degressiv') : t('dep_m_linear', afPct(b.rate))}</td><td class="num">${F(ry.building)}</td><td class="num">${F(ry.building_book)}</td></tr>`
-    + R.assets.filter(by).map(a => `<tr><td>${esc(a.name)}${a.source === 'hand' ? ` <span class="tag">${t('dep_quelle_hand')}</span>` : ''}</td><td>${ML(a.start)}</td><td class="num">${F(a.cost)}</td><td>${a.kind === 'gwg' ? t('dep_m_gwg') : t('dep_m_jahre', afPct(a.life))}</td><td class="num">${F(a.afa[y] || 0)}</td><td class="num">${a.book && a.book[y] != null ? F(a.book[y]) : ''}</td></tr>`).join('')
+    + R.assets.filter(by).map(a => `<tr><td>${esc(a.name)}${a.source === 'hand' ? ` <span class="tag">${t('dep_quelle_hand')}</span>` : ''}</td><td>${ML(a.start)}</td><td class="num">${F(a.cost)}</td><td>${a.kind === 'gwg' ? t('dep_m_gwg') : tn('dep_m_jahre', a.life, afPct(a.life))}</td><td class="num">${F(a.afa[y] || 0)}</td><td class="num">${a.book && a.book[y] != null ? F(a.book[y]) : ''}</td></tr>`).join('')
     + R.spread.filter(s => Object.keys(s.parts)[0] <= y).map(s => `<tr><td>${esc(t('dep_verteilt', s.name))}</td><td></td><td class="num">${F(s.cost)}</td><td>${t('dep_m_82b', s.years)}</td><td class="num">${F(s.parts[y] || 0)}</td><td></td></tr>`).join('')
     + `<tr class="total"><td>${t('dep_afa_summe')}</td><td></td><td></td><td></td><td class="num">${F(ry.afa)}</td><td></td></tr></tbody></table></div>`;
   if (R.items.length) h += `<div class="af-items" data-ex="properties.afa.items"><div class="small muted">${t('dep_hand_liste')}</div>${R.items.map(it => { const n = it.name || t(`dep_k_${it.kind}`);
@@ -9786,8 +9798,9 @@ function afParts(b) {
   return got.map(p => ({kind: p.kind, amount: p.c / 100}));
 }
 async function afAct(im, body) {
-  try { await api('/api/properties', Object.assign({id: im.id, wait: true}, body)); AF.err = ''; await loadAll(); await afLoad(im.id); return true; }
-  catch (e) { AF.err = e.message; return false; }
+  const here = () => S.sub === String(im.id);          // (another property opened meanwhile: neither its figures nor its message are touched)
+  try { await api('/api/properties', Object.assign({id: im.id, wait: true}, body)); if (here()) AF.err = ''; await loadAll(); if (here()) await afLoad(im.id); return true; }
+  catch (e) { if (here()) AF.err = e.message; else toast(e.message, 5000); return false; }
   finally { afFill(im.id); }
 }
 // where a field stands (to put what is typed and the cursor back after the tab is drawn anew)
@@ -9814,7 +9827,7 @@ async function afSaveSettings(im, root) {
   const sv = im.depreciation || {}, out = {};
   for (const k of ['completed', 'share', 'rate', 'life', 'linear_from']) {
     const i = $(`[data-af="${k}"]`, root);
-    if (!i) { if (sv[k] != null) out[k] = sv[k]; continue; }
+    if (!i || i.value === i.defaultValue) { if (sv[k] != null) out[k] = sv[k]; continue; }          // (untouched: as kept -- the field shows it rounded)
     const n = numIn(i.value);
     if (Number.isNaN(n)) { i.classList.add('invalid'); AF.err = t('dep_keine_zahl'); return afFill(im.id); }
     if (n != null) out[k] = n;
@@ -10040,13 +10053,14 @@ function nkLetter(im, st, l) {
 }
 async function nkAct(im, body, after) {
   ++NK.seq;          // (a load asked for before this change is older than its answer)
+  const here = () => S.sub === String(im.id) && String(NK.pid) === String(im.id);          // (another property opened meanwhile, or on its way: its statement stays)
   try {
     const r = await api('/api/properties', Object.assign({id: im.id, period: NK.period}, body));
-    NK.err = ''; if (r.charges) { NK.st = r.charges; NK.period = r.charges.period; }
+    if (here()) { NK.err = ''; if (r.charges) { NK.st = r.charges; NK.period = r.charges.period; } }
     if (r.property) { const i = (S.CFG.real_estate || []).findIndex(x => String(x.id) === String(im.id)); if (i >= 0) S.CFG.real_estate[i] = r.property; }
     if (after) await after();
     return true;
-  } catch (e) { NK.err = e.message; return false; }
+  } catch (e) { if (here()) NK.err = e.message; else toast(e.message, 5000); return false; }
   finally { nkFill(im.id); }
 }
 function nkFill(pid) {
@@ -10099,7 +10113,7 @@ function bindCharges(main, im) {
     if (!NK.st) return;
     try {
       if (x.id === 'nk-period') { await nkLoad(im.id, x.value); return nkFill(im.id); }
-      if (x.id === 'nk-start') return nkAct(cur, {action: 'charges_settings', start: +x.value}, () => nkLoad(im.id, ''));
+      if (x.id === 'nk-start') return nkAct(cur, {action: 'charges_settings', start: +x.value}, () => S.sub === String(im.id) ? nkLoad(im.id, '') : null);
       if (x.dataset.nk === 'area' || x.dataset.nk === 'units') return nkAct(cur, {action: 'charges_settings', start: NK.st.start, [x.dataset.nk]: num(x.value)});
       if (x.dataset.nk === 'persons_total') return nkAct(cur, {action: 'charges_period', persons_total: num(x.value)});
       if (x.dataset.nkp) return nkAct(cur, {action: 'charges_period', persons: {[x.dataset.nkp]: num(x.value)}});
@@ -11456,11 +11470,11 @@ function erHTML(r, file) {
   const v = r.invoice, s = v.sums, neg = v.credit, cur = v.currency === 'EUR' || !v.currency ? '€' : esc(v.currency), m = x => x === '' ? '–' : F(+x) + ' ' + cur;
   const less = x => (x = -x, (x < 0 ? '−' : '') + F(Math.abs(x)) + ' ' + cur);          // (what is taken off: with its minus -- one taken off already negative adds)
   const lines = x => esc(x).replace(/\n/g, '<br>'), pc = x => FN(+x, +x % 1 ? 2 : 0), num = (x, min) => NF(x, {minimumFractionDigits: min, maximumFractionDigits: 6});
-  const unit = u => I18N['er_u_' + u] ? t(`er_u_${u}`) : esc(u), span = (a, b) => !a && !b ? '' : a === b || !b ? FD(a) : !a ? FD(b) : FD(a) + ' – ' + FD(b);
+  const unit = (u, n) => I18N['er_u_' + u] ? tn(`er_u_${u}`, n) : esc(u), span = (a, b) => !a && !b ? '' : a === b || !b ? FD(a) : !a ? FD(b) : FD(a) + ' – ' + FD(b);
   const party = p => [p.name, p.trade !== p.name ? p.trade : '', ...p.street, [p.country && p.country !== 'DE' ? p.country : '', p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).map(esc).join('<br>');
   const ids = p => [p.vat_id && t('er_ust_id', esc(p.vat_id)), p.tax_no && t('er_steuer_nr', esc(p.tax_no)), ...[p.contact, p.phone, p.email].map(esc)].filter(Boolean).join('<br>');
   const kv = (k, x) => x ? `<div>${t(k)}</div><div>${x}</div>` : '', sum = (k, x, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${k}</td><td class="num">${x}</td></tr>`;
-  const qty = x => x.qty === '' ? '' : num(x.qty, 0) + ' ' + unit(x.unit), price = x => x.price === '' ? '' : num(x.price, 2) + (x.per && +x.per !== 1 ? ' ' + t('er_je', num(x.per, 0)) : '');
+  const qty = x => x.qty === '' ? '' : num(x.qty, 0) + ' ' + unit(x.unit, +x.qty), price = x => x.price === '' ? '' : num(x.price, 2) + (x.per && +x.per !== 1 ? ' ' + t('er_je', num(x.per, 0)) : '');
   const rate = x => x.rate !== '' && !['AE', 'K', 'E', 'G', 'O'].includes(x.cat) ? pc(x.rate) + PCT : '–';
   const taxes = v.vat.map(x => I18N['er_cat_' + x.cat] ? `<tr><td colspan="2" class="muted">${t(`er_cat_${x.cat}`, m(x.base))}${x.reason ? '<br>' + lines(x.reason) : ''}</td></tr>` : sum(t('er_summe_satz', pc(x.rate), m(x.base)), m(x.tax))).join('');
   const part = (k, x) => +x ? sum(t(k), m(x)) : '';
@@ -11500,8 +11514,9 @@ function blAwait(d, txId, mine, tries = 0) {
 }
 async function openDrawer(txId) {
   // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
-  const u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
+  const n = ++DRW.n, u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
   const [bl, more] = await Promise.all([api('/api/receipts?files=1'), txId > 0 ? api('/api/transaction?id=' + txId).catch(() => null) : null]);          // (a booking Kontor plans: not in MoneyMoney yet)
+  if (n !== DRW.n) return;          // (another booking clicked meanwhile, or closed: this answer is late)
   const u = more ? Object.assign({}, u0, more) : u0;
   const mine = bl.entry_list.filter(e => e.tx_id === txId), free = bl.files.filter(d => !d.linked);
   const st = S.STATUS;
@@ -11548,7 +11563,7 @@ function vatPayBind(d, txId) {
 }
 // What a receipt goes to: one transaction (its id) or a selection (their ids -- one file for all: stored once, linked to each)
 const txTarget = to => Array.isArray(to) ? {tx_ids: to} : {tx_id: to};
-async function refreshTo(to) { if (!Array.isArray(to)) return refreshUms(to); await route(); await openSelDrawer(); }
+async function refreshTo(to) { if (!Array.isArray(to)) return refreshUms(to); const open = DRW.key === 'sel'; await route(); if (open && (DRW.key === 'sel' || !DRW.key)) await openSelDrawer(); }
 const linkedMsg = (to, r, one, name) => Array.isArray(to) ? tn('beleg_mit_n', (r.entries || []).length, name) : one;          // (a toast is text)
 // the ways to give a receipt, in the side panel of a transaction and of a selection: a file dropped, chosen or photographed, one of
 // the receipts folder, one on the Mac linked. A photo only where the browser opens the camera for it (iPhone, iPad: capture) -- the
@@ -11622,12 +11637,12 @@ async function openSelDrawer() {
 // closed, the focus goes back to where it was on the page (a field of text not: the iPhone would bring up its keyboard)
 function closeDrawer() {
   const d = $('#drawer'), back = d.contains(document.activeElement) && DRW.from && DRW.from.isConnected ? DRW.from : null;
-  d.classList.remove('open'); DRW.key = null;
+  d.classList.remove('open'); DRW.key = null; DRW.n++;
   if (back) back.focus({preventScroll: true});
 }
 document.addEventListener('focusin', e => { const c = e.target; if (c.closest('#main')) DRW.from = c.matches('input, textarea, select, [contenteditable]') ? null : c; });
 // which drawer is open; a click on the row that opened it closes it (the click outside closes it first -- it must not reopen)
-const DRW = {key: null, closed: null, src: null, shown: null, key2: null, away: null, rv: 0, from: null};          // from: what had the focus on the page before the panel; away: the panel pressed beside (closed as the press ends); rv: drawerReveal's count
+const DRW = {n: 0, key: null, closed: null, src: null, shown: null, key2: null, away: null, rv: 0, from: null};          // n: counts the panels asked for (a late answer of an earlier one draws nothing); from: what had the focus on the page before the panel; away: the panel pressed beside (closed as the press ends); rv: drawerReveal's count
 // The side panel stands beside the page, like an inspector on the Mac: the page makes room for it whenever it is open (a window too
 // narrow for both: it lies over the page -- CSS). The figure behind it is marked while it is open and stays in view; a row that
 // stands for one thing (data-dr-row: a booking) is marked whole, whichever of its cells was clicked -- the panel is about all of it.
@@ -11772,7 +11787,7 @@ document.addEventListener('focusin', e => {
 function drawerAgain(key) {
   const c = DRW.closed; DRW.closed = null;
   if (c && c.key === key && Date.now() - c.t < 800) return true;
-  DRW.key = key; return false;
+  DRW.key = key; DRW.n++; return false;
 }
 async function belegeApi(path, body) {
   // Erster Beleg: Ordner nur nach Rueckfrage anlegen (oder anderen Ordner in den Einstellungen waehlen)
@@ -11783,7 +11798,10 @@ async function belegeApi(path, body) {
     return api(path, Object.assign({}, body, {create_folder: true}));
   }
 }
-async function refreshUms(txId) { await route(); if (txId != null) await openDrawer(txId); }
+async function refreshUms(txId) {          // (its panel is drawn anew where it is still open: another booking's stays, a closed one closed)
+  const key = 'tx:' + txId, open = DRW.key === key; await route();
+  if (txId != null && open && (DRW.key === key || !DRW.key)) await openDrawer(txId);
+}
 function pickFiles(to, camera) {
   const inp = $('#file-input'); inp.value = '';
   if (camera) { inp.setAttribute('accept', 'image/*'); inp.setAttribute('capture', 'environment'); } else { inp.setAttribute('accept', '.pdf,.png,.jpg,.jpeg,.heic,.gif,.txt,.csv,.xlsx,.docx,.eml,.msg,.zip,.xml'); inp.removeAttribute('capture'); }
@@ -12300,10 +12318,11 @@ function collectRules(strict) {
     if (it.dataset.review) l.review = true;          // from the assistant, not confirmed yet
     return l;
   });
+  const shown = new Set($$('#companies .co-card').map(c => c.dataset.b)), rest_ = (S.CFG.companies || []).filter(g => !shown.has(String(g.area)) && (S.CFG.areas || []).some(b => String(b.id) === String(g.area)));          // (a company of an area that has no card -- switched off: its settings stay; one of an area deleted goes with it)
   cfg.companies = $$('#companies .co-card').map(c => ({ area: c.dataset.b, participation: $('.c-bet', c).value,
     retroactive_from: backValue(c), cycle: $('.c-takt', c).value, threshold: parseFloat($('.c-sw', c).value) || 0.01, counterparty: $('.c-gp', c).value.trim(),
     ...(v => (v ? {valuation: v} : {}))(fwOf(c, amount, strict)), ...(c.dataset.review ? {review: true} : {}) }))
-    .filter(g => g.participation || g.counterparty || g.valuation);          // a counterparty alone: the name on mirrored bookings; how it is valued stays entered without its account
+    .filter(g => g.participation || g.counterparty || g.valuation).concat(rest_);          // a counterparty alone: the name on mirrored bookings; how it is valued stays entered without its account
   cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {accounts: gbAccts(it), ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
     direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value} : {}, it.dataset.review ? {review: true} : {}));
   cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, $('.g-kat', r).value ? {category: $('.g-kat', r).value} : {}, r.dataset.review ? {review: true} : {}))
@@ -12548,7 +12567,7 @@ async function vKonflikte() {
     + r.items.map(x => `<tr data-id="${x.id}"><td><input type="checkbox" class="kc-sel" data-id="${x.id}" ${r.local ? '' : 'disabled'} ${KZ.csel.has(x.id) ? 'checked' : ''}></td>`
       + `<td class="kc-d" style="white-space:nowrap">${FD(x.date)}</td><td class="kc-a">${esc(x.account || '–')}</td><td>${esc(x.name || '–')}${x.purpose ? `<div class="small muted">${esc(x.purpose)}</div>` : ''}`
       + `<div class="kc-m small muted">${FD(x.date)} · ${esc(x.account || '–')}</div><div class="kc-m small">${t('kz_in_mm')}: ${cat(x.mm)}</div><div class="kc-m small">${t('kz_deine_zuordnung')}: <b>${cat(x.mine)}</b></div></td>`
-      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${F(x.amount)}</td><td class="kc-x">${cat(x.mm)}</td><td class="kc-x"><b>${cat(x.mine)}</b></td></tr>`).join('')
+      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${FCur(x.amount, x.currency)}</td><td class="kc-x">${cat(x.mm)}</td><td class="kc-x"><b>${cat(x.mine)}</b></td></tr>`).join('')
     + '</tbody></table></div>';
   return h;
 }
@@ -12607,7 +12626,7 @@ async function vEingetragen() {
     + r.items.map(x => `<tr class="${x.pending ? 'kw-pend' : x.undo ? '' : 'off'}" data-id="${x.id}"><td><input type="checkbox" class="kw-sel" data-id="${x.id}" data-pending="${x.pending ? 1 : ''}" ${can(x) && r.local ? '' : 'disabled'} ${can(x) && KZ.wsel.has(x.id) ? 'checked' : ''}></td>`
       + `<td class="kw-x" style="white-space:nowrap">${esc(FDT(x.time || ''))}</td><td class="kw-x" style="white-space:nowrap">${x.date ? FD(x.date) : '–'}</td><td class="kw-x">${esc(x.account || '–')}</td><td>${esc(x.name || '–')}`
       + `<div class="kw-m small muted">${x.date ? FD(x.date) : '–'} · ${esc(x.account || '–')}</div><div class="kw-m small">${t('kz_vorher')}: ${cat(x.old)}</div><div class="kw-m small">${t('kz_eingetragen_col')}: <b>${cat(x.new)}</b> ${tag(x)}</div></td>`
-      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${x.amount == null ? '–' : F(x.amount)}</td><td class="kw-x">${cat(x.old)}</td><td class="kw-x">${cat(x.new)}</td><td class="kw-x kw-tag">${tag(x)}</td></tr>`).join('')
+      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${x.amount == null ? '–' : FCur(x.amount, x.currency)}</td><td class="kw-x">${cat(x.old)}</td><td class="kw-x">${cat(x.new)}</td><td class="kw-x kw-tag">${tag(x)}</td></tr>`).join('')
     + '</tbody></table></div>';
   return h;
 }
@@ -12762,7 +12781,7 @@ function kbCard() {                                          // folded by defaul
 // eff: [{path, eff (its position now), obj (a property's), firma (mostly a company's)}] -- from the table as it stands
 let KB_EFF = [];
 function kbSide() {
-  let v = null; try { v = localStorage.getItem('kontor.kbSide'); } catch (e) { /* storage blocked: the default */ }
+  let v = null; try { v = LS.get('kontor.kbSide'); } catch (e) { /* storage blocked: the default */ }
   return v === 'p' || v === 'f' ? v : KB_KINDS.includes('company') && !KB_KINDS.includes('private') ? 'f' : 'p';
 }
 function kbRefresh(eff) {
@@ -12791,7 +12810,7 @@ function kbRefresh(eff) {
   const seg = [['p', t('kb_privat')], ['f', t('kb_geschaeftlich')]].map(([v, l]) => `<button type="button" data-side="${v}" class="${side === v ? 'on' : ''}" aria-pressed="${side === v}">${esc(l)}</button>`).join('');
   body.innerHTML = `<p class="small kb-rule">${esc(t('kb_regel'))}${more('categories-tree')}</p><div class="seg small kb-side" role="group" aria-label="${esc(t('kb_seite'))}">${seg}</div><table class="plain kb-table" data-ex="accounts.positions.needs.rows"><thead><tr><th></th><th>${t('kb_empfohlen')} ${hq('kb_empfohlen')}</th><th data-ex="accounts.positions.needs.need">${t('kb_stufe')}${hq('kb_stufe')}</th><th>${t('kb_bei_dir')}</th></tr></thead><tbody>${rows}</tbody></table>`;
   $$('.kb-side button', body).forEach(b => b.addEventListener('click', () => {
-    try { localStorage.setItem('kontor.kbSide', b.dataset.side); } catch (e) { /* storage blocked: this view only */ }
+    try { LS.set('kontor.kbSide', b.dataset.side); } catch (e) { /* storage blocked: this view only */ }
     kbRefresh();
   }));
   const card = body.closest('details.kb'); if (KB_RO && card) { KB_RO.disconnect(); KB_RO.observe(card); }
@@ -12982,8 +13001,8 @@ async function assignCats(ids, kat, extra = {}) {
     else mm.planned = p.length;
   }
   if (f.length) {
-    const bsp = [...new Set(f.map(x => x.mm))].slice(0, 3).map(x => t('ref_zitat', esc(x))).join(', ');
-    const v = await choose(tn('mm_fremd_frage', f.length, bsp, esc(kat)), [['overwrite', t('in_moneymoney_ueberschreiben')]]);
+    const bsp = [...new Set(f.map(x => x.mm))].slice(0, 3).map(x => t('ref_zitat', esc(CP(x)))).join(', ');
+    const v = await choose(tn('mm_fremd_frage', f.length, bsp, esc(CP(kat))), [['overwrite', t('in_moneymoney_ueberschreiben')]]);
     // ersetzt wird nur, was die Frage gezeigt hat (steht dort inzwischen etwas anderes, bleibt es)
     if (v) await parts(f, async part => { const r2 = (await send(part.map(x => x.id), {mode: v, confirmed: Object.fromEntries(part.map(x => [x.id, x.mm]))})).mm || {}; mm.error += (r2.foreign || []).length + (r2.pending || []).length; });
     else mm.kept = f.length;
@@ -13527,8 +13546,8 @@ async function vEinstellungenDwh() {
 const dwhAt = s => { const d = new Date(s * 1000), z = n => String(n).padStart(2, '0'); return FDT(`${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`); };
 function dwhBind(main) {
   const here = () => S.tab === 'settings' && S.sub === 'warehouse';
-  const send = async body => { const auth = AUTH.n; DWH.err = ''; try { await api('/api/warehouse', body); } catch (e) { if (auth !== AUTH.n || e.stale) return; DWH.err = e.message; } if (auth === AUTH.n && here()) await route(); };
-  const set = s => send({action: 'set', settings: s}), on = (sel, ev, fn) => { const el = $(sel, main); if (el) el.addEventListener(ev, () => fn(el)); };
+  const send = async (body, soft) => { const auth = AUTH.n; DWH.err = ''; try { await api('/api/warehouse', body); } catch (e) { if (auth !== AUTH.n || e.stale) return; DWH.err = e.message; } if (auth === AUTH.n && here()) await (soft ? softRoute() : route()); };
+  const set = s => send({action: 'set', settings: s}, true), on = (sel, ev, fn) => { const el = $(sel, main); if (el) el.addEventListener(ev, () => fn(el)); };
   on('#dwh-key', 'click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', '.json'); inp.removeAttribute('capture');
     inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const auth = AUTH.n, text = f.size > 20000 ? '' : await bodyOf(f, 'text'); if (auth === AUTH.n) await send({action: 'key', file: text}); }; inp.click(); });
   on('#dwh-forget', 'click', () => { if (confirm(t('dwh_entfernen_frage'))) send({action: 'forget'}); });
@@ -15119,7 +15138,7 @@ function bind(main) {
       try {
         const r = await fetch('/api/history/mm-import', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-CSRF-Token': S.csrf, 'X-Kontor-Net': 'direct'}, body: file});
         const j = await bodyOf(r, 'json').catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || (t('fehler') + r.status));
+        if (!r.ok) throw new Error(j.error || (j.say ? t(j.say) : t('fehler') + r.status));
         if (j.running) await mmhFollow(); else showFindings($('#mmh-res') || res, [], j.text, 'error');
       } catch (e) { showFindings($('#mmh-res') || res, [], e.message, 'error'); }
       finally { MMH.busy = false; const d2 = $('#mmh-drop'); if (d2) d2.classList.remove('busy'); }
@@ -15192,7 +15211,8 @@ function bind(main) {
     const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.dry_run = !autoSw.checked;
     // back to "with approval": never held up by errors elsewhere in the settings; on: only without errors (they are named)
     autoSw.disabled = true;          // one switch at a time: a second click waits for the first
-    try { await api('/api/config', {config: cfg, anyway: cfg.dry_run, seen: CFG_DRAWN}, 'PUT'); S.CFG = await api('/api/config'); S.STATUS = await api('/api/status'); route(); }
+    try { await api('/api/config', {config: cfg, anyway: cfg.dry_run, seen: CFG_DRAWN}, 'PUT'); S.CFG = cfg;          // (saved: the switch stays as it is, whatever goes wrong after it)
+      try { S.CFG = await api('/api/config'); S.STATUS = await api('/api/status'); route(); } catch (e) { toast(e.message, 5000); } }
     catch (e) { autoSw.checked = !autoSw.checked; toast([e.message].concat(((e.data || {}).findings || []).filter(f => f.severity === 'error').slice(0, 3).map(f => f.text)).join('\n'), 8000); }
     finally { autoSw.disabled = false; }
   });
@@ -15384,7 +15404,8 @@ function bind(main) {
   const bb = $('#bulk-beleg', main); if (bb) bb.addEventListener('click', () => { if (!drawerAgain('sel')) openSelDrawer().catch(e => toast(e.message, 5000)); });          // (a second click closes it, as on a row)
   const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(), ids = [...S.sel].filter(i => i > 0); if (!kat) return toast(t('kategorie_waehlen')); if (!ids.length) return toast(t('kategorie_nur_mm'), 5000);          // (a booking Kontor plans: not in MoneyMoney yet)
     // (no question: held -- the bar shows how many, the field which category)
-    try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
+    bk.disabled = true;
+    try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); ids.forEach(i => S.sel.delete(i)); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } finally { bk.disabled = false; } });          // (one ticked while it ran stays ticked)
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
   // the selection's exports: its receipts as an archive, the bookings as an Excel file (all chosen, also those not on the page)
   const be = $('#bulk-bl-export', main); if (be) be.addEventListener('click', async () => { if (!S.sel.size) return; be.disabled = true; try { const r = await belegeApi('/api/receipts/export', {tx_ids: [...S.sel]}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } finally { be.disabled = false; } });
@@ -15604,8 +15625,9 @@ function bind(main) {
     await route(); setupChecked(r.accounts.filter(k => !k.group).length); });
   const ap = $('#add-pos', main); if (ap) ap.addEventListener('click', e => { e.target.insertAdjacentHTML('beforebegin', posRow('', '')); bindDel(main); });
   const vrb = $('#vat-rates', main); if (vrb) { vatRatesLoad(vrb); $$('select.vat-mode', main).forEach(x => x.addEventListener('change', () => vatRatesLoad(vrb))); }
-  const pw = $('#pw-save', main); if (pw) pw.addEventListener('click', async () => { try { const neu = $('#pw-neu').value; if (neu !== $('#pw-neu2').value) return toast(t('passwoerter_ungleich'), 4000);
-    await api('/api/password', {old: $('#pw-alt').value, new: neu}); OFFKEY = null; await offKeyEnsure(neu); toast(t('passwort_geaendert')); $('#pw-alt').value = $('#pw-neu').value = $('#pw-neu2').value = ''; } catch (e) { toast(e.message, 4000); } });
+  const pw = $('#pw-save', main); if (pw) pw.addEventListener('click', async () => { const neu = $('#pw-neu').value; if (neu !== $('#pw-neu2').value) return toast(t('passwoerter_ungleich'), 4000);
+    pw.disabled = true; try {
+    await api('/api/password', {old: $('#pw-alt').value, new: neu}); OFFKEY = null; await offKeyEnsure(neu); toast(t('passwort_geaendert')); $('#pw-alt').value = $('#pw-neu').value = $('#pw-neu2').value = ''; } catch (e) { toast(e.message, 4000); } finally { pw.disabled = false; } });
   const tms = $('#tm-state', main);
   if (tms) {
     // Time Machine: aktuellen Stand zeigen, ein Knopf schaltet um
@@ -15765,7 +15787,7 @@ const PLAN_FIELDS = {
     if (needs && Number.isNaN(v)) return {error: t('zahl_unlesbar', num.value.trim().slice(0, 40))};
     return {body: Object.assign(planBox(el), rule ? {method: sel.value, amount: needs ? numIn(num.value) : ''} : {increase: needs ? v : sel.value}), what, ask: true};
   },
-  loan: (el, n) => { const tr = el.closest('[data-loan]'), k = tr.dataset.loan; return {body: {loans: {[k]: planEntry(tr, (B().plan.loans || {})[k], el, n)}}, what: `${tr.dataset.name}: ${t('darlehensplan')}`}; },
+  loan: (el, n) => { const tr = el.closest('[data-loan]'), k = tr.dataset.loan; return {body: {loans: {[k]: planEntry(tr, (B().plan.loans || {})[k] || (B().plan.loans || {})[tr.dataset.was], el, n)}}, what: `${tr.dataset.name}: ${t('darlehensplan')}`}; },
   event: el => {
     const row = el.closest('.ev-row'); evShow(row);
     const r = evOf(row); return r.error ? r : {body: {event: r.event}, what: `${t('ev_ereignis')} ${r.event.text}`.trim()};
@@ -15878,7 +15900,7 @@ async function startRun(dry, freigabe, anchor) {
     try { S.STATUS = await api('/api/status'); } catch (e) { return setTimeout(poll, 1500); }
     statusMini();
     const rl = $('#run-live', $('#main'));
-    if (S.STATUS.service.running && tries++ < 300) { if (rl) { rl.disabled = true; $('span', rl).textContent = runStep(S.STATUS); } return setTimeout(poll, 1000); }
+    if (S.STATUS.service.running) { if (rl) { rl.disabled = true; $('span', rl).textContent = runStep(S.STATUS); } return setTimeout(poll, tries++ < 300 ? 1000 : 5000); }          // (as long as it takes: what the run before it said is not this one's result)
     const r = S.STATUS.last_result || {};
     toast(r.booked_count ? t('x_gebucht', r.booked_count) : ((r.warnings || [])[0] || r.text || t('abgleich_beendet')), 5000);
     await (anchor ? routeKeeping(anchor) : route());             // the bookings at once

@@ -1088,6 +1088,16 @@ class ReceiptLinks(unittest.TestCase):
         self.assertIn("MieteMärz", sheet); self.assertNotIn("nan", sheet.lower()); self.assertNotIn("inf<", sheet.lower()); self.assertIn("<v>1.5</v>", sheet)
         self.assertIn(">=1+1<", sheet); self.assertNotIn("<f>", sheet)      # a text, not a formula
 
+    def test_a_workbook_with_two_sheets_of_one_name_opens(self):
+        """Excel refuses a file with two sheets called alike -- it compares without case, and no name is longer than 31 characters."""
+        import excel, io, zipfile
+        long = "Wohnhaus an der langen Musterstraße"
+        wb = excel.workbook([excel.Sheet(n, ["A"], [[1]]) for n in ("Plan", "plan", "Plan (2)", long, long, "PLAN")])
+        with zipfile.ZipFile(io.BytesIO(wb)) as z:
+            names = re.findall(r'<sheet name="([^"]*)"', z.read("xl/workbook.xml").decode("utf-8"))
+        self.assertEqual(len(names), 6); self.assertEqual(len({n.lower() for n in names}), 6, names)
+        self.assertTrue(all(len(n) <= 31 for n in names), names); self.assertEqual(names[0], "Plan")
+
     def test_every_file_once_in_the_export_under_a_name_of_its_own(self):
         """Two receipts linked from outside whose files have the same name went into the export under one name: unpacked, only
         one of them was there. Every file is in the archive once, under a name of its own -- the one its line of the list
@@ -1641,6 +1651,21 @@ class LinkedDocuments(unittest.TestCase):
         with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
             no = re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1)
             self.assertIn("'/api/find'", no); self.assertIn("'/api/actions'", no)          # (nor what Kontor did: it holds the assistant's log)
+
+    def test_an_invoice_read_out_is_never_kept_offline(self):
+        """What Kontor reads out of an e-invoice (names, accounts, amounts) is the receipt itself: as little kept on the iPhone as the file."""
+        with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
+            self.assertIn("'/api/receipts/invoice'", re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1))
+
+    def test_what_the_offline_view_says_has_its_words(self):
+        """The service worker knows no language: it names the text's key, the page says it (app.js, api)."""
+        with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
+            said = set(re.findall(r"say: '(\w+)'", fh.read()))
+        with open(os.path.join(ROOT, "web", "i18n.js"), encoding="utf-8") as fh:
+            words = fh.read()
+        self.assertGreaterEqual(len(said), 2)
+        for key in said:
+            self.assertIn('"%s":[' % key, words)
 
     def test_files_are_never_kept_offline(self):
         """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") or a file Kontor makes (an

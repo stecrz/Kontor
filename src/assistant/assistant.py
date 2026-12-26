@@ -891,6 +891,7 @@ class Assistant:
         self.forgotten: Dict[str, dict] = {}           # notes just forgotten in a conversation, to bring back (memory only)
         self.offered: Dict[str, dict] = {}             # notes waiting for the user's click (a conversation with foreign text): memory only
         self.entry_lock = hooks.get("lock") or threading.RLock()      # an entry (or taking one back): checked and written in one go -- the lock the pages' own saves take
+        self.settings_lock = hooks.get("settings_lock") or threading.RLock()      # the settings read, changed and saved in one go: the lock of the pages' own saves
         self.page: dict = {}                           # the page on screen, as the browser last told it
         self._help: Dict[str, list] = {}
         self._help_ix: Optional[Tuple[str, Any]] = None      # the help's words for the search (by language)
@@ -924,16 +925,17 @@ class Assistant:
 
     def _loaded(self, model_id: str) -> None:
         """A model file has arrived: the first one is the one in use (a choice there is stays)."""
-        st = self.settings()
         if model_id in EMBED_IDS:                        # the model for finding by meaning: the notes get their embeddings now
             self.index_notes()
             return
         if model_id in SPEECH_IDS:                       # a model for dictating answers no questions
             return
-        if not st["model"] or st["model"] not in self.ai.models():
-            cfg = json.loads(json.dumps(self.app.config))
-            cfg["assistant"] = stored(dict(st, model=model_id))
-            self.app.save_config(cfg)
+        with self.settings_lock:
+            st = self.settings()
+            if not st["model"] or st["model"] not in self.ai.models():
+                cfg = json.loads(json.dumps(self.app.config))
+                cfg["assistant"] = stored(dict(st, model=model_id))
+                self.app.save_config(cfg)
 
     # -- settings and state ------------------------------------------------------------------------------------------------
     def settings(self) -> dict:
@@ -1227,6 +1229,39 @@ class Assistant:
         idle_minutes, sandbox, save_chats, memory, rights{...} ("read": figures, transactions and the page together),
         web_trusted{sources, hosts} (hosts: a list or a text of websites; one that is no website: refused, nothing saved),
         claude{model, per_day} (the model asked and the most questions a day)."""
+        with self.settings_lock:                         # (what a page or a sync saves meanwhile is not lost)
+            cur, new = self._changed(body)
+            cfg = json.loads(json.dumps(self.app.config))
+            cfg["assistant"] = stored(new)
+            self.app.save_config(cfg)
+        changed = sorted(k for k in new if new[k] != cur[k])
+        log.info("Assistant: settings changed (%s)", ", ".join(changed) or "nothing")
+        if "idle_minutes" in changed:
+            self.held = False                            # "never" chosen (anew): it starts at once (keep), even after a "Stop"
+            self._kept = None
+        if not new["enabled"] or any(k in changed for k in ("model", "context", "sandbox")):
+            self.stop_all()                              # runs anew with the next question (set to run all the time: at once, keep)
+        else:
+            if "speech" in changed:
+                self.speech.stop()                       # the other speech model with the next dictation
+            if "quick_model" in changed:                 # the other one (or none) for quick explanations: ready at once beside the model that answers
+                if self.quicker.proc is not None and self.quicker.model != self.quick_model(new):
+                    q = self.quick_job
+                    if q is not None and not q.done:
+                        self.stop(q.id, why="settings")
+                    self.quicker.stop()
+                self.quick_warm()
+        if "speech_start" in changed:
+            self.speech_warm()                           # ready at once from now on: started now
+        if not (new["enabled"] and new["rights"].get("transactions")):
+            self._tx_forget()                            # reading transactions (or the assistant) off: the embeddings of their texts go
+        if "meaning_paused" in changed:
+            self._index_pause(new["meaning_paused"])
+        self._ages()
+        return self.settings()
+
+    def _changed(self, body: dict) -> Tuple[dict, dict]:
+        """set: the settings as they are and as they become -- all checked, nothing saved."""
         cur = self.settings()
         new = json.loads(json.dumps(stored(cur)))        # a copy: nothing of the settings in use changes before all is checked
         for k in ("enabled", "model", "quick_model", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update", "meaning_paused"):
@@ -1266,34 +1301,7 @@ class Assistant:
             # chosen now: only one the settings offer (loaded, answers questions, fits beside the model of the chat) -- one chosen
             # before that no longer fits beside another model of the chat stays set, unused until it fits again (quick_model)
             raise ValueError(tr("s_ki_kurz_passt_nicht") if new["quick_model"] in self.ai.models() and new["quick_model"] not in SPEECH_IDS + EMBED_IDS else tr("s_ki_modell_fehlt"))
-        cfg = json.loads(json.dumps(self.app.config))
-        cfg["assistant"] = stored(new)
-        self.app.save_config(cfg)
-        changed = sorted(k for k in new if new[k] != cur[k])
-        log.info("Assistant: settings changed (%s)", ", ".join(changed) or "nothing")
-        if "idle_minutes" in changed:
-            self.held = False                            # "never" chosen (anew): it starts at once (keep), even after a "Stop"
-            self._kept = None
-        if not new["enabled"] or any(k in changed for k in ("model", "context", "sandbox")):
-            self.stop_all()                              # runs anew with the next question (set to run all the time: at once, keep)
-        else:
-            if "speech" in changed:
-                self.speech.stop()                       # the other speech model with the next dictation
-            if "quick_model" in changed:                 # the other one (or none) for quick explanations: ready at once beside the model that answers
-                if self.quicker.proc is not None and self.quicker.model != self.quick_model(new):
-                    q = self.quick_job
-                    if q is not None and not q.done:
-                        self.stop(q.id, why="settings")
-                    self.quicker.stop()
-                self.quick_warm()
-        if "speech_start" in changed:
-            self.speech_warm()                           # ready at once from now on: started now
-        if not (new["enabled"] and new["rights"].get("transactions")):
-            self._tx_forget()                            # reading transactions (or the assistant) off: the embeddings of their texts go
-        if "meaning_paused" in changed:
-            self._index_pause(new["meaning_paused"])
-        self._ages()
-        return self.settings()
+        return cur, new
 
     def set_web(self, body: dict) -> dict:
         """Your keys for the internet search (only from the Mac, see service.py) -- Tavily's for tier 3, your API key of
@@ -4425,7 +4433,7 @@ class Assistant:
                 errors.append("%s: %s" % (g.get("name"), "no transactions" if not ids else "more than 2000 transactions -- the user assigns these under %s" % tr("nav_zuordnen")))
                 continue
             tx = list(g.get("transactions") or [])
-            total_shown, rule = _num(g.get("sum")), None
+            total_shown, rule, more = _num(g.get("sum")), None, []
             if str(it.get("always") or "").lower() == "true":          # from now on, too: a rule Kontor runs itself after the click (App.rule_for)
                 got_rule = self.hooks["rule_for"](ids, path) if self.settings()["rights"]["rules"] else {"why": "right"}
                 rule = got_rule.get("rule")
@@ -4442,7 +4450,8 @@ class Assistant:
                 ids, tx = ids + [int(m["id"]) for m in more], tx + more
                 total_shown = round(total_shown + sum(m["amount"] for m in more), 2) \
                     if total_shown is not None and all(m["currency"] == (g.get("currency") or "EUR") for m in more) else (None if more else total_shown)
-            card = {"kind": "category", "title": str(g.get("name") or "")[:80], "sub": ", ".join(str(x) for x in (g.get("accounts") or [])[:3])[:120],
+            places = list(dict.fromkeys([str(x) for x in g.get("accounts") or []] + [str(m["account"]) for m in more if m.get("account")]))
+            card = {"kind": "category", "title": str(g.get("name") or "")[:80], "sub": ", ".join(places[:3])[:120] + (" +%d" % (len(places) - 3) if len(places) > 3 else ""),
                     "category": path, "count": len(ids), "sum": total_shown, **({"always": got_rule["said"]} if rule is not None else {}),
                     "rows": [{"label": t.get("date"), "text": str(t.get("purpose") or "")[:70], "new": _num(t.get("amount"))} for t in tx[:5]]}
             job = ctx["job"]
@@ -4464,6 +4473,9 @@ class Assistant:
                         note.append(tr("ki_e_regel_laeuft"))
                     except ValueError as e:                       # (too many rules, or it would enter more by now than the card said: the categories stand, the card says that there is no rule)
                         note.append(str(e))
+                    except Exception as e:                        # (a full disk, a file that does not open: the categories stand all the same -- never a card that failed over what it did)
+                        log.warning("Assistant: the rule of a card not kept: %s", type(e).__name__)
+                        note.append(tr("ki_e_regel_fehlt"))
                 total = sum(amounts[i] for i in did["ids"]) if all(isinstance(amounts.get(i), (int, float)) for i in did["ids"]) else None
                 return {"written": res.get("written", 0), "later": later, "left_as_they_are": skipped, "note": " · ".join(note),
                         "log": dict({"count": len(did["ids"])}, **({"sum": round(total, 2)} if total is not None else {}))}

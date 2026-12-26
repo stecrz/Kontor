@@ -2919,6 +2919,41 @@ class Privacy(unittest.TestCase):
         for q in ("Hildegard von Bingen", "Sommerfeld Physiker", "Abschlag Stromrechnung", "Sonderzahlung Steuer"):       # a counterparty as a whole, never word by word
             self.assertEqual(W.privacy_problem(q, idx), "", q)
 
+    def test_tenants_investments_and_the_books(self):
+        """Whoever stands in a lease, an investment or a company's open items is as much yours as an account's name; a street too, a town
+        or a line of every company's books is not."""
+        cfg = {"real_estate": [{"id": "o1", "name": "Haus", "leases": [{"id": "l1", "tenant": "Birgit Quittenbaum", "address": "Tannenhofgasse 14 b\n12345 Musterstadt", "contract": "MV-7731-K",
+                "payers": [{"name": "Jobcenter Fliederbusch", "iban": "DE02120300000000202051"}], "units": [{"name": "Dachstudio Kastanienau"}, {"name": "Laden"}],
+                "rents": [{"from": "2026-01", "net": 1431.5, "note": "Nachlass Schimmel Zirbelkamp"}]}]}],
+               "investments": [{"id": "i1", "name": "Solarpark Lindenmoor", "notes": "Berater Konrad Eibenschütz"}]}
+        books = {"books_items": [{"name": "Drechslerei Hollerbusch", "sum": 512.3, "items": [{"ref": "RG-88231-X", "v": 512.3}]}],
+                 "books_figures": [{"rows": [{"name": "Umsatzerlöse Inland", "v": 918273.0}]}]}
+        idx = W.own_index(None, cfg, {}, more=books)
+        for q in ("Birgit Quittenbaum", "Quittenbaum Schufa", "Tannenhofgasse 14 b", "Mieten Tannenhofgasse", "MV-7731-K", "Jobcenter Fliederbusch", "Dachstudio Kastanienau", "Miete 1431,50",
+                  "Solarpark Lindenmoor", "Drechslerei Hollerbusch Insolvenz", "RG-88231-X", "Umsatz 918273", "Forderung 512,30"):
+            self.assertTrue(W.privacy_problem(q, idx), q)
+        self.assertIn("DE02120300000000202051", idx["ibans"])
+        for q in ("Mietspiegel Musterstadt", "Umsatzerlöse Inland Bedeutung", "Laden Umsatzsteuer"):
+            self.assertEqual(W.privacy_problem(q, idx), "", q)
+
+    def test_addresses_letterheads_and_usual_words(self):
+        """A property's own address and what stands on an area's letters are yours too, a street however it is written; the usual words of a
+        lease or the name every new investment begins with block nothing."""
+        cfg = {"areas": [{"id": "a", "name": "Alpha", "letterhead": {"name": "Quastenberg Vermietung GbR", "street": "Kirschblütenweg 7", "management": "Erika Zirbelkamp und Horst Eibenschütz",
+                          "tax_number": "143/815/47110", "phone": "0891234567"}}],
+               "investments": [{"id": "i1", "name": "Neue Investition"}, {"id": "i2", "name": "New investment"}],
+               "real_estate": [{"id": "o1", "name": "Haus", "address": "Tannenhofallee 12, 12345 Musterstadt", "leases": [
+                   {"id": "l1", "tenant": "Birgit Quittenbaum", "address": "Fliederbuschstr. 12\n12345 Musterstadt", "contract": "Mietvertrag vom Januar 2020",
+                    "rents": [{"from": "2026-01", "net": 1431.5, "note": "Mieterhöhung nach Index"}]},
+                   {"id": "l2", "tenant": "Laden", "address": "Kastanienaustraße 3", "rents": []}]}]}
+        idx = W.own_index(None, cfg, {})
+        for q in ("Mietspiegel Tannenhofallee 12", "Tannenhofallee", "Gewerbemiete Fliederbuschstr. 12", "Gewerbemiete Fliederbuschstraße 12", "Fliederbuschstrasse", "Kastanienaustr. 3", "Kastanienaustraße",
+                  "Quastenberg Vermietung", "Kirschblütenweg 7 Gewerbesteuer", "Erika Zirbelkamp", "Horst Eibenschütz Insolvenz", "Steuernummer 143/815/47110"):
+            self.assertTrue(W.privacy_problem(q, idx), q)
+        for q in ("neue Grundsteuer Regeln", "neueste Zinsentscheidung EZB", "Investitionsabzugsbetrag", "investment tax act", "Mietvertrag Kündigungsfrist", "Mieterhöhung Kappungsgrenze",
+                  "Index Verbraucherpreise", "Inflation Januar 2026", "Mietspiegel Musterstadt"):
+            self.assertEqual(W.privacy_problem(q, idx), "", q)
+
     def test_an_amount_that_looks_like_a_year_or_has_one_decimal(self):
         idx = W.own_index(self.world(amounts=(1950.0, -234.5, 2024.0, 7.5)), {}, {})
         for q in ("Gehalt 1950 Euro netto", "Gehalt 1950", "Rente 1950 2025", "1950-2025", "Rente 1.950", "1 950 Euro", "1'950", "19/50", "1950 12", "EUR1950",

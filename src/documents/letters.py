@@ -339,6 +339,12 @@ def e_invoice(c: Dict[str, str], lease: dict) -> Optional[List[str]]:
     return einvoice.missing(c, lease) if lease["vat"] == "taxable" else None
 
 
+def statement_e_invoice(c: Dict[str, str], lease: dict, row: dict) -> Optional[List[str]]:
+    """The same for its service charge statement (row: its part of it) -- one without a single cost has no line, and an invoice
+    needs one: none then."""
+    return e_invoice(c, lease) if row["taxable"] and row["lines"] else None
+
+
 def rent_invoice(c: Dict[str, str], lease: dict, prop: dict, month: str, no: str, made: date, replaces: Optional[dict] = None,
                  fonts=None, logo=None) -> bytes:
     """The Dauermietrechnung of the lease from month on, number no, made on the day made -- replacing an earlier one where
@@ -431,12 +437,14 @@ def statement_advance(lease: dict, st: dict, made: date) -> Optional[dict]:
             "was_heating": before.get("heating") or 0.0}
 
 
-def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row: dict, no: str, made: date, fonts=None, logo=None) -> bytes:
+def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row: dict, no: str, made: date, fonts=None, logo=None,
+                      replaces: Optional[dict] = None) -> bytes:
     """The service charge statement of one lease (row: its part of st, service_charges.statement), number no, made on the day
     made: the period and the tenant's time in it, every cost with its total, its key with the building's total and the tenant's
     part, the tenant's share; the VAT where the landlord opted for it; the advances paid deducted, what is owed or refunded and
     by when; the shares of § 35a EStG for a home; a new advance where one was entered; with tax and everything it needs
-    (e_invoice), the same as XML goes along in it. ValueError where the company's details lack what it needs."""
+    (e_invoice), the same as XML goes along in it. replaces ({number, date}): the statement of the same period it corrects, named in
+    both. ValueError where the company's details lack what it needs."""
     if missing(c):
         raise ValueError("company")
     to = recipient(lease, P.HELVETICA[0] if fonts is None else fonts[0])
@@ -446,7 +454,7 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
     let.title("Betriebskostenabrechnung Nr. %s" % no)
     units = ", ".join(u["name"] for u in lease.get("units") or [] if u.get("name"))
     span = "%s – %s" % (_dm(st["from"]), _dm(st["to"], True))
-    structured = row["taxable"] and e_invoice(c, lease) == []
+    structured = statement_e_invoice(c, lease, row) == []
     own = "%s – %s (%d von %d Tagen)" % (_dm(row["from"]), _dm(row["to"], True), row["days"], row["period_days"]) if row["days"] < row["period_days"] else ""
     let.refs([("Bezug", "Mietvertrag" + (" " + lease["contract"] if lease.get("contract") else "") + " (Beginn %s)" % month_de(lease["start"])),
               ("Objekt", prop.get("address") or prop.get("name") or ""), ("Mieteinheiten", units), ("Abrechnungszeitraum", span),
@@ -457,8 +465,12 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
              "der Verteilerschlüssel mit seiner Gesamtmenge und Ihrem Anteil daran, und Ihr Betrag." +
              (" Nach Fläche, Einheiten und Personen verteilte Kosten tragen Sie für Ihren Nutzungszeitraum." if any(ln["timed"] for ln in row["lines"]) else ""),
              after=10)
+    if replaces:                                 # (which one it corrects: § 31 Abs. 5 UStDV)
+        let.para("Sie ersetzt die Betriebskostenabrechnung Nr. %s vom %s." % (replaces.get("number") or "", _dmy(replaces.get("date") or "")), after=10)
     tax = row["taxable"]
     rows, lines, shares, notes = [], [], [], ["Betriebskostenabrechnung für den Abrechnungszeitraum %s" % span + (", Ihr Nutzungszeitraum %s" % own if own else "")]
+    if replaces:
+        notes.append("Diese Betriebskostenabrechnung ersetzt die Nr. %s vom %s." % (replaces.get("number") or "", _dmy(replaces.get("date") or "")))
     for ln in row["lines"]:                     # (one line per kind of cost: two categories of one kind together)
         # (a category by its kind of § 2 BetrKV -- "other operating costs" by its own name: only what was agreed one by one counts)
         name = ln["name"] if (not str(ln["item"]).startswith("c:") or ln["kind"] == "17") and ln["name"] else NAMES_SC.get(ln["kind"], ln["name"])
@@ -477,7 +489,7 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
             name += " – Verbrauchskosten %s %%" % _de(ln["percent"], 0)
         unit = UNIT.get(ln["key"], ln.get("unit") or "")
         q = lambda v: "–" if v is None else (_de(round(v, 2), 0) + (" " + unit if unit else ""))   # (persons on average: 3,51)
-        key = {"area": "Fläche", "units": "Einheiten", "persons": "Personen", "consumption": "Verbrauch", "direct": "Einzelabrechnung"}[ln["key"]]
+        key = {"area": "Fläche", "units": "Einheiten", "persons": "Personen", "consumption": "Verbrauch", "direct": "direkt"}[ln["key"]]
         rows.append(([name, _de(ln["total"]), "", key, q(None if ln["key"] == "direct" else ln["base_total"]), q(ln["measure"]), _de(ln["amount"])], "row"))
         shares.append((name, "Gesamtkosten %s, %s" % (euro(ln["total"]), key) + ("" if ln["key"] == "direct" else ": Ihr Anteil %s von %s" % (q(ln["measure"]), q(ln["base_total"]))), ln["amount"]))
     rows.append((["Summe Ihrer Kosten" + (" (netto)" if tax else ""), "", "", "", "", "", _de(row["costs"])], "subtotal"))

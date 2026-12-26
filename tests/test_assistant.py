@@ -5777,7 +5777,7 @@ class Silences(unittest.TestCase):
                     q = L.Silence(sock, told, waits)
                     if waits:                                    # another answer first, of any length: never a sign of hanging
                         now[0] += 10 ** rnd.uniform(0, 4); self.assertFalse(q.hangs()); q.heard()
-                    batch, word, longest = 10 ** rnd.uniform(-1.3, 1.78), 10 ** rnd.uniform(-2, 0.3), 0.0
+                    batch, word, longest = min(60.0, 10 ** rnd.uniform(-1.3, 1.78)), 10 ** rnd.uniform(-2, 0.3), 0.0
                     for base in [batch] * rnd.randint(1, 12) + [word] * rnd.randint(0, 60):
                         gap = base * rnd.uniform(0.5, 3)
                         self.assertLess(gap, sock.limit)
@@ -7887,6 +7887,19 @@ class Categories(_Assist):
         self.assertEqual((st["state"], self.rules()), ("done", [])); self.assertIn("Keine Regel angelegt", st["text"])
         self.assertEqual([categorize.mm_of(t) for t in sorted((t for t in self.app.ledger.txs if t.name == "Bauhaus"), key=lambda t: t.booking_date)],
                          ["Haushalt / Werkzeug"] * 2 + [""])
+        self.a.take_back(card["id"], True); self.settled()
+        self.assertEqual(self.mm(), {""})
+
+    def test_a_rule_that_cannot_be_kept_leaves_what_was_entered(self):
+        """The disk fails at the rule: the categories stand, the card is done and says that there is no rule -- and is taken back whole."""
+        job, card, batch, _ = self.always()
+        def full(rule):
+            raise OSError(28, "No space left on device")
+        with mock.patch.dict(self.a.hooks, {"rule_keep": full}):
+            self.a.confirm(job, batch, True, None, True)
+            st = next(e for e in events(self.a, job) if e["type"] == "entry_state")
+        self.settled()
+        self.assertEqual((st["state"], self.rules(), self.mm()), ("done", [], {"Haushalt / Werkzeug"})); self.assertIn("Regel", st["text"])
         self.a.take_back(card["id"], True); self.settled()
         self.assertEqual(self.mm(), {""})
 

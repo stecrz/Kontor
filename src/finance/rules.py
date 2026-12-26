@@ -390,15 +390,20 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
     orphans = [t for t in loan_txs if id(t) not in claimed and any(
         _payment_id(m) is not None and _payment_id(m) not in ids for m in marks_in(t.purpose + " " + t.comment))]
     plain = [t for t in loan_txs if not has_mark(t.purpose + " " + t.comment)]
+    # booked already: by you, or by Kontor for the payment it replaced -- each booking and each payment once, as many as there can be;
+    # a payment you turned down ("Don't book") takes only what no other one needs: it must not swallow another's booking (that one
+    # would be booked a second time)
+    stands: Dict[int, Tx] = {}
+    down = lambda t: _skipped(skip, loan.uuid, MARK + "tx-%d" % t.id)
+    for turned in (False, True):
+        for t, x in _stand_ins([t for t in open_pay if down(t) == turned], [x for x in orphans + plain if id(x) not in claimed]):
+            claimed.add(id(x)); stands[id(t)] = x
     for t in open_pay:
         amount = round(-t.amount, 2)
         if abs(amount) < 0.005:
             continue
-        near = [x for x in orphans + plain if id(x) not in claimed and abs(x.amount - amount) < 0.005
-                and abs((x.booking_date - t.booking_date).days) <= SAME_PAYMENT_DAYS]
-        if near:                                         # booked already: by you, or by Kontor for the payment it replaced
-            x = min(near, key=lambda x: abs((x.booking_date - t.booking_date).days))
-            claimed.add(id(x)); res.booked.append(x)
+        if id(t) in stands:
+            res.booked.append(stands[id(t)])
             continue
         tag = MARK + "tx-%d" % t.id
         if _skipped(skip, loan.uuid, tag):
@@ -890,6 +895,49 @@ def _area_of(x, areas: Optional[Dict[str, dict]]) -> Optional[dict]:
         if any(y.uuid == x.uuid for y in area.get("leaves") or []):
             return area
     return None
+
+
+def _stand_ins(pays: List[Tx], booked: List[Tx]) -> List[Tuple[Tx, Tx]]:
+    """Which booking on the loan's account stands for which payment: the same amount, at most SAME_PAYMENT_DAYS apart -- as many
+    pairs as there can be, of those the ones fewest days apart. The nearest first would not do: of two instalments a week apart, each
+    booked six days later, the second would take the first one's booking and leave it to be booked again. In the order of their days
+    (crossing two pairs never brings them closer), run by run of days within reach of each other."""
+    out: List[Tuple[Tx, Tx]] = []
+    same: Dict[int, Tuple[List[Tx], List[Tx]]] = {}
+    for t in pays:
+        if abs(t.amount) >= 0.005:
+            same.setdefault(round(-t.amount * 100), ([], []))[0].append(t)
+    for x in booked:
+        if round(x.amount * 100) in same:
+            same[round(x.amount * 100)][1].append(x)
+    for ps, xs in same.values():
+        runs: List[Tuple[List[Tx], List[Tx]]] = []
+        last = None
+        for side, t in sorted([(0, t) for t in ps] + [(1, x) for x in xs], key=lambda e: (e[1].booking_date, e[0], e[1].id)):
+            if last is None or (t.booking_date - last).days > SAME_PAYMENT_DAYS:
+                runs.append(([], []))
+            runs[-1][side].append(t); last = t.booking_date
+        for a, b in runs:
+            if not a or not b:
+                continue
+            # best[i][j]: (pairs, less their days) of the first i payments and the first j bookings
+            best = [[(0, 0)] * (len(b) + 1) for _ in range(len(a) + 1)]
+            gap = lambda i, j: abs((b[j - 1].booking_date - a[i - 1].booking_date).days)
+            for i in range(1, len(a) + 1):
+                for j in range(1, len(b) + 1):
+                    best[i][j] = max(best[i - 1][j], best[i][j - 1])
+                    if gap(i, j) <= SAME_PAYMENT_DAYS:
+                        n, days = best[i - 1][j - 1]
+                        best[i][j] = max(best[i][j], (n + 1, days - gap(i, j)))
+            i, j = len(a), len(b)
+            while i and j:
+                if best[i][j] == best[i - 1][j]:
+                    i -= 1
+                elif best[i][j] == best[i][j - 1]:
+                    j -= 1
+                else:
+                    out.append((a[i - 1], b[j - 1])); i -= 1; j -= 1
+    return out
 
 
 def _transfer_pairs(cand: list, named: set, ends: Optional[Dict[Tuple[int, int], int]] = None) -> List[Tuple[Tx, Tx]]:
@@ -1592,7 +1640,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     a counter booking whose payment is gone or no longer of its amount is a note -- one whose payment moved to another day is
     not (the day may be yours, changed when you approved it)."""
     seen = seen or Seen()
-    shared = shared if shared is not None else {}
+    alone, shared = shared is None, shared if shared is not None else {}
     used, paid = shared.setdefault("used", set()), shared.setdefault("paid", set())
     res = RuleResult()
     i = int(c.get("i") or 0)
@@ -1680,7 +1728,6 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
         if m.id not in used and not any(x.startswith(COUNTER_TAG) or is_value_tag(x) for x in ms):
             free.setdefault(cents(m), []).append(m)
     todo = [t for t in originals if t.id not in done and (target.uuid, t.id) not in paid]
-    paid.update((target.uuid, t.id) for t in todo)
     gap = lambda m, t: abs((m.booking_date - t.booking_date).days)
 
     def pair(pool, days: int) -> set:
@@ -1698,12 +1745,15 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     # for it, up to COUNTER_MOVED_DAYS away -- else Kontor would propose it again and the amount would be there twice
     again = pair(gone, COUNTER_MOVED_DAYS)
     done |= again
-    for m in gone:
-        if m.id not in used:
-            res.warnings.append(tr("s_gb_original_weg") % (target.name, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount)))
+    shared.setdefault("gone", {}).update((m.id, (target.name, m)) for m in gone)
+    if alone:
+        res.warnings += counter_orphans(shared)
     # by hand or mirrored: a booking of the opposite amount without a counter booking's mark, the nearest pairs first
     hit = pair([m for ms in free.values() for m in ms], COUNTER_DAYS)
     covered = len(hit)
+    # taken care of: what counts here, or has its booking -- not a payment before this rule's "Buchen ab", which another rule
+    # (from an earlier day) may still ask for
+    paid.update((target.uuid, t.id) for t in todo if counts(t) or t.id in done or t.id in hit)
     n_open = 0
     for t in todo:
         if t.id in done or t.id in hit:
@@ -1728,6 +1778,13 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
               begin=start.isoformat() if isinstance(start, date) else start if start == "all" else None)
     res.preview.append(pv)
     return res
+
+
+def counter_orphans(shared: dict) -> List[str]:
+    """The counter bookings whose payment is gone from MoneyMoney and that no rule paired with another payment -- said once every
+    counter rule had its turn: the payment may have come back as one of another rule's."""
+    return [tr("s_gb_original_weg") % (name, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount))
+            for i, (name, m) in shared.get("gone", {}).items() if i not in shared["used"]]
 
 
 def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Optional[Dict[str, str]] = None,
@@ -1857,6 +1914,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
         shared: dict = {}                             # then counter bookings: what a mirror brings into a target is one there
         for c in cs:
             add(_review(plan_counter(ledger, c, today, config, skip | hold, edits, owner, seen, auto, shared), c))
+        total.warnings += [w for w in counter_orphans(shared) if w not in total.warnings]
         from valuation import chosen, order, stale_stakes, stakes_of
         ranks, circle = order(ledger, companies, areas)
         held = stakes_of(ledger, companies)

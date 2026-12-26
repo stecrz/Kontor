@@ -217,7 +217,7 @@ outside the user's areas (a company: its equity under financing; private: a comp
 under "Tilgung" counts as a loan taken up; "Nicht
   berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice also
   counts for the categories below without their own.
-- **Anlage** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (Kontor sees the counter-booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
+- **Anlage** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (Kontor sees the counter booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
   purchase), "fehlt – bitte wählen" (marked: a payment of the category, or of one below it, went nobody knows where), an asset
   account chosen (any asset of the user: a portfolio, a pension plan, a participation, a property – never a bank account or a
   loan), or "Kein Konto in MoneyMoney" (the category's money leaves the wealth Kontor sees). A choice also counts for the
@@ -249,7 +249,7 @@ names such categories too. A hint only: no figure changes by it.
 ### accounts.positions.recipients — Umschichtungen ohne Gegenbuchung
 Money arriving as a booking on none of the user's accounts, by recipient: payments under "Sparen & Anlegen", bookings
 without a category that Kontor recognised as such a move (a securities trade, a savings plan, a fixed deposit: Kategorie "ohne
-Kategorie, geschätzt" or the transfer category) and transfers without their counter-booking (until chosen: under Unklar in the
+Kategorie, geschätzt" or the transfer category) and transfers without their counter booking (until chosen: under Unklar in the
 cash flow). Per area (its name above when several): the open rows -- where the money went is unknown, or the
 account chosen takes none -- and, folded, "Zugeordnet (N)": rows with a target (found by Kontor or chosen). The
 pill "N offen" counts open rows of all areas. A recipient paid under several categories is open once one of them has

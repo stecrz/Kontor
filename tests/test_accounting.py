@@ -162,6 +162,12 @@ class Periods(unittest.TestCase):
                              ("August Müller GmbH", ("", "")), ("Jan Müller GmbH", ("2025-01", "2025-12")), ("Periode 10 bis 4", ("", "")), ("Monat Oktober, Periode 9", ("", "")), ("Stand 31.03.2026", ("", ""))):
             self.assertEqual(one("Geschäftsjahr 2025", beside), want, beside)
         self.assertEqual(one("Geschäftsjahr 01.07.2025 - 30.06.2026", "Monat Oktober"), ("2025-07", "2025-10")); self.assertEqual(one("Geschäftsjahr 01.07.2025 - 30.06.2026", "Q2"), ("", ""))
+        self.addCleanup(lambda: A._due.__dict__.clear())          # its company's business year begins in another month: "2025" alone may be either year
+        for first, want in ((1, ("2025-01", "2025-12", False)), (0, ("2025-01", "2025-12", False)), (7, ("", "", False))):
+            A._due.first = first
+            got = A._period(["Geschäftsjahr 2025"], [], "x.csv")
+            self.assertEqual((got["from"], got["to"], got["assumed"]), want, first)
+        A._due.__dict__.clear()
         for text, want in (("01-10/2026", ("2026-01", "2026-10")), ("01.-10.2026", ("2026-01", "2026-10")), ("1.-31.10.2026", ("2026-10", "2026-10")), ("001.2026 - 010.2026", ("2026-01", "2026-10"))):
             self.assertEqual([p[:2] for p in A.periods(text)], [want], text)
 

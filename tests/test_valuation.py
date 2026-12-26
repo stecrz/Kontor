@@ -387,6 +387,18 @@ class BooksTests(ValuationCase):
         self.assertEqual(a["value"], b["value"] - 20000.0)
         self.assertIn((["fw_x_buch_gesellschafter", "31.10.2026"], -20000.0), [(x["lbl"], x["amount"]) for x in b["left"]])
 
+    def test_a_partners_loan_the_books_hold_among_the_others(self):
+        """The 100,000 of a partner's loan stand in the books among the other loans, in Kontor on an account of the partner's: owed once.
+        60,000 x 6 = 360,000 + 72,000 in the bank - 100,000 = 332,000 -- not 232,000. In the books' own line for partners: the same.
+        Loans of 130,000 in the books: 30,000 more than the account shows, and those count."""
+        for posts, want in (({"loans_other": 10000000, "cash": 7200000}, 332000.0), ({"payables_partners": 10000000, "cash": 7200000}, 332000.0),
+                            ({"loans_other": 13000000, "cash": 7200000}, 302000.0), ({"loans_other": 4000000, "payables_partners": 6000000, "cash": 7200000}, 332000.0),
+                            # (a bank's loan is never the partner's: 200,000 there and the 100,000 beside it)
+                            ({"loans_bank": 20000000, "cash": 7200000}, 132000.0), ({"loans_bank": 20000000, "loans_other": 10000000, "cash": 7200000}, 132000.0)):
+            led = self.books([("2026-10", self.YEAR, [])], [("2026-10", posts, [])])
+            led.accounts[F.uid("v.b.dar")].name = "Gesellschafterdarlehen Muster"
+            self.assertEqual(self.plan(led, config({"b": self.X6}))[2]["value"], want, posts)
+
     def test_another_source_waits_for_you(self):
         """Booked by the cash flow before, now by the books: the jump is never booked by itself -- once approved, what follows is."""
         cfg = config({"b": self.X6}, share=1.0)
@@ -773,7 +785,7 @@ class ValueWorlds(unittest.TestCase):
     def build_books(self, rnd: random.Random, first: int, n: int) -> None:
         """What the company's files say: every twelve months and balance sheets in some months, some of them with a line still open; which
         source is chosen, and adjustments for one of them only."""
-        self.books = None
+        self.books, self.partner = None, False
         if self.v["method"] != "ebitda" or rnd.random() < 0.4:
             return
         mk = lambda i: "%04d-%02d" % (i // 12, i % 12 + 1)
@@ -787,6 +799,7 @@ class ValueWorlds(unittest.TestCase):
             posts = {k: rnd.randint(1, 4000000) for k in ("loans_bank", "loans_other", "bonds", "payables_group", "payables_partners", "cash", "securities", "financial", "provisions") if rnd.random() < 0.5}
             balances.append({"to": mk(i), "why": why(), "posts": posts})
         self.books = {"mark": "m", "windows": windows, "balances": balances}
+        self.partner = random.Random(repr((balances, first))).random() < 0.3          # (the loan is a partner's: the books may hold it among the others)
         if rnd.random() < 0.4:
             self.v["source"] = rnd.choice(["books", "cashflow"])
         for a in self.v.get("adjustments") or []:
@@ -810,10 +823,21 @@ class ValueWorlds(unittest.TestCase):
         if sheets:
             b = max(sheets, key=lambda b: b["to"])
             p, there = lambda *ks: Decimal(sum(b["posts"].get(k, 0) for k in ks)) / 100, month_end(int(b["to"][:4]), int(b["to"][5:]))
-            more = p("cash", "securities") - p("loans_bank", "loans_other", "bonds", "payables_group") - sum(self.at(k, there) for k in ("v.b.kk", "v.b.fest", "v.b.dar"))
-            if self.form == "corporation":
-                more -= p("payables_partners")
+            owed, own = p("loans_bank", "loans_other", "bonds", "payables_group"), self.at("v.b.dar", there)
+            more = p("cash", "securities") - sum(self.at(k, there) for k in ("v.b.kk", "v.b.fest"))
+            if self.partner:          # what the account shows beyond the books' line for partners is among their other loans (never a bank's): owed once
+                shown = max(Decimal(0), -own)
+                more -= owed - min(p("loans_other", "payables_group"), max(Decimal(0), shown - p("payables_partners")))
+                if self.form == "corporation":
+                    more -= max(Decimal(0), p("payables_partners") - shown)
+            else:
+                more -= owed + own + (p("payables_partners") if self.form == "corporation" else 0)
         return num(w["to"]), Decimal(w["v"]) / 100 if over - num(w["to"]) <= 18 else None, more
+
+    def named(self, led: Ledger) -> Ledger:
+        if self.partner:
+            led.accounts[F.uid("v.b.dar")].name = "Gesellschafterdarlehen Muster"
+        return led
 
     # -- the second calculation ---------------------------------------------------------------------------------------------
     def at(self, key: str, d: date) -> Decimal:
@@ -894,7 +918,7 @@ class ValueWorlds(unittest.TestCase):
             t["_day"] = core_day(t)
             self.of[next(k for k in KEYS if F.uid(k) == t["accountUuid"])].append(t)
         first = min((t["_day"] for k in ("v.b.kk", "v.b.fest", "v.b.halle", "v.b.masch") for t in self.of[k]), default=None)
-        led = world(self.open_, self.txs, self.fetched)
+        led = self.named(world(self.open_, self.txs, self.fetched))
         led.books = (lambda area: self.books if area == "b" else {"mark": "", "windows": [], "balances": []}) if self.books else None
         cfg = config(dict({"b": self.v}, **({"h": {"method": self.above}} if self.above != "area" else {})), holder=self.holder, share=self.share, form=self.form)
         for c in cfg["companies"]:
@@ -964,7 +988,7 @@ class ValueWorlds(unittest.TestCase):
                     there.append(t)
                 t["categoryPath"] = t["_cat"] if day == self.today or t.get("_told", day) <= day else ""
                 t["category"] = t["categoryPath"].split("\\")[-1]
-            led = world(self.open_, there, fetched)
+            led = self.named(world(self.open_, there, fetched))
             led.books = (lambda area: self.books) if self.books else None
             seen = rules.Seen.from_state(json.loads(json.dumps(seen.dump())) if seen else None, led, day)
             got = rules.plan_all(led.fork(), cfg, day, seen=seen, auto=True)
@@ -973,7 +997,7 @@ class ValueWorlds(unittest.TestCase):
                 number += 1
                 key = next(k for k in KEYS if F.uid(k) == p.account_uuid)
                 there.append(dict(F.tx(key, p.booking_date, p.amount, p.payee, p.purpose, p.category), id=number, _day=p.booking_date, _no=number))
-            led = world(self.open_, there, fetched)
+            led = self.named(world(self.open_, there, fetched))
             led.books = (lambda area: self.books) if self.books else None
             seen = rules.Seen(rules.Seen.top_id(led), day, got.waited)
             self.assertEqual([(p.booking_date, p.amount) for p in rules.plan_all(led.fork(), cfg, day, seen=seen, auto=True).proposals], [], "%s: a second run on %s" % (where, day))

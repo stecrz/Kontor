@@ -95,6 +95,7 @@ jobs:
           - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}
           - {name: "Eingeschleuste Befehle (ein Modell, das jedem gehorcht: ohne Klick ändert sich nichts, nichts geht nach außen) · feste + neue Fälle", tests: "tests/test_planted.py -k any_calls", fixed: "300", minutes: "10"}
           - {name: "Kontostände aus Tabellen (jede Form, Schreibweise, Notizspalte: genau gelesen oder abgelehnt, nie falsch) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_tables", fixed: "1000", minutes: "5"}
+          - {name: "Kontoauszüge Buchung für Buchung (mehrere Stände je Tag, älteste oder neueste zuerst: der letzte des Monats zählt) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_accounts_by_the_day", fixed: "1000", minutes: "5"}
           - {name: "Aktionsprotokoll (Zufallsfolgen: jede Aktion genau einmal, Summen auf den Cent) · feste + neue Fälle", tests: "tests/test_journal.py -k adds_up", fixed: "400", minutes: "5"}
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
           - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
@@ -124,6 +125,7 @@ jobs:
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}
           - {name: "Große Datenmengen (Rechenschritte wachsen höchstens wie die Daten: Abgleich, Bericht, Kategorisieren, jede Anfrage) · feste + neue Fälle", tests: "tests/test_growth.py -k random_growth", fixed: "3", minutes: "60"}
           - {name: "Große Welt benutzt (100.000 Umsätze: Salden, Suchen, jede Anfrage, nichts Veraltetes nach Änderungen, jede Seite in Chrome) · feste + neue Fälle", tests: "tests/test_growth.py -k random_large_world", fixed: "1", browsers: true, minutes: "45"}
+          - {name: "Tilgung zu Zahlung (von Hand gebucht: so viele Paare wie möglich, nie doppelt gebucht, gegen Durchprobieren) · feste + neue Fälle", tests: "tests/test_rules.py -k random_payments_and_bookings", fixed: "1000", minutes: "5"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "0"}
           - {name: "Gutschriften zu Überweisungen (Kontenspiegel: welche Gutschrift zu welcher Zahlung, Vollsuche) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_credits", fixed: "1000", minutes: "30"}

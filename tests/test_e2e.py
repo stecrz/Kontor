@@ -408,6 +408,29 @@ class CoreTests(unittest.TestCase):
         self.assertFalse([p for p in r["proposals"] if p["kind"] == "mirror"])
         self.assertEqual(self.store.load("state.json")["seen"]["waited"], [])
 
+    def test_what_waited_keeps_waiting_after_the_switch_to_automatic(self):
+        """Booking with approval for weeks, then fully automatically: what Kontor had proposed until then (among it what you had
+        deleted or left on purpose) is not booked on its own -- only what arises from then on; approved, it still is."""
+        cfg = core.merged_config(self.store.load("config.json")); cfg["dry_run"] = True
+        self.store.save("state.json", {})
+        txs = MockBridge.state["txs"]
+        go = lambda day: core.run_once(self.store, cfg, day, dry=cfg["dry_run"], force=True, bridge_factory=MockBridge)
+        made = lambda: [t for t in txs if "#kontor-" in (t.get("purpose") or "") and "#kontor-wert-" not in t["purpose"]]          # (a value adjustment is always today's difference)
+        self.assertEqual(go(TODAY - timedelta(days=5))["status"], "ok")
+        rate = [t for t in F.ga_transactions(TODAY) if t["amount"] == -6000.0][-1]
+        txs.append(dict(rate, id=990001, bookingDate=rate["bookingDate"] + timedelta(days=1)))          # (came while Kontor asked: proposed)
+        waits = {p["tag"] for p in go(TODAY - timedelta(days=4))["proposals"] if not p["tag"].startswith("#kontor-wert-")}
+        self.assertTrue(waits); self.assertEqual(made(), [])
+        cfg["dry_run"] = False
+        r = go(TODAY - timedelta(days=3))
+        self.assertEqual((made(), {p["tag"] for p in r["proposals"]} >= waits), ([], True))
+        self.assertNotIn("asked_first", self.store.load("state.json"))
+        # from now on on its own: a new instalment is booked, what waited still waits
+        txs.append(dict(rate, id=990002, bookingDate=rate["bookingDate"] + timedelta(days=2)))
+        r = go(TODAY)
+        self.assertEqual([t["amount"] for t in made() if "990002" in t["purpose"]], [6000.0])
+        self.assertFalse([t for t in made() if any(w in t["purpose"] for w in waits)])
+
     def test_counter_booking_waits_also_fully_automatic(self):
         """Booking fully automatically: a new payment of your partner with a counter rule is never booked on its own -- it waits
         as a proposal (new, not older), also while other bookings are approved; approved, exactly it is written, once."""
@@ -939,6 +962,28 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn("Stadtbank Kontokorrent", txt); self.assertIn("Konto", txt)
         self.assertNotIn("1234567", txt)
 
+    def test_the_diagnostics_file_names_nobody(self):
+        """Without names the settings are only their form: tenants, addresses, notes, partners, amounts -- in any setting, a new
+        one too -- are not in it; what a run says only as how many."""
+        cfg = core.merged_config(self.store.load("config.json"))
+        secret = ["Erika Beispiel", "Handelsweg 5", "Geheime Notiz", "Parkweg", "Müller Beteiligung", "4711.13", "815.42", "Neue Einstellung", "erika@example.org", "Tante Hilde"]
+        said = "Verweigert: „Erbengemeinschaft / Darlehen Tante Hilde“ ist kein Offline-Konto."
+        cfg["real_estate"] = [{"id": "p1", "name": "Parkweg", "category": "Vermietung / Parkweg", "leases": [
+            {"id": "l1", "tenant": "Erika Beispiel", "address": "Handelsweg 5", "rents": [{"from": "2026-01", "net": 4711.13}], "note": "Geheime Notiz", "email": "erika@example.org"}]}]
+        cfg["investments"] = [{"id": "iv1", "name": "Müller Beteiligung", "notes": "Geheime Notiz"}]
+        cfg["tax"]["penalties"] = {"Erika Beispiel": 815.42}
+        cfg["something_new"] = {"Neue Einstellung": "Erika Beispiel", "x": ["Handelsweg 5", 4711.13]}
+        self.store.save("state.json", {"last_run": {"status": "ok", "warnings": ["Miete von Erika Beispiel fehlt: 4711.13"], "text": said, "error": said, "time": "2026-11-04 10:00"},
+                                       "history_source": [{"time": "2026-11-04 10:00", "dry_run": False, "written": 1, "proposals": 2, "error": said}]})
+        st = {"version": "x", "last_result": {"warnings": ["Erika Beispiel"], "proposals": [{"name": "Erika Beispiel"}], "status": "error", "text": said},
+              "receipts": {"folder": "/x/Erika Beispiel"}, "moneymoney": {"running": True, "problem_text": {"time": "2026-11-04 10:00", "text": said}}}
+        txt = core.diagnose(self.store, self.dir, cfg, st, mask_names=True)
+        self.assertEqual([s for s in secret if s in txt], [])
+        for kept in ('"interval_minutes": 30', '"kind": "company"', '"warnings": 1', '"status": "error"', '"time": "2026-11-04 10:00"', '"written": 1', '"running": true', '"form": "asset_partnership"'):
+            self.assertIn(kept, txt)
+        named = core.diagnose(self.store, self.dir, cfg, st, mask_names=False)
+        self.assertIn("Erika Beispiel", named); self.assertEqual(named.count("Tante Hilde"), 5)
+
     def test_update_check_offline(self):
         info = updates.check("stecrz/Kontor")
         self.assertIn("current", info)
@@ -1458,6 +1503,25 @@ class IncrementalReadTests(unittest.TestCase):
     def setUp(self):
         reset_mock(); patch_today()
         self.cfg = core.merged_config(config_for_test("/tmp/kontor-belege-test"))
+
+    def test_a_day_of_value_or_a_reference_changed_is_a_change(self):
+        """The bank corrects only the day of value or the end-to-end reference: another state of MoneyMoney -- the figures follow."""
+        led = core.fetch(MockBridge(True), core.merged_config({}), TODAY)
+        was, t = core.fingerprint(led), next(t for t in led.txs if t.booked)
+        old, t.value_date = t.value_date, date(2020, 1, 1); self.assertNotEqual(core.fingerprint(led), was); t.value_date = old
+        old, t.e2e = t.e2e, "NEU-4711"; self.assertNotEqual(core.fingerprint(led), was); t.e2e = old
+        self.assertEqual(core.fingerprint(led), was)
+
+    def test_texts_kept_between_are_of_the_language(self):
+        """What Kontor keeps of an unchanged state is kept per language: changed to English, no German text stays."""
+        import i18n
+        led = core.fetch(MockBridge(True), core.merged_config({}), TODAY)
+        said = lambda: core._cached(led, "x", ("k",), lambda: i18n.tr("s_monatsstaende"))
+        try:
+            de = said(); i18n.set_lang("en"); en = said()
+            self.assertNotEqual(de, en); self.assertEqual(en, i18n.tr("s_monatsstaende"))
+        finally:
+            i18n.set_lang("de")
 
     def test_merge_equals_full_read(self):
         from datetime import datetime as dt
@@ -2488,6 +2552,7 @@ class AppTests(_AppBase):
         code, w = self.call("/api/categories/written"); by = {x["id"]: x for x in w["items"]}
         self.assertEqual((w["total"], self.call("/api/categories/unassigned")[1]["written"]), (2, 2))
         self.assertEqual((by[ids[0]]["old"], by[ids[0]]["new"], by[ids[0]]["undo"], by[ids[0]]["name"]), ("", "Haushalt / Garten", True, "Bauhaus"))
+        self.assertEqual({x["currency"] for x in w["items"]}, {"EUR"})                # (the page writes the amount in the account's own)
         self.assertEqual(w["items"][0]["id"], ids[0]) if w["items"][0]["time"] != w["items"][1]["time"] else None
         # taken back (several at once): MoneyMoney's default category again (there was none); a transaction changed there stays
         raw1 = next(t for t in MockBridge.state["txs"] if t["id"] == ids[1]); raw1["categoryPath"] = raw1["category"] = "Haushalt\\Garten"
@@ -6052,6 +6117,14 @@ class ImmoEngineTests(unittest.TestCase):
                 self.assertLess(first["result"], 0); self.assertEqual(first["distribution"], first["tax"] if kind == "refund" else 0.0)
                 self.assertNotEqual(first["tax"], 0.0)
 
+    def test_extra_repayments_without_a_month_begin_with_the_loan(self):
+        """An amount a month without "from": from the first instalment on, not never -- the same as with the first month entered."""
+        import realestate
+        base = {"name": "Test", "purchase_price": 500000, "transfer_date": "2026-05-01", "horizon_years": 3, "rent": {"net_rent_month": 2000}}
+        loan = {"name": "Bank", "amount": 400000, "interest_percent": 3.6, "initial_repayment_percent": 2.4, "settlement": "monthly", "special_repayment_month": 500}
+        a, b = (realestate.berechne(dict(base, loans=[dict(loan, **more)]), TODAY)["months"] for more in ({}, {"special_repayment_from": "2026-05"}))
+        self.assertEqual([m["special_repayment"] for m in a[:3]], [-500.0] * 3); self.assertEqual(a, b)
+
     def test_loan_variants_and_hints(self):
         import realestate
         base = {"name": "Test", "purchase_price": 500000, "transfer_date": "2026-05-01", "horizon_years": 12, "building_share_percent": 80,
@@ -9564,6 +9637,48 @@ class FeatureTests(_AppBase):
             self.assertIsInstance(self.app.config["receipts"]["folder"], str)
             for page in ("/api/status", "/api/remote", "/api/config", "/api/receipts"):
                 self.assertEqual(self.call(page)[0], 200, (page, odd))
+
+    def test_every_file_of_kontors_folder_is_known_by_name(self):
+        """Uninstalling and starting anew take away only files Kontor knows by name: a new one of the store that the list lacks
+        would stay behind, with your data in it."""
+        import service as MA
+        others = {"news.json", "models.json", "runtime.json", "runtime-bad.json", ".hardened.json",          # (in the folder of the models)
+                  "read.json", ".mac_app_build.lock", "index.lock"}                                          # (an ending; of building the app; git's)
+        names = set()
+        for f in program.files():
+            with open(f, encoding="utf-8") as h:
+                names |= set(re.findall(r'"([\w.-]+\.(?:json|bin|log|lock|key))"', h.read()))
+        self.assertIn("receipt-auto.json", names)
+        self.assertEqual(sorted(n for n in names - others if not MA._KONTOR_FILE.fullmatch(n)), [])
+        for n in ("receipt-auto.json.enc", "receipt-hints.json.enc", "safety.json"):
+            self.assertTrue(MA._KONTOR_FILE.fullmatch(n), n)
+
+    def test_changes_at_once_are_all_kept(self):
+        """Two windows (or a page and the assistant) saving at the same moment, each another thing: none is lost."""
+        self.login(); self.run_and_wait()
+        code, r = self.call("/api/properties", {"action": "create", "name": "Parkweg"}); self.assertEqual(code, 200, r)
+        pid, errors, slow = r["property"]["id"], [], self.app.save_config
+
+        def save(cfg):
+            time.sleep(0.02)          # (between reading and saving: where the other's change was lost)
+            return slow(cfg)
+        jobs = [("/api/properties", {"action": "create", "name": "Haus %d" % i, "wait": False}) for i in range(4)]
+        jobs += [("/api/investments", {"action": "create", "name": "Anteil %d" % i, "wait": False}) for i in range(4)]
+        jobs += [("/api/properties", {"action": "update", "id": pid, "notes": "Notiz", "wait": False}), ("/api/investments", {"action": "hide", "account": F.uid("priv.depot") + " | Depot", "wait": False})]
+
+        def one(path, body):
+            code, r = self.call(path, body)
+            if code != 200:
+                errors.append((path, code, r))
+        with mock.patch.object(self.app, "save_config", save):
+            ts = [threading.Thread(target=one, args=j) for j in jobs]
+            [t.start() for t in ts]; [t.join(60) for t in ts]
+        self.assertEqual(errors, [])
+        cfg = self.app.config
+        self.assertEqual(sorted(x["name"] for x in cfg["real_estate"] if x["name"].startswith("Haus")), ["Haus %d" % i for i in range(4)])
+        self.assertEqual(sorted(x["name"] for x in cfg["investments"] if x["name"].startswith("Anteil")), ["Anteil %d" % i for i in range(4)])
+        self.assertEqual(len({x["id"] for x in cfg["real_estate"]}), len(cfg["real_estate"])); self.assertEqual(len({x["id"] for x in cfg["investments"]}), len(cfg["investments"]))
+        self.assertEqual((next(x for x in cfg["real_estate"] if x["id"] == pid)["notes"], len(cfg["investments_hidden"])), ("Notiz", 1))
 
     def test_a_backup_never_writes_into_moneymoney(self):
         """A category that still waited to be written into MoneyMoney when the backup was made does not come back as waiting:
@@ -20616,6 +20731,48 @@ class LockEmptiesTest(unittest.TestCase):
         for n in ("S", "AS", "UMS", "KB_EFF", "AP", "BOOK", "KZ", "OFFKEY", "TYPED", "QK", "CTX", "CFG_DRAWN"):
             self.assertIn(n, real)
         self.assertEqual(sorted(set(self.NO_DATA) - set(real)), [], "named as holding no data, but no part of the page any more")
+
+    def test_late_and_refused_answers_leave_the_page_right(self):
+        """A save refused while Kontor locked does not stop the ones after it; offline a download says so; what is loading for another
+        property is not thrown away; a deleted area's company goes with the next save of the rules; the open history drawn anew in the
+        background does not swallow a click on another account."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = PageLogicBrowserTest._open(self)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); PageLogicBrowserTest._sign_in(pg, first=True)
+                pg.goto(url + "#accounts/rules"); pg.wait_for_selector("#companies"); quiet(pg)
+                got = pg.evaluate("""async () => { const real = window.api, cfg = S.CFG, sent = [];
+                    S.CFG = null; await invSave('investment:x', c => ({name: c.name})).catch(() => {}); S.CFG = cfg;
+                    window.api = async (p, b) => { sent.push(b && b.name); throw new Error('nein'); };
+                    try { await invSave('investment:x', {name: 'Neu'}); } finally { window.api = real; } return sent; }""")
+                self.assertEqual(got, ["Neu"])
+                got = pg.evaluate("""async () => { const real = window.fetch; window.fetch = async () => new Response(JSON.stringify({say: 'off_nicht_da'}), {status: 503, headers: {'Content-Type': 'application/json'}});
+                    try { await downloadBy(document.createElement('button'), '/api/x.xlsx'); } finally { window.fetch = real; } return document.body.innerText.includes(t('off_nicht_da')); }""")
+                self.assertTrue(got)
+                got = pg.evaluate("""async () => { const real = window.api, was = {sub: S.sub, pid: NK.pid, st: NK.st}; S.sub = 'B'; NK.pid = 'A'; NK.st = 'A alt'; NK.seq = 5;
+                    window.api = async () => ({charges: {period: '2026-01'}}); let after = 0;
+                    try { await nkAct({id: 'A'}, {action: 'x'}, () => { after++; }); return [NK.st, after]; } finally { window.api = real; S.sub = was.sub; NK.pid = was.pid; NK.st = was.st; } }""")
+                self.assertEqual(got, ["A alt", 1])
+                got = pg.evaluate("""() => { const was = S.CFG.companies, b = S.CFG.areas.find(b => ![...document.querySelectorAll('#companies .co-card')].some(c => c.dataset.b === String(b.id)));
+                    S.CFG.companies = [...(was || []), {area: 'weg', counterparty: 'Alte GmbH'}, {area: b.id, counterparty: 'Behalten'}];
+                    try { return collectRules().companies.map(c => c.counterparty).filter(x => ['Alte GmbH', 'Behalten'].includes(x)); } finally { S.CFG.companies = was; } }""")
+                self.assertEqual(got, ["Behalten"])
+                pg.evaluate("u => openHistDrawer(u)", F.uid("priv.giro")); pg.wait_for_selector("#drawer.open #h-svg")
+                got = pg.evaluate("""async ([a, b]) => { const real = window.api, gate = {}; const wait = u => new Promise(r => { gate[u] = r; });
+                    window.api = async p => { const u = p.includes(a) ? 'a' : 'b'; await wait(u); return real(p); };
+                    try { const click = openHistDrawer(b), again = openHistDrawer(a, undefined, true); gate.b(); await click; const one = HD.uuid === b; gate.a(); await again; return [one, HD.uuid === b]; } finally { window.api = real; } }""",
+                                  [F.uid("priv.giro"), F.uid("priv.depot")])
+                self.assertEqual((got, errors), ([True, True], []))
+                b.close()
+        finally:
+            PageLogicBrowserTest._close(self, d, app, srv)
 
     def test_every_part_is_emptied(self):
         try:

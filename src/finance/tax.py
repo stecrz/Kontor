@@ -30,7 +30,7 @@ from functools import cache, lru_cache
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, PARTNERSHIPS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, _is_cost
+from report import ASSET_ROLES, COST_WORDS, PARTNERSHIPS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, pays_vat, row_names, _RENT_ZINS, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 import depreciation
@@ -146,9 +146,10 @@ def recurring(day: date, others: List[date], count: Optional[int] = None) -> boo
     return (len(others) if count is None else count) >= 2 and any(lo <= g <= hi for g in gaps for lo, hi in RHYTHMS[:2])
 
 
-def turn_suggestion(day: date, arrears: bool, others: List[date], refs: List[Tuple[int, int]]) -> Optional[Tuple[int, str, str]]:
+def turn_suggestion(day: date, arrears: bool, others: List[date], refs: List[Tuple[int, int]], extended: bool = False) -> Optional[Tuple[int, str, str]]:
     """Kontor's proposal for a recurring payment at the turn of the year: (the year it belongs to, why, the month named) -- or
-    None where it belongs to the year it was paid in (then it is no case)."""
+    None where it belongs to the year it was paid in (then it is no case). extended: a VAT return's payment with the permanent
+    extension -- due by 10 January is November's (December's only by 10 February: no case)."""
     y, side = day.year, turn_side(day)
     if side == "dec":
         if refs:
@@ -166,7 +167,8 @@ def turn_suggestion(day: date, arrears: bool, others: List[date], refs: List[Tup
     if side == "jan":
         if refs:
             if all(r <= (y - 1, 12) for r in refs):            # paid for last year: a case only when due at its end (interest)
-                return (y - 1, "text", "%04d-12" % (y - 1)) if arrears and max(refs) == (y - 1, 12) else None
+                due = (y - 1, 11 if extended else 12)
+                return (y - 1, "text", "%04d-%02d" % due) if arrears and max(refs) == due else None
             if all(r >= (y, 1) for r in refs):
                 return None
         if not arrears:
@@ -323,8 +325,8 @@ def _penalties(rows: List[Tuple[Tx, str, str]], st: dict, rental: Callable[[str,
 
 
 def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tuple[str, str], bool], pos_map: Dict[str, str],
-          rental: Callable[[str, float], Optional[Tuple[str, str, str]]]) -> Tuple[Dict[int, int], List[dict]]:
-    """The payments of one entity at a turn of the year (22.12.-10.01.) that may belong to the other year: each with Kontor's
+          rental: Callable[[str, float], Optional[Tuple[str, str, str]]], extended: bool = False) -> Tuple[Dict[int, int], List[dict]]:
+    """The payments of one entity (extended: it has the VAT's permanent extension) at a turn of the year (22.12.-10.01.) that may belong to the other year: each with Kontor's
     proposal (always the other year), your choice (for it alone, or for its series as a rule) and the year it counts in. Returns (transaction id -> the
     year it counts in, where that is not the year it was paid in; the list for the page). A proposal alone moves nothing."""
     if kind not in TURN_FORMS:
@@ -362,8 +364,10 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
         others = around(series[key], day)
         sug = None
         if recurring(day, others, len(series[key]) - 1):
-            arrears = what == "interest" or any(w in (path + " " + t.text).lower() for w in ARREARS_WORDS)
-            sug = turn_suggestion(day, arrears, others, period_refs(t.purpose + " " + t.booking_text, day))
+            said = _RENT_ZINS.sub(r"\1e", (path + " " + t.text).lower())             # ("Mietzins Januar" is rent, paid in advance)
+            arrears = what == "interest" or any(w in said for w in ARREARS_WORDS)
+            sug = turn_suggestion(day, arrears, others, period_refs(t.purpose + " " + t.booking_text, day),
+                                  extended and what == "cat" and pays_vat(path, t.name, t.text))
         chosen = chosen_year(t, side, st)
         rule = rules.get((key, side))
         if sug is None and chosen is None and rule is None:
@@ -388,6 +392,7 @@ def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_ca
     nowhere; and the accounts in another currency (their amounts are not added to euros: Kontor does not convert -- named, so the
     page says so). The tax evaluation's and the VAT return's (vat.py) one source."""
     leaf_ids = {a.uuid for a in leaves}
+    names = row_names(leaves)                             # (two loans of one name: told apart by their path, as in the cash flow)
     own_ibans = {a.iban.replace(" ", "").upper() for a in leaves if a.iban}
     fx = [a for a in leaves if foreign_currency(a) and not a.portfolio and roles.get(a.uuid) not in ASSET_ROLES]
     fx_ids = {a.uuid for a in fx}
@@ -408,9 +413,9 @@ def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_ca
             continue
         if role in ("liabilities", "receivables"):
             if is_penalty(t.text):
-                rows.append((t, "penalty", acc.name))
+                rows.append((t, "penalty", names[acc.uuid]))
             elif _is_cost(t, cost_words):
-                rows.append((t, "interest", acc.name))
+                rows.append((t, "interest", names[acc.uuid]))
             continue
         if role in ASSET_ROLES:
             continue          # Wertbuchungen sind keine Einkuenfte
@@ -684,6 +689,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     roles = roles if roles is not None else account_roles(ledger, config)
     rules = year_rules(st)
     all_years = {t.booking_date.year for t in ledger.txs if t.booked} | {today.year}
+    import vat as vat_mod
     work = []
     for e in ents:
         leaves = [a for a in e["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
@@ -701,7 +707,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         e["aside"] = {i for i, c in held.items() if c != "let"}
         # the turn of the year: the year each payment counts in, where you chose another than the one it was paid in (a charge
         # paid once recurs in no series)
-        tax_year, turn = _turn(e["kind"], [r for r in rows if r[0].id not in held], st, rules, pos_map, rental)
+        tax_year, turn = _turn(e["kind"], [r for r in rows if r[0].id not in held], st, rules, pos_map, rental,
+                               bool((vat_mod.settings(config, e["id"]) or {}).get("extension")))
         if e["kind"] in TURN_FORMS:
             ent["turn"] = turn
         by_year: Dict[int, List[Tuple[Tx, str, str]]] = defaultdict(list)
@@ -712,7 +719,6 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     years = list(range(min(all_years), max(all_years) + 1))      # (a year without any booking between them too: its AfA counts)
     out["years"] = years
     no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
-    import vat as vat_mod
     # each property's register once, over all areas; its AfA (and upkeep spread) counts in the area that owns it
     rows_c: Optional[Dict[int, List[dict]]] = defaultdict(list) if charges is not None else None
     regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod, rows_c)
@@ -817,8 +823,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                             o["kinds"][tr("dep_tax_82b")] -= ry["spread"]
             # Schuldzinsen den Objekten zuordnen
             obj_names = list(objekte.keys())
+            loan_ids = {n: u for u, n in row_names(leaves).items()}
             for loan_name, amt in schuldzinsen.items():
-                loan_uuid = next((a.uuid for a in leaves if a.name == loan_name), None)
+                loan_uuid = loan_ids.get(loan_name)
                 target = loan_obj.get(loan_uuid)
                 if target is None and len(obj_names) == 1:
                     target = obj_names[0]
@@ -845,7 +852,10 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 afa_quelle = ""
                 a = afa_cfg.get(name)
                 if isinstance(a, dict) and a.get(str(y)) not in (None, ""):
-                    afa_val = float(a.get(str(y)) or 0.0); afa_quelle = "manual"
+                    try:
+                        afa_val = float(a.get(str(y)) or 0.0); afa_quelle = "manual"
+                    except (TypeError, ValueError):       # (no number: as if nothing was entered)
+                        afa_val = 0.0
                 elif a is not None and not isinstance(a, dict):
                     try:
                         afa_val = float(a); afa_quelle = "manual"

@@ -138,7 +138,7 @@ GENERIC = {"bank", "banken", "sparkasse", "volksbank", "konto", "konten", "girok
            # MoneyMoney's usual categories: a category of this name alone blocks nothing
            "lebensmittel", "freizeit", "mobilitaet", "auto", "tanken", "kleidung", "gesundheit", "versicherungen", "wohnen", "nebenkosten", "strom",
            "internet", "telefon", "bildung", "reisen", "urlaub", "restaurant", "sport", "spenden", "geschenke", "einkommen", "einnahmen", "ausgaben",
-           "kinder", "gebuehren", "umbuchung", "umbuchungen", "transfer", "abonnements", "medien", "drogerie", "essen", "trinken", "kultur",
+           "kinder", "gebuehren", "neue", "investition", "investitionen", "investment", "investments", "umbuchung", "umbuchungen", "transfer", "abonnements", "medien", "drogerie", "essen", "trinken", "kultur",
            "einkaufen", "shopping", "haustiere", "arbeit", "beruf", "sonstige", "allgemein", "privatentnahme", "kapitalertraege", "dividenden",
            "erstattung", "erstattungen", "food", "travel", "health", "insurance", "salary", "rent", "utilities", "other", "misc"}
 # ... nor do these in a date of your own under Fristen & Termine (folded like the above): what one is usually about
@@ -146,6 +146,9 @@ DATE_WORDS = {"termin", "termine", "frist", "fristen", "kuendigung", "kuendigen"
               "zahlen", "bezahlen", "pruefen", "abgeben", "abgabe", "einreichen", "erneuern", "jaehrlich", "monatlich", "januar", "februar", "april", "august", "september",
               "oktober", "november", "dezember", "grundsteuer", "gewerbesteuer", "umsatzsteuer", "einkommensteuer", "koerperschaftsteuer", "steuererklaerung", "steuerbescheid",
               "jahresabschluss", "bilanz", "gesellschafterversammlung", "eigentuemerversammlung", "versammlung", "wartung", "heizung", "notar", "notartermin", "steuerberater"}
+# ... nor these in a lease's name or the note beside a rent
+LEASE_WORDS = DATE_WORDS | {"mietvertrag", "mietvertraege", "gewerbemietvertrag", "mieter", "mieterin", "vermieter", "mieterhoehung", "erhoehung", "index", "indexmiete", "staffel",
+                            "staffelmiete", "anpassung", "mietanpassung", "vorauszahlung", "vorauszahlungen", "neuvermietung", "nachtrag", "monat", "maerz", "gewerbe", "stellplatz"}
 # legal forms and what goes with them: left out when a name is compared (Beispiel GmbH = Beispiel; Müller und Söhne = Müller u. Söhne)
 LEGAL = {"gbr", "egbr", "gmbh", "mbh", "kg", "ug", "ag", "e", "v", "ev", "ohg", "se", "kgaa", "co", "haftungsbeschraenkt", "partg", "partgmbb",
          "eg", "ek", "inc", "ltd", "llc", "plc", "sa", "sarl", "bv", "nv", "und", "i", "gr", "gruendung", "u", "and", "cie"}
@@ -513,7 +516,8 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
       amounts  in cents: transactions, balances and every figure of the saved report -- balance sheets, cash flow, planning,
                tax, depots, the calculations of your properties with what you typed into them -- and of the rules.
     more: anything else the model can read that is in none of these (the bookings waiting for approval, older balances):
-    lists and tables of plain values -- every amount in it counts, and the names under "counterparty", "account_name", "name".
+    lists and tables of plain values -- every amount in it counts, and the names under "counterparty", "account_name", "name"
+    (not under "books_figures": a company's figures, their lines are called like everybody's).
     empty: nothing of yours is known at all (then nothing is searched)."""
     phrases, words, numbers, amounts = set(), set(), set(), set()
 
@@ -540,6 +544,14 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         n = re.sub(r"[^A-Za-z0-9]", "", str(v or "")).upper()
         if len(n) >= 6:
             numbers.add(n)
+
+    def address(v: Any) -> None:                         # its street, with and without the number, "Str." and "Straße" alike
+        for part in re.split(r"[\n,;]", str(v or "")):   # (a town alone names nobody: Mietspiegel Musterstadt may be asked)
+            if not re.match(r"\s*(?:[A-Z]{1,2}-)?\d{4,5}\b", part):
+                for form in ("str ", "strasse "):
+                    whole = re.sub(r"(?i)str(?:\.|a(?:ß|ss)e)?(?=[\s\d]|$)", form, part)
+                    name(whole, own=False)
+                    name(re.sub(r"\s+\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?\s*$", "", whole), own=False)
 
     def codes(v: Any) -> None:                           # contract and customer numbers in a text: five or more characters with a digit
         for c in _CODE.findall(str(v or "")):
@@ -600,6 +612,14 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
     dicts = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
     for b in dicts(cfg.get("areas")):
         name(b.get("name"))
+        head = b.get("letterhead") if isinstance(b.get("letterhead"), dict) else {}          # what stands on its letters
+        for k in ("name", "short", "management", "signature"):
+            name(head.get(k), own=False)
+        for part in re.split(r"[,;/&]|\bund\b", str(head.get("management") or "")):
+            name(part, own=False)
+        address(head.get("street"))
+        for k in ("tax_number", "vat_id", "iban", "phone"):
+            number(head.get(k))
         for x in texts(b.get("accounts")):               # its groups of accounts
             ref(x)
         for lst in [b] + dicts(b.get("partners_before")):          # a partnership's partners, today's and before
@@ -608,7 +628,22 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
     for im in dicts(cfg.get("real_estate")):             # properties: name, notes, calculations with their partners and loans
         name(im.get("name"))
         note(im.get("notes"))
+        address(im.get("address"))
         ref(im.get("property_account"))
+        for lz in dicts(im.get("leases")):               # its leases: who lives or works there, where, who pays
+            name(lz.get("tenant"))
+            address(lz.get("address"))
+            note(lz.get("contract"), LEASE_WORDS)
+            if re.search(r"\d.*\d.*\d", str(lz.get("contract") or "")):
+                number(lz.get("contract"))               # (its number as a whole: MV-7731-K has no piece of five)
+            for u in dicts(lz.get("units")):
+                if len(_name_tokens(u.get("name"))) > 1:
+                    name(u.get("name"), own=False)
+            for x in dicts(lz.get("payers")):
+                name(x.get("name"))
+                number(x.get("iban"))
+            for r in dicts(lz.get("rents")):
+                note(r.get("note"), LEASE_WORDS)
         for k in dicts(im.get("calcs")):
             name(k.get("name"))
             inp = k.get("inputs") if isinstance(k.get("inputs"), dict) else {}
@@ -622,6 +657,9 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
             for x in (list(notes.values()) if isinstance(notes, dict) else []) + [
                     d.get("note") for d in dicts(inp.get("loans")) + dicts(costs.get("items") if isinstance(costs, dict) else None)]:
                 note(x)
+    for iv in dicts(cfg.get("investments")):             # your other investments
+        name(iv.get("name"))
+        note(iv.get("notes"))
     for d in dicts(cfg.get("loans")):                    # booking rules as core.merged_config shapes them: names, accounts, counterparties,
         name(d.get("name"))                              # and what they look for in a booking
         ref(d.get("loan_account"))
@@ -691,9 +729,9 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
             name(v.get("counterparty"), own=False)
             name(v.get("name"), own=False)
             name(v.get("account_name"))
-            for k in ("text", "purpose"):
+            for k in ("text", "purpose", "ref"):
                 codes(v.get(k))
-        for x in (v.values() if isinstance(v, dict) else v if isinstance(v, (list, tuple)) else ()) if depth < 8 else ():
+        for x in ([y for k, y in v.items() if k != "books_figures"] if isinstance(v, dict) else v if isinstance(v, (list, tuple)) else ()) if depth < 8 else ():
             further(x, depth + 1)
     further(more)
     figures(more, typed=True)

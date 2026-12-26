@@ -1074,8 +1074,8 @@ def fingerprint(ledger: Ledger) -> str:
         if t.id < 0:
             continue
         mm = t.mm_category_path if t.mm_category_path is not None else t.category_path
-        rows.append("%d|%s|%s|%.2f|%s|%s|%s|%s|%s|%d|%s" % (t.id, t.account_uuid, t.booking_date, t.amount, mm, t.name, t.purpose,
-                                                           t.booking_text, t.counter_iban, t.booked, t.comment))
+        rows.append("%d|%s|%s|%s|%.2f|%s|%s|%s|%s|%s|%d|%s|%s" % (t.id, t.account_uuid, t.booking_date, t.value_date, t.amount, mm, t.name, t.purpose,
+                                                                 t.booking_text, t.counter_iban, t.booked, t.comment, t.e2e))
     h.update("\n".join(rows).encode())
     h.update(json.dumps(getattr(ledger, "portfolios", None) or {}, sort_keys=True, default=str).encode())
     return h.hexdigest()
@@ -2154,6 +2154,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
     if cat:
         for _, t in sorted((x for c, xs in by_cat.items() if c == cat or c.startswith(cat + " / ") for x in xs), key=lambda x: x[0]):
             mine.setdefault(t.booking_date.year, []).append(t)
+    on_loan: Set[int] = set()                            # the bookings in them
     charged: Dict[str, Dict[int, List[float]]] = {}      # loan account -> year -> its interest and fees
     ends: Dict[str, Dict[str, float]] = {}               # loan account -> its balance at the end of each year
     for u in {u for u in loans.values() if u not in fx}:
@@ -2161,6 +2162,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
         for t in ledger.transactions(u):
             if any(w in t.text.lower() for w in cost_words):
                 got.setdefault(t.booking_date.year, []).append(t.amount)
+                on_loan.add(t.id)
         ends[u] = ledger.month_end_balances(u, [(y, 12) for y in years if y < today.year])
     area = str(im.get("area") or "")
     net = bool(area) and vat.settings(config, area) is not None
@@ -2170,6 +2172,8 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
         miete = kosten = zins_cat = 0.0
         left: Set[str] = set()                          # accounts in another currency left out of this year
         for t in mine.get(y, ()):
+            if t.id in on_loan:                          # (interest booked on the loan's account with a category, too: once, below)
+                continue
             # (read below the property's category, as the cash flow: its purchase and sale -- an investment --, a deposit
             # owed back, its loan's repayment, its VAT and its partners' money are no rent and no costs; interest booked
             # by category is its interest)
@@ -2939,6 +2943,7 @@ def _bereiche_sig(bereiche: List[dict]) -> tuple:
 def _cached(ledger: Ledger, name: str, key, fn):
     """Ergebnis am Ledger zwischenspeichern (gleicher MoneyMoney-Stand + gleiche Eingaben -> gleiches Ergebnis)."""
     results = ledger.__dict__.setdefault("_results", {})
+    key = (i18n.lang(), key)                            # (its texts are in the language chosen)
     hit = results.get(name)
     if hit and hit[0] == key:
         return plain_copy(hit[1])
@@ -3080,8 +3085,12 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         state["accounts_since"] = known                # for the report of this run
         step("rules", 0, 0)
         # up to where Kontor had looked when it last booked on its own: what arose after that is new (Seen)
-        seen = rules.Seen.from_state(state.get("seen"), ledger, today)
-        new_seen = None if isinstance(state.get("seen"), dict) and state["seen"].get("tag") else seen.dump()
+        # -- and while it asked first, it did not book on its own: once you switch to fully automatic, "new" starts then. What
+        # waited (among it what you deleted in MoneyMoney) keeps waiting for you
+        asks = bool(config.get("dry_run", True))
+        mark = None if state.get("asked_first") and not asks else state.get("seen")
+        seen = rules.Seen.from_state(mark, ledger, today)
+        new_seen = None if isinstance(mark, dict) and mark.get("tag") else seen.dump()
         top = rules.Seen.top_id(ledger)
         t_read = time.time()
         approving = not dry and approve is not None
@@ -3218,6 +3227,10 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                 cur["accounts_since"] = dict(known_new, **(cur.get("accounts_since") or {}))
             if new_seen:
                 cur["seen"] = new_seen
+            if asks:
+                cur["asked_first"] = True
+            else:
+                cur.pop("asked_first", None)           # (the mark above starts at the switch)
             if not prefetched:
                 cur["fingerprint"] = fp if err is None and not failed else None        # after an error: again at the next sync
             cur["last_run"] = summary
@@ -3591,6 +3604,42 @@ def mask_text(text: str, names: Optional[Dict[str, str]] = None) -> str:
     return text
 
 
+# What the diagnostics file without names says of your settings: only what is listed here in clear -- everything else (tenants, partners,
+# addresses, rents, amounts, notes, category names) as its kind: "…" a text, "#" a number. A new setting is covered by itself.
+_DIAG_FIGURES = ("schedule", "updates", "reminders", "dry_run", "assign_from", "assign_to", "balance", "not_book", "deadlines")          # sections whose numbers are no amounts
+_DIAG_TEXTS = {"kind", "form", "mode", "basis", "settlement", "model", "check_mode", "repo", "effective", "view", "maturity_kind", "direction", "method"}
+_DIAG_BY_NAME = {"positions", "category_to_account", "recipient_to_account", "property_loans", "loan_accounts", "roles", "history_source", "done", "depreciation",
+                 "vat_rates", "vat_of", "year_of", "penalties", "tx"}          # tables whose keys are names, ids or categories of yours
+_DIAG_KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
+_DIAG_RUN_TEXT = re.compile(r"[a-z_]{0,20}|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?")          # ok, error, a time
+_DIAG_PLAIN = re.compile(r"(?:[0-9A-Fa-f]{8} \| )?(?:Konto|Bereich|Gruppe)\d+|\d{4}-\d{2}(?:-\d{2})?|")
+
+
+def _diag(v: Any, key: str = "", figures: bool = False) -> Any:
+    """A setting for the diagnostics file without names: its form, and in clear what the lists above allow."""
+    if isinstance(v, dict):
+        named = key in _DIAG_BY_NAME or not all(isinstance(k, str) and _DIAG_KEY.fullmatch(k) for k in v)
+        return {("%d" % i if named else k): _diag(x, key if named else k, figures) for i, (k, x) in enumerate(v.items())}
+    if isinstance(v, (list, tuple)):
+        return [_diag(x, key, figures) for x in v]
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v if figures else "#"
+    s = str(v)
+    return s if _DIAG_PLAIN.fullmatch(s) or key in _DIAG_TEXTS and re.fullmatch(r"[A-Za-z0-9_/-]{1,40}", s) else "…"
+
+
+def _diag_run(v: Any) -> Any:
+    """A run's result for the diagnostics file without names: how many of each, of its texts only when and how it ended (its notes
+    and errors name accounts, groups, loans, partners and amounts)."""
+    if isinstance(v, str):
+        return v if _DIAG_RUN_TEXT.fullmatch(v) else "…"
+    if not isinstance(v, dict):
+        return len(v) if isinstance(v, (list, tuple)) else v
+    return {k: len(x) if isinstance(x, (list, dict)) else _diag_run(x) for k, x in v.items()}
+
+
 def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names: bool = True, lines: int = 400) -> str:
     cfg = copy.deepcopy(config)
     cfg.pop("ui", None)
@@ -3604,6 +3653,9 @@ def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names
         ds = store.load("dataset.json", {}) or {}
         for i, k in enumerate(ds.get("accounts") or []):
             names[k["name"]] = "Konto%02d" % i
+        for seg in dict.fromkeys(s for k in ds.get("accounts") or [] for s in str(k.get("path") or "").split(" / ")):          # (the groups above them)
+            if seg and seg not in names:
+                names[seg] = "Gruppe%02d" % len(names)
         for i, k in enumerate((ds.get("area_names") or {}).values()):
             names[k] = "Bereich%d" % i
         for l in cfg.get("loans") or []:
@@ -3614,11 +3666,23 @@ def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names
                 c["ibans"] = [tr("s_iban")] * len(c["ibans"]) if isinstance(c["ibans"], list) else tr("s_iban")
     _walk_refs(cfg, lambda f, r: ((r.split("|", 1)[0].strip()[:8] + " | " + mask_text(r.split("|", 1)[1].strip(), names))
                                   if "|" in r else mask_text(r, names)))
+    if mask_names:
+        cfg = {k: _diag(v, k, k in _DIAG_FIGURES) for k, v in cfg.items()}
     state = store.load("state.json", {}) or {}
     st = copy.deepcopy(status)
     for k in ("last_result", "last_run"):
         if isinstance(st.get(k), dict):
             st[k] = {kk: vv for kk, vv in st[k].items() if kk != "proposals"}
+            if mask_names:
+                st[k] = _diag_run(st[k])
+    if mask_names and isinstance(st.get("receipts"), dict):
+        st["receipts"] = {"folder": "…"}
+    if mask_names and isinstance((st.get("moneymoney") or {}).get("problem_text"), (str, dict)):          # (the last sync's trouble in words)
+        st["moneymoney"]["problem_text"] = _diag_run(st["moneymoney"]["problem_text"])
+    last_run = _diag_run(state.get("last_run")) if mask_names else state.get("last_run")
+    history = (state.get("history_source") or [])[-10:]
+    if mask_names:
+        history = [_diag_run(x) for x in history]
     home = os.path.expanduser("~")
 
     def m(text: str) -> str:
@@ -3629,8 +3693,8 @@ def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names
            "Version %s, Python %s, %s %s" % (version(), platform.python_version(), platform.system(), platform.release()),
            "Status: " + m(json.dumps(st, ensure_ascii=False, default=str)),
            "Konfiguration (Namen %s): %s" % ("maskiert" if mask_names else tr("s_im_klartext"), m(json.dumps(cfg, ensure_ascii=False, indent=1))),
-           tr("s_letzter_lauf") + m(json.dumps(state.get("last_run"), ensure_ascii=False, default=str)),
-           "Verlauf: " + m(json.dumps((state.get("history_source") or [])[-10:], ensure_ascii=False, default=str)),
+           tr("s_letzter_lauf") + m(json.dumps(last_run, ensure_ascii=False, default=str)),
+           "Verlauf: " + m(json.dumps(history, ensure_ascii=False, default=str)),
            "--- Protokoll (letzte %d Zeilen) ---" % lines]
     try:
         with open(os.path.join(data_dir, "kontor.log"), encoding="utf-8", errors="replace") as f:

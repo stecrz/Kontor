@@ -156,6 +156,8 @@ def _period(title: List[str], heads: List[str], name: str) -> dict:
         a, b = next(iter(years))
         rest = [p for p in here if (p[0], p[1]) != (a, b)]
         if not rest:
+            if (getattr(_due, "first", 0) or 1) != 1 and all(p[2] == "year" for p in here):
+                return none                              # (the user said it begins in another month: 2025 may be the year that begins or the one that ends in it)
             said = _in_year(title, a)
             if said:
                 return {"from": said[0], "to": said[1], "by": "file", "assumed": False, "end": said[2]}
@@ -1914,7 +1916,6 @@ _BWA = [(k, re.compile(p)) for k, p in (
     ("income_tax", r"^steuern (vom |v\. ?)?eink"),
     ("result", r"^(vorlaeufiges|vorl\.) ?ergebnis"),
 )]
-BWA_KEYS = tuple(k for k, _ in _BWA)
 _COSTS = ("staff", "rooms", "operating_taxes", "insurance", "special", "cars", "travel", "delivery", "depreciation", "repairs", "other_costs")
 # what adds up to what in the statement: (line, those added, those taken off)
 BWA_SUMS = (("output", ("revenue", "stock", "own_work"), ()),

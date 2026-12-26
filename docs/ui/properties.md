@@ -133,19 +133,19 @@ no receipt is linked) and "In die AfA übernehmen" (held, not clicked) moves the
 
 ### properties.afa.settings — Einstellungen
 Each saved when left; grey in an empty field what applies and where it comes from. Fertiggestellt (year): the rate by § 7 Abs. 4
-EStG -- before 1925 2.5 %, 1925–2022 2 %, from 2023 3 %. Gebäudeanteil (%): splits price and closing costs into building and land.
+EStG -- before 1925 2.5 %, 1925–2022 2 %, from 2023 3 %; held by a business and not let as homes: 3 % from 1986 on (Nr. 1). Gebäudeanteil (%): splits price and closing costs into building and land.
 AfA-Satz (%): own rate (comes before the year). Restnutzungsdauer (years, appraisal): rate = 1 / years, comes first of all.
 Order without them: the calculation's remaining life, then its rate, else 2 % ("angenommen"). Übergang Nutzen und Lasten
 (YYYY-MM): AfA from this month (it counts); empty: the calculation's transfer, else the month the price was paid. Verkauf
 (YYYY-MM): AfA up to and including this month; empty: the first incoming sale booking (a price received too). Überwiegend Wohnzwecke: needed for the
 declining balance and for spreading maintenance (§ 82b EStDV, only outside a business); empty: the calculation's kind (residential). Degressiv 5 % (§ 7
-Abs. 5a EStG, new residential buildings, construction start 10/2023–9/2029; shown with housing): 5 % of the remaining value each
-year (pro rata by month in the first), Baubeginn (YYYY-MM, required), Linear ab (year): from then the remaining value times the
+Abs. 5a EStG, new residential buildings, construction start or purchase contract 10/2023–9/2029; shown with housing): 5 % of the remaining value each
+year (pro rata by month in the first), Baubeginn oder Kaufvertrag (YYYY-MM, required), Linear ab (year): from then the remaining value times the
 § 7 Abs. 4 rate.
 
 ### properties.afa.years — AfA je Jahr
-Per year from the first asset to this year (or the sale): Gebäude (building AfA: straight-line by month -- the purchase from the transfer, later
-additions from the start of their year (R 7.4 Abs. 9 EStR) --, cumulative rounded so the cents add up to the cost; or declining;
+Per year from the first asset to this year (or the sale): Gebäude (building AfA: straight-line by month -- the purchase from the transfer (also what of its price
+and closing costs is paid within a year after it), later additions from the start of their year (R 7.4 Abs. 9 EStR) --, cumulative rounded so the cents add up to the cost; or declining;
 a refund lowers what is still to write off, never the AfA below 0 -- one beyond what is left is taken off what is paid later), Inventar (straight-line over its life, 10 years unless
 set), GWG (low-value assets, net up to 800 €, at once in the year paid -- with a life set on
 it: over that), AfA = their sum (this is what the tax takes), Verteilt (§ 82b)
@@ -231,7 +231,7 @@ positive result; tax refund in cash flow yes/no; Wert & Verkauf (appreciation % 
 sold at its end –, sale costs %, Verkaufsfaktor = sale price as a multiple of that year's yearly net cold rent, else the value;
 Vorfälligkeitsentschädigung €; Steuer beim Verkauf: privat = the gain taxed only within 10 years from the transfer, immer =
 business assets); Finanzierung per loan (amount, rate, annuity / repayment loan / bullet, instalment or initial repayment, special
-repayments monthly from a month and single ones, "Sondertilgung höchstens p.a." = the contract's limit per calendar year – what
+repayments monthly from a month (none given: from the first instalment) and single ones, "Sondertilgung höchstens p.a." = the contract's limit per calendar year – what
 is above it is left out and said –, "Tilgungsfrei bis" = interest only up to that month, fixed rate until, follow-up rate and
 "Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left; 0 %: the interest
 alone, the debt stays –, maturity, start,
@@ -252,7 +252,7 @@ AfA p.a. "X € (r % auf B)" = rate × base, base = building share × (purchase 
 when it ends within the horizon (the base written off: the years' AfA add up to it to the cent, none after). Kapitaldienst/Monat =
 monthly instalments of all loans at the start (annuity; else interest plus monthly repayment). Preis/m², Miete/m² (net cold rent
 per month) only with an area. Banners: warnings – a loan due with debt left, fixed rate ending without follow-up rate, special
-repayments above a loan's yearly limit (the years and the sum left out), a sale within a fixed rate without a prepayment penalty,
+repayments above a loan's yearly limit (the years and the sum left out), a sale within a fixed rate without an early repayment charge,
 the AfA ending, cumulative cash flow below zero (its lowest point). "Mietanpassungen": index increases (year: +% → new net cold
 rent per month), the first six.
 
@@ -263,9 +263,9 @@ costs + reserve + interest + repayments, specials included), the proceeds in the
 year's partners' tax at its end (a loss: a refund) and less the tax on the sale. IRR ohne Darlehen = the property alone: purchase
 price + closing costs in, rent + costs + reserve each month, sale price − sale costs at the end; above it the IRR before tax means
 the loans lever the return. Vervielfachung = all that flows back ÷ all your own money that goes in (every month below zero).
-"Erlös Verkauf <year>" (or "Erlös Ende <year>" at the horizon) = sale price − sale costs − prepayment penalty − remaining debt,
+"Erlös Verkauf <year>" (or "Erlös Ende <year>" at the horizon) = sale price − sale costs − early repayment charge − remaining debt,
 before tax; tooltip: its parts. "Steuer auf den Verkauf" = gain × the partners' weighted tax rate; gain = sale price − sale costs −
-prepayment penalty − (purchase price + closing costs that raise the AfA base − AfA so far); privately only within 10 years (held
+early repayment charge − (purchase price + closing costs that raise the AfA base − AfA so far); privately only within 10 years (held
 to the end of the sale year up to 120 months) and never below 0 – else "keine (nach 10 Jahren)"; "immer": a loss lowers the tax.
 "–" where there is no own money (loans pay all) or no rate makes the payments 0.
 

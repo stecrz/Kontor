@@ -7,7 +7,7 @@ warnings and errors. It never holds passwords, IBANs, balances, amounts or searc
 "Aktionen" (default) shows what Kontor did (log.actions); the others are the file: "Alles" (also details, level DEBUG), "Hinweise" (INFO and above), "Warnungen & Fehler" or "Internet" (only the
 connections to the internet, the newest 2,000 of the whole file) choose which lines are shown;
 "Aktualisieren" reads the file again. "Diagnosedatei (ohne Namen)" downloads status, configuration, the last run and the last 400 log
-lines, account and area names replaced by Konto01, Bereich0 … (and a loan's counter IBAN); "Diagnosedatei (mit Namen)" keeps
+lines, account and area names replaced by Konto01, Bereich0 …; of the settings only the structure: names, addresses, notes as "…", amounts as "#", of a run only how many; "Diagnosedatei (mit Namen)" keeps
 the names. Neither holds balances or passwords. "Im Finder zeigen" (only at the Mac) shows the file.
 
 ## log.actions — Aktionen

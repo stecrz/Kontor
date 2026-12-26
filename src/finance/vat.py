@@ -52,9 +52,8 @@ from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Tx, norm_cat
-from report import deposit_category, fold_text, purchase_kind
+from report import _RENT_ZINS, deposit_category, fold_text, purchase_kind
 
-RATES = ("19", "7", "free", "none")           # a category's VAT: 19 %, 7 %, tax-free (no input tax), none (not in the return)
 # what you choose for a category: its side (out: sales; in: input tax) and its rate -- or none; "in:13b": a plot bought with the
 # option, the buyer owes the tax (§ 13b); "in:svz": the special prepayment of the permanent extension (Kz 39)
 CHOICES = ("out:19", "out:7", "out:free", "in:19", "in:7", "in:13b", "in:svz", "none")
@@ -176,7 +175,7 @@ def basis_in(sett: dict, m: int) -> str:
 @lru_cache(maxsize=8192)            # (by its words alone; asked for every booking of a property)
 def proposed_rate(path: str) -> str:
     """Kontor's proposal for a category's VAT, by its words: none for what bears none, 7 % for water, else 19 %."""
-    low = fold_text(path)
+    low = _RENT_ZINS.sub(r"\1e", fold_text(path))              # ("Mietzins" is rent)
     if deposit_category(path) or purchase_kind(path) == "price":
         return "none"
     if any(w in low for w in WITH_VAT):

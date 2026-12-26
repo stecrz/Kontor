@@ -240,6 +240,10 @@ class ProposalByHand(unittest.TestCase):
         self.assertEqual((D.trade_tax(140000.0, None), D.trade_tax(20000.0, None), D.trade_tax(None, 410.0), D.trade_tax(None, 0.0)), ((4042.0, None), (0.0, 0.0), (None, None), (0.0, 0.0)))
         self.assertEqual([n for n in ("Muster GmbH", "Muster GmbH & Co. KG", "Muster UG (haftungsbeschränkt)", "Anna Ag", "Beispiel AG", "Muster GmbH & Co. KGaA", "Agnes Seeger", "") if D.corporate(n)],
                          ["Muster GmbH", "Muster UG (haftungsbeschränkt)", "Beispiel AG", "Muster GmbH & Co. KGaA"])
+        # several forms in one name: the last one is its own; a partnership of companies pays trade tax itself, its partners take none off
+        for name, want in (("Muster GmbH KG", False), ("Muster Holding GmbH (vormals Muster KG)", True), ("Muster GmbH (KG-Komplementärin)", True), ("Muster KG (vormals Muster GmbH)", False), ("Muster & Co. GmbH", True), ("Muster GmbH & Co", False), ("Muster AG & Co. OHG", False), ("gGmbH Musterhaus", True), ("Muster gGmbH", True),
+                           ("Wohnbau Muster eG", True), ("Muster GbR", False), ("Muster eGbR", False), ("Muster SE & Co. KGaA", True), ("Kanzlei Muster PartG mbB", False), ("Agathe Seidel", False)):
+            self.assertEqual(D.corporate(name), want, name)
         self.assertEqual(D.clean_trade({"m": {"2025": {"profit": -5.555, "multiplier": 1001, "base": -1}, "25": {"base": 1}, "2024": {"multiplier": 0}, "2023": 4}, "n": 3, "o": {"2025": {"base": True}}}),
                          {"m": {"2025": {"profit": round(-5.555, 2)}, "2024": {"multiplier": 0.0}}})
         self.assertIn("trade", core.KEPT_TAX)

@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import re
 import struct
+import unicodedata
 import zlib
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -65,9 +66,9 @@ _SWAP = {"\u2009": " ", "\u202f": " ", "\u00a0": " ", "\u2011": "-", "\u2212": "
 
 def _plain(s) -> str:
     """The text without control characters (a line break is a space here), the spaces and hyphens of other widths as the
-    plain ones -- for any font."""
+    plain ones, a letter with its accent as one sign (a file's name from the Mac holds two: ü as u and its dots) -- for any font."""
     out = []
-    for ch in str(s if s is not None else ""):
+    for ch in unicodedata.normalize("NFC", str(s if s is not None else "")):
         ch = _SWAP.get(ch, ch)
         if ch in "\r\n":
             ch = " "
@@ -554,7 +555,7 @@ class Writer:
 
     def _metadata(self) -> bytes:
         """What the document is, as XMP: PDF/A-3 b, title, author, date -- and what the files in it want said."""
-        x = lambda s: str(s)[:300].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        x = lambda s: _plain(s)[:300].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         c = self.created
         when = "%s-%s-%sT%s:%s:%sZ" % (c[:4], c[4:6], c[6:8], c[8:10], c[10:12], c[12:14]) if re.fullmatch(r"\d{14}", c) else ""
         i = self.info

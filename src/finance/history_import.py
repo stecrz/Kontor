@@ -87,6 +87,7 @@ def decimal_sign(cells: List[Any]) -> str:
 def _bare(v: str) -> str:
     """An amount without its currency and spaces, its minus in front and as Python writes it (1.234,56- and −5 are read, too)."""
     s = re.sub(r"[\s\u00a0\u202f]", "", v.replace("€", "").replace("EUR", "")).replace("\u2212", "-")
+    s = s[1:] if s[:1] == "+" and s[1:2].isdigit() else s                  # (+1.234,56: a bank's plus is no part of the number)
     return "-" + s[:-1] if len(s) > 1 and s.endswith("-") and s[0].isdigit() else s
 
 
@@ -336,6 +337,23 @@ def _one_day(rows: List[List[Any]]) -> List[Tuple[int, List[Tuple[int, Tuple[str
     return [(i, [(j, parse_date_cell(rows[i][j]))])]
 
 
+def _in_order(hits: list, value) -> list:
+    """The rows of a list by day with the last of each day at the end: a statement starting with the newest is turned round --
+    its first row of a day is that day's balance. A list whose order cannot be told (every row of one day, or as often up as
+    down) with two different values on one day: ValueError, no guess."""
+    days = [(mk, day) for _, (mk, day) in hits]
+    up, down = sum(a < b for a, b in zip(days, days[1:])), sum(a > b for a, b in zip(days, days[1:]))
+    if down > up:
+        return hits[::-1]
+    if up == down:
+        first: Dict[Tuple[str, str], Any] = {}
+        for i, (mk, day) in hits:
+            v = value(i)
+            if v is not None and first.setdefault((mk, day), v) != v:
+                raise ValueError(tr("s_tag_mehrere_werte") % ("%s.%s.%s" % (day[-2:], mk[5:7], mk[:4])))
+    return hits
+
+
 def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
     """Kontoname -> {JJJJ-MM: Saldo} (letzter Wert je Monat). Erkennt Matrix (Stichtage in einer Zeile oder Spalte)
     und Langformat (Datum, [Konto], Saldo)."""
@@ -434,10 +452,14 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
             else:
                 return {}
         if acct_col is not None and val_col is not None and val_col != dj:
-            for i, (mk, day) in hits:
-                v = num(rows[i][val_col])
-                if v is not None:
-                    put(str(rows[i][acct_col] or "").strip(), mk, day, v)
+            by_name: Dict[str, list] = {}
+            for h in hits:
+                by_name.setdefault(str(rows[h[0]][acct_col] or "").strip(), []).append(h)
+            for name, own in by_name.items():                     # (one account after the other, or mixed: each in its own order)
+                for i, (mk, day) in _in_order(own, lambda i: num(rows[i][val_col])):
+                    v = num(rows[i][val_col])
+                    if v is not None:
+                        put(name, mk, day, v)
             return {name: {mk: v for mk, (day, v) in m.items()} for name, m in best.items() if m}
         numeric_cols = [j for j in range(width) if j != dj and sum(1 for i, _ in hits if num(rows[i][j]) is not None) >= 1]
         if val_col is not None and acct_col is None and val_col in numeric_cols:
@@ -447,7 +469,7 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
             # keine Kontonamen: eine Serie (letzte numerische Spalte)
             if numeric_cols:
                 j = numeric_cols[-1]
-                for i, (mk, day) in hits:
+                for i, (mk, day) in _in_order(hits, lambda i: num(rows[i][j])):
                     v = num(rows[i][j])
                     if v is not None:
                         put("", mk, day, v)
@@ -456,7 +478,7 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
             name = str(rows[header_row][j]).strip() if _is_text(rows[header_row][j]) else ""
             if not name:
                 continue
-            for i, (mk, day) in hits:
+            for i, (mk, day) in _in_order(hits, lambda i: num(rows[i][j])):
                 v = num(rows[i][j])
                 if v is not None:
                     put(name, mk, day, v)

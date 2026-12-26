@@ -41,7 +41,6 @@ INVENTORY_YEARS = 10                                              # a fitted kit
 NEAR = Fraction(15, 100)                                          # § 6 Abs. 1 Nr. 1a EStG
 NEAR_MONTHS = 36
 DEGRESSIVE = Fraction(5, 100)                                     # § 7 Abs. 5a EStG
-SPREAD_YEARS = (2, 3, 4, 5)                                       # § 82b EStDV
 MAX_PARTS = 6
 MAX_ITEMS = 200
 MONTH = re.compile(r"(19|20|21)\d{2}-(0[1-9]|1[0-2])")
@@ -85,10 +84,14 @@ def eur(q: Optional[Fraction]) -> Optional[float]:
     return None if q is None else float(cents(q))
 
 
-def rate_for(completed: Optional[int]) -> Optional[Fraction]:
-    """§ 7 Abs. 4 S. 1 Nr. 2 EStG by the year the building was finished: 2.5 % before 1925, 2 % until 2022, 3 % from 2023."""
+def rate_for(completed: Optional[int], trade: bool = False) -> Optional[Fraction]:
+    """§ 7 Abs. 4 S. 1 EStG by the year the building was finished: 2.5 % before 1925, 2 % until 2022, 3 % from 2023 (Nr. 2) --
+    trade: held by a business and not let as homes, 3 % where its building permit was asked for after 31 March 1985 (Nr. 1):
+    taken as finished from 1986 on."""
     if completed is None:
         return None
+    if trade and completed >= 1986:
+        return Fraction(3, 100)
     return Fraction(25, 1000) if completed < 1925 else Fraction(2, 100) if completed <= 2022 else Fraction(3, 100)
 
 
@@ -443,7 +446,7 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
     elif "rate" in s:
         rate, rate_by = exact(s["rate"]) / 100, "set"
     elif "completed" in s:
-        rate, rate_by = rate_for(s["completed"]), "completed"
+        rate, rate_by = rate_for(s["completed"], business and not housing), "completed"
     elif cf and cf.get("life"):
         rate, rate_by = Fraction(1) / exact(cf["life"]), "calc"
     elif cf and cf.get("percent"):
@@ -459,8 +462,8 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
     last_year = max([int(y) for y in years] + [p.at // 12 for p in parts if p.at is not None] + ([start // 12] if start is not None else []) or [0])
     last = min(sold, last_year * 12 + 11) if sold is not None else last_year * 12 + 11
 
-    # the building's base: its share of price and closing costs (paid by the end of the year of the transfer: from the transfer),
-    # what comes later -- price or closing costs, production costs -- in its year as if spent at its start (R 7.4 Abs. 9 S. 3 EStR),
+    # the building's base: its share of price and closing costs (paid by the end of the year of the transfer or within a year after it: from the transfer),
+    # what comes later -- price or closing costs over a year after it, production costs -- in its year as if spent at its start (R 7.4 Abs. 9 S. 3 EStR),
     # never before the transfer; the land the rest
     adds: List[Tuple[int, Fraction, str, str]] = []
     land = Fraction(0)
@@ -473,7 +476,9 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
         if p.at is None:
             continue
         if p.kind in SHARED:
-            if start is not None and p.at // 12 <= start // 12:
+            # (bought is what the transfer brought, whenever it is paid (§ 9a EStDV, § 255 HGB): a rest of the price, the land
+            # transfer tax or the land register paid within a year after it count from it -- later: subsequent, in its year)
+            if start is not None and (p.at // 12 <= start // 12 or p.at < start + 12):
                 pool_first += p.cost
             else:
                 pool_later.append(p)
@@ -577,7 +582,7 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
         end = start + NEAR_MONTHS
         within = [p for p in parts if p.row is not None and p.at is not None and start <= p.at < end and (p.kind == "repair" or (p.kind == "building" and p.near))]
         total = sum((p.net for p in within), Fraction(0))
-        limit = cents(building_first * NEAR)
+        limit = cents((building_first + sum((cents(p.cost * share) for p in pool_later), Fraction(0))) * NEAR)          # (of all that buying it cost)
         pending = sorted({p.row for p in within if p.kind == "repair"})
         gross_only = [b["id"] for b in bookings if b["id"] in pending and not b["net_given"]]
         near = {"limit": float(limit), "sum": float(cents(total)), "until": month_text(end - 1), "exceeded": total > limit,

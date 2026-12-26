@@ -43,7 +43,8 @@ BASE_RATE = Fraction(35, 1000)            # ... the base of it (§ 11 Abs. 2 Gew
 SET_OFF = 4                # ... at most four times the base is set off against the income tax (§ 35 Abs. 1 EStG)
 MULTIPLIER_MAX = 1000      # % a municipality can ask for (the highest there are: 900)
 # a corporation as partner: its legal form is part of its name by law (§ 4 GmbHG, § 4 AktG); "GmbH & Co. KG" is a partnership
-_CORPORATE = re.compile(r"\b(?:(?i:gmbh|mbh|kgaa)|UG|AG|SE)\b")
+# -- where a name holds several, the last one is its own (Muster GmbH KG, Muster & Co. GmbH); "GmbH & Co" without more is a partnership
+_FORM = re.compile(r"(?<!\w)(?:((?i:g?gmbh|mbh|kgaa)|UG|AG|SE|eG|e\. ?G\.)|(?i:ohg|e?gbr|partg(?:mbb)?|kg)|&\s*(?i:co)\.?(?=\s*$))(?!\w)")
 NOBODY = "-"               # your choice for a payment: no partner's (it counts for none)
 
 
@@ -135,7 +136,8 @@ def trade_tax(profit: Optional[float], multiplier: Optional[float], base: Option
 
 def corporate(name: str) -> bool:
     """Whether a partner is a corporation, by the legal form in its name: it has no income tax to set trade tax off against."""
-    return bool(_CORPORATE.search(name or "")) and not (re.search(r"&\s*co\b", name, re.I) and not re.search(r"\bkgaa\b", name, re.I))
+    forms = [m.group(1) for m in _FORM.finditer(re.sub(r"\([^()]*\)", " ", name or ""))]          # ("(vormals ... KG)" is not its form)
+    return bool(forms and forms[-1])
 
 
 def set_off(people: List[dict], last: List[dict], base: Optional[float], tax: Optional[float]) -> None:

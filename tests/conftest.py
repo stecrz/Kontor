@@ -87,3 +87,12 @@ def pytest_runtest_logreport(report):
     if path and report.failed and not os.environ.get("PYTEST_XDIST_WORKER"):
         with open(path, "a", encoding="utf-8") as f:
             f.write(report.nodeid + "\n")
+
+
+def pytest_collectreport(report):
+    """... and that a file of tests could not be read at all: none of its tests is in the list, a second run of the red ones alone
+    would not miss them (.github/side_by_side.py, NOT_A_TEST)."""
+    path = os.environ.get("KONTOR_RED")
+    if path and report.failed and not os.environ.get("PYTEST_XDIST_WORKER"):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("not collected\n")

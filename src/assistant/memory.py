@@ -2542,9 +2542,10 @@ class Talks:
         return hashlib.sha256((question + "\0" + answer[:200]).encode("utf-8")).hexdigest()[:12]
 
     @staticmethod
-    def pairs(turns: Iterable[Any]) -> List[Tuple[str, str, List[str], bool]]:
+    def pairs(turns: Iterable[Any]) -> List[Tuple[str, str, List[str], bool, str]]:
         """(question, answer, ids of the notes made from it, forgotten in it or that it rested on, whether a file was given
-        with it) of each turn of a saved conversation."""
+        with it, its key) of each turn of a saved conversation. The key is of the question as first asked: what was written while
+        the answer ran belongs to the question, but a turn hidden before Kontor read it stays hidden."""
         out = []
         last: Optional[dict] = None
         for m in turns:
@@ -2557,7 +2558,11 @@ class Talks:
                 answer = "\n\n".join(str(p.get("text") or "") for p in parts if p.get("k") == "text").strip()
                 notes = [str(p.get("id") or "") for p in parts if p.get("k") == "memory"] + \
                         [str(x.get("id") or "") for p in parts if p.get("k") == "basis" for x in p.get("notes") or [] if isinstance(x, dict)]
-                out.append((str(last.get("text") or ""), answer, [n for n in notes if _NOTE_ID.fullmatch(n)], bool(last.get("files"))))
+                # (what the user wrote while the answer ran is part of the question)
+                asked = "\n\n".join(x for x in [str(last.get("text") or "")] + [str(i.get("text") or "") for p in parts if p.get("k") == "added"
+                                                                                   for i in p.get("items") or [] if isinstance(i, dict)] if x.strip())
+                out.append((asked, answer, [n for n in notes if _NOTE_ID.fullmatch(n)], bool(last.get("files")),
+                            Talks.key(str(last.get("text") or ""), answer)))
                 last = None
         return out
 
@@ -2577,10 +2582,9 @@ class Talks:
             hidden = list(old.get("hidden") or [])
             had = {it["k"]: it for it in old.get("items") or []}
             pairs = self.pairs(turns)
-            foreign = foreign or any(f for _, _, _, f in pairs)
+            foreign = foreign or any(f for _, _, _, f, _ in pairs)
             items, seen = [], set()
-            for q, a, notes, _ in pairs:
-                k = self.key(q, a)
+            for q, a, notes, _, k in pairs:
                 if k not in hidden and (self.gone.turn(k) or any(gone(n) if gone is not None else self.gone.note(n) for n in notes)):
                     hidden.append(k)
                 if k in hidden or k in seen or not q.strip() or secret_problem(q):
@@ -2635,11 +2639,11 @@ class Talks:
         in right now) which forgetting these notes must hide -- as forget finds them in the search itself."""
         ids, sets, out = set(note_ids), self._note_words(texts), []
         pairs = self.pairs(turns)
-        foreign = foreign or any(f for _, _, _, f in pairs)
-        for q, a, notes, _ in pairs:
+        foreign = foreign or any(f for _, _, _, f, _ in pairs)
+        for q, a, notes, _, k in pairs:
             made = bool(notes) and (every_note or bool(ids & set(notes)))
             if made or self._says(set(terms(clean(q)[:TALK_Q] + " " + ("" if foreign else clean(a)[:TALK_A]))), sets):
-                out.append(self.key(q, a))
+                out.append(k)
         return out
 
     def forget(self, note_ids: Iterable[str] = (), texts: Iterable[str] = (), every_note: bool = False, turns: Iterable[str] = ()) -> List[str]:

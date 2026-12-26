@@ -1,5 +1,24 @@
 # Änderungen
 
+## 3.18.433 (2026-12-27 00:41)
+- Auto-Buchungen: beim Wechsel auf vollautomatisch wartet weiter, was schon auf deine Freigabe wartete – Kontor bucht es nicht rückwirkend
+- Auto-Buchungen: abgelehnte und mehrere gleich hohe Zahlungen – keine Tilgung wird doppelt gebucht
+- Darlehen: zwei gleichnamige behalten je ihre eigenen Zinsen und Konditionen, auch in Steuer und Planung
+- Immobilien: Index- und Staffelmiete – eine geänderte Vorauszahlung verschiebt keine Erhöhung mehr; doppelt gezahlte und zurückgegebene Miete zählt nicht als Miete
+- Immobilien: Nebenkostenabrechnung nennt die Abrechnung, die sie ersetzt; Vorauszahlungen vor dem ersten bekannten Umsatz stehen als unbekannt statt als nicht gezahlt
+- Immobilien: Abschreibung – Gewerberäume im Betriebsvermögen mit 3 %, Kaufpreisrest und Nebenkosten binnen eines Jahres zählen ab dem Kauf
+- Steuer: Jahreswechsel berücksichtigt die Dauerfristverlängerung; „Mietzins“ und „Pachtzins“ sind Miete, keine Zinsen
+- Gesellschaften: Firmenwert zählt ein Gesellschafterdarlehen nur einmal; die Rechtsform wird auch bei mehrteiligen Namen richtig erkannt
+- Gesellschaften: offene Posten – teilweise bezahlte Rechnungen werden nachgefragt statt voll gezählt, zu lange Listen nie nur zum Teil gelesen
+- Belege: E-Rechnung in fremder Währung oder mit einem Konto, das die Seite nicht zeigt, wird nicht von selbst verknüpft
+- KI-Assistent: Internetsuche hält auch Mieter, Anschriften, Vertragsnummern, Investitionen, Briefkopf und Buchhaltung zurück; „neue Regeln“ und Ähnliches geht wieder durch
+- KI-Assistent: was du schreibst, während er antwortet, gehört zur Frage
+- Protokoll: Diagnosedatei ohne Namen zeigt von den Einstellungen nur den Aufbau – keine Mieter, Anschriften, Beträge oder Notizen
+- Bedienung: späte Antworten überschreiben nicht mehr, was du inzwischen geöffnet hast; zwei Änderungen im selben Moment gehen beide ein
+- iPhone: ohne Verbindung zum Mac stehen Meldungen in deiner Sprache, auch beim Herunterladen
+- Hilfe: englische Fassung vollständig auf dem Stand der deutschen
+- Entwicklung: Nachtlauf – „Hängendes Modell“ berichtigt, neue Zufallsfälle für Tilgungen, Kontostände je Tag und Mieten
+
 ## 3.18.432 (2026-12-26 23:36)
 - Kategorisieren: Doppelklick auf „Zuordnen“ ordnet bei „Bewegung reduzieren“ nicht mehr den Umsatz mit zu, den du abgewählt hast oder der nachrückt
 - Immobilien: Kalkulation neben dem offenen Assistenten bleibt lesbar – das Ergebnis steht dann unter den Eingaben

@@ -741,7 +741,7 @@ def register_rows(app: "App", area_id: str, year: int) -> Optional[Tuple[list, s
         rows.append([nm, tr("dep_gebaeude"), "", Fmt(b["cost"], eur), how, Fmt(ry.get("building") or 0.0, eur),
                      Fmt(ry.get("building_book") or 0.0, eur)]); bold.add(len(rows) - 1)
         for a in [a for a in reg["assets"] if a["start"][:4] <= y]:
-            how = tr("dep_m_gwg") if a["kind"] == "gwg" else tr("dep_m_jahre", _pct_text(a.get("life") or 0))
+            how = tr("dep_m_gwg") if a["kind"] == "gwg" else i18n.trn("dep_m_jahre", a.get("life") or 0, _pct_text(a.get("life") or 0))
             rows.append([nm, a["name"], a["start"], Fmt(a["cost"], eur), how, Fmt(a["afa"].get(y) or 0.0, eur),
                          Fmt(a["book"][y], eur) if y in a.get("book", {}) else None])
         for sp in [sp for sp in reg["spread"] if min(sp["parts"]) <= y]:
@@ -948,7 +948,7 @@ def _funds_plan(app: "App", area_id: str) -> Optional[dict]:
     if b is None:
         return None
     loans = plan.get("loans") if isinstance(plan.get("loans"), dict) else {}
-    named = {r["id"]: r["name"] for r in b["balance"]["rows"] if not r["group"]}
+    named = {r["id"]: next((n for n in (r.get("row_name"), r["name"]) if n in loans), r["name"]) for r in b["balance"]["rows"] if not r["group"]}
     for sec in b["cashflow"]["sections"]:
         for z in sec["rows"]:
             mine = loans.get(named.get(z.get("account")))
@@ -1209,7 +1209,9 @@ def charges_paid(app: "App", im: dict, lzs: List[dict], period: str) -> Dict[str
     out: Dict[str, Optional[Dict[str, float]]] = {}
     for lz, acc, own in zip(group, accs, mine):
         if own:
-            out[lz["id"]] = {m["month"]: m["paid"] for m in acc["months"]} if lz["payers"] else None
+            # (a month with an advance before the transactions Kontor knows: what was paid is unknown -- never taken as nothing)
+            blind = any(m["unknown"] and any((leases.rent_in(lz, m["month"]) or {}).get(p) for p in ("utilities", "heating")) for m in acc["months"])
+            out[lz["id"]] = {m["month"]: m["paid"] for m in acc["months"]} if lz["payers"] and not blind else None
     return out
 
 
@@ -1241,7 +1243,7 @@ def property_charges(app: "App", pid: str, period: Optional[str] = None) -> Opti
     st = service_charges.statement(cfg, period, lzs, rows, paid, made, today, vat_on)
     comp = app.letter_company(next((a for a in app.config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == area_id), {}))
     for x in st["leases"]:                                      # does its letter carry its figures as an e-invoice too? (None: free of tax)
-        x["e_invoice"] = letters.e_invoice(comp, next(lz for lz in lzs if lz["id"] == x["id"]))
+        x["e_invoice"] = letters.statement_e_invoice(comp, next(lz for lz in lzs if lz["id"] == x["id"]), x)
     ids = {b["id"] for b in st["bookings"]}
     with_receipt: Dict[int, int] = {}
     for e in Belege(app.store, app.config).entries() if ids else []:
@@ -2996,7 +2998,7 @@ class App:
                     "history_set": lambda body: account_history_set(self, body),
                     "plan_update": lambda body: plan_update(self, body),
                     "plan_restore": lambda area, parts: plan_restore(self, area, parts),
-                    "lock": ENTRY_LOCK,
+                    "lock": ENTRY_LOCK, "settings_lock": RULES_LOCK,
                     "transactions": lambda q: filter_transactions(self, q)[0],
                     "status": lambda: self.status(True),
                     "receipt_counts": lambda: Belege(self.store, self.config).counts(),
@@ -3032,10 +3034,21 @@ class App:
                     "unassign": lambda ids, path, local: unassign_categories(self, ids, path, local),
                     "rule_for": self.rule_for, "rule_keep": self.rule_keep, "rule_back": self.rule_back,
                     "own_data": lambda: (self.ledger, self.config, self.dataset(), self.umsatzliste(), self.categories_raw,          # what never goes out in an internet search
-                                         {k: (self.store.load("state.json", {}) or {}).get(k) for k in ("last_run", "history")}),         # (bookings waiting, balances typed in)
+                                         dict({k: (self.store.load("state.json", {}) or {}).get(k) for k in ("last_run", "history")},         # (bookings waiting, balances typed in
+                                              **self._books_known())),                                                                         # and what the companies' books say)
                     "bookings": lambda: {"made": kontor_bookings(self.ledger)[:500], "held_back": len(self.config.get("not_book") or []),
                                          "runs": list(reversed((self.store.load("state.json", {}) or {}).get("history_source", [])))[:6]}})
             return self._assistant
+
+    def _books_known(self) -> dict:
+        """What the companies' bookkeeping says that the assistant can read, for the filter of the internet search (web_search.own_index):
+        who owes and is owed with every item, and the figures."""
+        out: Dict[str, list] = {"books_items": [], "books_figures": []}
+        for area in accounting_areas(self) if self.books.entries() else ():
+            for who in self.books.items(area).values():
+                out["books_items"] += [{"name": p["name"], "sum": p["sum"] / 100, "items": [{"ref": i["ref"], "v": i["v"] / 100} for i in p["items"]]} for p in who["people"]]
+            out["books_figures"] += [accounting_figures(self, area), accounting_statement(self, area)]
+        return out
 
     def assistant_stop(self) -> None:
         """Ends the assistant's model (before a restart, an uninstall, at the end)."""
@@ -3711,8 +3724,6 @@ class App:
         issued = [x for x in self.letters_issued() if x.get("property") == pid and x.get("kind") == "rent_invoice"]
         out: Dict[str, dict] = {}
         behind = self.reminders_now(pid)
-        area = next((b for b in self.config.get("areas") or [] if isinstance(b, dict) and str(b.get("id")) == str((im or {}).get("area") or "")), None) or {}
-        comp = self.letter_company(area)
         for raw in ((im or {}).get("leases") if isinstance((im or {}).get("leases"), list) else None) or []:
             try:
                 lz = leases.normalized(raw)
@@ -4151,6 +4162,12 @@ class App:
             raise ValueError("sc_err_prepaid")
         return im, lz, area, comp, st, row
 
+    def statement_before(self, pid: str, lid: str, period: str) -> Optional[dict]:
+        """The last statement made of a lease for the same period, {"number", "date"} -- a new one replaces it and says so."""
+        last = next((x for x in reversed(self.letters_issued()) if x.get("kind") == "statement" and x.get("property") == pid and x.get("lease") == lid
+                     and x.get("period") == period and x.get("number")), None)
+        return {"number": str(last["number"]), "date": last.get("date")} if last else None
+
     def statement_make(self, pid: str, lid: str, period: str, made: date) -> dict:
         """Make the service charge statement of a lease for a period: the next number of its company's series, the PDF written
         into the receipts folder (Export/Dokumente/<area>/<year>, never over a file), kept in the register and linked to the
@@ -4163,7 +4180,8 @@ class App:
                 raise OSError(err)
             no = letters.next_number(comp["prefix"], made.year, self.letter_numbers(bl.folder))
             fonts, logo = self.letter_look(comp)
-            pdf = letters.charges_statement(comp, lz, im, st, row, no, made, fonts, logo)
+            old = self.statement_before(pid, lid, period)
+            pdf = letters.charges_statement(comp, lz, im, st, row, no, made, fonts, logo, old)
             safe = clean_name
             folder = os.path.join(bl.folder, *LETTERS_DIR, safe(area.get("name") or comp["name"], 60), str(made.year))
             os.makedirs(folder, exist_ok=True)
@@ -4173,7 +4191,8 @@ class App:
             entry = {"number": no, "kind": "statement", "area": str(im.get("area") or ""), "property": pid, "lease": lid,
                      "tenant": lz["tenant"], "period": period, "date": made.isoformat(), "file": full, "sha": doc_links.digest(pdf),
                      "costs": row["costs"], "vat": row["vat"], "total": row["total"], "prepaid": row["prepaid"], "balance": row["balance"],
-                     "rate": row["rate"], "company": comp["name"], "e_invoice": letters.e_invoice(comp, lz) == []}
+                     "rate": row["rate"], "company": comp["name"], "e_invoice": letters.statement_e_invoice(comp, lz, row) == [],
+                     **({"replaces": old["number"]} if old else {})}
             try:
                 with os.fdopen(fd, "wb") as f:
                     f.write(pdf)
@@ -4725,8 +4744,10 @@ class App:
                 self.take_categories(cats)
             if res.get("status") in ("ok", "error") and with_report:
                 self.request_rebuild("after approval" if approve is not None else "after sync", rules=write)   # the figures follow
-            elif res.get("status") == "unchanged" and with_report and write and self.rules_due:
-                self._rules_catch_up()
+            elif res.get("status") == "unchanged" and with_report and write:
+                if self.rules_due:
+                    self._rules_catch_up()
+                self._auto_catch_up()
             self.last_result = res
             try:
                 if write or not d:
@@ -5680,7 +5701,8 @@ class App:
 
         def tx(t) -> dict:
             return {"date": t.booking_date.isoformat() if t is not None else None, "name": t.name if t is not None else "",
-                    "amount": t.amount if t is not None else None, "account": accs[t.account_uuid].name if t is not None and t.account_uuid in accs else ""}
+                    "amount": t.amount if t is not None else None, "account": accs[t.account_uuid].name if t is not None and t.account_uuid in accs else "",
+                    "currency": self.currency_of(t.account_uuid) if t is not None else ""}
         waits, pend = set(), []
         for tid, z in kat["assignment"].items():
             if not categorize.waiting(z):
@@ -5715,7 +5737,7 @@ class App:
             t = by_id[int(tid)]
             out.append({"id": int(tid), "time": c.get("time"), "mine": c.get("k") or "", "mm": categorize.mm_of(t),
                         "date": t.booking_date.isoformat(), "name": t.name, "purpose": t.purpose, "amount": t.amount,
-                        "account": accs[t.account_uuid].name if t.account_uuid in accs else ""})
+                        "currency": self.currency_of(t.account_uuid), "account": accs[t.account_uuid].name if t.account_uuid in accs else ""})
         return {"items": out[:2000], "total": len(out)}
 
     def undo_categories(self, ids: List[int]) -> dict:
@@ -5991,7 +6013,7 @@ class App:
         if now["against"]:                               # (another rule of yours wants the same elsewhere: together they enter nothing)
             return {"why": "against"}
         return {"rule": dict(r, p=category_rules.pattern(r["p"])), "said": self._rule_said(r, {str(b["id"]): b["name"] for b in bereiche_for(self.ledger, self.config)}),
-                "more": [{"id": i, "date": by_id[i].booking_date.isoformat(), "purpose": by_id[i].purpose, "amount": by_id[i].amount, "currency":
+                "more": [{"id": i, "account": self.ledger.accounts[by_id[i].account_uuid].name if by_id[i].account_uuid in self.ledger.accounts else "", "date": by_id[i].booking_date.isoformat(), "purpose": by_id[i].purpose, "amount": by_id[i].amount, "currency":
                           (self.ledger.accounts[by_id[i].account_uuid].currency or "EUR") if by_id[i].account_uuid in self.ledger.accounts else "EUR"}
                          for i in now["open"] if i not in set(ids)]}
 
@@ -6502,6 +6524,17 @@ class App:
         """Is there a whole report of exactly what Kontor holds, no other one asked for? (Before, a transfer that just came looks like a payment.)"""
         led, ready = self.ledger, self._rules_ready
         return led is not None and ready is not None and ready[0] is led and not self.rebuild_pending
+
+    def _auto_catch_up(self) -> None:
+        """After a start with nothing new in MoneyMoney the report shown is the saved one, and none is built: with the rule on, one is asked for --
+        else it would link nothing until the next booking. Whatever fails here never fails the sync."""
+        try:
+            with self.rebuild_cv:
+                busy = self.rebuild_pending or self.rebuild_running
+            if not busy and self.ledger is not None and not self._auto_ready() and receipt_rules.load(self.store)["on"]:
+                self.request_rebuild("rule for electronic invoices")
+        except Exception:
+            log.exception("Rule for electronic invoices")
 
     def _auto_plan(self, bl: Belege) -> List[dict]:
         """What the rule would link now, of what was read (receipt_rules.plan). Nothing without a report of what Kontor holds: only it says
@@ -9990,7 +10023,8 @@ def make_handler(app: App):
                 # how a lease's statement would look -- marked as a preview, no number given, nothing written
                 try:
                     im, lz, area, comp, st, row = app.statement_parts(q.get("id") or "", q.get("lease") or "", q.get("period") or "")
-                    pdf = letters.charges_statement(comp, lz, im, st, row, letters.PREVIEW_SC, date.today(), *app.letter_look(comp))
+                    pdf = letters.charges_statement(comp, lz, im, st, row, letters.PREVIEW_SC, date.today(), *app.letter_look(comp),
+                                                    app.statement_before(q.get("id") or "", q.get("lease") or "", q.get("period") or ""))
                 except LookupError:
                     return self._json(404, {"error": tr("mv_nicht_gefunden")})
                 except (ValueError, TypeError) as e:
@@ -11386,7 +11420,7 @@ def make_handler(app: App):
                 except (ValueError, TypeError) as e:
                     return self._json(400, {"error": lease_error(e)})
                 except OSError as e:
-                    return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % e})
+                    return self._json(500, {"error": tr("ix_nicht_geschrieben_s") % why_not(e)})
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == pid), None)
                 return self._json(200, {"ok": True, "letter": entry, "property": im, "leases": app.letter_state(pid)})
             if path == "/api/investments":
@@ -11687,9 +11721,10 @@ def make_handler(app: App):
             if path in ("/api/receipts/upload", "/api/receipts/open", "/api/receipts/export", "/api/receipts/tax-package") and not os.path.isdir(bl.folder):
                 bcfg = app.config.get("receipts") or {}
                 if body.get("create_folder"):
-                    cfg = copy.deepcopy(app.config)
-                    cfg.setdefault("receipts", {})["folder_confirmed"] = True
-                    app.save_config(cfg)
+                    with RULES_LOCK:
+                        cfg = copy.deepcopy(app.config)
+                        cfg.setdefault("receipts", {})["folder_confirmed"] = True
+                        app.save_config(cfg)
                 elif not bcfg.get("folder_confirmed"):
                     return self._json(409, {"error": tr("s_der_belegordner_s_existiert_noch") % bl.folder, "confirm_folder": True, "folder": bl.folder})
             ums = {t["id"]: t for t in (app.umsatzliste())}
@@ -11918,14 +11953,15 @@ def make_handler(app: App):
                 return self._json(200, {"ok": True})
             if path == "/api/categories/positions":
                 # your cash flow positions for MoneyMoney's categories (settings: kapitalfluss), then the report anew
-                try:
-                    cfg = save_positions(app.config, body, app.ledger)
-                except KeyError as e:
-                    return self._json(400, {"error": str(e).strip("'\"")})
-                # only taken over as they stand (the setup's "Weiter"): no figure changes, no new report
-                same = ({k: v for k, v in (cfg.get("cashflow") or {}).items() if k != "positions_confirmed"}
-                        == {k: v for k, v in (app.config.get("cashflow") or {}).items() if k != "positions_confirmed"})
-                app.save_config(cfg)
+                with RULES_LOCK:                               # read, changed and saved in one go: nothing saved meanwhile is lost
+                    try:
+                        cfg = save_positions(app.config, body, app.ledger)
+                    except KeyError as e:
+                        return self._json(400, {"error": str(e).strip("'\"")})
+                    # only taken over as they stand (the setup's "Weiter"): no figure changes, no new report
+                    same = ({k: v for k, v in (cfg.get("cashflow") or {}).items() if k != "positions_confirmed"}
+                            == {k: v for k, v in (app.config.get("cashflow") or {}).items() if k != "positions_confirmed"})
+                    app.save_config(cfg)
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="cash flow positions") if app.ledger is not None and not same else (False, None)
                 log.info("Cash flow positions saved: %d chosen", len(app.config["cashflow"].get("positions") or {}))
                 return self._json(200, {"ok": True, "report": ok, "config": app.config})
@@ -12126,6 +12162,19 @@ def make_handler(app: App):
             participation not listed on its own (hide) or again (show)."""
             if str(body.get("action") or "") in ("doc_add", "doc_remove"):
                 return self._docs_change("investments", body, local, "investment", tr("s_investition_nicht_gefunden"))
+            return self._changed(lambda: self._investment_change(body), body, "investments")
+
+        def _changed(self, change: Callable[[], Tuple[int, dict, bool]], body: dict, why: str):
+            """A change of the settings from a page: read, changed and saved in one go (RULES_LOCK: nothing another window, a sync or
+            the assistant saves meanwhile is lost), the report and the answer after it. change: (status, answer, whether it saved)."""
+            with RULES_LOCK:
+                code, out, saved = change()
+            if saved:
+                out["report"] = app.rebuild_report(wait=bool(body.get("wait")), grund=why)[0] if app.ledger is not None else False
+            return self._json(code, out)
+
+        def _investment_change(self, body: dict) -> Tuple[int, dict, bool]:
+            """_investments, within the lock."""
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("investments", [])
             act = str(body.get("action") or "")
@@ -12134,57 +12183,54 @@ def make_handler(app: App):
             if act in ("hide", "show"):
                 ref = body.get("account")
                 if not isinstance(ref, str) or not ref.split("|")[0].strip() or len(ref) > 500:
-                    return self._json(400, {"error": tr("s_investition_liste_ungueltig")})
+                    return 400, {"error": tr("s_investition_liste_ungueltig")}, False
                 u = ref.split("|")[0].strip()
                 if act == "hide" and app.ledger is not None:          # (hidden: an account MoneyMoney knows -- shown again: any)
                     try:
                         if app.ledger.resolve(ref).group:
-                            return self._json(400, {"error": tr("s_investition_keine_gruppe") % ref.split("|")[-1].strip()})
+                            return 400, {"error": tr("s_investition_keine_gruppe") % ref.split("|")[-1].strip()}, False
                     except KeyError:
-                        return self._json(400, {"error": tr("s_konto_s_nicht_gefunden") % ref.split("|")[-1].strip()})
+                        return 400, {"error": tr("s_konto_s_nicht_gefunden") % ref.split("|")[-1].strip()}, False
                 cfg["investments_hidden"] = [x for x in cfg.get("investments_hidden") or [] if x.split("|")[0].strip() != u] + ([ref] if act == "hide" else [])
                 app.save_config(cfg)
                 log.info("Investment list: an account %s", "hidden" if act == "hide" else "shown again")
-                ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
-                return self._json(200, {"ok": True, "report": ok})
+                return 200, {"ok": True}, True
             if act == "create":
                 nums = [int(m.group(1)) for m in (re.fullmatch(r"iv(\d+)", str(x.get("id") or "")) for x in lst if isinstance(x, dict)) if m]
                 iv = {"id": "iv%d" % (max(nums + [0]) + 1), "name": tr("s_neue_investition"), "kind": "participation", "area": "",
                       "accounts": [], "loans": [], "categories": [], "documents": [], "notes": ""}
                 lst.append(iv)
             elif iv is None:
-                return self._json(404, {"error": tr("s_investition_nicht_gefunden")})
+                return 404, {"error": tr("s_investition_nicht_gefunden")}, False
             elif act == "delete":
                 lst.remove(iv)
                 app.save_config(cfg)
                 log.info("Investment deleted")
-                ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
-                return self._json(200, {"ok": True, "report": ok})
+                return 200, {"ok": True}, True
             elif act != "update":
-                return self._json(400, {"error": tr("s_unbekannte_aktion")})
+                return 400, {"error": tr("s_unbekannte_aktion")}, False
             for f, most in (("name", 200), ("notes", 4000)):
                 if f in body:
                     if not isinstance(body[f], str) or len(body[f]) > most:
-                        return self._json(400, {"error": tr("s_investition_text_ungueltig")})
+                        return 400, {"error": tr("s_investition_text_ungueltig")}, False
                     iv[f] = body[f].strip() if f == "name" else body[f]
             if not iv.get("name"):
                 iv["name"] = tr("s_neue_investition")
             if "kind" in body:
                 if body["kind"] not in investments.KINDS:
-                    return self._json(400, {"error": tr("s_investition_art_unbekannt")})
+                    return 400, {"error": tr("s_investition_art_unbekannt")}, False
                 iv["kind"] = body["kind"]
             if "area" in body:
                 if not isinstance(body["area"], str) or (areas is not None and body["area"] not in areas):
-                    return self._json(400, {"error": tr("s_investition_bereich_unbekannt")})
+                    return 400, {"error": tr("s_investition_bereich_unbekannt")}, False
                 iv["area"] = body["area"]
             try:
                 self._parts(cfg, body, iv, "investment:%s" % iv["id"])
             except ValueError as e:
-                return self._json(400, {"error": str(e)})
+                return 400, {"error": str(e)}, False
             app.save_config(cfg)
             log.info("Investment %s: %s", iv["id"], act)
-            ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
-            return self._json(200, {"ok": True, "investment": iv, "report": ok})
+            return 200, {"ok": True, "investment": iv}, True
 
         def _afa_change(self, body: dict):
             """A property's register (depreciation.py) changed from its page: settings, the kind or split of a booking, moved after
@@ -12256,6 +12302,10 @@ def make_handler(app: App):
                 return self._afa_change(body)
             if str(body.get("action") or "") in CHARGES_ACTIONS:                # its service charge statements (see there)
                 return self._charges_change(body)
+            return self._changed(lambda: self._property_change(body), body, "property")
+
+        def _property_change(self, body: dict) -> Tuple[int, dict, bool]:
+            """_immobilien: create, change or delete a property, its calculations and leases -- within the lock."""
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("real_estate", [])
             aktion = str(body.get("action") or "")
@@ -12268,14 +12318,12 @@ def make_handler(app: App):
                       "property_account": "", "loan_accounts": {}, "in_planning": False, "calcs": [], "documents": [], "notes": ""}
                 lst.append(im)
             elif im is None:
-                return self._json(404, {"error": tr("s_immobilie_nicht_gefunden")})
+                return 404, {"error": tr("s_immobilie_nicht_gefunden")}, False
             elif aktion == "delete":
                 lst.remove(im)
                 app.save_config(cfg)
                 log.info("Property deleted")
-                # the report anew: else the list of investments shows it until the next run
-                ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="property") if app.ledger is not None else (False, None)
-                return self._json(200, {"ok": True, "report": ok})
+                return 200, {"ok": True}, True          # (the report anew: else the list of investments shows it until the next run)
             if aktion in ("create", "update"):
                 was = sum(self._holds(im), [])                 # (what it named before: only what is new must be free)
                 for k in ("name", "area", "category", "property_account", "notes", "address"):
@@ -12288,27 +12336,27 @@ def make_handler(app: App):
                 try:                                    # more that belongs to it: accounts, loans, categories
                     self._parts(cfg, body, im, "property:%s" % im.get("id"), was)
                 except ValueError as e:
-                    return self._json(400, {"error": str(e)})
+                    return 400, {"error": str(e)}, False
             elif aktion == "calc_save":
                 k = body.get("calc") or {}
                 if not isinstance(k, dict) or not isinstance(k.get("inputs") or {}, dict) or not isinstance(k.get("name") or "", str):
-                    return self._json(400, {"error": tr("s_objekt_eingaben_ungueltig")})
+                    return 400, {"error": tr("s_objekt_eingaben_ungueltig")}, False
                 eing = k.get("inputs") or {}
                 realestate.normalize(eing)                                                 # (its own partners too, where the area's count)
                 realestate.berechne(property_inputs(cfg, im, eing), date.today())          # validiert
                 kid = str(k.get("id") or "")
                 existing = next((x for x in im["calcs"] if str(x.get("id")) == kid), None) if kid else None
                 if existing and "base" in body and body["base"] != existing.get("inputs"):          # (saves itself: never over what another window saved meanwhile)
-                    return self._json(409, {"error": tr("s_kalkulation_inzwischen_geaendert"), "stale": True})
+                    return 409, {"error": tr("s_kalkulation_inzwischen_geaendert"), "stale": True}, False
                 if kid and not existing and "base" in body:                                          # (deleted meanwhile elsewhere: not back by itself)
-                    return self._json(404, {"error": tr("s_kalkulation_weg")})
+                    return 404, {"error": tr("s_kalkulation_weg")}, False
                 if isinstance(body.get("loan_accounts"), dict):                                      # its loans' accounts with it: both or neither
                     was = sum(self._holds(im), [])
                     im["loan_accounts"] = {str(k_): v for k_, v in body["loan_accounts"].items()}
                     try:
                         self._parts(cfg, {}, im, "property:%s" % im.get("id"), was)
                     except ValueError as e:
-                        return self._json(400, {"error": str(e)})
+                        return 400, {"error": str(e)}, False
                 if existing:
                     existing["inputs"] = eing; existing["name"] = k.get("name") or existing.get("name"); existing["changed"] = now
                 else:
@@ -12326,7 +12374,7 @@ def make_handler(app: App):
                     im["calcs"][0]["active"] = True
             elif aktion == "calc_activate":
                 if not any(str(x.get("id")) == str(body.get("calc_id")) for x in im["calcs"]):      # (deleted meanwhile elsewhere: none would count)
-                    return self._json(404, {"error": tr("s_kalkulation_weg")})
+                    return 404, {"error": tr("s_kalkulation_weg")}, False
                 for x in im["calcs"]:
                     x["active"] = str(x.get("id")) == str(body.get("calc_id"))
             elif aktion in ("lease_save", "lease_delete", "lease_apply"):
@@ -12350,7 +12398,7 @@ def make_handler(app: App):
                             lst_l[lst_l.index(cur)] = lz
                         lid = lz["id"]
                     elif cur is None:
-                        return self._json(404, {"error": tr("mv_nicht_gefunden")})
+                        return 404, {"error": tr("mv_nicht_gefunden")}, False
                     elif aktion == "lease_delete":
                         lst_l.remove(cur)
                     else:
@@ -12358,13 +12406,12 @@ def make_handler(app: App):
                         lz["id"] = cur["id"]
                         lst_l[lst_l.index(cur)] = lz
                 except (ValueError, TypeError) as e:
-                    return self._json(400, {"error": lease_error(e)})
+                    return 400, {"error": lease_error(e)}, False
             else:
-                return self._json(400, {"error": tr("s_unbekannte_aktion")})
+                return 400, {"error": tr("s_unbekannte_aktion")}, False
             app.save_config(cfg)
             log.info("Property %s: %s", im.get("id"), aktion)
-            ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="property") if app.ledger is not None else (False, None)
-            return self._json(200, {"ok": True, "property": im, "report": ok})
+            return 200, {"ok": True, "property": im}, True
 
         def _datei(self, path: str, body: dict, local: bool):
             if not local:
@@ -12978,11 +13025,14 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
         as_saved = app.store.read_raw("config.json")
 
         def settings_back() -> None:
-            app.save_config(old_cfg)                     # (what follows the settings: the lock, Touch ID, the language)
-            if as_saved is not None:
-                app.store.put_raw("config.json", as_saved)
+            with RULES_LOCK:
+                app.save_config(old_cfg)                 # (what follows the settings: the lock, Touch ID, the language)
+                if as_saved is not None:
+                    app.store.put_raw("config.json", as_saved)
         back.append(settings_back)
-        app.save_config(cfg)
+        with RULES_LOCK:                                 # (made anew from the settings as they are now: what was saved meanwhile and stays as set here is not lost)
+            old_cfg, as_saved = copy.deepcopy(app.config), app.store.read_raw("config.json")
+            app.save_config(restored_config(app.config, backup["config"]))
     except Exception:
         for undo in reversed(back):
             try:
@@ -13054,7 +13104,7 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|warehouse(?:-key)?|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|receipt-auto|receipt-hints|letters|safety|state|transactions|categories|mm-history|assistant-changes|assistant-web|warehouse(?:-key)?|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|accounting|assistant|chats)(?=\s|$)")

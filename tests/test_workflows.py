@@ -438,6 +438,9 @@ for n in range(30):
         self.assertEqual((code, again), (1, []), text)
         with open(os.path.join(self.dir, "test_broken.py"), "w", encoding="utf-8") as f:
             f.write("import nothing_of_this_name\n")
+        # ... also beside a test that is red under load alone: the second run of that one would be green without the broken file
+        code, again, text = self.run_it("load", "test_probe.py", "test_broken.py", "--continue-on-collection-errors")
+        self.assertNotEqual(code, 0, text); self.assertEqual(again, [], text)
         for args in (["test_probe.py", "test_broken.py"], ["test_missing.py"], ["test_probe.py", "-k", "nothing_like_this"]):
             code, again, text = self.run_it("", *args)
             self.assertNotEqual(code, 0, text); self.assertEqual(again, [], text)

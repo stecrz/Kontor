@@ -15,7 +15,7 @@ The transactions without a category, grouped by counterparty (by its IBAN, else 
 the size of the group's sum (largest absolute sum first), at most 300 groups. Only transactions that need a category: booked (not
 pending), on accounts with the position Zahlungsmittel, not Kontor's own bookings (a #kontor mark in a booking as Kontor makes
 them: no counterparty account, no booking text – a mark in the text of a bank payment, which its sender wrote, does not count), not a transfer between two accounts
-of the same area (counter IBAN of an own account in the same area, or paired with a counter-booking by the cash flow). Payments
+of the same area (counter IBAN of an own account in the same area, or paired with a counter booking by the cash flow). Payments
 between two of the user's areas do appear (a contribution, withdrawal, salary or rent needs a category).
 Filters above the list, in one bar: three pop-up buttons, each showing what it holds – the areas (categories.areas; saved), the
 period (categories.period; saved), the amount (categories.amount; this view only) –, then the level filter
@@ -104,7 +104,7 @@ only categories that exist in MoneyMoney. From the user's categories (MoneyMoney
   those like this one (this amount; the same side of the amount that best splits them, "unter/ab X €", latest 2,000, sides
   1.5× apart; a word of this purpose) (k + p) / (n + 1), p = its share of its whole past; another category from 50 % stands
   against it. Only the other way: × 0.85.
-- Counter-booking (transfer category): the opposite amount on another own account within 5 days, same currency, no category (70 % if
+- Counter booking (transfer category): the opposite amount on another own account within 5 days, same currency, no category (70 % if
   the only one within 2 days, else 60 %) or a transfer one (85 %); the counter IBAN the user's: 60 %. Never: someone else's IBAN,
   two names, amount 0. PayPal (IBAN LU..751, PPLX…, name): on the user's PayPal account under any name; a tie 60 %, the closer wins.
 - Words of others: naive Bayes over counterparties, all words of name and purpose (never the bank's words – SEPA, card –
@@ -139,7 +139,7 @@ counterparties had speaks), and (2) what is comparable gives the category it has
 the base is all of the counterparty's past (none of 5 or more, one of 15, two of 25), else the word Kontor's suggestion rests on; a
 smaller set (exactly this amount, a word of the purpose, a side of the split by amount, any word others had) counts only where it
 has the category. Not doubted: a category Kontor gives some chance (30 % for B while it suggests A at 60 %), one whose name matches
-a word of the transaction, a transfer category with a counter-booking, too little to compare. A group holds only what is alike:
+a word of the transaction, a transfer category with a counter booking, too little to compare. A group holds only what is alike:
 the same counterparty IBAN and the same name (as Kontor compares names: case, digits and signs aside; without a name the start of
 the purpose), category, Kontor's suggestion and currency – never by the IBAN alone (a payment service books for many shops under
 one IBAN). The surest doubt first, at most 300. A group dealt with ("Behalten", "Übernehmen", "Eintragen") fades out at once and

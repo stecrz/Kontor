@@ -87,7 +87,7 @@ purchase or sale with an ISIN, a fixed deposit -- never fees, dividends or contr
 Konten & Regeln → Cashflow-Positionen → Umschichtungen ohne Gegenbuchung; a transfer that says nothing stands under Unklar until a target is
 chosen there. The price and the purchase
 costs of a property count here too, also from a category below its own (never as its costs): paid for the property once its
-account is named there, else a price without counter-booking: "Anlage ohne Konto". Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose
+account is named there, else a price without counter booking: "Anlage ohne Konto". Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose
 another account for a recipient; "… → kein Konto in MoneyMoney" = money that leaves the wealth Kontor sees). A kind's row is the sum
 of its rows. Plan columns: saving by category and loans granted planned like positions; transfers into or out of accounts,
 contributions and withdrawals not planned (0).
@@ -121,7 +121,7 @@ payments of a category with the position "Einlagen & Entnahmen" (partners outsid
 ### cashflow.table.unclear — Unklar
 Bookings Kontor could not place, with their amount (they count in Veränderung Zahlungsmittel and Veränderung Nettovermögen), grouped
 as "Umbuchung" and "Konto ohne Position": "Umbuchung mit <Konto>" (a transfer with an account it cannot place), "Umbuchung mit
-<Konto> ohne Gegenbuchung" (the counter-booking in that account of the area is missing; saving whose IBAN names an asset kept
+<Konto> ohne Gegenbuchung" (the counter booking in that account of the area is missing; saving whose IBAN names an asset kept
 by its bookings -- an old depot -- is paid into it instead, before category and recipient, and not listed under Umschichtungen), "Umbuchung ohne erkanntes Gegenkonto"
 (category Umbuchung, no counterpart found), "<Konto> (Position unbekannt)" (an account without a balance-sheet position). At the
 levels Hauptebenen and Überblick only its sum. Not planned (plan columns 0).

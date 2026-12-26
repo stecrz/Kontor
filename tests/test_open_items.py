@@ -5,8 +5,10 @@ import random
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from datetime import date, timedelta
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
@@ -99,6 +101,41 @@ class Reading(unittest.TestCase):
             r = A.read(csv(title + "\nKonto;Rechnungsnummer;Datum;Fällig;Betrag\n10000;1;01.10.2026;05.11.2026;10,00\n"), name)
             self.assertEqual((r["asof"], r["to"]), (want, want[:7]), title)
 
+    def test_what_was_paid_of_it_is_not_guessed(self):
+        """An invoice's amount beside a column "Bezahlt": what of it is open nobody says -- that line waits; without a payment it counts.
+        With a column of what is open the one paid does not matter."""
+        head = "Konto;Rechnungsnummer;Datum;Fällig;Rechnungsbetrag;Bezahlt\n"
+        line = "10000;1;01.10.2026;05.11.2026;100,00;%s\n10001;2;01.10.2026;05.11.2026;50,00;\n"
+        for paid in ("40,00", "ja", "12.10.2026"):
+            r = A.read(csv(TOP + head + line % paid), "x.csv")
+            self.assertEqual(([x["no"] for x in r["lines"]], [(u["why"], u["no"]) for u in r["unsure"]]), (["10001"], [("paid", "10000")]), paid)
+        for paid in ("", "0,00", "nein", "-", "offen"):
+            r = A.read(csv(TOP + head + line % paid), "x.csv")
+            self.assertEqual(([x["v"] for x in r["lines"]], r["unsure"]), ([10000, 5000], []), paid)
+        r = A.read(csv(TOP + "Konto;Rechnungsnummer;Datum;Fällig;Rechnungsbetrag;Bezahlt;Offen\n10000;1;01.10.2026;05.11.2026;100,00;40,00;60,00\n"), "x.csv")
+        self.assertEqual(([x["v"] for x in r["lines"]], r["unsure"]), ([6000], []))
+        # English: "Payment due" is the day it is due, "Payment method" says nothing of it; "Payment date" and "Payment" do
+        for word, cell, want in (("Payment due date", "31.10.2026", ([100000, 50000], 0)), ("Payment due", "31.10.2026", ([100000, 50000], 0)), ("Payment method", "SEPA", ([100000, 50000], 0)),
+                                 ("Payment terms", "30 days", ([100000, 50000], 0)), ("Payment date", "31.10.2026", ([], 2)), ("Payments", "400.00", ([], 2))):
+            r = A.read(csv(TOP + "Account;Name;Invoice no.;Invoice date;%s;Amount\n10000;Muster KG;1;01.10.2026;%s;1.000,00\n10001;Beispiel KG;2;01.10.2026;%s;500,00\n" % (word, cell, cell)), "x.csv")
+            self.assertEqual(([x["v"] for x in r["lines"]], len([u for u in r["unsure"] if u["why"] == "paid"])), want, word)
+            if "due" in word:
+                self.assertEqual({x["due"] for x in r["lines"]}, {"2026-10-31"}, word)
+
+    def test_a_list_too_long_is_refused_whole(self):
+        rows = "".join("10000;%d;01.10.2026;05.11.2026;1,00\n" % i for i in range(1, 41))
+        text = TOP + "Konto;Rechnungsnummer;Datum;Fällig;Betrag\n" + rows
+        with mock.patch.object(A, "MAX_LINES", 40):
+            self.assertEqual(len(A.read(csv(text), "x.csv")["lines"]), 40)
+            with self.assertRaises(X.Unreadable):
+                A.read(csv(text + "10000;41;01.10.2026;05.11.2026;1,00\n"), "x.csv")
+
+    def test_a_long_text_costs_no_time(self):
+        """Thousands of lines of text without a figure above the list: each looked at once, not all of them again with every line."""
+        t = time.monotonic()
+        r = A.read(csv(TOP + "".join("Hinweis %s\n" % ("Text ohne Zahl " * 40) for _ in range(3000)) + "Konto;Rechnungsnummer;Datum;Fällig;Betrag\n10000;1;01.10.2026;05.11.2026;1,00\n"), "x.csv")
+        self.assertEqual([x["v"] for x in r["lines"]], [100]); self.assertLess(time.monotonic() - t, 15)
+
     def test_random_lists(self):
         """However it is written: every item as it is, or named as not read -- never another amount, day or side; the list's own sums are its items'."""
         for seed in F.fuzz_seeds("Offene Posten lesen", found=F.FOUND_ACCOUNTING):
@@ -126,6 +163,20 @@ class Reading(unittest.TestCase):
                 self.assertEqual((sorted(rows_of(r)), r["unsure"], r["checks"]["sums_wrong"]), (sorted(truth), [], []), say)
             elif r["lines"]:
                 self.assertGreaterEqual(len(r["lines"]) + len(r["unsure"]), len(truth), say)
+            self.paid(random.Random("paid %d" % seed), say)
+
+    def paid(self, rnd, say):
+        """The invoices with what was paid of them beside: who paid something waits, all others count whole -- with what is open named, that."""
+        said, text, want, wait = rnd.choice(["Bezahlt", "bezahlter Betrag", "Teilzahlung", "Gezahlt am", "Zahlungseingang"]), "", [], []
+        opened = rnd.random() < 0.3
+        for i in range(rnd.randint(1, 8)):
+            v, off = rnd.randint(1000, 900000), rnd.random() < 0.4
+            part = rnd.randint(1, v - 1) if off else 0
+            de = lambda c: ("%d,%02d" % divmod(c, 100))
+            text += "%d;%d;01.10.2026;05.11.2026;%s;%s%s\n" % (10000 + i, i + 1, de(v), (rnd.choice([de(part), de(part), "12.10.2026", "ja"]) if off else rnd.choice(["", "0,00", "-", "nein"])), ";" + de(v - part) if opened else "")
+            (wait if off and not opened else want).append(("%d" % (10000 + i), v - part if opened else v))
+        r = A.read(csv(TOP + "Konto;Rechnungsnummer;Datum;Fällig;Rechnungsbetrag;%s%s\n" % (said, ";Offen" if opened else "") + text), "x.csv")
+        self.assertEqual(([(x["no"], x["v"]) for x in r["lines"]], [(u["no"], u["why"]) for u in r["unsure"]]), (want, [(no, "paid") for no, _ in wait]), (say, text))
 
 
 class Due(unittest.TestCase):

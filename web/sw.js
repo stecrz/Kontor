@@ -14,7 +14,7 @@ const VERSION = '__VERSION__';
 const SHELL = 'kontor-shell-' + VERSION;
 const DATA = 'kontor-data-enc';
 const SHELL_FILES = ['/', '/i18n.js', '/app.js', '/app.css', '/icon.svg', '/icon-180.png', '/manifest.webmanifest'];
-const NO_CACHE = ['/api/session', '/api/log', '/api/actions', '/api/update/', '/api/receipts/file', '/api/properties/file', '/api/properties/invoice', '/api/properties/index_letter', '/api/properties/charges.pdf', '/api/letterhead/', '/api/investments/file', '/api/properties/documents', '/api/investments/documents', '/api/export/', '/api/diagnostics', '/api/package/export', '/api/backup', '/api/touchid', '/api/find', '/api/assistant/',
+const NO_CACHE = ['/api/session', '/api/log', '/api/actions', '/api/update/', '/api/receipts/file', '/api/receipts/invoice', '/api/properties/file', '/api/properties/invoice', '/api/properties/index_letter', '/api/properties/charges.pdf', '/api/letterhead/', '/api/investments/file', '/api/properties/documents', '/api/investments/documents', '/api/export/', '/api/diagnostics', '/api/package/export', '/api/backup', '/api/touchid', '/api/find', '/api/assistant/',
   '/api/accounting/',
   '/api/properties/reminder',
   '/api/area_report'];
@@ -33,7 +33,7 @@ function withTimeout(req, ms) {
   return fetch(req, {signal: ctl.signal}).then(r => { lastNetOk = Date.now(); return r; }).finally(() => clearTimeout(t));
 }
 function netTimeout() { return Date.now() - lastNetOk < 90000 ? 60000 : 8000; }
-function offlineJson(obj, status) {
+function offlineJson(obj, status) {          // say: the text's key -- the page says it in its language
   return new Response(JSON.stringify(obj), {status: status || 503, headers: {'Content-Type': 'application/json; charset=utf-8', 'X-Kontor-Offline': '1'}});
 }
 function markOffline(resp) {
@@ -88,7 +88,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   if (req.method !== 'GET') {
     e.respondWith(fetch(req).then(r => { lastNetOk = Date.now(); return r; }).catch(() =>
-      offlineJson({error: 'Offline – der Mac ist nicht erreichbar; die gespeicherte Ansicht kann nur gelesen werden.', offline: true})));
+      offlineJson({say: 'off_nur_lesen', offline: true})));
     return;
   }
   const mode = req.headers.get('X-Kontor-Net') || '';
@@ -96,7 +96,7 @@ self.addEventListener('fetch', e => {
     if (NO_CACHE.some(p => url.pathname.startsWith(p))) {
       if (mode === 'direct') { e.respondWith(fetch(req).then(r => { lastNetOk = Date.now(); return r; })); return; }
       e.respondWith(withTimeout(req, url.pathname === '/api/session' ? 5000 : 30000).catch(() =>
-        url.pathname === '/api/session' ? offlineJson({signed_in: false, offline: true, version: VERSION}, 200) : offlineJson({error: 'Offline – nicht verfügbar.', offline: true})));
+        url.pathname === '/api/session' ? offlineJson({signed_in: false, offline: true, version: VERSION}, 200) : offlineJson({say: 'off_nicht_da', offline: true})));
       return;
     }
     const key = req.url;          // Schluessel ist die Adresse (Steuer-Header gehoeren nicht dazu)
@@ -114,7 +114,7 @@ self.addEventListener('fetch', e => {
         const resp = await withTimeout(req, mode === 'cache' ? 8000 : netTimeout());
         return await keep(resp);
       } catch (err) {
-        return (await fromCache(key)) || offlineJson({error: 'Offline – dafür liegen keine gespeicherten Daten vor.', offline: true});
+        return (await fromCache(key)) || offlineJson({say: 'off_nichts_gespeichert', offline: true});
       }
     })());
     return;

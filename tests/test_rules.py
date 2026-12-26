@@ -1,5 +1,6 @@
 import collections
 import json
+import random
 import re
 import os
 import sys
@@ -333,6 +334,59 @@ class LoanTests(unittest.TestCase):
                 "Kontor rechnet nicht um. Es wird nichts gebucht.")
         self.assertEqual(plan_loan(L, two, today).warnings, [both])
         self.assertIn({"severity": "warning", "text": both}, core.check_config(L, [], core.merged_config({"loans": [two]})))
+
+
+    def test_a_payment_turned_down_does_not_take_anothers_booking(self):
+        """Two instalments a few days apart, one booked by hand, the other turned down ("Don't book"): the booking is the one's it
+        stands for -- taken for the other's, Kontor proposed the first again and the repayment stood twice."""
+        today = date(2026, 11, 4)
+        pays = [F.tx("ga.kk", d, -6000.0, "Verkäufer", "Rate Urkunde 1234/2025", "", F.SELLER_IBAN) for d in (date(2026, 10, 1), date(2026, 10, 3))]
+        hand = F.tx("ga.vd", date(2026, 10, 2), 6000.0, "Verkäufer", "Tilgung von Hand")
+        led0 = make_ledger({"ga.vd": -1200000.0}, pays)
+        loan = led0.resolve("Verkäuferdarlehen")
+        cfg = loan_cfg(from_date="2026-10-01", expected_monthly=False)
+        ids = [t.id for t in sorted((t for t in led0.txs if t.amount == -6000.0), key=lambda t: t.booking_date)]
+        for turned in ids:
+            with self.subTest(turned=ids.index(turned)):
+                led = make_ledger({"ga.vd": -1200000.0}, pays + [hand])
+                res = plan_loan(led, cfg, today, skip={bkey(loan.uuid, "#kontor-tx-%d" % turned)})
+                self.assertEqual([p for p in res.proposals if p.kind == "repayment"], [])
+                self.assertEqual([x.purpose for x in res.booked], ["Tilgung von Hand"])
+
+    def test_two_payments_find_two_bookings(self):
+        """Two instalments a week apart, each booked by hand six days later: both are booked -- the nearest first would give the
+        second the first one's booking and book the first again. Of the ways to pair as many, the fewest days apart."""
+        for pays, hand in (((1, 8), (7, 14)), ((1, 6), (6, 13)), ((1, 4), (4, 11)), ((8, 1), (14, 7)), ((3, 17), (3, 17))):
+            led = make_ledger({"ga.vd": -1200000.0}, [F.tx("ga.kk", date(2026, 10, d), -6000.0, "Verkäufer", "Rate Urkunde 1234/2025", "", F.SELLER_IBAN) for d in pays]
+                              + [F.tx("ga.vd", date(2026, 10, d), 6000.0, "Verkäufer", "Tilgung von Hand") for d in hand])
+            res = plan_loan(led, loan_cfg(from_date="2026-10-01", expected_monthly=False), date(2026, 11, 4))
+            self.assertEqual(([p for p in res.proposals if p.kind == "repayment"], len(res.booked)), ([], 2), (pays, hand))
+
+    def test_random_payments_and_bookings_pair_as_many_as_can_be(self):
+        """Random payments and bookings of few amounts close together: what is proposed is what no booking can stand for -- against
+        every way to pair them, tried out; of the ways to pair as many, the days between them are the fewest."""
+        from rules import SAME_PAYMENT_DAYS, _stand_ins
+
+        def ways(ps, xs):
+            if not ps:
+                return (0, 0)
+            t, rest = ps[0], ps[1:]
+            return max([ways(rest, xs)] + [(n + 1, d - g) for x in xs if round(x.amount + t.amount, 2) == 0 and (g := abs((x.booking_date - t.booking_date).days)) <= SAME_PAYMENT_DAYS
+                                          for n, d in [ways(rest, [y for y in xs if y is not x])]])
+        for seed in F.fuzz_seeds("Tilgung zuordnen"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random("stand-ins %d" % seed)
+                day = lambda: date(2026, 10, 1) + timedelta(days=rnd.randint(0, 27))
+                amounts = [rnd.randint(1, 900000) / 100 for _ in range(rnd.randint(1, 2))]
+                led = make_ledger({"ga.vd": -1200000.0}, [F.tx("ga.kk", day(), -rnd.choice(amounts), "Verkäufer", "Rate Urkunde 1234/2025", "", F.SELLER_IBAN) for _ in range(rnd.randint(1, 5))]
+                                  + [F.tx("ga.vd", day(), rnd.choice(amounts), "Verkäufer", "Tilgung von Hand") for _ in range(rnd.randint(0, 5))])
+                loan = led.resolve("Verkäuferdarlehen")
+                pays = [t for t in led.txs if t.account_uuid != loan.uuid and t.name == "Verkäufer"]; hand = [t for t in led.txs if t.purpose == "Tilgung von Hand"]
+                most = ways(pays, hand); got = _stand_ins(pays, hand)
+                self.assertEqual((len(got), -sum(abs((x.booking_date - t.booking_date).days) for t, x in got)), most)
+                self.assertEqual((len({id(t) for t, _ in got}), len({id(x) for _, x in got})), (len(got), len(got)))
+                res = plan_loan(led, loan_cfg(from_date="2026-09-01", expected_monthly=False), date(2026, 11, 4))
+                self.assertEqual(sum(p.kind == "repayment" for p in res.proposals), len(pays) - most[0])
 
 
 def company_cfg(**over):
@@ -919,7 +973,7 @@ class CatalogTests(unittest.TestCase):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         read = lambda *p: open(os.path.join(here, *p), encoding="utf-8").read()      # noqa: E731
         txt = read("web", "i18n.js")
-        return json.loads(txt[txt.index("{"):txt.rindex("}") + 1]), read("web", "app.js"), read("web", "index.html"), "\n".join(open(f, encoding="utf-8").read() for f in program.files("*.py"))
+        return json.loads(txt[txt.index("{"):txt.rindex("}") + 1]), read("web", "app.js") + read("web", "sw.js"), read("web", "index.html"), "\n".join(open(f, encoding="utf-8").read() for f in program.files("*.py"))
 
     def test_every_key_is_used(self):
         """No text nothing shows: every key is named by t()/tn()/tr()/data-i18n, belongs to a family the code builds from a
@@ -3419,6 +3473,24 @@ class CounterTests(unittest.TestCase):
         got = core.merged_config({"counter_bookings": [dict(self.partner(), direction="quer", ibans=["de02 1001 0010 0006 8201 01", 7, ""]), "kaputt"]})
         self.assertEqual(got["counter_bookings"], [{"accounts": [self.partner()["account"]], "target": self.partner()["target"], "ibans": [self.PARTNER[0]],
                                                     "direction": "both", "from_date": "2026-01-01"}])
+
+    def test_a_payment_before_one_rules_day_is_left_to_the_other(self):
+        """Two rules into one target, the first only from October on: the payment of September is the second's to ask for."""
+        for cs in ([self.partner(from_date="2026-10-01"), self.partner(from_date="2026-08-01")], [self.partner(from_date="2026-08-01"), self.partner(from_date="2026-10-01")]):
+            res = plan_all(booked_ledger([F.tx("gb.kk", date(2026, 9, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0])]), self.cfg(cs), self.today)
+            self.assertEqual(self.rows(res), [("counter", F.uid("gb.kap.b"), date(2026, 9, 1), -5000.0)])
+
+    def test_a_booking_without_its_payment_is_said_only_when_no_rule_has_it(self):
+        """The payment came back under another number and is the second rule's now: its booking is paired there, nothing is said."""
+        first = plan_all(booked_ledger([F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0])]), self.cfg([self.partner()]), self.today)
+        kept = self.read_back(*first.proposals)
+        one, two = self.partner(ibans=[self.PARTNER[0]]), self.partner(ibans=[self.PARTNER[1]])
+        again = F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[1])
+        for cs in ([one, two], [two, one]):
+            res = plan_all(booked_ledger([dict(again)] + [dict(k) for k in kept]), self.cfg(cs), self.today)
+            self.assertEqual((res.proposals, [w for w in res.warnings if "Gegenbuchung vom" in w]), ([], []))
+        res = plan_all(booked_ledger([dict(k) for k in kept]), self.cfg([one, two]), self.today)      # (gone for good: said once)
+        self.assertEqual(len([w for w in res.warnings if "Gegenbuchung vom" in w]), 1)
 
 
 class CapitalAccountRoleTests(unittest.TestCase):

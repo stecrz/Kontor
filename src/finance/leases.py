@@ -240,6 +240,15 @@ def last_change(lease: dict) -> dict:
     return lease["rents"][-1]
 
 
+def net_since(lease: dict) -> str:
+    """The month from which the net rent agreed last holds: a changed advance alone is no change of it (§ 557b Abs. 2 BGB)."""
+    rows = lease["rents"]
+    i = len(rows) - 1
+    while i > 0 and cents(rows[i - 1]["net"]) == cents(rows[-1]["net"]):
+        i -= 1
+    return rows[i]["from"]
+
+
 def index_check(lease: dict, series: Dict[str, float], today: date) -> Optional[dict]:
     """With an index clause: how far the index moved since the rent was last set to it, and whether that lets the rent rise
     (or makes it fall) now -- the newest month the index is known for against its value then (the month of the last rent set
@@ -260,20 +269,27 @@ def index_check(lease: dict, series: Dict[str, float], today: date) -> Optional[
     if base_month and month_key(newest) <= month_key(base_month):
         return None
     now = series[newest]
-    pct = (now / base_value - 1) * 100
-    pts = now - base_value
-    reached = (ix.get("threshold_points") is not None and abs(pts) >= ix["threshold_points"] - 1e-9) if ix.get("threshold_points") is not None \
-        else abs(pct) >= (ix.get("threshold_percent") or 0) - 1e-9 and abs(pct) > 1e-9
-    net = last_change(lease)["net"]
-    new_net = index_net(net, base_value, now, ix["factor_percent"])
-    # how soon: not before min_months after the rent was last changed (§ 557b Abs. 2 BGB for a home: a year unchanged)
-    last_from = last_change(lease)["from"]
+    # how soon: not before min_months after the net rent was last changed (§ 557b Abs. 2 BGB for a home: a year unchanged), at the
+    # earliest the month after it -- a changed advance alone holds nothing up
     this_month = "%04d-%02d" % (today.year, today.month)
     eff = ix["effective"]
-    nxt = add_months(this_month, 2 if eff == "notice_second" else 1)
-    if eff == "auto":
-        nxt = add_months(newest, 1)
-    earliest_by_time = add_months(last_from, ix["min_months"]) if ix["min_months"] else last_from
+    earliest_by_time = add_months(net_since(lease), max(ix["min_months"] or 0, 1))
+
+    def reaches(value: float) -> bool:
+        if ix.get("threshold_points") is not None:
+            return abs(value - base_value) >= ix["threshold_points"] - 1e-9
+        p = (value / base_value - 1) * 100
+        return abs(p) >= (ix.get("threshold_percent") or 0) - 1e-9 and abs(p) > 1e-9
+    if eff == "auto":                                # (by itself: the first month the index reached it changed the rent, not the newest)
+        newest = next((m for m in sorted(series, key=month_key) if (not base_month or month_key(m) > month_key(base_month)) and reaches(series[m])
+                       and month_key(m) + 1 >= month_key(earliest_by_time)), newest)
+        now = series[newest]
+    pct = (now / base_value - 1) * 100
+    pts = now - base_value
+    reached = reaches(now)
+    net = last_change(lease)["net"]
+    new_net = index_net(net, base_value, now, ix["factor_percent"])
+    nxt = add_months(newest, 1) if eff == "auto" else add_months(this_month, 2 if eff == "notice_second" else 1)
     earliest = nxt if month_key(nxt) >= month_key(earliest_by_time) else earliest_by_time
     waiting = max(0, month_key(earliest_by_time) - month_key(this_month))
     return {"index_month": newest, "index_value": now, "base_month": base_month, "base_value": base_value,
@@ -392,16 +408,24 @@ def notice(lease: dict, today: date, told=()) -> Optional[dict]:
 
 
 def steps_check(lease: dict, today: date, ahead_days: int = 62) -> List[dict]:
-    """With a graduated rent: each step not yet entered as a rent -- due soon (within ahead_days) or already begun."""
+    """With a graduated rent: each step not yet entered as a rent -- due soon (within ahead_days) or already begun. Entered: the
+    net rent of its month is the step's, or was set from that very month (a changed advance from it is not its step)."""
     a = lease.get("adjust") or {}
     if a.get("kind") != "steps":
         return []
-    have = {r["from"] for r in lease["rents"]}
+    rows = lease["rents"]
+
+    def entered(s: dict) -> bool:
+        i = max((k for k, r in enumerate(rows) if month_key(r["from"]) <= month_key(s["from"])), default=-1)
+        if i <= 0:                                   # (the rent the lease begins with, or before it)
+            return i == 0 and (rows[0]["from"] == s["from"] or cents(rows[0]["net"]) == cents(s["net"]))
+        r = rows[i]
+        return cents(r["net"]) == cents(s["net"]) or r["from"] == s["from"] and (r.get("reason") == "step" or cents(r["net"]) != cents(rows[i - 1]["net"]))
     horizon = today + timedelta(days=ahead_days)
     out = []
     for s in a["steps"]:
         d = first_day(s["from"])
-        if s["from"] not in have and d <= horizon:
+        if d <= horizon and not entered(s):
             out.append({"from": s["from"], "net": s["net"], "begun": d <= today})
     return out
 
@@ -412,8 +436,7 @@ def percent_steps(lease: dict, today: date, ahead_days: int) -> List[dict]:
     a, out = lease.get("adjust") or {}, []
     if a.get("kind") != "percent" or not a.get("percent"):
         return []
-    last = last_change(lease)
-    m, net = last["from"], last["net"]
+    m, net = net_since(lease), last_change(lease)["net"]
     while True:
         m, net = add_months(m, a["every_months"]), part(net, 100 + a["percent"], 100)
         if first_day(m) > today + timedelta(days=ahead_days):
@@ -508,6 +531,17 @@ BACK_FEE = 15.0                  # what the bank adds to a debit it returns, at 
 _BACK = re.compile(r"ruecklast|rueckgabe|rueckbuch|rueckbelast|rueckueberw|ruecklaeufer|retour|\breturned\b|\brls\b")
 
 
+# what the landlord sends back: a rent paid twice or too much -- the text says both that it is rent and that it goes back
+_REPAID = re.compile(r"doppel|ueberzahl|zu viel|zuviel|rueckzahl|rueckerstatt|erstatt")
+_NOT_RENT_BACK = re.compile(r"kaution|mietsicherheit|nebenkosten|betriebskosten|heizkosten|guthaben|abrechn|minder|(?:^|[^a-z])(?:nk|bk|hk)(?:[^a-z]|$)")
+
+
+def _goes_back(t: Any) -> bool:
+    """Does an amount going out to a tenant say that it is a payment of theirs going back: a returned debit, or a rent repaid?"""
+    text = _text(t)
+    return bool(_BACK.search(text) or _REPAID.search(text) and _RENT.search(text) and not _NOT_RENT_BACK.search(text))
+
+
 def _text(t: Any) -> str:
     return _fold("%s %s" % (getattr(t, "purpose", "") or "", getattr(t, "booking_text", "") or ""))
 
@@ -518,7 +552,7 @@ def gone_back(payer: Callable[[Any], List[int]], txs: List[Any]) -> List[Tuple[A
     else one it exceeds by no more than a bank's fee -- each payment once. One that fits none takes nothing."""
     out, taken = [], set()
     returns = [(t, set(payer(Back(t)))) for t in txs if t.amount < 0]
-    for r, whose in sorted(((t, w) for t, w in returns if w and _BACK.search(_fold(getattr(t, "name", "") or "") + " " + _text(t))),
+    for r, whose in sorted(((t, w) for t, w in returns if w and (_BACK.search(_fold(getattr(t, "name", "") or "")) or _goes_back(t))),
                            key=lambda x: (x[0].booking_date, str(x[0].id))):
         fits = []
         for t in txs:
@@ -903,7 +937,6 @@ def apply(lease: dict, what: str, today: date, series: Dict[str, float]) -> dict
     allows, from its earliest month), "step" (the next step of a graduated rent), "percent" (the next fixed raise) -- the
     other parts of the rent (utilities, heating, other) as they were. ValueError when there is none to enter."""
     lz = normalized(lease)
-    last = last_change(lz)
     if what == "index":
         ix = index_check(lz, series, today)
         if not ix or not ix["reached"]:
@@ -921,13 +954,28 @@ def apply(lease: dict, what: str, today: date, series: Dict[str, float]) -> dict
         row = {"from": pc["from"], "net": pc["net"], "reason": "step"}
     else:
         raise ValueError("adjust")
-    if month_key(row["from"]) <= month_key(last["from"]):
-        raise ValueError("rents.from")
-    for p in PARTS[1:]:
-        row[p] = last[p]
     out = dict(lease)
-    out["rents"] = list(lease.get("rents") or []) + [row]
+    out["rents"] = _entered(lz["rents"], row)
     return normalized(out)
+
+
+def _entered(rows: List[dict], row: dict) -> List[dict]:
+    """The rents with a new net rent from row's month: a new entry with the other parts as they were -- or, where one of that
+    month changed only them (a new advance), that one with the new net; entries after it that kept the old net get it, too."""
+    k = month_key(row["from"])
+    before = [r for r in rows if month_key(r["from"]) < k]
+    if not before:
+        raise ValueError("rents.from")
+    old = before[-1]
+    same = next((r for r in rows if month_key(r["from"]) == k), None)
+    if same is not None and cents(same["net"]) != cents(old["net"]):
+        raise ValueError("rents.from")
+    later = [dict(r) for r in rows if month_key(r["from"]) > k]
+    for r in later:
+        if cents(r["net"]) != cents(old["net"]):
+            break
+        r["net"] = row["net"]
+    return before + [dict({p: (same or old)[p] for p in PARTS[1:]}, **row)] + later
 
 
 def wants_index(config: Any, today: date) -> bool:

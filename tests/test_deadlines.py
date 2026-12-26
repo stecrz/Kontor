@@ -251,9 +251,12 @@ class Tenancies(unittest.TestCase):
         self.assertEqual((x["key"], x["date"], x["overdue"]), ("index:o1:l1:2026-11", "2026-11-01", True))
 
     def test_not_before_a_year_unchanged(self):
-        """The rent last changed in June 2026: raised from June 2027 at the earliest -- the letter there by the end of April."""
-        x, = self.dates(self.index(rents=[{"from": "2024-01", "net": 1000, "reason": "start"}, {"from": "2026-06", "net": 1000, "utilities": 5, "reason": "utilities"}]))
+        """The net rent last changed in June 2026: raised from June 2027 at the earliest -- the letter there by the end of April. A
+        changed advance alone is no change of the rent (§ 557b Abs. 2 with § 560 BGB): it does not hold a rise back for a year."""
+        x, = self.dates(self.index(rents=[{"from": "2024-01", "net": 990, "reason": "start"}, {"from": "2026-06", "net": 1000, "reason": "index", "index_month": "2024-01", "index_value": 117.6}]))
         self.assertEqual((x["key"], x["date"]), ("index:o1:l1:2027-06", "2027-04-30"))
+        x, = self.dates(self.index(rents=[{"from": "2024-01", "net": 1000, "reason": "start"}, {"from": "2026-06", "net": 1000, "utilities": 5, "reason": "utilities"}]))
+        self.assertEqual((x["key"], x["date"]), ("index:o1:l1:2027-02", "2026-12-31"))
 
     def test_below_the_threshold_nothing(self):
         self.assertEqual(self.dates(self.index(), series={"2024-01": 117.6, "2026-10": 118.0}), [])

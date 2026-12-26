@@ -191,6 +191,13 @@ class Sheet:
 
 
 def workbook(sheets: List[Sheet]) -> bytes:
+    names: List[str] = []                             # (a workbook with two sheets of one name -- Excel compares without case -- does not open)
+    for s in sheets:
+        name, n = s.name, 1
+        while name.lower() in {x.lower() for x in names}:
+            n += 1
+            name = s.name[:31 - len(" (%d)" % n)] + " (%d)" % n
+        names.append(name)
     styles = _Styles()
     pages = [s.xml(styles) for s in sheets]          # (first: the styles they use)
     buf = io.BytesIO()
@@ -211,8 +218,8 @@ def workbook(sheets: List[Sheet]) -> bytes:
         z.writestr("xl/workbook.xml",
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                   '<sheets>' + "".join('<sheet name="%s" sheetId="%d" r:id="rId%d"/>' % (escape(s.name, {'"': "&quot;"}), i + 1, i + 1)
-                                        for i, s in enumerate(sheets)) + '</sheets></workbook>')
+                   '<sheets>' + "".join('<sheet name="%s" sheetId="%d" r:id="rId%d"/>' % (escape(name, {'"': "&quot;"}), i + 1, i + 1)
+                                        for i, name in enumerate(names)) + '</sheets></workbook>')
         z.writestr("xl/_rels/workbook.xml.rels",
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'

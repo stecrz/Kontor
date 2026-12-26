@@ -32,7 +32,7 @@ MAX_SECONDS = 10
 MAX_LINES = 5000                        # lines of the invoice read at most (more: not read, never read in part)
 MAX_CHARGES = 500                       # ... allowances and charges of the whole invoice
 MAX_RATES = 50                          # ... tax rates
-MAX_TEXT = 100000                       # characters kept of one text (what is longer is no value Kontor reads)
+MAX_TEXT = 100000                       # characters of one text at most (more: not read, never read in part)
 SHOWN_LINES = 1000                      # ... shown at most
 CENT = Decimal("0.01")
 ENCODINGS = {"utf-8": "utf-8", "utf8": "utf-8", "us-ascii": "ascii", "ascii": "ascii", "iso-8859-1": "iso-8859-1", "latin1": "iso-8859-1",
@@ -144,7 +144,9 @@ class _Tree:
         n = self.stack[-1] if self.stack else None
         if n is not None:
             n.size += len(s)
-            if n.name not in _FILES and n.size <= MAX_TEXT:
+            if n.name not in _FILES:
+                if n.size > MAX_TEXT:                    # (never a text read in part)
+                    raise Unreadable("big")
                 n.parts.append(s)
 
     def doctype(self, name: str, pubid: Any, system: Any) -> None:
@@ -216,6 +218,7 @@ class _Notes:
 
     def __init__(self) -> None:
         self.problems: List[List[str]] = []
+        self.currency = ""                               # the invoice's: an amount in another one is none of it
 
     def add(self, *what: str) -> None:
         if list(what) not in self.problems:
@@ -225,6 +228,9 @@ class _Notes:
         """An amount in whole cents -- None: not there; one that cannot be read, or not in cents: a problem."""
         if n is None:
             return None
+        other = n.attrs.get("currencyID") or self.currency
+        if self.currency and other != self.currency:
+            self.add("currencies", field)
         v = _number(n.text())
         if v is None or v != v.quantize(CENT):
             self.add("amount", field)
@@ -315,7 +321,7 @@ def _cii(root: Node, notes: _Notes) -> Dict[str, Any]:
     delivery = trade.one("ApplicableHeaderTradeDelivery") or Node("", {})
     pay = trade.one("ApplicableHeaderTradeSettlement") or Node("", {})
     sums = pay.one("SpecifiedTradeSettlementHeaderMonetarySummation") or Node("", {})
-    currency = pay.said("InvoiceCurrencyCode")
+    currency = notes.currency = pay.said("InvoiceCurrencyCode")
     taxes = sums.all("TaxTotalAmount")
     mine = [n for n in taxes if n.attrs.get("currencyID", currency) == currency]
     if len(mine) > 1:
@@ -398,7 +404,7 @@ def _ubl(root: Node, notes: _Notes) -> Dict[str, Any]:
     """UBL 2.1 Invoice and CreditNote (XRechnung in UBL, Peppol BIS Billing)."""
     credit = root.name.endswith("}CreditNote")
     kind, line, qty_name = ("CreditNoteTypeCode", "CreditNoteLine", "CreditedQuantity") if credit else ("InvoiceTypeCode", "InvoiceLine", "InvoicedQuantity")
-    currency = root.said("DocumentCurrencyCode")
+    currency = notes.currency = root.said("DocumentCurrencyCode")
     in_mine = lambda t: (t.one("TaxAmount") or Node("", {})).attrs.get("currencyID", currency) == currency
     taxes = [t for t in root.all("TaxTotal") if in_mine(t)]
     if len(taxes) > 1:
@@ -569,7 +575,7 @@ def _plain(v: Optional[Decimal]) -> str:
 def problem_text(p: List[str], amount: Callable[[str], str] = lambda s: s) -> str:
     """One problem in the user's words (amount: how a figure is written)."""
     code, args = p[0], list(p[1:])
-    if code in ("missing", "amount", "day"):
+    if code in ("missing", "amount", "day", "currencies"):
         return tr("er_p_%s" % code, tr("er_f_%s" % args[0]))
     if code in ("sum", "vat_rate", "vat_lines"):                # (the first: which sum, which rate)
         what = tr("er_f_%s" % args[0]) if code == "sum" else args[0] if lang() == "en" else args[0].replace(".", ",")
@@ -762,6 +768,6 @@ def compare(f: Dict[str, Any], text: str, cut: bool = False) -> List[str]:
         out.append("gross")
     if f["due"] and f["due"] != f["gross"] and not _written(f["due"]).search(text):
         out.append("due")
-    if f["iban"] and not set(f["iban"]) & set(_ibans(text.upper())):
+    if set(f["iban"]) - set(_ibans(text.upper())):           # (each of them: one more in the data than on the page is an account nobody sees)
         out.append("iban")
     return out

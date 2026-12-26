@@ -235,16 +235,18 @@ def plain_pays(lease, t):
 
 
 def plain_years(ledger, config, im, res, today):
-    """A property's rent, costs, interest and debt per year (core.immo_soll_ist), each year reading every booking."""
+    """A property's rent, costs, interest and debt per year (core.immo_soll_ist), each year reading every booking. Interest booked on
+    a linked loan's account counts there -- once, also where it has a category of the property's, too."""
     cat = norm_cat(im["category"]).lower()
     fx = {u for u, a in ledger.accounts.items() if a.currency != "EUR"}
     loans = [ledger.resolve(ref).uuid for ref in im["loan_accounts"].values()]
     transfer, out = report.transfer_check(config), []
+    on_loan = lambda t: t.account_uuid in loans and any(w.lower() in t.text.lower() for w in report.COST_WORDS)
     for y in sorted({y["year"] for y in res["years"]} & {t.booking_date.year for t in ledger.txs}):
         rent = costs = interest = debt = 0.0
         for t in ledger.txs:
             full = norm_cat(t.category_path)
-            if not t.booked or t.booking_date.year != y or not (full.lower() == cat or full.lower().startswith(cat + " / ")) or t.account_uuid in fx:
+            if not t.booked or t.booking_date.year != y or not (full.lower() == cat or full.lower().startswith(cat + " / ")) or t.account_uuid in fx or on_loan(t):
                 continue
             part = report.property_part(full, full[:len(cat)], t.amount > 0)
             if part == "interest":

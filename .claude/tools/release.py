@@ -49,6 +49,7 @@ A conflict while rebasing: the files are named, the rebase stays open -- resolve
 that could not do that any more (killed) is mended by the next call (leftover). Exit codes: 0 done, 1 checks failed, 2 usage,
 3 conflict, 4 refused, 5 checks still running; 128 + the signal's number when cut off."""
 import ast
+import collections
 import glob
 import hashlib
 import importlib.util
@@ -825,8 +826,11 @@ def night_files():
     return sorted(set(re.findall(r"\btests:\s*\"?(tests/[A-Za-z0-9_]+\.py)", text)) | set(NIGHT_HELPERS))
 
 
+_TEST = re.compile(r"^\s*(?:async )?def (test_\w+)\s*\(", re.M)
+
+
 def test_names(text):
-    return set(re.findall(r"^\s*def (test_\w+)\s*\(", text or "", re.M))
+    return set(_TEST.findall(text or ""))
 
 
 def new_random(files):
@@ -855,11 +859,13 @@ def night_rules(files):
                          "einer dieser Dateien ergänzen: %s. Nur Code, den der Nachtlauf nicht ausführen kann (Swift, Starter, Installation): "
                          "--ohne-nachtlauf \"<Grund>\" – steht dann im Commit."
                          % (", ".join(program[:4]) + (" …" if len(program) > 4 else ""), ", ".join(os.path.basename(f) for f in nightly)))
-    now = set()
+    now, was = collections.Counter(), collections.Counter()          # (how often each name: test_random_cases of one class gone, another's still there)
     for f in glob.glob(os.path.join(ROOT, "tests", "*.py")):
-        now |= test_names(open(f, encoding="utf-8").read())
-    gone = sorted({n for f in out("ls-tree", "-r", "--name-only", base, "tests").split() if f.endswith(".py")
-                   for n in test_names(out("show", "%s:%s" % (base, f)))} - now)
+        now.update(_TEST.findall(open(f, encoding="utf-8").read()))
+    for f in out("ls-tree", "-r", "--name-only", base, "tests").split():
+        if f.endswith(".py"):
+            was.update(_TEST.findall(out("show", "%s:%s" % (base, f)) or ""))
+    gone = sorted(was - now)
     named = {w.split(":")[0].strip() for w in WHY["gone"]}
     missing = [n for n in gone if n not in named]
     if missing:
@@ -1502,6 +1508,8 @@ def main():
             WHY["night"] = next(it, "").strip()
         elif a == "--test-entfernt":
             WHY["gone"].append(next(it, "").strip())
+            if not re.fullmatch(r"test_\w+\s*:\s*\S.*", WHY["gone"][-1], re.S):
+                stop("--test-entfernt braucht Name und Grund: \"<Name>: <warum der Test falsch war>\".", 2)
         elif a == "--check":
             check_only = True
         elif a == "--zeiten":

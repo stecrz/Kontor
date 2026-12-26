@@ -242,6 +242,15 @@ class DoesNotAddUp(unittest.TestCase):
                 line = E.shown(E.parse(data))["lines"][0]
                 self.assertEqual((line["reckoned"], sorted(c["amount"] for c in line["charges"])[0]), ("", ""))
 
+    def test_an_amount_in_another_currency(self):
+        """An invoice in euros with one sum marked as dollars: whose figure is right nobody can tell -- said, no proposal."""
+        for w, one in ((X.ubl, b'<cbc:PayableAmount currencyID="EUR">'), (X.ubl, b'<cbc:TaxInclusiveAmount currencyID="EUR">')):
+            data = w(X.invoice([X.line(100000)])); self.assertEqual(data.count(one), 1, one)
+            got = [p for p in self.problems(data.replace(one, one.replace(b"EUR", b"USD"))) if p[0] == "currencies"]
+            self.assertEqual(len(got), 1, one); self.assertNotIn("er_", E.problem_text(got[0]))
+        for w in BOTH:
+            self.assertEqual(self.problems(w(X.invoice([X.line(100000)]))), [])
+
     def test_two_of_one(self):
         """Two totals, two numbers: no other reader may see another amount in the same file -- refused."""
         inv = X.invoice([X.line(100000)])
@@ -293,6 +302,10 @@ class Hostile(unittest.TestCase):
         self.refused(good.replace(line, line * (E.MAX_LINES + 1)), "big")
         with mock.patch.object(E, "MAX_SECONDS", -1):
             self.refused(good, "slow")
+
+    def test_a_text_too_long_is_not_cut(self):
+        good = X.cii(X.invoice([X.line(1000)]))
+        self.refused(good.replace(b"RE-2026-0001", b"RE-2026-0001" + b"7" * E.MAX_TEXT), "big")
 
     def test_wrong_encoding(self):
         text = X.cii(X.invoice([X.line(1000, name="Größe")])).decode()
@@ -385,6 +398,14 @@ class InPDF(unittest.TestCase):
         self.assertEqual(E.compare(f, ""), []); self.assertEqual(E.compare(f, "Scan"), [])          # no text to compare: nothing said
         self.assertEqual(E.compare(f, "Rechnung RE-2026-0001 vom 10. März 2026, Seite 1 von 40", cut=True), [])      # not all of it read: only what stands on the first page
         self.assertEqual(E.told(dict(f, differs=["number", "date", "gross", "iban"]))["differs"], ["Rechnungsnummer RE-2026-0001", "Rechnungsdatum 10.03.2026", "Brutto 1.190,00", "IBAN " + X.IBANS[0]])
+
+    def test_an_account_in_the_data_that_no_page_shows(self):
+        """A second IBAN only the data holds: money could go to an account nobody saw."""
+        inv = X.invoice([X.line(100000)], iban=[X.IBANS[0]])
+        text = "\n".join(X.visible(inv))
+        f = E.facts(E.parse(X.cii(X.invoice([X.line(100000)], iban=[X.IBANS[0], X.IBANS[1]]))))
+        self.assertEqual(E.compare(f, text), ["iban"])
+        self.assertEqual(E.compare(f, text + "\noder " + X.IBANS[1]), [])
 
     def test_amounts_as_people_write_them(self):
         inv = X.invoice([X.line(100000)]); f = E.facts(E.parse(X.cii(inv)))

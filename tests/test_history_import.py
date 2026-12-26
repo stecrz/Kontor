@@ -10,7 +10,7 @@ import os
 import random
 import sys
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fixtures as F  # noqa: E402  (first: Kontor's folders on the search path)
@@ -71,6 +71,24 @@ class Fixed(unittest.TestCase):
         self.assertEqual(read("Datum;Depot;Bestand Bausparer;Konto Kinder\n31.03.2017;757.153;0;7\n"), {"Depot": {"2017-03": 757153.0}, "Bestand Bausparer": {"2017-03": 0.0}, "Konto Kinder": {"2017-03": 7.0}})
 
 
+    def test_a_banks_plus_is_no_part_of_the_number(self):
+        self.assertEqual(read("Datum;Saldo\n31.01.2025;+1.234\n28.02.2025;+1.234,56\n31.03.2025;-5,00\n"), {"": {"2025-01": 1234.0, "2025-02": 1234.56, "2025-03": -5.0}})
+
+    def test_the_last_balance_of_a_day_counts_whichever_way_the_list_runs(self):
+        up = ["30.01.2025;1,00", "31.01.2025;2,00", "31.01.2025;3,00", "28.02.2025;4,00", "28.02.2025;5,00"]
+        want = {"": {"2025-01": 3.0, "2025-02": 5.0}}
+        self.assertEqual(read("\n".join(["Datum;Saldo"] + up) + "\n"), want)
+        self.assertEqual(read("\n".join(["Datum;Saldo"] + up[::-1]) + "\n"), want)
+        # which of two came last nobody can tell: refused, not guessed -- the same value twice is no question
+        with self.assertRaises(ValueError) as e:
+            read("Datum;Saldo\n31.01.2025;2,00\n31.01.2025;3,00\n")
+        self.assertIn("31.01.2025", str(e.exception))
+        self.assertEqual(read("Datum;Saldo\n31.01.2025;2,00\n31.01.2025;2,00\n"), {"": {"2025-01": 2.0}})
+        # each account in its own order
+        rows = ["31.01.2025;Giro;1,00", "31.01.2025;Giro;2,00", "28.02.2025;Giro;3,00", "28.02.2025;Depot;9,00", "31.01.2025;Depot;8,00", "31.01.2025;Depot;7,00"]
+        self.assertEqual(read("\n".join(["Datum;Konto;Saldo"] + rows) + "\n"), {"Giro": {"2025-01": 2.0, "2025-02": 3.0}, "Depot": {"2025-01": 8.0, "2025-02": 9.0}})
+
+
 class Tables(unittest.TestCase):
     def test_random_tables_are_read_as_they_stand_or_refused(self):
         read_, n = 0, 0
@@ -84,6 +102,20 @@ class Tables(unittest.TestCase):
             self.assertEqual({k: v for k, v in got.items() if v}, want, "seed %d\n%s" % (seed, text))
             read_ += 1
         self.assertGreater(read_, n * 0.6, "%d of %d read" % (read_, n))
+
+    def test_random_accounts_by_the_day(self):
+        """A statement booking by booking, oldest or newest first: the month's balance is the one after its last booking."""
+        for seed in F.fuzz_seeds("Kontoauszüge, mehrere Stände je Tag", fixed_default=60):
+            rnd = random.Random("Tag %s" % seed)
+            day, bal, rows, want = date(2024, 1, 5), rnd.randint(-900000, 900000), [], {}
+            for _ in range(rnd.randint(3, 40)):
+                day += timedelta(days=rnd.choice((0, 0, 0, 1, 3, 12))); bal += rnd.randint(-90000, 90000)
+                rows.append("%s;%s" % (day.strftime("%d.%m.%Y"), ("%.2f" % (bal / 100)).replace(".", ",")))
+                want["%04d-%02d" % (day.year, day.month)] = bal / 100
+            if len({r.split(";")[0] for r in rows}) < 2:
+                continue
+            for order in (rows, rows[::-1]):
+                self.assertEqual(read("\n".join(["Datum;Saldo"] + order) + "\n"), {"": want}, "seed %d" % seed)
 
 
 def table(rnd):

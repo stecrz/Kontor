@@ -747,7 +747,11 @@ class Belege:
                 rel = os.path.relpath(os.path.join(root, fn), self.folder).replace("\\", "/")
                 if not self.inside(os.path.join(root, fn)):    # a link to a file elsewhere: not offered
                     continue
-                out.append({"path": rel, "size_bytes": os.path.getsize(os.path.join(root, fn)), "linked": rel in linked})
+                try:
+                    size = os.path.getsize(os.path.join(root, fn))
+                except OSError:                          # (a link to nothing, or gone this moment)
+                    continue
+                out.append({"path": rel, "size_bytes": size, "linked": rel in linked})
         out.sort(key=lambda x: x["path"])
         return out
 

@@ -265,21 +265,23 @@ def tenancies(im: dict, series: Dict[str, float], told: dict, letters_due: Dict[
                             say(tr("dl_mitteilen_spaet", month_long(nt["earliest"])) if nt["late"] else tr("dl_index_bis" if nt["by"] else "dl_index_ab", month_long(nt["month"]))),
                             nt["net"] - nt["before"], per_month=True, overdue=nt["late"] or day < today, now=True, **base))
         rent = {r["from"]: r["net"] for r in lz["rents"]}
-        newest = lz["rents"][-1]["from"]
-        steps = [(s["from"], s["net"], s["begun"]) for s in leases.steps_check(lz, today, ahead) if s["from"] > newest]
+        since = leases.net_since(lz)
+        steps = [(s["from"], s["net"], s["begun"]) for s in leases.steps_check(lz, today, ahead) if s["from"] > since or not s["begun"]]
         steps += [(s["from"], s["net"], s["begun"]) for s in leases.percent_steps(lz, today, ahead)]
         for m, r in sorted(rent.items()):
             if m > now and leases.first_day(m) <= last and not over(m):
                 was = rent[max(x for x in rent if x < m)] if any(x < m for x in rent) else r
                 if abs(r - was) >= 0.005:
                     out.append(item("rent", key(m), leases.first_day(m), tr("dl_miete_rauf") if r > was else tr("dl_miete_runter"), say(), r - was, per_month=True, **base))
-        prev = rent[newest]
+        rows = lz["rents"]
+        nets = {r["from"]: r["net"] for i, r in enumerate(rows) if not i or r["net"] != rows[i - 1]["net"]}          # (an advance alone changes no net rent)
         for m, net, begun in steps:
+            prev = nets[max((x for x in nets if x < m), default=rows[0]["from"])]
             if not over(m):
                 soon = leases.first_day(m) <= today + timedelta(days=62)          # (as the lease's own tab: asked for from then on)
                 out.append(item("rent", key(m), leases.first_day(m), tr("dl_miete_eintragen") if soon else tr("dl_miete_rauf") if net >= prev else tr("dl_miete_runter"),
                                 say(tr("dl_staffel")), net - prev, per_month=True, overdue=begun, now=soon, **base))
-            prev = net
+            nets[m] = net
         if lz["end"] and month_end(lz["end"]) <= last:
             out.append(item("lease_end", key(lz["end"]), month_end(lz["end"]), tr("dl_mietende"), say(), **base))
         m = letters_due.get(lid)

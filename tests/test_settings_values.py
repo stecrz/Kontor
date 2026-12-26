@@ -70,7 +70,7 @@ def page_fields(path):
         m = re.compile(r"\n {0,%d}\S" % indent).search(src, i + 1)
         block += src[i:m.start() if m else len(src)]
         at = i + 1
-    handed = {"_update_plan": service._plan_update}
+    handed = {"_update_plan": service._plan_update, "set": A.Assistant._changed}
     for name in set(re.findall(r"(\w+)\((?:[^()]*,\s*)?body\b", block)):     # plan_update(app, body), a.set(body), save_positions(.., body, ..)
         for fn in [handed.get(name)] + [getattr(o, name, None) for o in (service, service.App, A.Assistant)]:
             if callable(fn):

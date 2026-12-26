@@ -270,6 +270,33 @@ class Payments:
         return [t for c in {_cents(a) for a in amounts} if c for t in self.by.get(c, [])]
 
 
+_ANYBODY = frozenset(("rechnung rechnungen invoice zahlung ueberweisung sepa lastschrift gutschrift nummer kunde kunden kundennummer vom und fuer mit der die das von "
+                      "service services handel handels vertrieb vertriebs verwaltung verwaltungs gruppe group holding deutschland germany europe international "
+                      "gesellschaft bau haus immobilien dienstleistungen dienstleistung technik systeme systems solutions bank sparkasse stadt gemeinde verein "
+                      "gmbh mbh ggmbh ohg gbr kgaa kontor buero praxis shop online store media consulting beratung partner partg partgmbb ltd inc sarl spa haftungsbeschraenkt "
+                      "herr frau dank danke info strasse nord sued west ost neu alt").split())
+
+
+def _folded(s: str) -> str:
+    return s.casefold().translate({ord("ä"): "ae", ord("ö"): "oe", ord("ü"): "ue"})
+
+
+def _telling_words(s: str) -> set:
+    """The words of a name that tell it apart: no digits (a year, a number), nothing many names have."""
+    return {w for w in re.findall(r"(?<!\w)[^\W\d_]{3,}(?!\w)", _folded(s)) if w not in _ANYBODY}
+
+
+def _issued_by(issuer: str, t: dict, number: "re.Pattern") -> bool:
+    """Whether the transaction names the issuer: one of the words that tell it apart, outside the invoice's number (RE-MUSTER-12 names nobody)
+    -- a name without any (Bau Service GmbH) as a whole."""
+    said = " ".join(str(t.get(k) or "") for k in ("name", "purpose"))
+    words = _telling_words(issuer)
+    if words:
+        return bool(words & _telling_words(number.sub(" ", said.upper())))
+    whole = " ".join(re.findall(r"\w+", _folded(issuer)))
+    return len(whole) >= 5 and whole in " ".join(re.findall(r"\w+", _folded(said)))
+
+
 def certain(f: Optional[dict], pay: Payments, mine: Any = ()) -> Optional[dict]:
     """The one transaction this invoice (einvoice_read.facts) certainly belongs to, else None (see above). mine: your own IBANs."""
     if not einvoice_read.usable(f) or f.get("differs") or f.get("compared") or not receipt_text._telling(f.get("number") or ""):
@@ -282,6 +309,8 @@ def certain(f: Optional[dict], pay: Payments, mine: Any = ()) -> Optional[dict]:
     for c in receipt_text.candidates(fields, pay.of(fields["totals"] + [float(x) for x in fields["discounts"]]), limit=10 ** 6):
         t, fits, off = c["tx"], set(c["fits"]), {d["what"]: d for d in c["differences"]}
         if "number" not in fits or not fits & {"amount", "discount"} or not fits & {"iban", "name"}:
+            continue
+        if "iban" not in fits and not _issued_by(fields["issuer"], t, number):
             continue
         if set(off) - {"date", "amount"} or ("amount" in off and "discount" not in fits) or (off.get("date") or {}).get("before"):
             continue

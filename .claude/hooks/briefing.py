@@ -96,6 +96,7 @@ NIGHT_TESTS += " tests/test_receipt_rules.py tests/test_examples.py"
 NIGHT_TESTS += " tests/test_history_import.py"
 NIGHT_TESTS += " tests/test_planted.py"
 NIGHT_TESTS += " tests/test_journal.py"
+NIGHT_TESTS += " tests/test_rules.py"
 
 
 def tests_on_github():

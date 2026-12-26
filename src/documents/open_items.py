@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 import accounting_files as files
+import table_text
 from accounting_files import Bad, Cell, _Column, _Sheet, _text, _unsure, fold
 
 WHO = ("customers", "suppliers")
@@ -20,6 +21,8 @@ BUCKETS = ("later", "soon", "o30", "o60", "o90", "older", "none")          # due
 _CUSTOMERS, _SUPPLIERS = re.compile(r"debitor|kunden?\b|kundin|forderung|receivable|customer"), re.compile(r"kreditor|lieferant|verbindlichkeit|payable|supplier|vendor")
 _NO_ROLE = re.compile(r"\btagen?\b|\bseit\b|mahn|skonto|gezahlt|bezahlt|zahlung(?! faellig)|waehrung|\bust\b|umsatzst|\bmwst\b|steuer|status|notiz|bemerk|\bnetto\b(?! ?faellig)|kurs|nicht faellig|ueberfaellig"
                       r"|\d ?(?:-|bis) ?\d|\bab \d|\bueber \d|> ?\d|text\b")
+_PAID = re.compile(r"(?<!un)(?<!nicht )(?:be|ge)zahlt|teilzahl|^zahlung(en)?$|zahlungs(betrag|eingang|ausgang|datum)|\bpaid\b|^payments?$|^(?!.*\bdue\b).*\bpayments? (amount|date|received|made)\b")          # (beside a plain amount: what is open is less, or nothing)
+_NOT_PAID = re.compile(r"[-–—\s]*|0+([.,]0+)?( ?(€|eur))?|nein|no|offen|open|unbezahlt")
 _DUE = re.compile(r"faellig|zahlbar bis|zahlbar am|\bdue\b")
 _DATE = re.compile(r"datum\b|\bdat\b|\bdate\b|\btag\b")
 _REF = re.compile(r"(rechnung|beleg|\bre\b|\brg\b|\brech|\bop\b|posten|dokument|invoice)\w*[-. /]*(nr|nummer|no|number)\b|belegfeld|^(rechnung|beleg|posten|invoice)$")
@@ -57,9 +60,12 @@ def day(cell: Optional[Cell]) -> str:
     return _iso(m.group(3), m.group(2), m.group(1)) if m else ""
 
 
+SAID = 200                 # characters of a cell a heading is looked for in
+
+
 def _who_said(text: str) -> str:
     """Whose items a heading names: "customers", "suppliers", "" -- neither, or both."""
-    t = fold(text)
+    t = fold(text[:2 * SAID])
     c, s = bool(_CUSTOMERS.search(t)), bool(_SUPPLIERS.search(t))
     return "" if c == s else WHO[0] if c else WHO[1]
 
@@ -74,8 +80,11 @@ def _roles(texts: Dict[int, str]) -> Dict[str, int]:
     out: Dict[str, int] = {}
     dates = []
     for c, text in sorted(texts.items()):
-        f = fold(text).strip(" .:")
+        f = fold(text[:SAID]).strip(" .:")
         if not f:
+            continue
+        if _PAID.search(f):
+            out.setdefault("paid", c)
             continue
         amount = _AMOUNT.search(f) or _SALDO.search(f)
         side = files._side_of(f)
@@ -131,7 +140,7 @@ class _Page:
         if len({"soll", "haben"} & set(roles)) == 1 and "open" not in roles:          # (one side alone: every figure is on it)
             self.way, c = (1, roles["soll"]) if "soll" in roles else (-1, roles["haben"])
             self.one, self.cols = _Column(s, c, None, lines), [c]
-            self.sided = True
+            self.sided, self.plain = True, False
             return
         if "soll" in roles and "open" not in roles:
             self.pair = _Column(s, roles["soll"], None, lines), _Column(s, roles["haben"], None, lines)
@@ -142,6 +151,7 @@ class _Page:
                 c = roles["amount"]
             self.one, self.cols = self._column(c), [c]
         self.sided = self.pair is not None or self.one.mark is not None or self.one.sided
+        self.plain = self.pair is None and self.cols == [roles.get("amount")]          # (the invoice's amount: what of it is open, no column says)
 
     def _column(self, c: int) -> _Column:
         mark = files._marks_of([c], [m for m in files._marks(self.s, self.lines, -1) if m > c][:1], []).get(c)
@@ -186,6 +196,11 @@ class _Page:
         v = self.one.at(r)
         return v if v is None else v * self.way
 
+    def paid(self, r: int) -> bool:
+        """Whether something was paid of this line's amount, by a column beside it -- what is open of it nobody can tell then."""
+        v = self.cell(r, "paid") if self.plain else None
+        return v is not None and not _NOT_PAID.fullmatch(fold(_text(v)).strip()) and not files._NOTHING.match(v[1])
+
     def cell(self, r: int, role: str) -> Optional[Cell]:
         return self.s.rows[r].get(self.roles[role]) if role in self.roles else None
 
@@ -199,11 +214,13 @@ def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[i
         cuts: List[Tuple[int, Dict[str, int]]] = []      # (a heading's last line, the columns under it)
         above: Dict[int, str] = {}
         for i, r in enumerate(s.order):
+            files._in_time()
             cells = s.rows[r]
             if any(v[0] in ("n", "m") for v in cells.values()):
                 above = {}
                 continue
-            mine = {c: _text(v) for c, v in cells.items() if v[0] == "t"}
+            mine = {c: _text(v)[:SAID] for c, v in cells.items() if v[0] == "t"}
+            above = {c: t[-2 * SAID:] for c, t in above.items()}          # (a heading of a few lines, however long the text above it)
             both = {c: " ".join(t for t in (above.get(c), mine.get(c)) if t) for c in {*above, *mine}}
             said = max((_roles(mine), _roles(both) if _roles(mine) and not any(files._account(v)[0] for v in cells.values()) else {}), key=lambda x: (_is_head(x), len(x)))
             if _is_head(said):
@@ -267,11 +284,13 @@ def read(sheets: List[_Sheet], name: str, out: dict, fixes: Any, pages: bool) ->
         files._in_time()
         if s.i != sheet:
             sheet, section = s.i, _who_said(s.name) or general
-            above = [_who_said(t) for t in s.title(p.lines[0])]
+            above = [_who_said(t) for t in s.title(p.lines[0])]          # (once a sheet, of its first lines)
             section = next((w for w in reversed(above) if w), section)
         for r in p.lines:
-            if len(items) >= files.MAX_LINES:
-                break
+            if len(items) >= files.MAX_LINES:                # (never a list read in part)
+                raise table_text.Unreadable("more than %d items" % files.MAX_LINES)
+            if not r % 256:
+                files._in_time()
             cells = s.rows[r]
             no, own = files._account(p.cell(r, "account"))
             word = p.cell(r, "account") if not no else None
@@ -335,6 +354,9 @@ def read(sheets: List[_Sheet], name: str, out: dict, fixes: Any, pages: bool) ->
                     items.append(dict(x, v=fix["v"], raw=v, sided=True, proven=True, no=fix.get("no") or x["no"], fix=True))
                 else:
                     _unsure(out, s, r, "figure", x["no"], x["name"], fixed="out", v=v)
+                continue
+            if v and p.paid(r):
+                _unsure(out, s, r, "paid", x["no"], x["name"], v=v)
                 continue
             if not told and no:
                 balances.append(dict(x, at=len(items)))

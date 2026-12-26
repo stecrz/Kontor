@@ -40,7 +40,7 @@ from categorize import party_key, suggest as suggest_category
 from model import Account, Ledger, Tx, add_months, month_end, month_key, months_between, norm_cat, legacy_cat
 from model import MARK, kontor_made, marks_in, own_booking, own_marks
 from model import cents as to_cent, part as exact_part      # (named apart: apply_plan has a loop variable `part`)
-from i18n import tr, trn
+from i18n import lang, tr, trn
 from mm_bridge import as_read
 
 ROLES = ["cash", "securities", "term_investments", "real_estate", "participations", "tangibles", "receivables", "other", "liabilities",
@@ -1180,6 +1180,7 @@ def plan_sec(section: str, z: dict) -> str:
 # interest first (name, then whole path), then the context (a category under "Vermietung" is about a property), then the rest
 # (name, then path). Folded (ae, oe, ue, ss); German names are compounds, so parts of words count -- words of up to three
 # letters only at the start of a word.
+_RENT_ZINS = re.compile(r"(miet|pacht)zins(?:en|es|e)?(?=$|[^a-z]|einnahm|zahlung|ertra|forderung)")
 POSITION_FIRST = [  # (words, in, out, only at the start of a word); not for costs of these (fees, card) -- see FIRST_NOT
     (("zins", "finanzierungskost", "vorfaelligkeit"), "capital_income", "loan_interest", False),
     (("tilgung", "kredit", "darlehen", "finanzierung", "annuit", "hypothek"), "repayment", "repayment", False),
@@ -1545,9 +1546,9 @@ def _words_position(path: str, income: bool, company: bool, form: str, in_proper
             return pos or ("rental" if income else "property_costs")
     if form in PARTNERSHIPS and partner_tax(path):
         return "partners"
-    low = fold_text(path)
+    low = _RENT_ZINS.sub(r"\1e", fold_text(path))      # ("Mietzins", "Pachtzins": the rent -- no interest)
     name = low.split(" / ")[-1]
-    low_l = fold_text(legacy_cat(path))                # read as before 3.13.19 (every slash a level) first: the same proposals
+    low_l = _RENT_ZINS.sub(r"\1e", fold_text(legacy_cat(path)))                # read as before 3.13.19 (every slash a level) first: the same proposals
     name_l = low_l.split(" / ")[-1]
     texts = list(dict.fromkeys((name_l, low_l, name, low)))
     # buying or selling an investment is saving whichever way its money went (a property sold for more than it cost: its
@@ -2970,7 +2971,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                if isinstance(im, dict) and im.get("category") and str(im.get("area") or "") == str(bereich.get("id"))}
     props = tuple(sorted(str(im.get("name") or "") for im in config.get("real_estate") or []
                          if isinstance(im, dict) and str(im.get("area") or "") == str(bereich.get("id"))))
-    ckey = (getattr(ledger, "_kat_sig", None), str(bereich.get("id") or ""), back <= 0, tuple(a.uuid for a in leaves), json.dumps(roles, sort_keys=True),
+    ckey = (lang(), getattr(ledger, "_kat_sig", None), str(bereich.get("id") or ""), back <= 0, tuple(a.uuid for a in leaves), json.dumps(roles, sort_keys=True),
             json.dumps(config.get("cashflow") or {}, sort_keys=True, default=str), tuple(months[0]) if months else None,
             tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, area_form(bereich), learned_sig, tuple(sorted(objekte.items())), props,
             json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors"),
@@ -4273,7 +4274,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         pay_hist = [((tilg.get("plan_hist") or tilg["amounts"])[mk] if tilg else 0.0) + (zins["amounts"][mk] if zins else 0.0) for mk in full_months[-12:]]
         average = max(0.0, round(-sum(pay_hist) / len(pay_hist), 2)) if pay_hist else 0.0
         basis["loans"][uuid] = {"from": "rule" if std is not None else "row", "rate": std, "payment": average, "months": len(pay_hist)}
-        lp.update(loans_plan.get(name, {}))
+        lp.update(loans_plan.get(acc.get("row_name") or name) or loans_plan.get(name) or {})          # (the name of its rows: two loans of one name have terms each)
         rate, rates = None, []
         if _plan_num(lp.get("interest_percent_pa")) is not None:
             rate = plan_rate(lp["interest_percent_pa"])

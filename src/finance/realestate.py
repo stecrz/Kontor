@@ -449,7 +449,7 @@ class _Loan:
             tilg = self.tilgung_monat
         # endfaellig: keine Tilgung
         sonder = 0.0
-        if self.sonder_monat and self.sonder_ab and ym >= self.sonder_ab:
+        if self.sonder_monat and (self.sonder_ab is None or ym >= self.sonder_ab):          # (no month given: from the beginning)
             sonder += self.sonder_monat
         sonder += self.sondertilgungen.get(_mk(*ym), 0.0)
         if self.sonder_max is not None and sonder > 0:                     # the contract's limit per calendar year
