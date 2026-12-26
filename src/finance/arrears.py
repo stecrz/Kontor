@@ -128,12 +128,32 @@ def next_level(letters_made: List[dict], months: Iterable[str]) -> int:
 
 
 # -- what the leases of an area share ------------------------------------------------------------------------------------------
+class Incoming:
+    """The payments that came into any account since the first month the accounts of the leases show may have been paid for -- and
+    the earlier ones one of these set aside: looked through once for the leases of all areas."""
+
+    def __init__(self, ledger, rows: List[dict]) -> None:
+        first = min((m["due"] for r in rows for m in r.get("months") or []), default="")
+        since = _day(first) - timedelta(days=PAID_BEFORE) if first else date.max
+        aside = {x["id"] for r in rows for x in r.get("aside") or []}
+        self.rows = [(a, t) for a in ledger.accounts.values() if not (a.group or a.portfolio) for t in ledger.transactions(a.uuid, booked_only=False)
+                     if t.amount > 0 and t.id > 0 and (t.booking_date >= since or t.id in aside)]
+        self._texts: Dict[Any, str] = {}
+
+    def text(self, t: Any) -> str:
+        """Who sent a booking and what for, in small letters without marks."""
+        if t.id not in self._texts:
+            self._texts[t.id] = " ".join(re.findall(r"[a-z0-9]+", leases._fold("%s %s" % (t.name, t.purpose))))
+        return self._texts[t.id]
+
+
 class Area:
     """The bank accounts of an area and the payments into them, looked at once for all its leases: whose each is (leases.whose),
     what rent each tenant paid into which account lately, what the account of each lease did with it (rows: leases.status, "spare"
-    and "shared"), and -- only when asked for -- who else paid there, when and how much."""
+    and "shared"), and -- only when asked for -- who else paid there, when and how much, and which payments of all that came in
+    may be about which lease (near)."""
 
-    def __init__(self, ledger, group: List[dict], leaves: List[Any], today: date, rows: List[dict]) -> None:
+    def __init__(self, ledger, group: List[dict], leaves: List[Any], today: date, rows: List[dict], came: Incoming) -> None:
         self.who, self.group = leases.whose(group), group
         self.here = {a.uuid: a for a in leaves if not getattr(a, "group", False) and not a.portfolio}
         self.names = [_names(lz) for lz in group]
@@ -144,7 +164,7 @@ class Area:
         self._rents: List[List[Tuple[date, str, float]]] = [[] for _ in group]
         self._months: List[set] = [set() for _ in group]
         self._ledger, self._others = ledger, None
-        self._texts: Dict[Any, str] = {}
+        self.came, self.text, self._by = came, came.text, None
         since = today - timedelta(days=400)
         for u in self.here:
             for t in ledger.transactions(u):
@@ -164,11 +184,44 @@ class Area:
         since = lambda u: cents(sum(x for d, v, x in self._rents[i] if v != u and d > last[u]))
         return [u for u, d in last.items() if d >= newest - timedelta(days=CHANGED) or not rent or since(u) < rent]
 
-    def text(self, t: Any) -> str:
-        """Who sent a booking and what for, in small letters without marks."""
-        if t.id not in self._texts:
-            self._texts[t.id] = " ".join(re.findall(r"[a-z0-9]+", leases._fold("%s %s" % (t.name, t.purpose))))
-        return self._texts[t.id]
+    def near(self, i: int, fit: set) -> List[Tuple[Any, Any]]:
+        """Of all that came in what candidates has to look at for a lease with these amounts open (fitting) -- every payment it may
+        take, and few others: its tenant's own; those that say a word of its names, or a name as a whole (names_it); those of a
+        fitting amount, or of one beside another lease's rent (astray); what is left over of another's, and strangers' rent."""
+        if self._by is None:
+            self._by = self._sort()
+        words, whole = self.names[i]
+        keys = [("own", i), ("any",)] + [("amount", x) for x in fit] + [("word", x) for x in words] + [("name", x) for x in whole]
+        return list({id(e): e for k in keys for e in self._by.get(k, ())}.values())
+
+    def _sort(self) -> Dict[tuple, List[Tuple[Any, Any]]]:
+        """Each payment that came in under what near finds it by."""
+        out: Dict[tuple, List[Tuple[Any, Any]]] = {}
+        words, whole = set().union(*(w for w, _ in self.names)), {x for _, xs in self.names for x in xs}
+        lengths = {x.count(" ") + 1 for x in whole}
+        for e in self.came.rows:
+            a, t = e
+            who, said, text = self.who(t), self.text(t).split(), self.text(t)
+            inside, keys = a.uuid in self.here, {("own", i) for i in who}
+            theirs = who if inside else ()
+            found = words.intersection(said)
+            if found:
+                keys |= {("word", x) for x in found.difference(*(self.names[k][0] for k in theirs))}
+            for n in lengths:
+                keys |= {("name", x) for x in (" ".join(said[j:j + n]) for j in range(len(said) - n + 1)) if x in whole}
+            if inside:                                            # (from outside only what names the tenant)
+                sums = [t.amount] + [cents(t.amount - x) for x in self._rents_then(t, theirs)]
+                keys |= {("amount", int(round(x * 100))) for x in sums}
+                if self.spare.get(t.id) if theirs else "miet" in text:
+                    keys.add(("any",))
+            for k in keys:
+                out.setdefault(k, []).append(e)
+        return out
+
+    def _rents_then(self, t: Any, who: Iterable[int]) -> set:
+        """The rents of these leases for the month of a payment and the next one."""
+        m = "%04d-%02d" % (t.booking_date.year, t.booking_date.month)
+        return {(leases.rent_in(self.group[k], x) or {}).get("gross") or 0.0 for k in who for x in (m, leases.add_months(m, 1))}
 
     def names_it(self, t: Any, i: int, who: Tuple[int, ...]) -> bool:
         """Does a payment name this lease's tenant or payer -- with what none of the leases it is from (who) is called, too?"""
@@ -187,7 +240,7 @@ class Area:
         m = "%04d-%02d" % (t.booking_date.year, t.booking_date.month)
         then, spare = leases.add_months(m, 1), self.spare.get(t.id) or 0.0
         fits = lambda x: int(round(x * 100)) in fit
-        theirs = {(leases.rent_in(self.group[k], x) or {}).get("gross") or 0.0 for k in who for x in (m, then)}
+        theirs = self._rents_then(t, who)
         if fits(t.amount) and cents(t.amount) not in theirs or any(fits(cents(t.amount - x)) for x in theirs if x):
             return "lease"
 
@@ -275,40 +328,36 @@ def candidates(ledger, area: Area, i: int, months: List[dict], since: Tuple[str,
     fit, own, (first, since) = fitting(months), ledger.own_ibans(), since
     taken = {x["id"]: x["why"] for x in aside if x["why"] in ("ahead", "older", "deposit", "charges")}
     out = []
-    for a in ledger.accounts.values():
-        if a.group or a.portfolio:
+    for a, t in area.near(i, fit):
+        if t.booking_date < since and t.id not in taken:
             continue
-        inside = a.uuid in area.here
-        for t in ledger.transactions(a.uuid, booked_only=False):
-            if t.amount <= 0 or t.id <= 0 or (t.booking_date < since and t.id not in taken):
+        inside, who = a.uuid in area.here, tuple(area.who(t))
+        if i in who:
+            why = "elsewhere" if not inside else "pending" if not t.booked else taken.get(t.id) or ""
+            there = area.shared[i].get(t.id) if inside and not why else None
+            if there and (there[0] >= first or t.booking_date >= since + timedelta(days=PAID_BEFORE // 2)):
+                named, fits = leases.lease_named(area.group, who, t), {int(round(x * 100)) for x in (t.amount, there[1])} & fit
+                why = "shared" if named == i or named is None and fits else ""
+            if not why or (why in ("older", "deposit", "charges") and t.booking_date < min(since, today - timedelta(days=LATELY))):
                 continue
-            who = tuple(area.who(t))
-            if i in who:
-                why = "elsewhere" if not inside else "pending" if not t.booked else taken.get(t.id) or ""
-                there = area.shared[i].get(t.id) if inside and not why else None
-                if there and (there[0] >= first or t.booking_date >= since + timedelta(days=PAID_BEFORE // 2)):
-                    named, fits = leases.lease_named(area.group, who, t), {int(round(x * 100)) for x in (t.amount, there[1])} & fit
-                    why = "shared" if named == i or named is None and fits else ""
-                if not why or (why in ("older", "deposit", "charges") and t.booking_date < min(since, today - timedelta(days=LATELY))):
-                    continue
-            elif who and inside:
-                why = area.astray(t, i, who, fit)
-                if not why:
-                    continue                                      # (another lease's rent)
+        elif who and inside:
+            why = area.astray(t, i, who, fit)
+            if not why:
+                continue                                          # (another lease's rent)
+        else:
+            named = area.names_it(t, i, ())
+            fits, rent = int(round(t.amount * 100)) in fit, "miet" in area.text(t)
+            if not (named and (fits or rent) if not inside else named or fits or rent) or \
+                    (t.counter_iban and leases._norm_iban(t.counter_iban) in own and not (named or rent)):
+                continue
+            if named:
+                why = "name" if inside else "other"
             else:
-                named = area.names_it(t, i, ())
-                fits, rent = int(round(t.amount * 100)) in fit, "miet" in area.text(t)
-                if not (named and (fits or rent) if not inside else named or fits or rent) or \
-                        (t.counter_iban and leases._norm_iban(t.counter_iban) in own and not (named or rent)):
+                why = "amount" if fits else "rent"
+                if area.others_rent(t, i, since, fits):
                     continue
-                if named:
-                    why = "name" if inside else "other"
-                else:
-                    why = "amount" if fits else "rent"
-                    if area.others_rent(t, i, since, fits):
-                        continue
-            out.append({"id": t.id, "date": t.booking_date.isoformat(), "amount": cents(t.amount), "name": t.name, "purpose": t.purpose,
-                        "account": a.name, "booked": bool(t.booked), "why": why})
+        out.append({"id": t.id, "date": t.booking_date.isoformat(), "amount": cents(t.amount), "name": t.name, "purpose": t.purpose,
+                    "account": a.name, "booked": bool(t.booked), "why": why})
     return sorted(out, key=lambda x: (x["date"], x["id"]), reverse=True)
 
 
@@ -423,10 +472,12 @@ def states(ledger, config: dict, bereiche: List[dict], today: date, rows: Dict[s
            ibans: Optional[Dict[str, str]] = None) -> None:
     """Each lease's state set as its row's "reminder" (rows: leases.status of the same day; issued: the register of the letters
     made; ibans: the account each area's letterhead names, letters.ibans)."""
-    for aid, items in leases.by_area(config)[1].items():
+    late = lambda rs: any(m["late"] for r in rs for m in r.get("months") or [])
+    groups = [(aid, items, [rows[pid][k] for pid, k, _ in items]) for aid, items in leases.by_area(config)[1].items()]
+    came = Incoming(ledger, [r for _, _, its in groups if late(its) for r in its]) if ledger is not None and any(late(its) for _, _, its in groups) else None
+    for aid, items, its in groups:
         b = next((x for x in bereiche if str(x.get("id")) == aid), None)
-        area = Area(ledger, [lz for _, _, lz in items], b["leaves"], today, [rows[pid][k] for pid, k, _ in items]) if b and ledger is not None and \
-            any(m["late"] for pid, k, _ in items for m in rows[pid][k].get("months") or []) else None
+        area = Area(ledger, [lz for _, _, lz in items], b["leaves"], today, its, came) if b and came is not None and late(its) else None
         for i, (pid, k, lz) in enumerate(items):
             row = rows[pid][k]
             row.pop("spare", None), row.pop("shared", None)       # (for here only)

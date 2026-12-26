@@ -23,6 +23,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import arrears  # noqa: E402
 import categorize  # noqa: E402
 import core  # noqa: E402
 import data_worlds as D  # noqa: E402
@@ -33,6 +34,7 @@ import mm_plist  # noqa: E402
 import report  # noqa: E402
 import service  # noqa: E402
 import storage  # noqa: E402
+import tax  # noqa: E402
 import test_data_worlds as T  # noqa: E402
 from large_world import LargeWorld, requests  # noqa: E402
 from model import Account, Ledger, Tx, norm_cat  # noqa: E402
@@ -82,12 +84,20 @@ def steps(fn):
     return out, next(n) + big[0]
 
 
+def named_in(out, path):
+    """A request's name among those counted: its path and what it is asked with, not the values (each world has its own)."""
+    name = path.split("?")[0] + "".join(" " + x.split("=")[0] for x in path.partition("?")[2].split("&") if x)
+    while name in out:
+        name += " (another)"
+    return name
+
+
 class Grown:
     """Kontor on one size of the world: a sync done, the report built, signed in -- then each stage counted from the state a
     change leaves behind (one more booking read, one assigned: what was kept from before is out of date)."""
 
-    def __init__(self, bookings, months, seed=1):
-        self.w = LargeWorld(bookings, months, seed=seed, small=True)
+    def __init__(self, bookings, months, seed=1, homes=0):
+        self.w = LargeWorld(bookings, months, seed=seed, small=True, homes=homes)
         self.r = T.Running(self.w)
         self.app = self.r.app
         self.app.price_refresh_soon = lambda: None                  # (nothing goes out)
@@ -135,10 +145,21 @@ class Grown:
             count("one assigned", lambda: service.assign_categories(a, [t.id], "Betrieb / Energie", "auto"))
             count("report, one assigned", a._rebuild_now)
             for path in requests(self.info):
-                name = path.split("?")[0] + "".join(" " + x.split("=")[0] for x in path.partition("?")[2].split("&") if x)
-                while name in out:
-                    name += " (another)"
+                name = named_in(out, path)
                 code, _ = count(name, lambda: self.r.call(path, raw=True))
+                assert code == 200, (path, code)
+        finally:
+            self.held(False)
+        return out
+
+    def asked(self):
+        """{request: steps}, each from the state a sync leaves behind: nothing kept from the one before."""
+        out = {}
+        self.held(True)
+        try:
+            for path in requests(self.info):
+                self.app.kept.clear()
+                (code, _), out[named_in(out, path)] = steps(lambda: self.r.call(path, raw=True))
                 assert code == 200, (path, code)
         finally:
             self.held(False)
@@ -146,6 +167,18 @@ class Grown:
 
     def close(self):
         self.r.close()
+
+
+def by_homes(bookings, months, homes, seed=1):
+    """The requests that grow faster than the number of properties (their leases, loans, statements), the bookings as many."""
+    got = []
+    for k in (1, 2, 4):
+        g = Grown(bookings, months, seed, homes * k)
+        try:
+            got.append(g.asked())
+        finally:
+            g.close()
+    return too_fast(*got)
 
 
 def counted(bookings, months, seed=1):
@@ -252,6 +285,16 @@ def check_quick(test, seed):
     got = core.immo_soll_ist(ledger, {}, im, res, {}, today, rnd.choice((None, core.bookings_by_category(ledger))))
     test.assertEqual([(y["year"], y["rent_actual"], y["costs_actual"], y["interest_actual"], y["remaining_debt_actual"]) for y in got],
                      plain_years(ledger, {}, im, res, today))
+    # a payment at the turn of the year in its series: what is around it says what all of the series says
+    first = date(2018, 1, 1)
+    days = sorted(first + timedelta(rnd.choice((rnd.randrange(3000), 30 * rnd.randrange(100), 365 * rnd.randrange(8) + rnd.randrange(-12, 14)))) for _ in range(rnd.randrange(1, 40)))
+    for day in rnd.sample(days, min(len(days), 8)) + [d for d in days if tax.turn_side(d)][:12]:
+        others = list(days)
+        others.remove(day)
+        few, refs = tax.around(days, day), rnd.choice(([], [(day.year, 1)], [(day.year - 1, 12)], [(day.year + 1, 1)]))
+        test.assertEqual(tax.recurring(day, few, len(days) - 1), tax.recurring(day, others), (day, days))
+        for arrears_ in (True, False):
+            test.assertEqual(tax.turn_suggestion(day, arrears_, few, refs), tax.turn_suggestion(day, arrears_, others, refs), (day, days, refs))
     check_sheet(test, rnd)
     # copies: equal, and nothing in common that could change with the other
     leaf = lambda: rnd.choice((1, 2.5, "a", None, True, date(2026, 1, 1), (1, [2])))
@@ -374,6 +417,10 @@ class Growth(unittest.TestCase):
     def test_twice_the_time(self):
         self.assertEqual(grows_too_fast([(3000 * 2 ** i, 24 * 2 ** i) for i in range(4)]), {})
 
+    def test_twice_the_properties(self):
+        """What all properties share is worked out once for all of them, not anew for each."""
+        self.assertEqual(by_homes(3000, 24, 3), {})
+
     def test_random_growth(self):
         """At night: other worlds, larger ones, over other times."""
         for seed in F.fuzz_seeds("Große Datenmengen · Wachstum", "KONTOR_GROWTH_SEEDS", 0, []):
@@ -385,6 +432,8 @@ class Growth(unittest.TestCase):
                 got = grows_too_fast([(n * k, m * k if longer else m) for k in (1, 2, 4, 8)], seed)
                 self.assertEqual(got, {}, "seed %d: %d bookings over %d months, then twice and four times as many%s"
                                  % (seed, n, m, ", over as many times the months" if longer else ""))
+                homes, n, m = rnd.randrange(2, 6), rnd.randrange(3000, 9000), rnd.randrange(14, 40)
+                self.assertEqual(by_homes(n, m, homes, seed), {}, "seed %d: %d bookings over %d months, %d properties, then twice and four times as many" % (seed, n, m, homes))
 
 
 DRAWN = r"""(() => { const rows = document.querySelectorAll('#ums-rows tr[data-id], #ums-table tbody tr[data-id]').length;
@@ -451,6 +500,12 @@ class Large(unittest.TestCase):
             with mock.patch.object(service, "lease_rows", side_effect=service.lease_rows) as reckoned:
                 call("/api/deadlines"), call("/api/properties/invoices?id=" + info["properties"][-1])
                 self.assertEqual(reckoned.call_count, 1)
+            asked = lambda: {p: app.reminders_now(p) for p in info["properties"]}          # (whose rent a payment may be: as if each was looked at for each lease)
+            found = asked()
+            self.assertTrue(any(x and x["candidates"] for r in found.values() for x in r.values()) or len(w.txs) < 50_000)
+            app.kept.clear()
+            with mock.patch.object(arrears.Area, "near", F.all_that_came):
+                self.assertEqual(asked(), found)
             # -- nothing kept is out of date
             paths = kept_requests(app, w.today)
             paths = paths[:4] + rnd.sample(paths[4:], 6)

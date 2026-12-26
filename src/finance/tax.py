@@ -20,9 +20,10 @@ MoneyMoney kategorisiert ist -- je Jahr und Entitaet:
 """
 from __future__ import annotations
 
+import bisect
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from functools import cache, lru_cache
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -125,13 +126,22 @@ def period_refs(text: str, day: date) -> List[Tuple[int, int]]:
     return [r for r in out if abs((r[0] * 12 + r[1]) - (day.year * 12 + day.month)) <= 24]       # (a year far off: some other number)
 
 
-def recurring(day: date, others: List[date]) -> bool:
+def around(days: List[date], day: date) -> List[date]:
+    """Of a series (its days in order, day among them) the other payments up to a year and some days before or after: all that
+    recurring and turn_suggestion look at -- never the whole series for each payment of ten years."""
+    out = days[bisect.bisect_left(days, day - timedelta(days=375)):bisect.bisect_right(days, day + timedelta(days=375))]
+    out.remove(day)
+    return out
+
+
+def recurring(day: date, others: List[date], count: Optional[int] = None) -> bool:
     """Regularly recurring: another payment of the same series a month, a quarter, half a year or a year before or after -- and,
-    for the short rhythms, at least two others (two one-off payments a month apart are no series)."""
+    for the short rhythms, at least two others (two one-off payments a month apart are no series). count: how many others there
+    are in all, where others are only those around it."""
     gaps = [abs((o - day).days) for o in others]
     if any(355 <= g <= 375 or 175 <= g <= 190 for g in gaps):
         return True
-    return len(others) >= 2 and any(lo <= g <= hi for g in gaps for lo, hi in RHYTHMS[:2])
+    return (len(others) if count is None else count) >= 2 and any(lo <= g <= hi for g in gaps for lo, hi in RHYTHMS[:2])
 
 
 def turn_suggestion(day: date, arrears: bool, others: List[date], refs: List[Tuple[int, int]]) -> Optional[Tuple[int, str, str]]:
@@ -268,7 +278,7 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
     year it counts in, where that is not the year it was paid in; the list for the page). A proposal alone moves nothing."""
     if kind not in TURN_FORMS:
         return {}, []
-    series: Dict[str, List[Tx]] = defaultdict(list)
+    series: Dict[str, List[date]] = defaultdict(list)
     keyed = []
     for t, what, path in rows:
         if what == "interest":
@@ -287,18 +297,20 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
             key = "cat:%s|%s|%s" % (path, _party(t), "+" if t.amount > 0 else "-")
         else:
             continue
-        series[key].append(t)
+        series[key].append(t.booking_date)
         if turn_side(t.booking_date):
             keyed.append((t, key, what, path))
+    for days in series.values():
+        days.sort()
     moved: Dict[int, int] = {}
     out: List[dict] = []
     for t, key, what, path in keyed:
         day, side = t.booking_date, turn_side(t.booking_date)
         y = day.year
         other = y + 1 if side == "dec" else y - 1
-        others = [o.booking_date for o in series[key] if o is not t]
+        others = around(series[key], day)
         sug = None
-        if recurring(day, others):
+        if recurring(day, others, len(series[key]) - 1):
             arrears = what == "interest" or any(w in (path + " " + t.text).lower() for w in ARREARS_WORDS)
             sug = turn_suggestion(day, arrears, others, period_refs(t.purpose + " " + t.booking_text, day))
         chosen = chosen_year(t, side, st)

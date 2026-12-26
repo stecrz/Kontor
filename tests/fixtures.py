@@ -223,3 +223,9 @@ def new_store(data_dir: str):
     this key (access.setup_key: the key in use), as the service does with a new one."""
     import storage
     return storage.Store(data_dir, os.urandom(32))
+
+
+def all_that_came(area, i=0, fit=()):
+    """The plain way to the payments that might be a lease's rent (arrears.Area.near): every one there ever was."""
+    led = area._ledger
+    return [(a, t) for a in led.accounts.values() if not (a.group or a.portfolio) for t in led.transactions(a.uuid, booked_only=False) if t.amount > 0 and t.id > 0]

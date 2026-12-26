@@ -1641,6 +1641,11 @@ anhängen – nie löschen.
   geändert hat: ohne neue Umsätze 4,6–5,7 → 1,2–2,0 s, mit einem neuen 5,5 → 2,8–3,7 s, alles neu gelesen 8,3 → 4,8 s (umgesetzt in 3.18.387).
   Eine erneute Messung danach zeigte Fristen und Bereichsbericht bei 30 s: die Mahnungen hatten die Mietkonten aller 20 Immobilien für
   jede einzelne neu gerechnet; jetzt einmal für alle: 31 → 2,1 s, erneut geöffnet unter 0,1 s (umgesetzt in 3.18.389).
+  Dazu die Zahlungen, die eine offene Miete sein könnten: einmal nach Zahler, Betrag und Namen geordnet statt je Vertrag alle
+  durchgesehen (1,1 → 0,35 s, auch bei jeder Neuberechnung), die Voranmeldung eines Jahres liest nicht mehr alle zehn, der
+  Jahreswechsel sieht je Zahlung nur ein Jahr ihrer Reihe an statt der ganzen (wuchs quadratisch mit den Jahren), und Fristen
+  und Hinweise rechnet Kontor nach jedem Abgleich im Hintergrund vor – die Übersicht wartet nicht mehr darauf. Der Wachstumstest
+  hatte nur die Umsätze verdoppelt, jetzt auch die Immobilien (umgesetzt in 3.18.391).
   Bewusst nicht: die Konten der Buchungsregeln auf einmal statt einzeln lesen – gleich schnell, MoneyMoney müsste aber doppelt so viel liefern.
   Stand: bei 100.000 Umsätzen jede Seite unter 0,25 s, Bereichswechsel und Suche um 0,2 s, Abgleich ohne neue Umsätze meist unter 2 s
   (gleich nach einer großen Neuberechnung bis 2,6 s) – ohne die Zeit, die MoneyMoney selbst für seine Antwort braucht (nur am Mac messbar:

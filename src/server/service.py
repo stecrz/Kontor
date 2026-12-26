@@ -5543,7 +5543,7 @@ class App:
     def warm_categories(self) -> None:
         """After a change (an assignment, a sync, a new report): what Kategorisieren shows is worked out in the background --
         the suggestions, the list as the page last asked for it, the rule proposals, the doubts -- so the page opens at once
-        (each kept while nothing it rests on changes) -- and the first page's reminders. One at a time; asked again meanwhile, once more after it."""
+        (each kept while nothing it rests on changes) -- and the first page's reminders and dates. One at a time; asked again meanwhile, once more after it."""
         with self._warm_guard:
             self._warm_due = True
             if self._warm_on:
@@ -5561,7 +5561,8 @@ class App:
             try:
                 if self.ledger is None or not self.store.is_open or self.stop.is_set():
                     continue
-                reminders_of(self)                       # (the first page: the VAT returns behind its card are kept, keep)
+                reminders_of(self)                       # (the first page: the VAT returns and leases behind its cards are kept, keep)
+                deadlines_of(self)
                 q = dict(self._kz_query)
                 open_category_items(self, None, None, q.get("minimum"), q.get("limit", 300), q.get("level"), q.get("maximum"), q.get("direction", ""))
                 self.rule_proposals(categorize.load(self.store))

@@ -112,7 +112,8 @@ Wachstum höchstens linear. Zwei Werkzeuge, dieselbe erfundene Welt (`tests/larg
   Ausschnitt statt ganzer Liste), dann einzelne Zeilen.
 - **Halten, in Rechenschritten** (`tests/test_growth.py`, je Push und nachts): keine Uhr, die unter Last wackelt. Drei Welten mit je
   doppelt so vielen Umsätzen; was die zweite Verdopplung dazubringt, gegen das, was die erste brachte – so verdeckt der feste
-  Aufwand (Konten, Immobilien, Seite) nichts. Rot erst, wenn eine vierte, noch größere Welt den Verdacht bestätigt. Neue Anfrage einer Seite: in `large_world.requests` eintragen, dann misst und zählt
+  Aufwand (Konten, Immobilien, Seite) nichts. Rot erst, wenn eine vierte, noch größere Welt den Verdacht bestätigt. Ebenso mit doppelt
+  so vielen Immobilien bei gleich vielen Umsätzen (`by_homes`): was alle teilen, wird einmal gerechnet, nicht je Immobilie. Neue Anfrage einer Seite: in `large_world.requests` eintragen, dann misst und zählt
   sie von selbst mit.
 
 - **Gleiches Ergebnis** (von Hand, vor jeder Änderung, die nur schneller machen soll): `~/kontor-venv/bin/python
@@ -135,7 +136,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `test_mm_plist` (MoneyMoneys Antwort schnell gelesen: immer dasselbe wie `plistlib`, auch bei Sonderzeichen, Verschachteltem und
   Beschädigtem – `random_answers` im Nachtlauf; nur Geändertes wird zerlegt, nichts in Kontor Geändertes kommt von dort zurück). Die
   große Welt und jede zweite Zufallswelt (`World.by_text`) antworten als XML-Text, den Kontors eigene Schnittstelle liest
-- `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten;
+- `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten,
+  jede Anfrage auch höchstens wie die Zahl der Immobilien;
   ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf;
   `check_quick`: die abgekürzten Wege der Neuberechnung – Texte falten, Kategoriezweige, Buchungen je Kategorie, Zellen der Excel-Dateien, Kopien – gegen den
   ausgeschriebenen Weg, mit Zufallswerten; `Large`: die große Welt benutzt – 100.000 Umsätze im Nachtlauf (`random_large_world`), 4.000 je Push: Salden und

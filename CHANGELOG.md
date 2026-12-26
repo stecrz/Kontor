@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.391 (2026-12-26 05:48)
+- Übersicht: Fristen und Hinweise stehen nach einem Abgleich sofort da, auch bei sehr vielen Umsätzen und Immobilien
+- Entwicklung: Der Wachstumstest verdoppelt jetzt auch die Zahl der Immobilien
+
 ## 3.18.390 (2026-12-26 04:57)
 - Investitionen: Schreibst du im nächsten Feld gleich weiter, während das vorige gespeichert wird, bleibt alles stehen – bisher ging der Rest verloren und nur der Anfang wurde gespeichert
 - Einstellungen: Tippst du, während sich die Seite im Hintergrund neu lädt, bleibt deine Eingabe stehen – bisher konnte der alte Wert zurückkommen

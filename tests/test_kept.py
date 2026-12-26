@@ -375,7 +375,12 @@ class KeptByTheService(unittest.TestCase):
         w.txs[-1]["purpose"] += " (ergänzt)"                 # (MoneyMoney holds something else)
         app.do_run(False, False, full=False)
         self.settled()
-        self.assertEqual((reckoned(), reckoned()), (1, 0))
+        for _ in range(600):                                 # (after a sync: worked out ahead, in the background -- the page waits for nothing)
+            if not (app._warm_on or app._warm_due):
+                break
+            time.sleep(0.05)
+        self.assertTrue(w.txs[-1]["purpose"].endswith("(ergänzt)") and any(t.purpose.endswith("(ergänzt)") for t in app.ledger.txs))
+        self.assertEqual((reckoned(), reckoned()), (0, 0))
         got = app.reminders_now(props[0])                    # (its reader's own: changed, nothing kept is)
         got.clear()
         self.assertTrue(app.reminders_now(props[0]))

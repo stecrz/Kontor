@@ -7959,7 +7959,12 @@ class VatReturn(unittest.TestCase):
                 rows = self.rows(txs, cfg)
                 papers = [(t[0], ext.choice(["invoice", "document"])) for t in txs if ext.random() < 0.4]
                 backed = vat.with_receipt([t for t, _, _ in rows], papers)
-                self.assertTrue({t.id for t, _, _ in rows if (t.id, "invoice") in papers} <= backed)
+                mine = [t for t, _, _ in rows]                      # (said plainly: an invoice of its own, or one of several like the one a document is at)
+                like = lambda a, b: (a.counter_iban or a.name.lower(), a.amount) == (b.counter_iban or b.name.lower(), b.amount) != ("", b.amount)
+                deeds = [t for t in mine if (t.id, "document") in papers]
+                since = lambda t: min((d.booking_date for d in deeds if like(d, t)), default=date.max)
+                self.assertEqual(backed, {t.id for t in mine if (t.id, "invoice") in papers or
+                                          t.booking_date >= since(t) and sum(like(x, t) and x.booking_date >= since(t) for x in mine) > 1})
                 side = {}
                 for t, what, path in rows:
                     if what == "cat":

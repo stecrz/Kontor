@@ -80,12 +80,16 @@ def config(ls, letterhead=None):
 
 
 def look(ls, txs, today, issued=(), letterhead=None, asked=None, since=date(2024, 1, 2), **per):
-    """Each lease's row as the report has it on that day (core.lease_rows). since: the first booking known of the account the
-    rent goes to (None: the first of txs)."""
+    """Each lease's row as the report has it on that day (core.lease_rows) -- the same as with every payment looked at for every
+    lease. since: the first booking known of the account the rent goes to (None: the first of txs)."""
     txs = ([(90001, "kk", since, 0.01, {"name": "Zinsen"})] if since else []) + list(txs)
     led = book(txs, asked or datetime(today.year, today.month, today.day, 7, 0), **per)
     cfg = config(ls, letterhead)
-    return core.lease_rows(led, cfg, core.bereiche_for(led, cfg), today, {}, list(issued))["o1"]
+    of = lambda: core.lease_rows(led, cfg, core.bereiche_for(led, cfg), today, {}, list(issued))["o1"]
+    got = of()
+    with mock.patch.object(AR.Area, "near", F.all_that_came):
+        assert of() == got, "a payment not found among those near"
+    return got
 
 
 def due_months(st):
@@ -736,6 +740,18 @@ class WhosePayment(unittest.TestCase):
         got = self.whys(self.two(b=300), paid + [pay(900, date(2026, 12, 1), 300.0, name="Anna Muster", purpose="Anna Muster Miete")])
         self.assertEqual(got, {"Anna Muster": ("due", "", 500.0, {}), "Ben Beispiel": None})
 
+    def test_another_tenant_who_paid_this_rent_too_is_found(self):
+        """Both rents in one payment, this tenant's name in another one's text; a deposit paid long before the lease began."""
+        two = self.two(b=700)
+        two[0]["payers"], two[1]["payers"] = [{"iban": PAYER, "name": ""}], [{"iban": OTHER, "name": ""}]
+        paid = [pay(10 * m + n, date(2026, m, 1), x, iban) for m in (9, 10, 11) for n, (x, iban) in enumerate(((500.0, PAYER), (700.0, OTHER)))]
+        for amount, said, why in ((1200.0, "Dezember", "lease"), (650.0, "für Anna Muster", "name"), (700.0, "Dezember", None)):
+            got = self.whys(two, paid + [pay(900, date(2026, 12, 1), amount, OTHER, purpose=said)])
+            self.assertEqual(got["Anna Muster"], ("due", "", 500.0, {900: why} if why else {}), said)
+        lz = a_home(start="2026-12", rents=self.rents(500, "2026-12"), deposit=1500)
+        got = self.whys([lz], [pay(900, date(2026, 10, 1), 1500.0, purpose="Kaution")])
+        self.assertEqual(got, {"Erika Beispiel": ("due", "", 500.0, {900: "deposit"})})
+
     def test_what_the_payer_in_common_paid_for_the_other_is_shown_where_it_may_be_this_ones(self):
         # no text at all, one of two equal rents missing: it went to the first, shown at the second
         paid = self.office((9, 10, 11), text="Miete")
@@ -988,6 +1004,35 @@ class RandomReminders(unittest.TestCase):
                 self.paid(random.Random(seed))
                 self.between(random.Random(repr((seed, "leases"))))
                 self.mislabelled(random.Random(repr((seed, "texts"))))
+                self.anyone(random.Random(repr((seed, "anyone"))))
+
+    def anyone(self, rnd):
+        """Two to five leases of an area, rent paid or not, and payments of anyone about anything: each other's rent, both rents at
+        once, a name, a deposit long before, into any account. What is shown is what looking at every payment for every lease
+        shows (look compares), whoever it is from."""
+        today = date(2026, 1, 8) + timedelta(days=rnd.randrange(500))
+        now = "%04d-%02d" % (today.year, today.month)
+        who = rnd.sample(("Anna Muster", "Ben Beispiel", "Max Muster-Beispiel", "Weg 12 e.V.", "Laden am Weg 12", "Bo", "Anna"), rnd.randint(2, 5))
+        ibans = [PAYER, OTHER, STRANGER, "", ""]
+        ls = [a_home(id="l%d" % n, tenant=name, units=[{"name": "Wohnung %d" % n, "kind": "housing"}], start=start, deposit=1500,
+                     rents=[{"from": start, "net": rnd.choice((500, 500, 700, 1200)), "reason": "start"}],
+                     payers=[{"iban": ibans[n], "name": rnd.choice(("", name))} if ibans[n] else {"name": name}])
+              for n, name in enumerate(who) for start in (leases.add_months(now, -rnd.randrange(14)),)]
+        txs, n = [], 100
+        for k, lz in enumerate(ls):
+            for m in range(leases.month_key(lz["start"]), leases.month_key(now) + 1):
+                n += 1
+                if rnd.random() < 0.75:
+                    txs.append(pay(n, leases.first_day(leases.month_of(m)) + timedelta(days=rnd.randint(-3, 4)), lz["rents"][0]["net"], ibans[k], name=lz["tenant"], purpose="Miete"))
+        rent = lambda: rnd.choice(ls)["rents"][0]["net"]
+        for n in range(rnd.randrange(12)):
+            k = rnd.randrange(len(ls))
+            txs.append(pay(n + 1, today - timedelta(days=rnd.randrange(rnd.choice((40, 200, 500)))),
+                           rnd.choice((rent(), rent() + rent(), rent() + rent() + rent(), 1500, 77.7, rent() - 100, -rent())), rnd.choice((ibans[k], ibans[k], "", "DE00")),
+                           rnd.choice(("kk", "kk", "kk", "tg", "cash", "giro")), name=rnd.choice(who + ["Kasse", "Kunde"]), booked=rnd.random() < 0.9,
+                           purpose=rnd.choice(("", "Miete", "Kaution", "Nachzahlung", "Miete " + rnd.choice(who), "für " + rnd.choice(who).lower(), "Rechnung 4711",
+                                               "Miete %s/%s" % (now[5:], now[:4])))))
+        return look(ls, [t for t in txs if t[2] <= today], today)
 
     def mislabelled(self, rnd):
         """One lease of one to three years, every rent paid in full and in time, one text wrong: the month before named once more, the

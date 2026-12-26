@@ -561,8 +561,12 @@ def with_receipt(txs: Iterable[Tx], receipts: Iterable[Tuple[int, str]]) -> Set[
     for t in txs:
         if "document" in kinds.get(t.id, ()) and who(t)[0]:
             since[who(t)] = min(t.booking_date, since.get(who(t), t.booking_date))
-    again = Counter(who(t) for t in txs if t.booking_date >= since.get(who(t), date.max))
-    return {t.id for t in txs if "invoice" in kinds.get(t.id, ()) or (again[who(t)] > 1 and t.booking_date >= since[who(t)])}
+    out = {t.id for t in txs if "invoice" in kinds.get(t.id, ())}
+    if since:                                                 # (no document: nobody's payments to look for)
+        under = [(k, t.id) for t in txs for k in (who(t),) if k in since and t.booking_date >= since[k]]
+        again = Counter(k for k, _ in under)
+        out |= {i for k, i in under if again[k] > 1}
+    return out
 
 
 def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: dict, invoices: Dict[int, List[str]], filed: dict,
@@ -588,10 +592,15 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
                                 "uncategorized": 0, "by_payment": 0, "unfit": 0, "reverse": 0, "no_invoice": [], "beside": []} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
-    of_path: Dict[str, Tuple[str, str, bool]] = {}            # (a category's choice, worked out once: the same for each of its payments)
+    of_path = {k: choice_of(k, chosen, x > 0) for k, x in side.items()}          # (a category's choice, worked out once: the same for each of its payments)
     by_er = einvoice_payments(rows, chosen, marks, einvoices)
     for t, what, path in rows:
         if what == "interest":
+            continue
+        # paid outside the year and the two months after it: of this year only by an invoice's date, by your choice for the payment or as
+        # a special prepayment -- most payments of ten years are none of it
+        if not 1 <= (t.booking_date.year - year) * 12 + t.booking_date.month <= 14 and t.id not in invoices and not mark_of(marks or {}, t) and \
+                (what == "none" or of_path[path][1] != "svz"):
             continue
         mark = mark_of(marks or {}, t)
         free = 0.0 if mark else (beside or {}).get(str(t.id), 0.0)
@@ -608,8 +617,6 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             sd, rate = mark.split(":") if ":" in mark else ("out" if t.amount > 0 else "in", "none")
             proposed = False
         else:
-            if path not in of_path:
-                of_path[path] = choice_of(path, chosen, side[path] > 0)
             sd, rate, proposed = of_path[path]
         out = sd == "out"                                      # sales (else input tax)
         fix = mark in ("17", "17u")                            # a correction under § 17: in the month it is paid
@@ -621,8 +628,8 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         elif fix:
             pass
         elif out and (sett["basis"] == "soll" or sett.get("since")):
-            if not 1 <= (t.booking_date.year - year) * 12 + t.booking_date.month <= 14:       # (its text names one of the two months before at most:
-                continue                                       # paid outside the year and the two months after it, it is none of this year's -- not read)
+            if not 1 <= (t.booking_date.year - year) * 12 + t.booking_date.month <= 14:       # (its text names one of the two months before at most)
+                continue
             m = None if rent is not None and t.id in rent.by_day else _text_month(t)
             if m and soll_in(m):
                 day, by = m, "text"

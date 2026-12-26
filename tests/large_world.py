@@ -48,8 +48,9 @@ def named(nr: int) -> str:
 class LargeWorld(D.World):
     """ten years, 100 accounts, 10 areas, 300 categories, 20 properties -- and `bookings` transactions."""
 
-    def __init__(self, bookings: int = 100_000, months: int = 120, seed: int = 1, today: date = date(2026, 6, 17), small: bool = False):
-        self.want, self.seed, self.small, self.by_text = int(bookings), seed, small, True
+    def __init__(self, bookings: int = 100_000, months: int = 120, seed: int = 1, today: date = date(2026, 6, 17), small: bool = False,
+                 homes: int = 0):
+        self.want, self.seed, self.small, self.by_text, self.homes = int(bookings), seed, small, True, homes          # (homes: properties per holding area)
         self.units = 3 if bookings >= 25_000 or small else 1      # tenants per property (few bookings: one, its costs paid by the quarter)
         self.rnd = random.Random("large world %d" % seed)
         self.label, self.kinds, self.today, self.months = "large %d" % bookings, set(), today, months
@@ -112,7 +113,7 @@ class LargeWorld(D.World):
         self.cats += [(n, 1, False, {}) for n in BUSINESS]
         self.cats.append(("Steuern", 0, True, {}))
         self.cats += [(n, 1, False, {}) for n in TAXES]
-        n_traders, n_holders, per_holder = (2, 1, 2) if self.small else (5, 4, 5)
+        n_traders, n_holders, per_holder = (2, 1, self.homes or 2) if self.small else (5, 4, self.homes or 5)
         self.houses = []
         self.cats.append(("Vermietung", 0, True, {}))
         for i in range(n_holders * per_holder):
@@ -305,7 +306,7 @@ class LargeWorld(D.World):
         out["calcs"][0]["inputs"]["name"] = name
         if p.get("loan_account"):
             out["loan_accounts"] = {"Kaufpreisdarlehen": self.ref(p["loan_account"])}
-        start, key, j = D.month_end(p["buy"]) + timedelta(1), p["area"], int(p["account"][-1])
+        start, key, j = D.month_end(p["buy"]) + timedelta(1), p["area"], int(p["account"].rpartition("immo")[2])
         out["leases"] = [{"id": "m%d" % k, "tenant": "Mieter %d.%d" % (i, k), "start": start.strftime("%Y-%m"), "vat": "exempt" if k else "taxable",
                           "units": [{"name": "Einheit %d" % (k + 1), "kind": "commercial" if k == 0 else "housing", "area_sqm": 60 + 20 * k}],
                           "rents": [{"from": start.strftime("%Y-%m"), "net": self.rent(p, k) - 150.0, "utilities": 150.0}],
@@ -385,7 +386,7 @@ def requests(info: dict) -> List[str]:
            "/api/transactions/balance?accounts=" + info["account"], "/api/transactions/balance?accounts=" + ",".join(info["accounts"]),
            "/api/history?account=" + info["account"], "/api/price_index?area=%s&from=2016-06&to=%s-06" % (q(home), y),
            "/api/vat/rates?areas=" + ",".join(info["areas"][1:]), "/api/properties/charges?id=" + info["properties"][0],
-           "/api/properties/depreciation?id=" + info["properties"][0]]
+           "/api/properties/depreciation?id=" + info["properties"][0], "/api/properties/invoices?id=" + info["properties"][0]]
     for a in (big, let):
         out += ["/api/vat?entity=%s&year=%s" % (q(a), y), "/api/tax/forms?entity=%s&year=%d" % (q(a), int(y) - 1), "/api/tax/package?entity=%s&year=%d" % (q(a), int(y) - 1)]
     out += ["/api/export/%s.xlsx?area=%s" % (k, q(big)) for k in ("balance", "cashflow", "planning", "tax", "transactions", "accounts")]

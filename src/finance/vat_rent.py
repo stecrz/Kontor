@@ -209,6 +209,7 @@ class Book:
         self.credit: List[int] = [0 for _ in self.items]
         self.credit_parts: List[List[Tuple[int, int, Any, bool]]] = [[] for _ in self.items]
         self.owing: List[Dict[str, dict]] = [{} for _ in self.items]       # credits of statements not yet paid back
+        self._shown: Optional[List[Tuple[Dict[int, List[Claim]], List[Claim]]]] = None                     # (view: _to_show, per lease)
         self.refunds: List[Tuple[int, int, int, Any, str]] = []            # (month, lease, amount, the payment, kind)
         self.cut: Dict[int, Tuple[int, int]] = {}      # lease -> its months left out (from, up to): before its property's first booking
         self._first = [0 for _ in self.items]          # (the first month not yet paid in full: where to look on)
@@ -790,6 +791,16 @@ class Book:
         it = f or self.items[self.of_tx[tx_id]]
         return {"property": it["property"], "lease": it["lease"], "tenant": it["tenant"], "fits": f is not None}
 
+    @staticmethod
+    def _to_show(claims: List[Claim]) -> Tuple[Dict[int, List[Claim]], List[Claim]]:
+        """Of a lease's claims taxed by what was agreed: those of each month -- and those not paid, or given up (view looks at these
+        for every period of a year; once reckoned, none changes)."""
+        of_month: Dict[int, List[Claim]] = {}
+        for c in claims:
+            if c.soll:
+                of_month.setdefault(c.m, []).append(c)
+        return of_month, [c for c in claims if c.soll and (c.lost is not None or c.open >= SMALL and not c.unknown)]
+
     def view(self, a: int, b: int, last: date, filed: bool) -> dict:
         """A period (its months a to b, its last day) as the page shows it: "tenants" -- per lease what was agreed for its months, what
         was paid for them so far and the difference; "owed" -- the claims up to it still open and overdue, each to be given up as
@@ -797,21 +808,23 @@ class Book:
         "cut" -- what to look at."""
         tenants, owed, lost = [], [], []
         end = min(last, self.today)
+        if self._shown is None:
+            self._shown = [self._to_show(self.claims[i] + self.extra[i]) for i in range(len(self.items))]
         for i, it in enumerate(self.items):
-            all_ = self.claims[i] + self.extra[i]
-            mine = [c for c in all_ if c.soll and a <= c.m <= b and c.m <= self.now]
+            of_month, left = self._shown[i]
+            mine = [c for m in range(a, min(b, self.now) + 1) for c in of_month.get(m, ())]
             base = {"property": it["property"], "lease": it["lease"], "tenant": it["tenant"], "object": it["object"]}
             if mine:
                 tenants.append(dict(base, due=sum(c.owed for c in mine) / 100, paid=sum(c.paid for c in mine) / 100,
                                     diff=sum(c.open for c in mine) / 100, lost=sum(c.open for c in mine if c.lost is not None and c.lost <= self.now) / 100,
                                     unknown=sum(c.open for c in mine if c.unknown) / 100))
-            for c in all_:
-                if not c.soll or c.m > b or c.m > self.now:
+            for c in left:
+                if c.m > b or c.m > self.now:
                     continue
                 one = dict(base, key=c.key, kind=c.kind, open=c.open / 100, due=c.due.isoformat())
                 if c.lost is not None and a <= c.lost <= b:
                     lost.append(one)
-                elif c.lost is None and not filed and c.open >= SMALL and not c.unknown and c.due < end and month(end) >= a:
+                elif c.lost is None and not filed and c.due < end and month(end) >= a:
                     gone = bool(it["terms"]["end"]) and leases.month_key(it["terms"]["end"]) < month(end)
                     owed.append(dict(one, at=leases.month_of(max(c.m, month(end))), proposed=gone or (end - c.due).days >= PROPOSE_DAYS))
         seen = {(x["property"], x["lease"]) for x in tenants}
