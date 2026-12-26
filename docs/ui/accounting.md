@@ -83,3 +83,27 @@ Since the beginning of the business year, total cost method (HGB § 275), costs 
 aktivierte Eigenleistungen − Materialaufwand; Betriebsergebnis = Rohertrag + sonstige Erträge − Personal − Abschreibungen − sonstige
 Aufwendungen; Ergebnis nach Steuern = that plus income from investments and interest minus interest and taxes on income; Jahresergebnis =
 minus other taxes (such as car tax).
+
+## accounting.figures — Kennzahlen
+The company's key figures up to the month chosen, for the business year so far, the month alone or the last twelve months, beside the same stretch a year
+before; "–" = the loaded files do not say it (nothing is extrapolated). A trial balance (SuSa) only says sums since the business year began: a month is
+the difference of two lists, twelve months = this year so far + all of last year − last year so far. From trial balances alone where they reach, else from
+income statements (BWA), else from both – an EBITDA then only from whole stretches of either, never one less the other (a BWA leaves neutral income out).
+"Geschäftsjahr ab": the month it begins with, as assumed or as the user said. Umsatz = revenue; Rohertrag = revenue + change in stock of products + own work − materials; EBITDA =
+Rohertrag + other operating income − staff − other operating expenses − write-downs of current assets − other taxes (before interest, taxes on income
+and depreciation of assets; in a BWA: Betriebsergebnis + Abschreibungen); Ergebnis = result of the stretch. "Am Stichtag" (only out of a trial balance;
+compared with the same day last year, else the last year's end): Liquidität = cash and bank balances − overdrawn accounts; Working Capital = stock +
+trade receivables − advances received − trade payables; Nettofinanzschulden = bank loans, bonds, other loans − cash − securities (negative: more money than
+debt); Eigenkapital with the current result. Veränderung = this minus last year's, below in percent.
+
+## accounting.derivation — Herleitung
+What the figure above is made of (▸ opens it): its parts, a cost or deduction negative, together exactly the figure; then the files it comes from, "−" where
+one is taken off, and those of last year's figure.
+
+## accounting.shares — Verhältnisse
+Rohertrag and EBITDA in percent of revenue; equity in percent of the balance sheet's sum; net debt as a multiple of the EBITDA of the last twelve months ("–"
+without debt or without a positive EBITDA); below net debt what is not in it: loans of the partners and of affiliated companies, which may be capital in all but name.
+
+## accounting.figures-check — Zu beachten
+Only what applies to the files these figures come from: lines not counted yet, accounts without an item, debit and credit differing, a start of the business
+year that was assumed – and figures the BWA of the same stretch gives differently, with the difference.

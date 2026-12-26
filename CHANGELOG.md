@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.377 (2026-12-26 01:46)
+- Buchhaltung: Kennzahlen je Gesellschaft – Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Verschuldung
+- Buchhaltung: jede Kennzahl mit Herleitung, Stand, Quelle und Vorjahr; fehlt eine Datei, steht „–“
+
 ## 3.18.376 (2026-12-26 01:24)
 - Investitionen → Rechnung: gebuchte Jahre rechnen die Steuer je Gesellschafter nach den Anteilen von damals, wie unter Steuer; Ausgeschiedene haben eine Zeile
 

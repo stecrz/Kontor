@@ -2286,6 +2286,14 @@ def accounting_statement(app: "App", area: str, to: str = "") -> Optional[dict]:
     return out
 
 
+def accounting_figures(app: "App", area: str, to: str = "", span: str = "") -> Optional[dict]:
+    """The key figures of a company for the page (accounting.Books.figures): up to the month asked for, else the newest. None: no such company."""
+    if area not in accounting_areas(app):
+        return None
+    f = app.books.figures(area, to, span if span in accounting.SPANS else accounting.SPANS[0])
+    return {"area": area, "begins": (app.books.areas().get(area) or {}).get("begins") or 0, **({"now": accounting.figures_view(f)} if f else {})}
+
+
 def bind_allowed(addr: str) -> bool:
     try:
         ip = ipaddress.ip_address(addr)
@@ -6039,7 +6047,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/distribution", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
-                      "/api/accounting", "/api/accounting/file", "/api/accounting/original", "/api/accounting/statement",
+                      "/api/accounting", "/api/accounting/file", "/api/accounting/original", "/api/accounting/statement", "/api/accounting/figures",
                       "/api/properties/reminder.pdf",
                       "/api/area_reports", "/api/area_report.pdf",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
@@ -8940,6 +8948,9 @@ def make_handler(app: App):
                 return self._json(200, got)
             if path == "/api/accounting/statement":         # a company's balance sheet and income statement of a month, out of its trial balance
                 got = accounting_statement(app, str(q.get("area") or ""), str(q.get("to") or ""))
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_bu_gesellschaft")})
+            if path == "/api/accounting/figures":           # a company's key figures: for the business year so far, a month or twelve months
+                got = accounting_figures(app, str(q.get("area") or ""), str(q.get("to") or ""), str(q.get("span") or ""))
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_bu_gesellschaft")})
             if path == "/api/accounting/original":          # ... and the file as it came
                 try:

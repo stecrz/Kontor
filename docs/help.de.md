@@ -935,6 +935,22 @@ Unter **Buchhaltung → Bilanz und GuV** macht Kontor aus der SuSa die Bilanz un
 
 Ein überzogenes Bankkonto steht unter den Schulden, jedes Konto für sich. Vor- und Umsatzsteuer sind zusammen ein Guthaben oder eine Schuld beim Finanzamt. Kunden- und Lieferantenkonten zählen nicht neben ihren Sammelkonten. Das Ergebnis des laufenden Jahres ist vorläufig, solange der Steuerberater den Abschluss nicht gebucht hat – Abschreibungen, Rückstellungen und Warenbestand stimmen unterjährig oft noch nicht.
 
+<a id="accounting-figures"></a>
+### Kennzahlen
+
+Unter **Buchhaltung → Kennzahlen** stehen die wichtigsten Zahlen einer Gesellschaft neben denen des Vorjahres. Ein Klick auf ▸ zeigt, woraus eine Zahl entsteht und aus welchen Dateien.
+
+**Ertrag:** Umsatz, Rohertrag (Umsatz minus Wareneinsatz), EBITDA (Ergebnis vor Zinsen, Ertragsteuern und Abschreibungen auf Anlagen) und Ergebnis – für das Geschäftsjahr bisher, einen Monat oder die letzten 12 Monate. Eine SuSa nennt nur die Summe seit Jahresbeginn. Den einzelnen Monat rechnet Kontor als Unterschied zweier Dateien aus: Oktober = SuSa Oktober minus SuSa September. Die letzten 12 Monate = dieses Jahr bisher + Vorjahr ganz − Vorjahr bis zum selben Monat. Fehlt eine Datei dafür, steht „–“; Kontor rechnet nichts hoch. Beim EBITDA zieht Kontor auch nie eine BWA von einer SuSa ab: Die BWA lässt neutrale Erträge und Aufwendungen weg, etwa den Verkauf einer Maschine, und die stünden sonst im falschen Monat. Beginnt das Geschäftsjahr nicht im Januar, wählst du den Monat bei **Geschäftsjahr ab**. Am meisten bringen also die SuSa vom letzten Monat, die vom selben Monat des Vorjahres und die vom Jahresende.
+
+**Am Stichtag** (nur aus der SuSa):
+
+- **Liquidität:** Kasse und Bankguthaben minus überzogene Konten.
+- **Working Capital:** Vorräte + Forderungen aus Lieferungen und Leistungen − erhaltene Anzahlungen − Verbindlichkeiten aus Lieferungen und Leistungen. So viel Geld bindet das laufende Geschäft.
+- **Nettofinanzschulden:** Bankschulden, Anleihen und sonstige Darlehen minus Kasse, Bank und Wertpapiere; negativ heißt mehr Geld als Schulden. Darlehen der Gesellschafter und verbundener Unternehmen stehen daneben. Darunter das Verhältnis zum EBITDA von 12 Monaten: So viele Jahre müsste es für die Tilgung reichen.
+- **Eigenkapitalquote:** wie viel der Bilanzsumme den Gesellschaftern gehört.
+
+Verglichen wird mit demselben Stichtag des Vorjahres, sonst mit dem letzten Jahresende. Liegen SuSa und BWA für denselben Zeitraum vor, zählt die SuSa; weicht die BWA ab, steht der Unterschied unter **Zu beachten** – ebenso, was in den Dateien noch offen ist.
+
 <a id="receipts"></a>
 ## Umsätze & Belege
 
