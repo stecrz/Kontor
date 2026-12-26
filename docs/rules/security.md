@@ -154,9 +154,10 @@ Dateien: accounting.py, accounting_files.py, open_items.py, statement.py, figure
   sind reine Rechnung im Speicher; behalten werden je Gesellschaft nur Kontenrahmen und Zuordnungen des Nutzers (`area_form`: feste Werte,
   Kontonummern aus Ziffern), auch aus einer Sicherung nur in dieser Form.
 - Der Assistent liest nur (`get_company_books`, Recht „Zahlen und Umsätze lesen“): Kontors eigene Rechnung mit festen Schlüsseln, Art und Zeitraum der Dateien. Worte
-  aus einer Datei bekommt er auf vier Wegen – die Konten eines Postens (nur auf sein Verlangen), die Seite Steuer & Buchhaltung (Bilanz, Kennzahlen, Dateien) auf dem Bildschirm
+  aus einer Datei bekommt er auf fünf Wegen – die Konten eines Postens und die offenen Posten je Kunde oder Lieferant (beides nur auf sein Verlangen), die Seite Steuer & Buchhaltung (Bilanz, Kennzahlen, Dateien) auf dem Bildschirm
   (`get_current_page`, Recht „Seite lesen“; dort stehen auch Dateinamen), der Name einer dort markierten Zeile (`_books_seen`) und was der Nutzer dort rechtsklickt (auch im Verlauf, den die Seite nach einem Neustart schickt: `_asked_text`) –, jedes Mal als Daten gekennzeichnet
   (`_as_data`), und die Unterhaltung gilt dann als eine mit Text aus einer Datei (`receipt_text`: andere Änderungen kommen nicht angehakt).
+- Firmenwert (`get_company_value`): Kontors Rechnung mit Quelle, Bereinigungen (Worte des Nutzers) und was fehlt; ein Dateiname steht nie darin (nur „Datei“).
 - Ebenso nur lesend, mit Kontors eigener Rechnung der Seite: Voranmeldung (`get_vat`) und Ausschüttung (`get_distribution`) mit „Zahlen und Umsätze lesen“, dem Modell nur genannt,
   wo es einen Bereich dafür gibt (`ASKED_FOR`), alle drei erst ab 32 Tsd. Token Kontext (`ROOMY`); ebenso der Vergleich (`compare`, `compare.py`: Bereiche, Immobilien, Gesellschaften, Zeiträume – nur Namen und Kontors Zahlen, kein Wortlaut aus Dateien); was Kontor getan hat (`get_actions`, `journal.view`) nur mit dem Recht auf Umsätze, ohne den Wortlaut von Notizen (`changes(False)`).
 

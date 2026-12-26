@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.419 (2026-12-26 15:29)
+- KI-Assistent: erklärt den Firmenwert (Verfahren, Herleitung, Quelle, Bereinigungen, was fehlt)
+- KI-Assistent: nennt offene Posten und Überfälliges je Gesellschaft
+
 ## 3.18.418 (2026-12-26 15:17)
 - Belege: E-Rechnungen im Belegordner, die sicher zu genau einem Umsatz passen, verknüpft Kontor auf Wunsch von selbst – einmal bestätigt unter Einstellungen → Belege, sichtbar, abschaltbar, einzeln lösbar, nur in Kontor
 

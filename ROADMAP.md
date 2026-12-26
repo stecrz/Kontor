@@ -2283,6 +2283,10 @@ anhängen – nie löschen.
     die am Tag der Liste endet: je Personenkonto, sonst mit dem Sammelkonto. Bei Lieferanten heißt eine Liste mit Vorzeichen nach
     der Mehrheit ihrer Beträge „geschuldet“; ist es nicht zu erkennen, fragt Kontor einmal. Offene Posten stehen neben der Bilanz,
     nicht im Nettovermögen. (umgesetzt in 3.18.414)
+  - **Der Assistent liest Firmenwert und offene Posten** (`get_company_value`, `get_company_books`), Namen und Rechnungsnummern nur auf
+    Verlangen und als Daten gekennzeichnet. **Kein Werkzeug für Lohnabrechnungen**: Kontor hat keine Daten dafür – die SuSa nennt nur
+    die Summe der Personalkosten, die der Assistent schon liest; einzelne Abrechnungen wären Personaldaten Dritter ohne Nutzen für
+    Vermögen und Firmenwert. Selbst entschieden (zurückzunehmen auf Wunsch). (umgesetzt in 3.18.419)
 - **Steuer und Buchhaltung ein Menüpunkt** (Vorschlag des Nutzers als Frage, 2026-12-26: „Steuer und Buchhaltung liegt ja schon nah
   beisammen … Lässt sich das irgendwie zusammenfügen?“; Zuschnitt, Name und Symbol von Claude entschieden, vom Nutzer noch nicht
   bestätigt – auf Wunsch zurückzunehmen): „Steuer & Buchhaltung“ statt zweier Menüpunkte, mit einer Reiterleiste –
@@ -2532,7 +2536,6 @@ MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermö
 Fertig, wenn
 - aus dem Data-Warehouse (BigQuery) auch die Buchungen kommen (Konten und Salden nach Zeitplan: schon so, `warehouse.py`), mit Abstimmung gegen die Salden;
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
-- der Assistent eigene Werkzeuge für Lohnabrechnungen und Bewertung hat (Buchhaltung und Kennzahlen: schon so, `get_company_books`);
 - Tests mit erfundenen Exporten; ohne „Alpha“.
 
 ## Investitionen (Nutzer, 2026-12-13)

@@ -5111,6 +5111,7 @@ const I18N = {
 "ki_tool_get_company_books":["Liest die Buchhaltung", "Reads the bookkeeping"],
 "ki_tool_get_real_estate":["Liest die Immobilien", "Reads the properties"],
 "ki_tool_get_vat":["Liest die Umsatzsteuer-Voranmeldung", "Reads the VAT returns"],
+"ki_tool_get_company_value":["Liest den Firmenwert", "Reads the company value"],
 "ki_tool_get_distribution":["Rechnet die mögliche Ausschüttung aus", "Works out the possible distribution"],
 "ki_tool_get_actions":["Sieht nach, was Kontor getan hat", "Checks what Kontor did"],
 "ki_tool_get_status":["Sieht nach, was offen ist", "Checks what is open"],
