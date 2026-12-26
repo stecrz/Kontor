@@ -232,7 +232,8 @@ repayments monthly from a month and single ones, "Sondertilgung höchstens p. a.
 is above it is left out and said –, "Tilgungsfrei bis" = interest only up to that month, fixed rate until, follow-up rate and
 "Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left; 0 %: the interest
 alone, the debt stays –, maturity, start,
-settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account).
+settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account). The small line under an input
+(✎; a loan's last field) = the user's note or source; it counts for nothing.
 
 ### properties.calc.kpis — Kennzahlen
 Without a purchase price and without rent there is nothing to calculate: "Noch nichts zu rechnen: Kaufpreis und Miete eintragen."
@@ -289,7 +290,7 @@ its inputs as they stand on screen (not saved yet: tag "ungespeichert"), the oth
 One column per scenario, in the menu's order (tinted: the one chosen; "aktiv": the active one). Annahmen: Kaufpreis; Gesamtinvestition
 and Eigenkapital inkl. NK as under Kennzahlen; Darlehen = sum of the loans; Zins Ø = the loans' starting interest weighted by amount;
 Nettokaltmiete / Monat at the start; Leerstand; Wertentwicklung p. a.; Verkauf bzw. Ende = the sale year, or the horizon's last year
-"(bewertet)" when the property is only valued there. Ergebnis: Bruttomietrendite to Break-even-Vermietung as under Kennzahlen;
+"(bewertet)" when the property is only valued there; dotted: the note or source written beside that input. Ergebnis: Bruttomietrendite to Break-even-Vermietung as under Kennzahlen;
 Cashflow kumuliert (Ende) = the yearly Cashflow summed to the last year (the proceeds not in it); Restschuld (Ende) and LTV (Ende) =
 debt left and debt ÷ value at the last year's end; the IRRs and Vervielfachung as under Rendite und Verkauf; Erlös nach Steuern =
 the proceeds less the tax on the sale. "–": no value, or the scenario cannot be computed (its error below the table).
@@ -373,6 +374,15 @@ USt" (the landlord opted for VAT, § 9 UStG). "Mietvertrag hinzufügen" makes on
 opens its editor; "Bearbeiten" opens and closes it; "Löschen" asks first and removes it from Kontor (nothing changes in
 MoneyMoney). A lease that cannot be read shows which field is wrong instead of its figures.
 
+### properties.leases.unclaimed — Miete ohne Mietvertrag
+Only while there is any and the property has a lease that can be read: incoming payments since January of last year on the accounts
+of the property's area, booked in a rent category below the property's own (rent, parking, service charge advances or back
+rent, as Steuer → Anlage V reads the category: your line there, else its words; no deposit, VAT, grant or purchase), whose payer
+belongs to no lease of the area. One line per payer (IBAN, else name), the latest first: how many payments, the day and the
+amount of the last one. "Gehört zu …": a lease of the property -- the payer (IBAN, else name) is added to it and its Soll/Ist
+worked out anew -- or "Neuer Mietvertrag": one begun with the payer, from the month of their first payment, without a rent yet.
+Nothing changes in MoneyMoney.
+
 ### properties.leases.rent — Miete und Jahr
 Miete netto = the stage in force this month: net rent + service charge advance + heating + other (each named beside it), VAT on
 all of it where the lease carries VAT (rate of the lease, rounded half up to the cent), "seit" = the month that stage began; Miete
@@ -395,7 +405,7 @@ as above; a red row = late (still open after its day). The month of today counts
 known of the accounts this rent goes to do not reach back to it, and nothing seen paid it: neither paid nor late.
 
 ### properties.leases.hints — Hinweise
-Rückstand: the months late and what is open in all of them; where a reminder is due or runs (properties.leases.reminder) the
+Rückstand: the months late (three or more in a row as from–to) and what is open in all of them; where a reminder is due or runs (properties.leases.reminder) the
 line says instead which rent is missing since when (the day after it had to be paid), how much, and what the next letter is
 called. While rent is late, the payments the bank took back ("zurückgebucht"). Index clause: the consumer price index (Statistisches Bundesamt) of
 the newest month Kontor knows (while a lease that runs has an index clause, Kontor fetches newer months from the Bundesbank by
@@ -553,7 +563,8 @@ lease; the statement then names it.
 Vorschau (PDF, marked, no number, nothing kept), Abrechnung erstellen (held): the next number of the area's series, the PDF in
 the receipt folder under Export/Dokumente, kept in Kontor's register and linked under Dokumente; the lease no longer counts as
 due. Only after the period, every category confirmed, every value entered, the advances paid known and the area's letterhead
-complete (else the reason below). Erledigt: for a statement made elsewhere.
+complete (else the reason below). Erledigt: for a statement made elsewhere. A lease with VAT: the PDF is an e-invoice as well
+(ZUGFeRD): the costs in full with their VAT, the advances deducted; what is missing for it stands below, as with the invoice.
 
 ## properties.documents — Dokumente
 Single files on the Mac linked to this investment (a property's tab Dokumente, the card Dokumente on the page of another
@@ -566,3 +577,10 @@ its new path shown and kept; nothing runs for it in between. "Ansehen" (only for
 of its own – PDF and pictures shown, Office files, text, mail, ZIP saved; a file found nowhere, hidden, outside the home folder
 and drives or in the Library but its cloud folders is not handed out (it says so). At the Mac also "Öffnen" (in its app) and
 "Finder". Linked at the Mac by choosing the file; from an added iPhone (one that may change, with Face ID) "Datei wählen …" takes a file it has (iCloud Drive): it sends only its name, size and SHA-256, and Kontor links the same file on the Mac – none found (only on the iPhone, not yet arrived on the Mac): it says so. ✕ removes the link, the file stays.
+
+### properties.documents.missing — Rechnung fehlt
+Only for a property whose area files VAT returns and keeps invoices in Kontor: "Zu N Ausgaben liegt keine Rechnung in Kontor –
+X € Vorsteuer" = the payments of this year and the last in the property's category or below it that count as input tax (Kz 66) and
+have no invoice (tax.vatnotes says which count as having one), and the input tax in them. "Anzeigen": those payments. No figure
+changes by it.
+
