@@ -901,7 +901,7 @@ class Program(unittest.TestCase):
                              ("any key", swap(b" or not CLAUDE_KEY.fullmatch(key)", b"")),
                              ("the request's own headers to Claude", swap(b'"headers": {"Content-Type": "application/json"}}\n', b'"headers": req.get("headers")}\n')),
                              ("more of the answer handed back", swap(b'    res["data"] = claude_answer(res["data"])\n', b"")),
-                             ("Claude over the general way", swap(b" or (host == urlparse(CLAUDE).hostname and own is None)", b"")),
+                             ("Claude over the general way", swap(b" or (host in OWN_WAY and own is None)", b"")),
                              ("the general way's headers after the reader's own", swap(b"    headers.update(own or {})\n", b"    headers = dict(own or {}, **headers)\n"))):
             with self.subTest(name):
                 got = found("src/assistant/web_reader.py", change)

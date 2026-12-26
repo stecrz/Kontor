@@ -567,6 +567,57 @@ class PageTests(unittest.TestCase):
             pg.click("[data-ex='accounting.source'] a"); T.until(pg, "S.sub === '%s'" % fid)
         self._page(check)
 
+    def test_the_data_warehouse_by_hand(self):
+        """Settings: key, project, switched on, fetched, a company assigned, fetched again; beside a file under Bilanz und GuV; a failure said; removed."""
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            y = service.date.today().year - 1
+            data = D.world(months=["%d-%02d" % (y, m) for m in (10, 11, 12)])
+            google = app.warehouse_reader = D.Google(data)
+            shot = lambda name: os.environ.get("KONTOR_SHOTS") and pg.screenshot(path=os.path.join(os.environ["KONTOR_SHOTS"], name + ".png"), full_page=True)
+            pg.evaluate("location.hash = '#settings/warehouse'"); T.until(pg, "!!document.querySelector('#dwh-key')")
+            self.assertTrue(pg.evaluate("document.querySelector('#dwh-on').disabled && !document.querySelector('#dwh-fetch')")); shot("1-empty")
+            for name, text in (("falsch.json", "{}"), ("schluessel.json", D.key_file())):
+                with pg.expect_file_chooser() as fc:
+                    pg.click("#dwh-key")
+                fc.value.set_files({"name": name, "mimeType": "application/json", "buffer": text.encode()})
+                T.until(pg, "!!document.querySelector('%s')" % ("#dwh-err .banner" if text == "{}" else "#dwh-forget"))
+            self.assertEqual((pg.inner_text(".dwh-mail"), pg.input_value("#dwh-project")), (D.SERVICE, "muster-dwh"))
+            pg.fill("#dwh-dataset", "a.b"); pg.press("#dwh-dataset", "Tab"); T.until(pg, "document.querySelector('#dwh-err').textContent.includes('ungültig')")
+            pg.fill("#dwh-dataset", "kontor"); pg.press("#dwh-dataset", "Tab"); T.until(pg, "document.querySelector('#dwh-on') && !document.querySelector('#dwh-on').disabled && !document.querySelector('#dwh-err .banner')")
+            pg.check("#dwh-on"); T.until(pg, "!!document.querySelector('#dwh-wait')")
+            pg.select_option("#dwh-wait", "0"); T.until(pg, "DWH.r.settings.wait === 0")
+            pg.click("#dwh-fetch"); T.until(pg, "document.querySelectorAll('.dwh-area').length > 0 && !document.querySelector('#dwh-busy')")
+            pg.select_option(".dwh-area[data-area='%s']" % area, "Zweite GmbH"); T.until(pg, "Object.keys(DWH.r.settings.areas).length === 1")
+            pg.click("#dwh-fetch"); T.until(pg, "DWH.r.last && DWH.r.last.new === 3 && !document.querySelector('#dwh-busy')"); shot("2-fetched")
+            rows = [list(x) for x in data[("Zweite GmbH", "%d-12" % y)]]
+            rows[1][5], rows[1][8] = D.cents(round(float(rows[1][5]) * 100) + 123), D.cents(round(float(rows[1][8]) * 100) + 123)
+            app.books.add(area, "SuSa Dezember.csv", D.W.as_file(rows, "%d-12" % y)["data"], kind="susa", lo="%d-01" % y, hi="%d-12" % y)
+            self.go(pg, "#accounting"); self.assertEqual(pg.inner_text(".bu-t").count("abgerufen am"), 3); self.assertIn("ersetzt", pg.inner_text(".bu-t")); shot("3-files")
+            self.go(pg, "#accounting/statement"); T.until(pg, "!!document.querySelector('#bu-first')")
+            self.assertIn("1 Konto weicht", pg.inner_text(".bu-gap")); pg.click(".bu-gap summary"); self.assertIn("1,23", pg.inner_text(".bu-gap tbody")); shot("4-statement")
+            pg.select_option("#bu-first", "dwh"); T.until(pg, "BU.st.now.src === 'dwh' && document.querySelector('#bu-first').value === 'dwh'")
+            google.fail = {"token": {"ok": False, "error": "http", "status": 400, "said": ["invalid_grant"]}}
+            pg.evaluate("location.hash = '#settings/warehouse'"); T.until(pg, "!!document.querySelector('#dwh-fetch')"); pg.click("#dwh-fetch")
+            T.until(pg, "document.querySelector('[data-ex=\\'settings.warehouse.last\\']').textContent.includes('lehnt den Schlüssel ab')"); shot("5-failed")
+            self.assertIn("Zuletzt gelungen", pg.inner_text("[data-ex='settings.warehouse.last']"))
+            pg.click("#dwh-forget"); self.assertIn("Schlüssel", dialogs[-1]); self.assertEqual(pg.inner_text(".dwh-mail"), D.SERVICE)          # (answered "no")
+            pg.evaluate("window.confirm = () => true"); pg.click("#dwh-forget"); T.until(pg, "!!document.querySelector('#dwh-key')"); self.assertEqual(pg.input_value("#dwh-dataset"), "")
+        self._page(check)
+
+    def test_file_or_warehouse_on_the_phone(self):
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            data = D.world(months=["2026-05"])
+            one = D.W.as_file(data[("100", "2026-05")], "2026-05")
+            app.books.fetched([dict(one, area=area, to="2026-05", mark="1:1")])
+            app.books.add(area, "SuSa Mai.csv", D.W.as_file(data[("Zweite GmbH", "2026-05")], "2026-05")["data"], kind="susa", lo="2026-01", hi="2026-05")
+            self.go(pg, "#accounting/statement"); T.until(pg, "!!document.querySelector('#bu-first')")
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            if os.environ.get("KONTOR_SHOTS"):
+                pg.emulate_media(color_scheme="dark"); pg.screenshot(path=os.path.join(os.environ["KONTOR_SHOTS"], "6-phone.png"), full_page=True)
+        self._page(check, phone=True)
+
     def test_the_balance_sheet_on_the_phone(self):
         """Every item open, an account being moved: nothing wider than the page; locked, nothing of it stays."""
         def check(pg, app, store, dialogs):

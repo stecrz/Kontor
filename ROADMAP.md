@@ -54,6 +54,17 @@ anhängen – nie löschen.
   Schlüsselbund), nur im Arbeitsspeicher entschlüsselt; nie im Protokoll, in Sicherungen, Paketen oder für die KI erreichbar.
   Verbindung nur zu Googles Adressen für BigQuery und Anmeldung, nur feste Abfragen aus Kontors Code (kein freies SQL), nichts
   nach außen außer der Abfrage. Abschaltbar; bei Google jederzeit widerrufbar. Ausnahme von „keine Zugangsdaten speichern“.
+  Salden (umgesetzt in dieser Version), Buchungen offen (Abschnitt 4). Selbst entschieden (zurückzunehmen auf Wunsch):
+  - Fester Vertrag statt freier Abfragen: der Nutzer legt eine Sicht `kontor_salden` mit festen Spalten an (Beispiel in der Hilfe). Grund: sein
+    Data-Warehouse sieht aus, wie es aussieht – die Anpassung gehört in sein SQL, wo er sie prüfen kann, nicht als Einstellung nach Kontor; und
+    nichts, was er eingibt, wird Teil einer Abfrage. Kontonamen stehen in derselben Sicht statt in einer zweiten.
+  - Kontor unterschreibt selbst (RS256 mit Python), statt `openssl` zu rufen: der Schlüssel verlässt den Dienst so nie.
+  - Zugriffsbereich `cloud-platform.read-only`, nicht `bigquery.readonly`: letzteren nimmt Google für Abfragen nicht an. Die Grenze ziehen die
+    zwei Rollen des Dienstkontos (Datenbetrachter auf den Datensatz, Jobnutzer).
+  - Ein Monat zählt erst 40 Tage nach seinem Ende (einstellbar 0/10/20/40): vorher fehlen Kosten, Ergebnis und Firmenwert wären zu hoch.
+  - Dateien des Nutzers zählen vor dem Data-Warehouse (bewusst geladen gegen automatisch), je Gesellschaft umstellbar; Abweichungen je Konto sichtbar.
+  - Was im Data-Warehouse verschwindet, wird genannt, nie gelöscht. Eine fehlerhafte Zeile weist ihre Gesellschaft ab, die anderen nicht.
+  - Zugang nur je Mac, in keiner Sicherung: ein verlorener Datenträger soll keinen Zugang zur Buchhaltung aller Gesellschaften enthalten.
 - **Name:** Untertitel „Dein digitaler CFO“ (seit 23.11.2026 mit Punkt: „Dein digitaler CFO.“); in der Oberfläche heißt er weiter „KI-Assistent“.
 - **Internetsuche (nur lesen):** kostenlos, ohne Kreditkarte, nur über offizielle Schnittstellen, in drei Stufen – der Assistent
   nimmt die erste, die passt: (1) Wissen, Recht, Zahlen ohne Konto: Wikipedia/Wikidata, Gesetze im Internet, Rechtsinformationsportal
@@ -2341,6 +2352,8 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
 - Mac-App: Diagnosedatei, Export des Gedächtnisses, Excel und Einstellungspaket landen unter „Downloads“, ein Hinweis nennt dort
   die Datei (seit alle Downloads über die Seite geholt werden: ein Link auf die Adresse tat dort nichts); „Importieren …“ öffnet das Dateifenster.
 - PDF-Tabellen mit echten Auswertungen (BWA, SuSa, Wertenachweis).
+- Data-Warehouse: Schlüssel, Rollen und beide Abfragen mit echtem BigQuery (getestet mit einem Stand-in nach Googles Beschreibung der Schnittstelle; die
+  Abfragen nur auf ihre Schreibweise geprüft), Kosten je Abruf, Abschirmung des Lesers dabei am Mac.
 - „Sync“ mit seinen Daten: geht das komplette Lesen in Teilen durch (Protokoll: „reading in pieces“), wie lange dauert es, und
   bleibt MoneyMoney dabei bedienbar.
 - Internet: Abschirmung des Abrufs und Antworten der Quellen mit echtem Netz; einmal echt jede amtliche Quelle; Claude als Stufe 4 mit
@@ -2439,7 +2452,7 @@ Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben od
 
 Fertig, wenn
 - das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);
-- das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
+- aus dem Data-Warehouse (BigQuery) auch die Buchungen kommen (Konten und Salden nach Zeitplan: schon so, `warehouse.py`), mit Abstimmung gegen die Salden;
 - Zahlungsziele von Forderungen und Verbindlichkeiten in Bilanz und Übersicht erscheinen (offene Posten – eine SuSa nennt sie nicht);
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
 - der Assistent eigene Werkzeuge für Lohnabrechnungen und Bewertung hat (Buchhaltung und Kennzahlen: schon so, `get_company_books`);

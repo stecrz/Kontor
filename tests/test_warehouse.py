@@ -35,6 +35,10 @@ FIELDS = [[n, t[0], "NULLABLE"] for n, t in W.COLUMNS]
 _KEY = {}
 
 
+def key_text():
+    return json.loads(key_file())["private_key"]
+
+
 def key_file(**more) -> str:
     """A service account's key file as Google makes it, with a key made for this run."""
     if not _KEY:

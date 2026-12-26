@@ -14,6 +14,9 @@ one it is filed under), "Beträge in TEUR" (or another money: nothing counts), "
 wählen" (one question about the whole list, answered in the file), "N Stellen prüfen" (lines not read for sure), "nur Kunden/Lieferanten" (no trial
 balance), "<Betrag> Abweichung" (SuSa: debit minus credit), "N Summen weichen ab" (sums the file prints that its lines do not give), "nicht
 prüfbar" (it prints no sums to check against), "geht auf" (it adds up). Grey with "ersetzt": a file loaded later covers the same company, kind and period, and counts – the older one no longer does.
+"abgerufen am …" instead of the day it was loaded: the list came from the data warehouse (Einstellungen → Data-Warehouse), one per month; it cannot be
+changed here, and one deleted comes back with the next fetch. Where a file and the data warehouse cover the same month, the user's file counts, unless
+he chose the data warehouse for the company (Bilanz und GuV).
 Below: files dropped or chosen are loaded for that company, several at once; the same file twice is refused. "Ohne Gesellschaft": files
 whose company no longer exists as an area.
 
@@ -52,6 +55,11 @@ it. Every account belongs to one item, by the standard chart of accounts (Konten
 accounts, or as the user chose) or as the user assigned it. Without a trial balance there is nothing to show: a BWA has no balance sheet.
 "Geschäftsjahr ab" = the month the company's business year begins with: from there the income statement runs. January, or what the file
 says, unless the user chose a month.
+
+## accounting.warehouse — Datei und Data-Warehouse
+Only where this month has both a loaded file and a list from the data warehouse: which of the two counts, and the accounts whose balance differs, with
+the balance in each and the difference (data warehouse minus file; the balance itself where only one has the account). "Es zählt" chooses for all months of the
+company. Every figure comes from one of them, never from both.
 
 ## accounting.source — Quelle
 The file these figures come from, and when it was loaded; the link opens it.
