@@ -128,6 +128,23 @@ class ServiceTests(T._AppBase):
         self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, "first": "dwh"})[0], 200)
         now = show()
         self.assertEqual((now["src"], now["apart"]["counts"]), ("dwh", "warehouse"))
+        # the bookings behind an account: held against the warehouse's own list, whichever counts; nothing of them kept or in the log
+        ask = lambda **more: self.call("/api/warehouse", dict({"action": "bookings", "area": self.area, "no": "1200", "to": "%d-12" % y}, **more))
+        for first in ("dwh", ""):
+            self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, "first": first})[0], 200)
+            show()
+            with self.assertLogs("kontor", "INFO") as cm, mock.patch.object(type(self.app.store), "update", side_effect=AssertionError("kept")), mock.patch.object(type(self.app.store), "save_shared", side_effect=AssertionError("kept"), create=True):
+                code, got = ask()
+            self.assertEqual((code, got["bookings"]["off"], got["bookings"]["n"]), (200, 0, 4))
+            self.assertNotIn("Miete", "\n".join(cm.output)); self.assertNotIn("1200", "\n".join(cm.output))
+        google.extra = 3
+        self.assertEqual(ask()[1]["bookings"]["off"], 0.03); google.extra = 0
+        self.assertEqual((show()["bookings"], ask(no="9999")[1]["bookings"]["off"]), (True, None))
+        for wrong in ({"no": "12a"}, {"no": "0"}, {"no": 1200}, {"to": "%d-13" % y}, {"to": "%d-01" % y}, {"area": "x"}, {"area": None}):
+            self.assertEqual(ask(**wrong)[0], 400, wrong)
+        google.fail = {"query": {"ok": False, "error": "http", "status": 404, "said": ["notfound"]}}
+        self.assertIn("kontor_buchungen", ask()[1]["error"]); google.fail = {}
+        self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, "first": "dwh"})[0], 200)
         # the access taken back at Google: said, and everything stays
         google.fail = {"token": {"ok": False, "error": "http", "status": 400, "said": ["invalid_grant"]}}
         r = self.warehouse_fetch()
@@ -673,6 +690,13 @@ class PageTests(unittest.TestCase):
             self.go(pg, "#accounting/statement"); T.until(pg, "!!document.querySelector('#bu-first')")
             self.assertIn("1 Konto weicht", pg.inner_text(".bu-gap")); pg.click(".bu-gap summary"); self.assertIn("1,23", pg.inner_text(".bu-gap tbody")); shot("4-statement")
             pg.select_option("#bu-first", "dwh"); T.until(pg, "BU.st.now.src === 'dwh' && document.querySelector('#bu-first').value === 'dwh'")
+            pg.evaluate("BU.open = new Set(Object.keys(BU.st.now.accounts)); route()"); pg.wait_for_selector(".bu-look[data-no='1200']")
+            pg.click(".bu-look[data-no='1200']"); T.until(pg, "document.querySelectorAll('.bu-looked tbody tr').length === 4"); shot("4-bookings")
+            self.assertIn("genau die Veränderung", pg.inner_text(".bu-looked")); self.assertIn("Müller <b> Miete", pg.inner_text(".bu-looked"))
+            self.assertEqual(pg.evaluate("document.activeElement.dataset.no + document.activeElement.getAttribute('aria-expanded')"), "1200true")
+            pg.click(".bu-look[data-no='1200']"); T.until(pg, "!document.querySelector('.bu-looked')")
+            google.fail = {"query": {"ok": False, "error": "http", "status": 404, "said": ["notfound"]}}
+            pg.click(".bu-look[data-no='1200']"); T.until(pg, "!!document.querySelector('.bu-looked .neg')"); self.assertIn("kontor_buchungen", pg.inner_text(".bu-looked"))
             google.fail = {"token": {"ok": False, "error": "http", "status": 400, "said": ["invalid_grant"]}}
             pg.evaluate("location.hash = '#settings/warehouse'"); T.until(pg, "!!document.querySelector('#dwh-fetch')"); pg.click("#dwh-fetch")
             T.until(pg, "document.querySelector('[data-ex=\\'settings.warehouse.last\\']').textContent.includes('lehnt den Schlüssel ab')"); shot("5-failed")

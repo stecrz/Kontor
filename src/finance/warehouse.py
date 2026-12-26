@@ -2,7 +2,8 @@
 instead of the accountant's file each month. Off until the user sets it up at the Mac (Einstellungen -> Data-Warehouse).
 
 A contract instead of free queries: the user makes one view in his dataset, kontor_salden, with the columns of COLUMNS (the help
-shows an example). Kontor asks two fixed queries of it (QUERIES) and never another; project, dataset and region stand in fields
+shows an example). Kontor asks two fixed queries of it (QUERIES) and never another -- but for the bookings of one account, when the user opens
+them, from a second view, kontor_buchungen, which he may make too: shown, never kept (bookings); project, dataset and region stand in fields
 of their own beside the text (defaultDataset, location), what is looked for goes as parameters -- nothing the user or the warehouse
 says ever becomes part of a query. First "state": which company has which month, how many lines, a fingerprint of them; then
 "lines", only for months that are new or read differently from the ones here.
@@ -46,7 +47,15 @@ QUERIES = {
              "CAST(BIT_XOR(FARM_FINGERPRINT(TO_JSON_STRING(STRUCT(" + _LINE + ")))) AS STRING) AS mark "
              "FROM kontor_salden WHERE monat BETWEEN @von AND @bis GROUP BY 1, 2",
     "lines": "SELECT " + _LINE + " FROM kontor_salden WHERE monat BETWEEN @von AND @bis "
-             "AND CONCAT(FORMAT_DATE('%Y-%m', monat), CAST(gesellschaft AS STRING)) IN UNNEST(@welche)"}
+             "AND CONCAT(FORMAT_DATE('%Y-%m', monat), CAST(gesellschaft AS STRING)) IN UNNEST(@welche)",
+    # (the count and the sums are of all of them, however few are shown: worked out before LIMIT)
+    "bookings": "SELECT FORMAT_DATE('%Y-%m-%d', datum) AS d, CAST(gegenkonto AS STRING) AS o, CAST(beleg AS STRING) AS r, CAST(text AS STRING) AS t, "
+                "CAST(CAST(COALESCE(soll, 0) AS NUMERIC) AS STRING) AS s, CAST(CAST(COALESCE(haben, 0) AS NUMERIC) AS STRING) AS h, CAST(COUNT(*) OVER () AS STRING) AS n, "
+                "CAST(SUM(CAST(COALESCE(soll, 0) AS NUMERIC)) OVER () AS STRING) AS ss, CAST(SUM(CAST(COALESCE(haben, 0) AS NUMERIC)) OVER () AS STRING) AS hh "
+                "FROM kontor_buchungen WHERE datum BETWEEN @von AND @bis AND CAST(gesellschaft AS STRING) IN UNNEST(@firma) "
+                "AND LTRIM(CAST(konto AS STRING), '0') IN UNNEST(@konto) ORDER BY datum DESC, beleg LIMIT 1000"}
+WIDTH = {"state": 4, "lines": len(COLUMNS), "bookings": 9}          # values of a row
+SHOWN = 1000                                             # bookings of an account shown, the newest (QUERIES: LIMIT)
 PAGE_ROWS = 10000                                        # lines of one page
 MAX_MONTHS = 5000                                        # companies times months the view may name
 MAX_LINES = 200000                                       # lines read in one go (the newest months first; the rest in the next)
@@ -261,7 +270,7 @@ def _good(res: Any) -> dict:
 def _rows(fetch: Any, conf: dict, token: str, name: str, says: dict, most: int, clock: Any = time) -> List[list]:
     """Every row a query gives, page by page: as many as Google says there are, or none (Failed). A page that did not arrive is asked for
     again, twice."""
-    end, width = clock.monotonic() + QUERY_SECONDS, 4 if name == "state" else len(COLUMNS)
+    end, width = clock.monotonic() + QUERY_SECONDS, WIDTH[name]
     got = _good(fetch(query_request(conf, token, name, says)))
     job, rows, total, seen = str(got.get("job") or ""), [], None, set()
     while True:
@@ -392,6 +401,29 @@ def run(fetch: Any, key: dict, conf: dict, have: Dict[Tuple[str, str], str], tod
     out["sound"] = [a for a in out["sound"] if a not in out["bad"]]
     out["files"] = [f for f in out["files"] if f["area"] not in out["bad"]]
     return out
+
+
+def bookings(fetch: Any, key: dict, conf: dict, company: str, no: str, lo: str, hi: str, clock: Any = time) -> dict:
+    """The bookings of one account from day lo to day hi, as the warehouse has them now: {"rows": [{"at", "other", "ref", "text", "s", "h"}] (the
+    newest first, at most SHOWN), "n": how many there are, "s", "h": the sums of all, in cents}. Nothing of it is kept."""
+    token = _good(fetch(token_request(key, clock.time()))).get("token")
+    if not isinstance(token, str) or not token:
+        raise Failed("broken")
+    try:
+        got = _rows(fetch, conf, token, "bookings", {"von": lo, "bis": hi, "firma": [company], "konto": [no.lstrip("0")]}, SHOWN, clock)
+    except Failed as e:                                  # (this view is the one the user may do without)
+        raise Failed("bookings") if e.code in ("missing", "columns") else e
+    short = lambda v, n: " ".join("".join(c if c.isprintable() else " " for c in str(v or "")).split())[:n]
+    try:
+        rows = [{"at": str(date.fromisoformat(r[0])), "other": short(r[1], 40), "ref": short(r[2], 60), "text": short(r[3], 200), "s": _cents(r[4]), "h": _cents(r[5])} for r in got]
+        if len({tuple(r[6:]) for r in got}) > 1:
+            raise ValueError("sums")
+        n, s, h = (int(got[0][6]), _cents(got[0][7]), _cents(got[0][8])) if got else (0, 0, 0)
+    except (ValueError, TypeError):
+        raise Failed("broken") from None
+    if n < len(rows) or (n > len(rows) and len(rows) < SHOWN) or (n == len(rows) and (s, h) != (sum(r["s"] for r in rows), sum(r["h"] for r in rows))):
+        raise Failed("broken")
+    return {"rows": rows, "n": n, "s": s, "h": h}
 
 
 def _cents(v: Any) -> int:

@@ -1006,13 +1006,32 @@ GROUP BY k.firma, k.jahr_beginn, m.monat, k.konto, k.name, k.eroeffnung
 
 **Wann ein Monat zählt.** Der laufende Monat nie. Einen vergangenen übernimmt Kontor ab Werk 40 Tage nach seinem Ende: Bis die Buchhaltung fertig ist (mit Dauerfristverlängerung bis zum 10. des übernächsten Monats), fehlen Kosten, und das Ergebnis sähe zu gut aus. Ändert sich später etwas an einem Monat, holt der nächste Abruf ihn neu – nur ihn, nicht alles. Bleibt „Ab Jahr“ leer, beginnt Kontor mit dem Januar vor zwei Jahren.
 
+**Buchungen eines Kontos** (freiwillig): Mit einer zweiten Sicht `kontor_buchungen` zeigt Kontor unter **Bilanz und GuV**, was hinter einem Konto steckt – Posten aufklappen, dann ≡ neben dem Konto, nur am Mac. Eine Zeile je Buchung und Konto, ohne Eröffnungsbuchungen:
+
+```
+CREATE OR REPLACE VIEW kontor.kontor_buchungen AS
+SELECT
+  CAST(firma AS STRING) AS gesellschaft,
+  datum,
+  CAST(konto AS STRING) AS konto,
+  CAST(gegenkonto AS STRING) AS gegenkonto,
+  beleg,
+  buchungstext AS text,
+  soll,
+  haben
+FROM daten.buchungen
+WHERE NOT ist_eroeffnung
+```
+
+Kontor fragt erst, wenn du ein Konto öffnest, und behält nichts davon: Buchungstexte nennen oft Personen, und gerechnet wird aus den Salden. Darüber steht, ob alle Buchungen seit Beginn des Geschäftsjahres genau die Veränderung des Saldos ergeben; weichen sie ab, fehlt in einer der beiden Sichten etwas. Bei vielen Buchungen zeigt Kontor die neuesten 1.000, summiert aber alle.
+
 **Datei oder Data-Warehouse?** Gibt es für denselben Monat beides, zählt deine Datei – du hast sie bewusst geladen, der Abruf kommt von selbst. Unter **Bilanz und GuV** steht dann, welche Quelle zählt, und wo beide auseinanderliegen, je Konto; dort lässt sich für die Gesellschaft auch das Data-Warehouse vorziehen. Je Monat zählt genau eine der beiden Listen. Ein einzelner Monat in den Kennzahlen ist die Differenz zweier Listen: Kommt eine aus der Datei und die davor aus dem Data-Warehouse, steckt eine Abweichung zwischen beiden darin.
 
 **Ganz oder gar nicht.** Jede Zeile muss aufgehen, jedes Konto genau einmal da sein, alle Salden zusammen null ergeben (sonst ist der Monat dort erst halb geladen), und es müssen so viele Zeilen ankommen, wie Google zuvor genannt hat. Sonst nimmt Kontor von dieser Gesellschaft nichts und nennt Monat, Konto und Grund; die anderen Gesellschaften betrifft das nicht. Fällt ein Abruf aus oder fehlt ein Monat plötzlich, bleibt stehen, was da war. Löschst du eine abgerufene Liste unter **Dateien**, kommt sie mit dem nächsten Abruf wieder – dafür die Zuordnung der Gesellschaft entfernen. Ordnest du einer Gesellschaft eine andere aus dem Data-Warehouse zu, verschwinden die Listen der bisherigen.
 
 **Kosten.** Google rechnet nach gelesenen Daten ab. Ein Abruf braucht eine Abfrage, die vergleicht, und nur bei Änderungen eine zweite. Jede bekommt die **Kostengrenze** mit: Läse sie mehr, führt Google sie nicht aus und berechnet nichts.
 
-**Sicherheit.** Der Schlüssel liegt verschlüsselt im Datenordner und ist erst nach deiner Anmeldung lesbar. Er steht in keiner Sicherung, keinem Paket und keinem Protokoll, der Assistent erreicht ihn nicht, und an Google geht nie er selbst, nur eine damit unterschriebene Anfrage, die zehn Minuten gilt. Kontor verbindet sich nur mit `oauth2.googleapis.com` (Anmeldung) und `bigquery.googleapis.com`; hinaus gehen die feste Abfrage, der Zeitraum und die Kennungen der Gesellschaften. **Widerrufen:** In Kontor **Entfernen** – und bei Google den Schlüssel oder das Dienstkonto löschen, das wirkt sofort und auch dann, wenn dieser Mac verloren ist.
+**Sicherheit.** Der Schlüssel liegt verschlüsselt im Datenordner und ist erst nach deiner Anmeldung lesbar. Er steht in keiner Sicherung, keinem Paket und keinem Protokoll, der Assistent erreicht ihn nicht, und an Google geht nie er selbst, nur eine damit unterschriebene Anfrage, die zehn Minuten gilt. Kontor verbindet sich nur mit `oauth2.googleapis.com` (Anmeldung) und `bigquery.googleapis.com`; hinaus gehen die feste Abfrage, der Zeitraum, die Kennungen der Gesellschaften und, öffnest du die Buchungen eines Kontos, dessen Nummer. **Widerrufen:** In Kontor **Entfernen** – und bei Google den Schlüssel oder das Dienstkonto löschen, das wirkt sofort und auch dann, wenn dieser Mac verloren ist.
 
 <a id="accounting-check"></a>
 ### Prüfen, was gelesen wurde

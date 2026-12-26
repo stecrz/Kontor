@@ -155,7 +155,7 @@ Dateien: warehouse.py, web_reader.py (ask_google), service.py (warehouse_soon, _
 
 - Ab Werk aus; eingerichtet, angesehen und angestoßen nur am Mac (`MAC_ONLY`), nie in der Demo (`DEMO_NEVER`), nie vom Assistenten. Danach von selbst
   täglich oder wöchentlich, nur angemeldet (`store.is_open`).
-- **Abfragen**: genau die zwei in `QUERIES`, auf die Sicht `kontor_salden`. Projekt und Datensatz stehen in `defaultDataset`, die Region in `location`, Zeitraum und
+- **Abfragen**: genau die in `QUERIES` – zwei auf die Sicht `kontor_salden`, eine auf `kontor_buchungen` (die Buchungen eines Kontos, nur auf Klick am Mac, gezeigt und nie gespeichert: `_warehouse_bookings`). Projekt und Datensatz stehen in `defaultDataset`, die Region in `location`, Zeitraum und
   Gesellschaften als Parameter – nichts vom Nutzer oder aus dem Data-Warehouse wird je Teil einer Abfrage. Projekt, Datensatz und Region zählen nur in ihrer
   strengen Form (`PROJECT_RE`, `DATASET_RE`, `REGION_RE`), beim Speichern und bei jedem Lesen der Einstellungen. Jede Abfrage mit `maximumBytesBilled`.
 - **Verbindung**: nur `oauth2.googleapis.com` und `bigquery.googleapis.com`, über den abgeschirmten Leser (immer `strict`); er baut die Anfrage aus einzelnen, je in

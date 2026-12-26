@@ -45,7 +45,7 @@
  "tax-distribution": ["Ausschüttung", "Entnahme", "Steuer der Gesellschafter", "Ausschüttungsvorschlag", "Geld aus der GbR entnehmen", "Gewinn entnehmen GbR", "Gewinnausschüttung GmbH", "Kapitalertragsteuer Ausschüttung", "Hebesatz", "Gewerbesteuer Anrechnung", "Entnahme GmbH & Co. KG", "Messbetrag"],
  "tax-package": ["Steuerberater", "Steuerpaket", "Paket für den Steuerberater"],
  "accounting": ["Buchhaltung", "BWA laden", "SuSa", "Summen- und Saldenliste", "Wertenachweis"],
- "warehouse": ["Data-Warehouse", "BigQuery", "Dienstkonto", "kontor_salden", "SuSa automatisch abrufen"],
+ "warehouse": ["Data-Warehouse", "BigQuery", "Dienstkonto", "kontor_salden", "SuSa automatisch abrufen", "kontor_buchungen"],
  "accounting-statement": ["Bilanz aus der SuSa", "GuV", "SKR03", "Kontenrahmen", "Konto ohne Posten"],
  "accounting-figures": ["EBITDA aus der BWA", "Working Capital", "Nettofinanzschulden", "Rohertrag", "Kennzahlen aus der SuSa"],
  "accounting-beside": ["Posten ohne Bankkonto", "Rückstellungen in der Bilanz", "Gewinnvortrag", "Laut Buchhaltung"],
