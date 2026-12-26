@@ -102,7 +102,7 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   bleibt im Fenster, danach steht der Fokus, wo er war; solange sie offen ist, wirkt kein Kürzel der Seite (`cmdFree`). Kein
   zweites Fenster daneben bauen (`test_tour.StandardsTest`); eines mit eigenen Feldern richtet sich über `wire` ein (`reportDlg`), der
   erste Knopf darin ändert nichts (Enter).
-- Schnellsuche (⇧⌘K, `SEEK` in app.js): sucht und springt nur, nie eine Aktion. Eine neue Seite, ein neuer Reiter (`TITLES`,
+- Schnellsuche (⌥Leertaste, `SEEK` in app.js): sucht und springt nur, nie eine Aktion. Eine neue Seite, ein neuer Reiter (`TITLES`,
   `SUB_LABEL`), Konto, Bereich, Vertrag … ist von selbst darin; eine neue **Einstellung oder ein neues Regelfeld** kommt mit seinem
   i18n-Schlüssel in `SEEK_SET` (Adresse → Beschriftungen; was zu einem Abschnitt gehört, in dessen Liste – fehlt es gerade auf der
   Seite, wird der Abschnitt markiert), gibt es sie nur an manchen Orten, mit Bedingung in `SEEK_IF`. Wörter, nach denen man sucht,
@@ -142,7 +142,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   (`test_tour.FoldsKeepTheirState`, in `test_clickpaths` `do_redraw`).
 - Eine offene Seite folgt von selbst, was im Hintergrund geschieht (`pollStatus`, `DATA_TABS`; Auto-Buchungen: gleich mit dem Abgleich,
   `runSig`) – nie erst nach einem Klick; geht es gerade nicht (Seitenleiste offen, Feld in Arbeit), aufgeschoben, nicht verloren
-  (`BER.redraw`).
+  (`BER.redraw`). Auch, wer erst tippt, während die Seite schon geladen wird, behält es: `route()` sieht direkt vor dem Zeichnen noch
+  einmal nach, dieselbe Seite bleibt stehen, bis es gespeichert ist, eine andere kommt erst danach (`SettingsOrderTest`). Speichert ein
+  Feld sich selbst, zeichnet danach `redrawQuiet()` (nicht `route()`), ein Teil der Seite hebt das Feld auf, in dem man steht
+  (`nkFill`, `afFill`): Wer im nächsten Feld weitertippt, verliert nichts (`PropertyOrderTest`).
 - Mauszeiger zeigt, was ein Klick tut: Hand auf allem Klickbaren (Knöpfe, Links, Aufklapper, klickbare Zeilen und Zellen, auch
   sortierbare Spaltenköpfe); Pfeil auf Deaktiviertem, in Menüs (Rechtsklick, wie macOS), auf Beschriftungen von Haken und
   Auswahlfeldern (wie macOS) und auf Diagrammteilen, die nur einen Tooltip zeigen; Hilfe-Zeiger auf „?“ und Erklärtem, das sonst nichts tut (`.tipped`; ein erklärter Link oder Knopf zeigt die Hand);

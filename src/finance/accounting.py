@@ -212,6 +212,17 @@ def statement_view(e: dict, st: dict, proofs: List[Tuple[dict, dict]] = ()) -> d
     return out
 
 
+EQUITY = ("capital", "reserves", "retained", "partners", "result")
+
+
+def beside_view(e: dict, st: dict, got: dict) -> dict:
+    """The balance sheet beside the accounts (statement.beside) for the pages Bilanz and Übersicht: euros, the file it is from, what is open."""
+    posts = {**st["posts"], "result": st["result"]}
+    return {"id": e["id"], "name": e["name"], "at": e["at"], "from": e["sum"]["from"], "to": e["sum"]["to"], "chart": st["chart"], "open": st["open"],
+            "loose": len([a for a in st["loose"] if a["b"]]), "rows": [{**r, **{k: _eur(r[k]) for k in ("books", "accounts", "apart")}} for r in got["rows"]],
+            **{k: _eur(got[k]) for k in ("books", "accounts", "apart")}, "equity": {k: _eur(posts[k]) for k in EQUITY if posts.get(k)}}
+
+
 def figures_view(f: dict) -> dict:
     """The key figures for the page (Books.figures), in euros, with the shares and multiples they make."""
     flow = lambda x: x and {"v": _eur(x["v"]), "parts": {k: _eur(v) for k, v in x["parts"].items()}, "of": x["of"], "mixed": x["mixed"], "kind": x["kind"]}

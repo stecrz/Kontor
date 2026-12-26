@@ -44,7 +44,7 @@ approved (and the category of transactions the user assigns under Kategorisieren
 Pages marked "Alpha" (Investitionen, Steuer) are still being finished.
 
 ## kontor.search — Schnellsuche
-The quick search (⇧⌘K, or "Suchen" at the top of the menu; on the iPhone in the menu): one field over the page, like Spotlight. It finds
+The quick search (⌥Leertaste, option and the space bar, or "Suchen" at the top of the menu; on the iPhone in the menu): one field over the page, like Spotlight. It finds
 by name and by everyday words, forgiving typing errors and umlauts written otherwise: pages and their tabs, single settings and booking
 rules, areas, accounts (also by IBAN), investments, leases and tenants, linked documents, categories, cash flow positions and
 sections of the help – in groups, the likeliest first, at most five of each until the rest is shown ("… weitere Treffer"). An

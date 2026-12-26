@@ -2386,6 +2386,29 @@ def accounting_figures(app: "App", area: str, to: str = "", span: str = "") -> O
     return {"area": area, "begins": (app.books.areas().get(area) or {}).get("begins") or 0, **({"now": accounting.figures_view(f)} if f else {})}
 
 
+def accounting_beside(app: "App", area: str, to: str = "") -> Optional[dict]:
+    """What a company's books say beside its accounts in MoneyMoney (accounting.statement.beside), for Bilanz and Übersicht: the trial balance of
+    the month asked for, else the newest that says something, against the balances at the end of the same month. A month still running, before the
+    first known balance, one of a depot nobody knows a balance of, or not in the figures: the accounts are unknown -- never another day's balance
+    beside these books. None: no such company."""
+    if area not in accounting_areas(app):
+        return None
+    files, e = app.books.shown(area, to)
+    out: Dict[str, Any] = {"area": area, "months": [x["sum"]["to"] for x in files]}
+    st = app.books.statement(e) if e else None
+    if not st or not st["accounts"] or not (st["chart"] or not st["loose"]):
+        return out
+    ds = ((app.store.load_shared("dataset.json", {}) or {}).get("areas") or {}).get(area) or {}
+    balance, month, last = ds.get("balance") or {}, e["sum"]["to"], (ds.get("months") or ["~"])[-1]          # (the last: running when these figures were made)
+
+    def at(row: dict) -> Optional[int]:
+        v = (row.get("amounts") or {}).get(month)
+        return None if v is None or month >= last or month < (row.get("projected_before") or "") or month in (row.get("kept_months") or ()) else round(v * 100)
+    rows = [("transit" if r.get("transit") else r.get("owed_as") or str(r.get("role")), at(r)) for r in balance.get("rows") or [] if not r.get("group")] if month in (ds.get("months") or ()) else None
+    out["now"] = dict(accounting.beside_view(e, st, accounting.statement.beside(st, rows)), running=month >= last, foreign=sum(1 for r in balance.get("outside") or [] if r.get("role") == "foreign_currency"))
+    return out
+
+
 def bind_allowed(addr: str) -> bool:
     try:
         ip = ipaddress.ip_address(addr)
@@ -6173,7 +6196,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/distribution", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
-                      "/api/accounting", "/api/accounting/file", "/api/accounting/original", "/api/accounting/statement", "/api/accounting/figures",
+                      "/api/accounting", "/api/accounting/file", "/api/accounting/original", "/api/accounting/statement", "/api/accounting/figures", "/api/accounting/beside",
                       "/api/properties/reminder.pdf",
                       "/api/area_reports", "/api/area_report.pdf",
                       "/api/properties/charges", "/api/properties/charges.pdf"))      # (the demo: the index this version holds, never fetched)
@@ -9079,6 +9102,9 @@ def make_handler(app: App):
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_bu_gesellschaft")})
             if path == "/api/accounting/figures":           # a company's key figures: for the business year so far, a month or twelve months
                 got = accounting_figures(app, str(q.get("area") or ""), str(q.get("to") or ""), str(q.get("span") or ""))
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_bu_gesellschaft")})
+            if path == "/api/accounting/beside":            # what a company's books say beside its accounts, for Bilanz and Übersicht
+                got = accounting_beside(app, str(q.get("area") or ""), str(q.get("to") or ""))
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_bu_gesellschaft")})
             if path == "/api/accounting/original":          # ... and the file as it came
                 try:

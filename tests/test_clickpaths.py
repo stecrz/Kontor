@@ -1285,6 +1285,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.books and len(self.problems) < 8 and random.Random("beside %d %d" % (self.c.seed, self.n)).random() < 0.1:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_beside(random.Random("beside way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.books and len(self.problems) < 8 and random.Random("figures %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -3081,7 +3089,7 @@ class Walk:
         self.settle()
 
     def do_seek(self, rnd):
-        """The quick search (⇧⌘K, or its field in the menu): something of this very world typed in -- whole, its beginning,
+        """The quick search (⌥Leertaste, or its field in the menu): something of this very world typed in -- whole, its beginning,
         with a letter wrong --, found; then away with Esc or beside it (the page below as it was), or opened with Enter or a click:
         its page stands there and its place is marked and in view. The assistant is not asked (do_think)."""
         before = self.js("[location.hash, S.area]")
@@ -3093,7 +3101,11 @@ class Walk:
         elif rnd.random() < 0.5:
             self.pg.locator("#seek-btn").click(timeout=4000)
         else:
-            self.pg.keyboard.press("Meta+Shift+K")
+            # its key -- also from within the page's own search field, which keeps what it holds
+            field = self.js("(f => { if (!f || !f.getClientRects().length) return null; f.focus(); return f.value; })(document.querySelector('#main [data-find]'))")
+            self.pg.keyboard.press("Alt+Space")
+            if field is not None and self.js("(document.querySelector('#main [data-find]') || {}).value") != field:
+                return self.problem("⌥Leertaste schreibt in das Suchfeld der Seite")
         if not self.until("document.activeElement && document.activeElement.id === 'seek-q' && !!SEEK.help", 6):
             return self.problem("die Schnellsuche öffnet nicht mit dem Fokus im Feld")
         ids = self.js("seekItems().map(x => [x.id, x.g, x.t])")
@@ -3593,6 +3605,33 @@ class Walk:
         if self.ref:
             self.ref["stale"] = True
         self.count["Kennzahlen"] = self.count.get("Kennzahlen", 0) + 1
+        self.settle()
+
+    def do_beside(self, rnd):
+        """Bilanz or Übersicht of a company with a trial balance: its items on no account are there as the service gives them, and nowhere else."""
+        have = [a for a in service.accounting_areas(self.app) if (service.accounting_beside(self.app, a) or {}).get("now")]
+        if not have:
+            return
+        area, page = rnd.choice(have), rnd.choice(["balance", "overview"])
+        self.note("%s of %s" % (page, area))
+        self.js("location.hash = '#log'")
+        self.until("S.tab === 'log' && !document.querySelector('#main .loading')", 8)
+        self.js("([a, p]) => { S.area = a; location.hash = '#' + p; }", [area, page])
+        self.snaps.clear(); self.latest.clear()
+        if not self.until("p => S.tab === p && !document.querySelector('#main .loading') && !!document.querySelector(p === 'balance' ? '.bu-bes' : '.ov-books')", 10, page):
+            return self.problem("Laut Buchhaltung: %s zeigt für %s nichts" % (page, area))
+        now = service.accounting_beside(self.app, area)["now"]
+        if page == "balance":
+            got = self.js("[...document.querySelectorAll('.bu-bes tbody tr')].map(r => [...r.cells].slice(1).map(c => c.textContent.trim()))")
+            want = [[r["books"], r["accounts"] if r["n"] or r["accounts"] is None else "", r["apart"]] for r in now["rows"]] + [[now["books"], now["accounts"], now["apart"]]] + [[v, "", ""] for v in now["equity"].values()]
+            want = self.js("rows => rows.map(r => r.map(v => v === '' ? '' : v == null ? t('unbekannt') : F(v)))", want)
+        else:
+            got, want = self.js("[...document.querySelectorAll('.ov-books-l .v')].pop().textContent.trim()"), self.js("v => F0(v) + ' €'", now["books"])
+        if got != want:
+            return self.problem("Laut Buchhaltung (%s): die Seite zeigt %s, Kontor hat %s" % (page, got, want))
+        if self.ref:
+            self.ref["stale"] = True
+        self.count["Laut Buchhaltung"] = self.count.get("Laut Buchhaltung", 0) + 1
         self.settle()
 
     def do_books(self, rnd):
@@ -5357,6 +5396,98 @@ class LeaseOrderTest(_Kontor, unittest.TestCase):
             got = {"tenant": now["tenant"], "utilities": now["rents"][0].get("utilities")}
             self.assertEqual(got, want, (who, way))
             self.assertEqual([(r["from"], r["reason"], bool(r.get("index_month"))) for r in now["rents"]], [("2021-01", "start", False), ("2027-01", "index", True)], (who, way))
+
+
+class SettingsOrderTest(LeaseOrderTest):
+    """The settings, which save themselves, in any order: a field typed in and left or not, the page fetched anew in the background,
+    left for another page and back, every request but the saves on a way of its own length. In the end Kontor has what was typed
+    last in every field -- also what was typed while the page was on its way to being drawn anew --, nothing counts as unsaved, and
+    a page that is gone saves nothing. As many orders as a lease's."""
+
+    PAGE, MARK = "#settings/moneymoney", "#e-monate"
+    FIELDS = {"#e-intervall": (5, 900), "#e-voll": (1, 90), "#e-monate": (0, 60)}
+    AWAY = ("#cashflow", "#overview", "#bookings", "#settings/receipts", "#tax")
+
+    def config(self, cfg):
+        return cfg
+
+    def value(self, rnd, k):
+        return str(rnd.randint(*self.FIELDS[k]))
+
+    def saved(self, cfg):
+        return {"#e-intervall": str(cfg["schedule"]["interval_minutes"]), "#e-voll": str(cfg["schedule"]["full_read_days"]), "#e-monate": str(cfg["balance"]["months_back"])}
+
+    def test_what_was_typed_and_entered_stays(self):
+        from playwright.sync_api import sync_playwright
+        d = tempfile.mkdtemp(prefix="kontor-order-")
+        store = new_store(d); store.save("config.json", self.config(T.config_for_test(os.path.join(d, "Belege")))); store.save("state.json", dict(T.ALL_NEW))
+        T.reset_mock(); T.patch_today()
+        app = App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                try:
+                    pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                    pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("dialog", lambda x: (errors.append(x.message), x.dismiss()))
+                    pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); pg.fill("#login-pw", PASSWORD); pg.fill("#login-pw2", PASSWORD); pg.click("#login-btn"); T.wait_shell(pg)
+                    pg.evaluate("""() => { window.__ways = []; window.__out = 0; window.__gone = 0; const real = api;
+                        api = async (p, b, m, ...r) => { window.__out++; try { if (m === 'PUT') { if (!document.querySelector(MARK)) window.__gone++; } else await new Promise(go => setTimeout(go, window.__ways.shift() || 0));
+                          return await real(p, b, m, ...r); } finally { window.__out--; } }; }""".replace("MARK", json.dumps(self.MARK)))
+                    for seed in self.seeds():
+                        with self.subTest(seed=seed), F.case(seed):
+                            self.settings(random.Random(seed), pg, store)
+                            self.assertEqual(errors, [])
+                finally:
+                    b.close()
+        finally:
+            srv.shutdown(); srv.server_close(); app.stop.set(); shutil.rmtree(d, ignore_errors=True)
+
+    def settings(self, rnd, pg, store):
+        rest = "async () => { for (let i = 0, n = 0; n < 4 && i < 200; i++) { n = window.__out || DIRTY.on ? 0 : n + 1; await new Promise(r => setTimeout(r, 100)); } }"
+        there = lambda: (pg.evaluate("h => { location.hash = h; }", self.PAGE), pg.wait_for_selector(self.MARK))
+        pg.evaluate("window.__ways = []"); there(); pg.evaluate(rest); pg.evaluate("w => { window.__gone = 0; window.__ways = w; }", [rnd.choice([0, 0, 30, 120, 350, 600]) for _ in range(40)])
+        want, way = {k: pg.input_value(k) for k in self.FIELDS}, []
+        for _ in range(rnd.randint(4, 9)):
+            s = rnd.choice(["type", "type", "type", "again", "again", "away"])
+            if s == "type":
+                k = rnd.choice(sorted(self.FIELDS)); want[k] = self.value(rnd, k); leave = rnd.random() < 0.6
+                pg.focus(k); pg.keyboard.press("ControlOrMeta+a"); pg.keyboard.type(want[k], delay=rnd.choice([0, 0, 40]))
+                if leave:
+                    pg.keyboard.press("Tab")
+                way.append("%s=%s%s" % (k, want[k], " Tab" if leave else ""))
+            elif s == "again":
+                how = rnd.choice(["softRoute", "redrawQuiet"]); way.append(how)
+                pg.evaluate("how => { (how === 'softRoute' ? softRoute : redrawQuiet)(); }", how)          # (in the background: not waited for)
+            else:
+                to = rnd.choice(self.AWAY); way.append(to)
+                pg.evaluate("to => { location.hash = to; }", to); pg.wait_for_timeout(rnd.choice([0, 100, 500])); there()
+            pg.wait_for_timeout(rnd.choice([0, 0, 30, 200, 400]))
+        if pg.evaluate("document.activeElement && document.activeElement.__typed"):
+            pg.keyboard.press("Tab")
+        pg.evaluate(rest); there()
+        self.assertEqual(self.saved(store.load("config.json")), want, way)
+        self.assertEqual({k: pg.input_value(k) for k in self.FIELDS}, want, way)
+        self.assertEqual(pg.evaluate("[DIRTY.on, window.__gone]"), [False, 0], way)
+
+
+class PropertyOrderTest(SettingsOrderTest):
+    """The same with a property's page: its name, address and note, each saved on its own as its field is left, the page drawn anew
+    with every save -- typed on in the next field meanwhile, that one stays as it is, the cursor in it."""
+    PAGE, MARK = "#properties/o1?tab=leases", "#im-notiz"
+    FIELDS = {"#im-name": 12, "#im-adresse": 25, "#im-notiz": 40}
+    AWAY = ("#cashflow", "#overview", "#bookings", "#properties", "#tax")
+
+    def config(self, cfg):
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "address": "Parkweg 1", "notes": "Notiz"}]
+        return cfg
+
+    def value(self, rnd, k):
+        return " ".join("".join(rnd.choice("abcdeimnorstuäöü") for _ in range(rnd.randint(2, 7))) for _ in range(max(1, rnd.randint(1, self.FIELDS[k]) // 6)))
+
+    def saved(self, cfg):
+        im = cfg["real_estate"][0]
+        return {"#im-name": im["name"], "#im-adresse": im.get("address") or "", "#im-notiz": im.get("notes") or ""}
 
 
 class CheckerTest(unittest.TestCase):

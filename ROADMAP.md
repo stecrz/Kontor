@@ -2081,6 +2081,11 @@ anhängen – nie löschen.
      Worttreffern und nie mitgezählt – in der Schnellsuche als eigene Gruppe darunter, neben den Suchfeldern als Zeile mit Namen;
      Umsätze als Name mit ihrer Zahl statt einzeln, wenn mindestens die Hälfte seiner Umsätze passt; erst nach einer kurzen Pause
      beim Tippen; Beträge, Tage und Suchzeichen fragen das Modell nicht. (umgesetzt in 3.18.360)
+  4. **Kürzel ⌥Leertaste statt ⇧⌘K** (Nutzer, 2026-12-26: möglichst zwei Tasten, leicht zu merken und zu erreichen, an Spotlights
+     ⌘Leertaste angelehnt, nicht anderweitig benutzt). ⇧⌘K entfällt. Selbst entschieden: macOS belegt ⌥Leertaste nicht (in Textfeldern
+     nur das geschützte Leerzeichen, das in Kontor niemand braucht); wirkt auch in Feldern, nicht in Passwortfeldern und nicht, solange
+     ⌥ noch von einem Zeichen gehalten ist („Rewe | Edeka“). Abgelehnt: ⌃Leertaste (wechselt in macOS die Eingabequelle),
+     ⇧Leertaste (vertippt man beim Schreiben). Grenze: Programme mit eigenem systemweitem ⌥Leertaste gehen vor. (umgesetzt in 3.18.381)
 - **Fristen & Termine** (Nutzer, 2026-12-25: „Baue in Kontor eine Übersicht aller Fristen und Termine der nächsten zwölf Monate …
   nichts neu erfinden, dieselbe Rechnung benutzen … ‚Offen‘ bleibt für das, was jetzt zu tun ist – keine doppelten Meldungen“).
   Entschieden:
@@ -2388,13 +2393,14 @@ PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zäh
 Kennzahlen (`figures.py`): Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Nettofinanzschulden, Eigenkapital – mit
 Herleitung, Stand, Quelle und Vorjahr, nur für Zeiträume, die die Dateien belegen; das EBITDA der letzten zwölf Monate für den
 Firmenwert liefert `Books.ebitda`.
+Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht der Gesellschaft je Posten Buchhaltung minus Konten in
+MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
 Noch nicht gelesen: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva.
 
 Fertig, wenn
 - das EBITDA der Bewertung aus der Buchhaltung kommt, sobald sie geladen ist (heute aus dem Cashflow; `valuation.SOURCES`);
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
-- Posten, die auf keinem Bankkonto stehen (Ware, Forderungen und Zahlungsziele, Verbindlichkeiten, Rückstellungen,
-  Gewinnvortrag), in Bilanz und Übersicht erscheinen, gekennzeichnet mit Stand und Quelle; Bilanzsumme abgestimmt;
+- Zahlungsziele von Forderungen und Verbindlichkeiten in Bilanz und Übersicht erscheinen (offene Posten – eine SuSa nennt sie nicht);
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
 - der Assistent eigene Werkzeuge für BWA/SuSa, Lohnabrechnungen, Bewertung und Kennzahlen hat;
 - Tests mit erfundenen Exporten; ohne „Alpha“.

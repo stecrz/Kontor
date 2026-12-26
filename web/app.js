@@ -342,7 +342,7 @@ const H = {
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
   bericht: t('h_bericht'),
-  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
+  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_neben: t('h_bu_neben'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -350,7 +350,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
-  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
+  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_neben: 'accounting-beside', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
   mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder',
   bericht: 'report',
   steuer_aus: 'tax-distribution', aus_geld: 'tax-distribution', aus_nach_anteilen: 'tax-distribution', aus_entnahmen: 'tax-distribution',
@@ -1626,7 +1626,7 @@ function cmds() {
     {id: 'save', menu: 'file', key: 's', where: 'all', t: t('mac_m_sichern'), on: !!save && !save.disabled, run: () => { const b = $('#main [data-cmd-s]'); if (b && !b.disabled) b.click(); }},
     {id: 'lock', menu: 'file', key: 'l', where: 'all', shown: 'app', t: t('btn_sperren'), on: inside, run: lockNow},          // (a browser mostly keeps ⌘L: not shown there)
     {id: 'find', menu: 'find', key: 'f', where: 'all', t: t('mac_m_suchen'), on: true, run: findOpen},
-    {id: 'seek', menu: 'find', key: 'k', shift: true, where: 'all', t: t('seek_m'), on: inside && !!S.CFG, run: seekShow},
+    {id: 'seek', menu: 'find', key: ' ', alt: true, where: 'all', t: t('seek_m'), on: inside && !!S.CFG, run: seekShow},
     {id: 'findNext', menu: 'find', key: 'g', where: 'shell', t: t('find_weiter'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(1)},
     {id: 'findPrev', menu: 'find', key: 'g', shift: true, where: 'shell', t: t('find_zurueck'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(-1)},
     {id: 'assistant', menu: 'view', key: 'k', where: 'all', t: t('ki_assistent'), on: inside && asOn() && S.tab !== 'assistant', run: () => asShow(!AS.open)},
@@ -1639,13 +1639,13 @@ function cmds() {
 }
 const keyLive = c => c.where === 'all' || (c.where === 'app' && APP_MODE) || SHELL;
 const keyShown = c => keyLive(c) && (c.shown !== 'app' || APP_MODE);
-const keyText = c => (c.shift ? '⇧' : '') + '⌘' + c.key.toUpperCase();
+const keyText = c => (c.alt ? '⌥' : (c.shift ? '⇧' : '') + '⌘') + (c.key === ' ' ? t('taste_leer') : c.key.toUpperCase());
 function keyHint(id) { const c = cmds().find(x => x.id === id); return c && keyShown(c) ? ` (${keyText(c)})` : ''; }
 const cmdFree = c => !!c.on && (c.id === 'lock' || !$('.dlg-back'));          // (a question open: first its answer, as with every window of macOS -- locking always)
 function kontorCmd(id) { const c = cmds().find(x => x.id === id), on = !!c && cmdFree(c); if (on) { if (c.id !== 'seek') seekShut(); c.run(); } return on; }          // the Mac app's menu
 document.addEventListener('keydown', e => {
   if (!e.metaKey || e.altKey || e.ctrlKey || SHELL) return;          // the Mac app: its menu answers
-  const k = (e.key || '').toLowerCase(), c = cmds().find(x => x.key === k && !!x.shift === e.shiftKey);
+  const k = (e.key || '').toLowerCase(), c = cmds().find(x => x.key === k && !x.alt && !!x.shift === e.shiftKey);
   if (!c || !keyLive(c)) return;
   if (!cmdFree(c) && $('.dlg-back')) { e.preventDefault(); return; }
   if (c.id !== 'seek' && c.id !== 'save') seekShut();          // (another command: the quick search gives way)
@@ -1653,6 +1653,17 @@ document.addEventListener('keydown', e => {
   if (c.id === 'save' && $('#main [data-cmd-s]')) e.preventDefault();          // (not the browser's "save page", also while nothing changed)
   if (c.on) { e.preventDefault(); c.run(); }
 });
+// The quick search: ⌥Leertaste, beside Spotlight's ⌘Leertaste. The page answers it itself, in the Mac app too (there the menu shows
+// it, but in a field macOS would type a fixed space before the menu is asked). Before every other answer to the space bar. Not in a
+// password (every key is a character there), nor with the ⌥ still held that just typed a character ("Rewe | Edeka": | is ⌥7).
+let OPT_TYPED = false;
+window.addEventListener('keydown', e => {
+  if (e.key === 'Alt') OPT_TYPED = false;
+  else if (e.altKey && e.code !== 'Space' && (e.key === 'Dead' || (e.key || '').length === 1)) OPT_TYPED = true;
+  if (e.code !== 'Space' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing || OPT_TYPED || (e.target && e.target.type === 'password')) return;
+  const c = cmds().find(x => x.id === 'seek'); if (!cmdFree(c)) return;
+  e.preventDefault(); e.stopPropagation(); if (!e.repeat) c.run();
+}, true);
 // the title bar's height (taller in a narrow window): what sticks right below it (the help's search) sits there -- set in the
 // next frame and only when it changed: a style set inside the observer restyles the whole page while the browser still delivers
 // sizes, and it reports "ResizeObserver loop completed with undelivered notifications" (a click path on the iPhone, 3.17.96)
@@ -1665,7 +1676,7 @@ let SHELL_CMDS = '';
 function keysShow() {
   const list = cmds();
   if (SHELL) {
-    const menu = list.map(c => ({id: c.id, menu: c.menu, key: c.key, shift: !!c.shift, title: c.t, on: !!c.on})), sig = JSON.stringify(menu);
+    const menu = list.map(c => ({id: c.id, menu: c.menu, key: c.key, shift: !!c.shift, alt: !!c.alt, title: c.t, on: !!c.on})), sig = JSON.stringify(menu);
     if (sig !== SHELL_CMDS) { SHELL_CMDS = sig; shellPost({commands: menu}); }
   }
   const hint = id => { const c = list.find(x => x.id === id); return c && keyShown(c) ? ` (${keyText(c)})` : ''; };
@@ -2085,12 +2096,19 @@ async function pollStatus(all) {
 // again; any route() before draws the figures loaded and takes it along). Only
 // stood in (or saved with Enter), the field keeps the cursor where it was (a new investment's name, selected to be typed over). -> drawn
 (function typedListeners() { const m = $('#main'); m.addEventListener('input', e => { e.target.__typed = true; }); m.addEventListener('change', e => { e.target.__typed = false; }); })();
+// the text field of the page stood in (typed: only one typed in and not handed on yet)
+function typedField(typed) {
+  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
+  return f && (!typed || f.__typed) ? f : null;
+}
 async function redrawQuiet() {
   if ($('#drawer').classList.contains('open') || DIRTY.on || HELD.btn) return false;          // (a button being held: drawn anew it would be gone from under the finger, the hold lost)
-  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
+  if (DIRTY.self && $('#findings-e[data-autosave] > *')) return false;          // (what the last save has to say stands there: read first)
+  const f = typedField();
   if (f && f.__typed) return false;
   const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
   await quietRoute();
+  if (BER.redraw) return false;          // (typed in meanwhile: put off, route)
   const n = was && document.getElementById(was[0]), now = document.activeElement;
   if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { n.setSelectionRange(was[1], was[2]); } catch (e) { /* (a field without a selection) */ } }
   return true;
@@ -2421,7 +2439,7 @@ async function vUebersicht() {
     + `<span><i class="sw net"></i>${esc(t('zahlungsfluss_gesamt_veraenderung_liqu'))}</span>`;
   return `<div class="ov-grid${todo ? '' : ' no-todo'}"><div class="cf-tip hidden" id="cf-tip" role="tooltip"></div>${card('nw', t('nettovermoegen'), 'nw', ['data-ex="overview.nw"', 'data-ex="overview.nw.head"'])}`
     + card('comp', t('vermoegensstruktur'), 'table', ['data-ex="overview.comp"', 'data-ex="overview.comp.head"']) + card('wealth', t('cf_verm_bruecke'), 'wealth', ['data-ex="overview.wealth"', 'data-ex="overview.wealth.head"'])
-    + card('months', t('cf_je_monat_t'), 'months', ['data-ex="overview.months"', 'data-ex="overview.months.head"'], `<div class="ov-key">${key}</div>`) + card('build', t('ov_aufbau'), 'table', ['data-ex="overview.build"']) + `${todo}</div>`;
+    + card('months', t('cf_je_monat_t'), 'months', ['data-ex="overview.months"', 'data-ex="overview.months.head"'], `<div class="ov-key">${key}</div>`) + card('build', t('ov_aufbau'), 'table', ['data-ex="overview.build"']) + `${todo}</div>` + buBesideStrip();
 }
 // where a chart leads: the balance sheet's chart or table, the cash flow's months or net worth bridge (the last 12 months, as here)
 const OV_GO = {nw: ['#balance', '#bch'], table: ['#balance', '.wrap.bil-tbl'], ekq: ['#balance', 'tr.ekq'], months: ['#cashflow', '[data-cfid="months"]'], wealth: ['#cashflow', '[data-cfid="wealth"]'],
@@ -3644,7 +3662,7 @@ function vBilanz() {
   }
   h += '</tbody></table></div>';
   // the order of large chart, table and small charts (default in this order; table and large chart can be moved up and down)
-  const parts = {chart, table: h, lines: vBilanzLines(D)};
+  const parts = {chart, table: h + buBeside(), lines: vBilanzLines(D)};
   return top + ord.map(k => parts[k]).join('');
 }
 
@@ -7791,7 +7809,7 @@ function vSteuer() {
 // ---------------------------------------------------------------- Buchhaltung
 // The companies' bookkeeping files (accounting.py): the accountant's trial balance, income statement and statement of values, per company
 // and period -- what Kontor read, whether it adds up, and what it could not read for sure (never a guess: those lines wait here).
-const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year'};          // typed: what you entered for a line and did not take over yet, by file and line
+const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year', beside: null};          // typed: what you entered for a line and did not take over yet, by file and line
 const BU_TYPES = '.csv,.txt,.xlsx,.xlsm,.pdf';
 const buKind = k => k ? t(`bu_${k}`) : t('bu_art_offen');
 // "Januar – Oktober 2026", "Oktober 2026", over the turn of a year both in full
@@ -7821,6 +7839,7 @@ const buTabs = () => subTabs('accounting', [['', t('bu_tab_dateien')], ['stateme
 const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
 const buEnt = areas => `<label title="${esc(t('bu_gesellschaft_tip'))}">${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
 async function vBuchhaltung(id) {
+  BU.beside = null;                                     // (files are loaded, changed and deleted here: Bilanz and Übersicht ask anew)
   if (id === 'statement') return buStatement();
   if (id === 'figures') return buFigures();
   if (id) {
@@ -7872,7 +7891,7 @@ async function buStatement() {
   if (why.length) h += `<ul class="small bu-why" data-ex="accounting.balance-check">${why.map(x => `<li>${x}</li>`).join('')}</ul>`;
   for (const p of n.proofs) h += p.n ? `<details class="bu-gap" data-ex="accounting.proof" data-keep="bu-p-${esc(p.id)}"${keepOpen('bu-p-' + p.id)}><summary>${esc(tn('bu_y_nachweis', p.n, p.name))}</summary><div class="wrap auto"><table class="plain bu-proof"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('bu_proof')}</th><th class="num">${t('bu_susa')}</th><th class="num">${t('bu_unterschied')}</th></tr></thead><tbody>${p.lines.map(x => `<tr><td>${esc(x.no)} ${esc(x.name)}</td><td class="num">${F(x.proof)}</td><td class="num">${F(x.susa)}</td><td class="num neg">${F(x.by)}</td></tr>`).join('')}</tbody></table></div></details>`
     : `<div class="small muted" data-ex="accounting.proof">${esc(t('bu_y_nachweis_ok', p.name))}</div>`;
-  if (n.loose.length) h += `<h2>${t('bu_ohne_posten')} <span class="pill warn">${n.loose.length}</span> ${hq('bu_ohne_posten')}</h2><div class="wrap auto" data-ex="accounting.unplaced"><table class="plain bu-loose"><tbody>${n.loose.map(a =>
+  if (n.loose.length) h += `<h2 data-ex="accounting.unplaced">${t('bu_ohne_posten')} <span class="pill warn">${n.loose.length}</span> ${hq('bu_ohne_posten')}</h2><div class="wrap auto" data-ex="accounting.unplaced"><table class="plain bu-loose"><tbody>${n.loose.map(a =>
     `<tr><td>${esc(a.no)} ${esc(a.name)}</td><td class="num nowrap">${buSH(a.v)}</td><td>${buChoice(a, '', st)}</td></tr>`).join('')}</tbody></table></div>`;
   const item = k => { const list = n.accounts[k] || [], v = n.posts[k]; if (!list.length && k !== 'result') return '';
     const open = BU.open.has(k), lab = t(`bu_p_${k}`);
@@ -7882,14 +7901,47 @@ async function buStatement() {
   const total = (l, v) => `<tr class="total"><td>${esc(l)}</td><td class="num nowrap${v < -0.005 ? ' neg' : ''}">${F(v)}</td></tr>`;
   const side = (groups, l, v) => `<div class="wrap auto" data-ex="accounting.balance"><table class="plain bu-st"><thead><tr><th>${esc(l)}</th><th class="num">€</th></tr></thead><tbody>${groups.map(([g, items]) => { const rows = items.map(item).join('');
     return !rows || (zero(n.sums[g]) && !items.some(k => (n.accounts[k] || []).length)) ? '' : items.length === 1 ? rows.replace('class="ind1"', 'class="bu-one"') : `<tr class="sub"><td>${esc(t(`bu_g_${g}`))}</td><td class="num nowrap${n.sums[g] < -0.005 ? ' neg' : ''}">${F(n.sums[g])}</td></tr>${rows}`; }).join('')}${total(t('bu_bilanzsumme'), v)}</tbody></table></div>`;
-  h += `<h2>${esc(t('bu_bilanz_zum', FD(buLast(n.to))))}</h2><div class="bu-two">${side(st.layout.assets, t('bu_aktiva'), n.assets)}${side(st.layout.claims, t('bu_passiva'), n.claims)}</div>`;
-  h += `<h2>${esc(t('bu_guv', buPeriod(n.from, n.to)))}</h2><div class="wrap auto" data-ex="accounting.income"><table class="plain bu-st"><thead><tr><th>${t('bu_posten')}</th><th class="num">€</th></tr></thead><tbody>${st.layout.income.map(([k, items]) => items.map(item).join('') + total(t(`bu_e_${k}`), n.steps[k])).join('')}</tbody></table></div>`;
+  h += `<h2 data-ex="accounting.balance">${esc(t('bu_bilanz_zum', FD(buLast(n.to))))}</h2><div class="bu-two">${side(st.layout.assets, t('bu_aktiva'), n.assets)}${side(st.layout.claims, t('bu_passiva'), n.claims)}</div>`;
+  h += `<h2 data-ex="accounting.income">${esc(t('bu_guv', buPeriod(n.from, n.to)))}</h2><div class="wrap auto" data-ex="accounting.income"><table class="plain bu-st"><thead><tr><th>${t('bu_posten')}</th><th class="num">€</th></tr></thead><tbody>${st.layout.income.map(([k, items]) => items.map(item).join('') + total(t(`bu_e_${k}`), n.steps[k])).join('')}</tbody></table></div>`;
   return h;
 }
 // A company's key figures (figures.py): each with its derivation, the files it comes from and the same a year before; what the files do not say is "–".
 const BU_FIG = [['revenue'], ['gross', 'gross_margin'], ['ebitda', 'ebitda_margin'], ['result']], BU_DAY = [['liquidity'], ['working_capital'], ['net_debt'], ['equity', 'equity_ratio']];
 // when the business year of the company begins: as assumed (from: its first month then), or as you say
 const buBegins = (begins, from, off) => `<label>${t('bu_jahr_ab')} <select id="bu-begins" ${off}><option value="0">${esc(begins ? t('bu_rahmen_auto') : t('bu_jahr_auto', MONATE_LANG[(+from.slice(5) || 1) - 1]))}</option>${MONATE_LANG.map((m, i) => `<option value="${i + 1}"${begins === i + 1 ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>${hq('bu_jahr_ab')}`;
+// What the books say beside the accounts, on Bilanz and Übersicht of a company: fetched once for the figures shown (a sync brings new ones).
+async function buBesideLoad() {
+  const D = B(), area = S.area;
+  if (!D || !D.area || D.area.kind === 'private') return;
+  if (BU.beside && BU.beside.area === area && BU.beside.of === S.DATA) return;
+  const of = S.DATA, got = await api(`/api/accounting/beside?area=${encodeURIComponent(area)}`).catch(() => null);
+  if (S.DATA === of) BU.beside = {area, of, now: got && got.now};
+}
+const buBesideNow = () => BU.beside && BU.beside.area === S.area && BU.beside.of === S.DATA ? BU.beside.now : null;
+const buBesideSrc = n => `${esc(t('bu_b_stand', FD(buLast(n.to))))} · ${t('bu_quelle')}: <a href="#accounting/${esc(n.id)}">${esc(buKind('susa'))} ${esc(buPeriod(n.from, n.to))}</a>`;
+function buBeside() {
+  const n = buBesideNow(); if (!n) return '';
+  const num = (v, bold) => `<td class="num nowrap${v < -0.005 ? ' neg' : ''}">${v == null ? `<span class="muted">${t('unbekannt')}</span>` : bold ? `<b>${F(v)}</b>` : F(v)}</td>`, why = [];
+  if (n.running) why.push(esc(t('bu_b_laeuft', MLL(n.to))));
+  if (n.open) why.push(`<a href="#accounting/${esc(n.id)}">${esc(tn('bu_y_offen', n.open))}</a>`);
+  if (n.loose) why.push(`<a href="#accounting/statement">${esc(tn('bu_b_ohne', n.loose))}</a>`);
+  if (n.foreign) why.push(esc(tn('bu_b_fremd', n.foreign)));
+  return `<div data-ex="balance.books" id="bu-beside"><h2>${t('bu_b_titel')} <span class="tag">${t('nicht_im_nw_kurz')}</span> ${hq('bu_neben')}</h2><div class="small muted">${buBesideSrc(n)}</div>
+    <div class="wrap auto"><table class="plain bu-st bu-fig bu-bes"><thead><tr><th>${t('bu_b_posten')}</th><th class="num">${t('bu_b_titel')}</th><th class="num">${t('bu_b_konten')}</th><th class="num">${t('bu_b_ohne_konto')}</th></tr></thead><tbody>`
+    + n.rows.map(r => `<tr><td>${esc(t(`bu_b_${r.key}`))}</td>${num(r.books)}${r.n || r.accounts == null ? num(r.accounts) : '<td></td>'}${num(r.apart)}</tr>`).join('')
+    + `<tr class="total"><td>${t('bu_b_summe')}</td>${num(n.books, true)}${num(n.accounts, true)}${num(n.apart, true)}</tr>`
+    + Object.entries(n.equity).map(([k, v]) => `<tr class="ind2 small muted"><td>${esc(t(`bu_p_${k}`))}</td>${num(v)}<td></td><td></td></tr>`).join('')
+    + `</tbody></table></div>${why.length ? `<ul class="small bu-why">${why.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}</div>`;
+}
+// the overview: only what no account shows, and the equity it makes
+function buBesideStrip() {
+  const n = buBesideNow(); if (!n) return '';
+  const cells = n.rows.filter(r => ['stock', 'receivables', 'provisions', 'payables'].includes(r.key) && r.apart != null && Math.abs(r.apart) >= 0.005).map(r => [t(`bu_b_${r.key}`), r.apart]);
+  if (n.equity.retained) cells.push([t('bu_p_retained'), n.equity.retained]);
+  cells.push([t('bu_b_eigen'), n.books]);
+  return `<div class="card ov-books" data-ex="overview.books"><div class="ov-head"><b>${t('bu_b_ohne_konto_titel')}</b> ${hq('bu_neben')} <span class="tag">${t('nicht_im_nw_kurz')}</span><span class="sp"></span><span class="small muted">${buBesideSrc(n)}</span></div>
+    <div class="ov-books-l">${cells.map(([l, v]) => `<div><div class="l">${esc(l)}</div><div class="v s${v < -0.005 ? ' neg' : ''}">${F0(v)} €</div></div>`).join('')}</div></div>`;
+}
 async function buFigures() {
   BU.r = await api('/api/accounting'); BU.file = null;
   const areas = buAreas(), none = (a, b) => `<div class="card" data-ex="accounting.figures"><div class="v s">${t(a)}</div><div class="d">${b}</div></div>`;
@@ -7910,7 +7962,7 @@ async function buFigures() {
       + (open ? parts.map(([k, v]) => `<tr class="ind2 det" data-ex="accounting.derivation"><td>${esc(t(buPart(k)))}</td><td class="num nowrap${red(v)}">${F(v)}</td><td></td><td></td></tr>`).join('')
         + `<tr class="ind2 det" data-ex="accounting.derivation"><td colspan="4" class="small muted">${t('bu_quelle')}: ${src(x.of)}${x.prev && x.prev.of ? `<br>${t('bu_vorjahr')}: ${src(x.prev.of)}` : ''}${x.mixed ? `<br>${esc(t('bu_y_gemischt'))}` : ''}</td></tr>` : '')
       + (share ? `<tr class="ind2 small muted" data-ex="accounting.shares"><td>${esc(t(`bu_f_${share}`))}</td><td class="num">${pct(n.shares[share][0])}</td><td class="num">${pct(n.shares[share][1])}</td><td></td></tr>` : ''); };
-  const table = (l, a, b, rows) => `<h2>${esc(l)} ${hq('bu_kennzahlen')}</h2><div class="wrap auto"><table class="plain bu-st bu-fig"><thead><tr><th>${t('bu_kennzahl')}</th><th class="num">${esc(a)}</th><th class="num">${esc(b)}</th><th class="num">${t('bu_veraenderung')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = (l, a, b, rows) => `<h2>${esc(l)} ${hq('bu_kennzahlen')}</h2><div class="wrap auto" data-ex="accounting.figures"><table class="plain bu-st bu-fig"><thead><tr><th>${t('bu_kennzahl')}</th><th class="num">${esc(a)}</th><th class="num">${esc(b)}</th><th class="num">${t('bu_veraenderung')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   const back = m => m && `${+m.slice(0, 4) - 1}${m.slice(4)}`, day = m => m ? FD(buLast(m)) : t('bu_vorjahr');
   h += table(t('bu_ertrag'), buPeriod(n.from, n.to), buPeriod(back(n.from), back(n.to)), BU_FIG.map(([k, s]) => row(k, n.flows[k], n.flows[k] && n.flows[k].prev ? n.flows[k].prev.v : null, s)).join(''));
   // what stands on the day itself: only a trial balance says it
@@ -7980,7 +8032,7 @@ function buFileHtml(f) {
       + (c.sums_wrong.length ? `<ul class="small" data-ex="accounting.checks">${c.sums_wrong.map(x => `<li>${esc(t('bu_summe_falsch', x.label || t('bu_zeile', x.row), F(Math.abs(x.by))))}</li>`).join('')}</ul>` : '');
   }
   const open = f.unsure.filter(u => !(f.which_side && u.why === 'side')), todo = open.filter(u => !u.fixed), sure = todo.filter(buSure);
-  if (open.length) h += `<h2>${t('bu_zu_pruefen')}${todo.length ? ` <span class="pill warn">${todo.length + (f.unsure_more || 0)}</span>` : ''} ${hq('bu_pruefen')}</h2>`
+  if (open.length) h += `<h2 data-ex="accounting.open">${t('bu_zu_pruefen')}${todo.length ? ` <span class="pill warn">${todo.length + (f.unsure_more || 0)}</span>` : ''} ${hq('bu_pruefen')}</h2>`
     + (sure.length > 1 ? `<div class="actions"><button id="bu-all" class="small secondary hold" title="${esc(holdTip(t('bu_alle_uebernehmen_tip')))}" ${off}>${tn('bu_alle_uebernehmen', sure.length, sure.length)}</button></div>` : '')
     + `<div class="wrap auto" data-ex="accounting.open"><table class="plain bu-open"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('betrag')}</th><th></th></tr></thead><tbody>${open.map(u => buOpenRow(u, susa, f.kind)).join('')}</tbody></table></div>`;
   const cells = v => v.map(x => `<td class="num${x < -0.005 ? ' neg' : ''}">${x == null ? '–' : F(x)}</td>`).join(''), heads = (f.cols || []).map(c => `<th class="num">${esc(buPeriod(c.from, c.to))}</th>`).join('');
@@ -9131,19 +9183,29 @@ async function invCreate(kind) {
 }
 // a change to what an investment is made of (or its name, kind, area, note): saved at once, the page drawn anew with its account;
 // a participation by itself becomes yours with it
-async function invSave(id, fields) {
-  const err = $('#iv-err'); if (err) err.innerHTML = '';
+// (one save after the other: each knows what the one before made of it, and only the last of them draws the page. Typed on in the
+// next field meanwhile: drawn once that is left -- the page came anew under it, the rest of the word went nowhere and the part
+// typed so far was saved)
+const INVS = {run: Promise.resolve(), left: 0, now: {}};          // (now: a participation by itself -> the investment it has become)
+const invSave = (id, fields) => { INVS.left++; return INVS.run = INVS.run.then(() => invSaveNow(id, fields)).finally(() => { INVS.left--; }); };
+async function invSaveNow(id, fields) {
+  const from = '#properties/' + id, here = () => decodeURIComponent(location.hash) === from, err = $('#iv-err'); if (err) err.innerHTML = '';
+  id = INVS.now[id] || id;
   try {
     if (id.startsWith('account:')) {
       const inv = invList().find(x => x.id === id); if (!inv) return;
       const r = await api('/api/investments', Object.assign({action: 'create', kind: 'participation', name: inv.name, area: inv.area, accounts: [inv.account + ' | ' + inv.name], wait: true}, fields));
-      await loadAll(); go('#properties/investment:' + r.investment.id); return;
+      id = INVS.now[id] = 'investment:' + r.investment.id; await loadAll();
+      if (here() && INVS.left < 2 && !typedField(true)) go('#properties/' + id);          // (typed on: once that is saved)
+      return;
     }
     if (id.startsWith('investment:')) await api('/api/investments', Object.assign({action: 'update', id: id.slice(11), wait: true}, fields));
     else await api('/api/properties', Object.assign({action: 'update', id, wait: true}, fields));
     await loadAll();
     if ('area' in fields) immoStale();          // calculated anew with the new area's partners -- only now that it is saved: refused, the result stays
-    route();
+    if (INVS.left > 1) return;
+    if (from !== '#properties/' + id && here()) { if (!typedField(true)) go('#properties/' + id); return; }
+    BER.redraw = true; await redrawQuiet();
   } catch (e) { if (err) err.innerHTML = `<div class="error">${esc(e.message)}</div>`; else toast(e.message, 5000); }
 }
 // the chips of what an investment is made of: one more (its menu), one less (its ✕)
@@ -9244,7 +9306,7 @@ function bindImmo(main) {
 // A property's register: what Kontor notices, its settings (each saved when changed), AfA per year, its assets and the bookings of its
 // branch with their kind -- each changeable and splittable here, in Kontor only (MoneyMoney keeps its bookings as they are). Loaded
 // each time the tab is shown and after every change; the tax overview takes its AfA from it.
-const AF = {pid: '', reg: null, year: '', show: 'relevant', open: null, parts: null, extra: null, add: false, err: '', seq: 0};
+const AF = {pid: '', reg: null, year: '', show: 'relevant', open: null, parts: null, extra: null, add: false, filling: false, err: '', seq: 0};
 const AF_KINDS = ['price', 'acq', 'land', 'building', 'inventory', 'repair', 'expense', 'sale'];
 const AF_HAND = ['price', 'acq', 'land', 'building', 'inventory'];
 const afPct = v => FN(v, Math.round(v * 100) % 10 ? 2 : Math.round(v * 100) % 100 ? 1 : 0);          // 2 -> "2", 2.5 -> "2,5", 66.67 -> "66,67"
@@ -9418,9 +9480,24 @@ async function afAct(im, body) {
   catch (e) { AF.err = e.message; return false; }
   finally { afFill(im.id); }
 }
+// where a field stands (to put what is typed and the cursor back after the tab is drawn anew)
+function afWhere(x) {
+  if (x.id) return '#' + CSS.escape(x.id);
+  const c = [...x.classList].find(y => y.startsWith('af-'));
+  return c ? '.' + c + ['i', 'id', 'show'].filter(k => x.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(x.dataset[k])}"]`).join('') : '';
+}
 function afFill(pid) {
   const root = $('#af-root'), im = immoOf(pid); if (!root || !im || IM.tab !== 'afa' || S.sub !== String(pid) || String(AF.pid) !== String(pid)) return;
-  root.innerHTML = afHtml(im);
+  // the field you are in stays as you typed it, with the cursor in it, and so does what stands in the row for an entry by hand and in
+  // the open split (an answer to the change before may come while you type the next one; one refused is still there to be put right)
+  if (AF.parts && $$('.af-p-amt', root).length === AF.parts.length) afEdSync(root);
+  const a = document.activeElement, was = a && root.contains(a) ? afWhere(a) : '', typed = !!was && !!a.__typed && a.matches('input[type=text], input[type=month]'), at = typed && a.type === 'text' ? [a.selectionStart, a.selectionEnd] : null;
+  const kept = [...$$('.af-add input, .af-add select', root), ...(typed ? [a] : [])].map(x => [afWhere(x), x.value]);
+  AF.filling = true;          // (a field taken away while you are in it: no change from it)
+  try { root.innerHTML = afHtml(im); } finally { AF.filling = false; }
+  for (const [w, v] of kept) { const n = $(w, root); if (n) n.value = v; }
+  const n = was && $(was, root);
+  if (n) { if (typed) { n.dataset.typed = '1'; n.__typed = true; } n.focus({preventScroll: true}); if (at) try { n.setSelectionRange(at[0], at[1]); } catch (e) { /* (not every field has a selection) */ } }
   const tab = $('.tabs button[data-t="afa"]'); if (tab) tab.innerHTML = afTabLabel(im);
 }
 async function afSaveSettings(im, root) {
@@ -9442,8 +9519,12 @@ async function afSaveSettings(im, root) {
 function bindAfa(main, im) {
   const root = $('#af-root', main); if (!root) return;
   if (AF.pid !== im.id || !AF.reg) afLoad(im.id).then(() => afFill(im.id)); else afLoad(im.id).then(() => afFill(im.id));          // (each time: a booking changed meanwhile)
+  // (put back after the tab was drawn anew: saved on leaving the field -- no browser sends a change for it)
+  root.addEventListener('focusout', e => { const x = e.target; if (!AF.filling && x.dataset && x.dataset.typed) { delete x.dataset.typed; x.dispatchEvent(new Event('change', {bubbles: true})); } });
   root.addEventListener('change', async e => {
     const x = e.target, cur = immoOf(im.id) || im;
+    if (AF.filling) return;
+    if (x.dataset) delete x.dataset.typed;
     if (x.matches('[data-af]')) { if (x.dataset.af === 'housing') x.dataset.touched = '1'; return afSaveSettings(cur, root); }
     if (x.id === 'af-year') { AF.year = x.value; return afFill(im.id); }
     if (x.matches('.af-p-kind')) { afEdSync(root); return afFill(im.id); }
@@ -13706,7 +13787,7 @@ function bindHilfe(main) {
 }
 
 // ---------------------------------------------------------------- Schnellsuche
-// One field for everything, as Spotlight (⇧⌘K, the field in the menu): pages and their tabs, settings, booking rules, areas,
+// One field for everything, as Spotlight (⌥Leertaste, the field in the menu): pages and their tabs, settings, booking rules, areas,
 // accounts, investments, leases, categories, cash flow positions, linked documents, the help -- and transactions and receipts,
 // looked up by the service (/api/find, seekAskService). A hit opens its place and marks it.
 // It only looks and jumps: nothing is changed by it and nothing leaves the Mac. Of what was opened only a short sign of each
@@ -14164,11 +14245,13 @@ function keyPut(main, sel) {
 async function route() {
   const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
   const quiet = NAV.quiet; NAV.quiet = false;   // (quietRoute: drawn anew in the background -- no note while it is worked out)
+  const soft = quiet || !!NAV.soft; NAV.soft = false;          // (nobody asked for this very page: what is typed in it goes first)
   { const u = NAV.undo; NAV.undo = null; if (u && location.hash === u.h && navAt(u.h) === NAV.i) return; }          // (navStay: back where it was)
   if (DIRTY.on && location.hash !== DIRTY.hash) {
+    const n = DIRTY.n;
     if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
     else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { NAV.to = null; navStay(DIRTY.hash || '#overview'); return; }          // (the step stays: back or forward not taken)
-    DIRTY.on = false;
+    if (DIRTY.n === n) DIRTY.on = false;          // (typed on while it was saved -- gone back to at once, say: below)
   }
   BER.redraw = false;          // (drawn now with the figures loaded: a redraw put off, redrawQuiet, is done with it)
   // no address (Kontor opened as such): the overview's, in this very entry -- the menu's "Übersicht" then goes to the same
@@ -14194,6 +14277,7 @@ async function route() {
   NAV.back = back; const step = NAV.list[NAV.i];
   if (demoOff) history.replaceState(navState(), '', '#overview');
   const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key && !back;
+  const typed0 = DIRTY.on && !DIRTY.self;          // (something typed already as this began: drawn all the same, whoever asked for it knows -- the settings, which save themselves, keep it)
   if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again -- or gone back to, as they were
   if (back) (back.open || []).forEach(k => KEEP_OPEN.add(k));
   if (back && back.uf && S.tab === 'transactions') {          // ... with the filter it had, its list where it stood (loadUms)
@@ -14222,11 +14306,12 @@ async function route() {
   // standing, dimmed and still, with it on top (blanked, it read as a black screen with thousands of rows); another page: it alone
   const slow = setTimeout(() => { if (ROUTE_SEQ !== myRoute || (quiet && sameTab)) return;
     const says = `<span class="spin"></span>${t('0_wird_geladen', esc(TITLES[S.tab] || ''))}<div class="note">${t('der_dienst_antwortet_noch_nicht')}</div>`;
-    if (sameTab && main.firstElementChild && !$('.loading:not(.over)', main)) { if (!main.classList.contains('busy')) { main.classList.add('busy'); main.insertAdjacentHTML('beforeend', `<div class="loading over" role="status">${says}</div>`); } }          // (one asked anew meanwhile: the same)
+    if ((sameTab || DIRTY.on) && main.firstElementChild && !$('.loading:not(.over)', main)) { if (!main.classList.contains('busy')) { main.classList.add('busy'); main.insertAdjacentHTML('beforeend', `<div class="loading over" role="status">${says}</div>`); } }          // (one asked anew meanwhile: the same)
     else mainSet(`<div class="loading">${says}</div>`); }, 400);
   const unbusy = () => { main.classList.remove('busy'); $$('.loading.over', main).forEach(o => o.parentNode.removeChild(o)); };
   try {
     let h = '';
+    if (S.tab === 'overview' || S.tab === 'balance') await buBesideLoad();
     if (S.tab === 'overview') h = await vUebersicht();
     else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
     else if (S.tab === 'cashflow') h = vKapitalfluss(false);
@@ -14246,6 +14331,16 @@ async function route() {
     else if (S.tab === 'assistant') h = vAssistent();
     clearTimeout(slow);
     if (ROUTE_SEQ !== myRoute) return;          // inzwischen woanders hin geklickt
+    // typed in while the page was fetched: the same page stays as it is and is drawn anew once that is saved or left (BER.redraw:
+    // bind's autosave, pollStatus) -- it was lost, and what stood there before saved in its place; another page: saved first, as
+    // on leaving. (The planning takes what is typed along: planHeld; so does the search: ufqHeld)
+    if (S.tab !== 'planning' && ((DIRTY.on && !typed0) || (soft && !ufqHeld() && typedField(true)))) {
+      if (sameTab) { unbusy(); BER.redraw = true; return; }
+      if (DIRTY.on && DIRTY.leave) { await DIRTY.leave(); if (ROUTE_SEQ !== myRoute) return; }
+    }
+    // (left with the cursor in a field that saves itself, by a key or a step back: left as by a click -- Chromium says "changed" of
+    // a field taken off the page, Safari's engine says nothing and what was typed was gone)
+    if (!sameTab && !DIRTY.self) { const f = !ufqHeld() && typedField(true); if (f) { f.blur(); if (ROUTE_SEQ !== myRoute) return; } }
     const planned = planHeld();          // (what is typed in the planning)
     NAV.shown = step;
     unbusy();
@@ -14298,7 +14393,8 @@ function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
 function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); PLU.drawing = true; try { m.innerHTML = html; } finally { PLU.drawing = false; } }          // (drawing: a field of the planning taken off the page is not left by you, planLeft)
-const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
+// redraw unless something on the page is not saved yet or being typed in: then once it is (BER.redraw)
+const softRoute = () => { if (DIRTY.on || (typedField(true) && !ufqHeld())) { BER.redraw = true; return statusMini(); } NAV.soft = true; return route(); };
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place
 const quietRoute = () => { NAV.quiet = true; return route(); };
@@ -14326,7 +14422,7 @@ function holdPlace(y) {
 }
 // Ungespeicherte Aenderungen: Formulare auf Seiten mit Speichern-Knopf melden Aenderungen; Wegnavigieren fragt nach
 // (leave: set by a page that saves itself -- its pending save, run and awaited when the page is left; never a question there)
-const DIRTY = {on: false, hash: location.hash, leave: null};
+const DIRTY = {on: false, hash: location.hash, leave: null, self: false, n: 0};          // (self: the settings, which save themselves -- bind, autosave; n: counts what is typed there)
 // the settings as the open page was drawn from them: sent along when it saves, so the service keeps what another window or device
 // changed meanwhile (and refuses only where both changed the same thing)
 const cfgCopy = c => c ? JSON.parse(JSON.stringify(c)) : null;
@@ -14957,21 +15053,23 @@ function bind(main) {
   // (DIRTY.leave; after a sign-in, too: locked while something was typed, the page stays and nothing is sent until then) --
   // never a question: there is nothing to discard.
   const fe = $('#findings-e[data-autosave]', main), page = fe && (fe.closest('[data-ex]') || main);
-  DIRTY.leave = null;
+  DIRTY.leave = null; DIRTY.self = !!page;
   if (page) {
     let tm = 0, typed = 0, done = 0, run = null;
     const own = e => !/^(pw-|fz-)/.test(e.target.id || '') && !e.target.closest('#findings-e');
     const mark = () => { if (fe.isConnected) DIRTY.on = typed !== done; };
+    const saved = () => { mark(); if (fe.isConnected && !DIRTY.on && BER.redraw && location.hash === DIRTY.hash) redrawQuiet().catch(() => {}); };          // (drawn anew now if that waited for it, route)
     const save = async () => {
       clearTimeout(tm); tm = 0;
       if (!S.csrf) return false;          // locked: it stays typed, saved after the sign-in
       const at = typed; let ok = false;
-      try { ok = await saveConfig(collectSettings(), fe, false, null, true, () => { done = Math.max(done, at); mark(); }); } catch (e) { toast(e.message, 6000); }
+      try { ok = await saveConfig(collectSettings(), fe, false, null, true, () => { done = Math.max(done, at); saved(); }); } catch (e) { toast(e.message, 6000); }
       return ok;
     };
     const start = () => { const p = save().finally(() => { if (run === p) run = null; }); return run = p; };
-    const later = () => { typed++; mark(); clearTimeout(tm); tm = setTimeout(start, 250); };
-    page.addEventListener('input', e => { if (own(e)) { typed++; mark(); } });
+    // (a field left by its page going -- the browser says "change" then, too --: DIRTY.leave has saved it, and the fields there now are another page's)
+    const later = () => { if (PLU.drawing) return; typed++; DIRTY.n++; mark(); clearTimeout(tm); tm = setTimeout(() => { if (fe.isConnected) start(); }, 250); };
+    page.addEventListener('input', e => { if (own(e)) { typed++; DIRTY.n++; mark(); } });
     page.addEventListener('change', e => { if (own(e)) later(); });
     page.addEventListener('click', e => { if (e.target.closest('.del, .del-row')) setTimeout(later, 0); });
     DIRTY.leave = async () => {
@@ -15292,7 +15390,7 @@ async function syncNow(voll, page) {
     if (changed) {
       const [cfg, konten, kats] = await Promise.all([api('/api/config'), api('/api/accounts'), api('/api/categories')]);
       S.CFG = cfg; S.KONTEN = konten.accounts || []; S.KATS = kats.categories || [];
-      if (!$('#drawer').classList.contains('open')) route();
+      if (!$('#drawer').classList.contains('open')) softRoute();          // (typed in meanwhile: it stays, pollStatus below)
     } else if (S.tab === 'bookings' || (S.tab === 'settings' && S.sub === 'moneymoney')) softRoute();
     pollStatus(changed).catch(() => {});                             // the figures follow: loaded once the report is rebuilt
   } catch (e) { toast(t('synchronisieren_fehlgeschlagen') + e.message, 6000); }

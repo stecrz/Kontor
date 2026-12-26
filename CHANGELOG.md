@@ -1,5 +1,19 @@
 # Änderungen
 
+## 3.18.384 (2026-12-26 03:17)
+- Tests: Knopf „Zeigen“ in der Eingabe des Assistenten
+
+## 3.18.383 (2026-12-26 03:10)
+- Einstellungen: Wer eine Seite verlässt, während noch etwas getippt ist, speichert genau einmal – nicht kurz danach noch einmal
+
+## 3.18.382 (2026-12-26 03:05)
+- Bilanz, Übersicht: Ware, Forderungen, Verbindlichkeiten, Rückstellungen und Gewinnvortrag laut Buchhaltung, mit Stand und Quelle
+- Bilanz, Übersicht: nur der Unterschied zu den Konten in MoneyMoney, nichts doppelt; das Nettovermögen bleibt gleich
+- Buchhaltung: Rechtsklick auf Überschriften und Spaltenköpfe erklärt sie jetzt auch
+
+## 3.18.381 (2026-12-26 02:54)
+- Schnellsuche: Kürzel jetzt ⌥Leertaste statt ⇧⌘K
+
 ## 3.18.380 (2026-12-26 02:44)
 - Offen: Kontor weist jetzt auf Zahlungen hin, die aus der Reihe fallen – teurer geworden, doppelt bezahlt, ausgeblieben, ungewöhnlich hoch; Einzelheiten unter Kategorisieren → Auffällig, „In Ordnung“ nimmt sie heraus
 - Offen: Ändert sich eine Miete, nennt Kontor die fällige neue Dauerrechnung
