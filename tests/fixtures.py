@@ -83,9 +83,14 @@ FOUND += [11334339,                    # ... (state of safety): a right password
           264173829, 239184857,         # ... (rents, any text): a standing order's second payment 14 days after the first; a month named taken for the other property's
           233748514,                    # ... a debit returned in the bank's name, two it could be: the fee is the round one
           100123888, 257315034,         # ... (rents, mixed): a lease that begins the window lost its first rent; "Juli" of two years taken for a fixed text
-          313313140, 320144809]         # ... one payer of two leases: the return and the tab Mieter took a payment for different ones
+          313313140, 320144809,         # ... one payer of two leases: the return and the tab Mieter took a payment for different ones
+          637481926, 376667193, 463274582, 552201021,     # ... (area report): both charts below their tables -- a third page
+          458617692,                    # ... (planning): a loan called after your company pairs otherwise -- money in transit is no account, by design
+          77175596, 799946220, 665265210]        # ... (a property like a depot): the VAT in what its register holds is in no rent and no cost, the test took it for one
 
-FOUND_ACCOUNTING: List[int] = []                      # tests/test_accounting.py
+FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
+                               460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
+                               29858025]              # ... a short list with several figures misread: its lines no longer held against each other
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

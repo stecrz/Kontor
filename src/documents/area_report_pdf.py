@@ -28,8 +28,10 @@ ROLES_DE = {"cash": "Zahlungsmittel", "securities": "Wertpapiere", "term_investm
             "liabilities": "Verbindlichkeiten"}
 GAPS_DE = {"ue_ignoriert": "nicht berücksichtigte Kategorie", "ue_unterwegs": "Geld unterwegs über das Monatsende", "ue_korrektur": "Korrektur eines Kontostands",
            "ue_anfangssaldo": "Anfangssaldo eines neu erfassten Kontos", "ue_wert": "Wertänderung", "ue_unbekannt": "Kontostand unbekannt", "ue_rest": "ohne erkannte Ursache"}
-# (rows shown at most: accounts per position, deviations, properties, points due -- from the most to the least, until it fits)
-LIMITS = [(4, 8, 12, 9), (3, 7, 10, 8), (2, 6, 8, 7), (1, 6, 7, 6), (0, 5, 6, 5), (0, 4, 4, 4), (0, 3, 3, 3)]
+# (rows shown at most: accounts per position, deviations, properties, points due; then the height of a chart below its table, 0:
+# none -- from the most to the least, until it fits. A section is never torn apart, so a tall one can leave much of a page empty)
+LIMITS = [(4, 8, 12, 9, 84), (3, 7, 10, 8, 84), (2, 6, 8, 7, 84), (1, 6, 7, 6, 84), (0, 5, 6, 5, 84), (0, 4, 4, 4, 84), (0, 3, 3, 3, 84),
+          (0, 3, 3, 3, 56), (0, 3, 3, 3, 0), (0, 2, 2, 2, 0), (0, 1, 1, 1, 0)]
 
 
 # -- texts --------------------------------------------------------------------------------------------------------------------
@@ -404,7 +406,9 @@ class Sheet:
             lab = max(self.width(s, 6.8) for s in says) + 4
             x0, x1, y0, y1 = x + lab, x + w, y - h + foot, y - top - 5
             at = lambda v: y0 + (v - lo) / (hi - lo) * (y1 - y0)
-            for t, s in zip(ticks, says):
+            every = math.ceil(8.4 / (at(ticks[1]) - at(ticks[0])))      # (a low chart names only as many as stand clear of each other)
+            zero = ticks.index(0) if 0 in ticks else 0
+            for t, s in [(t, s) for i, (t, s) in enumerate(zip(ticks, says)) if (i - zero) % every == 0]:
                 p.line(x0, at(t), x1, at(t), 0.3, 0.45 if bars and t == 0 else 0.82)
                 p.text(x0 - 4, at(t) - 2.4, s, 6.8, align="right")
             step = (x1 - x0) / max(len(points) - (0 if bars else 1), 1)
@@ -619,7 +623,7 @@ NOTE = {"foreign": lambda n, on: "Nicht enthalten, da in fremder Währung gefüh
             "%d Konten" % len(n["accounts"]) if len(n["accounts"]) > 1 else "ein Konto")}
 
 
-def _blocks(sh: Sheet, f: dict, sections: Sequence[str], limits: Tuple[int, int, int, int], made: date) -> List[Block]:
+def _blocks(sh: Sheet, f: dict, sections: Sequence[str], limits: Tuple[int, int, int, int, int], made: date) -> List[Block]:
     """The report's sections as blocks, none of which is torn apart over two pages."""
     on, out = set(sections), []
 
@@ -638,7 +642,7 @@ def _blocks(sh: Sheet, f: dict, sections: Sequence[str], limits: Tuple[int, int,
             both = Block(max(table.height, ch.height), lambda p, y: (table.draw(p, y), ch.draw(p, y)) and None)
             parts = [both]
         else:
-            parts = [need, _gap(6), chart(LEFT, WIDTH, 84)]
+            parts = [need] + ([_gap(6), chart(LEFT, WIDTH, limits[4])] if limits[4] else [])
         return parts + [_gap(2)] * bool(below) + [sh.text(b, 7.5) for b in below]
     if "summary" in on:
         said = sentences(f, sections)

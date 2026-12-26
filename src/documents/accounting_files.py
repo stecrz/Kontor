@@ -646,7 +646,16 @@ class _Column:
         self.every = self.sided and not credits
         self.signed = mark is not None or self.sided or self.minus
         some = [v for v in cells if v is not None and v[0] == "n" and v[1].strip("-0.")]
-        self.turned = len(some) >= 3 and all(v[1].startswith("-") for v in some)       # every figure negative: credits written as what they are
+        self.tally = (sum(v[1].startswith("-") for v in some), len(some))              # (figures below nought, figures -- with those of the pages before: follow)
+
+    @property
+    def turned(self) -> bool:
+        """Every figure negative: credits written as what they are."""
+        return self.tally[1] >= 3 and self.tally[0] == self.tally[1]
+
+    def follow(self, before: "_Column") -> None:
+        """The same column of the page before: how a list writes its credits, all of it says -- a last page may hold just one."""
+        self.tally = (self.tally[0] + before.tally[0], self.tally[1] + before.tally[1])
 
     def at(self, r: int) -> Optional[int]:
         v = cents(self.s.rows[r].get(self.c))
@@ -888,6 +897,19 @@ class _Said:
         good = [x for x in tried[:3] if some is lines or x.prove(lines).proven()]
         return max(good, key=lambda x: (x.ok, x.flip)) if good else None
 
+    def adds_up(self, bal: Pair, lines: List[int]) -> Optional[_Layout]:
+        """The layout the headings mean -- the opening balance, all that was booked since, this balance -- where its lines hold, but too many
+        do not for a proof (a short list, several figures misread): then each has to add up by itself, none counts as it stands."""
+        some = []
+        for o in self.opens[:4]:
+            for m in self.moves[:4]:
+                span = self.span(m, lines)
+                if span and (span in self.since(o, lines) or span == "month" and self.to.endswith("-01") and "year" in self.since(o, lines)):
+                    bare = _Layout(None, m, bal).prove(lines).ok
+                    some += [x for flip in (1, -1) for x in [_Layout(o, m, bal, flip).prove(lines)]
+                             if x.ok > bare and x.ok >= 0.6 * x.count and x.held >= 2 and 3 * x.held >= x.told]
+        return max(some, key=lambda x: (x.ok, x.flip)) if some else None
+
     def _later(self, o: Pair, bal: Pair) -> bool:
         """Whether a balance is of a day after another one (the Saldo 2026 beside the Saldo 2025 of the year before): then it opens nothing."""
         (a, x), (b, y) = self.on(o), self.on(bal)
@@ -918,8 +940,13 @@ class _Said:
         stands = _capital(pick, lines)
         if stands is False or not self.whole:            # the capital is listed, and has none: what was booked, no balance
             return None, False
+        adds = self.adds_up(pick, lines)
+        if adds is not None:
+            return adds, True
         booked = [x for m in self.moves for x in [_Layout(None, m, pick).prove(lines)] if x.proven() or x.ok == x.count and x.ok]
-        if not self.to and self.on(pick)[1] and any(m[0].c > pick[0].c for m in self.moves):
+        # (debit and credit under one another's heading: on a page of a PDF where one of the two stays empty)
+        merged = [p for p in self.plain if _SOLL.search(self.text(p)) and _HABEN.search(self.text(p))]
+        if not self.to and self.on(pick)[1] and any(m[0].c > pick[0].c for m in self.moves + merged):
             return None, False                           # (Saldo 30.09.2026, then debit and credit, in a file that names no month: what the month after began with?)
         if stands is None and (booked or not strong(pick)):          # every balance is what was booked: of the month alone? without what was before?
             return None, False
@@ -1366,6 +1393,13 @@ def _agree(parts: List[dict], fixes: _Fixes, out: dict) -> None:
     """The pages of one list are read one way: what the lines of one prove holds for all with the same headings; where one leaves a
     doubt, those that rest on their headings or on the whole list only wait with it. And what the user said about the columns holds before all else."""
     said = fixes.by.get("columns")
+    for p, q in zip(reversed(parts[:-1]), reversed(parts[1:])):          # (what the later pages say of how credits are written, for those before)
+        if q["follows"] and len(p["cols"]) == len(q["cols"]):
+            was = [c.turned for c in p["columns"]]
+            for a, b in zip(p["columns"], q["columns"]):
+                a.tally = b.tally
+            if p["read"].lay and was != [c.turned for c in p["columns"]]:
+                p["read"].lay.prove(p["lines"])
     sure: Dict[Tuple, dict] = {}
     for p in parts:
         if p["read"].lay and not p["read"].ask and p["read"].sure and p["shape"]:
@@ -1529,6 +1563,11 @@ def _susa_sheet(s: _Sheet, last: Optional[dict], name: str, moved: bool = False)
         cols = [c for c in last["cols"]]
         columns = [_Column(s, c, None, lines) for c in cols]
         place = {c: i for i, c in enumerate(cols)}
+    names = [h[c] for h in heads for c in cols if h.get(c)]
+    follows = bool(last) and len(last["cols"]) == len(cols) and (not headed or names == last["headed"])
+    if follows:
+        for a, b in zip(columns, last["columns"]):
+            a.follow(b)
     read = None
     if not headed and last and len(last["cols"]) == len(cols) and last["shape"]:          # no heading here: the columns of the sheet before
         same = _same(columns, last["shape"])
@@ -1562,7 +1601,7 @@ def _susa_sheet(s: _Sheet, last: Optional[dict], name: str, moved: bool = False)
         proven = _sums_among(s, lines, odd, columns)
         odd = [r for r in odd if r not in proven]
     return {"s": s, "lines": lines, "accounts": accounts, "name": label, "read": read, "months": months, "odd": odd, "title": title, "columns": columns, "said": {c: " ".join(t.split()) for c, t in (heads[1] if any(heads[1].values()) else heads[0]).items()},
-            "headed": [h[c] for h in heads for c in cols if h.get(c)], "all heads": heads, "first": col, "lost": lost, "cols": cols,
+            "headed": names, "follows": follows, "all heads": heads, "first": col, "lost": lost, "cols": cols,
             "shape": _shape(lay, place) if lay else (last["shape"] if last and not headed else None)}
 
 
