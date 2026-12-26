@@ -19,14 +19,14 @@ from datetime import date
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
-import program  # noqa: F401  (the program's parts on the path)
-
-import accounting
-import fixtures as F
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+__import__("program")          # the program's parts on the path, also when run alone
+import accounting               # noqa: E402
+import fixtures as F            # noqa: E402
 import service
 import warehouse as W
 import web_reader
-from storage import Store
+from storage import Store   # noqa: E402
 
 TODAY = date(2026, 12, 26)
 SERVICE = "kontor" + chr(64) + "muster-dwh.iam.gserviceaccount.com"      # (made up; put together: test_privacy)
