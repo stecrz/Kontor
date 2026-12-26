@@ -81,10 +81,9 @@ if (SHELL) {
 }
 // pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
 const ALPHA_TABS = new Set(['properties', 'tax', 'accounting']);
-// a page without an entry of its own in the menu: its tabs stand in the row of the one it belongs to (Steuer & Buchhaltung: #tax out of the
+// a page without an entry of its own in the menu: its tabs stand in the row of the one it belongs to (Steuer: #tax out of the
 // transactions, #accounting out of the accountant's files) -- same title, same symbol
 const PART_OF = {accounting: 'tax'};
-// (short: a long name beside it -- "α" in the menu and, in a narrow window, beside the title: app.css)
 const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_tip')}">${t('alpha')}</em>`;
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
@@ -121,7 +120,7 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
 function applyStatic() {
   document.documentElement.lang = LANG;
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
-  $$('#nav a').forEach(a => { if (ALPHA_TABS.has(a.getAttribute('href').slice(1)) && !a.querySelector('.alpha-tag')) { a.classList.add('alpha'); a.querySelector('span').insertAdjacentHTML('afterend', alphaTag(a.getAttribute('href') === '#tax' ? 'alpha-tag short' : undefined)); } });
+  $$('#nav a').forEach(a => { if (ALPHA_TABS.has(a.getAttribute('href').slice(1)) && !a.querySelector('.alpha-tag')) { a.classList.add('alpha'); a.querySelector('span').insertAdjacentHTML('afterend', alphaTag()); } });
   $$('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   $$('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
   const ls = $('#lang-sel'); if (ls) ls.innerHTML = langOpts();
@@ -7982,7 +7981,7 @@ function buTable(files) {
       + `<td><span class="bu-n">${esc(f.name)}</span><div class="small muted">${t(f.src ? 'dwh_abgerufen' : 'bu_geladen', FD(f.at.slice(0, 10)))}</div></td>`
       + `<td>${f.replaced ? `<span class="pill neutral" title="${esc(t((files.find(x => x.id === f.replaced) || {}).src === f.src ? 'bu_ersetzt_tip' : f.src ? 'dwh_datei_zaehlt' : 'dwh_dwh_zaehlt'))}">${t('bu_ersetzt')}</span>` : buState(f)}</td></tr>`).join('') + `</tbody></table></div>`;
 }
-const buTabs = () => { const of = tab => Object.entries(SUB_LABEL[tab]).map(([k, l]) => [k, t(l), tab]); return subTabs('tax', [...of('tax'), null, ...of('accounting')]); };          // the row of Steuer & Buchhaltung, on both (PART_OF)
+const buTabs = () => { const of = tab => Object.entries(SUB_LABEL[tab]).map(([k, l]) => [k, t(l), tab]); return subTabs('tax', [...of('tax'), null, ...of('accounting')]); };          // the row of Steuer, on both (PART_OF)
 const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.steuerEnt) || areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
 // a company chosen on one tab is the one of the others, too (a private area has no books: there the company chosen last stays)
 const entPick = id => { const e = (((S.DATA || {}).tax || {}).entities || []).find(x => x.uuid === id); if (e) S.steuerEnt = id; if (!e || e.kind !== 'private') BU.ent = id; };
@@ -14680,7 +14679,7 @@ function seekAsk(q) {
 }
 
 // ---------------------------------------------------------------- Steuerung
-const TITLES = {accounting: t('steuer_buchhaltung'), overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer_buchhaltung'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
+const TITLES = {accounting: t('steuer'), overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 // the page drawn anew by what the keyboard just worked (a switch, a menu, a column's heading): the new one of it has the focus
 // again -- lost, the next Tab began at the top of the page. Told by its id, or by its kind and what it carries (data-…); none, or
 // more than one alike: nothing. (Fields typed in: ufqHeld and redrawQuiet.)
@@ -14744,7 +14743,7 @@ async function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview', ...PART_OF}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup' && !setupUnseen().length)); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
-  if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big' + ((PART_OF[S.tab] || S.tab) === 'tax' ? ' short' : '')));
+  if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   walkRoute();
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)

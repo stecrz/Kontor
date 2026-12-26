@@ -334,7 +334,7 @@ currency, companies that hold one another in a circle.
 
 ### accounts.rules.companies.ebitda — EBITDA aus, Quelle und Bereinigungen
 The EBITDA the multiple is applied to: of the last twelve finished months, or of the last finished fiscal year (with the month it ends in).
-- **Quelle**: "automatisch" = the books (Steuer & Buchhaltung → Dateien) from the first twelve months on that their files prove with nothing left to check, before that the
+- **Quelle**: "automatisch" = the books (Steuer → Dateien) from the first twelve months on that their files prove with nothing left to check, before that the
   cash flow; or always "Buchhaltung" or "Cashflow". A value whose source changed since the last booking waits for approval.
 - From the books: the newest such twelve months, up to 18 months old; debts and cash are those of the accounts today plus what the newest trial balance showed beyond the
   accounts on its own day.
@@ -433,7 +433,7 @@ One row per company area (the private one files none): Voranmeldung – keine (d
 Soll (vereinbart; default: rent with a lease in Kontor by the lease, month by month – tax.vatrent –, any other sale in the month its
 text names, else the month paid) or Ist (vereinnahmt: the month paid); "ab" (only for an area with a return, usually empty) = the
 first month of this basis after a change: what was performed before it counts by the other one;
-Fristverlängerung = Dauerfristverlängerung (due a month later). An area with a return gets the tab Steuer & Buchhaltung → Umsatzsteuer (tax.vat).
+Fristverlängerung = Dauerfristverlängerung (due a month later). An area with a return gets the tab Steuer → Umsatzsteuer (tax.vat).
 Saved by itself with every change.
 
 ## accounts.returns — Steuererklärungen
@@ -450,7 +450,7 @@ can have its own (its side panel, transactions.vat). Empty = Kontor's proposal, 
 Ausgabe by the sign of the sum of the category's payments (all years); no VAT for interest, loans, repayments, taxes, insurance,
 Hausgeld, Rücklage, bank and other fees, court fees, wages, donations, public charges (Abwasser, Müll, Grundbesitzabgaben), the
 partners' money, a property's price or deposit; 19 % for tax advice, notary, broker and management; 7 % for water; 19 % for the
-rest. A payment against its category's side is a refund or credit note. The tab Steuer & Buchhaltung → Umsatzsteuer notes how many are only
+rest. A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
 proposed. A category named "Sondervorauszahlung" with payments out is proposed as such; a purchase under § 13b is never proposed.
 A category renamed in MoneyMoney keeps its choice; the same category counts alike in every area. Saved by itself with
 every change.

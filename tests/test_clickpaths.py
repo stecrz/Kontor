@@ -3735,45 +3735,45 @@ class Walk:
         self.settle()
 
     def do_tax_row(self, rnd):
-        """Steuer & Buchhaltung: tab after tab of its one row, now and then another area or company. The same row on every tab, the one gone to
+        """Steuer: tab after tab of its one row, now and then another area or company. The same row on every tab, the one gone to
         marked, the menu's entry and the title the same; the company chosen last is the one of the other part, too."""
         self.js("location.hash = '#tax'")
         drawn = """h => location.hash === h && SCROLL.key === S.tab + '/' + S.sub && !document.querySelector('#main .loading')
             && [...document.querySelectorAll('#main .tabs button.on')].map(b => b.dataset.next).join() === h"""
         if not self.until(drawn, 8, "#tax"):
-            return self.problem("Steuer & Buchhaltung öffnet nicht")
+            return self.problem("Steuer öffnet nicht")
         row = "[...document.querySelectorAll('#main .tabs button')].map(b => b.dataset.next)"
         tabs, last, moved = self.js(row), None, False          # (moved: a tab that shows only some areas may have gone on to one of its own)
         if len([x for x in tabs if x.startswith("#tax")]) < 5 or len([x for x in tabs if x.startswith("#accounting")]) < 3:
-            return self.problem("Steuer & Buchhaltung: Reiter fehlen: %s" % tabs)
+            return self.problem("Steuer: Reiter fehlen: %s" % tabs)
         for _ in range(rnd.randint(2, 6)):
             self.snaps.clear(); self.latest.clear()      # (another tab, another company: not what stood there before)
             to = rnd.choice(tabs)
             self.note(to)
             self.pg.locator("#main .tabs button[data-next='%s']" % to).click(timeout=4000)
             if not self.until(drawn, 8, to):
-                return self.problem("Steuer & Buchhaltung: %s öffnet nicht" % to)
+                return self.problem("Steuer: %s öffnet nicht" % to)
             self.settle(); self.check()
-            got = self.js("[%s.join(), [...document.querySelectorAll('#nav a.on')].map(a => a.getAttribute('href')).join(), document.querySelector('#page-title .pt').textContent === t('steuer_buchhaltung')]" % row)
+            got = self.js("[%s.join(), [...document.querySelectorAll('#nav a.on')].map(a => a.getAttribute('href')).join(), document.querySelector('#page-title .pt').textContent === t('steuer')]" % row)
             if got != [",".join(tabs), "#tax", True]:
-                return self.problem("Steuer & Buchhaltung, %s: Reiter, Menü oder Titel anders: %s" % (to, got))
+                return self.problem("Steuer, %s: Reiter, Menü oder Titel anders: %s" % (to, got))
             books = to.startswith("#accounting")
             moved = moved or to in ("#tax/form", "#tax/vat", "#tax/distribution")
             box = "#bu-ent" if books else "#st-ent"
             if not self.js("s => !!document.querySelector(s)", box):
                 continue
             if last and (books or (to == "#tax" and not moved)) and self.js("s => document.querySelector(s).value", box) != last:
-                return self.problem("Steuer & Buchhaltung, %s: nicht die zuletzt gewählte Gesellschaft" % to)
+                return self.problem("Steuer, %s: nicht die zuletzt gewählte Gesellschaft" % to)
             if rnd.random() < 0.5:
                 area = rnd.choice(self.js("s => [...document.querySelector(s).options].map(o => o.value)", box))
                 self.pg.select_option(box, area, timeout=4000)
                 if not self.until("a => (document.querySelector(a[0]) || {}).value === a[1] && !document.querySelector('#main .loading')", 8, [box, area]):
-                    return self.problem("Steuer & Buchhaltung, %s: %s wird nicht gezeigt" % (to, area))
+                    return self.problem("Steuer, %s: %s wird nicht gezeigt" % (to, area))
                 last, moved = (area, False) if area in service.accounting_areas(self.app) else (last, True)          # (a private area: the books stay at the company)
         self.snaps.clear(); self.latest.clear()
         if self.ref:
             self.ref["stale"] = True
-        self.count["Steuer & Buchhaltung"] = self.count.get("Steuer & Buchhaltung", 0) + 1
+        self.count["Steuer"] = self.count.get("Steuer", 0) + 1
         self.settle()
 
     def do_books(self, rnd):

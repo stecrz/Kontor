@@ -638,6 +638,24 @@ class Beside(Case):
         self.books.remove(mine["id"])
         self.assertEqual(counts()["2026-10"], "dwh")
 
+    def test_the_ebitda_for_the_companys_value(self):
+        """A year out of the data warehouse alone is the books a company's value rests on (valuation.py), with nothing left to check: its EBITDA to the cent
+        and the same as from the file loaded by hand; eleven months are none."""
+        rows = month_rows("100", "2025-12", random.Random(3))
+        self.fetch(Google({("100", "2025-12"): rows}), dict(CONF, areas={"a1": "100"}))
+        self.assertEqual({e.get("src") for e in self.books.entries()}, {"dwh"})
+        got = self.books.worth("a1")
+        said = {r[3]: round(float(r[8]) * 100) for r in rows}
+        self.assertEqual([(w["from"], w["to"], w["v"], w["why"]) for w in got["windows"]], [("2025-01", "2025-12", -said["8400"] - said["4120"], [])])
+        with tempfile.TemporaryDirectory() as d:
+            mine = accounting.Books(Store(d, b"k" * 32), lambda b: {})
+            mine.add("a1", "SuSa Dezember.csv", W.as_file(rows, "2025-12")["data"], "susa", "2025-01", "2025-12")
+            same = mine.worth("a1")
+            self.assertEqual([[w[k] for k in ("from", "to", "v", "parts")] for w in same["windows"]], [[w[k] for k in ("from", "to", "v", "parts")] for w in got["windows"]])
+            self.assertEqual(same["balances"], got["balances"])
+        self.fetch(Google({("Zweite GmbH", "2025-11"): month_rows("Zweite GmbH", "2025-11", random.Random(3))}), dict(CONF, areas={"a2": "Zweite GmbH"}))
+        self.assertEqual((len(self.books.worth("a2")["balances"]), self.books.worth("a2")["windows"]), (1, []))
+
     def test_a_list_from_there_is_not_changed_here(self):
         self.fetch(Google(world()))
         e = self.books.entries()[0]
@@ -739,6 +757,10 @@ def check_world(seed: int) -> None:
                 area = next((a for a, x in conf["areas"].items() if x == g), None)
                 if area and m <= hi and m >= "2024-01":
                     assert now.get((area, m)) == balance(rows), (seed, g, m)
+            for area in conf["areas"]:                       # what the company's value takes from it (valuation.py): a whole business year is its list's own
+                for w in books.worth(area)["windows"]:
+                    if (area, w["to"]) in now and w["from"] == first(w["to"])[:7]:
+                        assert w["v"] == -sum(v for no, v in now[(area, w["to"])].items() if len(no) == 4 and no[0] in "48"), (seed, area, w["to"], "ebitda")
 
 
 class Random(unittest.TestCase):

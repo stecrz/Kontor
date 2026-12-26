@@ -3944,8 +3944,8 @@ class ReferenceTests(unittest.TestCase):
     """What points to something else finds it: help sections in both languages, help icons, the addresses the interface calls."""
 
     def test_the_tabs_of_a_shared_page_are_named_with_it(self):
-        """A tab of Steuer & Buchhaltung (PART_OF: one row for two parts) is written with the page's whole name -- in the help, the interface and
-        the descriptions: only that opens it (helpAppLinks), "Steuer → Umsatzsteuer" leads nowhere."""
+        """A tab of Steuer (PART_OF: one row for two parts) is written with the page's name -- in the help, the interface and the
+        descriptions: only that opens it (helpAppLinks); "Buchhaltung → Kennzahlen", its second part's old name, leads nowhere."""
         root = program.ROOT
         read = lambda *p: open(os.path.join(root, *p), encoding="utf-8").read()
         js, i18 = read("web", "app.js"), read("web", "i18n.js"); cat = json.loads(i18[i18.index("{"):i18.rindex("}") + 1])
@@ -3955,8 +3955,8 @@ class ReferenceTests(unittest.TestCase):
         texts = {"i18n de": "\n".join(v[0] for v in cat.values()), "i18n en": "\n".join(v[1] for v in cat.values()), "help.de.md": read("docs", "help.de.md"), "help.en.md": read("docs", "help.en.md"),
                  **{n: read("docs", "ui", n) for n in os.listdir(os.path.join(root, "docs", "ui")) if n.endswith(".md")}}
         for name, text in texts.items():
-            en = name in ("i18n en", "help.en.md"); page = cat["steuer_buchhaltung"][en]
-            wrong = re.findall(r"(?:%s) → (?:%s)\b" % ("Tax|Bookkeeping" if en else "(?<!Regeln → )Steuer|(?<!& )Buchhaltung", "|".join(re.escape(cat[k][en]) for k in keys)), text)
+            en = name in ("i18n en", "help.en.md"); page = cat["steuer"][en]
+            wrong = re.findall(r"(?:%s) → (?:%s)\b" % ("[Bb]ookkeeping|[Ff]inancials" if en else "Buchhaltung|Abschlüsse", "|".join(re.escape(cat[k][en]) for k in keys)), text)
             self.assertEqual(wrong, [], "%s: write %s → …" % (name, page))
 
     def test_help_icons_sections_and_addresses(self):

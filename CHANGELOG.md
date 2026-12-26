@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.428 (2026-12-26 19:49)
+- Menü: „Steuer“ statt „Steuer & Buchhaltung“
+- Hilfe: Quelle des EBITDA nennt auch das Data-Warehouse
+
 ## 3.18.427 (2026-12-26 19:39)
 - Umsatzsteuer: Fehlt das Formular eines neuen Jahres, sagt Kontor es und liest es aus dem PDF des BMF ein; Kennzahl 50 und 37 (uneinbringlich) jetzt als positiver Betrag
 

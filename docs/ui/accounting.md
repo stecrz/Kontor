@@ -1,5 +1,5 @@
-# accounting — Buchhaltung
-The right part of the page Steuer & Buchhaltung (its tabs right of the thin line; the left ones: tax). The bookkeeping files of the companies (every active area that is not private): trial balance (SuSa, Summen- und Saldenliste),
+# accounting — Abschlüsse
+The right part of the page Steuer (its tabs right of the thin line; the left ones: tax). The bookkeeping files of the companies (every active area that is not private): trial balance (SuSa, Summen- und Saldenliste),
 short-term income statement (BWA), statement of values (Wertenachweis) and list of open items (OPOS) as the accountant hands them out – CSV, Excel or PDF, one
 company and one period per file. Kontor reads them at the Mac, keeps them encrypted, and checks them against themselves; nothing here
 changes MoneyMoney or, so far, any other figure in Kontor. Tabs: "Bilanz und GuV" (both out of a company's trial balance), "Kennzahlen"

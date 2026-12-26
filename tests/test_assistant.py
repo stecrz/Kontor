@@ -2862,7 +2862,7 @@ class Tools(_Assist):
         self.a.set({"context": 32768})
         short = self.tool("get_company_books", area="")
         self.assertEqual(short["companies"], [{"company": n, "as_of": None} for n in areas.values()])
-        self.assertIn("(page Steuer & Buchhaltung -> Dateien)", short["note"])          # (where the files go, by the page's own name)
+        self.assertIn("(page Steuer -> Dateien)", short["note"])          # (where the files go, by the page's own name)
         self.assertEqual((self.tool("get_company_books", {"company": "alpha"})["as_of"], "error" in self.tool("get_company_books", {"company": "Privat"})), (None, True))
         old = W.Company(8, 2025)
         co = W.Company(7, before=old)

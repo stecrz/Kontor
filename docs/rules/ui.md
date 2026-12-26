@@ -88,10 +88,11 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Enter. `test_tour` (`KEYS`) prüft jede Seite. Nie „öffnet die Tastatur“ schreiben: der Nutzer las es als Bildschirmtastatur.
   Steht ein Umsatz der Liste unter Umsätze & Belege im Seitenfenster, gehen ↑/↓ durch die Liste wie in Mail (`umsStep`: Zeile
   markiert und im Bild, der Fokus wandert mit; nicht beim Tippen, mit Fokus im Seitenfenster oder mit ⇧).
-- Eine Seite aus zwei Teilen (Steuer & Buchhaltung): Jeder Teil behält Adresse, Code und `docs/ui`-Datei, der zweite steht in `PART_OF`
+- Eine Seite aus zwei Teilen (Steuer): Jeder Teil behält Adresse, Code und `docs/ui`-Datei, der zweite steht in `PART_OF`
   (app.js) – kein eigener Menüeintrag, eine gemeinsame Reiterleiste aus `SUB_LABEL` (`buTabs`), gleicher Titel, gleiches Symbol;
   eine gewählte Gesellschaft gilt für beide (`entPick`). Ein neuer Reiter: nur ein Eintrag in `SUB_LABEL` und `PAGE_HELP`. In Texten immer mit dem
-  ganzen Namen („Steuer & Buchhaltung → Umsatzsteuer“, `test_rules`).
+  ganzen Namen („Steuer → Umsatzsteuer“, `test_rules`). „Buchhaltung“ heißt nur die Quelle („laut Buchhaltung“, „EBITDA aus der
+  Buchhaltung“), nie die Seite.
 - Fokus: Jedes Bedienelement zeigt ihn, wenn die Tastatur dort steht – die Regel oben in app.css (`:focus-visible`: 2 px in
   `--accent`) gilt für alles; `outline:none` nur, wo etwas anderes ihn zeigt (Rahmen des Felds, Strich im Diagramm), und auch dann
   mit 3 : 1 zur Umgebung und zum Zustand ohne Fokus (ausgewählt, offen und fokussiert sehen verschieden aus). In einem Rahmen, der

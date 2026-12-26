@@ -36,7 +36,7 @@ switch (all on by default, saved at once, for every device). Fixed rules on Kont
   (past its day; only from the first return the user marked filed on – none ever marked: only the running one is named), "Zahlen
   für … seit der Abgabe geändert" (its figures moved since it was marked filed); several of a kind in one line with their number.
   "Zu N Ausgaben fehlt die Rechnung (X € Vorsteuer)" – input tax in those returns with no invoice in Kontor (tax.vatnotes), only for an
-  area whose invoices are kept there. The line opens Steuer & Buchhaltung → Umsatzsteuer, that area and period.
+  area whose invoices are kept there. The line opens Steuer → Umsatzsteuer, that area and period.
 - **Zinsbindung**: "Zinsbindung endet Mär 27: <Darlehen> · <Immobilie>" – a loan of a property's active calculation whose fixed rate
   ends in this month or the next twelve; not when it is paid off or the property sold by the end of that year.
 - **Zahlungsmittel**: "Zahlungsmittel laut Planung unter null: Feb 27 (… €)" – the first of the next twelve plan months whose bank

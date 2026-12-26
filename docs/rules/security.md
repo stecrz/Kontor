@@ -154,7 +154,7 @@ Dateien: accounting.py, accounting_files.py, open_items.py, statement.py, figure
   sind reine Rechnung im Speicher; behalten werden je Gesellschaft nur Kontenrahmen und Zuordnungen des Nutzers (`area_form`: feste Werte,
   Kontonummern aus Ziffern), auch aus einer Sicherung nur in dieser Form.
 - Der Assistent liest nur (`get_company_books`, Recht „Zahlen und Umsätze lesen“): Kontors eigene Rechnung mit festen Schlüsseln, Art und Zeitraum der Dateien. Worte
-  aus einer Datei bekommt er auf fünf Wegen – die Konten eines Postens und die offenen Posten je Kunde oder Lieferant (beides nur auf sein Verlangen), die Seite Steuer & Buchhaltung (Bilanz, Kennzahlen, Dateien) auf dem Bildschirm
+  aus einer Datei bekommt er auf fünf Wegen – die Konten eines Postens und die offenen Posten je Kunde oder Lieferant (beides nur auf sein Verlangen), die Seite Steuer (Bilanz, Kennzahlen, Dateien) auf dem Bildschirm
   (`get_current_page`, Recht „Seite lesen“; dort stehen auch Dateinamen), der Name einer dort markierten Zeile (`_books_seen`) und was der Nutzer dort rechtsklickt (auch im Verlauf, den die Seite nach einem Neustart schickt: `_asked_text`) –, jedes Mal als Daten gekennzeichnet
   (`_as_data`), und die Unterhaltung gilt dann als eine mit Text aus einer Datei (`receipt_text`: andere Änderungen kommen nicht angehakt).
 - Firmenwert (`get_company_value`): Kontors Rechnung mit Quelle, Bereinigungen (Worte des Nutzers) und was fehlt; ein Dateiname steht nie darin (nur „Datei“).

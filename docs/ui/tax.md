@@ -1,5 +1,5 @@
 # tax — Steuer
-The left part of the page Steuer & Buchhaltung (tabs Steuerübersicht, Anlage V, Umsatzsteuer, Ausschüttung, Steuerberater; right of the thin line: accounting).
+The left part of the page Steuer (tabs Steuerübersicht, Anlage V, Umsatzsteuer, Ausschüttung, Steuerberater; right of the thin line: accounting).
 A yearly summary for the tax return, per entity (each area: the private one and each company) and year – compiled from what is
 categorised in MoneyMoney, not tax advice. Toolbar: Jahr (every year with booked transactions, plus the current one; the current
 year is incomplete) and Bereich (name; its kind – privat, Gesellschaft, GbR, GmbH – unless the name says it; for a company the user's share). All figures
@@ -66,7 +66,7 @@ one the reader failed on again on another day, at most three times; only the pro
 every proposed date at once (not where one was entered meanwhile).
 
 ## tax.vat — Umsatzsteuer
-The page's second tab (Steuer & Buchhaltung → Umsatzsteuer): the advance VAT return (Umsatzsteuer-Voranmeldung, form USt 1 A) of an area that
+The page's second tab (Steuer → Umsatzsteuer): the advance VAT return (Umsatzsteuer-Voranmeldung, form USt 1 A) of an area that
 files one – set per area under Konten & Regeln → Steuer (accounts.vat). Kontor only works the figures out; the return is filed by
 hand in ELSTER. Toolbar: Jahr, Bereich (only the areas that file one), "Einstellungen" (to Konten & Regeln → Steuer). With no such
 area: a note with a link there.
@@ -118,7 +118,7 @@ Below the numbers, each only where it applies: "Zu N Ausgaben liegt keine Rechnu
 invoice (nor a contract, "Unterlage", linked to this payment or an earlier one of the same amount to the same payee, where there
 are several), and the input tax in them -- contained in Kz 66 all the same ("Anzeigen": those payments; also said under Offen while
 the return is due, where the area's invoices are kept in Kontor); "N Ausgaben ohne Rechnungsdatum" = with an invoice that has no
-date (link to Steuer & Buchhaltung →
+date (link to Steuer →
 Rechnungsdatum fehlt), payments that do not fit their e-invoice and invoices whose tax the user owes (tax.vateinvoice), "N Zahlungen ohne Kategorie – nicht enthalten" (link to them), "Steuersatz von N Kategorien nur vorgeschlagen" (link to Konten & Regeln → Steuer), accounts in another
 currency (in no figure, never converted), and in December of a monthly return with Dauerfristverlängerung: the special prepayment
 (Kz 39) is not deducted while no payment is marked as it (link: the area's payments of the year).
@@ -194,7 +194,7 @@ UStG); with Ist always the month paid. Input tax: the month of the invoice date 
 latest), without one the month paid.
 
 ## tax.form — Anlage V
-Steuer & Buchhaltung → Anlage V, for the year and area chosen: the official form for income from letting, one per property. Offered for private areas
+Steuer → Anlage V, for the year and area chosen: the official form for income from letting, one per property. Offered for private areas
 and partnerships that only manage their assets (a business has a profit, no income from letting). Which form: "Anlage V"; a
 partnership from 2025 on its own "Anlage FE-V-Objekt". With several properties a table first: each with its "Überschuss" as typed
 (whole €), one clicked is shown below. "Keinem Objekt zugeordnet" ("aufteilen") = costs of the whole area (bank fees, tax advice,
@@ -246,7 +246,7 @@ is not where Kontor may read it. Ticked at first: leases with their addenda (by 
 cover a month of the tax year or were made in it. Ticked ones go into the package's folder "Dokumente".
 
 ## tax.package — Paket für den Steuerberater
-Steuer & Buchhaltung → Steuerberater, for the area and year chosen above. Buchungen = the payments of that tax year (the year each counts in as on
+Steuer → Steuerberater, for the area and year chosen above. Buchungen = the payments of that tax year (the year each counts in as on
 the tab Steuerübersicht, with the turn of the year), in groups: each tax position (a company: its top categories; rental: "Anlage V"),
 "Schuldzinsen" (interest booked in the loan accounts), "Ohne Kategorie"; Anzahl = payments in the group, Betrag = their sum to the
 cent. Ticked at first: the groups that count for the tax (privately "nicht abziehbar", "Umschichtung", "Ohne Kategorie" are not).

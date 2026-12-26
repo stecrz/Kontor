@@ -193,7 +193,7 @@ that day: what was paid since is still in it. Forderungen (customers) and Verbin
 difference, places still to be checked, and each customer and supplier with their invoices, due dates and what is overdue. Not in net worth.
 
 ## balance.books — Laut Buchhaltung
-Only for a company with a loaded trial balance (SuSa, page Steuer & Buchhaltung, tab Dateien). Its balance sheet beside the area's accounts in MoneyMoney on the
+Only for a company with a loaded trial balance (SuSa, page Steuer, tab Dateien). Its balance sheet beside the area's accounts in MoneyMoney on the
 same day, the end of the month up to which the newest trial balance goes ("Stand"; "Quelle" opens the file). Not in net worth.
 Per item, debts negative: "Laut Buchhaltung" – the amount in the trial balance; "Auf Konten" – the balances of the accounts with the
 matching position at that month end (empty: there is no such account); "Unterschied (ohne Konto)" = the first minus the second: what only

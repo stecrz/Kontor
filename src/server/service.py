@@ -2468,7 +2468,7 @@ def accounting_areas(app: "App") -> Dict[str, str]:
 
 
 def accounting_state(app: "App") -> dict:
-    """What the page Buchhaltung shows: the companies, their files (accounting.Books.listing) -- one whose heading names another of your
+    """What the page Steuer shows (Dateien): the companies, their files (accounting.Books.listing) -- one whose heading names another of your
     companies says so."""
     areas = accounting_areas(app)
     rows = app.books.listing()
@@ -9876,7 +9876,7 @@ def make_handler(app: App):
                 y = str(q.get("year") or "")
                 got = rental_forms(app, str(q.get("entity") or ""), int(y)) if re.fullmatch(r"(19|20|21)[0-9]{2}", y) else None
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
-            if path == "/api/accounting":                   # the companies' bookkeeping files (the page Buchhaltung)
+            if path == "/api/accounting":                   # the companies' bookkeeping files (the page Steuer)
                 return self._json(200, dict(accounting_state(app), local=self._may_change(s)))
             if path == "/api/warehouse":                    # the data warehouse: settings and last fetch (at the Mac only)
                 return self._json(200, warehouse_state(app)) if self._at_mac(s) else self._json(403, {"error": tr("s_nur_von_diesem_mac_aus"), "mac_only": True})

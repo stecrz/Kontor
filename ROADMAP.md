@@ -2276,7 +2276,8 @@ anhängen – nie löschen.
     Dateien belegen und in denen nichts mehr zu prüfen ist (kein Konto ohne Posten, Soll = Haben, Geschäftsjahr nicht nur
     angenommen, nicht SuSa und BWA gemischt); danach kein stiller Rückfall auf den Cashflow, nur weil sie alt wird – ihr Alter steht
     dabei, nach 18 Monaten (ein Jahr und die Zeit, den nächsten Abschluss zu erstellen) ist der Wert unbekannt. Quelle je
-    Gesellschaft auch fest wählbar. Nettofinanzschulden: die Konten am Bewertungstag plus was die letzte vollständige SuSa an ihrem Stichtag
+    Gesellschaft auch fest wählbar (vom Nutzer am selben Tag bestätigt: automatisch die Buchhaltung, auch aus dem Data-Warehouse,
+    und jederzeit fest der Cashflow). Nettofinanzschulden: die Konten am Bewertungstag plus was die letzte vollständige SuSa an ihrem Stichtag
     über die Konten hinaus zeigt – am Stichtag genau die Nettofinanzschulden der Buchhaltung, danach von jeder Zahlung
     fortgeschrieben (so sinkt der Wert weiter mit dem Geld). Schulden bei Gesellschaftern zählen bei Kapitalgesellschaften als Schuld, bei
     Personengesellschaften nicht (oft Kapital); Rückstellungen und Finanzanlagen ohne Konto nur benannt. Bereinigungen gelten für beide
@@ -2305,6 +2306,12 @@ anhängen – nie löschen.
   „Buchhaltung“ allein die private Steuer verschweigt und „Steuer“ allein Bilanz und Kennzahlen; eine Reiterleiste statt zweier
   Ebenen (ein Klick weniger); die Marke „Alpha“ dort kurz als „α“, damit der Name in eine Zeile passt. Symbol: ein Taschenrechner –
   das ausgefüllte Rechteck der Steuer gefiel dem Nutzer nicht („einfach nur ein Viereck“). (umgesetzt in 3.18.385)
+  - **Der Menüpunkt heißt nur noch „Steuer“** (Nutzer, 2026-12-26: „Buchhaltung ist doch der falsche Begriff, oder? Buchhaltung ist ja
+    fast ganz Kontor“, „Vielleicht Naming einfach ‚Steuer‘? Oder ein anderer Oberbegriff“): fünf der acht Reiter sind Steuer, die drei
+    anderen (Bilanz und GuV, Kennzahlen, Dateien) lesen, was der Steuerberater liefert; sie stehen in der Reiterleiste, und die Schnellsuche
+    findet sie unter ihren Namen, auch unter „Buchhaltung“. Verworfen: „Steuer & Abschlüsse“ (lang), „Rechnungswesen“ (wieder fast ganz
+    Kontor), „Gesellschaften“ (die private Steuer steht auch dort). „Buchhaltung“ bleibt der Name der Quelle neben Konten und Cashflow
+    („laut Buchhaltung“, „EBITDA aus der Buchhaltung“). Die Marke steht wieder ausgeschrieben da („Alpha“ statt „α“). (umgesetzt in 3.18.428)
 - **Planung: der laufende Monat als eigene Planspalte** (Nutzer, 2026-12-26 – „nur dann, wenn das automatisch angepasst wird …
   dann kommen nach und nach Zahlungen rein und gehen raus, dann sollten die entsprechend berücksichtigt werden“; sonst sollte der
   Monat bei seinen Planwerten bleiben, bis er abgeschlossen ist, änderbar, mit dem Ist daneben): Beides ist erfüllt – neben dem Ist
@@ -2521,7 +2528,7 @@ Fertig, wenn
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten
 Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehbaren Firmenwert, der anteilig ins Privatvermögen
 fließt; die Bilanz stimmt mit der des Steuerberaters überein.
-Die Dateien gibt es (Steuer & Buchhaltung → Dateien, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
+Die Dateien gibt es (Steuer → Dateien, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
 PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Daraus Bilanz und GuV
 (`statement.py`): jedes Konto nach SKR03/SKR04 oder wie der Nutzer sagt an seinem Posten, jede Abweichung der Bilanzsumme mit Grund.
 Kennzahlen (`figures.py`): Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Nettofinanzschulden, Eigenkapital – mit
