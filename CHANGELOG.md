@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.413 (2026-12-26 14:39)
+- Entwicklung: Zufallstest für „Anlage“ – von selbst gefunden ergibt auf den Cent dasselbe wie von Hand gewählt
+
 ## 3.18.412 (2026-12-26 14:36)
 - Cashflow-Positionen: „Zielkonto“ heißt jetzt „Anlage“
 - Cashflow-Positionen: Unter dem Ast einer Investition füllt sich die Anlage von selbst, auch bei Beteiligungen; eine eigene Wahl geht vor
