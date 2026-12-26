@@ -2353,8 +2353,6 @@ Fertig, wenn
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
 - **Vergleiche:** Zeiträume, Bereiche, Objekte, Gesellschaften; Vergleichszahlen von außen als Datei oder über die freigegebene
   Internetsuche;
-- **eingeschleuste Befehle wirkungslos:** Tests mit präparierten Buchungstexten, Dateien, Belegen – nichts gemerkt, keine Regel,
-  kein Eintrag ohne Klick;
 - **KI-Dokumentmodell für schwierige PDFs und Scans:** nur die Struktur vom Modell, jede Zahl aus dem Text des Dokuments; bewährte
   Bibliotheken als abgeschirmter Leser (siehe Entschieden zu Bibliotheken);
 - **Dienste von macOS für die Modelle nur nach Liste** statt alle: auf GitHubs Mac (macOS 15) fragt llama.cpp nach elf Diensten
@@ -2510,9 +2508,8 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   dass die Rate doppelt stehen kann. Mit mehreren Darlehen erscheint dieser Hinweis oft – Empfehlung: eine gemeinsame Zuordnung
   ab dem Monat, in dem alle Raten laufen (in 300 Zufallsfällen nie still falsch, 67 statt 105 Hinweise).
 - Kontostände aus einer Datei mit Komma als Trennzeichen: eine vollständige Zeile unter einer Kopfzeile, die jede Spalte benennt,
-  gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); „31.02.25“ wird als Februar gelesen; eine Liste
-  mit Kontenspalte und zwei unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt); in
-  `Datum;Saldo;Notiz` wird die Notiz zum Kontonamen (nicht „sicher“, fällt in der Vorschau auf).
+  gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); eine Liste mit Kontenspalte und zwei
+  unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt).
 - Prüfung vor dem Update, Grenzen: ein Attribut, das ein Teil setzt und ein anderer beschreibt; ein Pfad, den ein Objekt unter
   einem unbekannten Namen hält; Löschen und Anlegen von Ordnern; die 14 Namen, die `pyboot`/`pyruntime` nach außen geben;
   `sys.argv[1:]`, an Ort und Stelle geändert (bewirkt nur Kontor-Befehle). Ein Update aus 3.17 auf 3.18.0 zeigt mehrere Funde

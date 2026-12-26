@@ -52,8 +52,47 @@ def parse_date_cell(v: Any) -> Optional[Tuple[str, str]]:
     return None
 
 
-def parse_number(v: Any) -> Optional[float]:
-    """The number in a cell, in German or English notation -- only one Kontor calculates with: finite and within the largest
+def _no_such_day(v: Any) -> bool:
+    """A date by its form whose day there is not (31.02.25, 30.02.2025, 13.13.2025, 31.03.225): a slip -- of which month nobody can tell."""
+    m = (_RE_DE.match(v.strip()) or _RE_ISO.match(v.strip())) if isinstance(v, str) else None
+    if m is None or m.group(3) is None:
+        return False
+    d, mo, y = (int(x) for x in (m.groups() if m.re is _RE_DE else reversed(m.groups())))
+    y = y + 2000 if y < 100 else y
+    try:
+        date(y, mo, d)
+    except ValueError:
+        return True
+    return not 1900 <= y <= 2200
+
+
+def _checked_day(v: Any) -> None:
+    if _no_such_day(v):
+        raise ValueError(tr("s_tag_gibt_es_nicht") % str(v).strip()[:20])
+
+
+# "1,234" and "1.234": a thousand, or one and a bit (an export with every decimal) -- the other amounts of the table say which
+_EITHER = re.compile(r"-?[1-9]\d{0,2}([.,])\d{3}")
+_COMMA_CENTS = re.compile(r"\.\d{3},\d|(?<![,\d])\d+,(?:\d{1,2}|\d{4,})(?!\d)|(?<!\d)0,\d")
+_POINT_CENTS = re.compile(r",\d{3}\.\d|(?<![.\d])\d+\.(?:\d{1,2}|\d{4,})(?!\d)|(?<!\d)0\.\d")
+
+
+def decimal_sign(cells: List[Any]) -> str:
+    """How this table writes its amounts: "," (1.234,56), "." (1,234.56), "" where nothing shows it, "?" where both are there."""
+    texts = [_bare(c) for c in cells if isinstance(c, str) and parse_number(c) is not None and parse_date_cell(c) is None]
+    comma, point = any(_COMMA_CENTS.search(x) for x in texts), any(_POINT_CENTS.search(x) for x in texts)
+    return "?" if comma and point else "," if comma else "." if point else ""
+
+
+def _bare(v: str) -> str:
+    """An amount without its currency and spaces, its minus in front and as Python writes it (1.234,56- and −5 are read, too)."""
+    s = re.sub(r"[\s\u00a0\u202f]", "", v.replace("€", "").replace("EUR", "")).replace("\u2212", "-")
+    return "-" + s[:-1] if len(s) > 1 and s.endswith("-") and s[0].isdigit() else s
+
+
+def parse_number(v: Any, sign: str = "") -> Optional[float]:
+    """The number in a cell, in German or English notation (sign: the table's decimal sign, decimal_sign -- it only decides where
+    a cell alone could be either: 1,234 is a thousand unless the table writes 5,50; "?": refused) -- only one Kontor calculates with: finite and within the largest
     amount it takes (model.AMOUNT_MAX, as a balance entered on the page). "nan", "inf" and "1e999" read as numbers too and
     were saved as balances: the area's figures could not be shown, and the history window could not read its own answer."""
     from model import AMOUNT_MAX
@@ -67,14 +106,23 @@ def parse_number(v: Any) -> Optional[float]:
             return None
     if not isinstance(v, str):
         return None
-    s = v.strip().replace("€", "").replace("EUR", "").replace(" ", "").replace(" ", "")
+    s = _bare(v)
     if not s or s in ("-", "–"):
         return None
     neg = s.startswith("(") and s.endswith(")")
     s = s.strip("()")
-    if re.match(r"^-?\d{1,3}(\.\d{3})+(,\d+)?$", s) or ("," in s and "." not in s):
+    either = _EITHER.fullmatch(s)
+    if either and sign == "?":
+        raise ValueError(tr("s_betrag_unklar") % v.strip()[:20])
+    if either and sign != either.group(1):               # a thousand
+        s = s.replace(either.group(1), "")
+    elif either:
+        s = s.replace(",", ".")
+    elif re.match(r"^-?[1-9]\d{0,2}(,\d{3}){2,}$", s):    # (1,234,567)
+        s = s.replace(",", "")
+    elif re.match(r"^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$", s) or ("," in s and "." not in s):
         s = s.replace(".", "").replace(",", ".")
-    elif re.match(r"^-?\d{1,3}(,\d{3})+(\.\d+)?$", s):
+    elif re.match(r"^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$", s):
         s = s.replace(",", "")
     try:
         x = fits(float(s))
@@ -172,6 +220,10 @@ _AMOUNT_REST = re.compile(r"\d{1,3}(?:\.\d{1,2})?\s*(?:%s|[^\W\d_])" % _CUR_SIGN
 # balance is read) -- and heads that name the column of the accounts' names
 _VALUE_HEADS = ("saldo", "kontostand", "balance", "stand", "wert", "value", "betrag", "amount")
 _ACCOUNT_HEADS = ("konto", "account", "bezeichnung")
+_NAME_HEADS = frozenset(("konto", "kontoname", "account", "account name", "bezeichnung", "name"))
+# heads of what stands beside a balance and names no account (Datum;Saldo;Notiz read the notes as accounts' names)
+_NOTE_HEADS = frozenset("""notiz notizen note notes bemerkung bemerkungen anmerkung anmerkungen kommentar kommentare comment comments
+    memo hinweis hinweise verwendungszweck zweck purpose text buchungstext beschreibung description währung currency waehrung status quelle source herkunft art typ type stichtag datum date""".split())
 _LETTERS = re.compile(r"[^\W\d_]+")
 
 
@@ -191,6 +243,12 @@ def _value_part(h: Any) -> Optional[int]:
     return min(got) if got else None
 
 
+def _note_head(h: Any) -> bool:
+    """Does this head name what only stands beside a balance (Notiz, Währung, Verwendungszweck)? Then its cells name no account."""
+    words = _LETTERS.findall(h.lower()) if isinstance(h, str) else []
+    return bool(words) and words[0] in _NOTE_HEADS
+
+
 def _account_head(h: Any, below: List[Any], valued: bool, told: bool = False) -> bool:
     """Does this head name the column of the accounts' names (Konto, Account, Bezeichnung)? Only over cells that are text:
     below "Girokonto" stand that account's balances -- each row would be an account named after its amount. Beside a column of
@@ -201,7 +259,8 @@ def _account_head(h: Any, below: List[Any], valued: bool, told: bool = False) ->
     filled = [c for c in below if c is not None and str(c).strip()]
     bare = lambda c: not isinstance(c, bool) and (isinstance(c, int) or isinstance(c, float) and c.is_integer()
                                                   or isinstance(c, str) and c.strip().isascii() and c.strip().isdigit())
-    plain = any(w in ("konto", "kontonummer", "account") for w in _LETTERS.findall(h.lower()))
+    words = _LETTERS.findall(h.lower())                  # (never "Konto Kinder": an account's own name, its balances below)
+    plain = any(w in ("konto", "kontonummer", "account") for w in words) and all(w in ("konto", "kontonummer", "account", "nr", "nummer", "no", "number", "id") for w in words)
     return bool(filled) and (sum(1 for c in filled if _is_text(c)) * 2 >= len(filled)
                              or (valued or told and plain) and all(bare(c) for c in filled))
 
@@ -263,6 +322,20 @@ def _is_text(v: Any) -> bool:
     return isinstance(v, str) and v.strip() != "" and parse_number(v) is None and parse_date_cell(v) is None
 
 
+def _one_day(rows: List[List[Any]]) -> List[Tuple[int, List[Tuple[int, Tuple[str, str]]]]]:
+    """The head of a table of one day -- the accounts' names, beside them their balances under the date --: its line and the date's
+    column, as balances_from_rows notes such lines; [] where the table is no such one."""
+    dated = [(i, j) for i, r in enumerate(rows) for j, c in enumerate(r) if parse_date_cell(c)]
+    if len(dated) != 1:
+        return []
+    i, j = dated[0]
+    below = [r for r in rows[i + 1:] if r[j] is not None and str(r[j]).strip()]
+    if any(c is not None and str(c).strip() and not _is_text(c) for k, c in enumerate(rows[i]) if k != j) or not below \
+            or not all(parse_number(r[j]) is not None and any(_is_text(c) for k, c in enumerate(r) if k != j) for r in below):
+        return []
+    return [(i, [(j, parse_date_cell(rows[i][j]))])]
+
+
 def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
     """Kontoname -> {JJJJ-MM: Saldo} (letzter Wert je Monat). Erkennt Matrix (Stichtage in einer Zeile oder Spalte)
     und Langformat (Datum, [Konto], Saldo)."""
@@ -271,6 +344,8 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
     width = max(len(r) for r in rows)
     rows = [list(r) + [None] * (width - len(r)) for r in rows]
     best: Dict[str, Dict[str, Tuple[str, float]]] = {}
+    sign = decimal_sign([c for r in rows for c in r])
+    num = lambda v: parse_number(v, sign)
 
     def put(name: str, mk: str, day: str, v: float):
         cur = best.setdefault(name, {}).get(mk)
@@ -291,19 +366,26 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
         filled = sum(1 for i in range(len(rows)) if rows[i][j] not in (None, "") and str(rows[i][j]).strip())
         if hits and len(hits) * 2 >= filled - 1:
             date_cols.append((j, hits))
+    if not date_rows and sum(len(h) for _, h in date_cols) <= 1:          # one day over one column of balances (Konto;31.12.2025)
+        date_rows = _one_day(rows)
+        date_cols = [] if date_rows else date_cols
     date_rows.sort(key=lambda x: -len(x[1]))
     date_cols.sort(key=lambda x: -len(x[1]))
     if date_rows and (not date_cols or len(date_rows[0][1]) > len(date_cols[0][1])):
         hi, cols = date_rows[0]
+        named = next((j for j, h in enumerate(rows[hi]) if isinstance(h, str) and h.strip().lower() in _NAME_HEADS), None)      # (Konto;Bank;31.01.2025)
         for i in range(hi + 1, len(rows)):
             r = rows[i]
             name_cells = [c for j, c in enumerate(r) if j not in {jj for jj, _ in cols} and _is_text(c)]
             if not name_cells:
                 continue
-            name = str(name_cells[-1]).strip() if len(name_cells) > 1 and all(len(str(c)) < 6 for c in name_cells[:-1]) else str(name_cells[0]).strip()
+            name = str(r[named]).strip() if named is not None and _is_text(r[named]) else str(name_cells[-1]).strip() if len(name_cells) > 1 and all(len(str(c)) < 6 for c in name_cells[:-1]) else str(name_cells[0]).strip()
             n = 0
+            for j, c in enumerate(rows[hi]):             # (a figure under a day that there is not)
+                if num(r[j]) is not None:
+                    _checked_day(c)
             for j, (mk, day) in cols:
-                v = parse_number(r[j])
+                v = num(r[j])
                 if v is not None:
                     put(name, mk, day, v); n += 1
             if n == 0:
@@ -312,6 +394,9 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
     if date_cols:
         dj, hits = date_cols[0]
         first_row = hits[0][0]
+        for r in rows:                                   # (a figure beside a day that there is not)
+            if any(num(c) is not None for j, c in enumerate(r) if j != dj):
+                _checked_day(r[dj])
         header_row = None
         for i in range(first_row - 1, -1, -1):
             if sum(1 for c in rows[i] if _is_text(c)) >= 1:
@@ -329,7 +414,7 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
         if acct_col is None:
             # Spalte mit ueberwiegend Text neben den Stichtagen = Kontoname (Langformat ohne Kopfzeile)
             for j in range(width):
-                if j == dj:
+                if j == dj or _note_head(lower[j]):
                     continue
                 texts = sum(1 for i, _ in hits if _is_text(rows[i][j]))
                 if texts and texts * 2 >= len(hits):
@@ -340,7 +425,7 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
             # named "Kontosaldo" with the last account's balances): the column whose head says balance as a part of a word
             # (Kontosaldo, Endsaldo, Kurswert), else the only one with figures; of several with no head over them the last (no
             # head line); of several under heads none of which says so (Soll, Haben) nobody can tell -- none
-            nums = [j for j in range(width) if j not in (dj, acct_col) and any(parse_number(rows[i][j]) is not None for i, _ in hits)]
+            nums = [j for j in range(width) if j not in (dj, acct_col) and any(num(rows[i][j]) is not None for i, _ in hits)]
             part = {j: _value_part(lower[j]) for j in nums if _value_part(lower[j]) is not None}
             if part:
                 val_col = min(part, key=lambda j: (part[j], j))
@@ -350,11 +435,11 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
                 return {}
         if acct_col is not None and val_col is not None and val_col != dj:
             for i, (mk, day) in hits:
-                v = parse_number(rows[i][val_col])
+                v = num(rows[i][val_col])
                 if v is not None:
                     put(str(rows[i][acct_col] or "").strip(), mk, day, v)
             return {name: {mk: v for mk, (day, v) in m.items()} for name, m in best.items() if m}
-        numeric_cols = [j for j in range(width) if j != dj and sum(1 for i, _ in hits if parse_number(rows[i][j]) is not None) >= 1]
+        numeric_cols = [j for j in range(width) if j != dj and sum(1 for i, _ in hits if num(rows[i][j]) is not None) >= 1]
         if val_col is not None and acct_col is None and val_col in numeric_cols:
             numeric_cols = [val_col]
             header_row = None            # 'Saldo' ist kein Kontoname: eine namenlose Serie
@@ -363,7 +448,7 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
             if numeric_cols:
                 j = numeric_cols[-1]
                 for i, (mk, day) in hits:
-                    v = parse_number(rows[i][j])
+                    v = num(rows[i][j])
                     if v is not None:
                         put("", mk, day, v)
             return {name: {mk: v for mk, (day, v) in m.items()} for name, m in best.items() if m}
@@ -372,7 +457,7 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
             if not name:
                 continue
             for i, (mk, day) in hits:
-                v = parse_number(rows[i][j])
+                v = num(rows[i][j])
                 if v is not None:
                     put(name, mk, day, v)
         return {name: {mk: v for mk, (day, v) in m.items()} for name, m in best.items() if m}
@@ -385,14 +470,19 @@ def balances_from_file(filename: str, data: bytes) -> Tuple[Dict[str, Dict[str, 
     if fn.endswith((".xlsx", ".xlsm")) or data[:2] == b"PK":
         sheets = read_xlsx(data)
         best: Dict[str, Dict[str, float]] = {}
-        best_name = ""
+        best_name, wrong = "", None
         for name, rows in sheets.items():
             try:
                 res = balances_from_rows(rows)
+            except ValueError as e:                      # (said where no other sheet has balances)
+                wrong = wrong or e
+                continue
             except Exception:
                 continue
             if sum(len(v) for v in res.values()) > sum(len(v) for v in best.values()):
                 best, best_name = res, name
+        if wrong is not None and not best:
+            raise wrong
         return best, ([tr("s_blatt_verwendet") % best_name] if best_name else [tr("s_keine_stichtage")])
     for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
         try:

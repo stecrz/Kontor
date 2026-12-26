@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.394 (2026-12-26 06:31)
+- Kontostände aus einer Tabelle: Beträge mit drei Nachkommastellen (0,125) werden nicht mehr als Tausender gelesen; was sich nicht eindeutig lesen lässt, wird mit Grund abgelehnt
+- Kontostände aus einer Tabelle: Spalten mit Notizen gelten nicht mehr als Konten, eine Tabelle mit nur einem Stichtag findet den Kontonamen, ein 31.02. wird beim Namen genannt
+- Assistent: Ein neuer Test pflanzt Befehle in Belege, Notizen und Umsatztexte und lässt ein gehorsames Modell sie ausführen – ohne deinen Klick ändert sich nichts
+
 ## 3.18.393 (2026-12-26 06:10)
 - Kategorisieren: Neuer Reiter „Regeln“ – einmal „Automatisch eintragen“ gedrückt, trägt Kontor die Kategorie einer Gegenpartei künftig selbst ein. Nur wo keine steht, nur in den Bereichen, in denen du sie zugeordnet hast
 - Kategorisieren: Jede Regel zeigt, was sie trifft und eingetragen hat, lässt sich ausschalten und löschen; sie ruht von selbst, sobald ein passender Umsatz eine andere Kategorie hat
