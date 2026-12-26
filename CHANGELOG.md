@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.393 (2026-12-26 06:10)
+- Kategorisieren: Neuer Reiter „Regeln“ – einmal „Automatisch eintragen“ gedrückt, trägt Kontor die Kategorie einer Gegenpartei künftig selbst ein. Nur wo keine steht, nur in den Bereichen, in denen du sie zugeordnet hast
+- Kategorisieren: Jede Regel zeigt, was sie trifft und eingetragen hat, lässt sich ausschalten und löschen; sie ruht von selbst, sobald ein passender Umsatz eine andere Kategorie hat
+- Kategorisieren: Unter „Eingetragen“ ist gekennzeichnet, was eine Regel eingetragen hat – einzeln oder zusammen rückgängig zu machen, danach fasst keine Regel den Umsatz mehr an
+- Assistent: Sag „Bauhaus ist immer Werkzeug“ – die Karte ordnet die offenen Umsätze zu und legt mit deinem Klick gleich die Regel an
+- Assistent: Auf den Karten für Kategorien und Belege läuft ein langer Verwendungszweck nicht mehr unter den Betrag
+
 ## 3.18.392 (2026-12-26 05:59)
 - Entwicklung: Fahrplan mit den zuletzt gemessenen Zeiten bei sehr vielen Umsätzen
 

@@ -30,6 +30,7 @@ import fixtures as F  # noqa: E402
 import mm_bridge  # noqa: E402
 import core  # noqa: E402
 import categorize  # noqa: E402
+import category_rules  # noqa: E402
 import updates  # noqa: E402
 import changelog  # noqa: E402
 from service import App, make_handler  # noqa: E402
@@ -3142,7 +3143,7 @@ class AppTests(_AppBase):
         # gone with the next new transaction, at night, before anyone saw it)
         noted = lambda r: [w for w in r.get("warnings") or [] if "Kategorisieren" in w]
         asked, ask = [], self.app.request_rebuild            # a new report: only when the notes changed, not with every sync meanwhile
-        self.app.request_rebuild = lambda grund="": (asked.append(grund), ask(grund))[1]
+        self.app.request_rebuild = lambda grund="", **k: (asked.append(grund), ask(grund, **k))[1]
         self.addCleanup(self.app.__dict__.pop, "request_rebuild", None)
         MockBridge.state["txs"].append(F.tx("priv.giro", TODAY, -1.5, "Kiosk", "Zeitung", "Lebensmittel"))
         giro["balance"][0][0] = round(giro["balance"][0][0] - 1.5, 2)
@@ -11092,7 +11093,7 @@ class BrowserTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_timeout(400)
                 self.assertEqual(pg.evaluate("location.hash"), "#accounts/positions"); self.assertTrue(pg.query_selector(".kp-table"))
                 pg.click("#nav a[href='#categories']"); pg.wait_for_timeout(400)
-                self.assertEqual(len(pg.query_selector_all("#main .tabs button")), 4)          # Offen, Auffällig, Regeln für MoneyMoney, Eingetragen
+                self.assertEqual(len(pg.query_selector_all("#main .tabs button")), 4)          # Offen, Auffällig, Regeln, Eingetragen
                 # Bilanz: Positionen/Gruppen, inaktive, Konto-Klick -> Verlauf
                 pg.click("#nav a[href='#balance']"); pg.wait_for_selector("tr.pos")
                 self.assertIn("Zahlungsmittel", pg.query_selector("#main").inner_text())
@@ -22313,6 +22314,95 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 b.close()
         finally:
             self._close(d, app, srv)
+
+
+class CategoryRulesBrowserTest(unittest.TestCase):
+    """Kategorisieren -> Regeln in the browser: a proposal confirmed by holding its button, what it entered opened from the rule and
+    taken back, the rule off and on, resting over another category (named on the overview) and let go on, deleted -- on the Mac and,
+    narrow, without anything wider than the screen."""
+
+    def test_a_rule_from_proposal_to_deleted(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service
+        d = tempfile.mkdtemp(prefix="kontor-kr-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+
+        def settle():
+            for _ in range(4):
+                with app.rebuild_cv:
+                    app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=60)
+                self.assertTrue(app.writing_done())
+        app.rebuild_report(wait=True)
+        shop = sorted(t.id for t in app.ledger.txs if t.name == "Baumarkt")
+        self.assertEqual(service.assign_categories(app, shop[:2], "Vermietung / Parkweg / Hausgeld")["mm"]["written"], 2)
+        settle()
+        shown = lambda: {t["id"]: t.get("categoryPath") or "" for t in MockBridge.state["txs"] if t["name"] == "Baumarkt"}
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("dialog", lambda q: q.accept())
+                pg.goto("http://127.0.0.1:%d/#categories/rules" % srv.server_address[1])
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                # what it would enter is shown before -- a short click does nothing yet, held it runs
+                pg.click(".rv .kr-more"); pg.wait_for_selector(".rv .kz-tx tbody tr")
+                self.assertEqual(len(pg.query_selector_all(".rv .kz-tx tbody tr")), len(shop) - 2)
+                pg.click(".rv-auto"); pg.wait_for_timeout(200)
+                self.assertEqual(sum(1 for c in shown().values() if c), 2)
+                pg.click(".rv-auto", delay=HELD); pg.wait_for_selector(".kr .kr-off"); settle()
+                self.assertEqual(set(shown().values()), {"Vermietung\\Parkweg\\Hausgeld"})
+                pg.evaluate("loadAll().then(() => route())"); pg.wait_for_selector(".kr-seen")
+                self.assertIn(str(len(shop) - 2), pg.inner_text(".kr-seen")); self.assertFalse(pg.query_selector(".rv"))
+                # its entries, one taken back: empty again, and it stays so
+                pg.click(".kr-seen"); pg.wait_for_selector("#kw-rule")
+                self.assertEqual(len(pg.query_selector_all(".kw-table tbody tr")), len(shop) - 2)
+                gone = int(pg.get_attribute(".kw-sel >> nth=0", "data-id")); pg.check(".kw-sel >> nth=0"); pg.click("#kw-undo", delay=HELD); until(pg, "!$('#kw-undo') || $('#kw-undo').disabled")
+                settle(); app.request_rebuild("again"); settle()
+                self.assertIn(shown()[gone], ("", "Unkategorisiert"))
+                pg.wait_for_selector("#kw-rule"); pg.click("#kw-rule"); pg.wait_for_selector("#kw-rule", state="detached")
+                until(pg, "document.querySelectorAll('.kw-table tbody tr').length === %d" % (len(shop) - 1))          # (yours, too)
+                # another category for one of them: the rule rests, the overview says so; let go on
+                service.assign_categories(app, [gone], "Wohnen / Miete"); settle()
+                pg.evaluate("location.hash = '#overview'"); pg.evaluate("loadAll().then(() => route())")
+                until(pg, "!!document.querySelector('#main [href=\"#categories/rules\"], #main [data-next=\"#categories/rules\"]')")
+                pg.evaluate("location.hash = '#categories/rules'"); pg.wait_for_selector(".kr .kr-go")
+                pg.click(".kr .kr-more"); pg.wait_for_selector(".kr .kz-tx tbody tr"); self.assertIn("Miete", pg.inner_text(".kr .kz-tx tbody"))
+                pg.click(".kr-go"); pg.wait_for_timeout(200); self.assertTrue(pg.query_selector(".kr-go"))          # (held, as all that may enter many)
+                pg.click(".kr-go", delay=HELD); pg.wait_for_selector(".kr-go", state="detached"); settle()
+                self.assertEqual(shown()[gone], "Wohnen\\Miete")
+                # off: a new booking is not entered -- shown is what it would enter once it is on again; held, it does; then away
+                pg.click(".kr-off"); pg.wait_for_selector(".kr.off .kr-on"); self.assertFalse(category_rules.listed(service.categorize.load(store))[0]["on"])
+                new = F.tx("priv.giro", TODAY, -33.5, "Baumarkt", "Farbe", ""); MockBridge.state["txs"].append(new)
+                app.do_run(False, True); settle()
+                pg.evaluate("loadAll().then(() => route())"); pg.wait_for_selector(".kr.off .kr-more"); pg.click(".kr .kr-more")
+                pg.wait_for_selector(".kr .kz-tx tbody tr"); self.assertEqual((len(pg.query_selector_all(".kr .kz-tx tbody tr")), shown()[new["id"]]), (1, ""))
+                pg.click(".kr-on", delay=HELD); pg.wait_for_selector(".kr:not(.off)"); settle(); self.assertTrue(category_rules.listed(service.categorize.load(store))[0]["on"])
+                self.assertEqual(shown()[new["id"]], "Vermietung\\Parkweg\\Hausgeld")
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(200)
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                # the assistant's card of the same kind: what the rule matches is said; a long text ends before the amount (category, receipt)
+                said = pg.evaluate("""() => { const row = {label: '2026-10-27', text: 'Abschlag Strom Oktober Vertrag 4711 Kunde 0815', new: -63}, box = document.createElement('div');
+                    box.style.width = '340px'; document.body.append(box);
+                    const cards = [{kind: 'category', title: 'x', category: 'Wohnen / Strom', count: 1, sum: -63, state: 'queued', rows: [row], always: {name: 'Stadtwerke', more: true, iban: '', words: ['strom'], sign: 0, areas: ['Privat']}},
+                                   {kind: 'receipt', title: 'x', state: 'queued', rows: [row]}];
+                    const got = cards.map(c => { box.innerHTML = asEntry(c, true); const r = q => box.querySelector(q).getBoundingClientRect();
+                        return [r('.as-e-zw > div').right <= r('.as-e-tc td.num').left + 1, (box.querySelector('.as-e-always') || {}).textContent || '']; }); box.remove(); return got; }""")
+                self.assertEqual([g[0] for g in said], [True, True]); self.assertIn("„Stadtwerke“", said[0][1]); self.assertIn("„strom“", said[0][1])
+                pg.click(".kr-del"); pg.wait_for_selector(".kr", state="detached"); settle()
+                self.assertEqual(category_rules.listed(service.categorize.load(store)), [])
+                self.assertEqual(sum(1 for c in shown().values() if c.endswith("Hausgeld")), len(shop))          # (what it entered stays)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close(); shutil.rmtree(d, ignore_errors=True)
 
 
 class CategorizePeriodBrowserTest(unittest.TestCase):
