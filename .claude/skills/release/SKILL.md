@@ -29,7 +29,8 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
    - `--by` einmal je Klon: Modell und Link dieser Sitzung aus den Hinweisen der Sitzung (keine E-Mail, kein `Co-Authored-By`).
    - Während der Arbeit beliebig oft nur prüfen: `python3 .claude/tools/release.py --check [--tests …]`. Der Wert von `--tests`
      wird geteilt wie in einer Shell – mehrere Tests in einfachen Anführungszeichen:
-     `--tests "tests/test_e2e.py -k 'drawer or sheet'"`.
+     `--tests "tests/test_e2e.py -k 'drawer or sheet'"`. Nie `test_click_paths` ganz (geht jeden je gefundenen Fall durch, gut 40 min, nach jeder fremden
+     Version von vorn; GitHub läuft es bei jedem Push): einzelne Fälle vorher mit `KONTOR_FUZZ_SEED=21,22`.
    - „Prüfung läuft noch“ (Ausgang 5): denselben Befehl erneut – die Prüfung läuft im Hintergrund weiter. Haben andere Chats
      inzwischen veröffentlicht: ebenso – sie läuft zu Ende, danach prüft das Skript nur nach, was die neuen Versionen mitberühren (dauert das zu lange: kurz, in Minuten);
      keine eigene Schleife oder Wiederholung von Hand. Wurde der Aufruf

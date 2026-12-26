@@ -536,6 +536,8 @@ DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [.
     else if (th.classList.contains('plan') && !th.title.startsWith(t('plan'))) out.push(k + ' (Plan): ' + th.title.slice(0, 80));
     else if (day && k === D.actual_until.slice(0, 4) && !th.title.includes(FDS(day))) out.push(k + ' ohne Stand: ' + th.title.slice(0, 80));
   }
+  const at = ths.findIndex(th => th.dataset.key === D.plan_running);          // the running month as planned: right beside what is booked of it
+  if (at >= 0 && (at === 0 || ths[at - 1].dataset.key !== D.actual_until || !ths[at].classList.contains('plan'))) out.push(D.plan_running + ' nicht neben ' + D.actual_until);
   return out; })()"""
 # Cashflow, Planung: the ✱ at the change in cash and in net worth stands exactly where the column's differences to the balance sheet
 # do not add up to nothing (money on its way within a year, +100 then −100: none) -- as the cells' columns are drawn (cols())
@@ -1305,6 +1307,14 @@ class Walk:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
                     self.do_tax_row(random.Random("tax row way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.kind not in ("empty", "demo") and len(self.problems) < 8 and random.Random("setting %d %d" % (self.c.seed, self.n)).random() < 0.06:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_setting(random.Random("setting way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -3397,11 +3407,46 @@ class Walk:
                 if self.js(self.PLAN_NOW) != before:
                     self.problem("Planung: Rückgängig stellt nicht her, was vorher galt")
                 changed = False
+        own = random.Random("plan cell %d %d" % (self.c.seed, self.n))          # (a stream of its own: the case's steps stay as they were)
+        if own.random() < 0.4 and self.plan_cell(own):
+            changed = True
         if changed:
             self.snaps.clear(); self.latest.clear()          # (what the pages show has changed, as after "Sync")
             if self.ref:
                 self.ref["stale"] = True
         self.settle()
+
+    def plan_cell(self, rnd):
+        """A value of its own in a cell of the table (double click), often in the running month as planned: the service holds it under its
+        month, the cell shows it -- in the running month what is booked where that is more -- and the actual column stays. -> changed"""
+        run = self.js("B() && B().plan_running")
+        cells = self.js("""run => $$('#main .ptable td.plan.editable[data-month]').filter(e => e.getClientRects().length).map(e => { const r = e.closest('tr');
+            return {key: r.dataset.key, cat: r.dataset.cat ?? null, m: e.dataset.month, run: e.dataset.month === run}; })""", run)
+        if not run or not cells:
+            return False
+        c = rnd.choice([x for x in cells if x["run"]] or cells) if rnd.random() < 0.6 else rnd.choice(cells)
+        v, before = rnd.choice([-1, 1]) * rnd.randint(1, 4000), self.js(self.PLAN_NOW)
+        self.note("Planwert %s%s, %s: %s" % (c["key"], " › " + c["cat"] if c["cat"] is not None else "", c["m"], v))
+        self.count["Planwert in der Zelle"] = self.count.get("Planwert in der Zelle", 0) + 1
+        at = "([k, cat, m]) => $$('#main .ptable td.plan.editable[data-month]').find(e => { const r = e.closest('tr'); return r.dataset.key === k && (r.dataset.cat ?? null) === cat && e.dataset.month === m; })"
+        cell, actual = [c["key"], c["cat"], c["m"]], "m => B().cashflow.sums[m].bank"
+        was = self.js(actual, run[:-1])
+        td = self.pg.evaluate_handle(at, cell).as_element()
+        td.scroll_into_view_if_needed(); td.evaluate("e => e.dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
+        self.pg.keyboard.type(str(v)); self.pg.keyboard.press("Enter")
+        if self.plan_saved(before, "Planwert") == "asked":
+            self.pg.locator(".dlg button[data-v='replace']").click(); self.plan_saved(before, "Planwert")
+        got = self.js("([k, cat, m]) => { const r = ((B().plan || {}).rows || {})[k] || {}, x = cat === null ? r : (r.categories || {})[cat] || {}; return (x.amounts || {})[m]; }", [c["key"], c["cat"], c["m"][:7]])
+        if got is None or abs(abs(got) - abs(v)) > 0.005:
+            self.problem("Planung: Planwert %s nicht gespeichert, sondern %s" % (v, got))
+        elif c["run"]:
+            shown = self.js("a => { const e = (%s)(a); return e ? numIn(e.dataset.plan) : null; }" % at, cell)
+            if shown is not None and abs(shown - got) > 0.005:
+                self.problem("Planung: der laufende Monat plant %s statt %s" % (shown, got))
+        if self.js(actual, run[:-1]) != was:
+            self.problem("Planung: ein Planwert ändert den gebuchten Stand")
+        self.settle()
+        return self.js(self.PLAN_NOW) != before
 
     def do_booked(self, rnd):
         """Auto-Buchungen open while a sync of its own books or finds something (a loan payment came in): the page shows that
@@ -4114,6 +4159,38 @@ class Walk:
             self.ref["stale"] = True                     # ... and what a reference points to may be gone
         if self.settle():
             self.check()
+
+    def do_setting(self, rnd):
+        """A setting typed and its page left -- the field still in use, left just before, or confirmed: saved before the next page
+        stands, once; the page that is gone saves nothing more."""
+        self.js("location.hash = '#settings/moneymoney'")
+        if not self.until("S.tab === 'settings' && !!document.querySelector('#e-voll') && !document.querySelector('#main .loading')", 8):
+            return self.problem("Einstellungen, MoneyMoney-Abgleich öffnet nicht")
+        self.settle()
+        stands = lambda: (self.app.config.get("schedule") or {}).get("full_read_days")
+        was, v, key, to = stands(), rnd.randint(2, 60), rnd.choice(["", "Tab", "Enter"]), rnd.choice(["#overview", "#balance", "#settings", "#accounts/rules"])
+        v = v + 1 if v == was else v
+        self.note("Einstellung %s, %s, weiter zu %s" % (v, key or "im Feld", to))
+        self.js("""(() => { const a0 = window.__api1 = api; window.__set = 0; api = (p, b, m, ...r) => { if (p === '/api/config' && m === 'PUT') window.__set++; return a0(p, b, m, ...r); }; })()""")
+        try:
+            box = self.pg.locator("#e-voll"); box.fill(str(v))
+            if key:
+                box.press(key)
+            self.js("h => go(h)", to)
+            if not self.until("h => location.hash === h && !document.querySelector('#e-voll') && !document.querySelector('#main .loading')", 20, to):
+                return self.problem("Einstellung geändert, die nächste Seite öffnet nicht")
+            if stands() != v:
+                self.problem("Einstellung beim Verlassen nicht gespeichert: %s statt %s" % (stands(), v))
+            self.pg.wait_for_timeout(400)
+            if self.js("window.__set") != 1:
+                self.problem("Einstellung beim Verlassen %s-mal gespeichert" % self.js("window.__set"))
+        finally:
+            self.js("void (api = window.__api1)")
+        self.count["Einstellung geändert"] = self.count.get("Einstellung geändert", 0) + 1
+        self.snaps.clear(); self.latest.clear()
+        if self.ref:
+            self.ref["stale"] = True
+        self.settle()
 
     def iban_typed(self):
         """A loan's or a counter booking's IBAN typed anew -- in pieces with spaces, in small letters, now and then pasted whole; then a

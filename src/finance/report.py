@@ -3324,8 +3324,40 @@ def plan_model(plan: dict) -> Optional[str]:
     return None
 
 
+# The running month as it is planned: its key with this mark ("2026-12." beside "2026-12", which stays what is booked so far; in
+# the order of months it stands between that and the next). Its amounts are what the month is expected to come to: the plan --
+# or what is booked, once that is more (_due). So it follows every read from MoneyMoney by itself, and nothing counts twice:
+# the plan goes on from the balance of today, only what is still to come of the month is added to it. Beside each amount stands
+# what it is made of: z["plan"]["running"] = {"plan", "booked"}.
+RUN = "."
+
+
+def _due(planned: float, booked: float) -> float:
+    """What is still to come of a month's planned amount: the plan less what is booked -- nothing once as much or more is booked;
+    never against the plan's direction (nothing planned: nothing to come)."""
+    left = round(planned - booked, 2)
+    return max(left, 0.0) if planned > 0 else min(left, 0.0) if planned < 0 else 0.0
+
+
+def _due_parts(planned: List[float], booked: List[float]) -> List[float]:
+    """The same for an amount planned for several categories together (a value of your own for the position, a fixed amount or a
+    budget they share): what is still to come of the whole, each its part by what it lacks itself. One booked beyond its part
+    leaves less for the others -- the whole was planned, not the parts."""
+    rest = _due(round(sum(planned), 2), round(sum(booked), 2))
+    if not rest:
+        return [0.0] * len(planned)
+    each = [_due(p, b) for p, b in zip(planned, booked)]
+    return _round_group([rest * x + 0.0 for x in _shares(each if any(e * rest > 0 for e in each) else planned, rest)])
+
+
+def _set_running(p: dict, mk: str, planned: float, booked: float, rest: float) -> None:
+    """The running month in a row's plan (p; mk: its key): expected = booked + what is still to come."""
+    p["amounts"][mk] = round(booked + rest, 2) + 0.0
+    p["running"] = {"plan": round(planned, 2) + 0.0, "booked": round(booked, 2) + 0.0}
+
+
 def _year_before(mk: str) -> str:
-    return "%04d-%s" % (int(mk[:4]) - 1, mk[5:])
+    return "%04d-%s" % (int(mk[:4]) - 1, mk[5:7])
 
 
 def _year_ago(actual: Dict[str, float], closed: Set[str], planned: Dict[str, float], mk: str) -> Tuple[Optional[float], Optional[str], int]:
@@ -3347,8 +3379,12 @@ def _year_ago(actual: Dict[str, float], closed: Set[str], planned: Dict[str, flo
 def _prev_year_plan(p: dict, actual: Dict[str, float], closed: Set[str], mk: str, average: float, growth: float, i: int) -> float:
     """The plan month mk (the i-th) by the month a year before (_year_ago) and its increase. Where that is not the plain month
     a year before, p["prev"][mk] says what it rests on, for the explanation: {"month", "value", "years": 2} -- the running
-    month's place taken by the year before it --, or {"average": True} -- no such month known: as the average of 12 months
-    plans it (p["base"])."""
+    month's place taken by the year before it --, the same with "years": 1 -- your own value for the running month --, or
+    {"average": True} -- no such month known: as the average of 12 months plans it (p["base"])."""
+    run = p.get("running")
+    if run and _year_before(mk) + RUN in p["amounts"] and abs(run["plan"] - p["proposal"][_year_before(mk) + RUN]) >= 0.005:
+        p.setdefault("prev", {})[mk] = {"month": _year_before(mk), "value": run["plan"], "years": 1}          # (a value of your own for the running month)
+        return run["plan"] * _plan_factor("prev_year", growth, i)
     v, month, years = _year_ago(actual, closed, p["amounts"], mk)
     if v is None:
         p.setdefault("prev", {})[mk] = {"average": True}
@@ -3406,16 +3442,17 @@ def _plan_basis(method: str, hist: List[float], months: List[str], amount: Optio
 
 
 def _plan_factor(method: str, growth: float, i: int) -> float:
-    """The increase of the i-th plan month (0: the first): month by month; prev_year: one year on the month a year before.
+    """The increase of the i-th plan month (0: the first; -1: the running month, none yet): month by month; prev_year: one year on the month a year before.
     (Never below -100 % a year: a month's part of less would be no real number.)"""
     base = 1 + max(growth, PLAN_RATE_MIN) / 100.0
     return base if method == "prev_year" else base ** ((i + 1) / 12.0)
 
 
 def _overrides(cfg: dict, future: List[str]) -> Dict[str, float]:
-    """Your own values of a row or category for plan months (what is no number does not count)."""
+    """Your own values of a row or category for plan months (what is no number does not count; the running month's is kept
+    under its month, as when it was still ahead)."""
     own = cfg.get("amounts") if isinstance(cfg.get("amounts"), dict) else {}
-    return {mk: _plan_num(v) for mk, v in own.items() if mk in future and _plan_num(v) is not None}
+    return {mk: _plan_num(own[mk[:7]]) for mk in future if mk[:7] in own and _plan_num(own[mk[:7]]) is not None}
 
 
 def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], full_months: List[str],
@@ -3426,13 +3463,16 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
     categories that follow it by their share of the last 12 closed months; a budget in MoneyMoney counts for the categories
     beneath it (a budget above several categories when all of them are in this row and planned by budget); a category without
     a budget: the average of 12 months. A value of your own for the position goes to its categories without a value of their
-    own by their suggestion."""
+    own by their suggestion.
+    future may begin with the running month (RUN): planned without an increase, as the first plan month's month before; its
+    amounts are the plan or what is booked, whichever is more -- of what was planned together, together (_due_parts)."""
     key = sec + "/" + z["row"]
     sign = (lambda v: v) if plan_sec(sec, z) == "income" else (lambda v: -abs(v))
     # a fixed or annual amount of an expense is money out, however you write it -- as a budget is (1000 planned +1000, and
     # the month's expenses rose by it); investing and financing go both ways: there the sign you give counts
     outflow = (lambda v: v if v is None else -abs(v) + 0.0) if sec == "expenses" else (lambda v: v)
     closed = set(full_months)
+    first = -1 if future and future[0].endswith(RUN) else 0          # (the running month before the first plan month)
     ov = _overrides(cfg, future)
     method, amount, g = rule["method"], outflow(rule.get("amount")), rule["increase"]
     head = {"method": method, "from": rule["from"], "increase": g, "inc_from": rule["inc_from"]}
@@ -3446,13 +3486,16 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
         basis, info = _plan_basis(method, [was.get(mk, 0.0) for mk in full_months], full_months, amount, bud)
         p = z["plan"] = {"method": method, "amount": amount, "increase_percent_pa": g, "budget": bud,
                          "amounts": {}, "proposal": {}, "overwritten": sorted(ov), "rule": head, "base": info}
-        for i, mk in enumerate(future):
+        for i, mk in enumerate(future, first):
             if method == "prev_year":
                 v = _prev_year_plan(p, z["amounts"], closed, mk, basis, g, i)
             else:
                 v = basis * _plan_factor(method, g, i)
             p["proposal"][mk] = round(v, 2) + 0.0            # (+ 0.0: never −0,00 -- an expense that an increase of −100 % takes to nothing)
             p["amounts"][mk] = ov.get(mk, p["proposal"][mk])
+            if i < 0:
+                b = z["amounts"].get(mk[:7], 0.0)
+                _set_running(p, mk, p["amounts"][mk], b, _due(p["amounts"][mk], b))
         return
     ccfg = cfg.get("categories") if isinstance(cfg.get("categories"), dict) else {}
     cats = []
@@ -3502,7 +3545,7 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
                           "base": c["info"]}
     p = z["plan"] = {"method": method, "amount": amount, "increase_percent_pa": g, "budget": pos_budget, "amounts": {}, "proposal": {},
                      "overwritten": sorted(ov), "rule": head, "cats": len(cats), "own_cats": sum(1 for c in cats if c["own"]), "ignored": []}
-    for i, mk in enumerate(future):
+    for i, mk in enumerate(future, first):
         raw: Dict[int, float] = {}
         for k, c in enumerate(cats):
             m, gr = c["r"]["method"], c["r"]["increase"]
@@ -3518,6 +3561,7 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
             for k, v in zip(ks, _round_group([raw[k] for k in ks])):
                 prop[k] = v
         val = {k: cats[k]["ov"].get(mk, prop[k]) for k in prop}
+        together = [[cats.index(c) for c in members] for members in groups.values()]          # (planned as one amount: running month)
         if mk in ov:                                     # your value of the position: shared by the categories without a value of their own
             free = [k for k in prop if mk not in cats[k]["ov"]]
             if free:
@@ -3528,6 +3572,7 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
                 for k, v in zip(free, _round_group([rest * s + 0.0 for s in _shares(ws, rest)])):
                     val[k] = v
                     cats[k]["d"]["plan"]["from_position"].append(mk)
+                together = [free]
             else:
                 p["ignored"].append(mk)                  # every category has a value of its own: theirs count
         for k, c in enumerate(cats):
@@ -3535,6 +3580,15 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
             c["d"]["plan"]["amounts"][mk] = val[k]
         p["proposal"][mk] = round(sum(prop.values()), 2)
         p["amounts"][mk] = round(sum(val.values()), 2)
+        if i < 0:
+            booked = [c["d"]["amounts"].get(mk[:7], 0.0) for c in cats]
+            left = {}
+            for ks in together:
+                ks = [k for k in ks if mk not in cats[k]["ov"]]          # (a value of your own stands for itself)
+                left.update(zip(ks, _due_parts([val[k] for k in ks], [booked[k] for k in ks])))
+            for k, c in enumerate(cats):
+                _set_running(c["d"]["plan"], mk, val[k], booked[k], left.setdefault(k, _due(val[k], booked[k])))
+            _set_running(p, mk, p["amounts"][mk], z["amounts"].get(mk[:7], 0.0), sum(left.values()))
 
 
 PLAN_NEAR = 1.0        # euro: an account this near its calculation follows it to the cent (rounding, a booking's day)
@@ -3841,6 +3895,7 @@ def _with_vat(sections: List[dict], rows: Set[Tuple[str, str]], future: List[str
     over), growing as the payments do -- what comes in with the rent goes out to the tax office. Also after the calculation's
     sale or last month, as long as the payments are planned: nothing is left of either. A month of your own stays."""
     paid = [z for s in sections for z in s["rows"] if (z.get("lbl") or [""])[0] == "pos_vat" and any((z.get("plan") or {}).get("amounts", {}).values())]
+    paid = [z for z in paid if any(v for mk, v in z["plan"]["amounts"].items() if not mk.endswith(RUN))]          # (what is booked this month is no plan)
     if not paid or not full_months:
         return
     p = max(paid, key=lambda z: abs(sum(z["plan"]["amounts"].values())))["plan"]
@@ -3858,6 +3913,11 @@ def _with_vat(sections: List[dict], rows: Set[Tuple[str, str]], future: List[str
                 z["plan"]["proposal"][mk] = v
                 if mk not in own:
                     z["plan"]["amounts"][mk] = v
+            for mk in [m for m in z["plan"]["proposal"] if m.endswith(RUN)]:          # the running month: planned with that VAT, too (what is booked holds it), no increase
+                v, b = round(z["plan"]["proposal"][mk] + each, 2), z["amounts"].get(mk[:7], 0.0)
+                z["plan"]["proposal"][mk] = v
+                if mk not in own:
+                    _set_running(z["plan"], mk, v, b, _due(v, b))
             z["plan"]["vat"] = round(each, 2)
 
 
@@ -3898,6 +3958,10 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         y, m = add_months(date(y, m, 1), 1)
         future.append("%04d-%02d" % (y, m))
     dataset["plan_months"] = future
+    # the running month as planned (RUN): before the first plan month, on what is booked so far
+    run = cur + RUN
+    span = [run] + future
+    dataset["plan_running"] = run
     sektionen = dataset["cashflow"]["sections"]
     rows_b = dataset["balance"]["rows"]
     leaf_rows = [r for r in rows_b if not r["group"]]
@@ -3933,7 +3997,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         name = str(im.get("name") or "Immobilie")           # (in the rows' names, the keys of your planning; shown: lbl)
         shown = str(im.get("name") or tr("immobilie"))
         rent = reihen.get("rent", {})
-        costs = {mk: reihen.get("costs", {}).get(mk, 0.0) + reihen.get("reserve", {}).get(mk, 0.0) for mk in future}
+        costs = {mk: reihen.get("costs", {}).get(mk, 0.0) + reihen.get("reserve", {}).get(mk, 0.0) for mk in [cur] + future}
         # the property's own rows (its categories, classify: objekt) take the calculation; without actual figures new rows
         for sec_name, row, series, key in (("income", "%s · Miete" % name, rent, "cf_objekt_miete"), ("expenses", "%s · Kosten" % name, costs, "cf_objekt_kosten")):
             has_rows = any(z.get("property_name") == name for z in sec_by_name[sec_name]["rows"])
@@ -3974,6 +4038,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     # a value you set yourself -- the plan goes on from what the account shows, with the calculation's terms (3.17.87; before, the
     # planned debt and value jumped to the calculation's in the first plan month, a change of net worth nobody had).
     now = {u: by_uuid[u]["amounts"].get(ist[-1]) for u in set(immo_loans) | set(immo_wert) if u in by_uuid}
+    calc_loans = dict(immo_loans)                         # as calculated: carried on again once the running month's rate is known (2.)
     for u in list(immo_loans):
         if now.get(u) is not None:
             immo_loans[u] = _from_actual_debt(immo_loans[u], now[u], ist[-1], future, by_uuid[u]["amounts"])
@@ -4009,18 +4074,20 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
 
     # 0b. Ereignisse: Zeilen anlegen
     event_moves: Dict[str, List[Tuple[Optional[str], Optional[str], float]]] = defaultdict(list)   # mk -> [(von, nach, betrag)]
+    run_moves: List[Tuple[Tuple[str, str], Optional[str], Optional[str], float]] = []              # the running month's: with their row
+    event_accounts: Dict[Tuple[str, str], Set[str]] = defaultdict(set)                             # an event's row -> the accounts it moves money to or from
     liquid_ids = {r["id"] for r in leaf_rows if r["role"] == "cash"}
     event_rows: Dict[Tuple[str, str], Dict[str, float]] = {}
     event_lbl: Dict[str, list] = {}                # the row of an event (the key of your planning) -> how it is shown in your language
     counted: List[dict] = []                       # the events that count, each with its plan months (marked in the page's outlook)
     for ev in events:
         betrag = _plan_num(ev.get("amount")) or 0.0
-        months_ = _event_months(ev, future)
+        months_ = _event_months(ev, [cur] + future)
         if not betrag or not months_:
             continue
         art = ev.get("kind") or "reallocation"
         text = str(ev.get("text") or "").strip()
-        counted.append({"id": str(ev.get("id") or ""), "text": text, "kind": art, "amount": round(betrag, 2), "recurrence": ev.get("recurrence") or "once", "months": months_})
+        counted.append({"id": str(ev.get("id") or ""), "text": text, "kind": art, "amount": round(betrag, 2), "recurrence": ev.get("recurrence") or "once", "months": [run if mk == cur else mk for mk in months_]})
         zeile = ("Ereignis: " + text) if text else "Ereignis"
         event_lbl[zeile] = ["cf_ereignis", text] if text else ["cf_ereignis_ohne"]
         von = resolve_ref(ev.get("date_from"))
@@ -4035,6 +4102,8 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         von_liq = von is None or von in liquid_ids
         nach_liq = nach is None or nach in liquid_ids
         for mk in months_:
+            if mk == cur:
+                continue
             if not von_liq and von in by_uuid:
                 event_moves[mk].append((von, None, betrag))
             if not nach_liq and nach in by_uuid:
@@ -4045,13 +4114,42 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             sec = "financing" if orow.get("role") == "liabilities" else "investing"
             key = (sec, zeile)
             event_rows.setdefault(key, {})
+            event_accounts[key].add(other)
             for mk in months_:
                 event_rows[key][mk] = event_rows[key].get(mk, 0.0) + (-betrag if von_liq else betrag)
+            if cur in months_:
+                run_moves.append((key, None if von_liq else von, None if nach_liq else nach, betrag))
     for (sec, zeile), vals in event_rows.items():
         sek = sec_by_name[sec]
         sek["rows"].append({"row": zeile, "group": "Geplante Ereignisse", "account": None, "kind": "event", "lbl": event_lbl[zeile],
                               "glbl": ["cf_g_ereignisse"], "nw": sec in ("income", "expenses"), "amounts": {mk: 0.0 for mk in ist}, "synthetic": True})
         fixed_rows[(sec, zeile)] = (vals, "event")
+
+    def in_running(z: dict, planned: float) -> float:
+        """The running month of a row planned as a whole; what is still to come of it."""
+        b = z["amounts"].get(cur, 0.0)
+        _set_running(z["plan"], run, planned, b, _due(planned, b))
+        return still_due(z)
+
+    def still_due(z: dict) -> float:
+        return round(z["plan"]["amounts"][run] - z["amounts"].get(cur, 0.0), 2)
+
+    def rate_running(zins: Optional[dict], tilg: Optional[dict], interest: float, principal: float, owes: float) -> float:
+        """The running month of a loan's two rows (interest and repayment as planned, signed as in the cash flow; owes: the
+        account's balance today); what is still to come of the repayment. Its rate is one payment: paid on the 1st, with the
+        interest charged to the loan on the 31st only, all of it stands as repaid until then -- still to come are the interest
+        and as much less repayment, nothing more leaves the bank. Never more repaid than is owed."""
+        left = in_running(zins, interest) if zins else 0.0
+        if not tilg:
+            return 0.0
+        rest = in_running(tilg, principal)
+        if zins:
+            paid = zins["amounts"].get(cur, 0.0) + tilg["amounts"].get(cur, 0.0)
+            rest = round(_due(round(interest + principal, 2), round(paid, 2)) - left, 2)
+        if owes * (owes - rest) < 0:
+            rest = round(owes, 2)
+        tilg["plan"]["amounts"][run] = round(tilg["amounts"].get(cur, 0.0) + rest, 2) + 0.0
+        return rest
 
     # 1. Planwerte je Zeile: the deepest rule counts, field by field -- the category's, the position's, the area's default
     for sek in sektionen:
@@ -4063,13 +4161,14 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             own = plan_rule(cfg)
             fx = fixed_rows.get((sek["name"], z["row"]))
             if fx:                                       # the loan schedule, an event, a property calculation: theirs
-                ov = _overrides(cfg, future)
+                ov = _overrides(cfg, span)
                 z["plan"] = {"method": fx[1], "amount": None, "increase_percent_pa": 0.0, "budget": None, "amounts": {}, "proposal": {},
                              "overwritten": sorted(ov), "rule": {"method": fx[1], "from": "fixed"}}
-                for mk in future:
-                    v = round(float(fx[0].get(mk, 0.0)), 2)
+                for mk in span:
+                    v = round(float(fx[0].get(mk[:7], 0.0)), 2)
                     z["plan"]["proposal"][mk] = v
                     z["plan"]["amounts"][mk] = ov.get(mk, v)
+                in_running(z, z["plan"]["amounts"][run])
                 continue
             if "method" in own:
                 rule = {"method": own["method"], "from": "position", "amount": own.get("amount")}
@@ -4085,7 +4184,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
                 rule["increase"], rule["inc_from"] = defaults[side]["increase_percent_pa"], "area"
             else:
                 rule["increase"], rule["inc_from"] = growth_default.get(ps, 0.0), "standard"
-            plan_position(z, sek["name"], cfg, rule, future, full_months, budgets, row_of_cat)
+            plan_position(z, sek["name"], cfg, rule, span, full_months, budgets, row_of_cat)
     _with_vat(sektionen, set(immo_rows), future, full_months)
 
     # 2. Darlehensplan
@@ -4095,6 +4194,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         if z.get("account") and (z.get("lbl") or [""])[0] != "cf_einlage_auf":    # a loan paid between your areas: planned with its account below
             loan_groups[z["account"]][z["kind"]] = z
     loan_state: Dict[str, dict] = {}
+    run_debt: Dict[str, float] = {}                      # a property calculation's loan -> what it owes at the end of the running month
     # what applies where the loan plan's or an account's field is empty (the planning shows it in grey): a loan's rate of its
     # booking rule in the first plan month (None: none) and its average payment, or its property's calculation; an account's change
     # in value: the area's return, or its property's calculation (not named: none)
@@ -4106,6 +4206,23 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         name = acc["name"]
         if uuid in immo_loans:
             basis["loans"][uuid] = {"from": "property"}
+            # the running month: the calculation's rate on what was owed before it; the months after it from what is owed once the
+            # rest of that rate is paid
+            tilg, owes = parts.get("repayment"), now.get(uuid)
+            before = round((owes or 0.0) + (tilg["amounts"].get(cur, 0.0) if tilg else 0.0), 2)
+            due_now = (owes or 0.0) < -0.005                 # (nothing owed, or paid off by now: no rate)
+            first = _from_actual_debt(calc_loans[uuid], before, ist[-2], [cur], acc["amounts"]) if due_now and len(ist) > 1 else calc_loans[uuid]
+            v = {}
+            for part in ("interest", "repayment"):
+                z = parts.get(part)
+                v[part] = round(float((first.get(part) or {}).get(cur, 0.0)), 2) if due_now else 0.0
+                if z:
+                    z["plan"]["proposal"][run] = v[part]
+                    v[part] = _overrides(rows_cfg.get("financing/" + z["row"], {}), [run]).get(run, v[part])
+            left = rate_running(parts.get("interest"), tilg, v["interest"], v["repayment"], owes or 0.0)
+            if left and due_now:
+                run_debt[uuid] = round(owes - left, 2)
+                immo_loans[uuid] = _from_actual_debt(calc_loans[uuid], run_debt[uuid], cur, future, dict(acc["amounts"], **{cur: run_debt[uuid]}))
             series = immo_loans[uuid]
             for part, key in (("interest", "interest"), ("repayment", "repayment")):
                 z = parts.get(part)
@@ -4140,8 +4257,8 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         loan_state[uuid] = {"rate": rate, "rates": rates, "payment": payment, "model": lp.get("model", "remaining_debt_monthly"), "kind": kind,
                             "base_set": {str(k): abs(_plan_num(v)) for k, v in (lp.get("base_override") or {}).items() if _plan_num(v) is not None},
                             "repay": tilg, "interest": zins, "name": name,
-                            "ov_t": _overrides(rows_cfg.get("financing/" + tilg["row"], {}), future) if tilg else {},
-                            "ov_z": _overrides(rows_cfg.get("financing/" + zins["row"], {}), future) if zins else {}}
+                            "ov_t": _overrides(rows_cfg.get("financing/" + tilg["row"], {}), span) if tilg else {},
+                            "ov_z": _overrides(rows_cfg.get("financing/" + zins["row"], {}), span) if zins else {}}
 
     # 3. Fortschreibung je Konto
     liq_total = {mk: round(sum((r["amounts"][mk] or 0.0) for r in leaf_rows if r["role"] == "cash"), 2) for mk in ist}
@@ -4175,6 +4292,100 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
 
     plan_rows: Dict[str, Dict[str, float]] = defaultdict(dict)
     einlagen_plan: Dict[str, float] = {}
+
+    def loan_month(uuid: str, st: dict, b: float, yr: int, mo: int) -> Tuple[float, float, float, float]:
+        """A loan's month by its interest model on the balance b before it: which way it is owed (-1: a debt), how much, the
+        interest and the repayment planned (both without a sign)."""
+        # which way it is owed: by the booking rule's kind (liability, else a receivable), else the account's role, else the
+        # balance; past zero (overpaid) no interest and no repayment (decided 2026-11-23)
+        sign = -1.0 if st.get("kind") == "liability" else 1.0 if st.get("kind") else -1.0 if b < 0 else 1.0
+        owed = max(0.0, b * sign)
+        set_base = st["model"] == "yearly_base" and str(yr) in st["base_set"]          # the base of the booking rule for this year
+        # the rate of this month (on the year's base: of its 1 January), as the rule books it -- the plan's own rate, else the rule's
+        rate = _rate_at(st["rates"], date(yr, 1 if st["model"] == "yearly_base" else mo, 1)) if st["rates"] else None
+        rate = st["rate"] if rate is None else rate          # (0 % is a rate too)
+        if st["model"] == "yearly_base":
+            if yr not in year_base[uuid]:
+                year_base[uuid][yr] = b
+            base = st["base_set"][str(yr)] if set_base else max(0.0, year_base[uuid][yr] * sign)
+        else:
+            base = owed
+        # as Kontor books it (rules._interest_of): exactly, then to the cent; on the year's base a twelfth, December the cent
+        # left over (not in a year the debt was paid off for a month) -- the preview and the booking agree to the cent
+        if owed <= 0.005 and not set_base:          # (a base you set applies as set, paid off or not -- as the rule books it)
+            interest = 0.0
+            if mo < 12:
+                off_in[uuid].add(yr)
+        elif st["model"] == "yearly_base":
+            yearly = exact_part(base, rate, 100)
+            per = exact_part(yearly, 1, 12)
+            interest = to_cent(yearly - 11 * per) if mo == 12 and yr not in off_in[uuid] else per
+        else:
+            interest = exact_part(base, rate, 1200)
+        principal = min(max(st["payment"] - interest, 0.0), owed)
+        return sign, owed, interest, principal
+
+    # The running month: the balances stand where they stand today, so only what is still to come of it moves them. An event of
+    # this month is booked under a category (or against the account it moves money to), never under its own name: what one of
+    # them holds beyond its own plan counts as the event, as far as it goes -- each amount once, the largest event first.
+    for uuid, parts in loan_groups.items():
+        z = parts.get("drawdown")
+        if z and uuid in bal and uuid not in immo_loans:
+            bal[uuid] = round(bal[uuid] - still_due(z), 2)
+    for uuid, st in loan_state.items():
+        tilg, zins = st["repay"], st["interest"]
+        paid = tilg["amounts"].get(cur, 0.0) if tilg else 0.0
+        sign, owed, interest, principal = loan_month(uuid, st, round(bal[uuid] + paid, 2), int(cur[:4]), int(cur[5:]))
+        for z, v in ((zins, interest), (tilg, principal)):
+            if z:
+                z["plan"]["proposal"][run] = round(sign * v, 2) + 0.0
+        interest = abs(st["ov_z"][run]) if run in st["ov_z"] else interest
+        principal = min(abs(st["ov_t"][run]), owed) if run in st["ov_t"] else principal
+        bal[uuid] = round(bal[uuid] - rate_running(zins, tilg, round(sign * interest, 2), round(sign * principal, 2), bal[uuid]), 2)
+    bal.update((u, v) for u, v in run_debt.items() if u in bal)
+    for uuid, parts in loan_groups.items():
+        if uuid not in loan_state and uuid not in immo_loans and uuid in bal and parts.get("repayment"):
+            planned = [parts[k]["plan"]["running"]["plan"] if parts.get(k) else 0.0 for k in ("interest", "repayment")]
+            bal[uuid] = round(bal[uuid] - rate_running(parts.get("interest"), parts["repayment"], *planned, bal[uuid]), 2)
+    beyond = _beyond_plan(sektionen, run, cur)
+    shares: Dict[Tuple[str, str], float] = {}            # an event's row -> the part of it still to come
+    for (sec, zeile), vals in sorted(event_rows.items(), key=lambda e: (-abs(e[1].get(cur, 0.0)), e[0])):
+        z = next(x for x in sec_by_name[sec]["rows"] if x["row"] == zeile and x["kind"] == "event")
+        planned = z["plan"]["amounts"][run]
+        if not planned:
+            continue
+        found = [x for x in beyond if x["section"] == sec and x["left"] * planned > 0 and abs(x["left"]) >= EVENT_PART * abs(planned) and (not event_accounts[(sec, zeile)] or x["account"] in event_accounts[(sec, zeile)])]
+        hit = max(found, key=lambda x: abs(x["left"]), default=None)
+        part = 0.0
+        if hit:
+            part = hit["left"] if abs(hit["left"]) < abs(planned) else planned
+            hit["left"] = round(hit["left"] - part, 2)
+            z["plan"]["running"]["as"] = hit["name"]
+        z["plan"]["running"]["booked"] = round(part, 2) + 0.0
+        z["plan"]["amounts"][run] = round(planned - part, 2) + 0.0
+        shares[(sec, zeile)] = (planned - part) / planned
+    for key, von, nach, betrag in run_moves:
+        left = round(betrag * shares.get(key, 0.0), 2)
+        if von in bal:
+            bal[von] = round(bal[von] - left, 2)
+        if nach in bal:
+            b = bal[nach]
+            bal[nach] = 0.0 if b < 0 < b + left else round(b + left, 2)
+    for z in inv_rows + counter_rows:
+        left = still_due(z)
+        if z.get("account") in bal and (z["kind"] in ("account", "category", "payback") or z in counter_rows):
+            bal[z["account"]] = round(bal[z["account"]] - left, 2)
+        elif z["kind"] == "external" and not z["nw"]:
+            einlagen_plan[run] = einlagen_plan.get(run, 0.0) - left
+    for uuid, (bid, anteil) in fremd_link.items():
+        src = (fremd_nw or {}).get(bid) or {}
+        if uuid in bal and run in src:
+            bal[uuid] = exact_part(float(src[run]), anteil)
+    for uuid in bal:
+        if by_uuid[uuid]["role"] != "cash":
+            plan_rows[uuid][run] = bal[uuid]
+        if cur.endswith("-12"):
+            year_base[uuid][int(cur[:4]) + 1] = bal[uuid]
     for mk in future:
         yr, mo = int(mk[:4]), int(mk[5:])
         # Ereignisse: Umschichtungen zwischen Konten (vor den Zinsen des Monats)
@@ -4195,33 +4406,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         # Darlehen mit Zinsmodell
         for uuid, st in loan_state.items():
             b = bal[uuid]
-            # which way it is owed: by the booking rule's kind (liability, else a receivable), else the account's role, else the
-            # balance; past zero (overpaid) no interest and no repayment (decided 2026-11-23)
-            sign = -1.0 if st.get("kind") == "liability" else 1.0 if st.get("kind") else -1.0 if b < 0 else 1.0
-            owed = max(0.0, b * sign)
-            set_base = st["model"] == "yearly_base" and str(yr) in st["base_set"]          # the base of the booking rule for this year
-            # the rate of this month (on the year's base: of its 1 January), as the rule books it -- the plan's own rate, else the rule's
-            rate = _rate_at(st["rates"], date(yr, 1 if st["model"] == "yearly_base" else mo, 1)) if st["rates"] else None
-            rate = st["rate"] if rate is None else rate          # (0 % is a rate too)
-            if st["model"] == "yearly_base":
-                if yr not in year_base[uuid]:
-                    year_base[uuid][yr] = b
-                base = st["base_set"][str(yr)] if set_base else max(0.0, year_base[uuid][yr] * sign)
-            else:
-                base = owed
-            # as Kontor books it (rules._interest_of): exactly, then to the cent; on the year's base a twelfth, December the cent
-            # left over (not in a year the debt was paid off for a month) -- the preview and the booking agree to the cent
-            if owed <= 0.005 and not set_base:          # (a base you set applies as set, paid off or not -- as the rule books it)
-                interest = 0.0
-                if mo < 12:
-                    off_in[uuid].add(yr)
-            elif st["model"] == "yearly_base":
-                yearly = exact_part(base, rate, 100)
-                per = exact_part(yearly, 1, 12)
-                interest = to_cent(yearly - 11 * per) if mo == 12 and yr not in off_in[uuid] else per
-            else:
-                interest = exact_part(base, rate, 1200)
-            principal = min(max(st["payment"] - interest, 0.0), owed)
+            sign, owed, interest, principal = loan_month(uuid, st, b, yr, mo)
             if st["interest"]:
                 st["interest"]["plan"]["proposal"][mk] = round(sign * interest, 2)
                 if mk in st["ov_z"]:
@@ -4283,7 +4468,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
                 plan_rows[uuid][mk] = bal[uuid]
 
     # Summen je Monat (Ist + Plan)
-    all_months = ist + future
+    all_months = ist + span
     sums: Dict[str, Dict[str, float]] = {}
 
     def val_of(z, mk):
@@ -4314,6 +4499,16 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     einl_cum = 0.0
     for mk in ist:                                  # bank balance at the end of the month, as in the balance sheet (money in transit too)
         sums[mk]["bank"] = liq_total[mk]
+    # the running month: today's bank balance and net worth, and what is still to come
+    rest = {k: round(sums[run][k] - sums[cur][k], 2) for k in ("cash_change", "net_worth_delta")}
+    liq_prev = liq_plan[run] = sums[run]["bank"] = round(liq_prev + rest["cash_change"], 2)
+    einl_cum += einlagen_plan.get(run, 0.0)
+    nw_plan[run] = round(liq_prev + sum(plan_rows[u][run] for u in plan_rows) + einl_cum, 2)
+    bew = round(nw_plan[run] - nw_prev - rest["net_worth_delta"], 2)
+    if abs(bew) >= 0.005:
+        sums[run]["valuation"] = round(sums[run]["valuation"] + bew, 2)
+        sums[run]["net_worth_delta"] = round(sums[run]["net_worth_delta"] + bew, 2)
+    nw_prev = nw_plan[run]
     for mk in future:
         liq_prev = round(liq_prev + sums[mk]["cash_change"], 2)
         liq_plan[mk] = liq_prev
@@ -4334,7 +4529,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             role = r["role"]
             members = [x for x in leaf_rows if x["role"] == role]
             werte = {}
-            for mk in future:
+            for mk in span:
                 if role == "cash":
                     werte[mk] = liq_plan[mk]
                 else:
@@ -4342,23 +4537,47 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             proj_rows.append({"id": r["id"], "name": r["name"], "depth": 0, "group": True, "role": role, "amounts": werte})
         elif r["role"] != "cash" and not r.get("inactive"):
             proj_rows.append({"id": r["id"], "name": r["name"], "depth": 1, "group": False, "role": r["role"],
-                              "amounts": {mk: plan_rows[r["id"]][mk] for mk in future}})
+                              "amounts": {mk: plan_rows[r["id"]][mk] for mk in span}})
     if any(einlagen_plan.values()):
         proj_rows.append({"id": "contributions", "name": "Einlagen/Entnahmen Beteiligungen (kumuliert, Plan)", "depth": 1, "group": False, "role": "participations",
-                          "amounts": {mk: round(einl_cum_at(einlagen_plan, future, mk), 2) for mk in future}})
+                          "amounts": {mk: round(einl_cum_at(einlagen_plan, future, mk), 2) for mk in span}})
 
     # A planned figure that is no number any more (an amount beyond every range, grown month by month past what a number
     # holds): no plan at all -- the caller plans the area without these settings and says so. Every row's plan adds into its
     # section's sum, every account's projected balance into the net worth: checking those checks them all.
-    if not all(_finite(v) for mk in future for v in list(sums[mk].values()) + [nw_plan[mk], liq_plan[mk]]):
+    if not all(_finite(v) for mk in span for v in list(sums[mk].values()) + [nw_plan[mk], liq_plan[mk]]):
         raise ValueError(tr("s_plan_zahlen"))
     dataset["balance"]["projection"] = {"rows": proj_rows, "cash": liq_plan, "net_worth": nw_plan}
     dataset["figures"] = kennzahlen(dataset, plan, liq_total, full_months)
-    dataset["plan_figures"] = plan_figures(dataset, future, liq_total[ist[-1]], ist[-1])
+    dataset["plan_figures"] = plan_figures(dataset, future, liq_total[cur], cur)
     dataset["plan"] = plan_settings(plan)
     dataset["plan_notes"] = plan_notes
     dataset["plan_events"] = counted
     return dataset
+
+
+# what a category holds beyond its plan counts as (a part of) a planned event's payment from this part of its amount on: less is
+# an ordinary month that came out a little dearer, not the first instalment
+EVENT_PART = 0.1
+
+
+def _beyond_plan(sections: List[dict], run: str, cur: str) -> List[dict]:
+    """What the running month's categories (a row without: the row) hold beyond their plan: section, name, the account it is
+    booked against, the amount ("left", with its sign) -- for the events planned for this month (apply_plan)."""
+    out = []
+    for sek in sections:
+        for z in sek["rows"]:
+            if z["kind"] == "event":
+                continue
+            dets = [d for d in z.get("details") or [] if (d.get("plan") or {}).get("running")]
+            if abs(sum(d["plan"]["running"]["plan"] for d in dets) - z["plan"]["running"]["plan"]) >= 0.005:          # (planned as a whole: a loan's rate, a calculation)
+                dets = []
+            for x, name in [(d, d.get("category") or "") for d in dets] or [(z, "")]:
+                r = x["plan"]["running"]
+                over = round(r["booked"] - (r["plan"] if r["plan"] * r["booked"] > 0 else 0.0), 2)
+                if over * r["booked"] > 0:
+                    out.append({"section": sek["name"], "name": name or z["row"], "account": z.get("account"), "left": over})
+    return out
 
 
 def _finite(v: Any) -> bool:
@@ -4399,9 +4618,10 @@ def plan_settings(plan: dict) -> dict:
 
 def plan_figures(dataset: dict, future: List[str], cash: float, cash_month: str) -> dict:
     """The plan's key figures over its next 12 months: savings rate = surplus ÷ income; interest burden = interest paid on loans
-    (financing) ÷ income; runway = the bank balance at the end of the running month ÷ the planned average fall of the bank
-    balance per month (None: it does not fall); below_zero = the first of these months whose planned bank balance is below
-    zero, with it (None: none, or it is so already); lowest_cash = the lowest planned bank balance of the whole plan."""
+    (financing) ÷ income; runway = the bank balance expected at the end of the running month ÷ the planned average fall of the
+    bank balance per month (None: it does not fall); below_zero = the first of these months, the running one before them, whose
+    planned bank balance is below zero, with it (None: none, or it is so already: cash, today's); lowest_cash = the lowest
+    planned bank balance of the whole plan, the end of the running month with it."""
     sums = dataset["cashflow"]["sums"]
     nxt = future[:12]
     fin = [z for sek in dataset["cashflow"]["sections"] if sek["name"] == "financing" for z in sek["rows"] if z["kind"] == "interest"]
@@ -4409,15 +4629,18 @@ def plan_figures(dataset: dict, future: List[str], cash: float, cash_month: str)
     surplus = round(sum(sums[mk]["operating"] for mk in nxt), 2)
     interest = round(-sum((z.get("plan") or {}).get("amounts", {}).get(mk, 0.0) for z in fin for mk in nxt), 2)
     change = round(sum(sums[mk]["cash_change"] for mk in nxt) / len(nxt), 2) if nxt else 0.0
-    runway = None if change > -0.005 else 0.0 if cash <= 0 else round(cash / -change, 1)
-    planned = dataset["balance"]["projection"]["cash"]
-    below = next((mk for mk in nxt if planned[mk] < -0.005), None) if cash > 0.005 else None      # (below zero already: nothing new to say)
+    run = cash_month + RUN
+    planned = dict(dataset["balance"]["projection"]["cash"])
+    planned[cash_month] = planned.pop(run)                          # (named by its month)
+    ends = planned[cash_month]
+    runway = None if change > -0.005 else 0.0 if ends <= 0 else round(ends / -change, 1)
+    below = next((mk for mk in [cash_month] + nxt if planned[mk] < -0.005), None) if cash > 0.005 else None      # (below zero already: nothing new to say)
     return {"months": [nxt[0], nxt[-1]] if nxt else [], "n": len(nxt), "income": inc, "surplus": surplus,
             "saving_rate": round(surplus / inc, 4) if inc > 0.005 else None, "interest": interest,
             "interest_rate": round(interest / inc, 4) if inc > 0.005 else None,
-            "cash": round(cash, 2), "cash_month": cash_month, "cash_change_month": change, "runway_months": runway,
+            "cash": round(ends, 2), "cash_month": cash_month, "cash_change_month": change, "runway_months": runway,
             "below_zero": {"month": below, "amount": round(planned[below], 2)} if below else None,
-            "lowest_cash": plan_lowest(planned, future)}
+            "lowest_cash": plan_lowest(planned, [cash_month] + future)}
 
 
 def plan_lowest(planned: Dict[str, float], future: List[str]) -> Optional[dict]:

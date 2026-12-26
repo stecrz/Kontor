@@ -111,7 +111,7 @@ from rules import present_marks
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
-from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, area_form, foreign_currency, no_nan, pays_vat, plan_settings, shareholder_ids
+from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, RUN, area_form, foreign_currency, no_nan, pays_vat, plan_settings, shareholder_ids
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, plain_copy, _names as storage_names, _remove as _remove_quietly
@@ -7257,8 +7257,9 @@ def _plan_conflicts(app: "App", bereich: str, before: dict, after: dict, change:
         for cat, where in places:
             old_p, new_p = plan_of(old_rows.get(key), cat).get("proposal") or {}, plan_of(new_rows.get(key), cat).get("proposal") or {}
             for mk, v in sorted((where.get("amounts") or {}).items()):
-                if mk in new_p and abs((old_p.get(mk) or 0.0) - new_p[mk]) >= 0.005:
-                    found_values.append({"row": key, "category": cat, "month": mk, "own": v, "new": new_p[mk]})
+                at = mk if mk in new_p else mk + RUN          # (the running month is planned under a key of its own)
+                if at in new_p and abs((old_p.get(at) or 0.0) - new_p[at]) >= 0.005:
+                    found_values.append({"row": key, "category": cat, "month": mk, "own": v, "new": new_p[at]})
                     where["amounts"].pop(mk)
     _plan_tidy(repl)
     return {"values": found_values, "rules": found_rules}, repl
@@ -8719,13 +8720,16 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
         raise ValueError(tr("s_bereich_nicht_vorhanden_oder_fehlerhaf"))
 
     def columns(include_plan: bool):
+        # with the plan, the running month twice: what is booked so far, and beside it the month as planned (report.RUN); a year
+        # takes the second -- booked and still to come, each once
         ist = b.get("months", [])
-        plan = b.get("plan_months", []) if include_plan else []
+        plan = ([b["plan_running"]] if b.get("plan_running") else []) + b.get("plan_months", []) if include_plan else []
         allm = ist + plan
         if modus == "years":
+            allm = [m for m in allm if m + RUN not in plan]
             years = sorted({m[:4] for m in allm})
             return [(y, [m for m in allm if m.startswith(y)], any(m in plan for m in allm if m.startswith(y))) for y in years]
-        return [(m, [m], m in plan) for m in allm]
+        return [(m[:7], [m], m in plan) for m in allm]
 
     if was == "balance":
         v = view or {}
@@ -8733,7 +8737,7 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
         bil = b.get("balance", {})
         real = None
         if v.get("real"):                                   # in today's money, as the page shows it (price_index.py)
-            real = app.price_factors(key, list(b.get("months") or []) + list(b.get("plan_months") or []),
+            real = app.price_factors(key, list(b.get("months") or []) + ([b["plan_running"]] if b.get("plan_running") else []) + list(b.get("plan_months") or []),
                                      price_index.base_month(str(b.get("actual_until") or ""), date.today()))
             bil = price_index.deflate(bil, real["factors"])
         proj = {r["id"]: r.get("amounts") or {} for r in ((bil.get("projection") or {}).get("rows") or [])}
@@ -8878,17 +8882,21 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
         def balance(m):                                  # bank balance at the end of a month (None: not known or not there)
             return (sums.get(m) or {}).get("bank") if m else None
 
+        def before(m):                                   # the month before (of the running one, also as planned: the last closed one)
+            i = all_m.index(m[:7]) if m[:7] in all_m else all_m.index(m) if m in all_m else 0
+            return all_m[i - 1] if i > 0 else None
+
         def check(key):
             def cell(ms, plan):
-                done = [m for m in ms if m <= b.get("actual_until", "")]
-                if plan or not done or any(m not in ue for m in done):
+                done = [m[:7] for m in ms if m[:7] <= b.get("actual_until", "")]          # (the running month as planned: its bookings so far)
+                if plan and ms != [b.get("plan_running")] or not done or any(m not in ue for m in done):
                     return None                              # not every month checked: no claim
                 offs = [ue[m][key] for m in done if abs(ue[m][key]) >= 0.005]
                 if offs and abs(sum(offs)) < 0.005:
                     return tr("ue_ausgeglichen")             # months differ, but cancel out over the column
                 return round(sum(offs), 2) if offs else 0.0
             line([tr("cf_abgleich")] + [cell(ms, p_) for _, ms, p_ in cols])
-        line([tr("bankguthaben_anfang")] + [balance(all_m[all_m.index(ms[0]) - 1] if ms and ms[0] in all_m and all_m.index(ms[0]) > 0 else None) for _, ms, _p in cols])
+        line([tr("bankguthaben_anfang")] + [balance(before(ms[0]) if ms else None) for _, ms, _p in cols])
         line([tr("zahlungsfluss_gesamt_veraenderung_liqu")] + total("cash_change")); bold.append(len(rows) - 1)
         check("diff_cash")
         line([tr("bankguthaben_ende")] + [balance(ms[-1]) if ms else None for _, ms, _p in cols])

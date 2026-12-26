@@ -2221,6 +2221,20 @@ anhängen – nie löschen.
   „Buchhaltung“ allein die private Steuer verschweigt und „Steuer“ allein Bilanz und Kennzahlen; eine Reiterleiste statt zweier
   Ebenen (ein Klick weniger); die Marke „Alpha“ dort kurz als „α“, damit der Name in eine Zeile passt. Symbol: ein Taschenrechner –
   das ausgefüllte Rechteck der Steuer gefiel dem Nutzer nicht („einfach nur ein Viereck“). (umgesetzt in 3.18.385)
+- **Planung: der laufende Monat als eigene Planspalte** (Nutzer, 2026-12-26 – „nur dann, wenn das automatisch angepasst wird …
+  dann kommen nach und nach Zahlungen rein und gehen raus, dann sollten die entsprechend berücksichtigt werden“; sonst sollte der
+  Monat bei seinen Planwerten bleiben, bis er abgeschlossen ist, änderbar, mit dem Ist daneben): Beides ist erfüllt – neben dem Ist
+  (das reines Ist bleibt, siehe „der laufende Monat trägt seinen Stand im Kopf“) steht derselbe Monat als Plan: gebucht und was laut
+  Plan noch kommt, je Kategorie, nach jedem Abgleich von selbst neu; eigene Planwerte bleiben änderbar, bis der Monat vorbei ist. Grund:
+  Vorher fehlte in jedem Planmonat, was im laufenden noch aussteht (Gehalt, Miete, Raten) – kurz nach Monatsbeginn bis zu ein
+  ganzer Monat. Planmonate, Jahressummen, Vorschau, Bilanz, Diagramme über den Plan, Excel und Assistent rechnen ab dem erwarteten Monatsende.
+  Selbst entschieden: Je Kategorie zählt das Größere aus Plan und Gebuchtem (nie gegen die Richtung des Plans; eine Erstattung
+  ist keine Erfüllung); was für mehrere Kategorien zusammen geplant ist, zählt zusammen; Zins und Tilgung eines Darlehens sind eine Rate
+  (sonst käme der am Monatsende belastete Zins zur schon gezahlten Rate dazu); ein geplantes Ereignis gilt als bezahlt, soweit eine Kategorie
+  ihrer Seite über ihrem Plan liegt, ab einem Zehntel seines Betrags (darunter ist es ein etwas teurerer Monat), der Tooltip nennt
+  sie; keine Wertsteigerung im laufenden Monat (der Stand von heute enthält sie); Umsätze ohne Kategorie zählen zusätzlich, bis sie
+  zugeordnet sind – Kontor ordnet nie selbst zu. Der Ausschüttungsvorschlag bleibt bei seiner eigenen, vorsichtigen Rechnung.
+  (umgesetzt in 3.18.396)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Basiszinssatz von selbst holen** (für Verzugszinsen in Mahnungen): Er ändert sich zum 1. Januar und 1. Juli; heute steht er als Tabelle im
@@ -2252,11 +2266,6 @@ anhängen – nie löschen.
   2026) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim nächsten Formular einmal von Hand am PDF des BMF prüfen
   und in `vat.FORMS` eintragen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
-- **Planung: der Rest des laufenden Monats.** Der Plan beginnt beim heutigen Stand und plant ab dem nächsten Monat; was im
-  laufenden noch aussteht (Gehalt, Miete, Raten), fehlt – kurz nach Monatsbeginn liegt der Geldstand aller Planmonate um bis zu
-  einen Monat Einnahmen oder Ausgaben daneben. Heute steht das am Endstand, am tiefsten Geldstand und in der Hilfe. Empfehlung:
-  je Zeile den Plan des laufenden Monats abzüglich des schon Gebuchten als „noch erwartet“ rechnen, als eigene Planspalte neben
-  dem Ist (die Spalte des laufenden Monats bleibt reines Ist – Entschieden: „der laufende Monat trägt seinen Stand im Kopf“).
 - KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
   und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung
   stehen (Messung siehe 3.17.27). (Nutzer, 2026-11-23)

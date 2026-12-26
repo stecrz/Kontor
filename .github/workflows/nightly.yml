@@ -52,7 +52,8 @@ jobs:
           - {name: "Modell laden (Abbruch, Fortsetzen, Quelle weg, Bildteil) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_downloads", fixed: "1000", minutes: "30"}
           - {name: "Cashflow · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_add_up", fixed: "1000"}
           - {name: "Sparen je Bank (Depots, Festgeld, Sparpläne bei mehreren Banken) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_saving_by_bank", fixed: "1000"}
-          - {name: "Planung · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans", fixed: "1000"}
+          - {name: "Planung · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans_add_up", fixed: "1000"}
+          - {name: "Laufender Monat als Plan (gebucht und noch erwartet, Tag für Tag) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans_follow", fixed: "1000", minutes: "60"}
           - {name: "Planung vermieteter Immobilien mit Umsatzsteuer (Sätze, Zahlung ans Finanzamt je Monat oder Quartal, zweite Immobilie) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_lettings_with_vat", fixed: "1000", minutes: "60"}
           - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations_loans", fixed: "1000"}
           - {name: "Kalkulationsdarlehen mit wechselndem Zins · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations_whose_rate", fixed: "1000"}

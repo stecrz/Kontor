@@ -14,8 +14,8 @@ the sum of all balances of the area in net worth: assets minus liabilities.
 
 Time: values are **month-end balances**; the running month shows today's balance. Month labels like "Okt 26" (in English "Oct ’26") mean October 2026;
 "Nov 25 – Okt 26" is a range of months, both included. Charts and the overview count the **closed months** (the running month is
-not finished); "12 Monate" means the last twelve closed months. The running month or year is shown faded; **plan** values (months
-after the running one) are faded and hatched. Year columns: flows as the year's sum ("Σ 2026"), balances as the year-end value.
+not finished); "12 Monate" means the last twelve closed months. The running month or year is shown faded; **plan** values (the
+running month as expected, and later ones) are faded and hatched. Year columns: flows summed ("Σ 2026"), balances at year end.
 
 Cash flow (Cashflow), the same outline for every area: **Überschuss** (surplus: Einnahmen income minus Ausgaben expenses of everyday
 life or business, by fixed positions with the user's MoneyMoney categories in them; no interest or dividends – as German GAAP's

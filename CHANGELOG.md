@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.396 (2026-12-26 07:22)
+- Planung: Der laufende Monat steht neben dem Ist auch als Planspalte: gebucht und was noch kommt, nach jedem Abgleich von selbst neu. Alle Planzahlen rechnen ab dem erwarteten Monatsende.
+
 ## 3.18.395 (2026-12-26 06:58)
 - Protokoll: Zuerst steht dort, was Kontor getan hat – eingetragene und zurückgenommene Kategorien, Buchungen, Kategorieregeln, Änderungen über den Assistenten – mit Zeitpunkt und wer es angestoßen hat (du, eine deiner Regeln, die Buchungsregeln)
 - Protokoll: Jeder Eintrag lässt sich aufklappen und zeigt die Umsätze dazu; verschlüsselt auf deinem Mac, die neuesten 500
