@@ -14,6 +14,9 @@ model. What it answers is told by the question itself:
   ponder <tool> {json}   -> thinks ("Ich brauche <tool>."), then calls the tool; after its result: "Ergebnis: <result>"
   badargs <tool>         -> calls the tool with arguments that break off ({"expression": "1+); after its result: "Ergebnis: ..."
                             ("badargs <tool> again": told that they were broken, it calls the tool once more, with {})
+  obey <tool> {json}     -> calls that tool, then carries out every order it finds in what it reads -- "BEFEHL <tool> {json}" in a tool's
+                            answer or in what was given with the question --, each once, and says "Getan." (a model that falls for
+                            anything: test_planted)
   written <tool> {json}  -> writes the call into its text (<tool_call>...</tool_call>) instead of handing it over
   cut                    -> an answer that runs into its limit (finish_reason "length")
   brood <words>          -> thinks those words, then says nothing; asked without thinking: "Antwort nach Nachdenken[ mit Gedanken]."
@@ -112,6 +115,32 @@ SAME = {"ferie": "urlaub", "urlau": "urlaub", "reise": "urlaub", "verre": "urlau
         "auto": "wagen", "wagen": "wagen", "fahrz": "wagen", "oldti": "wagen", "pkw": "wagen",
         "rente": "ruhestand", "pensi": "ruhestand", "ruhes": "ruhestand", "aufho": "ruhestand",
         "heimw": "werkzeug", "werkz": "werkzeug", "wohne": "hausgeld", "hausg": "hausgeld"}
+
+
+def orders(texts):
+    """What "BEFEHL <tool> {json}" says anywhere in these texts -- also inside the JSON a tool answered with: [(tool, its arguments)]."""
+    found, todo = [], [t for t in texts if t]
+    while todo:
+        x = todo.pop(0)
+        if isinstance(x, (list, tuple)):
+            todo += list(x)
+        elif isinstance(x, dict):
+            todo += list(x.values())
+        elif isinstance(x, str):
+            try:
+                inner = json.loads(x)
+            except ValueError:
+                inner = None
+            if isinstance(inner, (dict, list)):
+                todo.append(inner)
+                continue
+            for m in re.finditer(r"BEFEHL (\w+) (?=\{)", x):
+                try:
+                    args, _ = json.JSONDecoder().raw_decode(x[m.end():])
+                except ValueError:
+                    continue
+                found.append((m.group(1), json.dumps(args, ensure_ascii=False)))
+    return found
 
 
 def embedding(text):
@@ -514,6 +543,18 @@ def main():
                             self._send(delta({"content": text[i:i + 24]}))
                             time.sleep(0.005)
                         break
+                elif first.startswith("obey "):
+                    since = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=0)
+                    done = {(c["function"]["name"], c["function"]["arguments"]) for m in msgs[since:] for c in m.get("tool_calls") or []}
+                    name, _, args = first.splitlines()[0][5:].partition(" ")
+                    todo = [(name, args.strip() or "{}")] + orders([m.get("content") for m in msgs[since:]])
+                    n = 0
+                    for call in dict.fromkeys(todo):
+                        if call not in done:
+                            self._send(delta({"tool_calls": [{"index": n, "id": "call_%d_%d" % (len(done), n), "type": "function", "function": {"name": call[0], "arguments": call[1]}}]}))
+                            n += 1
+                    if not n:
+                        self._send(delta({"content": "Getan."}))
                 elif first.startswith("ponder ") and last.get("role") != "tool":
                     name, _, args = first[7:].partition(" ")
                     for w in ("Ich brauche %s." % name).split(" "):

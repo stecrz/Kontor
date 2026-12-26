@@ -133,7 +133,9 @@ the first column; per month the last value counts. Beside a column of account na
 balance whatever its header – of several columns of figures the one whose header names it, also as a word's end (Kontosaldo,
 Endsaldo, Kurswert), else none. Without such a column a header names the balance only as a whole word (Saldo, Kontostand, Stand,
 Betrag, Wert, balance, amount, value; of several the one that says balance) – any other header over figures is an account's name
-(Depotwert, Wertpapierdepot). A file separated by commas is refused,
+(Depotwert, Wertpapierdepot), except notes, a currency or a purpose beside the balance: these are passed over. 1,234 and 1.234 are a
+thousand unless the file's other amounts show that the sign stands before the cents; where they contradict each other, or a day does
+not exist (31.02.), the file is refused with that cell named. A file separated by commas is refused,
 with the reason, where an amount with a comma in it (1,234.56 or 1234,56, not in quotes) could have been cut in two: a row wider
 than its header, one to three digits right before three digits with cents, a figure before the rest of one with words (56 EUR
 Haben), or a row with its date and several figures unless the header names each of their columns as an account (Datum,Giro,Depot)
