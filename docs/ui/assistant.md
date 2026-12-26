@@ -46,7 +46,8 @@ A change the assistant proposes (it never changes anything itself). Each card: k
 Planregel ändern, Ereignis in die Planung, Annahmen der Planung ändern, Kategorie zuordnen, Auto-Buchungen freigeben/zurückhalten,
 Buchungsregel, Beleg ablegen), title, its reason and a table **Bisher → Neu** per month or setting ("entfernen" = the value is
 removed); a planning rule also lists the user's own values and rules beneath it – "Ersetzt werden …" (they go) or "Es bleiben …"; bookings
-and categories list each transaction (date, account · counterparty, text, amount; "und N weitere"); a receipt names the transaction
+and categories list each transaction (date, account · counterparty, text, amount; "und N weitere"); "Künftig immer: …" (only when the user
+said so) = with the click Kontor also makes the rule named there and assigns new transactions by itself (categories.rules.mine); a receipt names the transaction
 and differences (amount, days apart). At the end of the answer one card for all: "Ausführen" / "N ausgewählte ausführen" carries
 out the ticked ones, "Nichts ändern" none; a card warns before what cannot be taken back (bookings: at the Mac or from an added iPhone with Face ID, final in
 MoneyMoney). Afterwards each shows "Ausgeführt" with "Zurücknehmen", "Zurückgenommen", "Nicht ausgeführt" or the error; the end

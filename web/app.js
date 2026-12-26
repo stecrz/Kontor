@@ -384,7 +384,7 @@ const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'ca
 // pages with tabs: the title stays, so the line names the tab it is about ("Belege: …")
 const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
   accounts: {areas: 'mod_areas', '': 'mod_accounts', history: 'kontostaende_tab', positions: 'cashflow_positionen', rules: 'nav_auto_regeln', tax: 'steuer'},
-  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, accounting: {statement: 'bu_tab_bilanz', figures: 'bu_tab_kennzahlen', '': 'bu_tab_dateien'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', distribution: 'steuer_tab_aus', advisor: 'steuer_tab_berater'}};
+  categories: {'': 'kz_tab_offen', rules: 'kz_tab_regeln', written: 'kz_tab_eingetragen'}, accounting: {statement: 'bu_tab_bilanz', figures: 'bu_tab_kennzahlen', '': 'bu_tab_dateien'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', distribution: 'steuer_tab_aus', advisor: 'steuer_tab_berater'}};
 const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + '/' + sub : tab, id = PAGE_HELP[k]; if (id == null) return '';
   const lab = (SUB_LABEL[tab] || {})[sub || ''], txt = t(`page_${k.replace('/', '_')}`);
   return `<span class="hq page-hq" tabindex="0" data-tip="${esc(lab ? t('tab_zu', t(lab), txt) : txt)}"${id ? ` data-help="${id}"` : ''}>?</span>`; };
@@ -2277,6 +2277,7 @@ async function openItems(D) {
   if (lastRun && lastRun.dry_run && proposalsN(lastRun)) items.push(['warn', tn('0_buchungsvorschlaege', proposalsN(lastRun)), '#bookings', 'bookings']);
   if (open) items.push(['warn', tn('n_umsaetze', open) + t('ohne_kategorie_zuordnen'), '#categories', 'categorize']);
   if (S.STATUS.category_conflicts) items.push(['warn', tn('ov_konflikte', S.STATUS.category_conflicts, S.STATUS.category_conflicts), '#categories/conflicts', 'categorize']);
+  if (S.STATUS.category_rules_rest) items.push(['warn', tn('ov_regeln_ruhen', S.STATUS.category_rules_rest), '#categories/rules', '']);
   if (S.STATUS.by_hand_look) items.push(['warn', tn('ov_hand', S.STATUS.by_hand_look), '#categories/written', '']);
   if ((S.DATA.accounts_new || []).length) items.push(['warn', nKonten(S.DATA.accounts_new.length) + t('ohne_bestaetigte_zuordnung_bereich_pos'), '#accounts', '']);
   const lo = (S.DATA.investments_loose || []).length, inc = invList().filter(x => x.open).length;          // (Investitionen: an account no investment names; one not set up fully)
@@ -12059,9 +12060,10 @@ const subTabs = (base, items) => `<div class="tabs">${items.map(x => { if (!x) r
   return `<button data-next="#${b}${k ? '/' + k : ''}" class="${S.tab === b && S.sub === k ? 'on' : ''}" title="${esc(t(`page_${b}${k ? '_' + k : ''}`))}">${l}</button>`; }).join('')}</div>`;
 // (Eingetragen without a count: what Kontor entered is no task to do)
 function kzTabs(offen) {
+  if (S.sub !== 'written') KZ.wrule = null;          // (Eingetragen shows one rule's only when opened from it)
   const nc = KZ.conflicts ?? (S.STATUS || {}).category_conflicts;
   const nr = KZ.rules ?? (KZ.open || {}).rule_proposals, nd = KZ.doubts ?? (KZ.open || {}).doubts;
-  return subTabs('categories', [['', t('kz_tab_offen') + (offen ? ` (${offen})` : '')], ...(nc || S.sub === 'conflicts' ? [['conflicts', t('kz_tab_konflikte') + (nc ? ` (${nc})` : '')]] : []), ['doubts', t('kz_tab_auffaellig') + (nd ? ` (${nd})` : '')], ['rules', t('regeln_fuer_moneymoney') + (nr ? ` (${nr})` : '')], ['written', t('kz_tab_eingetragen')]]);
+  return subTabs('categories', [['', t('kz_tab_offen') + (offen ? ` (${offen})` : '')], ...(nc || S.sub === 'conflicts' ? [['conflicts', t('kz_tab_konflikte') + (nc ? ` (${nc})` : '')]] : []), ['doubts', t('kz_tab_auffaellig') + (nd ? ` (${nd})` : '')], ['rules', t('kz_tab_regeln') + (nr ? ` (${nr})` : '')], ['written', t('kz_tab_eingetragen')]]);
 }
 // Auffällig while you work through it: figures anew in the background (what you entered), the list stays as it is -- only the
 // tabs follow (a conflict that came of it: Konflikte appears)
@@ -12076,7 +12078,7 @@ async function vKategorien() {
   // another meanwhile) · Auffällig · Regeln für MoneyMoney (proposals) · Eingetragen (what Kontor entered in MoneyMoney, to take
   // back). Where a category counts in the cash flow is a setting: Cashflow-Positionen.
   const offen = ((S.DATA && S.DATA.categories || {}).total || {}).without;
-  const body = S.sub === 'rules' ? await vRegelVorschlaege() : S.sub === 'written' ? await vEingetragen() : S.sub === 'doubts' ? await vAuffaellig() : S.sub === 'conflicts' ? await vKonflikte() : await vZuordnen();
+  const body = S.sub === 'rules' ? await vKzRegeln() : S.sub === 'written' ? await vEingetragen() : S.sub === 'doubts' ? await vAuffaellig() : S.sub === 'conflicts' ? await vKonflikte() : await vZuordnen();
   return `<div class="tabs-row">${kzTabs(offen)}<a class="small tabs-aside" href="#accounts/positions" title="${esc(t('kz_zu_positionen_tip'))}">${t('cashflow_positionen')}</a></div>` + body;
 }
 // Auffällig: categories that make no sense to Kontor -- leaving the transaction out, Kontor would suggest another at least 60 %
@@ -12275,18 +12277,21 @@ function bindKonflikte(main) {
 // waits to be written ("ausstehend": MoneyMoney not running, or being written right now) -- withdrawn with the same button,
 // nothing changes in MoneyMoney then.
 async function vEingetragen() {
-  const seq = ROUTE_SEQ, [r, hand] = await Promise.all([api('/api/categories/written'), handLoad()]); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
-  KZ.w = r; KZ.written = r.total;
+  const seq = ROUTE_SEQ, [r, hand] = await Promise.all([api('/api/categories/written' + (KZ.wrule ? '?rule=' + KZ.wrule : '')), handLoad()]); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
+  KZ.w = r; if (!KZ.wrule) KZ.written = r.total;          // (opened from a rule: only its entries)
   const can = x => x.pending || x.undo;
   KZ.wsel = new Set([...(KZ.wsel || [])].filter(i => r.items.some(x => x.id === i && can(x))));
+  const chip = KZ.wrule ? `<button class="small secondary" id="kw-rule" title="${esc(t('kr_alle_zeigen'))}">${esc(t('kr_regel', r.rules[KZ.wrule] || ''))} ✕</button>` : '';
   let h = `<div class="note">${t('kz_eingetragen_note', hq('kz_eingetragen'))}</div>` + handCard(hand);
+  if (chip && !r.items.length) return h + `<div class="toolbar">${chip}</div><div class="card" data-ex="categories.written"><div class="v s">${t('kz_eingetragen_leer')}</div></div>`;
   if (!r.items.length) return h + `<div class="card" data-ex="categories.written"><div class="v s">${t('kz_eingetragen_leer')}</div></div>`;
   const n = r.items.filter(can).length, cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
-  const tag = x => x.pending ? `<span class="tag warn tipped" tabindex="0" data-ex="categories.written.pending" data-tip="${esc(t(x.back ? 'kz_ausstehend_zurueck_tip' : 'kz_ausstehend_tip'))}">${t('kz_ausstehend')}</span>`
+  const by = x => x.rule ? `<span class="tag tipped" tabindex="0" data-ex="categories.written.rule" data-tip="${esc(r.rules[x.rule] ? t('kr_von_tip', r.rules[x.rule]) : t('kr_von_weg_tip'))}">${t('kr_tag')}</span> ` : '';
+  const tag = x => by(x) + (x.pending ? `<span class="tag warn tipped" tabindex="0" data-ex="categories.written.pending" data-tip="${esc(t(x.back ? 'kz_ausstehend_zurueck_tip' : x.rule ? 'kr_ausstehend_tip' : 'kz_ausstehend_tip'))}">${t('kz_ausstehend')}</span>`
     : x.undo ? '' : x.waits ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kz_wartet_tip'))}">${t('kz_wartet')}</span>`
-    : `<span class="tag tipped" tabindex="0" data-tip="${esc(t(x.date ? 'kz_geaendert_tip' : 'kz_nicht_gelesen_tip'))}">${t(x.date ? 'kz_geaendert' : 'kz_nicht_gelesen')}</span>`;
+    : `<span class="tag tipped" tabindex="0" data-tip="${esc(t(x.date ? 'kz_geaendert_tip' : 'kz_nicht_gelesen_tip'))}">${t(x.date ? 'kz_geaendert' : 'kz_nicht_gelesen')}</span>`);
   const count = tn('kz_eingetragen_n', r.total) + (r.pending ? ' · ' + tn('kz_ausstehend_n', r.pending) + (r.mm_running ? '' : ' – ' + t('kz_mm_laeuft_nicht')) : '');
-  h += `<div class="toolbar"><span class="small muted">${count}</span><span class="sp"></span><button id="kw-undo" class="secondary hold" ${r.local ? `title="${esc(holdTip(t('kz_rueckgaengig_tip')))}"` : t('disabled_title_mac_oder_iphone')} disabled>${t('kz_rueckgaengig')}</button></div>`;
+  h += `<div class="toolbar">${chip}<span class="small muted">${count}</span><span class="sp"></span><button id="kw-undo" class="secondary hold" ${r.local ? `title="${esc(holdTip(t('kz_rueckgaengig_tip')))}"` : t('disabled_title_mac_oder_iphone')} disabled>${t('kz_rueckgaengig')}</button></div>`;
   // (on the iPhone date, account, both categories and the tag stand under the name, as under Konflikte: the table stays within the screen)
   h += `<div class="wrap auto kw-wrap" data-ex="categories.written"><table class="plain small kw-table"><thead><tr><th><input type="checkbox" id="kw-all" aria-label="${t('alle_2')}" ${n && r.local ? '' : 'disabled'}></th><th class="kw-x">${t('kz_eingetragen_am')}</th><th class="kw-x">${t('datum')}</th><th class="kw-x">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kw-x">${t('kz_vorher')}</th><th class="kw-x">${t('kz_eingetragen_col')}</th><th class="kw-x"></th></tr></thead><tbody>`
     + r.items.map(x => `<tr class="${x.pending ? 'kw-pend' : x.undo ? '' : 'off'}" data-id="${x.id}"><td><input type="checkbox" class="kw-sel" data-id="${x.id}" data-pending="${x.pending ? 1 : ''}" ${can(x) && r.local ? '' : 'disabled'} ${can(x) && KZ.wsel.has(x.id) ? 'checked' : ''}></td>`
@@ -12304,13 +12309,14 @@ function kwWatch(r, wait = 4000) {
   const was = r.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join();
   KZ.wt = setTimeout(async () => {
     if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r || document.hidden) return;
-    let n; try { n = await api('/api/categories/written'); } catch (e) { return; }
+    let n; try { n = await api('/api/categories/written' + (KZ.wrule ? '?rule=' + KZ.wrule : '')); } catch (e) { return; }
     if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r) return;
     if (!HELD.btn && n.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join() !== was) return route();          // (a button being held: at the next look)
     kwWatch(r, Math.min(30000, wait * 2));
   }, wait);
 }
 function bindEingetragen(main) {
+  const one = $('#kw-rule', main); if (one) one.addEventListener('click', () => { KZ.wrule = null; route(); });
   const btn = $('#kw-undo', main); if (!btn) return;
   kwWatch(KZ.w);
   const sel = cb => [...KZ.wsel].filter(i => cb(KZ.w.items.some(x => x.id === i && x.pending)));
@@ -12990,27 +12996,66 @@ function bindZuordnen(main) {
     kzRulesLater();
   });
 }
-// Regeln für MoneyMoney: Kontor schlägt sie vor (in MoneyMoneys Schreibweise), angelegt werden sie dort
-async function vRegelVorschlaege() {
-  if (!S.DATA) return noData;
-  const r = await api('/api/categories/proposals'), vs = r.proposals || [];
-  KZ.rules = vs.length;
-  let h = `<div class="note">${t('regeln_mm_note', hq('regeln_mm'))}</div>`;
-  if (!vs.length) return h + `<div class="card" data-ex="categories.rules"><div class="v s">${t('keine_regelvorschlaege')}</div><div class="d">${t('keine_regelvorschlaege_d')}</div></div>`;
-  h += '<div class="list" data-ex="categories.rules">' + vs.map(v => `<div class="item rv" data-key="${esc(v.key)}"><div class="grow">
-    <div class="row tight"><b style="min-width:220px">${esc(CP(v.category))}</b><span class="small muted">${tn('aus_n_zuordnungen', v.yours, v.yours)} · ${tn('trifft_n', v.hits, v.hits)}${v.open ? ' · ' + tn('davon_n_offen', v.open, v.open) : ''}</span></div>
-    <div class="row tight"><code class="rv-expr" tabindex="0">${esc(v.phrase)}</code><button class="small rv-copy">${t('kopieren')}</button><button class="small secondary rv-done" title="${t('regel_erledigt_tip')}">${t('erledigt')}</button></div></div></div>`).join('') + '</div>';
-  return h;
+// Regeln: yours -- confirmed once, Kontor enters their category by itself in what has none (switched, let go on, removed here) --
+// and below them what Kontor proposes, for itself or in MoneyMoney's syntax to add there
+const krText = x => [t(x.more ? 'kr_name_beginnt' : 'kr_name_ist', x.name), x.words.length ? t('kr_worte', x.words.map(w => t('ref_zitat', w)).join(t('kr_und'))) : '',
+  x.sign ? t(x.sign < 0 ? 'kr_ausgaben' : 'kr_einnahmen') : '', x.iban ? t('kr_iban', x.iban.slice(-4)) : '', Object.keys(((S.DATA || {}).area_names) || {}).length > 1 ? x.areas.join(', ') : ''].filter(Boolean).join(' · ');
+const krRows = (rows, n, other) => `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('name')}</th><th>${t('zweck')}</th>${other ? `<th>${t('kategorie')}</th>` : ''}<th class="num">${t('betrag')}</th></tr></thead><tbody>`
+  + rows.map(u => `<tr class="clickable" data-id="${u.id}" data-dr-row><td style="white-space:nowrap">${FD(u.date)}</td><td>${esc(u.name || '–')}</td><td class="kz-zweck">${esc(u.purpose || '–')}</td>${other ? `<td>${esc(CP(u.category))}</td>` : ''}<td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency === 'EUR' ? '' : u.currency)}</td></tr>`).join('')
+  + `</tbody></table>${n > rows.length ? `<div class="small muted">${t('kr_weitere', fmt0.format(n - rows.length))}</div>` : ''}</div>`;
+const krMore = (key, n) => `<button class="small ghost kr-more" data-k="${esc(key)}" aria-expanded="${KZ.expanded[key] ? 'true' : 'false'}">${tn('n_umsaetze', n)} ${KZ.expanded[key] ? '▴' : '▾'}</button>`;
+function krRule(x, r) {
+  const off = r.local ? '' : 'disabled', key = 'r|' + x.id, lost = x.rest === 'gone', then = key + '|then';
+  // (what a click lets it enter is shown before: switched on, let go on -- held, as everything that enters many at once)
+  const open = x.open && !lost ? `<span>${t('kr_dann')}</span>${krMore(then, x.open)}` : '', tip = x.open ? tn('kr_selbst_tip', x.open, fmt0.format(x.open), CP(x.category)) : t('kr_selbst_neu_tip', CP(x.category));
+  const state = !x.on ? `<span class="tag">${t('aus')}</span>` : x.rest ? `<span class="tag warn tipped" tabindex="0" data-tip="${esc(t(lost ? 'kr_ruht_weg_tip' : 'kr_ruht_anders_tip'))}">${t('kr_ruht')}</span>` : '';
+  return `<div class="item kr${x.on ? '' : ' off'}" data-id="${x.id}" data-sig="${esc(x.sig)}" data-ex="categories.rules.mine"><div class="grow">
+    <div class="row tight"><b>${esc(CP(x.category))}</b>${state}
+      ${x.waiting ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kr_ausstehend_tip'))}">${tn('kz_ausstehend_n', x.waiting)}</span>` : ''}<span class="kr-acts">${x.entered ? `<button class="small ghost kr-seen" title="${esc(t('kr_eingetragen_tip', FDT(x.last)))}">${tn('kr_eingetragen', x.entered, fmt0.format(x.entered))}</button>` : ''}${x.on ? `<button class="small secondary kr-off" ${off} title="${esc(t('kr_aus_tip'))}">${t('kr_aus')}</button>` : ''}<button class="small ghost kr-del" ${off} title="${esc(t('kr_loeschen_tip'))}" aria-label="${esc(t('kr_loeschen', x.name))}">✕</button></span></div>
+    <div class="small muted">${esc(krText(x))}</div>
+    ${x.on && lost ? `<div class="small kr-rest">${t('kr_ruht_weg')}</div>` : ''}${x.on && x.split && !x.rest ? `<div class="small kr-rest">${tn('kr_uneins', x.split, fmt0.format(x.split))}</div>` : ''}
+    ${x.on && x.rest && !lost ? `<div class="row tight small kr-rest"><span>${tn('kr_ruht_anders', x.clash, fmt0.format(x.clash))}</span>${krMore(key, x.clash)}<button class="small secondary hold kr-go" ${off} title="${esc(holdTip(x.open ? tn('kr_weiter_n_tip', x.open, fmt0.format(x.open)) : t('kr_weiter_tip')))}">${t('kr_weiter')}</button>${open}</div>${KZ.expanded[key] ? krRows(x.other, x.clash, true) : ''}` : ''}
+    ${x.on ? '' : `<div class="row tight small"><button class="small secondary hold kr-on" ${off} title="${esc(holdTip(tip))}">${t('kr_an')}</button>${open}</div>`}${open && (!x.on || x.rest) && KZ.expanded[then] ? krRows(x.rows, x.open) : ''}</div></div>`;
 }
-function bindRegelVorschlaege(main) {
-  $$('.rv-copy', main).forEach(b => b.addEventListener('click', async e => {
-    const code = $('.rv-expr', e.target.closest('.rv')).textContent;
-    try { await navigator.clipboard.writeText(code); toast(t('kopiert')); }
-    catch (er) { const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('.rv-expr', e.target.closest('.rv'))); sel.removeAllRanges(); sel.addRange(rg); toast(t('markiert_kopieren')); }
-  }));
-  $$('.rv-done', main).forEach(b => b.addEventListener('click', async e => {
-    try { await api('/api/categories/proposals', {done_items: e.target.closest('.rv').dataset.key}); route(); } catch (er) { toast(er.message, 5000); }
-  }));
+function krProposal(v, r) {
+  const a = v.auto, off = r.local ? '' : 'disabled', key = 'v|' + v.key;
+  return `<div class="item rv" data-key="${esc(v.key)}" data-sig="${esc((v.auto || {}).sig || '')}" data-ex="categories.rules.proposal"><div class="grow">
+    <div class="row tight"><b>${esc(CP(v.category))}</b><span class="small muted">${tn('aus_n_zuordnungen', v.yours, v.yours)} · ${tn('trifft_n', v.hits, v.hits)}${v.open ? ' · ' + tn('davon_n_offen', v.open, v.open) : ''}</span></div>
+    ${a ? `<div class="row tight"><button class="small hold rv-auto" ${off} title="${esc(holdTip(a.open ? tn('kr_selbst_tip', a.open, fmt0.format(a.open), CP(v.category)) : t('kr_selbst_neu_tip', CP(v.category))))}">${t('kr_selbst')}</button><span class="small">${esc(krText(a))}</span>${a.open ? krMore(key, a.open) : ''}</div>${a.open && KZ.expanded[key] ? krRows(a.rows, a.open) : ''}` : `<div class="small muted">${t('kr_nicht_selbst')}</div>`}
+    <div class="row tight"><code class="rv-expr" tabindex="0">${esc(v.phrase)}</code><button class="small secondary rv-copy" title="${esc(t('kr_kopieren_tip'))}">${t('kr_kopieren')}</button><button class="small secondary rv-done" title="${t('regel_erledigt_tip')}">${t('erledigt')}</button></div></div></div>`;
+}
+async function vKzRegeln() {
+  if (!S.DATA) return noData;
+  const seq = ROUTE_SEQ, r = await api('/api/categories/proposals'); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
+  const vs = r.proposals || [], mine = r.rules || [];
+  KZ.r = r; KZ.rules = vs.length;
+  let h = `<div class="note">${t('kr_note', hq('regeln_mm'))}</div>`;
+  if (mine.length) h += `<h2 class="kp-h">${t('kr_deine')}</h2><div class="list kr-list" data-ex="categories.rules.mine">${mine.map(x => krRule(x, r)).join('')}</div><h2 class="kp-h">${t('kr_vorschlaege')}</h2>`;
+  if (!vs.length) return h + `<div class="card" data-ex="categories.rules"><div class="v s">${t('keine_regelvorschlaege')}</div><div class="d">${t('keine_regelvorschlaege_d')}</div></div>`;
+  return h + `<div class="list" data-ex="categories.rules">${vs.map(v => krProposal(v, r)).join('')}</div>`;
+}
+function bindKzRegeln(main) {
+  if (S.tab !== 'categories' || S.sub !== 'rules' || !KZ.r) return;
+  const each = (sel, ev, f) => $$(sel, main).forEach(b => b.addEventListener(ev, () => f(b, b.closest('.kr, .rv'))));
+  const send = async (body, said) => {
+    try { const r = await api('/api/categories/rules', body); if (r.entered) said = tn((S.STATUS || {}).moneymoney && !S.STATUS.moneymoney.running ? 'kz_sobald_mm_laeuft' : 'kz_wird_eingetragen', r.entered); if (said) toast(said, 5000); }
+    catch (er) { toast(er.message, 6000); }
+    KZ.rules = null; try { await loadAll(); } catch (er) { /* the page says it */ } route();
+  };
+  const rule = box => KZ.r.rules.find(x => x.id === box.dataset.id);
+  each('.kr-more', 'click', b => { KZ.expanded[b.dataset.k] = !KZ.expanded[b.dataset.k]; route(); });
+  each('.kr-off', 'click', (b, box) => send({id: box.dataset.id, on: false}));
+  each('.kr-on', 'click', (b, box) => { b.classList.add('busy'); send({id: box.dataset.id, on: true, sig: box.dataset.sig}, t('kr_laeuft')); });
+  each('.kr-go', 'click', (b, box) => { b.classList.add('busy'); send({id: box.dataset.id, go_on: true, sig: box.dataset.sig}, t('kr_laeuft')); });
+  each('.kr-seen', 'click', (b, box) => { KZ.wrule = box.dataset.id; go('#categories/written'); });
+  each('.kr-del', 'click', (b, box) => { const x = rule(box); if (x && confirm(t('kr_loeschen_frage', x.name))) send({id: x.id, remove: true}, t('kr_geloescht')); });
+  each('.rv-auto', 'click', (b, box) => { b.classList.add('busy'); send({add: box.dataset.key, sig: box.dataset.sig}, t('kr_laeuft')); });
+  each('.rv-copy', 'click', async (b, box) => {
+    const ex = $('.rv-expr', box);
+    try { await navigator.clipboard.writeText(ex.textContent); toast(t('kopiert')); }
+    catch (er) { const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents(ex); sel.removeAllRanges(); sel.addRange(rg); toast(t('markiert_kopieren')); }
+  });
+  each('.rv-done', 'click', async (b, box) => { try { await api('/api/categories/proposals', {done_items: box.dataset.key}); route(); } catch (er) { toast(er.message, 5000); } });
 }
 
 // ---------------------------------------------------------------- Einstellungen
@@ -14379,7 +14424,7 @@ async function route() {
     if (back) S.ovGo = null;          // (gone back or forward to: where the step stood, not a place of its own)
     const led = !back && (ovArrive(main) || (S.tab === 'help' && (!!S.sub || !!HELP.q)));
     if (S.tab === 'transactions' || S.tab === 'categories') bindHand(main);
-    if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); kzTxBind(main); }
+    if (S.tab === 'categories') { bindZuordnen(main); bindKzRegeln(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); kzTxBind(main); }
     if (S.tab === 'accounts' && S.sub === 'positions') bindPositionen(main);
     if (S.tab === 'settings' && S.sub === 'access') bindZugang(main);
     if (S.tab === 'settings' && S.sub === 'assistant') bindAssistent(main);
@@ -15749,14 +15794,14 @@ function asEntry(p, ask) {
   }
   if (p.kind === 'receipt') {          // a receipt given in the panel, to be filed: with which transaction, where (the folder under the title), what differs
     const r = (p.rows || [])[0];
-    const tx = r ? `<table class="as-e-t as-e-tc"><tbody><tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}">${esc(r.text || '')}</td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr></tbody></table>` : `<div class="muted small">${t('ki_e_ohne_umsatz')}</div>`;
+    const tx = r ? `<table class="as-e-t as-e-tc"><tbody><tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}"><div>${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr></tbody></table>` : `<div class="muted small">${t('ki_e_ohne_umsatz')}</div>`;
     const diffs = (p.diffs || []).map(d => `<div class="as-e-fin">${esc(d.what === 'amount' ? t('ki_e_abw_betrag', fmt.format(d.receipt), fmt.format(d.transaction)) : d.what === 'date' ? tn('ki_e_abw_tage', d.days, d.days) : d.what === 'currency' ? t('ki_e_abw_waehrung', d.receipt, d.transaction) : d.what === 'direction' ? t(d.in ? 'ki_e_abw_ein' : 'ki_e_abw_aus') : d.what === 'wrong' ? t('ki_e_er_falsch') : t('ki_e_ungeprueft'))}</div>`).join('');
     return asCard(p, ask, kind, `${why}${tx}${diffs}${p.note ? `<div class="as-e-why">${esc(p.note)}</div>` : ''}${p.create && p.state === 'queued' ? `<div class="as-e-why">${t('ki_e_ordner_neu')}</div>` : ''}${p.same && p.state === 'queued' ? `<div class="as-e-why">${t('ki_e_schon_da')}</div>` : ''}`, fin, st);
   }
   if (p.kind === 'category') {          // a category for transactions without one: which, how many, the first of them
     const more = (p.count || 0) - (p.rows || []).length;
-    const trs = (p.rows || []).map(r => `<tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}">${esc(r.text || '')}</td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`).join('');
-    return asCard(p, ask, kind, `<div class="as-e-cat">→ <b>${esc(String(p.category || '').replace(/ \/ /g, ' › '))}</b></div><div class="muted small">${tn('ki_e_umsaetze', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${why}
+    const trs = (p.rows || []).map(r => `<tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}"><div>${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`).join('');
+    return asCard(p, ask, kind, `<div class="as-e-cat">→ <b>${esc(String(p.category || '').replace(/ \/ /g, ' › '))}</b></div><div class="muted small">${tn('ki_e_umsaetze', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${p.always ? `<div class="as-e-always">${esc(t('ki_e_immer', krText(p.always)))}</div>` : ''}${why}
       <table class="as-e-t as-e-tc"><tbody>${trs}${more > 0 ? `<tr><td colspan="3" class="muted">${t('ki_e_weitere', more)}</td></tr>` : ''}</tbody></table>`, fin, st);
   }
   return asCard(p, ask, kind, `${ev}${why}

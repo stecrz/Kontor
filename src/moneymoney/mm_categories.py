@@ -138,14 +138,15 @@ def _fresh(bridge, account: str, txs) -> Dict[int, Dict[str, Any]]:
 
 def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Dict[str, Any]],
           own: Dict[str, Dict[str, Any]], allow_default: bool = False, only_own: bool = False, only_empty: bool = False,
-          log_written=None) -> Dict[str, Any]:
-    """items: [{id, new, old (what MoneyMoney showed, canonical), overwrite, expect}] -- expect (an assignment that waited in
+          log_written=None, stands=None) -> Dict[str, Any]:
+    """items: [{id, new, old (what MoneyMoney showed, canonical), overwrite, expect, r (the rule of yours it comes from: kept in
+    what was written)}] -- expect (an assignment that waited in
     Kontor): written only where MoneyMoney shows exactly this category (canonical, '' none) -- anything else is foreign
     (changed in MoneyMoney since you assigned; Kontor's own entry from before your decision too).
     Returns {written: [{id, old, new, t (the transaction, categorize.tx_sig)}], waiting: [id] (the category is not in
     MoneyMoney), foreign: [{id, mm}] (another category there, not confirmed), equal: [id], error: [{id, reason}], open: [id] (they
     keep waiting: MoneyMoney stopped answering -- abort: why, waits_for "start" where it is closed or locked --, or their account
-    could not be read on its own), tried: [{id,
+    could not be read on its own), dropped: [id] (withdrawn while this writes: stands, asked right before each one), tried: [{id,
     old, new, t}] (among the open ones: sent, but no answer in time, and the read right after did not show it either --
     MoneyMoney may still carry it out; the caller keeps it, note_tried, and the next sync finds out, settle_tried)}
     -- what was written before it stopped is in written. allow_default: MoneyMoney's default category
@@ -155,9 +156,10 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
     log_written(part of written): called while writing, after every LOG_STEP and at the end -- whoever keeps the log
     (remember, forget) does it there. The service does not restart for a new version while this runs
     (App.restart_if_code_changed); if the process dies in the middle all the same (a crash, the Mac switched off), up to
-    LOG_STEP - 1 categories can be in MoneyMoney without being in the log -- not to take back under Eingetragen then."""
+    LOG_STEP - 1 categories can be in MoneyMoney without being in the log -- not to take back under Eingetragen then. Those of a rule
+    of yours are kept beforehand (App._flush_pending: tried), so they are found in MoneyMoney and logged at the next start."""
     from categorize import tx_sig                    # imported late (categorize -> model only)
-    res: Dict[str, Any] = {"written": [], "waiting": [], "foreign": [], "equal": [], "error": [], "open": [], "tried": []}
+    res: Dict[str, Any] = {"written": [], "waiting": [], "foreign": [], "equal": [], "error": [], "open": [], "tried": [], "dropped": []}
     unlogged: List[Dict[str, Any]] = []
 
     def logged() -> None:
@@ -165,8 +167,8 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
             log_written(list(unlogged))
         del unlogged[:]
 
-    def wrote(t, cur: str, neu: str) -> None:
-        w = {"id": t.id, "old": cur, "new": neu, "t": tx_sig(t)}
+    def wrote(t, cur: str, neu: str, rule: dict) -> None:
+        w = dict({"id": t.id, "old": cur, "new": neu, "t": tx_sig(t)}, **rule)
         res["written"].append(w)
         unlogged.append(w)
         if len(unlogged) >= LOG_STEP:
@@ -204,7 +206,9 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
                 res["open"] += [it["tx"].id for it in its]   # knows such): its assignments wait, the other accounts go on
                 continue
             for k, it in enumerate(its):
-                t, neu = it["tx"], norm_cat(it["new"])
+                t, neu, rule = it["tx"], norm_cat(it["new"]), {"r": it["r"]} if it.get("r") else {}
+                if stands is not None and not stands(t.id):
+                    res["dropped"].append(t.id); continue
                 r = fresh.get(t.id)
                 if r is None:
                     res["error"].append({"id": t.id, "reason": "not_found"}); continue
@@ -227,16 +231,16 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
                     # shows the category now, it is written and logged like any other (to be seen under Eingetragen, to take back)
                     rest = its[k:]
                     if isinstance(e, MoneyMoneyTimeout) and _shows(bridge, t, neu):
-                        wrote(t, cur, neu)
+                        wrote(t, cur, neu, rule)
                         rest = its[k + 1:]
                     elif isinstance(e, MoneyMoneyTimeout):       # not (yet) there, or MoneyMoney does not answer the read either
-                        res["tried"].append({"id": t.id, "old": cur, "new": neu, "t": tx_sig(t)})
+                        res["tried"].append(dict({"id": t.id, "old": cur, "new": neu, "t": tx_sig(t)}, **rule))
                     res["abort"] = str(e)
                     if isinstance(e, (MoneyMoneyNotRunning, MoneyMoneyLocked)):
                         res["waits_for"] = "start"
                     res["open"] += [x["tx"].id for x in rest] + [x["tx"].id for _, more in accounts[n + 1:] for x in more]
                     break
-                wrote(t, cur, neu)
+                wrote(t, cur, neu, rule)
             if res.get("abort"):
                 break
     finally:
@@ -278,7 +282,7 @@ def note_tried(state: dict, tried: List[Dict[str, Any]], undo: bool = False) -> 
     box = state.setdefault(TRIED_KEY, {})
     for w in tried:
         box.pop(str(w["id"]), None)
-        box[str(w["id"])] = dict({"new": w["new"], "old": w["old"], "t": w.get("t")}, **({"undo": 1} if undo else {}))
+        box[str(w["id"])] = dict({"new": w["new"], "old": w["old"], "t": w.get("t")}, **({"undo": 1} if undo else {}), **({"r": w["r"]} if w.get("r") else {}))
     for k in list(box)[:-TRIED_MAX]:
         box.pop(k, None)
 
@@ -310,7 +314,8 @@ def settle_tried(bridge, ledger: Ledger, tried: Dict[str, Dict[str, Any]]) -> Tu
             r = fresh.get(t.id)
             new = norm_cat(e.get("new") or "")
             if r is not None and _same(r, t) and new and _mm_cat(r) == _as_shown(new):
-                done.append({"id": t.id, "old": norm_cat(e.get("old") or ""), "new": new, "t": e.get("t"), "undo": bool(e.get("undo"))})
+                done.append(dict({"id": t.id, "old": norm_cat(e.get("old") or ""), "new": new, "t": e.get("t"), "undo": bool(e.get("undo"))},
+                                 **({"r": e["r"]} if e.get("r") else {})))
             settled.append(tid)
     return done, settled
 
@@ -366,13 +371,13 @@ def forget(state: dict, ids) -> None:
 
 def remember(state: dict, written: List[Dict[str, Any]]) -> None:
     """Protokoll: Umsatz -> zuletzt von Kontor geschriebene Kategorie (begrenzt auf die neuesten LOG_MAX), mit dem Umsatz, fuer den
-    sie geschrieben wurde ("t", categorize.tx_sig)."""
+    sie geschrieben wurde ("t", categorize.tx_sig) -- "r": von dieser bestaetigten Regel (category_rules)."""
     lg = state.setdefault(LOG_KEY, {})
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     for w in written:
         prev = lg.get(str(w["id"]))          # over Kontor's own entry: "old" stays the category from before Kontor (taking back goes there)
         old = prev.get("old") or "" if prev and prev.get("t") == w.get("t") and norm_cat(prev.get("new") or "") == norm_cat(w["old"] or "") else w["old"]
-        lg[str(w["id"])] = {"new": w["new"], "old": old, "time": now, "t": w.get("t")}
+        lg[str(w["id"])] = dict({"new": w["new"], "old": old, "time": now, "t": w.get("t")}, **({"r": w["r"]} if w.get("r") else {}))
     if len(lg) > LOG_MAX:
         for k, _ in sorted(lg.items(), key=lambda kv: kv[1].get("time") or "")[:len(lg) - LOG_MAX]:
             lg.pop(k, None)
