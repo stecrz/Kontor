@@ -961,6 +961,26 @@ class Large(unittest.TestCase):
             ds, invs, leases, todo, fetched = made_up(rnd, big=True)
             f, rep = check_report(self, ds, any_period(rnd, ds), invs, leases, "", todo, fetched, at=i)
 
+    def test_charts_below_their_tables_give_way_before_a_third_page(self):
+        """Amounts so wide that both charts stand below their tables, and every section there: the charts get lower, then go -- their scale
+        always readable, two pages always."""
+        used, real = [], R._blocks
+        for seed in (376667193, 404902157, 426745887, 463274582, 468842665):
+            rnd = random.Random("area report %d" % seed)
+            ds, invs, leases, todo, fetched = made_up(rnd)
+            period = any_period(rnd, ds)
+            with mock.patch.object(R, "_blocks", side_effect=lambda sh, f, s, limits, made: (used.append(limits[4]), real(sh, f, s, limits, made))[1]):
+                check_report(self, ds, period, invs, leases, "", todo, fetched, at=seed)
+        self.assertLess(min(used), 84)
+        for lo, hi in ((0, 400), (-300, 500), (12345678, 99999999), (-10 ** 11, 10 ** 12), (0, 6 * 10 ** 7)):
+            for bars in (False, True):
+                for h in sorted({x[4] for x in R.LIMITS} - {0}):
+                    w = P.Writer()
+                    R.Sheet(w.fonts).chart("Verlauf", [("2026-%02d" % m, v) for m, v in ((1, lo), (2, hi), (3, (lo + hi) // 2))], bars, R.LEFT, R.WIDTH, h).draw(w.page(), 700)
+                    [runs] = pages_of(w.bytes())
+                    self.assertEqual(L.overlaps([runs], P.HELVETICA), [], (lo, hi, bars, h))
+                    self.assertGreaterEqual(sum(r[3] == 6.8 for r in runs), 4, (lo, hi, bars, h))          # (two values of the scale at least, the first and the last month)
+
     def test_several_areas_in_one_file_each_with_pages_of_its_own(self):
         rnd, reps = random.Random(9), []
         while len(reps) < 4:

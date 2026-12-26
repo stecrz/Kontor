@@ -5093,7 +5093,12 @@ class PropertyLikeADepot(Reconciles):
         paid_on = [x[3] for x in mine if report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) == "vat"]
         held = [round(x[3] - x[3] / (1 + (vat_mod.PERCENT.get(vat_mod.proposed_rate(norm_cat(x[4]["cat"]))) or 0) / 100.0), 2) for x in mine
                 if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0)] if (cfg.get("tax") or {}).get("vat") else []
-        self.assertEqual(got.acc["net"], bool((cfg.get("tax") or {}).get("vat")) and (any(c.get("vat") for c in booked) or any(held)), note)
+        # (the VAT in what its register holds is in no rent and no cost: alone, it makes nothing net)
+        by_year = Counter()
+        for x in mine:
+            if report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) == "vat":
+                by_year[x[2].year] += x[3]
+        self.assertEqual(got.acc["net"], bool((cfg.get("tax") or {}).get("vat")) and (any(round(v, 2) for v in by_year.values()) or any(held)), note)
         bought = sum((o.get("kinds") or {}).get(tr("dep_tax_vorsteuer"), 0.0) for o in got.obj.values())          # (the VAT in what its register holds)
         self.assertAlmostEqual(sum(c.get("vat") or 0.0 for c in booked), sum(paid_on) + sum(held) + bought, delta=0.02 + 0.011 * len(held), msg=note)
         whole = Counter()                                      # (what comes in: a category that brings money in over all its payments)
@@ -9711,7 +9716,8 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
         key = lambda s, z: (s["name"], z["account"], z["kind"], z["row"].startswith("Einlage/"))          # (its own row, or that of a payment with another area)
         rule_of = lambda ds, kept_rows: {key(s, z): kept_rows[s["name"] + "/" + z["row"]] for s in ds["cashflow"]["sections"] for z in s["rows"]
                                          if z.get("account") and z["kind"] in kinds and s["name"] + "/" + z["row"] in kept_rows}
-        growth_of = lambda ds, g: {r["id"]: next((g[k] for k in (r["name"], r.get("path"), r["id"]) if k in g), None) for r in ds["balance"]["rows"] if not r["group"]}
+        growth_of = lambda ds, g: {r["id"]: next((g[k] for k in (r["name"], r.get("path"), r["id"]) if k in g), None) for r in ds["balance"]["rows"]
+                                   if not r["group"] and not r.get("transit")}          # (money in transit: no account; a loan now called after a company of yours pairs otherwise)
         for n, ds in data.items():
             was, now = plans[n], kept["areas"]["g-" + n]
             there = {key(s, z) for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("account")}

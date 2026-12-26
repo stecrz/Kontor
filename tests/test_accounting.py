@@ -398,6 +398,49 @@ class TrialBalance(unittest.TestCase):
         r = A.read(body("1.300,00", "200,00", "250,00 H", "250,00", "1.500,00 H"), "x.csv")
         self.assertEqual((r["unsure"], r["checks"]["diff"], len(r["lines"])), ([], 0, 5))
 
+    def test_credits_written_negative_on_a_page_with_one_of_them(self):
+        """A list over two pages that writes its credit balances with a minus: the short last page -- or first one -- reads as the rest does,
+        and a credit without a minus on any page leaves the ones with it open."""
+        acc = [("0420", "Büroeinrichtung", 100000), ("0800", "Gezeichnetes Kapital", -600000), ("1200", "Bank", 500000), ("1600", "Verbindlichkeiten aus Lieferungen und Leistungen", -300000),
+               ("1740", "Verbindlichkeiten aus Lohn und Gehalt", -20000), ("4120", "Gehälter", 730000), ("8400", "Erlöse 19 % USt", -400000), ("8500", "Provisionserlöse", -10000)]
+        head = [[("t", "Beispiel Handels GmbH")], [("t", "Summen- und Saldenliste Oktober 2026")], [("t", h) for h in ("Konto", "Bezeichnung", "Saldo Soll", "Saldo Haben")]]
+        def pages(some, per):                            # (each page a table of its own, as where their columns do not stand alike)
+            rows = [[("a", no), ("t", name), ("c", b) if b > 0 else None, ("c", b) if b < 0 else None] for no, name, b in some]
+            books = [P.book(W.as_pages(head + rows[i:i + per]).layout()) for i in range(0, len(rows), per)]
+            return dict(books[0], sheets=[dict(b["sheets"][0], name="page %d" % (n + 1), row_pages=[(0, n + 1)]) for n, b in enumerate(books)], pages=len(books), pages_read=len(books))
+        want = {no: b for no, _, b in acc}
+        for some, per in ((acc, 5), (acc, 8), ([acc[i] for i in (0, 2, 7, 1, 5, 3, 4, 6)], 4), ([acc[i] for i in (0, 7, 2, 1, 3, 4, 5, 6)], 6)):
+            r = A.read(pages(some, per), "SuSa.pdf")
+            self.assertEqual((counted(r, 4), r["unsure"], r["checks"]["diff"]), (want, [], 0), (some[0], per))
+        turned = [(no, name, b) for no, name, b in acc if b > 0] + [(no, name, b) for no, name, b in acc if b < 0]
+        rows = head + [[("a", no), ("t", name), ("c", b) if b > 0 else None, ("c", -b if no == "8500" else b) if b < 0 else None] for no, name, b in turned]
+        r = A.read(P.book(W.as_pages(rows).layout()), "SuSa.pdf")
+        self.assertEqual((counted(r, 4), [(u["no"], u["why"]) for u in r["unsure"]]),
+                         ({k: v for k, v in want.items() if v > 0 or k == "8500"}, [(k, "figure") for k in ("0800", "1600", "1740", "8400")]))
+
+    def test_booked_since_a_balance_under_one_heading(self):
+        """A PDF on which one side of what was booked stays empty: "Soll Haben" over one column. Beside a balance of the month before, in a
+        list that names no month, that is not the balance now -- asked, not counted."""
+        body = "0420;Büroeinrichtung;9,00;;\n0800;Gezeichnetes Kapital;;25,00;\n4120;Gehälter;21,43;;3,57\n4210;Miete;5,00;;\n1600;Verbindlichkeiten;;10,43;\n"
+        r = A.read(csv("Summen- und Saldenliste\nKonto;Bezeichnung;Saldo 30.09.2026 Soll;Saldo 30.09.2026 Haben;Soll Haben\n" + body), "Liste.csv")
+        self.assertEqual((r["lines"], bool(r.get("which_columns"))), ([], True))
+        r = A.read(csv("Summen- und Saldenliste September 2026\nKonto;Bezeichnung;Saldo 30.09.2026 Soll;Saldo 30.09.2026 Haben;Soll Haben\n" + body), "Liste.csv")
+        self.assertEqual((counted(r, 4)["4120"], r["to"], r["unsure"]), (2143, "2026-09", []))
+
+    def test_a_short_list_with_several_figures_misread(self):
+        """Fewer lines hold than prove a list: each still has to add up by itself -- none that does not is counted by its heading alone."""
+        rows = [["Summen- und Saldenliste Januar - Oktober 2026"], HEAD, [420, "Büroeinrichtung", 900.0, 100.0, 50.0, 950.0], [430, "Ladeneinrichtung", 640.0, 0.0, 7.0, 633.0],
+                [800, "Gezeichnetes Kapital", -1000.0, 0.0, 0.0, -1000.0], [860, "Gewinnvortrag", -1240.0, 0.0, 0.0, -1240.0], [1000, "Kasse", 50.0, 30.0, 10.0, 70.0], [1200, "Bank", 1000.0, 500.0, 200.0, 1300.0],
+                [1400, "Forderungen aus Lieferungen und Leistungen", 300.0, 60.0, 100.0, 260.0], [1600, "Verbindlichkeiten aus Lieferungen und Leistungen", -650.0, 50.0, 90.0, -690.0],
+                [4120, "Gehälter", 0.0, 250.0, 0.0, 250.0], [4210, "Miete", 0.0, 100.0, 0.0, 100.0], [8400, "Erlöse 19 % USt", 0.0, 0.0, 633.0, -633.0]]
+        r = listed(rows)
+        self.assertEqual((r["unsure"], r["checks"]["diff"], r["checks"]["proven"]), ([], 0, 11))
+        wrong = [list(x) for x in rows]
+        wrong[3][5] = -633.0; wrong[6][5], wrong[7][5] = 1300.0, 70.0; wrong[8][5] = 26.0          # (a sign lost, two swapped, a digit gone)
+        r = listed(wrong)
+        self.assertEqual([(u["no"], u["why"]) for u in r["unsure"]], [("430", "sum"), ("1000", "sum"), ("1200", "sum"), ("1400", "sum")])
+        self.assertEqual(sorted(e["no"] for e in r["lines"]), ["1600", "4120", "420", "4210", "800", "8400", "860"])
+
     def test_two_companies_in_one_workbook(self):
         """Sheets that are each a whole list, or share an account and little else, are two lists: never added up. Customers go with the general accounts."""
         sheet = lambda *acc: [[("t", "Konto"), ("t", "Bezeichnung"), ("t", "Saldo")]] + [[("a", no), ("t", name), ("c", v)] for no, name, v in acc]

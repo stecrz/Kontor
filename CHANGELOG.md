@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.429 (2026-12-26 19:53)
+- Buchhaltung: Habensalden mit Minus werden auch auf einer Seite mit nur ein, zwei davon gelesen
+- Buchhaltung: in einer kurzen Liste mit mehreren Lesefehlern zählt nur, was Zeile für Zeile aufgeht
+- Buchhaltung: ein Saldo vom Vormonat neben Umsätzen in einer Spalte „Soll Haben“ wird erfragt, nicht übernommen
+- Berichte: Monats- und Jahresbericht bleiben auch bei sehr großen Beträgen auf zwei Seiten
+
 ## 3.18.428 (2026-12-26 19:49)
 - Menü: „Steuer“ statt „Steuer & Buchhaltung“
 - Hilfe: Quelle des EBITDA nennt auch das Data-Warehouse
