@@ -13330,7 +13330,7 @@ function dwhBind(main) {
   const send = async body => { const auth = AUTH.n; DWH.err = ''; try { await api('/api/warehouse', body); } catch (e) { if (auth !== AUTH.n || e.stale) return; DWH.err = e.message; } if (auth === AUTH.n && here()) await route(); };
   const set = s => send({action: 'set', settings: s}), on = (sel, ev, fn) => { const el = $(sel, main); if (el) el.addEventListener(ev, () => fn(el)); };
   on('#dwh-key', 'click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', '.json'); inp.removeAttribute('capture');
-    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const auth = AUTH.n, text = f.size > 20000 ? '' : await f.text(); if (auth === AUTH.n) await send({action: 'key', file: text}); }; inp.click(); });
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const auth = AUTH.n, text = f.size > 20000 ? '' : await bodyOf(f, 'text'); if (auth === AUTH.n) await send({action: 'key', file: text}); }; inp.click(); });
   on('#dwh-forget', 'click', () => { if (confirm(t('dwh_entfernen_frage'))) send({action: 'forget'}); });
   $$('[data-dwh]', main).forEach(el => el.addEventListener('change', () => set({[el.dataset.dwh]: el.value.trim() || (el.dataset.dwh === 'region' ? 'EU' : '')})));
   on('#dwh-on', 'change', el => set({on: el.checked}));
@@ -14088,8 +14088,8 @@ const SEEK_SET = {
   'accounts/tax': ['vermietungs_oberkategorie', 'darlehen_objekt', 'kategorie_steuerposition', ['ust_voranmeldung', 'ust_versteuerung', 'ust_dfv'], 'dl_einst', 'ust_saetze']};
 // folded as the help's search folds, and an umlaut as its vowel: Umsatz finds Umsätze, Bucher and Buecher find Bücher
 const seekFold = s => helpFold(s).replace(/([aou])e/g, '$1');
-const SEEK_IF = {dock_label: () => SHELL, dienst_label: () => S.STATUS.local && !DEMO_PAGE};          // there only in some places
-for (const k of SEEK_SET['settings/warehouse'].flat()) SEEK_IF[k] = () => S.STATUS.local && !DEMO_PAGE;
+const SEEK_IF = {dock_label: () => SHELL, dienst_label: () => S.STATUS.local && !DEMO_PAGE,
+  ...Object.fromEntries(SEEK_SET['settings/warehouse'].flat().map(k => [k, () => S.STATUS.local && !DEMO_PAGE]))};          // there only in some places
 const seekLabel = k => t(k).replace(/<[^>]*>/g, '').replace(/\{\d+\}/g, '').replace(/\s+/g, ' ').replace(/^[\s:]+|[\s:(…]+$/g, '');
 function seekSets() {
   const out = [], walk = (route, x, up) => Array.isArray(x) ? (walk(route, x[0], up), x.slice(1).forEach(y => walk(route, y, x[0]))) : out.push({route, k: x, up});

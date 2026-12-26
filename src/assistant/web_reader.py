@@ -135,7 +135,7 @@ class Redirect(urllib.request.HTTPRedirectHandler):
         self.hosts, self.check = hosts, check
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if (urlparse(req.full_url).hostname or "") in GOOGLE_HOSTS:
+        if req is not None and (urlparse(req.full_url).hostname or "") in GOOGLE_HOSTS:
             raise Refused("redirect")                           # (the pass goes to the address it was made for, nowhere on)
         self.check(host_ok(newurl, self.hosts))                 # (a new host is checked and pinned like the first)
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
