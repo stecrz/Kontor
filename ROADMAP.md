@@ -1330,7 +1330,7 @@ anhängen – nie löschen.
   einzelne Dateien des Macs hängen, an eine Buchung als Beleg (das gab es schon); alles optional, die Dateien bleiben, wo sie
   sind. Abgelehnt: ganze Ordner einer Immobilie mit Baum und Suche verknüpfen (gebaut, nicht veröffentlicht) – seine Ordner
   am Mac ändern sich, Kontor soll nicht von ihnen abhängen; deshalb verknüpft Kontor keine Ordner. Verknüpfte Dateien in Kontor
-  suchen: nachrangig.
+  suchen: nachrangig (umgesetzt in 3.18.317: „Überall suchen“).
 
 - **Dokumente: verschoben oder umbenannt wiederfinden, auch vom iPhone verknüpfen** (Nutzer, 2026-12-15 – „Wenn eine Datei
   verschoben wird, soll Kontor sie trotzdem noch finden … Geht das, ohne dass ständig ein Programm im Hintergrund mit großem
@@ -2428,7 +2428,8 @@ Fertig, wenn
   (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
   Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu
   Buchungen als Beleg; verschoben oder umbenannt wiedergefunden – Entschieden: „Dokumente: verschoben oder umbenannt
-  wiederfinden, auch vom iPhone verknüpfen“); nachrangig: verknüpfte Dateien in Kontor suchen und finden;
+  wiederfinden, auch vom iPhone verknüpfen“); verknüpfte Dateien
+  findet „Überall suchen“;
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
 
