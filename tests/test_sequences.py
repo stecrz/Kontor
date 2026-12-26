@@ -338,8 +338,8 @@ class Sequence:
         self.t.assertEqual(code, 200, r)
         able, mine = [p for p in r["proposals"] if p.get("auto")], r.get("rules") or []
         if not any(p["auto"]["open"] for p in able) and rnd.random() < 0.7:
-            ids, leaves = self.shop(rnd), self.leaf_categories()
-            if len(ids) > 2 and leaves and not mine:
+            ids, leaves, known = self.shop(rnd, [x["name"] for x in mine if x["on"]]), self.leaf_categories(), {i for t in self.auto.values() for i in self.named(t[1])}
+            if len(ids) > 2 and leaves and not known & set(ids):
                 ids, cat = ids[:2], rnd.choice(leaves)
                 self.note("two of one counterparty: %s -> %r" % (ids, cat[:40]))
                 self.remember(ids, cat)
@@ -353,7 +353,7 @@ class Sequence:
         body = rnd.choice([{"add": p["key"], "sig": p["auto"]["sig"]} for p in able[:1]] * 6
                           + ([{"id": one["id"], "on": not one["on"], "sig": one["sig"]}] * 2 + [{"id": one["id"], "go_on": True, "sig": one["sig"]}] * (3 if one["rest"] == "clash" else 1)
                              + [{"id": one["id"], "remove": True}] if one else [{"on": True}, {"go_on": 1}, {"remove": True}])
-                          + [{"add": rnd.choice([None, "x", 5, ["a"], {"p": {}}])}, {"id": rnd.choice([None, -1, "0" * 12]), "on": "ja"}])
+                          + [{"add": rnd.choice([None, "x", 5, ["a"], {"p": {}}])}, {"id": rnd.choice([None, -1, "0" * 12]), "on": "ja"}][:1 + (rnd.random() < 0.5)])
         shown = next((x["auto"] for x in able if x["key"] == body.get("add")), one if body.get("id") else None)
         stale = bool(body.get("sig")) and rnd.random() < 0.15        # ... from a page shown before something changed
         if stale:
@@ -374,14 +374,14 @@ class Sequence:
 
     SHOPS = (("Werkzeughandel Nordlicht", "DE02100100100006820102"), ("Buchladen Seeblick", ""), ("PayPal Europe", ""))
 
-    def shop(self, rnd):
+    def shop(self, rnd, ruled):
         """New bookings of one invented shop in MoneyMoney, none with a category, and a sync -- the later ones are what a rule is for."""
         w = self.w
         with w.lock:
             into = [a for a in w.accounts if a.get("iban") and not a["group"] and not a.get("portfolio")]
             if not into:
                 return []
-            a, (name, iban), ids = rnd.choice(into), rnd.choice(self.SHOPS), []
+            a, (name, iban), ids = rnd.choice(into[:2] or into), rnd.choice([x for x in self.SHOPS if x[0] in ruled] * 4 + list(self.SHOPS)), []
             for _ in range(rnd.randint(1, 5)):
                 day, amount = max(w.start, w.today - timedelta(rnd.randrange(0, 60))), -round(rnd.uniform(1, 300), 2)
                 w._id += 1
