@@ -5201,7 +5201,7 @@ function vPlanFigures(D) {
   const k = (l, v, tip) => `<div class="k tipped" tabindex="0" data-tip="${esc(tip)}"><div class="l">${l}</div><div class="v">${v}</div><div class="s"><span class="nw">${ML(f.months[0])} –</span> <span class="nw">${ML(f.months[1])}</span></div></div>`;
   return `<div class="kpis plan-kpis" data-ex="planning.figures">`
     + k(t('pf_sparquote'), pc(f.saving_rate), t(f.saving_rate == null ? 'pf_ohne_einnahmen' : 'pf_sparquote_tip', F0(f.surplus), F0(f.income), span))
-    + k(t('pf_reichweite'), f.runway_months == null ? '–' : tn('pf_monate', f.runway_months, FN(f.runway_months, 1)),
+    + k(t('pf_reichweite'), f.runway_months == null ? '–' : f.runway_months > 1200 ? t('pf_100_jahre') : tn('pf_monate', f.runway_months, FN(f.runway_months, 1)),
       t(f.runway_months == null ? 'pf_reichweite_waechst' : 'pf_reichweite_tip', F0(f.cash), ML(f.cash_month), F0(Math.abs(f.cash_change_month)), span))
     + k(t('pf_zinslast'), pc(f.interest_rate), t(f.interest_rate == null ? 'pf_ohne_einnahmen' : 'pf_zinslast_tip', F0(f.interest), F0(f.income), span))
     + '</div>';
@@ -10156,15 +10156,17 @@ function umsDrag(h, e) {
     px = nw; umsSetWidths(tbl, cols, px, mins);
   };
   const up = () => {
-    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
     h.classList.remove('drag'); document.documentElement.classList.remove('col-dragging');
     if (px.every((x, j) => x === base[j])) return;
     const st = umsColState(); cols.forEach((c, j) => { if (c.fix && px[j] <= mins[j]) delete st.w[c.k]; else st.w[c.k] = px[j]; });          // the shares as pixels now (the columns not shown keep theirs; Beleg at its least: as at first)
     const sum = px.reduce((a, b) => a + b, 0), least = mins.reduce((a, b) => a + b, 0);
     if (sum > room + 1 && sum > least + 1) st.over = Math.min(UMS_OVER_MAX, Math.round(sum / room * 1e4) / 1e4); else delete st.over;          // (wider only as the least widths need: no drag of it)
-    umsColSave(st);
+    umsColSave(st); if (!h.isConnected) route();
   };
-  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  // (the window's: the page drawn anew meanwhile takes the edge away, and its own would never hear the pointer let go -- the page
+  // kept the dragging pointer and let no text be selected)
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
 // "Spalten": which columns show -- the three always shown ticked and fixed; "Standard": the columns and widths as at first
 function umsColsPop() {
@@ -10362,6 +10364,7 @@ function uaBind(sp) {
     drag = {id: e.pointerId, x: e.clientX, w: Math.min(s.w, max()), moved: false, to: null};
     try { sp.setPointerCapture(e.pointerId); } catch (x) {}
     sp.classList.add('drag'); document.documentElement.classList.add('ua-dragging');
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);          // (the window's, as umsDrag: also with the page drawn anew meanwhile)
   });
   sp.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -10373,9 +10376,9 @@ function uaBind(sp) {
   const end = e => {
     if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
     sp.classList.remove('drag'); document.documentElement.classList.remove('ua-dragging');
-    if (d.moved && d.to) keep(d.to.w, d.to.hidden, d.to.own);
+    removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    if (d.moved && d.to) { keep(d.to.w, d.to.hidden, d.to.own); if (!sp.isConnected) route(); }
   };
-  sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
   sp.addEventListener('dblclick', () => { if (!lay.classList.contains('ua-hidden')) toggle(); });
   sp.addEventListener('keydown', e => {
     if (lay.classList.contains('ua-hidden')) return;
@@ -13425,6 +13428,13 @@ async function vHilfe() {
     <div class="help-layout"><nav class="help-toc" data-ex="help.toc">${toc.map(([id, title]) => `<a href="#help/${id}" data-a="${id}">${mdInline(title)}</a>`).join('')}<a href="#log" class="help-toc-x">${t('protokoll')}</a></nav>
     <div class="help" id="help-body" data-ex="help.article">${mdHtml(HELP.md)}</div></div>`;
 }
+// A long text changed in many places at once: out of the page meanwhile, put back in one go. Safari's engine takes some 40 ms for
+// each piece of text replaced in a text already laid out: opening the help stood still for over three seconds, its search
+// ("konto": 800 places marked) for more than twenty
+function offPage(el, change) {
+  const up = el.parentNode, next = el.nextSibling;
+  el.remove(); try { return change(); } finally { up.insertBefore(el, next); }
+}
 // A page of Kontor named in the help as the pages call it -- "Einstellungen → Zugang", "Konten & Regeln → Kontostände", "unter
 // Kategorisieren" -- opens it: a jump into Kontor, marked ↗ (unlike a jump within the help). The help text stays plain Markdown.
 function helpAppLinks(body) {
@@ -13492,7 +13502,7 @@ function helpRank(words, secs, q) {
 const helpMarkRe = w => w === 'KONTOR' ? 'kontors?' : w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ae/g, '(?:ae|ä)').replace(/oe/g, '(?:oe|ö)').replace(/ue/g, '(?:ue|ü)').replace(/ss/g, '(?:ss|ß)') + (w.length < 4 ? '(?![\\p{L}\\p{N}])' : '');
 function bindHilfe(main) {
   const body = $('#help-body', main); if (!body) return;
-  helpAppLinks(body);
+  offPage(body, () => helpAppLinks(body));
   // sections: from a heading (## in the text: h3, ### : h4) to the next; the search hides sections without a hit and marks the
   // words -- a part (###) found shows the heading of its section above it (where it stands)
   const secs = []; let cur = null, top = null;
@@ -13504,6 +13514,14 @@ function bindHilfe(main) {
     return [s, {title: helpFold(s.head ? s.head.textContent : ''), parts, text: parts.join('')}]; }));
   const unmark = () => $$('mark.hm', body).forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
   const search = q => {
+    // (the words taken out again: what was being read stays where it is, all sections back above it)
+    const under = $('.help-top', main).getBoundingClientRect().bottom, read = pageY() > 0 && !helpWords(q).length ? [...body.children].find(e => e.getBoundingClientRect().bottom > under) : null, y = read && read.getBoundingClientRect().top;
+    offPage(body, () => find(q)); step(1, true);
+    if (read) pageTo(pageY() + read.getBoundingClientRect().top - y);
+    if (!HELP.words) $('#help-n', main).textContent = '';
+    helpMeant(main, q, HELP.hits);
+  };
+  const find = q => {
     HELP.q = q; unmark(); body.normalize();
     const words = helpWords(q), ranked = helpRank(words, secs.map(s => folded.get(s)), q), shown = new Set(ranked.map(i => secs[i]));
     HELP.hits = ranked.map(i => secs[i].a);
@@ -13525,9 +13543,7 @@ function bindHilfe(main) {
         frag.append(nd.nodeValue.slice(at)); nd.replaceWith(frag);
       }
     }
-    HELP.n = ranked.length; HELP.i = -1; step(1, true);
-    if (!words.length) $('#help-n', main).textContent = '';
-    helpMeant(main, q, HELP.hits);
+    HELP.n = ranked.length; HELP.i = -1; HELP.words = words.length;
   };
   // through the marked hits: the first at once, ↩ / ⌘G the next, ⇧↩ / ⇧⌘G the one before -- the current one stronger, in view
   const step = (d, first) => {

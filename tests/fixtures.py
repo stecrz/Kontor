@@ -71,6 +71,9 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
        161115068, 407165414,        # ... one called for a while as another one's row ("Giro / Tilgung"): not said which was meant, by design
        424240522,        # ... another account now called "Beteiligung an Muster GbR": its bookings read otherwise, by design
        593357220, 48780093, 355774929]   # night of 3.18.310 (planning): a loan called after the other area -- its name ties it to the payments there, the figures booked are others
+FOUND += [64661122, 45287194, 326110611,          # ... (accounts renamed): another one called like an account got its growth
+          558365438, 90425164,                    # ... an account called "Depot / Zinsen" for a while lost what was planned for it
+          69189423]                               # ... a loan named after the company (as above)
 
 FOUND_ACCOUNTING: List[int] = []                      # tests/test_accounting.py
 

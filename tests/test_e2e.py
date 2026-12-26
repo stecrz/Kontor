@@ -17491,6 +17491,86 @@ class PageLogicBrowserTest(unittest.TestCase):
       return {table: t.offsetWidth, room: w.clientWidth, scroll: w.scrollWidth, cols, keys: g.keys, px: g.px, mins: g.mins, date: s ? s.textContent : '',
               kept: localStorage.getItem('kontor.umsCols'), sel, line}; })()"""
 
+    def test_help_and_headings_in_both_engines(self):
+        """Chrome and Safari's engine: (1) the help opens and is searched at once -- Safari's engine takes some 40 ms for each piece
+        of text replaced in a text laid out: opening it stood still for over three seconds, its search ("konto": hundreds of places
+        marked) for over twenty, the next letter for eighty (a night's walks, 3.18.358). What is found and marked, and where one
+        reads, is as before: the words taken out again, the passage read stays in its place, all sections back above it.
+        (2) Umsätze & Belege on the iPhone, one account chosen: nothing below "Name" in its heading (no "Konto") -- it stands on one
+        line with the others all the same (it sat half a line lower). (3) A column's edge and the account list's dragged while the
+        page is drawn anew in the background: let go, the drag is over -- as wide as dragged, and the page takes clicks and
+        selections again (it kept the dragging pointer until reloaded: a night's walk). The planning's runway of millions of
+        months is told as "über 100 Jahre"."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        timed = """async q => { const i = document.querySelector('#help-q'); i.focus(); document.body.offsetHeight; i.value = q; const s = performance.now();
+          i.dispatchEvent(new Event('input', {bubbles: true})); document.body.offsetHeight; const ms = performance.now() - s, on = document.querySelector('#help-body mark.on'), r = on && on.getBoundingClientRect();
+          return {ms, n: document.querySelectorAll('#help-body mark.hm').length, note: document.querySelector('#help-n').textContent, focus: document.activeElement === i, seen: !!r && r.top > 0 && r.bottom < innerHeight,
+                  hidden: document.querySelectorAll('#help-body > .hidden').length, text: document.querySelector('#help-body').textContent}; }"""
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1360, "height": 800}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=engine == "chromium")
+                    # (1) how long the page stands still while the help is drawn: far below what it took (generous: a busy machine)
+                    still = pg.evaluate("""async () => { let gap = 0, last = performance.now(), stop = false;
+                      const tick = () => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; if (!stop) setTimeout(tick, 5); }; tick();
+                      go('#help'); for (let i = 0; i < 400 && !(S.tab === 'help' && !ROUTE_LIVE && document.querySelector('#help-body .app-jump')); i++) await new Promise(r => setTimeout(r, 25));
+                      await new Promise(r => setTimeout(r, 200)); stop = true; return gap; }""")
+                    self.assertLess(still, 1500, engine)
+                    self.assertGreater(pg.evaluate("document.querySelectorAll('#help-body .app-jump').length"), 40)
+                    text = pg.evaluate("document.querySelector('#help-body').textContent")
+                    a = pg.evaluate(timed, "konto")
+                    self.assertLess(a["ms"], 2500, engine); self.assertGreater(a["n"], 400); self.assertTrue(a["focus"] and a["seen"], (engine, a["note"]))
+                    self.assertRegex(a["note"], r"^1 von %d · \d+ Abschnitte$" % a["n"]); self.assertEqual(a["text"], text)
+                    c = pg.evaluate(timed, "kontostand")
+                    self.assertLess(c["ms"], 2500, engine); self.assertTrue(0 < c["n"] < a["n"] and c["hidden"] > a["hidden"]); self.assertTrue(c["focus"] and c["seen"], engine)
+                    pg.evaluate(timed, "konto"); pg.evaluate("pageTo(pageY() + 900)"); pg.wait_for_timeout(100)
+                    top = "(() => { const u = document.querySelector('.help-top').getBoundingClientRect().bottom, e = window.__read || [...document.querySelectorAll('#help-body > *')].find(x => x.getBoundingClientRect().bottom > u); window.__read = e; return Math.round(e.getBoundingClientRect().top); })()"
+                    y = pg.evaluate(top); e = pg.evaluate(timed, "")
+                    self.assertLess(e["ms"], 2500, engine); self.assertEqual((e["n"], e["hidden"], e["note"], e["text"], e["focus"]), (0, 0, "", text, True), engine)
+                    self.assertLessEqual(abs(pg.evaluate(top) - y), 2, engine)
+                    # (2)
+                    pg.set_viewport_size({"width": 390, "height": 844}); pg.evaluate("go('#transactions')"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                    g = pg.evaluate(self.UMS_GEO); self.assertLess(g["line"], 0.6, engine)
+                    below = "[...document.querySelectorAll('#ums-table thead th:not(.c-sel)')].map(h => !!h.querySelector('.th-2'))"
+                    self.assertEqual(pg.evaluate(below), [True, True, True])
+                    pg.evaluate("go('#bookings')"); until(pg, "S.tab === 'bookings' && !ROUTE_LIVE")
+                    pg.evaluate("a => umsShow({account: a}, '')", F.uid("priv.giro")); until(pg, "!!document.querySelector('#ums-table.one-acc tbody tr')"); quiet(pg)
+                    self.assertEqual(pg.evaluate(below), [True, False, True], engine)
+                    g = pg.evaluate(self.UMS_GEO); self.assertLess(g["line"], 0.6, engine); self.assertEqual(g["sel"], 0)
+                    # (3)
+                    pg.set_viewport_size({"width": 1500, "height": 860}); pg.evaluate("go('#bookings')"); until(pg, "S.tab === 'bookings' && !ROUTE_LIVE")
+                    pg.evaluate("umsShow({}, '')"); pg.wait_for_selector("#ums-table tbody tr"); until(pg, "S.tab === 'transactions' && !ROUTE_LIVE"); quiet(pg)
+                    dragging = "[...document.documentElement.classList].filter(c => c.endsWith('-dragging')).length"
+                    for edge, width in (("#ums-table .col-rs[data-rs='date']", "Math.round(document.querySelector('#ums-table th.c-date').getBoundingClientRect().width)"),
+                                        (".ua-split", "parseInt(document.querySelector('.ums-layout').style.getPropertyValue('--ua-w'))")):
+                        w0 = pg.evaluate("Math.round(document.querySelector('.ums-accounts').getBoundingClientRect().width)" if edge == ".ua-split" else width)
+                        h = pg.locator(edge).first.bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + 12
+                        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + 20, y, steps=3)
+                        self.assertEqual(pg.evaluate(dragging), 1, (engine, edge))
+                        pg.evaluate("window.__old = document.querySelector('#ums-table'); route()"); until(pg, "!document.contains(window.__old) && !ROUTE_LIVE")
+                        if edge != ".ua-split":
+                            pg.mouse.move(x + 40, y, steps=3)
+                        pg.mouse.up(); until(pg, "!(%s)" % dragging, 3); until(pg, "!ROUTE_LIVE"); quiet(pg)
+                        self.assertLessEqual(abs(pg.evaluate(width) - w0 - (20 if edge == ".ua-split" else 40)), 1, (engine, edge))
+                    fig = "n => { const e = document.createElement('div'); e.innerHTML = vPlanFigures({plan_figures: {n: 12, months: ['2026-01', '2026-12'], runway_months: n, cash: 5, cash_month: '2026-01', cash_change_month: -1}}); return e.querySelectorAll('.v')[1].textContent; }"
+                    self.assertEqual([pg.evaluate(fig, n) for n in (None, 1, 18.5, 1200, 1200.1, 29885137.5)], ["–", "1,0 Monat", "18,5 Monate", "1.200,0 Monate", "über 100 Jahre", "über 100 Jahre"])
+                    self.assertEqual(errors, [])
+                    b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_transaction_columns(self):
         """Umsätze & Belege: the columns fit the room -- narrower when the side panel opens, wider when the window grows, as shares
         of it; none below its least width, and the table scrolls sideways only when the least widths do not fit. A heading's edge

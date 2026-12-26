@@ -188,6 +188,9 @@ PLACES = """window.__places = {}; (() => { let popped = null; const note = chang
     if (c && NAV.shown === c && (changed || (location.hash || '#overview') === c.h)) window.__places[c.id] = Math.round(pageY()); } catch (e) { /* (before Kontor is loaded) */ } };
   addEventListener('popstate', () => { popped = location.href; note(true); });
   addEventListener('hashchange', e => { if (popped !== e.newURL) note(true); popped = null; }); addEventListener('scroll', () => note(false), {capture: true, passive: true}); })();"""
+# __lag: the next hashchange comes that many ms later (_back), as on a busy Mac -- registered before the others
+PLACES = """addEventListener('hashchange', e => { const ms = window.__lag; window.__lag = 0; if (!ms) return; e.stopImmediatePropagation();
+  setTimeout(() => dispatchEvent(new HashChangeEvent('hashchange', {oldURL: e.oldURL, newURL: e.newURL})), ms); });""" + PLACES
 SHELL = """window.webkit = {messageHandlers: {kontor: {postMessage: m => { if (m.commands) window.__menu = m.commands;
     if (m.notify) (window.__told = window.__told || []).push(m.notify);
     return Promise.resolve(m.notify ? 'on' : m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};
@@ -878,6 +881,7 @@ class Walk:
         self.count["✦ pulsiert nur bei geschlossenem Fenster"] = 0
         self.count["Berichte"] = 0
         self.count["Firmenwert"] = 0
+        self.count["Hilfe durchsucht"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1040,6 +1044,8 @@ class Walk:
                 self.problem("„Bewegung reduzieren“: %s" % x)
             for x in self.js("window.__glides.splice(0)")[:3]:
                 self.problem("„Bewegung reduzieren“: gleitet trotzdem (%s)" % x)
+        # (under load the animation may read "finished" a frame before its event takes the mark away: what stays is the fault)
+        self.until("!(%s).length" % HALF_DONE, 2)
         for x in self.js(HALF_DONE)[:3]:
             self.problem("halb fertig geblieben: %s" % x)
         if self.js("S.tab") == "overview":          # with and without something open, with and without dates to come: every card described
@@ -1306,6 +1312,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("help search %d %d" % (self.c.seed, self.n)).random() < 0.4 and self.tab() == "help":
+                try:                                     # the search of the help typed letter by letter: its own stream, in the step's line
+                    self.tidy()
+                    self.do_help_search(random.Random("help search way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if len(self.problems) < 8 and random.Random("search %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
                 try:                                     # the search typed on Umsätze & Belege: its own stream, in the step's line
                     self.tidy()
@@ -1560,6 +1574,7 @@ class Walk:
                 self.pg.mouse.down(); self.pg.mouse.move(x + w / 2, py + moved, steps=3); self.pg.mouse.up()
                 fine = lambda b: abs((b[1] - b[0]) / (a[1] - a[0]) - 1) < 1e-6 and (b[1] > a[1]) == (moved > 0)
             self.pg.wait_for_timeout(120)
+            self.until("([i, a]) => { const G = i === 'bch-svg' ? BCH.geo : LC[i.slice(3, -4)].geo; return G.min !== a[0] || G.max !== a[1]; }", 2, [svg, a])          # (under load the chart is drawn later)
             b = self.js(geo, svg)
             if not fine(b) or abs(at(b, py + moved) - at(a, py)) > (a[1] - a[0]) * 0.02:
                 self.problem("Betragsachse von %s: %s → %s" % (svg, [round(v, 2) for v in a], [round(v, 2) for v in b]))
@@ -1568,6 +1583,38 @@ class Walk:
             self.problem("Betragsachse von %s: ein Klick macht den Wertebereich nicht wieder automatisch" % svg)
         if self.settle():
             self.check()
+
+    def do_help_search(self, rnd):
+        """The help's search: a word of the help typed letter by letter, then taken out again. No letter lets the page stand still
+        (Safari's engine did for over a minute: 3.18.358); every place marked holds the word, the first is in view, its number
+        is told; without the words the help is whole again, its text the same, and what was being read stays in its place."""
+        words = self.js("[...new Set(document.querySelector('#help-body').textContent.toLowerCase().match(/[a-zäöüß]{4,14}/g))]")
+        if not words or self.js("document.querySelector('#help-q').value") != "":
+            return
+        w = rnd.choice(words); self.note("Hilfe durchsucht: „%s“" % w)
+        text, worst = self.js("document.querySelector('#help-body').textContent"), 0
+        self.pg.locator("#help-q").focus(); self.pg.keyboard.press("Shift")          # (a key, as when typing: the page no longer held where it was left)
+        put = "q => { const i = document.querySelector('#help-q'); i.focus(); i.value = q; const s = performance.now(); i.dispatchEvent(new Event('input', {bubbles: true})); document.body.offsetHeight; return performance.now() - s; }"
+        for n in range(max(1, len(w) - 3), len(w) + 1):
+            worst = max(worst, self.js(put, w[:n]))
+        got = self.js("""() => { const m = [...document.querySelectorAll('#help-body mark.hm')], on = document.querySelector('#help-body mark.on'), r = on && on.getBoundingClientRect();
+            return {n: m.length, note: document.querySelector('#help-n').textContent, seen: !on || (r.top >= 0 && r.bottom <= innerHeight + 1), lone: m.filter(x => x.closest('.hidden')).length}; }""")
+        if got["n"] and (str(got["n"]) not in re.sub(r"[.,\u202f\u00a0]", "", got["note"]) or not got["seen"] or got["lone"]):
+            self.problem("Hilfe durchsucht („%s“): %s" % (w, got))
+        self.js("f => pageTo(Math.round((pageScroller().scrollHeight - pageScroller().clientHeight) * f))", rnd.random())
+        top = "() => { const u = document.querySelector('.help-top').getBoundingClientRect().bottom, e = [...document.querySelectorAll('#help-body > *')].find(x => x.getBoundingClientRect().bottom > u); return e && pageY() > 0 ? [[...e.parentNode.children].indexOf(e), Math.round(e.getBoundingClientRect().top)] : null; }"
+        at = self.js(top); worst = max(worst, self.js(put, ""))
+        if self.js("document.querySelector('#help-body').textContent") != text or self.js("document.querySelectorAll('#help-body mark.hm, #help-body > .hidden').length"):
+            self.problem("Hilfe nach der Suche („%s“) nicht wie zuvor" % w)
+        now = at and self.js("n => Math.round(document.querySelector('#help-body').children[n].getBoundingClientRect().top)", at[0])
+        end = self.js("Math.round(pageScroller().scrollHeight - pageScroller().clientHeight - pageY())")
+        if at and abs(now - at[1]) > 2 and end > 1 and self.js("pageY()") > 0:
+            self.problem("Hilfe: die Suche geleert, die gelesene Stelle steht auf %s statt %s" % (now, at[1]))
+        if worst > 8000:
+            self.problem("Hilfe durchsucht („%s“): die Seite steht %.1f s still" % (w, worst / 1000))
+        self.js("pageTo(0)")
+        self.count["Hilfe durchsucht"] += 1
+        self.settle(); self.check()
 
     def do_report(self, rnd):
         """"Bericht" over balance sheet and cash flow: its window inside the screen, a period, areas and content chosen at random --
@@ -1789,8 +1836,13 @@ class Walk:
         self.note("Spalte %s gezogen um %d" % (k, dx))
         self.note_state()
         self.pg.mouse.move(p[0], p[1]); self.pg.mouse.down()
-        self.pg.mouse.move(p[0] + dx / 2, p[1], steps=3); self.pg.mouse.move(p[0] + dx, p[1], steps=3); self.pg.mouse.up()
+        self.pg.mouse.move(p[0] + dx / 2, p[1], steps=3)
+        if random.Random("drawn while dragged %d %d" % (self.c.seed, self.n)).random() < 0.3:          # (in the background, as after a sync: the edge itself is another one then)
+            self.note("dabei neu gezeichnet"); self.js("route()"); self.until("!ROUTE_LIVE", 6)
+        self.pg.mouse.move(p[0] + dx, p[1], steps=3); self.pg.mouse.up()
         self.rest_pointer()
+        if self.js("document.documentElement.classList.contains('col-dragging')"):
+            self.problem("Spalte %s losgelassen, das Ziehen hört nicht auf" % k)
         if not self.settle():
             return
         after = self.js("({px: UMSC.geo.px.slice(), keys: UMSC.geo.keys.slice(), table: document.querySelector('#ums-table').offsetWidth, kept: (() => { try { return JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (e) { return 'kaputt'; } })()})")
@@ -2008,13 +2060,24 @@ class Walk:
             self.note(("vor" if d > 0 else "zurück") + " (⌘%s)" % ("]" if d > 0 else "["))
             self.pg.keyboard.press("Meta+BracketRight" if d > 0 else "Meta+BracketLeft")
         else:
-            self.note(("vor" if d > 0 else "zurück") + " (Browser)")
-            self.js("d => history.go(d)", d)
+            # now and then the browser says so late (a busy Mac: many tasks before the hashchange), as in the night of 3.18.310 -- drawn
+            # apart: the walks stay as they were
+            lr = random.Random("late %d %d" % (self.c.seed, self.count["zurück/vor"]))
+            lag = lr.randrange(20, 400) if lr.random() < 0.3 else 0
+            self.note(("vor" if d > 0 else "zurück") + " (Browser%s)" % (", sagt es %d ms später" % lag if lag else ""))
+            self.js("([d, ms]) => { window.__lag = ms; history.go(d); }", [d, lag])
         self.count["zurück/vor"] += 1
         if not self.until("location.hash.split('?')[0] === %s || (%s === '#overview' && !location.hash)" % (json.dumps(to["h"]), json.dumps(to["h"])), 6):
             if not any("Rückfrage" in line and "nein" in line for line in self.log[asked - 1:]):          # (a question answered no: it stays)
                 self.problem("zurück/vor: %s nicht erreicht (steht auf %s)" % (to["h"], self.js("location.hash")))
             return
+        # (the address changes first, then Safari's engine moves the page to where the other step stood, then comes the hashchange,
+        # which PLACES notes: only once Kontor has taken the step is that behind us -- written before it, the place noted there
+        # stood, and the step gone back to later was said to be at the wrong one: a night of 3.18.310)
+        there = self.until("(NAV.list[NAV.i] || {}).id === %s" % json.dumps(to["id"]), 6)
+        self.js("window.__lag = 0")          # (two steps of one address: no hashchange came)
+        if not there and any("Rückfrage" in line and "nein" in line for line in self.log[asked - 1:]):
+            return          # (a question answered no: it stays)
         if self.count["zurück/vor"] % 3 == 0:          # (a report just rebuilt: the page drawn anew before it stands -- still at its place)
             self.note("dabei still neu gezeichnet"); self.js("() => { quietRoute(); }")
         if here:          # (left by this step: where it stood before it)
@@ -2025,6 +2088,8 @@ class Walk:
         if self.c.shell and self.js("history.length") != n0:
             self.problem("Mac-App: zurück/vor legt Einträge im Verlauf des Browsers an")
         if self.stable():
+            if want is not None:          # (a page whose parts come late goes to its place in the next frame: under load most of a second)
+                self.until("y => { const sc = pageScroller(); return Math.abs(pageY() - Math.min(y, Math.max(0, sc.scrollHeight - sc.clientHeight))) <= 2; }", 3, want)
             got = self.js("""to => { const sc = pageScroller(), end = Math.max(0, sc.scrollHeight - sc.clientHeight);
                 const shut = to.open.filter(k => { const d = document.querySelector('#main details[data-keep="' + CSS.escape(k) + '"]'); return d && !d.open; });
                 return {y: Math.round(pageY()), end: Math.round(end), shut}; }""", to)
@@ -2037,11 +2102,12 @@ class Walk:
     def do_scroll(self):
         """Scrolled down the page (and a wide table sideways, a list in its own frame -- Umsätze & Belege: its rows drawn as they
         come into view, UMS_TABLE): what comes into view is checked too. First to its end and back: below its last content as
-        much room as beside it, whatever the state (TT.END_ROOM -- it scrolls back, nothing drawn from the case's stream)."""
+        much room as beside it, whatever the state (TT.END_ROOM -- it scrolls back, nothing drawn from the case's stream).
+        freePlace: a hand's scroll (a wheel, a finger) lets go of a page still coming to its place; a script's does not."""
         end = self.js(TT.END_ROOM)
         if end:
             self.problem("Raum unter der Seite %s px statt %s px (wie neben ihr) – zuletzt %s in %s" % (end["room"], end["want"], end["last"], end["parent"]))
-        y = self.js("f => { const sc = pageScroller(); pageTo(Math.round((sc.scrollHeight - sc.clientHeight) * f)); return Math.round(pageY()); }", self.rnd.random())
+        y = self.js("f => { const sc = pageScroller(); freePlace(); pageTo(Math.round((sc.scrollHeight - sc.clientHeight) * f)); return Math.round(pageY()); }", self.rnd.random())
         v = self.js("f => { const w = [...document.querySelectorAll('#main .wrap')].find(w => w.scrollHeight > w.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(w).overflowY)); if (!w) return null; w.scrollTop = Math.round((w.scrollHeight - w.clientHeight) * f); return Math.round(w.scrollTop); }",
                     self.rnd.choice([0, 1, self.rnd.random(), self.rnd.random()]))
         if v is not None:
@@ -3314,7 +3380,7 @@ class Walk:
             return self.problem("Neue Investition: „%s“ steht nach dem Speichern nicht über der Seite" % name)
         # the setup's step to this page is named like it and counts any kind as set up, not only a property
         if self.js("n => [...(S.CFG.real_estate || []), ...(S.CFG.investments || [])].some(x => x.name === n)", name) \
-                and not self.js("(m => !!m && m.done() && m.t === t('investitionen'))(MODULES.find(m => m.id === 'properties'))"):
+                and not self.js("(async () => { await stepsLoad(); const m = MODULES.find(m => m.id === 'properties'); return !!m && stepDone(m) && m.t === t('investitionen'); })()"):
             self.problem("Einrichtung: Schritt Investitionen nach „Neue Investition“ (%s) nicht erledigt oder anders benannt als die Seite" % kinds[i])
         self.count["Neue Investition"] = self.count.get("Neue Investition", 0) + 1
         self.settle()
@@ -4123,11 +4189,13 @@ class Walk:
             self.problem("Firmenwert wie zuvor: Speichern %s" % ("möglich" if clean else "nicht möglich"))
         if self.until("i => !!document.querySelectorAll('.co-card')[i].querySelector('.fw-open')", 5, i):
             link = card.locator(".fw-open").first
-            area = link.get_attribute("data-fw"); link.click()
+            area = link.get_attribute("data-fw"); link.click(trial=True)
+            # (what the drawer is drawn from kept in the same moment: the page reckons the card just changed anew a little later)
+            self.js("i => { const a = document.querySelectorAll('.co-card')[i].querySelector('.fw-open'); window.__fw = RPV.values[a.dataset.fw]; a.click(); }", i)
             if not self.until("document.querySelector('#drawer').classList.contains('open') && !!document.querySelector('#drawer [data-ex=\"drawer.value\"]')", 5):
                 self.problem("„Herleitung“ öffnet nichts")
             else:
-                got = self.js("a => { const d = RPV.values[a], r = [...document.querySelectorAll('#drawer .fw-end td.num')].map(x => x.textContent); return [d.target == null ? null : F(d.target), r[0] || null, d.unknown.length > 0 === !!document.querySelector('#drawer .banner')]; }", area)
+                got = self.js("() => { const d = window.__fw, r = [...document.querySelectorAll('#drawer .fw-end td.num')].map(x => x.textContent); return [d.target == null ? null : F(d.target), r[0] || null, d.unknown.length > 0 === !!document.querySelector('#drawer .banner')]; }", area)
                 if got[0] != got[1] or not got[2]:
                     self.problem("Herleitung: %r statt %r" % (got[1], got[0]))
                 self.pg.keyboard.press("Escape")

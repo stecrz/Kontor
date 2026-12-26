@@ -5038,6 +5038,7 @@ const I18N = {
 "pf_reichweite_tip":["Zahlungsmittel Ende {1} ({0} €) ÷ geplanter Rückgang der Zahlungsmittel je Monat (Ø {3}: {2} €) – so viele Monate reichen sie.", "Cash at the end of {1} ({0} €) ÷ planned fall in cash per month (Ø {3}: {2} €) – that many months it lasts."],
 "pf_reichweite_waechst":["Die Zahlungsmittel (Ende {1}: {0} €) fallen im Plan nicht – Ø {3}: +{2} € je Monat. Daher keine Reichweite.", "Cash (end of {1}: {0} €) does not fall in the plan – Ø {3}: +{2} € a month. So no runway."],
 "pf_zinslast_tip":["Geplante Darlehenszinsen ÷ Einnahmen der nächsten 12 Planmonate ({2}): {0} € ÷ {1} €.", "Planned loan interest ÷ income of the next 12 plan months ({2}): {0} € ÷ {1} €."],
+"pf_100_jahre":["über 100 Jahre", "over 100 years"],
 "pf_monate":["{1} Monat|{1} Monate", "{1} month|{1} months"],
 "plo_tief":["Tiefster Geldstand", "Lowest cash"],
 "plo_tief_tip":["Kleinster Bestand an Zahlungsmitteln an einem Monatsende des Plans ({0} – {1}). Der Plan beginnt beim heutigen Stand – was diesen Monat noch gebucht wird, fehlt darin.", "Smallest cash at the end of a plan month ({0} – {1}). The plan starts at today’s balance – what is still booked this month is missing from it."],

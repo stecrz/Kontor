@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.378 (2026-12-26 02:00)
+- Hilfe: öffnet und durchsucht in Safari sofort – bisher stand die Seite Sekunden, beim Suchen bis über eine Minute still
+- Umsätze & Belege: Spalte oder Kontoliste ziehen, während Kontor im Hintergrund neu zeichnet: bleibt nicht mehr im Ziehen hängen
+- Planung: Reichweite von mehr als 1.200 Monaten als „über 100 Jahre“
+
 ## 3.18.377 (2026-12-26 01:46)
 - Buchhaltung: Kennzahlen je Gesellschaft – Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Verschuldung
 - Buchhaltung: jede Kennzahl mit Herleitung, Stand, Quelle und Vorjahr; fehlt eine Datei, steht „–“

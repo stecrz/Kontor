@@ -184,6 +184,13 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Hilfe: Das „?“ am Seitentitel führt in den Abschnitt der Seite (`PAGE_HELP`); kein Link auf der Seite führt noch einmal dorthin –
   nur eine Warnung darf auf ihre Erklärung verweisen. Der Nachtlauf prüft es auf jeder Seite (`test_clickpaths`, `SAME_HELP`).
 
+## Tempo in Safaris Engine
+
+Viele Stellen eines langen, schon gezeichneten Textes ändern (Links setzen, Treffer markieren): losgelöst (`offPage`), dann einmal
+einsetzen. WebKit braucht je ersetztem Textstück etwa 40 ms, Chrome fast nichts – die Suche in der Hilfe stand dort bis zu 80 s
+still, ohne dass es ein Test in Chrome zeigte. Was an viel Text oder vielen Zeilen arbeitet, deshalb in beiden Engines messen
+(`test_help_and_headings_in_both_engines`).
+
 ## Browser-Tests
 Neue Browser-Tests warten auf einen Zustand (`until(…)`, `wait_for_function`), nie eine feste Zeit, und vergleichen Maße miteinander,
 nie mit festen Pixeln oder Schriftbreiten. GitHub prüft, was es lokal nicht gibt – Safari-Engine (WebKit), andere Schriften,

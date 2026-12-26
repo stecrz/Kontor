@@ -8836,7 +8836,8 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
     def assertFollowsNames(self, rnd, txs, today, planned, plans):
         """Accounts renamed in MoneyMoney (a new name, two swapped, one that several have, one with the marks rows are called by):
         the same planning gives the same plan to the cent, row by row and account by account (plan_names) -- after one renaming
-        and after another, and nothing is moved twice."""
+        and after another, and nothing is moved twice. In every world, whatever the names: each account's rules and values stand
+        under its own rows, and its growth is its own (also after two shared a name for a while)."""
         if rnd.random() < 0.5:                               # (every other world: the reports take most of the time)
             return
         def of_now():                                        # (the settings name an account by its id -- here no real one: by its path)
@@ -8849,7 +8850,7 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             for k, n in names.items():
                 led.accounts[k].name, led.accounts[k].path = n, "%s / %s" % (ACCOUNTS[k][1], n)
             return datasets(led, of_now(), today)
-        kept = {"areas": {"g-" + n: {k: v for k, v in p.items() if k != "budgets"} for n, p in plans.items()}}
+        kept = {"areas": {"g-" + n: {k: copy.deepcopy(v) for k, v in p.items() if k != "budgets"} for n, p in plans.items()}}
         last = whole(built())
         marks = set()                                        # accounts that were ever called as a row of another one is
         for _ in range(rnd.choice([1, 1, 2])):
@@ -8870,6 +8871,15 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                               {k: v for k, v in z["plan"].items() if k in ("amounts", "method")} for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("plan")}
         booked = lambda ds: Counter((s["name"], z.get("account") or "", mk, round(x, 2)) for s in ds["cashflow"]["sections"] for z in s["rows"]
                                     for mk, x in (z.get("amounts") or {}).items() if x and mk <= ds["actual_until"])
+        key = lambda s, z: (s["name"], z["account"], z["kind"], z["row"].startswith("Einlage/"))          # (its own row, or that of a payment with another area)
+        rule_of = lambda ds, kept_rows: {key(s, z): kept_rows[s["name"] + "/" + z["row"]] for s in ds["cashflow"]["sections"] for z in s["rows"]
+                                         if z.get("account") and z["kind"] in kinds and s["name"] + "/" + z["row"] in kept_rows}
+        growth_of = lambda ds, g: {r["id"]: next((g[k] for k in (r["name"], r.get("path"), r["id"]) if k in g), None) for r in ds["balance"]["rows"] if not r["group"]}
+        for n, ds in data.items():
+            was, now = plans[n], kept["areas"]["g-" + n]
+            there = {key(s, z) for s in ds["cashflow"]["sections"] for z in s["rows"] if z.get("account")}
+            self.assertEqual(rule_of(ds, now.get("rows") or {}), {k: v for k, v in rule_of(planned[n], was.get("rows") or {}).items() if k in there}, names)
+            self.assertEqual(growth_of(ds, now.get("appreciation") or {}), growth_of(planned[n], was.get("appreciation") or {}), names)
         shared = {n for n in names.values() if list(names.values()).count(n) > 1}
         config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **of_now()))
         for n, ds in data.items():

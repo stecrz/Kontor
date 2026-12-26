@@ -275,7 +275,9 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   dort sonst der Pfeil (`BAND`); Esc, Enter und ⌘S wirken; Zustände bleiben beim erneuten Öffnen von Seite und
   Seitenfenster; etwa jeder zweite Fall geht zwischendurch zurück und vor (`do_back`: Pfeil, ⌘[ ⌘], im Browser dessen Verlauf) –
   die Seite steht, wie sie verlassen wurde (Scroll-Position, wie der Test sie beim Wechsel der Adresse sah – `PLACES`, nicht Kontors
-  eigene Notiz –, offene Abschnitte), die Mac-App legt nichts im Verlauf an; ist Auto-Buchungen offen, läuft oft ein Abgleich von selbst, und die Seite muss ihn zeigen
+  eigene Notiz –, offene Abschnitte), die Mac-App legt nichts im Verlauf an, und in knapp jedem dritten Schritt meldet der Browser
+  ihn verspätet (`__lag`, wie auf einem beschäftigten Mac); auf der Hilfe wird oft gesucht (`do_help_search`: kein Buchstabe hält die
+  Seite an, Treffer sichtbar, danach alles wie zuvor); ist Auto-Buchungen offen, läuft oft ein Abgleich von selbst, und die Seite muss ihn zeigen
   (`do_booked`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
   (`KONTOR_CLICK_SEEDS`), auf GitHub nur nachts, so viele, wie passen; Gefundenes nach der Korrektur in `FOUND_CLICKS`. Den Weg eines
   bestandenen Falls zeigt `KONTOR_CLICK_LOG=1` mit `-s`; was sie fanden, hält `FoundTest` fest: Menü am iPhone mit esc und

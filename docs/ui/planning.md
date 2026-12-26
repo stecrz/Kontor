@@ -72,7 +72,7 @@ Einnahmen of those months, in % (Überschuss = Einnahmen + Ausgaben, expenses ne
 in either – they stand under Investitionen, DRS 21); "–" without planned income. Reichweite: the
 cash at the end of the running month ÷ the planned average fall of cash per month (the row "Veränderung
 Zahlungsmittel" of those months) = how many months the money lasts; "–" when cash does not fall in the plan; 0 when it is
-already at or below zero. Zinslast: planned interest on loans (the interest rows of Finanzierung, as a positive amount) ÷ Einnahmen of
+already at or below zero; "über 100 Jahre" above 1,200 months. Zinslast: planned interest on loans (the interest rows of Finanzierung, as a positive amount) ÷ Einnahmen of
 those months, in %; "–" without planned income. Plan values with overrides count as they stand; "inflationsbereinigt" does not change
 them.
 
