@@ -203,6 +203,7 @@ class Sequence:
         self.plan_rnd = random.Random("planning %d" % seed)     # its own as well: values of the planning, on rows called after an account
         self.undo_rnd = random.Random("planning undone %d" % seed)     # ... and which of them are taken back
         self.planned = {}                           # (area, section, account, kind) -> (month, the value typed in)
+        self.run_rnd = random.Random("planning, running month %d" % seed)     # its own as well: which of them are for the running month
         self.rule_rnd = random.Random("planning settings %d" % seed)   # its own as well: the planning's rules, events, rates, values of any row
         self.prop_rnd = random.Random("properties %d" % seed)   # its own as well: leases, register, service charges, calculations
         self.made = []                              # ... the letters made: (property, lease, number, the file)
@@ -793,6 +794,8 @@ class Sequence:
         month = rnd.choice(ODD_DATES + ["2026-13", "0000-01"]) if odd and rnd.random() < 0.3 else rnd.choice(months)
         kind = rnd.choice(["value", "value", "months", "gone", "rule", "rule", "category", "defaults", "model", "rates", "event", "event", "event off",
                            "loan", "appreciation", "reset"] if rows else ["defaults", "model", "rates", "event", "loan", "reset"])
+        if month in months and self.run_rnd.random() < 0.25:                  # the running month: planned beside what is booked of it
+            month = a["actual_until"]
         body = {"area": key}
         sec, z = rnd.choice(rows) if rows else (None, None)
         typed = None                                 # (row, category or None, month, value): what must show
@@ -877,6 +880,8 @@ class Sequence:
             stands = ((app.plan_for(key).get("rows") or {}).get(body["row"]) or {}).get("amounts") or {}
             if show is not None and typed[1] in b.get("plan_months") or []:
                 self.t.assertAlmostEqual((show["plan"].get("amounts") or {}).get(typed[1]), stands.get(typed[1]), 2, "the row does not show the value typed in: %s %s" % (body["row"], typed))
+            elif show is not None and typed[1] == b.get("actual_until") and b.get("plan_running") not in (show["plan"].get("ignored") or []):
+                self.t.assertAlmostEqual((show["plan"].get("running") or {}).get("plan"), stands.get(typed[1]), 2, "the running month's plan is not the value typed in: %s %s" % (body["row"], typed))
 
     # -- properties: leases, their rents and letters, the register (AfA), service charges, calculations --------------------------
     def lease(self, rnd, odd):
@@ -1399,6 +1404,19 @@ class Sequence:
         """What you typed into the planning still stands on its account's row, whatever that is called by now (plan_names) -- as long
         as the account is in that area and has the row."""
         ds = self.run.app.dataset()
+        # the running month as planned: what is booked of it and what is still to come, in every area, whatever was changed
+        for key, area in (ds.get("areas") or {}).items():
+            run, cur = area.get("plan_running"), area.get("actual_until")
+            if "error" in area or not run:
+                continue
+            self.t.assertEqual(run, cur + ".", key)
+            for sec in area["cashflow"]["sections"]:
+                for z in sec["rows"]:
+                    p = z.get("plan") or {}
+                    if p.get("running"):
+                        self.t.assertAlmostEqual(p["running"]["booked"], z["amounts"].get(cur) or 0.0, 2, "%s %s: booked" % (key, z["row"]))
+            sums, proj = area["cashflow"]["sums"], area["balance"]["projection"]
+            self.t.assertAlmostEqual(proj["cash"][run] - sums[cur]["bank"], sums[run]["cash_change"] - sums[cur]["cash_change"], 2, "%s: the bank balance at the end of the running month" % key)
         for (key, *k), (month, v) in list(self.planned.items()):
             area = (ds.get("areas") or {}).get(key)
             row = self.account_rows(area).get(tuple(k)) if area and "error" not in area else None

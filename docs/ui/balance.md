@@ -4,7 +4,8 @@ month: today's balance) – stocks, never flows. From the top: the large chart (
 small charts (balance.lines); table and large chart can be moved, any small chart can become the large one. "Monate" / "Jahre"
 (balance.toolbar) applies to table and charts together. The balance sheet always includes the plan: plan months follow the
 running month at the right (faded and hatched in the table, dashed and shaded in the charts) – values Kontor projects from
-Planung, not actual balances. The area switch at the top: a company area shows the company's own accounts (100 %); the private
+Planung, not actual balances. The first plan column is the running month as planned: its expected end beside today's balance
+(planning.table.running); the charts keep today's balance there. The area switch at the top: a company area shows the company's own accounts (100 %); the private
 area holds a company as its participation account (share × the company's net worth, or its value by the method chosen for it).
 With "Kaufkraft" on (balance.toolbar.real) every amount of the table and the charts is in today's money (see there).
 

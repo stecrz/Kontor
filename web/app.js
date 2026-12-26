@@ -1853,7 +1853,7 @@ const B = () => (S.DATA && S.DATA.areas && S.DATA.areas[S.area] && !S.DATA.areas
 // same walk as price_index.deflate (not the equity ratio, not accounts in another currency). Table and every chart of the
 // balance sheet read this copy (BB), drawers and other pages the real amounts (B).
 const PIX_AGE = 10 * 60 * 1000;          // factors asked again after this (newer months of the index may have come meanwhile)
-const MKEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MKEY = /^\d{4}-(0[1-9]|1[0-2])$/, MKEYS = /^\d{4}-(0[1-9]|1[0-2])\.?$/;          // (MKEYS: also the running month as planned, "2026-12.")
 const RB = {d: null, pix: null, out: null};
 function pixKey(D) {
   const pm = D.plan_months || [], last = pm.length ? pm[pm.length - 1] : D.months[D.months.length - 1];
@@ -1876,8 +1876,8 @@ function realBalance(o, f) {
   if (Array.isArray(o)) return o.map(x => realBalance(x, f));
   if (!o || typeof o !== 'object') return o;
   const ks = Object.keys(o);
-  if (ks.length && ks.every(k => MKEY.test(k)) && ks.every(k => o[k] == null || typeof o[k] === 'number')) {
-    const r = {}; for (const k of ks) r[k] = o[k] == null || f[k] == null ? null : o[k] * f[k]; return r;          // (a month without a factor: unknown)
+  if (ks.length && ks.every(k => MKEYS.test(k)) && ks.every(k => o[k] == null || typeof o[k] === 'number')) {
+    const r = {}; for (const k of ks) { const x = f[k.slice(0, 7)]; r[k] = o[k] == null || x == null ? null : o[k] * x; } return r;          // (a month without a factor: unknown)
   }
   if (o.role === 'foreign_currency') return o;
   const r = {}; for (const k of ks) r[k] = k === 'equity_ratio' ? o[k] : realBalance(o[k], f); return r;
@@ -2151,18 +2151,24 @@ const MONTH_YEARS = 2;          // the month view: the running year and the one 
 const firstYear = D => S.vonJahr ?? (+String(D.actual_until || D.months[D.months.length - 1] || '').slice(0, 4) - (MONTH_YEARS - 1));
 function cols(D, stocks) {
   // stocks (balance sheet): no year columns in the month view – a year column would only repeat December (or the current month)
-  D = D || B(); const fy = firstYear(D), plan = planOn() ? (D.plan_months || []) : [];
+  // With the plan the running month stands twice (report.RUN): what is booked up to its day, and beside it the month as planned --
+  // booked and still to come, by itself with every read from MoneyMoney. A year takes the second (balances without a plan: the first).
+  D = D || B(); const fy = firstYear(D), plan = planOn() ? (D.plan_months || []) : [], run = planOn() ? D.plan_running : null;
   const ist = S.mode === 'years' ? D.months : D.months.filter(m => +m.slice(0, 4) >= fy);
-  const mcol = (m, isPlan) => ({key: m, label: ML(m), months: [m], plan: isPlan, cur: m === D.actual_until, part: m === D.actual_until, year: false});
-  const all = [...ist.map(m => mcol(m, false)), ...plan.map(m => mcol(m, true))];
+  const mcol = (m, isPlan) => ({key: m, label: ML(m), months: [m], plan: isPlan, run: m === run, cur: m === D.actual_until, part: m === D.actual_until, year: false});
+  const all = [...ist.map(m => mcol(m, false)), ...(run ? [run] : []).concat(plan).map(m => mcol(m, true))];
   const years = {};
-  for (const c of all) { const y = c.key.slice(0, 4); (years[y] = years[y] || {months: [], plan: false, ist: false}).months.push(c.key); if (c.plan) years[y].plan = true; else years[y].ist = true; }
+  for (const c of all) { const y = c.key.slice(0, 4), Y = years[y] = years[y] || {months: [], n: 0, plan: false, ist: false, now: false};
+    if (c.plan) Y.plan = true; else Y.ist = true;
+    if (c.cur) Y.now = true;
+    if (!c.run) Y.n++;
+    if (!c.cur || !run || stocks) Y.months.push(c.key); }
   // the running year (actual + plan) is shown faded like the current month (not finished), the plan years faded and hatched
-  const ycol = y => ({key: y, label: (S.mode === 'years' ? y : 'Σ ' + y) + (years[y].months.length < 12 ? ' · ' + years[y].months.length + t('mon') : ''), months: years[y].months, plan: years[y].plan && !years[y].ist, mixed: years[y].plan && years[y].ist, part: years[y].months.includes(D.actual_until), cur: false, year: true});
+  const ycol = y => ({key: y, label: (S.mode === 'years' ? y : 'Σ ' + y) + (years[y].n < 12 ? ' · ' + years[y].n + t('mon') : ''), months: years[y].months, plan: years[y].plan && !years[y].ist, mixed: years[y].plan && years[y].ist, part: years[y].now, cur: false, year: true});
   if (S.mode === 'years') return Object.keys(years).sort().map(ycol);
   if (stocks) return all.map((c, i) => Object.assign(c, {jan: i > 0 && c.key.endsWith('-01')}));
   const out = [];
-  for (const c of all) { out.push(c); if (c.key.endsWith('-12') || c.key === all[all.length - 1].key) out.push(ycol(c.key.slice(0, 4))); }
+  all.forEach((c, i) => { out.push(c); if (!all[i + 1] || all[i + 1].key.slice(0, 4) !== c.key.slice(0, 4)) out.push(ycol(c.key.slice(0, 4))); });
   return out;
 }
 function defl(m) {
@@ -2175,6 +2181,8 @@ const lastOf = (vals, months) => { for (let i = months.length - 1; i >= 0; i--) 
 // a cell's classes; a year's sum among months is marked (only years: nothing to tell apart)
 function cls(v, c) { let s = ''; if (c.plan) s += ' plan'; else if (c.part) s += ' part'; if (c.cur && S.mode !== 'years') s += ' cur'; if (c.year && S.mode !== 'years') s += ' year'; if (c.jan) s += ' ystart'; if (v == null || Math.abs(v) < 0.005) s += ' zero'; else s += v < 0 ? ' neg' : ' pos'; return s; }
 const cells = (C, fn) => C.map(c => { const v = fn(c); return `<td class="${cls(v, c)}">${FC(v)}</td>`; }).join('');
+// a column's months with bookings: up to the running one (also where that stands as planned)
+const bookedMs = (c, D) => c.months.map(m => m.slice(0, 7)).filter(m => m <= D.actual_until);
 const isCurCol = c => { const D = B(), ib = (D && D.actual_until) || ''; return c.year ? c.key === ib.slice(0, 4) && S.mode === 'years' : c.key === ib; };
 // the day the running month stands at (its column head, the running year's tooltip): the newest bank fetch in MoneyMoney as last
 // read -- never later than that read nor than the day the figures were made (figures from before the last read: their own day)
@@ -2185,8 +2193,8 @@ function standDay(D) {
 // a column's head: the running month shows its day ("17.12.26": actual up to then, no plan), a year holding it says so in its tooltip
 function thCell(c, day) {
   const now = day && !c.plan && c.part, label = now && !c.year ? `<span class="th-day">${FDS(day)}</span>` : c.label;
-  const tip = now ? t(c.mixed ? 'ist_bis_plan' : 'ist_bis', FDS(day)) : c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist');
-  return `<th data-key="${c.key}" class="${c.year && S.mode !== 'years' ? 'year' : ''}${c.jan ? ' ystart' : ''}${c.plan ? ' plan' : ''}"${isCurCol(c) ? ' data-cur="1"' : ''} title="${esc(tip)}">${label}</th>`;
+  const tip = now ? t(c.mixed ? 'ist_bis_plan' : 'ist_bis', FDS(day)) : c.run ? t('plan_lauf', c.label) : c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist');
+  return `<th data-key="${c.key}" class="${c.year && S.mode !== 'years' ? 'year' : ''}${c.jan ? ' ystart' : ''}${c.plan ? ' plan' : ''}"${isCurCol(c) ? ' data-cur="1"' : ''}${c.run ? ' data-ex="planning.table.running"' : ''} title="${esc(tip)}">${label}</th>`;
 }
 const thead = (first, C) => { const day = standDay(B()); return `<thead><tr><th>${first}</th>${C.map(c => thCell(c, day)).join('')}</tr></thead>`; };
 const noData = `<div class="card"><div class="v s">${t('noch_keine_daten')}</div><div class="d">${t('unter_einrichtung_den_bericht_erstelle')}</div></div>`;
@@ -3898,6 +3906,7 @@ const bchLinked = () => !!S.bchLink;
 const bchKeyLabel = k => k.length === 4 ? k : `${MONATE_LANG[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
 function bchIndex(key) {
   // month index of a table column (year column: the current month for the running year, otherwise its last month)
+  key = key.slice(0, 7);          // (the running month as planned: its month)
   const d = BCH.d, i = d.months.indexOf(key); if (i >= 0 || key.length !== 4) return i;
   const cur = d.ist - 1; if (d.months[cur] && d.months[cur].startsWith(key + '-')) return cur;
   return d.months.reduce((k, m, j) => m.startsWith(key + '-') ? j : k, -1);
@@ -5142,23 +5151,34 @@ function planRuleLines(r, isCat, sec, P) {          // the rule in effect: metho
 // one plan month of a position (d: null) or of a category inside it: own value, the base, the increase, the rule
 function planWhy(D, sec, z, d, m) {
   const P = D.plan || {}, x = d || z, p = x.plan || {}, r = p.rule || {}, b = p.base || {}, L = [];
-  const v = (p.amounts || {})[m], s = (p.proposal || {})[m], own = (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m);
+  const run = m === D.plan_running, R = run ? p.running || {plan: (p.amounts || {})[m] || 0, booked: 0} : null, planned = q => run ? ((q || {}).running || {}).plan ?? 0 : ((q || {}).amounts || {})[m];
+  const v = planned(p), s = (p.proposal || {})[m], own = (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m);
+  if (run) {          // the running month: what it is made of, before how its plan came about
+    const left = (p.amounts || {})[m] - R.booked;
+    L.push(sec === 'valuation' && !R.plan ? t('pw_lauf_wert', F(R.booked)) : t('pw_lauf', F(R.plan), F(R.booked), F(left)));
+    if (sec === 'valuation') { /* (no bookings) */ }
+    else if (R.as) L.push(t('pw_lauf_als', CP(R.as)));
+    else if (z.account && ['interest', 'repayment'].includes(z.kind)) L.push(t('pw_lauf_rate'));
+    else if (Math.abs(left) < 0.005 && Math.abs(R.booked - R.plan) >= 0.005) L.push(t('pw_lauf_mehr'));
+  }
   if (own) L.push(t('pw_eigener_wert', F(v), F(s)));
   if (r.from === 'fixed') return L.concat([t(PLAN_FIXED[r.method] || 'plan')], p.vat ? [t('plan_kalkulation_ust', F(Math.abs(p.vat)))] : []).join('\n');
   if (!d && p.cats) {          // a position with categories: their sum
     L.push(tn('pw_summe_kat', p.cats, F(s)));
     if (p.own_cats) L.push(tn('pw_kat_eigen', p.own_cats));
-    if ((p.ignored || []).includes(m)) L.push(t('pw_ignoriert', F(((((D.plan || {}).rows || {})[sec + '/' + z.row] || {}).amounts || {})[m])));
+    if ((p.ignored || []).includes(m)) L.push(t('pw_ignoriert', F(((((D.plan || {}).rows || {})[sec + '/' + z.row] || {}).amounts || {})[m.slice(0, 7)])));
     else if (own) L.push(t('pw_verteilt'));
     return L.concat(planRuleLines(r, false, planSec(sec, z), P)).join('\n');
   }
-  if (d && (p.from_position || []).includes(m)) return L.concat([t('pw_aus_position', F((z.plan.amounts || {})[m]), F(v)), t('vorschlag_0', F(s))], planRuleLines(r, true, planSec(sec, z), P)).join('\n');
+  if (d && (p.from_position || []).includes(m)) return L.concat([t('pw_aus_position', F(planned(z.plan)), F(v)), t('vorschlag_0', F(s))], planRuleLines(r, true, planSec(sec, z), P)).join('\n');
   const n = (D.plan_months || []).indexOf(m) + 1, g = +(r.increase || 0);
   if (r.method === 'none') L.push(t('pw_keine'));
   else if (r.method === 'prev_year') {
-    const ly = (+m.slice(0, 4) - 1) + m.slice(4), act = !!x.amounts && ly in x.amounts, pv = (p.prev || {})[m];
+    const ly = (+m.slice(0, 4) - 1) + m.slice(4, 7), act = !!x.amounts && ly in x.amounts, pv = (p.prev || {})[m];
     // (p.prev: not the plain month a year before -- that one is still running: the year before it; or not known: the average)
-    if (pv && pv.month) L.push(t('pw_vorjahr_lauf', ML(ly), ML(pv.month), F(pv.value)));
+    // (or your own value for the running month: that one counts)
+    if (pv && pv.years === 1) L.push(t('pw_vorjahr', ML(ly), F(pv.value)) + ' ' + t('pw_plan_kl'));
+    else if (pv && pv.month) L.push(t('pw_vorjahr_lauf', ML(ly), ML(pv.month), F(pv.value)));
     else if (pv) L.push(t('pw_vorjahr_fehlt', ML(ly)), b.n ? tn('pw_avg', b.n, ML(b.months[0]), ML(b.months[1]), F(b.value)) : t('pw_avg_leer'));
     else L.push(t('pw_vorjahr', ML(ly), F(act ? x.amounts[ly] : (p.amounts || {})[ly] ?? 0)) + (act ? '' : ' ' + t('pw_plan_kl')));
   } else if (b.share != null && b.budget_of) L.push(t('pw_anteil_budget', planShare(b.share), CP(b.budget_of), F(b.budget), F(b.value)));
@@ -5169,14 +5189,14 @@ function planWhy(D, sec, z, d, m) {
   else { if (b.fallback) L.push(t('pw_kein_budget')); L.push(b.n ? tn('pw_avg', b.n, ML(b.months[0]), ML(b.months[1]), F(b.value)) : t('pw_avg_leer')); }
   if (r.method !== 'none') {
     const pv = r.method === 'prev_year' ? (p.prev || {})[m] : null;
-    if (g) L.push(pv && pv.month ? t('pw_faktor_vj2', FN(Math.pow(1 + g / 100, 2), 4), FN(g, 1)) : r.method === 'prev_year' && !pv ? t('pw_faktor_vj', FN(1 + g / 100, 4), FN(g, 1)) : t('pw_faktor', FN(Math.pow(1 + g / 100, n / 12), 4), FN(g, 1), tn('pw_monate', n)));
+    if (g && (!run || r.method === 'prev_year')) L.push(pv && pv.month && pv.years !== 1 ? t('pw_faktor_vj2', FN(Math.pow(1 + g / 100, 2), 4), FN(g, 1)) : r.method === 'prev_year' && (!pv || pv.years === 1) ? t('pw_faktor_vj', FN(1 + g / 100, 4), FN(g, 1)) : t('pw_faktor', FN(Math.pow(1 + g / 100, n / 12), 4), FN(g, 1), tn('pw_monate', n)));
     L.push(t('pw_ergebnis', F(s)));
   }
   return L.concat(planRuleLines(r, !!d, planSec(sec, z), P)).join('\n');
 }
 // a column of several months (a year): how many plan months it adds up, how many of them are your own, the rule
 function planWhyCol(D, sec, z, d, c) {
-  const p = (d || z).plan || {}, pm = new Set(D.plan_months || []), k = c.months.filter(m => pm.has(m)), own = k.filter(m => (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m)).length;          // (a value that does not count is none, as in its month)
+  const p = (d || z).plan || {}, pm = new Set([D.plan_running, ...(D.plan_months || [])]), k = c.months.filter(m => pm.has(m)), own = k.filter(m => (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m)).length;          // (a value that does not count is none, as in its month)
   return [tn('pw_summe_monate', k.length)].concat(own ? [tn('pw_eigene_n', own)] : [], !d && p.cats ? [tn('pw_summe_kat_kurz', p.cats)] : [], planRuleLines(p.rule, !!d, planSec(sec, z), D.plan || {})).join('\n');
 }
 // the rule of a row as a tag beside its name: what is your own is framed (a rule, months with your value, categories that
@@ -5236,7 +5256,8 @@ function vPlanFigures(D) {
 }
 // ---- The outlook at the top: net worth and cash, actual and plan in one course (two panels above one time axis -- one scale for
 // both would press the cash flat), the lowest planned cash, the planned events as marks. Every figure stands in the data (balance
-// sheet up to the running month, its projection from there); nothing is computed here but the sum lines of the tooltips.
+// sheet up to today, its projection from there: first the end of the running month); nothing is computed here but the sum lines of
+// the tooltips. Every month stands at its end, today at its day between two of them (d.now).
 // Shown: the plan to its end, before it the months of the table (from its first year; the years view: as long back as the plan
 // is ahead, three years at least).
 const PLO = {ro: null, d: null, geo: null, at: null};
@@ -5246,10 +5267,13 @@ const ploMon = m => `${MONATE_LANG[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
 function ploData(D) {
   const pr = (D.balance || {}).projection, pm = D.plan_months || []; if (!pr || !pm.length || !(D.months || []).length) return null;
   const back = S.mode === 'years' ? Math.max(36, pm.length) : 0, act = back ? D.months.slice(-back - 1) : D.months.filter(m => +m.slice(0, 4) >= firstYear(D) || m === D.actual_until);
-  const months = [...act, ...pm], ist = act.length, sums = (D.cashflow || {}).sums || {}, nw = D.balance.net_worth || {};
-  const vals = (a, p) => months.map((m, i) => { const v = i < ist ? a(m) : (p || {})[m]; return v == null ? null : v * defl(m); });
-  const d = {months, ist, nw: vals(m => nw[m], pr.net_worth), cash: vals(m => (sums[m] || {}).bank, pr.cash), events: (D.plan_events || []).map(e => ({e, on: e.months.map(m => months.indexOf(m)).filter(i => i >= 0)})).filter(x => x.on.length)};
-  for (let i = ist; i < months.length; i++) if (d.cash[i] != null && (d.low == null || d.cash[i] < d.cash[d.low])) d.low = i;          // (the first of several alike)
+  if (act.length < 2) act.splice(0, act.length, ...D.months.slice(-2));          // (a month before today: where its line begins)
+  const months = [...act, ...pm], ist = act.length, sums = (D.cashflow || {}).sums || {}, nw = D.balance.net_worth || {}, now = D.actual_until, run = D.plan_running;
+  const vals = (a, p) => months.map((m, i) => { const v = i < ist - 1 || !run && i < ist ? a(m) : (p || {})[i === ist - 1 ? run : m]; return v == null ? null : v * defl(m); });
+  const day = standDay(D) || '', last = new Date(+now.slice(0, 4), +now.slice(5), 0).getDate(), part = day.slice(0, 7) === now ? +day.slice(8) / last : 1;          // (how far the month is; never on its end: that is the plan's)
+  const d = {months, ist, nw: vals(m => nw[m], pr.net_worth), cash: vals(m => (sums[m] || {}).bank, pr.cash), events: (D.plan_events || []).map(e => ({e, on: e.months.map(m => months.indexOf(m.slice(0, 7))).filter(i => i >= 0)})).filter(x => x.on.length)};
+  d.now = {at: Math.max(0, ist - 2 + Math.min(0.94, Math.max(0.06, part))), nw: nw[now] ?? null, cash: (sums[now] || {}).bank ?? null, day};
+  for (let i = ist - 1; i < months.length; i++) if (d.cash[i] != null && (d.low == null || d.cash[i] < d.cash[d.low])) d.low = i;          // (the first of several alike)
   return d;
 }
 const ploEvAmt = e => (e.kind === 'income' ? '+' : e.kind === 'expense' ? '−' : '') + F0(Math.abs(e.amount)) + ' €';
@@ -5257,7 +5281,7 @@ const ploEvName = e => e.text || t('cf_ereignis_ohne');
 // what a figure at the plan's end is made of: the actual state plus what the plan adds, kind by kind -- the last line is the figure
 function ploTip(D, kind) {
   const pm = D.plan_months, end = pm[pm.length - 1], sums = D.cashflow.sums, day = standDay(D), pr = D.balance.projection, now = D.actual_until;
-  const sum = k => pm.reduce((a, m) => a + ((sums[m] || {})[k] || 0), 0), at = kind === 'nw' ? (D.balance.net_worth || {})[now] : (sums[now] || {}).bank, to = kind === 'nw' ? pr.net_worth[end] : pr.cash[end];
+  const run = D.plan_running, sum = k => pm.reduce((a, m) => a + ((sums[m] || {})[k] || 0), run ? ((sums[run] || {})[k] || 0) - ((sums[now] || {})[k] || 0) : 0), at = kind === 'nw' ? (D.balance.net_worth || {})[now] : (sums[now] || {}).bank, to = kind === 'nw' ? pr.net_worth[end] : pr.cash[end];
   if (at == null || to == null) return t('unbekannt');
   const own = kind === 'nw' ? [['plo_ueberschuss', sum('operating')], ['plo_wert', sum('valuation')]] : [['plo_ueberschuss', sum('operating')], ['plo_invest', sum('investing')], ['plo_finanz', sum('financing')]];
   const rest = to - at - own.reduce((a, x) => a + x[1], 0), sg = v => (v < 0 ? '−' : '+') + ' ' + F(Math.abs(v)) + ' €';
@@ -5267,24 +5291,24 @@ function ploTip(D, kind) {
 function vPlanOutlook(D) {
   const d = PLO.d = ploData(D); if (!d) return vPlanFigures(D);
   const z = d.months.length - 1, low = d.low, k = (l, v, sub, tip, c) => `<div class="k tipped" tabindex="0" data-tip="${esc(tip)}"><div class="l">${l}</div><div class="v${c ? ' ' + c : ''}">${v}</div><div class="s">${sub}</div></div>`;
-  const eur = v => v == null ? '–' : F0(v) + ' €', ch = (v, i) => v[z] == null || v[i] == null ? '' : `<span class="nw">${FS0(v[z] - v[i])} €</span>`;
+  const eur = v => v == null ? '–' : F0(v) + ' €', ch = (v, was) => v[z] == null || was == null ? '' : `<span class="nw">${FS0(v[z] - was)} €</span>`;
   const end = `<span class="nw">${ML(d.months[z])}</span>`, says = `${t('nettovermoegen')} ${eur(d.nw[z])}, ${cashName(D)} ${eur(d.cash[z])} (${ploMon(d.months[z])})` + (low != null ? `, ${t('plo_tief')} ${eur(d.cash[low])} (${ploMon(d.months[low])})` : '');
   return `<div class="card bch pl-out" data-ex="planning.outlook"><div class="pl-stats"><div class="kpis" id="plo-stats" data-ex="planning.outlook.figures">`
-    + k(t('nettovermoegen'), eur(d.nw[z]), `${end} ${ch(d.nw, d.ist - 1)}`, ploTip(D, 'nw'), d.nw[z] < 0 ? 'neg' : '')
-    + k(esc(cashName(D)), eur(d.cash[z]), `${end} ${ch(d.cash, d.ist - 1)}`, ploTip(D, 'cash'), d.cash[z] < 0 ? 'neg' : '')
-    + (low == null ? '' : k(t('plo_tief'), eur(d.cash[low]), ML(d.months[low]), t('plo_tief_tip', ML(d.months[d.ist]), ML(d.months[z])) + (S.real ? '\n' + t('planwerte_in_heutiger_kaufkraft') : ''), d.cash[low] < -0.5 ? 'neg' : ''))
+    + k(t('nettovermoegen'), eur(d.nw[z]), `${end} ${ch(d.nw, d.now.nw)}`, ploTip(D, 'nw'), d.nw[z] < 0 ? 'neg' : '')
+    + k(esc(cashName(D)), eur(d.cash[z]), `${end} ${ch(d.cash, d.now.cash)}`, ploTip(D, 'cash'), d.cash[z] < 0 ? 'neg' : '')
+    + (low == null ? '' : k(t('plo_tief'), eur(d.cash[low]), ML(d.months[low]), t('plo_tief_tip', ML(d.months[d.ist - 1]), ML(d.months[z])) + (S.real ? '\n' + t('planwerte_in_heutiger_kaufkraft') : ''), d.cash[low] < -0.5 ? 'neg' : ''))
     + `</div>${vPlanFigures(D)}</div>
     <div class="bch-plot pl-plot" id="plo-plot"><svg class="bch-svg" id="plo-svg" role="img" aria-label="${esc(says)}"></svg><div class="bch-tip hidden" id="plo-tip"></div></div>
     <div class="lc-legend pl-legend"><span><svg width="18" height="8" aria-hidden="true"><path d="M1 4h16"/></svg>${t('ist')}</span><span><svg width="18" height="8" aria-hidden="true"><path d="M1 4h16" class="p"/></svg>${t('plan')}</span>${d.events.length ? `<span><svg width="10" height="10" aria-hidden="true"><path d="M5 .8 9.2 5 5 9.2 .8 5Z" class="e"/></svg>${t('plo_ereignis')}</span>` : ''}${S.real ? `<em class="pill info">${t('planwerte_in_heutiger_kaufkraft')}</em>` : ''}</div></div>`;
 }
 function ploDraw() {
   const box = $('#plo-plot'), svg = $('#plo-svg'), d = PLO.d; if (!box || !svg || !d) return;
-  const W = Math.max(260, box.clientWidth), slim = W < 640, n = d.months.length - 1, ist = d.ist - 1, done = ist - 1, pf = v => v.toFixed(1);
+  const W = Math.max(260, box.clientWidth), slim = W < 640, n = d.months.length - 1, ist = d.ist - 1, done = ist - 1, now = d.now.at, pf = v => v.toFixed(1);
   const HA = slim ? 96 : 122, HB = slim ? 84 : 100, HEAD = 20, EV = d.events.length ? 20 : 0, AX = 24;
   const top = [HEAD, HEAD + HA + 12 + HEAD], H = top[1] + HB + EV + AX;
   const scale = (vals, zero) => { const v = vals.filter(x => x != null); let max = Math.max(...v), min = Math.min(...v); if (!v.length) max = min = 0; if (zero) { max = Math.max(0, max); min = Math.min(0, min); } if (max - min < 1) { max += 50; if (!zero || min < 0) min -= 50; }
     const pad = (max - min) * 0.08; max += pad; if (!zero || min < 0) min -= pad; return {min, max, ticks: axisTicks(min, max, slim ? 3 : 4, 3)}; };
-  const panels = [Object.assign({key: 'nw', vals: d.nw, color: 'var(--c-nw)', label: t('nettovermoegen'), y0: top[0], h: HA}, scale(d.nw, false)), Object.assign({key: 'cash', vals: d.cash, color: 'var(--c-liq)', label: cashName(B()), y0: top[1], h: HB}, scale(d.cash, true))];
+  const panels = [Object.assign({key: 'nw', vals: d.nw, now: d.now.nw, color: 'var(--c-nw)', label: t('nettovermoegen'), y0: top[0], h: HA}, scale([...d.nw, d.now.nw], false)), Object.assign({key: 'cash', vals: d.cash, now: d.now.cash, color: 'var(--c-liq)', label: cashName(B()), y0: top[1], h: HB}, scale([...d.cash, d.now.cash], true))];
   const l = Math.max(30, Math.ceil(Math.max(...panels.flatMap(p => p.ticks.map(([v, r]) => textW(Fk(v, r)))))) + 12), P = {l, r: 10, t: top[0], b: AX}, x = i => P.l + i * (W - P.l - P.r) / Math.max(1, n);
   const yb = top[1] + HB;          // where the lower panel ends
   let g = '', defs = done >= 0 ? runGrad('plo-rung') : '';
@@ -5293,7 +5317,8 @@ function ploDraw() {
     g += `<text class="pl-ttl" x="${P.l}" y="${p.y0 - 7}">${esc(p.label)}</text>`;
     for (const [tk, ref] of p.ticks) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(tk))}" y2="${pf(y(tk))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(tk) + 4)}">${Fk(tk, ref)}</text>`;
     const pts = (a, b) => { const o = []; for (let i = a; i <= b; i++) if (p.vals[i] != null) o.push([x(i), y(p.vals[i])]); return o; };
-    const all = pts(0, n), zy = Math.max(p.y0, Math.min(p.y0 + p.h, y(0)));
+    const today = done >= 0 && p.now != null ? [[x(now), y(p.now)]] : [];
+    const all = [...pts(0, done), ...today, ...pts(ist, n)], zy = Math.max(p.y0, Math.min(p.y0 + p.h, y(0)));
     if (all.length > 1) {
       const area = c => `<path class="lc-area" d="${smoothD(all)}L${pf(all[all.length - 1][0])} ${pf(zy)}L${pf(all[0][0])} ${pf(zy)}Z" style="fill:${c}"/>`;
       if (p.key === 'cash' && p.min < 0) {          // cash below zero: that part in the colour of a minus
@@ -5301,10 +5326,10 @@ function ploDraw() {
         g += `<g clip-path="url(#plo-up)">${area(p.color)}</g><g clip-path="url(#plo-dn)" class="pl-minus">${area('var(--neg)')}</g>`;
       } else g += area(p.color);
     }
-    if (done >= 0) g += `<rect class="bch-run" fill="url(#plo-rung)" x="${pf(x(done))}" y="${p.y0}" width="${pf(x(ist) - x(done))}" height="${p.h}"/>`;
-    g += `<rect class="bch-plan" x="${pf(x(ist))}" y="${p.y0}" width="${pf(W - P.r - x(ist))}" height="${p.h}"/>`;
-    if (done >= 0) g += `<line class="bch-today" x1="${pf(x(done))}" x2="${pf(x(done))}" y1="${p.y0 - 3}" y2="${p.y0 + p.h}"/>`;
-    p.line = heroLine(pts(ist, n), 'bch-nw plan', p.color) + (done >= 0 ? heroLine(pts(done, ist), 'bch-nw run', p.color, true) : '') + heroLine(pts(0, Math.max(0, done)), 'bch-nw', p.color);
+    if (done >= 0) g += `<rect class="bch-run" fill="url(#plo-rung)" x="${pf(x(done))}" y="${p.y0}" width="${pf(x(now) - x(done))}" height="${p.h}"/>`;
+    g += `<rect class="bch-plan" x="${pf(x(now))}" y="${p.y0}" width="${pf(W - P.r - x(now))}" height="${p.h}"/>`;
+    if (done >= 0) g += `<line class="bch-today" x1="${pf(x(now))}" x2="${pf(x(now))}" y1="${p.y0 - 3}" y2="${p.y0 + p.h}"/>`;
+    p.line = heroLine([...today, ...pts(ist, n)], 'bch-nw plan', p.color) + (done >= 0 ? heroLine([...pts(done, done), ...today], 'bch-nw run', p.color, true) : '') + heroLine(pts(0, Math.max(0, done)), 'bch-nw', p.color);
   }
   // the events: a mark in each of their months below the panels (a monthly one: a bar from its first to its last), named where there is room
   if (EV) {
@@ -5344,11 +5369,12 @@ function ploHover(i) {
   hv.innerHTML = `<line class="bch-cross" x1="${xi}" x2="${xi}" y1="${G.top}" y2="${G.end}"/>` + G.panels.filter(p => p.vals[i] != null).map(p => `<circle class="bch-dot" cx="${xi}" cy="${p.y(p.vals[i]).toFixed(1)}" r="4" style="stroke:${p.color}"/>`).join('');
   const here = d.events.filter(q => q.on.includes(i));
   tip.innerHTML = `<div class="bch-tip-h">${ploMon(m)} <span class="pill neutral">${i >= d.ist ? t('plan') : i === d.ist - 1 ? t('laufender_monat') : t('ist')}</span></div>`
-    + G.panels.map(p => `<div><i class="nw-sw" style="background:${p.color}"></i><span>${esc(p.label)}</span><b>${eur(p.vals[i])}</b></div>`).join('')
+    + G.panels.map(p => `<div><i class="nw-sw" style="background:${p.color}"></i><span>${esc(p.label)}</span><b>${eur(p.vals[i])}</b></div>`
+      + (i === d.ist - 1 ? `<div class="muted"><i class="nw-sw" style="visibility:hidden"></i><span>${t('ist')}${d.now.day ? ' ' + FDS(d.now.day) : ''}</span><b>${eur(p.now)}</b></div>` : '')).join('')
     + here.map((q, k) => `<div class="pl-tip-ev${k ? '' : ' bch-tip-nw'}"><span>${esc(ploEvName(q.e))}</span><b>${ploEvAmt(q.e)}</b></div>`).join('');
   tip.classList.remove('hidden');
   const bw = $('#plo-plot').clientWidth, tw = tip.offsetWidth, px = G.x(i); tip.style.left = Math.max(0, px + 14 + tw > bw ? px - 14 - tw : px + 14) + 'px';
-  bchMark(m);
+  bchMark(i === d.ist - 1 && B().plan_running || m);
 }
 function bindPlanOutlook(main) {
   const box = $('#plo-plot', main); if (!box) return;
@@ -5408,7 +5434,7 @@ function yearCtl() {
 function vKapitalfluss(editable) {
   const D = B(); if (!D) return noArea();
   const C = cols(), KF = D.cashflow, sums = KF.sums || {};
-  CF.tblCols = C.map(c => ({months: c.months.filter(m => m <= D.actual_until), label: c.label})); CF.zs = [];          // a click on a category's figure: its transactions
+  CF.tblCols = C.map(c => ({months: bookedMs(c, D), label: c.label})); CF.zs = [];          // a click on a category's figure: its transactions
   // actual and plan values of a row merged once (not per cell: a row has hundreds of months)
   const mv = new Map(), ms = new Map();
   const vOf = (z, c) => { let v = mv.get(z); if (!v) mv.set(z, v = Object.assign({}, z.amounts, (z.plan && z.plan.amounts) || {})); return sumOver(v, c.months); };
@@ -5445,7 +5471,7 @@ function vKapitalfluss(editable) {
   // a figure with bookings behind it: a click shows them (side panel) -- a row's name opens or closes it
   // (accounts combined as one row, cfSecs: their rows -- the bookings and keys are theirs)
   const flat = zs => zs.flatMap(z => z.members || [z]);
-  const hasTx = (zs, c) => !editable && flat(zs).some(z => z.n && c.months.some(m => m <= D.actual_until && z.n[m]));
+  const hasTx = (zs, c) => !editable && !c.run && flat(zs).some(z => z.n && bookedMs(c, D).some(m => z.n[m]));          // (the running month as planned: its bookings stand in the column beside it)
   CF.zsec = new Map(KF.sections.flatMap(x => x.rows.map(z => [z, x.name])));          // a row's section (its key: section and row)
   const zsOf = (zs, label) => editable ? '' : ` data-zs="${CF.zs.push({zs: flat(zs), label}) - 1}"`;
   const nums = (vals, zs) => vals.map((v, i) => `<td class="${cls(v, C[i])}${zs && hasTx(zs, C[i]) ? ' tx' : ''}">${FV(v)}</td>`).join('');
@@ -5472,9 +5498,9 @@ function vKapitalfluss(editable) {
     const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
     o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}</td>`
       + vals.map((v, i) => {
-          const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year;
+          const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year, own = ed && c.run && p.running ? ` data-plan="${F(p.running.plan)}"` : '';
           const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';
-          return `<td class="${cls(v, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${hasTx([z], c) ? ' tx' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed, v))}"` : ''}>${FV(v)}${sug}</td>`; }).join('') + '</tr>';
+          return `<td class="${cls(v, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${hasTx([z], c) ? ' tx' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${own}${tip ? ` data-tip="${esc(tip + edTip(ed, v))}"` : ''}>${FV(v)}${sug}</td>`; }).join('') + '</tr>';
     // MoneyMoney's categories inside the position: actual figures, and in plan months their plan (each by its own rule or the position's)
     if (open) for (const d of z.details) {
       const dp = d.plan || null, dov = new Set((dp && dp.overwritten) || []), dvAll = Object.assign({}, d.amounts, (dp && dp.amounts) || {});
@@ -5483,8 +5509,8 @@ function vKapitalfluss(editable) {
       const cat = d.category || '', nm = d.category ? esc(CP(d.category)) : `<span class="tipped" data-tip="${esc(t('cf_geschaetzt_tip'))}" tabindex="0">${t('cf_geschaetzt')}</span>${editable ? '' : ` <a href="#categories" class="small">${t('zuordnen')}</a>`}`;
       const de = editable && dp ? planTag(D, name, z, d) : '';
       o += `<tr class="det${ind(depth + 1)}"${EXDET}${editable ? ` data-key="${esc(key)}" data-cat="${esc(cat)}"` : ''}${d.category && !editable ? ` data-kat="${esc(d.category)}"` : ''}><td title="${esc(CP(d.category))}">${NOCARET}${nm}${de}</td>${dv.map((v, i) => {
-        const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year;
-        return `<td class="${cls(v ?? null, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed && v != null, v))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
+        const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year, own = ed && c.run && dp.running ? ` data-plan="${F(dp.running.plan)}"` : '';
+        return `<td class="${cls(v ?? null, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${own}${tip ? ` data-tip="${esc(tip + edTip(ed && v != null, v))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
     }
     return o;
   };
@@ -5527,7 +5553,7 @@ function vKapitalfluss(editable) {
   // (its reason in the tooltip), one without a cause as a warning
   const ue = KF.reconciliation || {};
   const check = (help, val, why) => `<tr class="check"${EXT('check')}><td>${named(t('cf_abgleich'), help)}</td>${C.map(c => {
-    const ms = c.plan ? [] : c.months.filter(m => m <= D.actual_until);
+    const ms = c.plan && !c.run ? [] : bookedMs(c, D);
     if (!ms.length || ms.some(m => !ue[m])) return `<td class="${cls(null, c)}"></td>`;
     const v = ms.reduce((a, m) => a + ue[m][val], 0), off = ms.some(m => Math.abs(ue[m][val]) >= 0.005);
     if (!off) return `<td class="${cls(0, c)}">✓</td>`;
@@ -5535,7 +5561,7 @@ function vKapitalfluss(editable) {
     // a click: the reasons and the bookings behind them, in the side panel
     return `<td class="${cls(v || 1, c)} tipped tx ${warn ? 'warn' : 'info'}" data-chk="${why}" data-tip="${esc(ueGruende(ue, ms, why))}" tabindex="0">${(v > 0.005 ? '+' : '') + F(v)}</td>`; }).join('')}</tr>`;
   // bank balance at the start and the end of a column (end of the month before / of its last month); unknown stays unknown
-  const allM = [...(D.months || []), ...(D.plan_months || [])];
+  const allM = [...(D.months || []), ...(D.plan_running ? [D.plan_running] : []), ...(D.plan_months || [])], before = m => allM[allM.indexOf(m === D.plan_running ? D.actual_until : m) - 1];
   // inflation-adjusted the balances would not add up (each month has its own factor): only in today's money they are left out
   const bal = (label, at) => editable && S.real ? '' : `<tr class="bal"${EXT('cash')}><td title="${esc(t('cf_bal_tip', (D.balance.positions || {}).cash || ROLE.cash[0]))}">${label}</td>${C.map(c => {
     const m = at(c), b = m ? sums[m]?.bank : undefined;
@@ -5548,7 +5574,7 @@ function vKapitalfluss(editable) {
   // the check with the balance sheet per column: ✓ beside the figure; a row of its own only where something differs. The ✱ only where
   // the column's differences do not add up to nothing -- money on its way over a month end within a year (+100, then −100) evens out:
   // 'even', no ✱ (the check row still shows its months)
-  const colState = (c, val) => { const ms = c.plan || c.mixed ? [] : c.months.filter(m => m <= D.actual_until);
+  const colState = (c, val) => { const ms = c.plan || c.mixed ? [] : bookedMs(c, D);
     if (!ms.length || ms.some(m => !ue[m])) return null;
     if (Math.abs(ms.reduce((a, m) => a + ue[m][val], 0)) >= 0.005) return 'off';
     return ms.some(m => Math.abs(ue[m][val]) >= 0.005) ? 'even' : 'ok'; };
@@ -5565,7 +5591,7 @@ function vKapitalfluss(editable) {
   const cashZs = KF.sections.filter(x => x.name !== 'valuation').flatMap(x => x.rows);
   h += `<tr class="total"${EXT('cash')} data-tog="t:bank" data-depth="0"${zsOf(cashZs, t('zahlungsfluss_gesamt_veraenderung_liqu'))}><td>${caret('t:bank', 0, bOpen)}${dot('bank')}${named(t('zahlungsfluss_gesamt_veraenderung_liqu'), 'cf_bank')}</td>${checked(secTotal('cash_change'), 'diff_cash', cashZs)}</tr>`;
   // inside it: start + change + difference to the balance sheet = end (the difference before the end: it is added)
-  if (bOpen) h += bal(t('bankguthaben_anfang'), c => allM[allM.indexOf(c.months[0]) - 1])
+  if (bOpen) h += bal(t('bankguthaben_anfang'), c => before(c.months[0]))
     + (anyOff('diff_cash') ? check('cf_abgleich_bank', 'diff_cash', 'reasons_cash') : '') + bal(t('bankguthaben_ende'), c => c.months[c.months.length - 1]);
   // from the change in cash to the change in net worth: investing, repaying and loans only move money between your accounts --
   // added back here, then the changes in value: the rows above add up to the change in net worth
@@ -5587,7 +5613,7 @@ function vKapitalfluss(editable) {
     return `<td class="${cls(b * defl(m), c)} to-bal" data-bal="nw|${m}" title="${esc(t('cf_zur_bilanz_nv', ML(m)))}">${FC(b * defl(m))}</td>`; }).join('')}</tr>`;
   const nvZs = KF.sections.flatMap(x => x.rows.filter(z => z.nw));
   h += section('valuation') + `<tr class="total"${EXT('nw')} data-tog="t:nv" data-depth="0"${zsOf(nvZs, t('cf_veraenderung_nv'))}><td>${caret('t:nv', 0, nOpen)}${named(t('cf_veraenderung_nv'), 'cf_nv')}</td>${checked(secTotal('net_worth_delta'), 'unexplained', nvZs)}</tr>`;
-  if (nOpen) h += nvbal(t('cf_nv_anfang_z'), c => allM[allM.indexOf(c.months[0]) - 1])
+  if (nOpen) h += nvbal(t('cf_nv_anfang_z'), c => before(c.months[0]))
     + (anyOff('unexplained') ? check('cf_abgleich_nv', 'unexplained', 'reasons') : '') + nvbal(t('cf_nv_ende_z'), c => c.months[c.months.length - 1]);
   h = h.slice(0, h0) + h.slice(h0).split('<tr class="').join('<tr class="nwp ');          // from cash to net worth: a little lighter, the focus on the cash flow
   h += '</tbody></table></div>';
@@ -5678,9 +5704,9 @@ function evAccounts(D, sel) {
   return {said: missing || (at ? at.name : none), options: `<option value="">${esc(none)}</option>` + (missing ? `<option value="${esc(s)}" selected>${esc(missing)}</option>` : '')
     + shown.map(x => { const k = into(x); return `<option value="${esc(k.id)} | ${esc(k.name)}" ${x === at ? 'selected' : ''}>${esc(x.name)}${x.role ? ' · ' + esc((ROLE[x.role] || [x.role])[0]) : ''}</option>`; }).join('')};
 }
-// the months an event can be in: the plan's (one stored outside them stays a choice) -- by year, so no month has to be typed
+// the months an event can be in: the running one and the plan's (one stored outside them stays a choice) -- by year, so no month has to be typed
 function evMonths(D, m, empty) {
-  const pm = (D.plan_months || []).length ? D.plan_months : [(() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })()];
+  const pm = (D.plan_months || []).length ? [...(D.plan_running ? [D.actual_until] : []), ...D.plan_months] : [(() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })()];
   const all = m && !pm.includes(m) ? [m, ...pm].sort() : pm, years = [...new Set(all.map(x => String(x).slice(0, 4)))];
   return (empty ? `<option value="">${esc(empty)}</option>` : '') + years.map(y => `<optgroup label="${esc(y)}">${all.filter(x => String(x).slice(0, 4) === y).map(x => `<option value="${esc(x)}" ${x === m ? 'selected' : ''}>${esc(evMon(x))}</option>`).join('')}</optgroup>`).join('');
 }
@@ -5758,18 +5784,26 @@ function cfMonths(D, key) {
   const ms = cfDone(D), all = cfPick(D);
   let cur = /^\d{4}$/.test(key) ? ms.filter(m => m.startsWith(key)) : key === 'custom' && S.cfVon && S.cfBis ? all.filter(m => m >= S.cfVon && m <= S.cfBis) : ms.slice(-12);
   if (!cur.length || (key === 'custom' && S.cfBis && !all.includes(S.cfBis))) { cur = ms.slice(-12); if (key === 'custom') S.cfZeit = '12m'; }
+  // a period that goes on into the plan takes the running month as it is expected (booked and still to come: D.plan_running), under
+  // its own month -- the plan goes on from its end, not from today
+  const on = D.plan_running && cur.length && cur[cur.length - 1] > D.actual_until ? {cur: D.actual_until, run: D.plan_running} : null;
+  if ((on && on.run) !== (CF.on && CF.on.run)) { CF.on = on; CF.vals = CF.dets = CF.sums = null; }
   const back = Math.max(1, Math.ceil(cur.length / 12)) * 12, prev = cur.map(m => mShift(m, -back)).filter(m => all.includes(m));
   return [cur, prev.length === cur.length ? prev : []];
 }
-const cfSum = (D, name, months) => months.reduce((a, m) => a + ((D.cashflow.sums || {})[m]?.[name] ?? 0), 0);
+const cfSums = D => { const s = D.cashflow.sums || {}, on = CF.on; if (!on || !s[on.run]) return s;
+  if (!CF.sums || CF.sums.of !== s) CF.sums = {of: s, v: Object.assign({}, s, {[on.cur]: s[on.run]})};
+  return CF.sums.v; };
+const cfEnd = m => CF.on && m === CF.on.cur ? CF.on.run : m;          // the month whose end counts, as the balance sheet has it
+const cfSum = (D, name, months) => { const s = cfSums(D); return months.reduce((a, m) => a + (s[m]?.[name] ?? 0), 0); };
 // a row's values: actual figures, for plan months the plan (as in the table)
-const cfVals = z => { const w = CF.vals || (CF.vals = new WeakMap()); let v = w.get(z); if (!v) w.set(z, v = Object.assign({}, z.amounts, (z.plan && z.plan.amounts) || {})); return v; };
+const cfVals = z => { const w = CF.vals || (CF.vals = new WeakMap()); let v = w.get(z); if (!v) { w.set(z, v = Object.assign({}, z.amounts, (z.plan && z.plan.amounts) || {})); if (CF.on && v[CF.on.run] != null) v[CF.on.cur] = v[CF.on.run]; } return v; };
 const cfRowSum = (z, months) => { const v = cfVals(z); return months.reduce((a, m) => a + (v[m] ?? 0), 0); };
 // a row's categories (in plan months their plan); where a row's plan is not by its categories (a property calculation) it stands
 // as a part of its own ("as planned") -- the parts add up
 const cfDet = z => { const w = CF.dets || (CF.dets = new WeakMap()); let r = w.get(z); if (r) return r;
   const ds = z.details || [], pv = (z.plan && z.plan.amounts) || {}, rest = {};
-  for (const m of Object.keys(pv)) { const x = (cfVals(z)[m] ?? 0) - ds.reduce((a, d) => a + (cfVals(d)[m] ?? 0), 0); if (Math.abs(x) >= 0.005) rest[m] = x; }
+  for (const m of Object.keys(pv).map(m => CF.on && m === CF.on.run ? CF.on.cur : m)) { const x = (cfVals(z)[m] ?? 0) - ds.reduce((a, d) => a + (cfVals(d)[m] ?? 0), 0); if (Math.abs(x) >= 0.005) rest[m] = x; }
   r = Object.keys(rest).length && ds.length ? [...ds, {category: null, rest: true, amounts: rest}] : ds; w.set(z, r); return r; };
 const cfDetName = d => d.rest ? t('cf_laut_plan') : d.category ? d.category.split(' / ').slice(-2).join(' › ') : t('cf_geschaetzt');
 const cfPct = (part, whole) => whole ? Math.round(part / whole * 100) : null;
@@ -5824,7 +5858,7 @@ function vCfCharts(D) {
     + `<button class="cf-shift icon" data-shift="1" title="${esc(t('cf_monat_vor'))}" aria-label="${esc(t('cf_monat_vor'))}" ${pick.indexOf(cur[cur.length - 1]) >= pick.length - 1 ? 'disabled' : ''}>›</button></span>`
     + `<div class="seg small" id="cf-zeit">${per.map(([k, l]) => `<button data-z="${k}" class="${S.cfZeit === k ? 'on' : ''}">${l}</button>`).join('')}</div>${hq('cf_zeitraum')}`
     + (cfOrderOwn() ? `<span class="view-btns"><button class="small secondary" id="cf-order-reset" title="${esc(t('cf_ansicht_reset_tip'))}">${ICON.reset}<span class="lbl">${t('ansicht_reset')}</span></button></span>` : '') + `</div>`;
-  if (!['income', 'expenses', 'investing', 'financing', 'unclear'].some(n => cur.some(m => Math.abs((D.cashflow.sums || {})[m]?.[n] ?? 0) >= 0.005)))
+  if (!['income', 'expenses', 'investing', 'financing', 'unclear'].some(n => cur.some(m => Math.abs(cfSums(D)[m]?.[n] ?? 0) >= 0.005)))
     return h + `<div class="card cf-empty muted small">${t('cf_keine_zahlungen')}</div></div>`;          // nothing to draw
   CF.tips = [];
   // two rows of a three-column grid: the wide charts beside a narrow one (the bridge beside the expenses, the months beside sources
@@ -5969,7 +6003,7 @@ function cfTreeCats(id, zs, months, prev) {
 }
 // The bridge: from the cash at the start to the cash at the end -- income, expenses, each kind of investing and financing
 function cfBridgeSteps(D, months, prev) {
-  const sums = D.cashflow.sums || {}, allM = [...new Set([...(D.months || []), ...(D.plan_months || [])])].sort();
+  const sums = cfSums(D), allM = [...new Set([...(D.months || []), ...(D.plan_months || [])])].sort();
   const before = allM[allM.indexOf(months[0]) - 1], last = months[months.length - 1];
   const start = before ? sums[before]?.bank : null, end = sums[last]?.bank;
   const known = start != null && end != null;
@@ -6012,7 +6046,7 @@ function cfBridgeTree(D, months, prev) {
   const ACT = {op: 'operating', inv: 'investing', fin: 'financing'}, out = [];
   for (const s of steps) {
     if (s.total) { const first = s === steps[0] && steps.length > 1, pl = !first && (D.plan_months || []).includes(months[months.length - 1]);
-      out.push({id: s.label, kind: 'tot', bal: s.label === t('bankguthaben_anfang') ? 'liq|' + cfMonthBefore(D, months[0]) : s.label === t('bankguthaben_ende') ? 'liq|' + months[months.length - 1] : null, label: (s.label === t('bankguthaben_anfang') ? t('cf_anfangsbestand') : s.label === t('bankguthaben_ende') ? t('cf_endbestand') : s.label) + (pl ? ' ' + t('cf_plan_klammer') : ''), v: s.v}); continue; }
+      out.push({id: s.label, kind: 'tot', bal: s.label === t('bankguthaben_anfang') ? 'liq|' + cfEnd(cfMonthBefore(D, months[0])) : s.label === t('bankguthaben_ende') ? 'liq|' + cfEnd(months[months.length - 1]) : null, label: (s.label === t('bankguthaben_anfang') ? t('cf_anfangsbestand') : s.label === t('bankguthaben_ende') ? t('cf_endbestand') : s.label) + (pl ? ' ' + t('cf_plan_klammer') : ''), v: s.v}); continue; }
     if (!ACT[s.act]) { out.push({id: s.label, kind: 'one', label: s.label === t('cf_abgleich') ? t('cf_abgleich_kurz') : s.label, long: s.label, v: s.v, p: null, kids: null}); continue; }
     let g = out.find(r => r.act === s.act);
     if (!g) out.push(g = {id: s.act, kind: 'act', act: s.act, label: SEC_LABEL[ACT[s.act]], abbr: SEC_ABBR[ACT[s.act]], v: 0, kids: []});
@@ -6029,7 +6063,7 @@ function cfBridgeTree(D, months, prev) {
 // (interest and dividends received stand under investing -- DRS 21 -- but they bring net worth: saved, a step of their own)
 const cfNwKind = (sec, z) => !z.nw ? null : sec === 'valuation' ? 'value' : z.kind === 'interest' || z.kind === 'capital_income' ? 'spar' : sec === 'income' || sec === 'expenses' ? 'spar' : sec === 'unclear' ? 'unk' : 'ext';
 function cfWealthTree(D, months, prev) {
-  const has = prev.length > 0, bil = D.balance || {}, allM = cfPick(D), nwAt = m => (bil.net_worth || {})[m] ?? ((bil.projection || {}).net_worth || {})[m];
+  const has = prev.length > 0, bil = D.balance || {}, allM = cfPick(D), nwAt = m => (bil.net_worth || {})[cfEnd(m)] ?? ((bil.projection || {}).net_worth || {})[cfEnd(m)];
   const before = allM[allM.indexOf(months[0]) - 1] || (D.months || [])[(D.months || []).indexOf(months[0]) - 1], last = months[months.length - 1];
   const start = before ? nwAt(before) : null, end = nwAt(last), known = start != null && end != null;
   const sum = (list, f) => list.reduce((a, x) => a + f(x), 0);
@@ -6044,13 +6078,13 @@ function cfWealthTree(D, months, prev) {
   const by = {ein: [], aus: [], yield: [], interest: [], ext: [], value: [], unk: []};
   for (const sek of D.cashflow.sections) for (const z of sek.rows) { const k = cfNwKind(sek.name, z); if (k) by[k === 'spar' ? (z.kind === 'interest' ? 'interest' : z.kind === 'capital_income' ? 'yield' : sek.name === 'income' ? 'ein' : 'aus') : k].push(z); }
   // plan months: what the plan expects the assets to gain or lose beyond these rows (the table's changes in value hold it too)
-  const sums = D.cashflow.sums || {}, wz = (D.cashflow.sections.find(x => x.name === 'valuation') || {rows: []}).rows, planW = {};
-  for (const m of [...months, ...prev]) if ((D.plan_months || []).includes(m)) { const x = (sums[m]?.valuation ?? 0) - wz.reduce((a, z) => a + (cfVals(z)[m] ?? 0), 0); if (Math.abs(x) >= 0.005) planW[m] = x; }
+  const sums = cfSums(D), wz = (D.cashflow.sections.find(x => x.name === 'valuation') || {rows: []}).rows, planW = {};
+  for (const m of [...months, ...prev]) if ((D.plan_months || []).includes(m) || cfEnd(m) !== m) { const x = (sums[m]?.valuation ?? 0) - wz.reduce((a, z) => a + (cfVals(z)[m] ?? 0), 0); if (Math.abs(x) >= 0.005) planW[m] = x; }
   if (Object.keys(planW).length) by.value.push({row: t('cf_wert_plan'), group: t('cf_wert_plan'), kind: 'plan', nw: true, amounts: planW, details: []});
   // a group's amount and its year before from all its rows (parts under 50 cents are not shown, but count)
   const out = [], grp = (act, label, zs, kids, id = act) => { const v = sum(zs, z => cfRowSum(z, months)); if (Math.abs(v) < 0.005 && !kids.length) return;
     out.push({id, kind: 'act', act, label, v, p: has ? sum(zs, z => cfRowSum(z, prev)) : null, kids: kids.filter(k => Math.abs(k.v) >= 0.5)}); };
-  if (known) out.push({id: 'nw0', kind: 'tot', bal: 'nw|' + before, label: t('cf_nv_anfang'), v: start});
+  if (known) out.push({id: 'nw0', kind: 'tot', bal: 'nw|' + cfEnd(before), label: t('cf_nv_anfang'), v: start});
   // as in the table: the surplus (income and expenses), then investment income and interest (investing and financing, but they
   // bring or cost net worth -- investing and repaying do not)
   const nm = z => cfName(D, z);          // (accounts combined: one -- its rows inside it)
@@ -6066,7 +6100,7 @@ function cfWealthTree(D, months, prev) {
   const moved = sum(out, r => r.kind === 'tot' ? 0 : r.v), off = known ? end - start - moved : 0;
   if (Math.abs(off) >= 0.5) out.push({id: 'off', kind: 'one', label: t('cf_abgleich_kurz'), long: t('cf_abgleich'), v: off, p: null, kids: null});
   const pl = (D.plan_months || []).includes(last) ? ' ' + t('cf_plan_klammer') : '';          // ending in the plan: a planned figure, named so
-  out.push(known ? {id: 'nw1', kind: 'tot', bal: 'nw|' + last, label: t('cf_nv_ende') + pl, v: end} : {id: 'nw1', kind: 'tot', label: t('cf_veraenderung_nv') + pl, v: moved});
+  out.push(known ? {id: 'nw1', kind: 'tot', bal: 'nw|' + cfEnd(last), label: t('cf_nv_ende') + pl, v: end} : {id: 'nw1', kind: 'tot', label: t('cf_veraenderung_nv') + pl, v: moved});
   return out;
 }
 // both bridges are drawn alike: where each keeps its open rows and its zoom
@@ -6558,7 +6592,7 @@ function cfFlowItems(D, months) {
   }
   put(t('cf_unklar'), cfSum(D, 'unclear', months), 'unk');
   let change = cfSum(D, 'cash_change', months);
-  const sums = D.cashflow.sums || {}, allM = D.months || [], before = allM[allM.indexOf(months[0]) - 1], last = months[months.length - 1];
+  const sums = cfSums(D), allM = D.months || [], before = allM[allM.indexOf(months[0]) - 1], last = months[months.length - 1];
   if (before && sums[before]?.bank != null && sums[last]?.bank != null) {
     const real = sums[last].bank - sums[before].bank;
     put(t('cf_abgleich'), real - change, 'unk'); change = real;
@@ -14499,7 +14533,7 @@ function bind(main) {
   $$('.cf-tbl td.to-bal', main).forEach(td => td.addEventListener('click', () => cfToBalance(td.dataset.bal)));
   if (S.tab === 'cashflow') {
     const D = B(), endM = D && (cfMonths(D, S.cfZeit)[0] || []).slice(-1)[0];
-    $$('table.cf-tbl:not(.cf-names) thead th[data-key]', main).forEach(th => { const k = th.dataset.key;
+    $$('table.cf-tbl:not(.cf-names) thead th[data-key]', main).forEach(th => { const k = th.dataset.key; if (k === D.plan_running) return;          // (the running month as planned: no end of its own, its actual one is)
       if (k === endM || (k.length === 4 && S.cfZeit === k)) th.classList.add('cf-endsel');          // the charts end here
       th.title = (th.title ? th.title + ' · ' : '') + t('cf_th_tip');
       th.addEventListener('click', () => { const pick = cfPick(D); let v, b;
@@ -14549,7 +14583,8 @@ function bind(main) {
     if (keep && keep.n === w.querySelectorAll('thead th').length) { scrollBack(w, keep); return; }
     // balance sheet: the current month (or year) is the rightmost column; elsewhere with plan a part of the plan stays in view
     if (c && w.scrollWidth > w.clientWidth) w.scrollLeft = S.tab === 'cashflow' ? cfScrollTo(w, c)
-      : snapLeft(w, colX(w, c) + c.offsetWidth - w.clientWidth * (S.tab !== 'balance' && planOn() ? 0.62 : 1));
+      // (never so far that what is booked this month is out of sight: the month as planned stands beside it)
+      : Math.min(snapLeft(w, colX(w, c) + c.offsetWidth - w.clientWidth * (S.tab !== 'balance' && planOn() ? 0.62 : 1)), Math.max(0, Math.round(colX(w, c) - $('thead th', w).offsetWidth)));
   });
   S.toEarlier = false;
   if (S.tab === 'balance') { bindBilanzChart(main); bindBilanzLines(main); setTimeout(() => balFlash(main), 30); }
@@ -14654,7 +14689,7 @@ function bind(main) {
   $$('td.plan.editable', main).forEach(td => td.addEventListener('dblclick', () => {
     if ($('input', td)) return;
     TIP.hide();
-    const tr = td.closest('tr'), key = tr.dataset.key, cat = tr.dataset.cat, m = td.dataset.month, old = [...td.childNodes].filter(n => n.nodeName !== 'DIV').map(n => n.textContent).join('').split(GRP).join('').trim();
+    const tr = td.closest('tr'), key = tr.dataset.key, cat = tr.dataset.cat, m = td.dataset.month, old = (td.dataset.plan ?? [...td.childNodes].filter(n => n.nodeName !== 'DIV').map(n => n.textContent).join('')).split(GRP).join('').trim();          // (the running month: its plan, not what it is expected to come to)
     td.classList.remove('tipped');
     td.innerHTML = `<input type="text" value="${esc(old === '–' ? '' : old)}" style="width:90px;text-align:right;padding:1px 4px" title="${t('leer_vorschlag_verwenden')}">`;
     const inp = $('input', td), first = inp.value; inp.focus(); inp.select();
@@ -14666,7 +14701,7 @@ function bind(main) {
       const v = save ? numIn(inp.value) : null;
       if (save && Number.isNaN(v)) { toast(t('zahl_unlesbar', inp.value.trim()), 6000); inp.focus(); inp.select(); return; }          // stays open: not saved, not thrown away
       done = true; if (!save) { route(); return; }
-      await plan(Object.assign({row: key, month: m, value: v == null ? '' : v}, cat != null ? {category: cat} : {}), planRowName(key, cat) + ' ' + ML(m));
+      await plan(Object.assign({row: key, month: m.slice(0, 7), value: v == null ? '' : v}, cat != null ? {category: cat} : {}), planRowName(key, cat) + ' ' + ML(m));
       if (inp.isConnected) done = false;          // not saved (why was said) -- the page was not drawn anew: the field takes ↩ and Esc again
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }); inp.addEventListener('blur', () => fin(true, true));
@@ -16988,7 +17023,8 @@ function refMarkFig(fig) {          // the figure itself, in its marked card (or
 // which places a right click is in -- the keys of Kontor's description of its pages (docs/ui, data-ex): the innermost first, the page
 // last; the assistant is given what they show (what each figure there is)
 function refPlaces(el) {
-  const out = [];
+  const out = [], c = el.closest('td[data-month], th[data-key]'), run = c && B() && B().plan_running;
+  if (run && (c.dataset.month || c.dataset.key) === run) out.push('planning.table.running');          // (a column has no element around its cells)
   for (let x = el; x && x !== document.body; x = x.parentElement) { const k = x.dataset && x.dataset.ex; if (k && !out.includes(k)) out.push(k); }
   if (S.tab && !out.includes(S.tab)) out.push(S.tab);
   return out.slice(0, 8);

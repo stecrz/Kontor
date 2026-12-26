@@ -3436,15 +3436,17 @@ class Assistant:
         if not frm and not to:
             sel = [m for m in known if m < cur][-12:]            # twelve closed months
         else:
-            allm = known + [m for m in (b.get("plan_months") or []) if a.get("with_plan")]
-            sel = [m for m in allm if (not frm or m >= frm) and (not to or m <= to)]
+            allm = known
+            if a.get("with_plan"):                               # (with the plan: the running month as it is expected -- booked and still to come)
+                allm = known[:-1] + [b.get("plan_running") or known[-1]] + (b.get("plan_months") or [])
+            sel = [m for m in allm if (not frm or m[:7] >= frm) and (not to or m[:7] <= to)]
         if not sel:
             raise ToolError("No months in that period: known %s to %s (plan to %s, with_plan=true)." % (known[0], known[-1], (b.get("plan_months") or [known[-1]])[-1]))
         by = a.get("group_by") if a.get("group_by") in ("total", "year", "month") else "total"
         if by == "month" and len(sel) > 24:
             by = "year"
-        cols: List[Tuple[str, List[str]]] = ([("%s..%s" % (sel[0], sel[-1]), sel)] if by == "total" else
-                                             [(y, [m for m in sel if m.startswith(y)]) for y in sorted({m[:4] for m in sel})] if by == "year" else [(m, [m]) for m in sel])
+        cols: List[Tuple[str, List[str]]] = ([("%s..%s" % (sel[0][:7], sel[-1][:7]), sel)] if by == "total" else
+                                             [(y, [m for m in sel if m.startswith(y)]) for y in sorted({m[:4] for m in sel})] if by == "year" else [(m[:7], [m]) for m in sel])
         detail = a.get("detail") if a.get("detail") in ("sections", "rows", "categories") else "rows"
         label = {"income": tr("einnahmen"), "expenses": tr("ausgaben"), "investing": tr("cf_investitionen"), "financing": tr("cf_finanzierung"),
                  "valuation": tr("cf_wertaenderungen"), "unclear": tr("cf_unklar")}
@@ -3483,7 +3485,8 @@ class Assistant:
         sums = b["cashflow"].get("sums") or {}
         line = lambda f: [_num(sum((sums.get(m) or {}).get(f) or 0 for m in ms)) for _, ms in cols]
         return {"area": (ds.get("area_names") or {}).get(key), "columns": [c for c, _ in cols], "planned_months_included": any(m not in known for m in sel),
-                "current_month_unfinished": cur if cur in sel else None, "sections": sections,
+                "current_month_unfinished": cur if cur in sel else None,
+                **({"current_month_as_expected": cur + ": what is booked so far and what is still to come by the plan"} if b.get("plan_running") in sel else {}), "sections": sections,
                 "sums": {tr("cf_operativ"): line("operating"), "interest (part of %s)" % tr("cf_finanzierung"): line("Zinsen"),
                          "bank_balance_change": line("cash_change"), "net_worth_change": line("net_worth_delta")},
                 "note": "%s = %s + %s; outflows are negative%s%s" % (tr("cf_operativ"), tr("einnahmen"), tr("ausgaben"),
@@ -3713,8 +3716,15 @@ class Assistant:
     def t_get_planning(self, a: dict, ctx: dict) -> Any:
         ds = self._ds()
         key, b = self._area(ds, a.get("area"), ctx)
-        plan, pm = b.get("plan") or {}, b.get("plan_months") or []
+        plan, pm, run, cur = b.get("plan") or {}, b.get("plan_months") or [], b.get("plan_running"), b["actual_until"]
         years = sorted({m[:4] for m in pm})
+        per_year = lambda p: {y: _num(sum(v for m, v in (p.get("amounts") or {}).items() if m != run and m.startswith(y) and v)) for y in years}
+        by_hand = lambda p: sorted(m[:7] for m in p.get("overwritten") or [])[:24]
+
+        def running(p: dict) -> dict:                    # the running month: planned, booked so far, still to come (all three only where one is not zero)
+            r = p.get("running") or {}
+            left = round(((p.get("amounts") or {}).get(run) or 0.0) - (r.get("booked") or 0.0), 2)
+            return {"running_month": {"planned": _num(r.get("plan")), "booked": _num(r.get("booked")), "still_to_come": _num(left)}} if any((r.get("plan"), r.get("booked"), left)) else {}
         rows = []
         for sek in b["cashflow"].get("sections") or []:
             for z in sek.get("rows") or []:
@@ -3724,16 +3734,15 @@ class Assistant:
                     continue
                 r = p.get("rule") or {}
                 cats = [{"category": d.get("category") or "(estimated, without category)", "rule": {k: v for k, v in (d["plan"].get("rule") or {}).items() if v is not None},
-                         "per_year": {y: _num(sum(v for m, v in (d["plan"].get("amounts") or {}).items() if m.startswith(y) and v)) for y in years},
-                         **({"set_by_hand": sorted(d["plan"]["overwritten"])[:24]} if d["plan"].get("overwritten") else {})}
+                         "per_year": per_year(d["plan"]), **running(d["plan"]),
+                         **({"set_by_hand": by_hand(d["plan"])} if d["plan"].get("overwritten") else {})}
                         for d in z.get("details") or [] if d.get("plan")]
                 rows.append({"row": "%s/%s" % (sek["name"], z["row"]), "name": _row_name(z), **({"group": _group_name(z)} if _group_name(z) else {}), "method": p.get("method"),
                              "rule": {k: v for k, v in r.items() if v is not None},
-                             "per_year": {y: _num(sum(v for m, v in am.items() if m.startswith(y) and v)) for y in years}, "set_by_hand": sorted(p.get("overwritten") or [])[:24],
+                             "per_year": per_year(p), **running(p), "set_by_hand": by_hand(p),
                              **({"categories": cats[:12]} if cats else {})})
         proj = (b["balance"].get("projection") or {})
         ends = [m for m in pm if m.endswith("-12")] or pm[-1:]
-        cur = b["actual_until"]
         loans = []
         planned = {str(x.get("id")): x.get("amounts") or {} for x in proj.get("rows") or [] if isinstance(x, dict)}
         for r in b["balance"].get("rows") or []:           # liabilities: where they stand, how the plan runs them down, when they are paid off
@@ -3743,7 +3752,7 @@ class Assistant:
             if not now and not any(pr.values()):
                 continue
             setting = (plan.get("loans") or {}).get(r["name"]) or {}
-            paid = next((m for m in pm if pr.get(m) is not None and abs(pr[m]) < 0.5), None)
+            paid = next((m[:7] for m in ([run] if run else []) + pm if pr.get(m) is not None and abs(pr[m]) < 0.5), None)
             loans.append({"account": r["name"], "balance_now": _num(now), "planned_balance": {m: _num(pr.get(m)) for m in ends if pr.get(m) is not None},
                           **({"paid_off": paid} if paid else {"paid_off": "not within the planning (after %s)" % pm[-1]} if pm else {}),
                           **({"plan_setting": {k: setting[k] for k in ("interest_percent_pa", "model", "payment") if setting.get(k) not in (None, "")}} if setting else {})})
@@ -3754,9 +3763,11 @@ class Assistant:
                 "events": [{k: e.get(k) for k in ("text", "month", "amount", "kind", "recurrence", "date_to", "active")} for e in (plan.get("events") or [])[:30]],
                 "rows": rows, "liabilities": loans, "planned_net_worth": {m: _num((proj.get("net_worth") or {}).get(m)) for m in ends},
                 "planned_bank_balance": {m: _num((proj.get("cash") or {}).get(m)) for m in ends},
+                **({"running_month": {"month": cur, "expected_net_worth": _num((proj.get("net_worth") or {}).get(run)), "expected_bank_balance": _num((proj.get("cash") or {}).get(run))}} if run else {}),
                 "note": "row names as set_plan_values and set_plan_rule expect them (section/row); rule: method and increase with where each comes from "
                         "(category, position, area = the area's default, standard = the area's rates, kind = one-offs not planned); a position with "
-                        "categories is their sum, each by its own rule or the position's"}
+                        "categories is their sum, each by its own rule or the position's; per_year: the months after the running one; running_month: its plan, what is "
+                        "booked of it so far and what is still to come (nothing once as much is booked) -- an uncategorised payment counts only once it has its category"}
 
     # read: tax, real estate, what is open
     def t_get_tax(self, a: dict, ctx: dict) -> Any:
@@ -5224,17 +5235,18 @@ class Assistant:
         frm, to = _month(a.get("from")), _month(a.get("to"))
         plan = bool(pm) and (a.get("with_plan") is True or bool(to and to > known[-1]))
         flow = what != "balance"
-        allm = known + (pm if plan else [])
+        now = (b.get("plan_running") or cur) if plan and flow else cur          # (flows with the plan: the running month as it is expected)
+        allm = [now if m == cur else m for m in known] + (pm if plan else [])
         if frm or to:
-            sel = [m for m in allm if (not frm or m >= frm) and (not to or m <= to)]
+            sel = [m for m in allm if (not frm or m[:7] >= frm) and (not to or m[:7] <= to)]
         else:                                            # flows: the last twelve closed months (with the plan: and the running one); balances: two years
-            sel = ([m for m in known if m < cur][-12:] + ([cur] if plan and cur in known else []) if flow else known[-24:]) + (pm if plan else [])
+            sel = ([m for m in known if m < cur][-12:] + ([now] if plan and cur in known else []) if flow else known[-24:]) + (pm if plan else [])
         if not sel:
             raise ToolError("No months in that period: known %s to %s%s." % (known[0], known[-1], (", planned to %s (with_plan=true)" % pm[-1]) if pm else ""))
         step = a.get("step") if a.get("step") in ("month", "year") else ("month" if len(sel) <= 36 else "year")
         if step == "month" and len(sel) > CHART_POINTS:
             step = "year"
-        cols = [(m, [m]) for m in sel] if step == "month" else [(y, [m for m in sel if m.startswith(y)]) for y in sorted({m[:4] for m in sel})]
+        cols = [(m[:7], [m]) for m in sel] if step == "month" else [(y, [m for m in sel if m.startswith(y)]) for y in sorted({m[:4] for m in sel})]
         bal, sums = b["balance"], b["cashflow"].get("sums") or {}
         series: List[dict] = []
         seen: set = set()                                # two names of the same thing: one series
@@ -5314,10 +5326,10 @@ class Assistant:
             for x in series:                             # a column's value: its months added up -- one of them unknown: the column is unknown
                 am = x.pop("am")
                 x["values"] = [None if any(am.get(m) is None for m in ms) else _num(sum(am[m] for m in ms)) for _, ms in cols]
-        flags = ["plan" if all(m not in known for m in ms) else "mixed" if any(m not in known for m in ms) else "open" if cur in ms else "" for _, ms in cols]
+        flags = ["mixed" if ms == [b.get("plan_running")] else "plan" if all(m not in known for m in ms) else "mixed" if any(m not in known for m in ms) else "open" if cur in ms else "" for _, ms in cols]
         kind = a.get("type") if a.get("type") in ("line", "bar") else "bar" if flow else "line"
         return {"kind": kind, "title": title, "step": step, "x": [c for c, _ in cols], "flags": flags,
-                **({"spans": [[ms[0], ms[-1]] for _, ms in cols]} if step == "year" else {}), "series": series, "link": link}
+                **({"spans": [[ms[0][:7], ms[-1][:7]] for _, ms in cols]} if step == "year" else {}), "series": series, "link": link}
 
     def _chart_breakdown(self, b: dict, a: dict) -> dict:
         """What one period's income or expenses are made of (by rows or categories), or the assets at a month's end (by
@@ -6035,7 +6047,8 @@ class Assistant:
             cat = _plan_cat(z, a.get("category"))
             if cat is None:
                 raise ToolError("No category %r with a plan in %s. Use get_planning for the categories of a row." % (str(a.get("category"))[:80], rkey))
-        pm = b.get("plan_months") or []
+        run = b.get("plan_running")
+        pm = ([run[:7]] if run else []) + (b.get("plan_months") or [])          # (the running month too: its plan, beside what is booked)
         new: Dict[str, Optional[float]] = {}
         for v in (a.get("values") if isinstance(a.get("values"), list) else [])[:60]:
             if not isinstance(v, dict):
@@ -6047,7 +6060,8 @@ class Assistant:
         if not new:
             raise ToolError("values is empty: [{month: 'YYYY-MM', amount: number}]")
         cats = [d for d in z.get("details") or [] if d.get("plan")]
-        idle = sorted(m for m, v in new.items() if cat is None and v is not None and cats and all(m in (d["plan"].get("overwritten") or []) for d in cats))
+        key_of = lambda m: run if run and m == run[:7] else m
+        idle = sorted(m for m, v in new.items() if cat is None and v is not None and cats and all(key_of(m) in (d["plan"].get("overwritten") or []) for d in cats))
         if idle:                                         # every category has a value of its own there: a value of the position would not count
             raise ToolError("No effect in %s: every category of %s has a value of its own there -- set the categories' values (category) instead." % (", ".join(idle), rkey))
         p = (next(d for d in z.get("details") or [] if (d.get("category") or "") == cat).get("plan") if cat is not None else z.get("plan")) or {}
@@ -6069,7 +6083,7 @@ class Assistant:
 
         card = {"kind": "plan", "title": _row_name(z) + ((" › " + (cat.replace(" / ", " › ") if cat else tr("cf_geschaetzt"))) if cat is not None else ""),
                 "sub": "%s · %s" % ((ds.get("area_names") or {}).get(key, ""), tr("planung")),
-                "rows": [{"label": m, "old": old[m], "shown": _num((p.get("amounts") or {}).get(m)), "new": new[m]} for m in sorted(new)]}
+                "rows": [{"label": m, "old": old[m], "shown": _num((p.get("running") or {}).get("plan") if run and m == run[:7] else (p.get("amounts") or {}).get(m)), "new": new[m]} for m in sorted(new)]}
         return self._propose(ctx["job"], card, lambda: (write(new, old), {"row": rkey})[1], lambda: write(before, new), reason=a.get("reason"),
                              targets={"%s/%s%s %s" % (key, rkey, "" if cat is None else "|" + cat, m) for m in new})
 
@@ -6247,7 +6261,7 @@ class Assistant:
     def t_add_plan_event(self, a: dict, ctx: dict) -> Any:
         ds = self._ds()
         key, b = self._area(ds, a.get("area"), ctx)
-        pm = b.get("plan_months") or []
+        pm = ([b["plan_running"][:7]] if b.get("plan_running") else []) + (b.get("plan_months") or [])
         month, amt, until = _month(a.get("month")), _amount(a.get("amount")), _month(a.get("until"))
         kind = a.get("kind") if a.get("kind") in ("income", "expense") else None       # (a reallocation needs its two accounts: on the planning page)
         rec = a.get("recurrence") if a.get("recurrence") in ("once", "monthly", "quarterly", "yearly") else "once"
@@ -8291,7 +8305,7 @@ TOOLS: List[dict] = [
            "against": {"type": "string", "enum": ["year_before", "average"]}}),
     _tool("get_net_worth_drivers", "figures", "read", "Why net worth rose or fell in a period (default: the last closed month): the change, the cash flow lines behind it, the accounts whose balance changed most, the largest transactions -- and for a participation the same for the company it follows (linked_areas), two levels down. Start here for causes.",
           {"area": _AREA, "from": {"type": "string", "description": "YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM"}}),
-    _tool("get_planning", "figures", "read", "The planning of an area: parameters, events, planned rows per year, the loans (where each stands, how it runs down, when paid off), planned net worth.", {"area": _AREA}),
+    _tool("get_planning", "figures", "read", "The planning of an area: parameters, events, planned rows per year, the running month, the loans (where each stands, how it runs down, when paid off), net worth.", {"area": _AREA}),
     _tool("get_tax", "figures", "read", "The tax overview of a year: income and expenses in the positions of the tax return (employment, rental, special expenses ...), each rental property's result (rent, costs, loan interest, depreciation). Default: the last finished year, all areas.",
           {"year": {"type": "string", "description": "YYYY"}, "area": {"type": "string", "description": "Only this area"}}),
     _tool("get_deadlines", "figures", "read", "Deadlines of the next twelve months: taxes, loans, leases, plan, the user's own dates.",

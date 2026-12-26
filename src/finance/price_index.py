@@ -316,6 +316,7 @@ def rate_of(plan: Optional[dict]) -> float:
 def level(series: Dict[str, float], m: str, rate: float) -> Optional[float]:
     """The price level of month m: the index; after its last month, that one growing with rate % a year; before its first:
     unknown (None)."""
+    m = m[:7]                       # (the running month as planned, "2026-12." -- report.RUN: the same month)
     if m in series:
         return series[m]
     first, last = min(series), max(series)
@@ -333,7 +334,7 @@ def factors(series: Dict[str, float], months: List[str], base: str, rate: float)
         lm = level(series, m, rate)
         out[m] = round(lb / lm, 10) if lb and lm else None
     return {"factors": out, "base": base, "known_until": max(series), "first": min(series), "rate": rate,
-            "assumed": base > max(series) or any(m > max(series) for m in months)}
+            "assumed": base > max(series) or any(m[:7] > max(series) for m in months)}
 
 
 def _scale(d: dict, f: Dict[str, Optional[float]]) -> dict:
@@ -341,7 +342,8 @@ def _scale(d: dict, f: Dict[str, Optional[float]]) -> dict:
 
 
 def _month_map(d: Any) -> bool:
-    return isinstance(d, dict) and bool(d) and all(isinstance(k, str) and MONTH_RE.fullmatch(k) for k in d)         and all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)) for v in d.values())
+    return isinstance(d, dict) and bool(d) and all(isinstance(k, str) and MONTH_RE.fullmatch(k[:7]) and k[7:] in ("", ".") for k in d) \
+        and all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)) for v in d.values())
 
 
 def deflate(balance: Any, f: Dict[str, Optional[float]]) -> Any:

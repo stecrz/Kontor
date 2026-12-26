@@ -4567,8 +4567,8 @@ class Charts(_Assist):
         # with the plan: the running month too; a category: its own plan (the position is the sum of its categories)
         cur, pm = main["actual_until"], main["plan_months"]
         c, _ = self.chart({"what": "cashflow", "items": ["income"], "with_plan": True, "step": "month"})
-        self.assertEqual(c["x"], closed + [cur] + pm); self.assertEqual(c["flags"][len(closed)], "open")
-        self.assertEqual(c["series"][0]["values"][len(closed)], round(sums[cur]["income"], 2))
+        self.assertEqual(c["x"], closed + [cur] + pm); self.assertEqual(c["flags"][len(closed)], "mixed")
+        self.assertEqual(c["series"][0]["values"][len(closed)], round(sums[main["plan_running"]]["income"], 2))          # as it is expected: booked and still to come
         cat = next((d, z) for z in exp["rows"] for d in z.get("details") or [] if d.get("category") and d["category"] != z["row"] and any(d["amounts"].get(m) for m in closed))
         c, _ = self.chart({"what": "cashflow_rows", "items": [cat[0]["category"]], "with_plan": True, "step": "year", "from": closed[0]})
         self.assertEqual(c["link"]["detail"], 3)
@@ -7909,6 +7909,28 @@ class Entries(_Assist):
         self.assertEqual([(e["text"], e["month"], e["amount"], e["kind"], e["recurrence"]) for e in ev], [("Neues Auto", pm[3], 30000.0, "expense", "once")])
         self.a.take_back(card["id"])
         self.assertFalse(self.app.plan_all()["areas"][aid].get("events"))
+        # the running month: what is booked of it, what is still to come -- a value and an event of it as of any plan month
+        cur, run = ds["areas"][aid]["actual_until"], ds["areas"][aid]["plan_running"]
+        got = self.tool("get_planning", {}); proj = ds["areas"][aid]["balance"]["projection"]
+        self.assertEqual(got["running_month"], {"month": cur, "expected_net_worth": round(proj["net_worth"][run], 2), "expected_bank_balance": round(proj["cash"][run], 2)})
+        for x in got["rows"]:
+            m = x.get("running_month")
+            if m:
+                z = next(z for s in ds["areas"][aid]["cashflow"]["sections"] for z in s["rows"] if "%s/%s" % (s["name"], z["row"]) == x["row"])
+                self.assertAlmostEqual((m["booked"] or 0) + (m["still_to_come"] or 0), z["plan"]["amounts"][run], 2, x["row"])
+                self.assertAlmostEqual(m["booked"] or 0, z["amounts"].get(cur) or 0, 2, x["row"])
+        self.assertTrue(any(x.get("running_month") for x in got["rows"]))
+        job, card = self.propose('call set_plan_values {"row": "Wohnen", "values": [{"month": "%s", "amount": -7000}]}' % cur)
+        self.a.confirm(job, card["batch"], True); events(self.a, job)
+        self.assertEqual(self.app.plan_all()["areas"][aid]["rows"], {"expenses/Wohnen": {"amounts": {cur: -7000.0}}})
+        row = next(z for s in self.app.dataset()["areas"][aid]["cashflow"]["sections"] for z in s["rows"] if z["row"] == "Wohnen")
+        self.assertEqual((row["plan"]["amounts"][run], row["plan"]["running"]["plan"]), (-7000.0, -7000.0))
+        self.a.take_back(card["id"]); self.assertEqual(self.app.plan_all()["areas"][aid].get("rows"), None)
+        job, card = self.propose('call add_plan_event {"text": "Steuerberater", "month": "%s", "amount": 900, "kind": "expense"}' % cur)
+        self.a.confirm(job, card["batch"], True); events(self.a, job)
+        self.assertEqual([e["month"] for e in self.app.plan_all()["areas"][aid]["events"]], [cur])
+        self.assertAlmostEqual(self.app.dataset()["areas"][aid]["balance"]["projection"]["cash"][run], proj["cash"][run] - 900, 2)
+        self.a.take_back(card["id"])
         # not a planning month, not a row
         for q, why in (('call set_plan_values {"row": "Wohnen", "values": [{"month": "2020-01", "amount": 1}]}', "Not a planning value"),
                        ('call set_plan_values {"row": "Gibtsnicht", "values": [{"month": "%s", "amount": 1}]}' % pm[0], "No planning row"),
