@@ -7,7 +7,7 @@ model's own middle level of thinking, or – for a model without levels – a li
 Gründlich: no limit), Verläufe,
 Neue Unterhaltung, wider/narrower, close. Below the answers: the question field with references to places on the page (chips
 "Seite · Stelle"), attached files (in a question sent: a click on the name opens the file again from Kontor's memory – PDF, picture, CSV in a window of its own, Excel as a download – while Kontor still holds it for this conversation; before sending and in a reopened saved conversation only the name), + for files, on a touch screen a crosshair (tap it, then the figure, row or chart on the page: it becomes the reference – as "Im Chat fragen" of a right click), the microphone (with a dictation model) and send/stop. An empty conversation shows
-what is open (as on the overview) and example questions. What the model says about money it reads from Kontor; it can be wrong –
+what is open (as on the overview) and example questions. In the demo without a model: prepared questions instead (assistant.examples). What the model says about money it reads from Kontor; it can be wrong –
 the page it points to is the reference.
 The mark beside "KI-Assistent" in the menu and on ✦ (also with the window closed): three dots beside "KI-Assistent" while an answer is being written (✦ pulses softly instead, only while the window is closed),
 "!" while its card waits for the user's click (changes, a search on the internet), a dot when an answer is there that has not
@@ -126,3 +126,9 @@ The conversation an answer is being written in stands first, marked "arbeitet" w
 when the question was asked) -- the list follows by itself while it is open: its name, then no longer "arbeitet"; opened, it shows
 the answer so far and goes on -- "Neu", another conversation, closing, locking or a sleeping Mac never end it, only ■. "Neue
 Unterhaltungen werden nicht gespeichert" when saving is off. Never in backups or the log.
+
+## assistant.examples — Beispielfragen der Demo
+Only in the demo, and only while no model is set up: five prepared questions (net worth over twelve months, largest expenses of the
+year – in January: of last year –, where cash gets tight according to the plan, deadlines, the property). Their answers are fixed texts;
+every figure is calculated by Kontor at the click from the demo's made-up data, the same as on its pages. Under each answer: "Beispiel ohne
+Sprachmodell". Any other question there is told that it needs a model.

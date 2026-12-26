@@ -2364,6 +2364,12 @@ anhängen – nie löschen.
   Notiz). *Mietzahlung zum Mietvertrag, Umbuchungen* (erkennt Kontor längst selbst, ohne Regel). *Wiederkehrende Buchungen in
   Offline-Konten* (gibt es: Buchungsregeln). *Gleiche Umsatzsteuer je Zahlung* (dafür gibt es den Satz je Kategorie).
 
+- **Demo: Beispielfragen ohne Modell** (Wunsch des Nutzers, 2026-11-22; Zuschnitt 2026-12-26 selbst entschieden, zurückzunehmen auf
+  Wunsch): Ist kein Modell eingerichtet (oder der Assistent aus), zeigt der Assistent in der Demo fünf vorbereitete Fragen; die Antworten
+  sind feste Texte, jede Zahl rechnet Kontor beim Klick aus der Demo-Welt, darunter steht „Beispiel ohne Sprachmodell“. Eigene
+  Fragen beantwortet dort nur ein Modell – keine gespielten Antworten: Eine Demo, die mehr zeigt, als Kontor kann, täuscht. Mit
+  Modell antwortet es wie bisher selbst. (umgesetzt in 3.18.421)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
@@ -2580,7 +2586,7 @@ Fertig, wenn
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
-- Später: Assistent mit vorbereiteten Beispielfragen in der Demo.
+- Erledigt; Neues nur auf Wunsch (Entscheidungen dazu oben).
 
 ## Laufend
 - Sicherheit vor allem: nichts in MoneyMoney kaputt machen, keine Daten nach außen.

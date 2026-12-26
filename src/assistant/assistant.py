@@ -65,6 +65,7 @@ import memory as memory_mod
 import web_search
 from i18n import tr
 import einvoice_read
+import examples
 import pdf_tables
 import receipt_text
 import table_text
@@ -1189,7 +1190,10 @@ class Assistant:
         if self.peer is not None or getattr(self.app, "DEMO", False):
             # the demo: only what its panel needs (is the assistant on and ready, its rights, the effort, dictating) -- nothing
             # about this Mac (memory, disk, folders), what is installed or newer, the model's name or the websites trusted here
-            return dict(out, settings={k: st[k] for k in DEMO_SETTINGS}, server={k: ai["server"].get(k) for k in ("state", "tps")})
+            shown = dict(out, settings={k: st[k] for k in DEMO_SETTINGS}, server={k: ai["server"].get(k) for k in ("state", "tps")})
+            if not (ready and st["enabled"]):            # no model to ask here: the panel is there all the same, with prepared questions (examples.py)
+                shown.update(ready=False, dictation=False, examples=list(examples.IDS), settings=dict(shown["settings"], enabled=True))
+            return shown
         out["think_limit"] = 0 if self._level(dict(st, effort="balanced")) else THINK_BUDGET      # "balanced" with this model: the limit told beforehand, 0 = its own middle level (not in the demo: of the model set up)
         out["small"] = st["context"] < COMPACT_BELOW     # (not in the demo either) a small context: the model is not given what ROOMY names, an empty chat asks nothing that needs it
         if local:                                       # what is installed, sizes, downloads: only on the Mac
@@ -1205,6 +1209,12 @@ class Assistant:
                        meaning_work=self.meaning_work(),
                        folder=self.ai.base, folder_exists=os.path.isdir(self.ai.base))          # llama.cpp and every model (also for dictating)
         return out
+
+    def example(self, which: Any) -> Optional[dict]:
+        """The demo: the answer to one of its prepared questions, worked out from its made-up data without a model (None: no such one)."""
+        ds = self._ds()
+        main = next((a for a in self.app.config.get("areas") or [] if a.get("main_area")), None) or {}
+        return examples.answer(self, (ds.get("area_names") or {}).get(main.get("id")) or main.get("name") or "", which)
 
     def load(self) -> dict:
         """What the running models (answering, quick explanations, dictating, finding by meaning) take of the Mac right now: processor (share of all
@@ -4266,7 +4276,7 @@ class Assistant:
         keys = ("purchase_price", "closing_costs", "total_investment", "equity_incl_costs", "loans", "ltv", "price_factor", "gross_rental_yield", "net_rental_yield",
                 "price_sqm", "rent_sqm", "depreciation_year", "debt_service_month", "cashflow_year1", "cash_on_cash", "dscr_year1", "result_year1", "irr", "exit_year", "net_sale_proceeds",
                 "break_even_occupancy", "depreciation_end", "irr_after_tax", "irr_unlevered", "equity_multiple", "sold", "sale_price", "sale_tax", "net_sale_proceeds_after_tax")
-        ykeys = ("year", "rent", "costs", "interest", "repayment", "depreciation", "result", "tax", "cashflow", "cashflow_pre_tax", "cashflow_cumulative", "remaining_debt", "value",
+        ykeys = ("year", "rent", "costs", "reserve", "interest", "repayment", "special_repayment", "depreciation", "result", "tax", "cashflow", "cashflow_pre_tax", "cashflow_cumulative", "remaining_debt", "value",
                  "equity_property", "ltv")
         out = []
 

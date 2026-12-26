@@ -88,6 +88,7 @@ jobs:
           - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Miete ohne Vertrag, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
           - {name: "Mietkonto (wer pünktlich zahlt, ist nie im Rückstand: Texte, Zahltage, Beginn der Buchungen, mehrere Verträge) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_paid_on_time", fixed: "1000"}
           - {name: "Kategorieregeln (nur Leeres, jeden Umsatz höchstens einmal, ruhen, widersprechen, zurückgenommen) · feste + neue Fälle", tests: "tests/test_category_rules.py -k random_worlds_of_rules", fixed: "1000", minutes: "10"}
+          - {name: "Beispielfragen der Demo (jede Zahl gegen den Bericht) · zufällige Tage", tests: "tests/test_examples.py -k random_days", fixed: "1", minutes: "5"}
           - {name: "E-Rechnungen selbst verknüpft (nur sicher, nie bei zweien, gelöst bleibt gelöst) · feste + neue Fälle", tests: "tests/test_receipt_rules.py -k random_folders", fixed: "1000", minutes: "10"}
           - {name: "Sicherheitslage (Fehlversuche, Sicherung, FileVault, unbenutztes iPhone) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_safety", fixed: "1000", minutes: "5"}
           - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}

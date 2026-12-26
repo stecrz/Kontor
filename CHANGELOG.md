@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.421 (2026-12-26 16:04)
+- Demo: Der Assistent zeigt ohne eingerichtetes Modell fünf Beispielfragen mit Antworten – jede Zahl beim Klick aus den Demo-Daten gerechnet, als Beispiel gekennzeichnet
+
 ## 3.18.420 (2026-12-26 15:48)
 - Bilanz und GuV: ≡ neben einem Konto zeigt seine Buchungen aus deinem Data-Warehouse – mit Datum, Gegenkonto, Beleg und Text, und ob sie genau die Veränderung des Saldos ergeben (nur am Mac; braucht die zweite Sicht aus der Hilfe).
 - Data-Warehouse: Buchungen fragt Kontor nur auf Klick ab und speichert sie nicht; auch der Assistent sieht sie nicht.

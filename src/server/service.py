@@ -6945,7 +6945,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
                       "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/auto", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
-                      "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
+                      "/api/assistant/status", "/api/assistant/example", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/assistant/invoice", "/api/find", "/api/find/meaning",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
@@ -10100,6 +10100,11 @@ def make_handler(app: App):
                 if not self._assistant_ok(s):
                     return self._json(200, {"settings": {"enabled": False}, "local": False, "remote_off": True})
                 return self._json(200, app.assistant.status(self._is_local(s)))
+            if path == "/api/assistant/example":                  # the demo without a model: a prepared question, answered from its made-up data (only there)
+                if not app.DEMO or not self._assistant_ok(s):
+                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                r = app.assistant.example(q.get("id"))
+                return self._json(200, r) if r else self._json(404, {"error": tr("s_ki_frage_fehlt")})
             if path == "/api/assistant/load":                     # what the models take of this Mac right now (the chart under Settings -> Assistant, while it is on screen): only at the Mac
                 if not self._is_local(s) or not self._assistant_ok(s):
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})

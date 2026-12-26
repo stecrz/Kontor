@@ -1099,7 +1099,7 @@ document.addEventListener('contextmenu', e => {
   REFSEL.text = '';
   const row = e.target.closest('#ums-table tbody tr[data-id]'); if (row) items.push(...umsRowMenu(+row.dataset.id));          // (a row's own entries first)
   const msg = e.target.closest('#as-body .as-msg[data-i]'); if (msg) items.push(...asMsgMenu(+msg.dataset.i));
-  if (ref && asOn()) items.push(...(items.length ? ['-'] : []), {head: t('ki_assistent_lang')}, [t('ki_kurz'), () => asQuick(ref, e.clientX, e.clientY)], [t('ki_im_chat'), () => asAskAbout(ref)]);
+  if (ref && asOn() && !asEx()) items.push(...(items.length ? ['-'] : []), {head: t('ki_assistent_lang')}, [t('ki_kurz'), () => asQuick(ref, e.clientX, e.clientY)], [t('ki_im_chat'), () => asAskAbout(ref)]);
   const more = [];
   if (ref && ref.copy) more.push([t(ref.copyKey || 'kopieren'), () => copyText(ref.copy)]);
   if (card) more.push([t('grafik_drucken'), () => printOne(card)]);
@@ -14507,7 +14507,7 @@ function seekDraw(late) {
     mean = seekMean(q, got, found); }
   const groups = last.length ? [{g: 'last', items: last}] : found.slice();
   if (mean.length) groups.push({g: 'mean', items: mean});          // (below what the words find, and never counted among it)
-  if (q && asOn()) groups.push({g: 'ask', items: [{id: 'ask', g: 'ask', t: t('seek_fragen', q), s: '', icon: 'assistant'}]});
+  if (q && asOn() && !asEx()) groups.push({g: 'ask', items: [{id: 'ask', g: 'ask', t: t('seek_fragen', q), s: '', icon: 'assistant'}]});
   const rows = []; let h = '';
   for (const {g, items, rest} of groups) {
     const n = rest ? SEEK_N : SEEK.all[g] || g === 'last' || items.length <= SEEK_N + 1 ? Math.min(items.length, 60) : SEEK_N;
@@ -14547,7 +14547,7 @@ function seekAskMean(q, got) {
 // same (made of only a part of the texts yet: 20 seconds); gone with a lock (meantForget). here: still wanted.
 const meantNone = () => ({got: new Map(), of: null, may: '', off: 0, tm: 0, busy: null}), MEANT = meantNone();
 function meantForget() { clearTimeout(MEANT.tm); Object.keys(MEANT).forEach(k => { delete MEANT[k]; }); Object.assign(MEANT, meantNone()); }
-const meantMay = () => asOn() ? JSON.stringify(AS.st.settings.rights || {}) : '';
+const meantMay = () => asOn() && !asEx() ? JSON.stringify(AS.st.settings.rights || {}) : '';
 const meantKey = (what, q, rest) => { const may = meantMay(); if (MEANT.of !== S.DATA || MEANT.may !== may) { MEANT.of = S.DATA; MEANT.may = may; MEANT.got.clear(); } return [what, q, rest].join('\n'); };
 const meantGot = key => { const r = asOn() && MEANT.got.get(key); return r && (!r.part || Date.now() - r.at < 20000) ? r : null; };
 const meantPlain = q => /\p{L}{3}/u.test(q) && !/["|^()<>=:]|(^|\s)[-+]|\d{3}/.test(q);          // (words -- no signs of the search, amounts or days: assistant.plain_words)
@@ -15865,6 +15865,8 @@ const asEffort = () => {
   if (!AS.effort) { try { const e = LS.get('kontor.effort'); if (AS_EFFORTS.includes(e)) AS.effort = e; } catch (x) { /* kept in memory only */ } }
   return AS.effort || 'balanced';
 };
+const asEx = () => (AS.st || {}).examples || null;          // the demo without a model: its prepared questions (examples.py), nothing else is answered
+const asExQ = {wealth: 'ki_ask_wealth', spent: 'ki_ask_spent', low: 'ki_ask_short', due: 'ki_ask_due', property: 'ki_ask_property'};
 const asOn = () => !!(AS.st && AS.st.settings && AS.st.settings.enabled && !OFFLINE.mode);
 // newer versions of llama.cpp or of the models in use, found by the look (only told at the Mac): what the menu marks at Settings
 function asNewer() { return asOn() ? ((AS.st.newer || {}).marked || 0) : 0; }
@@ -16893,6 +16895,7 @@ const AS_ASK = {balance: ['why', 'wealth'], cashflow: ['more', 'spent'], plannin
 const AS_ASK_RIGHT = {assign: 'transactions', assigned: 'transactions', did: 'transactions'};          // (the others: figures)
 const AS_ASK_ROOM = ['vat', 'vat_of', 'payout', 'partners', 'did', 'assigned'];          // what the model is only given from a context of 32k on (assistant.ROOMY)
 function asAsk() {
+  if (asEx()) return asEx().filter(k => asExQ[k] && !AS.msgs.some(m => m.ex === k)).map(k => `<button class="as-sug" type="button" data-example="${k}">${esc(t(asExQ[k]))}</button>`).join('');
   const r = ((AS.st || {}).settings || {}).rights || {}, vat = !!S.CFG && vatAreas().length > 0;
   const may = k => r[AS_ASK_RIGHT[k] || 'figures'] && (vat || !k.startsWith('vat')) && !(AS.st.small && AS_ASK_ROOM.includes(k));
   const on = [AS_ASK[S.tab + '/' + S.sub], AS_ASK[S.tab], AS_ASK['']].map(x => (x || []).filter(may)).find(x => x.length) || [];
@@ -16910,7 +16913,7 @@ function asMsgs(bottom) {
   // at work started over many times a second, and a click whose press and release fell on either side of a redraw was lost
   if (AS.list) { if (bottom) { b.innerHTML = asHistDraw(); b.scrollTop = 0; } else morph(b, asHistDraw()); spinKeep(b); asFollowKeep(b); asGo(); return; }
   if (!AS.msgs.length) {
-    b.innerHTML = (!a.ready ? `<div class="as-empty"><div class="muted">${t('ki_einrichten')}</div>${a.local ? `<a class="more" href="#settings/assistant">${t('ki_zu_einstellungen')}</a>` : `<div class="muted small">${t('ki_nur_am_mac')}</div>`}</div>`
+    b.innerHTML = (asEx() ? `<div class="muted small as-ex" data-ex="assistant.examples">${t('ki_ex_leer')}</div><div class="as-empty as-asks"></div>` : !a.ready ? `<div class="as-empty"><div class="muted">${t('ki_einrichten')}</div>${a.local ? `<a class="more" href="#settings/assistant">${t('ki_zu_einstellungen')}</a>` : `<div class="muted small">${t('ki_nur_am_mac')}</div>`}</div>`
       : `<div class="as-empty as-asks"></div>`) + asOpenDraw(a);
     asAskSync();
     asOpenLoad();
@@ -16918,7 +16921,7 @@ function asMsgs(bottom) {
     // an unfolded box of thoughts keeps where it was scrolled while the answer streams in (drawn anew with every word) -- read to its
     // end, it follows the new text
     const kept = new Map($$('.as-think[open] > div', b).map(x => [x.parentElement.dataset.m + '/' + x.parentElement.dataset.p, {top: x.scrollTop, end: asAtEnd(x)}]));
-    morph(b, AS.msgs.map(asMsg).join('') + AS.wait.map(asWaitDraw).join('')); spinKeep(b); asChKeep();          // in place: a click on the thoughts' line while they stream in is not lost
+    morph(b, AS.msgs.map(asMsg).join('') + AS.wait.map(asWaitDraw).join('') + (asEx() ? `<div class="as-empty as-asks as-more">${asAsk()}</div>` : '')); spinKeep(b); asChKeep();          // in place: a click on the thoughts' line while they stream in is not lost
     $$('.as-think[open] > div', b).forEach(x => { const k = kept.get(x.parentElement.dataset.m + '/' + x.parentElement.dataset.p); if (k) x.scrollTop = k.end ? x.scrollHeight : k.top; });
   }
   if (held && held.isConnected) { b.scrollTop += held.getBoundingClientRect().top - top; AS.follow = asAtEnd(b); }          // (left there: follows no more)
@@ -16946,11 +16949,23 @@ function asPage() {
   return {route: location.hash || '#overview', title: (ti && ti.textContent) || '', area: (S.tab === 'accounting' && ((BU.file || {}).area || BU.ent)) || S.area || '', text};          // (Buchhaltung: the company of the file open, else the one picked there)
 }
 const refSend = r => ({label: r.label, page: r.page, text: r.text, go: r.go || null, ex: r.ex || []});          // what goes to Kontor (not what is for the clipboard)
+// the demo without a model: one of its prepared questions, answered by Kontor from the demo's figures -- said so under the answer; anything
+// else typed there: that only a model answers it
+async function asExample(id, text) {
+  if (id && AS.msgs.some(m => m.ex === id)) return;          // (asked already: a second click before it was drawn)
+  if (AS.list) { AS.list = false; asHead(); }
+  const gen = AS.gen, m = {role: 'assistant', parts: [], state: 'done', ex: id};
+  AS.msgs.push({role: 'user', text, at: asNow()}, m); asMsgs(true);
+  try { m.parts = id ? [...(await api('/api/assistant/example?id=' + encodeURIComponent(id))).parts, {k: 'note', key: 'ki_ex_hinweis'}] : [{k: 'note', key: 'ki_ex_nur'}]; }
+  catch (e) { m.parts = [{k: 'err', text: e.message}]; m.state = 'error'; }
+  if (gen === AS.gen) asMsgs(true);
+}
 async function asSend(text, given) {
   // given: messages that waited on this page (asFlush) -- their references and files instead of those in the field
   const refs = (given ? given.refs : AS.refs || []).slice(0, REF_MAX).map(refSend), files = (given ? given.files : AS.files || []).slice(0, AS_FILES_MAX), gen = AS.gen;          // gen: the conversation on screen (another one since: asNew, asOpenChat)
   text = (text || '').trim(); if (!text && !files.length && refs.length) text = t('ki_ref_frage');          // a file alone: no question, it is looked at for itself
   if ((!text && !files.length) || AS.busy) return;
+  if (asEx()) { AS.refs = []; AS.files = []; asRefsDraw(); return asExample(asEx().find(k => t(asExQ[k]) === text) || '', text || files.map(f => f.name).join(', ')); }
   asbAsk();          // (still within your click or Enter: a browser asks only then)
   if (AS.list) { AS.list = false; asHead(); }
   const hist = AS.msgs.map(x => x.role === 'user' ? {role: x.role, text: x.text, refs: (x.refs || []).map(refSend), files: (x.files || []).map(f => ({name: f.name}))} : {role: x.role, text: asText(x)})
@@ -17756,6 +17771,7 @@ $('#assist').addEventListener('click', async e => {
   else if (b.classList.contains('as-ch-open')) { const h = asChFrom(b); if (h) asChGo(h.c, -1, 0); }
   else if (b.classList.contains('as-big')) { if (S.tab === 'assistant') { AS.open = true; try { LS.set('kontor.assist', '1'); } catch (x) {} go(AS.prev || '#overview'); } else go('#assistant'); }
   else if (b.classList.contains('as-wait-x')) asWaitEdit(+b.dataset.k);
+  else if (b.dataset.example) asExample(b.dataset.example, b.textContent);
   else if (b.classList.contains('as-sug')) asSend(b.textContent);
   else if (b.classList.contains('as-do')) { const it = (AS.open_items || [])[+b.dataset.i]; if (it) asSend(t(`ki_do_${it[3]}`)); }
   else if (b.classList.contains('as-copy')) { try { await navigator.clipboard.writeText(b.parentNode.querySelector('pre').textContent); b.textContent = t('ki_kopiert'); setTimeout(() => { b.textContent = t('ki_kopieren'); }, 1500); } catch (x) {} }
