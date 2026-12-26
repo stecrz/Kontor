@@ -985,7 +985,9 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .bu-two { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; } .bu-two > .wrap { margin:0; } .bu-st td:first-child { overflow-wrap:anywhere; } .bu-st td:first-child:has(> .disc) { padding-left:26px; text-indent:-16px; } .bu-st .ind1 td:first-child:has(> .disc) { padding-left:38px; } .bu-st td:first-child > * { text-indent:0; } .bu-st .ind2 td:first-child { padding-left:38px; } .bu-st tr.sub td, .bu-st tr.total td { font-weight:600; } .bu-st tr.total td { border-top:1px solid var(--line); }
 .bu-st .disc { display:inline-block; width:16px; padding:0; text-align:left; } .bu-st span.disc { visibility:hidden; } .bu-st tr.det .bu-move { opacity:.55; } .bu-st tr.det .bu-move:hover, .bu-st tr.det .bu-move:focus-visible { opacity:1; } .bu-st .bu-move { min-height:0; height:auto; padding:0 4px; margin:0; font-size:12px; line-height:1; } .bu-item { width:auto; max-width:min(260px, 100%); } .bu-why { margin:8px 0 0; padding-left:18px; }
 @media (max-width:900px) { .bu-two { grid-template-columns:minmax(0, 1fr); } }
-/* the key figures: both tables with the same columns; on the phone a figure's name above its three amounts */
+.ov-books { margin-top:14px; } .ov-books .ov-head { flex-wrap:wrap; } .ov-books-l { display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:6px; } .ov-books-l .l { font-size:12px; color:var(--muted); }
+#bu-beside { margin:18px 0; }
+/* the key figures, the books beside the accounts: columns of the same width; on the phone the name above its three amounts */
 .bu-fig { table-layout:fixed; } table.plain.bu-fig th.num { white-space:normal; } .bu-fig th:not(:first-child) { width:21%; }
 @media (max-width:600px) {
   .bu-fig, .bu-fig thead, .bu-fig tbody { display:block; } .bu-fig tr { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); align-items:start; border-top:1px solid var(--line); } .bu-fig thead tr { border-top:0; align-items:stretch; }

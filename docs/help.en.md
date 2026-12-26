@@ -650,6 +650,11 @@ Out of the trial balance Kontor makes the balance sheet and the income statement
 
 Revenue, gross profit, EBITDA, liquidity, working capital and net debt of a company beside last year's, each with its derivation and the files it comes from; what the files do not say is “–”, never extrapolated.
 
+<a id="accounting-beside"></a>
+### Items on no bank account
+
+Stock, receivables, liabilities, provisions and retained earnings from a company’s newest trial balance stand below its balance sheet and on its overview, with their date and source; what already stands on an account in MoneyMoney is deducted, so that nothing counts twice.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 

@@ -342,7 +342,7 @@ const H = {
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
   bericht: t('h_bericht'),
-  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
+  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_neben: t('h_bu_neben'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -350,7 +350,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
-  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
+  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_neben: 'accounting-beside', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
   mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder',
   bericht: 'report',
   steuer_aus: 'tax-distribution', aus_geld: 'tax-distribution', aus_nach_anteilen: 'tax-distribution', aus_entnahmen: 'tax-distribution',
@@ -2432,7 +2432,7 @@ async function vUebersicht() {
     + `<span><i class="sw net"></i>${esc(t('zahlungsfluss_gesamt_veraenderung_liqu'))}</span>`;
   return `<div class="ov-grid${todo ? '' : ' no-todo'}"><div class="cf-tip hidden" id="cf-tip" role="tooltip"></div>${card('nw', t('nettovermoegen'), 'nw', ['data-ex="overview.nw"', 'data-ex="overview.nw.head"'])}`
     + card('comp', t('vermoegensstruktur'), 'table', ['data-ex="overview.comp"', 'data-ex="overview.comp.head"']) + card('wealth', t('cf_verm_bruecke'), 'wealth', ['data-ex="overview.wealth"', 'data-ex="overview.wealth.head"'])
-    + card('months', t('cf_je_monat_t'), 'months', ['data-ex="overview.months"', 'data-ex="overview.months.head"'], `<div class="ov-key">${key}</div>`) + card('build', t('ov_aufbau'), 'table', ['data-ex="overview.build"']) + `${todo}</div>`;
+    + card('months', t('cf_je_monat_t'), 'months', ['data-ex="overview.months"', 'data-ex="overview.months.head"'], `<div class="ov-key">${key}</div>`) + card('build', t('ov_aufbau'), 'table', ['data-ex="overview.build"']) + `${todo}</div>` + buBesideStrip();
 }
 // where a chart leads: the balance sheet's chart or table, the cash flow's months or net worth bridge (the last 12 months, as here)
 const OV_GO = {nw: ['#balance', '#bch'], table: ['#balance', '.wrap.bil-tbl'], ekq: ['#balance', 'tr.ekq'], months: ['#cashflow', '[data-cfid="months"]'], wealth: ['#cashflow', '[data-cfid="wealth"]'],
@@ -3655,7 +3655,7 @@ function vBilanz() {
   }
   h += '</tbody></table></div>';
   // the order of large chart, table and small charts (default in this order; table and large chart can be moved up and down)
-  const parts = {chart, table: h, lines: vBilanzLines(D)};
+  const parts = {chart, table: h + buBeside(), lines: vBilanzLines(D)};
   return top + ord.map(k => parts[k]).join('');
 }
 
@@ -7801,7 +7801,7 @@ function vSteuer() {
 // ---------------------------------------------------------------- Buchhaltung
 // The companies' bookkeeping files (accounting.py): the accountant's trial balance, income statement and statement of values, per company
 // and period -- what Kontor read, whether it adds up, and what it could not read for sure (never a guess: those lines wait here).
-const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year'};          // typed: what you entered for a line and did not take over yet, by file and line
+const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year', beside: null};          // typed: what you entered for a line and did not take over yet, by file and line
 const BU_TYPES = '.csv,.txt,.xlsx,.xlsm,.pdf';
 const buKind = k => k ? t(`bu_${k}`) : t('bu_art_offen');
 // "Januar – Oktober 2026", "Oktober 2026", over the turn of a year both in full
@@ -7831,6 +7831,7 @@ const buTabs = () => subTabs('accounting', [['', t('bu_tab_dateien')], ['stateme
 const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
 const buEnt = areas => `<label title="${esc(t('bu_gesellschaft_tip'))}">${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
 async function vBuchhaltung(id) {
+  BU.beside = null;                                     // (files are loaded, changed and deleted here: Bilanz and Übersicht ask anew)
   if (id === 'statement') return buStatement();
   if (id === 'figures') return buFigures();
   if (id) {
@@ -7882,7 +7883,7 @@ async function buStatement() {
   if (why.length) h += `<ul class="small bu-why" data-ex="accounting.balance-check">${why.map(x => `<li>${x}</li>`).join('')}</ul>`;
   for (const p of n.proofs) h += p.n ? `<details class="bu-gap" data-ex="accounting.proof" data-keep="bu-p-${esc(p.id)}"${keepOpen('bu-p-' + p.id)}><summary>${esc(tn('bu_y_nachweis', p.n, p.name))}</summary><div class="wrap auto"><table class="plain bu-proof"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('bu_proof')}</th><th class="num">${t('bu_susa')}</th><th class="num">${t('bu_unterschied')}</th></tr></thead><tbody>${p.lines.map(x => `<tr><td>${esc(x.no)} ${esc(x.name)}</td><td class="num">${F(x.proof)}</td><td class="num">${F(x.susa)}</td><td class="num neg">${F(x.by)}</td></tr>`).join('')}</tbody></table></div></details>`
     : `<div class="small muted" data-ex="accounting.proof">${esc(t('bu_y_nachweis_ok', p.name))}</div>`;
-  if (n.loose.length) h += `<h2>${t('bu_ohne_posten')} <span class="pill warn">${n.loose.length}</span> ${hq('bu_ohne_posten')}</h2><div class="wrap auto" data-ex="accounting.unplaced"><table class="plain bu-loose"><tbody>${n.loose.map(a =>
+  if (n.loose.length) h += `<h2 data-ex="accounting.unplaced">${t('bu_ohne_posten')} <span class="pill warn">${n.loose.length}</span> ${hq('bu_ohne_posten')}</h2><div class="wrap auto" data-ex="accounting.unplaced"><table class="plain bu-loose"><tbody>${n.loose.map(a =>
     `<tr><td>${esc(a.no)} ${esc(a.name)}</td><td class="num nowrap">${buSH(a.v)}</td><td>${buChoice(a, '', st)}</td></tr>`).join('')}</tbody></table></div>`;
   const item = k => { const list = n.accounts[k] || [], v = n.posts[k]; if (!list.length && k !== 'result') return '';
     const open = BU.open.has(k), lab = t(`bu_p_${k}`);
@@ -7892,14 +7893,47 @@ async function buStatement() {
   const total = (l, v) => `<tr class="total"><td>${esc(l)}</td><td class="num nowrap${v < -0.005 ? ' neg' : ''}">${F(v)}</td></tr>`;
   const side = (groups, l, v) => `<div class="wrap auto" data-ex="accounting.balance"><table class="plain bu-st"><thead><tr><th>${esc(l)}</th><th class="num">€</th></tr></thead><tbody>${groups.map(([g, items]) => { const rows = items.map(item).join('');
     return !rows || (zero(n.sums[g]) && !items.some(k => (n.accounts[k] || []).length)) ? '' : items.length === 1 ? rows.replace('class="ind1"', 'class="bu-one"') : `<tr class="sub"><td>${esc(t(`bu_g_${g}`))}</td><td class="num nowrap${n.sums[g] < -0.005 ? ' neg' : ''}">${F(n.sums[g])}</td></tr>${rows}`; }).join('')}${total(t('bu_bilanzsumme'), v)}</tbody></table></div>`;
-  h += `<h2>${esc(t('bu_bilanz_zum', FD(buLast(n.to))))}</h2><div class="bu-two">${side(st.layout.assets, t('bu_aktiva'), n.assets)}${side(st.layout.claims, t('bu_passiva'), n.claims)}</div>`;
-  h += `<h2>${esc(t('bu_guv', buPeriod(n.from, n.to)))}</h2><div class="wrap auto" data-ex="accounting.income"><table class="plain bu-st"><thead><tr><th>${t('bu_posten')}</th><th class="num">€</th></tr></thead><tbody>${st.layout.income.map(([k, items]) => items.map(item).join('') + total(t(`bu_e_${k}`), n.steps[k])).join('')}</tbody></table></div>`;
+  h += `<h2 data-ex="accounting.balance">${esc(t('bu_bilanz_zum', FD(buLast(n.to))))}</h2><div class="bu-two">${side(st.layout.assets, t('bu_aktiva'), n.assets)}${side(st.layout.claims, t('bu_passiva'), n.claims)}</div>`;
+  h += `<h2 data-ex="accounting.income">${esc(t('bu_guv', buPeriod(n.from, n.to)))}</h2><div class="wrap auto" data-ex="accounting.income"><table class="plain bu-st"><thead><tr><th>${t('bu_posten')}</th><th class="num">€</th></tr></thead><tbody>${st.layout.income.map(([k, items]) => items.map(item).join('') + total(t(`bu_e_${k}`), n.steps[k])).join('')}</tbody></table></div>`;
   return h;
 }
 // A company's key figures (figures.py): each with its derivation, the files it comes from and the same a year before; what the files do not say is "–".
 const BU_FIG = [['revenue'], ['gross', 'gross_margin'], ['ebitda', 'ebitda_margin'], ['result']], BU_DAY = [['liquidity'], ['working_capital'], ['net_debt'], ['equity', 'equity_ratio']];
 // when the business year of the company begins: as assumed (from: its first month then), or as you say
 const buBegins = (begins, from, off) => `<label>${t('bu_jahr_ab')} <select id="bu-begins" ${off}><option value="0">${esc(begins ? t('bu_rahmen_auto') : t('bu_jahr_auto', MONATE_LANG[(+from.slice(5) || 1) - 1]))}</option>${MONATE_LANG.map((m, i) => `<option value="${i + 1}"${begins === i + 1 ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>${hq('bu_jahr_ab')}`;
+// What the books say beside the accounts, on Bilanz and Übersicht of a company: fetched once for the figures shown (a sync brings new ones).
+async function buBesideLoad() {
+  const D = B(), area = S.area;
+  if (!D || !D.area || D.area.kind === 'private') return;
+  if (BU.beside && BU.beside.area === area && BU.beside.of === S.DATA) return;
+  const of = S.DATA, got = await api(`/api/accounting/beside?area=${encodeURIComponent(area)}`).catch(() => null);
+  if (S.DATA === of) BU.beside = {area, of, now: got && got.now};
+}
+const buBesideNow = () => BU.beside && BU.beside.area === S.area && BU.beside.of === S.DATA ? BU.beside.now : null;
+const buBesideSrc = n => `${esc(t('bu_b_stand', FD(buLast(n.to))))} · ${t('bu_quelle')}: <a href="#accounting/${esc(n.id)}">${esc(buKind('susa'))} ${esc(buPeriod(n.from, n.to))}</a>`;
+function buBeside() {
+  const n = buBesideNow(); if (!n) return '';
+  const num = (v, bold) => `<td class="num nowrap${v < -0.005 ? ' neg' : ''}">${v == null ? `<span class="muted">${t('unbekannt')}</span>` : bold ? `<b>${F(v)}</b>` : F(v)}</td>`, why = [];
+  if (n.running) why.push(esc(t('bu_b_laeuft', MLL(n.to))));
+  if (n.open) why.push(`<a href="#accounting/${esc(n.id)}">${esc(tn('bu_y_offen', n.open))}</a>`);
+  if (n.loose) why.push(`<a href="#accounting/statement">${esc(tn('bu_b_ohne', n.loose))}</a>`);
+  if (n.foreign) why.push(esc(tn('bu_b_fremd', n.foreign)));
+  return `<div data-ex="balance.books" id="bu-beside"><h2>${t('bu_b_titel')} <span class="tag">${t('nicht_im_nw_kurz')}</span> ${hq('bu_neben')}</h2><div class="small muted">${buBesideSrc(n)}</div>
+    <div class="wrap auto"><table class="plain bu-st bu-fig bu-bes"><thead><tr><th>${t('bu_b_posten')}</th><th class="num">${t('bu_b_titel')}</th><th class="num">${t('bu_b_konten')}</th><th class="num">${t('bu_b_ohne_konto')}</th></tr></thead><tbody>`
+    + n.rows.map(r => `<tr><td>${esc(t(`bu_b_${r.key}`))}</td>${num(r.books)}${r.n || r.accounts == null ? num(r.accounts) : '<td></td>'}${num(r.apart)}</tr>`).join('')
+    + `<tr class="total"><td>${t('bu_b_summe')}</td>${num(n.books, true)}${num(n.accounts, true)}${num(n.apart, true)}</tr>`
+    + Object.entries(n.equity).map(([k, v]) => `<tr class="ind2 small muted"><td>${esc(t(`bu_p_${k}`))}</td>${num(v)}<td></td><td></td></tr>`).join('')
+    + `</tbody></table></div>${why.length ? `<ul class="small bu-why">${why.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}</div>`;
+}
+// the overview: only what no account shows, and the equity it makes
+function buBesideStrip() {
+  const n = buBesideNow(); if (!n) return '';
+  const cells = n.rows.filter(r => ['stock', 'receivables', 'provisions', 'payables'].includes(r.key) && r.apart != null && Math.abs(r.apart) >= 0.005).map(r => [t(`bu_b_${r.key}`), r.apart]);
+  if (n.equity.retained) cells.push([t('bu_p_retained'), n.equity.retained]);
+  cells.push([t('bu_b_eigen'), n.books]);
+  return `<div class="card ov-books" data-ex="overview.books"><div class="ov-head"><b>${t('bu_b_ohne_konto_titel')}</b> ${hq('bu_neben')} <span class="tag">${t('nicht_im_nw_kurz')}</span><span class="sp"></span><span class="small muted">${buBesideSrc(n)}</span></div>
+    <div class="ov-books-l">${cells.map(([l, v]) => `<div><div class="l">${esc(l)}</div><div class="v s${v < -0.005 ? ' neg' : ''}">${F0(v)} €</div></div>`).join('')}</div></div>`;
+}
 async function buFigures() {
   BU.r = await api('/api/accounting'); BU.file = null;
   const areas = buAreas(), none = (a, b) => `<div class="card" data-ex="accounting.figures"><div class="v s">${t(a)}</div><div class="d">${b}</div></div>`;
@@ -7920,7 +7954,7 @@ async function buFigures() {
       + (open ? parts.map(([k, v]) => `<tr class="ind2 det" data-ex="accounting.derivation"><td>${esc(t(buPart(k)))}</td><td class="num nowrap${red(v)}">${F(v)}</td><td></td><td></td></tr>`).join('')
         + `<tr class="ind2 det" data-ex="accounting.derivation"><td colspan="4" class="small muted">${t('bu_quelle')}: ${src(x.of)}${x.prev && x.prev.of ? `<br>${t('bu_vorjahr')}: ${src(x.prev.of)}` : ''}${x.mixed ? `<br>${esc(t('bu_y_gemischt'))}` : ''}</td></tr>` : '')
       + (share ? `<tr class="ind2 small muted" data-ex="accounting.shares"><td>${esc(t(`bu_f_${share}`))}</td><td class="num">${pct(n.shares[share][0])}</td><td class="num">${pct(n.shares[share][1])}</td><td></td></tr>` : ''); };
-  const table = (l, a, b, rows) => `<h2>${esc(l)} ${hq('bu_kennzahlen')}</h2><div class="wrap auto"><table class="plain bu-st bu-fig"><thead><tr><th>${t('bu_kennzahl')}</th><th class="num">${esc(a)}</th><th class="num">${esc(b)}</th><th class="num">${t('bu_veraenderung')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = (l, a, b, rows) => `<h2>${esc(l)} ${hq('bu_kennzahlen')}</h2><div class="wrap auto" data-ex="accounting.figures"><table class="plain bu-st bu-fig"><thead><tr><th>${t('bu_kennzahl')}</th><th class="num">${esc(a)}</th><th class="num">${esc(b)}</th><th class="num">${t('bu_veraenderung')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   const back = m => m && `${+m.slice(0, 4) - 1}${m.slice(4)}`, day = m => m ? FD(buLast(m)) : t('bu_vorjahr');
   h += table(t('bu_ertrag'), buPeriod(n.from, n.to), buPeriod(back(n.from), back(n.to)), BU_FIG.map(([k, s]) => row(k, n.flows[k], n.flows[k] && n.flows[k].prev ? n.flows[k].prev.v : null, s)).join(''));
   // what stands on the day itself: only a trial balance says it
@@ -7990,7 +8024,7 @@ function buFileHtml(f) {
       + (c.sums_wrong.length ? `<ul class="small" data-ex="accounting.checks">${c.sums_wrong.map(x => `<li>${esc(t('bu_summe_falsch', x.label || t('bu_zeile', x.row), F(Math.abs(x.by))))}</li>`).join('')}</ul>` : '');
   }
   const open = f.unsure.filter(u => !(f.which_side && u.why === 'side')), todo = open.filter(u => !u.fixed), sure = todo.filter(buSure);
-  if (open.length) h += `<h2>${t('bu_zu_pruefen')}${todo.length ? ` <span class="pill warn">${todo.length + (f.unsure_more || 0)}</span>` : ''} ${hq('bu_pruefen')}</h2>`
+  if (open.length) h += `<h2 data-ex="accounting.open">${t('bu_zu_pruefen')}${todo.length ? ` <span class="pill warn">${todo.length + (f.unsure_more || 0)}</span>` : ''} ${hq('bu_pruefen')}</h2>`
     + (sure.length > 1 ? `<div class="actions"><button id="bu-all" class="small secondary hold" title="${esc(holdTip(t('bu_alle_uebernehmen_tip')))}" ${off}>${tn('bu_alle_uebernehmen', sure.length, sure.length)}</button></div>` : '')
     + `<div class="wrap auto" data-ex="accounting.open"><table class="plain bu-open"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('betrag')}</th><th></th></tr></thead><tbody>${open.map(u => buOpenRow(u, susa, f.kind)).join('')}</tbody></table></div>`;
   const cells = v => v.map(x => `<td class="num${x < -0.005 ? ' neg' : ''}">${x == null ? '–' : F(x)}</td>`).join(''), heads = (f.cols || []).map(c => `<th class="num">${esc(buPeriod(c.from, c.to))}</th>`).join('');
@@ -14237,6 +14271,7 @@ async function route() {
   const unbusy = () => { main.classList.remove('busy'); $$('.loading.over', main).forEach(o => o.parentNode.removeChild(o)); };
   try {
     let h = '';
+    if (S.tab === 'overview' || S.tab === 'balance') await buBesideLoad();
     if (S.tab === 'overview') h = await vUebersicht();
     else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
     else if (S.tab === 'cashflow') h = vKapitalfluss(false);

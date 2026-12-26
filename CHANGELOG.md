@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.382 (2026-12-26 03:05)
+- Bilanz, Übersicht: Ware, Forderungen, Verbindlichkeiten, Rückstellungen und Gewinnvortrag laut Buchhaltung, mit Stand und Quelle
+- Bilanz, Übersicht: nur der Unterschied zu den Konten in MoneyMoney, nichts doppelt; das Nettovermögen bleibt gleich
+- Buchhaltung: Rechtsklick auf Überschriften und Spaltenköpfe erklärt sie jetzt auch
+
 ## 3.18.381 (2026-12-26 02:54)
 - Schnellsuche: Kürzel jetzt ⌥Leertaste statt ⇧⌘K
 

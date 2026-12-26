@@ -1284,6 +1284,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.books and len(self.problems) < 8 and random.Random("beside %d %d" % (self.c.seed, self.n)).random() < 0.1:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_beside(random.Random("beside way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.books and len(self.problems) < 8 and random.Random("figures %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -3596,6 +3604,33 @@ class Walk:
         if self.ref:
             self.ref["stale"] = True
         self.count["Kennzahlen"] = self.count.get("Kennzahlen", 0) + 1
+        self.settle()
+
+    def do_beside(self, rnd):
+        """Bilanz or Übersicht of a company with a trial balance: its items on no account are there as the service gives them, and nowhere else."""
+        have = [a for a in service.accounting_areas(self.app) if (service.accounting_beside(self.app, a) or {}).get("now")]
+        if not have:
+            return
+        area, page = rnd.choice(have), rnd.choice(["balance", "overview"])
+        self.note("%s of %s" % (page, area))
+        self.js("location.hash = '#log'")
+        self.until("S.tab === 'log' && !document.querySelector('#main .loading')", 8)
+        self.js("([a, p]) => { S.area = a; location.hash = '#' + p; }", [area, page])
+        self.snaps.clear(); self.latest.clear()
+        if not self.until("p => S.tab === p && !document.querySelector('#main .loading') && !!document.querySelector(p === 'balance' ? '.bu-bes' : '.ov-books')", 10, page):
+            return self.problem("Laut Buchhaltung: %s zeigt für %s nichts" % (page, area))
+        now = service.accounting_beside(self.app, area)["now"]
+        if page == "balance":
+            got = self.js("[...document.querySelectorAll('.bu-bes tbody tr')].map(r => [...r.cells].slice(1).map(c => c.textContent.trim()))")
+            want = [[r["books"], r["accounts"] if r["n"] or r["accounts"] is None else "", r["apart"]] for r in now["rows"]] + [[now["books"], now["accounts"], now["apart"]]] + [[v, "", ""] for v in now["equity"].values()]
+            want = self.js("rows => rows.map(r => r.map(v => v === '' ? '' : v == null ? t('unbekannt') : F(v)))", want)
+        else:
+            got, want = self.js("[...document.querySelectorAll('.ov-books-l .v')].pop().textContent.trim()"), self.js("v => F0(v) + ' €'", now["books"])
+        if got != want:
+            return self.problem("Laut Buchhaltung (%s): die Seite zeigt %s, Kontor hat %s" % (page, got, want))
+        if self.ref:
+            self.ref["stale"] = True
+        self.count["Laut Buchhaltung"] = self.count.get("Laut Buchhaltung", 0) + 1
         self.settle()
 
     def do_books(self, rnd):
