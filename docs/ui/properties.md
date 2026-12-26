@@ -405,7 +405,8 @@ fees more). Months before the bookings of the accounts the rent goes to begin ar
 Each month since January of last year (newest first): Fällig = the day it was due (the n-th working day -- Monday to Friday
 without nationwide holidays -- or the n-th day; of the month itself when paid in advance, else of the next); Soll, Bezahlt, Offen
 as above; a red row = late (still open after its day). The month of today counts once it has begun. "unbekannt" = the bookings
-known of the accounts this rent goes to do not reach back to it, and nothing seen paid it: neither paid nor late.
+known of the accounts this rent goes to do not reach back to it, and nothing seen paid it: neither paid nor late. So too the
+first month or months when the first payment known already pays a later month: what paid them came before the bookings begin.
 
 ### properties.leases.hints — Hinweise
 Rückstand: the months late (three or more in a row as from–to) and what is open in all of them; where a reminder is due or runs (properties.leases.reminder) the

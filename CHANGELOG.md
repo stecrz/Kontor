@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.430 (2026-12-26 20:56)
+- Mietkonto: kein falscher Rückstand mehr – immer gleicher Verwendungszweck, erste Zahlung gilt schon einem späteren Monat, Dezember-Miete beim Wechsel auf neuen Vertrag
+- Buchhaltung: zusammengelaufene Soll-/Haben-Überschriften im PDF – Spalten werden als „ohne Zeitraum“ genannt statt Haben als Soll gelesen
+- Umsatzsteuer-Voranmeldung: Beträge im amtlichen Vordruck stehen immer in der richtigen Zeile
+
 ## 3.18.429 (2026-12-26 19:53)
 - Buchhaltung: Habensalden mit Minus werden auch auf einer Seite mit nur ein, zwei davon gelesen
 - Buchhaltung: in einer kurzen Liste mit mehreren Lesefehlern zählt nur, was Zeile für Zeile aufgeht

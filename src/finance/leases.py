@@ -65,6 +65,12 @@ def add_months(m: str, n: int) -> str:
     return month_of(month_key(m) + n)
 
 
+def add_months_to(d: date, n: int) -> date:
+    """The same day n months on (of a shorter month: its last)."""
+    m = add_months(d.isoformat()[:7], n)
+    return min(first_day(m) + timedelta(days=d.day - 1), first_day(add_months(m, 1)) - timedelta(days=1))
+
+
 def first_day(m: str) -> date:
     k = month_key(m)
     return date(k // 12, k % 12 + 1, 1)
@@ -559,6 +565,7 @@ AHEAD_MOST = 62                  # ... and with its year this long
 _SPAN = re.compile(r"(?:^|[^a-z])(?:ab|seit|bis|since|from|until)[^a-z]")     # "Miete ab 06/2024", "bis 12/2027": one month named so is none paid
 LATE_DAYS = 10                   # a payment up to this many days after a month's due day is that month's, not the next one's paid ahead
 EARLY_DAYS = 7                   # one this many days before a month begins is that month's
+SAME_TEXT = 9                    # the same text again within this many months is no other year's
 FIRST_DAYS = 62                  # the first rent of a lease is paid this long before it begins at most
 
 
@@ -670,11 +677,12 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     payer in common are reckoned together: a payment goes to the months its text names (months_named) of the leases it is
     from, else to the oldest due of them not yet paid in full -- of the lease it names (lease_named; of one day those first) or is meant for (_meant) before the others -- what is left over is credit (of the first lease it is from). Rent paid ahead, its text naming a month to come, is that month's: credit
     until it begins, never an older month's (the tenant says what a payment is for, § 366 (1) BGB). A text that names the same
-    month time after time ("Miete Juni 2025") names none. Left out: a payment that went back
+    month time after time ("Miete Juni 2025"), or came before too early to mean it (taken), names none. Left out: a payment that went back
     (gone_back), one that is no rent by its text (not_rent), one naming only months before frm, and one that paid the month
     before the first (up to LATE_DAYS after its due day, or until EARLY_DAYS before the first begins while it is not paid).
     known: per lease the first day its payments are known from (known_days); left out: always. Months before (first_known) that
-    nothing seen has paid are "unknown": never late, in no sum, and no later payment is taken for them.
+    nothing seen has paid are "unknown": never late, in no sum, and no later payment is taken for them. The same for those the
+    first payment known skips, naming a later month, where paid as long ahead they would have come before that day.
     extras: per lease its letters that asked for interest or costs beside the rent (extras_of): a payment of exactly the sum one
     asked for is that -- the rent of its months, the rest none --, one of exactly the interest and costs no rent at all.
     Per lease: {"months": [{month, due, gross, paid, open, late, unknown, by}] (by: the day of the last payment for it), "due", "paid", "open", "credit", "late", "returned":
@@ -719,11 +727,35 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     came.sort(key=lambda x: (x[0].booking_date, len(x[1]) > 1 and names[x[0].id] is None))
     called = {names[t.id] for t, _, _ in came if names.get(t.id) is not None}
     again: Dict[tuple, set] = {}                                  # in which months the same text, or the same months named, came
+    ahead: Dict[tuple, set] = {}                                  # ... and in which of them too long before the month it names to mean it
     said = lambda t, who: ((who, _text(t).strip()), (who, tuple(refs(t)) if refs is not None else ()))
     for t, who, nm in came:
         for key in said(t, who):
             again.setdefault(key, set()).add((t.booking_date.year * 12 + t.booking_date.month, month_key(max(nm)) if nm else 0))
+            if not nm and refs is not None and refs(t) and not _SPAN.search(_text(t)):
+                ahead.setdefault(key, set()).add(t.booking_date.year * 12 + t.booking_date.month)
     often = {key: _how_often(ks) for key, ks in again.items()}
+
+    def taken(t: Any, who: Tuple[int, ...], nm: List[str]) -> Tuple[List[str], bool]:
+        """The months a payment's text names, taken at its word, and whether that text came this once. None: a text that never changes --
+        three months on the same, or it came some months before already, too early to mean the month it names."""
+        if not nm:
+            return [], False
+        times, at = max(often[key] for key in said(t, who)), t.booking_date.year * 12 + t.booking_date.month
+        if times >= 3 or any(0 < at - k <= SAME_TEXT for key in said(t, who) for k in ahead.get(key, ())):
+            return [], False
+        return nm, times == 1
+
+    for i, day in enumerate(known):                               # paid a month ahead, the first payment seen: the one before it came
+        seen = [(t, taken(t, who, nm)[0]) for t, who, nm in came if i in who and names.get(t.id, i) in (None, i)]   # before anything was
+        if day is None or not seen or not seen[0][1]:             # known -- what that one was for is unknown, not missing
+            continue
+        first, m0 = seen[0][0].booking_date, month_key(min(seen[0][1]))
+        k = start[i]
+        while k < m0 and add_months_to(first, k - m0) - timedelta(days=EARLY_DAYS) < day:
+            k += 1
+        if k > start[i] and not any(start[i] <= month_key(m) < k for _, nm in seen for m in nm):
+            start[i], turn[i], prior[i] = k, _closes(group[i], k - 1, holidays), 0.0
 
     claims = [list(x) for x in extras or [[] for _ in group]]
 
@@ -779,8 +811,8 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
             if left > 0:
                 spare[i][t.id] = left
             continue
-        why, times = not_rent(t), max(often[key] for key in said(t, who)) if nm else 0
-        nm, once = nm if times < 3 else [], times == 1             # (three months on the same text: it never changes, and names none)
+        why = not_rent(t)
+        nm, once = taken(t, who, nm)
         named = [(i, m) for m in nm for i in who if m in begun[i] and (month_key(m) >= start[i] or once and t.booking_date <= turn[i])]
         if not why and not named and once and nm and all(month_key(m) < month_key(frm) and known[i] and known[i] <= first_day(m) for m in nm for i in who):
             why = "older"                                         # (a month before the accounts were known: nothing tells -- by its day)
@@ -799,13 +831,13 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
         left, now = cents(t.amount), list(who)
         if not named and not later:                               # (by its day: a month before the first one, or from that on)
             now = [i for i in who if t.booking_date > turn[i]]
-            for i in who:
+            for i in who if names.get(t.id) is None else (names[t.id],):
                 k = start[i]
                 while i not in now and t.booking_date <= _closes(group[i], k - 1, holidays):
                     k -= 1
                 if k < start[i] and month_of(k) in begun[i]:
                     left = put(t, [(i, month_of(k))], left)
-                elif start[i] - 1 <= k and t.booking_date < first_day(month_of(start[i])) - timedelta(days=EARLY_DAYS):
+                elif start[i] - 1 <= k and (i not in now or t.booking_date < first_day(month_of(start[i])) - timedelta(days=EARLY_DAYS)):
                     take = min(prior[i], left)
                     prior[i], left = cents(prior[i] - take), cents(left - take)
                     if take > 0:

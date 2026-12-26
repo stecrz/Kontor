@@ -107,6 +107,18 @@ class Reading(unittest.TestCase):
             fmt, book = as_file(rows, rnd)
             r, say = A.read(book, "OPOS.x"), "seed %d (%s) %s" % (seed, fmt, what)
             self.assertEqual((r["kind"], r["asof"]), ("items", "2026-10-31"), say)
+            plain = ", plain" in what and what.startswith("suppliers")
+            if ", signed" in what or ", plain" in what:          # (a column with a sign alone: asked where its figures do not tell, never guessed)
+                shown = {w: [-t[5] if plain else t[5] for t in truth if t[0] == w] for w in O.WHO}
+                way = {w: (sum(1 if v > 0 else -1 for v in vs), sum(vs)) for w, vs in shown.items() if vs}
+                tells = {w: not (n < 0 and total < 0) if w == "customers" else n < 0 and total < 0 or n > 0 and total > 0 and not what.startswith("both") for w, (n, total) in way.items()}
+                if fmt != "pdf":
+                    self.assertEqual(bool(r.get("which_side")), not all(tells.values()), say)
+                if r.get("which_side"):
+                    r = A.read(book, "OPOS.x", fixes={"side": -1 if plain else 1})
+                    self.assertFalse(r.get("which_side"), say)
+                elif what.startswith("suppliers") and all((v < 0) == plain for v in way["suppliers"]):          # (mostly credits: a plain one looks like a ledger's, whose minus is what is owed, and the other way round)
+                    truth = [t[:5] + (-t[5],) for t in truth]
             for x in r["lines"]:                         # (the page of a PDF may run two headings into one: a day, a number is then missing, never wrong)
                 same = [t for t in truth if (t[0], t[5]) == (x["who"], x["v"]) and x["no"] in (t[1], "") and (x["ref"] == t[2] or fmt == "pdf") and x["date"] in (t[3], "") and x["due"] in (t[4], "")]
                 self.assertTrue(same, "%s: %s" % (say, x))
@@ -179,30 +191,34 @@ class InBooks(unittest.TestCase):
     def test_random_books_held_against_the_trial_balance(self):
         """Random companies with customers and suppliers: the items made from their balances agree to the cent, and one cent more is found at its account."""
         for seed in F.fuzz_seeds("Offene Posten gegen SuSa", found=F.FOUND_ACCOUNTING):
-            rnd = random.Random("held %d" % seed)
-            rows, truth = W.trial_balance(W.Company(seed), 10, rnd, personal=True, bal="marked", opening="marked")
-            people = {no: v for no, v in truth.items() if len(no) == 5 and v}
-            if not people:
+            with tempfile.TemporaryDirectory(prefix="kontor-open-") as d:          # (a store of its own: Kontor keeps 2000 files at most)
+                self.held(seed, accounting.Books(F.new_store(d), lambda data: {}))
+
+    def held(self, seed, books):
+        rnd = random.Random("held %d" % seed)
+        rows, truth = W.trial_balance(W.Company(seed), 10, rnd, personal=True, bal="marked", opening="marked")
+        people = {no: v for no, v in truth.items() if len(no) == 5 and v}
+        if not people:
+            return
+        slip = rnd.choice(sorted(people)) if rnd.random() < 0.5 else ""
+        mine = {no: v + (1 if no == slip else 0) for no, v in people.items()}
+        mine = {no: v for no, v in mine.items() if v}
+        items, _, what = W.open_list(rnd, "both", mine)
+        area = "s%d" % seed
+        books.add(area, "SuSa 10-2026.csv", W.as_csv(rows))
+        asked = books.add(area, "OPOS.csv", W.as_csv(items))["sum"]["ask"]
+        if asked:                                    # (signs that say nothing: asked, and nothing counts)
+            self.assertEqual((asked, "signed" in what, books.items(area)), ("side", True, {}), "seed %d %s" % (seed, what))
+            return
+        got = books.items(area)
+        for w, sign in zip(O.WHO, (1, -1)):
+            want = sum(sign * v for no, v in mine.items() if O.who_of(no) == w)
+            if w not in got:
+                self.assertFalse([1 for no in mine if O.who_of(no) == w], "seed %d %s" % (seed, what))
                 continue
-            slip = rnd.choice(sorted(people)) if rnd.random() < 0.5 else ""
-            mine = {no: v + (1 if no == slip else 0) for no, v in people.items()}
-            mine = {no: v for no, v in mine.items() if v}
-            items, _, what = W.open_list(rnd, "both", mine)
-            area = "s%d" % seed
-            self.books.add(area, "SuSa 10-2026.csv", W.as_csv(rows))
-            asked = self.books.add(area, "OPOS.csv", W.as_csv(items))["sum"]["ask"]
-            if asked:                                    # (signs that say nothing: asked, and nothing counts)
-                self.assertEqual((asked, "signed" in what, self.books.items(area)), ("side", True, {}), "seed %d %s" % (seed, what))
-                continue
-            got = self.books.items(area)
-            for w, sign in zip(O.WHO, (1, -1)):
-                want = sum(sign * v for no, v in mine.items() if O.who_of(no) == w)
-                if w not in got:
-                    self.assertFalse([1 for no in mine if O.who_of(no) == w], "seed %d %s" % (seed, what))
-                    continue
-                a = got[w]["against"]
-                self.assertEqual((got[w]["sum"], a["of"], [d["no"] for d in a["diffs"]]), (want, "people", [slip] if slip and O.who_of(slip) == w else []), "seed %d %s" % (seed, what))
-                self.assertEqual(a["by"], sign * (1 if slip and O.who_of(slip) == w else 0), "seed %d" % seed)
+            a = got[w]["against"]
+            self.assertEqual((got[w]["sum"], a["of"], [d["no"] for d in a["diffs"]]), (want, "people", [slip] if slip and O.who_of(slip) == w else []), "seed %d %s" % (seed, what))
+            self.assertEqual(a["by"], sign * (1 if slip and O.who_of(slip) == w else 0), "seed %d" % seed)
 
     def test_the_views(self):
         self.put("OPOS-Liste Stand 31.10.2026", ("10000", "1", "05.11.2026", "10,00"), ("70000", "2", "05.10.2026", "-7,50"))

@@ -46,8 +46,8 @@ What Kontor read and counts. SuSa: account, name, balance with S or H; the headi
 (customers, suppliers – longer numbers), which are details of the collective accounts and not listed or added again. BWA: each line of
 the statement in every period the file has as a column, costs positive; "Rechnung" = whether each column's own sums follow from its lines (Umsatz to Rohertrag to
 Betriebsergebnis), else by how much not. Wertenachweis: each account with its figures, under the item of the balance sheet or income
-statement it belongs to; two columns of one date (Soll and Haben, Aktiva and Passiva) are one balance with its side. "ohne Zeitraum": headings of columns whose period nobody can tell from the file (or that repeat a day already read) – their
-figures are not read.
+statement it belongs to; two columns of one date (Soll and Haben, Aktiva and Passiva) are one balance with its side. "ohne Zeitraum": headings of columns whose period nobody can tell from the file (or that repeat a day already read), or whose
+side (debit or credit) nobody can, their headings run into one in a PDF – their figures are not read.
 
 Offene Posten: each invoice that is open – account, name, number, invoice date, due date, amount (S = owed to the company, H = owed by it). "nicht lesbar": the file
 has something else than a possible day there; "–": it names no due date. The day of the list is its own, or the last day of the month the user said.

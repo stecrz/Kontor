@@ -21,7 +21,8 @@ _INT = re.compile(r"[1-9][0-9]{0,2}")
 SAYS = {"81": "19%", "86": "7%", "48": "ohnevorsteuerabzug", "73": "grestg", "74": "grestg", "66": "rechnungen", "67": "13b",
         "39": "sondervorauszahlung", "83": "überschuss", "50": "minderungderbemessungsgrundlage", "37": "vorsteuerbeträge"}
 ALIGNED = 3.0         # points: how far the line numbers' right edges may lie apart
-BESIDE = 9.0          # ... a word nearer than this belongs to the same sentence: "Zeile 37 abzüglich" is no number of a field
+BESIDE = 9.0          # ... a word nearer than this, as high as it (to a third of its height: a field's number stands half of it above its
+#                       row's words), belongs to the same sentence: "Zeile 37 abzüglich" is no number of a field
 BELOW = 14.0          # ... how far below the middle of its field a line's number stands at most
 
 
@@ -64,7 +65,7 @@ def read(layout: Any) -> Dict[str, Any]:
         for w in words:
             if w.text not in KZ or w.x0 <= edge:
                 continue
-            if any(o is not w and abs(o.yc - w.yc) < w.h / 2 and o.x0 < w.x1 + BESIDE and o.x1 > w.x0 - BESIDE and o.x0 > edge for o in words):
+            if any(o is not w and abs(o.yc - w.yc) < w.h / 3 and o.x0 < w.x1 + BESIDE and o.x1 > w.x0 - BESIDE and o.x0 > edge for o in words):
                 continue
             i = next((i for i, r in enumerate(rows) if r[1] >= w.yc - 2), None)
             if i is None or rows[i][1] - w.yc > BELOW:

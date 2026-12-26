@@ -2334,6 +2334,8 @@ _BALANCE_BESIDE = re.compile(r"\bsaldo\b|\bsalden\b|bestand\b|buchwert|balance")
 def _side_of(text: str) -> Optional[int]:
     """1: a heading of debits (Soll, Aktiva), -1: of credits (Haben, Passiva), 0: both, None: neither."""
     t = re.sub(r"\b(eur|(konto)?bezeichnung|beschriftung|kontoname)\b|[\d./:€()\s-]+", " ", fold(text)).strip()          # (S 31.12.2026; Bezeichnung S)
+    if re.fullmatch(r"[sh]( [sh])+", t):                 # (S and H of two columns, run into one on the page of a PDF)
+        return ("s" in t) - ("h" in t)
     debit, credit = bool(_SOLL.search(t) or _AKTIVA.search(t)), bool(_HABEN.search(t) or _PASSIVA.search(t))
     return int(debit) - int(credit) if debit or credit else None
 
@@ -2391,14 +2393,17 @@ def _own_periods(s: _Sheet, col: int, mine: List[int]) -> bool:
 def _sides_said(s: _Sheet, col: int, mine: List[int], booked: bool) -> Tuple[Optional[_Sides], List[str]]:
     """What the headings of a page say of debit and credit, None: nothing; and the headings of the columns taken out."""
     words = [c for c in {c for r in mine for c in s.rows[r]} if 2 * sum(1 for r in mine for v in [s.rows[r].get(c)] if v and v[0] == "t" and LETTERS.search(v[1])) > len(mine)]
+    amounts = s.amounts(mine, col)
     named: Dict[int, int] = {}
     for r in [r for r in s.order if r < mine[0]][-8:]:
-        here = {c: x for c, v in s.rows[r].items() if c > col and v[0] == "t" for x in [_side_of(v[1])] if x is not None}
-        if len(here) > 1 and len(set(here.values())) > 1:          # (a heading of both sides: two that ran into one -- which is whose?)
+        here = {c: x for c, v in s.rows[r].items() if c > col and v[0] == "t" for x in [_side_of(v[1])] if x is not None and (x or c not in words)}
+        if len(set(here.values())) > 1:                  # (a heading of both sides: two that ran into one -- which is whose?)
             named = {c: x for c, x in here.items() if c not in words}
+        elif here and not any(here.values()) and not _marks(s, mine, col):          # (each of them of both, on the page of a PDF, one of the two
+            bare = [c for c in amounts if (c in here or c not in s.rows[r]) and not any(v[0] == "m" or v[1].startswith("-") for q in mine for v in [s.rows[q].get(c)] if v)]
+            named = {c: 0 for c in bare} or named        # empty throughout, or all headings in one cell: no figure says its side)
     if not named:
         return None, []
-    amounts = s.amounts(mine, col)
     cols = sorted({*amounts, *named})
     plain, wide = s.heads(mine[0], cols)
     rest = {c: fold(_sideless(plain.get(c, ""))) for c in named}

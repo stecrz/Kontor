@@ -86,11 +86,17 @@ FOUND += [11334339,                    # ... (state of safety): a right password
           313313140, 320144809,         # ... one payer of two leases: the return and the tab Mieter took a payment for different ones
           637481926, 376667193, 463274582, 552201021,     # ... (area report): both charts below their tables -- a third page
           458617692,                    # ... (planning): a loan called after your company pairs otherwise -- money in transit is no account, by design
-          77175596, 799946220, 665265210]        # ... (a property like a depot): the VAT in what its register holds is in no rent and no cost, the test took it for one
+          77175596, 799946220, 665265210,        # ... (a property like a depot): the VAT in what its register holds is in no rent and no cost, the test took it for one
+          84131702, 30592313, 937819633,          # ... (rents paid on time): "Miete August" in June and in July, the first two known -- the second taken for August's
+          36695381, 30710590, 910660272,          # ... the first payment known is for the next month: the month before it was paid before anything was known
+          38188541, 138587713, 477777657,         # ... one payer of several leases: December's rent of the one taken for the first of the other, from February on
+          61, 124, 190, 230, 251]                 # (the return's form, new in 3.18.427): 4 points between a number and its row's words, the limit 4 as well; a short last page
 
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
-                               29858025]              # ... a short list with several figures misread: its lines no longer held against each other
+                               29858025,              # ... a short list with several figures misread: its lines no longer held against each other
+                               405844105, 12622, 1341,          # (statements with sides, new in 3.18.408): one side empty throughout, both headings in one cell of the PDF -- credits read as debits
+                               9280874, 2912]         # (open items, new in 3.18.414): mostly credits -- asked, by design; the test knew no such answer
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:
@@ -108,12 +114,18 @@ def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_defau
         return
     fixed, new, n = int(env(fixed_env) or fixed_default), random.SystemRandom(), int(env("KONTOR_FUZZ_RANDOM") or 0)
     until = time.monotonic() + 60 * float(env("KONTOR_FUZZ_MINUTES") or 0)
-    done = 0
+    done, had = 0, set()                                 # (none twice: a night draws tens of thousands -- two alike are likely, and a case may keep a folder by its number)
     try:
         for seed in list(range(fixed)) + found:
-            yield seed
+            if seed not in had:
+                had.add(seed)
+                yield seed
         while done < n or time.monotonic() < until:
-            yield new.randrange(10 ** 6, 10 ** 9)
+            seed = new.randrange(10 ** 6, 10 ** 9)
+            if seed in had:
+                continue
+            had.add(seed)
+            yield seed
             done += 1
     finally:
         summary = env("GITHUB_STEP_SUMMARY")
