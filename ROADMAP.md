@@ -2505,7 +2505,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
   weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden
   Teil mit Apples Python. Empfehlung: so lassen, bis die Befehle an Kontors eigenes Python weiterreichen.
-- GitHub-Workflows: fremde Actions hängen an Versions-Tags statt an festen Commit-Kennungen (aus der Cloud-Sitzung nicht abrufbar).
 - Testdaten der Bilder: Beteiligungskonten der erfundenen Welt springen im laufenden Monat (Nettovermögen 62 T € → 311 T €) –
   für Hilfe-Bilder unglaubwürdig; hängt an vielen Tests (siehe „Testwelt ausbauen“).
 - Erkennungen nach Wortlaut (Summe eines Belegs, Zugangsdaten im Gedächtnis, Datum in der Internetsuche, „Merk dir das“): die

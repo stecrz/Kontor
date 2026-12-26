@@ -57,6 +57,14 @@ def duplicate_keys(text, colons=None):
 
 
 class Workflows(unittest.TestCase):
+    def test_foreign_actions_are_pinned(self):
+        """A tag can be moved to other code afterwards (it has happened: tj-actions, March 2025), a commit cannot: each action is
+        named by its commit, the version beside it for people. A new one: `git ls-remote --tags https://github.com/<owner>/<action>`."""
+        used = [(os.path.basename(p), line.strip()) for p in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))
+                for line in open(p, encoding="utf-8") if re.match(r"\s*(- )?uses:", line)]
+        self.assertGreater(len(used), 5)
+        self.assertEqual([x for x in used if not re.search(r"uses: (\./\S*|[\w.-]+/[\w./-]+@[0-9a-f]{40}\s+# v\d+(\.\d+)+\b.*)$", x[1])], [])
+
     def test_no_key_twice(self):
         files = sorted(glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")))
         self.assertTrue(files)

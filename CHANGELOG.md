@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.400 (2026-12-26 11:44)
+- Entwicklung: Nachtlauf wieder grün – der Test zum laufenden Monat kannte nicht, dass eine Tilgung mit der Schuld endet
+- Entwicklung: Fremde Bausteine der Tests auf GitHub auf feste Stände festgelegt
+
 ## 3.18.399 (2026-12-26 10:07)
 - KI-Assistent: Kennt jetzt die Umsatzsteuer-Voranmeldung – was je Zeitraum zu zahlen ist, bis wann, und woraus sich die Zahlen zusammensetzen
 - KI-Assistent: Rechnet vor, was eine Gesellschaft ausschütten kann: Ergebnis, Steuer und Entnahmen je Gesellschafter, verfügbares Geld, Vorschlag

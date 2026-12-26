@@ -2059,10 +2059,11 @@ class PlanAddsUp(unittest.TestCase):
             for mk in pm if sek["name"] != "valuation" else ():      # (changes in value: with the rest the projection finds, by design)
                 self.assertAlmostEqual(sums[mk][sek["name"]], round(sum(z["plan"]["amounts"].get(mk, 0.0) for z in sek["rows"]), 2), 2, (sek["name"], mk))
         fin = [z for sek in ds["cashflow"]["sections"] if sek["name"] == "financing" for z in sek["rows"] if (z.get("lbl") or [""])[0] != "cf_einlage_auf"]
+        owes = {r["id"]: r["amounts"].get(cur) or 0.0 for r in ds["balance"]["rows"] if not r.get("group")}
         for u in {z["account"] for z in fin if z.get("account")}:
             of = {z["kind"]: z for z in fin if z.get("account") == u}
             if of.get("repayment") or of.get("interest"):
-                self.assertRate(of.get("interest"), of.get("repayment"), run, cur)
+                self.assertRate(of.get("interest"), of.get("repayment"), run, cur, owes.get(u, 0.0))
         nw = lambda mk: ds["balance"]["net_worth"].get(mk, ds["balance"]["projection"]["net_worth"].get(mk))
         prev = cur
         for mk in pm:
@@ -2071,9 +2072,10 @@ class PlanAddsUp(unittest.TestCase):
             self.assertAlmostEqual(nw(mk) - nw(prev), sums[mk]["net_worth_delta"] - before["net_worth_delta"], 2, mk)
             prev = mk
 
-    def assertRate(self, zins, tilg, run, cur):
+    def assertRate(self, zins, tilg, run, cur, owes):
         """The running month of a loan's rows: together no more leaves the bank than the planned rate or what is paid; the
-        interest is the planned one or what is charged, the rest of the rate the repayment."""
+        interest is the planned one or what is charged, the rest of the rate the repayment -- never more than is owed (owes: its
+        balance today): where the rate would repay more, exactly that much is still to come, and the loan is paid off."""
         got = lambda z, k: z["plan"]["running"][k] if z else 0.0
         plan, paid = got(zins, "plan") + got(tilg, "plan"), got(zins, "booked") + got(tilg, "booked")
         ends = sum(z["plan"]["amounts"][run] for z in (zins, tilg) if z)
@@ -2081,7 +2083,14 @@ class PlanAddsUp(unittest.TestCase):
             self.assertIn(round(ends, 2), (round(plan, 2), round(paid, 2)))
         else:
             left = tilg["plan"]["amounts"][run] - got(tilg, "booked")
-            self.assertTrue(min(plan, paid, 0.0) - 0.011 <= ends <= max(plan, paid, 0.0) + 0.011, (tilg["row"], plan, paid, ends))
+            self.assertGreaterEqual(owes * (owes - left), -0.005 * abs(owes) - 1e-6, (tilg["row"], "repaid beyond what is owed", owes, left))
+            to_come = plan - paid if (plan - paid) * plan > 0 else 0.0          # (of the whole rate)
+            would = to_come - (zins["plan"]["amounts"][run] - got(zins, "booked") if zins else 0.0)
+            if owes * (owes - would) < -0.005 * abs(owes):          # (a repayment the other way round than its interest: what is owed ends it, not the rate)
+                self.assertAlmostEqual(left, owes, 2, (tilg["row"], plan, paid, ends))
+            else:
+                self.assertAlmostEqual(left, would, delta=0.011, msg=(tilg["row"], plan, paid, ends))
+                self.assertTrue(min(plan, paid, 0.0) - 0.011 <= ends <= max(plan, paid, 0.0) + 0.011, (tilg["row"], plan, paid, ends))
             if zins and zins["plan"]["amounts"][run] == got(zins, "booked") and abs(paid) >= abs(plan) and plan * paid > 0:
                 self.assertAlmostEqual(left, 0.0, 2, tilg["row"])          # (the rate is paid, its interest charged: nothing to come)
 

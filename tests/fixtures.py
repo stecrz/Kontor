@@ -74,6 +74,7 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
 FOUND += [64661122, 45287194, 326110611,          # ... (accounts renamed): another one called like an account got its growth
           558365438, 90425164,                    # ... an account called "Depot / Zinsen" for a while lost what was planned for it
           69189423]                               # ... a loan named after the company (as above)
+FOUND += [608757236, 314860720, 385884139]        # night of 3.18.398 (running month): interest and repayment of your own going opposite ways -- what is owed ends the repayment, the test knew no such end
 
 FOUND_ACCOUNTING: List[int] = []                      # tests/test_accounting.py
 
