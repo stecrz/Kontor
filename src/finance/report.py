@@ -3834,6 +3834,33 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
     return {u: lacking[u] for u in loans if lacking.get(u)}, moved, sorted(said, key=lambda x: (x[0], x[2] is None, not x[2]))
 
 
+def _with_vat(sections: List[dict], rows: Set[Tuple[str, str]], future: List[str], full_months: List[str]) -> None:
+    """A property's rent and costs planned by its calculation are net; the payments of VAT to the tax office are planned on from
+    what was paid. Both together took the VAT off twice: 1,190 in, 171 to the tax office, planned as 1,000 less 171. Where those
+    payments are planned, the rows get the VAT they held on average (vat.in_property_rows, the months the payments are averaged
+    over), growing as the payments do -- what comes in with the rent goes out to the tax office. Also after the calculation's
+    sale or last month, as long as the payments are planned: nothing is left of either. A month of your own stays."""
+    paid = [z for s in sections for z in s["rows"] if (z.get("lbl") or [""])[0] == "pos_vat" and any((z.get("plan") or {}).get("amounts", {}).values())]
+    if not paid or not full_months:
+        return
+    p = max(paid, key=lambda z: abs(sum(z["plan"]["amounts"].values())))["plan"]
+    window = full_months[-6 if p["method"] == "rolling6" else -12:]
+    for s in sections:
+        for z in s["rows"]:
+            if (s["name"], z["row"]) not in rows or not z.get("vat_in"):
+                continue
+            each = sum(z["vat_in"].get(mk, 0.0) for mk in window) / len(window)
+            if abs(each) < 0.005:
+                continue
+            own = set(z["plan"]["overwritten"])
+            for i, mk in enumerate(future):
+                v = round(z["plan"]["proposal"][mk] + each * _plan_factor("", p.get("increase_percent_pa") or 0.0, i), 2)
+                z["plan"]["proposal"][mk] = v
+                if mk not in own:
+                    z["plan"]["amounts"][mk] = v
+            z["plan"]["vat"] = round(each, 2)
+
+
 def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[str, Dict[str, float]]] = None,
                immo: Optional[List[dict]] = None, ledger_resolve=None) -> dict:
     """Planung auf einen Bereichs-Datensatz anwenden (in place).
@@ -4059,6 +4086,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             else:
                 rule["increase"], rule["inc_from"] = growth_default.get(ps, 0.0), "standard"
             plan_position(z, sek["name"], cfg, rule, future, full_months, budgets, row_of_cat)
+    _with_vat(sektionen, set(immo_rows), future, full_months)
 
     # 2. Darlehensplan
     fin = sec_by_name["financing"]

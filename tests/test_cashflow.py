@@ -23,6 +23,7 @@ from tax import period_refs                                         # noqa: E402
 from vat import holidays                                            # noqa: E402
 import core                                                         # noqa: E402
 import plan_names                                                   # noqa: E402
+import vat as vat_mod                                               # noqa: E402
 import report                                                       # noqa: E402
 import investments                                                  # noqa: E402
 import leases                                                       # noqa: E402
@@ -4718,6 +4719,7 @@ class PropertyLikeADepot(Reconciles):
         """The account by year of such a life (property_years.py): to the cent the tax overview's, its account's and its
         calculation's -- with none, or a random one that may begin before, with or after the purchase; now and then the VAT
         return set up, the partners' money booked, the taxes shared by random partners, costs passed on, a year chosen."""
+        from i18n import tr
         r = random.Random(seed * 41 + 3)                      # (its own draws: the fixed seeds stay as they were)
         cfg, txs = copy.deepcopy(cfg), list(txs)
         im = cfg["real_estate"][0]
@@ -4747,8 +4749,20 @@ class PropertyLikeADepot(Reconciles):
         W.check_years(self, got.acc, got.inv, got.obj, got.calc, note, got.rate)
         W.check_years_excel(self, got.acc, note)
         T, kinds = W.year_table(got.acc), {h["kind"] for h in got.acc["hints"]}
-        self.assertEqual(got.acc["net"], bool(cfg.get("tax")) and any(c["vat"] for y, c in T.items() if "vat" in c and y[1] in ("actual", "todate"))
-                         if vat_cat and vat_cat.startswith(im["category"]) else False, note)
+        # rent and costs net wherever a VAT return is filed (wherever the payments to the tax office are booked): the VAT in each
+        # payment, reckoned here one by one, stands in the row of the VAT with those payments -- else as paid
+        booked = [c for y, c in T.items() if y[1] in ("actual", "todate")]
+        mine = [x for x in txs if norm_cat(str((x[4] or {}).get("cat") or "")).startswith(norm_cat(im["category"]) + " / ")]
+        paid_on = [x[3] for x in mine if report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) == "vat"]
+        held = [round(x[3] - x[3] / (1 + (vat_mod.PERCENT.get(vat_mod.proposed_rate(norm_cat(x[4]["cat"]))) or 0) / 100.0), 2) for x in mine
+                if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0)] if cfg.get("tax") else []
+        self.assertEqual(got.acc["net"], bool(cfg.get("tax")) and (any(c.get("vat") for c in booked) or any(held)), note)
+        bought = sum((o.get("kinds") or {}).get(tr("dep_tax_vorsteuer"), 0.0) for o in got.obj.values())          # (the VAT in what its register holds)
+        self.assertAlmostEqual(sum(c.get("vat") or 0.0 for c in booked), sum(paid_on) + sum(held) + bought, delta=0.02 + 0.011 * len(held), msg=note)
+        whole = Counter()                                      # (what comes in: a category that brings money in over all its payments)
+        for x in mine:
+            whole[norm_cat(x[4]["cat"])] += x[3] if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) else 0
+        self.assertEqual("vat_general" in kinds, got.acc["net"] and not any(paid_on) and any(a > 0 and vat_mod.proposed_rate(c) != "none" for c, a in whole.items()), note)
         self.assertEqual("sold" in kinds, sold, note)
         self.assertEqual("no_calc" in kinds, got.calc is None, note)
         if sold:                                              # nothing planned after the sale, nothing owned at its year's end
@@ -8826,6 +8840,110 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                 b += base * pct / 1200.0 if base != "" else b * ((1 + pct / 100.0) ** (1 / 12.0) - 1)
                 self.assertAlmostEqual(row["amounts"][m], b, delta=0.011, msg=(name, m, pct, base))
                 b = row["amounts"][m]
+
+    # ---- a property's calculation is net, the cash flow gross
+    VAT_CATS = ("Umsatzsteuer", "Immobilien\\Parkweg\\Umsatzsteuer")
+
+    def let_with_vat(self, txs, calc, plan, files=True, more=(), cats=None):
+        """(the planned area, its calculation's result, its year's comparison) of a property let by a partnership; `calc`: net rent
+        and costs a month."""
+        ims = [{"id": "p1", "name": "Parkweg", "area": "m", "category": "Immobilien\\Parkweg", "in_planning": True, "calcs": [{"id": "k", "name": "Basis", "active": True, "inputs": {
+            "purchase_price": 300000, "transfer_date": "2025-01-01", "horizon_years": 10, "building_share_percent": 75, "depreciation_percent": 2, "loans": [],
+            "rent": {"net_rent_month": calc[0], "utilities_month": 0, "vacancy_percent": 0, "index": {"kind": "none"}},
+            "costs": {"non_recoverable_pa": calc[1] * 12, "reserve_pa": 0, "increase": "none"},
+            "partners": [{"name": "Anna", "share_percent": 100, "tax_rate_percent": 42, "me": True}], "distribution_percent": 0, "tax_refund_in_cashflow": False}}]}]
+        config = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "areas": LegalForms.areas("asset_partnership"), "real_estate": ims + list(more),
+                                     "tax": dict({"vat_rates": cats or {}}, **({"vat": {"m": {"mode": "monthly"}}} if files else {}))})
+        led = make_ledger(txs)
+        roles = {k: v[2] for k, v in ACCOUNTS.items()}
+        ds = report.build_dataset(led, config, {}, TODAY, next(b for b in core.bereiche_for(led, config) if str(b["id"]) == "m"), roles)
+        vat_mod.in_property_rows(config, "m", ds["cashflow"], {t.id: t for t in led.txs}.get)
+        res = core.immo_results(config, TODAY)
+        report.apply_plan(ds, plan, config, immo=core.immo_for_plan(config, "m", res), ledger_resolve=lambda r: led.resolve(r).uuid)
+        return ds, res["p1"], core.immo_soll_ist(led, config, ims[0], res["p1"], roles, TODAY)
+
+    @staticmethod
+    def let_months(rent=1190.0, cost=-119.0, paid=-171.0, cat="Umsatzsteuer"):
+        V = "Immobilien\\Parkweg\\"
+        return [(n * 10 + i, "kk", date(y, m, 3 + i), a, {"cat": c, "name": who}) for n, (y, m) in enumerate([(2025, m) for m in range(1, 13)] + [(2026, m) for m in range(1, 6)], 1)
+                for i, (a, c, who) in enumerate(((rent, V + "Miete", "Mieter"), (cost, V + "Reparatur", "Handwerker"), (paid, cat, "Finanzamt"))) if a]
+
+    def test_vat_is_not_planned_away_twice(self):
+        """Let with VAT: 1,190 in, 119 out, 171 to the tax office -- 900 a month are left. Planned by the calculation (net 1,000 and
+        100) beside the payments to the tax office, 729 were left. The rows get the VAT back that those payments pass on."""
+        flat = {"horizon_months": 12, "inflation_percent_pa": 0}
+        left = lambda ds, m: round(sum(z["plan"]["amounts"][m] for z in rows(ds).values()), 2)
+        for cat in self.VAT_CATS:
+            ds, res, years = self.let_with_vat(self.let_months(cat=cat), (1000, 100), flat)
+            g, pm = rows(ds), ds["plan_months"]
+            self.assertEqual({k: g[k]["plan"]["amounts"][pm[0]] for k in g}, {"Parkweg · Miete": 1190.0, "Parkweg · Kosten": -119.0, "Umsatzsteuer": -171.0})
+            self.assertEqual({left(ds, m) for m in pm}, {900.0})
+            self.assertEqual((g["Parkweg · Miete"]["plan"]["vat"], g["Parkweg · Kosten"]["plan"]["vat"], g["Parkweg · Miete"]["plan"]["method"]), (190.0, -19.0, "property"))
+            self.assertEqual(g["Parkweg · Miete"]["vat_in"], {m: 190.0 for m in ds["months"] if m < "2026-06"})
+            # compared with the calculation: net as it is
+            self.assertEqual([(y["year"], y["rent_actual"], y["costs_actual"], y["net"]) for y in years], [(2025, 12000.0, -1200.0, True), (2026, 5000.0, -500.0, True)])
+        # the payments grow with the prices: what is passed on grows with them, what is left stays the calculation's
+        ds, _, _ = self.let_with_vat(self.let_months(), (1000, 100), {"horizon_months": 60, "inflation_percent_pa": 3})
+        self.assertTrue(all(abs(left(ds, m) - 900.0) <= 0.02 for m in ds["plan_months"]), [left(ds, m) for m in ds["plan_months"]])
+        self.assertLess(rows(ds)["Umsatzsteuer"]["plan"]["amounts"][ds["plan_months"][-1]], -190.0)
+        # no payments planned, none ever made, or no return filed: the calculation as it is
+        for txs, plan, files in ((self.let_months(), dict(flat, rows={"expenses/Umsatzsteuer": {"method": "none"}}), True), (self.let_months(paid=0), flat, True), (self.let_months(), flat, False)):
+            ds, _, years = self.let_with_vat(txs, (1000, 100), plan, files)
+            g = rows(ds)
+            self.assertEqual((g["Parkweg · Miete"]["plan"]["amounts"][ds["plan_months"][0]], g["Parkweg · Miete"]["plan"].get("vat"), years[0]["net"], years[0]["rent_actual"]),
+                             (1000.0, None, files, 12000.0 if files else 14280.0))
+        # a month of your own stays, the others go on
+        m = ds["plan_months"][1]
+        ds, _, _ = self.let_with_vat(self.let_months(), (1000, 100), dict(flat, rows={"income/Parkweg · Miete": {"amounts": {m: 500}}}))
+        p = rows(ds)["Parkweg · Miete"]["plan"]
+        self.assertEqual((p["amounts"][m], p["proposal"][m], p["amounts"][ds["plan_months"][2]]), (500.0, 1190.0, 1190.0))
+
+    def test_random_lettings_with_vat_planned(self):
+        """Any rent and costs at 19 %, 7 % or without VAT, paid on to the tax office by the month or the quarter, with another property
+        beside it: over the plan the property's rows and the payments leave what the calculation leaves net, plus only what the
+        payments of the averaged months were off the VAT in them (a period paid later) -- reckoned here from the net amounts."""
+        V, rates = "Immobilien\\Parkweg\\", (0, 7, 19)
+        for seed in F.fuzz_seeds("Planung mit Umsatzsteuer", fixed_default=12, found=[]):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random("vat %d" % seed)
+                net, kinds, cats = lambda a, b: round(rnd.uniform(a, b), 2), {}, {}
+                for name, sign in (("Miete", 1), ("Reparatur", -1), ("Versicherung", -1), ("Wartung", -1)):
+                    r = rnd.choice(rates)
+                    kinds[name] = (sign, r)
+                    cats[("Immobilien / Parkweg / " + name)] = "none" if not r else "%s:%d" % ("out" if sign > 0 else "in", r)
+                months = [(2025, m) for m in range(rnd.choice([1, 1, 7]), 13)] + [(2026, m) for m in range(1, 6)]
+                every, vat_cat, txs, n, due = rnd.choice([1, 3]), rnd.choice(self.VAT_CATS), [], 0, 0.0
+                inside, paid, other = {}, {}, rnd.random() < 0.4
+                if other:
+                    cats["Immobilien / Lindenhof / Miete"] = "out:19"
+                for y, m in months:
+                    mk = "%04d-%02d" % (y, m)
+                    if (m - 1) % every == 0 and round(due, 2):            # what the months before held, on the 10th
+                        n += 1; txs.append((n, "kk", date(y, m, 10), round(-due, 2), {"cat": vat_cat, "name": "Finanzamt"})); paid[mk] = round(-due, 2); due = 0.0
+                    for name, (sign, r) in kinds.items():
+                        if name != "Miete" and rnd.random() < 0.5:
+                            continue
+                        gross = round(sign * net(50, 3000) * (1 + r / 100.0), 2)
+                        n += 1; txs.append((n, "kk", date(y, m, 3), gross, {"cat": V + name, "name": name}))
+                        v = round(gross - round(gross / (1 + r / 100.0), 2), 2)
+                        inside.setdefault(sign, {}).setdefault(mk, []).append(v); due += v
+                    if other:
+                        n += 1; txs.append((n, "kk", date(y, m, 4), 595.0, {"cat": "Immobilien\\Lindenhof\\Miete", "name": "Zweite"})); due += 95.0
+                calc, grow = (float(rnd.randint(500, 3000)), float(rnd.randint(0, 400))), rnd.choice([0, 0, 2, 5])
+                ds, res, _ = self.let_with_vat(txs, calc, {"horizon_months": 24, "inflation_percent_pa": grow}, cats=cats,
+                                               more=[{"id": "p2", "name": "Lindenhof", "area": "m", "category": "Immobilien\\Lindenhof"}] if other else ())
+                g, pm, window = rows(ds), ds["plan_months"], ["%04d-%02d" % x for x in months][-12:]
+                mean = lambda by: sum(sum(by.get(mk, [])) for mk in window) / len(window)
+                vat_plan = g["Umsatzsteuer"]["plan"]["amounts"] if "Umsatzsteuer" in g else {}
+                for i, mk in enumerate(pm):
+                    f = (1 + grow / 100.0) ** ((i + 1) / 12.0) if any(vat_plan.values()) else 0.0
+                    for row, sign, plain in (("Parkweg · Miete", 1, calc[0]), ("Parkweg · Kosten", -1, -calc[1])):
+                        if row in g:
+                            self.assertAlmostEqual(g[row]["plan"]["amounts"][mk], plain + mean(inside.get(sign, {})) * f, delta=0.011, msg=(row, mk))
+                    if vat_plan and not other:                            # what is left: net, but for a period paid later
+                        got = sum(g[k]["plan"]["amounts"][mk] for k in ("Parkweg · Miete", "Parkweg · Kosten", "Umsatzsteuer") if k in g)
+                        off = (sum(paid.get(x, 0.0) for x in window) + sum(sum(sum(inside.get(s, {}).get(x, [])) for x in window) for s in (1, -1))) / len(window)
+                        self.assertAlmostEqual(got, calc[0] - (calc[1] if "Parkweg · Kosten" in g else 0.0) + off * f, delta=0.04, msg=(mk, off))
 
     def test_random_plans_add_up(self):
         """Random rules on every level (a planning model, positions, categories), values of your own on positions and categories,
