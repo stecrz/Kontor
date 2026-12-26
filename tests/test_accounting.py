@@ -686,6 +686,20 @@ class Statements(unittest.TestCase):
             r = A.read(csv(top + text), "x.csv")
             self.assertEqual(({e["no"]: e["v"] for e in r["lines"]}, [c["to"] for c in r["cols"]]), (want, ["2026-10", "2025-12"]), text)
 
+    def test_headings_of_both_sides_run_into_one(self):
+        """The page of a PDF on which one of Soll and Haben is empty throughout: both headings in one cell above the figures -- whose side they are,
+        nothing says: named, not read as debits. With a side or a minus at the figures, as ever."""
+        top, two = "Wertenachweis zur Bilanz zum 31.12.2026\n", "1000;Bank;5.000,10;%s\n1600;Darlehen;3.000,10;%s\n0800;Kapital;2.000,10;%s\n"
+        values = lambda r: [v for e in r["lines"] for v in e["v"] if v is not None]
+        for head, rest in (("Konto;Bezeichnung;Soll EUR 31.12.2026 Haben EUR 31.12.2026;Soll EUR 31.12.2025 Haben EUR 31.12.2025", ("60,00", "70,00", "10,00")),
+                           ("Konto;Bezeichnung;Soll Haben;", ("",) * 3), ("Konto;Bezeichnung;H S;", ("",) * 3), ("Konto;Bezeichnung;H 31.12.2026 S 31.12.2026;", ("",) * 3),
+                           (";;Konto Bezeichnung Soll 31.12.2026 Haben 31.12.2026;", ("60,00", "70,00", "10,00"))):
+            r = A.read(csv(top + head + "\n" + two % rest), "x.csv")
+            self.assertEqual((values(r), bool(r.get("left"))), ([], True), head)
+        for head, first, second in (("Soll/Haben 31.12.2026", "5.000,00 S", "3.000,00 H"), ("Saldo S/H", "5.000,00", "-3.000,00"), ("Soll/Haben", "5.000,00", "-3.000,00")):
+            r = A.read(csv(top + "Konto;Bezeichnung;%s\n1000;Bank;%s\n1600;Darlehen;%s\n0800;Kapital;%s\n" % (head, first, second, second)), "x.csv")
+            self.assertEqual((values(r), r.get("left")), ([500000, -300000, -300000], None), head)
+
     def test_what_was_booked_is_no_balance(self):
         """Soll and Haben of one account at once, turnover, opening values, or the balance beside them: neither side is read as one, both are named."""
         top = "Wertenachweis zur Bilanz zum 31.10.2026\nKonto;Bezeichnung;%s\n"

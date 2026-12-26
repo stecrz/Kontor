@@ -529,6 +529,11 @@ class Seeds(unittest.TestCase):
             self.assertGreater(n, 1); self.assertGreaterEqual(time.monotonic() - t0, 0.11)
             with open(os.environ["GITHUB_STEP_SUMMARY"], encoding="utf-8") as f:
                 self.assertEqual(f.read(), "- Probe: 0 feste, 1 gefundene, %d neue Fälle\n" % (n - 1))
+            # none twice: one found that is a fixed one as well, one drawn again
+            os.environ.update(KONTOR_FUZZ_SEEDS="2", KONTOR_FUZZ_RANDOM="2", KONTOR_FUZZ_MINUTES="0")
+            drawn = iter([2000000, 9000000, 2000000, 3000000])
+            with mock.patch.object(F.random, "SystemRandom", lambda: mock.Mock(randrange=lambda a, b: next(drawn))):
+                self.assertEqual(list(F.fuzz_seeds(found=[1, 9000000, 9000000])), [0, 1, 9000000, 2000000, 3000000])
             os.environ["KONTOR_FUZZ_SEED"] = "5551234, 7"
             self.assertEqual(list(F.fuzz_seeds()), [5551234, 7])                                # just these again
         # a failure names its case, also where pytest does not show the subtest (Python 3.9)
