@@ -53,6 +53,7 @@ from typing import Dict, List, Optional
 import program
 
 assert program.SOURCES, "src/ holds the program's parts"          # (on the path now: what the stand-ins take from it)
+import mm_bridge  # noqa: E402
 from mm_bridge import read_names  # noqa: E402
 from report import FORMS  # noqa: E402
 import rental_form  # noqa: E402
@@ -209,6 +210,8 @@ class World:
             if "bare" in kinds and more.random() < 0.25:
                 kinds.append("void")
         self.rnd, self.kinds, self.today = rnd, set(kinds), today
+        # every other world: its transactions come as MoneyMoney's text, read by Kontor's own way (mm_plist)
+        self.by_text = random.Random("by text " + self.label).random() < 0.5
         self.lock = threading.Lock()
         self.layout: List[tuple] = []           # (key, name, indent, type, group, iban, bank code, portfolio, currency)
         self.opening: Dict[str, float] = {}     # key -> balance before its first booking
@@ -824,12 +827,35 @@ class World:
         return Bridge(self, dry_run)
 
 
+def as_answer(rows: List[dict]) -> str:
+    """Transactions as MoneyMoney answers: a property list as text (what plistlib.dumps writes, only faster)."""
+    esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    out = ['<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+           '<plist version="1.0">\n<dict>\n\t<key>creator</key>\n\t<string>MoneyMoney</string>\n\t<key>transactions</key>\n\t<array>\n']
+    for r in rows:
+        out.append("\t\t<dict>\n")
+        for k, v in r.items():
+            out.append("\t\t\t<key>%s</key>\n\t\t\t%s\n" % (esc(k), ("<string>%s</string>" % esc(v)) if isinstance(v, str) else ("<true/>" if v else "<false/>") if isinstance(v, bool)
+                                                         else "<integer>%d</integer>" % v if isinstance(v, int) else "<real>%r</real>" % v if isinstance(v, float)
+                                                         else "<date>%sZ</date>" % v.strftime("%Y-%m-%dT%H:%M:%S")))
+        out.append("\t\t</dict>\n")
+    return "".join(out) + "\t</array>\n</dict>\n</plist>\n"
+
+
+def through_kontor(text: str, known=None) -> List[dict]:
+    """MoneyMoney's answer as Kontor's own bridge reads it."""
+    real = mm_bridge.Bridge()
+    real._call = lambda method, args: text
+    return real.export_transactions(date(2000, 1, 1), **({} if known is None else {"known": known}))          # (.claude/tools/same.py: a state before it too)
+
+
 class Bridge:
     """The world's MoneyMoney: the calls of mm_bridge.Bridge, answered from memory; what Kontor writes stays there (as MoneyMoney:
     bookings only into accounts without a bank, categories only)."""
 
     def __init__(self, world: World, dry_run: bool = True):
         self.world, self.dry_run, self.written, self.quiet = world, dry_run, [], False
+        self.by_text = getattr(world, "by_text", False)
 
     def export_accounts(self) -> List[dict]:
         with self.world.lock:
@@ -847,11 +873,11 @@ class Bridge:
             w.not_in_mm.append(category)
         return paths.get(category, category)
 
-    def export_transactions(self, from_date: date, to_date: Optional[date] = None, account: Optional[str] = None) -> List[dict]:
+    def export_transactions(self, from_date: date, to_date: Optional[date] = None, account: Optional[str] = None, known=None) -> List[dict]:
         with self.world.lock:
-            return read_names([copy.deepcopy(x) for x in self.world.txs if local_day(x["bookingDate"]) >= from_date
-                               and (to_date is None or local_day(x["bookingDate"]) <= to_date) and (not account or x["accountUuid"] == account)],
-                              ("category", "categoryPath"))
+            rows = [copy.deepcopy(x) for x in self.world.txs if local_day(x["bookingDate"]) >= from_date
+                    and (to_date is None or local_day(x["bookingDate"]) <= to_date) and (not account or x["accountUuid"] == account)]
+        return through_kontor(as_answer(rows), known) if self.by_text else read_names(rows, ("category", "categoryPath"))
 
     def export_portfolio(self, account: str) -> List[dict]:
         return copy.deepcopy(next((v for k, v in self.world.portfolios.items() if uid(k) == account), []))

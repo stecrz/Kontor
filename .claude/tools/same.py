@@ -145,7 +145,12 @@ def main() -> int:
                 asked += len(p)
                 said.extend("%s, %s: %s" % (name, step, d) for d in differences(p, q))
             for j, p in enumerate((a, b)):
-                if p.wait():
+                try:
+                    p.wait(60)
+                except subprocess.TimeoutExpired:          # (the other one stopped early: this one waits for somebody to read on)
+                    p.kill()
+                    continue
+                if p.returncode:
                     with open(os.path.join(old, "err-%d-%d" % (i, j)), encoding="utf-8") as f:
                         said.append("stopped (%s, code %s): %s" % (("before", "here")[j], p.returncode, f.read()[-1500:]))
         threads = [threading.Thread(target=follow, args=(i, *pair)) for i, (_, pair) in enumerate(jobs)]

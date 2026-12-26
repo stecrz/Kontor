@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.387 (2026-12-26 03:57)
+- Abgleich: Bei sehr vielen Umsätzen etwa dreimal so schnell – zerlegt wird nur noch, was sich in MoneyMoney geändert hat
+
 ## 3.18.386 (2026-12-26 03:34)
 - Investitionen: Soll/Ist vergleicht netto, sobald die Umsatzsteuer eingerichtet ist – auch wenn die Gesellschaft sie für mehrere Immobilien zusammen zahlt
 - Planung: Bei Immobilien mit Umsatzsteuer zieht Kontor die Steuer nicht mehr doppelt ab

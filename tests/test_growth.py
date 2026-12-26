@@ -29,6 +29,7 @@ import data_worlds as D  # noqa: E402
 import excel  # noqa: E402
 import fixtures as F  # noqa: E402
 import leases  # noqa: E402
+import mm_plist  # noqa: E402
 import report  # noqa: E402
 import service  # noqa: E402
 import storage  # noqa: E402
@@ -454,6 +455,16 @@ class Large(unittest.TestCase):
             w.add("h0.kk0", w.today, -1234.56, "Neuer Händler", "Rechnung")
             app.do_run(False, False, full=False)
             settled()
+            whole = core.fetch(w.bridge(True), app.config, w.today)          # (the quick read: the same as all read anew)
+            self.assertTrue(app.ledger.incremental)
+            with mock.patch.object(mm_plist, "_row", side_effect=mm_plist._row) as row:
+                taken_apart = lambda: [c.args[0] for c in row.call_args_list if "<key>id</key>" in c.args[0]]          # (an answer without transactions is none)
+                app.do_run(False, False, full=False)
+                self.assertLess(len(taken_apart()), 5)          # (what the sync before booked by rule)
+                row.reset_mock(); app.do_run(False, False, full=False)
+                self.assertEqual(taken_apart(), [])             # nothing new: no transaction's text is taken apart again
+            settled()
+            self.assertEqual([(t.id, t.amount, t.name, t.category_path) for t in app.ledger.txs if t.id > 0], [(t.id, t.amount, t.name, t.category_path) for t in whole.txs])
             self.assertEqual(call("/api/transactions?q=1234,56%20H%C3%A4ndler&limit=5")[1]["hits"], 1)
             compare(self, call, app, paths, "a booking arrives")
             t = next(t for t in reversed(app.ledger.txs) if t.category_path.startswith("Betrieb"))

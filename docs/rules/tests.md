@@ -132,6 +132,9 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Varianten, nichts/wenig/halb/fast alles zugeordnet, etwas falsch Zugeordnetes; die wahre Kategorie jedes Umsatzes)
 - `large_world.py` (die große Welt für Tempo und Wachstum, siehe „Große Datenmengen“; ein `data_worlds.World`, also auch für jeden
   anderen Test zu gebrauchen; `requests`: jede Anfrage der Seiten)
+- `test_mm_plist` (MoneyMoneys Antwort schnell gelesen: immer dasselbe wie `plistlib`, auch bei Sonderzeichen, Verschachteltem und
+  Beschädigtem – `random_answers` im Nachtlauf; nur Geändertes wird zerlegt, nichts in Kontor Geändertes kommt von dort zurück). Die
+  große Welt und jede zweite Zufallswelt (`World.by_text`) antworten als XML-Text, den Kontors eigene Schnittstelle liest
 - `test_growth` (Rechenschritte statt Uhrzeit: Abgleich, Bericht, Kategorisieren und jede Anfrage wachsen höchstens wie die Daten;
   ein Umsatz einer großen Gegenpartei kostet unter Auffällig nicht mehr als einer einer kleinen; `random_growth` im Nachtlauf;
   `check_quick`: die abgekürzten Wege der Neuberechnung – Texte falten, Kategoriezweige, Buchungen je Kategorie, Zellen der Excel-Dateien, Kopien – gegen den

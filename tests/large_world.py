@@ -49,7 +49,7 @@ class LargeWorld(D.World):
     """ten years, 100 accounts, 10 areas, 300 categories, 20 properties -- and `bookings` transactions."""
 
     def __init__(self, bookings: int = 100_000, months: int = 120, seed: int = 1, today: date = date(2026, 6, 17), small: bool = False):
-        self.want, self.seed, self.small = int(bookings), seed, small
+        self.want, self.seed, self.small, self.by_text = int(bookings), seed, small, True
         self.units = 3 if bookings >= 25_000 or small else 1      # tenants per property (few bookings: one, its costs paid by the quarter)
         self.rnd = random.Random("large world %d" % seed)
         self.label, self.kinds, self.today, self.months = "large %d" % bookings, set(), today, months
@@ -345,16 +345,16 @@ class LargeWorld(D.World):
 
 
 class LargeBridge(D.Bridge):
-    """As D.Bridge; a row copied is a flat copy (nothing in it is a container), and what MoneyMoney's own answer takes here is
-    counted apart (World.answering, seconds): no time of Kontor's."""
+    """As D.Bridge, its answer always the text MoneyMoney gives (read by Kontor's own way, mm_plist); what that answer takes to
+    write here is counted apart (World.answering, seconds): no time of Kontor's."""
 
-    def export_transactions(self, from_date: date, to_date: Optional[date] = None, account: Optional[str] = None) -> List[dict]:
+    def export_transactions(self, from_date: date, to_date: Optional[date] = None, account: Optional[str] = None, known=None) -> List[dict]:
         t0, w = time.perf_counter(), self.world
         lo, hi = D.stamp(from_date), D.stamp(to_date) if to_date else None              # (a day's local midnight, as each booking's)
         with w.lock:
-            out = [dict(x) for x in w.rows(lo) if x["bookingDate"] >= lo and (hi is None or x["bookingDate"] <= hi) and (not account or x["accountUuid"] == account)]
+            text = D.as_answer([x for x in w.rows(lo) if x["bookingDate"] >= lo and (hi is None or x["bookingDate"] <= hi) and (not account or x["accountUuid"] == account)])
         w.answering = getattr(w, "answering", 0.0) + time.perf_counter() - t0
-        return out
+        return D.through_kontor(text, known)
 
     def set_transaction(self, tx_id: int, category: Optional[str] = None) -> None:
         w = self.world

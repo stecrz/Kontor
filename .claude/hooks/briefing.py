@@ -89,6 +89,7 @@ NIGHT_TESTS += " tests/test_partners.py"
 NIGHT_TESTS += " tests/test_distributions.py"
 NIGHT_TESTS += " tests/test_reminders.py"
 NIGHT_TESTS += " tests/test_assistant.py"
+NIGHT_TESTS += " tests/test_mm_plist.py"
 
 
 def tests_on_github():
