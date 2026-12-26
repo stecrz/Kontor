@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.410 (2026-12-26 14:15)
+- Data-Warehouse: Kontor holt die Summen- und Saldenlisten deiner Gesellschaften aus deinem eigenen BigQuery – ab Werk aus, nur lesend, eingerichtet unter Einstellungen → Data-Warehouse (nur am Mac). Die Hilfe zeigt die nötige Sicht mit Beispiel und die zwei Rollen des Dienstkontos.
+- Data-Warehouse: Der Schlüssel liegt verschlüsselt auf diesem Mac, nie in Sicherung oder Protokoll; jede Abfrage hat eine Kostengrenze. Ein Monat zählt ganz oder gar nicht, ab Werk 40 Tage nach seinem Ende.
+- Bilanz und GuV: Gibt es für einen Monat Datei und Data-Warehouse, zählt deine Datei – umstellbar je Gesellschaft, Abweichungen stehen je Konto da.
+
 ## 3.18.409 (2026-12-26 14:02)
 - Oberfläche: Beträge zeigen überall das echte Minus „−“ statt des kurzen Bindestrichs
 - Oberfläche: Eingeben, Suchen und Kopieren (Excel, Numbers) gehen mit jedem Minuszeichen

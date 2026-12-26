@@ -484,6 +484,37 @@ def read(book: dict, name: str = "", kind: str = "", fixes: Optional[Dict[str, A
         del _due.at, _due.first
 
 
+OWN = ("Konto", "Bezeichnung", "EB-Wert", "Soll", "Haben", "Saldo")          # the one layout Kontor itself writes (warehouse.as_file): nothing in it is to be recognised
+
+
+def read_own(book: dict) -> dict:
+    """A trial balance Kontor wrote itself out of the data warehouse, every line proven there: column by column as it stands, and proven once more --
+    no heading, name or sum in it means anything else. table_text.Unreadable: it is no such table."""
+    cells = (book.get("sheets") or [{}])[0].get("cells") or {}
+    text = lambda r, c: str(cells.get((r, c), ("", "", ""))[1])
+    rows = 1 + max((r for r, _ in cells), default=0)
+    lines: List[dict] = []
+    if tuple(text(0, c) for c in range(len(OWN))) != OWN or rows < 2 or rows > MAX_LINES:
+        raise table_text.Unreadable("no table of Kontor's own")
+    for r in range(1, rows):
+        try:
+            a, s, h, b = (int(Decimal(text(r, c)).scaleb(2).to_integral_exact()) for c in (2, 3, 4, 5))
+        except (InvalidOperation, ValueError, OverflowError):
+            raise table_text.Unreadable("no amount")
+        no = text(r, 0)
+        if not re.fullmatch(r"\d{1,9}", no) or a + s - h != b or max(map(abs, (a, s, h, b))) > MAX_CENTS:
+            raise table_text.Unreadable("a line that does not add up")
+        lines.append({"src": "0:%d" % r, "sheet": "", "row": r + 1, "no": no, "name": text(r, 1), "b": b})
+    zero = [d for d in skr.DIGITS if sum(1 for e in lines if len(e["no"]) <= d and e["b"]) >= 3 and sum(e["b"] for e in lines if len(e["no"]) <= d) == 0]
+    chart, digits, sure = skr.recognise([(e["no"], e["name"]) for e in lines], zero)
+    out: Dict[str, Any] = {"v": V, "kind": "susa", "from": "", "to": "", "by": "", "assumed": False, "unsure": [], "title": "", "chart": chart, "digits": digits, "digits_sure": sure,
+                           "lines": [e for e in lines if len(e["no"]) <= digits], "personal": [e for e in lines if len(e["no"]) > digits]}
+    debit, diff = sum(e["b"] for e in out["lines"] if e["b"] > 0), sum(e["b"] for e in out["lines"])
+    out["checks"] = {"debit": debit, "credit": debit - diff, "diff": diff, "with_personal": diff + sum(e["b"] for e in out["personal"]), "sums": 0, "sums_equal": 0, "sums_wrong": [],
+                     "proven": len(lines), "fixed": 0, "left_out": 0}
+    return out
+
+
 def _read(book: dict, name: str, kind: str, fixes: Optional[Dict[str, Any]], seen: str) -> dict:
     """What a table (table_text, pdf_tables) says as a company's figures. kind: what the user says it is ("": as recognised);
     fixes: what the user said about lines listed as unsure -- {src: {"v": cents, "no": account} | {"out": True}}, and about the whole list
