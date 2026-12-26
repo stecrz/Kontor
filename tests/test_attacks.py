@@ -845,9 +845,11 @@ class Attack:
             self.receipts_inside()
             ids = [e.get("id") for e in (self.run.call("/api/receipts")[1] or {}).get("entry_list") or []]
             for rid in rnd.sample(ids, min(3, len(ids))) + [rnd.choice(self.strings[:40])]:      # looked at as an invoice: shown or refused with a reason
-                r = self.send("GET", "/api/receipts/invoice?" + urllib.parse.urlencode({"id": rid}, errors="surrogatepass"))      # (odd ones: as sent)
+                path = "/api/receipts/invoice?" + urllib.parse.urlencode({"id": rid}, errors="surrogatepass")      # (odd ones: as sent)
+                r = self.send("GET", path)
                 self.answered(r, "receipt %s as an invoice" % rid)
-                self.t.assertIn(r.code, (200, 400, 404), "receipt %s as an invoice" % rid)
+                # (an address longer than 64 KB is refused before it is read: "too long", never anything else)
+                self.t.assertIn(r.code, (200, 400, 404) if len(path) < 65000 else (414,), "receipt %.80s as an invoice" % rid)
         elif kind == "remove":
             got = self.run.call("/api/receipts")[1] or {}
             paths = [e.get("path") for e in (got.get("receipts") or got.get("entries") or []) if isinstance(e, dict) and e.get("path")]

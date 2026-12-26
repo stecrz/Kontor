@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.375 (2026-12-26 01:22)
+- Entwicklung: Der Angriffstest kennt die richtige Antwort auf überlange Adressen – abgelehnt, bevor Kontor sie liest
+
 ## 3.18.374 (2026-12-26 01:07)
 - Buchhaltung: Bilanz und GuV aus der SuSa – jedes Konto nach SKR03 oder SKR04 an seinem Posten, von dir änderbar
 - Buchhaltung: Abstimmung – jede Abweichung der Bilanzsumme mit Betrag und Grund
