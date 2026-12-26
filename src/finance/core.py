@@ -357,6 +357,9 @@ def _shape(cfg: dict) -> dict:
             st["year_rules"] = [{"series": r["series"][:600], "side": r["side"], "move": r["move"]} for r in st["year_rules"]
                                 if isinstance(r, dict) and isinstance(r.get("series"), str) and r.get("side") in ("dec", "jan")
                                 and isinstance(r.get("move"), bool)] if isinstance(st["year_rules"], list) else []
+        # an early repayment charge: whether the property stays let (interest) or was sold (tax.PENALTY_CHOICES)
+        if "penalty_of" in st:
+            st["penalty_of"] = {str(k)[:40]: v for k, v in st["penalty_of"].items() if v in ("let", "sold")} if isinstance(st["penalty_of"], dict) else {}
         if "entities" in st:
             st["entities"] = [e for e in st["entities"] if isinstance(e, (str, dict))] if isinstance(st["entities"], list) else []
         _clean_vat(st)
@@ -551,7 +554,7 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
-KEPT_TAX = ("year_of", "year_rules", "vat_filed", "vat_of", "vat_lost", "hoa")      # tax settings of your own payments: never in a package, kept on import
+KEPT_TAX = ("year_of", "year_rules", "penalty_of", "vat_filed", "vat_of", "vat_lost", "hoa")      # tax settings of your own payments: never in a package, kept on import
 KEPT_TAX += ("partner_of", "distribution", "profit")      # ... and yours of what an area can pay out (distributions.py)
 _LOST_MONTH = "(?:19|20|21)[0-9]{2}-(?:0[1-9]|1[0-2])"
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")

@@ -39,6 +39,15 @@ of this series at the same turn of the year, later years too). Not proposed: pay
 church tax, taxes, what counts for no tax, a property's price or deposit, a partnership's money to or from its partners.
 Heading: "N offen" = payments not decided yet; "Vorschläge übernehmen" sets each open one to Kontor's proposal.
 
+## tax.penalty — Vorfälligkeitsentschädigung
+Only for the private area and partnerships that only manage assets, only in a year with one: each early repayment charge booked in the
+year ("Vorfälligkeit…" in the text of a booking in a loan's account, or below a property's category). Rows: Datum = booking date,
+Zahlung = the name (purpose as tooltip), below it the loan's account or the category, Betrag, Steuerlich = the user's choice for
+this booking: "Umschuldung, weiter vermietet: Schuldzinsen" – it counts as interest of that loan (its object as in
+tax.rental; Anlage V: Schuldzinsen); "Verkauf oder privat: zählt nicht" – no expense of letting (a cost of the sale); "Offen" (orange) – not
+counted until chosen. "N offen" = charges not decided. A company with a profit (GmbH, KG) always deducts it, without this
+table.
+
 ## tax.invoicedate — Rechnungsdatum fehlt
 Only where there is something to do (an electronic invoice whose sums are right has its date and is not here). The receipts linked to the payments that count in the tax of the year shown (privately: those
 whose category belongs to a tax position, interest of a loan, rental; partnerships and companies: every booked payment of the area)
@@ -314,27 +323,25 @@ any year; a different name on it counts first), the partner's full name in the r
 changes it, "keine Entnahme" leaves the payment out. A click on the name opens the transaction. Contributions are only named below.
 
 ## tax.rental — Vermietung je Objekt
-One column per rental object: each property's category as linked on its page (the object is its last level, e.g. "Parkweg" for
-"Muster GbR \ Parkweg"; the levels above it are free) with its further categories named there, the kind the category's last
-level; without a linked category, by the names "<rental category> \ <object> \ <kind>" (the rental category is set under Konten &
+One column per rental object: each property's category as linked on its page (its last level, e.g. "Parkweg" for
+"Muster GbR \ Parkweg") with its further categories named there, the kind the category's last level; without a linked category, by the names "<rental category> \ <object> \ <kind>" (the rental category is set under Konten &
 Regeln → Steuer), a category with only two levels counting for "(allgemein)". In a partnership that only manages its assets,
 what it books for the whole area (not below a property) counts there too -- VAT (with the option to tax: received with the rent
 income, paid an expense), tax advice, bank fees, its founding -- except interest earned, money of its partners, investments,
 loans and transfers. Loan interest that fits no object: "(Darlehen ohne Objekt)" – a column
-only beside real objects and without an AfA field (without any object the table is not shown, the interest stands in the card
-Schuldzinsen; one line says so). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
+only beside real objects, without an AfA field (without any object: no table, the interest stands in the card Schuldzinsen). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
 Mieteinnahmen), then "Einnahmen" = their sum; the indented kinds that cost (e.g. Hausgeld, red), then "Werbungskosten (ohne
 Zinsen/AfA)" = their sum. Left out: the property's price, purchase costs, sale and selling costs, building work that raises its
 value (written off by AfA), a deposit, a loan's repayment and money of the partners – all in the position "Vermietung: Kauf,
-Verkauf, Modernisierung, Kaution, Tilgung". "Schuldzinsen <loan>" = interest and fees on that loan account (assigned to an object under
+Verkauf, Modernisierung, Kaution, Tilgung" – and interest of the owners' association's reserve ("Zinsen Instandhaltungsrücklage"):
+position "Anlage KAP" (a partnership: "Anlage FE-KAP"). "Schuldzinsen <loan>" = interest and fees on that loan account (assigned to an object under
 Konten & Regeln → Steuer, else to the property whose loan it is on its page, else to the only object; an early repayment charge
-is no interest here: paid on a sale it is a cost of selling). "AfA (manuell)" = the year's depreciation as a positive amount: the
+only where the user chose "Umschuldung" for it, tax.penalty). "AfA (manuell)" = the year's depreciation as a positive amount: the
 value entered here (in the field), else the AfA of the property's asset register (properties.afa -- whose kinds also decide
 what of a booking is left out), else the depreciation of the object's active calculation (matched by the last part of its
 category, else its name; only in the property's own area; both grey in the empty field), else 0. "Ergebnis (Überschuss /
-Verlust)" = Einnahmen + Werbungskosten + Schuldzinsen − AfA (green surplus, red loss; 0,00 grey). "davon Anteil N %" (companies only) = Ergebnis × the user's share – the
+Verlust)" = Einnahmen + Werbungskosten + Schuldzinsen − AfA (green or red). "davon Anteil N %" (companies only) = Ergebnis × the user's share – the
 one of that year (Bereiche → former shares; a year with a change is split at its day; 0 % while the user was no partner).
-The figures follow an AfA typed in as soon as its field is left.
 
 ## tax.positions — Steuerpositionen / Oberkategorien
 Every category with booked transactions in the year, grouped. For the private entity "Steuerpositionen": the position the user

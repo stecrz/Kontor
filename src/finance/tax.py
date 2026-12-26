@@ -17,6 +17,8 @@ MoneyMoney kategorisiert ist -- je Jahr und Entitaet:
 * Anteil des Gesellschafters (aus den Beteiligungsregeln) am GbR-Ergebnis
 * Jahreswechsel (§ 11 EStG, 10-Tage-Regel): regelmaessige Zahlungen vom 22.12. bis 10.01. mit dem Jahr, zu dem sie gehoeren --
   Kontor schlaegt vor, das Jahr wechselt erst mit deiner Wahl (tax.year_of je Umsatz, tax.year_rules je Zahlungsreihe)
+* Vorfaelligkeitsentschaedigung: Schuldzinsen nur, wenn die Immobilie nach einer Umschuldung vermietet bleibt -- das sagen die
+  Buchungen nicht, du waehlst es je Buchung (tax.penalty_of); bei einem Verkauf (und bis zur Wahl) zaehlt sie nicht
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ import re
 from collections import defaultdict
 from datetime import date, timedelta
 from functools import cache, lru_cache
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from model import Ledger, Tx, norm_cat
 from report import ASSET_ROLES, COST_WORDS, PARTNERSHIPS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, _is_cost
@@ -210,7 +212,13 @@ def _position_for(path: str, mapping: Dict[str, str]) -> str:
 
 
 RENTAL_ASIDE = ("buy", "deposit", "repayment", "partners")      # (report.property_part: no income or expense of letting it)
+LETTING = ("private", "asset_partnership")                       # who has income from letting (§ 21 EStG) -- a business has a profit
+# An early repayment charge (Vorfälligkeitsentschädigung) is what the bank takes for the money no longer lent: with the property
+# still let after refinancing, interest on its debt (§ 9 Abs. 1 S. 3 Nr. 1 EStG); paid because the property is sold, a cost of the
+# sale, no expense of letting it (BFH IX R 42/13). The bookings do not tell which: your choice for each (tax.penalty_of) -- "let"
+# or "sold"; until you choose it counts nowhere. A business deducts it either way.
 TAX_NOT_INTEREST = ("vorfälligkeit", "vorfaelligkeit")
+PENALTY_CHOICES = ("let", "sold")
 # what a partnership that only manages its assets books for itself and is no income of letting nor an expense of it (area_rental):
 # interest it earns, money of its partners, investments and loans, transfers
 AREA_NOT_RENTAL = ("capital_income", "partners", "saving", "repayment", "loan_interest", "transfer", "ignore")
@@ -225,6 +233,25 @@ def reserve_category(rel: str) -> bool:
     """A category for the contributions to the reserve of the owners' association ("Erhaltungsrücklage") -- by the levels below
     the property's (folded). Not its interest."""
     return "ruecklage" in rel and "zins" not in rel
+
+
+def reserve_interest(rel: str) -> bool:
+    """A category for the interest that reserve earns ("Zinsen Instandhaltungsrücklage"), by the same levels: income from capital
+    (§ 20 EStG; R 21.2 Abs. 2 EStR), never of letting. Other interest below a property (a tenant's default interest, a building society
+    contract tied to it) is income of letting (§ 20 Abs. 8 EStG) and stays there."""
+    return "ruecklage" in rel and "zins" in rel
+
+
+def is_penalty(text: str) -> bool:
+    low = text.lower()
+    return any(w in low for w in TAX_NOT_INTEREST)
+
+
+def penalty_choice(tx_id: object, st: dict) -> str:
+    """What you chose for an early repayment charge ("" where you have not)."""
+    v = st.get("penalty_of")
+    v = v.get(str(tx_id)) if isinstance(v, dict) else None
+    return v if v in PENALTY_CHOICES else ""
 
 
 def hoa_of(config: dict, area: str, name: str, year: int) -> Dict[str, float]:
@@ -269,6 +296,30 @@ def _partner_money(path: str) -> bool:
     low = path.lower()
     return any(w in low for w in ("entnahme", "einlage", "ausschütt", "ausschuett", "gesellschafter")) or \
         any(w in low.replace(" ", "") for w in PARTNER_TAXES)
+
+
+def _penalties(rows: List[Tuple[Tx, str, str]], st: dict, rental: Callable[[str, float], Optional[Tuple[str, str, str]]],
+               rental_rel: Callable[[str], Tuple[str, str]]) -> Tuple[List[Tuple[Tx, str, str]], List[dict]]:
+    """The early repayment charges of one entity that lets property, each with your choice: (the rows without those of a loan's
+    account that do not count -- one that does is the loan's interest --, the list for the page). One booked by a category of a
+    property stays a row of its category: it counts or stands aside by your choice (build_tax)."""
+    kept_rows: List[Tuple[Tx, str, str]] = []
+    out: List[dict] = []
+    for t, what, path in rows:
+        if what != "penalty":
+            r = rental(path, t.amount) if what == "cat" else None
+            if not r or r[2] in RENTAL_ASIDE or not (is_penalty(rental_rel(path)[0]) or (r[2] == "interest" and is_penalty(t.text))):
+                kept_rows.append((t, what, path))
+                continue
+        choice = penalty_choice(t.id, st)
+        if what == "cat":
+            kept_rows.append((t, what, path))
+        elif choice == "let":
+            kept_rows.append((t, "interest", path))
+        out.append({"id": t.id, "date": t.booking_date.isoformat(), "name": t.name, "purpose": (t.purpose or "")[:200],
+                    "category": path if what == "cat" else "", "loan": "" if what == "cat" else path, "amount": round(t.amount, 2), "choice": choice})
+    out.sort(key=lambda r: (r["date"], r["id"]))
+    return kept_rows, out
 
 
 def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tuple[str, str], bool], pos_map: Dict[str, str],
@@ -333,7 +384,7 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
 
 def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_cat, cost_words: List[str]) -> Tuple[List[Tuple[Tx, str, str]], list]:
     """What each booked transaction of an area's accounts (leaves) is for the tax: ("interest", loan) on a loan or receivable
-    account, ("none", "") without a category, ("cat", "A / B / C") -- the rest (portfolios, value bookings, transfers) counts
+    account -- ("penalty", loan) for an early repayment charge there --, ("none", "") without a category, ("cat", "A / B / C") -- the rest (portfolios, value bookings, transfers) counts
     nowhere; and the accounts in another currency (their amounts are not added to euros: Kontor does not convert -- named, so the
     page says so). The tax evaluation's and the VAT return's (vat.py) one source."""
     leaf_ids = {a.uuid for a in leaves}
@@ -356,7 +407,9 @@ def entity_rows(ledger: Ledger, leaves: list, roles: Dict[str, str], transfer_ca
         if acc.portfolio:
             continue
         if role in ("liabilities", "receivables"):
-            if _is_cost(t, cost_words):
+            if is_penalty(t.text):
+                rows.append((t, "penalty", acc.name))
+            elif _is_cost(t, cost_words):
                 rows.append((t, "interest", acc.name))
             continue
         if role in ASSET_ROLES:
@@ -417,6 +470,8 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                 rel, pk = rental_rel(path)
                 if reserve_category(rel) and str(t.id) not in _assigned(im):
                     continue                           # (paid into the association's reserve: no expense yet, no upkeep)
+                if e["kind"] in LETTING and r[2] == "" and reserve_interest(rel):
+                    continue                           # (what the reserve earns: no upkeep paid back)
                 text = " · ".join(x for x in (t.name, t.purpose) if x)
                 if vat_on:                             # (a payment's own VAT, chosen in its side panel, before its category's)
                     mark = vat_mod.mark_of(st.get("vat_of") or {}, t)
@@ -472,7 +527,8 @@ def area_rows(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -
     kf = config.get("cashflow", {}) or {}
     cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS)]
     leaves = [a for a in area["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
-    return entity_rows(ledger, leaves, roles, transfer_check(config), cost_words)
+    rows, fx = entity_rows(ledger, leaves, roles, transfer_check(config), cost_words)
+    return [(t, "interest" if what == "penalty" else what, path) for t, what, path in rows], fx      # (neither bears VAT)
 
 
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
@@ -583,9 +639,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         return "(allgemein)", path.split(" / ")[-1], "vat" if pos == "vat" else ""
     from report import transfer_check
     transfer_cat = transfer_check(config)          # the same transfer categories as the cash flow (your positions first)
-    # (an early repayment charge is no interest here: paid on selling the property it is a cost of the sale, no expense of
-    # letting it -- BFH IX R 42/13; only refinancing a property still let makes it one, which the bookings do not tell)
-    cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS) if w not in TAX_NOT_INTEREST]
+    cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS)]
     afa_cfg = st.get("depreciation") or {}
     # (a calculation's AfA counts in the area of its property alone -- one of a partnership you paid a bill for from your own account
     # is not written off a second time)
@@ -638,8 +692,16 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         rows, fx = entity_rows(ledger, leaves, roles, transfer_cat, cost_words)
         if fx:
             ent["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]
-        # the turn of the year: the year each payment counts in, where you chose another than the one it was paid in
-        tax_year, turn = _turn(e["kind"], rows, st, rules, pos_map, rental)
+        # early repayment charges: booked in the loan's account, or by a category of a property
+        letting = e["kind"] in LETTING
+        rows, penalties = _penalties(rows, st, rental, rental_rel) if letting else ([(t, "interest" if w == "penalty" else w, p) for t, w, p in rows], [])
+        if penalties:
+            ent["penalties"] = penalties
+        held = {x["id"]: x["choice"] for x in penalties}
+        e["aside"] = {i for i, c in held.items() if c != "let"}
+        # the turn of the year: the year each payment counts in, where you chose another than the one it was paid in (a charge
+        # paid once recurs in no series)
+        tax_year, turn = _turn(e["kind"], [r for r in rows if r[0].id not in held], st, rules, pos_map, rental)
         if e["kind"] in TURN_FORMS:
             ent["turn"] = turn
         by_year: Dict[int, List[Tuple[Tx, str, str]]] = defaultdict(list)
@@ -686,6 +748,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             counted: List[int] = []                          # the payments that count for the tax (their receipts: the tax page's)
             sums: Dict[str, float] = defaultdict(float)       # each category's sum in the year: where it counts (area_rental)
             aside_amt: Dict[str, float] = defaultdict(float)  # ... of a category, what is so (a booking may be split)
+            capital: Set[str] = set()                         # the categories of interest a reserve earns (income from capital)
             made: Dict[str, List[tuple]] = defaultdict(list)  # object -> its parts for the form (forms)
             hoa_paid: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))      # object -> kind -> paid to the association
             for t, what, path in by_year.get(y, ()):
@@ -723,7 +786,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                         hoa_paid[r[0]][label] += amt
                     if forms is not None:
                         made[r[0]].append((t, path, rel, kind, amt, whole[path] > 0))
-                if split is not None:
+                if r and r[2] == "" and e["kind"] in LETTING and reserve_interest(rel):
+                    capital.add(path)                  # (income of the year, but not of letting: a position of its own)
+                elif split is not None:
                     # a booking of a property with a register: each of its parts where it counts -- an asset's (written off) and a
                     # sale's beside the income and expenses, upkeep spread over years there by its parts (§ 82b), the rest an
                     # expense of the year: under its category, a part split off a purchase as "sofort abziehbar", the VAT in an
@@ -737,7 +802,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                             took(tr("dep_tax_vorsteuer"), "asset_vat", amt)
                         else:
                             took(r[1] if deductible else tr("dep_tax_sofort") % r[1], "repair" if kind == "repair" else "expense" if deductible else "now", amt)
-                elif r and (r[2] in RENTAL_ASIDE or (r[2] == "" and reserve_category(rel))):
+                elif r and (r[2] in RENTAL_ASIDE or (r[2] == "" and reserve_category(rel)) or t.id in e["aside"]):
                     aside_amt[path] += t.amount
                 elif r:
                     took(r[1], r[2] or "cat", t.amount)
@@ -837,7 +902,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     if abs(rest) < 0.005:
                         continue
                     v = {"amount": rest, "count": v["count"]}
-                if rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
+                if path in capital:
+                    pos = "Anlage KAP" if e["kind"] == "private" else "Anlage FE-KAP"
+                elif rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
                     pos = "Anlage V (Vermietung)"
                 else:
                     pos = _position_for(path, pos_map) if e["kind"] == "private" else path.split(" / ")[0]
@@ -854,6 +921,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 aside_pos = {c["path"] for c in (positionen[anschaffung]["categories"] if anschaffung in positionen else [])}
 
                 def group_of(t: Tx, path: str) -> str:
+                    if t.id in e["aside"]:
+                        return anschaffung
                     rec = tx_reg.get(t.id)
                     split = rec["reg"]["tax_parts"].get(t.id) if rec else None
                     wholly = all(k in depreciation.ASIDE or sp for k, _, sp in split) if split is not None else path not in rest_pos

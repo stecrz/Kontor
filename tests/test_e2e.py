@@ -21029,6 +21029,55 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_early_repayment_charge_on_the_tax_page(self):
+        """Steuer → Vorfälligkeitsentschädigung: a charge in the loan's account counts nowhere until chosen; "Umschuldung" makes it
+        interest, saved at once, the figures follow; "Verkauf" and back to open take it away again. iPhone: in view."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        real = reset_mock
+
+        def charged():
+            real()
+            MockBridge.state["txs"].append(dict(F.tx("ga.vd", date(2026, 6, 15), -4000.55, "Verkäufer", "Vorfälligkeitsentschädigung", ""), id=990002))
+        globals()["reset_mock"] = charged
+        try:
+            d, store, app, srv = self._open(ALL_NEW)
+        finally:
+            globals()["reset_mock"] = real
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        tax = lambda: (store.load("config.json").get("tax") or {}).get("penalty_of")
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+                pg.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); pg.wait_for_selector("select.vfe"); quiet(pg)
+                interest = "Object.values(S.DATA.tax.entities.find(e => e.uuid === S.steuerEnt).years['2026'].debt_interest).reduce((a, b) => a + b, 0)"
+                before = pg.evaluate(interest)
+                self.assertEqual(pg.input_value("select.vfe"), "")
+                self.assertTrue(pg.evaluate("document.querySelector('select.vfe').classList.contains('open')"))
+                self.assertIn("1 offen", pg.inner_text('h2[data-ex="tax.penalty"]'))
+                for choice, more in (("let", -4000.55), ("sold", 0.0), ("let", -4000.55), ("", 0.0)):
+                    pg.select_option("select.vfe", choice)
+                    stored(pg, lambda: (tax() or {}) == ({"990002": choice} if choice else {}))
+                    until(pg, "Math.abs(%s - (%r)) < 0.005" % (interest, before + more))
+                    quiet(pg); pg.wait_for_selector("select.vfe"); self.assertEqual(pg.input_value("select.vfe"), choice)
+                pg.select_option("#st-jahr", "2025"); quiet(pg); self.assertIsNone(pg.query_selector("select.vfe"))      # (paid in 2026)
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); ph.wait_for_selector("select.vfe"); quiet(ph)
+                self.assertTrue(ph.evaluate("""(() => { const t = document.querySelector('.wrap[data-ex="tax.penalty"]'), r = t.getBoundingClientRect(), q = t.querySelector('select').getBoundingClientRect();
+                    return t.scrollWidth <= t.clientWidth + 1 && q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; })()"""))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_invoice_dates_on_the_tax_page(self):
         """Steuer → Rechnungsdatum fehlt: the invoices among the receipts of the year's payments that count, without an invoice
         date -- a document (contract, information) not among them; each with Kontor's proposal from its text, entered with its

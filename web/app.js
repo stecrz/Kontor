@@ -341,7 +341,7 @@ const H = {
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   erechnung: t('h_erechnung'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_vfe: t('h_steuer_vfe'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   steuer_aus: t('h_steuer_aus'), aus_nach_anteilen: t('h_aus_nach_anteilen'), aus_geld: t('h_aus_geld'), aus_entnahmen: t('h_aus_entnahmen'), aus_g_gewinn: t('h_aus_g_gewinn'), aus_g_schon: t('h_aus_g_schon'), aus_g_steuer: t('h_aus_g_steuer'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
@@ -513,7 +513,7 @@ Object.assign(HELP_AT, {iy: 'properties-account', iy_result: 'properties-account
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
   erechnung: 'e-invoices',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_vfe: 'setup-loans', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -7321,6 +7321,7 @@ async function steuerRd(box, tries = 0) {
 const steuerTurn = ent => { const Y = +S.steuerJahr;
   return (ent.turn || []).map(r => { const paid = +r.date.slice(0, 4), other = paid + (r.side === 'dec' ? 1 : -1); return Object.assign({}, r, {paid, other, suggest: r.proposed ? other : null}); })
     .filter(r => r.paid === Y || r.other === Y); };
+const steuerVfe = ent => (ent.penalties || []).filter(r => r.date.slice(0, 4) === String(S.steuerJahr));
 // the VAT return (Umsatzsteuer-Voranmeldung): for each period of the year the figures by ELSTER's numbers (Kennzahlen), to type in
 // there -- for the areas you file one for (Konten & Regeln → Steuer); Kontor only works them out (vat.py), you file in ELSTER
 // the numbers in the order of the year's form (vat.form: its line and name as the official form prints them) -- those always
@@ -7809,6 +7810,16 @@ function vSteuer() {
         return `<tr><td class="nowrap st10-d">${FD(r.date)}</td><td><span title="${esc(r.purpose)}">${esc(r.name)}</span><div class="small muted"><span class="st10-dm">${FD(r.date)} · </span>${esc(r.category ? CP(r.category) : t('schuldzinsen_0', r.loan))} · ${esc(why)}</div></td><td class="num${r.amount < 0 ? ' neg' : ''}">${F(r.amount)}</td>`
           + `<td class="nowrap st10-y"><select class="st10${r.year == null ? ' open' : ''}" data-id="${esc(String(r.id))}" aria-label="${esc(t('st10_jahr') + ', ' + r.name + ', ' + FD(r.date))}" title="${esc(t('st10_jahr_tip'))}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`;
       }).join('') + `</tbody></table></div><div id="findings-turn" class="findings"></div>`;
+  }
+  // the early repayment charges paid in the year: interest where the property stays let (refinanced), else none -- your choice for each
+  const vfe = steuerVfe(ent);
+  if (vfe.length) {
+    const todo = vfe.filter(r => !r.choice).length;
+    h += `<h2 data-ex="tax.penalty">${t('vfe_titel')}${todo ? ` <span class="pill warn">${tn('st10_n_offen', todo)}</span>` : ''} ${hq('steuer_vfe')}</h2>`
+      + `<div class="wrap auto" data-ex="tax.penalty"><table class="plain st10-t"><thead><tr><th class="st10-d">${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="num">${t('betrag')}</th><th>${t('vfe_wofuer')}</th></tr></thead><tbody>`
+      + vfe.map(r => `<tr><td class="nowrap st10-d">${FD(r.date)}</td><td><span title="${esc(r.purpose)}">${esc(r.name || r.purpose)}</span><div class="small muted"><span class="st10-dm">${FD(r.date)} · </span>${esc(r.category ? CP(r.category) : r.loan)}</div></td><td class="num${r.amount < 0 ? ' neg' : ''}">${F(r.amount)}</td>`
+        + `<td class="nowrap st10-y"><select class="st10 vfe${r.choice ? '' : ' open'}" data-id="${esc(String(r.id))}" aria-label="${esc(t('vfe_wofuer') + ', ' + FD(r.date) + ', ' + F(r.amount))}" title="${esc(t('vfe_wofuer_tip'))}">${[['', t('vfe_offen')], ['let', t('vfe_vermietet')], ['sold', t('vfe_verkauf')]].map(([v, l]) => `<option value="${v}"${v === r.choice ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')
+      + `</tbody></table></div><div id="findings-vfe" class="findings"></div>`;
   }
   // the invoices among the receipts of this year's payments that count, still without an invoice date (drawn when they are read: steuerRd)
   if ((J.tx_ids || []).length) h += `<div id="st-rd" data-ex="tax.invoicedate"></div>`;
@@ -14946,12 +14957,18 @@ function bind(main) {
       st.year_rules = rules;
       return saveConfig(cfg, turnFe, false, null, true, () => { api('/api/report/rebuild', {}).then(() => pollStatus()).catch(e => { if (e.status !== 401) toast(e.message, 6000); }); });
     };
-    $$('select.st10', main).forEach(sel => sel.addEventListener('change', () => { const r = rows.find(x => String(x.id) === sel.dataset.id); if (r) turnSave([[r, sel.value]]); }));
+    $$('select.st10:not(.vfe)', main).forEach(sel => sel.addEventListener('change', () => { const r = rows.find(x => String(x.id) === sel.dataset.id); if (r) turnSave([[r, sel.value]]); }));
     const all = $('#st10-all', main);
     if (all) all.addEventListener('click', () => { const open = rows.filter(r => r.year == null && r.suggest != null); if (!open.length) return; all.disabled = true;
-      $$('select.st10', main).forEach(sel => { const r = open.find(x => String(x.id) === sel.dataset.id); if (r) sel.value = String(r.suggest); });
+      $$('select.st10:not(.vfe)', main).forEach(sel => { const r = open.find(x => String(x.id) === sel.dataset.id); if (r) sel.value = String(r.suggest); });
       turnSave(open.map(r => [r, String(r.suggest)])).finally(() => { all.disabled = false; }); });
   }
+  // an early repayment charge: interest or not -- saved at once, the figures follow
+  $$('select.vfe', main).forEach(sel => sel.addEventListener('change', () => {
+    const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, of = st.penalty_of = Object.assign({}, st.penalty_of);
+    if (sel.value) of[sel.dataset.id] = sel.value; else delete of[sel.dataset.id];
+    saveConfig(cfg, $('#findings-vfe', main), false, null, true, () => { api('/api/report/rebuild', {}).then(() => pollStatus()).catch(e => { if (e.status !== 401) toast(e.message, 6000); }); });
+  }));
   const rd = $('#st-rd', main); if (rd) steuerRd(rd);
   const sv = $('#st-vat', main); if (sv) steuerUst(sv);
   const sf = $('#st-form', main); if (sf) steuerForm(sf);

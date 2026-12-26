@@ -5003,7 +5003,7 @@ class PropertyLikeADepot(Reconciles):
                     days = sorted({start + timedelta(days=r.randrange((TODAY - start).days)) for _ in range(r.choice((1, 1, 2)))})
                     cfg["areas"][1]["partners_before"] = [{"until": d.isoformat(), "partners": random_area_partners(r)["area"]["partners"]} for d in days]
             if r.random() < 0.6:
-                cfg["tax"] = {"vat": {"m": {"mode": "quarterly"}}}
+                cfg["tax"] = dict(cfg.get("tax") or {}, vat={"m": {"mode": "quarterly"}})
             for k in range(r.choice((0, 0, 2, 9))):
                 txs.append((90000 + k, "kk", start + timedelta(days=r.randrange((TODAY - start).days)), round(r.choice((-1, -1, -1, 1)) * r.uniform(1, 9000), 2),
                             {"cat": r.choice(["Gesellschafter\\Entnahmen", im["category"] + "\\Entnahmen"])}))
@@ -5020,8 +5020,8 @@ class PropertyLikeADepot(Reconciles):
         mine = [x for x in txs if norm_cat(str((x[4] or {}).get("cat") or "")).startswith(norm_cat(im["category"]) + " / ")]
         paid_on = [x[3] for x in mine if report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) == "vat"]
         held = [round(x[3] - x[3] / (1 + (vat_mod.PERCENT.get(vat_mod.proposed_rate(norm_cat(x[4]["cat"]))) or 0) / 100.0), 2) for x in mine
-                if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0)] if cfg.get("tax") else []
-        self.assertEqual(got.acc["net"], bool(cfg.get("tax")) and (any(c.get("vat") for c in booked) or any(held)), note)
+                if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0)] if (cfg.get("tax") or {}).get("vat") else []
+        self.assertEqual(got.acc["net"], bool((cfg.get("tax") or {}).get("vat")) and (any(c.get("vat") for c in booked) or any(held)), note)
         bought = sum((o.get("kinds") or {}).get(tr("dep_tax_vorsteuer"), 0.0) for o in got.obj.values())          # (the VAT in what its register holds)
         self.assertAlmostEqual(sum(c.get("vat") or 0.0 for c in booked), sum(paid_on) + sum(held) + bought, delta=0.02 + 0.011 * len(held), msg=note)
         whole = Counter()                                      # (what comes in: a category that brings money in over all its payments)
@@ -5159,11 +5159,21 @@ class PropertyLikeADepot(Reconciles):
                     c = round(rnd.uniform(1, 2000) * (1 if cat == "Zinsen" else -1), 2)
                     add(bank, start + timedelta(days=rnd.randrange(1, 300)), c, cat=cat)
                     want["area" if cat != "Zinsen" else "capital"] += c
+            rtax = random.Random(seed * 43 + 13)                      # (its own draws)
+            kap = 0.0                                                 # what the association's reserve earned: no rent for the tax
+            for _ in range(rtax.choice((0, 0, 1, 3)) if (end - start).days > 60 else 0):
+                c = round(rtax.uniform(0.01, 300), 2)
+                add(bank, start + timedelta(days=rtax.randrange(5, (end - start).days)), c, cat=v + "Zinsen Instandhaltungsrücklage")
+                want["earned"] += c; kap = round(kap + c, 2)
+            of_charge = rtax.choice(("", "", "sold", "let"))          # your choice for the early repayment charge
             cfg = {"real_estate": [dict({"id": "p1", "name": "Parkweg", "area": "m" if gbr else "g-Privat", "category": top + "\\Parkweg",
                                          "property_account": "Haus Parkweg"},
                                         **({"loan_accounts": {"Bank": "Darlehen GbR" if gbr else "Darlehen Parkweg"}} if loan_amt else {}))]}
             if gbr:
                 cfg["areas"] = LegalForms.areas("asset_partnership")
+            charges = [x[0] for x in txs if x[4].get("purpose") == "Vorfälligkeitsentschädigung"]
+            if of_charge and charges:
+                cfg["tax"] = {"penalty_of": {str(i): of_charge for i in charges}}
             more = dict(self.GBR if gbr else self.MORE)
             with self.subTest(seed=seed), F.case(seed), mock.patch.dict(ACCOUNTS, more):
                 note = "seed %d: %s %s %s vat=%s sold=%s" % (seed, area, top, names, vat_cat, sold)
@@ -5203,15 +5213,92 @@ class PropertyLikeADepot(Reconciles):
                 self.assertAlmostEqual(aside, round(want["price"] + want["purchase_costs"] + want["proceeds"] + want["sale_costs"], 2), 2, note)
                 objs = [(y.get("properties_list") or {}).get("Parkweg") or {} for y in ys]
                 earned = sum(o.get("income_sum", 0) + o.get("deductible_costs", 0) for o in objs)
-                self.assertAlmostEqual(earned, round(want["earned"] + (want["vat"] if vat_cat and vat_cat.startswith(v) else 0), 2), 2, note)
-                if loan_amt:
-                    self.assertAlmostEqual(sum(o.get("loan_interest", 0) for o in objs), round(want["interest"] - want["charge"], 2), 2, note)
+                self.assertAlmostEqual(earned, round(want["earned"] - kap + (want["vat"] if vat_cat and vat_cat.startswith(v) else 0), 2), 2, note)
+                if loan_amt:                  # (the charge: interest only where you chose that the property stays let)
+                    self.assertAlmostEqual(sum(o.get("loan_interest", 0) for o in objs), round(want["interest"] - (0 if of_charge == "let" else want["charge"]), 2), 2, note)
+                self.assertEqual([(x["id"], x["choice"]) for x in e.get("penalties", [])], [(i, of_charge) for i in charges], note)
+                self.assertAlmostEqual(sum(((y.get("positions") or {}).get("Anlage FE-KAP" if gbr else "Anlage KAP") or {}).get("amount", 0.0) for y in ys), kap, 2, note)
                 # an asset-holding partnership: its own costs and the VAT outside the branch are letting "(allgemein)", never its interest
                 general = [(y.get("properties_list") or {}).get("(allgemein)") or {} for y in ys]
                 self.assertAlmostEqual(sum(o.get("income_sum", 0) + o.get("deductible_costs", 0) for o in general),
                                        round(want["area"] + (want["vat"] if vat_cat == "Umsatzsteuer" else 0), 2), 2, note)
                 self.assertAlmostEqual(sum(((y.get("positions") or {}).get("Zinsen") or {}).get("amount", 0.0) for y in ys), round(want["capital"], 2), 2, note)
                 self.years_agree(seed, txs, cfg, gbr, start, bool(loan_amt), vat_cat, sold, note)
+
+
+class EarlyRepayment(unittest.TestCase):
+    """The early repayment charge (Vorfälligkeitsentschädigung) for the tax: interest only where you chose that the property stays
+    let after refinancing, nothing on a sale or until you choose; the interest of the association's reserve: income from capital.
+    All names and amounts are made up."""
+    V = "Vermietung\\Parkweg\\"
+
+    def tax(self, txs, form="asset_partnership", st=None, forms=None, collect=None):
+        import tax
+        areas = [{"id": "p", "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": ["Privat"]},
+                 {"id": "m", "name": "Muster GbR", "kind": "company", "form": form, "accounts": ["Muster GbR"]}]
+        cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "areas": areas})
+        cfg["tax"].update(st or {})
+        got = {e["name"]: e for e in tax.build_tax(make_ledger(txs), core._shape(cfg), date(2027, 3, 20), forms=forms, collect=collect)["entities"]}
+        return got["Muster GbR"]
+
+    def life(self):
+        """2026: 12.000 rent, 800 interest, a charge of 4.000 in the loan's account on 28.12. and one of 1.500,55 by category."""
+        return [(1, "kk", date(2026, 2, 2), 12000.0, {"cat": self.V + "Miete", "name": "Mieter"}),
+                (2, "vd", date(2026, 3, 31), -400.0, {"purpose": "Zinsen"}), (3, "vd", date(2026, 9, 30), -400.0, {"purpose": "Zinsen"}),
+                (4, "vd", date(2026, 12, 28), -4000.0, {"purpose": "Vorfälligkeitsentschädigung inkl. Zinsen"}),
+                (5, "kk", date(2026, 6, 1), -1500.55, {"cat": self.V + "Finanzierung\\Vorfälligkeitsentschädigung", "name": "Bank"})]
+
+    def result(self, e):
+        o = e["years"]["2026"]["properties_list"]["Parkweg"]
+        return o["result"], o["loan_interest"], o["deductible_costs"]
+
+    def test_counts_only_as_you_choose(self):
+        for st, want in ((None, (11200.0, -800.0, 0.0)), ({"4": "sold", "5": "sold"}, (11200.0, -800.0, 0.0)), ({"4": "let"}, (7200.0, -4800.0, 0.0)),
+                         ({"5": "let"}, (9699.45, -800.0, -1500.55)), ({"4": "let", "5": "let"}, (5699.45, -4800.0, -1500.55)),
+                         ({"4": "nein", "5": True}, (11200.0, -800.0, 0.0)), ("kaputt", (11200.0, -800.0, 0.0))):
+            collect = {}
+            e = self.tax(self.life(), st={"penalty_of": st} if st else None, collect=collect)
+            self.assertEqual(self.result(e), want, st)
+            mine = st if isinstance(st, dict) else {}
+            self.assertEqual([(x["id"], x["amount"], bool(x["loan"]), x["choice"]) for x in e["penalties"]],
+                             [(5, -1500.55, False, mine.get("5") if mine.get("5") in ("let", "sold") else ""), (4, -4000.0, True, mine.get("4") if mine.get("4") in ("let", "sold") else "")])
+            self.assertEqual(e["turn"], [])                           # (paid once: no case for the turn of the year)
+            from i18n import tr
+            where = {t.id: pos for t, _, _, pos, _ in collect[("m", 2026)]}
+            self.assertEqual(where[5] == tr("tax_pos_anschaffung"), mine.get("5") != "let", st)
+
+    def test_a_business_deducts_it_always(self):
+        for form in ("trading_partnership", "corporation"):
+            e = self.tax(self.life(), form=form)
+            self.assertNotIn("penalties", e)
+            self.assertEqual(self.result(e), (5699.45, -4800.0, -1500.55), form)
+
+    def test_its_line_of_the_form(self):
+        """Anlage FE-V-Objekt: the charge stands with the interest on the debt, and the form adds up to the overview's result."""
+        import rental_form as rf
+        got = {}
+        self.tax(self.life(), st={"penalty_of": {"4": "let", "5": "let"}}, forms=got)
+        x = rf.lines([got[("m", 2026)]["Parkweg"]], 2026, {"mine": {}, "cats": {}, "home": True, "leases": [], "vat": lambda *a: None, "refs": lambda t: []})
+        self.assertEqual((x["rows"]["interest"], x["result"]), (6300.55, 5699.45))
+        self.assertEqual(rf.complete(x["rows"])["surplus"], 5699.45)
+
+    def test_what_the_reserve_earns_is_no_rent(self):
+        """12.000 rent; the reserve's interest of 12,34 is income from capital (R 21.2 EStR), the building society's 50 stay with the
+        letting (§ 20 Abs. 8 EStG); in a business all of it is its profit."""
+        txs = [self.life()[0], (7, "kk", date(2026, 12, 30), 12.34, {"cat": self.V + "Zinsen Instandhaltungsrücklage", "name": "Verwalter"}),
+               (8, "kk", date(2026, 5, 4), 50.0, {"cat": self.V + "Guthabenzinsen", "name": "Bausparkasse"})]
+        for form, result, kap in (("asset_partnership", 12050.0, 12.34), ("trading_partnership", 12062.34, None)):
+            y = self.tax(txs, form=form)["years"]["2026"]
+            self.assertEqual(y["properties_list"]["Parkweg"]["result"], result, form)
+            self.assertEqual((y["positions"].get("Anlage FE-KAP") or {}).get("amount"), kap, form)
+            self.assertEqual(y["sum_income"], 12062.34, form)
+
+    def test_kept_clean(self):
+        got = core._shape(core.merged_config({"tax": {"penalty_of": {"4": "let", "5": "x", "6": 1, "7": ["let"]}}}))["tax"]["penalty_of"]
+        self.assertEqual(got, {"4": "let"})
+        for junk in ("x", 5, None, []):
+            self.assertEqual(core._shape(core.merged_config({"tax": {"penalty_of": junk}}))["tax"]["penalty_of"], {}, junk)
+        self.assertNotIn("penalty_of", core.export_package(core.merged_config({"tax": {"penalty_of": {"4": "let"}}}))["config"]["tax"])
 
 
 class InvestmentSetup(unittest.TestCase):

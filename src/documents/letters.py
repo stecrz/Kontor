@@ -517,7 +517,9 @@ def charges_statement(c: Dict[str, str], lease: dict, prop: dict, st: dict, row:
                  "Die Vermietung ist nach § 4 Nr. 12 Buchstabe a UStG von der Umsatzsteuer befreit.")
     let.para(notes[-1])
     if structured and no != PREVIEW_SC:                               # (a preview shows the line, it carries nothing)
-        if row["prepaid"]:                       # (what the letter's table deducts: the net and the VAT in the advances)
+        # (what the letter's table deducts: the net and the VAT in the advances -- their sum in BT-113, this in a note, BT-22: tolerated
+        # until 30 June 2030, BMF of 15 October 2026, no. 3)
+        if row["prepaid"]:
             notes.insert(1, "Abzüglich Ihrer Vorauszahlungen: %s netto zuzüglich %s darauf entfallender Umsatzsteuer (%s), zusammen %s."
                          % (euro(round(row["prepaid"] - pv, 2)), euro(pv), _percent(row["rate"]), euro(row["prepaid"])))
         let.w.attach(einvoice.NAME, einvoice.statement(c, lease, row, shares, no, made, due, notes, pay),

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.401 (2026-12-26 12:17)
+- Steuer: Vorfälligkeitsentschädigung je Buchung wählbar – Umschuldung (Schuldzinsen) oder Verkauf
+- Steuer: Zinsen der Erhaltungsrücklage zählen als Kapitalertrag statt als Miete
+
 ## 3.18.400 (2026-12-26 11:44)
 - Entwicklung: Nachtlauf wieder grün – der Test zum laufenden Monat kannte nicht, dass eine Tilgung mit der Schuld endet
 - Entwicklung: Fremde Bausteine der Tests auf GitHub auf feste Stände festgelegt

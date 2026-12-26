@@ -1852,7 +1852,7 @@ anhängen – nie löschen.
   nach seiner letzten Ebene – das überholt „ohne Kategorie unter der Vermietungskategorie keine Zeile“ aus 3.18.238; Tilgung,
   Kauf, Verkauf, Kaution neben Einnahmen und Ausgaben; Umsatzsteuer einer vermögensverwaltenden GbR außerhalb der Äste als
   Vermietung „(allgemein)“; die bei der Immobilie verknüpften Darlehen zählen von selbst als ihre Schuldzinsen, die
-  Vorfälligkeitsentschädigung nicht (bei einem Verkauf Veräußerungskosten). Abgelehnt: eine Kategorie je GbR als Pflichtebene
+  Vorfälligkeitsentschädigung nicht (bei einem Verkauf Veräußerungskosten; seit „Steuer fertigstellen“ nach Wahl je Buchung). Abgelehnt: eine Kategorie je GbR als Pflichtebene
   (der Bereich steht schon im Konto, gleiche Zwecke hätten je Bereich andere Namen) und Umsatzsteuer nach Mietanteil aufteilen
   (geschätzt, und die Erklärung kennt keine Objekte). (umgesetzt in 3.18.247)
 - **Auto-Buchungen: Reihenfolge, ohne Rechenwege und Verlauf** (Nutzer, 2026-12-18): Oben die wartenden bzw. zuletzt gebuchten
@@ -2187,6 +2187,17 @@ anhängen – nie löschen.
     unter Steuer; ausgeschiedene Gesellschafter haben eine Zeile. Plan und Szenarien mit eigener Gesellschafterliste bleiben bei
     ihrer Liste. (umgesetzt in 3.18.376)
 
+- **Steuer fertigstellen** (Auftrag des Nutzers, 2026-12-26: „mit dem Projekt zu einem Abschluss kommen und alle Features implementieren,
+  die noch sinnvoll sind“):
+  - **Vorfälligkeitsentschädigung nach Wahl je Buchung** – selbst entschieden (zurückzunehmen auf Wunsch): „Umschuldung, weiter vermietet“
+    macht sie zu Schuldzinsen des Darlehens (Entgelt für das Kapital, § 9 Abs. 1 S. 3 Nr. 1 EStG; Zeile Schuldzinsen), „Verkauf oder
+    privat“ zählt nicht zur Vermietung (BFH IX R 42/13); bis zur Wahl zählt sie nicht und steht als offen da, weil die Buchung den Grund
+    nicht nennt. Gilt jetzt auch für eine unter einer Kategorie der Immobilie gebuchte – die zählte bisher ungefragt als Kosten. Eine
+    Gesellschaft mit Gewinneinkünften zieht sie immer ab. (umgesetzt in 3.18.401)
+  - **Zinsen der Erhaltungsrücklage sind Kapitalerträge** – selbst entschieden (zurückzunehmen auf Wunsch), statt der früheren Empfehlung
+    „als Miete lassen“: Anlage KAP bzw. FE-KAP (R 21.2 Abs. 2 EStR), nicht im Ergebnis des Objekts. Andere Zinsen unter dem Ast (Verzugszinsen
+    des Mieters, Bausparvertrag für das Objekt) bleiben Vermietung (§ 20 Abs. 8 EStG). Auf der Seite der Investition gehören sie weiter zur
+    Anlage – dort zählt, was sie bringt, nicht die Einkunftsart. (umgesetzt in 3.18.401)
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.
   Ändert „nur `main` auf GitHub“ (2026-11-24): Versionen weiter nur auf `main`, dazu je Sitzung ihr Zweig `claude/…` für Unfertiges.
@@ -2242,10 +2253,6 @@ anhängen – nie löschen.
 - **Basiszinssatz von selbst holen** (für Verzugszinsen in Mahnungen): Er ändert sich zum 1. Januar und 1. Juli; heute steht er als Tabelle im
   Programm (`arrears.BASE_RATES`), der Nachtlauf wird rot, wenn das laufende Halbjahr fehlt. Empfehlung: bei der Tabelle bleiben – zwei Werte im
   Jahr rechtfertigen keinen weiteren Weg nach außen; nur wer lange nicht aktualisiert, bekommt für die neuen Tage keine Zinsen.
-- **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Vorfälligkeitsentschädigung bei einer
-  Umschuldung (die Immobilie bleibt vermietet): dann Werbungskosten; heute nie Schuldzinsen – Empfehlung: Wahl je Buchung wie
-  beim Jahreswechsel. (2) Erträge unter dem Ast, die am Namen Kapitalerträge wären (Zinsen auf die Instandhaltungsrücklage),
-  zählen als Miete der Immobilie; Empfehlung: so lassen (gehören zur Anlage) oder als eigene Zeile.
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp
@@ -2264,9 +2271,13 @@ anhängen – nie löschen.
   § 15a (Wechsel der Nutzung in den zehn Jahren nach dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: die
   Aufteilung als Prozentsatz je Kategorie bzw. Immobilie – erst, wenn ein Fall da ist.
 - Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
-  und 2027 (Kz 39, 83, 50, 37 – heute aus 2025 übernommen, „ungeprüft“; alle übrigen stehen in ELSTERs Anleitung zu 2027 wie
-  2026) und das Vorzeichen von Kz 50/37 (heute negativ). Empfehlung: beim nächsten Formular einmal von Hand am PDF des BMF prüfen
-  und in `vat.FORMS` eintragen.
+  und 2027 (Kz 39, 83, 50, 37 – aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Beide Muster sind
+  veröffentlicht (BMF vom 29.12.2025 und 22.12.2026), aber nicht automatisch abrufbar: Die Seite des BMF verlangt eine Prüfung „kein
+  Roboter“ (nicht umgehen), Nachdrucke sperrt das Netz der Cloud. Was sich belegen ließ: ELSTERs Anleitungen 2026 und 2027 sind
+  im ganzen Abschnitt wortgleich, nennen diese Zeilen aber nicht; ihr Beispiel zur Dauerfristverlängerung nennt weiter die Zeilen des
+  Formulars 2023 (48, 49) und taugt nicht als Beleg; Auszüge einer Suchmaschine aus dem Muster 2026 nennen Zeile 49 für Kz 39 und
+  „in den Zeilen 13 bis 18 enthalten“ bei Kz 50 – das passt zu Kontors Zeilen und Vorzeichen, ist aber kein gesehener Vordruck.
+  Empfehlung: das PDF des BMF einmal im Browser laden und einem Chat geben, dann in `vat.FORMS` eintragen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
   und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung
@@ -2467,12 +2478,14 @@ Fertig, wenn
   Bank aus ihrem Konto in MoneyMoney, Futura eingebettet), Muster und Ablage unter Export/Dokumente steht, ebenso die
   Dauermietrechnung und die Nebenkostenabrechnung (mit Umsatzsteuer zugleich E-Rechnung, ZUGFeRD: Pflicht ab 2027 bei mehr als
   800.000 € Umsatz im Vorjahr, ab 2028 jede Rechnung an Unternehmer, § 27 Abs. 38 UStG), die Mieterhöhung nach Index,
-  Zahlungserinnerung und Mahnung; zu prüfen:
-  das BMF-Schreiben vom 15.10.2026 im Wortlaut (die Vorauszahlungen stehen als Summe im Feld dafür und mit ihrer Steuer im
-  Hinweistext – beide Wege erlaubt es nach DIHK und ZDH; das Original war beim Umsetzen nicht erreichbar);
+  Zahlungserinnerung und Mahnung. Vorauszahlungen in der E-Rechnung stehen als Summe im Feld dafür (BT-113), netto und Steuer im
+  Hinweistext (BT-22): so nennt es Randnummer 3 des BMF-Schreibens vom 15.10.2026 als nicht zu beanstanden, aber nur **bis zum
+  30.6.2030** (gelesen als Auszug der Suchmaschine aus dem PDF des BMF, nicht im Original – die Seite sperrt automatische Abrufe);
+  danach muss die Absetzung strukturiert sein: vorher `einvoice.statement` umstellen;
 - die **Steuer** je Gesellschaft fertig vorbereitet ist: Anlage V je Objekt, Feststellung je Gesellschafter, Voranmeldung und
   Steuerberater-Paket stehen; fehlt: die Zeilen der Anlage FE-V-Objekt 2026, die Kontor als „ungeprüft“ zeigt, am Vordruck prüfen,
-  sobald es ihn gibt (der von 2025 erschien im September 2025);
+  sobald er zu finden ist (am 26.12.2026 nicht im Formularverzeichnis der Finanzverwaltung – dort steht 2025 – und nicht bei
+  FragDenStaat; ELSTERs Anleitung 2026 gliedert die Zeilen genau wie 2025);
 - Tests rechnen auf den Cent gegen handgerechnete Fälle, Zufallswelten im Nachtlauf; nichts Persönliches im Repo.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
