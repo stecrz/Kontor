@@ -71,7 +71,7 @@ import table_text
 import compare
 import valuation
 from decimal import ROUND_HALF_UP, Decimal
-from model import fmt_eur, has_mark, norm_cat
+from model import shown_eur, has_mark, norm_cat
 from report import COMPANY_ROWS, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, position_row
 from llm_local import CATALOG, EMBED, EMBED_CONTEXT, EMBED_IDS, PICTURE_TOKENS, SANDBOXES, SPEECH, Cancelled, LoadMeter, LocalAI, ModelError, StreamError, Stuck, SPEECH_IDS, SPEECH_CONTEXT, MAX_AUDIO, fit, physical_ram
 from llm_local import tuning as model_tuning
@@ -6593,7 +6593,7 @@ class Assistant:
             z = rows_of.get(k)
             n = _row_name(z) if z else k.split("/", 1)[-1]
             return c.replace(" / ", " › ") if c else n if c is None else n + " › " + tr("cf_geschaetzt")
-        mine = [{"label": "%s · %s" % (place(v["row"], v.get("category")), v["month"]), "old_text": fmt_eur(v["own"]), "new_text": fmt_eur(v["new"])} for v in found["values"][:500]] \
+        mine = [{"label": "%s · %s" % (place(v["row"], v.get("category")), v["month"]), "old_text": shown_eur(v["own"]), "new_text": shown_eur(v["new"])} for v in found["values"][:500]] \
             + [{"label": place(r["row"], r.get("category")), "old_text": _plan_rule_text(r["own"]), "new_text": _plan_rule_text(r.get("new"))} for r in found["rules"][:500]]
         card = {"kind": "planrule", "title": title, "sub": "%s · %s" % (area_name, tr("planung")), "rows": old_rows}
         if mine:
@@ -8398,7 +8398,7 @@ def _plan_rule_text(r: Optional[dict]) -> str:
         return tr("standard")
     parts = []
     if r.get("method"):
-        parts.append(tr(_PLAN_METH.get(r["method"], r["method"])) + (" " + fmt_eur(float(r.get("amount") or 0.0)) if r["method"] in ("fix", "yearly_amount") else ""))
+        parts.append(tr(_PLAN_METH.get(r["method"], r["method"])) + (" " + shown_eur(float(r.get("amount") or 0.0)) if r["method"] in ("fix", "yearly_amount") else ""))
     inc = r.get("increase_percent_pa", r.get("increase"))
     if inc is not None:
         parts.append(tr("pk_steig", tr("keine") if float(inc) == 0 else tr("pw_pct_pa", ("%.1f" % float(inc)).replace(".", ","))))

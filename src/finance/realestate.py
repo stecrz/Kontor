@@ -782,7 +782,7 @@ def _irr(cfs: List[float]) -> Optional[float]:
 
 
 def _eur(v: float) -> str:
-    s = "{:,.2f}".format(v).replace(",", "X").replace(".", ",").replace("X", ".")
+    s = "{:,.2f}".format(v).replace(",", "X").replace(".", ",").replace("X", ".").replace("-", "\u2212")
     return s
 
 

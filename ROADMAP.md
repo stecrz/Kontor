@@ -2301,6 +2301,11 @@ anhängen – nie löschen.
   folgt jeder Eingabe. (3) Was sich nicht speichern lässt, bleibt stehen und hält das Szenario fest, bis es stimmt oder zurückgenommen
   ist. (4) Anderswo inzwischen geändert: abgelehnt statt überschrieben. (5) Die Darlehenskonten der anderen Szenarien bleiben beim
   Speichern erhalten (bisher zählten nur die Namen des offenen).
+- **Echtes Minus „−“ für Beträge** (Nutzer, 2026-12-26: Reste der Oberfläche einheitlich machen; umgesetzt in 3.18.409): Beträge
+  und Zahlen auf der Seite und in den Meldungen zeigen „−“ wie die Prozente schon. Eingelesen werden „-“, „−“ und „–“, die Suche findet
+  mit jedem dasselbe. Selbst entschieden (zurückzunehmen auf Wunsch): Beim Kopieren aus der Seite wird daraus „-“, damit Excel und
+  Numbers eine Zahl erkennen (mit „−“ bliebe es Text); Excel-Dateien enthalten ohnehin Zahlen. Den Bindestrich behalten die Texte, die
+  nach MoneyMoney geschrieben werden (unverändert, sonst fände Kontor seine eigenen Buchungen anders vor), und die Briefe und PDFs.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
@@ -2557,7 +2562,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   nicht“) – ein falscher Schlüssel sieht gleich aus. (Jede andere Datei wird beiseitegelegt, Kontor macht ohne sie weiter.)
 - Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
   Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
-- Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
 - Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
   weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden
   Teil mit Apples Python. Empfehlung: so lassen, bis die Befehle an Kontors eigenes Python weiterreichen.

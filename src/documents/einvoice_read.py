@@ -601,7 +601,7 @@ def _figure(s: str) -> str:
     """An amount ("-1190.00") as the user's language writes it."""
     whole, _, cents = s.lstrip("-").partition(".")
     text = "{:,}".format(int(whole or 0)) + "." + (cents + "00")[:max(2, len(cents))]
-    return ("-" if s.startswith("-") else "") + (text if lang() == "en" else text.replace(",", "\0").replace(".", ",").replace("\0", "."))
+    return ("\u2212" if s.startswith("-") else "") + (text if lang() == "en" else text.replace(",", "\0").replace(".", ",").replace("\0", "."))
 
 
 def problem_texts(problems: List[List[str]]) -> List[str]:

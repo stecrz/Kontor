@@ -34,7 +34,7 @@ import category_rules  # noqa: E402
 import updates  # noqa: E402
 import changelog  # noqa: E402
 from service import App, make_handler  # noqa: E402
-from model import TAG_RE, Ledger, accounts_from_export, fmt_eur, tx_from_export  # noqa: E402
+from model import TAG_RE, Ledger, accounts_from_export, shown_eur, tx_from_export  # noqa: E402
 from storage import Store  # noqa: E402
 from fixtures import new_store  # noqa: E402
 from tax import build_tax  # noqa: E402
@@ -762,7 +762,7 @@ class CoreTests(unittest.TestCase):
         # the plain-text log holds no amounts, payees, purposes or account names of the bookings
         logtext = "\n".join(cm.output)
         for p in res["proposals"]:
-            self.assertNotIn(p["text"], logtext); self.assertNotIn(fmt_eur(p["amount"]), logtext)
+            self.assertNotIn(p["text"], logtext); self.assertNotIn(shown_eur(p["amount"]), logtext)
         self.assertNotIn("Verkäuferdarlehen", logtext); self.assertNotIn("€", logtext)
         vd = [a for a in MockBridge.state["accounts"] if a["name"] == "Verkäuferdarlehen"][0]["balance"][0][0]
         self.assertEqual(vd, -1200000.0)
@@ -1184,6 +1184,7 @@ class TransactionSearchTests(unittest.TestCase):
             self.assertEqual(T(q), [("any", [("text", "amazon"), ("text", "ebay")])], q)
         self.assertEqual(T('"x | y" | z'), [("any", [("text", "x | y"), ("text", "z")])])
         self.assertEqual(T("-75 -12,50 - x -"), [("amount", ("-", 75.0)), ("amount", ("-", 12.5)), ("text", "-"), ("text", "x"), ("text", "-")])
+        self.assertEqual(T("\u221275 \u221212,50 \u2212x"), [("amount", ("-", 75.0)), ("amount", ("-", 12.5)), ("text", "\u2212x")])          # (the minus as the page shows it, pasted)
         self.assertEqual(T("| a |"), [("text", "a")]); self.assertEqual(T("-2026-4711"), [("text", "-2026-4711")])
         self.assertEqual(T("75|-80"), [("any", [("number", ("75", 75.0)), ("amount", ("-", 80.0))])])
         self.assertFalse(fits(T("amazon -prime"), "amazon prime", "", -5.0)); self.assertTrue(fits(T("amazon -prime"), "amazon marketplace", "", -5.0))
@@ -3129,7 +3130,7 @@ class AppTests(_AppBase):
         kat = categorize.load(self.store)
         self.assertEqual((kat["assignment"], kat["conflicts"]), ({}, {}))
         note = ("Kategorisieren: 3 wartende Zuordnungen nicht eingetragen – die Umsätze sind in MoneyMoney inzwischen andere oder nicht mehr da "
-                "(Eisenkrause, 20.10.2026, %s; Zangenmeier, 21.10.2026, %s; Hobelhaus, 23.10.2026, %s). Bitte neu zuordnen." % (fmt_eur(-80.0), fmt_eur(-35.5), fmt_eur(-7.0)))
+                "(Eisenkrause, 20.10.2026, %s; Zangenmeier, 21.10.2026, %s; Hobelhaus, 23.10.2026, %s). Bitte neu zuordnen." % (shown_eur(-80.0), shown_eur(-35.5), shown_eur(-7.0)))
         self.assertEqual([w for w in res["warnings"] if "Kategorisieren" in w], [note])
         self.assertIn(note, self.store.load("state.json")["last_run"]["warnings"])
         self.assertIn(note, self.call("/api/status")[1]["last_result"]["warnings"])
@@ -3185,7 +3186,7 @@ class AppTests(_AppBase):
         self.app.flush_pending_categories()
         self.assertEqual((len(sets()), categorize.load(self.store)["assignment"]), (n, {}))
         self.assertEqual(self.app.category_notes, ["Kategorisieren: 1 wartende Zuordnung nicht eingetragen – der Umsatz ist in MoneyMoney inzwischen ein anderer "
-                                                   "oder nicht mehr da (Leimladen, 24.10.2026, %s). Bitte neu zuordnen." % fmt_eur(-9.0)])
+                                                   "oder nicht mehr da (Leimladen, 24.10.2026, %s). Bitte neu zuordnen." % shown_eur(-9.0)])
         self.app.category_notes = []                         # (asked directly here, not by a sync: not carried on below)
         raw[e].update(name="Leimladen", amount=-9.0)
         # on an account kept in another currency the note names the amount in it, not in euros
@@ -3199,7 +3200,7 @@ class AppTests(_AppBase):
         raw[g].update(name="Tool Shed")
         self.app.flush_pending_categories()
         self.assertEqual(self.app.category_notes, ["Kategorisieren: 1 wartende Zuordnung nicht eingetragen – der Umsatz ist in MoneyMoney inzwischen ein anderer "
-                                                   "oder nicht mehr da (Hardware Store, 26.10.2026, -81,00 USD). Bitte neu zuordnen."])
+                                                   "oder nicht mehr da (Hardware Store, 26.10.2026, −81,00 USD). Bitte neu zuordnen."])
         self.app.category_notes = []
         # Kontor's log holds the transaction too: its category under c's number is not Kontor's own for another transaction there --
         # not to take back, and not replaced without your answer
@@ -6460,7 +6461,7 @@ class AxisLabelTests(unittest.TestCase):
         src = open(os.path.join(root, "web", "app.js"), encoding="utf-8").read()
         fk = src[src.index("const Fk = "):src.index("// short amounts in charts")]
         ticks = src[src.index("function niceTicks("):src.index("// What is open")]
-        js = ("const LOCALE = 'de-DE', U = {tsd_kurz: 'T', mio_kurz: 'M', mrd_kurz: 'Mrd'}, t = k => U[k], F0 = v => Math.round(v).toLocaleString(LOCALE);\n"
+        js = ("const LOCALE = 'de-DE', U = {tsd_kurz: 'T', mio_kurz: 'M', mrd_kurz: 'Mrd'}, t = k => U[k], NF = (v, o) => (+v).toLocaleString(LOCALE, o).replace(/^-/, '−'), F0 = v => NF(Math.round(v));\n"
               + fk + ticks + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
               "\nconsole.log(JSON.stringify(cases.map(([a, b, n, least]) => { const ts = niceTicks(a, b, n, least), ref = Math.max(...ts.map(Math.abs));"
               "\n  return [ts, ts.map(v => Fk(v, ref))]; })));")
@@ -6471,7 +6472,7 @@ class AxisLabelTests(unittest.TestCase):
 
     @staticmethod
     def said(label):
-        m = re.match(r"^(-?[\d.,]+)(T|M|Mrd)?$", label)
+        m = re.match(r"^(-?[\d.,]+)(T|M|Mrd)?$", label.replace("\u2212", "-"))
         return float(m.group(1).replace(".", "").replace(",", ".")) * {"T": 1e3, "M": 1e6, "Mrd": 1e9, None: 1}[m.group(2)]
 
     def test_lines_where_the_labels_say(self):
@@ -6510,7 +6511,7 @@ class FlowAmountTests(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         src = open(os.path.join(root, "web", "app.js"), encoding="utf-8").read()
         fs = src[src.index("// short amounts in charts"):src.index("// ticks of an axis as [tick, largest tick]")]
-        f0 = src[src.index("const fmt0 = "):src.index("const fmt0 = ") + 90].split("\n")[0] + "\n" + src[src.index("const F0 = "):].split("\n")[0]
+        f0 = src[src.index("const NF = "):src.index("// (what rounds to nothing is 0")] + "\n" + src[src.index("const F0 = "):].split("\n")[0]
         js = ("const LOCALE = 'de-DE', U = {tsd_kurz: 'T', mio_kurz: 'M', mrd_kurz: 'Mrd'}, t = k => U[k];\n" + f0 + "\n"
               + fs + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
               "\nconsole.log(JSON.stringify(cases.map(([v, big]) => cfFlowAmt(v, big))));")
@@ -6522,7 +6523,7 @@ class FlowAmountTests(unittest.TestCase):
     def test_short_only_where_it_saves_room(self):
         cases = [(420, 250000), (-420, 250000), (999.4, 250000), (999.6, 250000), (1020, 250000), (1111, 250000), (17400, 250000),
                  (123456, 250000), (2500000, 2500000), (420, 80000), (17400, 80000), (0.4, 250000), (0, 250000)]
-        self.assertEqual(self.run_js(cases), ["420", "-420", "999", "1T", "1T", "1,1T", "17,4T", "123T", "2,5M", "420", "17.400", "0", "0"])
+        self.assertEqual(self.run_js(cases), ["420", "−420", "999", "1T", "1T", "1,1T", "17,4T", "123T", "2,5M", "420", "17.400", "0", "0"])
 
     def test_any_amount(self):
         import random
@@ -6532,12 +6533,12 @@ class FlowAmountTests(unittest.TestCase):
             big = 10 ** (rnd.random() * 9)
             cases.append([round(rnd.choice([1, -1]) * big * rnd.random() ** rnd.choice([1, 3, 8]), 2), big])
         for (v, big), lab in zip(cases, self.run_js(cases)):
-            m = re.match(r"^(-?[\d.,]+)(T|M|Mrd)?$", lab)
+            m = re.match(r"^(-?[\d.,]+)(T|M|Mrd)?$", lab.replace("\u2212", "-"))
             self.assertTrue(m, (v, big, lab))
             num = float(m.group(1).replace(".", "").replace(",", "."))
             if abs(v) < 999.5 or big < 1e5:          # whole euros: exact to the euro (half away from zero; nothing is 0, never -0)
                 whole = __import__("math").floor(abs(v) + 0.5) * (1 if v > 0 else -1) if abs(v) >= 0.5 else 0
-                self.assertEqual((m.group(2), num, lab.startswith("-")), (None, whole, whole < 0), (v, big, lab))
+                self.assertEqual((m.group(2), num, lab.startswith("−")), (None, whole, whole < 0), (v, big, lab))
             else:                                    # shortened: never below 1 of its unit, said within its last digit
                 self.assertGreaterEqual(abs(num), 1, (v, big, lab))
                 said = num * {"T": 1e3, "M": 1e6, "Mrd": 1e9}[m.group(2)]
@@ -10116,7 +10117,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(got[0][1:], ["+5.000 €", "15.000 € · Geldfluss +2.000 € · Wert +3.000 €"])
                 self.assertEqual(got[1][1], "+7.200 €"); self.assertTrue(got[1][2].startswith("107.200 €"))
                 self.assertEqual(got[2][1], "unbekannt"); self.assertEqual(got[2][2], "93.000 €")
-                self.assertEqual(got[3][1:], ["-1.000 €", "-6.000 € · neu aufgenommen 1.000 €"])
+                self.assertEqual(got[3][1:], ["−1.000 €", "−6.000 € · neu aufgenommen 1.000 €"])
                 # the asset structure: a year before only where it is known; new or unknown: nothing, unchanged: ±0 %
                 pg.hover("#ov-comp .ov-tile >> nth=1"); pg.wait_for_timeout(100)
                 tiles = pg.evaluate("[...document.querySelectorAll('#ov-comp .ov-tile')].map(g => [...g.querySelectorAll('text')].map(x => x.textContent).join(' '))")
@@ -10944,7 +10945,7 @@ class BrowserTest(unittest.TestCase):
                 # the total row of the heat map: all categories of the expenses as one chip, with those without a category, outgoing only
                 pg.click("#nav a[href='#cashflow']"); pg.wait_for_selector("#cf-heat .cf-heat-n.tot")
                 pg.click("#cf-heat .cf-heat-sep ~ .cf-heat-c[data-hr] >> nth=11"); pg.wait_for_selector("#drawer.open #cftx-page")
-                self.assertTrue(all(v.startswith("-") for v in pg.eval_on_selector_all("#drawer tbody td.num", "e => e.map(x => x.textContent.trim())")))     # outgoing only
+                self.assertTrue(all(v.startswith("\u2212") for v in pg.eval_on_selector_all("#drawer tbody td.num", "e => e.map(x => x.textContent.trim())")))     # outgoing only
                 pg.click("#cftx-page"); pg.wait_for_selector("#uf-von", state="attached")
                 self.assertEqual(len(pg.query_selector_all("#uf-f-kats .chip")), 1); self.assertIn("Ausgaben gesamt", pg.eval_on_selector("#uf-f-kats .chip", "e => e.textContent"))
                 self.assertTrue(all(a < 0 for a in pg.evaluate("UMS.transactions.map(u => u.amount)")))
@@ -11013,7 +11014,7 @@ class BrowserTest(unittest.TestCase):
                 old(); pg.fill("#uf-min", "-100"); pg.keyboard.press("Enter")          # across 0: both sides
                 until(pg, ("S.uf.min === '-100' && +S.uf.max === %r" % hi) + fresh)
                 fit = [(a, c) for a, c in every if -10000 <= round(a * 100) <= round(hi * 100)]
-                self.assertEqual((pg.evaluate("UMS.hits"), said(), marked()), (len(fit), "-100 – %s €" % fmt[1], [""]))
+                self.assertEqual((pg.evaluate("UMS.hits"), said(), marked()), (len(fit), "\u2212100 – %s €" % fmt[1], [""]))
                 self.assertTrue(pg.evaluate("UMS.transactions.some(u => u.amount < 0) && UMS.transactions.every(u => u.amount >= -100)"))
                 pg.keyboard.press("Escape"); pg.click("#uf-chip-x")
                 until(pg, "S.uf.min === '' && S.uf.max === '' && document.querySelector('#uf-f-amount .fpop-v').textContent.trim() === 'Alle Beträge'")
@@ -11122,13 +11123,13 @@ class BrowserTest(unittest.TestCase):
                 got = pg.evaluate("api('/api/categories/positions').then(d => d.categories.filter(c => ['Umbuchung', 'Lebensmittel'].includes(c.path)).map(c => [c.path, c.in_12m, c.out_12m, FS0(c.in_12m, ''), FS0(c.out_12m, ''), F(c.in_12m), F(c.out_12m)]))")
                 fig = {x[0]: x[1:] for x in got}; u, food = fig["Umbuchung"], fig["Lebensmittel"]
                 self.assertTrue(u[0] > 0 > u[1] and food[0] == 0 > food[1], fig)
-                self.assertTrue(u[2].startswith("+") and u[3].startswith("-"), u)
+                self.assertTrue(u[2].startswith("+") and u[3].startswith("\u2212"), u)
                 self.assertEqual(twelve[0], [["in", u[2], "kp-tx pos", "Einnahmen"], ["out", u[3], "kp-tx neg", "Ausgaben"]])
                 self.assertEqual(twelve[1], twelve[2])                    # two figures, the row as high as one with one
                 self.assertEqual(twelve[3], [["out", food[3]]])          # nothing came in: the expenses alone
                 for way, head, sign, total in (("in", "Umbuchung · Einnahmen", 1, u[4]), ("out", "Umbuchung · Ausgaben", -1, u[5])):
                     pg.click(".kp-table tr[data-p='Umbuchung'] a.kp-tx[data-tx='%s']" % way); until(pg, "document.querySelector('#drawer.open h2') && document.querySelector('#drawer h2').textContent === %s && document.querySelector('#drawer tbody tr')" % json.dumps(head))
-                    amts = pg.evaluate("[...document.querySelectorAll('#drawer .dr-tx td.num')].map(td => parseFloat(td.textContent.replace(/\\./g, '').replace(',', '.')))")
+                    amts = pg.evaluate("[...document.querySelectorAll('#drawer .dr-tx td.num')].map(td => parseFloat(td.textContent.replace(/\\./g, '').replace(',', '.').replace('−', '-')))")
                     self.assertTrue(amts and all(a * sign > 0 for a in amts), (way, amts))
                     self.assertIn(total, pg.inner_text("#drawer .note"))          # their sum: the figure, to the cent
                     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
@@ -11665,7 +11666,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.eval_on_selector_all(".im-cmp tbody td.tipped.num", "a => a.map(x => [x.innerText.trim(), x.dataset.tip])"),          # (the note went with the copy)
                                  [["1.500.000 €", "Exposé vom Mai"], ["1.650.000 €", "Exposé vom Mai"]])
                 # the assumptions as the calculation read them: an appreciation left empty is its default, as in the sensitivity
-                num = lambda x: float(x.replace("%", "").replace("\u00a0", "").strip().replace(".", "").replace(",", "."))
+                num = lambda x: float(x.replace("\u2212", "-").replace("%", "").replace("\u00a0", "").strip().replace(".", "").replace(",", "."))
                 ap = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Wertentwicklung p. a.')")
                 ap_base = pg.evaluate("[...document.querySelectorAll('.im-sens tr')].find(r => r.cells[0].innerText.startsWith('Wertentwicklung')).querySelector('td.base .small').innerText")
                 self.assertEqual(num(ap[2]), num(ap_base))
@@ -11863,7 +11864,7 @@ class BrowserTest(unittest.TestCase):
                     self.assertEqual(pg.evaluate("document.querySelector('#loans .item').open"), was)
                     self.assertEqual(pg.inner_text("#drawer .note"), "3 gebucht")          # (none in MoneyMoney named: no way to the page)
                     rows = pg.eval_on_selector_all("#drawer tbody tr", "rs => rs.map(r => [r.cells[0].textContent, [...r.querySelectorAll('.tag')].map(x => x.textContent).join(), r.cells[2].textContent])")
-                    self.assertEqual(rows, [["30.04.2026", "", "-100,00"], ["31.03.2026", "von Hand", "500,00"], ["01.03.2026", "vorgeschlagen", "400,00"]])
+                    self.assertEqual(rows, [["30.04.2026", "", "−100,00"], ["31.03.2026", "von Hand", "500,00"], ["01.03.2026", "vorgeschlagen", "400,00"]])
                     pg.click("#loans .item .pv-booked"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
                     pg.evaluate("""() => rulesPreviewShow(document.querySelector('#main'), {preview: [{kind: 'loans', i: 0, bookings: 0, booked: 0, booked_items: []}]})""")
                     self.assertIsNone(pg.query_selector("#loans .item .pv-booked"))
@@ -12519,7 +12520,7 @@ class DoubtsBrowserTest(unittest.TestCase):
                 until(pg, "(%s) === 'tx:%d' && !document.querySelector('#drawer').textContent.includes(t('wird_geladen'))" % (shown, m))
                 text = pg.inner_text("#drawer")
                 self.assertEqual(pg.inner_text("#drawer h2"), "Metzgerei Eiche")
-                for part in ("20.03.2026", "Einkauf Filiale Nord", "Wohnen › Miete", "-6,50"):
+                for part in ("20.03.2026", "Einkauf Filiale Nord", "Wohnen › Miete", "−6,50"):
                     self.assertIn(part, text)
                 self.assertTrue(pg.evaluate("document.querySelector(%r).classList.contains('dr-src')" % row(m)))          # its row marked, whole
                 # the page drawn anew behind it (a sync, a category entered in it): the panel stays, its row marked again
@@ -12635,7 +12636,7 @@ class CompanyValueBrowserTest(unittest.TestCase):
                 self.assertIn("Soll", standard)
                 # EBITDA x multiple: the multiple with its day, typed as a German types it; the loose booking stops it
                 pg.select_option(card + ".c-fw", "ebitda"); pg.fill(card + ".fw-x", "14; 2026-07-01: 15,5")
-                until(pg, line + ".includes('1 Umsatz ohne Kategorie (-2.310,50 €)')")
+                until(pg, line + ".includes('1 Umsatz ohne Kategorie (−2.310,50 €)')")
                 self.assertNotIn("Soll", pg.evaluate(line))
                 self.assertIn("Wert unbekannt", pg.inner_text(card + "summary .r-pv"))
                 pg.click(card + ".fw-open"); pg.wait_for_selector("#fw-ids")
@@ -12655,7 +12656,7 @@ class CompanyValueBrowserTest(unittest.TestCase):
                 until(pg, line + ".includes(%s)" % json.dumps(eur(round(value * 0.4, 2))))
                 pg.click(card + ".fw-open"); pg.wait_for_selector("#drawer .fw-end")
                 text = pg.inner_text("#drawer")
-                for x in ("102.089,50", "-12.000,00", "90.089,50", "× 15,5", "1.396.387,25", eur(value), "× 40 %", eur(round(value * 0.4, 2)), "Nicht enthalten", "11/2025 bis 10/2026", "Stand 04.11.2026"):
+                for x in ("102.089,50", "−12.000,00", "90.089,50", "× 15,5", "1.396.387,25", eur(value), "× 40 %", eur(round(value * 0.4, 2)), "Nicht enthalten", "11/2025 bis 10/2026", "Stand 04.11.2026"):
                     self.assertIn(x, text)
                 pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
                 # its source: always the books, which have no twelve months here -- said, no value; an adjustment for one source only; both back
@@ -12684,7 +12685,7 @@ class CompanyValueBrowserTest(unittest.TestCase):
                 until(pg, "document.querySelector('#save-rules').disabled")
                 # drawn anew from what was saved: the same form, nothing to save
                 pg.goto("http://127.0.0.1:%d/#log" % port); pg.goto("http://127.0.0.1:%d/#accounts/rules" % port); pg.wait_for_selector(".co-card .fw-open", state="attached")
-                self.assertEqual((pg.input_value(card + ".fw-x"), pg.input_value(card + ".a-amount"), pg.is_disabled("#save-rules")), ("14; 2026-07-01: 15,5", "-12.000", True))
+                self.assertEqual((pg.input_value(card + ".fw-x"), pg.input_value(card + ".a-amount"), pg.is_disabled("#save-rules")), ("14; 2026-07-01: 15,5", "\u221212.000", True))
                 # booked: only the difference, with how the value came about in its text
                 app.do_run(False, True)
                 mine = [t for t in MockBridge.state["txs"] if t["accountUuid"] == F.uid("priv.bet.ga") and "#kontor-wert" in t["purpose"]]
@@ -13097,11 +13098,11 @@ class JumpsInTheChart(unittest.TestCase):
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg); quiet(pg)
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uc-svg path"); quiet(pg)
                 self.assertEqual(pg.evaluate(marks), [1, ["ab hier mit Verkäuferdarlehen"]])
-                self.assertIn("mit Verkäuferdarlehen: -1.250.000,00 €", pg.get_attribute("#uc-svg", "aria-label"))
+                self.assertIn("mit Verkäuferdarlehen: −1.250.000,00 €", pg.get_attribute("#uc-svg", "aria-label"))
                 # the pointer near it: that day, the balance, which account and how much; the label gives way meanwhile
                 at = pg.evaluate("(() => { const s = document.querySelector('#uc-svg').getBoundingClientRect(); return [s.left + +document.querySelector('.uc-beg').getAttribute('x1') + 3, s.top + 60]; })()")
                 pg.mouse.move(*at); said = pg.eval_on_selector_all(".uc-hover text", "ts => ts.map(x => x.textContent)")
-                self.assertEqual(said[1:], ["ab hier mit Verkäuferdarlehen: -1.250.000,00 €"]); self.assertTrue(said[0].startswith("20.11.2025: "), said)
+                self.assertEqual(said[1:], ["ab hier mit Verkäuferdarlehen: −1.250.000,00 €"]); self.assertTrue(said[0].startswith("20.11.2025: "), said)
                 self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.uc-beg-t')).opacity"), "0")
                 pg.mouse.move(at[0] + 90, at[1]); self.assertEqual(len(pg.eval_on_selector_all(".uc-hover text", "ts => ts.map(x => x.textContent)")), 1)
                 pg.mouse.move(5, 5); self.assertEqual(pg.evaluate("[document.querySelector('.uc-hover').innerHTML, getComputedStyle(document.querySelector('.uc-beg-t')).opacity]"), ["", "1"])
@@ -13166,7 +13167,7 @@ class BookingsInGroups(unittest.TestCase):
                 got = pg.evaluate(self.LOOK)          # 24 bookings of the loan folded: 12 × 1000.10 − 12 × 400.05; mirrored ones and four adjustments alone
                 self.assertEqual({k: got[k] for k in ("groups", "rows", "shown", "open", "sum", "box", "n")},
                                  {"groups": 1, "rows": 24, "shown": 0, "open": "false", "sum": "7.200,60", "box": True, "n": "34"}, got)
-                self.assertIn("24 Buchungen", got["text"]); self.assertIn("12.001,20", got["text"]); self.assertIn("-4.800,60", got["text"]); self.assertIn("Darlehen › Tilgung", got["text"])
+                self.assertIn("24 Buchungen", got["text"]); self.assertIn("12.001,20", got["text"]); self.assertIn("−4.800,60", got["text"]); self.assertIn("Darlehen › Tilgung", got["text"])
                 self.assertEqual(pg.evaluate("document.querySelectorAll(\".bk-made tr.bk-g\").length"), 1)
                 # unfolded with the keyboard; one left out: the box a dash, the sum of the ticked ones, still open after the list is worked out anew
                 pg.focus(".bk-g .disc"); pg.keyboard.press("Enter")
@@ -15955,13 +15956,13 @@ class PlanningBrowserTest(unittest.TestCase):
                 pg.evaluate("plan({row: 'expenses/Wohnen', month: '%s', value: -2000})" % pm[1])
                 until(pg, "(((B().plan.rows || {})['expenses/Wohnen'] || {}).amounts || {})['%s'] === -2000 && !!document.querySelector('%s')" % (pm[1], cell.replace("'", "\\'")))
                 self.assertNotIn("ov", pg.get_attribute(cell, "class").split())
-                self.assertIn("-2.000,00", pg.get_attribute(cell, "data-tip")); self.assertIn("zählt nicht", pg.get_attribute(cell, "data-tip"))
+                self.assertIn("−2.000,00", pg.get_attribute(cell, "data-tip")); self.assertIn("zählt nicht", pg.get_attribute(cell, "data-tip"))
                 pg.evaluate("plan({row: 'expenses/Wohnen', month: '%s', value: ''})" % pm[1])
                 until(pg, "!((B().plan.rows || {})['expenses/Wohnen'] || {}).amounts")
                 # a planning model above it: asked first -- kept
                 pg.mouse.move(0, 0)
                 pg.click("#p_model button[data-m='prev_year']"); pg.wait_for_selector(".dlg .pk-list")
-                self.assertIn("-1.600,00", pg.inner_text(".dlg")); self.assertNotIn("defaults", stored())
+                self.assertIn("−1.600,00", pg.inner_text(".dlg")); self.assertNotIn("defaults", stored())
                 pg.click(".dlg button[data-v='keep']")
                 until(pg, "B().plan.model === 'prev_year' && document.querySelector('#p_model button.on').dataset.m === 'prev_year'")
                 self.assertEqual(stored()["rows"]["expenses/Wohnen"]["categories"][cat]["amounts"], {pm[1]: -1600.0})
@@ -16018,7 +16019,7 @@ class PlanningBrowserTest(unittest.TestCase):
         app.do_run(False, True)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        num = lambda x: float(x.strip().split("\n")[0].replace(".", "").replace(",", "."))
+        num = lambda x: float(x.strip().replace("\u2212", "-").split("\n")[0].replace(".", "").replace(",", "."))
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()
@@ -16038,7 +16039,7 @@ class PlanningBrowserTest(unittest.TestCase):
                 td = lambda row, mk: '.cf-tbl:not(.cf-names) tr[data-key="expenses/%s"]:not([data-cat]) td[data-month="%s"]' % (row, mk)
                 row = "Versicherungen"
                 self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (0.0, -320.0))
-                self.assertIn("Plan: -320,00 · gebucht: 0,00 · noch offen: -320,00", pg.get_attribute(td(row, run), "data-tip"))
+                self.assertIn("Plan: −320,00 · gebucht: 0,00 · noch offen: −320,00", pg.get_attribute(td(row, run), "data-tip"))
                 bank = lambda: pg.evaluate("[B().cashflow.sums['%s'].bank, B().cashflow.sums['%s'].bank, B().cashflow.sums['%s'].bank]" % (cur, run, pm[-1]))
                 now, end, last = bank()
                 # the year: what the month is expected to come to, once
@@ -16054,22 +16055,22 @@ class PlanningBrowserTest(unittest.TestCase):
                 booked(True); app.do_run(False, True); app.rebuild_report(wait=True, grund="Zahlungen"); pg.evaluate("loadAll().then(() => route())")
                 until(pg, "B().cashflow.sums['%s'].bank !== %r" % (cur, now))
                 self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (-320.0, -320.0))
-                self.assertIn("gebucht: -320,00 · noch offen: 0,00", pg.get_attribute(td(row, run), "data-tip"))
+                self.assertIn("gebucht: −320,00 · noch offen: 0,00", pg.get_attribute(td(row, run), "data-tip"))
                 self.assertAlmostEqual(bank()[0], now + sum(t["amount"] for t in late), 2); self.assertEqual(bank()[1:], [end, last])
                 # still yours to change: the field starts with the plan, the value is kept under its month; what is booked beside it stays
                 pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input")
-                self.assertEqual(pg.input_value(td(row, run) + " input"), "-320,00")
+                self.assertEqual(pg.input_value(td(row, run) + " input"), "−320,00")
                 pg.fill(td(row, run) + " input", "-500"); pg.press(td(row, run) + " input", "Enter")
                 until(pg, "(e => e && e.classList.contains('ov'))(document.querySelector('%s'))" % td(row, run))
                 self.assertEqual(stored()["expenses/" + row]["amounts"], {cur: -500.0})
                 self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (-320.0, -500.0))
                 self.assertAlmostEqual(bank()[1], end - 180.0, 2)
                 # less than what is booked: what is booked counts; the field still shows the plan
-                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input"); self.assertEqual(pg.input_value(td(row, run) + " input"), "-500,00")
+                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input"); self.assertEqual(pg.input_value(td(row, run) + " input"), "−500,00")
                 pg.fill(td(row, run) + " input", "-100"); pg.press(td(row, run) + " input", "Enter")
-                until(pg, "(e => e && (e.dataset.plan || '').startsWith('-100'))(document.querySelector('%s'))" % td(row, run))
+                until(pg, "(e => e && (e.dataset.plan || '').startsWith('\u2212100'))(document.querySelector('%s'))" % td(row, run))
                 self.assertEqual(num(pg.inner_text(td(row, run))), -320.0); self.assertIn("Gebucht ist mehr als geplant", pg.get_attribute(td(row, run), "data-tip"))
-                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input"); self.assertEqual(pg.input_value(td(row, run) + " input"), "-100,00")
+                pg.dblclick(td(row, run)); pg.wait_for_selector(td(row, run) + " input"); self.assertEqual(pg.input_value(td(row, run) + " input"), "−100,00")
                 pg.fill(td(row, run) + " input", ""); pg.press(td(row, run) + " input", "Enter")
                 until(pg, "!(B().plan.rows || {})['expenses/%s']" % row); self.assertEqual(bank()[1:], [end, last])
                 # an event in it: chosen from the months, in the column of the month as planned
@@ -16168,7 +16169,7 @@ class PlanningBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.eval_on_selector_all(".ev-row[data-id]:not([data-id=''])", "e => e.map(x => [x.dataset.id, x.querySelector('.ev-text').value, !!x.querySelector('.ev-del')]).sort()"),
                                  [["e1", "Erbe", True], ["e2", "Dach", True]])
                 own = pg.eval_on_selector_all("#plan-error-own .item", "e => e.map(x => [x.querySelector('.own-del').dataset.m, x.querySelector('.num').textContent, x.textContent.includes('Wohnen')])")
-                self.assertEqual(own, [[pm[3], "-12.345,00", True], [pm[2], "-950,00", True]])              # the largest first
+                self.assertEqual(own, [[pm[3], "−12.345,00", True], [pm[2], "−950,00", True]])              # the largest first
                 self.assertEqual(pg.inner_text("#plan-error-own .own-del"), "Löschen")
                 # the overview names it among its notes and leads here (not to the bookings)
                 pg.evaluate("location.hash = '#overview'"); until(pg, "S.tab === 'overview' && [...document.querySelectorAll('#main a[href=\"#planning\"]')].some(a => a.textContent.includes('Planung: Mit deinen Einstellungen'))")
@@ -16424,7 +16425,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                                                           ["sub", "Summe", ""], ["sec", "Alpha GbR", ""], ["", "Parkweg", "Immobilie"]])
                 whole = lambda v: pg.evaluate("v => F0(v)", v)
                 self.assertGreater(park["returned"], 0)
-                self.assertEqual(table[5][3:], ["unbekannt", whole(park["returned"]), "1.500.000", "-1.200.000", "300.000", "unbekannt", "–", "–"])    # no payment for the purchase in the data: what went in is not known
+                self.assertEqual(table[5][3:], ["unbekannt", whole(park["returned"]), "1.500.000", "−1.200.000", "300.000", "unbekannt", "–", "–"])    # no payment for the purchase in the data: what went in is not known
                 shown = lambda v, zero="–": "unbekannt" if v is None else whole(v) if round(v) else zero
                 for row, i in zip([r for r in table if not r[0]], ds["investments"]):       # ... each row: what its account says
                     self.assertEqual(row[1], i["name"])
@@ -16441,7 +16442,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # a known result as it is written: times with two places, the return with one, a gain green, a loss red
                 self.assertEqual(pg.evaluate("[invTimes(1.2), invTimes(null), invRate(7.34), invRate(null)]"), ["1,20×", "–", "7,3 %", "–"])
                 self.assertEqual(pg.evaluate("[invNum(1234.4, true), invNum(-1234.4, true), invNum(1234.4), invNum(0), invNum(null)].map(h => { const d = document.createElement('table'); d.innerHTML = '<tr>' + h + '</tr>'; const c = d.querySelector('td'); return [c.className, c.innerText || c.textContent]; })"),
-                                 [["num pos", "1.234"], ["num neg", "-1.234"], ["num", "1.234"], ["num", "–"], ["num muted", "unbekannt"]])
+                                 [["num pos", "1.234"], ["num neg", "−1.234"], ["num", "1.234"], ["num", "–"], ["num muted", "unbekannt"]])
                 self.assertTrue(pg.query_selector("#im-new"))                             # the way to a new one: above the list
                 # the property's account: its tab "Ergebnis" -- the same figures, year by year; what is unknown says why
                 pg.click(".inv-list a >> text=Parkweg"); pg.wait_for_selector(".inv-table")
@@ -16453,10 +16454,10 @@ class PageLogicBrowserTest(unittest.TestCase):
                                              "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
                 self.assertEqual(acc["Erträge"][0], whole(park["lines"]["income"]["total"]))
                 self.assertEqual(acc["Eigenes Geld"][0], whole(park["own"]["total"]))
-                self.assertEqual((acc["Wert"][0], acc["Restschuld"][0], acc["Eigenkapital"][0], acc["Ergebnis"][0]), ("1.500.000", "-1.200.000", "300.000", "unbekannt"))
+                self.assertEqual((acc["Wert"][0], acc["Restschuld"][0], acc["Eigenkapital"][0], acc["Ergebnis"][0]), ("1.500.000", "−1.200.000", "300.000", "unbekannt"))
                 years = pg.evaluate("[...document.querySelectorAll('.inv-table thead th')].map(th => th.innerText.trim())")
                 self.assertEqual(years[1], "Gesamt"); self.assertEqual(years[2:], sorted(years[2:])); self.assertTrue(years[2:])
-                self.assertEqual(sum(float(x.replace(".", "").replace("–", "0")) for x in acc["Erträge"][1:]), float(acc["Erträge"][0].replace(".", "")))
+                self.assertEqual(sum(float(x.replace("\u2212", "-").replace(".", "").replace("–", "0")) for x in acc["Erträge"][1:]), float(acc["Erträge"][0].replace(".", "")))
                 self.assertIn("Kaufpreis unbekannt", pg.inner_text("#main"))
                 self.assertTrue(pg.query_selector(".inv-table .hq"))                      # its "?" leads to the help's section
                 self.assertEqual(pg.get_attribute(".inv-table .hq", "data-help"), "investments")
@@ -16959,7 +16960,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#iy-seg button[data-v='compare']")
                 pg.wait_for_selector("[data-ex='properties.account.compare'] table.iy")
                 self.assertEqual(pg.evaluate(heads), ["2026 Soll", "2026 mit Plan", "Δ"])
-                self.assertEqual(pg.evaluate(row, "Mieteinnahmen"), ["117.600", "114.300", "-3.300"])
+                self.assertEqual(pg.evaluate(row, "Mieteinnahmen"), ["117.600", "114.300", "−3.300"])
                 tone = "k => [...document.querySelectorAll('table.iy tbody tr')].find(r => r.cells[0].innerText.trim() === k).cells[3].className"
                 self.assertIn("neg", pg.evaluate(tone, "Mieteinnahmen")); self.assertIn("pos", pg.evaluate(tone, "Kosten"))
                 self.assertNotRegex(pg.evaluate(tone, "Tilgung"), "pos|neg")
@@ -17027,7 +17028,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                     whole, me, berta, carl = (pg.evaluate(row, k)[:2] for k in ("Steuer", "Ich", "Berta", "Carl"))
                     self.assertTrue(whole[0] and carl[0] and berta[1], (whole, me, berta, carl))
                     self.assertEqual((berta[0], carl[1]), ("\u2013", "\u2013"))
-                    n = lambda x: 0.0 if x == "\u2013" else float(x.replace(".", "").replace(",", "."))
+                    n = lambda x: 0.0 if x == "\u2013" else float(x.replace("\u2212", "-").replace(".", "").replace(",", "."))
                     for k in (0, 1):
                         self.assertAlmostEqual(n(whole[k]), n(me[k]) + n(berta[k]) + n(carl[k]), delta=1.01)      # (shown in whole euros)
                 self.assertEqual(errors, [])
@@ -19405,7 +19406,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.fill("#hb-amount", "-1.234,5"); pg.fill("#hb-cat", "Wohnen › Miete")
                 box = pg.locator("#hb-ok").bounding_box(); pg.mouse.move(box["x"] + 5, box["y"] + 5)
                 pg.mouse.down(); pg.wait_for_timeout(400); pg.mouse.up(); pg.wait_for_timeout(700)          # let go early: nothing
-                self.assertEqual(pg.input_value("#hb-amount"), "-1.234,50"); quiet(pg)
+                self.assertEqual(pg.input_value("#hb-amount"), "−1.234,50"); quiet(pg)
                 self.assertEqual(adds(), [])
                 # the service's answer itself waited for (the panel closing alone once came without a booking on GitHub, 3.18.88 --
                 # what closed it is then said in the message)
@@ -19417,7 +19418,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 box = pg.locator("#hb-ok").bounding_box(); cdp = pg.context.new_cdp_session(pg)
                 cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}]})
                 pg.wait_for_timeout(250)
-                self.assertEqual(pg.evaluate("[document.querySelector('#hb-amount').value, document.activeElement.id, window.__hb === undefined]"), ["-1.234,50", "", True])
+                self.assertEqual(pg.evaluate("[document.querySelector('#hb-amount').value, document.activeElement.id, window.__hb === undefined]"), ["−1.234,50", "", True])
                 until(pg, "window.__hb !== undefined || !document.querySelector('#drawer.open')"); quiet(pg)
                 until(pg, "!document.querySelector('#drawer.open')")
                 cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); cdp.detach(); pg.wait_for_timeout(500)
@@ -19748,10 +19749,23 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("tn('0_1_monate_2_3', 1, 'Giro', 'Jan 25', 'Jan 25', '')"), "Giro: 1 Monat (Jan 25 – Jan 25)")
                 # what rounds to nothing is 0, a change is rounded before it gets its sign
                 self.assertEqual(pg.evaluate("[F(-0.004), F0(-0.3), F(1000.55 - 400.20 - 600.35), FN(-0.04, 1), FS0(-0.3), FS0(0.5), FS0(-0.5), FS0(12.4), FS0(-3.6), FS0(0.2, '')]"),
-                                 ["0,00", "0", "0,00", "0,0", "±0", "+1", "-1", "+12", "-4", "0"])
-                self.assertEqual(pg.evaluate("[F(-0.005), F(-1234.5), F0(-0.5), F0(1234.4)]"), ["-0,01", "-1.234,50", "-1", "1.234"])
+                                 ["0,00", "0", "0,00", "0,0", "±0", "+1", "−1", "+12", "−4", "0"])
+                # the minus sign is one everywhere -- amounts, shares, short amounts, fields --, read back from either sign
+                self.assertEqual(pg.evaluate("[F0(-1234), FN(-2.5, 1), Fk(-25000), Fs(-1.5e6), fwNum(-120000), nkNum(-2.5), numShow(-2.5), FC(-1.5), pctText(-0.4)].join('|')"),
+                                 "−1.234|−2,5|−25T|−1,5M|−120.000|−2,5|−2,5|−1<small class=\"ct\">,50</small>|−40 %")
+                self.assertEqual(pg.evaluate("['−1.234,50', '-1.234,50', '–1.234,50', '+3', F(-987.65), '1−2'].map(x => String(numIn(x)))"), ["-1234.5", "-1234.5", "-1234.5", "3", "-987.65", "NaN"])
+                # copied from the page: the hyphen, which Excel reads -- as text, as a table and out of a field; other "−" stay
+                copied = """(html, pick) => { const d = document.createElement('div'); d.innerHTML = html; document.querySelector('#main').appendChild(d); const f = d.querySelector('input');
+                    if (f) { f.focus(); f.select(); } else { document.activeElement.blur(); const r = document.createRange(); r.selectNodeContents(d.querySelector(pick)); getSelection().removeAllRanges(); getSelection().addRange(r); }
+                    const c = new DataTransfer(), e = new ClipboardEvent('copy', {clipboardData: c, bubbles: true, cancelable: true}); (f || document.body).dispatchEvent(e); d.remove();
+                    return [e.defaultPrevented, c.getData('text/plain').replace(/\\s+/g, ' ').trim(), /<table>.*<td[^>]*>-94,00/.test(c.getData('text/html').replace(/\\n/g, ''))]; }"""
+                cp = lambda html, pick="*": pg.evaluate("([h, p]) => (%s)(h, p)" % copied, [html, pick])
+                self.assertEqual(cp("<table><tbody><tr><td>Strom</td><td>−94,00</td></tr><tr><td>Bank − Rest</td><td>1,00</td></tr></tbody></table>", "tbody"), [True, "Strom -94,00 Bank − Rest 1,00", True])
+                self.assertEqual(cp("<input value='−1.234,50'>")[:2], [True, "-1.234,50"])
+                self.assertEqual(cp("<p>Umsatz − Kosten</p>", "p")[0], False)          # (nothing of it: the browser's own copy)
+                self.assertEqual(pg.evaluate("[F(-0.005), F(-1234.5), F0(-0.5), F0(1234.4)]"), ["−0,01", "−1.234,50", "−1", "1.234"])
                 self.assertEqual(pg.evaluate("(() => { const x = document.createElement('div'); x.innerHTML = ovDelta(-0.3) + ovDelta(0.6) + ovDelta(-7); return [...x.children].map(e => e.className + '|' + e.textContent); })()"),
-                                 ["ov-d|±0 €", "ov-d pos|+1 €", "ov-d neg|-7 €"])
+                                 ["ov-d|±0 €", "ov-d pos|+1 €", "ov-d neg|−7 €"])
                 # wealth building: money in/out and value, in whole euros, add up to the change
                 got = pg.evaluate("""() => { const ms = []; for (let i = 0; i < 13; i++) { const d = new Date(2025, 9 + i, 1); ms.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
                     const D = {months: [...ms, '2026-11'], actual_until: '2026-11', area: {kind: 'private'},
@@ -20154,7 +20168,7 @@ class PlanningPageTest(unittest.TestCase):
             pg.mouse.move(*pg.evaluate(place, "2027-06"))
             until(pg, "!document.querySelector('#plo-tip').classList.contains('hidden')")
             tip = pg.inner_text("#plo-tip")
-            for want in ("Juni 2027", "Plan", "Dach", "−60.000 €", "-" + "{:,}".format(abs(round(low["amount"]))).replace(",", ".") + " €"):
+            for want in ("Juni 2027", "Plan", "Dach", "−60.000 €", "−" + "{:,}".format(abs(round(low["amount"]))).replace(",", ".") + " €"):
                 self.assertIn(want, tip)
             pg.mouse.move(*pg.evaluate(place, "2025-03")); until(pg, "document.querySelector('#plo-tip').textContent.includes('März 2025')")
             self.assertIn("Ist", pg.inner_text("#plo-tip")); self.assertNotIn("Plan", pg.inner_text("#plo-tip"))
@@ -20229,8 +20243,8 @@ class PlanningPageTest(unittest.TestCase):
             self.assertIn("Betrag fehlt", pg.inner_text(box + " .findings")); self.assertEqual(stored(), {})
             pg.fill(box + " .amount", "-900,50"); pg.keyboard.press("Tab"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).amount === -900.5"); quiet()
             self.assertEqual(stored(), {"rows": {"expenses/Wohnen": {"method": "fix", "amount": -900.5}}})
-            self.assertEqual((pg.input_value(box + " .amount"), pg.inner_text(box + " .findings").strip()), ("-900,50", ""))          # still open, its note gone
-            self.assertIn("own", pg.get_attribute(tag, "class").split()); self.assertIn("-900,50", pg.inner_text(tag))
+            self.assertEqual((pg.input_value(box + " .amount"), pg.inner_text(box + " .findings").strip()), ("−900,50", ""))          # still open, its note gone
+            self.assertIn("own", pg.get_attribute(tag, "class").split()); self.assertIn("−900,50", pg.inner_text(tag))
             # an amount a month put as one a year: the same plan
             pg.select_option(box + " .meth", "yearly_amount"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).amount === -10806"); quiet()
             self.assertEqual(stored(), {"rows": {"expenses/Wohnen": {"method": "yearly_amount", "amount": -10806.0}}})
@@ -20240,7 +20254,7 @@ class PlanningPageTest(unittest.TestCase):
             pg.select_option(box + " .steig-art", ""); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).increase_percent_pa == null"); quiet()
             # Esc in a figure: the row's choice as it holds
             pg.select_option(box + " .meth", "fix"); until(pg, "((B().plan.rows || {})['expenses/Wohnen'] || {}).method === 'fix'"); quiet()
-            pg.fill(box + " .amount", "5"); pg.press(box + " .amount", "Escape"); self.assertEqual(pg.input_value(box + " .amount"), "-900,50"); self.assertFalse(pg.evaluate("lockKeeps()"))
+            pg.fill(box + " .amount", "5"); pg.press(box + " .amount", "Escape"); self.assertEqual(pg.input_value(box + " .amount"), "−900,50"); self.assertFalse(pg.evaluate("lockKeeps()"))
             pg.select_option(box + " .meth", ""); until(pg, "!(B().plan.rows || {})['expenses/Wohnen']"); quiet(); self.assertEqual(stored(), {})
             self.assertNotIn("own", pg.get_attribute(tag, "class").split())
             # a month with your value: marked at the tag, out with the button -- and taken back
@@ -21408,7 +21422,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.fill("#aus-gp", "1000"); pg.press("#aus-gp", "Tab"); stored(pg, lambda: kept() == {"profit": 1000.0})
                 pg.wait_for_selector("[data-ex='tax.corprows']")
                 got = lambda: pg.eval_on_selector_all("[data-ex='tax.corprows'] tbody tr", "rs => rs.map(r => [...r.querySelectorAll('td')].slice(1).map(c => c.textContent))")
-                self.assertEqual(got(), [["400,00", "-105,50Soli 5,50", "294,50"], ["600,00", "-158,25Soli 8,25", "441,75"], ["1.000,00", "-263,75Soli 13,75", "736,25"]])
+                self.assertEqual(got(), [["400,00", "−105,50Soli 5,50", "294,50"], ["600,00", "−158,25Soli 8,25", "441,75"], ["1.000,00", "−263,75Soli 13,75", "736,25"]])
                 pg.fill("#aus-ga", "1000"); pg.press("#aus-ga", "Tab"); stored(pg, lambda: kept() == {"profit": 1000.0, "paid": 1000.0})
                 until(pg, "document.querySelector(\"[data-ex='tax.corpcards']\").textContent.includes('kein Gewinn übrig')")
                 pg.fill("#aus-gp", "-50"); pg.press("#aus-gp", "Tab"); stored(pg, lambda: kept() == {"profit": -50.0, "paid": 1000.0})
@@ -21463,7 +21477,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 until(pg, "document.querySelector(\"[data-ex='tax.distbusiness'] tr.total .num\").textContent === '16.572,20'"); quiet(pg)
                 self.assertEqual([x[0] for x in shown("[data-ex='tax.distpartners']")], ["21.316,00", "12.916,00", "34.232,00"])
                 pg.click("[data-ex='tax.diststeps'] summary")
-                self.assertEqual(shown("[data-ex='tax.diststeps']")[3:6], [["29.400,00", "21.000,00", "50.400,00"], ["-8.084,00", "-8.084,00", "-16.168,00"], ["21.316,00", "12.916,00", "34.232,00"]])
+                self.assertEqual(shown("[data-ex='tax.diststeps']")[3:6], [["29.400,00", "21.000,00", "50.400,00"], ["−8.084,00", "−8.084,00", "−16.168,00"], ["21.316,00", "12.916,00", "34.232,00"]])
                 pg.fill("#aus-bm", "5000"); pg.press("#aus-bm", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0, "base": 5000.0})
                 until(pg, "document.querySelector(\"[data-ex='tax.distbusiness'] tr.total .num\").textContent === '20.500,00'")
                 pg.fill("#aus-bp", "-3000"); pg.press("#aus-bp", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0, "base": 5000.0, "profit": -3000.0})
@@ -21709,7 +21723,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 see = "[S.area = '%s', loadAll().then(() => openItems(B())).then(it => it.filter(i => i[2] === '#planning').map(i => i[1]))][1]" % priv
                 self.assertEqual(pg.evaluate(see), [])
                 pg.evaluate("api('/api/plan', {area: '%s', event: {text: 'Dach', kind: 'expense', amount: '9000000', month: '2027-02'}})" % priv)
-                got = pg.evaluate(see); self.assertEqual(len(got), 1); self.assertRegex(got[0], r"^Zahlungsmittel laut Planung unter null: Feb 27 \(-[\d.]+ €\)$")
+                got = pg.evaluate(see); self.assertEqual(len(got), 1); self.assertRegex(got[0], r"^Zahlungsmittel laut Planung unter null: Feb 27 \(\u2212[\d.]+ €\)$")
                 pg.evaluate("S.CFG.reminders = {cash: false}"); self.assertEqual(pg.evaluate("openItems(B()).then(it => it.filter(i => i[2] === '#planning').length)"), 0)
                 pg.evaluate("api('/api/config').then(c => { S.CFG = c; })")
                 # each kind switched off, saved at once
@@ -21882,7 +21896,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 other = len(pg.query_selector_all(".kd-group")); self.assertEqual(count(), 3 + other)
                 pg.click(".kp-group:has-text('Dachdecker') .kp-toggle"); pg.wait_for_selector(".kp-group .kz-tx tbody tr"); quiet(pg)
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.kp-group .kz-tx tbody tr')].map(r => [r.cells[0].textContent, r.cells[3].textContent])"),
-                                 [["02.11.2026", "-1.284,50"], ["21.10.2026", "-1.284,50"]])
+                                 [["02.11.2026", "−1.284,50"], ["21.10.2026", "−1.284,50"]])
                 pg.click(".kp-group .kz-tx tbody tr"); pg.wait_for_selector("#drawer.open"); pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)", state="attached")
                 pg.click(".kp-group:has-text('Dachdecker') .kp-ok"); until(pg, "document.querySelectorAll('.kp-group').length === 2"); quiet(pg)
                 self.assertEqual((pg.evaluate(said), count()), ([rose, gone], 2 + other))
@@ -22367,7 +22381,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual([r[1] for r in rows], ["Mieteinnahmen", "Einnahmen", "Hausgeld", "Werbungskosten", "Schuldzinsen", "AfA", "Ergebnis", "davon"])
                 self.assertEqual([r[0] for r in rows], ["ind1", "total", "ind1", "total", "", "", "total", "total"])
                 self.assertEqual([rows[i][2] for i in (0, 2, 4, 6, 7)], ["num", "num neg", "num neg", "num pos", "num pos"])
-                self.assertIn("neg", pg.eval_on_selector_all('[data-ex="tax.positions"] tr.ind1 td.num', "cs => cs.filter(c => c.textContent.trim().startsWith('-'))[0].className"))
+                self.assertIn("neg", pg.eval_on_selector_all('[data-ex="tax.positions"] tr.ind1 td.num', "cs => cs.filter(c => c.textContent.trim().startsWith('\u2212'))[0].className"))
                 self.assertTrue(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('[data-ex=\"tax.rental\"] tr.ind1 td')).paddingLeft) > parseFloat(getComputedStyle(document.querySelector('[data-ex=\"tax.rental\"] tr.total td')).paddingLeft)"))
                 self.assertIn("Vermietung", pg.inner_text('[data-ex="tax.positions"] tr.sub')); self.assertNotIn("Anlage V", pg.inner_text('[data-ex="tax.positions"]'))
                 # ... below it the categories without that name again (each row began with "Vermietung ›")
@@ -22971,13 +22985,13 @@ class CategorizeFiltersBrowserTest(unittest.TestCase):
                 self.assertEqual(marked(), [""])
                 # typed below 0: from -100 -- both sides (Alle marked); up to -20 as well: expenses only
                 old(); pg.fill("#kz-min", "-100"); pg.keyboard.press("Enter")
-                until(pg, "KZ.min === '-100' && KZ.max === ''" + said_is("Ab -100 €") + fresh)
+                until(pg, "KZ.min === '-100' && KZ.max === ''" + said_is("Ab −100 €") + fresh)
                 self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= -100))"))
                 self.assertEqual(marked(), [""])
                 old(); pg.fill("#kz-max", "-20"); pg.keyboard.press("Enter")
                 until(pg, "KZ.min === '-100' && KZ.max === '-20'" + said_is("Ausgaben 20 – 100 €") + fresh)
                 self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= -100 && u.amount <= -20))"))
-                old(); pg.fill("#kz-max", ""); pg.keyboard.press("Enter"); until(pg, "KZ.max === ''" + said_is("Ab -100 €") + fresh)
+                old(); pg.fill("#kz-max", ""); pg.keyboard.press("Enter"); until(pg, "KZ.max === ''" + said_is("Ab −100 €") + fresh)
                 old(); pg.fill("#kz-min", ""); pg.keyboard.press("Enter")
                 until(pg, "KZ.min === ''" + said_is("Alle Beträge") + fresh)
                 # the areas: each box saved at once, the panel open, its button saying what holds -- the two names, all, or one

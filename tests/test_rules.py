@@ -433,7 +433,7 @@ class RoundingTests(unittest.TestCase):
         res = plan_loan(led, loan_cfg(source_accounts=[], expected_monthly=False, from_date="2026-10-01",
                                       interest=dict(self.RATE, model="remaining_debt_monthly")), date(2026, 11, 4))
         self.assertEqual(res.proposals, [])
-        self.assertEqual(len(res.warnings), 1); self.assertIn("10/2026: -102,84 € statt -171,17 €", res.warnings[0])
+        self.assertEqual(len(res.warnings), 1); self.assertIn("10/2026: −102,84 € statt −171,17 €", res.warnings[0])
 
     def test_share_of_a_value_is_exact_and_what_is_booked_stays(self):
         """A participation: share x value multiplied out exactly, then rounded (50 % of 1,234.57 = 617.285 -> 617.29; as floats
@@ -1821,9 +1821,9 @@ class StaleInterestTests(unittest.TestCase):
     def correct(self, led, note):
         """Every month the note names set to the right amount in MoneyMoney (the mark kept)."""
         import re
-        for month, amount in re.findall(r"(\d\d/\d{4}): (-?[\d.]+,\d\d) € statt", note):
+        for month, amount in re.findall(r"(\d\d/\d{4}): (−?[\d.]+,\d\d) € statt", note):
             z = next(t for t in led.txs if "#kontor-zins-%s-%s" % (month[3:], month[:2]) in t.purpose)
-            led = _replace_tx(led, z, float(amount.replace(".", "").replace(",", ".")))
+            led = _replace_tx(led, z, float(amount.replace("−", "-").replace(".", "").replace(",", ".")))
         return led
 
     def late_payment(self):
@@ -1840,7 +1840,7 @@ class StaleInterestTests(unittest.TestCase):
         note = self.stale(late, self.monthly, self.today)
         self.assertEqual(len(note), 1)
         self.assertEqual([m for m in ("%02d/2026" % i for i in range(1, 12)) if m in note[0]], ["%02d/2026" % i for i in range(4, 11)])
-        self.assertIn("04/2026: -2.927,44 € statt -2.977,44 €", note[0])  # April: 3 % / 12 of 20,000 less
+        self.assertIn("04/2026: −2.927,44 € statt −2.977,44 €", note[0])  # April: 3 % / 12 of 20,000 less
         # set as the note says: nothing left to note, nothing to book (each right amount counted the ones before it)
         fixed = self.correct(late, note[0])
         self.assertEqual(self.stale(fixed, self.monthly, self.today), [])
@@ -3208,14 +3208,14 @@ class CounterTests(unittest.TestCase):
                 d["amount"] = -4999.0
         got = plan_all(booked_ledger(pay + changed), cfg, self.today)
         self.assertEqual(got.proposals, [])
-        self.assertEqual(got.warnings, [i18n.tr("s_gb_geaendert") % ("Kapitalkonto B", "01.10.2026", "-4.999,00 €", "Stadtbank Kontokorrent", "01.10.2026", "5.000,00 €")])
+        self.assertEqual(got.warnings, [i18n.tr("s_gb_geaendert") % ("Kapitalkonto B", "01.10.2026", "−4.999,00 €", "Stadtbank Kontokorrent", "01.10.2026", "5.000,00 €")])
         got = plan_all(booked_ledger(pay[1:] + back), cfg, self.today)
         self.assertEqual(got.proposals, [])
-        self.assertEqual(got.warnings, [i18n.tr("s_gb_original_weg") % ("Kapitalkonto B", "01.10.2026", "-5.000,00 €")])
+        self.assertEqual(got.warnings, [i18n.tr("s_gb_original_weg") % ("Kapitalkonto B", "01.10.2026", "−5.000,00 €")])
         twice = back + self.read_back(first)
         got = plan_all(booked_ledger(pay + twice), cfg, self.today)
         self.assertEqual(got.proposals, [])
-        self.assertEqual(got.warnings, [i18n.tr("s_gb_doppelt") % ("Kapitalkonto B", "01.10.2026", "-5.000,00 €")])
+        self.assertEqual(got.warnings, [i18n.tr("s_gb_doppelt") % ("Kapitalkonto B", "01.10.2026", "−5.000,00 €")])
 
     def test_booked_ids_for_the_transactions_page(self):
         """What a rule counts as booked, by number for "Umsätze & Belege": what is in MoneyMoney -- by hand and read back, newest

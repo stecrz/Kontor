@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from mm_bridge import Bridge, MoneyMoneyEmpty, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
-from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
+from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, shown_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
 import partners
 import plan_names
@@ -1742,7 +1742,7 @@ def plan_today(ledger: Ledger, config: dict, state: dict, area: str, today: date
     if pv.get("booked_today"):
         return 409, {"error": tr("s_heute_schon_gebucht")}
     if abs(pv["soll"] - soll) >= 0.005:
-        return 409, {"error": tr("s_heute_wert_anders") % fmt_eur(pv["soll"]), "soll": pv["soll"]}
+        return 409, {"error": tr("s_heute_wert_anders") % shown_eur(pv["soll"]), "soll": pv["soll"]}
     mine = [p for p in res.proposals if p.account_uuid in inside]
     own = [p for p in mine if p.account_uuid == pv.get("target") and p.kind == "value" and rules.is_value_tag(p.tag)]
     if len(own) < len(mine):                         # what else waits there: approved where it is shown, not with this button
@@ -3169,7 +3169,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                 after = accounts_from_export(bridge.export_accounts())
                 for u in {x.account_uuid for x in chosen}:
                     if u in after and abs(after[u].balance - expect[u]) > 0.01:
-                        msg = tr("s_saldo_s_nach_buchung_s") % (ledger.accounts[u].name, fmt_eur(after[u].balance), fmt_eur(expect[u]))
+                        msg = tr("s_saldo_s_nach_buchung_s") % (ledger.accounts[u].name, shown_eur(after[u].balance), shown_eur(expect[u]))
                         log.warning("Balance check after booking failed for account %s", u[:8]); result.warnings.append(msg)
             except MoneyMoneyError as e:
                 log.warning("Verification after writing not possible: %s", e)

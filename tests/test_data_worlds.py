@@ -1142,6 +1142,11 @@ def check_filters_together(t, run, rnd):
         for few in (0, len(ums)):
             with mock.patch.object(service, "FEW_ROWS", few):
                 t.assertEqual([z["id"] for z in service.filter_transactions(app, q)[0]], fit, "the search %s (%d)" % (q, few))
+    # an amount as the page shows it, copied into the search: its minus finds what the hyphen finds, that booking among it
+    for x in [x for x in ums if x["amount"] < 0][:3]:
+        shown = [[z["id"] for z in service.filter_transactions(app, {"q": s + ("%.2f" % -x["amount"]).replace(".", ",")})[0]] for s in ("-", "\u2212")]
+        t.assertEqual(shown[0], shown[1], x["amount"])
+        t.assertIn(x["id"], shown[1])
 
 
 def check_receipt_filter(t, run, rnd):

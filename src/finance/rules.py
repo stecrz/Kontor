@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from typing import Dict, Hashable, Iterable, List, Optional, Tuple
 
 import mirror_worlds
-from model import MARK, TAG_RE, Account, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, own_marks, part
+from model import MARK, TAG_RE, Account, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, own_marks, shown_eur, part
 from i18n import tr, trn
 
 
@@ -370,7 +370,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
             if marks.setdefault(m, t) is not t and _payment_id(m) is not None and t not in again:
                 again.append(t)
     for t in again:                                      # one is too many: named, and counted once (the debt, see fixes)
-        res.warnings.append(tr("s_buchung_doppelt") % (rule, t.booking_date.strftime("%d.%m.%Y"), fmt_eur(t.amount), loan.name))
+        res.warnings.append(tr("s_buchung_doppelt") % (rule, t.booking_date.strftime("%d.%m.%Y"), shown_eur(t.amount), loan.name))
 
     # 1. Repayments ---------------------------------------------------------
     erk = cfg.get("detection") or {}
@@ -417,7 +417,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
     known_from = getattr(ledger, "since", None)
     for t in orphans:
         if id(t) not in claimed and t.booking_date >= ab and not (known_from and t.booking_date < known_from):
-            res.warnings.append(tr("s_tilgung_ohne_zahlung") % (rule, t.booking_date.strftime("%d.%m.%Y"), fmt_eur(t.amount)))
+            res.warnings.append(tr("s_tilgung_ohne_zahlung") % (rule, t.booking_date.strftime("%d.%m.%Y"), shown_eur(t.amount)))
 
     if cfg.get("expected_monthly", True) and sources:
         recent = [t for t in matched if t.booking_date >= today - timedelta(days=35)]
@@ -464,7 +464,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
             else:
                 year_cache[y] = (base, rate, part(base, rate, 100))
                 res.info.append(tr("s_zinsbasis_info") %
-                                (rule, y, fmt_eur(base), _pct(rate), fmt_eur(year_cache[y][2])))
+                                (rule, y, shown_eur(base), _pct(rate), shown_eur(year_cache[y][2])))
         return year_cache[y]
 
     zins_cat = norm_cat(str(cat_zins or "")).split(" / ")[-1].lower()           # its name ('Zinsen/Gebühren' stays whole)
@@ -533,7 +533,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
         if tag in marks:
             twice = [t for t in loan_txs if tag in marks_in(t.purpose + " " + t.comment)][1:]
             if mine or twice:           # Kontor's and yours in the same month, or Kontor's twice: one of them is too much
-                res.warnings.append(tr("s_zins_doppelt") % (rule, "%02d/%04d" % (m, y), fmt_eur((mine or twice)[0].amount)))
+                res.warnings.append(tr("s_zins_doppelt") % (rule, "%02d/%04d" % (m, y), shown_eur((mine or twice)[0].amount)))
                 unclear.append(min(t.booking_date for t in [marks[tag]] + (mine or twice)))
                 fixes.extend((t.booking_date, round(-t.amount, 2)) for t in twice)      # Kontor's twice: the debt as if once
                 continue
@@ -554,7 +554,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
                 if abs(marks[tag].amount - sign * then) >= 0.005:          # as Kontor computed it up to 3.16.99: its own as well
                     then = _interest_floats(modell, was[0], was[1], m)
                 if abs(marks[tag].amount - sign * then) < 0.005 and abs(now - then) >= STALE_MIN:
-                    stale.append(tr("s_zins_statt") % ("%02d/%04d" % (m, y), fmt_eur(sign * now), fmt_eur(sign * then)))
+                    stale.append(tr("s_zins_statt") % ("%02d/%04d" % (m, y), shown_eur(sign * now), shown_eur(sign * then)))
                     fixes.append((marks[tag].booking_date, round(sign * (now - then), 2)))
             continue
         if mine:
@@ -745,7 +745,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
             again.append(t)
         used.update(marks_in(t.purpose))
     for t in again:                                      # one is too many: named, and the balance taken as if it were there once
-        res.warnings.append(tr("s_buchung_doppelt") % (rule, t.booking_date.strftime("%d.%m.%Y"), fmt_eur(t.amount), target.name))
+        res.warnings.append(tr("s_buchung_doppelt") % (rule, t.booking_date.strftime("%d.%m.%Y"), shown_eur(t.amount), target.name))
     if again:
         txs = [t for t in txs if not any(t is x for x in again)]
     twice = round(sum(t.amount for t in again), 2)
@@ -1229,15 +1229,15 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                     orphans.append((x, src, m, oid))
                     continue
                 if oid in done_ids:                          # mirrored a second time (its mark twice in MoneyMoney): one is too many
-                    named += 1; sub.warnings.append(tr("s_buchung_doppelt") % (rule, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount), x.name))
+                    named += 1; sub.warnings.append(tr("s_buchung_doppelt") % (rule, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount), x.name))
                     continue
                 done_ids.add(oid); marked += 1; got_txs.append(m)
                 # (judged cautiously -- too many worlds to look at each: a day it may have holds, though none of the
                 # worlds tried keeps it -- what is mirrored is not worked out anew)
                 if abs(m.amount + o.amount) >= 0.005 or (m.booking_date not in (o.booking_date, due(o)) and not (
                         oid in worlds.cautious and m.booking_date in worlds.days.get(oid, ()))):
-                    named += 1; sub.warnings.append(tr("s_s_spiegel_geaendert") % (x.name, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount), src.name,
-                                                                       o.booking_date.strftime("%d.%m.%Y"), fmt_eur(o.amount)))
+                    named += 1; sub.warnings.append(tr("s_s_spiegel_geaendert") % (x.name, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount), src.name,
+                                                                       o.booking_date.strftime("%d.%m.%Y"), shown_eur(o.amount)))
         cents = lambda t: int(round(t.amount * 100))
         refused = not_booked_keys(config)
         free = lambda t, x: bkey(other[x.uuid].uuid, MIRROR_TAG + str(t.id)) not in refused
@@ -1293,10 +1293,10 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
         for i, (x, src, m) in enumerate(rest):
             hit = got.get(i)
             if hit is not None:
-                named += 1; sub.warnings.append(tr("s_s_spiegel_geaendert") % (x.name, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount), src.name,
-                                                                   hit.booking_date.strftime("%d.%m.%Y"), fmt_eur(hit.amount)))
+                named += 1; sub.warnings.append(tr("s_s_spiegel_geaendert") % (x.name, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount), src.name,
+                                                                   hit.booking_date.strftime("%d.%m.%Y"), shown_eur(hit.amount)))
             else:
-                named += 1; sub.warnings.append(tr("s_s_spiegel_original_weg") % (x.name, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount), src.name, x.name))
+                named += 1; sub.warnings.append(tr("s_s_spiegel_original_weg") % (x.name, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount), src.name, x.name))
         # entered by hand where Kontor had mirrored already (the other end's booking came first): one of the two is too many
         kontor_m = {x.uuid: [m for m in real[x.uuid] if _mirror_of(m) is not None] for x in (a, b)}
         twin: Dict[int, Tx] = {}
@@ -1309,7 +1309,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                         key=lambda m: (abs((m.booking_date - t.booking_date).days), m.id), default=None)
                 if m is not None:
                     used.add(m.id); twin[t.id] = m
-                    named += 1; sub.warnings.append(tr("s_s_spiegel_doppelt_hand") % (x.name, t.booking_date.strftime("%d.%m.%Y"), fmt_eur(t.amount), m.booking_date.strftime("%d.%m.%Y")))
+                    named += 1; sub.warnings.append(tr("s_s_spiegel_doppelt_hand") % (x.name, t.booking_date.strftime("%d.%m.%Y"), shown_eur(t.amount), m.booking_date.strftime("%d.%m.%Y")))
         # the possible counterpart of a booking left without a pair: the nearest one of the same amount on the other side, up to
         # NEAR_DAYS apart, itself without a pair and not turned down; the two halves name each other only where each is the
         # other's nearest and the other half is proposed too (its side an offline account, from "Buchen ab")
@@ -1354,8 +1354,8 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                     continue
                 if t.id in held:
                     day, until = t.booking_date.strftime("%d.%m.%Y"), wait_end(t).strftime("%d.%m.%Y")
-                    sub.waits.append(tr("s_spiegel_wartet_mit") % (target.name, fmt_eur(-t.amount), day, mate[t.id].booking_date.strftime("%d.%m.%Y"), until)
-                                        if t.id in mate else tr("s_spiegel_wartet") % (target.name, fmt_eur(-t.amount), day, until))
+                    sub.waits.append(tr("s_spiegel_wartet_mit") % (target.name, shown_eur(-t.amount), day, mate[t.id].booking_date.strftime("%d.%m.%Y"), until)
+                                        if t.id in mate else tr("s_spiegel_wartet") % (target.name, shown_eur(-t.amount), day, until))
                     waits += 1
                     owed -= cents(t)
                     continue
@@ -1428,7 +1428,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                      and (not isinstance(start, date) or t.booking_date >= start))
         gap = int(round(a.balance * 100)) + int(round(b.balance * 100)) - value + n["owed"] - unread
         if gap and not n["named"]:                   # (a booking named gone, changed or twice: said already, by it)
-            res.warnings.append(tr("s_spiegel_saldo") % (a.name, b.name, fmt_eur(abs(gap) / 100.0)))
+            res.warnings.append(tr("s_spiegel_saldo") % (a.name, b.name, shown_eur(abs(gap) / 100.0)))
     pv.update(gap=None if gap is None else round(gap / 100.0, 2), direction="both" if len(sides) == 2 else ("to_a" if sides[0] is a else "to_b"), mirrored=marked + pairs, open=booked, waiting=waits,
               paare=pairs, saldo_a=round(a.balance, 2), saldo_b=round(b.balance, 2),
               begin=start.isoformat() if isinstance(start, date) else start if start == "all" else None)
@@ -1667,12 +1667,12 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
                     gone.append(m)
                 continue
             if oid in done:
-                res.warnings.append(tr("s_gb_doppelt") % (target.name, day, fmt_eur(m.amount)))
+                res.warnings.append(tr("s_gb_doppelt") % (target.name, day, shown_eur(m.amount)))
                 continue
             done.add(oid); got[oid] = m
             if abs(m.amount + o.amount) >= 0.005:
-                res.warnings.append(tr("s_gb_geaendert") % (target.name, day, fmt_eur(m.amount), src_of[o.account_uuid].name,
-                                                            o.booking_date.strftime("%d.%m.%Y"), fmt_eur(o.amount)))
+                res.warnings.append(tr("s_gb_geaendert") % (target.name, day, shown_eur(m.amount), src_of[o.account_uuid].name,
+                                                            o.booking_date.strftime("%d.%m.%Y"), shown_eur(o.amount)))
     # by hand or mirrored: the nearest booking of the opposite amount without a counter booking's mark (no value adjustment)
     free: Dict[int, List[Tx]] = {}
     for m in in_target:
@@ -1700,7 +1700,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     done |= again
     for m in gone:
         if m.id not in used:
-            res.warnings.append(tr("s_gb_original_weg") % (target.name, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount)))
+            res.warnings.append(tr("s_gb_original_weg") % (target.name, m.booking_date.strftime("%d.%m.%Y"), shown_eur(m.amount)))
     # by hand or mirrored: a booking of the opposite amount without a counter booking's mark, the nearest pairs first
     hit = pair([m for ms in free.values() for m in ms], COUNTER_DAYS)
     covered = len(hit)
@@ -1722,7 +1722,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
                                     (t.name or "").strip() or (owner or {}).get(t.account_uuid) or src_of[t.account_uuid].name,
                                     _fill(DEFAULT_TEXTS["counter_text"], text=text, source=src_of[t.account_uuid].name, tag=tag),
                                     c.get("category") or "", tag, retro=not seen.new_tx(t),
-                                    note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), fmt_eur(far.amount)) if far else ""), edits)
+                                    note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), shown_eur(far.amount)) if far else ""), edits)
     res.booked += list(got.values())                   # (as many as done + covered: each payment with its booking)
     pv.update(open=n_open, done=len(done) + covered,
               begin=start.isoformat() if isinstance(start, date) else start if start == "all" else None)

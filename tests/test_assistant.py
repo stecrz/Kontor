@@ -8317,7 +8317,7 @@ class Entries(_Assist):
         # a planning model: your value stays, the card says so
         job, c = self.propose('call set_plan_rule {"model": "prev_year"}')
         self.assertEqual((c["kind"], c["title"], [r["label"] for r in c["rows"]]), ("planrule", "Planungsmodell: Wie Vorjahr", ["Einnahmen", "Ausgaben"]))
-        self.assertEqual([(r["label"], r["old_text"]) for r in c["keep"]], [("%s · %s" % (cat.replace(" / ", " › "), pm[1]), "-1.600,00 €")])
+        self.assertEqual([(r["label"], r["old_text"]) for r in c["keep"]], [("%s · %s" % (cat.replace(" / ", " › "), pm[1]), "−1.600,00 €")])
         self.assertNotIn("replace", c); self.assertNotIn("defaults", stored())
         self.a.confirm(job, c["batch"], True); events(self.a, job)
         self.assertEqual((stored()["defaults"], stored()["rows"]["expenses/Wohnen"]["categories"][cat]["amounts"]), (A.PLAN_MODELS["prev_year"], {pm[1]: -1600.0}))
@@ -8332,7 +8332,7 @@ class Entries(_Assist):
         self.assertEqual(stored()["rows"]["expenses/Wohnen"]["categories"][cat]["amounts"], {pm[1]: -1600.0}); self.assertNotIn("defaults", stored())
         # a position's rule: its own rule before and after
         job, c = self.propose('call set_plan_rule {"row": "Wohnen", "method": "fix", "amount": -1500, "increase": "none"}')
-        self.assertEqual([(r["old_text"], r["new_text"]) for r in c["rows"]], [("Standard", "fester Betrag/Monat -1.500,00 € · Steigerung keine")])
+        self.assertEqual([(r["old_text"], r["new_text"]) for r in c["rows"]], [("Standard", "fester Betrag/Monat −1.500,00 € · Steigerung keine")])
         self.a.confirm(job, c["batch"], True); events(self.a, job)
         self.assertEqual({k: v for k, v in stored()["rows"]["expenses/Wohnen"].items() if k != "categories"}, {"method": "fix", "amount": -1500.0, "increase_percent_pa": 0.0})
         MA.plan_update(self.app, {"area": aid, "row": "expenses/Wohnen", "amount": "-1400"})           # changed on the page since
@@ -8344,7 +8344,7 @@ class Entries(_Assist):
         rows = dict(stored()["rows"]); rows["expenses/Wohnen"] = dict(rows["expenses/Wohnen"], method="rolling12", amount=-300.0)        # as older pages left it
         MA.plan_restore(self.app, aid, {"rows": rows, "defaults": None})
         job, c = self.propose('call set_plan_rule {"row": "Wohnen", "method": "fix", "amount": -500}')
-        self.assertEqual(c["rows"][0]["new_text"], "fester Betrag/Monat -500,00 €")
+        self.assertEqual(c["rows"][0]["new_text"], "fester Betrag/Monat −500,00 €")
         self.a.confirm(job, c["batch"], True); events(self.a, job)
         self.assertEqual((stored()["rows"]["expenses/Wohnen"]["method"], stored()["rows"]["expenses/Wohnen"]["amount"]), ("fix", -500.0))
         self.a.take_back(c["id"])
@@ -8426,7 +8426,7 @@ class Entries(_Assist):
         self.assertEqual(rows()["expenses/Wohnen"], {"method": "fix", "amount": -650.0, "amounts": {pm[1]: -1600.0}})
         # replace_own: what the card replaced comes back with the take back -- what was typed elsewhere since stays
         job, cs, batch = cards('call set_plan_rule {"row": "Wohnen", "method": "fix", "amount": -900, "replace_own": true}')
-        self.assertEqual([r["old_text"] for r in cs[0]["replace"]], ["-1.600,00 €"])
+        self.assertEqual([r["old_text"] for r in cs[0]["replace"]], ["−1.600,00 €"])
         self.assertEqual(click(job, batch), ["done"])
         self.assertEqual(rows()["expenses/Wohnen"], {"method": "fix", "amount": -900.0})
         by_hand(row="expenses/Versicherungen", month=pm[3], value=-70)
@@ -11497,7 +11497,7 @@ class Browser(unittest.TestCase):
                     return [refLabel(tr.cells[0]), refLabel(hc), refVal(c), refPath(tr, n)]; })()""")
                 self.assertTrue(row and col and val and path, (row, col, val, path))
                 # Safari and the Mac app select the word under the pointer with the right click itself: that word is no selection of the
-                # user's -- the reference stays the cell with its row and column (not just "„-505,24“" without its place). A text the user
+                # user's -- the reference stays the cell with its row and column (not just "„−505,24“" without its place). A text the user
                 # selected before (across cells) is taken as it is.
                 sel_ref = """(before) => { const c = document.querySelector('#ref-cell'), row2 = c.parentElement.nextElementSibling || c.parentElement.previousElementSibling;
                     const pick = (a, b) => { const rg = document.createRange(); rg.setStartBefore(a); rg.setEndAfter(b); getSelection().removeAllRanges(); getSelection().addRange(rg); };

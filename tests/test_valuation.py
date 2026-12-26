@@ -217,7 +217,7 @@ class EbitdaTests(ValuationCase):
         """A booking nobody assigned may be anything: no EBITDA from a guess; the value names how many, and which."""
         loose = [F.tx("v.b.kk", date(2026, 4, 2), -1234.56, "Unbekannt AG", "Rechnung 7"), F.tx("v.b.kk", date(2026, 9, 9), 200.0, "Kunde", "Nachzahlung")]
         res, _, d = self.plan(world(txs=business(extra=loose)), config({"b": self.X6}))
-        self.assertEqual(d["unknown"], [["fw_u_ohne_kategorie", 2, "-1.034,56 €", "11/2025", "10/2026"]])
+        self.assertEqual(d["unknown"], [["fw_u_ohne_kategorie", 2, "−1.034,56 €", "11/2025", "10/2026"]])
         self.assertEqual(sorted(d["ids"]), sorted(t["id"] for t in loose))
         self.assertEqual([x["amount"] for x in d["lines"] if x["k"] == "sum"], [None])
         self.assertFalse([p for p in res.proposals if p.account_uuid == F.uid("v.p.b")])
@@ -299,7 +299,7 @@ class EbitdaTests(ValuationCase):
         loose = tax("Kassenzeichen 4711")
         _, pv, d = self.plan(world(txs=business(extra=[loose, tax("KST 2025")])), config({"b": self.X6}))
         self.assertEqual((self.why(d), d["ids"]), (["fw_u_steuerart"], [loose["id"]]))
-        self.assertIn("1 Steuerzahlung (-1.000,00 €) von 11/2025 bis 10/2026 sagt nicht, welche Steuer", valuation.text(d["unknown"][0]))
+        self.assertIn("1 Steuerzahlung (−1.000,00 €) von 11/2025 bis 10/2026 sagt nicht, welche Steuer", valuation.text(d["unknown"][0]))
         self.assertIsNone(pv["soll"])
         for words, kind in (("Steuern / Körperschaftsteuer", "income"), ("Personal / Steuern", "other"), ("Lohn- und Kirchensteuer", "other"), ("Steuern / USt", "other"),
                             ("Steuern", ""), ("KSt und Umsatzsteuer", ""), ("Solidaritätszuschlag", "income"), ("Gewerbesteuer", "income"), ("Fahrzeuge / Steuer", "other")):
@@ -454,7 +454,7 @@ class SubstanceTests(ValuationCase):
         w = lambda key: config({"b": {"method": "substance", "worths": [{"account": F.uid(key) + " | x", "amount": 500000, "from_date": "2026-01-01", "reason": ""}]}})
         out = lambda amount, cat: [F.tx("v.b.halle", date(2026, 5, 10), amount, "Käuferin", "Teil", cat)]
         _, _, d = self.plan(world({"v.b.halle": 400000.0}, business(extra=out(-100000.0, "Umbuchung"))), w("v.b.halle"))
-        self.assertEqual((d["value"], d["notes"][0]), (572000.0, ["fw_n_marktwert_alt", "Halle Hafenstraße", "01.01.2026", "-100.000,00 €"]))
+        self.assertEqual((d["value"], d["notes"][0]), (572000.0, ["fw_n_marktwert_alt", "Halle Hafenstraße", "01.01.2026", "−100.000,00 €"]))
         _, _, d = self.plan(world({"v.b.halle": 400000.0}, business(extra=out(-8000.0, "Abschreibungen"))), w("v.b.halle"))
         self.assertEqual((d["value"], d["notes"]), (572000.0, [["fw_n_latente_steuer"]]))
         _, _, d = self.plan(world({}, business()), w("v.b.masch"))
@@ -677,9 +677,9 @@ class RuleTests(ValuationCase):
 
     def test_every_reason_has_its_words(self):
         """Each reason and label in both languages, with all it names (a value nobody can explain helps nobody)."""
-        for r in (["fw_u_monate", 1, "03/2026"], ["fw_u_ohne_kategorie", 1, "-5,00 €", "11/2025", "10/2026"], ["fw_u_ohne_kategorie", 3, "x", "a", "b"],
-                  ["fw_l_offen", 1], ["fw_n_abruf", "Konto", "20.10.2026"], ["fw_u_steuerart", 1, "-5,00 €", "11/2025", "10/2026"], ["fw_u_steuerart", 2, "x", "a", "b"], ["fw_l_steuerart", 2],
-                  ["fw_n_marktwert_weg", "Halle", "01.01.2025", "10.05.2026"], ["fw_n_marktwert_alt", "Halle", "01.01.2025", "5,00 €"], ["fw_l_steuern"], ["fw_u_negativ", "-1,00 €"]):
+        for r in (["fw_u_monate", 1, "03/2026"], ["fw_u_ohne_kategorie", 1, "−5,00 €", "11/2025", "10/2026"], ["fw_u_ohne_kategorie", 3, "x", "a", "b"],
+                  ["fw_l_offen", 1], ["fw_n_abruf", "Konto", "20.10.2026"], ["fw_u_steuerart", 1, "−5,00 €", "11/2025", "10/2026"], ["fw_u_steuerart", 2, "x", "a", "b"], ["fw_l_steuerart", 2],
+                  ["fw_n_marktwert_weg", "Halle", "01.01.2025", "10.05.2026"], ["fw_n_marktwert_alt", "Halle", "01.01.2025", "5,00 €"], ["fw_l_steuern"], ["fw_u_negativ", "−1,00 €"]):
             got = valuation.text(r)
             self.assertFalse("%s" in got or "|" in got or got == r[0] or "{" in got, got)
         self.assertIn("1 Umsatz ohne", valuation.text(["fw_l_offen", 1]))

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.409 (2026-12-26 14:02)
+- Oberfläche: Beträge zeigen überall das echte Minus „−“ statt des kurzen Bindestrichs
+- Oberfläche: Eingeben, Suchen und Kopieren (Excel, Numbers) gehen mit jedem Minuszeichen
+
 ## 3.18.408 (2026-12-26 13:29)
 - Buchhaltung: Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva werden gelesen
 

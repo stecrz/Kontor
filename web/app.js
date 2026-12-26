@@ -150,8 +150,12 @@ function tn(k, n, ...a) { const f = t(k).split('|'), s = f.length > 1 ? f[n === 
 // ---------------------------------------------------------------- Grundlagen
 const LOCALE = LANG === 'en' ? 'en-GB' : 'de-DE';
 const PCT = LANG === 'en' ? '%' : ' %', ELL = LANG === 'en' ? '…' : ' …';          // "12,5 %", "12.5%"; "Laden …", "Loading…"
-const fmt = new Intl.NumberFormat(LOCALE, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const fmt0 = new Intl.NumberFormat(LOCALE, {maximumFractionDigits: 0});
+// a number as shown, with the minus sign "−" (U+2212: as wide and as high as "+" and the figures), never the hyphen the browser puts
+// there -- amounts, shares and changes alike. What reads a typed figure takes both (numIn), what is copied carries the hyphen, which
+// Excel and Numbers read (plainMinus)
+const NF = (v, o) => (+v).toLocaleString(LOCALE, o).replace(/^-/, '−');
+const amtFmt = o => { const f = new Intl.NumberFormat(LOCALE, o); return {format: v => f.format(v).replace(/^-/, '−'), formatToParts: v => f.formatToParts(v)}; };
+const fmt = amtFmt({minimumFractionDigits: 2, maximumFractionDigits: 2}), fmt0 = amtFmt({maximumFractionDigits: 0});
 // (what rounds to nothing is 0, never "-0,00": the rest of a sum of cents)
 const F = v => (v == null || isNaN(v) ? '–' : fmt.format(Math.abs(v) < 0.005 ? 0 : v));
 const F0 = v => (v == null || isNaN(v) ? '–' : fmt0.format(Math.abs(v) < 0.5 ? 0 : v));
@@ -164,7 +168,7 @@ const FCur = (v, cur) => (cur && cur !== 'EUR' ? `<span class="tag">${esc(cur)}<
 // the sum of found transactions: in euros; amounts in other currencies beside it, each in its own (never added)
 const sumTx = r => { const fx = Object.entries(r.sum_other || {}).map(([c, v]) => F(v) + ' ' + esc(c));
   return !fx.length ? F(r.sum) : (r.hits_other === r.hits ? '' : F(r.sum) + ' € · ') + fx.join(' · '); };
-const FN = (v, d = 2) => (v == null || isNaN(v) ? '–' : (Math.abs(+v) < 0.5 / 10 ** d ? 0 : +v).toLocaleString(LOCALE, {minimumFractionDigits: d, maximumFractionDigits: d}));
+const FN = (v, d = 2) => (v == null || isNaN(v) ? '–' : NF(Math.abs(+v) < 0.5 / 10 ** d ? 0 : +v, {minimumFractionDigits: d, maximumFractionDigits: d}));
 // a path of categories or accounts as shown: "Wohnen › Strom/Gas" (a slash may be part of a name; the key keeps " / ")
 const CP = p => String(p || '').split(' / ').join(' › ');
 const DEC = (fmt.formatToParts(1.5).find(p => p.type === 'decimal') || {value: ','}).value, GRP = (fmt.formatToParts(12345).find(p => p.type === 'group') || {value: '.'}).value;
@@ -175,7 +179,7 @@ const FC = v => { const s = F(v), i = s.lastIndexOf(DEC); return i < 0 ? s : `${
 // only be the decimal sign. Nothing is read two ways.
 const numIn = s => {
   s = String(s == null ? '' : s).replace(/[\s\u00a0\u202f€]/g, ''); if (!s) return null;
-  const neg = s[0] === '-'; s = s.replace(/^[+-]/, '');
+  const neg = /^[-−–]/.test(s); s = s.replace(/^[-+−–]/, '');          // (the minus sign as shown, the hyphen as typed)
   const g = GRP.trim() || (DEC === ',' ? '.' : ',');
   let [int, frac, ...more] = s.split(DEC);
   if (more.length || !/^\d*$/.test(frac || '')) return NaN;
@@ -194,16 +198,16 @@ const numIn = s => {
 const Fk = (v, ref = v) => {
   if (v == null || isNaN(v)) return '–';
   if (Math.abs(v) < 1e-9) return '0';
-  const a = Math.abs(ref), f = (x, d) => x.toLocaleString(LOCALE, {maximumFractionDigits: d});
+  const a = Math.abs(ref), f = (x, d) => NF(x, {maximumFractionDigits: d});
   return a >= 1e9 ? f(v / 1e9, 2) + t('mrd_kurz') : a >= 1e6 ? f(v / 1e6, 2) + t('mio_kurz') : a >= 1e4 ? f(v / 1e3, a < 1e5 ? 1 : 0) + t('tsd_kurz') : F0(v);
 };
 // short amounts in charts: one decimal at most (12,4M; 10,8T), none from 100T on -- the exact figure is in the tooltip
-const Fs = (v, tDec) => { const a = Math.abs(v), f = (x, d) => x.toLocaleString(LOCALE, {maximumFractionDigits: d});
+const Fs = (v, tDec) => { const a = Math.abs(v), f = (x, d) => NF(x, {maximumFractionDigits: d});
   return a >= 1e9 ? f(v / 1e9, 1) + t('mrd_kurz') : a >= 1e6 ? f(v / 1e6, 1) + t('mio_kurz') : a >= 1e4 ? f(v / 1e3, tDec ?? (a < 1e5 ? 1 : 0)) + t('tsd_kurz') : F0(v); };
 // the amounts of the total cash flow: whole euros while all are below 100T (not 17,4T beside 8.660); from then on thousands
 // (millions as they come) -- shortened only where it saves room: below 1.000 always whole (420, not 0,4T); exact in the tooltip
 const cfFlowAmt = (v, big) => { const a = Math.abs(v);
-  return big < 1e5 || a < 999.5 ? F0(v) : a >= 1e6 ? Fs(v) : (v / 1e3).toLocaleString(LOCALE, {maximumFractionDigits: a < 1e5 ? 1 : 0}) + t('tsd_kurz'); };
+  return big < 1e5 || a < 999.5 ? F0(v) : a >= 1e6 ? Fs(v) : NF(v / 1e3, {maximumFractionDigits: a < 1e5 ? 1 : 0}) + t('tsd_kurz'); };
 // ticks of an axis as [tick, largest tick] (an array of ticks or the arguments of niceTicks)
 const textW = (s, px = 11, weight = 400) => { const c = textW.c || (textW.c = document.createElement('canvas').getContext('2d')); c.font = `${weight} ${px}px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(s).width; };
 const axisTicks = (...a) => { const ts = Array.isArray(a[0]) ? a[0] : niceTicks(...a), r = Math.max(...ts.map(Math.abs)); return ts.map(v => [v, r]); };
@@ -1109,6 +1113,25 @@ function asMsgMenu(i) {
   if (text) out.push([t('kopieren'), () => copyText(text)]);
   return out;
 }
+// Copied from the page (⌘C over a selection): its amounts with the hyphen -- pasted into Excel or Numbers "−1.234,56" was a text, no
+// number. Only the minus of a figure; every other "−" stays (a formula, a range)
+const plainMinus = s => s.replace(/−(?=\s?(?:[€$£]\s?)?\d)/g, '-');
+document.addEventListener('copy', e => {
+  const a = document.activeElement, field = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.selectionStart != null && a.selectionStart !== a.selectionEnd ? a : null;
+  const sel = getSelection(), text = field ? field.value.slice(field.selectionStart, field.selectionEnd) : String(sel || '');
+  if (e.defaultPrevented || !e.clipboardData || plainMinus(text) === text) return;
+  e.clipboardData.setData('text/plain', plainMinus(text));
+  if (!field && sel.rangeCount) {
+    const box = document.createElement('div');
+    for (let i = 0; i < sel.rangeCount; i++) {          // (rows of a table: in their table, or they are pasted as one line)
+      const r = sel.getRangeAt(i), p = r.commonAncestorContainer, tb = (p.nodeType === 1 ? p : p.parentElement).closest('table'), part = r.cloneContents();
+      if (tb && !part.querySelector('table')) { const w = document.createElement('table'); w.appendChild(part); box.appendChild(w); } else box.appendChild(part);
+    }
+    box.querySelectorAll('button, .hq, select, script, style').forEach(x => x.remove());
+    e.clipboardData.setData('text/html', plainMinus(box.innerHTML));
+  }
+  e.preventDefault();
+});
 async function copyText(s) {          // to the clipboard -- the old way where the browser has no clipboard for scripts
   try { await navigator.clipboard.writeText(s); return; } catch (e) {}
   const ta = document.createElement('textarea'); ta.value = s; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
@@ -1751,7 +1774,8 @@ function findBar(open) {
 function findRun(q, keep) {
   const was = FIND.i;
   FIND.q = q; FIND.hits = []; FIND.i = -1;
-  const needle = q.trim().toLowerCase(), bar = $('#find');
+  const same = s => s.toLowerCase().replace(/−/g, '-');          // (a minus: typed with the hyphen, shown as "−" -- one letter each)
+  const needle = same(q.trim()), bar = $('#find');
   if (needle) {
     const skip = /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION|SELECT)$/;
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => {
@@ -1760,7 +1784,7 @@ function findRun(q, keep) {
       return NodeFilter.FILTER_ACCEPT;
     }});
     for (let n = walk.nextNode(); n && FIND.hits.length < 2000; n = walk.nextNode()) {
-      const hay = n.data.toLowerCase();
+      const hay = same(n.data);
       if (hay.length !== n.data.length) continue;          // (a letter whose small form is longer: no exact place)
       for (let k = hay.indexOf(needle); k >= 0 && FIND.hits.length < 2000; k = hay.indexOf(needle, k + needle.length)) {
         const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + needle.length); FIND.hits.push(r);
@@ -3506,14 +3530,14 @@ function openWpDrawer(id) {
   bindHistChart($('#h-chart', d), pts);
   const g = $('#h-grid', d); if (g) g.scrollTop = g.scrollHeight;
 }
-const pctQ = q => (q * 100).toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + PCT;
+const pctQ = q => NF(q * 100, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + PCT;
 function openEkqDrawer(mk) {
   // the equity ratio of a month, step by step: equity, own debts, the share of each company's debts, the ratio
   if (drawerAgain('ekq:' + mk)) return;
   const EQ = ((B() || {}).balance || {}).equity_ratio, e = EQ && EQ.months[mk], d = $('#drawer'); if (!e) return;
   const row = (l, v, c = '') => `<tr class="${c}"><td>${l}</td><td class="num">${v == null ? '–' : F0(v) + ' €'}</td></tr>`;
   const sub = list => list.map(([n, v]) => `<tr class="muted ind1"><td>${esc(n)}</td><td class="num">${F0(v)} €</td></tr>`).join('');
-  const pct = a => (a * 100).toLocaleString(LOCALE, {maximumFractionDigits: 2}) + PCT;
+  const pct = a => NF(a * 100, {maximumFractionDigits: 2}) + PCT;
   let h = row(t('nettovermoegen'), e.nw) + (e.capital_amount ? row(t('ekq_kapital'), e.capital_amount) : '') + row(t('ekq_ek'), e.equity_value, 'total')
     + row(t('ekq_eigene'), e.own) + sub(e.accounts);
   for (const f of e.businesses) h += row(t('ekq_firma', esc(f.name), pct(f.share), F0(f.debts) + ' €'), f.pro_rata) + sub(f.accounts);
@@ -5399,7 +5423,7 @@ function bindPlanOutlook(main) {
 // the area's settings: its planning model (the default rule with one click), the default rule per side, the rates and the horizon
 // what applies where a field of the parameters is left empty (grey in the field)
 const PLAN_STD = {horizon_months: 24, inflation_percent_pa: 2, income_increase_percent_pa: 0, return_percent_pa: 0};
-const numShow = v => v == null || v === '' ? '' : String(v).replace('.', DEC);          // a figure as it is typed in (2,5)
+const numShow = v => v == null || v === '' ? '' : String(v).replace('.', DEC).replace(/^-/, '−');          // a figure as it is typed in (2,5)
 // a field of the planning that saves itself (planLeft): data-pk names it on the page, data-pf and the rest say what it changes
 const planInput = (pk, pf, attrs, value, ph, label, show = numShow) => `<input type="text" inputmode="decimal" autocomplete="off" data-pk="${esc(pk)}" data-pf="${pf}" ${attrs} value="${esc(show(value))}" placeholder="${esc(ph)}" aria-label="${esc(label)}">`;
 function vPlanParams(D) {
@@ -8041,7 +8065,7 @@ async function buFigures() {
     <label>${t('zeitraum')} <select id="bu-span">${[['year', 'bu_sp_jahr'], ['month', 'bu_sp_monat'], ['12', 'bu_sp_12']].map(([k, l]) => `<option value="${k}"${k === n.span ? ' selected' : ''}>${t(l)}</option>`).join('')}</select></label>${hq('bu_spanne')}
     ${buBegins(st.begins, n.begin, buOff())}
     <span class="sp"></span></div>`;
-  const amt = v => v == null ? '–' : F(v), one = v => v.toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1}), pct = v => v == null ? '–' : one(v) + PCT, red = v => v < -0.005 ? ' neg' : '', file = id => n.files[id] || {};
+  const amt = v => v == null ? '–' : F(v), one = v => NF(v, {minimumFractionDigits: 1, maximumFractionDigits: 1}), pct = v => v == null ? '–' : one(v) + PCT, red = v => v < -0.005 ? ' neg' : '', file = id => n.files[id] || {};
   const diff = (v, w) => v == null || w == null ? '–' : `${F(v - w)}${w > 0.005 && v > -0.005 ? `<div class="small muted">${esc(pct(Math.round(1000 * (v - w) / w) / 10))}</div>` : ''}`;
   const src = of => of.map(([id, sign], i) => `${i ? (sign < 0 ? ' − ' : ' + ') : sign < 0 ? '− ' : ''}<a href="#accounting/${esc(id)}">${esc(buKind(file(id).kind))} ${esc(buPeriod(file(id).from, file(id).to))}</a>`).join('');
   const row = (key, x, prev, share) => { const lab = t(`bu_f_${key}`), open = BU.open.has('f:' + key) && !!x, parts = x ? Object.entries(x.parts) : [];
@@ -9058,7 +9082,7 @@ function lsEditor(l) {
   const e = LZ.edit && LZ.edit.id === l.id ? LZ.edit : (LZ.edit = JSON.parse(JSON.stringify(l)));
   const id = p => `ls-${esc(l.id)}-${p.replace(/\./g, '-')}`;
   const txt = (p, v, w, extra = '') => `<input type="text" id="${id(p)}" data-lf="${p}" value="${esc(v ?? '')}"${w ? ` style="width:${w}px"` : ''}${extra}>`;
-  const shown = v => v == null || v === '' || Number.isNaN(+v) ? '' : (+v).toLocaleString(LOCALE, {maximumFractionDigits: 4, useGrouping: false});
+  const shown = v => v == null || v === '' || Number.isNaN(+v) ? '' : NF(v, {maximumFractionDigits: 4, useGrouping: false});
   const num = (p, v, w, step = '0.01', extra = '') => step === '1' ? `<input type="number" id="${id(p)}" data-lf="${p}" data-num="1" step="1" value="${esc(v ?? '')}" style="width:${w || 100}px"${extra}>`
     : `<input type="text" inputmode="decimal" id="${id(p)}" data-lf="${p}" data-num="1" value="${esc(shown(v))}" style="width:${w || 100}px"${extra}>`;
   const mon = (p, v, extra = '') => `<input type="month" id="${id(p)}" data-lf="${p}" value="${esc(v || '')}" style="width:150px"${extra}>`;
@@ -9812,7 +9836,7 @@ function nkHints(st) {
   }).join('');
   return out ? `<div class="nk-hints" data-ex="properties.charges.hints">${out}</div>` : '';
 }
-const nkNum = (v, d = 2) => v == null || v === '' ? '' : (+v).toLocaleString(LOCALE, {maximumFractionDigits: d, useGrouping: false});
+const nkNum = (v, d = 2) => v == null || v === '' ? '' : NF(v, {maximumFractionDigits: d, useGrouping: false});
 // the building's totals (what the keys area and units divide by, empty space included) and the persons per lease where a key needs them
 function nkBasis(im, st) {
   const tt = st.totals, uses = k => st.items.some(it => it.kind && (it.key === k || (k === 'area' && it.key === 'consumption' && it.fixed)));
@@ -11320,7 +11344,7 @@ async function erOpen(id, btn) {
 function erHTML(r, file) {
   const v = r.invoice, s = v.sums, neg = v.credit, cur = v.currency === 'EUR' || !v.currency ? '€' : esc(v.currency), m = x => x === '' ? '–' : F(+x) + ' ' + cur;
   const less = x => (x = -x, (x < 0 ? '−' : '') + F(Math.abs(x)) + ' ' + cur);          // (what is taken off: with its minus -- one taken off already negative adds)
-  const lines = x => esc(x).replace(/\n/g, '<br>'), pc = x => FN(+x, +x % 1 ? 2 : 0), num = (x, min) => (+x).toLocaleString(LOCALE, {minimumFractionDigits: min, maximumFractionDigits: 6});
+  const lines = x => esc(x).replace(/\n/g, '<br>'), pc = x => FN(+x, +x % 1 ? 2 : 0), num = (x, min) => NF(x, {minimumFractionDigits: min, maximumFractionDigits: 6});
   const unit = u => I18N['er_u_' + u] ? t(`er_u_${u}`) : esc(u), span = (a, b) => !a && !b ? '' : a === b || !b ? FD(a) : !a ? FD(b) : FD(a) + ' – ' + FD(b);
   const party = p => [p.name, p.trade !== p.name ? p.trade : '', ...p.street, [p.country && p.country !== 'DE' ? p.country : '', p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).map(esc).join('<br>');
   const ids = p => [p.vat_id && t('er_ust_id', esc(p.vat_id)), p.tax_no && t('er_steuer_nr', esc(p.tax_no)), ...[p.contact, p.phone, p.email].map(esc)].filter(Boolean).join('<br>');
@@ -11718,7 +11742,7 @@ function companyAreas() {
   const list = own.length ? own : S.KONTEN.filter(k => k.group && k.depth === 0).map(r => ({id: r.uuid, name: r.name}));
   return list.filter(b => b.active !== false && (b.kind || guessArt(b.name)) === 'company');
 }
-const pctText = v => (Math.round(parseFloat(v) * 10000) / 100).toLocaleString(LOCALE) + PCT;
+const pctText = v => NF(Math.round(parseFloat(v) * 10000) / 100) + PCT;
 function acctSel(cls, selected, filter, empty) {
   const sel = (selected || '').split('|')[0].trim(), list = S.KONTEN.filter(filter), lab = acctLabels(list);
   return `<select class="${cls}"><option value="">${empty}</option>` + list.map(k => `<option value="${k.uuid} | ${esc(k.name)}" ${k.uuid === sel ? 'selected' : ''}>${esc(lab.get(k.uuid))}</option>`).join('')
@@ -11903,7 +11927,7 @@ async function coTodayBook(card) {
 // as it was saves nothing new
 const FW_ASSETS = ['real_estate', 'tangibles'], FW_WORTH = [...FW_ASSETS, 'participations', 'securities', 'term_investments', 'receivables', 'other'];
 const fwAccts = (bid, roles) => S.KONTEN.filter(k => !k.group && k.area_id === String(bid) && roles.includes(k.role));
-const fwNum = v => (v == null ? '' : Number.isInteger(v) ? v.toLocaleString(LOCALE) : F(v));
+const fwNum = v => (v == null ? '' : Number.isInteger(v) ? NF(v) : F(v));
 const fwDel = `<button type="button" class="ghost small fw-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button>`;
 const fwIn = (cls, v, key, more = '') => `<input type="text" class="${cls}" value="${esc(v)}" placeholder="${esc(t(key))}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${more}>`;
 const fwFrom = (cls, lab, v, name) => `<select class="${cls}" aria-label="${esc(t(name))}" title="${esc(t(name))}">${['', 'books', 'cashflow'].map(k => `<option value="${k}"${(v || '') === k ? ' selected' : ''}>${lab(k)}</option>`).join('')}</select>`;
@@ -11932,7 +11956,7 @@ function fwRows(bid, v, row) {
     + row(t('fw_extra'), 'h_fw_extra', assets.length || (v.extra || []).length ? acctMulti('fw-extra-in', v.extra || [], k => assets.includes(k), t('keine_2'), t('fw_extra')) : `<span class="small muted">${t('fw_extra_keine')}</span>`, on('ebitda'))
     + row(t('fw_marktwerte'), 'h_fw_marktwerte', `<div class="fw-list" data-l="worths">${(v.worths || []).map(w => fwWorth(bid, w)).join('')}</div><button type="button" class="small secondary fw-add" data-add="worths">${t('fw_w_neu')}</button>`, on('substance'));
 }
-const fwNumX = v => (v == null ? '' : v.toLocaleString(LOCALE, {maximumFractionDigits: 6, useGrouping: false}));
+const fwNumX = v => (v == null ? '' : NF(v, {maximumFractionDigits: 6, useGrouping: false}));
 function fwOf(card, amount, strict) {
   const sel = $('.c-fw', card); if (!sel) return null;
   const v = {}, val = (s, el) => ($(s, el) || {}).value || '';
@@ -15957,7 +15981,7 @@ function asEntry(p, ask) {
   // a change the assistant proposes: what, where, old and new -- carried out only with the click on the card of all changes of the
   // answer (ask: that card waits now; each change can be left out by its tick), and taken back here
   const kind = asKind(p.kind);
-  const lab = s => /^\d{4}-\d{2}$/.test(s) ? MLL(s) : s, n = v => p.kind === 'params' ? (+v).toLocaleString(LOCALE, {maximumFractionDigits: 2}) : fmt.format(v);          // assumptions: plain numbers (2,5), not amounts
+  const lab = s => /^\d{4}-\d{2}$/.test(s) ? MLL(s) : s, n = v => p.kind === 'params' ? NF(v, {maximumFractionDigits: 2}) : fmt.format(v);          // assumptions: plain numbers (2,5), not amounts
   const rows = (p.rows || []).map(r => `<tr><td>${esc(lab(r.label))}</td><td class="num muted">${r.old != null ? n(r.old) : r.shown != null ? n(r.shown) : '–'}</td><td class="num"><b>${r.new == null ? t('ki_e_leer') : n(r.new)}</b></td></tr>`).join('');
   const ev = p.event ? `<div class="muted small">${t(`ki_e_kind_${p.event.kind}`)} · ${t(`ki_e_rec_${p.event.recurrence}`)}${p.event.until ? ' ' + t('ki_e_bis', MLL(p.event.until)) : ''}</div>` : '';
   const why = p.reason ? `<div class="as-e-why">${esc(p.reason)}</div>` : '';
@@ -16005,7 +16029,7 @@ function asCard(p, ask, kind, body, fin, st) {
   // the frame of a proposed change: the tick while the card of changes waits, its kind, title and where, what it changes, its state
   const tick = p.state === 'queued' && ask ? `<label class="as-e-pick" title="${esc(t('ki_e_auswahl_tip'))}"><input type="checkbox" class="as-pick" data-id="${esc(p.id)}" aria-label="${esc(p.title || t('ki_e_auswahl_tip'))}" ${p.off ? '' : 'checked'}></label>` : '';
   // figures it brings in that stand nowhere in what was recognized of the pictures and PDFs given: to check before the click
-  const unsure = (p.unchecked || []).length ? `<div class="as-e-fin as-e-check">${esc(t('ki_e_zahl_pruefen', p.unchecked.map(v => (+v).toLocaleString(LOCALE, {minimumFractionDigits: Number.isInteger(+v) ? 0 : 2, maximumFractionDigits: 2})).join(', ')))}</div>` : '';
+  const unsure = (p.unchecked || []).length ? `<div class="as-e-fin as-e-check">${esc(t('ki_e_zahl_pruefen', p.unchecked.map(v => NF(v, {minimumFractionDigits: Number.isInteger(+v) ? 0 : 2, maximumFractionDigits: 2})).join(', ')))}</div>` : '';
   return `<div class="as-entry ${esc(p.state)}${p.state === 'queued' && ask ? ' ask' : ''}${p.off ? ' off' : ''}" data-ex="assistant.change">${tick}<div class="as-e-k">${kind}</div><div class="as-e-h">${esc(p.title || '')}</div>${p.sub ? `<div class="muted small">${esc(p.sub)}</div>` : ''}${body}${unsure}${fin}${st}</div>`;
 }
 function asBatch(p, m) {
@@ -17831,7 +17855,7 @@ async function asChangesLoad() {
   const list = r.changes || [];
   const mem = c => `<tr><td class="nowrap">${esc(FDT(c.time))}</td><td><b>${esc(t(`ki_a_g_${c.what}`))}</b>${c.title ? ' · ' + esc(c.title) : ''}${['forget_all', 'backup', 'import', 'export', 'import_undo'].includes(c.what) && c.count ? ' · ' + esc(tn('ki_g_n', c.count, asN(c.count))) : ''}${(c.rows || []).map(x => `<div class="muted small">${esc(t('ki_a_g_vorher', x.text || ''))}</div>`).join('')}</td><td>${c.by ? t(`ki_a_g_by_${c.by}`) : '–'}</td><td class="nowrap">${t('ki_e_done')}</td></tr>`;
   // each change as the card showed it (before and after, each booking), folded
-  const num = (c, v) => v == null ? t('ki_e_leer') : c.kind === 'params' ? (+v).toLocaleString(LOCALE, {maximumFractionDigits: 2}) : fmt.format(v);
+  const num = (c, v) => v == null ? t('ki_e_leer') : c.kind === 'params' ? NF(v, {maximumFractionDigits: 2}) : fmt.format(v);
   const row = (c, r) => 'old_text' in r || 'new_text' in r ? `<tr><td>${esc(r.label || '')}</td><td class="muted">${esc(r.old_text || '–')}</td><td><b>${esc(r.new_text || '–')}</b></td></tr>`
     : c.kind === 'book' || c.kind === 'hold' ? `<tr><td class="nowrap">${esc(FD(r.label || ''))}</td><td>${[r.account, r.counterparty].filter(Boolean).map(esc).join(' · ')}<div class="muted">${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`
     : `<tr><td>${esc(/^\d{4}-\d{2}$/.test(r.label || '') ? MLL(r.label) : r.label || '')}</td><td class="num muted">${r.old != null ? num(c, r.old) : r.shown != null ? num(c, r.shown) : '–'}</td><td class="num"><b>${num(c, r.new)}</b></td></tr>`;

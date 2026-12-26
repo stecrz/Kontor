@@ -24,7 +24,7 @@ from datetime import date
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from i18n import tr, trn
-from model import AMOUNT_MAX, Account, Ledger, cents, fmt_eur, month_end, months_between, part
+from model import AMOUNT_MAX, Account, Ledger, cents, shown_eur, month_end, months_between, part
 from report import ASSET_ROLES, OFF_BALANCE, ROLE_KEYS, area_form, area_names, classify, fold_text, foreign_currency, norm_cat, owed_as, shareholder_ids, verlauf_quelle
 from rules import BOOKED_IDS, VALUE_OFF, ValueSeries, has_mark
 
@@ -650,7 +650,7 @@ class Valued(ValueSeries):
             opened = [months[i] for i in range(lo, hi + 1) if i in months]
             if opened and not short:
                 n, total = sum(c for c, _, _ in opened), round(sum(s for _, s, _ in opened), 2)
-                out["unknown"].append([why, n, fmt_eur(total), _shown(lo), _shown(hi)])
+                out["unknown"].append([why, n, shown_eur(total), _shown(lo), _shown(hi)])
                 out["ids"] += [t for _, _, ids in opened for t in ids]
                 out["open"].append({"k": "open", "lbl": [lbl, n], "amount": total})
         out["ids"] = out["ids"][-BOOKED_IDS:]          # (the page's filter goes in the address)
@@ -701,7 +701,7 @@ class Valued(ValueSeries):
                 out["notes"].append(["fw_n_marktwert_weg", a.name, worth[0].strftime("%d.%m.%Y"), sold.strftime("%d.%m.%Y")])
                 worth = None
             elif worth and day is None and self._moved(a.uuid, worth[0], d):
-                out["notes"].append(["fw_n_marktwert_alt", a.name, worth[0].strftime("%d.%m.%Y"), fmt_eur(self._moved(a.uuid, worth[0], d))])
+                out["notes"].append(["fw_n_marktwert_alt", a.name, worth[0].strftime("%d.%m.%Y"), shown_eur(self._moved(a.uuid, worth[0], d))])
             if worth:
                 item.update(book=v, amount=worth[1], lbl=["fw_l_marktwert", worth[0].strftime("%d.%m.%Y")], reason=worth[2])
             elif v is None:
@@ -745,7 +745,7 @@ class Valued(ValueSeries):
                 lines.append({"k": "sum", "lbl": ["fw_l_ebitda_bereinigt"], "amount": w["adjusted"]})
             out["left"] += [{"lbl": ["fw_x_" + k], "amount": a} for k, a in w["left"].items() if a]
             if w["adjusted"] <= 0:
-                unknown.append(["fw_u_negativ", fmt_eur(w["adjusted"])])
+                unknown.append(["fw_u_negativ", shown_eur(w["adjusted"])])
             if unknown:
                 return out
             total = part(w["adjusted"], m["factor"])
@@ -799,7 +799,7 @@ class Valued(ValueSeries):
         if books and not w["unknown"]:
             c = self._earned(end)
             if not c["unknown"]:
-                out["notes"].append(["fw_n_vergleich", _shown(c["lo"]), _shown(c["hi"]), fmt_eur(c["adjusted"])])
+                out["notes"].append(["fw_n_vergleich", _shown(c["lo"]), _shown(c["hi"]), shown_eur(c["adjusted"])])
 
     def label(self, day: Optional[date] = None) -> str:
         """How the value came about, in the purpose of a booking (German, as every text written to MoneyMoney)."""

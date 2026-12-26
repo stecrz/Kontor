@@ -28,7 +28,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F  # noqa: E402
 import core  # noqa: E402
 import rules  # noqa: E402
-from model import TAG_RE, fmt_eur, marks_in  # noqa: E402
+from model import TAG_RE, shown_eur, marks_in  # noqa: E402
 from fixtures import new_store  # noqa: E402
 from test_e2e import TODAY, MockBridge, config_for_test, patch_today, reset_mock  # noqa: E402
 
@@ -216,7 +216,7 @@ class FuzzTests(unittest.TestCase):
         for t in moved:          # (another booking of yours of that amount up to MIRROR_MOVED_DAYS from it: taken for its original, the note "does not match")
             near = [o for o in self.txs() if o["accountUuid"] in {F.uid(MINE), F.uid(THEIRS)} - {t["accountUuid"]} and not marks_in(o.get("purpose")) and abs(o["amount"] + t["amount"]) < 0.005
                     and abs((o["bookingDate"] - t["bookingDate"]).days) <= rules.MIRROR_MOVED_DAYS]
-            self.assertTrue([w for w in end["warnings"] if fmt_eur(t["amount"]) in w and ("kein Original mehr" in w or near and "passt nicht mehr zum Original" in w)],
+            self.assertTrue([w for w in end["warnings"] if shown_eur(t["amount"]) in w and ("kein Original mehr" in w or near and "passt nicht mehr zum Original" in w)],
                             "seed %d: a moved mirrored booking without its original, no note" % seed)
         if cfg["account_mirrors"][0]["from_date"] == "all" and not touched_mirror and not moved:      # (an original you changed: a note, Kontor changes nothing)
             self.assertEqual(mine, theirs, "seed %d: mirror incomplete" % seed)

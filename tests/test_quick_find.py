@@ -83,7 +83,7 @@ class Finds(unittest.TestCase):
         self.assertEqual(self.ids("nirgends"), [])
 
     def test_amounts_as_written(self):
-        for q in ("1200,50", "1.200,50", "1200,50 €", "1200,50 Euro", "1.200,50€", "-1200,50", "\u22121.200,50 €"):
+        for q in ("1200,50", "1.200,50", "1200,50 €", "1200,50 Euro", "1.200,50€", "-1200,50", "\u22121200,50", "\u22121.200,50 €"):
             self.assertEqual(self.ids(q), [8], q)
         self.assertEqual(self.ids("1.200"), [6, 7])          # (the amount first, then the text)
         self.assertEqual(self.ids("1200"), [6])

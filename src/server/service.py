@@ -584,7 +584,7 @@ def deadlines_file(app: "App", area: str, names: bool) -> Optional[bytes]:
     """The dates still to come as a calendar file (calendar_file.py), of one area or of all -- None: there is none. Made on a click
     on the page only; nothing of it is sent, and only the mark in its events is kept."""
     import calendar_file
-    from model import fmt_eur
+    from model import shown_eur
     got = deadlines_of(app)
     items = calendar_file.wanted((x for x in got["items"] if not area or x["area"] == area), date.fromisoformat(got["today"]))
     if not items:
@@ -594,7 +594,7 @@ def deadlines_file(app: "App", area: str, names: bool) -> Optional[bytes]:
         if not kept.get("calendar"):
             kept["calendar"] = secrets.token_hex(16)
             app.save_config(dict(copy.deepcopy(app.config), deadlines=kept))
-    return calendar_file.calendar(items, names, datetime.now(timezone.utc).replace(tzinfo=None), fmt_eur, kept["calendar"])
+    return calendar_file.calendar(items, names, datetime.now(timezone.utc).replace(tzinfo=None), shown_eur, kept["calendar"])
 
 
 def deadlines_change(app: "App", body: dict) -> Tuple[int, dict]:
@@ -6074,7 +6074,7 @@ class App:
 
     def _flush_pending(self, out: Dict[str, list], only: Optional[set], ask: bool) -> None:
         from i18n import trn
-        from model import fmt_eur
+        from model import shown_eur
         self.settle_tried()                               # no answer in time last time: entered after all? Then it is in the log
         led = self.ledger
         by_id = {t.id: t for t in led.txs if t.id > 0}
@@ -6231,7 +6231,7 @@ class App:
             try:
                 acc = self.ledger.accounts.get(sig[0])
                 cur = (acc.currency or "EUR").upper() if acc is not None else "EUR"       # (an account in another currency: in its own)
-                return "%s, %s, %s" % (sig[3], date.fromisoformat(sig[1]).strftime("%d.%m.%Y"), fmt_eur(sig[2] / 100).replace("€", cur if cur != "EUR" else "€"))
+                return "%s, %s, %s" % (sig[3], date.fromisoformat(sig[1]).strftime("%d.%m.%Y"), shown_eur(sig[2] / 100).replace("€", cur if cur != "EUR" else "€"))
             except (TypeError, ValueError, IndexError, KeyError):
                 return "?"
         if other:
@@ -7055,8 +7055,8 @@ def number_in(v) -> float:
     number, in the notation of your language."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         x = float(v)
-    elif isinstance(v, str) and _PLAIN_NUMBER.fullmatch(v.strip()):
-        x = float(v.strip().replace(",", "."))
+    elif isinstance(v, str) and _PLAIN_NUMBER.fullmatch(v.strip().replace("\u2212", "-")):          # (the minus as the pages show it)
+        x = float(v.strip().replace("\u2212", "-").replace(",", "."))
     else:
         raise ValueError(tr("s_zahl_unlesbar") % str(v)[:40])
     if x != x or x in (float("inf"), float("-inf")):
@@ -7543,7 +7543,7 @@ def _plan_update(app: "App", body: dict) -> dict:
     return {"ok": True, "plan": plan_all["areas"].get(bereich, {})}
 
 
-_AMOUNT_RE = re.compile(r"^(<=|>=|<|>)?([+-])?(\d[\d.,]*)(?:€|eur)?$")
+_AMOUNT_RE = re.compile(r"^(<=|>=|<|>)?([+\-\u2212])?(\d[\d.,]*)(?:€|eur)?$")
 
 
 def _number(text: str) -> Optional[float]:
@@ -7574,7 +7574,7 @@ def _search_word(w: str, quoted: bool) -> Tuple[str, Any]:
     if m.group(1):
         return ("cmp", (m.group(1), x))
     if m.group(2) or re.search(r"[.,]\d{1,2}$", m.group(3)) or w.endswith(("€", "eur")):
-        return ("amount", (m.group(2) or "", x))
+        return ("amount", ((m.group(2) or "").replace("\u2212", "-"), x))
     return ("number", (w, x))
 
 

@@ -553,6 +553,12 @@ def part(amount: float, factor: float, per: float = 1) -> float:
 AMOUNT_MAX = 1e13
 
 
+def shown_eur(x: float) -> str:
+    """An amount in a text for the page: with the minus sign, as every figure there (app.js, NF). What goes to MoneyMoney (a
+    purpose) and into a letter keeps the hyphen: fmt_eur."""
+    return fmt_eur(x).replace("-", "\u2212", 1)
+
+
 def fmt_eur(x: float) -> str:
     s = "%.2f" % abs(x)
     whole, frac = s.split(".")
