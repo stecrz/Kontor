@@ -189,6 +189,13 @@ class Running(unittest.TestCase):
         for f in (lambda: R.remove(self.d, rid), lambda: R.switch(self.d, rid, True), lambda: R.go_on(self.d, rid, [1])):
             self.assertFalse(f())
 
+    def test_the_same_rule_is_found_after_it_was_looked_at(self):
+        """What looking at a rule keeps on it is not part of it: neither saved nor another rule."""
+        r = {"id": "0" * 12, "p": R.pattern({"name": "Kiosk"}), "k": "Essen", "u": "", "name": "Kiosk", "areas": ["privat"], "made": "", "on": True, "fine": []}
+        look(self.d, world([tx(1, "Kiosk")]), drafts=[r])
+        self.assertEqual(R.add(self.d, r), R.add(self.d, dict(r, p=R.pattern({"name": "Kiosk"}))))
+        self.assertEqual([x["p"] for x in self.d["auto"]], [{"name": "Kiosk", "more": False}])
+
     def test_the_same_rule_once_with_all_its_areas(self):
         a = self.rule()
         R.switch(self.d, a, False)

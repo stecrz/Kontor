@@ -3992,16 +3992,33 @@ class Assistant:
             if not ids or len(ids) > 2000:
                 errors.append("%s: %s" % (g.get("name"), "no transactions" if not ids else "more than 2000 transactions -- the user assigns these under %s" % tr("nav_zuordnen")))
                 continue
-            tx = g.get("transactions") or []
+            tx = list(g.get("transactions") or [])
+            total_shown, rule = _num(g.get("sum")), None
+            if str(it.get("always") or "").lower() == "true":          # from now on, too: a rule Kontor runs itself after the click (App.rule_for)
+                got_rule = self.hooks["rule_for"](ids, path) if self.settings()["rights"]["rules"] else {"why": "right"}
+                rule = got_rule.get("rule")
+                if rule is None:
+                    errors.append("%s: no rule for always -- %s" % (g.get("name"), {
+                        "there": "a rule of the user's does it already", "right": "the user has not allowed you to propose rules"}.get(got_rule.get("why"),
+                        "Kontor cannot tell this counterparty apart safely (it has other categories too, is a payment service, or MoneyMoney has a rule)")
+                        + ": propose the group without always and say so"))
+                    continue
+                more = got_rule["more"]                                 # what the rule catches beside the group (another year, another account): on this card, too
+                if len(ids) + len(more) > 2000:
+                    errors.append("%s: more than 2000 transactions -- the user makes this rule under %s" % (g.get("name"), tr("nav_zuordnen")))
+                    continue
+                ids, tx = ids + [int(m["id"]) for m in more], tx + more
+                total_shown = round(total_shown + sum(m["amount"] for m in more), 2) \
+                    if total_shown is not None and all(m["currency"] == (g.get("currency") or "EUR") for m in more) else (None if more else total_shown)
             card = {"kind": "category", "title": str(g.get("name") or "")[:80], "sub": ", ".join(str(x) for x in (g.get("accounts") or [])[:3])[:120],
-                    "category": path, "count": len(ids), "sum": _num(g.get("sum")),
+                    "category": path, "count": len(ids), "sum": total_shown, **({"always": got_rule["said"]} if rule is not None else {}),
                     "rows": [{"label": t.get("date"), "text": str(t.get("purpose") or "")[:70], "new": _num(t.get("amount"))} for t in tx[:5]]}
             job = ctx["job"]
 
-            did: Dict[str, Any] = {"ids": [], "kept": 0}      # what the click wrote or set waiting and is not taken back yet: the only ones taken back
+            did: Dict[str, Any] = {"ids": [], "kept": 0, "rule": None}      # what the click wrote or set waiting and is not taken back yet: the only ones taken back
             amounts = {t.get("id"): t.get("amount") for t in tx if isinstance(t, dict)}
 
-            def apply(ids=ids, path=path, job=job, did=did, amounts=amounts) -> dict:
+            def apply(ids=ids, path=path, job=job, did=did, amounts=amounts, rule=rule) -> dict:
                 res = self.hooks["assign"](ids, path, job.click_local)      # only what is still open at the click
                 did["ids"] = [int(i) for i in res.get("done") or []]
                 if not did["ids"]:
@@ -4009,12 +4026,26 @@ class Assistant:
                 later, skipped = res.get("later", 0), res.get("skipped", 0)
                 note = ([tr("ki_e_wartet_mac_1") if later == 1 else tr("ki_e_wartet_mac") % later] if later else []) + \
                        ([tr("ki_e_uebersprungen_1") if skipped == 1 else tr("ki_e_uebersprungen") % skipped] if skipped else [])
+                if rule is not None:
+                    try:
+                        did["rule"] = self.hooks["rule_keep"](rule)
+                        note.append(tr("ki_e_regel_laeuft"))
+                    except ValueError as e:                       # (too many rules: the categories stand, the card says that the rule does not)
+                        note.append(str(e))
                 total = sum(amounts[i] for i in did["ids"]) if all(isinstance(amounts.get(i), (int, float)) for i in did["ids"]) else None
                 return {"written": res.get("written", 0), "later": later, "left_as_they_are": skipped, "note": " · ".join(note),
                         "log": dict({"count": len(did["ids"])}, **({"sum": round(total, 2)} if total is not None else {}))}
 
             def undo(local: bool, path=path, did=did) -> dict:
-                res = self.hooks["unassign"](list(did["ids"]), path, local)
+                try:
+                    res = self.hooks["unassign"](list(did["ids"]), path, local)
+                except ValueError as e:
+                    if did["rule"] is None or not getattr(e, "nothing_left", False):
+                        raise
+                    res = {"kept": len(did["ids"])}               # (all changed since: they stay, the rule still goes)
+                if did["rule"] is not None:
+                    self.hooks["rule_back"](did["rule"])
+                    did["rule"] = None
                 gone = set(res.get("undone") or []) | set(res.get("dropped") or [])
                 did["ids"] = [i for i in did["ids"] if i not in gone]          # a later try takes back only the rest
                 did["kept"] += int(res.get("kept") or 0)
@@ -6369,7 +6400,10 @@ class Assistant:
             lines.append("- Categories: get_uncategorized lists the bank transactions without a category, by counterparty, with a group id and Kontor's suggestion. "
                          "Propose categories with assign_categories (several groups in one call are fine) -- only categories that exist in MoneyMoney, by their "
                          "exact path. Only where you are sure from the counterparty, the purpose or the user's words; otherwise ask. Kontor writes them into "
-                         "MoneyMoney only after the user's click on the card, never over a category already set.")
+                         "MoneyMoney only after the user's click on the card, never over a category already set."
+                         + (" If the user says that a counterparty always belongs to a category, add always: true to its group -- the card then also makes a rule "
+                            "that assigns new transactions by itself (seen, switched off and deleted under %s)." % ("%s → %s" % (tr("nav_zuordnen"), tr("kz_tab_regeln")))
+                            if r.get("rules") else ""))
         if r.get("rules") and r["figures"]:
             lines.append("- Booking rules (get_rules): propose a new or changed loan, participation or account mirror with propose_rule only when the user asks, "
                          "with the data the user gave (contract, IBAN, rates, accounts by their names). Kontor checks it and shows what it would book; saved "
@@ -8358,7 +8392,9 @@ TOOLS: List[dict] = [
     _tool("assign_categories", "categorize", "enter", "Proposes categories for bank transactions without one: per group of get_uncategorized one existing MoneyMoney category (exact path, e.g. 'Haushalt / Lebensmittel'); Kontor writes them into MoneyMoney after the user's click.",
           {"groups": {"type": "array", "items": {"type": "object", "properties": {"group": {"type": "string", "description": "group id from get_uncategorized"},
                                                                               "counterparty": {"type": "string", "description": "or the counterparty's name"},
-                                                                              "category": {"type": "string"}}, "required": ["category"]}},
+                                                                              "category": {"type": "string"},
+                                                                              "always": {"type": "boolean", "description": "true only if the user said it should always be so from now on: Kontor then also makes a rule"}},
+                                                "required": ["category"]}},
            "year": {"type": "string", "description": "as in get_uncategorized (left out: as last read there)"}, "area": _AREA}, ["groups"], also=("transactions",)),
     _tool("propose_rule", "rules", "enter", "Proposes a new or changed booking rule (which: as in get_rules). fields, only what changes -- loan: "
           "name, loan_account, paid_from, counter_iban, text_contains, receivable, from, interest_model (yearly_base|remaining_debt_monthly|none), "

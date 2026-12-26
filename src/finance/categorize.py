@@ -1767,13 +1767,13 @@ def expression(p: dict) -> str:
     return " AND ".join(parts)
 
 
-def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable: Optional[set] = None, limit: int = 60) -> List[dict]:
+def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable: Optional[set] = None, limit: int = 60, least: int = 2) -> List[dict]:
     """Rules worth adding in MoneyMoney: for counterparties whose transactions you categorized in Kontor at least twice
     (written into MoneyMoney by Kontor, or still waiting) -- MoneyMoney's rules evidently did not catch them. The rule is the
     counterparty (IBAN, else the start of the name); where the same counterparty also has other categories, words of the
     purpose (or the direction of the payment) that only this category has. Proposed only if it catches nothing of another
     category. assignable: categories that exist in MoneyMoney (others are left out). p, mine: what it matches and your transactions,
-    for a rule Kontor runs itself (category_rules.draft)."""
+    for a rule Kontor runs itself (category_rules.draft). least: how many of yours it takes (1: you said it yourself, App.rule_for)."""
     by_id = {t.id: t for t in ledger.txs if t.id > 0 and t.booked and not own_booking(t)}
     cats = {i: effective(d, t)[0] for i, t in by_id.items()}
     cat_of = lambda t: cats.get(t.id, "")
@@ -1814,7 +1814,7 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
         return list({t.id: t for w, ts in by_word.items() if w.startswith(words[-1]) for t in ts}.values())
     out: List[dict] = []
     for (party, cat), mine in chosen.items():
-        if not party or len(mine) < 2 or (assignable is not None and cat not in assignable):
+        if not party or len(mine) < least or (assignable is not None and cat not in assignable):
             continue
         p = _base_rule(mine)
         if p is None:

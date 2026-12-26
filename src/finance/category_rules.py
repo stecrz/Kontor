@@ -138,7 +138,7 @@ def _own_words(p: dict, mine: List[Tx], ids: Set[int], ledger: Ledger) -> List[s
 
 def add(d: dict, rule: dict) -> str:
     """A draft you confirmed becomes a rule that runs. Returns its id -- the one there already for the same (its areas too, then)."""
-    rules = listed(d)
+    rules, rule = listed(d), dict(rule, p=pattern(rule["p"]))          # (checked again; without what looking at it kept there: "_name")
     there = next((r for r in rules if r["p"] == rule["p"] and r["k"] == rule["k"]), None)
     if there is not None:
         there["on"], there["areas"] = True, sorted(set(there["areas"]) | set(rule["areas"]))

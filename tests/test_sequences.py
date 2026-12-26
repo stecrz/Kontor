@@ -342,6 +342,37 @@ class Sequence:
         if body.get("add") in able:
             self.t.assertEqual(code, 200, got)
         self.done_writing()
+        if rnd.random() < 0.4:
+            self.rule_by_card()
+
+    def rule_by_card(self):
+        """The assistant's card "from now on, too" after the click -- for what stands under Offen --, and sometimes taken back again."""
+        rnd, app, leaves = self.auto_rnd, self.run.app, self.leaf_categories()
+        groups = (app.assistant.hooks["uncategorized"](None, None) or {}).get("groups") or []
+        if not groups or not leaves:
+            return
+        ids, cat = [int(i) for i in rnd.choice(groups)["ids"]], rnd.choice(leaves)
+        got = app.rule_for(ids, cat)
+        self.note("card: %s always %r: %s" % (str(ids)[:40], cat[:40], got.get("why") or got["said"]))
+        if got.get("rule") is None:
+            self.t.assertIn(got["why"], ("there", "unsafe"))
+            return
+        every = ids + [m["id"] for m in got["more"]]
+        self.remember(every, cat)
+        before = categorize.load(app.store).get("auto") or []
+        res = service.assistant_assign_categories(app, every, cat, True)
+        was = app.rule_keep(got["rule"])
+        self.done_writing()
+        if rnd.random() < 0.5:
+            self.check()
+            try:
+                service.unassign_categories(app, res["done"], cat, True)
+            except ValueError:
+                pass
+            app.rule_back(was)
+            self.t.assertEqual([(r["id"], r["on"], r["areas"]) for r in category_rules.listed(categorize.load(app.store))],
+                               [(r["id"], r["on"], r["areas"]) for r in category_rules.listed({"auto": before})], "the rules as before the card")
+            self.done_writing()
 
     def undo(self):
         code, r = self.call("/api/categories/written")

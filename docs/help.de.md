@@ -509,6 +509,8 @@ Was eine Regel von Kontor darf, ist eng begrenzt:
 - Sie **ruht** von selbst, wenn es ihre Kategorie in MoneyMoney nicht mehr gibt oder ein passender Umsatz eine andere Kategorie hat. Die Übersicht sagt es dir. „Weiterlaufen lassen“ macht diese Umsätze zu Ausnahmen. Widersprechen sich zwei Regeln, trägt keine etwas ein.
 - Bei Zahlungsdiensten (PayPal, Klarna …) stehen viele Händler unter einem Namen. Eine eigene Regel bietet Kontor dort nur an, wenn ein Wort im Verwendungszweck den Händler sicher unterscheidet.
 
+Du kannst es auch dem [Assistenten](#assistant) sagen – „Bauhaus ist immer Werkzeug“: Seine Karte zeigt die offenen Umsätze und darunter „Künftig immer: …“; mit deinem Klick ordnet Kontor sie zu und legt die Regel an.
+
 Unter **Deine Regeln** schaltest du jede Regel aus und wieder ein oder löschst sie; Eingetragenes bleibt. Aus einer Sicherung kommen Regeln, die hier nicht schon laufen, ausgeschaltet. „12 eingetragen“ öffnet genau diese Umsätze unter [Eingetragen](#categories-write-back) – dort machst du einzelne oder alle rückgängig.
 
 <a id="categories-write-back"></a>

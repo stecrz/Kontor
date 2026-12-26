@@ -4674,6 +4674,8 @@ const I18N = {
 "ki_e_category":["Kategorie zuordnen", "Assign a category"],
 "ki_e_umsaetze":["{0} Umsatz ohne Kategorie|{0} Umsätze ohne Kategorie", "{0} transaction without a category|{0} transactions without a category"],
 "ki_e_weitere":["und {0} weitere", "and {0} more"],
+"ki_e_immer":["Künftig immer: {0}", "Always from now on: {0}"],
+"ki_e_regel_laeuft":["Künftig automatisch (Kategorisieren → Regeln)", "Automatic from now on (Categorise → Rules)"],
 "ki_r_categorize":["Kategorien in MoneyMoney zuordnen (nur Umsätze ohne Kategorie)", "Assign categories in MoneyMoney (only transactions without one)"],
 "ki_tool_assign_categories":["Schlägt Kategorien vor", "Proposes categories"],
 "ki_r_receipts":["Belege ablegen, die du in den Chat gibst", "File receipts you give in the chat"],

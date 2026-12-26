@@ -15796,7 +15796,7 @@ function asEntry(p, ask) {
   if (p.kind === 'category') {          // a category for transactions without one: which, how many, the first of them
     const more = (p.count || 0) - (p.rows || []).length;
     const trs = (p.rows || []).map(r => `<tr><td class="nowrap">${esc(FD(r.label))}</td><td class="muted as-e-zw" title="${esc(r.text || '')}">${esc(r.text || '')}</td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`).join('');
-    return asCard(p, ask, kind, `<div class="as-e-cat">→ <b>${esc(String(p.category || '').replace(/ \/ /g, ' › '))}</b></div><div class="muted small">${tn('ki_e_umsaetze', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${why}
+    return asCard(p, ask, kind, `<div class="as-e-cat">→ <b>${esc(String(p.category || '').replace(/ \/ /g, ' › '))}</b></div><div class="muted small">${tn('ki_e_umsaetze', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${p.always ? `<div class="as-e-fin">${esc(t('ki_e_immer', krText(p.always)))}</div>` : ''}${why}
       <table class="as-e-t as-e-tc"><tbody>${trs}${more > 0 ? `<tr><td colspan="3" class="muted">${t('ki_e_weitere', more)}</td></tr>` : ''}</tbody></table>`, fin, st);
   }
   return asCard(p, ask, kind, `${ev}${why}

@@ -2335,8 +2335,8 @@ Fertig, wenn
 - **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
   ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung, Sicherheitslage; je Art abschaltbar, `reminders.py`, `payments.py`,
   `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
-- **Regeln statt Einzelklicks** (siehe Entschieden; für Kategorien da: Kategorisieren → Regeln): Der Assistent schlägt eine Regel
-  auch im Gespräch vor (Karte, nach dem Klick); Regeln für anderes Wiederkehrendes;
+- **Regeln statt Einzelklicks** (siehe Entschieden; für Kategorien da: Kategorisieren → Regeln, auch vom Assistenten vorgeschlagen):
+  Regeln für anderes Wiederkehrendes;
 - **Protokoll:** jede Aktion – Vorschlag angenommen, Regel ausgeführt, Gemerktes, Eintrag, Rücknahme – mit Zeit und Auslöser;
 - **Vergleiche:** Zeiträume, Bereiche, Objekte, Gesellschaften; Vergleichszahlen von außen als Datei oder über die freigegebene
   Internetsuche;
