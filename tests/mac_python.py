@@ -337,6 +337,22 @@ def uninstall() -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
+def approve(c: "Client", asked: list) -> dict:
+    """Installs as you would: what the check names waits, your approval installs it. Your approval is for exactly the files it
+    showed -- another chat publishing right between the two calls (main moves on) is asked about anew, and approved anew. The
+    same files refused although approved: an error."""
+    code, r = c.call("/api/update/install", {})                      # without your approval: it waits
+    seen = set()
+    while not r.get("ok"):
+        assert code == 200 and r.get("needs_approval"), r
+        digest = (r.get("review") or {}).get("digest")
+        assert digest and digest not in seen and len(seen) < 5, r
+        seen.add(digest)
+        code, r = c.call("/api/update/install", {"approved": digest})
+    assert code == 200 and (seen or not asked), (r, asked)
+    return r
+
+
 def update(old: str) -> None:
     with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as f:
         new = f.read().strip()
@@ -353,15 +369,7 @@ def update(old: str) -> None:
     print("the installed version's check of the new files: %d finding(s), %d to approve" % (len(rev.get("findings") or []), len(asked)))
     for f in asked[:60]:
         print("  ", f.get("level"), f.get("topic") or f.get("kind"), f.get("file"), f.get("where") or f.get("what"))
-    code, r = c.call("/api/update/install", {})                      # without your approval: it waits
-    assert code == 200, r
-    if not r.get("ok"):
-        assert r.get("needs_approval"), r
-        rev = r.get("review") or rev
-        code, r = c.call("/api/update/install", {"approved": rev.get("digest") or ""})
-    else:
-        assert not asked, asked
-    assert code == 200 and r.get("ok"), r
+    r = approve(c, asked)
     print(r.get("text"))
     with open(os.path.join(old, "VERSION"), encoding="utf-8") as f:
         now = f.read().strip()

@@ -590,5 +590,38 @@ class Night(unittest.TestCase):
         self.assertEqual(schedule("on:\n  push:\n"), [])
 
 
+class MacUpdate(unittest.TestCase):
+    """tests/mac_python.py approves an update as you would, also while another chat publishes: what it was asked about anew it
+    approves anew (3.18.419 was red for that); the same files refused although approved stay an error."""
+    def run_with(self, answers, asked=()):
+        import mac_python
+        sent, left = [], list(answers)
+
+        class Stub:
+            def call(self, path, body):
+                sent.append((path, body.get("approved")))
+                return left.pop(0)
+        return mac_python.approve(Stub(), list(asked)), sent, left
+
+    def waits(self, digest):
+        return 200, {"ok": False, "needs_approval": True, "review": {"digest": digest, "findings": [{}]}}
+
+    def test_a_version_published_in_between_is_approved_anew(self):
+        done = (200, {"ok": True, "text": "da"})
+        for names in ([], ["a"], ["a", "b"], ["a", "b", "c"]):
+            r, sent, left = self.run_with([self.waits(n) for n in names] + [done], asked=names)
+            self.assertEqual((r["text"], left), ("da", []))
+            self.assertEqual(sent, [("/api/update/install", x) for x in [None] + names])      # never approved unseen
+
+    def test_what_is_wrong_stays_red(self):
+        done = (200, {"ok": True})
+        for answers, asked in (([self.waits("a"), self.waits("a"), done], ["x"]),              # the approval did not count
+                               ([done], ["x"]),                                                # installed without asking
+                               ([(200, {"ok": False, "text": "Fehler"})], []), ([(500, {})], []),
+                               ([self.waits(""), done], ["x"]), ([self.waits(str(i)) for i in range(9)], ["x"])):
+            with self.assertRaises(AssertionError):
+                self.run_with(answers, asked)
+
+
 if __name__ == "__main__":
     unittest.main()

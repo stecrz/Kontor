@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.423 (2026-12-26 16:15)
+- Entwicklung: Update-Test am Mac kommt damit zurecht, dass während des Laufs eine neuere Version erscheint
+
 ## 3.18.422 (2026-12-26 16:13)
 - Fahrplan: Beim KI-Assistenten steht nur noch, was am echten Mac zu prüfen ist; nicht mehr Geplantes mit Grund festgehalten
 
