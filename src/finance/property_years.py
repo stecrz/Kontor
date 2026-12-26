@@ -53,10 +53,11 @@ def object_name(im: dict) -> str:
 
 
 # -- what was booked ----------------------------------------------------------------------------------------------------------
-def booked(o: dict, shown: dict, cats: Dict[str, dict], rate_of: Callable) -> dict:
+def booked(o: dict, shown: dict, cats: Dict[str, dict], rate_of: Callable, beside: Callable = lambda t: 0.0) -> dict:
     """What a property's taxable result of one year is made of: o: its parts (tax.build_tax, forms), shown: its line of the tax
     overview (AfA, result), cats: how its categories are passed on to the tenants (service_charges.settings), rate_of: (tx, path,
-    whether the category brings money in) -> the VAT rate in it as the VAT return reads it. Rent and costs as paid, with the VAT in
+    whether the category brings money in) -> the VAT rate in it as the VAT return reads it, beside: what of a payment holds none
+    (vat.beside_in). Rent and costs as paid, with the VAT in
     each apart ("in_rent", "in_costs"); "recoverable": what is passed on, None where a category is not decided yet ("open": which)."""
     hoa = o.get("hoa") or {}
     out = {"rent": 0.0, "costs": 0.0, "now": 0.0, "vat": 0.0, "asset_vat": 0.0, "by_category": 0.0, "in_rent": 0.0, "in_costs": 0.0}
@@ -72,7 +73,8 @@ def booked(o: dict, shown: dict, cats: Dict[str, dict], rate_of: Callable) -> di
         # (on the property's own category, which says nothing of what for: by the payment's own sign, as in the cash flow)
         rent = amount > 0 if not rel else brings
         rate = rate_of(t, path, rent) or 0
-        net = r2(amount / (1 + rate / 100.0))
+        free = beside(t) if rent else 0.0
+        net = r2((amount - free) / (1 + rate / 100.0)) + free
         out["rent" if rent else "costs"] += amount
         out["in_rent" if rent else "in_costs"] += r2(amount - net)
         if what == "now":
@@ -94,7 +96,8 @@ def booked(o: dict, shown: dict, cats: Dict[str, dict], rate_of: Callable) -> di
                 result=r2(float(shown.get("result") or 0.0)), among=[dict(x, tax=v) for x, v in zip(shown.get("among") or [], tax_among(shown))])
 
 
-def from_tax(forms: dict, tax: dict, config: dict, rate_of: Callable, charges: Callable[[dict], Dict[str, dict]]) -> Dict[str, dict]:
+def from_tax(forms: dict, tax: dict, config: dict, rate_of: Callable, charges: Callable[[dict], Dict[str, dict]],
+             beside: Callable = lambda t: 0.0) -> Dict[str, dict]:
     """Of the tax overview, per property id: its parts by area and year (booked) -- plain numbers, kept with the overview. An
     object two properties of one area share (the last level of both their categories) is named, not shared out ("shared"). With
     the key "": what each area has of its own beside its properties ("general": rental_form.GENERAL)."""
@@ -110,7 +113,7 @@ def from_tax(forms: dict, tax: dict, config: dict, rate_of: Callable, charges: C
             o = objs.get(name) if name not in ("", GENERAL) else None
             if o is not None:
                 got.setdefault(str(aid), {})[str(y)] = booked(o, lines.get((str(aid), int(y), name)) or {}, cats,
-                                                              lambda t, path, brings, a=str(aid): rate_of(a, t, path, brings))
+                                                              lambda t, path, brings, a=str(aid): rate_of(a, t, path, brings), beside)
         out[str(im.get("id"))] = {"areas": got, "shared": bool(twin)}
     out[""] = {"general": {a: r2(sum(o.get("result") or 0.0 for (aid, _, n), o in lines.items() if aid == a and n == GENERAL))
                            for a in {k[0] for k in lines}}}

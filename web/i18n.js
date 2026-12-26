@@ -6079,6 +6079,7 @@ const I18N = {
 "ust_rv_verkauf":["Verkauf ansehen", "See the sale"],
 "ust_rv_kaution":["{0}, {1}: {2} der Zahlung sind laut Verwendungszweck Kaution – nicht versteuert.", "{0}, {1}: {2} of the payment are a deposit by its purpose – not taxed."],
 "ust_rv_zahlung":["Zahlung ansehen", "See the payment"],
+"ust_verzug":["{0}, {1}: {2} der Zahlung sind Verzugszinsen und Mahnkosten – Schadensersatz, ohne Umsatzsteuer.", "{0}, {1}: {2} of the payment are interest and costs of a reminder – damages, without VAT."],
 "ust_by_agreed":["Miete rückwirkend geändert", "rent changed for months gone by"],
 "ust_rv_uebergang":["Übergang eintragen", "Enter the transfer"],
 "ust_rv_nach_zahlung":["{0} Mieteinnahme ohne Mietvertrag in Kontor – nach der Zahlung gezählt.|{0} Mieteinnahmen ohne Mietvertrag in Kontor – nach der Zahlung gezählt.", "{0} rent received without a lease in Kontor – counted by the payment.|{0} rents received without a lease in Kontor – counted by the payment."],
