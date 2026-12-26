@@ -352,12 +352,25 @@ def _beat(at: List[date]) -> Optional[Tuple[int, int, int]]:
     return (common[0], day, months[-1]) if len(common) == 1 else None
 
 
-def _too_early(d: date, due: date, at: List[date], day: int) -> bool:
+def _too_early(d: date, due: date, at: List[date], day: int, other: bool = False) -> bool:
     """Whether a payment comes too early to be the one due then: a bank's debit (four or more, none of them before its day) is never
-    early but for a weekend or a holiday, one made by hand up to six days."""
+    early but for a weekend or a holiday, one made by hand up to six days -- not one of another amount than all of them so far (three or more: other)."""
     friday = lambda x: x - timedelta(days=max(x.weekday() - 4, 0))
     bank = len(at) >= 4 and all(x >= friday(_on(m, day)) for x, m in zip(at[-12:], _due_day(at[-12:])[1]))
-    return d < (friday(due) - timedelta(days=1) if bank else due - timedelta(days=6))
+    return d < (friday(due) - timedelta(days=1) if bank or other else due - timedelta(days=6))
+
+
+def _alike(a: float, b: float) -> bool:
+    return abs(a - b) <= max(a, b) * 0.01
+
+
+def _between(s: List[Tuple[date, float]], d: date, a: float) -> bool:
+    """Whether the second one of a series just begun was an extra repayment: this one is as high as the first and a month, a quarter,
+    half a year or a year after it, that one is not as high."""
+    if len(s) != 2 or not _alike(a, s[0][1]) or _alike(s[1][1], s[0][1]):
+        return False
+    first = s[0][0]
+    return any(abs((d - _on(first.year * 12 + first.month - 1 + n, first.day)).days) <= 4 for n in (1, 3, 6, 12))
 
 
 def _tidy(s: List[Tuple[date, float]]) -> Tuple[List[Tuple[date, float]], List[Tuple[date, float]]]:
@@ -387,12 +400,13 @@ def rhythm(payments: Iterable[Tuple[date, float]], today: date) -> Tuple[List[di
     def put(n: int, s: List[Tuple[date, float]]) -> None:
         series[n:n + 1], beats[n:n + 1] = [s], [_beat([d for d, _ in s])]
     for d, a in sorted(p for p in payments if p[1] > 0.005 and p[0] <= today and (today - p[0]).days < 1100):
-        near, swap = [], None
-        for n, s in enumerate(series):
+        near, swap = [], next((n for n, s in enumerate(series) if _between(s, d, a)), None)
+        for n, s in enumerate(series) if swap is None else ():
             ratio, since, at, beat = max(a / s[-1][1], s[-1][1] / a), (d - s[-1][0]).days, [x for x, _ in s], beats[n]
             if ratio > 1.6:
                 continue
-            if since >= 24 and not (beat and _too_early(d, _on(beat[2] + beat[0], beat[1]), at, beat[1])):
+            other = len(s) >= 3 and not _alike(a, s[-1][1]) and all(_alike(x, s[-1][1]) for _, x in s)
+            if since >= 24 and not (beat and _too_early(d, _on(beat[2] + beat[0], beat[1]), at, beat[1], other)):
                 # (of two as high: the one it is due for, before one that stands alone about whole months ago)
                 off = abs((d - _on(beat[2] + beat[0], beat[1])).days) if beat else abs(since - 30.4 * round(since / 30.4))
                 near.append((round(ratio, 3), 0 if beat and off <= 6 else 1, off, -since, n))
@@ -405,9 +419,9 @@ def rhythm(payments: Iterable[Tuple[date, float]], today: date) -> Tuple[List[di
             n = min(near)[4]
             put(n, series[n] + [(d, a)])
         elif swap is not None:
-            other = series[swap][-1]
+            extra_ = series[swap][-1]
             put(swap, series[swap][:-1] + [(d, a)])
-            put(len(series), [other])
+            put(len(series), [extra_])
         else:
             put(len(series), [(d, a)])
     found, once = [], []
@@ -419,6 +433,12 @@ def rhythm(payments: Iterable[Tuple[date, float]], today: date) -> Tuple[List[di
             once += s
             continue
         common = multimode(gaps)
+        # the day by those in the rhythm it keeps now: one before them, out of step, says nothing of it
+        keep = len(months) - 1
+        while len(set(gaps)) == 1 and keep and months[keep] - months[keep - 1] == gaps[0]:
+            keep -= 1
+        if len(set(gaps)) == 1 and keep and len(months) - keep >= 3:
+            day, months = _due_day([d for d, _ in s[-12:]][keep:])
         found.append({"each": max(s[-1][1], median_low([a for _, a in s[-3:]])), "step": common[0] if len(common) == 1 else median_low(gaps),
                       "day": day, "last": months[-1], "first": s[0][0], "paid": s[-1]})
     due = lambda s: _on(s["last"] + s["step"], s["day"])

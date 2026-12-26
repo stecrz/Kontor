@@ -176,6 +176,19 @@ class Safety(unittest.TestCase):
             T.wrong("100.64.0.9", True, self.NOW + 9 * i + 1); T.right("100.64.0.9", True)
         T.wrong("100.64.0.9", True, self.NOW + 60); self.assertEqual((T.told(), len(T._rows["away"])), ([], 2))
 
+    def test_told_is_told_after_a_new_start_whatever_lies_between(self):
+        """A right sign-in takes one's own slip out of the middle: a day or more lies between two of the rest then. Told so before a
+        new start of the service, told so after it (night of 3.18.398: the row was gone, or shorter)."""
+        T = SF.Tries(st := self.Kept())
+        for who, at in (("a", 0), ("a", 60), ("b", 80000), ("a", 150000), ("a", 150060)):
+            T.wrong(who, True, self.NOW + at)
+            if who == "b":
+                later = lambda: T.right("b", True)
+        T._rows["away"].pop(); later(); T.wrong("a", True, self.NOW + 150060); T.wrong("a", True, self.NOW + 150120)
+        self.assertEqual((self.rows(T), self.rows(SF.Tries(st))), ({"away": 5}, {"away": 5}))
+        many = {"away": {"times": [self.NOW + i * 2 * SF.DAY for i in range(SF.MANY + 7)], "more": 3}}      # (longer than Kontor writes it)
+        T = SF.Tries(self.Kept(**{SF.FILE: {"tries": many}})); self.assertEqual((self.rows(T), len(T._rows["away"])), ({"away": SF.MANY + 10}, SF.MANY))
+
     def test_only_those_shown_are_confirmed(self):
         T = SF.Tries(st := self.Kept()); go = lambda n, at: [T.wrong("100.64.0.9", True, at + i) for i in range(n)]
         go(5, self.NOW); shown = T.told()[0]; go(6, self.NOW + 60)
@@ -369,6 +382,22 @@ class StandsOut(unittest.TestCase):
         self.assertEqual(self.kinds([bill(PY.add_months(D, -i), "Sparplan") for i in range(6) for _ in (1, 2)]), [])
         self.assertEqual(self.kinds([bill(D - timedelta(7 * i), "Kurs") for i in range(3)]), [])                   # (a course begun three weeks ago)
 
+    def test_paid_twice_with_something_else_of_that_amount(self):
+        """Another payment of the same amount between the two hides nothing; two different ones long ago make nothing usual; and an
+        income that is as high every month is no refund (night of 3.18.398) -- one from the payee, or from anyone who never paid that before, is."""
+        D = date(2026, 12, 14)
+        bill = lambda day, purpose="Rechnung 4711-20889", **kw: tx(day, -238.0, "Dachdecker Muster", purpose, **kw)
+        two = [bill(D - timedelta(5)), bill(D)]
+        self.assertEqual(self.kinds(two + [bill(D - timedelta(2), "Rechnung 4711-30000")]), [("twice", 238.0, None)])
+        self.assertEqual(self.kinds(two + [bill(date(2026, 5, 4), "Karte 11111"), bill(date(2026, 5, 9), "Karte 22222")]), [("twice", 238.0, None)])
+        salary = self.monthly([238.0] * 8, last=date(2026, 12, 12), name="Mieterin Beispiel", purpose="Miete")
+        self.assertEqual(self.kinds(two + salary), [("twice", 238.0, None)])
+        self.assertEqual(self.kinds(two + salary + [tx(D + timedelta(3), 238.0, "Dachdecker Muster", "zurück")]), [])
+        self.assertEqual(self.kinds(two + salary + [tx(D + timedelta(3), 238.0, "Zahlungsdienst", "Erstattung")]), [])
+        self.assertEqual(self.kinds(two + [tx(D - timedelta(200), 238.0, "Dachdecker Muster", "zurück"), tx(D + timedelta(3), 238.0, "Dachdecker Muster", "zurück")]), [])
+        # two courses by turns, each its number: that is how it is with this payee
+        self.assertEqual(self.kinds([bill(D - timedelta(7 * i), "Kurs %d" % (10001 + i % 2)) for i in range(12)]), [])
+
     def test_an_income_that_stayed_out(self):
         pay = self.monthly([3200.0] * 6, last=date(2026, 11, 2), name="Arbeitgeber", purpose="Gehalt")
         [f] = self.find(pay)
@@ -431,11 +460,14 @@ class StandsOut(unittest.TestCase):
                 t.purpose = say(t.booking_date)
                 t.account_uuid = run[0].account_uuid
             rows += run; regular.append((step, run))
-        day = today - timedelta(700)
+        day, cards = today - timedelta(700), set()
         while day < today:                                          # shops: any day, any amount within their usual
             day += timedelta(rnd.randint(1, 9))
             if day <= today:
-                rows.append(tx(day, -round(rnd.uniform(9, 60), 2), rnd.choice(("Supermarkt", "Tankstelle", "Bäcker")), "Karte %d" % rnd.randint(1, 10 ** 6)))
+                spent, shop, card = -round(rnd.uniform(9, 60), 2), rnd.choice(("Supermarkt", "Tankstelle", "Bäcker")), rnd.randint(1, 10 ** 6)
+                while card in cards:                                # (each its own number: one of five digits twice, a year apart, is a yearly contract -- rightly told as risen)
+                    card += 1
+                cards.add(card); rows.append(tx(day, spent, shop, "Karte %d" % card))
         mixed = lambda: rnd.sample(rows, len(rows))
         self.assertEqual(self.find(mixed(), today), [])
         what = rnd.choice(("raised", "twice", "missing", "high"))

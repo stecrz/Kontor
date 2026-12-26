@@ -136,7 +136,8 @@ leads to the lease. Below it the property; "… vor der ersten Buchung – unbek
 payments (vat_rent.py): a month's rent with the month it is for, whenever due or paid (§ 13 Abs. 1 Nr. 1a UStG); paid before that
 month: in the month received, as far as received; paid too much: when received, less again when paid back; a debit returned changes
 nothing – the rent is owed again (also when the bank's name stands on it: found by its amount). A payment belongs to the lease whose
-payer it is from and pays the month its text names, else the oldest rent due, then a statement, then the months ahead; "Nachzahlung"
+payer it is from and pays the month its text names, else the oldest rent due, then a statement, then the months ahead; of several
+leases of one payer first the one whose rooms the text names or whose open rent it pays to the cent (as on the tab Mieter); "Nachzahlung"
 pays the rent still open, a balance of a statement not made in Kontor counts when paid. What a tenant pays into a category that is
 no letting (a bill of yours) is no rent: by itself. A service charge statement: a balance owed counts in the month of the statement,
 a credit lowers the month it is paid out in or kept from the rent of. A rent stage with "Vereinbart" (properties.leases.editor):
@@ -155,7 +156,7 @@ settings (tax.vat_lost), nothing in MoneyMoney.
 ## tax.vateinvoice — Vorsteuer aus der E-Rechnung
 At a payment that has an electronic invoice whose sums are right: "aus der E-Rechnung <number>" = its input tax is the one the invoice states instead of the category's
 rate, for the part paid (instalment, discount, final invoice after advances: tax × paid ÷ gross, all payments together the tax to the
-cent), never more than that (§ 15 Abs. 1 UStG) – paid twice or too much adds nothing; of a final invoice only what it leaves to pay (its advances count with their own payments; one the invoice calls paid already
+cent), never more than that (§ 15 Abs. 1 UStG) – paid twice or too much adds nothing, all of it paid back takes all of that tax back; of a final invoice only what it leaves to pay (its advances count with their own payments; one the invoice calls paid already
 counts whole, also booked some days later); an invoice for many months, linked to each, counts once. "Steuer schuldest du" = reverse charge or a
 purchase from the EU: no input tax here, Kontor does not fill those numbers. "ausländische Umsatzsteuer" = another country's, no input
 tax. "Rest mit 19 %" = what is paid beyond it, where another invoice is linked too (or paid back though it says no rate): at the category's rate. Orange = why the payment does
@@ -306,7 +307,8 @@ for the next months: as debited lately and in that rhythm, monthly or quarterly,
 property calculation ("laut Planung"); this month's too while it is not debited ("davon … diesen Monat noch nicht abgebucht");
 never more than the debt left. "nicht mitgezählt: … (einmalig)" = payments outside a rhythm, e.g. an extra repayment or the
 first of a rate raised a lot (up to a year back; loans by category: 100 days). "(seither ausgeblieben)" = a rate missing for over 20 days. "Umsatzsteuer <period>" = each VAT return
-since the start of last year whose payment is not booked (a payment covers one period; refunds not counted), the running one so
+since the start of last year whose payment is not booked (a payment covers one period; refunds not counted; a payment of just that
+amount in a category of anything else than taxes is none), the running one so
 far; one past its day by over a month that is not asked for under "Offen" is only named ("Keine Zahlung der Umsatzsteuer
 gefunden"). Planned events that cost money, those of this month only named. "Rücklage" = the reserve entered here for this area.
 "Vorausschau" = how many months count (1 to 12, standard 3). Rent still to come, running costs (Hausgeld, insurance) and payouts

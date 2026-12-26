@@ -153,6 +153,13 @@ class ProposalByHand(unittest.TestCase):
                             # ... exactly as high, long before: the rates booked after a weekend stay the rate's
                             (([(1500, 1, 3)], [1500]), [("2025-%s" % d, 1500) for d in ("08-22", "09-22", "10-22", "11-24", "12-22")] + [("2026-%s" % d, 1500) for d in ("01-22", "02-23", "02-24", "03-23", "04-22", "05-22")]),
                             (([(1500, 0, 3)], [1600]), [("2026-0%d-%s" % (m, d), 1500) for m, d in ((1, "02"), (2, "02"), (3, "02"), (4, "02"), (5, "04"), (6, "02"))] + [("2026-04-30", 1600)]),
+                            # an extra between the first two rates, higher or lower: the rate's rhythm begins with the first, the extra is named
+                            (([(1500, 0, 3)], [1900]), [("2026-03-04", 1500), ("2026-03-28", 1900), ("2026-04-06", 1500), ("2026-05-04", 1500), ("2026-06-04", 1500)]),
+                            (([(1500, 1, 3)], [1100]), [("2026-03-25", 1500), ("2026-04-19", 1100), ("2026-04-27", 1500), ("2026-05-25", 1500)]),
+                            (([(4500, 0, 1)], [5000]), [("2025-03-03", 4500), ("2025-04-17", 5000)] + [(d, 4500) for d in ("2025-06-02", "2025-09-01", "2025-12-01", "2026-03-02", "2026-06-01")]),
+                            (([(4500, 1, 0)], [5500]), [("2024-12-30", 4500), ("2025-03-22", 5500), ("2025-06-30", 4500), ("2025-12-30", 4500)]),
+                            # ... a few days before the next rate, after three of them
+                            (([(1500, 1, 3)], [1200]), [("2026-03-20", 1500), ("2026-04-20", 1500), ("2026-05-20", 1500), ("2026-06-14", 1200)]),
                             # quarterly: open, paid; half a year; a year
                             (([(4500, 1, 1)], []), fifth(12, 15, a=4500)), (([(4500, 0, 1)], []), fifth(12, 15, 18, a=4500)), (([(900, 0, 0)], []), fifth(3, 15, a=900)),
                             # interest every month, repayment every quarter: both, each in its rhythm; seen once only: named
@@ -501,6 +508,10 @@ class TheProposal(unittest.TestCase):
         self.assertEqual(self.vat(self.txs() + on_time, **filed(319.2, 3))[:2], ([("04", 319.2), ("05", 319.2), ("06", 319.2)], []))       # ("Offen" asks for April's)
         # a payment of another amount that names the VAT: something else was filed; one that does not: none of it
         self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10, -300.0), office(4, 6, 10, -290.0, "Steuern")])[:2], ([("05", 319.2), ("06", 319.2)], []))
+        # a craftsman's bill, a loan's rate or a fee of just that amount: no VAT paid; without a category it may be
+        for cat, name in (("Vermietung\\Parkweg\\Reparatur", "Handwerker"), ("Vermietung\\Parkweg\\Tilgung", "Beispielbank"), ("Kosten\\Steuerberatung", "Kanzlei Muster")):
+            self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10, cat=cat)[:4] + ({"cat": cat, "name": name},)])[1], ["04"], cat)
+        self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10)[:4] + ({"cat": "", "name": "Stadtkasse"},)])[:2], ([("05", 319.2), ("06", 319.2)], []))
         # changed since it was filed: what is more than was paid
         self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10), office(4, 6, 10, -100.0)], **filed(100.0, 5))[:2], ([("05", 219.2), ("06", 319.2)], []))
         self.assertEqual(self.vat(self.txs() + on_time + [office(3, 5, 10)], **filed(100.0, 5))[0], [("05", 319.2), ("06", 319.2)])

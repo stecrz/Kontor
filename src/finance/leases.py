@@ -615,12 +615,13 @@ def known_days(ledger, config: dict, group: List[dict], leaves: List[Any], since
     return out
 
 
-def _how_often(months: set) -> int:
-    """In how many months (numbers) the same text came -- the same one of another year ("Miete April", every spring) not counted."""
-    kept: List[int] = []
-    for k in sorted(months):
-        if not any(k - j > 1 and (k - j) % 12 in (0, 1, 11) for j in kept):
-            kept.append(k)
+def _how_often(came: set) -> int:
+    """In how many months the same text came ((month it came in, the month it names or 0), both as numbers) -- the same one of another
+    year ("Miete April", every spring; "April" paid in June, the next one in March: over three months later, naming another April) not counted."""
+    kept: List[Tuple[int, int]] = []
+    for k, named in sorted(came):
+        if not any(k == j or k - j > 1 and ((k - j) % 12 in (0, 1, 11) or k - j > 3 and named != other) for j, other in kept):
+            kept.append((k, named))
     return len(kept)
 
 
@@ -704,7 +705,8 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
         k = first_known(lz, frm, to, day, holidays)
         r = rent_in(lz, month_of(k - 1))
         start.append(k)
-        turn.append(_closes(lz, k - 1, holidays) if r or k == month_key(frm) else first_day(month_of(k)) - timedelta(days=FIRST_DAYS + 1))
+        early = first_day(month_of(k)) - timedelta(days=1 + (EARLY_DAYS if k == month_key(frm) else FIRST_DAYS))      # (a lease has no month before its first)
+        turn.append(_closes(lz, k - 1, holidays) if r else min(early, _closes(lz, k - 1, holidays)))
         prior.append(r["gross"] if r and day is not None and day <= _closes(lz, k - 2, holidays) else 0.0)
     want = lambda i, m: cents(gross[i][m] - paid[i][m])
     mine = sorted(((t, who) for t, who in ((t, payer(t)) for t in txs) if who), key=lambda x: (x[0].booking_date, str(x[0].id)))
@@ -720,20 +722,20 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     said = lambda t, who: ((who, _text(t).strip()), (who, tuple(refs(t)) if refs is not None else ()))
     for t, who, nm in came:
         for key in said(t, who):
-            again.setdefault(key, set()).add(t.booking_date.year * 12 + t.booking_date.month)
+            again.setdefault(key, set()).add((t.booking_date.year * 12 + t.booking_date.month, month_key(max(nm)) if nm else 0))
     often = {key: _how_often(ks) for key, ks in again.items()}
 
     claims = [list(x) for x in extras or [[] for _ in group]]
 
     def claimed(t: Any, who: Tuple[int, ...], nm: List[str]) -> Optional[Tuple[int, dict]]:
-        """The letter a payment answers to the cent (the newest first; of the lease its text names) -- it and the older ones about
+        """The letter a payment answers to the cent (that whose months its text names, then the newest first; of the lease its text names) -- it and the older ones about
         its months ask no more. The whole sum: not where its text names no month and it is a month's rent as well, or names other
         months (its own and the letter's day: only where it is not their rent). The interest and costs alone: where the text says so;
         names no month, the sum being no month's rent; or names months of the letter that are paid already."""
         amount, text = cents(t.amount), _text(t)
         rent, costs = any(amount in gross[j].values() for j in who), bool(_COSTS.search(text))
         for i in who if names.get(t.id) is None else (names[t.id],):
-            for c in reversed(claims[i]):
+            for c in sorted(reversed(claims[i]), key=lambda c: not nm or not set(nm) <= set(c["months"])):          # (two asked for the same sum: the one whose months it names)
                 if not c["date"] <= t.booking_date <= c["date"] + timedelta(days=CLAIM_DAYS):
                     continue
                 ms, its = set(c["months"]), bool(nm) and set(nm) <= set(c["months"])
@@ -815,7 +817,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
         rest = sorted(((i, s["month"]) for i in now for s in sched[i] if month_key(s["month"]) >= start[i] and (i, s["month"]) not in named),
                       key=lambda x: (next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
         if len(who) > 1 and left > 0:
-            i = names[t.id] if names[t.id] is not None else _meant(left, [x for x in named or rest if want(*x) > 0], want, [j for j in who if j not in called] if called & set(who) else ())
+            i = names[t.id] if names[t.id] is not None else _meant(left, [x for x in named if want(*x) > 0] or [x for x in rest if want(*x) > 0], want, [j for j in who if j not in called] if called & set(who) else ())
             if i is not None:
                 named.sort(key=lambda x: x[0] != i)
                 rest.sort(key=lambda x: x[0] != i)

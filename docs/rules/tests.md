@@ -11,7 +11,8 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   Übrige mit Code-Checks (eine neue Testdatei landet dort von selbst; `PushJobs`: jede Datei genau einmal, die Klickpfade nur
   nachts) –, dazu Python 3.9 nur für den Starter (`tests/test_python.py`); `--durations` nennt die langsamsten Tests. In jedem Teil
   vier Tests zugleich (`.github/side_by_side.py`, pytest-xdist; nacheinander auf einem von vier Kernen waren die Teile auf bis zu
-  28 min gewachsen); rot unter der Last: noch einmal allein, erst rot auch dann ist rot, genannt als Warnung am Lauf. Welche rot
+  28 min gewachsen); rot unter der Last: noch einmal allein, erst rot auch dann ist rot, genannt als Warnung am Lauf; steht ein Test
+  über 15 min, schreibt der Lauf auf, wo (`STUCK`). Welche rot
   waren, schreibt `tests/conftest.py` auf (`KONTOR_RED`): pytests eigenes `--last-failed` vergisst einen Test, bei dem nur ein
   `subTest` rot war – der zweite Lauf wäre grün, ohne ihn gesehen zu haben (`SideBySide` probiert es mit echten Läufen). Jeder Kern
   beginnt mit einem der längsten Tests (`conftest.LONG`): Dauert ein neuer mehr als ein, zwei Minuten, dort eintragen – fehlt er, kostet

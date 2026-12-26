@@ -75,6 +75,15 @@ FOUND += [64661122, 45287194, 326110611,          # ... (accounts renamed): anot
           558365438, 90425164,                    # ... an account called "Depot / Zinsen" for a while lost what was planned for it
           69189423]                               # ... a loan named after the company (as above)
 FOUND += [608757236, 314860720, 385884139]        # night of 3.18.398 (running month): interest and repayment of your own going opposite ways -- what is owed ends the repayment, the test knew no such end
+FOUND += [11334339,                    # ... (state of safety): a right password took a failed try from the middle -- after a new start the warning was shorter
+          173816724, 200869374,          # ... (payments that stand out): two alike with another of that amount between them; a regular income taken for one paid back
+          122581876,                    # ... (input tax): an invoice rounded up by 40 cents, paid less its discount -- more tax than it states
+          415794281, 832758014,         # ... all that was paid for an invoice and credit notes given back at once: not all of the tax with it
+          130752097,                    # ... (reminders): two letters asked for the same sum -- the interest of the one month answered the other's
+          264173829, 239184857,         # ... (rents, any text): a standing order's second payment 14 days after the first; a month named taken for the other property's
+          233748514,                    # ... a debit returned in the bank's name, two it could be: the fee is the round one
+          100123888, 257315034,         # ... (rents, mixed): a lease that begins the window lost its first rent; "Juli" of two years taken for a fixed text
+          313313140, 320144809]         # ... one payer of two leases: the return and the tab Mieter took a payment for different ones
 
 FOUND_ACCOUNTING: List[int] = []                      # tests/test_accounting.py
 

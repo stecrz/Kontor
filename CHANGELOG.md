@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.426 (2026-12-26 17:29)
+- Umsatzsteuer: Zahlt ein Mieter für mehrere Verträge, ordnet die Voranmeldung seine Zahlungen denselben Verträgen und Monaten zu wie der Reiter „Mieter“
+- Umsatzsteuer: Kommt eine Rechnung samt Skonto oder Gutschrift ganz zurück, fällt genau die dafür abgezogene Vorsteuer wieder weg; nie mehr Vorsteuer, als auf der Rechnung steht
+- Mieter: Beginnt ein Vertrag im Januar des Vorjahrs, zählt seine erste Miete für diesen Monat, auch wenn sie spät kommt
+- Ausschüttung: Eine Sondertilgung zwischen den ersten beiden Raten oder kurz vor der nächsten bringt deren Rhythmus nicht mehr durcheinander; eine Rechnung in genau der Höhe der Umsatzsteuer gilt nicht als deren Zahlung
+- Zahlungen: „doppelt?“ steht auch da, wenn zwischen den beiden eine andere Zahlung derselben Höhe liegt
+- Sicherheit: Der Hinweis auf Fehlversuche beim Anmelden bleibt nach einem Neustart vollständig
+
 ## 3.18.425 (2026-12-26 17:03)
 - Entwicklung: Die Tests auf GitHub hängen nicht mehr an einer übrig gebliebenen Demo; ein hängender Test wird im Lauf genannt
 

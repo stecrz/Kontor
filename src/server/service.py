@@ -115,7 +115,7 @@ from rules import present_marks
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
-from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, RUN, area_form, foreign_currency, no_nan, pays_vat, plan_settings, shareholder_ids
+from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, RUN, area_form, foreign_currency, may_pay_tax, no_nan, pays_vat, plan_settings, shareholder_ids
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, plain_copy, _names as storage_names, _remove as _remove_quietly
@@ -1015,12 +1015,12 @@ def _vat_owed(app: "App", area_id: str, today: date) -> Tuple[List[dict], List[d
 
 def _vat_paid(app: "App", area_id: str, periods: List[dict]) -> Dict[str, Optional[float]]:
     """The periods (vat.build_vat) whose payment is booked, with its amount -- each payment covers one, after its end: first those of exactly the
-    amount (as filed, or as it is), the nearest to its day first -- the same rent has the same VAT every month --, then a payment
+    amount (as filed, or as it is) that can be a tax at all (report.may_pay_tax), the nearest to its day first -- the same rent has the same VAT every month --, then a payment
     of another amount that names the VAT (and no other year), from VAT_EARLY days before the day -- the special prepayment of 10
     February is none for January, due in March -- up to VAT_LATE days after it (None: you filed
     something else than Kontor has)."""
     out = [(t.booking_date, round(-t.amount, 2), t.purpose if pays_vat(path, t.name, t.purpose) else None, t.id)
-           for t, _, path in tax_rows(app, area_id)[0] if t.amount < 0]
+           for t, what, path in tax_rows(app, area_id)[0] if t.amount < 0 and what != "interest" and may_pay_tax(path, t.name)]     # (interest: charged on a loan)
     ended = [p for p in periods if p["state"] != "running"]
     day = date.fromisoformat
     amounts = lambda p: {round(p["kz"]["83"], 2)} | ({round(float(p["filed"].get("83") or 0.0), 2)} if p["filed"] else set())

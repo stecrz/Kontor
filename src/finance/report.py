@@ -1412,6 +1412,16 @@ def pays_vat(category: str, name: str, text: str) -> bool:
     return bool(_VAT.search(fold_text(category)) or (_TAX_OFFICE.search(fold_text(name)) and _VAT.search(fold_text(text))))
 
 
+_ANY_TAX = re.compile(r"steuer(?!berat)|\bfa\b")
+
+
+def may_pay_tax(category: str, name: str) -> bool:
+    """Whether a payment as high as a tax can be it although its text does not say so: it has no category yet, or its category
+    or payee names a tax or the tax office -- not a bill or a loan's rate that happens to be as high."""
+    cat, who = fold_text(category), fold_text(name)
+    return not cat.strip() or any(rx.search(x) for rx in (_ANY_TAX, _TAX_OFFICE) for x in (cat, who))
+
+
 # A booking that moves money into or out of an account with balances only (a depot, a fixed deposit, a P2P account), by what
 # it says -- folded text of name, purpose and booking text (checked against real-looking texts: tests, MovesAreRecognised).
 # Kinds, each with the accounts it may mean:

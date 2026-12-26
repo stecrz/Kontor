@@ -5902,6 +5902,26 @@ class Leases(unittest.TestCase):
         got = lambda amount, text="": [sum(m["open"] for m in a["months"]) for a in leases.account_many([one, two], [pay(amount, text)], "2025-01", "2026-11", date(2026, 12, 2), holidays, self.refs)]
         self.assertEqual(got(502.0, "Miete Wohnung 2"), [1002.0, 502.0])
         self.assertEqual(got(1004.0), [1002.0, 0.0])
+        # the month its text names is paid already: the flat whose rent it is to the cent
+        paid = lambda *txs: [sum(m["open"] for m in a["months"]) for a in leases.account_many([one, two], list(txs), "2025-01", "2026-11", date(2026, 12, 2), holidays, self.refs)]
+        first = [self.tx(80 + i, date(2026, 10, 3 + i), 501.0 + i, iban="DE0012345678", purpose="Miete Wohnung %d 10/2026" % (i + 1)) for i in (0, 1)]
+        self.assertEqual(paid(*first, pay(502.0, "Miete 10/2026")), [501.0, 0.0])
+
+    def test_the_first_rent_of_a_lease_that_begins_the_window(self):
+        """A lease from January of last year on -- the first month looked at --, its rent paid at the end of the month: that is January's,
+        no older month's (there was none)."""
+        lz = self.lease(start="2025-01", in_advance=False, due_day=3, rents=[{"from": "2025-01", "net": 1000, "reason": "start"}], vat="exempt")
+        txs = [self.tx(1, date(2025, 1, 10), 1000.0, iban="DE0012345678", purpose="Miete"), self.tx(2, date(2025, 3, 3), 1000.0, iban="DE0012345678", purpose="Miete")]
+        a = leases.account(lz, txs, "2025-01", "2025-03", date(2025, 3, 20), holidays, self.refs)
+        self.assertEqual(([m["paid"] for m in a["months"]], a["aside"]), ([1000.0, 1000.0, 0.0], []))
+
+    def test_the_same_month_of_two_years(self):
+        """"April" paid late in June, "April" paid at the end of the next March: each its own year's -- the text comes no more often."""
+        lz = self.lease(start="2025-01", due_day=3, rents=[{"from": "2025-01", "net": 1000, "reason": "start"}], vat="exempt")
+        txs = [self.tx(m, date(2025, m, 3), 1000.0, iban="DE0012345678", purpose="") for m in (1, 2, 3, 5, 6, 7, 8, 9, 10, 11)]
+        txs += [self.tx(20, date(2025, 6, 20), 1000.0, iban="DE0012345678", purpose="April"), self.tx(21, date(2026, 3, 29), 1000.0, iban="DE0012345678", purpose="April")]
+        a = leases.account(lz, txs, "2025-01", "2026-03", date(2026, 3, 31), holidays, self.refs)
+        self.assertEqual((a["late"], a["credit"]), (["2025-12", "2026-01", "2026-02", "2026-03"], 1000.0))
 
     def test_the_days_each_leases_accounts_are_known_from(self):
         """Known from the day the last of the accounts its tenant paid into begins; before the first payment: of all with an IBAN; one kept

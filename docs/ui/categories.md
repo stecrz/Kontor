@@ -157,7 +157,7 @@ and "Umsätze ▾" (date, account, purpose, amount of the payments it rests on; 
   "X statt Y im Monat seit … – Z mehr im Jahr" (difference × payments a year).
 - "doppelt?": the same amount (from 10 €) twice to the same payee with the same purpose or the same end-to-end reference, within
   7 days (21 with a number of at least five digits in the purpose, 1 without a purpose), from any of the accounts, the second at most
-  62 days ago; not when two mandates, when it came back, when that was so with this payee before or it comes three times and more, two weeks apart at most.
+  62 days ago; not when two mandates, when it came back (a regular income of that amount is none coming back), when that was so with this payee before or it comes three times and more, two weeks apart at most.
 - "ausgeblieben": a regular income (4 months, 3 of the others; usually from 50 €) whose next payment is late by more than 10 days
   (month), 21 (quarter), 30 (half year) or 45 (year) – counted to the day the account was last fetched, not to today – and for at most
   45 days after that; not when the same payer or the same amount came meanwhile, not the rent of a lease (properties: leases).

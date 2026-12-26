@@ -68,9 +68,10 @@ class Tries:
             k = kept.get(o) if isinstance(kept, dict) else None
             times, more = (k.get("times"), k.get("more")) if isinstance(k, dict) else (None, None)
             if isinstance(times, list) and times and all(type(x) in (int, float) for x in times) and type(more) is int and more >= 0 and more + len(times) >= LEAST:
-                self._kept[o], self._rows[o] = dict(k), []
-                self._more[o] += more
-                self._add(o, [[x, None] for x in sorted(times)] + since)
+                row = [[x, None] for x in sorted(times)]           # as they were told, whatever lies between them (a right sign-in took one out)
+                self._kept[o], self._rows[o] = dict(k), row[-MANY:]
+                self._more[o] += more + len(row) - len(row[-MANY:])
+                self._add(o, since)
             else:
                 self._rows[o] = []
                 self._add(o, since)

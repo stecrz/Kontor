@@ -394,7 +394,8 @@ class _Stated:
         elif which == "rest":
             self.paid = self.rest
         elif which == "less":
-            self.paid += cents - (self.third - self.others); self.others = self.third
+            now = self.paid + cents - (self.third - self.others); self.others = self.third
+            self.paid = self.rest if abs(now) > abs(self.rest) else now      # (rounded up beyond its gross: no more tax than it states)
         elif which == "back":
             self.early = self.paid = self.others = 0
         elif which == "over":
@@ -486,9 +487,11 @@ def einvoice_vat(paid: List[Tuple[int, int, int, str]], einvoices: Dict[int, Lis
     cents that count at the category's rate -- beyond the invoices, with another one beside them, or a refund they know nothing of --,
     "why": "amount" | "currency" | "rate" where they do not fit the payment}}.
 
-    One payment after the other: a later one never changes what an earlier one counts (a return may be filed with it)."""
+    One payment after the other: a later one never changes what an earlier one counts (a return may be filed with it). One that brings
+    back to the cent all that was paid for these invoices takes back all the tax counted for it, however it was given out among them."""
     out: Dict[int, dict] = {}
     known: Dict[tuple, _Stated] = {}
+    went: Dict[tuple, List[Tuple[frozenset, int, int, int, int]]] = {}         # an invoice -> its payments: (the invoices of each, its id, cents, the tax, of them at the category's rate)
     for i, cents, percent, day in paid:
         got = einvoices.get(i) or []
         mine = {(str(f["seller"]).casefold(), f["number"], f["date"], f["gross"], f["credit"]): f for f in got if f}       # (the .xml and the PDF of one invoice: once)
@@ -498,7 +501,14 @@ def einvoice_vat(paid: List[Tuple[int, int, int, str]], einvoices: Dict[int, Lis
         by_rate = lambda c: int((Decimal(c * percent) / (100 + percent)).quantize(Decimal(1), ROUND_HALF_UP))
         none = not beside and all(x.share == 0 for x in cs)                # no tax to deduct in any of them, whatever is paid
         before, rest, why = [(x.early, x.paid) for x in cs], 0, ""
-        if not none and any(x.f["currency"] != "EUR" for x in cs):         # what it is in euros it does not say: the share of its tax, at most the category's
+        those = {w for k in mine for w in went.get(k, ())}
+        undone = bool(those) and all(w[0] == frozenset(mine) for w in those) and sum(w[2] for w in those) == -cents
+        if undone:
+            vat, rest = -sum(w[3] for w in those), -sum(w[4] for w in those)
+            why = "currency" if not none and any(x.f["currency"] != "EUR" for x in cs) else ""
+            for x in cs:
+                x.early = x.paid = x.others = x.over = x.given = 0
+        elif not none and any(x.f["currency"] != "EUR" for x in cs):         # what it is in euros it does not say: the share of its tax, at most the category's
             vat = min(int(abs(cents) * min(x.share or Fraction(0) for x in cs)), abs(by_rate(cents))) * (1 if cents > 0 else -1)
             why = "currency"
         else:
@@ -525,6 +535,8 @@ def einvoice_vat(paid: List[Tuple[int, int, int, str]], einvoices: Dict[int, Lis
         out[i] = {"vat": vat, "numbers": sorted(x.f["number"] for x in used), "reverse": any(v["cat"] in ("AE", "K") for x in used for v in x.f["vat"]),
                   "foreign": any(_foreign(x.f) and x.f["tax"] for x in used), "advance": all(x.f.get("type") in ADVANCES for x in cs)}
         out[i].update({k: v for k, v in (("why", why), ("rest", rest)) if v})
+        for k in mine:
+            went[k] = [] if undone else went.get(k, []) + [(frozenset(mine), i, cents, vat, rest)]
     return out
 
 
