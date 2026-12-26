@@ -147,6 +147,8 @@ Dateien: accounting.py, accounting_files.py, statement.py, figures.py, service.p
   aus einer Datei bekommt er auf vier Wegen – die Konten eines Postens (nur auf sein Verlangen), die Seite Steuer & Buchhaltung (Bilanz, Kennzahlen, Dateien) auf dem Bildschirm
   (`get_current_page`, Recht „Seite lesen“; dort stehen auch Dateinamen), der Name einer dort markierten Zeile (`_books_seen`) und was der Nutzer dort rechtsklickt (auch im Verlauf, den die Seite nach einem Neustart schickt: `_asked_text`) –, jedes Mal als Daten gekennzeichnet
   (`_as_data`), und die Unterhaltung gilt dann als eine mit Text aus einer Datei (`receipt_text`: andere Änderungen kommen nicht angehakt).
+- Ebenso nur lesend, mit Kontors eigener Rechnung der Seite: Voranmeldung (`get_vat`) und Ausschüttung (`get_distribution`) mit „Zahlen und Umsätze lesen“, dem Modell nur genannt,
+  wo es einen Bereich dafür gibt (`ASKED_FOR`); was Kontor getan hat (`get_actions`, `journal.view`) nur mit dem Recht auf Umsätze, ohne den Wortlaut von Notizen (`changes(False)`).
 
 ## Demo
 Dateien: demo.py, service.py (DemoApp)

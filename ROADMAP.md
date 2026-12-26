@@ -2431,7 +2431,7 @@ Fertig, wenn
 - das Data-Warehouse (BigQuery) angebunden ist wie unter Entschieden: Konten, Salden, Buchungen; Abruf nach Zeitplan;
 - Zahlungsziele von Forderungen und Verbindlichkeiten in Bilanz und Übersicht erscheinen (offene Posten – eine SuSa nennt sie nicht);
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
-- der Assistent eigene Werkzeuge für Lohnabrechnungen und Bewertung hat (Buchhaltung und Kennzahlen: schon so, `get_company_books`);
+- der Assistent eigene Werkzeuge für Lohnabrechnungen und Bewertung hat (Buchhaltung und Kennzahlen, Voranmeldung, Ausschüttung: schon so – `get_company_books`, `get_vat`, `get_distribution`);
 - Tests mit erfundenen Exporten; ohne „Alpha“.
 
 ## Investitionen (Nutzer, 2026-12-13)
