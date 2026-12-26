@@ -292,6 +292,10 @@ class ByHand(unittest.TestCase):
             for m in range(1, 13):
                 w.pay(date(2026, m, 3), 1190.0, text)
             self.assertEqual((w.net(), self._diffs(w)), ([1000.0] * 12, 0.0), text)
+        w = World()                                                    # the second one two weeks after the first, for February
+        for d in [date(2026, 1, 11)] + [date(2026, m, 25) for m in range(1, 12)]:
+            w.pay(d, 1190.0, "Miete Laden, Vertrag 11/2025")
+        self.assertEqual((w.net(), self._diffs(w)), ([2000.0] + [1000.0] * 10 + [0.0], 0.0))
         w = World()
         monthly(w, range(2, 13))
         w.pay(date(2026, 1, 3), 1190.0, "Miete 01/2025")
@@ -366,6 +370,11 @@ class ByHand(unittest.TestCase):
             p = w.returns(today=date(2026, 4, 20))
             self.assertEqual([x["exact"]["81"] for x in p[:4]], [1000.0] * 4, text)
             self.assertEqual([x["rent"]["tenants"][0]["diff"] for x in p[:4]], [0.0, 0.0, 1190.0, 0.0 if "03" in text else 1190.0], text)
+        # two it could be, of 1,190.00 and of 1,190.61: a bank's fee is a round one -- 3.00, not 2.39
+        w = World([lease(), lease("l2", "Zweite GmbH", "DE78", net=1000.51, utilities=0)])
+        w.pay(date(2026, 1, 3), 1190.0, "Miete"); w.pay(date(2026, 1, 4), 1190.61, "Miete", iban="DE78", name="Zweite GmbH")
+        w.pay(date(2026, 1, 6), -1193.0, "Rücklastschrift", cat="", iban="", name="Sparkasse Musterstadt")
+        self.assertEqual([t["diff"] for t in w.returns(today=date(2026, 1, 20))[0]["rent"]["tenants"]], [1190.0, 0.0])
         # nothing it could be: as its category says
         w = World()
         monthly(w, [1, 2, 3])
@@ -687,6 +696,25 @@ class ByHand(unittest.TestCase):
         monthly(w, [1, 2, 3], amount=1309.0)
         self.assertEqual(w.net()[:4], [1100.0] * 4)
         self.assertEqual([[x["diff"] for x in p["rent"]["tenants"]] for p in w.returns()[:4]], [[0.0, 0.0]] * 3 + [[1190.0, 119.0]])
+        # one it pays to the cent, or names: that one's, as on the tab Mieter -- though the other's is older
+        store = [{"name": "Lager", "kind": "storage"}]
+        for amount, text, want in ((119.0, "Miete", [1190.0, 0.0]), (238.0, "", [1190.0, 0.0]), (119.0, "Miete 01/2026", [1190.0, 0.0]), (100.0, "Lager", [1190.0, 19.0]), (100.0, "", [1090.0, 119.0])):
+            w = World([lease(due_day=1), lease("l2", net=100, utilities=0, due_day=9, units=store)])
+            w.pay(date(2026, 1, 12), amount, text)
+            self.assertEqual([x["diff"] for x in w.returns(today=date(2026, 2, 12))[0]["rent"]["tenants"]], want, (amount, text))
+        w = World([lease(due_day=1), lease("l2", net=100, utilities=0, due_day=20, units=store)])          # ... also in advance: February's of the one, not January's of the other
+        w.pay(date(2026, 1, 5), 119.0, "Miete Lager 01/2026"); w.pay(date(2026, 1, 6), 119.0, "Miete")
+        self.assertEqual([[x["diff"] for x in p["rent"]["tenants"]] for p in w.returns(today=date(2026, 2, 12))[:2]], [[1190.0, 0.0]] * 2)
+
+    def test_a_month_named_of_the_other_lease(self):
+        """One tenant, two properties: "Miete Januar" of 1,190.00 at the end of January, booked to the shop whose January is paid -- its
+        February in advance, not a part of the other's January still open; a sum that is no rent of the shop's: the month it names."""
+        for amount, want in ((1190.0, [0.0, 119.0]), (100.0, [0.0, 19.0])):
+            w = World([lease(due_day=15), lease("l2", net=100, utilities=0, due_day=9)])
+            w.properties = [dict(w.properties[0], leases=[w.properties[0]["leases"][0]]), dict(w.properties[0], id="p2", name="Nordhof", category="Vermietung / Nordhof", leases=[w.properties[0]["leases"][1]])]
+            w.pay(date(2026, 1, 2), -11.9, cat="Vermietung\\Nordhof\\Reparatur", iban="DE99", name="Handwerk")
+            w.pay(date(2026, 1, 3), 1190.0, "Miete Januar"); w.pay(date(2026, 1, 28), amount, "Miete Januar")
+            self.assertEqual([x["diff"] for x in w.returns(today=date(2026, 2, 12))[0]["rent"]["tenants"]], want, amount)
 
     def test_quarters_and_the_year(self):
         """A quarter is its three months, the year its periods -- with everything that may happen in it."""
@@ -751,6 +779,15 @@ class ByHand(unittest.TestCase):
                     self.assertAlmostEqual(sum(got) - sum(want), 7.31, places=2, msg=(basis, how))
                 else:
                     self.assertEqual(got, want, (basis, how))
+        # two letters that asked for the same sum: each payment answers the one whose month it names
+        w = World(basis="ist")
+        monthly(w, [1, 2])
+        total = [w.reminder(date(2026, m, 20), "2026-0%d" % m, 1190.0, i, c) for m, i, c in ((3, 8.7, 0), (4, 5.2, 3.5))]
+        w.pay(date(2026, 4, 27), 1190.0, "Miete 03/2026")
+        a = w.pay(date(2026, 4, 28), 8.7, "Verzugszinsen 03/2026")
+        b = w.pay(date(2026, 5, 5), total[1], "Miete 04/2026 Mahnung vom 20.04.2026")
+        p = w.returns(today=date(2026, 6, 20))[:5]
+        self.assertEqual(([x["exact"]["81"] for x in p], [[y["id"] for y in x["beside"]] for x in p]), ([1000.0, 1000.0, 0.0, 1000.0, 1000.0], [[], [], [], [a], [b]]))
 
     def test_only_up_to_today(self):
         """No rent of months to come (the return of a month not begun is empty), this month's as it will be."""
@@ -1275,14 +1312,26 @@ class RandomWorlds(unittest.TestCase):
                 if simple:                                               # matched as on the tab Mieter
                     group = [it["terms"] for it in book.items]
                     if group:
-                        frm = min(z["start"] for z in group)
                         led = w.ledger()
-                        acc = leases.account_many(group, [t for t in led.txs if t.account_uuid == "kk"], frm, key(now), today, vat.holidays,
-                                                  lambda t: tax.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date))
-                        for i, a in enumerate(acc):
-                            if sum(z["payers"] == group[i]["payers"] for z in group) > 1 and len({z["start"] for z in group}) > 1:
-                                continue                                 # (one payer of two leases: here nothing paid long before the second began is its rent)
-                            self.assertEqual([(m["month"], round(m["paid"] * 100)) for m in a["months"]], [(c.key, c.paid) for c in book.claims[i] if c.m <= now])
+                        refs = lambda t: tax.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)
+                        mine = [t for t in led.txs if t.account_uuid == "kk"]
+                        first = min(z["start"] for z in group)
+                        # reckoned from long before the leases, as the tab does -- and from the month the first one begins (January of last
+                        # year, say), where no text names an older month (what is older than its first month the tab leaves out)
+                        for frm in ["2024-01"] + ([first] if not any(m < first for t in mine if t.amount > 0 for m in leases.months_named(t, refs)) else []):
+                            acc = leases.account_many(group, mine, frm, key(now), today, vat.holidays, refs)
+                            for i, a in enumerate(acc):
+                                his = [n for n, z in enumerate(group) if z["payers"] == group[i]["payers"]]
+                                if len(his) > 1 and len({group[n]["start"] for n in his}) > 1:
+                                    continue                             # (one payer of two leases: here nothing paid long before the second began is its rent)
+                                if any(x["terms"] and x["terms"]["payers"] == group[i]["payers"] for x in book.unused):
+                                    continue                             # (... one of which the return leaves out, its rate being none: the tab knows both)
+                                if len({w.cat[book.items[n]["lease"]] for n in his}) > 1:
+                                    # (the category tells the return which lease a payment is for, the tab does not look at it: all of it the same)
+                                    self.assertEqual(sum(round((acc[n]["paid"] + acc[n]["credit"]) * 100) for n in his),
+                                                     sum(c.paid for n in his for c in book.claims[n]) + sum(book.credit[n] for n in his))
+                                    continue
+                                self.assertEqual([(m["month"], round(m["paid"] * 100)) for m in a["months"]], [(c.key, c.paid) for c in book.claims[i] if c.m <= now], frm)
 
 
 if __name__ == "__main__":

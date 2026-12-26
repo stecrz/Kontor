@@ -14,6 +14,7 @@ usual before is no news. One you said is fine stays out (its key: made of what i
 from __future__ import annotations
 
 import hashlib
+import itertools
 import re
 from collections import defaultdict
 from datetime import date, timedelta
@@ -125,33 +126,42 @@ def _raised(k: int, run: list, today: date) -> Optional[dict]:
 
 
 def _twice(rows: list, credits: Dict[int, list], today: date) -> List[dict]:
-    """rows: the expenses of one payee and amount, in order."""
+    """rows: the expenses of one payee and amount, in order. Each is held against the last one before it that says the same (or has
+    the same reference) -- whatever else of that amount lies between them."""
     out, said = [], [" ".join(_tokens(t.purpose)) for t in rows]
-    near = [(b.booking_date - a.booking_date).days <= 14 and x == y for a, b, x, y in zip(rows, rows[1:], said, said[1:])]
-    usual = any(a and b for a, b in zip(near, near[1:]))         # (three in a row: a weekly course, a parking fee)
-    for p, q, purpose, other in zip(rows, rows[1:], said, said[1:]):
-        gap = (q.booking_date - p.booking_date).days
-        number = _numbers(p.purpose)
-        if gap <= 24 and usual:
+    refs = [re.sub(r"\W", "", t.e2e or "").upper() for t in rows]
+    same_ref = lambda i, j: refs[i] == refs[j] and refs[i] not in _NOT_GIVEN
+    two = lambda p, q: bool(p.mandate and q.mandate and p.mandate != q.mandate)          # (two contracts)
+    gap = lambda i, j: (rows[j].booking_date - rows[i].booking_date).days
+    lately = lambda j: itertools.takewhile(lambda i: gap(i, j) <= 24, range(j - 1, -1, -1))
+    before = [next((i for i in lately(j) if (said[i] == said[j] or same_ref(i, j)) and not two(rows[i], rows[j])), None) for j in range(len(rows))]
+    near = [i is not None and gap(i, j) <= 14 and said[i] == said[j] for j, i in enumerate(before)]
+    usual = any(near[j] and near[i] for j, i in enumerate(before) if i is not None)       # (three in a row: a weekly course, a parking fee)
+    for j, i in enumerate(before):
+        if i is None or usual:
             continue
-        if gap <= 24 and (today - q.booking_date).days > NEWS:
+        p, q = rows[i], rows[j]
+        if (today - q.booking_date).days > NEWS:
             usual = True                                 # (paid so before: how it is with this payee)
             continue
-        refs = [re.sub(r"\W", "", t.e2e or "").upper() for t in (p, q)]
-        same_ref = refs[0] == refs[1] and refs[0] not in _NOT_GIVEN
-        if gap > (21 if number or same_ref else 7 if purpose else 1) or not 0 <= (today - q.booking_date).days <= NEWS:
+        if gap(i, j) > (21 if _numbers(p.purpose) or same_ref(i, j) else 7 if said[i] else 1) or not 0 <= (today - q.booking_date).days <= NEWS:
             continue
-        if purpose != other and not same_ref:
-            continue
-        if p.mandate and q.mandate and p.mandate != q.mandate:
-            continue                                     # (two contracts)
-        back = [c for c in credits.get(abs(_cents(p.amount)), []) if c.booking_date >= p.booking_date
-                and (c.account_uuid in (p.account_uuid, q.account_uuid) or (_iban(c) and _iban(c) == _iban(p)))]
-        if back:
+        if any(_paid_back(c, p, q, credits) for c in credits.get(abs(_cents(p.amount)), [])):
             continue
         out.append({"kind": "twice", "amount": abs(q.amount), "before": None, "date": q.booking_date.isoformat(), "last": p.booking_date.isoformat(),
                     "ids": [p.id, q.id]})
     return out
+
+
+def _paid_back(c: Any, p: Any, q: Any, credits: Dict[int, list]) -> bool:
+    """Whether c gives the money of p or q back: from the payee, or the same sum on their account from someone else (a payment
+    service) -- not from one who paid that sum before: a regular income that happens to be as high."""
+    if c.booking_date < p.booking_date:
+        return False
+    if (_iban(c) and _iban(c) == _iban(p)) or doubt_group(c) == doubt_group(p):
+        return True
+    return c.account_uuid in (p.account_uuid, q.account_uuid) and not any(
+        x.booking_date < p.booking_date and doubt_group(x) == doubt_group(c) for x in credits[_cents(c.amount)])
 
 
 def _high(rows: list, today: date) -> List[dict]:

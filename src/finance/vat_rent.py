@@ -26,7 +26,8 @@ the sum of its months, and nothing is taxed twice or left out, whatever the orde
 
 A payment belongs to the lease one of whose payers it names (leases.payers_of, by_iban) and pays, in this order: the months its text
 names, the oldest rent due by then, a statement's balance (first, where it says so), what was given up as uncollectible, then the
-months to come -- of several leases of one payer those its category speaks for and those of just its amount first. What no lease explains
+months to come -- of several leases of one payer first the one its text names, those its category speaks for, the one it pays to the cent
+(as on the tab Mieter: leases.lease_named, _meant). What no lease explains
 counts by its payment, as without leases -- unless it looks like the rent of a lease whose payers do not name it: then it is named
 ("fits") and not counted on top.
 
@@ -219,6 +220,8 @@ class Book:
                 self.brings[path] = self.brings.get(path, 0.0) + t.amount
         self._choice: Dict[str, Tuple[str, str]] = {}
         self._said: Dict[Tuple[int, str], date] = {}   # (lease, a payment's text) -> when it said so last
+        self._told: Dict[Any, Optional[int]] = {}      # a payment for several leases of one payer -> the one its text names (leases.lease_named)
+        self._called: Set[int] = set()                 # ... the leases named that way by any
         self.pays_rent: Set[int] = set()               # the leases whose tenant pays into a category of letting
         if self.items:
             self._reckon(rows, statements, lost if isinstance(lost, dict) else {})
@@ -279,6 +282,8 @@ class Book:
                         early[i] = t.booking_date
                 if t.amount > 0 and what == "cat" and self.rental(path):
                     self.pays_rent.update(who_of[k])
+        self._told = {t.id: leases.lease_named(terms, tuple(payer[t.id]), t) for t, _, _ in real if t.amount > 0 and len(payer.get(t.id) or ()) > 1}
+        self._called = {i for i in self._told.values() if i is not None}
         low = self._begin(real, first, early, lost)
         events: List[Tuple[date, int, str, Any]] = [(t.booking_date, self._turn(t), str(t.id), (t, what, path)) for t, what, path in real
                                                     if t.id in payer or t.amount < 0 and _returned(t) and not vat.mark_of(self.marks, t)]
@@ -475,7 +480,7 @@ class Book:
         charges, more, rent = _charges(text), any(w in text for w in MORE), bool(RENT.search(text))
         named, was = self._named(t), self._said.get((whose[0], text))
         self._said[whose[0], text] = day
-        always = was is not None and 15 <= (day - was).days <= 100      # (a standing order that says "Miete Januar" every month)
+        always = was is not None and 10 <= (day - was).days <= 100      # (a standing order that says "Miete Januar" every month)
         if always and named and min(named) > k:
             named = []
         whose = [i for i in whose if self.claims[i]]
@@ -486,10 +491,12 @@ class Book:
         self._keep(who, day, named)
         whole = left = cent(t.amount) - (0 if vat.mark_of(self.marks, t) else cent(self.beside.get(str(t.id), 0.0)))
         parts: List[Tuple[Claim, int]] = []
-        first = self._likely(whose, path)
+        told = self._told.get(t.id) if self._told.get(t.id) in who else None                  # (the lease its text names, before what its category says)
+        first = [told] if told is not None else self._likely(whose, path)
         by_itself = lambda: (self.by_day.add(t.id), came.append({"tx": t, "amount": cent(t.amount), "who": who, "parts": [], "credit": 0, "lease": who[0],
                                                                  "alone": True, "kind": kind, "back": False, "n": len(came)}))
-        order = lambda c: (c.lease not in first, len(whose) > 1 and c.open != left, c.due, c.lease)
+        meant: Optional[int] = None
+        order = lambda c: (c.lease not in first, meant is not None and c.lease != meant, c.due, c.lease)
 
         def fill(cs: List[Claim]) -> None:
             nonlocal left
@@ -510,9 +517,16 @@ class Book:
             if not always and not (owed and (charges or more)) and not now and k - max(named) <= 3 and not any(c.open == left and (c.due - day).days <= 2 * GRACE_DAYS for c in near):
                 return                                                 # by itself -- unless rent is due, or it says so every time ("Vertrag 11/2025")
             named = []
-        hit = sorted((c for m in named for i in who for c in (self._at(i, m),) if c is not None and c.open > 0), key=lambda c: (named.index(c.m),) + order(c))
+        hit = sorted((c for m in named for i in who for c in (self._at(i, m),) if c is not None and c.open > 0), key=lambda c: (named.index(c.m), c.lease))
+        beside = [c for c in hit if c.lease not in first]              # (that month of a lease its category does not speak for: after the rent of its own)
+        hit = [c for c in hit if c.lease in first]
+        if len(who) > 1:
+            this = [c for i in who for m in range(k, max(k, self.now) + 1) for c in (self._at(i, m),)            # (this month's, however late it is due, and in advance)
+                    if c is not None and c.open > 0 and c not in near and not c.unknown]
+            meant = told if told is not None else self._meant(left, [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (c.due, c.lease)) if c.lease in first])
+            hit.sort(key=lambda c: order(c)[:2])
         deposit = any(w in text for w in DEPOSIT)
-        if deposit and not rent and not hit:
+        if deposit and not rent and not hit and not beside:
             return                                                     # (no rent: as its category says)
         if charges and more and not rent and not owed and not any(c.owed == left and c.m <= k for i in who for c in self.extra[i]):
             by_itself()                                                # (a statement Kontor does not know: when it is paid)
@@ -520,24 +534,28 @@ class Book:
         rest = 0
         if more and not charges and not rent and not owed:             # "Nachzahlung": the rent still open, what is left counts when it is paid
             behind = [c for c in near if not gone(c) and (c.m < k or c.paid > 0 or c.open == left)]
-            if not hit and not behind:
+            if not hit and not beside and not behind:
                 by_itself()
                 return
             fill(hit)
+            fill(sorted((c for c in behind if c.lease in first), key=order) + beside)
             fill(sorted(behind, key=order))
             left, rest = 0, left
         elif more and not rent and not (not exact and any(c.open == left for c in now)) \
-                or exact and (charges or not hit and not any(c.open == left for c in near)):
+                or exact and (charges or not hit and not beside and not any(c.open == left for c in near)):
             fill(owed)
         fill(hit)
         mine, others = [c for c in now if c.lease in first], [c for c in now if c.lease not in first]
         soon = sorted((c for c in near if c not in now and not gone(c)), key=order)
+        if meant is not None:
+            fill(sorted((c for c in near + this if c.lease == meant and not gone(c)), key=order))         # (all of that lease's, before another one's)
         fill(sorted(mine, key=order))
         if deposit:
             left, rest = 0, 0                                          # (the rest is the deposit: no consideration -- named)
             if sum(x for _, x in parts) < whole:
                 self.aside.append({"id": t.id, "k": k, "date": day.isoformat(), "name": t.name, "amount": (whole - sum(x for _, x in parts)) / 100})
         fill([c for c in soon if c.lease in first and c.open == left][:1])
+        fill(beside)
         fill([c for c in others if c.open == left][:1])
         fill([c for c in owed if not gone(c)])
         fill(sorted(others, key=order))
@@ -577,6 +595,14 @@ class Book:
             return 4
         text = fold_text(_text(t))
         return 3 if any(w in text for w in MORE + ("rest",)) else 1 if self._named(t) else 2
+
+    def _meant(self, amount: int, open_: List[Claim]) -> Optional[int]:
+        """Which of its payer's leases a payment whose text names none is for: the one it pays to the cent, as on the tab Mieter (leases._meant)."""
+        who = {c.lease for c in open_}
+        if len(who) < 2:
+            return None
+        owed = {(c.lease, c.key): c.open / 100 for c in open_}
+        return leases._meant(amount / 100, list(owed), lambda i, m: owed[i, m], sorted(who - self._called) if self._called & who else ())
 
     def _likely(self, who: List[int], path: str) -> List[int]:
         """Of the leases a payment can be for those its category speaks for: under their property's branch, at their rate."""
@@ -626,7 +652,8 @@ class Book:
         statement, less = _charges(text) or "abrechn" in text, any(w in text for w in LESS)
         plain = statement or less or "guthaben" in text or "erstatt" in text      # (it says that it is money given back, not a payment returned)
         days = lambda p: (t.booking_date - p["tx"].booking_date).days
-        best = lambda ps: max(ps, key=lambda p: (any(c.m in named for c, _ in p["parts"]), bool(_words(self.items[p["lease"]]["tenant"]) & _words(text)), p["n"]), default=None)
+        fee = lambda p: 2 if (r - p["amount"]) % 100 == 0 else 1 if (r - p["amount"]) % 50 == 0 else 0      # (of two it can be: a bank's fee is a round one)
+        best = lambda ps: max(ps, key=lambda p: (any(c.m in named for c, _ in p["parts"]), bool(_words(self.items[p["lease"]]["tenant"]) & _words(text)), fee(p), p["n"]), default=None)
         mine = []
         for p in reversed(came):
             if days(p) > 400:
