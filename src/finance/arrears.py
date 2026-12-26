@@ -14,7 +14,8 @@ the letter (letters.reminder_letter) and the hint under Offen. The account of th
   still open; a month whose last letter's day to pay by has not passed waits.
 - interest (§ 288 BGB) only when asked for: by the day, on what is still open, from the day after pay_by -- without a Mahnung,
   the rent being due by the calendar (§ 286 (2) No. 1 BGB) --, at the base rate of each half-year (§ 247 BGB, BASE_RATES: as the
-  Bundesbank published them, never guessed; past the last one known interest ends there) plus 5 points, 9 only where no consumer
+  Bundesbank published them, never guessed; one the table does not hold yet the user may enter, own_rates; past the last one known
+  interest ends there) plus 5 points, 9 only where no consumer
   takes part. No interest on interest (§ 289 BGB).
 - when a termination without notice may come into question (§ 543 (2) No. 3, § 569 (3) No. 1 BGB): a hint to the user, never in
   the letter.
@@ -38,9 +39,11 @@ COSTS_MAX = 25.0                 # postage and paper of the letters: what is rea
 FLAT = 40.0                      # § 288 (5) BGB, only where the tenant is no consumer -- never for a home, never beside costs
 INTEREST = {"none": None, "consumer": "5", "business": "9"}     # points over the base rate (§ 288 (1), (2) BGB)
 # The base rate (§ 247 BGB) from each 1 January and 1 July on, as the Bundesbank announced it -- the newest one is announced a few
-# days ahead. tests/test_arrears.py asks for the next one at night as soon as it holds.
+# days ahead. tests/test_arrears.py asks for the next one at night as soon as it holds; until it is here, the user may enter it
+# (own_rates): this table goes first.
 BASE_RATES = (("2024-07-01", "3.37"), ("2025-01-01", "2.27"), ("2025-07-01", "1.27"), ("2026-01-01", "1.27"), ("2026-07-01", "1.52"),
               ("2027-01-01", "2.02"))
+RATE_MIN, RATE_MAX = -5.0, 20.0  # a base rate as the user may enter it (so far between -0.88 and 3.62)
 ONCE = {date(2025, 5, 8)}        # a holiday once, in one state (Berlin)
 
 
@@ -491,17 +494,62 @@ def rates_until() -> date:
     return date(y, 6, 30) if m == 1 else date(y, 12, 31)
 
 
-def interest_rows(months: List[dict], made: date, points: str) -> List[dict]:
+def half_year(d: date) -> date:
+    """The first day of the half-year d is in."""
+    return date(d.year, 1 if d.month <= 6 else 7, 1)
+
+
+def missing_rates(since: Optional[date], to: date) -> List[str]:
+    """The first day of each half-year from since to `to` whose base rate the table does not hold yet (since None: all of them)."""
+    d = rates_until() + timedelta(days=1)
+    if since and since > d:
+        d = half_year(since)
+    out = []
+    while d <= to:
+        out.append(d.isoformat())
+        d = date(d.year, 7, 1) if d.month == 1 else date(d.year + 1, 1, 1)
+    return out
+
+
+def own_rates(raw: Any, to: date) -> Dict[str, str]:
+    """The base rates the user entered (first day of the half-year: per cent), for half-years the table does not hold yet and
+    that have begun -- one the table holds meanwhile is left out: it goes first. ValueError("reminder.rate") where one is none."""
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("reminder.rate")
+    may, out = missing_rates(None, to), {}
+    for k, v in raw.items():
+        if v in (None, "") or k in [s for s, _ in BASE_RATES]:
+            continue
+        if k not in may or isinstance(v, bool) or not isinstance(v, (int, float)) or not RATE_MIN <= v <= RATE_MAX or abs(v * 100 - round(v * 100)) > 1e-6:
+            raise ValueError("reminder.rate")                     # (nan fails the range)
+        out[k] = "%.2f" % (round(v * 100) / 100 or 0.0)           # (never "-0.00")
+    return out
+
+
+def interest_since(months: List[dict]) -> Optional[date]:
+    """The first day interest runs on any of the months."""
+    return min((_day(m["due"]) + timedelta(days=1) for m in months), default=None)
+
+
+def interest_end(months: List[dict], made: date, own: Optional[Dict[str, str]] = None) -> date:
+    """The last day interest is reckoned for: the letter's, or the one before the first half-year without a base rate."""
+    gap = [s for s in missing_rates(interest_since(months), made) if s not in (own or {})]
+    return date.fromisoformat(gap[0]) - timedelta(days=1) if gap else made
+
+
+def interest_rows(months: List[dict], made: date, points: str, own: Optional[Dict[str, str]] = None) -> List[dict]:
     """Interest on each month's open rent from the day after it had to be paid to the day of the letter (both counted), by the
     half-years the base rate holds for: open x (base + points) % x days / days of the year, each row to the cent. Past the last
-    rate known: up to there. Exact until each row is rounded (model.part)."""
+    rate known (the table's, then own: own_rates): up to there. Exact until each row is rounded (model.part)."""
     from decimal import Decimal
     out = []
-    end = min(made, rates_until())
+    end, rates = interest_end(months, made, own), list(BASE_RATES) + sorted((own or {}).items())
     for m in months:
         d = _day(m["due"]) + timedelta(days=1)
         while d <= end:
-            rate = [r for s, r in BASE_RATES if s <= d.isoformat()]
+            rate = [r for s, r in rates if s <= d.isoformat()]
             if not rate:                                          # (before the first one known: not claimed)
                 d = date.fromisoformat(BASE_RATES[0][0])
                 continue
@@ -523,10 +571,10 @@ def purpose(months: List[str]) -> str:
 
 def figures(lease: dict, st: Optional[dict], letters_made: List[dict], made: date, ask: Dict[str, Any]) -> Dict[str, Any]:
     """What a letter made now states -- from the lease's state and what the user chose (ask: "months": which, none: all due;
-    "until": to pay by; "interest": "none", "consumer", "business"; "costs": postage and paper; "flat": the 40 euros of § 288
-    (5) BGB; "seen": the ids of the payments looked at). ValueError("reminder.<what>") where it cannot be made: nothing due
+    "until": to pay by; "interest": "none", "consumer", "business"; "rates": base rates of half-years the table does not hold yet
+    (own_rates); "costs": postage and paper; "flat": the 40 euros of § 288 (5) BGB; "seen": the ids of the payments looked at). ValueError("reminder.<what>") where it cannot be made: nothing due
     ("none"), what the state says ("payers", "area", "offline", "letter_account", "stale"), or a choice that is not allowed ("months",
-    "seen", "until", "interest", "business": a home, "costs", "flat")."""
+    "seen", "until", "interest", "business": a home, "rate", "costs", "flat")."""
     if st is None or (st["state"] != "due" and not st["why"]):
         raise ValueError("reminder.none")
     if st["why"]:
@@ -556,7 +604,9 @@ def figures(lease: dict, st: Optional[dict], letters_made: List[dict], made: dat
     costs, flat = cents(raw), FLAT if ask.get("flat") is True else 0.0
     if flat and (home or costs):                                  # (credited against costs: never both)
         raise ValueError("reminder.flat")
-    rows = interest_rows(due, made, INTEREST[kind]) if INTEREST[kind] else []
+    own = own_rates(ask.get("rates"), made) if INTEREST[kind] else {}
+    rows = interest_rows(due, made, INTEREST[kind], own) if INTEREST[kind] else []
+    own = {s: r for s, r in own.items() if any(half_year(_day(x["from"])).isoformat() == s for x in rows)}         # (those the letter rests on)
     interest = cents(sum(r["amount"] for r in rows))
     open_ = cents(sum(m["open"] for m in due))
     ms = {m["month"] for m in due}
@@ -564,6 +614,6 @@ def figures(lease: dict, st: Optional[dict], letters_made: List[dict], made: dat
     named = {m for x in before for m in covered(x)}
     due = [dict(m, reminded=m["month"] in named) for m in due]
     return {"level": level, "months": due, "open": open_, "until": until.isoformat(), "interest_kind": kind, "interest_rows": rows, "interest": interest,
-            "interest_until": min(made, rates_until()).isoformat() if rows else "", "costs": costs, "flat": flat,
+            "interest_until": interest_end(due, made, own).isoformat() if rows else "", "base_rates": own, "costs": costs, "flat": flat,
             "total": cents(open_ + interest + costs + flat), "as_of": st["as_of"], "seen_to": (_day(st["as_of"][:10]) - timedelta(days=1)).isoformat(), "purpose": purpose([m["month"] for m in due]),
             "earlier": [{"level": x["level"], "date": x["date"], "by_hand": bool(x.get("by_hand"))} for x in before], "home": home}

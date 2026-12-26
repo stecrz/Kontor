@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.402 (2026-12-26 12:26)
+- Mietverträge: Basiszinssatz für Verzugszinsen selbst eintragen, wenn Kontor ihn für ein Halbjahr noch nicht kennt – einmal, der nächste Brief übernimmt ihn
+- Hilfe: Zinsen und Kosten einer Mahnung zählen in der Voranmeldung nicht mit
+
 ## 3.18.401 (2026-12-26 12:17)
 - Steuer: Vorfälligkeitsentschädigung je Buchung wählbar – Umschuldung (Schuldzinsen) oder Verkauf
 - Steuer: Zinsen der Erhaltungsrücklage zählen als Kapitalertrag statt als Miete

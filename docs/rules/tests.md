@@ -189,8 +189,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `test_arrears` (Mietrückstand: `arrears.py`, `letters.reminder_letter` – spätester Zahlungstag mit Feiertagen aller Länder, fehlt erst,
   wenn eine pünktliche Überweisung zu sehen wäre, Teilzahlung auf den Cent, mehrere Verträge eines Zahlers, passende Zahlungen vorher
   gezeigt, Stufen und ihre Fristen, Zinsen je Halbjahr, was Gesetz und Nutzer erlauben, § 543 BGB nie im Brief; Dienst: Vorschau
-  schreibt nichts, nach Zahlung kein Brief, zurückgenommen, vermerkt, nie in der Demo; Basiszinssatz dieses Halbjahrs bekannt – nur
-  nachts; `random_reminders` im Nachtlauf, rechnet Tage und Zinsen auf eigenem Weg nach; `random_paid_rents`: aus den Zahlungen statt aus
+  schreibt nichts, nach Zahlung kein Brief, zurückgenommen, vermerkt, nie in der Demo; Basiszinssatz von Hand,
+  solange er im Programm fehlt; der dieses Halbjahrs bekannt – nur nachts; `random_reminders` im Nachtlauf, rechnet Tage und Zinsen auf eigenem Weg nach; `random_paid_rents`: aus den Zahlungen statt aus
   dem Konto des Vertrags hergeleitet, dass Bezahltes nie angemahnt wird und eine verirrte Zahlung vorher gezeigt wird – auch bei einem Zahler für zwei Mieter, dem
   Zahler des Nachbarvertrags und falschem Monat im Text)
 - **E-Rechnung** (`test_letters.EInvoice`, nachts `random_e_invoices`, dort auch zurückgelesen mit `einvoice_read`): das XML in der PDF – Reihenfolge wie im amtlichen Schema

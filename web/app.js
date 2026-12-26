@@ -344,7 +344,7 @@ const H = {
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_vfe: t('h_steuer_vfe'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   steuer_aus: t('h_steuer_aus'), aus_nach_anteilen: t('h_aus_nach_anteilen'), aus_geld: t('h_aus_geld'), aus_entnahmen: t('h_aus_entnahmen'), aus_g_gewinn: t('h_aus_g_gewinn'), aus_g_schon: t('h_aus_g_schon'), aus_g_steuer: t('h_aus_g_steuer'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
-  mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
+  mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_basis: t('h_rr_basis'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
   bericht: t('h_bericht'),
   bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_neben: t('h_bu_neben'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
@@ -355,7 +355,7 @@ const H = {
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_neben: 'accounting-beside', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
-  mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder',
+  mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_basis: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder',
   bericht: 'report',
   steuer_aus: 'tax-distribution', aus_geld: 'tax-distribution', aus_nach_anteilen: 'tax-distribution', aus_entnahmen: 'tax-distribution',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
@@ -8833,7 +8833,7 @@ function lsIxHtml(l, im) {
 // costs only as chosen, the payments that might belong to it to look at first. What is chosen stays when the page is drawn anew.
 const LRR = {open: null, err: {}, f: {}};
 const rrForm = (l, r) => { const k = r.level + '|' + r.months.filter(m => m.state === 'due').map(m => `${m.month}:${m.open}`).join() + '|' + r.candidates.map(c => c.id).join();
-  if (LRR.f.id !== l.id || LRR.f.key !== k) LRR.f = {id: l.id, key: k, off: [], until: r.until, interest: 'none', costs: '', flat: false, seen: false};
+  if (LRR.f.id !== l.id || LRR.f.key !== k) LRR.f = {id: l.id, key: k, off: [], until: r.until, interest: 'none', rates: Object.fromEntries((r.rates || []).map(x => [x.from, x.rate === null ? '' : FN(x.rate)])), costs: '', flat: false, seen: false};
   return LRR.f; };
 function lsRrHtml(l, im) {
   const inv = im && LSI.pid === im.id && LSI.data ? LSI.data[l.id] : null, r = inv && inv.reminder;
@@ -8863,6 +8863,7 @@ function lsRrHtml(l, im) {
   if (r.months.length > 1) h += `<fieldset class="ls-rr-months"><legend class="small muted">${t('rr_monate')}</legend>${due.map(m => `<label class="small nw"><input type="checkbox" class="ls-rr-month" value="${esc(m.month)}"${f.off.includes(m.month) ? '' : ' checked'}> ${esc(t('rr_monat', MLL(m.month), F(m.open)))}</label>`).join(' ')}</fieldset>`;
   h += `<div class="row tight ls-rr-form" style="align-items:flex-end">${lab('until', 'rr_bis', `<input type="date" id="${id('until')}" data-rf="until" value="${esc(f.until)}" style="width:150px">`)}`
     + lab('interest', 'rr_zinsen', `<select id="${id('interest')}" data-rf="interest">${['none', 'consumer'].concat(home ? [] : ['business']).map(k => `<option value="${k}"${f.interest === k ? ' selected' : ''}>${t(`rr_zinsen_${k}`)}</option>`).join('')}</select>`, 'rr_zinsen')
+    + (f.interest === 'none' ? '' : (r.rates || []).map(x => `<label class="im-ges-f" for="${id('rate-' + x.from)}"><span>${esc(t('rr_basis', FD(x.from)))} ${hq('rr_basis')}</span><input type="text" inputmode="decimal" id="${id('rate-' + x.from)}" data-rate="${esc(x.from)}" value="${esc(f.rates[x.from] || '')}" placeholder="${esc(t('rr_basis_leer'))}" style="width:120px"></label>`).join(''))
     + lab('costs', 'rr_auslagen', `<input type="text" inputmode="decimal" id="${id('costs')}" data-rf="costs" value="${esc(f.costs)}" placeholder="0" style="width:90px"${f.flat ? ' disabled' : ''}>`, 'rr_auslagen')
     + (home ? '' : lab('flat', 'rr_pauschale', `<label class="switch"><input type="checkbox" id="${id('flat')}" data-rf="flat"${f.flat ? ' checked' : ''}><i></i></label>`, 'rr_pauschale')) + '</div>';
   if (r.candidates.length) h += `<div class="note warn ls-rr-cand"><div>${esc(tn('rr_kandidaten', r.candidates.length))}</div><ul>${r.candidates.map(c => `<li><b>${FD(c.date)} · ${F(c.amount)} €</b> · ${esc([c.name, c.purpose].filter(Boolean).join(' · '))} (${esc(c.account)} – ${esc(t(`rr_why_${c.why}`))})</li>`).join('')}</ul>`
@@ -8882,11 +8883,15 @@ async function lsRrClick(b, im, fill) {
     const f = rrForm(l, r), on = r.months.filter(m => m.state === 'due' && !f.off.includes(m.month)), costs = String(f.costs).trim() ? numIn(f.costs) : 0;
     if (!on.length) { LRR.err = {[l.id]: t('rr_err_months')}; fill(); return; }
     if (costs === null || Number.isNaN(costs)) { LRR.err = {[l.id]: t('rr_err_costs')}; fill(); return; }
+    // the base rates Kontor does not hold yet, as entered (empty: no interest for those days)
+    const rates = f.interest === 'none' ? [] : (r.rates || []).map(x => [x.from, numIn(String(f.rates[x.from] || '').replace('%', ''))]).filter(x => x[1] !== null);
+    if (rates.some(x => Number.isNaN(x[1]))) { LRR.err = {[l.id]: t('rr_err_rate')}; fill(); return; }
     if (has('preview')) {
-      window.open('/api/properties/reminder.pdf?' + new URLSearchParams({id: im.id, lease: l.id, months: on.map(m => m.month).join(), until: f.until, interest: f.interest, costs: f.flat ? '' : costs || '', flat: f.flat ? '1' : ''}), '_blank', 'noopener');
+      window.open('/api/properties/reminder.pdf?' + new URLSearchParams({id: im.id, lease: l.id, months: on.map(m => m.month).join(), until: f.until, interest: f.interest, rates: rates.map(x => x.join(':')).join(), costs: f.flat ? '' : costs || '', flat: f.flat ? '1' : ''}), '_blank', 'noopener');
+      if (LRR.err[l.id]) { LRR.err = {}; fill(); }          // (what was wrong before is put right)
       return;
     }
-    Object.assign(at, {months: on.map(m => m.month), until: f.until, interest: f.interest, costs: f.flat ? 0 : costs, flat: f.flat, open: rrSum(on), seen: f.seen ? r.candidates.map(x => x.id) : []});
+    Object.assign(at, {months: on.map(m => m.month), until: f.until, interest: f.interest, rates: Object.fromEntries(rates), costs: f.flat ? 0 : costs, flat: f.flat, open: rrSum(on), seen: f.seen ? r.candidates.map(x => x.id) : []});
   }
   b.disabled = true;
   try {
@@ -8898,9 +8903,10 @@ async function lsRrClick(b, im, fill) {
 }
 function lsRrInput(e, im, fill) {
   const x = e.target, c = x.closest('.ls-card'); if (!x.closest('.ls-rr') || !c || LRR.f.id !== c.dataset.ls) return;
-  const f = LRR.f, again = e.type === 'change' && (x.dataset.rf === 'flat' || x.classList.contains('ls-rr-seen'));
+  const f = LRR.f, again = e.type === 'change' && (['flat', 'interest'].includes(x.dataset.rf) || x.classList.contains('ls-rr-seen'));
   if (x.classList.contains('ls-rr-month')) f.off = x.checked ? f.off.filter(m => m !== x.value) : [...new Set([...f.off, x.value])];
   else if (x.classList.contains('ls-rr-seen')) f.seen = x.checked;
+  else if (x.dataset.rate) f.rates[x.dataset.rate] = x.value;
   else if (x.dataset.rf) f[x.dataset.rf] = x.type === 'checkbox' ? x.checked : x.value;
   if (again) { const k = x.id; fill(); const n = k ? document.getElementById(k) : $('.ls-rr-seen', $(`.ls-card[data-ls="${CSS.escape(c.dataset.ls)}"]`)); if (n) n.focus({preventScroll: true}); }
 }

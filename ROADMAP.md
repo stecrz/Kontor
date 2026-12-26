@@ -2063,6 +2063,9 @@ anhängen – nie löschen.
     zahlt der Mieter genau die Summe mit Zinsen und Kosten, sind diese keine Miete; Auslagen höchstens 25 €; „Schon erinnert“ ohne Brief und „Nicht verschickt“ zum Zurücknehmen; 9 Prozentpunkte nie bei Wohnraum und
     mit dem Hinweis, dass auch der Vermieter kein Verbraucher sein darf (privat verwaltetes Vermögen, auch in einer GbR, zählt meist als Verbraucher). Der
     Basiszinssatz ist eine Tabelle im Programm, nie geschätzt: Für Tage nach ihrem Ende rechnet Kontor keine Zinsen. (umgesetzt in 3.18.372)
+    Selbst entschieden (zurückzunehmen auf Wunsch): Fehlt der Satz für ein Halbjahr, trägt ihn der Nutzer einmal im Mahnformular ein; Kontor
+    merkt ihn sich mit dem Brief und füllt ihn beim nächsten aus, die Tabelle im Programm geht vor. Von selbst holt Kontor ihn nicht: zwei
+    Werte im Jahr rechtfertigen keinen weiteren Weg nach außen – und so rechnet es auch richtig, wenn lange kein Update kommt. (umgesetzt in 3.18.402)
   - **Plan**: Abschnitt „Immobilienverwaltung“ unten – Mietverträge zuerst (alles Weitere baut darauf auf).
 - **Monats- und Jahresbericht je Bereich als PDF** (Nutzer, 2026-12-25): ein bis zwei Seiten, wie ihn ein CFO vorlegt – das Wichtigste in
   drei bis fünf Sätzen nach festen Regeln (kein Text eines Sprachmodells, damit jeder Satz stimmt), Vermögen und Schulden, Geldfluss mit
@@ -2250,9 +2253,6 @@ anhängen – nie löschen.
   (umgesetzt in 3.18.396)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Basiszinssatz von selbst holen** (für Verzugszinsen in Mahnungen): Er ändert sich zum 1. Januar und 1. Juli; heute steht er als Tabelle im
-  Programm (`arrears.BASE_RATES`), der Nachtlauf wird rot, wenn das laufende Halbjahr fehlt. Empfehlung: bei der Tabelle bleiben – zwei Werte im
-  Jahr rechtfertigen keinen weiteren Weg nach außen; nur wer lange nicht aktualisiert, bekommt für die neuen Tage keine Zinsen.
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp

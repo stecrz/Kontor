@@ -845,11 +845,11 @@ Darin stehen die offenen Monate mit Fälligkeit, Miete, Gezahltem und Offenem, d
 
 **Zinsen und Kosten** stehen nur darin, wenn du sie wählst:
 
-- **Verzugszinsen**: Mit dem vereinbarten Zahlungstag kommt der Mieter auch ohne Mahnung in Verzug, wenn er das Ausbleiben zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB). 5 Prozentpunkte über dem Basiszinssatz; 9 nur, wenn weder du noch der Mieter Verbraucher ist – privat verwaltetes Vermögen, auch in einer GbR, zählt meist als Verbraucher (§ 288 BGB). Für Tage nach dem letzten Basiszinssatz, den Kontor kennt, rechnet es keine Zinsen.
+- **Verzugszinsen**: Mit dem vereinbarten Zahlungstag kommt der Mieter auch ohne Mahnung in Verzug, wenn er das Ausbleiben zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB). 5 Prozentpunkte über dem Basiszinssatz; 9 nur, wenn weder du noch der Mieter Verbraucher ist – privat verwaltetes Vermögen, auch in einer GbR, zählt meist als Verbraucher (§ 288 BGB). Den Basiszinssatz gibt die Bundesbank zum 1. Januar und 1. Juli bekannt. Kennt Kontor ihn für ein Halbjahr noch nicht, erscheint dafür ein Feld: einmal eintragen, der nächste Brief übernimmt ihn. Bleibt es leer, stehen für diese Tage keine Zinsen im Brief.
 - **Porto, Papier**: nur, was es wirklich gekostet hat. Mahnpauschalen und die eigene Arbeitszeit kannst du nicht verlangen (BGH VIII ZR 95/18).
 - **40 € Pauschale**: nur, wenn der Mieter kein Verbraucher ist, nicht bei Wohnraum (§ 288 Abs. 5 BGB).
 
-Alle drei sind Schadensersatz, also ohne Umsatzsteuer. Ist die Miete umsatzsteuerpflichtig, zählt Kontors [Voranmeldung](#tax-vat) sie noch mit – den Betrag dann von Hand abziehen.
+Alle drei sind Schadensersatz, also ohne Umsatzsteuer. Zahlt der Mieter sie mit der Summe des Briefs, zählt die [Voranmeldung](#tax-vat) sie nicht mit.
 
 **Kündigung**: Ist so viel offen, dass eine fristlose Kündigung in Frage kommt (§ 543 Abs. 2 Nr. 3 BGB), steht das nur für dich am Vertrag, nie im Brief. Bei Wohnungen kann der Mieter sie durch Nachzahlung noch abwenden (§ 569 Abs. 3 Nr. 2 BGB). Lass das vorher rechtlich prüfen; Kontor ersetzt keine Rechtsberatung.
 
