@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.415 (2026-12-26 14:52)
+- Oberfläche: Der Hinweis auf eine neue Version erscheint beim nächsten Seitenwechsel statt über der offenen Seite
+- Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen danach nicht mehr über der Anmeldung
+- KI-Assistent: Das Gedächtnis ist auch am hinzugefügten iPhone zu sehen, ändern nur mit Face ID
+- Englisch: Statusmarken beginnen mit einem Großbuchstaben
+
 ## 3.18.414 (2026-12-26 14:45)
 - Buchhaltung: Offene Posten (OPOS-Liste als CSV, Excel oder PDF) zeigen in Bilanz und Übersicht der Gesellschaft, was wann fällig und was überfällig ist
 - Buchhaltung: Offene Posten werden mit der SuSa desselben Tages abgestimmt, jeder Unterschied steht mit seinem Betrag da

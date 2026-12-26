@@ -856,10 +856,11 @@ const pkErr = e => { const n = (e && e.name) || '', no = n === 'NotAllowedError'
 async function pkCall(kind, publicKey, auto) {
   if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) throw new Error(t('pk_nicht_moeglich'));
   const run = () => (kind === 'create' ? navigator.credentials.create({publicKey}) : navigator.credentials.get({publicKey}));
-  const t0 = Date.now();
+  const t0 = Date.now(), auth = AUTH.n, signedOut = WIPE.locked;
   PK.calls++;          // (one running, a change's Face ID too: the sign-in does not ask beside it -- pkAuto)
   try { return await run(); }
   catch (e) {
+    if (auth !== AUTH.n) throw WIPE.locked && !signedOut ? new Error(NOT_SIGNED_IN) : pkErr(e);          // locked meanwhile (or signed in another way): no window of Kontor's over the sign-in
     if (e && e.name === 'NotAllowedError' && Date.now() - t0 < 700 && !(auto && auto())) return await pkTap(run);          // refused at once: Safari wants a tap of its own first
     throw pkErr(e);
   } finally { PK.calls--; }
@@ -1140,8 +1141,8 @@ async function copyText(s) {          // to the clipboard -- the old way where t
   try { document.execCommand('copy'); } catch (e) {} ta.remove();
 }
 function offlineBanner() {
-  if (OFFLINE.mode) { const b = $('#banner'); b.innerHTML = `${t('offline_ansicht_der_mac_ist', OFFLINE.as_of ? new Date(OFFLINE.as_of).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'short'}) : t('unbekannt'), hq('offline'))}`; b.className = 'banner info'; }
-  else if (S.DATA) banner('');
+  if (OFFLINE.mode) { const b = $('#banner'); b.innerHTML = `${t('offline_ansicht_der_mac_ist', OFFLINE.as_of ? new Date(OFFLINE.as_of).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'short'}) : t('unbekannt'), hq('offline'))}`; b.className = 'banner info off'; }
+  else if (S.DATA && $('#banner').classList.contains('off')) banner('');          // (only its own line: at the start it took away the one about a new version, which then came in over the open page)
   idleReset();
 }
 function idleReset() {
@@ -1369,6 +1370,7 @@ function lockWipe() {
   $$('.dlg-back [data-v=""]').forEach(b => b.click()); $$('.dlg-back').forEach(d => d.remove());          // a question still open: cancelled
   const pkq = $('#pk-tap button[data-a="no"]'); if (pkq) { pkq.dataset.lock = '1'; pkq.click(); }          // ... "Mit Face ID bestätigen?" too
   $$('#shell input[type="password"], #drawer input[type="password"]').forEach(f => { f.value = ''; });          // typed and not sent: not kept behind the lock
+  $$('.busy-ov').forEach(o => o.remove());          // the progress of a rebuild (waitRebuild ends by itself, up to 0.4 s later)
   $('#toast').textContent = ''; $('#toast').classList.add('hidden');
   try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
   if (!(S.STATUS || S.CFG || S.DATA)) return;          // (locked again before anything was loaded: nothing to empty)
@@ -1377,7 +1379,7 @@ function lockWipe() {
   if (FIND.open) findBar(false);
   freePlace(); mainSet(''); closeDrawer(); $('#drawer').innerHTML = ''; $('#assist').innerHTML = '';
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = ''; { const b = $('#setup-bar'); b.innerHTML = ''; b.classList.add('hidden'); }
-  { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
+  UPD_LATER = null; { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
   ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
   [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer, IM.saver, HW.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
@@ -1860,6 +1862,13 @@ async function enterApp() {
   if (APP_MODE) webappSeen();
   offlineBanner();
 }
+// a new version found while a page is open: the line would push the page down under the pointer -- it comes with the next page
+// opened (route); at the start, or where a line stands already, at once. (Until then: the badge at Updates, "Offen" on the overview.)
+let UPD_LATER = null;
+function updBanner(msg, kind) {
+  const open = $('#main').firstElementChild && !$('#main > .loading:not(.over)');
+  if (open && $('#banner').classList.contains('hidden')) UPD_LATER = [msg, kind]; else { UPD_LATER = null; banner(msg, kind); }
+}
 async function loadAll() {
   const [status, data, cfg, konten, kats] = await Promise.all([
     api('/api/status'), api('/api/dataset'), api('/api/config'), api('/api/accounts'), api('/api/categories')]);
@@ -1868,10 +1877,10 @@ async function loadAll() {
   S.setup = data.setup;
   if (S.DATA) { const keys = Object.keys(S.DATA.areas || {}); if (!S.area || !keys.includes(S.area)) S.area = S.DATA.main_area || keys[0]; }
   if (OFFLINE.mode) offlineBanner();
-  else if (status.update && status.update.newer) banner('Kontor ' + status.update.available + t(upFinds(status.update).length ? 'upd_banner' : 'ist_verfuegbar_unter_updates_installie'), upFinds(status.update).length ? 'warn' : 'info');
+  else if (status.update && status.update.newer) updBanner('Kontor ' + status.update.available + t(upFinds(status.update).length ? 'upd_banner' : 'ist_verfuegbar_unter_updates_installie'), upFinds(status.update).length ? 'warn' : 'info');
   // (accounts new or not confirmed yet: no line up here -- it came in above an open page after a save and was gone at the next start;
   // "Offen" on the overview names them and leads to their page)
-  else if (S.DATA) banner('');
+  else { UPD_LATER = null; if (S.DATA) banner(''); }
   statusMini(); bereichSeg();
 }
 const B = () => (S.DATA && S.DATA.areas && S.DATA.areas[S.area] && !S.DATA.areas[S.area].error) ? S.DATA.areas[S.area] : null;
@@ -8814,7 +8823,7 @@ function docRows(o) {
   const mac = S.STATUS.local;
   const lost = d => DOC_FOUND[o.api + '|' + o.id + '|' + d.id] === false;
   const row = d => { const v = lost(d) ? '' : docView(d.path);
-    return `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}${lost(d) ? ` <span class="tag warn" title="${esc(t('doc_fehlt_h'))}">${t('doc_fehlt')}</span>` : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>`
+    return `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag asis">' + esc(d.kind) + '</span>' : ''}${lost(d) ? ` <span class="tag warn" title="${esc(t('doc_fehlt_h'))}">${t('doc_fehlt')}</span>` : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>`
       + (v ? `<a href="${docUrl(o, d)}" target="_blank" rel="noopener"${v === 'save' ? ' download' : ''} class="small" aria-label="${esc(t('doc_ansehen', d.title))}">${t('ansehen')}</a>` : '')
       + (mac && !lost(d) ? `<button class="ghost small doc-open" aria-label="${esc(t('doc_oeffnen', d.title))}">${t('oeffnen')}</button><button class="ghost small doc-show" aria-label="${esc(t('doc_finder', d.title))}">${t('finder')}</button>` : '')
       + `<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`; };
@@ -11451,7 +11460,7 @@ async function openDrawer(txId) {
     ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
     ${u.vat ? vatPayHTML(u.vat) : ''}
     <h3>${t('belege_n', mine.length)}</h3>
-    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span>${blView(e, t('ansehen'), ' data-see="1"')}${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
+    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn asis">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span>${blView(e, t('ansehen'), ' data-see="1"')}${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
     ${attachHTML(free)}</div>`;
   d.classList.add('open'); DRW.key = 'tx:' + txId; SEL_DR.seq++;          // (a selection's panel asked for just before: this one stays)
   $('.close', d).onclick = closeDrawer;
@@ -14662,6 +14671,7 @@ async function route() {
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   walkRoute();
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
+  if (!sameTab && UPD_LATER) { const u = UPD_LATER; UPD_LATER = null; if ($('#banner').classList.contains('hidden')) banner(...u); }
   if (!sameTab) sideOpen(false);          // another page, or a step back or forward: the menu over it closes -- the same drawn anew
                                           // (in the background: a category written) leaves it as it is (an entry closes it: #nav)
   if (S.tab !== 'transactions' && !(sameTab && S.tab === 'categories' && /^tx:/.test(DRW.key || ''))) closeDrawer();          // (a booking of Kategorisieren shown: it stays while the page is drawn anew)
@@ -17768,10 +17778,23 @@ function vAssistent() {
 }
 // licences that leave a model free to use, privately and in business (their tooltip says so; any other: the maker's own terms)
 const AS_LICENCES = {'Apache 2.0': 'ki_lizenz_frei_tip', 'MIT': 'ki_lizenz_frei_tip'};
+// what the assistant remembers: its switch, taking it along and back only at the Mac (mac); ro: a device that may only look
+const asMemCard = (st, mac, ro) => `<div data-ex="settings.assistant.memory"><h2>${t('ki_gedaechtnis')}${hq('ki_gedaechtnis')}</h2>
+  <div class="row tight">${mac ? swCtl('as-mem', st.memory !== false, t('ki_g_verwenden')) : ''}<span class="muted small" id="as-mem-n"></span></div>
+  <div class="as-mem${ro ? ' ro' : ''}">${ro ? '' : `<div class="as-mem-bar"><input type="text" id="as-mem-new" maxlength="600" placeholder="${esc(t('ki_g_neu'))}" aria-label="${esc(t('ki_g_merken'))}" autocomplete="off" value="${esc(AS.memNew || '')}"><button class="small" id="as-mem-add" ${AS.memNew ? '' : 'disabled'}>${t('ki_g_merken')}</button></div>`}
+    <div class="as-mem-bar${AS.memQ || (AS.mem || {}).notes ? '' : ' hidden'}"><input type="search" id="as-mem-q" ${ASTYPED} placeholder="${esc(t('ki_g_suchen'))}" aria-label="${esc(t('ki_g_suchen'))}" value="${esc(AS.memQ || '')}"></div>
+    <div id="as-mem-warn"></div>
+    <div class="as-list" id="as-mem-list"><div class="as-item muted small"><span>${t('ki_laedt_kurz')}</span></div></div>
+    ${ro ? '' : `<div class="row tight as-mem-foot">${mac ? `<button class="small secondary" id="as-mem-export" title="${esc(t('ki_g_exportieren_tip'))}" disabled>${t('ki_g_exportieren')}</button><input type="file" id="as-mem-file" class="file-in" accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json"><label for="as-mem-file" class="file-btn" id="as-mem-import" title="${esc(t('ki_g_importieren_tip'))}">${t('ki_g_importieren')}</label><button class="small secondary hidden" id="as-mem-unimport"></button>` : ''}<button class="small secondary" id="as-mem-all" disabled>${t('ki_g_alles_vergessen')}</button></div>`}
+    <div id="as-mem-report" class="findings"></div></div>
+  </div>`;
 // Einstellungen -> Assistent (only at the Mac): load and update llama.cpp and models, choose, start, stop, what it may do
 async function vEinstellungenAssistent() {
   const a = await asLoad() || {}, st = a.settings || {}, r = st.rights || {};
-  if (!a.local) return `<div class="note" data-ex="settings.assistant">${t('ki_nur_am_mac')}</div>`;
+  if (!a.local) {          // an added iPhone (with the assistant's right "vom iPhone"): what it remembers -- changed with Face ID, taken along only at the Mac
+    let mem = null; if (!OFFLINE.mode) try { mem = await api('/api/assistant/memory?q=&limit=50'); } catch (e) { if (e.status !== 403) throw e; }
+    return `<div data-ex="settings.assistant"><div class="note">${t(mem ? 'ki_mem_iphone' : 'ki_nur_am_mac')}</div>${mem ? asMemCard(st, false, !!(S.STATUS || {}).read_only) : ''}</div>`;
+  }
   const rt = a.runtime || {}, sv = a.server || {}, pf = a.platform || {}, load = a.load && a.load.state === 'running' ? a.load : null, models = a.models || [];
   const busy = load || a.updating ? 'disabled' : '';
   const ears = new Set((a.speech || []).map(m => m.id)), finds = new Set((a.embed || []).map(m => m.id)), part = l => l ? (l.kind === 'model' && ears.has(l.id) ? 'speech' : l.kind === 'model' && finds.has(l.id) ? 'embed' : l.kind) : '';
@@ -17874,15 +17897,7 @@ async function vEinstellungenAssistent() {
       <button class="small secondary" id="as-chats-del" ${a.chats ? '' : 'disabled'}>${t('ki_verlaeufe_alle_loeschen')}</button></div>
     ${pf.can_seal ? `<label>${t('ki_abschirmung')}${hq('ki_abschirmung')}</label><label class="chk"><select id="as-sandbox">${['strict', 'basic', 'off'].map(k => opt(k, t(`ki_sb_${k}`), st.sandbox)).join('')}</select></label>` : ''}
   </div>
-  </div><div data-ex="settings.assistant.memory"><h2>${t('ki_gedaechtnis')}${hq('ki_gedaechtnis')}</h2>
-  <div class="row tight">${swCtl('as-mem', st.memory !== false, t('ki_g_verwenden'))}<span class="muted small" id="as-mem-n"></span></div>
-  <div class="as-mem"><div class="as-mem-bar"><input type="text" id="as-mem-new" maxlength="600" placeholder="${esc(t('ki_g_neu'))}" aria-label="${esc(t('ki_g_merken'))}" autocomplete="off" value="${esc(AS.memNew || '')}"><button class="small" id="as-mem-add" ${AS.memNew ? '' : 'disabled'}>${t('ki_g_merken')}</button></div>
-    <div class="as-mem-bar${AS.memQ || (AS.mem || {}).notes ? '' : ' hidden'}"><input type="search" id="as-mem-q" ${ASTYPED} placeholder="${esc(t('ki_g_suchen'))}" aria-label="${esc(t('ki_g_suchen'))}" value="${esc(AS.memQ || '')}"></div>
-    <div id="as-mem-warn"></div>
-    <div class="as-list" id="as-mem-list"><div class="as-item muted small"><span>${t('ki_laedt_kurz')}</span></div></div>
-    <div class="row tight as-mem-foot"><button class="small secondary" id="as-mem-export" title="${esc(t('ki_g_exportieren_tip'))}" disabled>${t('ki_g_exportieren')}</button><input type="file" id="as-mem-file" class="file-in" accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json"><label for="as-mem-file" class="file-btn" id="as-mem-import" title="${esc(t('ki_g_importieren_tip'))}">${t('ki_g_importieren')}</label><button class="small secondary hidden" id="as-mem-unimport"></button><button class="small secondary" id="as-mem-all" disabled>${t('ki_g_alles_vergessen')}</button></div>
-    <div id="as-mem-report" class="findings"></div></div>
-  </div><div data-ex="settings.assistant.rights"><h2>${t('ki_rechte')}${hq('ki_sicher')}</h2>
+  </div>${asMemCard(st, true, false)}<div data-ex="settings.assistant.rights"><h2>${t('ki_rechte')}${hq('ki_sicher')}</h2>
   <div class="as-rights">${[['ki_rg_lesen', ['read']], ['ki_rg_zeigen', ['navigate']], ['ki_rg_aendern', ['enter_values', 'categorize', 'book', 'rules', 'receipts']], ['ki_rg_zugang', ['remote']], ['ki_rg_internet', ['internet']]].map(([g, ks]) =>
     `<div class="as-rg"><div class="as-rg-h">${t(g)}${g === 'ki_rg_aendern' ? hq('ki_eintragen') : g === 'ki_rg_internet' ? hq('ki_internet') : ''}</div>${ks.map(k => `<label class="chk"><input type="checkbox" class="as-right" data-r="${k}" ${(k === 'read' ? r.figures && r.transactions && r.page : r[k]) ? 'checked' : ''}> <span>${t(`ki_r_${k}`)}</span></label>${k === 'internet' ? webKey : ''}`).join('')}</div>`).join('')}</div>
   <div class="note">${t('ki_nie')}</div>
@@ -17902,6 +17917,7 @@ async function asMemLoad(body, more, path) {
 }
 function asMemDraw() {
   const r = AS.mem, box = $('#as-mem-list'); if (!r || !box) return;
+  const ro = !!box.closest('.as-mem.ro');
   const n = $('#as-mem-n'); if (n) n.textContent = r.notes ? tn('ki_g_n', r.notes, asN(r.notes)) + (r.pinned ? ' · ' + t('ki_g_angeheftet_n', asN(r.pinned)) : '') + (r.meaning && r.meaning.done < r.meaning.total ? ' · ' + t('ki_g_bedeutung_n', asN(r.meaning.done), asN(r.meaning.total)) : '') : '';
   const all = $('#as-mem-all'); if (all) all.disabled = !r.notes;
   const find = $('#as-mem-q'); if (find) find.parentNode.classList.toggle('hidden', !r.notes && !AS.memQ);          // nothing to search through yet: no search field
@@ -17913,7 +17929,7 @@ function asMemDraw() {
   const row = x => AS.memEdit === x.id
     ? `<div class="as-item as-mem-it edit" data-id="${esc(x.id)}"><textarea class="as-mem-ta" maxlength="${r.text_max}" rows="${Math.min(6, Math.max(2, Math.ceil(x.text.length / 80)))}" aria-label="${esc(t('ki_g_aendern'))}">${esc(AS.memDraft != null ? AS.memDraft : x.text)}</textarea><span class="as-act"><button class="small as-mem-ok">${t('ki_g_sichern')}</button><button class="small secondary as-mem-no">${t('ki_abbrechen')}</button></span></div>`
     : `<div class="as-item as-mem-it" data-id="${esc(x.id)}"><span class="as-mem-t">${esc(x.text)}<br><span class="muted small">${esc(FD(x.created))} · ${x.answer && x.how !== 'chat' ? `${t(`ki_g_h_${x.how}`)} · ` : ''}${t(x.answer ? 'ki_g_h_answer' : `ki_g_h_${x.how}`)}${some && x.profile ? ` · <span title="${esc(t('ki_g_steckbrief_tip'))}">${t('ki_g_steckbrief')}</span>` : ''}</span></span>
-      <span class="as-act"><button type="button" class="icon as-mem-pin${x.pinned ? ' on' : ''}" aria-pressed="${x.pinned ? 'true' : 'false'}" title="${esc(t(x.pinned ? 'ki_g_loesen' : 'ki_g_anheften'))}" aria-label="${esc(t(x.pinned ? 'ki_g_loesen' : 'ki_g_anheften'))}">${ICON.pin}</button><button type="button" class="icon as-mem-edit" title="${esc(t('ki_g_aendern'))}" aria-label="${esc(t('ki_g_aendern'))}">${ICON.pencil}</button><button type="button" class="icon as-mem-del" title="${esc(t('ki_g_vergessen'))}" aria-label="${esc(t('ki_g_vergessen'))}">${ICON.trash}</button></span></div>`;
+      ${ro ? '' : `<span class="as-act"><button type="button" class="icon as-mem-pin${x.pinned ? ' on' : ''}" aria-pressed="${x.pinned ? 'true' : 'false'}" title="${esc(t(x.pinned ? 'ki_g_loesen' : 'ki_g_anheften'))}" aria-label="${esc(t(x.pinned ? 'ki_g_loesen' : 'ki_g_anheften'))}">${ICON.pin}</button><button type="button" class="icon as-mem-edit" title="${esc(t('ki_g_aendern'))}" aria-label="${esc(t('ki_g_aendern'))}">${ICON.pencil}</button><button type="button" class="icon as-mem-del" title="${esc(t('ki_g_vergessen'))}" aria-label="${esc(t('ki_g_vergessen'))}">${ICON.trash}</button></span>`}</div>`;
   box.innerHTML = r.items.length ? r.items.map(row).join('') + (r.total > r.items.length ? `<div class="as-item"><button type="button" class="ghost small" id="as-mem-more">${esc(t('ki_g_mehr', asN(r.total - r.items.length)))}</button></div>` : '')
     : `<div class="as-item muted small"><span>${t(AS.memQ ? 'ki_g_kein_treffer' : 'ki_g_leer')}</span></div>`;
   const ta = $('.as-mem-ta', box); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } else if (AS.memEdit) { AS.memEdit = ''; AS.memDraft = null; }      // (the note being changed is no longer in the list)

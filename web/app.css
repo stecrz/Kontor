@@ -377,6 +377,8 @@ td.ov { box-shadow: inset 3px 0 0 var(--accent); }
 td.plan.editable { cursor:cell; }
 .ind1 td:first-child { padding-left:22px; } .ind2 td:first-child { padding-left:36px; }
 .tag { font-size:11px; color:var(--muted); margin-left:6px; background:var(--group); padding:1px 6px; border-radius:6px; }
+/* English: a tag begins with a capital, as the pages' other words do (a first letter is styled in a box of its own only; .asis: a name, "iCloud") */
+.tag:lang(en) { display:inline-block; } :is(.tag, .pill):not(.asis):lang(en)::first-letter { text-transform:uppercase; }
 .legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin:8px 0; flex-wrap:wrap; align-items:center; }
 .legend span::before { content:""; display:inline-block; width:12px; height:12px; border:1px solid var(--line); margin-right:5px; vertical-align:-2px; border-radius:3px; }
 .legend .o::before { box-shadow:inset 3px 0 0 var(--accent); }

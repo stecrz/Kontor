@@ -2332,6 +2332,13 @@ anhängen – nie löschen.
   sagt die Kategorie nicht, welches); deine Wahl bei Kategorie oder Empfänger geht vor; es gilt der nächstliegende Ast, bei einer
   Immobilie weiterhin nur Kauf und Ausbau. Die Zeile im Cashflow heißt „Anlage ohne Konto“. „Zielkonto“ bleibt bei den
   Gegenbuchungsregeln – dort ist es das Konto, in das gebucht wird.
+- **Gedächtnis auch am hinzugefügten iPhone** (Nutzer, 2026-12-26; umgesetzt in 3.18.415): Einstellungen → KI-Assistent zeigt dort
+  die Notizen, wenn der Assistent vom iPhone antworten darf. Ändern, anheften und vergessen mit Face ID; ein iPhone, das nur ansehen
+  darf, sieht sie ohne Knöpfe. Schalter, Exportieren und Importieren bleiben am Mac.
+- **Hinweis auf ein Update schiebt keine offene Seite nach unten** (umgesetzt in 3.18.415): Selbst entschieden (zurückzunehmen auf
+  Wunsch): Er steht beim Start
+  sofort da, wird die Version später gefunden, erst beim Öffnen der nächsten Seite; bis dahin sagen es das Zeichen bei den Einstellungen und „Offen“ in der
+  Übersicht. Abgelehnt: dauerhaft Platz dafür frei halten – kostet auf jeder Seite eine Zeile.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
@@ -2580,8 +2587,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
   weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden
   Teil mit Apples Python. Empfehlung: so lassen, bis die Befehle an Kontors eigenes Python weiterreichen.
-- Testdaten der Bilder: Beteiligungskonten der erfundenen Welt springen im laufenden Monat (Nettovermögen 62 T € → 311 T €) –
-  für Hilfe-Bilder unglaubwürdig; hängt an vielen Tests (siehe „Testwelt ausbauen“).
 - Erkennungen nach Wortlaut (Summe eines Belegs, Zugangsdaten im Gedächtnis, Datum in der Internetsuche, „Merk dir das“): die
   Fälle aller drei Prüfrunden sind Tests; andere Schreibweisen können in beide Richtungen danebenliegen – gebaut zur sicheren
   Seite. Bekannt: die Belegsumme bleibt leer, wo zwischen Summenwort und Betrag ein anderes Wort steht; ein fremder Name mit Tag
@@ -2601,12 +2606,8 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Guard (Entwicklung): liest nicht, was nur ein Skript oder die Shell weiß – eine ausgeführte Datei (am Mac auch
   `osascript x.scpt`), eine Pipe an eine Shell, `$G push`, ein Alias; für den Push nach main hält Gits Hook. Die
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
-- Oberfläche: der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
-  gekennzeichnet); Status-Marken („new“, „hidden“) beginnen im Englischen klein.
-- Gedächtnis vom iPhone: Regel und Schnittstelle erlauben, Notizen vom hinzugefügten iPhone vergessen zu lassen, die Seite zeigt
-  die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
-- Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen bis zu 0,4 s über der Anmeldung (ohne Daten); am iPhone verlangt die
-  Offline-Ansicht nach jeder Sperre wieder das Passwort.
+- Die Änderungsliste unter Updates ist nur deutsch (im Englischen so gekennzeichnet).
+- Am iPhone verlangt die Offline-Ansicht nach jeder Sperre wieder das Passwort.
 
 So umgesetzt nach den geschriebenen Regeln (strengere Lesart) – sag, wenn du es anders willst:
 - Eine Sicherung vom hinzugefügten iPhone enthält das Gedächtnis des Assistenten nicht (Regel: Gedächtnis mitnehmen nur am Mac).

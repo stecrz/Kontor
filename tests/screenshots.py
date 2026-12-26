@@ -81,6 +81,21 @@ def assistant(app):
     return q1, q2
 
 
+def settled():
+    """The participations start at the value Kontor books for them: in the tests' world the whole value comes with the first sync,
+    in the running month (net worth 62 T to 311 T in one step -- no picture for a help page). Found by a sync in a world of its
+    own; the tests' world stays as it is."""
+    d = tempfile.mkdtemp(prefix="kontor-shots-")
+    store = new_store(d)
+    store.save("config.json", T.config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(T.ALL_NEW))
+    App(store, d, bridge_factory=T.MockBridge).do_run(False, True)
+    worth = {a["uuid"]: a["balance"] for a in T.MockBridge.state["accounts"] if a["uuid"] in (F.uid("priv.bet.ga"), F.uid("priv.bet.gb"))}
+    T.reset_mock()
+    for a in T.MockBridge.state["accounts"]:
+        if a["uuid"] in worth:
+            a["balance"] = worth[a["uuid"]]
+
+
 def main():
     d = tempfile.mkdtemp(prefix="kontor-shots-")
     store = new_store(d)
@@ -88,6 +103,7 @@ def main():
     store.save("config.json", cfg)
     store.save("state.json", dict(T.ALL_NEW))          # everything booked on the first sync (nothing older waits)
     T.reset_mock(); T.patch_today()
+    settled()
     T.MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Lebensmittel", 1, False, {})]
     T.MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 8, 31), -2500.0, "Broker", "Übertrag", "Umbuchung", "DE02100500000054540402"),
                                   F.tx("priv.tr", date(2026, 9, 1), 2500.0, "Hausbank", "Übertrag", "Umbuchung", "DE02120300000000202051")]

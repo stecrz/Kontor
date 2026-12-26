@@ -19726,6 +19726,51 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_nothing_comes_over_an_open_page_or_the_sign_in(self):
+        """A new version found while a page is open pushes nothing down: its line comes with the next page opened. Locked, nothing
+        of the page stays over the sign-in -- no progress of a rebuild, no window asking for Face ID. English tags begin with a
+        capital."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#main [data-ex^='balance']")
+                until(pg, "!ROUTE_LIVE")
+                app.update_info = dict(app.update_info or {}, available="99.0.0", newer=True)
+                top = "document.querySelector('#main').getBoundingClientRect().top"; at = pg.evaluate(top)
+                pg.evaluate("loadAll()")
+                self.assertEqual(pg.evaluate("[!!S.STATUS.update.newer, $('#banner').classList.contains('hidden')]"), [True, True])
+                self.assertEqual(pg.evaluate("route().then(() => %s)" % top), at)                      # (the same page drawn anew: still not)
+                pg.evaluate("location.hash = '#cashflow'"); pg.wait_for_selector("#banner:not(.hidden)")
+                self.assertIn("99.0.0", pg.inner_text("#banner"))
+                pg.evaluate("loadAll()"); self.assertTrue(pg.is_visible("#banner"))                     # (there: it stays)
+                app.update_info = {}
+                pg.evaluate("loadAll()"); self.assertFalse(pg.is_visible("#banner"))
+                app.update_info = {"available": "99.0.0", "newer": True}                                # opened anew: at once
+                pg.reload(); pg.wait_for_selector("#banner:not(.hidden)")
+                app.update_info = {}
+                got = pg.evaluate("""async () => { let no; const err = Object.assign(new Error('x'), {name: 'NotAllowedError'});
+                    Object.defineProperty(navigator, 'credentials', {configurable: true, value: {get: () => new Promise((_, rej) => { no = () => rej(err); })}});
+                    const wait = waitRebuild('Test'), box = !!$('.busy-ov'), face = pkCall('get', {}).then(() => 'taken', e => e.message === NOT_SIGNED_IN);
+                    S.csrf = null; showLogin(); const left = !!$('.busy-ov'); no();
+                    return [box, left, await face, !!$('#pk-tap'), !!$('.busy-ov')]; }""")
+                self.assertEqual(got, [True, False, True, False, False])
+                look = """() => { const x = document.createElement('div'); x.innerHTML = '<span class="tag">hidden</span><span class="pill">new</span>'; $('#login').appendChild(x);
+                    return [...x.children].map(e => getComputedStyle(e, '::first-letter').textTransform); }"""
+                self.assertEqual(pg.evaluate(look), ["none", "none"])
+                pg.evaluate("document.documentElement.lang = 'en'")
+                self.assertEqual(pg.evaluate(look)[-2:], ["uppercase", "uppercase"])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_lock_requests_and_forms(self):
         try:
             from playwright.sync_api import sync_playwright

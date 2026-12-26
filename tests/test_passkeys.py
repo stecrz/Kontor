@@ -2438,6 +2438,28 @@ class BrowserFaceId(unittest.TestCase):
                 phone.evaluate("() => { location.hash = '#settings/backup'; }")
                 phone.wait_for_selector("#bk-save")
                 self.assertIn(phone.evaluate("() => t('sicherung_ohne_gedaechtnis')"), phone.inner_text("[data-ex='settings.backup.backup']"))
+                # what the assistant remembers: here too once it may answer from the iPhone -- changed with Face ID; its switch, taking
+                # the notes along and reading them in only at the Mac; without that right only the line that it is set up there
+                phone.evaluate("() => { location.hash = '#settings/assistant'; }")
+                phone.wait_for_selector("[data-ex='settings.assistant'] .note")
+                self.assertIsNone(phone.query_selector("#as-mem-list"))
+                app.assistant.set({"rights": {"remote": True}})
+                app.assistant.memory_do({"action": "add", "text": "Ziel: weniger Fixkosten"})
+                phone.evaluate("() => route()")
+                phone.wait_for_selector("#as-mem-list .as-mem-it")
+                self.assertEqual(phone.evaluate("() => ['#as-mem', '#as-mem-export', '#as-mem-import', '#as-mem-all'].map(x => !!$(x))"), [False, False, False, True])
+                phone.fill("#as-mem-new", "Neues Dach erst 2030"); phone.click("#as-mem-add")
+                phone.wait_for_function("() => $$('#as-mem-list .as-mem-it').length === 2")
+                phone.click("#as-mem-list .as-mem-it:has-text('Neues Dach') .as-mem-pin")
+                phone.wait_for_selector("#as-mem-list .as-mem-pin.on")
+                self.assertEqual(sorted((x["text"], x["pinned"]) for x in app.assistant.memory_list({})["items"]),
+                                 [("Neues Dach erst 2030", True), ("Ziel: weniger Fixkosten", False)])
+                app.devices.set_changes(app.devices.all()[0]["id"], False)                # (an iPhone that may only look: the notes, no buttons)
+                phone.evaluate("async () => { S.STATUS = await api('/api/status'); await route(); }")
+                phone.wait_for_selector(".as-mem.ro .as-mem-it")
+                self.assertEqual(phone.evaluate("() => [$$('.as-mem-it').length, $$('.as-mem button').length, !!$('#as-mem-new')]"), [2, 0, False])
+                app.devices.set_changes(app.devices.all()[0]["id"], True)
+                phone.evaluate("async () => { S.STATUS = await api('/api/status'); await route(); }")
                 # Face ID fails: refused at once, the page offers a tap (Safari wants one) -- cancelled, nothing changes
                 cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": False})
                 phone.evaluate("() => { window.__r = api('/api/categories/proposals', {done_items: 'test-b'}).then(r => 'taken', e => 'refused: ' + e.message); }")

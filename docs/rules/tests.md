@@ -298,7 +298,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   eigene Notiz –, offene Abschnitte), die Mac-App legt nichts im Verlauf an, und in knapp jedem dritten Schritt meldet der Browser
   ihn verspätet (`__lag`, wie auf einem beschäftigten Mac); auf der Hilfe wird oft gesucht (`do_help_search`: kein Buchstabe hält die
   Seite an, Treffer sichtbar, danach alles wie zuvor); ist Auto-Buchungen offen, läuft oft ein Abgleich von selbst, und die Seite muss ihn zeigen
-  (`do_booked`); ist Auffällig offen, kommt oft eine doppelt bezahlte Rechnung herein und wird für in Ordnung erklärt (`do_paid`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
+  (`do_booked`); ist Auffällig offen, kommt oft eine doppelt bezahlte Rechnung herein und wird für in Ordnung erklärt (`do_paid`); ab und zu wird eine neue Version gefunden, während eine Seite offen ist – sie bleibt, wo sie ist (`do_new_version`). Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste
   (`KONTOR_CLICK_SEEDS`), auf GitHub nur nachts, so viele, wie passen; Gefundenes nach der Korrektur in `FOUND_CLICKS`. Den Weg eines
   bestandenen Falls zeigt `KONTOR_CLICK_LOG=1` mit `-s`; was sie fanden, hält `FoundTest` fest: Menü am iPhone mit esc und
   Tipp auf die offene Seite, über der Assistenten-Seite, Demo ohne Wertpapiersuche; Skala auch für einen gleichbleibenden,

@@ -870,6 +870,9 @@ class Case:
                                            ("; zurück/vor" if self.backs else "") + ("; Buchungen von Hand offen" if self.hands else ""))
 
 
+NEW_VERSION = 0.12          # how often a step is followed by a new version found (do_new_version)
+
+
 class Walk:
     """A browser page walked at random through Kontor; problems are collected with the step they appeared in."""
 
@@ -1371,6 +1374,14 @@ class Walk:
                 try:                                     # new figures while the page is looked at: its own stream, in the step's line
                     self.tidy()
                     self.do_redraw(random.Random("redraw way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("new version %d %d" % (self.c.seed, self.n)).random() < NEW_VERSION:
+                try:                                     # a new version found while a page is open: its own stream, in the step's line
+                    self.tidy()
+                    self.do_new_version()
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -3455,6 +3466,22 @@ class Walk:
             self.problem("Planung: ein Planwert ändert den gebuchten Stand")
         self.settle()
         return self.js(self.PLAN_NOW) != before
+
+    def do_new_version(self):
+        """Now and then a new version is found while a page is open: its line waits for the next page opened, the page stays
+        where it is -- whatever page that is, also as it is loaded anew; gone again, nothing of it is left."""
+        if self.app is None or self.c.kind == "demo" or not self.js("!!S.STATUS && $('#banner').classList.contains('hidden') && !!$('#main').firstElementChild"):
+            return
+        was, self.app.update_info = self.app.update_info, {"available": "99.0.0", "newer": True}
+        self.note("neue Version gefunden, Seite offen")
+        try:
+            got = self.js("async () => { const top = () => $('#main').getBoundingClientRect().top + scrollY, a = top(), x = await loadAll(); return [!!S.STATUS.update.newer, $('#banner').classList.contains('hidden'), Math.abs(top() - a) < 1]; }")
+            if got != [True, True, True]:
+                self.problem("eine neue Version schiebt die offene Seite: %s" % got)
+        finally:
+            self.app.update_info = was
+            self.count["neue Version bei offener Seite"] = self.count.get("neue Version bei offener Seite", 0) + 1
+            self.js("async () => { const st = await api('/api/status'); S.STATUS = st; UPD_LATER = null; }")
 
     def do_booked(self, rnd):
         """Auto-Buchungen open while a sync of its own books or finds something (a loan payment came in): the page shows that

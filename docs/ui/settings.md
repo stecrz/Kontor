@@ -244,6 +244,8 @@ macOS's own tools (ps, ioreg), never in the background.
 "Gedächtnis verwenden" (default on) and the notes the assistant keeps -- short, condensed from what the user said or from its
 answers: number, pinned ones, progress of the search by meaning. Add a note by hand, search the notes (the search field only once there is a note), and per note its date and how
 it came about ("in einer Unterhaltung gesagt", "aus einer Antwort des Assistenten", "in den Einstellungen notiert", "aus einer Sicherung", "importiert" -- a note from an answer that came back from a backup or a file says both; "immer dabei" = goes with every question), pin, change, forget; "Alles vergessen". Never passwords, PINs, TANs or keys.
+On an added iPhone (while the assistant may answer from there) the same list without the switch, "Exportieren" and "Importieren"; every change
+asks for Face ID, and an iPhone that may only look sees the notes without buttons.
 "Exportieren": all notes that count as one file in an open format, not encrypted – on top a Markdown list to read (per note its
 day, where it came from, whether it is pinned, what it replaced), under it the same as JSON for programs (format `kontor-memory`:
 the format's version, the time of the export, Kontor's version; per note `text`, `created`, `origin` -- chat, answer, pasted, manual, backup, import --, `pinned`, `replaces`).

@@ -4772,6 +4772,7 @@ const I18N = {
 "ki_r_enter_values":["Kontostände und Planwerte eintragen", "Enter balances and planning values"],
 "ki_r_remote":["Auch vom iPhone aus fragen", "Ask from the iPhone too"],
 "ki_nie":["Nie: Einstellungen, Zugang, Updates, Überweisungen – und sich selbst.", "Never: settings, access, updates, transfers – and itself."],
+"ki_mem_iphone":["Modelle, Rechte und Betrieb stellst du am Mac ein.", "Models, rights and running it are set on the Mac."],
 "ki_nur_am_mac":["Einrichten und ändern nur an diesem Mac.", "Set up and change at this Mac only."],
 "ki_neu":["Neue Unterhaltung", "New conversation"],
 "ki_schliessen":["Schließen", "Close"],
