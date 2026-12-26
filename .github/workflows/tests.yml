@@ -113,9 +113,9 @@ jobs:
         if: contains(matrix.tests, 'test_python.py')
         run: |
           # the same version Kontor names for the Mac (pyruntime.py), built for this machine; not there: that test is skipped
-          f="cpython-3.15.2+20261110-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-          for i in 1 2 3; do curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/${f/+/%2B}" && break; sleep 10; done
-          if echo "ad23d1b73fac26440b0306ae06911031344c49a90ec19716c8362e7fa40cae43  $RUNNER_TEMP/$f" | sha256sum -c -; then
+          f="cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+          for i in 1 2 3; do curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/${f/+/%2B}" && break; sleep 10; done
+          if echo "8b24d2ebd7326059c68fabc9101526523421fc54b3a56e89e77b113111677da5  $RUNNER_TEMP/$f" | sha256sum -c -; then
             echo "KONTOR_PYTHON_ARCHIVE=$RUNNER_TEMP/$f" >> "$GITHUB_ENV"
           fi
       - name: Tests

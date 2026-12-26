@@ -180,7 +180,7 @@ anhängen – nie löschen.
   der Dienst läuft im eigenen Python 3.15, gestartet wird er weiter vom Python des Macs, das nur noch den Starter ausführt –
   startet das eigene nicht, läuft Kontor im selben Start mit dem des Macs weiter. Mindestversion und was am Mac zu prüfen ist: siehe Offen.)
   Nutzer, 23.11.: kein Rückweg nötig – immer das aktuellste Python. (Der Knopf zurück zum Python des Macs entfällt; geladen wird das
-  neueste stabile Python, mit dem Kontors Tests grün sind – heute 3.15.2; neuere bietet ein Update von Kontor an, geladen nach Klick.
+  neueste stabile Python, mit dem Kontors Tests grün sind – heute 3.15.3; neuere bietet ein Update von Kontor an, geladen nach Klick.
   Bleibt: vor dem Umschalten geprüft und probegestartet, sonst wird nicht umgeschaltet; Python 3.9 als Startpython und in CI vorerst.)
   Nutzer, 23.11. abends: keine Rücksicht mehr auf Python 3.9 – einfach halten, Kontor läuft im eigenen, aktuellen Python, das
   aktuell bleibt. Apples Python (kommt mit den Kommandozeilen-Werkzeugen, die die Installation für git und Swift ohnehin braucht)
@@ -2300,18 +2300,6 @@ anhängen – nie löschen.
   Speichern erhalten (bisher zählten nur die Namen des offenen).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
-  Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
-  llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp
-  „draft-mtp“, wo es zum Modell eine Datei dafür gibt). Je Stufe: „Schnell“ kleines Paket ohne Denken, „Gründlich“ der ganze
-  Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Entschieden (2026-12-15, oben): Grundpaket vorladen (umgesetzt in 3.18.145); vier
-  Stufen (aus, low, medium, xhigh; umgesetzt in 3.18.149); im Chat ein Modell, ein zweites nur optional für „Kurz erklären“ – wählbar unter den geladenen,
-  nur angeboten, wo der Speicher für beide reicht (nicht bei 32 GB mit zwei großen; umgesetzt in 3.18.152); sichtbar, welches Modell antwortet (umgesetzt in 3.18.147: unter jeder Antwort). Zu prüfen
-  am Mac: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) das Verdrängen schon auffängt oder ein
-  zweiter Platz (`--parallel 2 --kv-unified`) nötig ist; Vorausraten (draft-mtp) nur, wo es die Datei zum Modell gibt.
-- Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
-  PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
-  Entschieden: Kontor rechnet nur, der Nutzer überträgt (oben, „ELSTER ohne eigene Anbindung“; ERiC mit Registrierung abgelehnt).
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
   Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach
@@ -2359,9 +2347,6 @@ anhängen – nie löschen.
   Demo, nichts geht hinaus; dauert Stunden, der Mac ist so lange belegt). Kontor zeigt das Ergebnis neben dem des bisherigen
   Modells – Punkte je Gruppe, Dauer – und schlägt den Wechsel vor, wenn das neue besser ist; gewechselt wird nur nach Klick, nie
   von selbst. Empfehlung: erst entscheiden, wenn Läufe am Mac zeigen, wie gut der Prüfsatz Modelle unterscheidet.
-- Bilder für das Modell, Rest (Entschieden „Bilder und PDFs wie Text“): HEIC wird nicht als Bild gegeben (llama.cpp liest es nicht);
-  am Mac prüfen, wie Qwen3.8 27B mit Bildern läuft (Meldungen über Abstürze beim Laden eines Bildes – Kontor fängt einen Absturz ab
-  und antwortet aus dem Text) und wie lange eine lange PDF Seite für Seite braucht.
 - Modelldienst auf einem zweiten eigenen Rechner (KI-Plattform: „später nur eine andere Auswahl“) – vorbereitet, nicht gebaut:
   Kontor spricht das Modell an genau einer Stelle an (`LocalAI._connect`, OpenAIs Formate; heute fest der Kindprozess auf diesem
   Mac über seine Socket-Datei). Einschalten wäre ein neuer Weg nach außen und braucht vorher, alles zusammen: nur im eigenen
@@ -2407,6 +2392,11 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   Bildschirmfoto aus der Zwischenablage ab (getestet mit Chromium und nachgestelltem Einfügen).
 - Modelle: Tempo und Arbeitsspeicher von Qwen3.8 27B (genauere Datei, 22 GB) mit langem Kontext; auf einem Rechner mit 128 GB Laden,
   Start und Tempo von Flash Next.
+- Assistent, Tempo: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) auffängt, dass „was merken?“ und
+  „Kurz erklären“ den einzigen Platz verdrängen – sonst ein zweiter (`--parallel 2 --kv-unified`); schneller schreiben durch Vorausraten
+  (llama.cpp „draft-mtp“) nur, wo es zum Modell eine Datei dafür gibt und es am Mac messbar hilft.
+- Bilder: wie Qwen3.8 27B damit läuft (Meldungen über Abstürze beim Laden eines Bildes – Kontor fängt einen Absturz ab und antwortet aus
+  dem Text) und wie lange eine lange PDF Seite für Seite braucht. HEIC wird nicht als Bild gegeben (llama.cpp liest es nicht).
 
 ## 2. KI-Assistent: digitaler CFO
 Ziel: Ein lernender, verlässlicher Mitarbeiter, der die Finanzen kennt, sich erinnert, von selbst auf Wichtiges hinweist und
