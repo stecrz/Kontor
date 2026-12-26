@@ -2412,7 +2412,7 @@ def warehouse_text(code: str, about: Iterable[str] = ()) -> str:
     a = [str(x) for x in about]
     if code == "line":
         why = a.pop() if len(a) > 2 else ""
-        return tr("s_dwh_line") % tuple((a + ["", ""])[:2]) + " " + tr("s_dwh_line_" + (why if why in ("number", "twice", "amount", "sum") else "amount"))
+        return tr("s_dwh_line") % tuple((a + ["", ""])[:2]) + " " + tr({"number": "s_dwh_line_number", "twice": "s_dwh_line_twice", "sum": "s_dwh_line_sum"}.get(why, "s_dwh_line_amount"))
     key = "s_dwh_" + code
     text = tr(key) if code in WAREHOUSE_SAID else tr("s_dwh_inside")
     return text % tuple((a + [""] * text.count("%s"))[:text.count("%s")])
