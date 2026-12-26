@@ -1,10 +1,12 @@
 """The page Buchhaltung and its requests: a file of a company loaded, checked, corrected, deleted -- through the service, in the demo, in a
 backup, after a reset -- and by hand in the browser (tests/test_accounting.py holds what is read)."""
 import base64
+import json
 import os
 import random
 import re
 import sys
+import time
 import unittest
 import urllib.parse
 from unittest import mock
@@ -14,6 +16,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import accounting_worlds as W   # noqa: E402
 import pdf_tables as P          # noqa: E402
 import service                  # noqa: E402
+import test_warehouse as D       # noqa: E402
 import test_e2e as T            # noqa: E402
 
 
@@ -68,6 +71,144 @@ class ServiceTests(T._AppBase):
             self.assertEqual(self.call(path + fid)[0], 404)
             self.assertEqual(self.call(path + "../config")[0], 404)
         self.assertEqual(self.call("/api/accounting/delete", {"id": fid})[0], 400)
+
+    # -- the data warehouse (warehouse.py; what it reads and refuses: tests/test_warehouse.py) --------------------------------
+    def warehouse_on(self, google):
+        """Set up as at the Mac, with a stand-in for Google behind the reader."""
+        self.app.warehouse_reader = google
+        self.assertEqual(self.call("/api/warehouse", {"action": "key", "file": D.key_file()})[0], 200)
+        code, r = self.call("/api/warehouse", {"action": "set", "settings": {"dataset": "kontor", "wait": 0, "on": True}})
+        self.assertEqual((code, r["settings"]["on"], r["key"]), (200, True, D.SERVICE), r)
+
+    def warehouse_fetch(self):
+        code, r = self.call("/api/warehouse", {"action": "fetch"})
+        self.assertEqual(code, 200, r)
+        for _ in range(400):
+            r = self.call("/api/warehouse")[1]
+            if not r["busy"]:
+                return r
+            time.sleep(0.05)
+        self.fail("the fetch does not end")
+
+    def test_the_data_warehouse(self):
+        """Off at first; the key goes in and never comes out; companies assigned, fetched, shown beside a file; a failure said; taken away again."""
+        r = self.call("/api/warehouse")[1]
+        self.assertEqual((r["settings"]["on"], r["key"], "last" in r), (False, "", False))
+        self.assertEqual(self.call("/api/warehouse", {"action": "fetch"})[0], 400)
+        self.assertFalse(self.app.warehouse_soon())
+        for body in ({}, {"action": "drop"}, {"action": "key"}, {"action": "key", "file": "x"}, {"action": "set", "settings": []}, {"action": "set", "settings": {"dataset": "a.b"}}, {"action": "set", "settings": {"areas": {"nobody": "100"}}}, {"action": "set", "settings": {"on": True}}):
+            self.assertEqual(self.call("/api/warehouse", body)[0], 400, body)
+        y = service.date.today().year - 1
+        data = D.world(months=["%d-%02d" % (y, m) for m in (10, 11, 12)])
+        google = D.Google(data)
+        with self.assertLogs("kontor", "INFO") as cm:
+            self.warehouse_on(google)
+            r = self.warehouse_fetch()
+            self.assertEqual((r["companies"], r["last"]["error"], r["last"]["new"]), (["100", "Zweite GmbH", "fremd"], "", 0))
+            self.assertEqual(self.call("/api/accounting")[1]["files"], [])          # (nothing assigned: nothing read)
+            self.assertEqual(self.call("/api/warehouse", {"action": "set", "settings": {"areas": {self.area: "Zweite GmbH"}}})[0], 200)
+            r = self.warehouse_fetch()
+        self.assertEqual((r["last"]["new"], r["last"]["problems"]), (3, []))
+        said = "\n".join(cm.output) + json.dumps(r) + json.dumps(self.call("/api/config")[1]) + json.dumps(self.call("/api/status")[1])
+        for secret in ("PRIVATE KEY", "ya29", D._KEY["pem"].split("\n")[1]):
+            self.assertNotIn(secret, said)
+        for name in ("Zweite GmbH", "muster-dwh", "gserviceaccount"):
+            self.assertNotIn(name, "\n".join(x for x in cm.output if "arehouse" in x))
+        files = self.call("/api/accounting")[1]["files"]
+        self.assertEqual([(f["to"], f["src"], f["diff"]) for f in files], [("%d-%02d" % (y, m), "dwh", 0) for m in (12, 11, 10)])
+        self.assertEqual(self.call("/api/accounting/update", {"id": files[0]["id"], "kind": "bwa"})[0], 400)
+        # a file for the same month counts, the difference is named, the user may choose otherwise
+        rows = [list(x) for x in data[("Zweite GmbH", "%d-12" % y)]]
+        rows[1][5], rows[1][8] = D.cents(round(float(rows[1][5]) * 100) + 123), D.cents(round(float(rows[1][8]) * 100) + 123)
+        mine = self.up("SuSa Dezember.csv", D.W.as_file(rows, "%d-12" % y)["data"], kind="susa", **{"from": "%d-01" % y, "to": "%d-12" % y})[1]["id"]
+        show = lambda: self.call("/api/accounting/statement?area=%s&to=%d-12" % (self.area, y))[1]["now"]
+        now = show()
+        self.assertEqual((now["id"], now["src"], now["apart"]["counts"], now["apart"]["n"], now["apart"]["lines"][0]["by"]), (mine, "", "file", 1, -1.23))
+        self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, "first": "x"})[0], 400)
+        self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, "first": "dwh"})[0], 200)
+        now = show()
+        self.assertEqual((now["src"], now["apart"]["counts"]), ("dwh", "warehouse"))
+        # the access taken back at Google: said, and everything stays
+        google.fail = {"token": {"ok": False, "error": "http", "status": 400, "said": ["invalid_grant"]}}
+        r = self.warehouse_fetch()
+        self.assertEqual((r["last"]["error"], bool(r["last"]["done"]), len(self.call("/api/accounting")[1]["files"])), (service.tr("s_dwh_grant"), True, 4))
+        # the backup knows neither key nor settings; taken away while a fetch runs: nothing more is written
+        google.fail = {}
+        data[("Zweite GmbH", "%d-11" % y)] = D.month_rows("Zweite GmbH", "%d-11" % y, random.Random(8))
+        google.during = lambda: self.call("/api/warehouse", {"action": "forget"})
+        before = self.call("/api/accounting")[1]["files"]
+        self.call("/api/warehouse", {"action": "fetch"})
+        for _ in range(200):
+            if not self.app._warehouse_busy:
+                break
+            time.sleep(0.05)
+        r = self.call("/api/warehouse")[1]
+        self.assertEqual((r["key"], r["settings"]["on"], "last" in r, self.call("/api/accounting")[1]["files"]), ("", False, False, before))
+        self.assertIsNone(self.app.store.load(D.W.KEY_FILE, None))
+
+    def test_the_data_warehouse_when_something_is_off(self):
+        """A disk that takes nothing: not asked again and again; an area no longer there: nothing read for it, and the others can still be assigned; one
+        company Kontor's books refuse: the other is taken; another company assigned: the lists of the one before go at once."""
+        y = service.date.today().year - 1
+        data = D.world(months=["%d-%02d" % (y, m) for m in (10, 11, 12)])
+        google = D.Google(data)
+        self.warehouse_on(google)
+        two = list(service.accounting_areas(self.app))[:2]
+        self.assertEqual(len(two), 2)
+        put = lambda areas: self.call("/api/warehouse", {"action": "set", "settings": {"areas": areas}})
+        self.assertEqual(put({two[0]: "100", two[1]: "Zweite GmbH"})[0], 200)
+        with mock.patch.object(self.app.store, "update", side_effect=OSError(28, "full")):
+            self.assertTrue(self.app.warehouse_soon())
+            for _ in range(200):
+                if not self.app._warehouse_busy:
+                    break
+                time.sleep(0.02)
+            self.assertFalse(self.app.warehouse_soon())
+        self.assertEqual(google.asked, [])
+        self.app._warehouse_rest = 0.0
+        fetched = service.accounting.Books.fetched
+
+        def refuses(books, files, of=None):
+            if any(f["area"] == two[0] for f in files):
+                raise service.accounting.Refused("Zu viel")
+            return fetched(books, files, of)
+        with mock.patch.object(service.accounting.Books, "fetched", refuses):
+            r = self.warehouse_fetch()
+        self.assertEqual((r["last"]["new"], r["last"]["error"], r["last"]["problems"]), (3, "", [{"company": "100", "text": "Zu viel"}]))
+        # a company valued by its EBITDA: its value follows what was fetched, and only when something was
+        with mock.patch.object(service.valuation, "chosen", lambda cfg: [{}]), mock.patch.object(service.valuation, "method", lambda c: "ebitda"), mock.patch.object(type(self.app), "request_rebuild") as again:
+            r = self.warehouse_fetch()
+            self.assertEqual(again.call_count, 1)
+            self.warehouse_fetch()
+            self.assertEqual(again.call_count, 1)
+        self.assertEqual((r["last"]["new"], r["last"]["same"], r["last"]["problems"]), (3, 3, []))
+        with mock.patch.object(service.mm_history, "AKTIV", mock.Mock(is_set=mock.Mock(side_effect=[False, False, True, True, True]))):
+            r = self.warehouse_fetch()
+        self.assertEqual(r["last"]["error"], service.tr("s_dwh_paused"))
+        n = len(google.asked)
+        some = dict(service.accounting_areas(self.app)); some.pop(two[1])
+        with mock.patch.object(service, "accounting_areas", lambda app: some):
+            data[("Zweite GmbH", "%d-12" % y)] = D.month_rows("Zweite GmbH", "%d-12" % y, random.Random(4))
+            r = self.warehouse_fetch()
+            self.assertEqual(r["last"]["new"], 0)
+            self.assertFalse(any(q["google"] == "query" and "konto" in q["body"] and "@welche" in q["body"] for q in google.asked[n:]))
+            self.assertEqual(put({two[0]: "fremd", two[1]: "Zweite GmbH"})[0], 200)
+        self.assertEqual(self.call("/api/warehouse")[1]["settings"]["areas"], {two[0]: "fremd"})
+        self.assertEqual({e["area"] for e in self.app.books.entries()}, {two[1]})
+        self.assertEqual(self.warehouse_fetch()["last"]["new"], 3)
+
+    def test_the_data_warehouse_only_at_the_mac_and_not_in_the_demo(self):
+        self.assertIn("/api/warehouse", service.MAC_ONLY)
+        self.assertIn("/api/warehouse", service.DEMO_NEVER)
+        google = D.Google(D.world())
+        self.warehouse_on(google)
+        n = len(google.asked)
+        with mock.patch.object(type(self.app), "DEMO", True):
+            self.assertFalse(self.app.warehouse_soon(by_hand=True))
+        with mock.patch.object(service.mm_history, "AKTIV", mock.Mock(is_set=lambda: True)):
+            self.assertFalse(self.app.warehouse_soon(by_hand=True))
+        self.assertFalse(self.app.warehouse_soon())      # (nothing assigned: the schedule does not ask)
+        self.assertEqual(len(google.asked), n)
 
     def test_refused(self):
         data = W.as_csv(susa()[0])
@@ -501,6 +642,57 @@ class PageTests(unittest.TestCase):
             pg.select_option("#bu-to", "2026-07"); T.until(pg, "BU.st.now.to === '2026-07'")
             pg.click("[data-ex='accounting.source'] a"); T.until(pg, "S.sub === '%s'" % fid)
         self._page(check)
+
+    def test_the_data_warehouse_by_hand(self):
+        """Settings: key, project, switched on, fetched, a company assigned, fetched again; beside a file under Bilanz und GuV; a failure said; removed."""
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            y = service.date.today().year - 1
+            data = D.world(months=["%d-%02d" % (y, m) for m in (10, 11, 12)])
+            google = app.warehouse_reader = D.Google(data)
+            shot = lambda name: os.environ.get("KONTOR_SHOTS") and pg.screenshot(path=os.path.join(os.environ["KONTOR_SHOTS"], name + ".png"), full_page=True)
+            pg.evaluate("location.hash = '#settings/warehouse'"); T.until(pg, "!!document.querySelector('#dwh-key')")
+            self.assertTrue(pg.evaluate("document.querySelector('#dwh-on').disabled && !document.querySelector('#dwh-fetch')")); shot("1-empty")
+            for name, text in (("falsch.json", "{}"), ("schluessel.json", D.key_file())):
+                with pg.expect_file_chooser() as fc:
+                    pg.click("#dwh-key")
+                fc.value.set_files({"name": name, "mimeType": "application/json", "buffer": text.encode()})
+                T.until(pg, "!!document.querySelector('%s')" % ("#dwh-err .banner" if text == "{}" else "#dwh-forget"))
+            self.assertEqual((pg.inner_text(".dwh-mail"), pg.input_value("#dwh-project")), (D.SERVICE, "muster-dwh"))
+            pg.fill("#dwh-dataset", "a.b"); pg.press("#dwh-dataset", "Tab"); T.until(pg, "document.querySelector('#dwh-err').textContent.includes('ungültig')")
+            pg.fill("#dwh-dataset", "kontor"); pg.press("#dwh-dataset", "Tab"); T.until(pg, "document.querySelector('#dwh-on') && !document.querySelector('#dwh-on').disabled && !document.querySelector('#dwh-err .banner')")
+            pg.check("#dwh-on"); T.until(pg, "!!document.querySelector('#dwh-wait')")
+            pg.select_option("#dwh-wait", "0"); T.until(pg, "DWH.r.settings.wait === 0")
+            pg.click("#dwh-fetch"); T.until(pg, "document.querySelectorAll('.dwh-area').length > 0 && !document.querySelector('#dwh-busy')")
+            pg.select_option(".dwh-area[data-area='%s']" % area, "Zweite GmbH"); T.until(pg, "Object.keys(DWH.r.settings.areas).length === 1")
+            pg.click("#dwh-fetch"); T.until(pg, "DWH.r.last && DWH.r.last.new === 3 && !document.querySelector('#dwh-busy')"); shot("2-fetched")
+            rows = [list(x) for x in data[("Zweite GmbH", "%d-12" % y)]]
+            rows[1][5], rows[1][8] = D.cents(round(float(rows[1][5]) * 100) + 123), D.cents(round(float(rows[1][8]) * 100) + 123)
+            app.books.add(area, "SuSa Dezember.csv", D.W.as_file(rows, "%d-12" % y)["data"], kind="susa", lo="%d-01" % y, hi="%d-12" % y)
+            self.go(pg, "#accounting"); self.assertEqual(pg.inner_text(".bu-t").count("abgerufen am"), 3); self.assertIn("ersetzt", pg.inner_text(".bu-t")); shot("3-files")
+            self.go(pg, "#accounting/statement"); T.until(pg, "!!document.querySelector('#bu-first')")
+            self.assertIn("1 Konto weicht", pg.inner_text(".bu-gap")); pg.click(".bu-gap summary"); self.assertIn("1,23", pg.inner_text(".bu-gap tbody")); shot("4-statement")
+            pg.select_option("#bu-first", "dwh"); T.until(pg, "BU.st.now.src === 'dwh' && document.querySelector('#bu-first').value === 'dwh'")
+            google.fail = {"token": {"ok": False, "error": "http", "status": 400, "said": ["invalid_grant"]}}
+            pg.evaluate("location.hash = '#settings/warehouse'"); T.until(pg, "!!document.querySelector('#dwh-fetch')"); pg.click("#dwh-fetch")
+            T.until(pg, "document.querySelector('[data-ex=\\'settings.warehouse.last\\']').textContent.includes('lehnt den Schlüssel ab')"); shot("5-failed")
+            self.assertIn("Zuletzt gelungen", pg.inner_text("[data-ex='settings.warehouse.last']"))
+            pg.click("#dwh-forget"); self.assertIn("Schlüssel", dialogs[-1]); self.assertEqual(pg.inner_text(".dwh-mail"), D.SERVICE)          # (answered "no")
+            pg.evaluate("window.confirm = () => true"); pg.click("#dwh-forget"); T.until(pg, "!!document.querySelector('#dwh-key')"); self.assertEqual(pg.input_value("#dwh-dataset"), "")
+        self._page(check)
+
+    def test_file_or_warehouse_on_the_phone(self):
+        def check(pg, app, store, dialogs):
+            area = next(iter(service.accounting_areas(app)))
+            data = D.world(months=["2026-05"])
+            one = D.W.as_file(data[("100", "2026-05")], "2026-05")
+            app.books.fetched([dict(one, area=area, to="2026-05", mark="1:1")])
+            app.books.add(area, "SuSa Mai.csv", D.W.as_file(data[("Zweite GmbH", "2026-05")], "2026-05")["data"], kind="susa", lo="2026-01", hi="2026-05")
+            self.go(pg, "#accounting/statement"); T.until(pg, "!!document.querySelector('#bu-first')")
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            if os.environ.get("KONTOR_SHOTS"):
+                pg.emulate_media(color_scheme="dark"); pg.screenshot(path=os.path.join(os.environ["KONTOR_SHOTS"], "6-phone.png"), full_page=True)
+        self._page(check, phone=True)
 
     def test_the_balance_sheet_on_the_phone(self):
         """Every item open, an account being moved: nothing wider than the page; locked, nothing of it stays."""
