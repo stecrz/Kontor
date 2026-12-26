@@ -377,7 +377,7 @@ MoneyMoney). A lease that cannot be read shows which field is wrong instead of i
 ### properties.leases.unclaimed — Miete ohne Mietvertrag
 Only while there is any and the property has a lease that can be read: incoming payments since January of last year on the accounts
 of the property's area, booked in a rent category below the property's own (rent, parking, service charge advances or back
-rent, as Steuer → Anlage V reads the category: your line there, else its words; no deposit, VAT, grant or purchase), whose payer
+rent, as Steuer & Buchhaltung → Anlage V reads the category: your line there, else its words; no deposit, VAT, grant or purchase), whose payer
 belongs to no lease of the area. One line per payer (IBAN, else name), the latest first: how many payments, the day and the
 amount of the last one. "Gehört zu …": a lease of the property -- the payer (IBAN, else name) is added to it and its Soll/Ist
 worked out anew -- or "Neuer Mietvertrag": one begun with the payer, from the month of their first payment, without a rent yet.

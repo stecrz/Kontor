@@ -310,7 +310,7 @@ Every transaction counts exactly once.
 
 Payments into another area are **contributions or withdrawals** – unless you paid for something: with a category whose position you chose or whose name clearly says it (your salary from your own company, rent to your own partnership) they count in that position; without a category Kontor estimates from the purpose. A category Kontor does not recognise for sure and you did not assign is marked “between areas” under cash flow positions – its proposal “Other …” does not apply to these payments yet. If you hold an equity stake in a company, the difference between the money paid in and the value of the stake shows under changes in value.
 
-Accounts in a **foreign currency** are not converted; the balance sheet shows them outside net worth, their amounts are in no euro total (not in Tax, categories or the totals of transactions found either) – under Transactions & receipts each such amount has its currency in front of it, under Tax a note says which accounts are missing.
+Accounts in a **foreign currency** are not converted; the balance sheet shows them outside net worth, their amounts are in no euro total (not in Tax, categories or the totals of transactions found either) – under Transactions & receipts each such amount has its currency in front of it, under Tax & bookkeeping a note says which accounts are missing.
 
 If an account starts later with an **opening balance** in MoneyMoney, that counts as a transfer when another bank account shows exactly the opposite amount in the same month (say, the remaining debt of an old card), otherwise as a row of its own, “Opening balance”, under changes in value.
 
@@ -599,7 +599,7 @@ The figures for the tax return (income and income-related expenses per property,
 <a id="tax-form"></a>
 ### Anlage V per property
 
-Under Tax → Anlage V Kontor lists each line of the German form for rental income per property, ready to copy into ELSTER – for a partnership with each partner's share.
+Under Tax & bookkeeping → Anlage V Kontor lists each line of the German form for rental income per property, ready to copy into ELSTER – for a partnership with each partner's share.
 
 <a id="tax-turn"></a>
 ### Turn of the year (10-day rule)
@@ -628,12 +628,12 @@ For a partnership that only lets property, Kontor works out each partner's tax o
 <a id="tax-package"></a>
 ### Package for the tax advisor
 
-Under Tax → Tax advisor you choose an area's transactions of a tax year and their invoices and documents; Kontor puts them into a ZIP in your receipts folder – an Excel overview and the files, numbered by transaction.
+Under Tax & bookkeeping → Tax advisor you choose an area's transactions of a tax year and their invoices and documents; Kontor puts them into a ZIP in your receipts folder – an Excel overview and the files, numbered by transaction.
 
 <a id="accounting"></a>
 ## Bookkeeping
 
-Under **Bookkeeping** you load what the accountant hands out for a company – trial balance, income statement (BWA) or statement of values as CSV, Excel or PDF –; Kontor reads it on your Mac and keeps it encrypted.
+Under **Tax & bookkeeping → Files** you load what the accountant hands out for a company – trial balance, income statement (BWA) or statement of values as CSV, Excel or PDF –; Kontor reads it on your Mac and keeps it encrypted.
 
 <a id="accounting-check"></a>
 ### Checking what was read

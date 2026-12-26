@@ -621,7 +621,65 @@ class PageTests(unittest.TestCase):
             self.go(pg, "#accounting")
             self.assertEqual(pg.evaluate("document.querySelectorAll('#bu-drop, #bu-ent').length"), 0)
             self.assertIn("Noch keine Gesellschaft", pg.inner_text("#main"))
+            self.assertEqual(len(pg.query_selector_all("#main .tabs button")), 8)          # (the way back to the tax tabs)
         self._page(check, change)
+
+    ROW = ["#tax", "#tax/form", "#tax/vat", "#tax/distribution", "#tax/advisor", "#accounting/statement", "#accounting/figures", "#accounting"]
+
+    @staticmethod
+    def key(h):
+        """SCROLL.key once a page of the row is drawn (the address alone changes before)."""
+        return h[1:] if "/" in h else h[1:] + "/"
+
+    def test_one_page_with_the_tax(self):
+        """Steuer & Buchhaltung: one entry in the menu, one row of tabs on both parts, the open one marked; a company chosen on one side is the
+        one of the other, a private area leaves the books at theirs; found by both words; without any figures of MoneyMoney the files are
+        still a click away."""
+        def check(pg, app, store, dialogs):
+            companies = list(service.accounting_areas(app))
+            private = next(b["id"] for b in app.config["areas"] if b.get("kind") == "private")
+            at = lambda h: T.until(pg, "SCROLL.key === '%s' && !document.querySelector('#main .loading')" % self.key(h))
+            self.assertEqual((pg.query_selector("#nav a[href='#accounting']"), pg.inner_text("#nav a[href='#tax'] span")), (None, "Steuer & Buchhaltung"))
+            box = pg.evaluate("(() => { const a = document.querySelector('#nav a[href=\"#tax\"]'), b = document.querySelector('#nav a[href=\"#balance\"]'); return [a.offsetHeight, b.offsetHeight, a.scrollWidth <= a.clientWidth + 1]; })()")
+            self.assertEqual(box, [box[1], box[1], True])          # (on one line, its mark whole)
+            pg.click("#nav a[href='#tax']"); at("#tax")
+            for to in self.ROW:
+                pg.click("#main .tabs button[data-next='%s']" % to); at(to)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main .tabs button')].map(b => b.dataset.next)"), self.ROW)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main .tabs button.on, #nav a.on')].map(b => b.dataset.next || b.getAttribute('href'))"), ["#tax", to])
+                self.assertEqual(pg.inner_text("#page-title .pt"), "Steuer & Buchhaltung")
+            # the company: chosen under the files, then under the tax, then a private area
+            pg.select_option("#bu-ent", companies[1]); T.until(pg, "BU.ent === '%s'" % companies[1])
+            pg.click("#main .tabs button[data-next='#tax']"); at("#tax"); self.assertEqual(pg.input_value("#st-ent"), companies[1])
+            pg.select_option("#st-ent", companies[0]); T.until(pg, "S.steuerEnt === '%s'" % companies[0])
+            pg.click("#main .tabs button[data-next='#accounting']"); at("#accounting"); self.assertEqual(pg.input_value("#bu-ent"), companies[0])
+            pg.click("#main .tabs button[data-next='#tax']"); at("#tax"); pg.select_option("#st-ent", private); T.until(pg, "S.steuerEnt === '%s'" % private)
+            pg.click("#main .tabs button[data-next='#accounting']"); at("#accounting"); self.assertEqual(pg.input_value("#bu-ent"), companies[0])
+            pg.click("#main .tabs button[data-next='#tax']"); at("#tax"); self.assertEqual(pg.input_value("#st-ent"), private)
+            # the quick search: the page once, under both its names; the files' own words lead to their tab; every hit with the page's symbol
+            hits = lambda q: pg.evaluate("q => seekItems().filter(x => x.g === 'page' && (x.ft + ' ' + x.fs + ' ' + x.fw).includes(seekFold(q))).map(x => x.to)", q)
+            self.assertEqual(hits("Steuer & Buchhaltung").count("#tax"), 2)          # (the page and its first tab, as everywhere)
+            self.assertNotIn("p:accounting", pg.evaluate("seekItems().map(x => x.id)"))
+            self.assertEqual(hits("SuSa"), ["#accounting"])
+            self.assertEqual(pg.evaluate("seekIcon('accounting')"), pg.evaluate("document.querySelector('#nav a[href=\"#tax\"] svg').outerHTML"))
+            # the help: its names of the tabs lead there
+            to = pg.evaluate("(() => { const d = document.createElement('div'); d.innerHTML = '<p>Unter Steuer & Buchhaltung → Kennzahlen, Steuer & Buchhaltung → Umsatzsteuer, unter Steuer & Buchhaltung.</p>'; helpAppLinks(d); return [...d.querySelectorAll('a')].map(a => a.getAttribute('href')); })()")
+            self.assertEqual(to, ["#accounting/figures", "#tax/vat", "#tax"])
+            # nothing of MoneyMoney yet: the row stands all the same
+            pg.evaluate("window.HAD = S.DATA; S.DATA = null; route()"); T.until(pg, "document.querySelector('#main').textContent.includes(t('noch_keine_daten'))")
+            pg.click("#main .tabs button[data-next='#accounting']"); at("#accounting"); self.assertTrue(pg.query_selector("#bu-ent"))
+            pg.evaluate("S.DATA = window.HAD")
+        self._page(check)
+
+    def test_one_page_with_the_tax_on_the_phone(self):
+        """The title whole beside its mark, the open tab in view, nothing wider than the page."""
+        def check(pg, app, store, dialogs):
+            for to in self.ROW:
+                pg.evaluate("location.hash = '%s'" % to); T.until(pg, "SCROLL.key === '%s' && !document.querySelector('#main .loading')" % self.key(to)); T.quiet(pg)
+                got = pg.evaluate("""(() => { const p = document.querySelector('#page-title .pt'), r = document.querySelector('#main .tabs').getBoundingClientRect(), b = document.querySelector('#main .tabs button.on').getBoundingClientRect();
+                    return [p.scrollWidth <= p.clientWidth + 1, b.left >= r.left - 1 && b.right <= r.right + 1, document.documentElement.scrollWidth]; })()""")
+                self.assertEqual(got[:2], [True, True], to); self.assertLessEqual(got[2], 390, to)
+        self._page(check, phone=True)
 
 
 if __name__ == "__main__":

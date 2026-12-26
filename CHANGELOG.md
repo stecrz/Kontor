@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.385 (2026-12-26 03:21)
+- Steuer & Buchhaltung: ein Menüpunkt mit gemeinsamen Reitern statt zwei
+- Steuer & Buchhaltung: Taschenrechner als Symbol
+- Steuer & Buchhaltung: gewählte Gesellschaft gilt in allen Reitern
+- Steuer & Buchhaltung: „Auswertung“ heißt „Steuerübersicht“
+
 ## 3.18.384 (2026-12-26 03:17)
 - Tests: Knopf „Zeigen“ in der Eingabe des Assistenten
 

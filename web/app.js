@@ -81,6 +81,10 @@ if (SHELL) {
 }
 // pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
 const ALPHA_TABS = new Set(['properties', 'tax', 'accounting']);
+// a page without an entry of its own in the menu: its tabs stand in the row of the one it belongs to (Steuer & Buchhaltung: #tax out of the
+// transactions, #accounting out of the accountant's files) -- same title, same symbol
+const PART_OF = {accounting: 'tax'};
+// (short: a long name beside it -- "α" in the menu and, in a narrow window, beside the title: app.css)
 const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_tip')}">${t('alpha')}</em>`;
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
@@ -117,7 +121,7 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
 function applyStatic() {
   document.documentElement.lang = LANG;
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
-  $$('#nav a').forEach(a => { if (ALPHA_TABS.has(a.getAttribute('href').slice(1)) && !a.querySelector('.alpha-tag')) { a.classList.add('alpha'); a.querySelector('span').insertAdjacentHTML('afterend', alphaTag()); } });
+  $$('#nav a').forEach(a => { if (ALPHA_TABS.has(a.getAttribute('href').slice(1)) && !a.querySelector('.alpha-tag')) { a.classList.add('alpha'); a.querySelector('span').insertAdjacentHTML('afterend', alphaTag(a.getAttribute('href') === '#tax' ? 'alpha-tag short' : undefined)); } });
   $$('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   $$('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
   const ls = $('#lang-sel'); if (ls) ls.innerHTML = langOpts();
@@ -380,7 +384,7 @@ const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'ca
 // pages with tabs: the title stays, so the line names the tab it is about ("Belege: …")
 const SUB_LABEL = {settings: {'': 'allgemein', moneymoney: 'einst_mm', access: 'zugang', receipts: 'belege', assistant: 'ki_assistent_lang', updates: 'updates', backup: 'sichern_zuruecksetzen'},
   accounts: {areas: 'mod_areas', '': 'mod_accounts', history: 'kontostaende_tab', positions: 'cashflow_positionen', rules: 'nav_auto_regeln', tax: 'steuer'},
-  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, accounting: {'': 'bu_tab_dateien', statement: 'bu_tab_bilanz', figures: 'bu_tab_kennzahlen'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', distribution: 'steuer_tab_aus', advisor: 'steuer_tab_berater'}};
+  categories: {'': 'kz_tab_offen', rules: 'regeln_fuer_moneymoney', written: 'kz_tab_eingetragen'}, accounting: {statement: 'bu_tab_bilanz', figures: 'bu_tab_kennzahlen', '': 'bu_tab_dateien'}, tax: {'': 'steuer_tab_auswertung', form: 'steuer_tab_form', vat: 'steuer_tab_ust', distribution: 'steuer_tab_aus', advisor: 'steuer_tab_berater'}};
 const pageHq = (tab, sub) => { const k = (tab + '/' + sub) in PAGE_HELP ? tab + '/' + sub : tab, id = PAGE_HELP[k]; if (id == null) return '';
   const lab = (SUB_LABEL[tab] || {})[sub || ''], txt = t(`page_${k.replace('/', '_')}`);
   return `<span class="hq page-hq" tabindex="0" data-tip="${esc(lab ? t('tab_zu', t(lab), txt) : txt)}"${id ? ` data-help="${id}"` : ''}>?</span>`; };
@@ -7720,9 +7724,10 @@ function shareText(p) {
     return since && ends ? t('anteil_von_bis', n, FD(x.from), FD(x.until)) : ends ? t('anteil_bis', n, FD(x.until)) : t('anteil_ab', n, FD(x.from)); }).join(', ');
 }
 function vSteuer() {
-  if (!S.DATA || !S.DATA.tax) return noData;
+  const tabs = buTabs();          // (also with nothing to show here: the accountant's files need no MoneyMoney)
+  if (!S.DATA || !S.DATA.tax) return tabs + noData;
   const T = S.DATA.tax, years = T.years, ents = T.entities;
-  if (!years.length || !ents.length) return `<div class="note">${t('keine_steuerdaten_keine_kategorisierte')}</div>`;
+  if (!years.length || !ents.length) return tabs + `<div class="note">${t('keine_steuerdaten_keine_kategorisierte')}</div>`;
   if (!S.steuerJahr) S.steuerJahr = String(years[years.length - 1]);
   if (!S.steuerEnt || !ents.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = (ents.find(e => e.uuid === S.area) || ents[0]).uuid;
   const ent = ents.find(e => e.uuid === S.steuerEnt) || ents[0];
@@ -7731,7 +7736,6 @@ function vSteuer() {
     const extra = [String(e.name || '').toLowerCase().includes(kind.toLowerCase()) ? '' : kind, e.share ? t('anteil') + ' ' + pctText(e.share) : ''].filter(Boolean);
     return e.name + (extra.length ? ` (${extra.join(', ')})` : ''); };
   const sg = v => Math.abs(v || 0) < 0.005 ? 'zero' : v < 0 ? 'neg' : 'pos';          // nothing: neutral, neither green nor red
-  const tabs = subTabs('tax', [['', t('steuer_tab_auswertung')], ['form', t('steuer_tab_form')], ['vat', t('steuer_tab_ust')], ['distribution', t('steuer_tab_aus')], ['advisor', t('steuer_tab_berater')]]);
   if (S.sub === 'form') return tabs + steuerFormShell(ents, years, entLabel);
   if (S.sub === 'vat') return tabs + steuerUstShell(ents, years, entLabel);
   if (S.sub === 'distribution') return tabs + steuerAusShell(ents, years, entLabel);
@@ -7827,8 +7831,10 @@ function buTable(files) {
       + `<td><span class="bu-n">${esc(f.name)}</span><div class="small muted">${t('bu_geladen', FD(f.at.slice(0, 10)))}</div></td>`
       + `<td>${f.replaced ? `<span class="pill neutral" title="${esc(t('bu_ersetzt_tip'))}">${t('bu_ersetzt')}</span>` : buState(f)}</td></tr>`).join('') + `</tbody></table></div>`;
 }
-const buTabs = () => subTabs('accounting', [['', t('bu_tab_dateien')], ['statement', t('bu_tab_bilanz')], ['figures', t('bu_tab_kennzahlen')]]);
-const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
+const buTabs = () => { const of = tab => Object.entries(SUB_LABEL[tab]).map(([k, l]) => [k, t(l), tab]); return subTabs('tax', [...of('tax'), null, ...of('accounting')]); };          // the row of Steuer & Buchhaltung, on both (PART_OF)
+const buPick = areas => { if (!areas.some(a => a.id === BU.ent)) BU.ent = ((areas.find(a => a.id === S.steuerEnt) || areas.find(a => a.id === S.area) || areas[0]) || {}).id || null; };
+// a company chosen on one tab is the one of the others, too (a private area has no books: there the company chosen last stays)
+const entPick = id => { const e = (((S.DATA || {}).tax || {}).entities || []).find(x => x.uuid === id); if (e) S.steuerEnt = id; if (!e || e.kind !== 'private') BU.ent = id; };
 const buEnt = areas => `<label title="${esc(t('bu_gesellschaft_tip'))}">${t('bu_gesellschaft')} <select id="bu-ent">${areas.map(a => `<option value="${esc(a.id)}"${a.id === BU.ent ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
 async function vBuchhaltung(id) {
   BU.beside = null;                                     // (files are loaded, changed and deleted here: Bilanz and Übersicht ask anew)
@@ -7841,11 +7847,11 @@ async function vBuchhaltung(id) {
   }
   BU.r = await api('/api/accounting'); BU.file = null;
   const areas = buAreas(), loose = buFiles(null);
-  if (!areas.length && !loose.length) return `<div class="card" data-ex="accounting.files"><div class="v s">${t('bu_keine_gesellschaft')}</div><div class="d"><a href="#accounts/areas">${t('bu_bereiche')}</a></div></div>`;
+  if (!areas.length && !loose.length) return buTabs() + `<div class="card" data-ex="accounting.files"><div class="v s">${t('bu_keine_gesellschaft')}</div><div class="d"><a href="#accounts/areas">${t('bu_bereiche')}</a></div></div>`;
   buPick(areas);
   const mine = areas.length ? buFiles(BU.ent) : [];
-  let h = areas.length ? buTabs() + `<div class="toolbar">${buEnt(areas)}
-    <span class="sp"></span>${hq('bu_dateien')}</div>` : '';
+  let h = buTabs() + (areas.length ? `<div class="toolbar">${buEnt(areas)}
+    <span class="sp"></span>${hq('bu_dateien')}</div>` : '');
   if (mine.length) h += buTable(mine);
   if (areas.length) h += `<div class="drop" id="bu-drop" data-ex="accounting.files">${t(mine.length ? 'datei_hierher_ziehen' : 'bu_noch_keine')}<br><button id="bu-pick" class="small" style="margin-top:8px" ${buOff()}>${t('datei_waehlen')}</button></div>`;
   if (loose.length) h += `<h2>${t('bu_ohne_gesellschaft')}</h2>` + buTable(loose);
@@ -8054,7 +8060,7 @@ async function buUpload(files) {
   if (x && files.length === 1 && (!x.kind || x.empty || !x.to || x.ask || x.unsure || x.other)) go('#accounting/' + x.id); else await route();
 }
 function buBind(main) {
-  const es = $('#bu-ent', main); if (es) es.addEventListener('change', () => { BU.ent = es.value; route(); });
+  const es = $('#bu-ent', main); if (es) es.addEventListener('change', () => { entPick(es.value); route(); });
   const pick = $('#bu-pick', main); if (pick) pick.addEventListener('click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', BU_TYPES); inp.removeAttribute('capture'); inp.onchange = () => { if (inp.files.length) buUpload([...inp.files]); }; inp.click(); });
   const dz = $('#bu-drop', main); if (dz && BU.r.local) { dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); }); dz.addEventListener('dragleave', () => dz.classList.remove('over'));
     dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); const fs = [...((e.dataTransfer || {}).files || [])]; if (fs.length) buUpload(fs); }); }
@@ -8074,7 +8080,7 @@ function buBind(main) {
   const f = BU.file; if (!f || S.sub !== f.id) return;
   const say = async (body, typed) => { try { await api('/api/accounting/update', Object.assign({id: f.id}, body)); delete BU.typed[typed]; } catch (e) { toast(e.message, 6000); } if (S.tab === 'accounting' && S.sub === f.id) await route(); };
   const on = (sel, fn) => { const el = $(sel, main); if (el) el.addEventListener('change', () => fn(el)); };
-  on('#bu-area', el => { if (el.value) { BU.ent = el.value; say({area: el.value}); } });
+  on('#bu-area', el => { if (el.value) { entPick(el.value); say({area: el.value}); } });
   on('#bu-kind', el => { if (el.value) say({kind: el.value}); });
   on('#bu-sheet', el => { if (el.value !== '') say({fixes: {sheet: +el.value}}); });
   on('#bu-col', el => say({fixes: {columns: el.value || null}}));
@@ -12007,7 +12013,9 @@ async function saveConfig(cfg, findingsEl, trotzdem, extra, quiet, then) {
 }
 
 // ---------------------------------------------------------------- Kategorien
-const subTabs = (base, items) => `<div class="tabs">${items.map(([k, l]) => `<button data-next="#${base}${k ? '/' + k : ''}" class="${S.sub === k ? 'on' : ''}" title="${esc(t(`page_${base}${k ? '_' + k : ''}`))}">${l}</button>`).join('')}</div>`;
+// (an entry's third: its page, where a row holds the tabs of two, PART_OF; null: a thin line between them)
+const subTabs = (base, items) => `<div class="tabs">${items.map(x => { if (!x) return '<i class="tabs-line" aria-hidden="true"></i>'; const [k, l, b = base] = x;
+  return `<button data-next="#${b}${k ? '/' + k : ''}" class="${S.tab === b && S.sub === k ? 'on' : ''}" title="${esc(t(`page_${b}${k ? '_' + k : ''}`))}">${l}</button>`; }).join('')}</div>`;
 // (Eingetragen without a count: what Kontor entered is no task to do)
 function kzTabs(offen) {
   const nc = KZ.conflicts ?? (S.STATUS || {}).category_conflicts;
@@ -13626,7 +13634,7 @@ function offPage(el, change) {
 function helpAppLinks(body) {
   const open = Object.keys(TITLES).filter(k => !['help', 'log', 'setup', 'assistant'].includes(k)), pairs = [];
   for (const tab of open) { for (const [sub, key] of Object.entries(SUB_LABEL[tab] || {})) pairs.push([`${TITLES[tab]} → ${t(key)}`, '#' + tab + (sub ? '/' + sub : '')]); }
-  const pages = open.map(tab => [TITLES[tab], '#' + tab]);
+  const pages = open.filter(tab => !PART_OF[tab]).map(tab => [TITLES[tab], '#' + tab]);
   const rx = l => l.slice().sort((x, y) => y[0].length - x[0].length).map(([x]) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   const re = new RegExp(`(${rx(pairs)})|(\\b${t('hilfe_unter')}\\s+)(${rx(pages)})(?![\\wäöüÄÖÜß])`, 'g'), to = new Map(pairs.concat(pages));
   const tw = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {acceptNode: n => n.parentElement.closest('a, code, pre, h2, h3, h4') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
@@ -13832,9 +13840,9 @@ function seekItems() {
   // pages and their tabs, a property's too
   for (const tab of Object.keys(TITLES)) {
     if (off(tab) || (tab === 'assistant' && !asOn())) continue;
-    add('p:' + tab, 'page', TITLES[tab], '', '#' + tab, {icon: tab, d: say('page_' + tab), w: say('seek_w_' + tab)});
+    if (!PART_OF[tab]) add('p:' + tab, 'page', TITLES[tab], '', '#' + tab, {icon: tab, d: say('page_' + tab), w: say('seek_w_' + tab)});          // (a part: found by its tabs, the page itself by the one it belongs to)
     const subs = Object.entries(SUB_LABEL[tab] || {}).concat(tab === 'categories' ? [['doubts', 'kz_tab_auffaellig']].concat((KZ.conflicts ?? (S.STATUS || {}).category_conflicts) ? [['conflicts', 'kz_tab_konflikte']] : []) : []);
-    for (const [sub, l] of subs) add(`p:${tab}/${sub}`, 'page', t(l), TITLES[tab], '#' + tab + (sub ? '/' + sub : ''), {icon: tab, d: say(`page_${tab}${sub ? '_' + sub : ''}`), w: say(`seek_w_${tab}_${sub}`)});
+    for (const [sub, l] of subs) add(`p:${tab}/${sub}`, 'page', t(l), TITLES[tab], '#' + tab + (sub ? '/' + sub : ''), {icon: tab, d: say(`page_${tab}${sub ? '_' + sub : ''}`), w: say(`seek_w_${tab}${!sub && PART_OF[tab] ? '' : '_' + sub}`)});
   }
   for (const im of C.real_estate || []) for (const [k, l] of immoTabs(im)) add(`p:im:${im.id}:${k}`, 'page', l.replace(/\s*\(\d*\)?$/, ''), im.name, `#properties/${im.id}?tab=${k}`, {icon: 'properties', w: k === 'account' ? [t('soll_ist')] : []});
   // settings, and what stands in Konten & Regeln by name: areas, booking rules
@@ -14025,7 +14033,7 @@ function seekShut(jump) {
 function seekFit() { const w = $('#seek'), v = window.visualViewport; if (w && v) { w.style.setProperty('--vh', Math.round(v.height) + 'px'); w.style.setProperty('--vt', Math.round(v.offsetTop) + 'px'); } }
 if (window.visualViewport) for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, () => { if (SEEK.open) seekFit(); });
 const SEEK_G = {last: 'seek_g_last', page: 'seek_g_page', set: 'seek_g_set', area: 'mod_areas', acc: 'mod_accounts', inv: 'investitionen', lease: 'seek_g_lease', cat: 'kategorien', pos: 'cashflow_positionen', doc: 'seek_g_doc', tx: 'seek_g_tx', rec: 'belege', help: 'hilfe', mean: 'seek_g_mean', ask: 'ki_assistent'};
-const seekIcon = tab => { const s = $(`#nav a[href="#${tab === 'log' ? 'settings' : tab}"] svg`); return s ? s.outerHTML : ICON.lens; };
+const seekIcon = tab => { const s = $(`#nav a[href="#${tab === 'log' ? 'settings' : PART_OF[tab] || tab}"] svg`); return s ? s.outerHTML : ICON.lens; };
 // late: what fits by meaning comes in below what stood there already -- the hit chosen stays the chosen one
 function seekDraw(late) {
   const list = $('#seek-list'); if (!list) return;
@@ -14190,7 +14198,7 @@ function seekAsk(q) {
 }
 
 // ---------------------------------------------------------------- Steuerung
-const TITLES = {accounting: t('buchhaltung'), overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
+const TITLES = {accounting: t('steuer_buchhaltung'), overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer_buchhaltung'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 // the page drawn anew by what the keyboard just worked (a switch, a menu, a column's heading): the new one of it has the focus
 // again -- lost, the next Tab began at the top of the page. Told by its id, or by its kind and what it carries (data-…); none, or
 // more than one alike: nothing. (Fields typed in: ufqHeld and redrawQuiet.)
@@ -14226,11 +14234,11 @@ async function route() {
   if (S.tab === 'properties' && S.sub && qs) { const want = new URLSearchParams(qs).get('tab'); if (want) { IM.tab = want === 'sollist' ? 'account' : want; if (IM.tab === 'account') IM.view = want === 'sollist' ? 'compare' : 'account'; } history.replaceState(null, '', '#properties/' + S.sub); }
   // (a hint of the overview: the VAT return of its area and period)
   if (S.tab === 'tax' && S.sub === 'vat' && qs) { const q = new URLSearchParams(qs), k = q.get('period') || '';
-    if (vatAreas().includes(q.get('area'))) { S.steuerEnt = q.get('area'); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { S.steuerJahr = k.slice(0, 4); S.vatPeriod = k; } }
+    if (vatAreas().includes(q.get('area'))) { entPick(q.get('area')); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { S.steuerJahr = k.slice(0, 4); S.vatPeriod = k; } }
     history.replaceState(null, '', '#tax/vat'); }
   // (a date of Fristen & Termine: the tax or the planning of its area)
   if ((S.tab === 'tax' || S.tab === 'planning') && !S.sub && qs) { const a = new URLSearchParams(qs).get('area') || '';
-    if (S.tab === 'planning' ? Object.keys((S.DATA || {}).areas || {}).includes(a) : (((S.DATA || {}).tax || {}).entities || []).some(e => e.uuid === a)) { if (S.tab === 'planning') S.area = a; else S.steuerEnt = a; }
+    if (S.tab === 'planning' ? Object.keys((S.DATA || {}).areas || {}).includes(a) : (((S.DATA || {}).tax || {}).entities || []).some(e => e.uuid === a)) { if (S.tab === 'planning') S.area = a; else entPick(a); }
     history.replaceState(null, '', '#' + S.tab); }
   const demoOff = S.tab !== tab && !!location.hash && demoOn(), toTx = !!qs && S.tab === 'transactions';
   // the step (back and forward, NAV): before a link's filter changes the transactions' -- the step left keeps its own
@@ -14248,10 +14256,10 @@ async function route() {
   }
   if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; S.uf.mit_beleg = !S.uf.ohne_beleg && p.get('with_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
   NAV.at = location.hash; navShow();
-  $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview'}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview', ...PART_OF}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup' && !setupUnseen().length)); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
-  if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
+  if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big' + ((PART_OF[S.tab] || S.tab) === 'tax' ? ' short' : '')));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   walkRoute();
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
@@ -14768,7 +14776,7 @@ function bind(main) {
 
   // Steuer
   const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { S.steuerJahr = e.target.value; route(); });
-  const se = $('#st-ent', main); if (se) se.addEventListener('change', e => { S.steuerEnt = e.target.value; route(); });
+  const se = $('#st-ent', main); if (se) se.addEventListener('change', e => { entPick(e.target.value); route(); });
   // the turn of the year: your year for a payment (or "auch künftig": for its series at that turn) -- saved at once, the figures follow
   const turnFe = $('#findings-turn', main);
   if (turnFe) {
@@ -16720,7 +16728,7 @@ async function asOpen(ev) {
   if (ev.view === 'months' || ev.view === 'years') S.mode = ev.view;
   if (ev.plan === true || ev.plan === false) S.plan = ev.plan;
   if (/^\d{4}$/.test(ev.year || '')) {             // the year asked for: the tax page's year, the period of the cash flow's charts
-    if (ev.route === '#tax') { S.steuerJahr = ev.year; if (ev.area) S.steuerEnt = ev.area; }
+    if (ev.route === '#tax') { S.steuerJahr = ev.year; if (ev.area) entPick(ev.area); }
     if (ev.route === '#cashflow') { S.cfZeit = ev.year; S.cfBrZoom = S.cfWbZoom = null; }
   }
   if ([0, 1, 2, 3].includes(ev.detail) && (ev.route === '#cashflow' || ev.route === '#planning')) { S[ev.route === '#planning' ? 'planEbene' : 'cfEbene'] = ev.detail; S.cfTog = {}; }

@@ -141,6 +141,8 @@ input[type=checkbox], input[type=radio] { accent-color:var(--check); }      /* a
 .alpha-tag { margin-left:auto; font-style:normal; font-size:8.5px; font-weight:600; letter-spacing:0; text-transform:uppercase; line-height:1; padding:2px 4px; border-radius:4px;
   color:var(--muted); border:1px solid var(--line); background:repeating-linear-gradient(135deg, rgba(127,127,127,.16) 0 2px, transparent 2px 4px); cursor:help; }
 .alpha-tag.big { margin-left:10px; vertical-align:middle; font-size:10.5px; padding:2px 5px; position:relative; top:-2px; }
+.side nav a .alpha-tag.short { font-size:0; padding:2px 4px; } .side nav a .alpha-tag.short::after { content:"α"; font-size:9.5px; text-transform:none; }          /* a long name (Steuer & Buchhaltung) stays on one line */
+@media (max-width:480px) { .alpha-tag.big.short { font-size:0; } .alpha-tag.big.short::after { content:"α"; font-size:11px; text-transform:none; } }
 .side nav a .alpha-tag + .nbadge { margin-left:6px; }
 .side nav a .nbadge { margin-left:auto; width:8px; height:8px; border-radius:50%; background:var(--accent); flex-shrink:0; }       /* something to do: in the colours of the app */
 .side nav a .nbadge[data-go] { cursor:pointer; }       /* to its tab */
@@ -1029,6 +1031,7 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .kw-m { display:none; }          /* Eingetragen: on the iPhone date, account, both categories and the tag under the name (as Konflikte) */
 @media (max-width:700px) { .kw-table .kw-x { display:none; } .kw-table .kw-m { display:block; margin-top:2px; } }
 .tabs { display:inline-flex; gap:2px; background:var(--group); border:1px solid var(--line); border-radius:9px; padding:2px; margin:6px 0 10px; }
+.tabs-line { flex:none; width:1px; margin:4px 5px; background:var(--line); }          /* between the tabs of two parts of a page (Steuer & Buchhaltung) */
 .tabs button { background:transparent; color:var(--muted); font-weight:500; padding:4px 11px; border-radius:7px; font-size:12.5px; }
 /* many areas or tabs: the bar scrolls sideways instead of widening the page */
 /* a cell the keyboard stands on (app.js: keyCells): the ring inside it, so that neighbours and a sticky column do not cut it */
