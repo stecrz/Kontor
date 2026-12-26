@@ -2370,6 +2370,23 @@ anhängen – nie löschen.
   Fragen beantwortet dort nur ein Modell – keine gespielten Antworten: Eine Demo, die mehr zeigt, als Kontor kann, täuscht. Mit
   Modell antwortet es wie bisher selbst. (umgesetzt in 3.18.421)
 
+- **Assistent: was nicht mehr gebaut wird** (Auftrag des Nutzers, 2026-12-26: zu einem Abschluss kommen; Auswahl selbst entschieden,
+  zurückzunehmen auf Wunsch). (umgesetzt in 3.18.422)
+  - *Eigenes KI-Dokumentmodell für Scans und schwierige PDFs* (GLM-OCR, PaddleOCR-VL, granite-docling): Das Modell des Chats
+    sieht Bilder und PDF-Seiten inzwischen selbst, Buchhaltungsdateien liest fester Code mit Abstimmung. Ein weiteres Modell kostete
+    Arbeitsspeicher neben dem des Chats, und seine Zahlen müssten trotzdem alle im Text stehen – was dort nicht steht, hilft
+    es nicht zu lesen. Wieder aufnehmen, wenn eine echte Auswertung am Mac falsch oder gar nicht gelesen wird.
+  - *Fertige Bibliotheken in abgeschirmten Helfern:* bleibt erlaubt (oben), aber keine wird auf Vorrat eingebaut: Jede ist
+    fremder Code, der feindliche Dateien liest, und braucht laufende Pflege. Kommt eine, dann so: eigener Prozess in der Sandbox ohne
+    Netz (`-I -S`, Datei über stdin, geprüftes JSON zurück), nur fertige Wheels, je Paket Version, SHA-256, Lizenz (nur MIT, BSD, Apache 2.0,
+    MPL 2.0) und Herkunft fest in `components.LIBRARIES`, geladen nur nach Klick, abgelegt unter `.python/libs/`; der Kern lädt nie eines.
+  - *Prüfsatz für Modelle in den Einstellungen:* bleibt Entwickler-Werkzeug (`tests/assistant_eval`). Er belegte den Mac stundenlang für
+    eine Entscheidung, die ein-, zweimal im Jahr ansteht; Vorschläge für Modelle kommen mit den Versionen.
+  - *HEIC als Bild für das Modell:* llama.cpp liest es nicht; Kontor liest den Text darin mit der Texterkennung von macOS. Fürs
+    Ansehen durch das Modell genügt ein Bildschirmfoto.
+  - *Denkstufen:* umgesetzt (vorgeladenes Grundpaket, vier Stufen, zweites Modell nur für „Kurz erklären“, Neu-Eingelesenes unter der Antwort);
+    ob ein zweiter Platz oder Vorausraten etwas bringt, entscheidet eine Messung („Am echten Gerät prüfen“).
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
@@ -2384,9 +2401,6 @@ anhängen – nie löschen.
   „in den Zeilen 13 bis 18 enthalten“ bei Kz 50 – das passt zu Kontors Zeilen und Vorzeichen, ist aber kein gesehener Vordruck.
   Empfehlung: das PDF des BMF einmal im Browser laden und einem Chat geben, dann in `vat.FORMS` eintragen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
-- KI-Dokumentmodell für Scans, Fotos und Tabellen ohne klare Spalten (z. B. GLM-OCR, PaddleOCR-VL, granite-docling) später prüfen
-  und nur aufnehmen, wenn es klar hilft – das Modell liefert nur das Raster, jede Zahl muss so in Textebene oder Texterkennung
-  stehen (Messung siehe 3.17.27). (Nutzer, 2026-11-23)
 - Zukunft: eine gemeinsame KI für Nutzer und Geschäftspartner (später Mitarbeiter) auf einem eigenen Rechner mit starker
   Grafikkarte, Zugang je Konto über einen sicheren Kanal, gemeinsames Gedächtnis; widerspricht heute „alles auf diesem Mac“ –
   erst nach ausdrücklicher Entscheidung. (Ein Gedächtnis über Finanzen hinaus, nur auf diesem Mac: entschieden, siehe Gedächtnis.)
@@ -2394,30 +2408,6 @@ anhängen – nie löschen.
   jedes Update laden das eigene Python, die Reserve ist der vorige eigene Build (zwei nebeneinander), launchd startet direkt das
   eigene. Zu entscheiden: ob und wann – ein beschädigtes eigenes Python braucht dann das Netz zum Reparieren. Empfehlung: frühestens
   mit der nächsten Python-Version, die Kontor anbietet.
-- Bibliotheken in abgeschirmten Helfern (Grundlage für „Fertige Bibliotheken statt Eigenbau“; noch keine Bibliothek eingebaut) –
-  Vorschlag für den Mechanismus, Entscheidung zur Herkunft steht aus:
-  Voraussetzung ist Kontors eigenes Python (fertige Pakete passen nur zu einer festen Version und Rechnerart; mit Apples Python
-  bleibt es beim heutigen Lesen). Der Kern lädt nie ein Paket: Dienst, Zugang, Schlüssel, Freigaben, Update-Prüfung bleiben
-  Standardbibliothek und laufen mit `-I -S` (kein `site-packages`). Je Aufgabe ein Helfer als eigener Prozess
-  (`[python, -I, -S, helfer.py]`), der nur seinen eigenen Paketordner auf den Suchpfad nimmt, die Datei über stdin bekommt und ein
-  geprüftes JSON zurückgibt – in der Sandbox wie `receipt_text._profile`: kein Netz (auch nicht innerhalb des Macs), keine anderen
-  Programme, keine Apple-Events, liest im Benutzerordner nur sein Programm und seine Pakete, nie Kontors oder MoneyMoneys Daten,
-  schreibt nur in einen Zwischenordner je Aufruf; ohne Sandbox startet er nicht.
-  Pakete: nur fertige Wheels (nie Quellpakete, nie `pip`, kein Installationsskript), je Paket Name, Version, Datei, Größe, SHA-256,
-  Lizenz und Herkunft fest im Code – ein Eintrag in `components.LIBRARIES`, aus dem auch die Liste „Verwendete Programme“ entsteht
-  (die Liste und ihr Test stehen seit 3.17.13; `components.loaded` nennt dann, was auf dem Mac liegt); geladen nur nach Klick,
-  entpackt und verglichen wie das Python (`pyruntime`: laden → entpacken → jede Datei gegen das Archiv → Probe im Helfer → erst
-  dann umbenennen), abhängige Pakete einzeln genannt, nichts wird aufgelöst. Ort: `.python/libs/<name>-<version>/` im
-  Programmordner (nie im Datenordner; Deinstallieren entfernt ihn mit; ein anderes Python verwirft ihn, weil die Pakete nicht
-  mehr passen). Fehlt ein Paket oder scheitert die Probe, liest Kontor wie bisher und sagt es.
-  Zu entscheiden: Herkunft der Wheels – die Paketablage von Python (files.pythonhosted.org; ein neuer Host, den das Update als
-  Fund zeigt) oder nur Bibliotheken, die ihre Wheels auch bei GitHub veröffentlichen; und welche Lizenzen in Frage kommen
-  (Empfehlung: nur MIT, BSD, Apache 2.0, MPL 2.0 – keine AGPL-Bibliothek wie PyMuPDF).
-- Prüfsatz für den Assistenten in Kontor selbst (heute nur Entwickler-Werkzeug, `tests/assistant_eval`) – Vorschlag, Entscheidung
-  steht aus: unter Einstellungen → KI-Assistent stellt sich ein geladenes Modell auf Klick den Aufgaben (nur erfundene Daten der
-  Demo, nichts geht hinaus; dauert Stunden, der Mac ist so lange belegt). Kontor zeigt das Ergebnis neben dem des bisherigen
-  Modells – Punkte je Gruppe, Dauer – und schlägt den Wechsel vor, wenn das neue besser ist; gewechselt wird nur nach Klick, nie
-  von selbst. Empfehlung: erst entscheiden, wenn Läufe am Mac zeigen, wie gut der Prüfsatz Modelle unterscheidet.
 - Modelldienst auf einem zweiten eigenen Rechner (KI-Plattform: „später nur eine andere Auswahl“) – vorbereitet, nicht gebaut:
   Kontor spricht das Modell an genau einer Stelle an (`LocalAI._connect`, OpenAIs Formate; heute fest der Kindprozess auf diesem
   Mac über seine Socket-Datei). Einschalten wäre ein neuer Weg nach außen und braucht vorher, alles zusammen: nur im eigenen
@@ -2433,13 +2423,9 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   beim Öffnen und bei der Rückkehr von selbst, ohne Tipp in Kontor – Safari ab iOS 17.4), Bestätigen
   (verlangt Safari vorher einen eigenen Tipp, fragt Kontor „Mit Face ID bestätigen?“) – und mit echter Tailscale-App, was
   `lock status`/`serve status` (App Store und Standalone) liefern; getestet bisher mit Software-Passkey und Chromium.
-- Diktieren mit echtem Mikrofon; Sandbox-Profile der Modelle und des Lesers.
 - Eigenes Python nach der Umstellung: fragt macOS erneut nach der Steuerung von MoneyMoney oder nach Ordnern (erwartet: nein, der
   Starter bleibt Apples Python); fragt die Firewall bei eingeschaltetem iPhone-Zugang einmal nach dem neuen Programm (erwartet: ja,
   einmal je Python-Version).
-- Gedächtnis mit echtem Modell: was es merkt (zu viel, zu wenig), Wartezeit bis zum ersten Wort mit Gedächtnis an und aus; ob es die
-  passenden Notizen nutzt und „Aus deinen Notizen“ die richtigen nennt; Einbettungsmodell: Start mit `--embedding` in der Sandbox,
-  Endzeichen `<|endoftext|>`, Schwellen `memory.SEM_FLOOR`/`SEM_MIN` mit echten Notizen und Gegenparteien, Dauer für Tausende Notizen.
 - Mac-App: Diagnosedatei, Export des Gedächtnisses, Excel und Einstellungspaket landen unter „Downloads“, ein Hinweis nennt dort
   die Datei (seit alle Downloads über die Seite geholt werden: ein Link auf die Adresse tat dort nichts); „Importieren …“ öffnet das Dateifenster.
 - PDF-Tabellen mit echten Auswertungen (BWA, SuSa, Wertenachweis).
@@ -2447,9 +2433,6 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   Abfragen nur auf ihre Schreibweise geprüft), Kosten je Abruf, Abschirmung des Lesers dabei am Mac.
 - „Sync“ mit seinen Daten: geht das komplette Lesen in Teilen durch (Protokoll: „reading in pieces“), wie lange dauert es, und
   bleibt MoneyMoney dabei bedienbar.
-- Internet: Abschirmung des Abrufs und Antworten der Quellen mit echtem Netz; einmal echt jede amtliche Quelle; Claude als Stufe 4 mit
-  echtem Schlüssel aus der mit dem Abo verknüpften Console-Organisation – Grenzen (Antwort höchstens 8.192 Token, 5 Websuchen,
-  5 Minuten), Antwortzeit, Kosten je Frage.
 - Menü über der Seite am iPhone (Safari und App vom Home-Bildschirm): Wischen im Menü und daneben bewegt nur das Menü, die Seite
   bleibt stehen, ein Tipp daneben schließt nur – getestet mit Chromium (Wischen nachgestellt) und WebKit (ohne Wischen: Playwright kann
   es dort nicht). Als App vom Home-Bildschirm zudem: die Seitenleiste reicht bis unten, Sync und Sperren liegen über dem Home-Balken.
@@ -2463,32 +2446,34 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   Sicherung vom iPhone (ohne Gedächtnis) laden.
 - Belege: „Foto aufnehmen“ am iPhone öffnet die Kamera; ⌘V im Seitenfenster ohne Textfeld im Fokus legt in Safari und der Mac-App ein
   Bildschirmfoto aus der Zwischenablage ab (getestet mit Chromium und nachgestelltem Einfügen).
-- Modelle: Tempo und Arbeitsspeicher von Qwen3.8 27B (genauere Datei, 22 GB) mit langem Kontext; auf einem Rechner mit 128 GB Laden,
-  Start und Tempo von Flash Next.
-- Assistent, Tempo: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) auffängt, dass „was merken?“ und
-  „Kurz erklären“ den einzigen Platz verdrängen – sonst ein zweiter (`--parallel 2 --kv-unified`); schneller schreiben durch Vorausraten
-  (llama.cpp „draft-mtp“) nur, wo es zum Modell eine Datei dafür gibt und es am Mac messbar hilft.
-- Bilder: wie Qwen3.8 27B damit läuft (Meldungen über Abstürze beim Laden eines Bildes – Kontor fängt einen Absturz ab und antwortet aus
-  dem Text) und wie lange eine lange PDF Seite für Seite braucht. HEIC wird nicht als Bild gegeben (llama.cpp liest es nicht).
+### KI-Assistent am echten Mac (je Punkt: was tun – woran man es erkennt)
+- **Diktieren** (auch die Abschirmung des Lesers): einen Satz mit Zahl und Namen sprechen – der Text stimmt, ohne Nachfrage von macOS bei jedem Mal.
+- **Modell in der Sandbox:** Einstellungen → KI-Assistent → Starten – Zustand „bereit“, die Auslastung zeigt Grafikchip. Danach die
+  Liste der Dienste von macOS festlegen, die das Modell braucht (heute sind alle erlaubt, was es nicht darf, steht als Sperre im
+  Profil): Probe aus dem Repo holen (`git show 7e7729a:tests/mac_sandbox_probe.py`), am Mac laufen lassen – sie nennt die
+  gefragten Dienste; nur mit ihnen startet das Modell und rechnet gleich schnell. Auf GitHubs Mac (macOS 15) sind es elf
+  (coreservicesd, diskarbitrationd, MTLCompilerService, analyticsd, bsd.dirhelper, logd, system.notification_center,
+  opendirectoryd.libinfo und .membership, tccd.system, windowserver.active), jeder einzelne dort entbehrlich; der Grafikchip dort ist
+  aber ein Ersatz, eine falsche Liste ließe das Modell nicht starten. Deshalb nicht ohne diesen Lauf.
+- **Wartezeit im Chat:** dieselbe Unterhaltung fortsetzen, nachdem „Kurz erklären“ oder das Merken dazwischenkam – unter der
+  Antwort steht, wie viel neu eingelesen wurde. Wenig: fertig. Fast alles: ein zweiter Platz in llama.cpp
+  (`--parallel 2 --kv-unified`) lohnt sich, weil llama.cpps
+  Zwischenspeicher (`--cache-ram`, Standard 8 GiB) das Verdrängen nicht auffängt. Erst danach Vorausraten (draft-mtp), nur für Modelle mit einer Datei dafür.
+- **Gedächtnis:** zehn Antworten lang benutzen – gemerkt ist, was du dir merken würdest, „Aus deinen Notizen“ nennt die richtigen, das
+  erste Wort kommt nicht spürbar später als ohne Gedächtnis. Sonst die Schwellen `memory.SEM_FLOOR`/`SEM_MIN` anpassen;
+  Einbettungsmodell: startet mit `--embedding` in der Sandbox, Endzeichen `<|endoftext|>`, Dauer bei Tausenden Notizen.
+- **Bilder und lange PDFs:** ein Foto eines Belegs und eine PDF mit 30 Seiten geben – die Zahlen stimmen, das Modell stürzt nicht ab
+  (Kontor finge es ab und antwortete aus dem Text), die Dauer je Seite ist hinnehmbar.
+- **Internet:** einmal je amtliche Quelle suchen lassen – jede antwortet; Claude (Stufe 4) mit echtem Schlüssel aus der
+  verknüpften Console-Organisation: Antwort vollständig (höchstens 8.192 Token, 5 Websuchen, 5 Minuten), Kosten je Frage in der Console.
+- **Große Modelle:** Qwen3.8 27B (genauere Datei, 22 GB) mit langem Kontext, bei 128 GB Flash Next – lädt, Tempo unter der Antwort,
+  der Mac lagert keinen Arbeitsspeicher aus.
 
 ## 2. KI-Assistent: digitaler CFO
 Ziel: Ein lernender, verlässlicher Mitarbeiter, der die Finanzen kennt, sich erinnert, von selbst auf Wichtiges hinweist und
 Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe („KI-Assistent“) und `CHANGELOG.md`.
 
-Fertig, wenn
-- **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
-  ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung, Sicherheitslage; je Art abschaltbar, `reminders.py`, `payments.py`,
-  `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
-- **KI-Dokumentmodell für schwierige PDFs und Scans:** nur die Struktur vom Modell, jede Zahl aus dem Text des Dokuments; bewährte
-  Bibliotheken als abgeschirmter Leser (siehe Entschieden zu Bibliotheken);
-- **Dienste von macOS für die Modelle nur nach Liste** statt alle: auf GitHubs Mac (macOS 15) fragt llama.cpp nach elf Diensten
-  (coreservicesd, diskarbitrationd, MTLCompilerService, analyticsd, bsd.dirhelper, logd, system.notification_center,
-  opendirectoryd.libinfo und .membership, tccd.system, windowserver.active); ganz ohne lädt kein Modell, mit genau diesen läuft es,
-  jeder einzelne ist dort entbehrlich. Der Grafikchip dort ist ein Ersatz – ein echter Mac kann andere brauchen, eine falsche Liste
-  ließe das Modell nicht starten oder nur langsam rechnen. Deshalb erst nach einem Lauf am echten Mac festlegen (Probe:
-  `tests/mac_sandbox_probe.py` aus 3.17.29, in 3.17.33 durch `tests/test_mac_model.py` ersetzt – holen mit
-  `git show 7e7729a:tests/mac_sandbox_probe.py`);
-- am Mac mit echten Modellen geprüft (siehe „Am echten Gerät prüfen“).
+Noch zu tun: nur, was unter „Am echten Gerät prüfen“ → „KI-Assistent am echten Mac“ steht. Neues auf Wunsch.
 
 Bewusst nicht (mit Grund):
 - Destatis-GENESIS (Konto, POST), IWF (neue Schnittstelle, Zugang unklar), Feeds von Branchenportalen, BFH und BaFin (Adressen nicht

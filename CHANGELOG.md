@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.422 (2026-12-26 16:13)
+- Fahrplan: Beim KI-Assistenten steht nur noch, was am echten Mac zu prüfen ist; nicht mehr Geplantes mit Grund festgehalten
+
 ## 3.18.421 (2026-12-26 16:04)
 - Demo: Der Assistent zeigt ohne eingerichtetes Modell fünf Beispielfragen mit Antworten – jede Zahl beim Klick aus den Demo-Daten gerechnet, als Beispiel gekennzeichnet
 
