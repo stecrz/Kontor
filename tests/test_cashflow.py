@@ -5542,6 +5542,40 @@ class Leases(unittest.TestCase):
             want = leases.due_date(group[0], m, holidays) < today if style in ("month", "name") else asked > len(seen) - 1
             also = [t.amount] if style == "fixed name" else []           # (once a year it names the month it pays)
             self.assertIn(late, [t.amount if want else 0] + also, (style, day, known, today, m, a["months"]))
+    def world(self, txs, **config):
+        """The ledger, settings and areas leases.unclaimed reads: txs (their category as MoneyMoney's path) on one account of the area "g"."""
+        ledger = SimpleNamespace(transactions=lambda uuid: txs if uuid == "u" else [])
+        return ledger, config, [{"id": "g", "leaves": [SimpleNamespace(uuid="u", group=False)]}, {"id": "h", "leaves": []}]
+
+    def test_rent_no_lease_claims(self):
+        """By payer, the latest first: only rent of a property that has leases -- not a deposit, a grant, a cost paid back, VAT, another
+        property's or a tenant's of any lease of the area; a category you gave a line of its own on the form counts by it."""
+        def t(i, day, amount, path, iban="", name="x"):
+            return SimpleNamespace(id=i, booking_date=day, amount=amount, counter_iban=iban, name=name, purpose="", booking_text="", category_path=path)
+        d = lambda m, day=3: date(2026, m, day)
+        rent = "Vermietung\\Parkweg\\Mieteinnahmen"
+        txs = [t(1, d(1), 900.0, rent, "DE11", "Alt"), t(2, d(3), 950.0, rent, "DE 11", "Neu"), t(3, d(2), 60.0, "Vermietung\\Parkweg\\Stellplätze", "", "Gerda  Beispiel"),
+               t(4, d(2), 1428.0, rent, "DE0012345678"), t(5, d(2), 3000.0, "Vermietung\\Parkweg\\Kaution", "DE12"), t(6, d(2), 80.0, "Vermietung\\Parkweg\\Umsatzsteuer", "DE13"),
+               t(7, d(2), 70.0, "Vermietung\\Parkweg\\Zuschuss", "DE14"), t(8, d(2), 700.0, "Vermietung\\Bahnweg\\Miete", "DE15"), t(9, d(2), -900.0, rent, "DE16"),
+               t(10, date(2024, 12, 31), 900.0, rent, "DE17"), t(11, d(9), 900.0, rent, "DE18"), t(12, d(2), 40.0, "Vermietung\\Parkweg\\Nebenkosten", "DE19", "Laden"),
+               t(13, d(2), 40.0, "", "DE20"), t(14, d(2), 15.0, "Sonstiges\\Miete", "DE21")]
+        im = {"id": "o1", "area": "g", "category": "Vermietung\\Parkweg", "leases": [self.lease()]}
+        other = {"id": "o2", "area": "g", "category": "Vermietung / Bahnweg"}
+        got = leases.unclaimed(*self.world(txs, real_estate=[im, other]), date(2026, 6, 30))
+        self.assertEqual(got, {"o1": [
+            {"name": "Neu", "iban": "DE11", "count": 2, "sum": 1850.0, "amount": 950.0, "first": "2026-01-03", "last": "2026-03-03", "ids": [1, 2]},
+            {"name": "Gerda  Beispiel", "iban": "", "count": 1, "sum": 60.0, "amount": 60.0, "first": "2026-02-03", "last": "2026-02-03", "ids": [3]},
+            {"name": "Laden", "iban": "DE19", "count": 1, "sum": 40.0, "amount": 40.0, "first": "2026-02-03", "last": "2026-02-03", "ids": [12]}]})
+        mine = {"tax": {"rental_rows": {"Vermietung / Parkweg / Zuschuss": "rent_other", "Vermietung / Parkweg / Stellplätze": "other_income"}}}
+        got = leases.unclaimed(*self.world(txs, real_estate=[im, other], **mine), date(2026, 6, 30))
+        self.assertEqual([r["ids"] for r in got["o1"]], [[1, 2], [7], [12]])
+        # a lease of another property of the area claims its payer everywhere there; no lease that can be read: nothing said
+        other["leases"] = [self.lease(payers=[{"iban": "DE11"}, {"name": "Beispiel"}, {"name": "Laden"}])]
+        self.assertEqual(leases.unclaimed(*self.world(txs, real_estate=[im, other]), date(2026, 6, 30)),
+                         {"o2": [{"name": "x", "iban": "DE15", "count": 1, "sum": 700.0, "amount": 700.0, "first": "2026-02-03", "last": "2026-02-03", "ids": [8]}]})
+        for bad in ({}, {"real_estate": None}, {"real_estate": [dict(im, leases=[{"start": "x"}])]}, {"real_estate": [dict(im, category="")]}, {"real_estate": [dict(im, leases=None)]}):
+            self.assertEqual(leases.unclaimed(*self.world(txs, **bad), date(2026, 6, 30)), {}, bad)
+        self.assertEqual(leases.unclaimed(None, {"real_estate": [im]}, [], date(2026, 6, 30)), {})
 
     def test_random_leases(self):
         """Random leases (stages, VAT or none, due day, payers shared between leases) and random payments (in full, in part, twice,
@@ -5667,6 +5701,16 @@ class Leases(unittest.TestCase):
         older = sum(x["amount"] for a in accs for x in a["aside"] if x["why"] == "older")          # (paid the month before the first: named so)
         self.assertAlmostEqual(sum(a["paid"] + a["credit"] for a in accs) + older, sum(t.amount for t in mine), places=2)
         self.assertEqual({x["why"] for a in accs for x in a["aside"]} - {"older", "ahead"}, set())
+        # rent no lease claims: every euro of rent since then is a tenant's or one of its payers', to the cent -- none twice
+        where = {"Miete": True, "Stellplatz": True, "Nebenkosten": True, "Kaution": False, "": False, "Zuschuss": False}
+        for t in txs:
+            t.category_path = "Haus\\%s" % rnd2.choice(sorted(where)) if rnd2.random() < 0.9 else ""
+        rent = [t for t in txs if t.amount > 0 and t.category_path and where[t.category_path.split("\\")[1]] and t.booking_date >= leases.first_day(frm)]
+        got = leases.unclaimed(*self.world(txs, real_estate=[{"id": "o1", "area": "g", "category": "Haus", "leases": group}]), today).get("o1", [])
+        ids = [i for r in got for i in r["ids"]]
+        self.assertEqual(sorted(ids), sorted(t.id for t in rent if not any(leases.pays(lz, t) for lz in group)))
+        self.assertAlmostEqual(sum(r["sum"] for r in got) + sum(t.amount for t in rent if any(leases.pays(lz, t) for lz in group)), sum(t.amount for t in rent), places=2)
+        self.assertEqual([r["last"] for r in got], sorted((r["last"] for r in got), reverse=True))
         for lz, a in zip(group, accs):
             for m in a["months"]:
                 r = leases.rent_in(lz, m["month"])
@@ -7095,12 +7139,14 @@ class VatReturn(unittest.TestCase):
         area = next(b for b in core.bereiche_for(led, cfg) if b["id"] == "m")
         return tax.area_rows(led, cfg, area, report.account_roles(led, cfg))[0]
 
-    def vat(self, txs, year=2026, st=None, invoices=None, filed=None, today=None, **kw):
+    def vat(self, txs, year=2026, st=None, invoices=None, filed=None, today=None, receipts=None, **kw):
         import vat
         cfg = self.cfg(st, **kw)
         sett = vat.settings(cfg, "m")
-        return vat.build_vat(self.rows(txs, cfg), year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY,
-                             cfg["tax"].get("vat_of") or {})
+        rows = self.rows(txs, cfg)
+        backed = None if receipts is None else vat.with_receipt([t for t, _, _ in rows], receipts)
+        return vat.build_vat(rows, year, sett, cfg["tax"].get("vat_rates") or {}, invoices or {}, filed or {}, today or self.TODAY,
+                             cfg["tax"].get("vat_of") or {}, backed=backed)
 
     @staticmethod
     def kz(**got):
@@ -7176,6 +7222,30 @@ class VatReturn(unittest.TestCase):
         feb = r["periods"][1]
         self.assertEqual((feb["kz"]["81"], feb["kz"]["66"], feb["kz"]["83"]), (-500, 190.0, -285.0))
         self.assertEqual(r["periods"][0]["no_date"], 1)        # the repair without an invoice date: by the day paid, counted
+
+    def test_input_tax_without_an_invoice(self):
+        """§ 15 UStG: input tax with no invoice in Kontor is counted all the same and said -- an invoice without its date is one; a
+        contract ("Unterlage") covers the payments of its amount to its payee from its own on, where there are several; money back,
+        sales, tax-free costs and those without VAT need none."""
+        more = lambda amount, day, iban="", name="Laden", cat=None: ("kk", day, amount, {"cat": cat or self.REPAIR, "iban": iban, "name": name})
+        txs = [(1,) + more(-119.0, date(2026, 2, 5)), (2,) + more(-238.0, date(2026, 2, 6)), (3,) + more(-59.5, date(2026, 2, 7)),
+               (4,) + more(-1190.0, date(2026, 1, 3), "DE11 22"), (5,) + more(-1190.0, date(2026, 2, 3), "DE1122"), (6,) + more(-1190.0, date(2026, 3, 3), "de1122", "Leasing"),
+               (7,) + more(-1195.0, date(2026, 3, 4), "DE1122"), (8,) + more(-1190.0, date(2026, 3, 5), "DE99"), (9,) + more(119.0, date(2026, 3, 6)),
+               (10,) + more(-70.0, date(2026, 3, 7), cat=self.FEE), (11,) + more(1190.0, date(2026, 3, 8), cat=self.RENT)]
+        doc, inv = "document", "invoice"
+        r = self.vat(txs, invoices={1: ["2026-02-01"], 3: [""]}, receipts=[(1, inv), (3, inv), (5, doc), (2, doc)])
+        got = {p["key"]: (p["no_invoice"], [x["id"] for x in p["rows"] if x.get("no_invoice")]) for p in r["periods"][:3]}
+        self.assertEqual(got, {"2026-01": ({"count": 1, "vat": 190.0}, [4]),                          # (before the contract)
+                               "2026-02": ({"count": 1, "vat": 38.0}, [2]),                           # (a single one's document proves none)
+                               "2026-03": ({"count": 2, "vat": 380.8}, [7, 8])})                      # (another amount, another payee)
+        self.assertEqual(r["periods"][1]["no_date"], 3)                                               # (2, 3, 5: by the day paid)
+        # the figures are the same whatever is there; not looked at: nothing said
+        bare = self.vat(txs, invoices={1: ["2026-02-01"], 3: [""]})
+        self.assertEqual([p["kz"] for p in bare["periods"]], [p["kz"] for p in r["periods"]])
+        self.assertTrue(all(p["no_invoice"] == {"count": 0, "vat": 0} for p in bare["periods"]))
+        # its own choice "no VAT": none in it, none missing
+        r = self.vat(txs, st={"vat_of": {"8": "none", "7": "in:7"}}, receipts=[])
+        self.assertEqual([x["id"] for x in r["periods"][2]["rows"] if x.get("no_invoice")], [6, 7])
 
     def test_input_tax_by_invoice_date(self):
         """The input tax counts in the month of the invoice date (several invoices: the latest), else the day paid -- then counted
@@ -7410,12 +7480,13 @@ class VatReturn(unittest.TestCase):
                 self.assertEqual([got["lines"][k]["line"] for k in got["order"]], sorted(line for line, _ in f["lines"].values()))
                 self.assertEqual(sorted(got["order"]), sorted(vat.KZ))
         # the lines ELSTER's Anleitung of the year names in so many words (help_ustva_<year>): Kz 48, the input tax of Kz 66 and 67
-        named = {2023: (22, 37, 40), 2024: (22, 37, 40), 2025: (23, 38, 41), 2026: (23, 38, 41)}
+        named = {2023: (22, 37, 40), 2024: (22, 37, 40), 2025: (23, 38, 41), 2026: (23, 38, 41), 2027: (23, 38, 41)}
         for y, lines in named.items():
             self.assertEqual(tuple(vat.FORMS[y]["lines"][k][0] for k in ("48", "66", "67")), lines, y)
-        self.assertEqual({y: vat.FORMS[y]["lines"]["81"][0] for y in named}, {2023: 12, 2024: 12, 2025: 13, 2026: 13})
-        # what 2026's Anleitung names no line for: taken from 2025, marked
-        self.assertEqual(vat.FORMS[2026].get("assumed"), {"from": 2025, "kz": ("39", "83", "50", "37")})
+        self.assertEqual({y: vat.FORMS[y]["lines"]["81"][0] for y in named}, {2023: 12, 2024: 12, 2025: 13, 2026: 13, 2027: 13})
+        # what the Anleitung names no line for from 2026 on: taken from 2025, marked
+        for y in (2026, 2027):
+            self.assertEqual(vat.FORMS[y].get("assumed"), {"from": 2025, "kz": ("39", "83", "50", "37")})
         self.assertEqual([vat.form(2023)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Sonstige Angaben"] * 2)
         self.assertEqual([vat.form(2024)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Ergänzende Angaben zu §\u00a017 UStG"] * 2)
         for y in (newest + 1, newest + 5, min(vat.FORMS) - 1):
@@ -7511,8 +7582,9 @@ class VatReturn(unittest.TestCase):
         cfg = self.cfg(dict(st or {}, **({"vat_of": marks} if marks else {})))
         rows = self.rows([(i, "kk", d, a, {"cat": self.REPAIR}) for i, d, a in [(999, date(2025, 6, 1), -90000.0)] + txs], cfg)          # (one of the year before: the category's sum stays a cost)
         inv = invoices if invoices is not None else {i: [f["date"] if f else "" for f in fs] for i, fs in ers.items()}
-        r = vat.build_vat(rows, year, vat.settings(cfg, "m"), cfg["tax"].get("vat_rates") or {}, inv, {}, date(2027, 6, 1), marks, einvoices=ers)
+        r = vat.build_vat(rows, year, vat.settings(cfg, "m"), cfg["tax"].get("vat_rates") or {}, inv, {}, date(2027, 6, 1), marks, einvoices=ers, backed=set(ers))
         got = {x["id"]: x for p in r["periods"] for x in p["rows"]}
+        self.assertFalse([i for i, x in got.items() if i in ers and x.get("no_invoice")])          # (it has its invoice)
         return got, round(sum(p["kz"]["66"] for p in r["periods"]), 2), r
 
     def test_input_tax_from_the_electronic_invoice(self):
@@ -7871,6 +7943,9 @@ class VatReturn(unittest.TestCase):
                 mine_ = cfg["tax"].get("vat_of") or {}
                 self.assertEqual(mine_, {k: v for k, v in marks.items() if v in vat.MARKS})       # (junk dropped)
                 rows = self.rows(txs, cfg)
+                papers = [(t[0], ext.choice(["invoice", "document"])) for t in txs if ext.random() < 0.4]
+                backed = vat.with_receipt([t for t, _, _ in rows], papers)
+                self.assertTrue({t.id for t, _, _ in rows if (t.id, "invoice") in papers} <= backed)
                 side = {}
                 for t, what, path in rows:
                     if what == "cat":
@@ -7886,7 +7961,8 @@ class VatReturn(unittest.TestCase):
                             filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"])}
                         elif c < 0.3:
                             filed[p["key"]] = {"at": today.isoformat(), "kz": dict(p["kz"], **{rnd.choice(vat.KZ_SHOWN): 1.5})}
-                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today, marks)
+                    r = vat.build_vat(rows, year, vat.settings(cfg, "m"), chosen, inv, filed, today, marks, backed=backed)
+                    self.assertEqual([p["kz"] for p in r["periods"]], [p["kz"] for p in first["periods"]])       # (a paper missing: said, no figure moved)
                     self.assertEqual(len(r["periods"]), 12 if kw["mode"] == "monthly" else 4)
                     for p in r["periods"]:
                         first_day, last_day, due = (date.fromisoformat(p[k]) for k in ("from", "to", "due"))
@@ -7908,6 +7984,9 @@ class VatReturn(unittest.TestCase):
                         self.assertEqual(p["special"], kw["extension"] and kw["mode"] == "monthly" and p["key"].endswith("-12") and not p["exact"]["39"])
                         self.assertEqual(r["form"], vat.form(year))
                         self.assertEqual(p["no_date"], sum(1 for x in p["rows"] if x["kz"] == "66" and x["by"] == "booking"))
+                        bare = [x for x in p["rows"] if x["kz"] == "66" and x["by"] == "booking" and x["vat"] > 0 and x["id"] not in backed]
+                        self.assertEqual([x["id"] for x in p["rows"] if x.get("no_invoice")], [x["id"] for x in bare])
+                        self.assertEqual(p["no_invoice"], {"count": len(bare), "vat": round(sum(x["vat"] for x in bare), 2)})
                         for x in p["rows"]:
                             self.assertNotIn(x["id"], seen, x)
                             seen[x["id"]] = x
@@ -8973,6 +9052,14 @@ def random_property(rnd: random.Random) -> dict:
     o["sale"] = sale
     if rnd.random() < 0.5:                                  # one of them you (drawn last: the earlier draws as they were)
         o["partners"][rnd.randrange(len(o["partners"]))]["me"] = True
+    # where the inputs come from, as written beside them (a drawing of its own: the contracts above stay the ones every seed had)
+    said = random.Random(int(price) * 31 + horizon)
+    if said.random() < 0.6:
+        o["notes"] = {k: "Quelle %d%s" % (i, said.choice(("", " – Exposé", " =1+1", ' <b>"x"</b>'))) for i, k in enumerate(
+            said.sample(("purchase_price", "transfer_date", "closing_costs.notary", "rent.net_rent_month", "rent.vacancy_percent", "rent.index.kind", "sale.year", "appreciation_percent"), said.randrange(1, 7)))}
+        for x in o["costs"]["items"] + (o.get("loans") or []):
+            if said.random() < 0.5:
+                x["note"] = "Angebot %s" % x["name"]
     return o
 
 
@@ -9093,8 +9180,42 @@ class PropertyCalculations(unittest.TestCase):
                     self.check_sensitivity(realestate, o, r)
                 plan = realestate.planreihen(r)
                 self.assertEqual(sorted(plan["rent"]), [m["month"] for m in M])
-                self.assertEqual([s.name for s in realestate.sheets(r)], ["Eingaben", "Kennzahlen", "Jahre", "Monate"])
+                book = realestate.sheets(r)
+                self.assertEqual([s.name for s in book], ["Eingaben", "Kennzahlen", "Jahre", "Monate"])
+                # the notes beside the inputs: each in the workbook once, beside its input -- and nothing of the calculation with them
+                notes = realestate.notizen(o)
+                self.assertTrue(all(len(x) == 3 for x in book[0].rows), book[0].rows)
+                self.assertEqual(sorted(x[2] for x in book[0].rows if x[2]), sorted(v for _, v in notes))
+                if notes:
+                    bare = copy.deepcopy(o)
+                    bare.pop("notes", None)
+                    for x in (bare["costs"].get("items") or []) + (bare.get("loans") or []):
+                        x.pop("note", None)
+                    self.assertEqual({k: v for k, v in realestate.berechne(bare, TODAY).items() if k != "inputs"}, {k: v for k, v in r.items() if k != "inputs"})
 
+
+    def test_notes_beside_the_inputs(self):
+        """A note names an input, is a short text -- anything else is refused, as any wrong input is; the workbook lists the
+        inputs in words, only those of the kind of rent chosen, each with its note beside it."""
+        import realestate
+        o = {"name": "Parkweg", "kind": "housing", "purchase_price": 400000, "transfer_date": "2026-01", "horizon_years": 10,
+             "rent": {"net_rent_month": 1500, "index": {"kind": "percent", "increase_percent": 2}},
+             "costs": {"increase": "none", "items": [{"name": "Verwaltung", "amount_pa": 600, "note": "Angebot"}, {"name": "", "amount_pa": 60, "note": " "}]},
+             "loans": [{"name": "Bank", "amount": 300000, "interest_percent": 3, "annuity_month": 1500, "note": "Zusage vom Mai"}],
+             "notes": {"purchase_price": " Exposé ", "rent.net_rent_month": "Mietvertrag", "sale.year": ""}}
+        self.assertEqual(realestate.notizen(o), [("purchase_price", "Exposé"), ("rent.net_rent_month", "Mietvertrag"), ("cost item Verwaltung", "Angebot"), ("loan Bank", "Zusage vom Mai")])
+        self.assertEqual([realestate.notizen(x) for x in (None, {}, {"notes": "x", "loans": 3, "costs": None}, {"notes": {"a": 5}})], [[], [], [], []])
+        rows = {x[0]: x[1:] for x in realestate.sheets(realestate.berechne(o, TODAY))[0].rows}
+        self.assertEqual(rows["Kaufpreis"], [400000.0, "Exposé"])
+        self.assertEqual((rows["Art"], rows["Anpassung"], rows["Mietsteigerung %"], rows["Kostensteigerung"]), (["Wohnen", ""], ["feste Steigerung % p.a.", ""], [2.0, ""], ["keine", ""]))
+        self.assertNotIn("VPI-Basis", rows)
+        self.assertEqual((rows["Kostenposten Verwaltung"], rows["Darlehen Bank"][1]), ([600.0, "Angebot"], "Zusage vom Mai"))
+        self.assertTrue("Annuität" in rows["Darlehen Bank"][0] and "monatlich (Bank)" in rows["Darlehen Bank"][0], rows["Darlehen Bank"])
+        for bad in ({"notes": "Exposé"}, {"notes": {"purchase_price": 5}}, {"notes": {"purchase_price": "x" * 301}}, {"notes": {"Kaufpreis €": "x"}}, {"notes": {"a.b.c.d": "x"}},
+                    {"notes": {"k" * n: "x" for n in range(1, 40)} | {"a." + "k" * n: "x" for n in range(1, 41)} | {"b." + "k" * n: "x" for n in range(1, 4)}},
+                    {"loans": [dict(o["loans"][0], note=["x"])]}, {"costs": {"items": [{"name": "V", "amount_pa": 1, "note": "x" * 301}]}}):
+            with self.subTest(bad=str(bad)[:60]), self.assertRaisesRegex(ValueError, "Notiz"):
+                realestate.berechne(dict(o, **bad), TODAY)
 
     def check_sensitivity(self, realestate, o: dict, r: dict) -> None:
         """Its rows only where the contract has the assumption, each step once and in order, the step as given exactly the
