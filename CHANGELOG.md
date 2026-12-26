@@ -1,5 +1,18 @@
 # Änderungen
 
+## 3.18.380 (2026-12-26 02:44)
+- Offen: Kontor weist jetzt auf Zahlungen hin, die aus der Reihe fallen – teurer geworden, doppelt bezahlt, ausgeblieben, ungewöhnlich hoch; Einzelheiten unter Kategorisieren → Auffällig, „In Ordnung“ nimmt sie heraus
+- Offen: Ändert sich eine Miete, nennt Kontor die fällige neue Dauerrechnung
+- Offen: Kontor meldet fünf und mehr Fehlversuche bei der Anmeldung, ein ausgeschaltetes FileVault, eine fehlende Sicherung und ein lange unbenutztes iPhone, das noch ändern darf – „Das war ich“ unter Einstellungen → Zugang nimmt Fehlversuche weg
+- Mieter: Mieten, die zu keinem Mietvertrag gehören, stehen jetzt oben – mit einem Klick dem Mieter zuordnen; Rückstand als Zeitraum statt als lange Monatsliste
+- Umsatzsteuer: Kontor sagt, zu welchen Ausgaben mit Vorsteuer noch die Rechnung fehlt – in der Voranmeldung, unter „Offen“ und bei der Immobilie unter Dokumente; das Formular 2027 ist hinterlegt
+- Nebenkosten: Eine Abrechnung mit Umsatzsteuer ist jetzt zugleich eine E-Rechnung (ZUGFeRD) – dem Mieter die Datei selbst schicken; fehlt etwas dafür, steht es vor dem Erstellen da
+- KI-Assistent: Hängt das Modell, merkt Kontor es nach wenigen Minuten, startet es neu und stellt die Frage noch einmal; fällt es mitten in der Antwort aus, sagt Kontor es
+- KI-Assistent: Am iPhone lässt sich eine Stelle der Seite zeigen – Fadenkreuz neben „+“ antippen, dann die Zahl, Zeile oder Grafik, um die es geht; sie steht als Bezug vor deiner Frage
+- MoneyMoney: Beträge und Empfänger einer Buchung stehen nicht mehr kurz in der Prozessliste des Macs
+- Investitionen: In der Kalkulation lässt sich zu jeder Eingabe notieren, woher sie kommt (✎ neben dem Feld) – auch im Vergleich und in der Excel-Datei, die jetzt alle Eingaben in Worten nennt; nach einem Wechsel des Bereichs steht immer das Ergebnis des neuen
+- Belege: Mit Trinkgeld liest Kontor den bezahlten Betrag (Summe 40, Trinkgeld 5, bezahlt 45), so passt der Beleg zur Buchung; Rückgeld mit Minus davor verhindert nicht mehr, dass die Summe erkannt wird
+
 ## 3.18.379 (2026-12-26 02:21)
 - Buchhaltung: Die Auswahl der Gesellschaft hat einen Tooltip
 

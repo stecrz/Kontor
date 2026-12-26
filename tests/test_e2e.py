@@ -7047,7 +7047,9 @@ class DemoTests(_AppBase):
         self.assertIsNone(self.app.demo_box.app)
         self.assertEqual(len(self.app.sessions._fails.get("127.0.0.1", [])), 2)                # counted like any failed sign-in
         self.assertEqual(self.call("/api/demo", {})[0], 401)                                    # (no other way: not signed in)
-        d = self._demo()
+        with mock.patch.object(self.app.tries, "opened", wraps=self.app.tries.opened) as opened:
+            d = self._demo()
+        self.assertEqual(opened.call_count, 1)                                                  # (this sign-in opens the data too: the wrong ones before it are kept)
         self.assertTrue(self.call("/api/session")[1]["demo"])
         self.assertFalse(self.app.sessions.active())                                           # no session of the real Kontor came from it
         self.call("/api/lock", {}); self.csrf = None
@@ -8914,6 +8916,37 @@ class FeatureTests(_AppBase):
         code, r = self.call("/api/config", {"config": cfg}, method="PUT")
         self.assertEqual(code, 200, r)
         self.assertNotIn(gone, r["config"]["balance"]["roles"]); self.assertNotIn(gone, r["config"]["balance"]["history_source"])
+
+    def test_payments_that_stand_out_by_the_service(self):
+        """A bill paid twice from two accounts of the private area (made up): in the list with both payments, in the tab's number and
+        under "Offen" (there without them); "In Ordnung" only for one shown -- whatever else is sent leaves the settings as they were;
+        an area not ticked under Kategorisieren says nothing; a backup with it is read back, a damaged one refused; nothing is
+        written to MoneyMoney."""
+        for acct, day in (("priv.giro", date(2026, 10, 20)), ("priv.tr", date(2026, 10, 27))):
+            MockBridge.state["txs"].append(F.tx(acct, day, -640.0, "Malerbetrieb Muster", "Rechnung 77-120934"))
+        self.login(); self.run_and_wait()
+        code, r = self.call("/api/categories/doubts"); self.assertEqual(code, 200)
+        [f] = r["payments"]
+        self.assertEqual((f["kind"], f["name"], f["amount"], [x["amount"] for x in f["transactions"]], f["accounts"]),
+                         ("twice", "Malerbetrieb Muster", 640.0, [-640.0, -640.0], ["Broker Giro", "Hausbank Giro"]))
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["doubts"], r["groups_total"] + 1)
+        hint = self.call("/api/reminders")[1]["payments"]
+        self.assertEqual(([x["key"] for x in hint], "transactions" in hint[0], "ids" in hint[0]), ([f["key"]], False, False))
+        for bad in (["x"], [None, 7, {}], "x", {}, []):
+            self.assertEqual(self.call("/api/categories/doubts", {"payments_ok": bad})[0], 200)
+            self.assertNotIn("payment_ok", categorize.load(self.store))
+        cfg = copy.deepcopy(self.app.config); cfg["assign_without"] = [b["id"] for b in cfg["areas"] if b["id"] == f["area"]]; self.app.save_config(cfg)
+        self.assertEqual(self.call("/api/categories/doubts")[1]["payments"], [])
+        cfg["assign_without"] = []; self.app.save_config(cfg)
+        self.assertEqual(self.call("/api/categories/doubts", {"payments_ok": [f["key"]]})[0], 200)
+        self.assertEqual(self.call("/api/categories/doubts")[1]["payments"], []); self.assertEqual(self.call("/api/reminders")[1]["payments"], [])
+        kat = categorize.load(self.store)
+        self.assertEqual(kat["payment_ok"], {f["key"]: "2026-11-04"})
+        from service import _categories_form
+        self.assertTrue(_categories_form(kat))
+        for bad in ([f["key"]], {f["key"]: 1}, {str(i): "" for i in range(categorize.DOUBT_OK_MAX + 1)}):
+            self.assertFalse(_categories_form(dict(kat, payment_ok=bad)))
+        self.assertFalse([w for b in MockBridge.instances for w in b.written if w[0] == "set"])
 
     def test_categories_that_make_no_sense_and_fine_as_is(self):
         """Auffällig: one "Miete" among bakery purchases shows up (counted in the tab of Offen); "Passt so" takes it out while it
@@ -11511,6 +11544,17 @@ class BrowserTest(unittest.TestCase):
                 pg.fill("input[data-p='costs.items.0.name']", "Verwaltung"); pg.fill("input[data-p='costs.items.0.amount_pa']", "1200")
                 pg.click(".im-kp-del[data-i='1']"); pg.wait_for_selector("#im-kposten .row[data-kp='1']", state="detached")
                 pg.fill("input[data-p='sale.year']", "2034"); pg.select_option("select[data-p='sale.tax_rule']", "always")
+                # where an input comes from: ✎ opens a line under its field; Enter keeps it, Escape leaves it as it was, emptied it goes
+                note = lambda key: "#main [data-nf='%s']" % key
+                for key, text in (("purchase_price", "Exposé vom Mai"), ("costs.items.0", "Angebot der Verwaltung"), ("rent.net_rent_month", "Schätzung")):
+                    pg.click(note(key) + " .im-note"); pg.wait_for_selector(note(key) + " .im-note-i:focus"); pg.keyboard.type(text); pg.keyboard.press("Enter")
+                    self.assertEqual(pg.inner_text(note(key) + " .im-note-t"), text)
+                self.assertTrue(pg.evaluate("document.activeElement.classList.contains('im-note')"))          # (the keyboard goes on from its ✎)
+                pg.click(note("purchase_price") + " .im-note-t"); pg.keyboard.type("falsch"); pg.keyboard.press("Escape")
+                self.assertEqual(pg.inner_text(note("purchase_price") + " .im-note-t"), "Exposé vom Mai")
+                pg.click(note("rent.net_rent_month") + " .im-note"); pg.fill(note("rent.net_rent_month") + " .im-note-i", ""); pg.click("#im-calc")          # (left with a click elsewhere)
+                self.assertIsNone(pg.query_selector(note("rent.net_rent_month") + " :is(.im-note-t, .im-note-i)"))
+                pg.fill(".loan-box input[data-p='loans.0.note']", "Zusage der Bank")
                 pg.click("#im-calc")
                 until(pg, "(document.querySelector('#im-result') || {}).innerText?.includes('Kaufpreisfaktor')")
                 until(pg, "(document.querySelector('[data-ex=\"properties.calc.returns\"]') || {}).innerText?.includes('Erlös Verkauf 2034')")
@@ -11523,7 +11567,8 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(250)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["purchase_price"], 1500000)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["amount"], 1200000)
-                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200}], "always"))
+                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200, "note": "Angebot der Verwaltung"}], "always"))
+                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["notes"], cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["note"]), ({"purchase_price": "Exposé vom Mai"}, "Zusage der Bank"))
                 # (on the page too, not only in the file: the settings put back below are the page's -- on a slow machine they came
                 # without the price just saved, and the comparison further down showed 0 €)
                 until(pg, "(((S.CFG.real_estate || [])[0] || {}).calcs || []).some(k => (k.inputs || {}).purchase_price === 1500000)")
@@ -11553,6 +11598,8 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(heads[2].startswith("Variante") and "ungespeichert" in heads[2], heads)
                 price = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Kaufpreis')")
                 self.assertEqual(price, ["Kaufpreis", "1.500.000 €", "1.650.000 €"])
+                self.assertEqual(pg.eval_on_selector_all(".im-cmp tbody td.tipped.num", "a => a.map(x => [x.innerText.trim(), x.dataset.tip])"),          # (the note went with the copy)
+                                 [["1.500.000 €", "Exposé vom Mai"], ["1.650.000 €", "Exposé vom Mai"]])
                 # the assumptions as the calculation read them: an appreciation left empty is its default, as in the sensitivity
                 num = lambda x: float(x.replace("%", "").replace("\u00a0", "").strip().replace(".", "").replace(",", "."))
                 ap = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Wertentwicklung p. a.')")
@@ -15856,12 +15903,13 @@ class PageLogicBrowserTest(unittest.TestCase):
     money it takes none, an area whose planning failed shows why and the way out, two accounts of one name are two rows; the
     filter "as counted" goes with its category; a chart drawn again keeps its tooltips' places."""
 
-    def _open(self, state=None):
+    def _open(self, state=None, txs=()):
         d = tempfile.mkdtemp(prefix="kontor-pages-")
         store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
         if state is not None:
             store.save("state.json", dict(state))
         reset_mock(); patch_today()
+        MockBridge.state["txs"].extend(txs)
         app = App(store, d, bridge_factory=MockBridge)
         app.do_run(False, True)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
@@ -16697,11 +16745,15 @@ class PageLogicBrowserTest(unittest.TestCase):
                                "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
         store.save("config.json", cfg)
         reset_mock(); patch_today()
+        for mo in (8, 9, 10):                              # (someone who rents a parking space there: a payer of no lease)
+            MockBridge.state["txs"].append(F.tx("ga.kk", date(2026, mo, 3), 60.0, "Gerda Beispiel", "Stellplatz 4", "Vermietung\\Parkweg\\Mieteinnahmen", counter_iban="DE02100100100006820102"))
         app = App(store, d, bridge_factory=MockBridge)
         app.do_run(False, True)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        loose = "[...document.querySelectorAll('.ls-lo')].map(x => [x.querySelector('.ls-lo-who').textContent, x.querySelector('.ls-lo-n').textContent, x.querySelector('.ls-lo-sum').textContent])"
+        gerda = ["Gerda Beispiel DE02100100100006820102", "3 Eingänge · zuletzt 03.10.2026", "60,00 €"]
         lease = lambda: (app.config["real_estate"][0].get("leases") or [None])[0]
         try:
             with sync_playwright() as p:
@@ -16729,9 +16781,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                 until(pg, "S.CFG.real_estate[0].leases[0].start === '2026-01' && !document.querySelector('.ls-err .error')", seconds=20)
                 pg.fill(f("rents.0.net"), "9500"); pg.dispatch_event(f("rents.0.net"), "change")
                 until(pg, "S.CFG.real_estate[0].leases[0].rents[0].net === 9500", seconds=20)
+                # rent no lease claims: the tenant's own and the parking space's, each by its payer
+                until(pg, "document.querySelectorAll('.ls-lo').length === 2", seconds=20)
+                got = pg.evaluate(loose); self.assertIn(gerda, got); self.assertEqual([x[2] for x in got if x != gerda], ["9.500,00 €"])
                 pg.click(".ls-payer-add"); pg.wait_for_selector(f("payers.0.name"))
                 pg.fill(f("payers.0.name"), "Mieter"); pg.dispatch_event(f("payers.0.name"), "change")
                 until(pg, "(S.CFG.real_estate[0].leases[0].payers || []).length === 1", seconds=20)
+                until(pg, "document.querySelectorAll('.ls-lo').length === 1", seconds=20)
+                self.assertEqual(pg.evaluate(loose), [gerda])
                 # Soll/Ist of 2026 (January to November): the tenant's 9,500 € on the 5th of each month into the partnership's account
                 until(pg, "((S.DATA.leases || {}).o1 || [])[0] && S.DATA.leases.o1[0].year.paid === 104500", seconds=30)
                 self.assertEqual(pg.evaluate("S.DATA.leases.o1[0].year"), {"due": 104500, "paid": 104500, "open": 0})
@@ -16750,15 +16807,29 @@ class PageLogicBrowserTest(unittest.TestCase):
                 item = pg.locator(".ov-todo-i", has_text="Miete kann oder muss angepasst werden")
                 self.assertEqual(item.inner_text().replace("›", "").strip(), "1 Mietvertrag: Miete kann oder muss angepasst werden")
                 self.assertEqual(item.get_attribute("href"), "#properties/o1?tab=leases")
+                other = pg.locator(".ov-todo-i", has_text="Miete ohne Mietvertrag")
+                self.assertEqual((other.inner_text().replace("›", "").strip(), other.get_attribute("href")), ("Miete ohne Mietvertrag: Gerda Beispiel – zuordnen", "#properties/o1?tab=leases"))
                 item.click(); pg.wait_for_selector("[data-ex='properties.leases.hints'] .ls-apply[data-what='index']")
                 pg.click(".ls-apply[data-what='index']")
                 until(pg, "S.CFG.real_estate[0].leases[0].rents.length === 2", seconds=20)
                 last = lease()["rents"][-1]
                 self.assertEqual((last["from"], last["reason"], last["net"], last["index_month"]), ("2027-01", "index", ix["new_net"], ix["index_month"]))
                 until(pg, "!((S.DATA.leases.o1[0].index || {}).reached) && !document.querySelector('.ls-apply')", seconds=30)
+                # the parking space's payer: a new lease begun with them -- then given to the tenant's instead
+                pg.select_option(".ls-lo-to", "+")
+                until(pg, "(S.CFG.real_estate[0].leases || []).length === 2 && !document.querySelector('.ls-lo') && !!document.querySelector('.ls-edit-box')", seconds=20)
+                new = app.config["real_estate"][0]["leases"][1]
+                self.assertEqual((new["tenant"], new["start"], new["payers"], new["rents"][0]["net"]), ("Gerda Beispiel", "2026-08", [{"iban": "DE02100100100006820102", "name": ""}], 0.0))
+                until(pg, "S.DATA.leases.o1.length === 2 && S.DATA.leases.o1[1].credit === 180", seconds=20)
+                pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ls-card[data-ls='%s'] .ls-del" % new["id"])
+                until(pg, "(S.CFG.real_estate[0].leases || []).length === 1 && document.querySelectorAll('.ls-lo').length === 1", seconds=20)
+                pg.select_option(".ls-lo-to", lid)
+                until(pg, "(S.CFG.real_estate[0].leases[0].payers || []).length === 2 && !document.querySelector('.ls-lo')", seconds=20)
+                self.assertEqual(lease()["payers"], [{"iban": "", "name": "Mieter"}, {"iban": "DE02100100100006820102", "name": ""}])
                 # deleted after asking: gone from Kontor
                 pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ls-del")
                 until(pg, "(S.CFG.real_estate[0].leases || []).length === 0", seconds=20)
+                self.assertFalse(pg.evaluate("!!document.querySelector('.ls-loose')"))          # (no lease at all: nothing said)
                 self.assertEqual(app.config["real_estate"][0]["leases"], [])
                 self.assertEqual(errors, [])
                 b.close()
@@ -18099,6 +18170,11 @@ class PageLogicBrowserTest(unittest.TestCase):
                                  {"from": "2026-12", "utilities": 112.0, "net": 9300.0, "reason": "utilities"})
                 # made only by holding the button
                 pg.wait_for_selector(".nk-make")
+                # free of tax: no word of an e-invoice; with VAT it is said, or what is missing for it
+                self.assertNotIn("E-Rechnung", pg.inner_text("#nk-root"))
+                said = pg.evaluate("""() => [[], ['address']].map(e => { const d = document.createElement('div');
+                    d.innerHTML = nkLetter(immoOf('o1'), NK.st, Object.assign({}, NK.st.leases[0], {e_invoice: e})); return d.textContent; })""")
+                self.assertIn("zugleich die E-Rechnung", said[0]); self.assertRegex(said[1], "nicht als E-Rechnung: die Anschrift des Mieters")
                 pg.click(".nk-make"); pg.wait_for_timeout(300)
                 self.assertEqual(app.letters_issued(), [])
                 pg.click(".nk-make", delay=HELD)
@@ -19949,6 +20025,7 @@ class LockEmptiesTest(unittest.TestCase):
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
+        "the bar of pointing at the page (Kontor's own words): taken away with the sign-in page (showLogin)": "PT",
         "per element of the page, gone with it (the overview's grid watched for its width, what stands above a table with pinned names for its height)": "STACK_ORD KEY_SEEN OV_RO NAMES_PX"}.items() for n in names.split()}
     # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
     KEEP = {"S": ["csrf", "bye", "tab", "sub", "area", "steuerEnt", "mode", "plan", "real", "realB", "all", "alleB", "proposal", "cfEbene", "planEbene", "cfZeit", "cfVon", "cfBis", "cfPieArt",
@@ -21137,11 +21214,261 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     pg.uncheck("#e-rem-" + kind); stored(pg, lambda: app.config["reminders"][kind] is False)
                     pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
                     self.assertFalse([x for x in pg.evaluate(lines) if word in x], word)
-                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True})
+                self.assertEqual(app.config["reminders"], {"vat": False, "fixed_rate": False, "cash": True, "payments": True, "rent_invoice": True, "safety": True})
                 ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url + "#settings"); self._sign_in(ph); ph.wait_for_selector("#e-rem-cash"); quiet(ph)
                 self.assertEqual(ph.evaluate("[document.documentElement.scrollWidth <= innerWidth + 1, document.querySelector('#e-rem-vat').checked, document.querySelector('#e-rem-cash').checked]"), [True, False, True])
                 self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_state_of_safety(self):
+        """Wrong sign-ins before the right one, FileVault off, nothing backed up (made up): a line each under "Offen", the first with "Das war
+        ich" on Einstellungen → Zugang; on another device only the first; a backup made and the switch take the others away."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import safety
+        import service
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', '').trim()).filter(x => /Fehlversuch|FileVault|Sicherung bekannt/.test(x))"
+        try:
+            with sync_playwright() as p, mock.patch.object(safety, "LEAST", 3):
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual(pg.evaluate(lines), [])
+                for _ in range(3):
+                    app.sessions.fail("127.0.0.1")
+                    app.sessions.fail("100.64.0.9")
+                app.sessions.clear_fails("127.0.0.1"); app.sessions.clear_fails("100.64.0.9")
+                self.assertEqual({k: len(v["times"]) for k, v in store.load("safety.json", {})["tries"].items()}, {"mac": 3, "away": 3})
+                app._mac_safety = (time.time(), {"filevault": "off", "destination": False, "time_machine": "backed_up"})
+                pg.reload(); until(pg, "(%s).length === 4" % lines, seconds=20)
+                got = pg.evaluate(lines)
+                self.assertRegex(got[0], r"^3 Fehlversuche bei der Anmeldung am Mac, zuletzt \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr$")
+                self.assertRegex(got[1], r"^3 Fehlversuche bei der Anmeldung von anderen Geräten, zuletzt ")
+                self.assertEqual(got[2:], ["FileVault ist aus – die Festplatte dieses Macs ist nicht mit deinem Passwort geschützt", "Keine aktuelle Sicherung bekannt: Time Machine hat kein Ziel"])
+                self.assertEqual([x["kind"] for x in service.safety_of(app, False)], ["tries", "tries"])
+                pg.click(".ov-todo-i:has-text('Fehlversuche')"); pg.wait_for_selector("[data-saf-mine]"); quiet(pg)
+                self.assertIn("3 Fehlversuche", pg.inner_text(".saf-tries"))
+                # one line each; one more since the page was shown stays (too few to tell again), the other line stays as it is
+                app.sessions.fail("127.0.0.1"); app.sessions.clear_fails("127.0.0.1")
+                pg.click(".saf-tries:has-text('am Mac') button.small"); until(pg, "document.querySelectorAll('.saf-tries').length === 1 && !!document.querySelector('#e-sperre')"); quiet(pg)
+                self.assertEqual((len(app.tries._rows["mac"]), list(store.load("safety.json", {})["tries"])), (1, ["away"]))
+                pg.click("[data-saf-mine]"); until(pg, "!document.querySelector('.saf-tries') && !!document.querySelector('#e-sperre')"); quiet(pg)
+                self.assertEqual(pg.evaluate("api('/api/safety/mine', {away: 'x'}).then(() => 200, e => e.status)"), 400)
+                # the day cannot be written: the backup is made all the same
+                with mock.patch.object(app.store, "update", side_effect=OSError("disk full")):
+                    self.assertTrue(pg.evaluate("api('/api/backup', {password: 'ein erfundenes Passwort'})"))
+                self.assertIsNone(store.load("safety.json", {}).get("backup"))
+                pg.evaluate("api('/api/backup', {password: 'ein erfundenes Passwort'})")
+                self.assertEqual(store.load("safety.json", {}).get("backup"), service.date.today().isoformat())
+                pg.goto(url + "#overview"); until(pg, "(%s).length === 1" % lines, seconds=20)
+                pg.click(".ov-todo-i:has-text('FileVault')"); until(pg, "location.hash === '#help/reminders'")
+                pg.goto(url + "#settings"); pg.wait_for_selector("#e-rem-safety"); quiet(pg)
+                pg.uncheck("#e-rem-safety"); stored(pg, lambda: app.config["reminders"]["safety"] is False)
+                self.assertEqual((service.safety_of(app, True), errors), ([], []))
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_input_tax_without_an_invoice(self):
+        """An expense whose input tax has no invoice in Kontor (made up; today: 04.11.2026): said on the VAT return of its month with
+        the payments behind "Anzeigen", at its property under Dokumente and under "Offen" while the return is due -- there only where
+        the area's invoices are kept in Kontor at all; one put away under Umsätze & Belege is gone from each. No figure moves by it."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        cat = "Vermietung\\Parkweg\\Reparatur"
+        more = [F.tx("ga.kk", date(2026, 10, 12), -1190.0, "Glaserei Probe", "Rechnung 77", cat), F.tx("ga.kk", date(2026, 10, 14), -238.0, "Malerin Muster", "Rechnung 12", cat),
+                F.tx("ga.kk", date(2026, 10, 15), -119.0, "Elektro Beispiel", "Rechnung 5", cat)]
+        d, store, app, srv = self._open(ALL_NEW, more)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, ids = F.uid("ga"), [t["id"] for t in more]
+        cfg = copy.deepcopy(app.config)
+        cfg["tax"] = dict(cfg.get("tax") or {}, vat={ga: {"mode": "monthly", "basis": "soll", "extension": False}},
+                          vat_rates={"Vermietung / Parkweg / Reparatur": "in:19"})
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": ga, "category": "Vermietung\\Parkweg", "calcs": []}]
+        app.save_config(cfg)
+        paper = lambda n, day=None: {"id": "r%d" % n, "path": "2026/r%d.pdf" % n, "tx_id": ids[n], "kind": "invoice", "invoice_date": day, "added": "2026-10-20"}
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', '')).filter(x => x.includes('Rechnung ('))"
+        notes = "[...document.querySelectorAll('#st-vat .note, .im-bare .note')].map(a => a.textContent).filter(x => x.includes('Rechnung')).map(x => x.replace(/ ?\\?$/, ''))"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual(pg.evaluate(lines), [])                     # (no invoice of the area in Kontor at all: not kept here)
+                store.save("receipts.json", {"entry_list": [paper(0)]})
+                see = "#tax/vat?area=%s&period=2026-10" % ga
+                pg.goto(url + see); pg.wait_for_selector("#st-vat .ust-bare", timeout=15000); quiet(pg)
+                self.assertIn("57,00 € Vorsteuer", pg.evaluate(notes)[0]); self.assertIn("Zu 2 Ausgaben liegt keine Rechnung in Kontor", pg.evaluate(notes)[0])
+                self.assertIn("1 Ausgabe ohne Rechnungsdatum", pg.evaluate(notes)[1])
+                k66 = pg.get_attribute('#st-vat .ust-kz button.ust-copy[data-kz="66"]', "data-v"); self.assertEqual(k66, "247,00")
+                pg.click("#st-vat .ust-bare"); pg.wait_for_selector("#drawer.open .dr-tx tbody tr")
+                self.assertIn("Ohne Rechnung: Oktober 2026", pg.inner_text("#drawer h2"))
+                got = pg.inner_text("#drawer .dr-tx"); self.assertIn("Malerin Muster", got); self.assertIn("Elektro Beispiel", got); self.assertNotIn("Glaserei", got)
+                pg.goto(url + "#properties/o1?tab=documents"); pg.wait_for_selector(".im-bare .note"); quiet(pg)
+                self.assertIn("Zu 2 Ausgaben liegt keine Rechnung in Kontor – 57,00 € Vorsteuer.", pg.evaluate(notes)[0])
+                pg.goto(url + "#overview"); until(pg, "(%s).length === 1" % lines, seconds=20)
+                self.assertEqual(pg.evaluate(lines)[0].strip(), "Umsatzsteuer Alpha GbR: Zu 2 Ausgaben fehlt die Rechnung (57,00 € Vorsteuer)")
+                # the invoices put away: nothing said any more, the figure as before
+                store.save("receipts.json", {"entry_list": [paper(0, "2026-10-10"), paper(1, "2026-10-10"), paper(2, "2026-10-10")]})
+                pg.reload(); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual(pg.evaluate(lines), [])
+                pg.goto(url + see); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                self.assertEqual((pg.evaluate(notes), pg.get_attribute('#st-vat .ust-kz button.ust-copy[data-kz="66"]', "data-v")), ([], k66))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_payments_that_stand_out_and_a_rent_invoice_due(self):
+        """What Kontor points out about payments (made up; today: 04.11.2026): under "Offen" one line -- a single one said as it is,
+        several by their number --, on Kategorisieren → Auffällig each with what is wrong, its bookings behind "Umsätze ▾"; "In Ordnung"
+        takes one away for good, the last one its part of the page; the tab counts them; from the iPhone nothing is cut. And a lease
+        whose Dauermietrechnung no longer holds -- named only where Kontor made one before; the line leads to its leases. Each kind
+        switched off under Einstellungen → Allgemein."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import payments
+        D, more = date(2026, 11, 2), []
+        for i in range(6):
+            more.append(F.tx("priv.giro", payments.add_months(D, -i), -59.9 if i else -74.9, "Telefon Sonnenfunk", "Anschluss %02d" % (11 - i), "Wohnen\\Miete"))
+        for day in (date(2026, 10, 21), D):
+            more.append(F.tx("priv.giro", day, -1284.5, "Dachdecker Probe", "Rechnung 2026-20889", "Wohnen\\Miete"))
+        for i in range(1, 8):
+            more.append(F.tx("ga.kk", payments.add_months(date(2026, 11, 1), -i - 1), 890.0, "Pächterin Muster", "Pacht", "Einnahmen\\Miete"))
+        d, store, app, srv = self._open(ALL_NEW, more)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga = F.uid("ga")
+        lease = {"id": "l1", "tenant": "Bäckerei Probe", "units": [{"name": "Laden", "kind": "commercial", "area_sqm": 80}], "start": "2020-01", "vat": "taxable",
+                 "rents": [{"from": "2020-01", "net": 1000}, {"from": "2026-11", "net": 1100}], "payers": [{"name": "Bäckerei Probe"}]}
+        cfg = copy.deepcopy(app.config)
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": ga, "calcs": [], "leases": [lease]}]
+        cfg["assign_without"] = []                        # (every area ticked under Kategorisieren: before you choose, the private one)
+        app.save_config(cfg)
+        lines = "[...document.querySelectorAll('.ov-todo-i')].map(a => a.textContent.replace('›', ''))"
+        said = "[...document.querySelectorAll('.kp-group')].map(g => [g.querySelector('.kz-hname').textContent, g.querySelector('.kz-count').textContent, g.querySelector('.kd-c').textContent.replace(/\\u00a0/g, ' ')])"
+        rose = ["Telefon Sonnenfunk", "teurer", "74,90 € statt 59,90 € im Monat seit 02.11.2026 – 180,00 € mehr im Jahr"]
+        twice = ["Dachdecker Probe", "doppelt?", "zweimal 1.284,50 € mit gleichem Verwendungszweck: 21.10.2026 und 02.11.2026"]
+        gone = ["Pächterin Muster", "ausgeblieben", "890,00 € kamen bisher jeden Monat, zuletzt am 01.09.2026 – erwartet um den 01.10.2026"]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                mine = lambda: [x for x in pg.evaluate(lines) if "Zahlung" in x and "Miete" not in x or "Dauerrechnung" in x or "Pächterin" in x]
+                self.assertEqual(mine(), ["3 Zahlungen fallen auf – ansehen"])          # (no Dauerrechnung from Kontor yet: nothing said of it)
+                pg.click(".ov-todo-i:has-text('Zahlungen fallen auf')"); pg.wait_for_selector(".kp-group"); quiet(pg)
+                self.assertEqual(pg.evaluate("location.hash"), "#categories/doubts")
+                self.assertEqual(pg.evaluate(said), [twice, rose, gone])
+                count = lambda: int(re.search(r"Auffällig(?: \((\d+)\))?", pg.inner_text("#main .tabs")).group(1) or 0)
+                other = len(pg.query_selector_all(".kd-group")); self.assertEqual(count(), 3 + other)
+                pg.click(".kp-group:has-text('Dachdecker') .kp-toggle"); pg.wait_for_selector(".kp-group .kz-tx tbody tr"); quiet(pg)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.kp-group .kz-tx tbody tr')].map(r => [r.cells[0].textContent, r.cells[3].textContent])"),
+                                 [["02.11.2026", "-1.284,50"], ["21.10.2026", "-1.284,50"]])
+                pg.click(".kp-group .kz-tx tbody tr"); pg.wait_for_selector("#drawer.open"); pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)", state="attached")
+                pg.click(".kp-group:has-text('Dachdecker') .kp-ok"); until(pg, "document.querySelectorAll('.kp-group').length === 2"); quiet(pg)
+                self.assertEqual((pg.evaluate(said), count()), ([rose, gone], 2 + other))
+                self.assertEqual(len(categorize.load(store)["payment_ok"]), 1)
+                pg.click(".kp-group:has-text('Pächterin') .kp-ok"); until(pg, "document.querySelectorAll('.kp-group').length === 1"); quiet(pg)
+                pg.reload(); pg.wait_for_selector(".kp-group"); quiet(pg); self.assertEqual(pg.evaluate(said), [rose])          # (for good)
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual([x.replace("\u00a0", " ") for x in pg.evaluate(lines) if "Sonnenfunk" in x], ["Telefon Sonnenfunk: " + rose[2]])
+                # a rent invoice Kontor made for the rent before: a new one is due since the rent rose
+                store.save("letters.json", dict(store.load("letters.json", None) or {}, issued=[{"id": "x1", "kind": "rent_invoice", "area": ga, "property": "o1", "lease": "l1",
+                           "tenant": "Bäckerei Probe", "number": "R-1", "date": "2026-01-02", "month": "2026-01", "net": 1000.0, "vat": 190.0, "gross": 1190.0, "rate": 19}]))
+                pg.reload(); pg.wait_for_selector(".ov-todo-i"); quiet(pg)
+                self.assertEqual([x for x in pg.evaluate(lines) if "Dauerrechnung" in x], ["Neue Dauerrechnung ab Nov 26: Bäckerei Probe"])
+                pg.click(".ov-todo-i:has-text('Dauerrechnung')"); pg.wait_for_selector("[data-ex^='properties.lease']"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.tab, S.sub, IM.tab]"), ["properties", "o1", "leases"])
+                # the iPhone: the same, nothing cut; the last one fine: its part of the page is gone
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url + "#categories/doubts"); self._sign_in(ph); ph.wait_for_selector(".kp-group"); quiet(ph)
+                self.assertEqual(ph.evaluate("document.querySelectorAll('#main .note, #main .card').length"), 0)          # (no category in doubt: nothing said of them)
+                self.assertEqual(ph.evaluate(said), [rose])
+                self.assertEqual(ph.evaluate("""(() => { const g = document.querySelector('.kp-group'), r = g.getBoundingClientRect(), inside = e => { const q = e.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1 && e.scrollWidth <= e.clientWidth + 1; };
+                  return [document.documentElement.scrollWidth <= innerWidth + 1, [...g.querySelectorAll('.kp-ok, .kd-c, .kz-count, .kz-sum, .kz-hname')].filter(e => !inside(e)).map(e => e.className)]; })()"""), [True, []])
+                ph.click(".kp-ok"); until(ph, "!document.querySelector('.kp-group, .kp-h')"); quiet(ph)
+                self.assertIn("Nichts Auffälliges", ph.inner_text("#main"))
+                # switched off: neither line, neither the part of the page
+                app._unusual = None
+                store.save("categories.json", dict(categorize.load(store), payment_ok={}))
+                pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#e-rem-payments"); quiet(pg)
+                for k in ("payments", "rent_invoice"):
+                    self.assertTrue(pg.is_checked("#e-rem-" + k)); pg.uncheck("#e-rem-" + k); stored(pg, lambda: app.config["reminders"][k] is False)
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-grid"); quiet(pg)
+                # (the hint is gone; its day stays a date like any other -- as with a VAT return)
+                self.assertEqual([x for x in pg.evaluate(lines) if "Sonnenfunk" in x or "fallen auf" in x or "Dauerrechnung" in x], ["Nov 26Dauerrechnung erneuern · Parkweg"])
+                pg.evaluate("location.hash = '#categories/doubts'"); pg.wait_for_selector("#main .tabs"); quiet(pg)
+                self.assertEqual(pg.query_selector_all(".kp-group, .kp-h"), [])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_a_calculation_overtaken_by_a_change(self):
+        """A property's calculation still under way while its area changes: its answer comes after the change and is dropped -- the
+        result shown is the new area's, with its partners. (The old one stayed otherwise: with a result there, nothing asks for it
+        anew.) The same when something else is entered while the area is still being saved (Face ID, a slow line); and an area that
+        could not be saved leaves the result as it was -- never "Berechnung läuft …" for good."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        cfg = copy.deepcopy(app.config)
+        area = next(a for a in cfg["areas"] if a["name"] == "Alpha GbR")
+        area["partners"] = [{"name": "Ich", "share_percent": 40, "tax_rate_percent": 42, "me": True}, {"name": "Bert", "share_percent": 60, "tax_rate_percent": None}]
+        import realestate
+        inputs = realestate.normalize({"name": "Parkweg", "transfer_date": "2026-01-01", "purchase_price": 500000, "partners_from_area": True})
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("priv"), "calcs": [{"id": "k1", "name": "Basis", "active": True, "inputs": inputs}]}]
+        app.save_config(cfg)
+        shown = "(IM.res && IM.res.inputs.partners.map(g => g.name).join())"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.goto(url + "#properties/o1?tab=calc"); until(pg, "!!IM.res"); quiet(pg)
+                # one answer kept back by hand: asked for the old area, given out only while the new one is being saved
+                pg.evaluate("""() => { const real = window.fetch; window.held = null; window.asked = 0;
+                    window.fetch = async (u, o) => { const r = await real(u, o);
+                      if (String(u).includes('/api/properties/calculate') && ++window.asked === 1) await new Promise(ok => { window.held = ok; });
+                      return r; }; }""")
+                pg.evaluate("void immoCalc()"); until(pg, "!!window.held")
+                pg.evaluate("""() => { const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o);
+                      if (String(u).endsWith('/api/properties') && window.held) { window.held(); window.held = null; await new Promise(ok => setTimeout(ok, 300)); }
+                      return r; }; }""")
+                pg.select_option("#im-bereich", label="Alpha GbR"); pg.wait_for_selector("#im-ges.im-ges-ro")
+                until(pg, shown + " === 'Ich,Bert'"); quiet(pg)
+                self.assertEqual((pg.evaluate(shown), pg.evaluate("window.asked"), errors), ("Ich,Bert", 2, []))
+                # the area refused while a calculation is under way: the result stands, nothing hangs
+                pg.evaluate("""() => { const real = window.fetch; window.lets = null; window.refuse = true;
+                    window.fetch = async (u, o) => {
+                      if (String(u).endsWith('/api/properties') && window.refuse) return new Response(JSON.stringify({error: 'nein'}), {status: 400, headers: {'Content-Type': 'application/json'}});
+                      if (String(u).endsWith('/api/properties') && window.slowly) await new Promise(ok => { window.lets = ok; });
+                      return real(u, o); }; IM.res = null; void immoCalc(); }""")
+                pg.select_option("#im-bereich", label="Privat"); until(pg, "document.body.textContent.includes('nein')"); until(pg, shown + " === 'Ich,Bert'"); quiet(pg)
+                self.assertNotIn(pg.evaluate("t('berechnung_laeuft')"), pg.inner_text("#main"))
+                # the area saved slowly, a price entered meanwhile (calculated with the old area): the new area's in the end
+                pg.evaluate("window.refuse = false; window.slowly = true; void route()"); pg.wait_for_selector("#im-bereich"); quiet(pg)
+                pg.select_option("#im-bereich", label="Privat"); until(pg, "!!window.lets")
+                pg.evaluate("void immoCalc()"); until(pg, shown + " === 'Ich,Bert'"); pg.evaluate("window.slowly = false; window.lets()")
+                until(pg, shown + " !== 'Ich,Bert' && !!IM.res"); self.assertEqual(errors, [])
                 b.close()
         finally:
             self._close(d, app, srv)
@@ -22867,7 +23194,8 @@ class EInvoiceTests(_AppBase):
             for day, shown, mine in (("2026-03-12", "2026-03-12", "2026-03-12"), ("", "2026-03-10", None)):
                 pg.fill('#drawer .bl-date[data-id="%s"]' % rid, day); pg.locator("#drawer h2").first.click()
                 stored(pg, lambda: entry().get("invoice_date") == mine); until(pg, "document.querySelector('#drawer .bl-date[data-id=\"%s\"]').value === '%s'" % (rid, shown))
-                self.assertEqual(pg.locator("#drawer .bl-from").count(), 0 if mine else 1)
+                # (drawn after the answer: the field shows the day typed at once, the store has it before the page has drawn it)
+                until(pg, "document.querySelectorAll('#drawer .bl-from').length === %d" % (0 if mine else 1))
             pg.set_viewport_size({"width": 390, "height": 844})
             pg.locator("#drawer .er-line .er-open").first.click(); pg.wait_for_selector(".dlg.er")
             self.assertIn("angegeben 1.191,00", pg.inner_text(".dlg.er .er-bad"))
