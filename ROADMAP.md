@@ -1647,9 +1647,9 @@ anhängen – nie löschen.
   und Hinweise rechnet Kontor nach jedem Abgleich im Hintergrund vor – die Übersicht wartet nicht mehr darauf. Der Wachstumstest
   hatte nur die Umsätze verdoppelt, jetzt auch die Immobilien (umgesetzt in 3.18.391).
   Bewusst nicht: die Konten der Buchungsregeln auf einmal statt einzeln lesen – gleich schnell, MoneyMoney müsste aber doppelt so viel liefern.
-  Stand: bei 100.000 Umsätzen jede Seite unter 0,25 s, Bereichswechsel und Suche um 0,2 s, Abgleich ohne neue Umsätze meist unter 2 s
+  Stand: bei 100.000 Umsätzen jede Seite unter 0,35 s, Bereichswechsel und Suche um 0,2 s, Abgleich ohne neue Umsätze meist unter 2 s
   (gleich nach einer großen Neuberechnung bis 2,6 s) – ohne die Zeit, die MoneyMoney selbst für seine Antwort braucht (nur am Mac messbar:
-  steht im Protokoll, „MoneyMoney exportTransactions“). Bei 300.000 gut dreimal so lang, also linear: jede Seite unter 0,65 s, Suche
+  steht im Protokoll, „MoneyMoney exportTransactions“). Bei 300.000 gut dreimal so lang, also linear: jede Seite unter 0,8 s, Suche
   0,2–0,4 s, Abgleich 5–10 s,
   Neuberechnung nach einer neuen Buchung 21 s (bei 100.000: 7 s; im Hintergrund, die Seiten stehen derweil). Bewusst nicht: die
   Berichte der Bereiche einzeln behalten und nur den der neuen Buchung neu rechnen – sie lesen quer durch alle Bereiche (Beteiligungen,

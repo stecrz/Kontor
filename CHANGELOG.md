@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.392 (2026-12-26 05:59)
+- Entwicklung: Fahrplan mit den zuletzt gemessenen Zeiten bei sehr vielen Umsätzen
+
 ## 3.18.391 (2026-12-26 05:48)
 - Übersicht: Fristen und Hinweise stehen nach einem Abgleich sofort da, auch bei sehr vielen Umsätzen und Immobilien
 - Entwicklung: Der Wachstumstest verdoppelt jetzt auch die Zahl der Immobilien
