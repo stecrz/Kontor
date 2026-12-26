@@ -970,7 +970,7 @@ Liegen die Zahlen aus DATEV in deinem eigenen Data-Warehouse bei Google (BigQuer
 | `soll`, `haben` | NUMERIC | gebucht **seit Beginn des Geschäftsjahres** bis Ende dieses Monats |
 | `saldo` | NUMERIC | Eröffnung + Soll − Haben; Haben-Salden sind negativ |
 
-Beträge in Euro mit höchstens zwei Nachkommastellen, nicht als FLOAT64 (das rundet). Jeder Monat nennt alle Konten des Jahres, auch die in diesem Monat unbebuchten. Personenkonten (Kunden, Lieferanten) weglassen: Ihre Summe steht schon auf dem Sammelkonto. Ebenso die Buchungen, die am Jahresende alle Konten auf null stellen, falls dein Data-Warehouse sie enthält.
+Beträge in Euro mit höchstens zwei Nachkommastellen, nicht als FLOAT64 (das rundet). Jeder Monat nennt alle Konten des Jahres, auch die in diesem Monat unbebuchten. Personenkonten (Kunden, Lieferanten) weglassen: Ihre Summe steht schon auf dem Sammelkonto – mit beidem weist Kontor die Gesellschaft ab. Ebenso die Buchungen, die am Jahresende alle Konten auf null stellen, falls dein Data-Warehouse sie enthält.
 
 Beispiel für zwei Tabellen: `daten.konten` (Konten je Geschäftsjahr mit Eröffnung) und `daten.bewegungen` (Soll und Haben je Monat). Die Namen passt du an deine an:
 
@@ -1004,9 +1004,9 @@ GROUP BY k.firma, k.jahr_beginn, m.monat, k.konto, k.name, k.eroeffnung
 
 **Wann ein Monat zählt.** Der laufende Monat nie. Einen vergangenen übernimmt Kontor ab Werk 40 Tage nach seinem Ende: Bis die Buchhaltung fertig ist (mit Dauerfristverlängerung bis zum 10. des übernächsten Monats), fehlen Kosten, und das Ergebnis sähe zu gut aus. Ändert sich später etwas an einem Monat, holt der nächste Abruf ihn neu – nur ihn, nicht alles. Bleibt „Ab Jahr“ leer, beginnt Kontor mit dem Januar vor zwei Jahren.
 
-**Datei oder Data-Warehouse?** Gibt es für denselben Monat beides, zählt deine Datei – du hast sie bewusst geladen, der Abruf kommt von selbst. Unter **Bilanz und GuV** steht dann, welche Quelle zählt, und wo beide auseinanderliegen, je Konto; dort lässt sich für die Gesellschaft auch das Data-Warehouse vorziehen. Gerechnet wird immer mit einer der beiden, nie gemischt.
+**Datei oder Data-Warehouse?** Gibt es für denselben Monat beides, zählt deine Datei – du hast sie bewusst geladen, der Abruf kommt von selbst. Unter **Bilanz und GuV** steht dann, welche Quelle zählt, und wo beide auseinanderliegen, je Konto; dort lässt sich für die Gesellschaft auch das Data-Warehouse vorziehen. Je Monat zählt genau eine der beiden Listen. Ein einzelner Monat in den Kennzahlen ist die Differenz zweier Listen: Kommt eine aus der Datei und die davor aus dem Data-Warehouse, steckt eine Abweichung zwischen beiden darin.
 
-**Ganz oder gar nicht.** Jede Zeile muss aufgehen, jedes Konto genau einmal da sein, und es müssen so viele Zeilen ankommen, wie Google zuvor genannt hat. Sonst nimmt Kontor von dieser Gesellschaft nichts und nennt Monat, Konto und Grund; die anderen Gesellschaften betrifft das nicht. Fällt ein Abruf aus oder fehlt ein Monat plötzlich, bleibt stehen, was da war. Löschst du eine abgerufene Liste unter **Dateien**, kommt sie mit dem nächsten Abruf wieder – dafür die Zuordnung der Gesellschaft entfernen.
+**Ganz oder gar nicht.** Jede Zeile muss aufgehen, jedes Konto genau einmal da sein, alle Salden zusammen null ergeben (sonst ist der Monat dort erst halb geladen), und es müssen so viele Zeilen ankommen, wie Google zuvor genannt hat. Sonst nimmt Kontor von dieser Gesellschaft nichts und nennt Monat, Konto und Grund; die anderen Gesellschaften betrifft das nicht. Fällt ein Abruf aus oder fehlt ein Monat plötzlich, bleibt stehen, was da war. Löschst du eine abgerufene Liste unter **Dateien**, kommt sie mit dem nächsten Abruf wieder – dafür die Zuordnung der Gesellschaft entfernen. Ordnest du einer Gesellschaft eine andere aus dem Data-Warehouse zu, verschwinden die Listen der bisherigen.
 
 **Kosten.** Google rechnet nach gelesenen Daten ab. Ein Abruf braucht eine Abfrage, die vergleicht, und nur bei Änderungen eine zweite. Jede bekommt die **Kostengrenze** mit: Läse sie mehr, führt Google sie nicht aus und berechnet nichts.
 

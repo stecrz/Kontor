@@ -63,7 +63,8 @@ anhängen – nie löschen.
     zwei Rollen des Dienstkontos (Datenbetrachter auf den Datensatz, Jobnutzer).
   - Ein Monat zählt erst 40 Tage nach seinem Ende (einstellbar 0/10/20/40): vorher fehlen Kosten, Ergebnis und Firmenwert wären zu hoch.
   - Dateien des Nutzers zählen vor dem Data-Warehouse (bewusst geladen gegen automatisch), je Gesellschaft umstellbar; Abweichungen je Konto sichtbar.
-  - Was im Data-Warehouse verschwindet, wird genannt, nie gelöscht. Eine fehlerhafte Zeile weist ihre Gesellschaft ab, die anderen nicht.
+  - Was im Data-Warehouse verschwindet, wird genannt, nie gelöscht; ordnet der Nutzer eine andere Gesellschaft zu, gehen die Listen der bisherigen.
+    Salden, die zusammen nicht null ergeben, nimmt Kontor nicht (halb geladen). Eine fehlerhafte Zeile weist ihre Gesellschaft ab, die anderen nicht.
   - Zugang nur je Mac, in keiner Sicherung: ein verlorener Datenträger soll keinen Zugang zur Buchhaltung aller Gesellschaften enthalten.
 - **Name:** Untertitel „Dein digitaler CFO“ (seit 23.11.2026 mit Punkt: „Dein digitaler CFO.“); in der Oberfläche heißt er weiter „KI-Assistent“.
 - **Internetsuche (nur lesen):** kostenlos, ohne Kreditkarte, nur über offizielle Schnittstellen, in drei Stufen – der Assistent

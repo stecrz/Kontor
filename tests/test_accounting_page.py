@@ -146,6 +146,52 @@ class ServiceTests(T._AppBase):
         self.assertEqual((r["key"], r["settings"]["on"], "last" in r, self.call("/api/accounting")[1]["files"]), ("", False, False, before))
         self.assertIsNone(self.app.store.load(D.W.KEY_FILE, None))
 
+    def test_the_data_warehouse_when_something_is_off(self):
+        """A disk that takes nothing: not asked again and again; an area no longer there: nothing read for it, and the others can still be assigned; one
+        company Kontor's books refuse: the other is taken; another company assigned: the lists of the one before go at once."""
+        y = service.date.today().year - 1
+        data = D.world(months=["%d-%02d" % (y, m) for m in (10, 11, 12)])
+        google = D.Google(data)
+        self.warehouse_on(google)
+        two = list(service.accounting_areas(self.app))[:2]
+        self.assertEqual(len(two), 2)
+        put = lambda areas: self.call("/api/warehouse", {"action": "set", "settings": {"areas": areas}})
+        self.assertEqual(put({two[0]: "100", two[1]: "Zweite GmbH"})[0], 200)
+        with mock.patch.object(self.app.store, "update", side_effect=OSError(28, "full")):
+            self.assertTrue(self.app.warehouse_soon())
+            for _ in range(200):
+                if not self.app._warehouse_busy:
+                    break
+                time.sleep(0.02)
+            self.assertFalse(self.app.warehouse_soon())
+        self.assertEqual(google.asked, [])
+        self.app._warehouse_rest = 0.0
+        fetched = service.accounting.Books.fetched
+
+        def refuses(books, files, of=None):
+            if any(f["area"] == two[0] for f in files):
+                raise service.accounting.Refused("Zu viel")
+            return fetched(books, files, of)
+        with mock.patch.object(service.accounting.Books, "fetched", refuses):
+            r = self.warehouse_fetch()
+        self.assertEqual((r["last"]["new"], r["last"]["error"], r["last"]["problems"]), (3, "", [{"company": "100", "text": "Zu viel"}]))
+        r = self.warehouse_fetch()
+        self.assertEqual((r["last"]["new"], r["last"]["same"], r["last"]["problems"]), (3, 3, []))
+        with mock.patch.object(service.mm_history, "AKTIV", mock.Mock(is_set=mock.Mock(side_effect=[False, False, True, True, True]))):
+            r = self.warehouse_fetch()
+        self.assertEqual(r["last"]["error"], service.tr("s_dwh_paused"))
+        n = len(google.asked)
+        some = dict(service.accounting_areas(self.app)); some.pop(two[1])
+        with mock.patch.object(service, "accounting_areas", lambda app: some):
+            data[("Zweite GmbH", "%d-12" % y)] = D.month_rows("Zweite GmbH", "%d-12" % y, random.Random(4))
+            r = self.warehouse_fetch()
+            self.assertEqual(r["last"]["new"], 0)
+            self.assertFalse(any(q["google"] == "query" and "konto" in q["body"] and "@welche" in q["body"] for q in google.asked[n:]))
+            self.assertEqual(put({two[0]: "fremd", two[1]: "Zweite GmbH"})[0], 200)
+        self.assertEqual(self.call("/api/warehouse")[1]["settings"]["areas"], {two[0]: "fremd"})
+        self.assertEqual({e["area"] for e in self.app.books.entries()}, {two[1]})
+        self.assertEqual(self.warehouse_fetch()["last"]["new"], 3)
+
     def test_the_data_warehouse_only_at_the_mac_and_not_in_the_demo(self):
         self.assertIn("/api/warehouse", service.MAC_ONLY)
         self.assertIn("/api/warehouse", service.DEMO_NEVER)

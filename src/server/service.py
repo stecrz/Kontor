@@ -2409,11 +2409,13 @@ def warehouse_text(code: str, about: Iterable[str] = ()) -> str:
         why = a.pop() if len(a) > 2 else ""
         return tr("s_dwh_line") % tuple((a + ["", ""])[:2]) + " " + tr({"number": "s_dwh_line_number", "twice": "s_dwh_line_twice", "sum": "s_dwh_line_sum"}.get(why, "s_dwh_line_amount"))
     key = "s_dwh_" + code
+    if code == "said":                                   # (why Kontor's own books refused it, in words already)
+        return a[0] if a else ""
     text = tr(key) if code in WAREHOUSE_SAID else tr("s_dwh_inside")
     return text % tuple((a + [""] * text.count("%s"))[:text.count("%s")])
 
 
-WAREHOUSE_SAID = frozenset(("setting", "incomplete", "key", "grant", "denied", "missing", "columns", "cost", "busy", "refused", "large", "network", "broken", "slow", "empty", "gone", "fewer", "many", "changed", "begin", "inside"))
+WAREHOUSE_SAID = frozenset(("setting", "incomplete", "key", "grant", "denied", "missing", "columns", "cost", "busy", "refused", "large", "network", "broken", "slow", "empty", "gone", "fewer", "many", "changed", "begin", "total", "paused", "inside"))
 
 
 def warehouse_state(app: "App") -> dict:
@@ -2423,7 +2425,7 @@ def warehouse_state(app: "App") -> dict:
     last = last if isinstance(last, dict) else {}
     out: Dict[str, Any] = {"settings": conf, "key": key["email"] if key else "", "busy": app._warehouse_busy, "companies": [g for g in last.get("companies") or [] if warehouse.company_ok(g)],
                            "areas": [{"id": k, "name": v} for k, v in accounting_areas(app).items()], "since": warehouse.span(conf, date.today())[0][:4]}
-    if last:
+    if last.get("done") or last.get("code"):
         out["last"] = {"tried": last.get("tried"), "done": last.get("done"), "new": last.get("new"), "same": last.get("same"), "error": warehouse_text(last["code"], last.get("about") or ()) if last.get("code") else "",
                        "problems": [{"company": p[1], "text": warehouse_text(p[0], p[2:])} for p in last.get("problems") or [] if isinstance(p, list) and len(p) >= 2]}
     return out
@@ -2538,6 +2540,7 @@ class App:
     warehouse_reader: Optional[Callable[[dict], dict]] = None  # (tests: a stand-in for the sealed reader)
     _warehouse_lock = threading.Lock()
     _warehouse_busy = False
+    _warehouse_rest = 0.0                                # (monotonic) before that the schedule asks for nothing: the last try could not be written down
     _price_busy = False
     _lease_series: Optional[Dict[str, float]] = None
     _price_tried: Optional[float] = None              # the last try of this run (price_refresh_soon), kept or not
@@ -3437,6 +3440,8 @@ class App:
         if self.DEMO or not self.store.is_open or mm_history.AKTIV.is_set():
             return False
         conf, last = warehouse.settings(self.store), (self.store.load_shared(warehouse.FILE, {}) or {}).get("last")
+        if not by_hand and time.monotonic() < self._warehouse_rest:
+            return False
         if not conf["on"] or warehouse.access(self.store) is None or not (by_hand or warehouse.due(conf, last if isinstance(last, dict) else None, time.time())):
             return False
         with self._warehouse_lock:
@@ -3451,20 +3456,42 @@ class App:
         meanwhile. In the log only how it ended and how many months -- no name, no amount."""
         said: Dict[str, Any] = {"tried": time.time(), "code": "", "about": [], "new": 0, "same": 0, "problems": []}
         try:
+            # when it was tried is written before anything goes out: what cannot be written would be asked (and paid) again and again
+            self._warehouse_rest = time.monotonic() + warehouse.RETRY
+            self.store.update(warehouse.FILE, lambda d: d.__setitem__("last", dict(d.get("last") if isinstance(d.get("last"), dict) else {}, tried=said["tried"])), {})
+            self._warehouse_rest = 0.0
             conf, key = warehouse.settings(self.store), warehouse.access(self.store)
             # through the sealed reader of the internet search, always in the Mac's sandbox
             reader = self.warehouse_reader or web_search.Reader(self.data_dir, lambda: "strict", "data warehouse")
+
+            def ask(req: dict) -> dict:                  # (nothing goes out once MoneyMoney's database is read, or signed out)
+                if mm_history.AKTIV.is_set() or not self.store.is_open:
+                    raise warehouse.Failed("paused")
+                return reader(req)
+            skip: Set[str] = set()                       # areas of which nothing could be taken: not read again in this fetch
             try:
-                for _ in range(50):                      # (a first fetch of many years: in parts, the newest first)
+                for turn in range(50):                   # (a first fetch of many years: in parts, the newest first)
                     if key is None or not self.store.is_open:
                         return
-                    got = warehouse.run(reader, key, conf, self.books.marks(), date.today())
+                    here = accounting_areas(self)
+                    now = dict(conf, areas={a: g for a, g in conf["areas"].items() if a in here and a not in skip})
+                    of, taken = warehouse.origins(now), 0
+                    got = warehouse.run(ask, key, now, self.books.marks(of), date.today())
+                    if not turn:
+                        said.update(same=got["same"], companies=got["companies"])
+                    said["problems"] += [p for p in got["problems"] if p not in said["problems"]]
+                    skip |= set(got["bad"])
                     with accounting.LOCK:
                         if not self.store.is_open or warehouse.settings(self.store) != conf or warehouse.access(self.store) != key:
                             return
-                        said["new"] += self.books.fetched([f for f in got["files"] if f["area"] in accounting_areas(self)])
-                    said.update(same=got["same"] if not said["new"] else said["same"], problems=got["problems"], companies=got["companies"])
-                    if not got["left"] or not got["files"]:
+                        for a in got["sound"]:           # each company for itself: one that is refused stops no other
+                            try:
+                                taken += self.books.fetched([f for f in got["files"] if f["area"] == a], {a: of[a]})
+                            except accounting.Refused as e:
+                                skip.add(a)
+                                said["problems"].append(["said", conf["areas"][a], str(e)])
+                    said["new"] += taken
+                    if not got["left"] or not (taken or skip - (set(conf["areas"]) - set(now["areas"]))):
                         break
             except warehouse.Failed as e:
                 said.update(code=e.code, about=e.about)
@@ -11348,10 +11375,16 @@ def make_handler(app: App):
                     warehouse.take_key(app.store, body["file"])
                     log.info("Data warehouse: key saved")
                 elif action == "set" and isinstance(body.get("settings"), dict):
-                    given = body["settings"]
-                    if isinstance(given.get("areas"), dict) and not set(given["areas"]) <= set(accounting_areas(app)):
-                        raise warehouse.Failed("setting", "areas")
-                    warehouse.change(app.store, given)
+                    given, was, here = body["settings"], warehouse.settings(app.store)["areas"], accounting_areas(app)
+                    if isinstance(given.get("areas"), dict):
+                        if not set(given["areas"]) <= set(here) | set(was):
+                            raise warehouse.Failed("setting", "areas")
+                        given = dict(given, areas={a: g for a, g in given["areas"].items() if a in here})          # (one that is no company any more goes)
+                    with accounting.LOCK:
+                        warehouse.change(app.store, given)
+                        # another company assigned: the lists of the one before count no longer
+                        of = warehouse.origins(warehouse.settings(app.store))
+                        app.books.fetched([], {a: of[a] for a, g in warehouse.settings(app.store)["areas"].items() if "areas" in given and was.get(a) != g})
                     log.info("Data warehouse: settings changed (%s)", ", ".join(sorted(given)))
                 elif action == "forget":
                     with accounting.LOCK:

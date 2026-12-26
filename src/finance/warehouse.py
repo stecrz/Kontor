@@ -50,7 +50,7 @@ QUERIES = {
 PAGE_ROWS = 10000                                        # lines of one page
 MAX_MONTHS = 5000                                        # companies times months the view may name
 MAX_LINES = 200000                                       # lines read in one go (the newest months first; the rest in the next)
-MAX_ACCOUNTS = 50000                                     # accounts of one company and month
+MAX_ACCOUNTS = 33000                                     # accounts of one company and month (six cells each: table_text.MAX_CELLS)
 QUERY_SECONDS = 300                                      # a query takes at most
 TIMEOUT = 35                                             # one request
 MAX_BYTES = 8 << 20
@@ -59,7 +59,7 @@ WAITS = (0, 10, 20, 40)                                  # days after a month's 
 EVERY = {"daily": 86400, "weekly": 7 * 86400, "never": 0}
 RETRY = 6 * 3600                                         # after a failure
 DEFAULTS = {"on": False, "project": "", "dataset": "", "region": "EU", "every": "daily", "limit": 10, "wait": 40, "since": 0, "areas": {}}
-SAID = ["invalid_grant", "accessdenied", "notfound", "bytesbilledlimitexceeded", "invalidquery", "quotaexceeded", "ratelimitexceeded", "billing"]
+SAID = ["invalid_grant", "accessdenied", "notfound", "bytesbilledlimitexceeded", "invalidquery", "quotaexceeded", "ratelimitexceeded", "billingnotenabled"]
 PROJECT_RE = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 DATASET_RE = re.compile(r"[A-Za-z0-9_]{1,200}")
 REGION_RE = re.compile(r"EU|US|[a-z]{2,20}-[a-z]{2,20}[0-9]{1,2}")
@@ -188,7 +188,7 @@ def _sign(pem: str, data: bytes) -> bytes:
         raise ValueError("no key")
     _, n, e, _, p, q, dp, dq, qinv = _numbers(base64.b64decode("".join(m.group(2).split()), validate=True))[:9]
     size = (n.bit_length() + 7) // 8
-    if not 2048 <= n.bit_length() <= 8192 or p * q != n or e < 3:
+    if not 2048 <= n.bit_length() <= 8192 or p * q != n or not 3 <= e < 1 << 32 or dp >= p or dq >= q or qinv >= p:      # (no larger: a made-up file would keep Kontor busy)
         raise ValueError("no usable key")
     digest = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(data).digest()
     block = int.from_bytes(b"\x00\x01" + b"\xff" * (size - len(digest) - 3) + b"\x00" + digest, "big")
@@ -250,7 +250,7 @@ def _good(res: Any) -> dict:
     if res.get("ok") and isinstance(res.get("data"), dict):
         return res["data"]
     said, status = set(res.get("said") or ()), res.get("status")
-    for word, code in (("invalid_grant", "grant"), ("bytesbilledlimitexceeded", "cost"), ("quotaexceeded", "busy"), ("ratelimitexceeded", "busy"), ("billing", "denied"), ("accessdenied", "denied"),
+    for word, code in (("invalid_grant", "grant"), ("bytesbilledlimitexceeded", "cost"), ("quotaexceeded", "busy"), ("ratelimitexceeded", "busy"), ("billingnotenabled", "denied"), ("accessdenied", "denied"),
                        ("notfound", "missing"), ("invalidquery", "columns")):
         if word in said:
             raise Failed(code)
@@ -314,9 +314,15 @@ def span(conf: dict, today: date) -> Tuple[str, str]:
     return "%04d-01-01" % (conf["since"] or today.year - 2), end.isoformat()
 
 
+def origins(conf: dict) -> Dict[str, str]:
+    """{area: a sign of where its lists come from -- project, dataset, company}: one from elsewhere is of another company, perhaps."""
+    return {a: hashlib.sha256(json.dumps([conf["project"], conf["dataset"], g]).encode("utf-8")).hexdigest()[:16] for a, g in conf["areas"].items()}
+
+
 def run(fetch: Any, key: dict, conf: dict, have: Dict[Tuple[str, str], str], today: date, clock: Any = time) -> dict:
     """One fetch: {"files": [{"area", "to", "from", "mark", "name", "data"}] to take over together, "companies": [every mark the view names],
-    "problems": [[code, company, ...]], "same": months unchanged, "left": more to fetch}. have: {(area, month): the mark it was fetched with}.
+    "problems": [[code, company, ...]], "same": months unchanged, "left": more to fetch, "sound": the areas whose company is there and adds up, "bad": those
+    of which nothing was taken}. have: {(area, month): the mark it was fetched with} (of the same origin: origins).
     Raises Failed: nothing is taken."""
     token = _good(fetch(token_request(key, clock.time()))).get("token")
     if not isinstance(token, str) or not token:
@@ -334,13 +340,15 @@ def run(fetch: Any, key: dict, conf: dict, have: Dict[Tuple[str, str], str], tod
         state[(g, m)] = (int(n), "%s:%s" % (n, mark))
     if not state:
         raise Failed("empty")
-    out: Dict[str, Any] = {"files": [], "companies": sorted({g for g, _ in state}), "problems": [], "same": 0, "left": False}
+    out: Dict[str, Any] = {"files": [], "companies": sorted({g for g, _ in state}), "problems": [], "same": 0, "left": False, "sound": [], "bad": []}
     want, lines = [], 0
     for area, g in sorted(conf["areas"].items()):
         there = {m for x, m in state if x == g}
         gone = [m for a, m in have if a == area and m not in there and lo[:7] <= m <= hi[:7]]
         if not there or gone:
             out["problems"].append(["gone", g] if not there else ["fewer", g, ", ".join(sorted(gone)[-12:])])
+        if there:
+            out["sound"].append(area)
         for m in there:
             if have.get((area, m)) == state[(g, m)][1]:
                 out["same"] += 1
@@ -372,12 +380,17 @@ def run(fetch: Any, key: dict, conf: dict, have: Dict[Tuple[str, str], str], tod
         try:
             if len(rows) != n:                           # (loaded anew while Kontor read: the next fetch reads it whole)
                 raise Failed("changed", m)
-            out["files"].append(dict(as_file(rows, m), area=area, to=m, mark=mark))
+            f = dict(as_file(rows, m), area=area, to=m, mark=mark)
+            off = sum(_cents(r[8]) for r in rows)
+            if off:                                      # (half loaded there, or customers beside their collective account)
+                raise Failed("total", m, _money(off))
+            out["files"].append(f)
         except Failed as e:                              # nothing of this company
             bad.add(g)
             out["problems"].append([e.code, g] + e.about)
-    mine = {conf["areas"][a]: a for a in conf["areas"]}
-    out["files"] = [f for f in out["files"] if f["area"] not in {mine[g] for g in bad}]
+    out["bad"] = [a for a, g in conf["areas"].items() if g in bad]
+    out["sound"] = [a for a in out["sound"] if a not in out["bad"]]
+    out["files"] = [f for f in out["files"] if f["area"] not in out["bad"]]
     return out
 
 
@@ -400,7 +413,7 @@ def as_file(rows: List[list], month: str) -> dict:
     cents, opening + debit - credit = balance, one start of the business year for all. Failed("line", month, account, why) at the first that is not."""
     begins, seen, table = {r[2] for r in rows}, set(), []
     first = next(iter(begins)) if len(begins) == 1 else None
-    if not isinstance(first, str) or not re.fullmatch(r"\d{4}-\d\d-01", first) or not 0 <= _no(month) - _no(first[:7]) <= 22:
+    if not isinstance(first, str) or not re.fullmatch(r"\d{4}-\d\d-01", first) or not 0 <= _no(month) - _no(first[:7]) <= 11:
         raise Failed("begin", month)
     for _, _, _, no, name, *amounts in rows:
         no = str(no if no is not None else "").strip()
