@@ -1,9 +1,11 @@
 """Rules of your own (Kategorisieren -> Regeln, category_rules): what a proposal becomes, what a rule enters and what it never touches --
 the rules themselves, the way through the service into a stand-in of MoneyMoney (confirmed, entered, seen, taken back, off, resting)
 and random worlds held against a plain reckoning of their own."""
+import copy
 import os
 import random
 import sys
+import threading
 import unittest
 from datetime import date, timedelta
 
@@ -13,9 +15,10 @@ import program  # noqa: E402,F401
 import categorize as C                                       # noqa: E402
 import category_rules as R                                   # noqa: E402
 import fixtures as F                                         # noqa: E402
+import mm_categories                                         # noqa: E402
 import service                                               # noqa: E402
 import test_e2e as T                                         # noqa: E402
-from mm_bridge import MoneyMoneyNotRunning                   # noqa: E402
+from mm_bridge import MoneyMoneyNotRunning, MoneyMoneyTimeout                   # noqa: E402
 from model import Account, Ledger, Tx                        # noqa: E402
 
 IBAN = "DE02100100100006820101"
@@ -78,6 +81,21 @@ class Drafts(unittest.TestCase):
               tx(3, "Klarna Bank AB", purpose="Rechnung 3")]
         self.assertIsNone(self.draft(kl, (1, 2), "Kleidung")[1])
 
+    def test_words_that_say_nothing_tell_nothing_apart(self):
+        """Two shops paid by PayPal, both clothes, one other booking there without "Einkauf": the words the two share would catch every shop
+        that comes later -- also at a counterparty that is no payment service."""
+        def pp(i, text, cat=""):
+            return tx(i, "PayPal Europe S.a.r.l.", cat=cat, purpose=text, iban="DE02100100100006820102")
+        base = [pp(1, "Ihr Einkauf bei Schuhhaus", "Kleidung"), pp(2, "Ihr Einkauf bei Hosenhaus", "Kleidung"), pp(3, "Abbuchung Guthaben", "Freizeit")]
+        for more in ([], [pp(10 + i, "Abbuchung %s" % chr(97 + i) * 3) for i in range(9)]):
+            self.assertIsNone(self.draft(base + more, (1, 2), "Kleidung")[1])
+        shop = [tx(i, "Versandhaus", cat=c, purpose=w, iban=IBAN) for i, c, w in ((1, "Kleidung", "Bestellung Hose"), (2, "Kleidung", "Bestellung Hemd"), (3, "Freizeit", "Gutschein"))]
+        self.assertIsNone(self.draft(shop, (1, 2), "Kleidung")[1])
+        # one word that says something among them: only that one
+        shop = [tx(i, "Versandhaus", cat=c, purpose=w, iban=IBAN) for i, c, w in ((1, "Kleidung", "Bestellung Hose"), (2, "Kleidung", "Bestellung Hose"), (3, "Freizeit", "Gutschein"))]
+        self.assertEqual(self.draft(shop, (1, 2), "Kleidung")[1]["p"]["purpose"], ["hose"])
+        self.assertTrue(all(C._words(w) == {w} for w in R.COMMON))          # (each as the words of a purpose are written)
+
     def test_words_and_direction_of_the_proposal_stay(self):
         _, r = self.draft([tx(1, "Hausverwaltung", -900, "Wohnen / Miete", "Miete Januar", IBAN), tx(2, "Hausverwaltung", -900, "Wohnen / Miete", "Miete Februar", IBAN),
                            tx(3, "Hausverwaltung", -120, "Wohnen / Nebenkosten", "Nebenkosten Abrechnung", IBAN)], (1, 2), "Wohnen / Miete")
@@ -134,7 +152,7 @@ class Running(unittest.TestCase):
         rid = self.rule()
         led = world([tx(1, "Kiosk"), tx(2, "Kiosk", cat="Geschenke")])
         now = look(self.d, led)
-        self.assertEqual((now[rid]["rest"], now[rid]["clash"], now[rid]["open"], R.due(self.d, now)), ("clash", [2], [], []))
+        self.assertEqual((now[rid]["rest"], now[rid]["clash"], now[rid]["open"], R.due(self.d, now)), ("clash", [2], [1], []))          # (open: once let go on)
         self.assertTrue(R.go_on(self.d, rid, now[rid]["clash"]))
         now = look(self.d, led)
         self.assertEqual((now[rid]["rest"], now[rid]["open"]), ("", [1]))
@@ -179,15 +197,47 @@ class Running(unittest.TestCase):
         by = {t.id: t for t in led.txs}
         C.set_waiting(self.d, [1, 2], "Essen", only_empty=True, by_id=by, rule=rid); R.touch(self.d, [by[1], by[2]])
         C.set_waiting(self.d, [3], "Essen", by_id=by)        # yours
-        self.assertTrue(R.switch(self.d, rid, False, writing={2}))
-        self.assertEqual(sorted(self.d["assignment"]), ["2", "3"])          # (2 is being written right now)
-        self.assertEqual(R.due(self.d, look(self.d, led)), [])
+        self.assertTrue(R.switch(self.d, rid, False))
+        self.assertEqual(sorted(self.d["assignment"]), ["3"])
+        now = look(self.d, led)
+        self.assertEqual((now[rid]["open"], R.due(self.d, now)), ([1, 2], []))          # (what it would enter once it is on again)
         R.switch(self.d, rid, True)
-        self.assertEqual(look(self.d, led)[rid]["open"], [1])               # looked at anew
+        self.assertEqual(look(self.d, led)[rid]["open"], [1, 2])            # looked at anew
         self.assertTrue(R.remove(self.d, rid))
         self.assertEqual((R.listed(self.d), sorted(self.d["assignment"])), ([], ["3"]))
         for f in (lambda: R.remove(self.d, rid), lambda: R.switch(self.d, rid, True), lambda: R.go_on(self.d, rid, [1])):
             self.assertFalse(f())
+
+    def test_what_waits_goes_with_a_rule_that_is_off_or_gone(self):
+        a, b = self.rule(), self.rule("Haushalt", name="Bäcker")
+        led = world([tx(1, "Kiosk"), tx(2, "Bäcker"), tx(3, "Laden")])
+        by = {t.id: t for t in led.txs}
+        for i, rid in ((1, a), (2, b), (3, "f" * 12)):
+            C.set_waiting(self.d, [i], "Essen", only_empty=True, by_id=by, rule=rid)
+        self.assertEqual(R.stray(self.d), {"f" * 12})
+        self.d["auto"][1]["on"] = False                      # (as a backup would leave it)
+        self.assertEqual((R.stray(self.d), R.withdraw(self.d, R.stray(self.d)), sorted(self.d["assignment"]), R.stray(self.d)), ({b, "f" * 12}, 2, ["1"], set()))
+
+    def test_one_with_a_category_already_is_never_filled_later(self):
+        """You assigned it, or it is an exception: emptied in MoneyMoney later, it stays empty -- also under another number."""
+        rid = self.rule()
+        one, new = tx(1, "Kiosk", cat="Essen"), tx(2, "Kiosk", -20.0)
+        led = world([one, new])
+        now = look(self.d, led)
+        self.assertEqual((now[rid]["had"], now[rid]["open"]), ([1], [2]))
+        R.touch(self.d, [one], room=True)
+        one.category_path = ""
+        self.assertEqual(look(self.d, led)[rid]["open"], [2])
+        # MoneyMoney's database restored: the same booking under another number, another one under its old number
+        again = tx(77, "Kiosk", day=one.booking_date)
+        for others in ([], [tx(1, "Kiosk", -99.0)]):
+            self.assertEqual(look(self.d, world([again, new] + others))[rid]["open"], [2] + [t.id for t in others])
+        # two bookings alike on one day, both still there: each on its own
+        self.assertEqual(look(self.d, world([one, tx(3, "Kiosk", day=one.booking_date)]))[rid]["open"], [3])
+        # as many as there is room for: these never push out what you took back
+        self.d["rules_seen"] = {str(i): "x" for i in range(100, 99 + R.SEEN_MAX)}
+        R.touch(self.d, [tx(5, "a"), tx(6, "b")], room=True)
+        self.assertEqual((len(self.d["rules_seen"]), "5" in self.d["rules_seen"], "6" in self.d["rules_seen"], "100" in self.d["rules_seen"]), (R.SEEN_MAX, True, False, True))
 
     def test_only_what_was_shown_is_confirmed(self):
         """The sign of a proposal: the same for the same, another as soon as it would match or do something else."""
@@ -197,7 +247,9 @@ class Running(unittest.TestCase):
         self.assertEqual((R.sig(r), R.sig(dict(r, id="1" * 12, name="KIOSK", made="x"))), (was, was))
         others = [{"areas": ["gmbh", "privat"]}, {"k": "Freizeit"}, {"u": "u2"}] + [{"p": R.pattern(p)} for p in (
             {"name": "Kiosk", "more": True}, {"name": "Kios"}, {"name": "Kiosk", "sign": -1}, {"name": "Kiosk", "purpose": ["eis"]}, {"name": "Kiosk", "iban": IBAN})]
-        self.assertEqual(len({R.sig(dict(r, **o)) for o in others} | {was}), len(others) + 1)
+        nows = [{"open": [1]}, {"open": [1, 2]}, {"clash": [1]}, {"open": [1], "clash": [2]}]
+        self.assertEqual(len({R.sig(dict(r, **o)) for o in others} | {R.sig(r, n) for n in nows} | {was}), len(others) + len(nows) + 1)
+        self.assertEqual((R.sig(r, {"open": [2, 1]}), R.sig(r, {"open": [], "clash": [], "hits": 5})), (R.sig(r, nows[1]), was))
 
     def test_the_same_rule_is_found_after_it_was_looked_at(self):
         """What looking at a rule keeps on it is not part of it: neither saved nor another rule."""
@@ -208,9 +260,30 @@ class Running(unittest.TestCase):
 
     def test_the_same_rule_once_with_all_its_areas(self):
         a = self.rule()
-        R.switch(self.d, a, False)
         self.assertEqual(self.rule(areas=("gmbh",)), a)
         self.assertEqual([(r["on"], r["areas"]) for r in R.listed(self.d)], [(True, ["gmbh", "privat"])])
+        # off here, confirmed for another area: only that one runs -- shown was only that
+        R.switch(self.d, a, False); self.d["auto"][0]["areas"] = ["privat"]
+        stands = lambda: [(r["id"], r["on"], r["areas"]) for r in R.listed(self.d)]
+        before = R.listed(self.d)
+        b = self.rule(areas=("gmbh",))
+        self.assertEqual(stands(), [(a, False, ["privat"]), (b, True, ["gmbh"])])
+        R.back(self.d, b, before)
+        self.assertEqual(stands(), [(a, False, ["privat"])])
+        # ... for both: that one runs, for both; part of the areas of one that is off: that part
+        self.assertEqual((self.rule(areas=("gmbh", "privat")), stands()), (a, [(a, True, ["gmbh", "privat"])]))
+        R.switch(self.d, a, False)
+        c = self.rule(areas=("gmbh",))
+        self.assertEqual(stands(), [(a, False, ["privat"]), (c, True, ["gmbh"])])
+        before, again = R.listed(self.d), self.rule(areas=("gmbh", "privat"))
+        self.assertEqual((again, stands()), (c, [(c, True, ["gmbh", "privat"])]))
+        # taken back: as before -- what you switched off or removed since stays so
+        for since, want in ((lambda: None, [(c, True, ["gmbh"]), (a, False, ["privat"])]), (lambda: R.switch(self.d, c, False), [(c, False, ["gmbh"]), (a, False, ["privat"])]),
+                            (lambda: R.remove(self.d, c), [])):
+            self.d["auto"] = [dict(before[1], areas=["gmbh", "privat"])]
+            since(); R.back(self.d, c, before)
+            self.assertEqual(stands(), want)
+        self.d["auto"] = [dict(before[0], on=True)]
         self.d["auto"] = [dict(R.listed(self.d)[0], id="%012x" % i, p={"name": "Laden%d" % i, "more": False}) for i in range(R.RULES_MAX)]
         with self.assertRaises(ValueError):
             self.rule()
@@ -220,19 +293,20 @@ class Running(unittest.TestCase):
         R.switch(self.d, off, False); R.go_on(self.d, rid, [7]); R.touch(self.d, [tx(1, "Kiosk")])
         here, foreign = R.listed(self.d), {"id": "f" * 12, "p": {"name": "Alles"}, "k": "Essen", "u": "", "name": "x", "areas": ["privat"], "made": "", "on": True, "fine": [1]}
         file = {"auto": [dict(here[0], fine=[1, 2, 3]), dict(here[1], on=True), foreign, dict(here[0], id="e" * 12), "kaputt"], "rules_seen": {"9": "x", "1": "alt"}}
-        got = R.restored(self.d, file)
+        got = R.restored(self.d, file, {"privat"})
+        self.assertEqual([r["on"] for r in R.restored(self.d, file, {"gmbh"})["auto"]], [False] * 4)          # (other accounts in its area by the backup)
         self.assertEqual([(r["id"], r["on"], r["fine"]) for r in got["auto"]], [(rid, True, [7]), (off, False, []), ("f" * 12, False, []), ("e" * 12, False, [])])
         self.assertEqual(got["rules_seen"], {"9": "x", "1": self.d["rules_seen"]["1"]})
         # the same rule with something else behind its name: not the one that runs here
         for change in ({"k": "Auto"}, {"p": {"name": "Alles"}}, {"areas": ["privat", "gmbh"]}):
-            self.assertFalse(R.restored(self.d, {"auto": [dict(here[0], **change)]})["auto"][0]["on"], change)
-        self.assertFalse(R.restored({}, {"auto": [here[0]]})["auto"][0]["on"])           # (another Mac, a damaged file here)
+            self.assertFalse(R.restored(self.d, {"auto": [dict(here[0], **change)]}, {"privat", "gmbh"})["auto"][0]["on"], change)
+        self.assertFalse(R.restored({}, {"auto": [here[0]]}, {"privat"})["auto"][0]["on"])           # (another Mac, a damaged file here)
         self.assertEqual(R.restored(self.d, {}), {"auto": [], "rules_seen": self.d["rules_seen"]})
 
     def test_a_file_changed_by_hand_never_makes_a_rule_for_everything(self):
         good = R.listed(self.d) if self.rule() is None else R.listed(self.d)[0]
         bad = [None, 1, "x", {}, dict(good, id="../../x"), dict(good, p=None), dict(good, p={}), dict(good, p={"iban": ""}), dict(good, p={"iban": "DE1"}),
-               dict(good, p={"name": "a"}), dict(good, p={"name": "--- "}), dict(good, p={"name": 5}), dict(good, p={"purpose": ["x"]}), dict(good, p={"sign": -1}),
+               dict(good, p={"name": "a"}), dict(good, p={"name": "a--"}), dict(good, p={"name": "--- "}), dict(good, p={"iban": IBAN}), dict(good, p={"iban": IBAN, "name": ""}), dict(good, p={"name": 5}), dict(good, p={"purpose": ["x"]}), dict(good, p={"sign": -1}),
                dict(good, p={"name": "Kiosk", "purpose": "abc"}), dict(good, p={"name": "Kiosk", "purpose": [1]}), dict(good, p={"name": "Kiosk", "sign": 7}),
                dict(good, k=""), dict(good, k=None), dict(good, areas=None)]
         led = world([tx(1, "Kiosk"), tx(2, "Andere")])
@@ -243,6 +317,7 @@ class Running(unittest.TestCase):
         self.assertEqual(R.listed(self.d), [])
         self.d["auto"] = [good, dict(good), dict(good, id="b" * 12, on="ja")]          # twice the same id; "on" that is no yes: off
         self.assertEqual([(r["id"], r["on"]) for r in R.listed(self.d)], [(good["id"], True), ("b" * 12, False)])
+        C.follow_renamed({"auto": [dict(good, u=["x"], ou={})]}, {"x": "Anders"})          # (an id that is none)
         self.d["rules_seen"] = ["x"]
         self.assertEqual(look(self.d, led)[good["id"]]["open"], [1])
         R.touch(self.d, [led.txs[0]])
@@ -286,6 +361,30 @@ class Service(T._AppBase):
         self.settle()
         return r["id"]
 
+    def refused(self, *bodies):
+        for body in bodies:
+            code, r = self.call("/api/categories/rules", body)
+            self.assertEqual((code, r.get("error")), (400, service.tr("s_kr_geaendert")), body)
+
+    def in_mm(self, tid, cat):
+        """You set it in MoneyMoney itself ('' none), and Kontor reads everything anew."""
+        for t in T.MockBridge.state["txs"]:
+            if t["id"] == tid:
+                t["category"], t["categoryPath"] = cat.split("\\")[-1], cat
+
+    def read_anew(self):
+        self.app.refresh_ledger(full=True); self.app.request_rebuild("all read anew"); self.settle()
+
+    def by_rules(self):
+        """How many of the Baumarkt's bookings have the category in MoneyMoney."""
+        return sum(1 for c in self.shown().values() if c == self.CAT.replace(" / ", "\\"))
+
+    def transfer(self, amount=500.0):
+        """A transfer between two private accounts that looks like the Baumarkt's bookings; its own side."""
+        a, b = F.tx("priv.giro", T.TODAY, -amount, "Baumarkt", "Umbuchung", ""), F.tx("priv.immo", T.TODAY, amount, "Baumarkt", "Umbuchung", "")
+        T.MockBridge.state["txs"] += [a, b]
+        return a["id"]
+
     def new_booking(self, name="Baumarkt", amount=-31.0, day=None):
         t = F.tx("priv.giro", day or T.TODAY, amount, name, "Farbe", "")
         T.MockBridge.state["txs"].append(t)
@@ -297,6 +396,7 @@ class Service(T._AppBase):
         before = {t["id"]: t.get("categoryPath") for t in T.MockBridge.state["txs"] if t["name"] != "Baumarkt"}
         rid = self.confirm()
         self.assertEqual(set(self.shown().values()), {self.CAT.replace(" / ", "\\")})
+        self.assertNotIn(mm_categories.TRIED_KEY, self.store.load("state.json", {}))          # (kept beforehand, answered)
         self.assertEqual({t["id"]: t.get("categoryPath") for t in T.MockBridge.state["txs"] if t["name"] != "Baumarkt"}, before)       # nothing else
         v = self.view()
         self.assertEqual(v["proposals"], [])                 # the rule says it already
@@ -335,16 +435,21 @@ class Service(T._AppBase):
         a = self.new_booking(amount=-20.0)
         self.run_and_wait(); self.settle()
         self.assertEqual((self.shown()[a], self.view()["rules"][0]["on"]), ("", False))
+        v = self.view()["rules"][0]                          # (what it would enter once it is on again: shown)
+        self.assertEqual((v["open"], [x["id"] for x in v["rows"]]), (1, [a]))
         # you give that one another category: on again, the rule rests -- and says so
         code, r = self.call("/api/categories/assign", {"ids": [a], "category": "Wohnen / Miete"})
         self.assertEqual((code, r["mm"]["written"]), (200, 1))
-        self.assertEqual(self.call("/api/categories/rules", {"id": rid, "on": True})[0], 200)
+        self.settle()
+        self.refused({"id": rid, "on": True}, {"id": rid, "on": True, "sig": v["sig"]})          # (another page than the one now)
+        self.assertEqual(self.call("/api/categories/rules", {"id": rid, "on": True, "sig": self.view()["rules"][0]["sig"]})[0], 200)
         b = self.new_booking(amount=-21.0)
         self.run_and_wait(); self.settle()
         v = self.view()["rules"][0]
-        self.assertEqual((v["rest"], v["clash"], [x["id"] for x in v["rows"]], self.shown()[b]), ("clash", 1, [a], ""))
+        self.assertEqual((v["rest"], v["clash"], [x["id"] for x in v["other"]], [x["id"] for x in v["rows"]], self.shown()[b]), ("clash", 1, [a], [b], ""))
         self.assertEqual(self.call("/api/status")[1]["category_rules_rest"], 1)
-        self.assertEqual(self.call("/api/categories/rules", {"id": rid, "go_on": True})[1]["entered"], 1)
+        self.refused({"id": rid, "go_on": True}, {"id": rid, "go_on": True, "sig": "0" * 12})
+        self.assertEqual(self.call("/api/categories/rules", {"id": rid, "go_on": True, "sig": v["sig"]})[1]["entered"], 1)
         self.settle()
         self.assertEqual((self.shown()[b], self.shown()[a]), (self.CAT.replace(" / ", "\\"), "Wohnen\\Miete"))
         self.assertEqual(self.call("/api/status")[1]["category_rules_rest"], 0)
@@ -358,6 +463,232 @@ class Service(T._AppBase):
         self.assertIn(service.tr("s_teil_kategorien"), service.restore_backup(self.app, backup, with_receipts=False))
         self.settle(); self.run_and_wait(); self.settle()
         self.assertEqual(([(r["id"], r["on"]) for r in self.view()["rules"]], self.shown()[new]), ([(rid, False)], ""))
+
+    def test_a_transfer_that_just_came_is_none_of_theirs(self):
+        """The sync ends while the report of the state before is still being made: which of the new bookings are transfers says only the
+        next report -- until then no rule runs, not even at a click."""
+        self.ready()
+        rid, app = self.confirm(), self.app
+        i, inside, gate, real = self.transfer(), threading.Event(), threading.Event(), service.build_report
+
+        def slow(*a, **k):
+            r = real(*a, **k)
+            if not gate.is_set():
+                inside.set(); gate.wait(30)
+            return r
+        service.build_report = slow
+        self.addCleanup(setattr, service, "build_report", real)
+        app.request_rebuild("a setting changed")
+        self.assertTrue(inside.wait(30))
+        app.do_run(False, True, full=True)
+        self.assertIn(i, {t.id for t in app.ledger.txs})
+        self.assertEqual(app.apply_rules(), 0)
+        gate.set(); self.settle()
+        self.assertEqual((i in C.paired(app.ledger), self.shown()[i], self.view()["rules"][0]["open"], self.view()["rules"][0]["id"]), (True, "", 0, rid))
+        # the new state is there, its report not even asked for: the same
+        due, j, ask = self.new_booking(amount=-23.0), self.transfer(700.0), app.request_rebuild
+        app.request_rebuild = lambda *a, **k: None
+        app.do_run(False, True, full=True)
+        self.assertEqual((app.apply_rules(), app.apply_rules(after_report=True)), (0, 0))
+        app.request_rebuild = ask
+        app.request_rebuild("after it"); self.settle()
+        self.assertEqual((self.shown()[j], j in C.paired(app.ledger), self.shown()[due]), ("", True, self.CAT.replace(" / ", "\\")))
+        # another report is on its way (an area changed, a category that breaks a pair): it waits for that one
+        self.new_booking(amount=-24.0)
+        app.request_rebuild = lambda *a, **k: None
+        app.do_run(False, True, full=True)
+        app._rules_ready = (app.ledger, app.area_of(app.ledger, app.config))
+        app.request_rebuild = ask
+        for pending, running in ((True, False), (False, True), (True, True)):
+            app.rebuild_pending, app.rebuild_running = pending, running
+            self.assertEqual((app.apply_rules(), app.apply_rules(after_report=True) if pending else 0), (0, 0))
+        app.rebuild_pending = app.rebuild_running = False
+        areas, app._rules_ready = app._rules_ready[1], (app.ledger, {})
+        self.assertEqual(app.apply_rules(), 0)               # (the accounts' areas are others than in that report)
+        app._rules_ready = (app.ledger, areas)
+        self.assertEqual(app.apply_rules(), 1)
+        self.settle()
+
+    def test_what_you_emptied_or_left_empty_stays_empty(self):
+        self.ready()
+        rid, (hand, other) = self.confirm(), [t.id for t in self.shop[:2]]
+        self.in_mm(hand, ""); self.read_anew()               # one you assigned by hand
+        self.assertEqual(self.shown()[hand], "")
+        # an exception of the rule, emptied later
+        self.in_mm(other, "Wohnen\\Miete"); self.read_anew()
+        v = self.view()["rules"][0]
+        self.assertEqual((v["rest"], self.call("/api/categories/rules", {"id": rid, "go_on": True, "sig": v["sig"]})[0]), ("clash", 200))
+        self.settle(); self.in_mm(other, ""); self.read_anew()
+        self.assertEqual((self.shown()[other], self.view()["rules"][0]["rest"]), ("", ""))
+        # a conflict: MoneyMoney's (none) counts
+        new = self.new_booking(amount=-55.0)
+        self.in_mm(new, "Wohnen\\Miete"); self.read_anew()
+        self.call("/api/categories/rules", {"id": rid, "go_on": True, "sig": self.view()["rules"][0]["sig"]}); self.settle()
+        real, self.app.bridge_factory = self.app.bridge_factory, self.closed
+        self.assertEqual(self.call("/api/categories/assign", {"ids": [new], "category": "Einnahmen / Gehalt", "mode": "overwrite", "background": True})[0], 200)
+        self.wait_report(); self.in_mm(new, ""); self.app.bridge_factory = real
+        self.run_and_wait(); self.settle()
+        self.assertEqual([x["id"] for x in self.call("/api/categories/conflicts")[1]["items"]], [new])
+        self.assertEqual(self.call("/api/categories/conflicts", {"ids": [new], "take": "mm"})[1]["kept"], 1)
+        self.app.request_rebuild("solved"); self.settle()
+        self.assertEqual((self.shown()[new], self.view()["rules"][0]["open"]), ("", 0))
+
+    def test_the_cards_entries_taken_back_are_none_of_theirs(self):
+        self.login(); self.run_and_wait()
+        self.shop = sorted((t for t in self.app.ledger.txs if t.name == "Baumarkt"), key=lambda t: t.id)
+        real, self.app.bridge_factory = self.app.bridge_factory, self.closed
+        ids = [t.id for t in self.shop[:3]]
+        service.assistant_assign_categories(self.app, ids, self.CAT, True); self.wait_report()
+        p = self.view()["proposals"][0]
+        self.assertEqual(self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})[0], 200); self.wait_report()
+        self.assertEqual(sorted(service.unassign_categories(self.app, ids, self.CAT, True)["dropped"]), ids)
+        self.app.bridge_factory = real
+        self.run_and_wait(); self.settle()
+        self.assertEqual(({self.shown()[i] for i in ids}, self.by_rules()), ({""}, len(self.shop) - 3))
+
+    def test_taken_back_or_left_empty_before_there_was_a_rule(self):
+        """The card's entries taken back and a conflict solved with MoneyMoney's (none) -- then a rule: it does not offer them, nor enters."""
+        self.ready()
+        real, self.app.bridge_factory = self.app.bridge_factory, self.closed
+        back, left = [t.id for t in self.shop[3:5]], self.shop[6].id
+        self.in_mm(left, "Wohnen\\Miete"); self.app.bridge_factory = real; self.read_anew(); self.app.bridge_factory = self.closed
+        self.assertEqual(self.call("/api/categories/assign", {"ids": [left], "category": self.CAT, "mode": "overwrite", "background": True})[0], 200)
+        service.assistant_assign_categories(self.app, back, self.CAT, True); self.wait_report()
+        self.assertEqual(sorted(service.unassign_categories(self.app, back, self.CAT, True)["dropped"]), back)
+        self.in_mm(left, ""); self.app.bridge_factory = real
+        self.run_and_wait(); self.settle()
+        self.assertEqual(self.call("/api/categories/conflicts", {"ids": [left], "take": "mm"})[1]["kept"], 1)
+        self.read_anew()
+        p = self.view()["proposals"][0]
+        self.assertEqual((p["auto"]["open"], {x["id"] for x in p["auto"]["rows"]} & {left, *back}), (len(self.shop) - 5, set()))
+        self.assertEqual(self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})[1]["entered"], len(self.shop) - 5)
+        self.settle()
+        self.assertEqual({self.shown()[i] for i in (left, *back)}, {""})
+
+    def test_off_while_it_writes_stops_it(self):
+        """Switched off at the second one: that one may still get there, nothing after it -- also where MoneyMoney stops answering then."""
+        for fails in (False, True):
+            with self.subTest(fails=fails):
+                self.ready() if not fails else None
+                bridge, real, n, app = T.MockBridge, T.MockBridge.set_transaction, [0], self.app
+                if fails:                                    # (once more, from the start: the rule and what it entered gone)
+                    self.assertEqual(self.call("/api/categories/rules", {"id": R.listed(C.load(app.store))[0]["id"], "remove": True})[0], 200)
+                    self.assertEqual(self.by_rules(), 4); self.settle()
+
+                def off(b, tx_id, category=None):
+                    n[0] += 1
+                    if n[0] == 2:
+                        app.rule_change({"id": R.listed(C.load(app.store))[0]["id"], "on": False})
+                        if fails:
+                            raise MoneyMoneyTimeout("a dialog is open")
+                    return real(b, tx_id, category)
+                bridge.set_transaction = off
+                try:
+                    p = self.view()["proposals"][0]
+                    self.assertEqual(self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})[0], 200)
+                    self.settle()
+                finally:
+                    bridge.set_transaction = real
+                kat = C.load(app.store)
+                self.assertEqual((n[0], self.by_rules(), [z for z in kat["assignment"].values() if z.get("r")], R.listed(kat)[0]["on"]), (2, 5 if fails else 4, [], False))
+                self.run_and_wait(); self.settle()
+                self.assertEqual(self.by_rules(), 5 if fails else 4)
+                self.assertGreater(self.view()["rules"][0]["open"], 3)          # (what it would enter once it is on again)
+
+    def test_kontor_stops_in_the_middle_and_nothing_is_lost_from_the_list(self):
+        """Kontor killed while it writes a rule's: what is in MoneyMoney by then stands under Eingetragen with the rule at the next start."""
+        self.ready()
+        bridge, real, n, app = T.MockBridge, T.MockBridge.set_transaction, [0], self.app
+        keep, dead = app.log_categories, [True]
+
+        def die(b, tx_id, category=None):
+            n[0] += 1
+            if n[0] == 11:
+                raise SystemExit
+            return real(b, tx_id, category)
+        app.log_categories = lambda ws: (_ for _ in ()).throw(SystemExit()) if dead[0] and n[0] >= 11 else keep(ws)
+        bridge.set_transaction = die
+        self.addCleanup(setattr, bridge, "set_transaction", real)
+        p = self.view()["proposals"][0]
+        app.write_waiting = lambda: None                     # (written here, in this thread: what kills it is caught)
+        self.assertEqual(self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})[0], 200)
+        with self.assertRaises(SystemExit):
+            app.flush_pending_categories()
+        self.assertEqual((self.by_rules(), len([x for x in app.categories_written()["items"] if not x["pending"]])), (12, 2))
+        dead[0], bridge.set_transaction = False, real
+        after = service.App(self.store, self.dir, bridge_factory=bridge)
+        after.do_run(False, True, full=True)
+        with after.rebuild_cv:
+            after.rebuild_cv.wait_for(lambda: not after.rebuild_running and not after.rebuild_pending, timeout=60)
+        self.assertTrue(after.writing_done())
+        items = after.categories_written()["items"]
+        self.assertEqual((self.by_rules(), sum(1 for x in items if x["rule"]), sum(1 for x in items if not x["rule"])), (len(self.shop), len(self.shop) - 2, 2))
+        self.assertNotIn(mm_categories.TRIED_KEY, self.store.load("state.json", {}))
+
+    def test_the_click_confirms_what_was_shown(self):
+        """A proposal that grew since the page showed it, and a rule that would enter more by now: refused, shown again."""
+        self.login(); self.run_and_wait()
+
+        def mk(acc, name, amount):
+            t = F.tx(acc, T.TODAY, amount, name, "Rechnung", "", IBAN)
+            T.MockBridge.state["txs"].append(t)
+            return t["id"]
+        a, b = mk("priv.giro", "Funknetz Festnetz", -40.0), mk("priv.giro", "Funknetz Festnetz", -41.0)
+        c, d, e = mk("ga.kk", "Funknetz Mobil", -60.0), mk("ga.kk", "Funknetz Mobil", -61.0), mk("priv.giro", "Funknetz Mobil", -62.0)
+        self.run_and_wait()
+        self.call("/api/categories/assign", {"ids": [a, b], "category": "Wohnen / Miete"}); self.settle()
+        p = self.view()["proposals"][0]
+        self.assertEqual((p["auto"]["name"], p["auto"]["areas"], p["auto"]["open"]), ("Funknetz Festnetz", ["Privat"], 0))
+        self.call("/api/categories/assign", {"ids": [c], "category": "Wohnen / Miete"}); self.settle()          # (on the iPhone, say)
+        self.refused({"add": p["key"], "sig": p["auto"]["sig"]})
+        self.assertEqual(self.view()["rules"], [])
+        p = self.view()["proposals"][0]
+        self.assertEqual((p["auto"]["name"], p["auto"]["open"], {x["id"] for x in p["auto"]["rows"]}), ("Funknetz", 2, {d, e}))
+        self.assertEqual(self.call("/api/categories/rules", {"add": p["key"], "sig": p["auto"]["sig"]})[1]["entered"], 2)
+        self.settle()
+
+    def test_a_test_run_from_another_device_writes_nothing(self):
+        self.ready(); self.confirm()
+        i = self.new_booking(amount=-77.0)
+        self.app.do_run(True, True, write=False); self.settle()
+        self.assertEqual((self.shown()[i], self.view()["rules"][0]["open"]), ("", 1))
+        self.app.rebuild_report(wait=True, grund="from there", rules=False); self.settle()
+        self.assertEqual(self.shown()[i], "")
+        self.app.rebuild_report(wait=True, grund="at the Mac"); self.settle()
+        self.assertEqual(self.shown()[i], self.CAT.replace(" / ", "\\"))
+
+    def test_a_backup_without_the_rule_takes_what_waits_along(self):
+        self.ready()
+        backup = service.backup_decrypt(self.call("/api/backup", {"password": "sicherung-123"})[1], "sicherung-123")
+        real, self.app.bridge_factory = self.app.bridge_factory, self.closed
+        self.confirm_waiting()
+        service.restore_backup(self.app, backup, with_receipts=False); self.wait_report()
+        self.app.bridge_factory = real
+        self.run_and_wait(); self.settle()
+        self.assertEqual((self.view()["rules"], self.by_rules()), ([], 2))
+
+    def test_a_backup_that_moves_accounts_into_its_area_switches_a_rule_off(self):
+        self.ready(); rid = self.confirm()
+        backup = service.backup_decrypt(self.call("/api/backup", {"password": "sicherung-123"})[1], "sicherung-123")
+        there = F.tx("gb.giro", T.TODAY, -88.0, "Baumarkt", "Farbe", "")
+        T.MockBridge.state["txs"].append(there)
+        self.run_and_wait(); self.settle()
+        self.assertEqual(self.shown()[there["id"]], "")
+        service.restore_backup(self.app, copy.deepcopy(backup), with_receipts=False); self.app.request_rebuild("backup"); self.settle()
+        self.assertEqual([(r["id"], r["on"]) for r in self.view()["rules"]], [(rid, True)])          # (its own: goes on)
+        areas = {a["name"]: a for a in backup["config"]["areas"]}
+        areas["Privat"]["accounts"] += areas["Beta GbR"]["accounts"]
+        areas["Beta GbR"]["accounts"] = []
+        service.restore_backup(self.app, backup, with_receipts=False); self.app.request_rebuild("backup"); self.settle()
+        self.run_and_wait(); self.settle()
+        self.assertEqual(([(r["id"], r["on"]) for r in self.view()["rules"]], self.shown()[there["id"]]), ([(rid, False)], ""))
+
+    def test_the_list_of_one_rule_has_all_of_it(self):
+        self.ready(); rid = self.confirm()
+        w = self.call("/api/categories/written")[1]
+        one = self.call("/api/categories/written?rule=" + rid)[1]
+        self.assertEqual((one["total"], {x["rule"] for x in one["items"]}, w["total"]), (len(self.shop) - 2, {rid}, len(self.shop)))
+        self.assertEqual(self.call("/api/categories/written?rule=" + "0" * 12)[1]["items"], [])
 
     def test_moneymoney_closed_it_waits_and_never_overwrites(self):
         self.ready()
@@ -432,7 +763,7 @@ class RandomWorlds(unittest.TestCase):
                 txs.append(tx(nr[0], name + (" %d" % rnd.randint(1, 99) if rnd.random() < 0.3 else ""), rnd.choice((-1, -1, 1)) * rnd.randint(1, 90000) / 100,
                               rnd.choice(cats) if rnd.random() < 0.25 else "", " ".join(rnd.sample(words, 2)), iban, rnd.choice(list(AREA)), booked=rnd.random() < 0.95))
         some(rnd.randint(5, 60))
-        d, entered = C.empty(), {}
+        d, entered, left = C.empty(), {}, set()              # left: the bookings themselves (not their numbers) that no rule touches (again)
         for _ in range(rnd.randint(3, 14)):
             led = world(txs)
             led._paired = {"privat": set(rnd.sample([t.id for t in txs], min(len(txs), rnd.randint(0, 3))))}
@@ -453,11 +784,20 @@ class RandomWorlds(unittest.TestCase):
                 R.go_on(d, rid, look(d, led)[rid]["clash"])
             elif step < 0.7 and entered:                     # taken back
                 i = rnd.choice(sorted(entered))
+                if i not in by:
+                    continue
                 by[i].category_path = by[i].mm_category_path = ""
                 R.touch(d, [by[i]])
             elif step < 0.8:
                 t = rnd.choice(txs)
-                t.category_path = t.mm_category_path = rnd.choice(cats + [""])          # changed in MoneyMoney itself
+                t.category_path = t.mm_category_path = rnd.choice(cats + ["", ""])      # changed in MoneyMoney itself
+            elif step < 0.85:                                # its database restored: some have another number
+                for t in rnd.sample(txs, min(len(txs), 5)):
+                    nr[0] += 1
+                    entered.pop(t.id, None)
+                    t.id = nr[0]
+                C._TXT.clear()
+                led = world(txs); led._paired = {}; by = {t.id: t for t in txs}
             else:
                 some(rnd.randint(1, 20))
                 led = world(txs); led._paired = {}; by = {t.id: t for t in txs}
@@ -468,19 +808,30 @@ class RandomWorlds(unittest.TestCase):
             rest = {r["id"]: "gone" if r["k"] not in usable else "clash" if any((t.mm_category_path or t.category_path) not in ("", r["k"]) and t.id not in r["fine"]
                                                                                 for t in fits[r["id"]]) else "" for r in rules}
             self.assertEqual({k: (v["hits"], v["rest"]) for k, v in now.items()}, {r["id"]: (len(fits[r["id"]]), rest[r["id"]]) for r in rules})
-            want = {}
+            want, once = {}, {r["id"]: [] for r in rules}
             for t in txs:
+                if t.category_path or id(t) in left or t.id in led._paired.get("privat", ()):
+                    continue
                 say = [r for r in rules if r["on"] and rest[r["id"]] != "gone" and t in fits[r["id"]]]
-                if say and len({r["k"] for r in say}) == 1 and any(not rest[r["id"]] for r in say) and not t.category_path and not R.seen(d, t) \
-                        and t.id not in led._paired.get("privat", ()):
+                runs = any(not rest[r["id"]] for r in say) and len({r["k"] for r in say}) == 1
+                if runs:
                     want[t.id] = say[0]["k"]
+                for r in rules:                              # ... and what one would enter once it is switched on or let go on
+                    if t in fits[r["id"]] and not runs and {x["k"] for x in say} <= {r["k"]} and rest[r["id"]] == ("clash" if r["on"] else ""):
+                        once[r["id"]].append(t.id)
             got = {i: r["k"] for r, its in R.due(d, now) for i in its}
             self.assertEqual(got, want)
+            self.assertEqual({r["id"]: sorted(now[r["id"]]["open"]) for r in rules if not r["on"] or rest[r["id"]]}, {r["id"]: sorted(once[r["id"]]) for r in rules if not r["on"] or rest[r["id"]]})
+            had = [t for t in txs if t.category_path and any(t in fits[r["id"]] for r in rules)]
+            self.assertEqual({i for v in now.values() for i in v["had"]}, {t.id for t in had})
+            R.touch(d, had, room=True)
+            left |= {id(t) for t in had}
             for r, its in R.due(d, now):                     # entered, as the service does
                 C.set_waiting(d, its, r["k"], only_empty=True, by_id=by, rule=r["id"])
                 R.touch(d, [by[i] for i in its])
                 for i in its:
-                    self.assertNotIn(i, entered, "entered twice")
+                    self.assertNotIn(id(by[i]), left, "entered twice")
+                    left.add(id(by[i]))
                     entered[i] = r["k"]
                     self.assertEqual(d["assignment"].pop(str(i))["r"], r["id"])
                     by[i].category_path = by[i].mm_category_path = r["k"]

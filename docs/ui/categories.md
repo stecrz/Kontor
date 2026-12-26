@@ -195,19 +195,24 @@ newest match itself (then a rule evidently exists) and no rule of the user's say
 "Automatisch eintragen" (held) makes it a rule Kontor runs itself – its line says what it matches: the start of the counterparty's
 name, its account's last digits, words of the purpose, the direction, the areas the user had assigned it in; "N Umsätze" = what it
 would enter right away (at most 50 shown). It is narrower than the expression for MoneyMoney. "Nur als Regel in MoneyMoney" = Kontor
-offers no rule of its own: the names under one IBAN share nothing, or it is a payment service (PayPal, Klarna …) and no word of the purpose tells the shop apart.
+offers no rule of its own: the names under one IBAN share nothing, it is a payment service (PayPal, Klarna …) and no word of the
+purpose tells the shop apart, or only words that say nothing do ("Einkauf", "Rechnung"). What the page showed counts: grew the proposal
+meanwhile, a message says so and it is shown anew.
 The code is the rule in MoneyMoney's search syntax, to paste there instead: remote_account:"IBAN" (counterparty), name:"…" (start of
 the name with *), purpose:"…" (words only this category's transactions have, when the counterparty also has other categories),
 amount<0 / amount>0 (direction). "Erledigt" removes a proposal for good.
 
 ### categories.rules.mine — Deine Regeln
 The rules the user confirmed. After every sync Kontor enters the rule's category in each booked transaction of a bank account that
-matches it, lies in its areas and has no category – never over a category, never a transfer between the user's own accounts, each
-transaction at most once (taken back or emptied in MoneyMoney, it stays so). The switch turns a rule off and on; "N eingetragen" =
-how many of its entries stand under Eingetragen (opens them there), "N ausstehend" = waiting for MoneyMoney.
-"ruht" = the rule enters nothing: its category no longer exists in MoneyMoney, or a transaction it matches has another category –
-"Weiterlaufen lassen" makes those transactions exceptions. Two rules that want different categories for one transaction: neither
-enters it. ✕ deletes the rule, what it entered stays. A category renamed or moved in MoneyMoney is followed.
+matches it, lies in its areas and has no category – never over a category, never a transfer within an area (a payment between two
+areas it does enter), each transaction at most once (taken back or emptied in MoneyMoney, it stays so – also one the user had given
+its category himself). "N eingetragen" = how many of its entries stand under Eingetragen (opens them there), "N ausstehend" = waiting
+for MoneyMoney. "Ausschalten" stops it at once, what still waits is dropped; tag "aus" = off. "Einschalten" (held) lets it run again;
+"Dann eingetragen: N Umsätze" beside it = what it would enter right away (at most 50 shown).
+"ruht" = the rule enters nothing: its category no longer exists in MoneyMoney (or twice), or a transaction it matches has another
+category (shown under "N Umsätze") – "Weiterlaufen lassen" (held) makes those transactions exceptions, "Dann eingetragen" as above.
+"Bei N Umsätzen will eine andere Regel eine andere Kategorie" = neither enters it there. ✕ deletes the rule, what it entered stays.
+A category renamed or moved in MoneyMoney is followed. A sync asked for from another device runs no rule: the next one at the Mac does.
 
 ## categories.conflicts — Konflikte
 Transactions you assigned in Kontor while MoneyMoney could not be reached (locked, not running) and that you then categorised differently in MoneyMoney itself, before Kontor could enter yours: before each write Kontor reads MoneyMoney fresh and writes only over what it showed when you assigned (or what Kontor itself entered since). Newest first (at most
@@ -238,6 +243,7 @@ change and is written in the background, only while MoneyMoney still shows Konto
 ### categories.written.rule — Regel
 Entered by a rule the user confirmed (categories.rules.mine), not by a click of his; the tooltip names the rule. Opened from a
 rule, the list shows only its entries – the button with its name shows all again. Taken back like any other; no rule enters it again.
+"Ausstehend" on one of a rule: written once MoneyMoney runs, only where it still shows no category there (never a conflict).
 
 ### categories.written.pending — ausstehend
 A change of the user's that is not in MoneyMoney yet: MoneyMoney was closed or locked, or it is being written right now (the list

@@ -12276,9 +12276,8 @@ function bindKonflikte(main) {
 // waits to be written ("ausstehend": MoneyMoney not running, or being written right now) -- withdrawn with the same button,
 // nothing changes in MoneyMoney then.
 async function vEingetragen() {
-  const seq = ROUTE_SEQ, [r, hand] = await Promise.all([api('/api/categories/written'), handLoad()]); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
-  KZ.w = r; KZ.written = r.total;
-  const all = r.items; if (KZ.wrule) r.items = all.filter(x => x.rule === KZ.wrule);          // (opened from a rule: its entries)
+  const seq = ROUTE_SEQ, [r, hand] = await Promise.all([api('/api/categories/written' + (KZ.wrule ? '?rule=' + KZ.wrule : '')), handLoad()]); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
+  KZ.w = r; if (!KZ.wrule) KZ.written = r.total;          // (opened from a rule: only its entries)
   const can = x => x.pending || x.undo;
   KZ.wsel = new Set([...(KZ.wsel || [])].filter(i => r.items.some(x => x.id === i && can(x))));
   const chip = KZ.wrule ? `<button class="small secondary" id="kw-rule" title="${esc(t('kr_alle_zeigen'))}">${esc(t('kr_regel', r.rules[KZ.wrule] || ''))} ✕</button>` : '';
@@ -12287,10 +12286,10 @@ async function vEingetragen() {
   if (!r.items.length) return h + `<div class="card" data-ex="categories.written"><div class="v s">${t('kz_eingetragen_leer')}</div></div>`;
   const n = r.items.filter(can).length, cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
   const by = x => x.rule ? `<span class="tag tipped" tabindex="0" data-ex="categories.written.rule" data-tip="${esc(r.rules[x.rule] ? t('kr_von_tip', r.rules[x.rule]) : t('kr_von_weg_tip'))}">${t('kr_tag')}</span> ` : '';
-  const tag = x => by(x) + (x.pending ? `<span class="tag warn tipped" tabindex="0" data-ex="categories.written.pending" data-tip="${esc(t(x.back ? 'kz_ausstehend_zurueck_tip' : 'kz_ausstehend_tip'))}">${t('kz_ausstehend')}</span>`
+  const tag = x => by(x) + (x.pending ? `<span class="tag warn tipped" tabindex="0" data-ex="categories.written.pending" data-tip="${esc(t(x.back ? 'kz_ausstehend_zurueck_tip' : x.rule ? 'kr_ausstehend_tip' : 'kz_ausstehend_tip'))}">${t('kz_ausstehend')}</span>`
     : x.undo ? '' : x.waits ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kz_wartet_tip'))}">${t('kz_wartet')}</span>`
     : `<span class="tag tipped" tabindex="0" data-tip="${esc(t(x.date ? 'kz_geaendert_tip' : 'kz_nicht_gelesen_tip'))}">${t(x.date ? 'kz_geaendert' : 'kz_nicht_gelesen')}</span>`);
-  const count = tn('kz_eingetragen_n', KZ.wrule ? r.items.filter(x => !x.pending).length : r.total) + (r.pending ? ' · ' + tn('kz_ausstehend_n', r.pending) + (r.mm_running ? '' : ' – ' + t('kz_mm_laeuft_nicht')) : '');
+  const count = tn('kz_eingetragen_n', r.total) + (r.pending ? ' · ' + tn('kz_ausstehend_n', r.pending) + (r.mm_running ? '' : ' – ' + t('kz_mm_laeuft_nicht')) : '');
   h += `<div class="toolbar">${chip}<span class="small muted">${count}</span><span class="sp"></span><button id="kw-undo" class="secondary hold" ${r.local ? `title="${esc(holdTip(t('kz_rueckgaengig_tip')))}"` : t('disabled_title_mac_oder_iphone')} disabled>${t('kz_rueckgaengig')}</button></div>`;
   // (on the iPhone date, account, both categories and the tag stand under the name, as under Konflikte: the table stays within the screen)
   h += `<div class="wrap auto kw-wrap" data-ex="categories.written"><table class="plain small kw-table"><thead><tr><th><input type="checkbox" id="kw-all" aria-label="${t('alle_2')}" ${n && r.local ? '' : 'disabled'}></th><th class="kw-x">${t('kz_eingetragen_am')}</th><th class="kw-x">${t('datum')}</th><th class="kw-x">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kw-x">${t('kz_vorher')}</th><th class="kw-x">${t('kz_eingetragen_col')}</th><th class="kw-x"></th></tr></thead><tbody>`
@@ -12309,7 +12308,7 @@ function kwWatch(r, wait = 4000) {
   const was = r.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join();
   KZ.wt = setTimeout(async () => {
     if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r || document.hidden) return;
-    let n; try { n = await api('/api/categories/written'); } catch (e) { return; }
+    let n; try { n = await api('/api/categories/written' + (KZ.wrule ? '?rule=' + KZ.wrule : '')); } catch (e) { return; }
     if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r) return;
     if (!HELD.btn && n.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join() !== was) return route();          // (a button being held: at the next look)
     kwWatch(r, Math.min(30000, wait * 2));
@@ -13000,24 +12999,28 @@ function bindZuordnen(main) {
 // and below them what Kontor proposes, for itself or in MoneyMoney's syntax to add there
 const krText = x => [t(x.more ? 'kr_name_beginnt' : 'kr_name_ist', x.name), x.words.length ? t('kr_worte', x.words.map(w => t('ref_zitat', w)).join(t('kr_und'))) : '',
   x.sign ? t(x.sign < 0 ? 'kr_ausgaben' : 'kr_einnahmen') : '', x.iban ? t('kr_iban', x.iban.slice(-4)) : '', Object.keys(((S.DATA || {}).area_names) || {}).length > 1 ? x.areas.join(', ') : ''].filter(Boolean).join(' · ');
-const krRows = x => `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('name')}</th><th>${t('zweck')}</th>${x.clash ? `<th>${t('kategorie')}</th>` : ''}<th class="num">${t('betrag')}</th></tr></thead><tbody>`
-  + x.rows.map(u => `<tr class="clickable" data-id="${u.id}" data-dr-row><td style="white-space:nowrap">${FD(u.date)}</td><td>${esc(u.name || '–')}</td><td class="kz-zweck">${esc(u.purpose || '–')}</td>${x.clash ? `<td>${esc(CP(u.category))}</td>` : ''}<td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency === 'EUR' ? '' : u.currency)}</td></tr>`).join('')
-  + `</tbody></table>${(x.clash || x.open) > x.rows.length ? `<div class="small muted">${t('kr_weitere', fmt0.format((x.clash || x.open) - x.rows.length))}</div>` : ''}</div>`;
+const krRows = (rows, n, other) => `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('name')}</th><th>${t('zweck')}</th>${other ? `<th>${t('kategorie')}</th>` : ''}<th class="num">${t('betrag')}</th></tr></thead><tbody>`
+  + rows.map(u => `<tr class="clickable" data-id="${u.id}" data-dr-row><td style="white-space:nowrap">${FD(u.date)}</td><td>${esc(u.name || '–')}</td><td class="kz-zweck">${esc(u.purpose || '–')}</td>${other ? `<td>${esc(CP(u.category))}</td>` : ''}<td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency === 'EUR' ? '' : u.currency)}</td></tr>`).join('')
+  + `</tbody></table>${n > rows.length ? `<div class="small muted">${t('kr_weitere', fmt0.format(n - rows.length))}</div>` : ''}</div>`;
 const krMore = (key, n) => `<button class="small ghost kr-more" data-k="${esc(key)}" aria-expanded="${KZ.expanded[key] ? 'true' : 'false'}">${tn('n_umsaetze', n)} ${KZ.expanded[key] ? '▴' : '▾'}</button>`;
 function krRule(x, r) {
-  const off = r.local ? '' : 'disabled', key = 'r|' + x.id, lost = x.rest === 'gone';
-  const state = !x.on ? '' : x.rest ? `<span class="tag warn tipped" tabindex="0" data-tip="${esc(t(lost ? 'kr_ruht_weg_tip' : 'kr_ruht_anders_tip'))}">${t('kr_ruht')}</span>` : '';
-  return `<div class="item kr${x.on ? '' : ' off'}" data-id="${x.id}" data-ex="categories.rules.mine"><div class="grow">
-    <div class="row tight"><label class="switch${r.local ? '' : ' off'}" title="${esc(t('kr_schalter_tip'))}"><input type="checkbox" class="kr-on" ${x.on ? 'checked' : ''} ${off} aria-label="${esc(t('kr_schalter', x.name))}"><i></i></label><b>${esc(CP(x.category))}</b>${state}
-      ${x.waiting ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kz_ausstehend_tip'))}">${tn('kz_ausstehend_n', x.waiting)}</span>` : ''}<span class="kr-acts">${x.entered ? `<button class="small ghost kr-seen" title="${esc(t('kr_eingetragen_tip', FDT(x.last)))}">${tn('kr_eingetragen', x.entered, fmt0.format(x.entered))}</button>` : ''}<button class="small ghost kr-del" ${off} title="${esc(t('kr_loeschen_tip'))}" aria-label="${esc(t('kr_loeschen', x.name))}">✕</button></span></div>
+  const off = r.local ? '' : 'disabled', key = 'r|' + x.id, lost = x.rest === 'gone', then = key + '|then';
+  // (what a click lets it enter is shown before: switched on, let go on -- held, as everything that enters many at once)
+  const open = x.open && !lost ? `<span>${t('kr_dann')}</span>${krMore(then, x.open)}` : '', tip = x.open ? tn('kr_selbst_tip', x.open, fmt0.format(x.open), CP(x.category)) : t('kr_selbst_neu_tip', CP(x.category));
+  const state = !x.on ? `<span class="tag">${t('aus')}</span>` : x.rest ? `<span class="tag warn tipped" tabindex="0" data-tip="${esc(t(lost ? 'kr_ruht_weg_tip' : 'kr_ruht_anders_tip'))}">${t('kr_ruht')}</span>` : '';
+  return `<div class="item kr${x.on ? '' : ' off'}" data-id="${x.id}" data-sig="${esc(x.sig)}" data-ex="categories.rules.mine"><div class="grow">
+    <div class="row tight"><b>${esc(CP(x.category))}</b>${state}
+      ${x.waiting ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kr_ausstehend_tip'))}">${tn('kz_ausstehend_n', x.waiting)}</span>` : ''}<span class="kr-acts">${x.entered ? `<button class="small ghost kr-seen" title="${esc(t('kr_eingetragen_tip', FDT(x.last)))}">${tn('kr_eingetragen', x.entered, fmt0.format(x.entered))}</button>` : ''}${x.on ? `<button class="small secondary kr-off" ${off} title="${esc(t('kr_aus_tip'))}">${t('kr_aus')}</button>` : ''}<button class="small ghost kr-del" ${off} title="${esc(t('kr_loeschen_tip'))}" aria-label="${esc(t('kr_loeschen', x.name))}">✕</button></span></div>
     <div class="small muted">${esc(krText(x))}</div>
-    ${x.on && x.rest ? `<div class="row tight small kr-rest"><span>${lost ? t('kr_ruht_weg') : tn('kr_ruht_anders', x.clash, fmt0.format(x.clash))}</span>${lost ? '' : krMore(key, x.clash) + `<button class="small secondary kr-go" ${off} title="${esc(t('kr_weiter_tip'))}">${t('kr_weiter')}</button>`}</div>${!lost && KZ.expanded[key] ? krRows(x) : ''}` : ''}</div></div>`;
+    ${x.on && lost ? `<div class="small kr-rest">${t('kr_ruht_weg')}</div>` : ''}${x.on && x.split && !x.rest ? `<div class="small kr-rest">${tn('kr_uneins', x.split, fmt0.format(x.split))}</div>` : ''}
+    ${x.on && x.rest && !lost ? `<div class="row tight small kr-rest"><span>${tn('kr_ruht_anders', x.clash, fmt0.format(x.clash))}</span>${krMore(key, x.clash)}<button class="small secondary hold kr-go" ${off} title="${esc(holdTip(x.open ? tn('kr_weiter_n_tip', x.open, fmt0.format(x.open)) : t('kr_weiter_tip')))}">${t('kr_weiter')}</button>${open}</div>${KZ.expanded[key] ? krRows(x.other, x.clash, true) : ''}` : ''}
+    ${x.on ? '' : `<div class="row tight small"><button class="small secondary hold kr-on" ${off} title="${esc(holdTip(tip))}">${t('kr_an')}</button>${open}</div>`}${open && (!x.on || x.rest) && KZ.expanded[then] ? krRows(x.rows, x.open) : ''}</div></div>`;
 }
 function krProposal(v, r) {
   const a = v.auto, off = r.local ? '' : 'disabled', key = 'v|' + v.key;
   return `<div class="item rv" data-key="${esc(v.key)}" data-sig="${esc((v.auto || {}).sig || '')}" data-ex="categories.rules.proposal"><div class="grow">
     <div class="row tight"><b>${esc(CP(v.category))}</b><span class="small muted">${tn('aus_n_zuordnungen', v.yours, v.yours)} · ${tn('trifft_n', v.hits, v.hits)}${v.open ? ' · ' + tn('davon_n_offen', v.open, v.open) : ''}</span></div>
-    ${a ? `<div class="row tight"><button class="small hold rv-auto" ${off} title="${esc(holdTip(a.open ? tn('kr_selbst_tip', a.open, fmt0.format(a.open), CP(v.category)) : t('kr_selbst_neu_tip', CP(v.category))))}">${t('kr_selbst')}</button><span class="small">${esc(krText(a))}</span>${a.open ? krMore(key, a.open) : ''}</div>${a.open && KZ.expanded[key] ? krRows(a) : ''}` : `<div class="small muted">${t('kr_nicht_selbst')}</div>`}
+    ${a ? `<div class="row tight"><button class="small hold rv-auto" ${off} title="${esc(holdTip(a.open ? tn('kr_selbst_tip', a.open, fmt0.format(a.open), CP(v.category)) : t('kr_selbst_neu_tip', CP(v.category))))}">${t('kr_selbst')}</button><span class="small">${esc(krText(a))}</span>${a.open ? krMore(key, a.open) : ''}</div>${a.open && KZ.expanded[key] ? krRows(a.rows, a.open) : ''}` : `<div class="small muted">${t('kr_nicht_selbst')}</div>`}
     <div class="row tight"><code class="rv-expr" tabindex="0">${esc(v.phrase)}</code><button class="small secondary rv-copy" title="${esc(t('kr_kopieren_tip'))}">${t('kr_kopieren')}</button><button class="small secondary rv-done" title="${t('regel_erledigt_tip')}">${t('erledigt')}</button></div></div></div>`;
 }
 async function vKzRegeln() {
@@ -13040,8 +13043,9 @@ function bindKzRegeln(main) {
   };
   const rule = box => KZ.r.rules.find(x => x.id === box.dataset.id);
   each('.kr-more', 'click', b => { KZ.expanded[b.dataset.k] = !KZ.expanded[b.dataset.k]; route(); });
-  each('.kr-on', 'change', (b, box) => send({id: box.dataset.id, on: b.checked}));
-  each('.kr-go', 'click', (b, box) => send({id: box.dataset.id, go_on: true}));
+  each('.kr-off', 'click', (b, box) => send({id: box.dataset.id, on: false}));
+  each('.kr-on', 'click', (b, box) => { b.classList.add('busy'); send({id: box.dataset.id, on: true, sig: box.dataset.sig}, t('kr_laeuft')); });
+  each('.kr-go', 'click', (b, box) => { b.classList.add('busy'); send({id: box.dataset.id, go_on: true, sig: box.dataset.sig}, t('kr_laeuft')); });
   each('.kr-seen', 'click', (b, box) => { KZ.wrule = box.dataset.id; go('#categories/written'); });
   each('.kr-del', 'click', (b, box) => { const x = rule(box); if (x && confirm(t('kr_loeschen_frage', x.name))) send({id: x.id, remove: true}, t('kr_geloescht')); });
   each('.rv-auto', 'click', (b, box) => { b.classList.add('busy'); send({add: box.dataset.key, sig: box.dataset.sig}, t('kr_laeuft')); });

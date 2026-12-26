@@ -180,7 +180,7 @@ def follow_renamed(d: dict, now_at: Dict[str, str]) -> bool:
         if not isinstance(z, dict):
             continue
         for key, idk in (("k", "u"), ("o", "ou")):
-            now = now_at.get(z.get(idk) or "")
+            now = now_at.get(z[idk]) if isinstance(z.get(idk), str) else None
             if now and z.get(key) and norm_cat(z[key]) != now:
                 z[key] = now
                 changed = True
