@@ -396,6 +396,7 @@ class Sequence:
             self.note("MoneyMoney: %d bookings of %s" % (len(ids), name))
         self.sync()
         self.done_writing()
+        self.check(sync=True)          # (your booking rules book with it, too)
         return ids
 
     def rule_by_card(self):
