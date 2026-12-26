@@ -1,6 +1,6 @@
 # settings — Einstellungen
 How Kontor works – nothing here changes a figure (what decides the figures is under Konten & Regeln). Tabs: Allgemein,
-MoneyMoney-Sync, Zugang, Belege, KI-Assistent, Updates, Sichern & Zurücksetzen. What waits here carries the same mark on its tab as
+MoneyMoney-Sync, Zugang, Belege, Data-Warehouse, KI-Assistent, Updates, Sichern & Zurücksetzen. What waits here carries the same mark on its tab as
 beside "Einstellungen" in the sidebar: "!" on Updates (an update waits for approval), a dot on Updates (an update is there) or on
 KI-Assistent (something newer for the assistant); a click on the mark in the sidebar opens that tab. The settings save themselves,
 there is no save button for them. MoneyMoney-Sync, Zugang, Belege and Updates: a setting is saved as soon as it changes (a field left
@@ -138,6 +138,23 @@ or locking Kontor at the Mac ends it); the iPhone added with it only views until
   created with the first receipt.
 - **Unterordner-Muster**: subfolders by placeholders {year}, {month}, {entity} (area name), {account}, e.g. "{year}/{entity}".
 Receipts are linked to transactions only in Kontor; MoneyMoney gets no reference.
+
+## settings.warehouse — Data-Warehouse
+Fetching the companies' trial balances from the user's own data warehouse (Google BigQuery) instead of loading a file each month. Off until
+set up; only at the Mac (elsewhere one sentence says so), not in the demo. "Schlüssel des Dienstkontos" = the JSON key of a Google service account
+that may only read; once taken, its address stands there with "Entfernen" (deletes key and settings; lists already fetched stay). Projekt, Datensatz,
+Region = where the view kontor_salden lies. "Abruf eingeschaltet" can be ticked once these are filled in; then: Abrufen (täglich, wöchentlich, nur von
+Hand), "Monat übernehmen" (how many days after its end a month is taken, 40 as it comes: before that costs are missing), "Ab Jahr" (empty: January
+two years back), "Kostengrenze je Abfrage" (the most data one query may read; Google does not run a larger one).
+
+### settings.warehouse.last — Letzter Abruf
+When Kontor last fetched and how many months were new or changed and unchanged (counted per company), or "fehlgeschlagen" with the reason and when it
+last succeeded: those figures still apply. Below, per company, what was not taken and why (month, account, what does not add up), or which months the
+warehouse no longer has. "Jetzt abrufen" fetches at once.
+
+### settings.warehouse.companies — Gesellschaften
+Each company in Kontor (areas that are not private) with the one it is in the data warehouse, chosen from the marks the last fetch found there. Only
+assigned companies are fetched; each mark belongs to one company at most. Assigning another one removes the lists fetched of the one before.
 
 ## settings.assistant — KI-Assistent
 The language model on this Mac: program, models, operation, memory and rights. Only at the Mac; settings take effect at once.

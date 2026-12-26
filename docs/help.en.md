@@ -635,6 +635,11 @@ Under Tax & bookkeeping → Tax advisor you choose an area's transactions of a t
 
 Under **Tax & bookkeeping → Files** you load what the accountant hands out for a company – trial balance, income statement (BWA) or statement of values as CSV, Excel or PDF –; Kontor reads it on your Mac and keeps it encrypted.
 
+<a id="warehouse"></a>
+### Data warehouse (BigQuery)
+
+If DATEV's figures are in your own data warehouse at Google, Kontor fetches the trial balances from there – read only, off until you set it up under Settings → Data warehouse, out of one view named `kontor_salden`; its columns, an example and the two roles the service account needs are in the German help for now.
+
 <a id="accounting-check"></a>
 ### Checking what was read
 

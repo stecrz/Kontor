@@ -1743,7 +1743,11 @@ class NothingGoesOut(unittest.TestCase):
                                "sdmx.oecd.org", "api.worldbank.org", "data.worldbank.org", "stats.bis.org",
                                "api.anthropic.com"},              # a question to Claude (tier 4): only with your own API key, asked on a card every time
              # ... the one address the reader itself holds: the only place your key for Claude is ever sent to (web_reader.ask_claude)
-             "web_reader.py": {"api.anthropic.com"},
+             # ... and Google's two for the data warehouse: where the signed statement goes, and BigQuery itself (web_reader.ask_google)
+             "web_reader.py": {"api.anthropic.com", "oauth2.googleapis.com", "bigquery.googleapis.com"},
+             # the companies' trial balances from your own data warehouse (off until you set it up): four fixed requests through the
+             # sealed reader; www.googleapis.com only names the right asked for (its "scope"), nothing connects to it
+             "warehouse.py": {"oauth2.googleapis.com", "bigquery.googleapis.com", "www.googleapis.com"},
              # named only: ELSTER's form of the VAT return, a link the tax page shows -- opened by you in your browser, Kontor never
              # connects to it (vat.ELSTER_URL; nothing in vat.py opens a connection)
              "vat.py": {"www.elster.de"}, "rental_form.py": {"www.elster.de"}}
@@ -1814,6 +1818,12 @@ class NothingGoesOut(unittest.TestCase):
         req = price_index.request()
         self.assertEqual((price_index.HOST, req["hosts"], req["method"], req["as"], urlparse(req["url"]).hostname, urlparse(req["url"]).scheme),
                          ("api.statistiken.bundesbank.de", ["api.statistiken.bundesbank.de"], "GET", "csv", "api.statistiken.bundesbank.de", "https"))
+        import web_reader
+        import warehouse                                                 # the data warehouse: off, reading only, the same two addresses on both sides
+        self.assertEqual((warehouse.DEFAULTS["on"], warehouse.TOKEN_URL, warehouse.API), (False, web_reader.GOOGLE_TOKEN, web_reader.GOOGLE_API))
+        self.assertEqual((warehouse.SCOPE, web_reader.GOOGLE_HOSTS), ("https://www.googleapis.com/auth/cloud-platform.read-only", {"oauth2.googleapis.com", "bigquery.googleapis.com"}))
+        self.assertEqual({urlparse(u).hostname for u in (web_reader.CLAUDE, web_reader.GOOGLE_TOKEN, web_reader.GOOGLE_API)}, web_reader.OWN_WAY)
+        self.assertTrue(all(q.startswith("SELECT ") and ";" not in q for q in warehouse.QUERIES.values()))
         self.assertEqual(req["url"], price_index.URL % price_index.add(price_index.BUNDLED_LAST, -price_index.BACK))
         self.assertEqual((req["headers"], req["user_agent"]), ({}, web_search.NEUTRAL_AGENT))
         self.assertEqual((security_names.AGENT, web_search.user_agent()), (web_search.NEUTRAL_AGENT,) * 2)      # one plain name to every source, OpenFIGI too: nothing about Kontor

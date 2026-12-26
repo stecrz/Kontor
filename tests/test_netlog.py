@@ -241,6 +241,21 @@ class TheSealedReader(unittest.TestCase):
         self.assertFalse(res["ok"]); self.assertEqual(cm.records[0].levelname, "WARNING")
         self.assertIn("GET api.statistiken.bundesbank.de (price index): failed: http 503", cm.output[0])
 
+    def test_the_data_warehouse_only_the_host(self):
+        import test_warehouse as D
+        import warehouse
+        key = {"email": D.SERVICE, "id": "ab12cd34", "pem": D.key_text(), "project": ""}
+        token = "ya29." + "x" * 40
+        for req, line in ((warehouse.token_request(key, 1.8e9), "POST oauth2.googleapis.com (data warehouse): 200"),
+                          (warehouse.query_request(D.CONF, token, "state", {"von": "2026-01-01", "bis": "2026-10-31"}), "POST bigquery.googleapis.com (data warehouse): 200"),
+                          (warehouse.table_request(D.CONF, token), "GET bigquery.googleapis.com (data warehouse): 200")):
+            reader = Sealed({"ok": True, "status": 200, "data": {}}); reader.why = "data warehouse"
+            with self.assertLogs("kontor.net", "INFO") as cm:
+                reader(req)
+            self.assertIn(line, cm.output[0])
+            for word in (token, "assertion", "muster-dwh", "kontor_salden", "2026-01-01", "SELECT", D.SERVICE):
+                self.assertNotIn(word, cm.output[0])
+
     def test_ended_without_an_answer_is_not_never_started(self):
         """The reader ran and handed nothing back: said as that -- "failed: start" was said before, as if nothing had gone out."""
         req = {"url": "https://api.anthropic.com/v1/messages", "key": "sk-ant-api03-" + "x" * 40, "body": "{}", "timeout": 5}

@@ -86,6 +86,7 @@ import pyboot
 import pyruntime
 import components
 import price_index
+import warehouse
 import web_search
 import netlog
 import plan_names
@@ -2440,6 +2441,35 @@ def accounting_state(app: "App") -> dict:
     return {"areas": [{"id": k, "name": v} for k, v in areas.items()], "files": rows, "max_mb": accounting.MAX_FILE >> 20, "pdf": reads_here() and not app.DEMO}
 
 
+def warehouse_text(code: str, about: Iterable[str] = ()) -> str:
+    """How a fetch ended, or what is wrong with one company, in the user's words. about: the names and months that belong to it."""
+    a = [str(x) for x in about]
+    if code == "line":
+        why = a.pop() if len(a) > 2 else ""
+        return tr("s_dwh_line") % tuple((a + ["", ""])[:2]) + " " + tr({"number": "s_dwh_line_number", "twice": "s_dwh_line_twice", "sum": "s_dwh_line_sum"}.get(why, "s_dwh_line_amount"))
+    key = "s_dwh_" + code
+    if code == "said":                                   # (why Kontor's own books refused it, in words already)
+        return a[0] if a else ""
+    text = tr(key) if code in WAREHOUSE_SAID else tr("s_dwh_inside")
+    return text % tuple((a + [""] * text.count("%s"))[:text.count("%s")])
+
+
+WAREHOUSE_SAID = frozenset(("setting", "incomplete", "key", "grant", "denied", "missing", "columns", "cost", "busy", "refused", "large", "network", "broken", "slow", "empty", "gone", "fewer", "many", "changed", "begin", "total", "paused", "inside"))
+
+
+def warehouse_state(app: "App") -> dict:
+    """What Einstellungen -> Data-Warehouse shows: the settings, whose key it is (never the key), how the last fetch ended, the companies here
+    and there."""
+    conf, key, last = warehouse.settings(app.store), warehouse.access(app.store), (app.store.load_shared(warehouse.FILE, {}) or {}).get("last")
+    last = last if isinstance(last, dict) else {}
+    out: Dict[str, Any] = {"settings": conf, "key": key["email"] if key else "", "busy": app._warehouse_busy, "companies": [g for g in last.get("companies") or [] if warehouse.company_ok(g)],
+                           "areas": [{"id": k, "name": v} for k, v in accounting_areas(app).items()], "since": warehouse.span(conf, date.today())[0][:4]}
+    if last.get("done") or last.get("code"):
+        out["last"] = {"tried": last.get("tried"), "done": last.get("done"), "new": last.get("new"), "same": last.get("same"), "error": warehouse_text(last["code"], last.get("about") or ()) if last.get("code") else "",
+                       "problems": [{"company": p[1], "text": warehouse_text(p[0], p[2:])} for p in last.get("problems") or [] if isinstance(p, list) and len(p) >= 2]}
+    return out
+
+
 def accounting_statement(app: "App", area: str, to: str = "") -> Optional[dict]:
     """The statement of a company for the page: of the month asked for (else the newest there is a trial balance of), with the months
     there are. None: no such company."""
@@ -2449,6 +2479,8 @@ def accounting_statement(app: "App", area: str, to: str = "") -> Optional[dict]:
     out: Dict[str, Any] = {"area": area, "layout": {k: v for k, v in zip(("assets", "claims", "income"), (accounting.statement.ASSETS, accounting.statement.CLAIMS, accounting.statement.INCOME))}, "months": [{"to": e["sum"]["to"], "from": e["sum"]["from"], "id": e["id"]} for e in files], "chart_set": (app.books.areas().get(area) or {}).get("chart", ""), "begins": (app.books.areas().get(area) or {}).get("begins", 0)}
     if e:
         out["now"] = accounting.statement_view(e, app.books.statement(e), [(p, app.books.read(p["id"])) for p in app.books.counting(area, "proof")])
+        apart = app.books.apart(area, e["sum"]["to"])
+        out["now"].update(src=e.get("src") or "", **({"apart": accounting.apart_view(apart, e["id"])} if apart else {}))
     return out
 
 
@@ -2544,6 +2576,10 @@ class App:
     # prices for the balance sheet in today's money (price_index.py): newer months of the index, one try at a time
     price_reader: Optional[Callable[[dict], dict]] = None      # (tests: a stand-in for the sealed reader)
     _price_lock = threading.Lock()
+    warehouse_reader: Optional[Callable[[dict], dict]] = None  # (tests: a stand-in for the sealed reader)
+    _warehouse_lock = threading.Lock()
+    _warehouse_busy = False
+    _warehouse_rest = 0.0                                # (monotonic) before that the schedule asks for nothing: the last try could not be written down
     _price_busy = False
     _lease_series: Optional[Dict[str, float]] = None
     _price_tried: Optional[float] = None              # the last try of this run (price_refresh_soon), kept or not
@@ -3435,6 +3471,85 @@ class App:
         if built is not None and price_index.known(self.price_state()) != built:
             self._lease_series = None                    # (asked once: the build sets it again)
             self.request_rebuild("price index")
+
+    # -- the companies' trial balances out of the user's data warehouse (warehouse.py) ------------------------------------------
+    def warehouse_soon(self, by_hand: bool = False) -> bool:
+        """A fetch in the background, one at a time: on the user's click, else by the schedule when it is time (warehouse.due). Only switched
+        on and with a key; never in the demo, never signed out, never while MoneyMoney's database is read."""
+        if self.DEMO or not self.store.is_open or mm_history.AKTIV.is_set():
+            return False
+        conf, last = warehouse.settings(self.store), (self.store.load_shared(warehouse.FILE, {}) or {}).get("last")
+        if not by_hand and time.monotonic() < self._warehouse_rest:
+            return False
+        if not conf["on"] or warehouse.access(self.store) is None or not (by_hand or warehouse.due(conf, last if isinstance(last, dict) else None, time.time())):
+            return False
+        with self._warehouse_lock:
+            if self._warehouse_busy:
+                return False
+            self._warehouse_busy = True
+        threading.Thread(target=self._warehouse_run, name="kontor-warehouse", daemon=True).start()
+        return True
+
+    def _warehouse_run(self) -> None:
+        """The fetch: what came whole is taken over together (Books.fetched), unless the user changed the settings or took the key away
+        meanwhile. In the log only how it ended and how many months -- no name, no amount."""
+        said: Dict[str, Any] = {"tried": time.time(), "code": "", "about": [], "new": 0, "same": 0, "problems": []}
+        try:
+            # when it was tried is written before anything goes out: what cannot be written would be asked (and paid) again and again
+            self._warehouse_rest = time.monotonic() + warehouse.RETRY
+            self.store.update(warehouse.FILE, lambda d: d.__setitem__("last", dict(d.get("last") if isinstance(d.get("last"), dict) else {}, tried=said["tried"])), {})
+            self._warehouse_rest = 0.0
+            conf, key = warehouse.settings(self.store), warehouse.access(self.store)
+            # through the sealed reader of the internet search, always in the Mac's sandbox
+            reader = self.warehouse_reader or web_search.Reader(self.data_dir, lambda: "strict", "data warehouse")
+
+            def ask(req: dict) -> dict:                  # (nothing goes out once MoneyMoney's database is read, or signed out)
+                if mm_history.AKTIV.is_set() or not self.store.is_open:
+                    raise warehouse.Failed("paused")
+                return reader(req)
+            skip: Set[str] = set()                       # areas of which nothing could be taken: not read again in this fetch
+            try:
+                for turn in range(50):                   # (a first fetch of many years: in parts, the newest first)
+                    if key is None or not self.store.is_open:
+                        return
+                    here = accounting_areas(self)
+                    now = dict(conf, areas={a: g for a, g in conf["areas"].items() if a in here and a not in skip})
+                    of, taken = warehouse.origins(now), 0
+                    got = warehouse.run(ask, key, now, self.books.marks(of), date.today())
+                    if not turn:
+                        said.update(same=got["same"], companies=got["companies"])
+                    said["problems"] += [p for p in got["problems"] if p not in said["problems"]]
+                    skip |= set(got["bad"])
+                    with accounting.LOCK:
+                        if not self.store.is_open or warehouse.settings(self.store) != conf or warehouse.access(self.store) != key:
+                            return
+                        for a in got["sound"]:           # each company for itself: one that is refused stops no other
+                            try:
+                                taken += self.books.fetched([f for f in got["files"] if f["area"] == a], {a: of[a]})
+                            except accounting.Refused as e:
+                                skip.add(a)
+                                said["problems"].append(["said", conf["areas"][a], str(e)])
+                    said["new"] += taken
+                    if not got["left"] or not (taken or skip - (set(conf["areas"]) - set(now["areas"]))):
+                        break
+            except warehouse.Failed as e:
+                said.update(code=e.code, about=e.about)
+            except Exception as e:                       # (a full disk, a file of the store: said, nothing taken)
+                log.warning("Data warehouse: ended with %s", type(e).__name__)
+                said.update(code="inside")
+            with accounting.LOCK:
+                if self.store.is_open and warehouse.access(self.store) == key:          # (taken away meanwhile: nothing is written any more)
+                    was = (self.store.load_shared(warehouse.FILE, {}) or {}).get("last")
+                    was = was if isinstance(was, dict) else {}
+                    said.setdefault("companies", was.get("companies") or [])
+                    said["done"] = was.get("done") if said["code"] else time.time()
+                    self.store.update(warehouse.FILE, lambda d: d.__setitem__("last", said), {})
+            (log.warning if said["code"] or said["problems"] else log.info)("Data warehouse: %s, %d month(s) taken, %d unchanged, %d problem(s)", said["code"] or "read", said["new"], said["same"], len(said["problems"]))
+        except Exception as e:                           # (signed out meanwhile)
+            log.warning("Data warehouse: fetch ended (%s)", type(e).__name__)
+        finally:
+            with self._warehouse_lock:
+                self._warehouse_busy = False
 
     # -- letters Kontor writes for a company (letters.py): the Dauermietrechnung of a lease ----------------------------------
     def letters_issued(self) -> List[dict]:
@@ -5300,6 +5415,7 @@ class App:
                 if time.time() - self._lease_look_said > 3600:
                     self._lease_look_said = time.time()
                     log.warning("Prices: the look for leases failed (%s)", type(e).__name__)
+            self.warehouse_soon()                    # the companies' trial balances out of the data warehouse, when set up and due
             self.assistant.keep()                    # end when idle "never": the model runs all the time (after the sign-in, a restart)
             if self.tls_ctx is not None and (self.tls_checked is None or time.time() - self.tls_checked > 86400):
                 self.tls_checked = time.time()
@@ -6695,7 +6811,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/tran
                         # the iPhones added at the Mac and their passkeys: the demo knows none (a sign-in with one opens the demo in the real Kontor)
                         "/api/passkey/options", "/api/passkey/login", "/api/pair/begin", "/api/pair/finish", "/api/devices",
                         "/api/devices/pair", "/api/devices/set", "/api/devices/remove",
-                        "/api/python"))
+                        "/api/python", "/api/warehouse"))
 DEMO_FIXED = ("ui", "receipts", "updates", "assistant")    # settings of the demo no page changes (how it looks and works)
 DEMO_SESSIONS = 20                     # at the same time at most
 DEMO_IDLE = 2 * 3600                   # seconds without any session (locked, closed): then it ends, its folder goes
@@ -9567,6 +9683,8 @@ def make_handler(app: App):
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_ust_kein_bereich")})
             if path == "/api/accounting":                   # the companies' bookkeeping files (the page Buchhaltung)
                 return self._json(200, dict(accounting_state(app), local=self._may_change(s)))
+            if path == "/api/warehouse":                    # the data warehouse: settings and last fetch (at the Mac only)
+                return self._json(200, warehouse_state(app)) if self._at_mac(s) else self._json(403, {"error": tr("s_nur_von_diesem_mac_aus"), "mac_only": True})
             if path == "/api/accounting/file":              # one of them: what it says, what of it is still open
                 try:
                     got = accounting.view(app.books.of(str(q.get("id") or "")), app.books.read(str(q.get("id") or "")))
@@ -11071,6 +11189,8 @@ def make_handler(app: App):
                 return self._json(*deadlines_change(app, body))
             if path.startswith("/api/accounting/"):
                 return self._buchhaltung(path, body)
+            if path == "/api/warehouse":
+                return self._warehouse(body)
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
             if path == "/api/report/rebuild":
@@ -11138,6 +11258,8 @@ def make_handler(app: App):
                 for name in storage_names(app.data_dir):             # ... and a file once set aside as damaged (App.unlock)
                     if storage_damaged in name:
                         _remove_quietly(os.path.join(app.data_dir, name))
+                with accounting.LOCK:
+                    warehouse.forget(app.store)                      # the data warehouse: its key and settings
                 app.books.forget_all()                               # the companies' bookkeeping files go with the data
                 app.assistant.delete_chats(everything=True)          # ... and the saved conversations
                 app.store.delete(assistant_mod.CHANGES_FILE)         # ... and the log of what the assistant changed
@@ -11285,11 +11407,13 @@ def make_handler(app: App):
                 app.books.change(fid, *(None if body.get(k) is None else text(k) for k in ("kind", "from", "to", "area")), fixes=accounting.fixes_in(body.get("fixes")))
                 log.info("Bookkeeping file changed: %s", ", ".join(k for k in ("kind", "from", "to", "area", "fixes") if body.get(k) is not None) or "nothing")
             elif path == "/api/accounting/arrange":         # which chart of accounts, which item an account belongs to, when the business year begins
-                own, begins = body.get("own"), body.get("begins")
+                own, begins, first = body.get("own"), body.get("begins"), body.get("first")
+                if first not in (None, "", accounting.WAREHOUSE):
+                    raise ValueError(tr("s_bu_angabe"))
                 if (body.get("chart") is not None and body["chart"] not in ("",) + accounting.skr.CHARTS) or not isinstance(own if own is not None else {}, dict) or not (begins is None or type(begins) is int and 0 <= begins <= 12):
                     raise ValueError(tr("s_bu_angabe"))
-                app.books.arrange(text("area"), body.get("chart"), own, begins)
-                log.info("Bookkeeping: %s set for a company", "its chart of accounts" if body.get("chart") is not None else "the start of its business year" if begins is not None else "the items of %d account(s)" % len(own or {}))
+                app.books.arrange(text("area"), body.get("chart"), own, begins, first)
+                log.info("Bookkeeping: %s set for a company", "whether its files or the data warehouse count" if first is not None else "its chart of accounts" if body.get("chart") is not None else "the start of its business year" if begins is not None else "the items of %d account(s)" % len(own or {}))
                 return self._json(200, dict(accounting_statement(app, text("area"), text("to")) or {}, ok=True))
             elif path == "/api/accounting/delete":
                 app.books.remove(fid)
@@ -11298,6 +11422,38 @@ def make_handler(app: App):
             else:
                 return self._json(404, {"error": "unknown"})
             return self._json(200, dict(accounting_state(app), ok=True, local=True, id=fid, file=accounting.view(app.books.of(fid), app.books.read(fid))))
+
+        def _warehouse(self, body: dict):
+            """The data warehouse set up at the Mac (MAC_ONLY): settings, the key file taken or everything forgotten, a fetch asked for."""
+            action = body.get("action")
+            try:
+                if action == "key" and isinstance(body.get("file"), str):
+                    warehouse.take_key(app.store, body["file"])
+                    log.info("Data warehouse: key saved")
+                elif action == "set" and isinstance(body.get("settings"), dict):
+                    given, was, here = body["settings"], warehouse.settings(app.store)["areas"], accounting_areas(app)
+                    if isinstance(given.get("areas"), dict):
+                        if not set(given["areas"]) <= set(here) | set(was):
+                            raise warehouse.Failed("setting", "areas")
+                        given = dict(given, areas={a: g for a, g in given["areas"].items() if a in here})          # (one that is no company any more goes)
+                    with accounting.LOCK:
+                        warehouse.change(app.store, given)
+                        # another company assigned: the lists of the one before count no longer
+                        of = warehouse.origins(warehouse.settings(app.store))
+                        app.books.fetched([], {a: of[a] for a, g in warehouse.settings(app.store)["areas"].items() if "areas" in given and was.get(a) != g})
+                    log.info("Data warehouse: settings changed (%s)", ", ".join(sorted(given)))
+                elif action == "forget":
+                    with accounting.LOCK:
+                        warehouse.forget(app.store)
+                    log.info("Data warehouse: key and settings deleted")
+                elif action == "fetch":
+                    if not app.warehouse_soon(by_hand=True) and not app._warehouse_busy:
+                        raise warehouse.Failed("incomplete")
+                else:
+                    return self._json(400, {"error": tr("s_dwh_inside")})
+            except warehouse.Failed as e:
+                raise ValueError(warehouse_text(e.code, e.about))
+            return self._json(200, dict(warehouse_state(app), ok=True))
 
         def _belege(self, path: str, body: dict, local: bool):
             bl = Belege(app.store, app.config)
@@ -12620,7 +12776,7 @@ MAC_ONLY = frozenset(("/api/sync/look", "/api/password", "/api/remote", "/api/de
                       "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal", "/api/receipts/open",
                       "/api/assistant/settings", "/api/assistant/check", "/api/assistant/update-all", "/api/assistant/runtime/install",
                       "/api/assistant/runtime/remove", "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel",
-                      "/api/assistant/model/delete", "/api/assistant/web", "/api/assistant/server", "/api/assistant/memory/import", "/api/assistant/memory/import/undo", "/api/python"))
+                      "/api/assistant/model/delete", "/api/assistant/web", "/api/assistant/server", "/api/assistant/memory/import", "/api/assistant/memory/import/undo", "/api/python", "/api/warehouse"))
 # Requests that change nothing: from another device without Face ID (reading, computing what something would do, asking
 # the assistant, locking, the challenge for a confirmation). Every other request from another device changes something and
 # waits for Face ID on the iPhone it was signed in from (service: _remote_check) -- one not named here is a change.
@@ -12663,7 +12819,7 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|letters|state|transactions|categories|mm-history|assistant-changes|assistant-web|warehouse(?:-key)?|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|accounting|assistant|chats)(?=\s|$)")
