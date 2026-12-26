@@ -1747,10 +1747,10 @@ class Reader:
     """Starts web_reader.py for one request and takes what it hands back (checked: one JSON object, not too large). Every
     request in the log (netlog), here -- the reader in its sandbox writes nothing: method, host, what for, how it ended --
     never the rest of the address, what was asked or the key. What for, by its gate (update_guard.READER_GATES): the
-    assistant asks with its stop (run), the price index without one (a call); a question to Claude by its host."""
+    assistant asks with its stop (run), the price index and the data warehouse without one (a call: why); a question to Claude by its host."""
 
-    def __init__(self, data_dir: str, sandbox: Callable[[], str]):
-        self.data_dir, self.sandbox = data_dir, sandbox
+    def __init__(self, data_dir: str, sandbox: Callable[[], str], why: str = "price index"):
+        self.data_dir, self.sandbox, self.why = data_dir, sandbox, why
 
     def command(self) -> List[str]:
         cmd = [python_exe(), "-I", "-S", READER]
@@ -1762,7 +1762,7 @@ class Reader:
         return cmd
 
     def __call__(self, req: dict) -> dict:
-        return self.run(req, None, "price index")
+        return self.run(req, None, self.why)
 
     def run(self, req: dict, cancel: Optional[threading.Event], why: str = "assistant lookup") -> dict:
         """One request in its own process; ended when it takes too long -- or at once when the answer is stopped (cancel). In the

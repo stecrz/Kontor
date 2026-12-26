@@ -231,7 +231,8 @@ CHECKED: Dict[str, Tuple[str, ...]] = {
     # fixed or those the process was started with -- a function that took its folder from the caller would run whatever a
     # new, unread caller put there (review before 3.18.0)
     "src/update/pyboot.py": ("_serve", "_again"), "src/update/pyruntime.py": ("run_python", "unmark", "sign"),
-    "src/assistant/web_reader.py": ("ask_claude",),                                     # one fixed address (Anthropic's interface), the key in its header; nothing else of the request counts
+    # one fixed address (Anthropic's interface), the key in its header; Google's two addresses (the data warehouse), each part in its one form: nothing else of the request counts
+    "src/assistant/web_reader.py": ("ask_claude", "ask_google"),
     "src/documents/doc_links.py": ("spotlight",),                                      # Spotlight's mdfind, in the home folder only; a file's name (checked, quoted) and a number
     "src/update/harden.py": ("sign", "plain", "info"),        # Apple's codesign, only on a program of Kontor's own (_program: never a link, never another's)
 }
@@ -272,13 +273,13 @@ CHECKED["src/server/service.py"] = CHECKED["src/server/service.py"] + ("_update_
 # by (an attribute of that name, read) -- a new place that asks it is a new way out, a changed one is shown
 READER_FILE, READER_CLASS = "src/assistant/web_search.py", "Reader"
 READER_PATH = "web_search." + READER_CLASS
-READER_HELD = frozenset(("web_fetch", "price_reader"))
-READER_GATES: Dict[str, Tuple[str, ...]] = {"src/assistant/assistant.py": ("_reader", "_web_fetch"), "src/server/service.py": ("_price_refresh",)}
+READER_HELD = frozenset(("web_fetch", "price_reader", "warehouse_reader"))
+READER_GATES: Dict[str, Tuple[str, ...]] = {"src/assistant/assistant.py": ("_reader", "_web_fetch"), "src/server/service.py": ("_price_refresh", "_warehouse_run")}
 # ... and who may call a gate: by its name (an attribute, or a fixed text given to getattr) only in these functions of its
 # own file, themselves kept as a whole -- the assistant's card (_web: asked or trusted, the right) and the price index's
 # "when it is time"; anywhere else (also another file) that is a way out
 READER_ENTRIES: Dict[str, Dict[str, Tuple[str, ...]]] = {"src/assistant/assistant.py": {"_web_fetch": ("_web_run",), "_web_run": ("_web",)},
-                                                         "src/server/service.py": {"_price_refresh": ("price_refresh_soon",)}}
+                                                         "src/server/service.py": {"_price_refresh": ("price_refresh_soon",), "_warehouse_run": ("warehouse_soon",)}}
 READER_CALLERS: Dict[str, Tuple[str, ...]] = {rel: tuple(sorted({c for cs in e.values() for c in cs})) for rel, e in READER_ENTRIES.items()}
 READER_NAMES = frozenset(READER_HELD | {n for e in READER_ENTRIES.values() for n in e} | {READER_CLASS})
 # ... and where a gate hands it on, as "fetch": (the functions that take it, the rules that alone build what it is asked --
@@ -286,11 +287,18 @@ READER_NAMES = frozenset(READER_HELD | {n for e in READER_ENTRIES.values() for n
 # the file (another request, kept, handed elsewhere, set) is a way out; so is one of those functions without it
 READER_HANDED: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]] = {
     "src/assistant/web_search.py": (("run", "_read"), ("_req", "claude_request"), ("_read",)),
-    "src/finance/price_index.py": (("refresh",), ("request",), ())}
+    "src/finance/price_index.py": (("refresh",), ("request",), ()),
+    "src/finance/warehouse.py": (("run", "_rows"), ("token_request", "table_request", "query_request", "page_request"), ("_rows",))}
 READER_PARAM = "fetch"
 for _rel, _names in list(READER_GATES.items()) + list(READER_CALLERS.items()):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + tuple(n for n in _names if n not in RULES.get(_rel, ()))
 RULES["src/finance/price_index.py"] = ("request", "URL", "HOST", "BACK", "MAX_BYTES", "TIMEOUT")
+# ... and the data warehouse's: what is said and asked, with which rights, the most it may cost, how the key is used
+WAREHOUSE_RULES = ("token_request", "table_request", "query_request", "page_request", "_request", "assertion", "_sign", "take_key", "access", "TOKEN_URL", "API", "SCOPE", "VIEW", "_LINE", "QUERIES", "LIMITS", "SAID",
+                   "PROJECT_RE", "DATASET_RE", "REGION_RE", "EMAIL_RE")
+RULES["src/finance/warehouse.py"] = WAREHOUSE_RULES
+GOOGLE_RULES = ("GOOGLE_TOKEN", "GOOGLE_API", "GOOGLE_FORM", "GOOGLE_HOSTS", "OWN_WAY")
+RULES["src/assistant/web_reader.py"] = tuple(RULES["src/assistant/web_reader.py"]) + GOOGLE_RULES
 # ... where the program's parts are loaded from: the folder kontor.py takes for its own, the folders of the parts in it, and
 # the line that puts them on Python's path ("sys": sys.path[:0] = ...). A change loads the parts, this check with them, from
 # elsewhere
@@ -335,7 +343,7 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
                         "src/access/auth.py": ("is_loopback",)}),
     # where the internet search's reader may connect (hosts, redirects, no address of this Mac or the local network), the
     # headers it sends (not on the card), which results the page links -- a change can reach other places unseen
-    ("reader", "risk", {"src/assistant/web_reader.py": ("host_ok", "public", "global_address", "inner_addresses", "NAT64", "NAT64_LOCAL", "redirect_request"),
+    ("reader", "risk", {"src/assistant/web_reader.py": ("host_ok", "public", "global_address", "inner_addresses", "NAT64", "NAT64_LOCAL", "redirect_request") + GOOGLE_RULES,
                         "src/assistant/web_search.py": ("_req", "link_hits", "user_agent", "NEUTRAL_AGENT",
                                           # a question to Claude: what the reader is handed beside the card's text -- the address, your
                                           # key, how long and how much, the words an error is looked through for
@@ -347,7 +355,8 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     ("reader_shield", "risk", {"src/assistant/web_search.py": ("command", "python_exe", "READER", "SANDBOX", "HERE"), "src/assistant/assistant.py": ("_reader",)}),
     # the places that ask the reader (READER_GATES): the assistant's last check before anything goes out (your own data, keys,
     # limits, the entry in its log) and the price index's fixed request -- no card shows a change there ...
-    ("reader_gate", "risk", {"src/assistant/assistant.py": ("_web_fetch", "_web_run", "_web"), "src/server/service.py": ("_price_refresh", "price_refresh_soon"),
+    ("reader_gate", "risk", {"src/assistant/assistant.py": ("_web_fetch", "_web_run", "_web"), "src/server/service.py": ("_price_refresh", "price_refresh_soon", "_warehouse_run", "warehouse_soon"),
+                             "src/finance/warehouse.py": WAREHOUSE_RULES,
                              "src/finance/price_index.py": ("request", "URL", "HOST", "BACK", "MAX_BYTES", "TIMEOUT")}),
     # what goes without a card in a chat you allowed: trusted sources and websites -- a change can let more out unasked
     ("trust", "risk", {"src/assistant/web_search.py": ("site", "_ace", "trusted", "trusted_site", "trusted_default", "HOSTS_MAX"), "src/assistant/assistant.py": ("_trusted",)}),
