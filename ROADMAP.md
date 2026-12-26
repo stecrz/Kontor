@@ -2512,7 +2512,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
 - Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen bis zu 0,4 s über der Anmeldung (ohne Daten); am iPhone verlangt die
   Offline-Ansicht nach jeder Sperre wieder das Passwort.
-- Ein Test, der unter Last wackelt: die Bedeutungssuche in `test_memory`.
 
 So umgesetzt nach den geschriebenen Regeln (strengere Lesart) – sag, wenn du es anders willst:
 - Eine Sicherung vom hinzugefügten iPhone enthält das Gedächtnis des Assistenten nicht (Regel: Gedächtnis mitnehmen nur am Mac).
