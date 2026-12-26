@@ -50,16 +50,16 @@ log = logging.getLogger("kontor.python")
 # The build Kontor loads: CPython as python.org publishes it, built by the project python-build-standalone (the builds `uv`
 # installs), from that project's release of this day on GitHub.
 REPO = "astral-sh/python-build-standalone"
-VERSION = "3.15.2"
-BUILD = "20261110"
+VERSION = "3.15.3"
+BUILD = "20261215"
 # One file per kind of Mac: its name in that release, its size, its SHA-256 -- as the release's own list (SHA256SUMS) names
 # them, as the list of downloads in astral-sh/uv (crates/uv-python-managed/download-metadata.json) carries them, and as the
-# files had them when they were loaded and looked at for this version (2026-11-23). A newer build: all of these lines.
+# files had them when they were loaded and looked at for this version (2026-12-26). A newer build: all of these lines.
 FILES: Dict[str, Dict[str, object]] = {
-    "macos-arm64": {"file": "cpython-3.15.2+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz", "size": 27940828,
-                    "sha256": "7e58607647b5b4832092a339ff1c55eeeccee128221232509b8fc8d27957065e"},
-    "macos-x64": {"file": "cpython-3.15.2+20261110-x86_64-apple-darwin-install_only_stripped.tar.gz", "size": 28081859,
-                  "sha256": "11143c2a2556b14619e8241d3f74bb43ad97181c0eb4909bab87d7aad1154e49"},
+    "macos-arm64": {"file": "cpython-3.15.3+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz", "size": 25304445,
+                    "sha256": "84b278fa787bc1df60ca98b94e717170ac663718e63e0babaa5777d152578646"},
+    "macos-x64": {"file": "cpython-3.15.3+20261215-x86_64-apple-darwin-install_only_stripped.tar.gz", "size": 25098297,
+                  "sha256": "db6b7cd50c3ef04829f2d188d1ca78c4c3a5779f3dc9818229d83d08686ad198"},
 }
 URL = "https://github.com/%s/releases/download/%s/%s"
 ROOM = 400 * 1024 * 1024               # free space asked for: the archive, the build unpacked, what Python writes beside it

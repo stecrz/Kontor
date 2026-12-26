@@ -1675,7 +1675,7 @@ class Guard(unittest.TestCase):
     def test_a_later_change_is_one_entry_about_python(self):
         G = self.G
         found = self.changed(
-            pyruntime__py=(b'"sha256": "7e58607647b5b4832092a339ff1c55eeeccee128221232509b8fc8d27957065e"', b'"sha256": "' + b"1" * 64 + b'"'),
+            pyruntime__py=(b'"sha256": "%s"' % str(R.FILES["macos-arm64"]["sha256"]).encode(), b'"sha256": "' + b"1" * 64 + b'"'),
             pyboot__py=(b'    if root != os.path.join(base, FOLDER, name):\n        return ""\n', b""),
             service__py=(b'            if not self._is_local(s):\n                return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})\n            what, py = ', b"            what, py = "))
         asked = G.asking(found)
