@@ -10897,7 +10897,7 @@ class Browser(unittest.TestCase):
                 # ... and the settings page shows it loaded by itself: no progress bar left, chosen in its list
                 until(pg, "!document.querySelector('#as-prog') && !!document.querySelector('.as-del[data-id=\"qwen3-asr-1.7b\"]') && document.querySelector('input[name=as-speech][value=\"qwen3-asr-1.7b\"]').checked", 20)
                 self.assertEqual(pg.input_value("#as-in"), "Angefangen")
-                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-form button, #as-form textarea, #as-form input')].map(e => e.id)"), ["as-add", "as-in", "as-x", "as-mic", "as-go", "as-file"])
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-form button, #as-form textarea, #as-form input')].map(e => e.id)"), ["as-add", "as-point", "as-in", "as-x", "as-mic", "as-go", "as-file"])
                 pg.click(".as-del[data-id='qwen3-asr-1.7b']"); until(pg, "!AS.st.dictation && !document.querySelector('#as-mic')")
                 self.assertEqual(app.assistant.ai.models(), {})
                 # switched off again: the button goes, the panel closes

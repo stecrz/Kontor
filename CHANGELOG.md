@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.384 (2026-12-26 03:17)
+- Tests: Knopf „Zeigen“ in der Eingabe des Assistenten
+
 ## 3.18.383 (2026-12-26 03:10)
 - Einstellungen: Wer eine Seite verlässt, während noch etwas getippt ist, speichert genau einmal – nicht kurz danach noch einmal
 
