@@ -3,6 +3,7 @@ and from them the files an accountant hands out (trial balance, short-term incom
 many ways they come: CSV, Excel, the pages of a PDF; signs, marks S/H, debit and credit apart; long account numbers, customers
 and suppliers, sums, two lines of headings. What every figure must be is known from the entries, never from Kontor's reading."""
 import os
+import datetime
 import random
 import sys
 
@@ -489,6 +490,57 @@ def sided_proof(rnd: random.Random):
             rows.append(row)
         pages.append(rows)
     return pages, None if booked else truth, "%s | %s %s, %d pages%s%s" % (names[0], names[1], way, count, "" if kept else ", headings once", ", booked" if booked else "")
+
+
+def open_list(rnd: random.Random, who=None, books=None):
+    """(rows, truth, what): a list of open items as programs write it -- the account on each line or above its items, the amount in debit and credit, with
+    its mark, with a sign or plain, a balance that runs along, days overdue beside, sums under each account and at the end; truth: [(whose, account, number,
+    date, due, cents -- debit positive)]. books: {account: its balance} -- the items of each add up to it."""
+    who = who or rnd.choice(["customers", "suppliers", "both"])
+    day = lambda n: (datetime.date(2026, 10, 31) + datetime.timedelta(days=n))
+    said = lambda d: d.strftime("%d.%m.%Y") if d else None
+    accounts = books or {**({"%d" % (10000 + 7 * i): None for i in range(rnd.randint(2, 6))} if who != "suppliers" else {}), **({"%d" % (70000 + 7 * i): None for i in range(rnd.randint(2, 6))} if who != "customers" else {})}
+    groups, truth = [], []
+    for no, bal in accounts.items():
+        w, sign = ("customers", 1) if no[0] in "123456" else ("suppliers", -1)
+        vs = [sign * rnd.randint(100, 10 ** 7) * (-1 if rnd.random() < 0.1 and k else 1) for k in range(rnd.randint(1, 5))]
+        if bal is not None:
+            vs[-1] = bal - sum(vs[:-1])
+        mine = []
+        for k, v in enumerate(vs):
+            if v:
+                at = day(-rnd.randint(0, 200))
+                due = at + datetime.timedelta(days=rnd.randint(0, 60)) if rnd.random() < 0.85 else None
+                mine.append((w, no, "R-%s-%d" % (no, k + 1), at.isoformat(), due.isoformat() if due else "", v, at, due))
+        groups.append((no, "Konto %s" % rnd.choice(["Meier", "Schulz", "Huber"]), mine))
+        truth += [m[:6] for m in mine]
+    shape = rnd.choice(["pair", "mark", "in it", "signed", "plain"] if who != "both" else ["pair", "mark", "in it", "signed"])
+    above, days, running, total, each = rnd.random() < 0.4, rnd.random() < 0.4, rnd.random() < 0.3, rnd.random() < 0.6, rnd.random() < 0.4
+    amounts = {"pair": [rnd.choice(["Betrag Soll", "Soll"]), rnd.choice(["Betrag Haben", "Haben"])], "mark": [rnd.choice(["Betrag", "Offener Betrag"]), "S/H"]}.get(shape, [rnd.choice(["Betrag", "Offener Betrag", "offen EUR", "Restbetrag"])])
+    if running and amounts[0] == "Betrag" and shape in ("signed", "plain"):
+        amounts = amounts + ["Saldo"]
+    running = amounts[-1] == "Saldo"
+    heads = ["Konto", rnd.choice(["Name", "Kontobezeichnung", "Bezeichnung"]), rnd.choice(["Rechnungs-Nr.", "Rechnungsnummer", "Belegfeld 1", "Rechnung", "Beleg-Nr."]), rnd.choice(["Rechnungsdatum", "Datum", "Belegdatum"]),
+             rnd.choice(["Fälligkeit", "Fällig am", "Fälligkeitsdatum", "Fällig"])] + (["Fällig seit Tagen"] if days else []) + amounts
+    flat = -1 if shape == "plain" and who == "suppliers" else 1
+
+    def money(v):
+        return {"pair": [("c", v) if v > 0 else None, ("c", -v) if v < 0 else None], "mark": [("c", abs(v)), ("t", "S" if v > 0 else "H")], "in it": [("i", v)]}.get(shape) or [("c", flat * v)]
+    title = {"customers": "Offene Posten Debitoren", "suppliers": "Offene Posten Kreditoren", "both": "OPOS-Liste"}[who]
+    rows = [[("t", "Beispiel Handels GmbH")], [("t", title + rnd.choice([" Stand 31.10.2026", " per 31.10.2026", " Oktober 2026"]))], [("t", h) for h in heads]]
+    for no, name, mine in groups:
+        if above and mine:
+            rows.append([("a", no), ("t", name)])
+        now = 0
+        for w, _, ref, _, _, v, at, due in mine:
+            now += v
+            rows.append([None if above else ("a", no), None if above else ("t", name), ("t", ref), ("t", said(at)), ("t", said(due)) if due else None]
+                        + ([("t", str(max(0, (datetime.date(2026, 10, 31) - due).days))) if due else None] if days else []) + money(v) + ([("c", flat * now)] if running else []))
+        if each and mine and sum(m[5] for m in mine):
+            rows.append([None, ("t", "Summe %s" % no), None, None, None] + ([None] if days else []) + money(sum(m[5] for m in mine)))
+    if total and sum(t[5] for t in truth):
+        rows.append([None, ("t", "Gesamtsumme"), None, None, None] + ([None] if days else []) + money(sum(t[5] for t in truth)))
+    return rows, truth, "%s, %s%s%s%s" % (who, shape, ", account above" if above else "", ", running" if running else "", ", sums" if each else "")
 
 
 # -- the same table as a file -------------------------------------------------------------------------------------------------

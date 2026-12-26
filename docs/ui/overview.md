@@ -178,6 +178,11 @@ The next three deadlines or dates (five when little is open above) of all areas:
 text in the tooltip. Left out: what is overdue, ticked off or named under "Offen". The heading opens the whole list of the next
 twelve months (page deadlines), a line the place where it is done.
 
+## overview.items — Offene Posten
+Only for a company with a loaded list of open items. The newest list of open items (OPOS) up to the month shown, for customers and suppliers each, with its day ("Stand") and file ("Quelle"). All of it is as of
+that day: what was paid since is still in it. Whole euros: "Forderungen" (what customers owe) and "Verbindlichkeiten" (what is owed to suppliers), each with "davon überfällig" (due before that day) and "fällig in
+30 Tagen" (from that day on). Not in net worth. In detail below the balance sheet (balance.items).
+
 ## overview.books — Posten ohne Bankkonto
 Only for a company with a loaded trial balance (SuSa). What stands on no account in MoneyMoney, from the newest trial balance ("Stand",
 "Quelle"): Vorräte (stock), Forderungen, Rückstellungen, Verbindlichkeiten – each less what accounts in MoneyMoney already show (balance.books) –,

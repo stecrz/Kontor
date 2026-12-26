@@ -1,0 +1,453 @@
+"""The list of open items (OPOS-Liste) an accountant hands out: every invoice of a customer or supplier that is not settled yet, with the
+day it is due -- read out of a table already read by table_text or pdf_tables (accounting_files._read), and what it makes: how much is due
+when, and whether it is what the trial balance of the same day says of the same customers and suppliers.
+
+Nothing is estimated: a line without a day it is due has none (a term of payment is no day), an amount nobody can read, one without its side
+or a line of which nobody knows whose it is counts only after the user said what it is. Amounts in cents, debit positive -- a claim on
+a customer, a credit note of a supplier -- and credit negative."""
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Any, Dict, List, Optional, Tuple
+
+import accounting_files as files
+from accounting_files import Bad, Cell, _Column, _Sheet, _text, _unsure, fold
+
+WHO = ("customers", "suppliers")
+BUCKETS = ("later", "soon", "o30", "o60", "o90", "older", "none")          # due in more than 30 days, within 30, overdue 1-30, 31-60, 61-90, longer; no day said
+
+_CUSTOMERS, _SUPPLIERS = re.compile(r"debitor|kunden?\b|kundin|forderung|receivable|customer"), re.compile(r"kreditor|lieferant|verbindlichkeit|payable|supplier|vendor")
+_NO_ROLE = re.compile(r"\btagen?\b|\bseit\b|mahn|skonto|gezahlt|bezahlt|zahlung(?! faellig)|waehrung|\bust\b|umsatzst|\bmwst\b|steuer|status|notiz|bemerk|\bnetto\b(?! ?faellig)|kurs|nicht faellig|ueberfaellig"
+                      r"|\d ?(?:-|bis) ?\d|\bab \d|\bueber \d|> ?\d|text\b")
+_DUE = re.compile(r"faellig|zahlbar bis|zahlbar am|\bdue\b")
+_DATE = re.compile(r"datum\b|\bdat\b|\bdate\b|\btag\b")
+_REF = re.compile(r"(rechnung|beleg|\bre\b|\brg\b|\brech|\bop\b|posten|dokument|invoice)\w*[-. /]*(nr|nummer|no|number)\b|belegfeld|^(rechnung|beleg|posten|invoice)$")
+_ACCOUNT = re.compile(r"^(personen-?|debitoren-?|kreditoren-?|kunden-?|lieferanten-?)?(konto|kto|account)\b(?!.*(bez|name|beschr))|^(debitor|kreditor|kunde|lieferant|personenkonto)\w*[-. ]*(nr|nummer|no)\b|^(debitor|kreditor)$")
+_ACCOUNT_TOO = re.compile(r"^(konto|kto)\b.* (name|bezeichnung|rechnung\w*|beleg\w*)\b")
+_NAME = re.compile(r"bezeichnung|\w*name\b|beschriftung|^(kunde|lieferant|firma|geschaeftspartner|customer|supplier)$")
+_OPEN = re.compile(r"\boffen|\brest|\bopen\b|\bop-?betrag")
+_SALDO = re.compile(r"\bsaldo\b|\bbalance\b")
+_AMOUNT = re.compile(r"betrag|brutto|\bamount\b|^eur$|^€$|^wert$")
+_SUM = re.compile(r"^\W*(end-?)?(summe|gesamt|uebertrag|zwischen|saldo\b|salden\b|total\b)")
+_AS_OF = re.compile(r"(?<!faellig )\b(?:stand|stichtag|per|zum|as of)\b\D{0,14}?(\d\d?)\. ?(\d\d?)\. ?(\d{4}|\d\d)\b")
+
+
+def last_day(month: str) -> str:
+    """The last day of a month ("2026-10" -> "2026-10-31")."""
+    y, m = int(month[:4]), int(month[5:])
+    return date.fromordinal(date(y + m // 12, m % 12 + 1, 1).toordinal() - 1).isoformat()
+
+
+def _iso(y: str, m: str, d: str) -> str:
+    try:
+        return date(int(y) + (2000 if len(y) == 2 else 0), int(m), int(d)).isoformat()
+    except ValueError:
+        return ""
+
+
+def day(cell: Optional[Cell]) -> str:
+    """The day a cell says, "" when it says none that can be read."""
+    if cell is None:
+        return ""
+    if cell[0] == "d":
+        m = re.match(r"(\d{4})-(\d\d)-(\d\d)", cell[1])
+        return _iso(*m.groups()) if m else ""
+    m = re.fullmatch(r"\s*(\d\d?)[./-] ?(\d\d?)[./-] ?(\d{4}|\d\d)\s*", cell[1]) if cell[0] == "t" else None
+    return _iso(m.group(3), m.group(2), m.group(1)) if m else ""
+
+
+def _who_said(text: str) -> str:
+    """Whose items a heading names: "customers", "suppliers", "" -- neither, or both."""
+    t = fold(text)
+    c, s = bool(_CUSTOMERS.search(t)), bool(_SUPPLIERS.search(t))
+    return "" if c == s else WHO[0] if c else WHO[1]
+
+
+def who_of(no: str, said: str = "") -> str:
+    """Whose account it is: as the heading says; else by its number (DATEV: of five digits and more, 1-6 at the front customers, 7-9 suppliers)."""
+    return said or ("" if len(no) < 5 or no[0] == "0" else WHO[0] if no[0] in "123456" else WHO[1])
+
+
+def _roles(texts: Dict[int, str]) -> Dict[str, int]:
+    """What each column holds, by its heading: due, date, ref, account, name, and of the amounts soll and haben, open, saldo, amount."""
+    out: Dict[str, int] = {}
+    dates = []
+    for c, text in sorted(texts.items()):
+        f = fold(text).strip(" .:")
+        if not f:
+            continue
+        amount = _AMOUNT.search(f) or _SALDO.search(f)
+        side = files._side_of(f)
+        if side == 0 and not re.search(r"\bsoll (.* )?haben\b|\bhaben (.* )?soll\b", f):          # (S/H: a column of marks; two headings run into one on a page: the one column of amounts there is)
+            continue
+        amount = amount or side == 0
+        if _DUE.search(f) and re.search(r"datum .*faellig|faellig\w*( am)? (rechnungs|beleg)", f):          # (two days under one heading: which one stands there?)
+            role = "either"
+        elif side and _DUE.search(f):                      # (Fälligkeit Soll: the same -- the day stands under it)
+            role = "due"
+        elif side:
+            role = "soll" if side > 0 else "haben"
+        elif _DUE.search(f) and not amount and not re.search(r"\btagen?\b|\bseit\b|nicht|ueberfaellig|skonto|status|\d", f):
+            role = "due"
+        elif _NO_ROLE.search(f):
+            continue
+        elif _ACCOUNT_TOO.search(f):                     # (Konto Bezeichnung, Konto Name Rechnung: one column of them)
+            for role in ["account"] + ["ref"] * bool(re.search(r"rechnung|beleg", f)) + ["name"] * bool(re.search(r"\bname\b|bezeichnung", f)):
+                out.setdefault(role, c)
+            continue
+        elif _DATE.search(f):
+            dates.append((0 if re.search(r"rechnung|\bre\b|\brg\b|invoice", f) else 1 if "beleg" in f else 2, c))
+            continue
+        elif _OPEN.search(f) and "nr" not in f and "nummer" not in f:
+            role = "open"
+        elif _REF.search(f):
+            role = "ref"
+        elif amount:
+            role = "saldo" if _SALDO.search(f) else "amount"
+        elif _ACCOUNT.search(f):
+            role = "account"
+        elif _NAME.search(f):
+            role = "name"
+        else:
+            continue
+        out.setdefault(role, c)
+    if dates:
+        out["date"] = min(dates)[1]
+    return out
+
+
+def _is_head(roles: Dict[str, int]) -> bool:
+    return bool({"soll", "haben", "open", "saldo", "amount"} & set(roles)) and len({"due", "date", "either", "ref", "account", "name"} & set(roles)) >= 2
+
+
+class _Page:
+    """The lines under one heading: which column is what."""
+
+    def __init__(self, s: _Sheet, roles: Dict[str, int], lines: List[int]) -> None:
+        self.s, self.roles, self.lines = s, roles, lines
+        self.pair: Optional[Tuple[_Column, Optional[_Column]]] = None
+        self.way = 1
+        if len({"soll", "haben"} & set(roles)) == 1 and "open" not in roles:          # (one side alone: every figure is on it)
+            self.way, c = (1, roles["soll"]) if "soll" in roles else (-1, roles["haben"])
+            self.one, self.cols = _Column(s, c, None, lines), [c]
+            self.sided = True
+            return
+        if "soll" in roles and "open" not in roles:
+            self.pair = _Column(s, roles["soll"], None, lines), _Column(s, roles["haben"], None, lines)
+            self.cols = [roles["soll"], roles["haben"]]
+        else:
+            c = roles.get("open", roles.get("saldo", roles.get("amount", -1)))
+            if "open" not in roles and "saldo" in roles and "amount" in roles and self._runs(roles["amount"], roles["saldo"]):
+                c = roles["amount"]
+            self.one, self.cols = self._column(c), [c]
+        self.sided = self.pair is not None or self.one.mark is not None or self.one.sided
+
+    def _column(self, c: int) -> _Column:
+        mark = files._marks_of([c], [m for m in files._marks(self.s, self.lines, -1) if m > c][:1], []).get(c)
+        return _Column(self.s, c, mark, self.lines)
+
+    def _runs(self, amount: int, saldo: int) -> bool:
+        """Whether the balance is the sum so far, not the line's own."""
+        now, runs, own = 0, 0, 0
+        a, b = self._column(amount), self._column(saldo)
+        for r in self.lines:
+            try:
+                x, y = a.at(r), b.at(r)
+            except Bad:
+                continue
+            if x is None or y is None:
+                continue
+            own += x == y
+            now = now + x if now + x == y else y
+            runs += now == y and x != y and y - x != 0
+        return runs > 0 and any(self._cumulated(a, b))
+
+    def _cumulated(self, a: _Column, b: _Column) -> List[bool]:
+        out, before = [], None
+        for r in self.lines:
+            try:
+                x, y = a.at(r), b.at(r)
+            except Bad:
+                before = None
+                continue
+            if x is not None and y is not None:
+                out.append(before is not None and x != y and before + x == y)
+                before = y
+        return out
+
+    def has(self, r: int) -> bool:
+        return any(not files._NOTHING.match(v[1]) for c in self.cols for v in [self.s.rows[r].get(c)] if v is not None)
+
+    def at(self, r: int) -> Optional[int]:
+        return files._pair_at(self.pair, r) if self.pair else self._one_at(r)
+
+    def _one_at(self, r: int) -> Optional[int]:
+        v = self.one.at(r)
+        return v if v is None else v * self.way
+
+    def cell(self, r: int, role: str) -> Optional[Cell]:
+        return self.s.rows[r].get(self.roles[role]) if role in self.roles else None
+
+
+def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[int]]]]:
+    """Each sheet cut where its headings stand. A sheet without any goes on in the columns of the one before, when it has as many; second:
+    those of which nobody can tell."""
+    out: List[_Page] = []
+    astray: List[Tuple[_Sheet, List[int]]] = []
+    for s in sheets:
+        cuts: List[Tuple[int, Dict[str, int]]] = []      # (a heading's last line, the columns under it)
+        above: Dict[int, str] = {}
+        for i, r in enumerate(s.order):
+            cells = s.rows[r]
+            if any(v[0] in ("n", "m") for v in cells.values()):
+                above = {}
+                continue
+            mine = {c: _text(v) for c, v in cells.items() if v[0] == "t"}
+            both = {c: " ".join(t for t in (above.get(c), mine.get(c)) if t) for c in {*above, *mine}}
+            said = max((_roles(mine), _roles(both) if _roles(mine) and not any(files._account(v)[0] for v in cells.values()) else {}), key=lambda x: (_is_head(x), len(x)))
+            if _is_head(said):
+                if cuts and i and cuts[-1][0] == s.order[i - 1]:
+                    cuts.pop()                           # (a heading of two lines)
+                cuts.append((r, said))
+            above = both if above else mine
+            if len(mine) < 2 and not _is_head(said):
+                above = {}
+        if not cuts:
+            rows = [r for r in s.order if any(v[0] in ("n", "m") for v in s.rows[r].values())]
+            last = out[-1] if out else None
+            if last and rows:
+                width = lambda x, lines: sorted({c for r in lines for c in x.rows[r]})
+                here, there = width(s, rows), width(last.s, last.lines)
+                if len(here) == len(there):
+                    at = dict(zip(there, here))
+                    out.append(_Page(s, {k: at[c] for k, c in last.roles.items() if c in at}, s.order))
+                else:
+                    astray.append((s, rows))
+            continue
+        for i, (r, said) in enumerate(cuts):
+            end = cuts[i + 1][0] if i + 1 < len(cuts) else 1 << 30
+            lines = [q for q in s.order if r < q < end]
+            if lines:
+                out.append(_Page(s, said, lines))
+    return out, astray
+
+
+def as_of(texts: List[str], name: str) -> str:
+    """The day the list is of, where it names one (Stand, per, zum)."""
+    for t in [fold(x)[:400] for x in texts] + [fold(re.sub(r"[_]+", " ", name))]:
+        days = {_iso(y, m, d) for d, m, y in _AS_OF.findall(files._PRINTED.sub(" ", t))} - {""}
+        if len(days) == 1:
+            return days.pop()
+        if days:
+            return ""
+    return ""
+
+
+def read(sheets: List[_Sheet], name: str, out: dict, fixes: Any, pages: bool) -> None:
+    """The lines of the list into out: {"src", "row", "no", "name", "who", "ref", "date", "due", "v"}, with the day it is of ("asof"), whose
+    items it holds ("who") and its own sums."""
+    parts, astray = _pages(sheets)
+    head = {p.s.i: p.lines[0] for p in reversed(parts)}
+    titles = [t for s in sheets if s.i in head or s is sheets[0] for t in s.title(head.get(s.i, files.HEAD_ROWS))]
+    asof = as_of(titles, name)
+    when = {"from": asof[:7], "to": asof[:7], "by": "file", "assumed": False} if asof else dict(files._period(titles, [], name), assumed=False)
+    when.pop("year", None); when.pop("end", None); when.pop("begin", None)
+    when["from"] = when["to"]
+    out.update(when, title=files._said(titles), asof=asof or (last_day(when["to"]) if when["to"] else ""))
+    general = _who_said(" ".join(titles[:12] + [re.sub(r"[_\-]+", " ", name)]))
+    items: List[dict] = []
+    balances: List[dict] = []                            # (an account with its balance alone: the sum of its items, or all that is said of it)
+    checks = {"sums": 0, "sums_equal": 0, "sums_wrong": []}
+    now = {"no": "", "name": ""}
+    since = part = 0                                     # (the items since the last account and the last sum of several)
+    sheet, section = -1, general
+    for p in parts:
+        s = p.s
+        files._in_time()
+        if s.i != sheet:
+            sheet, section = s.i, _who_said(s.name) or general
+            above = [_who_said(t) for t in s.title(p.lines[0])]
+            section = next((w for w in reversed(above) if w), section)
+        for r in p.lines:
+            if len(items) >= files.MAX_LINES:
+                break
+            cells = s.rows[r]
+            no, own = files._account(p.cell(r, "account"))
+            word = p.cell(r, "account") if not no else None
+            two = p.roles.get("name") == p.roles.get("account")
+            label = ("" if two else _text(p.cell(r, "name"))) or own or (_text(word) if word and word[0] == "t" else "")
+            ref = _text(p.cell(r, "ref"))
+            if p.roles.get("ref", -1) == p.roles.get("account"):
+                ref, label = ("", label) if no else (ref, "")
+            told = any(day(p.cell(r, k)) for k in ("date", "due", "either")) or bool(no or label) and bool(ref)
+            amount, first = p.has(r), s.label(r)
+            if not amount and not told:                  # a customer or supplier, a part of the list -- or nothing
+                got = next(((n, m or next((_text(v) for k, v in sorted(cells.items()) if k > c and v[0] == "t"), "")) for c, v in sorted(cells.items()) for n, m in [files._account(v)] if n), None)
+                if got and got[1]:
+                    now, since = {"no": got[0], "name": got[1][:120]}, len(items)
+                elif _who_said(first) and not any(v[0] in ("n", "m") for v in cells.values()):
+                    section, now = _who_said(first), {"no": "", "name": ""}
+                continue
+            fix = fixes.of(s.where(r)["src"])
+            v, bad = None, False
+            try:
+                v = p.at(r)
+            except Bad:
+                bad = True
+            summed = next((t for t in (_text(x) for _, x in sorted(cells.items()) if x[0] == "t") if _SUM.search(fold(t))), "")
+            if not told and (summed or not (no or label)):
+                if bad or v is None:
+                    continue
+                scope = next((x for x in (items[since:], items[part:], [i for i in items if i["part"] == (sheet, section)], [i for i in items if i["sheet no"] == sheet], items) if x and abs(sum(i["raw"] for i in x)) == abs(v)), None)
+                if scope is not None:
+                    checks["sums"] += 1
+                    checks["sums_equal"] += 1
+                    for i in scope:
+                        i["proven"] = True
+                elif summed:
+                    checks["sums"] += 1
+                    checks["sums_wrong"].append({"row": r + 1, "label": summed[:80], "by": abs(v) - abs(sum(i["raw"] for i in items[since:]))})
+                elif fix is None or fix.get("out"):
+                    _unsure(out, s, r, "group", **({"fixed": "out"} if fix else {}), v=v)
+                else:
+                    items.append({**s.where(r), **now, "ref": "", "date": "", "due": "", "v": fix["v"], "raw": fix["v"], "sided": True, "said": section, "part": (sheet, section), "sheet no": sheet, "proven": True})
+                    _unsure(out, s, r, "group", now["no"], now["name"], fixed="value", v=fix["v"])
+                part = len(items) if summed and scope is not None else part
+                continue
+            if no or label:
+                if (no, label) != (now["no"], now["name"]) and not (no and no == now["no"]):
+                    since = len(items)
+                now = {"no": no, "name": label[:120]} if no != now["no"] or not no else {"no": no, "name": now["name"] or label[:120]}
+            x = {**s.where(r), **now, "ref": ref[:60], "date": day(p.cell(r, "date")), "due": day(p.cell(r, "due")), "v": v, "raw": v or 0, "sided": p.sided, "said": section,
+                 "part": (sheet, section), "sheet no": sheet, "proven": False}
+            late = p.cell(r, "due") or p.cell(r, "either")
+            if (late is not None and not files._NOTHING.match(late[1]) and not x["due"]) or (x["due"] and x["date"] and x["due"] < x["date"]):
+                x["due"], x["unread"] = "", True         # (something stands there that is no day, or one before the invoice)
+            if bad or v is None:
+                if fix and not fix.get("out"):
+                    x.update(v=fix["v"], raw=fix["v"], sided=True, proven=True, no=fix.get("no") or x["no"])
+                    items.append(x)
+                _unsure(out, s, r, "figure", x["no"], x["name"], **({} if not fix else {"fixed": "out"} if fix.get("out") else {"fixed": "value", "v": fix["v"]}))
+                continue
+            if fix:
+                if not fix.get("out"):
+                    items.append(dict(x, v=fix["v"], raw=v, sided=True, proven=True, no=fix.get("no") or x["no"], fix=True))
+                else:
+                    _unsure(out, s, r, "figure", x["no"], x["name"], fixed="out", v=v)
+                continue
+            if not told and no:
+                balances.append(dict(x, at=len(items)))
+                continue
+            if v:
+                items.append(x)
+    for b in balances:                                   # 10000 Meier 1.200,00 above or below its items
+        mine = [i for i in items if i["no"] == b["no"] and i["part"][0] == b["part"][0]]
+        if not mine:
+            items += [b] if b["v"] else []
+            continue
+        checks["sums"] += 1
+        if abs(sum(i["raw"] for i in mine)) == abs(b["raw"]):
+            checks["sums_equal"] += 1
+            for i in mine:
+                i["proven"] = True
+        else:
+            checks["sums_wrong"].append({"row": b["row"], "label": ("%s %s" % (b["no"], b["name"]))[:80], "by": abs(b["raw"]) - abs(sum(i["raw"] for i in mine))})
+    for s, rows in astray:
+        for r in rows:
+            fix = fixes.of(s.where(r)["src"])
+            if fix and not fix.get("out"):
+                items.append({**s.where(r), "no": fix.get("no") or "", "name": s.label(r)[:120], "ref": "", "date": "", "due": "", "v": fix["v"], "raw": fix["v"], "sided": True, "said": general, "proven": True})
+            _unsure(out, s, r, "columns", "", s.label(r), **({} if not fix else {"fixed": "out"} if fix.get("out") else {"fixed": "value", "v": fix["v"]}))
+    lines = _with_sides(items, out, {s.i: s for s in sheets}, fixes)
+    out["lines"] = [{**{k: x[k] for k in ("src", "sheet", "row", "no", "name", "who", "ref", "date", "due", "v")}, **({"unread": True} if x.get("unread") else {})} for x in lines]
+    out["who"] = [w for w in WHO if any(x["who"] == w for x in lines)]
+    out["empty"] = not (lines or out["unsure"])
+    out["checks"] = checks
+
+
+def _with_sides(items: List[dict], out: dict, sheets: Dict[int, _Sheet], fixes: Any) -> List[dict]:
+    """The items with whose they are and their side. A column with a sign and no side: customers owe what stands there plain; a list of suppliers shows
+    what is owed plain too, unless most of it is negative -- then the minus is a credit, as in a ledger. Where the list does not tell: asked once."""
+    for x in items:
+        x["who"] = who_of(x["no"], x["said"])
+        if not x["who"] and x["proven"] and x["sided"] and (x.get("fix") or fixes.of(x["src"])):
+            x["who"] = WHO[0] if x["v"] >= 0 else WHO[1]          # (what the user said it is)
+    turn = {}
+    for w in WHO:
+        some = [x["raw"] for x in items if x["who"] == w and not x["sided"]]
+        plus, total = sum(1 if v > 0 else -1 for v in some), sum(some)
+        mixed = w == WHO[1] and any(not x["said"] and not x["sided"] and x["who"] == WHO[0] for x in items)          # (customers in the same column: a plain figure may be owed, or a debit)
+        way = 1 if plus > 0 and total > 0 else -1 if plus < 0 and total < 0 else 0
+        turn[w] = fixes.side or ({1: 1, 0: 1, -1: 0} if w == WHO[0] else {1: 0 if mixed else -1, -1: 1, 0: 0})[way] if some else 1
+    if fixes.side or any(not t for t in turn.values()):
+        out["which_side"] = not fixes.side
+    lines = []
+    for x in items:
+        s, fixed = sheets[int(x["src"].split(":")[0])], bool(fixes.of(x["src"]))
+        if x["who"] and not x["sided"]:
+            x["v"] = x["raw"] * turn[x["who"]]
+        why = "account" if not x["who"] else "side" if not x["sided"] and not turn[x["who"]] else "scan" if out.get("scan") and not x["proven"] else ""
+        if x.get("fix"):
+            _unsure(out, s, x["row"] - 1, "scan" if out.get("scan") else "figure", x["no"], x["name"], fixed="value", v=x["v"])
+        if why and not fixed:
+            _unsure(out, s, x["row"] - 1, why, x["no"], x["name"], **({"v": x["v"]} if why == "scan" else {"v": x["raw"]} if why == "side" else {}))
+        else:
+            lines.append(x)
+    if not out.get("which_side"):
+        out.pop("which_side", None)
+    return lines
+
+
+# -- what it makes -----------------------------------------------------------------------------------------------------------
+def bucket(due: str, asof: str) -> str:
+    """When it is due, seen from the list's day (BUCKETS)."""
+    if not due:
+        return "none"
+    n = (date.fromisoformat(asof) - date.fromisoformat(due)).days
+    return "later" if n < -30 else "soon" if n <= 0 else "o30" if n <= 30 else "o60" if n <= 60 else "o90" if n <= 90 else "older"
+
+
+def aged(lines: List[dict], who: str, asof: str) -> dict:
+    """How much of the customers' or suppliers' items is due when, what is owed positive in both: {"sum", "overdue", "buckets", "people":
+    [{"no", "name", "sum", "overdue", "items": [...]}] the most overdue first}. The buckets add up to the sum."""
+    sign, buckets = 1 if who == WHO[0] else -1, dict.fromkeys(BUCKETS, 0)
+    people: Dict[Tuple[str, str], dict] = {}
+    for x in lines:
+        if x["who"] != who:
+            continue
+        v, b = sign * x["v"], bucket(x["due"], asof)
+        buckets[b] += v
+        p = people.setdefault((x["no"].lstrip("0"), "" if x["no"] else x["name"]), {"no": x["no"], "name": x["name"], "sum": 0, "overdue": 0, "items": []})
+        p["name"] = p["name"] or x["name"]
+        p["sum"] += v
+        p["overdue"] += v if b in BUCKETS[2:6] else 0
+        p["items"].append({"ref": x["ref"], "date": x["date"], "due": x["due"], "v": v, "in": b, **({"unread": True} if x.get("unread") else {})})
+    for p in people.values():
+        p["items"].sort(key=lambda i: (i["due"] or "9999", i["date"], i["ref"]))
+    return {"sum": sum(buckets.values()), "overdue": sum(buckets[b] for b in BUCKETS[2:6]), "buckets": buckets,
+            "people": sorted(people.values(), key=lambda p: (-p["overdue"], -p["sum"], p["no"], p["name"]))}
+
+
+def against(lines: List[dict], who: str, susa: dict, collective: Optional[int]) -> Optional[dict]:
+    """The items held against the trial balance of the same day: per customer or supplier where it lists them, else their sum against the
+    collective account (cents, debit positive; None: it has none). {"of": "people" | "account", "items", "books", "by", "diffs": [{"no", "name",
+    "items", "books", "by"}]}, what is owed positive; None: nothing to hold it against."""
+    sign = 1 if who == WHO[0] else -1
+    mine: Dict[str, List[Any]] = {}
+    for x in lines:
+        if x["who"] == who:
+            e = mine.setdefault(x["no"].lstrip("0"), [x["name"], 0])
+            e[1] += sign * x["v"]
+    total = sum(v for _, v in mine.values())
+    have = {str(p["no"]).lstrip("0"): (p["name"], sign * p["b"]) for p in susa.get("personal") or [] if who_of(str(p["no"]).lstrip("0").ljust(5, "0")) == who}
+    if have:
+        books, diffs = sum(v for _, v in have.values()), []
+        for no in sorted({*mine, *have} if "" not in mine else ()):          # (items of names alone: only the sums can be compared)
+            a, b = mine.get(no, ["", 0])[1], have.get(no, ("", 0))[1]
+            if a != b:
+                diffs.append({"no": no, "name": (have.get(no) or mine.get(no))[0], "items": a, "books": b, "by": a - b})
+        return {"of": "people", "items": total, "books": books, "by": total - books, "diffs": diffs}
+    if collective is None:
+        return None
+    return {"of": "account", "items": total, "books": sign * collective, "by": total - sign * collective, "diffs": []}

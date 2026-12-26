@@ -186,6 +186,12 @@ Bürgschaften" (guarantees) with their sum at each month end; "Fremdwährung (ni
 never converted, so no sum ("–"). Opened: each account's balance at the month end, foreign ones in their own currency (tag with
 the currency). None of it counts in net worth or in a position.
 
+## balance.items — Offene Posten
+Only for a company with a loaded list of open items. The newest list of open items (OPOS) up to the month shown, for customers and suppliers each, with its day ("Stand") and file ("Quelle"). All of it is as of
+that day: what was paid since is still in it. Forderungen (customers) and Verbindlichkeiten (suppliers), both positive: "Summe" and its parts by due date – "fällig später" (more than 30 days), "fällig in 30 Tagen",
+"überfällig 1–30 Tage", "31–60 Tage", "61–90 Tage", "über 90 Tage", "ohne Fälligkeit" (none in the list). Below: agreement with the trial balance of the same day or the
+difference, places still to be checked, and each customer and supplier with their invoices, due dates and what is overdue. Not in net worth.
+
 ## balance.books — Laut Buchhaltung
 Only for a company with a loaded trial balance (SuSa, page Steuer & Buchhaltung, tab Dateien). Its balance sheet beside the area's accounts in MoneyMoney on the
 same day, the end of the month up to which the newest trial balance goes ("Stand"; "Quelle" opens the file). Not in net worth.

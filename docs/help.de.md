@@ -946,7 +946,7 @@ Darunter die Belege dieser Buchungen: **Rechnungen** und **Unterlagen** (Verträ
 <a id="accounting"></a>
 ## Buchhaltung
 
-Unter **Steuer & Buchhaltung → Dateien** lädst du, was der Steuerberater für eine Gesellschaft liefert: die **Summen- und Saldenliste** (SuSa), die **BWA** und den **Wertenachweis** (Kontennachweis zum Abschluss) – als CSV, Excel oder PDF, je Gesellschaft und Zeitraum. Oben die Gesellschaft wählen (jeder Bereich, der nicht privat ist), dann die Dateien hineinziehen oder auswählen, auch mehrere auf einmal.
+Unter **Steuer & Buchhaltung → Dateien** lädst du, was der Steuerberater für eine Gesellschaft liefert: die **Summen- und Saldenliste** (SuSa), die **BWA** den **Wertenachweis** (Kontennachweis zum Abschluss) und die Liste der [offenen Posten](#accounting-items) – als CSV, Excel oder PDF, je Gesellschaft und Zeitraum. Oben die Gesellschaft wählen (jeder Bereich, der nicht privat ist), dann die Dateien hineinziehen oder auswählen, auch mehrere auf einmal.
 
 Kontor erkennt Art und Zeitraum aus der Datei, sonst aus ihrem Namen; steht nur das Ende darin, gilt der Beginn des Jahres. Beides lässt sich in der Datei ändern, ebenso die Gesellschaft – nennt die Überschrift eine andere deiner Gesellschaften, sagt Kontor es. Gibt es zu einem Zeitraum zwei Dateien derselben Art, zählt die zuletzt geladene; die andere steht grau als „ersetzt“ da.
 
@@ -1036,7 +1036,7 @@ Unter **Steuer & Buchhaltung → Bilanz und GuV** macht Kontor aus der SuSa die 
 
 **Abstimmung:** Aktiva und Passiva müssen gleich sein. Weichen sie ab, nennt Kontor jeden Grund mit seinem Betrag: Zeilen, die noch zu prüfen sind, Soll und Haben ungleich, Konten ohne Posten. Hast du für denselben Stand einen Wertenachweis geladen, vergleicht Kontor Konto für Konto.
 
-Ein überzogenes Bankkonto steht unter den Schulden, jedes Konto für sich. Vor- und Umsatzsteuer sind zusammen ein Guthaben oder eine Schuld beim Finanzamt. Kunden- und Lieferantenkonten zählen nicht neben ihren Sammelkonten. Das Ergebnis des laufenden Jahres ist vorläufig, solange der Steuerberater den Abschluss nicht gebucht hat – Abschreibungen, Rückstellungen und Warenbestand stimmen unterjährig oft noch nicht.
+Ein überzogenes Bankkonto steht beim Posten der Schulden, jedes Konto für sich. Vor- und Umsatzsteuer sind zusammen ein Guthaben oder eine Schuld beim Finanzamt. Kunden- und Lieferantenkonten zählen nicht neben ihren Sammelkonten. Das Ergebnis des laufenden Jahres ist vorläufig, solange der Steuerberater den Abschluss nicht gebucht hat – Abschreibungen, Rückstellungen und Warenbestand stimmen unterjährig oft noch nicht.
 
 <a id="accounting-figures"></a>
 ### Kennzahlen
@@ -1064,6 +1064,15 @@ Ware, offene Forderungen, Verbindlichkeiten, Rückstellungen und der Gewinnvortr
 Damit nichts doppelt zählt, steht jeder Posten neben den Konten desselben Tages: **Laut Buchhaltung** minus **Auf Konten** ergibt den **Unterschied**. Bankguthaben und Bankschulden, die auch in MoneyMoney stehen, gleichen sich so aus; übrig bleibt, was nur die Buchhaltung kennt. Bleibt bei „Kasse und Bankguthaben“ etwas übrig, fehlt in MoneyMoney ein Konto, oder die Buchhaltung ist noch nicht vollständig. Ganz unten gehen die Spalten auf: das Eigenkapital laut Buchhaltung, das Nettovermögen der Konten und was dazwischen liegt.
 
 Diese Posten ändern das Nettovermögen und deinen Anteil an der Gesellschaft nicht. Für einen Monat, der noch läuft, stehen die Kontostände als „unbekannt“ da, ebenso für ein Depot, von dem Kontor in diesem Monat keinen Stand kennt. Kreditkarten und erhaltene Kautionen stehen bei den Verbindlichkeiten, wie in der Buchhaltung.
+
+<a id="accounting-items"></a>
+### Offene Posten und Fälligkeiten
+
+Wann Kunden zahlen müssen und du deine Lieferanten, sagt die **OPOS-Liste** der Buchhaltung (CSV, Excel oder PDF, Kunden und Lieferanten zusammen oder getrennt). Lade sie unter **Steuer & Buchhaltung → Dateien** – am besten zum Monatsende, je Zeile mit Kunde oder Lieferant, Nummer, Datum, Fälligkeit und offenem Betrag.
+
+Kontor zeigt sie bei der Bilanz und in der Übersicht der Gesellschaft: was in 30 Tagen oder später fällig wird und was 1–30, 31–60, 61–90 oder mehr Tage überfällig ist, je Kunde und Lieferant aufklappbar. Gezählt wird ab dem Tag der Liste – was danach bezahlt wurde, steht noch drin, bis du eine neue lädst. Nennt sie nur ein Zahlungsziel in Tagen oder keinen lesbaren Tag, steht der Betrag unter „ohne Fälligkeit“; Kontor rechnet kein Datum aus.
+
+Endet eine Summen- und Saldenliste am selben Tag, vergleicht Kontor beide – je Kunde und Lieferant, sonst als Summe – und nennt jeden Unterschied mit seinem Betrag. Das Nettovermögen ändert sich dadurch nicht.
 
 <a id="receipts"></a>
 ## Umsätze & Belege

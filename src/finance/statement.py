@@ -90,6 +90,12 @@ def _person(no: str, b: int) -> str:
 COLLECTIVE = {"SKR03": ("1400", "1600"), "SKR04": ("1200", "3300")}          # the accounts DATEV keeps out of the customers' and suppliers' own
 
 
+def collective(chart: str, digits: int, accounts: List[dict], i: int) -> List[int]:
+    """The balances of the collective account of the customers (i: 0) or the suppliers (1), debit positive; none: the list has no such account."""
+    of = COLLECTIVE.get(chart)
+    return [a["b"] for a in accounts if of and skr.four(a["no"], digits) == of[i] and a["no"].lstrip("0").rstrip("0") == of[i].rstrip("0")]
+
+
 def _people(chart: str, digits: int, accounts: List[dict], people: List[dict], instead: bool) -> dict:
     """{"use": "" none | "detail" of the collective accounts | "instead" of them, "n", "off": {"receivables" | "payables": the collective
     account - its customers or suppliers, where they do not agree}}."""
@@ -98,7 +104,7 @@ def _people(chart: str, digits: int, accounts: List[dict], people: List[dict], i
         return out
     for i, key in enumerate(("receivables", "payables")):
         mine = [e["b"] for e in people if (str(e["no"])[0] in "123456") == (i == 0)]
-        there = [a["b"] for a in accounts if skr.four(a["no"], digits) == COLLECTIVE[chart][i] and a["no"].lstrip("0").rstrip("0") == COLLECTIVE[chart][i].rstrip("0")]
+        there = collective(chart, digits, accounts, i)
         if mine and there and sum(mine) != sum(there):
             out["off"][key] = sum(there) - sum(mine)
     return out

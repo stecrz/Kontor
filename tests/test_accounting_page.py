@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import accounting_worlds as W   # noqa: E402
+import open_items               # noqa: E402
 import pdf_tables as P          # noqa: E402
 import service                  # noqa: E402
 import test_warehouse as D       # noqa: E402
@@ -304,6 +305,28 @@ class ServiceTests(T._AppBase):
         self.assertIsNone(self.app.books.ebitda("x"))
         self.call("/api/lock", {}); self.csrf = None
         self.assertEqual(get()[0], 401)
+
+    def test_open_items(self):
+        """What the pages get of the lists of open items: the newest up to the month shown, held against the trial balance of the same day only, loaded,
+        put right and deleted as every file."""
+        get = lambda what, **q: self.call("/api/accounting/%s?" % what + urllib.parse.urlencode({"area": self.area, **q}))[1]
+        month = "2026-10"
+        opos = lambda day, v: ("OPOS-Liste Stand %s\nKonto;Name;Rechnung;Datum;Fällig;Betrag\n10000;Meier;RE-1;01.08.2026;01.09.2026;%s\n70000;Kohl;K-7;01.09.2026;30.11.2026;-20,00\n" % (day, v)).encode("utf-8")
+        old = self.up("OPOS 09.csv", opos("30.09.2026", "90,00")); new = self.up("OPOS 10.csv", opos("31.10.2026", "200,00"))
+        self.assertEqual((old[0], new[0]), (200, 200))
+        self.up("SuSa.csv", "Summen- und Saldenliste 10.2026\nKonto;Bezeichnung;Saldo\n0800;Gezeichnetes Kapital;-330,00\n1200;Bank;150,00\n1400;Forderungen;205,00\n1600;Verbindlichkeiten;-25,00\n".encode("utf-8"))
+        self.assertIsNone(get("statement", to=month)["items"]["customers"]["against"])          # (four accounts do not say which chart: no collective account to compare with)
+        self.assertEqual(self.call("/api/accounting/arrange", {"area": self.area, "chart": "SKR03"})[0], 200)
+        for what in ("statement", "beside"):
+            got = get(what, to=month)["items"]
+            self.assertEqual({w: (x["asof"], x["sum"], x["overdue"], x["against"]) for w, x in got.items()},
+                             {"customers": ("2026-10-31", 200.0, 200.0, {**got["customers"]["against"], "of": "account", "items": 200.0, "books": 205.0, "by": -5.0}),
+                              "suppliers": ("2026-10-31", 20.0, 0.0, {**got["suppliers"]["against"], "of": "account", "items": 20.0, "books": 25.0, "by": -5.0})}, what)
+            self.assertEqual((got["customers"]["buckets"]["o60"], got["suppliers"]["buckets"]["soon"]), (200.0, 20.0))
+        fid = next(e["id"] for e in self.app.books.listing() if e.get("asof") == "2026-10-31")
+        self.assertEqual(self.call("/api/accounting/delete", {"id": fid})[0], 200)
+        got = get("statement", to=month)["items"]
+        self.assertEqual({w: (x["asof"], x["sum"], x["against"]) for w, x in got.items()}, {"customers": ("2026-09-30", 90.0, None), "suppliers": ("2026-09-30", 20.0, None)})          # (of another day: never compared)
 
     def test_beside_the_accounts(self):
         """What the pages Bilanz and Übersicht get: the newest trial balance beside the accounts of the area at the end of the same month, as the balance
@@ -740,6 +763,38 @@ class PageTests(unittest.TestCase):
             self.assertEqual(pg.evaluate("[BU.r, BU.open.size, BU.span]"), [None, 0, "year"])
         self._page(check, phone=True)
 
+    def test_open_items_on_the_pages(self):
+        """A list of open items: its own page (every item, its sums), then Übersicht and Bilanz of the company with what is overdue on the day of the list, held
+        against the trial balance of that day. Names from the file stay text. On the phone nothing is wider than the page; gone with the file, and when locked."""
+        def check(pg, app, store, dialogs):
+            areas = service.accounting_areas(app)
+            area, other = list(areas)[:2]
+            m = store.load("dataset.json")["areas"][area]["months"][-2]
+            last = open_items.last_day(m)
+            day = "%s.%s.%s" % (last[8:], last[5:7], last[:4])
+            text = ("OPOS-Liste Stand %s\nKonto;Name;Rechnung;Datum;Fällig;Betrag\n10000;<b>Meier</b>;RE-1;01.%s.%s;05.%s.%s;150,00\n10001;Huber;RE-2;01.%s.%s;;50,00\n70000;Kohl;K-7;01.%s.%s;%s;-20,00\n"
+                    % ((day,) + (m[5:], m[:4]) * 4 + (day,)))
+            fid = app.books.add(area, "OPOS.csv", text.encode("utf-8"))["id"]
+            app.books.add(area, "SuSa.csv", ("Summen- und Saldenliste %s.%s\nKonto;Bezeichnung;Saldo\n0800;Gezeichnetes Kapital;-325,00\n1200;Bank;150,00\n1400;Forderungen;200,00\n1600;Verbindlichkeiten;-25,00\n" % (m[5:], m[:4])).encode("utf-8"))
+
+            def show(a, page):
+                for hash_ in ("#tax", page):             # (away and there again: drawn anew for this area)
+                    pg.evaluate("([a, h]) => { S.area = a; BU.ent = a; location.hash = h; }", [a, hash_])
+                    T.until(pg, "S.tab === '%s' && !document.querySelector('#main .loading') && SCROLL.key.startsWith('%s/')" % ((hash_[1:].split("/")[0],) * 2))
+            show(area, "#accounting/" + fid); pg.wait_for_selector("[data-ex='accounting.lines']"); pg.evaluate("document.querySelectorAll('#main details').forEach(d => { d.open = true; })")
+            said = pg.inner_text("#main")
+            self.assertTrue(all(x in said for x in ("<b>Meier</b>", "RE-2", "K-7", "150,00")), said); self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            for page in ("#balance", "#overview"):
+                show(area, page); pg.wait_for_selector("[data-ex='%s.items']" % page[1:])
+                said = pg.inner_text("[data-ex='%s.items']" % page[1:])
+                self.assertIn("200", said); self.assertIn("150", said); self.assertIn("20", said)
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+            for a in (other, next(b["id"] for b in app.config["areas"] if b.get("kind") == "private")):
+                show(a, "#overview"); self.assertEqual(pg.query_selector_all("[data-ex='overview.items']"), [], a)
+            app.books.remove(fid); show(area, "#balance"); self.assertEqual(pg.query_selector_all("[data-ex='balance.items']"), [])
+            self.assertEqual(dialogs, [])
+        self._page(check, phone=True)
+
     def test_beside_the_accounts_on_the_pages(self):
         """Bilanz and Übersicht of a company: nothing without a trial balance; with one, what the service says, and gone again with the file. The other
         company's and the private pages say nothing of it. On the phone nothing is wider than the page; locked, nothing of it stays."""
@@ -800,7 +855,8 @@ class PageTests(unittest.TestCase):
                 look(h, "keine Datei")
             bad, _ = spoiled(susa(10)[0])
             # one with a line nobody could read, the same month a year before, an income statement
-            ids = [app.books.add(area, n, d)["id"] for n, d in (("SuSa.csv", W.as_csv(bad)), ("Davor.csv", W.as_csv(susa(9)[0])), ("BWA.csv", W.as_csv(W.income_statement(W.Company(7), 10)[0])))]
+            ids = [app.books.add(area, n, d)["id"] for n, d in (("SuSa.csv", W.as_csv(bad)), ("Davor.csv", W.as_csv(susa(9)[0])), ("BWA.csv", W.as_csv(W.income_statement(W.Company(7), 10)[0])),
+                                                                    ("OPOS.csv", "OPOS-Liste Stand 31.10.2026\nKonto;Name;Rechnung;Datum;Fällig;Betrag\n10000;Meier;1;01.10.2026;05.10.2026;150,00\n70000;Kohl;2;01.10.2026;;-20,00\n70001;Beck;3;01.10.2026;32.10.2026;-2?,00\n".encode("utf-8")))]
             for h in pages + ["#accounting/" + i for i in ids]:
                 look(h, "mit Dateien")
             # ... and a list that does not balance, with an account of no item

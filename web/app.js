@@ -351,7 +351,7 @@ const H = {
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_basis: t('h_rr_basis'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
   bericht: t('h_bericht'),
   dwh_schluessel: t('h_dwh_schluessel'), dwh_datensatz: t('h_dwh_datensatz'), dwh_region: t('h_dwh_region'), dwh_warten: t('h_dwh_warten'), dwh_grenze: t('h_dwh_grenze'), dwh_gesellschaften: t('h_dwh_gesellschaften'), dwh_zaehlt: t('h_dwh_zaehlt'),
-  bu_dateien: t('h_bu_dateien'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_neben: t('h_bu_neben'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
+  bu_dateien: t('h_bu_dateien'), bu_posten_offen: t('h_bu_posten_offen'), bu_zeitraum: t('h_bu_zeitraum'), bu_blatt: t('h_bu_blatt'), bu_spalte: t('h_bu_spalte'), bu_minus: t('h_bu_minus'), bu_pruefen: t('h_bu_pruefen'), bu_abstimmung: t('h_bu_abstimmung'), bu_rahmen: t('h_bu_rahmen'), bu_jahr_ab: t('h_bu_jahr_ab'), bu_kennzahlen: t('h_bu_kennzahlen'), bu_neben: t('h_bu_neben'), bu_spanne: t('h_bu_spanne'), bu_bilanz: t('h_bu_bilanz'), bu_ohne_posten: t('h_bu_ohne_posten'),
   nebenkosten: t('h_nebenkosten'), nk_grundlagen: t('h_nk_grundlagen'), nk_personen: t('h_nk_personen'), nk_kosten: t('h_nk_kosten'), nk_35a: t('h_nk_35a'), nk_vorauszahlungen: t('h_nk_vorauszahlungen'), nk_abrechnung: t('h_nk_abrechnung'),
   ls_einheiten: t('h_ls_einheiten'), ls_staffeln: t('h_ls_staffeln'), ls_vereinbart: t('h_ls_vereinbart'), ls_zahler: t('h_ls_zahler'), ls_los: t('h_ls_los'), ls_anpassung: t('h_ls_anpassung'), ls_basiswert: t('h_ls_basiswert'), ls_schwelle_punkte: t('h_ls_schwelle_punkte'),
   ls_faktor: t('h_ls_faktor'), ls_wirksam: t('h_ls_wirksam'),
@@ -359,7 +359,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 'reminders', ls_los: 'properties-leases', nebenkosten: 'properties-charges', nk_grundlagen: 'properties-charges', nk_personen: 'properties-charges', nk_kosten: 'properties-charges', nk_35a: 'properties-charges', nk_vorauszahlungen: 'properties-charges', nk_abrechnung: 'properties-charges', mietvertraege: 'properties-leases', dauerrechnung: 'properties-invoice', indexbrief: 'properties-index-letter', briefkopf: 'letterhead', lh_account: 'letterhead', lh_logo: 'letterhead', lh_color: 'letterhead', objektanschrift: 'properties-invoice', ls_anschrift: 'properties-leases', ls_vertrag: 'properties-leases', ls_ende: 'properties-leases', ls_ust: 'properties-leases', ls_faelligkeit: 'properties-leases', ls_einheiten: 'properties-leases', ls_staffeln: 'properties-leases', ls_vereinbart: 'tax-vat-rent', ls_zahler: 'properties-leases', ls_anpassung: 'properties-leases', ls_basiswert: 'properties-leases', ls_schwelle_punkte: 'properties-leases', ls_faktor: 'properties-leases', ls_wirksam: 'properties-leases', beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', inv_einrichtung: 'investments-setup', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
-  bu_dateien: 'accounting', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_neben: 'accounting-beside', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
+  bu_dateien: 'accounting', bu_posten_offen: 'accounting-items', bu_rahmen: 'accounting-statement', bu_jahr_ab: 'accounting-statement', bu_kennzahlen: 'accounting-figures', bu_neben: 'accounting-beside', bu_spanne: 'accounting-figures', bu_bilanz: 'accounting-statement', bu_ohne_posten: 'accounting-statement', bu_zeitraum: 'accounting', bu_blatt: 'accounting-check', bu_spalte: 'accounting-check', bu_minus: 'accounting-check', bu_pruefen: 'accounting-check', bu_abstimmung: 'accounting-check',
   mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_basis: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder',
   bericht: 'report',
   steuer_aus: 'tax-distribution', aus_geld: 'tax-distribution', aus_nach_anteilen: 'tax-distribution', aus_entnahmen: 'tax-distribution',
@@ -2483,7 +2483,7 @@ async function vUebersicht() {
     + `<span><i class="sw net"></i>${esc(t('zahlungsfluss_gesamt_veraenderung_liqu'))}</span>`;
   return `<div class="ov-grid${todo ? '' : ' no-todo'}"><div class="cf-tip hidden" id="cf-tip" role="tooltip"></div>${card('nw', t('nettovermoegen'), 'nw', ['data-ex="overview.nw"', 'data-ex="overview.nw.head"'])}`
     + card('comp', t('vermoegensstruktur'), 'table', ['data-ex="overview.comp"', 'data-ex="overview.comp.head"']) + card('wealth', t('cf_verm_bruecke'), 'wealth', ['data-ex="overview.wealth"', 'data-ex="overview.wealth.head"'])
-    + card('months', t('cf_je_monat_t'), 'months', ['data-ex="overview.months"', 'data-ex="overview.months.head"'], `<div class="ov-key">${key}</div>`) + card('build', t('ov_aufbau'), 'table', ['data-ex="overview.build"']) + `${todo}</div>` + buBesideStrip();
+    + card('months', t('cf_je_monat_t'), 'months', ['data-ex="overview.months"', 'data-ex="overview.months.head"'], `<div class="ov-key">${key}</div>`) + card('build', t('ov_aufbau'), 'table', ['data-ex="overview.build"']) + `${todo}</div>` + buBesideStrip() + buItemsStrip();
 }
 // where a chart leads: the balance sheet's chart or table, the cash flow's months or net worth bridge (the last 12 months, as here)
 const OV_GO = {nw: ['#balance', '#bch'], table: ['#balance', '.wrap.bil-tbl'], ekq: ['#balance', 'tr.ekq'], months: ['#cashflow', '[data-cfid="months"]'], wealth: ['#cashflow', '[data-cfid="wealth"]'],
@@ -3706,7 +3706,7 @@ function vBilanz() {
   }
   h += '</tbody></table></div>';
   // the order of large chart, table and small charts (default in this order; table and large chart can be moved up and down)
-  const parts = {chart, table: h + buBeside(), lines: vBilanzLines(D)};
+  const parts = {chart, table: h + buBeside() + buItems(buItemsNow(), 'data-ex="balance.items"'), lines: vBilanzLines(D)};
   return top + ord.map(k => parts[k]).join('');
 }
 
@@ -7921,6 +7921,7 @@ function vSteuer() {
 // The companies' bookkeeping files (accounting.py): the accountant's trial balance, income statement and statement of values, per company
 // and period -- what Kontor read, whether it adds up, and what it could not read for sure (never a guess: those lines wait here).
 const BU = {ent: null, r: null, file: null, typed: {}, st: null, to: '', open: new Set(), move: '', span: 'year', beside: null};          // typed: what you entered for a line and did not take over yet, by file and line
+const BU_SIDED = ['susa', 'items'];                      // the kinds whose amounts are debit or credit
 const BU_TYPES = '.csv,.txt,.xlsx,.xlsm,.pdf';
 const buKind = k => k ? t(`bu_${k}`) : t('bu_art_offen');
 // "Januar – Oktober 2026", "Oktober 2026", over the turn of a year both in full
@@ -7936,7 +7937,7 @@ function buState(f) {
     : f.people ? ['neutral', t('bu_st_personen'), t('bu_personen')] : Math.abs(f.diff || 0) >= 0.005 ? ['err', t('bu_st_abweichung', F(Math.abs(f.diff)))]
     : f.sums_wrong ? ['err', tn('bu_st_summen', f.sums_wrong, f.sums_wrong)] : f.kind === 'bwa' && f.cols_wrong ? ['err', tn('bu_st_summen', f.cols_wrong, f.cols_wrong)]
     : f.kind === 'bwa' ? (f.cols_ok ? ['ok', t('bu_st_ok')] : ['neutral', t('bu_st_ungeprueft'), t('bu_st_ungeprueft_tip')])
-    : f.kind === 'proof' && !f.sums ? ['neutral', t('bu_st_ungeprueft'), t('bu_st_ungeprueft_tip')] : ['ok', t('bu_st_ok')];
+    : ['proof', 'items'].includes(f.kind) && !f.sums ? ['neutral', t('bu_st_ungeprueft'), t('bu_st_ungeprueft_tip')] : ['ok', t('bu_st_ok')];
   return `<span class="pill ${out[0]}"${out[2] ? ` title="${esc(out[2])}"` : ''}>${esc(out[1])}</span>`;
 }
 const buOff = () => BU.r && BU.r.local ? '' : t('disabled_title_mac_oder_iphone') + ' disabled';
@@ -7985,7 +7986,7 @@ async function buStatement() {
   buPick(areas);
   const st = BU.st = await api(`/api/accounting/statement?area=${encodeURIComponent(BU.ent)}&to=${encodeURIComponent(BU.to || '')}`), n = st.now, off = buOff();
   let h = buTabs() + `<div class="toolbar">${buEnt(areas)}`;
-  if (!n) return h + `</div><div class="card" data-ex="accounting.statement"><div class="v s">${t('bu_keine_susa')}</div><div class="d"><a href="#accounting">${t('bu_tab_dateien')}</a></div></div>`;
+  if (!n) return h + `</div><div class="card" data-ex="accounting.statement"><div class="v s">${t('bu_keine_susa')}</div><div class="d"><a href="#accounting">${t('bu_tab_dateien')}</a></div></div>` + buItems(st.items, 'data-ex="accounting.items"');
   h += ` <label>${t('bu_stand_monat')} <select id="bu-to">${st.months.map(m => `<option value="${esc(m.to)}"${m.to === n.to ? ' selected' : ''}>${esc(MLL(m.to))}</option>`).join('')}</select></label>
     <label>${t('bu_rahmen')} <select id="bu-chart" ${off}><option value="">${esc(n.chart_by === 'names' ? t('bu_rahmen_erkannt', n.chart) : t(st.chart_set ? 'bu_rahmen_auto' : 'waehlen'))}</option>${['SKR03', 'SKR04'].map(c => `<option value="${c}"${st.chart_set === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>${hq('bu_rahmen')}
     ${buBegins(st.begins, n.from, off)}
@@ -8018,7 +8019,7 @@ async function buStatement() {
   const total = (l, v) => `<tr class="total"><td>${esc(l)}</td><td class="num nowrap${v < -0.005 ? ' neg' : ''}">${F(v)}</td></tr>`;
   const side = (groups, l, v) => `<div class="wrap auto" data-ex="accounting.balance"><table class="plain bu-st"><thead><tr><th>${esc(l)}</th><th class="num">€</th></tr></thead><tbody>${groups.map(([g, items]) => { const rows = items.map(item).join('');
     return !rows || (zero(n.sums[g]) && !items.some(k => (n.accounts[k] || []).length)) ? '' : items.length === 1 ? rows.replace('class="ind1"', 'class="bu-one"') : `<tr class="sub"><td>${esc(t(`bu_g_${g}`))}</td><td class="num nowrap${n.sums[g] < -0.005 ? ' neg' : ''}">${F(n.sums[g])}</td></tr>${rows}`; }).join('')}${total(t('bu_bilanzsumme'), v)}</tbody></table></div>`;
-  h += `<h2 data-ex="accounting.balance">${esc(t('bu_bilanz_zum', FD(buLast(n.to))))}</h2><div class="bu-two">${side(st.layout.assets, t('bu_aktiva'), n.assets)}${side(st.layout.claims, t('bu_passiva'), n.claims)}</div>`;
+  h += `<h2 data-ex="accounting.balance">${esc(t('bu_bilanz_zum', FD(buLast(n.to))))}</h2><div class="bu-two">${side(st.layout.assets, t('bu_aktiva'), n.assets)}${side(st.layout.claims, t('bu_passiva'), n.claims)}</div>` + buItems(st.items, 'data-ex="accounting.items"');
   h += `<h2 data-ex="accounting.income">${esc(t('bu_guv', buPeriod(n.from, n.to)))}</h2><div class="wrap auto" data-ex="accounting.income"><table class="plain bu-st"><thead><tr><th>${t('bu_posten')}</th><th class="num">€</th></tr></thead><tbody>${st.layout.income.map(([k, items]) => items.map(item).join('') + total(t(`bu_e_${k}`), n.steps[k])).join('')}</tbody></table></div>`;
   return h;
 }
@@ -8032,7 +8033,44 @@ async function buBesideLoad() {
   if (!D || !D.area || D.area.kind === 'private') return;
   if (BU.beside && BU.beside.area === area && BU.beside.of === S.DATA) return;
   const of = S.DATA, got = await api(`/api/accounting/beside?area=${encodeURIComponent(area)}`).catch(() => null);
-  if (S.DATA === of) BU.beside = {area, of, now: got && got.now};
+  if (S.DATA === of) BU.beside = {area, of, now: got && got.now, items: got && got.items};
+}
+// The open items of customers and suppliers (open_items.py): how much is due when, seen from the day of the list -- and whether that is what the trial
+// balance of the same day says. ex: where it stands in the page's description
+const BU_DUE = ['later', 'soon', 'o30', 'o60', 'o90', 'older', 'none'], BU_WHO = [['customers', 'receivables'], ['suppliers', 'payables']];
+const buItemsSrc = (x, two) => `${two ? esc(t(`bu_i_${x.who}`)) + ': ' : ''}${esc(t('bu_b_stand', FD(x.asof)))} · ${t('bu_quelle')}: <a href="#accounting/${esc(x.id)}" class="bu-n">${esc(x.name)}</a>`;
+function buItemsOf(items) { return BU_WHO.filter(([w]) => items && items[w]).map(([w, l]) => Object.assign({who: w, label: t(`bu_b_${l}`)}, items[w])); }
+const buItemsFrom = list => (list.length > 1 && list[0].id === list[1].id ? [buItemsSrc(list[0])] : list.map(x => buItemsSrc(x, list.length > 1))).join('<br>');
+function buItems(items, ex) {
+  const list = buItemsOf(items); if (!list.length) return '';
+  const num = (v, late) => `<td class="num nowrap${v < -0.005 || (late && v > 0.005) ? ' neg' : ''}">${Math.abs(v) < 0.005 ? '' : F(v)}</td>`, zero = v => Math.abs(v || 0) < 0.005;
+  const cols = BU_DUE.filter(b => b !== 'none' || list.some(x => !zero(x.buckets.none))), late = b => /^o/.test(b);
+  const why = [];
+  for (const x of list) {
+    if (x.open) why.push(`<a href="#accounting/${esc(x.id)}">${esc(tn('bu_i_offen', x.open, x.label))}</a>`);
+    const a = x.against;
+    if (!a) why.push(esc(t('bu_i_ohne_susa', x.label, FD(x.asof))));
+    else if (zero(a.by) && !a.n) why.push(esc(t('bu_i_gleich', x.label)));
+    else why.push(esc(t('bu_i_anders', x.label, F(a.items), F(a.books), F(a.by))) + (a.diffs.length ? `<details data-keep="bu-i-${x.who}"${keepOpen('bu-i-' + x.who)}><summary>${esc(tn('bu_i_konten', a.n))}</summary><div class="wrap auto"><table class="plain bu-proof"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('bu_items')}</th><th class="num">${t('bu_susa')}</th><th class="num">${t('bu_unterschied')}</th></tr></thead><tbody>${a.diffs.map(d => `<tr><td>${esc(d.no)} ${esc(d.name)}</td><td class="num">${F(d.items)}</td><td class="num">${F(d.books)}</td><td class="num neg">${F(d.by)}</td></tr>`).join('')}</tbody></table></div></details>` : ''));
+  }
+  let h = `<div ${ex} id="bu-items"><h2>${t('bu_i_titel')} ${hq('bu_posten_offen')}</h2><div class="small muted">${buItemsFrom(list)}</div>
+    <div class="wrap auto"><table class="plain bu-aged"><thead><tr><th></th><th class="num">${t('bu_i_summe')}</th>${cols.map(b => `<th class="num">${esc(t(`bu_i_${b}`))}</th>`).join('')}</tr></thead><tbody>`
+    + list.map(x => `<tr><td>${esc(x.label)}</td><td class="num nowrap"><b>${F(x.sum)}</b></td>${cols.map(b => num(x.buckets[b], late(b))).join('')}</tr>`).join('') + `</tbody></table></div>`;
+  h += `<ul class="small bu-why">${why.map(w => `<li>${w}</li>`).join('')}</ul>`;
+  for (const x of list) h += `<details class="bu-gap" data-keep="bu-p-${x.who}"${keepOpen('bu-p-' + x.who)}><summary>${esc(t(x.who === 'customers' ? 'bu_i_je_kunde' : 'bu_i_je_lieferant'))} · ${x.n}</summary><div class="wrap auto"><table class="plain bu-due"><thead><tr><th>${t('bu_i_rechnung')}</th><th>${t('datum')}</th><th>${t('bu_i_faellig')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>`
+    + x.people.map(p => `<tr class="sub"><td colspan="3">${esc([p.no, p.name].filter(Boolean).join(' ') || '–')}${zero(p.overdue) ? '' : ` <span class="small neg">${esc(t('bu_i_davon', F(p.overdue)))}</span>`}</td><td class="num nowrap">${F(p.sum)}</td></tr>`
+      + p.items.map(i => `<tr class="ind1"><td${(i.ref || '').length < 14 ? ' class="nowrap"' : ''}>${esc(i.ref || '–')}</td><td class="nowrap">${i.date ? FD(i.date) : '–'}</td><td class="nowrap${late(i.in) ? ' neg' : ''}">${i.due ? FD(i.due) : i.unread ? `<span class="muted">${t('bu_i_unlesbar')}</span>` : '–'}</td><td class="num nowrap">${F(i.v)}</td></tr>`).join('')
+      + (p.n > p.items.length ? `<tr class="ind1"><td colspan="4" class="muted">${esc(tn('bu_i_weitere', p.n - p.items.length))}</td></tr>` : '')).join('')
+    + (x.n > x.people.length ? `<tr><td colspan="4" class="muted">${esc(tn('bu_i_weitere_konten', x.n - x.people.length))}</td></tr>` : '') + `</tbody></table></div></details>`;
+  return h + '</div>';
+}
+const buItemsNow = () => BU.beside && BU.beside.area === S.area && BU.beside.of === S.DATA ? BU.beside.items : null;
+// the overview: the sums, what is overdue and what falls due within a month
+function buItemsStrip() {
+  const list = buItemsOf(buItemsNow()); if (!list.length) return '';
+  const cell = (l, v, neg) => `<div><div class="l">${esc(l)}</div><div class="v s${neg && v > 0.5 ? ' neg' : ''}">${F0(v)} €</div></div>`;
+  return `<div class="card ov-books" data-ex="overview.items"><div class="ov-head"><b>${t('bu_i_titel')}</b> ${hq('bu_posten_offen')}<span class="sp"></span><span class="small muted">${buItemsFrom(list)}</span></div>
+    <div class="ov-books-l">${list.map(x => cell(x.label, x.sum) + cell(t('bu_i_ueberfaellig'), x.overdue, true) + cell(t('bu_i_soon'), x.buckets.soon)).join('')}</div></div>`;
 }
 const buBesideNow = () => BU.beside && BU.beside.area === S.area && BU.beside.of === S.DATA ? BU.beside.now : null;
 const buBesideSrc = n => `${esc(t('bu_b_stand', FD(buLast(n.to))))} · ${t('bu_quelle')}: <a href="#accounting/${esc(n.id)}">${esc(buKind('susa'))} ${esc(buPeriod(n.from, n.to))}</a>`;
@@ -8124,17 +8162,17 @@ function buOpenRow(u, susa, kind) {
       : (only ? '' : `<button class="small bu-take" aria-label="${lab(t('bu_uebernehmen'))}" ${off}>${t('bu_uebernehmen')}</button> `) + `<button class="small secondary bu-out" aria-label="${lab(t('bu_weglassen'))}" ${off}>${t('bu_weglassen')}</button>`}</div></td></tr>`;
 }
 function buFileHtml(f) {
-  const susa = f.kind === 'susa', off = f.src ? 'disabled' : buOff(), areas = buAreas(), named = areas.find(a => a.id === ((BU.r.files || []).find(x => x.id === f.id) || {}).other);
+  const susa = f.kind === 'susa', sided = BU_SIDED.includes(f.kind), list = f.kind === 'items', off = f.src ? 'disabled' : buOff(), areas = buAreas(), named = areas.find(a => a.id === ((BU.r.files || []).find(x => x.id === f.id) || {}).other);
   const cols = f.which_columns || f.columns_of || [], asked = f.which_sheet || f.which_columns;
   const from = f.src ? t('dwh_abgerufen', FD(f.at.slice(0, 10))) : f.by === 'you' ? t('bu_von_dir') : f.by === 'name' ? t('bu_aus_name') : f.by === 'file' ? t('bu_aus_datei') : t('bu_bitte_angeben');
   let h = `<div class="toolbar"><a href="#accounting" class="small">${t('bu_alle')}</a><h2 style="margin:0" class="bu-n">${esc(f.name)}</h2><span class="sp"></span><button id="bu-orig" class="small secondary">${t('bu_original')}</button><button id="bu-del" class="small secondary" ${buOff()}>${t('loeschen')}</button></div>
   <div class="card" data-ex="accounting.file"><div class="immo-form" id="bu-form">
     <label for="bu-area">${t('bu_gesellschaft')}</label><div><select id="bu-area" ${off}>${areas.some(a => a.id === f.area) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${areas.map(a => `<option value="${esc(a.id)}"${a.id === f.area ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>${named ? ` <span class="pill warn">${esc(t('bu_st_andere', named.name))}</span>` : ''}</div>
-    <label for="bu-kind">${t('art')}</label><select id="bu-kind" ${off}>${(f.said.kind || f.kind) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${['susa', 'bwa', 'proof'].map(k => `<option value="${k}"${k === f.kind ? ' selected' : ''}>${esc(buKind(k))}</option>`).join('')}</select>
-    <label for="bu-from">${t('zeitraum')}${hq('bu_zeitraum')}</label><div class="bu-per"><input type="month" id="bu-from" value="${esc(f.from || '')}" placeholder="JJJJ-MM" aria-label="${esc(t('von'))}" ${off}> – <input type="month" id="bu-to" value="${esc(f.to || '')}" placeholder="JJJJ-MM" aria-label="${esc(t('bis'))}" ${off}> <span class="small ${f.to ? 'muted' : 'neg'}">${esc(from + (f.assumed && f.by !== 'you' ? ', ' + t('bu_beginn_angenommen') : ''))}</span></div>
+    <label for="bu-kind">${t('art')}</label><select id="bu-kind" ${off}>${(f.said.kind || f.kind) ? '' : `<option value="" selected>${t('waehlen')}</option>`}${['susa', 'bwa', 'proof', 'items'].map(k => `<option value="${k}"${k === f.kind ? ' selected' : ''}>${esc(buKind(k))}</option>`).join('')}</select>
+    <label for="${list ? 'bu-to' : 'bu-from'}">${t(list ? 'bu_stand_monat' : 'zeitraum')}${hq('bu_zeitraum')}</label><div class="bu-per">${list ? '' : `<input type="month" id="bu-from" value="${esc(f.from || '')}" placeholder="JJJJ-MM" aria-label="${esc(t('von'))}" ${off}> – `}<input type="month" id="bu-to" value="${esc(f.to || '')}" placeholder="JJJJ-MM" aria-label="${esc(t('bis'))}" ${off}> <span class="small ${f.to ? 'muted' : 'neg'}">${esc((list && f.asof ? FD(f.asof) + ', ' : '') + from + (f.assumed && f.by !== 'you' ? ', ' + t('bu_beginn_angenommen') : ''))}</span></div>
     ${(f.sheets || []).length > 1 ? `<label for="bu-sheet">${t('bu_blatt')}${hq('bu_blatt')}</label><select id="bu-sheet" ${off}>${f.which_sheet ? `<option value="" selected>${t('waehlen')}</option>` : ''}${f.sheets.map(x => `<option value="${x.i}"${!f.which_sheet && x.i === f.sheet ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
     ${cols.length ? `<label for="bu-col">${t('bu_spalte')}${hq('bu_spalte')}</label><select id="bu-col" ${off}><option value=""${f.which_columns ? ' selected' : ''}>${t('waehlen')}</option>${cols.map(x => `<option value="${esc(x.id)}"${!f.which_columns && x.id === f.columns_by ? ' selected' : ''}>${esc(x.label + (x.v == null ? '' : ` · ${x.name ? x.name + ' ' : ''}${buSH(x.v)}`))}</option>`).join('')}</select>` : ''}
-    ${susa && (f.which_side || f.side) ? `<label for="bu-side">${t('bu_minus')}${hq('bu_minus')}</label><select id="bu-side" ${off}><option value=""${f.side ? '' : ' selected'}>${t('waehlen')}</option><option value="1"${f.side === 1 ? ' selected' : ''}>${t('bu_haben')}</option><option value="-1"${f.side === -1 ? ' selected' : ''}>${t('bu_soll')}</option></select>` : ''}
+    ${sided && (f.which_side || f.side) ? `<label for="bu-side">${t('bu_minus')}${hq('bu_minus')}</label><select id="bu-side" ${off}><option value=""${f.side ? '' : ' selected'}>${t('waehlen')}</option><option value="1"${f.side === 1 ? ' selected' : ''}>${t('bu_haben')}</option><option value="-1"${f.side === -1 ? ' selected' : ''}>${t('bu_soll')}</option></select>` : ''}
   </div></div>`;
   if (f.money) return h + `<div class="note">${esc(t('bu_einheit', f.money))}</div>`;
   if (f.scan) h += `<div class="note">${t('bu_scan')}</div>`;
@@ -8151,12 +8189,18 @@ function buFileHtml(f) {
   const open = f.unsure.filter(u => !(f.which_side && u.why === 'side')), todo = open.filter(u => !u.fixed), sure = todo.filter(buSure);
   if (open.length) h += `<h2 data-ex="accounting.open">${t('bu_zu_pruefen')}${todo.length ? ` <span class="pill warn">${todo.length + (f.unsure_more || 0)}</span>` : ''} ${hq('bu_pruefen')}</h2>`
     + (sure.length > 1 ? `<div class="actions"><button id="bu-all" class="small secondary hold" title="${esc(holdTip(t('bu_alle_uebernehmen_tip')))}" ${off}>${tn('bu_alle_uebernehmen', sure.length, sure.length)}</button></div>` : '')
-    + `<div class="wrap auto" data-ex="accounting.open"><table class="plain bu-open"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('betrag')}</th><th></th></tr></thead><tbody>${open.map(u => buOpenRow(u, susa, f.kind)).join('')}</tbody></table></div>`;
+    + `<div class="wrap auto" data-ex="accounting.open"><table class="plain bu-open"><thead><tr><th>${t('bu_konto')}</th><th class="num">${t('betrag')}</th><th></th></tr></thead><tbody>${open.map(u => buOpenRow(u, sided, f.kind)).join('')}</tbody></table></div>`;
   const cells = v => v.map(x => `<td class="num${x < -0.005 ? ' neg' : ''}">${x == null ? '–' : F(x)}</td>`).join(''), heads = (f.cols || []).map(c => `<th class="num">${esc(buPeriod(c.from, c.to))}</th>`).join('');
   const what = t('bu_gelesen');
   if (susa && (f.lines.length || f.personal)) h += `<details class="bu-gap" data-ex="accounting.lines" data-keep="bu-lines"${keepOpen('bu-lines')}><summary>${what} · ${tn('bu_n_konten', f.lines.length, f.lines.length)}${f.personal ? ' · ' + tn('bu_n_personen', f.personal, f.personal) : ''}</summary><div class="wrap auto"><table class="plain"><thead><tr><th>${t('bu_konto')}</th><th>${t('bezeichnung')}</th><th class="num">${t('saldo')}</th></tr></thead><tbody>${f.lines.map(x => `<tr><td>${esc(x.no)}</td><td>${esc(x.name)}</td><td class="num nowrap">${buSH(x.b)}</td></tr>`).join('')}</tbody></table></div></details>`;
   if (f.kind === 'bwa') h += `<div class="wrap auto bu-gap" data-ex="accounting.lines"><table class="plain"><thead><tr><th>${what}</th>${heads}</tr></thead><tbody>${f.rows.map(x => `<tr><td>${esc(x.label)}</td>${cells(x.v)}</tr>`).join('')}
     <tr class="total"><td>${t('bu_rechnung')}${hq('bu_abstimmung')}</td>${f.cols.map(c => `<td class="num">${c.ok ? `<span class="pill ok">${t('bu_st_ok')}</span>` : c.wrong.length ? `<span class="pill err" title="${esc(c.wrong.map(x => t('bu_summe_falsch', (f.rows.find(r => r.key === x.key) || {}).label || x.key, F(Math.abs(x.by)))).join('\n'))}">${t('bu_st_abweichung', F(Math.abs(c.wrong[0].by)))}</span>` : `<span class="pill neutral" title="${esc(t('bu_st_ungeprueft_tip'))}">${t('bu_st_ungeprueft')}</span>`}</td>`).join('')}</tr></tbody></table></div>`;
+  if (list && f.checks) {
+    const c = f.checks;
+    if (c.sums) h += `<h2>${t('bu_abstimmung')} ${hq('bu_abstimmung')}</h2><div class="cards bu-sums" data-ex="accounting.checks"><div class="card"><div class="l">${t('bu_summen')}</div><div class="v s ${c.sums === c.sums_equal ? '' : 'neg'}">${t('bu_n_von_m', c.sums_equal, c.sums)}</div></div></div>`
+      + (c.sums_wrong.length ? `<ul class="small" data-ex="accounting.checks">${c.sums_wrong.map(x => `<li>${esc(t('bu_summe_falsch', x.label || t('bu_zeile', x.row), F(Math.abs(x.by))))}</li>`).join('')}</ul>` : '');
+    h += `<details class="bu-gap" data-ex="accounting.lines" data-keep="bu-lines"${keepOpen('bu-lines')}><summary>${what} · ${tn('bu_n_posten', f.count)}</summary><div class="wrap auto"><table class="plain bu-due"><thead><tr><th>${t('bu_konto')}</th><th>${t('bu_i_rechnung')}</th><th>${t('datum')}</th><th>${t('bu_i_faellig')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>${f.lines.map(x => `<tr><td>${esc([x.no, x.name].filter(Boolean).join(' '))}</td><td${(x.ref || "").length < 14 ? ' class="nowrap"' : ""}>${esc(x.ref)}</td><td class="nowrap">${x.date ? FD(x.date) : '–'}</td><td class="nowrap">${x.due ? FD(x.due) : x.unread ? t("bu_i_unlesbar") : "–"}</td><td class="num nowrap">${buSH(x.v)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  }
   if (f.kind === 'proof') h += `<details class="bu-gap" data-ex="accounting.lines" data-keep="bu-lines"${keepOpen('bu-lines')}><summary>${what} · ${tn('bu_n_konten', f.lines.length, f.lines.length)}${f.checks.sums ? ' · ' + t('bu_summen') + ' ' + t('bu_n_von_m', f.checks.sums_equal, f.checks.sums) : ''}</summary><div class="wrap auto"><table class="plain"><thead><tr><th>${t('bu_konto')}</th><th>${t('bezeichnung')}</th>${heads}</tr></thead><tbody>${f.lines.map((x, i) => `${x.pos && x.pos !== (f.lines[i - 1] || {}).pos ? `<tr class="sub"><td colspan="${2 + f.cols.length}">${esc(x.pos)}</td></tr>` : ''}<tr><td>${esc(x.no)}</td><td>${esc(x.name)}</td>${cells(x.v)}</tr>`).join('')}</tbody></table></div></details>`;
   return h;
 }
@@ -8206,7 +8250,7 @@ function buBind(main) {
   on('#bu-col', el => say({fixes: {columns: el.value || null}}));
   on('#bu-side', el => say({fixes: {side: el.value ? +el.value : null}}));
   const month = el => { const v = el.value.trim(), m = /^(\d{1,2})[./](\d{4})$/.exec(v); return m ? `${m[2]}-${m[1].padStart(2, '0')}` : v; };          // (Safari: a plain text field)
-  const per = () => { const a = month($('#bu-from', main)), b = month($('#bu-to', main)); if (!b && a) return; say({from: a, to: b}); };          // (the end alone: the start is January)
+  const per = () => { const a = $('#bu-from', main) ? month($('#bu-from', main)) : '', b = month($('#bu-to', main)); if (!b && a) return; say({from: a, to: b}); };          // (the end alone: the start is January)
   on('#bu-from', per); on('#bu-to', per);
   const o = $('#bu-orig', main); if (o) o.addEventListener('click', () => downloadBy(o, '/api/accounting/original?id=' + encodeURIComponent(f.id)));
   const d = $('#bu-del', main); if (d) d.addEventListener('click', async () => { if (!confirm(t('bu_loeschen_frage', f.name))) return; try { await api('/api/accounting/delete', {id: f.id}); go('#accounting'); } catch (e) { toast(e.message, 6000); } });

@@ -2482,6 +2482,9 @@ def accounting_statement(app: "App", area: str, to: str = "") -> Optional[dict]:
         out["now"] = accounting.statement_view(e, app.books.statement(e), [(p, app.books.read(p["id"])) for p in app.books.counting(area, "proof")])
         apart = app.books.apart(area, e["sum"]["to"])
         out["now"].update(src=e.get("src") or "", **({"apart": accounting.apart_view(apart, e["id"])} if apart else {}))
+    items = app.books.items(area, e["sum"]["to"] if e else "")
+    if items:
+        out["items"] = accounting.items_view(items)
     return out
 
 
@@ -2502,6 +2505,9 @@ def accounting_beside(app: "App", area: str, to: str = "") -> Optional[dict]:
         return None
     files, e = app.books.shown(area, to)
     out: Dict[str, Any] = {"area": area, "months": [x["sum"]["to"] for x in files]}
+    items = app.books.items(area, to)
+    if items:
+        out["items"] = accounting.items_view(items)
     st = app.books.statement(e) if e else None
     if not st or not st["accounts"] or not (st["chart"] or not st["loose"]):
         return out

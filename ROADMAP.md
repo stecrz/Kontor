@@ -2275,6 +2275,14 @@ anhängen – nie löschen.
   - **Wertenachweise mit getrennten Spalten für Soll und Haben oder Aktiva und Passiva** (selbst entschieden, zurückzunehmen auf
     Wunsch): Je Zeitraum zwei Spalten werden zu einem Saldo mit Seite. Stehen irgendwo in der Datei bei einem Konto beide Seiten,
     sind es Bewegungen, keine Salden – dann zählt nichts daraus, und die Spalten sind genannt. (umgesetzt in 3.18.408)
+  - **Zahlungsziele: offene Posten als Datei** (Auftrag des Nutzers, 2026-12-26). Selbst entschieden (zurückzunehmen auf Wunsch):
+    Die Liste (CSV, Excel, PDF) kommt zu den anderen Dateien der Gesellschaft. Überfällig zählt ab dem Tag der Liste, nicht ab heute –
+    was danach bezahlt wurde, kennt sie nicht. Stufen: nicht fällig (bis 30 Tage, später), überfällig 1–30, 31–60, 61–90, über 90
+    Tage, ohne Fälligkeit. Ein Zahlungsziel in Tagen wird kein Datum, ein unlesbarer oder unmöglicher Fälligkeitstag (vor der
+    Rechnung) auch nicht: nichts geschätzt. Für Kunden und Lieferanten gilt je die neueste Liste. Abgestimmt nur mit einer SuSa,
+    die am Tag der Liste endet: je Personenkonto, sonst mit dem Sammelkonto. Bei Lieferanten heißt eine Liste mit Vorzeichen nach
+    der Mehrheit ihrer Beträge „geschuldet“; ist es nicht zu erkennen, fragt Kontor einmal. Offene Posten stehen neben der Bilanz,
+    nicht im Nettovermögen. (umgesetzt in 3.18.414)
 - **Steuer und Buchhaltung ein Menüpunkt** (Vorschlag des Nutzers als Frage, 2026-12-26: „Steuer und Buchhaltung liegt ja schon nah
   beisammen … Lässt sich das irgendwie zusammenfügen?“; Zuschnitt, Name und Symbol von Claude entschieden, vom Nutzer noch nicht
   bestätigt – auf Wunsch zurückzunehmen): „Steuer & Buchhaltung“ statt zweier Menüpunkte, mit einer Reiterleiste –
@@ -2500,7 +2508,6 @@ MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermö
 
 Fertig, wenn
 - aus dem Data-Warehouse (BigQuery) auch die Buchungen kommen (Konten und Salden nach Zeitplan: schon so, `warehouse.py`), mit Abstimmung gegen die Salden;
-- Zahlungsziele von Forderungen und Verbindlichkeiten in Bilanz und Übersicht erscheinen (offene Posten – eine SuSa nennt sie nicht);
 - die Kennzahlen auch aus Hunderttausenden Buchungen des Data-Warehouse schnell da sind (aus Dateien: schon so);
 - der Assistent eigene Werkzeuge für Lohnabrechnungen und Bewertung hat (Buchhaltung und Kennzahlen: schon so, `get_company_books`);
 - Tests mit erfundenen Exporten; ohne „Alpha“.

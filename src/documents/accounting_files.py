@@ -25,7 +25,7 @@ import table_text
 from skr import fold
 
 V = 3                                                    # raised whenever the same file is read differently: Kontor then reads its table anew
-KINDS = ("susa", "bwa", "proof")
+KINDS = ("susa", "bwa", "proof", "items")
 MAX_LINES = 60000                                        # accounts of one file at most
 MAX_UNSURE = 2000                                        # lines listed for the user at most
 MAX_CENTS = 10 ** 15                                     # ten thousand billion: no amount of a company, a misread figure
@@ -451,6 +451,7 @@ class _Sheet:
 
 # -- what kind of file --------------------------------------------------------------------------------------------------------
 _KIND = [("proof", re.compile(r"wertenachweis|kontennachweis")),
+         ("items", re.compile(r"\bopos\b|\bopos-?liste|offene[nr]? ?-?posten|\bop-?listen?\b|faelligkeitsliste|open items")),
          ("susa", re.compile(r"summen-? ?(und|u\.|&|\+|/)? ?salden|saldenliste|\bsusa\b")),
          ("bwa", re.compile(r"betriebswirtschaftliche auswertung|kurzfristige erfolgsrechnung|\bbwa\b"))]
 
@@ -533,7 +534,8 @@ def _read(book: dict, name: str, kind: str, fixes: Optional[Dict[str, Any]], see
         out.update(_period([t for s in sheets[:1] for t in s.title(8)], [], name), money=money, empty=True, lines=[], personal=[], chart="", digits=4, cols=[], rows=[],
                    checks={"debit": 0, "credit": 0, "diff": 0, "with_personal": 0, "sums": 0, "sums_equal": 0, "sums_wrong": []})
     elif kind:
-        {"susa": _susa, "bwa": _bwa, "proof": _proof}[kind](sheets, name, out, _Fixes(fixes), book.get("source") == "pages")
+        import open_items                                # (it is built on what stands here)
+        {"susa": _susa, "bwa": _bwa, "proof": _proof, "items": open_items.read}[kind](sheets, name, out, _Fixes(fixes), book.get("source") == "pages")
     out.pop("end", None); out.pop("begin", None)
     if out.pop("year", False) and seen and out["to"] > seen:
         out.update({"from": "", "to": "", "by": "", "assumed": False})

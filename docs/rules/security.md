@@ -126,7 +126,7 @@ Dateien: access.py, storage.py
 - Aktionen (`journal.py`, `actions.json`): nennt Umsätze, darum nur verschlüsselt im Datenordner, nie in `kontor.log`, in einer Sicherung oder für den Assistenten; Einträge des Gedächtnisses darin nur am Mac und auf einem hinzugefügten iPhone mit ihrem Text (`assistant.changes(local)`), Zurücksetzen löscht sie.
 
 ## Buchhaltungsdateien
-Dateien: accounting.py, accounting_files.py, statement.py, figures.py, service.py (_buchhaltung)
+Dateien: accounting.py, accounting_files.py, open_items.py, statement.py, figures.py, service.py (_buchhaltung)
 
 - Nur Dateien, die der Nutzer lädt (CSV, Excel, PDF; höchstens 15 MB, 2.000 Dateien) – dazu, wenn eingerichtet, die Listen aus seinem Data-Warehouse (siehe dort; sie gehen denselben Weg wie eine geladene Datei, `Books.fetched`). CSV und Excel
   liest Kontor selbst (`table_text`, dessen Grenzen), eine PDF nur der abgeschirmte Helfer der Texterkennung
@@ -136,6 +136,7 @@ Dateien: accounting.py, accounting_files.py, statement.py, figures.py, service.p
   Datei auf der Platte heißt nach einer Kennung aus 16 Hexzeichen, nie nach dem Namen des Nutzers; eine Anfrage nennt nur diese Kennung
   (`ID`), nie einen Pfad. Das Original geht nur als Download hinaus (`application/octet-stream`, `attachment`), nie zur Anzeige.
 - Protokoll: dass etwas geladen, geändert oder gelöscht wurde, mit Art, Dateityp und Größe – nie Dateiname, Gesellschaft, Konto oder Betrag.
+- Offene Posten nennen Kunden und Lieferanten: dieselben Regeln, verschlüsselt, auf der Seite nur als Text.
 - Vom hinzugefügten iPhone wie jede Änderung mit Face ID. In der Demo eigene Dateien, PDF dort nicht (kein Helfer).
 - Sicherung: eigener Teil, beim Zurückspielen ganz geprüft (`backup_form`: Kennungen, Formen, Größe entpackt, SHA-256) oder die ganze
   Sicherung abgelehnt; passt nicht alles hinein, fehlen Originale und Kontor sagt wie viele. Zurücksetzen und Deinstallieren löschen

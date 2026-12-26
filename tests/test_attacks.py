@@ -884,7 +884,7 @@ class Attack:
         areas = list(service.accounting_areas(self.run.app)) + [self.plausible(), self.value()]
         ids = [e["id"] for e in books.entries()] + [self.value(), "../config", "0" * 16]
         what = rnd.choice(["upload", "upload", "update", "delete", "backup", "arrange"])
-        said = {k: v for k, v in (("kind", rnd.choice(["susa", "bwa", "proof", self.value()])), ("from", rnd.choice(["2026-01", self.value()])), ("to", rnd.choice(["2026-10", "9999-99", self.value()])))
+        said = {k: v for k, v in (("kind", rnd.choice(["susa", "bwa", "proof", "items", self.value()])), ("from", rnd.choice(["2026-01", self.value()])), ("to", rnd.choice(["2026-10", "9999-99", self.value()])))
                 if rnd.random() < 0.4}
         if what == "upload":
             rows = self.susa()
@@ -922,6 +922,8 @@ class Attack:
         rnd = self.rnd
         co, month = AW.Company(rnd.randrange(10 ** 6)), rnd.randint(1, 12)
         rows = AW.trial_balance(co, month, rnd, bal="marked", opening="marked")[0] if rnd.random() < 0.6 else AW.other_shape(co, month, rnd)[0]
+        if self.seed not in FOUND and random.Random("open items %d %d" % (self.seed, len(self.steps))).random() < 0.3:
+            rows = AW.open_list(random.Random("open items of %d %d" % (self.seed, len(self.steps))))[0]          # (a list of open items: a stream of its own, too)
         if self.rnd.random() < 0.5:
             for _ in range(self.rnd.randint(1, 8)):
                 x = self.rnd.choice(rows)

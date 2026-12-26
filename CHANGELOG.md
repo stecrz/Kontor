@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.414 (2026-12-26 14:45)
+- Buchhaltung: Offene Posten (OPOS-Liste als CSV, Excel oder PDF) zeigen in Bilanz und Übersicht der Gesellschaft, was wann fällig und was überfällig ist
+- Buchhaltung: Offene Posten werden mit der SuSa desselben Tages abgestimmt, jeder Unterschied steht mit seinem Betrag da
+
 ## 3.18.413 (2026-12-26 14:39)
 - Entwicklung: Zufallstest für „Anlage“ – von selbst gefunden ergibt auf den Cent dasselbe wie von Hand gewählt
 

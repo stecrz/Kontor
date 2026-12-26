@@ -660,6 +660,11 @@ Revenue, gross profit, EBITDA, liquidity, working capital and net debt of a comp
 
 Stock, receivables, liabilities, provisions and retained earnings from a company’s newest trial balance stand below its balance sheet and on its overview, with their date and source; what already stands on an account in MoneyMoney is deducted, so that nothing counts twice.
 
+<a id="accounting-items"></a>
+### Open items and due dates
+
+A company’s list of open items (customers and suppliers, as CSV, Excel or PDF) shows what is due and what is overdue on the day of the list, held against the trial balance of the same day.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 

@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 import accounting_files as files
 import figures
+import open_items
 import pdf_tables
 import skr
 import statement
@@ -103,6 +104,9 @@ def summary(r: dict) -> dict:
                    people=bool(r.get("people_only")))
     elif r["kind"] == "bwa":
         out.update(lines=len(r["rows"]), cols=len(r["cols"]), cols_ok=sum(1 for c in r["cols"] if c["ok"]), cols_wrong=sum(1 for c in r["cols"] if c["wrong"]))
+    elif r["kind"] == "items":
+        c = r["checks"] if not r.get("empty") else {}
+        out.update(lines=len(r["lines"]), asof=r.get("asof") or "", who=r.get("who") or [], sums=c.get("sums", 0), sums_wrong=len(c.get("sums_wrong") or []))
     elif r["kind"] == "proof":
         out.update(lines=len(r["lines"]), sums=r["checks"]["sums"], sums_wrong=r["checks"]["sums"] - r["checks"]["sums_equal"])
     return out
@@ -111,13 +115,16 @@ def summary(r: dict) -> dict:
 def replaced(entries: List[dict], first: Iterable[str] = ()) -> Dict[str, str]:
     """{file: the newer one that counts in its place}: of two trial balances (or income statements) of one company up to the same
     month the one loaded last counts -- a corrected one replaces the first (of one second: the later in the list). Statements of values stand
-    side by side; a list of customers or suppliers alone, or one of which nothing counts yet (nothing in it, a question about the whole list
+    side by side; of two lists of open items of one day the last for the customers and the last for the suppliers count; a list of customers or suppliers alone, or one of which nothing counts yet (nothing in it, a question about the whole list
     open, amounts in thousands), replaces none. A file the user loaded goes before what the data warehouse says of the same month,
     whichever came later -- he chose it, the other comes by itself --, but for the companies in first: there the warehouse does."""
     out: Dict[str, str] = {}
     last: Dict[tuple, dict] = {}
+    lists: Dict[tuple, dict] = {}
     for e in sorted(entries, key=lambda e: ((e.get("src") == WAREHOUSE) == (e.get("area") in first), e.get("at") or "")):
         s = e.get("sum") or {}
+        if s.get("kind") == "items" and s.get("asof") and not any(s.get(k) for k in ("empty", "ask", "money")):
+            lists.update({(e["area"], s["asof"], w): e for w in s.get("who") or []})
         if s.get("kind") not in ("susa", "bwa") or not s.get("to") or any(s.get(k) for k in ("empty", "people", "ask", "money")):
             continue
         key = (e["area"], s["kind"], s["to"])
@@ -128,6 +135,11 @@ def replaced(entries: List[dict], first: Iterable[str] = ()) -> Dict[str, str]:
         while b in out:
             b = out[b]
         out[a] = b
+    for e in entries:                                    # (open items: customers and suppliers may come in one list or in two)
+        s = e.get("sum") or {}
+        now = [lists.get((e["area"], s.get("asof"), w)) for w in s.get("who") or []] if s.get("kind") == "items" and not any(s.get(k) for k in ("empty", "ask", "money")) else []
+        if now and all(x is not None and x["id"] != e["id"] for x in now):
+            out[e["id"]] = now[0]["id"]
     return out
 
 
@@ -177,6 +189,11 @@ def view(e: dict, r: dict) -> dict:
     elif r.get("kind") == "bwa":
         out["cols"] = [{"from": c["from"], "to": c["to"], "ok": c["ok"], "wrong": [dict(x, by=_eur(x["by"])) for x in c["wrong"]]} for c in r["cols"]]
         out["rows"] = [{"key": x["key"], "label": x["label"], "v": [_eur(v) for v in x["v"]]} for x in r["rows"]]
+    elif r.get("kind") == "items" and not r.get("empty"):
+        c = r["checks"]
+        out.update(asof=r.get("asof") or "", who=r["who"], checks={"sums": c["sums"], "sums_equal": c["sums_equal"], "sums_wrong": [dict(x, by=_eur(x["by"])) for x in c["sums_wrong"]]})
+        out["lines"] = [{**{k: x[k] for k in ("no", "name", "who", "ref", "date", "due")}, "v": _eur(x["v"]), **({"unread": True} if x.get("unread") else {})} for x in r["lines"]][:MAX_FIXES]
+        out["count"] = len(r["lines"])
     elif r.get("kind") == "proof":
         out["cols"] = r["cols"]
         out["lines"] = [{"no": x["no"], "name": x["name"], "pos": x["pos"], "v": [_eur(v) for v in x["v"]]} for x in r["lines"]][:MAX_FIXES]
@@ -218,6 +235,14 @@ def apart_view(a: dict, counts: str) -> dict:
     """Where the user's file and the data warehouse say something else of the same month (Books.apart), in euros; counts: the entry shown."""
     return {"counts": "warehouse" if counts == a["warehouse"]["id"] else "file", **{k: {x: a[k][x] for x in ("id", "name", "at")} for k in ("file", "warehouse")}, "n": len(a["lines"]),
             "lines": [{**x, **{k: _eur(x[k]) for k in ("file", "warehouse", "by")}} for x in a["lines"][:SHOWN]]}
+
+
+def items_view(got: Dict[str, dict]) -> Dict[str, dict]:
+    """The open items for the pages (Books.items), in euros."""
+    line = lambda x: {**x, "v": _eur(x["v"])}
+    held = lambda c: c and {**c, **{k: _eur(c[k]) for k in ("items", "books", "by")}, "n": len(c["diffs"]), "diffs": [{**d, **{k: _eur(d[k]) for k in ("items", "books", "by")}} for d in c["diffs"][:SHOWN]]}
+    return {who: {**x, "sum": _eur(x["sum"]), "overdue": _eur(x["overdue"]), "buckets": {k: _eur(v) for k, v in x["buckets"].items()}, "against": held(x["against"]), "n": len(x["people"]),
+                  "people": [{**p, "sum": _eur(p["sum"]), "overdue": _eur(p["overdue"]), "n": len(p["items"]), "items": [line(i) for i in p["items"][:SHOWN]]} for p in x["people"][:SHOWN]]} for who, x in got.items()}
 
 
 EQUITY = ("capital", "reserves", "retained", "partners", "result")
@@ -320,6 +345,12 @@ class Books:
             r["by"], r["assumed"] = "you", False
         if said.get("from"):
             r.pop("named", None)
+        if r["kind"] == "items":                         # (a list of a day)
+            r["from"] = r["to"]
+            if r["to"] and (r.get("asof") or "")[:7] != r["to"]:
+                r["asof"] = open_items.last_day(r["to"])
+        elif said.get("from"):
+            pass
         elif said.get("to"):                             # (the end alone: since the business year began)
             begins = self._begins(e["area"])
             r["from"], r["assumed"] = files.year_of(said["to"], begins), not begins
@@ -577,13 +608,13 @@ class Books:
     def counting(self, area: str, kind: str = "susa") -> List[dict]:
         """The files of a company that count: one per month up to which they go (the last loaded), the newest first. One with a question open
         (or in thousands) only where no other says anything of the month: nothing of it counts yet, and that is what is shown. Statements of
-        values: every one."""
+        values and open items: every one."""
         with LOCK:
             self._read_again()
             entries = [e for e in self.entries() if e["area"] == area]
         gone = replaced(entries, self.warehouse_first())
         got = [e for e in entries if e["id"] not in gone and (e.get("sum") or {}).get("kind") == kind and e["sum"].get("to") and not e["sum"].get("empty")]
-        if kind == "proof":
+        if kind in ("proof", "items"):
             return sorted(got, key=lambda e: e["sum"]["to"], reverse=True)
         best = {e["sum"]["to"]: e for e in sorted(got, key=lambda e: (not _idle(e), e["at"]))}
         return [best[to] for to in sorted(best, reverse=True)]
@@ -609,6 +640,27 @@ class Books:
         if not chart:                                    # (a short list names too little: as the company's other lists)
             chart = next((x["sum"]["chart"] for x in self.counting(e["area"]) if x["sum"].get("chart")), "")
         return dict(statement.build(r, chart, r.get("digits") or 4, mine.get("own")), chart=chart, chart_by=by if chart else "", digits=r.get("digits") or 4)
+
+    def items(self, area: str, to: str = "") -> Dict[str, dict]:
+        """The open items of a company's customers and suppliers (open_items.aged), each from the newest list that has them -- up to the month asked
+        for --, seen from that list's day: {"customers" | "suppliers": {"id", "name", "at", "asof", "sum", "overdue", "buckets", "people", "open":
+        lines still to look at, "sums_wrong", "against": held against the trial balance of the same day (open_items.against), None: there is none}}."""
+        got = [e for e in self._sound(area, "items") if e["sum"].get("asof") and not any(e["sum"].get(k) for k in ("ask", "money")) and (not to or e["sum"]["to"] <= to)]
+        out: Dict[str, dict] = {}
+        for i, who in enumerate(open_items.WHO):
+            e = next(iter(sorted((x for x in got[::-1] if who in x["sum"]["who"]), key=lambda x: (x["sum"]["asof"], x["at"]), reverse=True)), None)
+            if e is None:
+                continue
+            r, asof = self.read(e["id"]), e["sum"]["asof"]
+            books = next((x for x in self._sound(area) if x["sum"]["to"] == asof[:7] and not _idle(x) or x["sum"]["to"] == asof[:7] and x["sum"].get("people")), None) if asof == open_items.last_day(asof[:7]) else None
+            held = None
+            if books:
+                st = self.statement(books)
+                have = _collective(st, i)
+                held = open_items.against(r["lines"], who, self.read(books["id"]), have)
+            out[who] = {**{k: e[k] for k in ("id", "name", "at")}, "asof": asof, **open_items.aged(r["lines"], who, asof), "open": e["sum"]["unsure"], "sums_wrong": e["sum"]["sums_wrong"],
+                        "against": held and dict(held, id=books["id"])}
+        return out
 
     # -- key figures ---------------------------------------------------------------------------------------------------------
     def figures(self, area: str, to: str = "", span: str = "year") -> Optional[dict]:
@@ -831,6 +883,12 @@ class Books:
 
 
 WORTH = ("bonds", "loans_bank", "loans_other", "payables_group", "payables_partners", "cash", "securities", "financial", "provisions")          # what a company's value looks at of its balance sheet
+
+
+def _collective(st: dict, i: int) -> Optional[int]:
+    """What the collective account of the customers (0) or suppliers (1) says; None: the list has none."""
+    there = statement.collective(st["chart"], st["digits"], st["accounts"], i)
+    return sum(there) if there else None
 
 
 def for_values(store: Store) -> Callable[[str], dict]:

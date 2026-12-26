@@ -1,6 +1,6 @@
 # accounting — Buchhaltung
 The right part of the page Steuer & Buchhaltung (its tabs right of the thin line; the left ones: tax). The bookkeeping files of the companies (every active area that is not private): trial balance (SuSa, Summen- und Saldenliste),
-short-term income statement (BWA) and statement of values (Wertenachweis) as the accountant hands them out – CSV, Excel or PDF, one
+short-term income statement (BWA), statement of values (Wertenachweis) and list of open items (OPOS) as the accountant hands them out – CSV, Excel or PDF, one
 company and one period per file. Kontor reads them at the Mac, keeps them encrypted, and checks them against themselves; nothing here
 changes MoneyMoney or, so far, any other figure in Kontor. Tabs: "Bilanz und GuV" (both out of a company's trial balance), "Kennzahlen"
 and "Dateien" (the list per company; one opened shows that file, "‹ Alle Dateien" leads back). The company chosen is the one of the tax tabs, too. Amounts in €; a balance is marked S (Soll, debit) or H (Haben, credit) as the accountant writes it. No figure is ever
@@ -8,7 +8,7 @@ guessed: a line that is not certain is counted nowhere until the user confirms o
 
 ## accounting.files — Dateien
 The files of the company chosen above, newest period first. Zeitraum = the months the file covers (from the file, else its name, else what the
-user said; opens the file); Art = SuSa, BWA or Wertenachweis; Datei = its name and the day it was loaded; Prüfung = the most pressing
+user said; opens the file); Art = SuSa, BWA, Wertenachweis or offene Posten; Datei = its name and the day it was loaded; Prüfung = the most pressing
 thing about it: "nichts erkannt" (no figures found), "Art wählen", "nennt <Gesellschaft>" (its heading names another company than the
 one it is filed under), "Beträge in TEUR" (or another money: nothing counts), "Zeitraum fehlt", "Blatt wählen", "Spalte wählen", "Soll/Haben
 wählen" (one question about the whole list, answered in the file), "N Stellen prüfen" (lines not read for sure), "nur Kunden/Lieferanten" (no trial
@@ -48,6 +48,16 @@ the statement in every period the file has as a column, costs positive; "Rechnun
 Betriebsergebnis), else by how much not. Wertenachweis: each account with its figures, under the item of the balance sheet or income
 statement it belongs to; two columns of one date (Soll and Haben, Aktiva and Passiva) are one balance with its side. "ohne Zeitraum": headings of columns whose period nobody can tell from the file (or that repeat a day already read) – their
 figures are not read.
+
+Offene Posten: each invoice that is open – account, name, number, invoice date, due date, amount (S = owed to the company, H = owed by it). "nicht lesbar": the file
+has something else than a possible day there; "–": it names no due date. The day of the list is its own, or the last day of the month the user said.
+
+## accounting.items — Offene Posten
+The newest list of open items (OPOS) up to the month shown, for customers and suppliers each, with its day ("Stand") and file ("Quelle"). All of it is as of
+that day: what was paid since is still in it. Per row (Forderungen = what customers owe, Verbindlichkeiten = what is owed to suppliers; both positive, a credit note negative): "Summe", then the parts by due date, which add up to it:
+"fällig später" (in more than 30 days), "fällig in 30 Tagen" (from that day on), "überfällig 1–30 Tage", "31–60 Tage", "61–90 Tage", "über 90 Tage", "ohne Fälligkeit" (the list names no due date, or none that
+can be read – never estimated). Below: whether the sum agrees with a trial balance that ends on the same day ("wie in der SuSa"), else both sums and the
+difference, with the accounts that differ; lines of the list still to be checked, which count nowhere. "Je Kunde", "Je Lieferant": each with what it owes, how much of it is overdue, and its invoices.
 
 ## accounting.statement — Bilanz und GuV
 The company's balance sheet and income statement for the month chosen ("Stand", the newest first), out of the trial balance that counts for
