@@ -11423,7 +11423,7 @@ function acctOptions(selected, filter) {
   const sel = (selected || '').split('|')[0].trim(), list = S.KONTEN.filter(filter || (() => true)), lab = acctLabels(list);
   const deep = list.some(k => k.group);          // indented under their groups only where the groups are in the list too
   return `<option value="">${t('waehlen')}</option>` + list.map(k =>
-    `<option value="${k.uuid} | ${esc(k.name)}" ${k.uuid === sel ? 'selected' : ''}>${deep ? ''.repeat(k.depth * 3) : ''}${esc(lab.get(k.uuid))}${k.group ? t('gruppe_suffix') : (k.manual ? t('manuell_2') : '')}</option>`).join('')
+    `<option value="${k.uuid} | ${esc(k.name)}" ${k.uuid === sel ? 'selected' : ''}>${deep ? ' '.repeat(k.depth * 3) : ''}${esc(lab.get(k.uuid))}${k.group ? t('gruppe_suffix') : (k.manual ? t('manuell_2') : '')}</option>`).join('')
     + (sel && !S.KONTEN.some(k => k.uuid === sel) ? `<option value="${esc(selected)}" selected>${t('0_nicht_gefunden', esc(selected))}</option>` : '');
 }
 const onlyManual = k => !k.group && k.manual, onlyLeaves = k => !k.group;
