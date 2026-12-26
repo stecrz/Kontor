@@ -10,6 +10,7 @@ the sum of its months, and nothing is taxed twice or left out, whatever the orde
 * A month's rent is a part performance (Teilleistung): taxed with the month it is for, whenever due or paid (§ 13 Abs. 1 Nr. 1 a
   S. 1-3, UStAE 13.4). Paid in part or late: that changes nothing.
 * Paid before that month: taxed in the month received, as far as received (S. 4, UStAE 13.5); the month itself then holds the rest.
+* Interest and costs of a reminder paid with the rent (beside: leases.beside): damages, no consideration (UStAE 1.3) -- no part of it.
 * Paid too much (more than is owed): consideration until it is paid back (UStAE 10.1 Abs. 3) -- taxed when received (it pays the
   next months in advance; no month left: "credit"), less again in the month it is paid back (§ 17 Abs. 2, UStAE 17.1).
 * A debit returned: the money never came -- the month is owed again; its tax stays.
@@ -183,9 +184,10 @@ class Book:
     """The leases of an area, their claims and the payments matched to them (reckon)."""
 
     def __init__(self, rows: list, items: List[dict], sett: dict, chosen: dict, marks: dict, statements: List[dict], lost: dict, today: date,
-                 rental: str = "Vermietung") -> None:
+                 rental: str = "Vermietung", beside: Optional[Dict[str, float]] = None) -> None:
         self.sett, self.today, self.now, self.chosen, self.marks = sett, today, month(today), chosen or {}, marks or {}
         self.rental_top = fold_text(rental or "Vermietung")
+        self.beside = beside or {}                     # payment -> the interest and costs of a reminder in it: not the leases'
         self.rows: Dict[int, List[dict]] = {}          # month -> what its return holds of the leases
         self.taken: Set[Any] = set()                   # the payments the leases explain: never counted by themselves
         self.by_day: Set[Any] = set()                  # those that count by themselves, but in the month paid whatever their text names
@@ -481,7 +483,8 @@ class Book:
         if not who:
             return
         self._keep(who, day, named)
-        left, parts = cent(t.amount), []
+        whole = left = cent(t.amount) - (0 if vat.mark_of(self.marks, t) else cent(self.beside.get(str(t.id), 0.0)))
+        parts: List[Tuple[Claim, int]] = []
         first = self._likely(whose, path)
         by_itself = lambda: (self.by_day.add(t.id), came.append({"tx": t, "amount": cent(t.amount), "who": who, "parts": [], "credit": 0, "lease": who[0],
                                                                  "alone": True, "kind": kind, "back": False, "n": len(came)}))
@@ -531,8 +534,8 @@ class Book:
         fill(sorted(mine, key=order))
         if deposit:
             left, rest = 0, 0                                          # (the rest is the deposit: no consideration -- named)
-            if sum(x for _, x in parts) < cent(t.amount):
-                self.aside.append({"id": t.id, "k": k, "date": day.isoformat(), "name": t.name, "amount": (cent(t.amount) - sum(x for _, x in parts)) / 100})
+            if sum(x for _, x in parts) < whole:
+                self.aside.append({"id": t.id, "k": k, "date": day.isoformat(), "name": t.name, "amount": (whole - sum(x for _, x in parts)) / 100})
         fill([c for c in soon if c.lease in first and c.open == left][:1])
         fill([c for c in others if c.open == left][:1])
         fill([c for c in owed if not gone(c)])
@@ -830,7 +833,7 @@ def _under(path: str, branch: str) -> bool:
     return bool(branch) and (path == branch or path.startswith(branch + " / "))
 
 
-def book(rows: list, config: dict, area_id: str, sett: dict, statements: List[dict], today: date) -> Optional[Book]:
+def book(rows: list, config: dict, area_id: str, sett: dict, statements: List[dict], today: date, beside: Optional[Dict[str, float]] = None) -> Optional[Book]:
     """The leases of an area against its payments (rows: tax.area_rows) -- None where nothing was ever taxed by what was agreed. No lease
     known: every sale counts by its payment (and those that are rent are counted: vat.build_vat, "by_payment")."""
     if sett["basis"] == "ist" and not sett.get("since"):
@@ -838,4 +841,4 @@ def book(rows: list, config: dict, area_id: str, sett: dict, statements: List[di
     items = leases_of(config, area_id)
     st = config.get("tax") or {}
     mine = [s for s in statements or [] if isinstance(s, dict) and s.get("kind") == "statement" and str(s.get("area") or "") == str(area_id)]
-    return Book(rows, items, sett, st.get("vat_rates") or {}, st.get("vat_of") or {}, mine, st.get("vat_lost") or {}, today, str(st.get("rental_category") or ""))
+    return Book(rows, items, sett, st.get("vat_rates") or {}, st.get("vat_of") or {}, mine, st.get("vat_lost") or {}, today, str(st.get("rental_category") or ""), beside)

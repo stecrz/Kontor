@@ -102,7 +102,7 @@ from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPe
 from core import calculated_loans, forget_calculations
 from core import shape as shape_config
 from core import lease_status          # noqa: E402 (area_report_figures)
-from core import lease_rows            # noqa: E402 (reminders_now)
+from core import beside_rent, lease_rows  # noqa: E402 (vat_beside, reminders_now)
 from core import (DEFAULT_CONFIG, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
@@ -387,6 +387,11 @@ def tax_parts(app: "App", what: str, area_id: str) -> dict:
     return app.keep(("tax", what, str(area_id) if area_of(app, area_id) is not None else ""), make)
 
 
+def vat_beside(app: "App") -> Dict[str, float]:
+    """The interest and costs of a reminder in what the tenants paid (core.beside_rent), kept (App.keep)."""
+    return app.keep(("vat-beside",), lambda: beside_rent(app.ledger, app.config, bereiche_for(app.ledger, app.config), app.letters_issued(), date.today()), LETTER_FILES)
+
+
 def vat_rents(app: "App", area_id: str) -> Any:
     """The leases of an area against its payments, where it is taxed by what was agreed (vat_rent.book), kept (App.keep): every
     year of its VAT return and each of its payments read the same ones. None: none is needed, it files none."""
@@ -395,7 +400,7 @@ def vat_rents(app: "App", area_id: str) -> Any:
 
     def make() -> Any:
         sett = vat_mod.settings(app.config, area_id)
-        return vat_rent.book(tax_rows(app, area_id)[0], app.config, area_id, sett, app.letters_issued(), date.today()) if sett is not None else None
+        return vat_rent.book(tax_rows(app, area_id)[0], app.config, area_id, sett, app.letters_issued(), date.today(), vat_beside(app)) if sett is not None else None
     return app.keep(("vat-rent", str(area_id)), make, LETTER_FILES)
 
 
@@ -421,10 +426,11 @@ def _vat_return(app: "App", area_id: str, year: int) -> dict:
     backed = vat_mod.with_receipt((t for t, _, _ in rows), papers)
     rent = vat_rents(app, area_id)
     args = (sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
-    got = vat_mod.build_vat(rows, year, *args, rent, einvoices, backed)
+    beside = vat_beside(app)
+    got = vat_mod.build_vat(rows, year, *args, rent, einvoices, backed, beside)
     moved = [p for p in got["periods"] if p["state"] == "changed"]
     if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
-        by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args, None, einvoices)["periods"]}
+        by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args, None, einvoices, beside=beside)["periods"]}
         for p in moved:
             p["by_rent"] = not by_paid[p["key"]]
     got["receipts"] = any(t.id in invoices for t, _, _ in rows)          # (its invoices are kept in Kontor: a missing one is said on the overview)
@@ -710,7 +716,7 @@ def rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
     """The form for letting of an area and tax year (_rental_forms), kept (App.keep). None: no such area."""
     if area_of(app, area_id) is None:
         return None
-    return app.keep(("rental-forms", str(area_id), year), lambda: _rental_forms(app, area_id, year))
+    return app.keep(("rental-forms", str(area_id), year), lambda: _rental_forms(app, area_id, year), LETTER_FILES)
 
 
 def _rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
@@ -731,6 +737,7 @@ def _rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
         return {"year": year, "entity": area_id, "form": None, "objects": [], "partners": [], "choices": {}}
     got = tax_parts(app, "forms", str(area["id"]))
     st = app.config.get("tax") or {}
+    own = {"tax": dict(st, vat_beside=vat_beside(app))}
     ims = {str(x.get("id")): x for x in app.config.get("real_estate") or [] if isinstance(x, dict)}
 
     def ctx_of(ids: List[str]) -> dict:
@@ -740,7 +747,7 @@ def _rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
         for im in mine:
             cats.update(service_charges.settings(im.get("charges"))["cats"])
         return {"mine": st.get("rental_rows") or {}, "cats": cats, "leases": lzs, "home": _rents_a_home(mine[0], lzs) if mine else True,
-                "vat": lambda t, path, brings: vat_mod.rate_in(app.config, area_id, t, path, brings),
+                "vat": lambda t, path, brings: vat_mod.rate_in(app.config, area_id, t, path, brings), "beside": lambda t: vat_mod.beside_in(own, t),
                 "refs": lambda t: tax_mod.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)}
     out = rental_form.area_forms(got.get((area["id"], year)) or {}, entity, year, i18n._load().get("tax_darlehen_ohne_objekt") or [], ctx_of,
                                  _partner_spans(app.config, area_id, year))

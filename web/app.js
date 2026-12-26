@@ -7394,6 +7394,7 @@ async function steuerUst(box, r) {
   if (prop) notes.push(`${tn('ust_saetze_vorgeschlagen', prop)} <a href="#accounts/tax">${t('ust_saetze_pruefen')}</a>`);
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
   if (cur.special) notes.push(`${t('ust_sonder')} <a href="#transactions?year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('ust_sonder_suchen')}</a>`);
+  for (const x of cur.beside || []) notes.push(`${t('ust_verzug', esc(x.name), FD(x.date), F(x.amount) + ' €')} <a href="#" class="ust-tx" data-id="${x.id}">${t('ust_rv_zahlung')}</a>`);
   if (cur.rent) notes.push(...vatRentNotes(cur.rent));
   const byLease = cur.rows.some(x => VAT_ROW[x.by]);
   const was = kz => cur.filed && cur.changed.includes(kz) ? `<div class="small muted">${t('ust_vorher', vatShown(kz, cur.filed[kz] || 0))}</div>` : '';

@@ -219,6 +219,19 @@ def rate_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> Op
     return PERCENT.get(rate, 0)
 
 
+def beside_in(config: dict, t: Tx) -> float:
+    """The interest and costs of a reminder in what a tenant paid (tax.vat_beside: core.with_beside) -- damages, no consideration: no
+    VAT in them (UStAE 1.3). 0: none, or you said yourself what VAT the payment holds."""
+    st = config.get("tax") or {}
+    return 0.0 if mark_of(st.get("vat_of") or {}, t) else (st.get("vat_beside") or {}).get(str(t.id), 0.0)
+
+
+def net_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> float:
+    """A payment without the VAT in it, as its area's VAT return reads it (rate_in, beside_in)."""
+    free = beside_in(config, t)
+    return round(net_of(t.amount - free, rate_in(config, area_id, t, path, brings_in)) + free, 2)
+
+
 def in_property_rows(config: dict, area_id: str, cashflow: dict, tx_of: Callable[[int], Any]) -> None:
     """On each row a property has in the cash flow (its rent, its costs -- gross, as paid): the VAT in what was paid, per month
     ("vat_in", signed as the row; only where there is any). A property's calculation reckons net: the planning puts this VAT back on
@@ -233,7 +246,7 @@ def in_property_rows(config: dict, area_id: str, cashflow: dict, tx_of: Callable
             got: Dict[str, float] = {}
             for mk, some in (ids.get(sec["name"] + "\u001f" + z["row"]) or {}).items():
                 txs = [t for t in map(tx_of, some) if t is not None]
-                v = round(sum(t.amount - net_of(t.amount, rate_in(config, area_id, t, norm_cat(t.category_path), sec["name"] == "income")) for t in txs), 2)
+                v = round(sum(t.amount - net_in(config, area_id, t, norm_cat(t.category_path), sec["name"] == "income") for t in txs), 2)
                 if v:
                     got[mk] = v
             if got:
@@ -554,14 +567,16 @@ def with_receipt(txs: Iterable[Tx], receipts: Iterable[Tuple[int, str]]) -> Set[
 
 def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: dict, invoices: Dict[int, List[str]], filed: dict,
               today: date, marks: Optional[dict] = None, rent=None, einvoices: Optional[Dict[int, List[Optional[dict]]]] = None,
-              backed: Optional[Set[int]] = None) -> dict:
+              backed: Optional[Set[int]] = None, beside: Optional[Dict[str, float]] = None) -> dict:
     """The VAT return of one area for each period of the year. rows: tax.entity_rows; chosen: tax.vat_rates (category -> rate);
     invoices: transaction id -> the invoice dates of its invoices ("": one without); filed: tax.vat_filed[area] (period -> {"at",
     "kz"}) -- the figures as they were when you marked it filed; marks: tax.vat_of (a payment's own VAT); rent: the area's leases
     (vat_rent.book) -- what they say goes into each month, the payments they explain count no more by themselves; einvoices:
     transaction id -> the facts of the electronic ones among its invoices (einvoice_vat; None: another invoice), "dated" where its
     date is the one that counts; backed: the payments with a receipt of their own or under a contract (with_receipt) -- the others'
-    input tax has no invoice yet (§ 15 Abs. 1 S. 1 Nr. 1 UStG): counted all the same, and said ("no_invoice"; None: not looked at)."""
+    input tax has no invoice yet (§ 15 Abs. 1 S. 1 Nr. 1 UStG): counted all the same, and said ("no_invoice"; None: not looked at);
+    beside: the interest and costs of a reminder in what a tenant paid (leases.beside) -- damages, no consideration (UStAE 1.3): no
+    sale, and named in the period they came in ("beside")."""
     soll_in = lambda d: basis_in(sett, d.year * 12 + d.month - 1) == "soll"
     side: Dict[str, float] = {}
     for t, what, path in rows:
@@ -571,7 +586,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     first_paid = min((t.booking_date for t, _, _ in rows), default=None)      # (before it: no return to file -- "before")
     key_of = lambda d: next((k for k, a, b in plan if a <= d <= b), None)
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
-                                "uncategorized": 0, "by_payment": 0, "unfit": 0, "reverse": 0, "no_invoice": []} for k, _, _ in plan}
+                                "uncategorized": 0, "by_payment": 0, "unfit": 0, "reverse": 0, "no_invoice": [], "beside": []} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
     of_path: Dict[str, Tuple[str, str, bool]] = {}            # (a category's choice, worked out once: the same for each of its payments)
     by_er = einvoice_payments(rows, chosen, marks, einvoices)
@@ -579,6 +594,9 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         if what == "interest":
             continue
         mark = mark_of(marks or {}, t)
+        free = 0.0 if mark else (beside or {}).get(str(t.id), 0.0)
+        if free and key_of(t.booking_date):
+            per[key_of(t.booking_date)]["beside"].append({"id": t.id, "date": t.booking_date.isoformat(), "name": t.name, "amount": free})
         if rent is not None and t.id in rent.taken and t.id not in rent.loose:
             continue
         if what == "none" and mark not in CHOICES:
@@ -634,9 +652,11 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             base = round(-t.amount, 2)
             row.update(kz="73", net=base, vat=round(base * 0.19, 2))
         elif out:
-            p = PERCENT.get(rate, 0)
-            net = round(t.amount * 100 / (100 + p), 2)
-            row.update(kz="48" if rate == "free" else "81" if rate == "19" else "86", net=net, vat=round(t.amount - net, 2))
+            p, sale = PERCENT.get(rate, 0), round(t.amount - free, 2)
+            if not sale:
+                continue
+            net = round(sale * 100 / (100 + p), 2)
+            row.update(amount=sale, kz="48" if rate == "free" else "81" if rate == "19" else "86", net=net, vat=round(sale - net, 2))
         else:
             p, er = PERCENT[rate], by_er.get(t.id)
             vst = er["vat"] / 100 if er else round(-t.amount * p / (100 + p), 2)
@@ -687,7 +707,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         out_periods.append({"key": k, "from": first.isoformat(), "to": last.isoformat(), "due": due.isoformat(), "state": state,
                             "filed_at": mine.get("at", "") if was is not None else "", "filed": was, "changed": changed, "kz": kz, "tax": tax, "exact": ex,
                             "rows": p["rows"], "no_date": p["no_date"], "uncategorized": p["uncategorized"],
-                            "unfit": p["unfit"], "reverse": p["reverse"],          # (payments their e-invoices do not fit; those whose tax you owe: not in the figures)
+                            "unfit": p["unfit"], "beside": p["beside"], "reverse": p["reverse"],          # (payments their e-invoices do not fit; those whose tax you owe: not in the figures)
                             "no_invoice": {"count": len(p["no_invoice"]), "vat": round(sum(r["vat"] for r in p["no_invoice"]), 2)},
                             "special": sett["extension"] and sett["mode"] == "monthly" and last.month == 12 and not ex["39"], **more})   # (Kz 39: none marked)
     rates = sorted(({**c, "amount": round(c["amount"], 2)} for c in cats.values()), key=lambda c: (c["side"] != "out", -abs(c["amount"])))
