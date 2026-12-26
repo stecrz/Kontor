@@ -29,9 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Kontor's own Python in six parts, each on a machine of its own, a few minutes each (one after the other ~40 min, side
-        # by side ~9); Apple's 3.9 only for the starter (user 2026-11-23). A new test file lands in "Übrige" by itself, nothing
-        # is left out (tests/test_workflows.py, PushJobs); random cases here only a few fixed ones -- the night (nightly.yml)
+        # Kontor's own Python in six parts, each on a machine of its own, a few minutes each, and in each four tests at a time
+        # (.github/side_by_side.py: with one core of four at work the longest part had grown to 28 min); Apple's 3.9 only for the
+        # starter (user 2026-11-23). A new test file lands in "Übrige" by itself, nothing is left out (tests/test_workflows.py,
+        # PushJobs, SideBySide); random cases here only a few fixed ones -- the night (nightly.yml)
         # runs 1000 and new ones; the click paths only at night (random walks, 4 min for three: user 2026-11-27, few minutes per push)
         include:
           - name: "Python 3.9 (wie auf dem Mac) · nur der Starter"
@@ -93,7 +94,7 @@ jobs:
           printf 'Dir::Cache::Archives "%s/apt-cache/";\nAPT::Keep-Downloaded-Packages "true";\nAPT::Sandbox::User "root";\nDPkg::Lock::Timeout "900";\n' "$HOME" \
             | sudo tee /etc/apt/apt.conf.d/90ci
           for i in 1 2 3 4; do sudo apt-get update -q && sudo apt-get install -y -q sqlcipher && break; [ $i = 4 ] && exit 1; sleep 30; done
-          uv pip install -q pytest playwright cryptography      # cryptography: MoneyMoney's database in the tests (the Mac has its own)
+          uv pip install -q pytest pytest-xdist playwright cryptography      # xdist: tests side by side; cryptography: MoneyMoney's database in the tests (the Mac has its own)
           # WebKit (Safari's engine) on the newer runner: the tables' alignment as on the Mac
           for i in 1 2 3 4; do python -m playwright install --with-deps chromium ${{ matrix.python == '3.15' && 'webkit' || '' }} && break; [ $i = 4 ] && exit 1; sleep 30; done
           # only versions the server still offers (else the cache grows by every replaced version, week after week); readable for
@@ -125,7 +126,7 @@ jobs:
           # the browsers the step "Tools" installed: a test that would skip for the lack of one fails here (tests/conftest.py) --
           # a run never turns green without the pages having been looked at
           KONTOR_BROWSERS: ${{ matrix.python == '3.15' && 'chromium,webkit' || 'chromium' }}
-        run: python -m pytest -q -rs --durations=10 ${{ matrix.tests }}       # -rs: what was skipped, and why; then the slowest tests
+        run: python .github/side_by_side.py ${{ matrix.tests }}       # four at a time, red ones once more alone; what was skipped, and why; the slowest tests
 
   # Kontor runs only on the Mac: what only a Mac can check -- Apple's own Python and Kontor's own (the build it names, really
   # loaded: checked, tried, switched to, damaged, updated to from the version before), the Swift helpers (Touch ID,

@@ -1,7 +1,8 @@
 """pytest: the program's parts are found as Kontor finds them (program.py). And on GitHub a browser that is not there is an
 error, not a skip: the workflows name the browsers their run installs in KONTOR_BROWSERS ("chromium,webkit"); a test that
 would skip for the lack of one of them -- playwright not there, Safari's engine not installed -- fails instead, so a run
-cannot turn green without the pages having been looked at (locally, without that variable, such tests skip as ever)."""
+cannot turn green without the pages having been looked at (locally, without that variable, such tests skip as ever).
+KONTOR_RED names a file: every red test is written there (.github/side_by_side.py tries those once more alone)."""
 import os
 import re
 
@@ -39,3 +40,13 @@ def pytest_runtest_makereport(item, call):
             report.outcome = "failed"
             report.longrepr = "KONTOR_BROWSERS=%s: this run has to have its browsers, but the test would skip (%s)" % (
                 os.environ.get("KONTOR_BROWSERS", ""), reason)
+
+
+def pytest_runtest_logreport(report):
+    """KONTOR_RED: the tests that are red, one a line -- also one of which only a subTest is, one whose class could not be set up
+    or taken down, one whose process died (pytest's own list for --last-failed forgets the first of these). Written by the process
+    that hears of all of them, not by those that run them side by side."""
+    path = os.environ.get("KONTOR_RED")
+    if path and report.failed and not os.environ.get("PYTEST_XDIST_WORKER"):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(report.nodeid + "\n")
