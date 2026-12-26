@@ -2339,6 +2339,10 @@ anhängen – nie löschen.
   Wunsch): Er steht beim Start
   sofort da, wird die Version später gefunden, erst beim Öffnen der nächsten Seite; bis dahin sagen es das Zeichen bei den Einstellungen und „Offen“ in der
   Übersicht. Abgelehnt: dauerhaft Platz dafür frei halten – kostet auf jeder Seite eine Zeile.
+- **Rundgang durch alle Seiten** (Auftrag vom 2026-12-26: Uneinheitliches und Abgeschnittenes beheben; umgesetzt in dieser
+  Version). Selbst entschieden (zurückzunehmen auf Wunsch): „p.a.“ überall ohne Leerzeichen; Schalter und „Alle Konten“ beginnen groß; der
+  Zins steht in Sammelzeilen immer nach der Tilgung. So gelassen: „±0%“ in den schmalen Spalten der Brücken (Platz) und die Knöpfe
+  „Speichern“ unter Bereiche, Konten, Cashflow-Positionen und Buchungsregeln – dort bestätigt das Speichern Vorschläge oder löst Buchungen aus.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,

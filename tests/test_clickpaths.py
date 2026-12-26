@@ -873,6 +873,15 @@ class Case:
 NEW_VERSION = 0.12          # how often a step is followed by a new version found (do_new_version)
 
 
+def booking_text(pg, rnd):
+    """Auto-Buchungen: an amount or a share in a booking's text never parts from its sign at a line's end; nothing else changes.
+    What is wrong, or ""."""
+    parts = ("%s €" % f"{rnd.randint(0, 9999999) / 100:.2f}".replace(".", ","), "%d %%" % rnd.randint(1, 100), "Wert <GbR> & Co", "=", "×", "€ 5", "Haus 7")
+    text = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 9)))
+    shown = pg.evaluate("s => { const d = document.createElement('div'); d.innerHTML = bkWhat(s); return d.textContent; }", text)
+    return "" if shown.replace("\u00a0", " ") == text and not re.search(r"\d [€%]", shown) else "booking text %r shown as %r" % (text, shown)
+
+
 class Walk:
     """A browser page walked at random through Kontor; problems are collected with the step they appeared in."""
 
@@ -1379,6 +1388,9 @@ class Walk:
                         raise
                     self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if len(self.problems) < 8 and random.Random("new version %d %d" % (self.c.seed, self.n)).random() < NEW_VERSION:
+                bad = booking_text(self.pg, random.Random("booking text %d %d" % (self.c.seed, self.n)))
+                if bad:
+                    self.problem(bad)
                 try:                                     # a new version found while a page is open: its own stream, in the step's line
                     self.tidy()
                     self.do_new_version()
@@ -4856,6 +4868,8 @@ class FoundTest(_Kontor, unittest.TestCase):
                 ctx = b.new_context(**TT.DEVICES["iphone"]); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
                 pg = ctx.new_page()
                 self.sign_in(pg, base, c)
+                for seed in range(300):                                # Auto-Buchungen (more of them on every click path, at night)
+                    self.assertEqual(booking_text(pg, random.Random("booking text %d" % seed)), "", seed)
                 for lo, hi in ((1234.56, 1234.56), (0.2, 0.2), (-98765.43, -98765.43), (0, 0), (5, 5)):
                     ticks = pg.evaluate("([a, b]) => niceTicks(a, b, 3, 3)", [lo, hi])
                     self.assertTrue(ticks and ticks[0] <= lo and ticks[-1] >= hi, (lo, ticks))

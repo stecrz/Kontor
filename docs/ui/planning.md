@@ -9,7 +9,7 @@ area's default (one for income, one for expenses), a position (a row of the cash
 deepest level that sets a field counts, method and increase each on its own. A position with categories is the sum of its
 categories. The plan of each area is saved apart (the area switch chooses it) and follows an
 account, category, area or property that is renamed (rules, own values, loan terms, value per account); its projected balances also appear in the plan columns
-of the balance sheet and the Cashflow page. "Monate / Jahre" changes the table's columns; "inflationsbereinigt" shows plan values in
+of the balance sheet and the Cashflow page. "Monate / Jahre" changes the table's columns; "Inflationsbereinigt" shows plan values in
 today's money. Should an area's plan settings ever not be calculable (an amount beyond every range, kept from an older version),
 only its planning falls back: the figures show Kontor's standard (no rules, no events, the default rates), said in a red line at
 the top of this page -- it names an entry that cannot be read -- and as the first note of the area on the overview; balance sheet
@@ -29,7 +29,7 @@ the plan is long. Cash below zero is tinted red. The ring with an amount marks t
 planned events, in every month they fall in (a monthly one: a bar from its first to its last month); an event that is not ticked
 "aktiv" or lies outside the plan is not marked. Hovering a month (iPhone: a tap) shows its figures, whether they are Ist, the
 running month (its expected end, below it "Ist <day>": today's actual figure) or Plan, and its events with their amounts (+ income, − expense, no sign: a reallocation); a click takes the table
-to that month. A month whose state is unknown has no point ("unbekannt"). "inflationsbereinigt": plan figures in today's money.
+to that month. A month whose state is unknown has no point ("unbekannt"). "Inflationsbereinigt": plan figures in today's money.
 
 ### planning.outlook.figures — Nettovermögen, Zahlungsmittel, tiefster Geldstand
 Nettovermögen and Zahlungsmittel at the end of the plan's last month, below it that month and the change against today's actual
@@ -47,7 +47,7 @@ the same month a year before; MoneyMoney-Budget = the budgets in MoneyMoney, a c
 Finanzierung that follow a method (their increase is 0 % unless a row sets one) -- except Kapitalerträge (interest and dividends
 received, under Investitionen): the Einnahmen rule and its increase plan them, as income. "Horizont … Monate" (1–240, default 24),
 "Inflation" (% p.a., default 2: the increase of expenses unless "Steigerung Ausgaben" is filled; also the rate of
-"inflationsbereinigt"), "Steigerung Einnahmen" (% p.a., default 0), "Steigerung Ausgaben" (% p.a.; empty = the inflation), "Rendite
+"Inflationsbereinigt"), "Steigerung Einnahmen" (% p.a., default 0), "Steigerung Ausgaben" (% p.a.; empty = the inflation), "Rendite
 Anlagen" (% p.a., default 0: the yearly change in value of portfolios, securities and term investments without an entry
 under Wertentwicklung je Konto). An increase applies month by month: the n-th plan month gets the base × (1 + rate)^(n/12);
 Vorjahresmonat: the month a year before × (1 + rate) -- a closed actual month, else that month's plan. Never the running month
@@ -73,7 +73,7 @@ in either – they stand under Investitionen, DRS 21); "–" without planned inc
 cash at the end of the running month ÷ the planned average fall of cash per month (the row "Veränderung
 Zahlungsmittel" of those months) = how many months the money lasts; "–" when cash does not fall in the plan; 0 when it is
 already at or below zero; "über 100 Jahre" above 1,200 months. Zinslast: planned interest on loans (the interest rows of Finanzierung, as a positive amount) ÷ Einnahmen of
-those months, in %; "–" without planned income. Plan values with overrides count as they stand; "inflationsbereinigt" does not change
+those months, in %; "–" without planned income. Plan values with overrides count as they stand; "Inflationsbereinigt" does not change
 them.
 
 ## planning.table — Tabelle (Plan)
@@ -94,7 +94,7 @@ Wertänderungen, Unklar, contributions and withdrawals, loans taken up, transfer
 Veränderung Zahlungsmittel = the planned rows; "Zahlungsmittel am Ende" = the month before + that change; "Nettovermögen am Ende" = planned
 cash + projected balance of every account + planned contributions into participations held here (a planned payment to another area
 of the user's, or to a company not kept here, lowers the planned net worth as it does in the actual months); Wertänderungen in plan
-columns = planned changes in value without a row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden. While it is on,
+columns = planned changes in value without a row of their own. "Inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden. While it is on,
 the tooltip explains the amounts of the month itself and adds "In heutiger Kaufkraft: <the figure shown>"; cells take no value of
 your own then (switched off: a double click; ↩ takes it, leaving the field unchanged saves nothing).
 

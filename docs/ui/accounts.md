@@ -59,7 +59,7 @@ one made before keeps its own. Folded while empty.
 ## accounts.accounts — Konten
 One row per account of MoneyMoney (no groups): its area, balance-sheet position, source of its history, online/offline,
 display. Above the table: a field "„Nach Aktivität“: ausblenden ohne Bestand und Umsatz seit N Monaten" (default 12; 0 = never
-hide by itself) and a switch "ausgeblendete hier zeigen" (hides grey rows on this page only). A banner names accounts not yet
+hide by itself) and a switch "Ausgeblendete hier zeigen" (hides grey rows on this page only). A banner names accounts not yet
 confirmed ("noch nicht bestätigt"). Saving fixes area, position and history source for every listed account: renaming or moving an
 account in MoneyMoney later changes nothing.
 

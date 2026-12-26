@@ -6185,7 +6185,7 @@ class ImmoEngineTests(unittest.TestCase):
         self.assertEqual(J[2027]["special_repayment"], -10000.0)                                               # 12 × 1.000 + 5.000, capped at 10.000
         self.assertEqual((M["2027-05"]["special_repayment"], M["2027-06"]["special_repayment"], M["2027-07"]["special_repayment"]), (-1000.0, -5000.0, 0.0))
         cut = [h for h in r["hints"] if "Grenze" in h]                                                       # 7.000 in 2027, then 2.000 a year to 2035
-        self.assertEqual(cut, ["Bank: Sondertilgungen über der Grenze von 10.000,00 € p. a. – zusammen 23.000,00 € nicht gerechnet (2027–2035)."])
+        self.assertEqual(cut, ["Bank: Sondertilgungen über der Grenze von 10.000,00 € p.a. – zusammen 23.000,00 € nicht gerechnet (2027–2035)."])
         debt = -M["2030-12"]["loans"]["Bank"]["balance_amount"]
         new = round((5.0 + 3.0) / 100 * debt / 12, 2)
         self.assertAlmostEqual(-(M["2031-01"]["interest"] + M["2031-01"]["repayment"]), new, delta=0.01)
@@ -11667,12 +11667,12 @@ class BrowserTest(unittest.TestCase):
                                  [["1.500.000 €", "Exposé vom Mai"], ["1.650.000 €", "Exposé vom Mai"]])
                 # the assumptions as the calculation read them: an appreciation left empty is its default, as in the sensitivity
                 num = lambda x: float(x.replace("\u2212", "-").replace("%", "").replace("\u00a0", "").strip().replace(".", "").replace(",", "."))
-                ap = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Wertentwicklung p. a.')")
+                ap = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Wertentwicklung p.a.')")
                 ap_base = pg.evaluate("[...document.querySelectorAll('.im-sens tr')].find(r => r.cells[0].innerText.startsWith('Wertentwicklung')).querySelector('td.base .small').innerText")
                 self.assertEqual(num(ap[2]), num(ap_base))
                 self.assertEqual(len(pg.query_selector_all(".im-cmp td.im-cur")), len(pg.query_selector_all(".im-cmp tbody tr:not(.im-cmp-h)")))
                 sens = pg.text_content("[data-ex='properties.compare.sensitivity']")          # (as written: the heading shows in capitals)
-                self.assertTrue(all(x in sens for x in ("Sensitivität: Variante", "Leerstand", "Kaufpreis", "Wertentwicklung p. a.")), sens)
+                self.assertTrue(all(x in sens for x in ("Sensitivität: Variante", "Leerstand", "Kaufpreis", "Wertentwicklung p.a.")), sens)
                 self.assertEqual(len(pg.query_selector_all(".im-sens td.base")), len(pg.query_selector_all(".im-sens tr")))
                 self.assertIn("%", pg.inner_text(".im-sens td.base"))
                 pg.select_option("#im-sens-m", "equity_multiple"); until(pg, "document.querySelector('.im-sens td.base').innerText.includes('×')")
@@ -16416,7 +16416,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.inner_text("#page-title .pt"), "Investitionen")
                 self.assertEqual(pg.inner_text("#nav a[href='#properties'] span"), "Investitionen")
                 head = pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].map(th => th.innerText.trim())")
-                self.assertEqual(head, ["Investition", "Eingezahlt", "Zurück", "Wert", "Restschuld", "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
+                self.assertEqual(head, ["Investition", "Eingezahlt", "Zurück", "Wert", "Restschuld", "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p.a."])
                 # each row: [its kind of row, name, kind of investment, the figures]; a heading per area, a sum per area of several
                 # (none over all areas: a company's area counts it whole, your stake in it your share -- the two would be counted twice)
                 table = pg.evaluate("""[...document.querySelectorAll('.inv-list tbody tr')].map(tr => [tr.className, (tr.querySelector('a') || tr.cells[0]).innerText.trim(),
@@ -16451,7 +16451,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 acc = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.inv-table tbody tr')].map(tr => [tr.cells[0].innerText.trim(), [...tr.cells].slice(1).map(td => td.innerText.trim())]))")
                 # (a line of loans or of a sale only where there is one: nothing was paid on this loan, so no interest row)
                 self.assertEqual(list(acc), ["Kauf, Modernisierung, Einlagen", "Kaufnebenkosten", "Erträge", "Laufende Kosten", "Eigenes Geld", "Wert", "Restschuld",
-                                             "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
+                                             "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p.a."])
                 self.assertEqual(acc["Erträge"][0], whole(park["lines"]["income"]["total"]))
                 self.assertEqual(acc["Eigenes Geld"][0], whole(park["own"]["total"]))
                 self.assertEqual((acc["Wert"][0], acc["Restschuld"][0], acc["Eigenkapital"][0], acc["Ergebnis"][0]), ("1.500.000", "−1.200.000", "300.000", "unbekannt"))
@@ -16471,7 +16471,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                     return [rows.map(r => r.cells[0].textContent.replace('?', '').trim()), [...tr.cells].map(c => c.className), [...tr.cells].map(c => c.textContent.trim()),
                             tr.querySelector('.hq').dataset.tip, tr.querySelector('.hq').dataset.help,
                             rows.find(r => r.cells[0].textContent === t('inv_rendite_nach_steuern')).cells[1].textContent]; }""")
-                self.assertEqual(taxed[0][-6:], ["Ergebnis", "Steuer (gerechnet)", "Ergebnis nach Steuern", "Vervielfachung", "Rendite p. a.", "Rendite p. a. nach Steuern"])
+                self.assertEqual(taxed[0][-6:], ["Ergebnis", "Steuer (gerechnet)", "Ergebnis nach Steuern", "Vervielfachung", "Rendite p.a.", "Rendite p.a. nach Steuern"])
                 self.assertEqual((taxed[1][1], taxed[2][1], taxed[2][-1]), ("num pos", "1.932", "1.932"))
                 self.assertIn("Steuersatz der aktiven Kalkulation", taxed[3]); self.assertEqual(taxed[4], "investments")
                 self.assertEqual(taxed[5], "3,7 %")
@@ -16503,7 +16503,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.inv-list .inv-n')].filter(el => getComputedStyle(el).display !== 'none').length"), 0)
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)       # the page itself never scrolls sideways
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].filter(th => getComputedStyle(th).display !== 'none').map(th => th.innerText.replace(/\\s+/g, ' ').trim())"),
-                                 ["Investition", "Wert", "Ergebnis", "Rendite p. a."])
+                                 ["Investition", "Wert", "Ergebnis", "Rendite p.a."])
                 self.assertLessEqual(*pg.evaluate("(w => [w.scrollWidth, w.clientWidth])(document.querySelector('.inv-list').parentElement)"))   # ... nor the list: it fits
                 self.assertEqual(errors, [])
                 b.close()
@@ -19722,6 +19722,30 @@ class PageLogicBrowserTest(unittest.TestCase):
                 tp.goto(url); until(tp, "typeof ctxMenu === 'function'")
                 got = tp.evaluate(menu); self.assertTrue(got[0]); self.assertEqual(got[1], "%dpx 0px" % got[2]); self.assertEqual(got[4], "ctxin")
                 self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_choices_of_the_vat_return_are_readable_at_the_iphone(self):
+        """Konten & Regeln → Steuer at the iPhone: the basis of a company's VAT ("Soll (vereinbart)") stands whole in its field, the
+        table within the page; the steps of the iPhone's access stand on one line below each other."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844})
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#accounts/tax'"); pg.wait_for_selector(".ust-areas .vat-basis")
+                got = pg.evaluate("""() => { const c = document.createElement('canvas').getContext('2d'), over = [];
+                    for (const s of $$('.ust-areas .vat-basis')) for (const o of s.options) { const st = getComputedStyle(s); c.font = st.font;
+                      const room = s.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) - 14; if (c.measureText(o.text).width > room) over.push([o.text, room, c.measureText(o.text).width]); }
+                    const w = $('.ust-areas').closest('.wrap'); return [over, w.scrollWidth <= w.clientWidth + 1]; }""")
+                self.assertEqual(got, [[], True])
+                pg.evaluate("location.hash = '#settings/access'"); pg.wait_for_selector("ol.steps li")
+                self.assertEqual(len(set(pg.evaluate("$$('ol.steps li').map(l => getComputedStyle(l).paddingLeft)"))), 1)
                 b.close()
         finally:
             self._close(d, app, srv)

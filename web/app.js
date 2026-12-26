@@ -7229,7 +7229,7 @@ const bkKind = k => ({repayment: t('art_tilgung'), interest: t('art_zins'), valu
 function bkGroupRow(g, {pick, ed, cols}) {
   const open = BOOK.open.has(g.key), on = g.rows.filter(r => !r.off && !r.gone), of = on.length ? on : g.rows, v = g.rows[0].v, name = v.account_name || v.account;
   const sum = Math.round(of.reduce((a, r) => a + r.b * 100, 0)) / 100, days = g.rows.map(r => r.v.date).sort(), from = days[0], to = days[days.length - 1];
-  const kinds = [...new Set(g.rows.map(r => bkKind(r.v.kind)))], count = on.length && on.length < g.rows.length ? t('bk_gruppe_von', on.length, g.rows.length) : t('bk_gruppe', g.rows.length);
+  const kinds = [...new Set(g.rows.map(r => bkKind(r.v.kind)))].sort((a, b) => (a === bkKind('interest')) - (b === bkKind('interest'))), count = on.length && on.length < g.rows.length ? t('bk_gruppe_von', on.length, g.rows.length) : t('bk_gruppe', g.rows.length);
   const sums = kinds.length > 1 ? kinds.map(k => `<span class="nowrap">${esc(k)} ${F(Math.round(of.filter(r => bkKind(r.v.kind) === k).reduce((a, r) => a + r.b * 100, 0)) / 100)}</span>`).join(' · ') : '';
   const cats = [...new Set(g.rows.map(r => r.v.category).filter(Boolean))], about = [v.rule, ...cats.map(CP)].filter(Boolean).map(esc).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
   const disc = `<button class="disc" aria-expanded="${open}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}" aria-label="${esc(name + ', ' + count)}">${open ? '▾' : '▸'}</button>`;
@@ -7244,6 +7244,7 @@ const bkIn = g => g.key ? ` data-in="${esc(g.key)}"${BOOK.open.has(g.key) ? '' :
 // where another area has one of that name) and kind. In a group, whose row names the account, the day and kind lead: they tell its rows apart
 const bkLine1 = (what, sum, sign) => `<div class="bk-l1"><span>${what}</span><span class="num ${sign}">${sum}</span></div>`;
 const bkLine2 = (parts, acts = '') => `<div class="bk-l2"><span class="small muted">${parts.filter(Boolean).join(' · ')}</span>${acts}</div>`;
+const bkWhat = s => esc(s).replace(/(\d) (?=[€%])/g, '$1\u00a0');          // (an amount and its sign stay on one line)
 const bkSpan = (a, b) => a === b ? FDS(a) : `<span class="nowrap">${String(a).slice(0, 4) === String(b).slice(0, 4) ? FDS(a).slice(0, LANG === 'en' ? 5 : 6) : FDS(a)} – ${FDS(b)}</span>`;          // "01.01. – 01.11.26"
 function bkTwo(g, what, sum, sign, day, v, category = '', acts = '') {
   const kind = esc(bkKind(v.kind) || '');
@@ -7291,7 +7292,7 @@ function vBuchungen(runs) {
           const day = `<span class="${loan || days ? 'v' : ''}">${slim ? FDS(d) : FD(d)}</span>${loan ? `<input type="date" class="bk-d e" value="${esc(d)}">` : ''}`
             + `${days ? `<select class="bk-d e" title="${esc(t('bk_tag_waehlen'))}" aria-label="${esc(t('bk_tag_waehlen'))}">${days.map(x => `<option value="${esc(x)}"${x === d ? ' selected' : ''}>${FD(x)}</option>`).join('')}</select>` : ''}`;
           const sum = `<span class="${loan ? 'v' : ''}">${F(b)}</span>${loan ? `<input type="number" step="0.01" class="bk-b e" value="${b}">` : ''}`, sign = b < 0 ? 'neg' : 'pos';
-          const what = `<span class="v">${esc(z)}</span><input type="text" class="bk-z e" value="${esc(z)}">${pills}`, note = v.note ? `<div class="small bk-note">${esc(v.note)}</div>` : '';
+          const what = `<span class="v">${bkWhat(z)}</span><input type="text" class="bk-z e" value="${esc(z)}">${pills}`, note = v.note ? `<div class="small bk-note">${esc(v.note)}</div>` : '';
           const acts = ed && k ? (local ? `<button class="icon bk-edit" title="${esc(t('bearbeiten'))}" aria-label="${esc(t('bearbeiten'))}">${ICON.pencil}</button>` : '') + `<button class="icon bk-rej" title="${esc(t('verwerfen'))}" aria-label="${esc(t('verwerfen'))}">✕</button>` : '';
           return `<tr data-key="${esc(k)}"${bkIn(g)} class="${off || gone ? 'off' : ''}${gone ? ' gone' : ''}${BOOK.editing.has(k) ? ' editing' : ''}">${pick ? `<td class="c">${k ? `<input type="checkbox" class="bk-on" title="${esc(t('bk_on_tip'))}" ${off || gone ? '' : 'checked'}${gone ? ' disabled' : ''}>` : ''}</td>` : ''}`
             // (the iPhone, still to decide: the category it gets as well. In a group the account, rule and categories stand above)
@@ -7309,7 +7310,7 @@ function vBuchungen(runs) {
   const ang = runs.created_at || [];
   h += `<h2 data-ex="bookings.created">${t('angelegt_titel')} <span class="x">${ang.length}</span></h2>`
     + (ang.length ? `<div class="wrap auto bk-made" data-ex="bookings.created"><table class="plain bk-table"><thead><tr>${slim ? headM : `<th>${t('datum')}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th><th>${t('markierung')}</th>`}</tr></thead><tbody>`
-      + bkGroups('made', ang.slice(0, 300).map(v => ({v, b: v.amount}))).map(g => (g.key ? bkGroupRow(g, {cols: 6}) : '') + g.rows.map(({v, b}) => { const what = `<span class="v">${esc(v.purpose || v.counterparty)}</span>`, sign = b < 0 ? 'neg' : 'pos';
+      + bkGroups('made', ang.slice(0, 300).map(v => ({v, b: v.amount}))).map(g => (g.key ? bkGroupRow(g, {cols: 6}) : '') + g.rows.map(({v, b}) => { const what = `<span class="v">${bkWhat(v.purpose || v.counterparty)}</span>`, sign = b < 0 ? 'neg' : 'pos';
         return `<tr${bkIn(g)}>` + (slim ? `<td>${bkTwo(g, what, F(b), sign, FDS(v.date), v)}</td></tr>`
           : `<td style="white-space:nowrap">${FD(v.date)}</td><td class="bk-acct">${g.key ? '' : acctCell(v.account, v.account_id)}</td><td class="bk-art">${esc(bkKind(v.kind))}</td><td class="num ${sign}">${F(b)}</td><td>${what}</td><td class="small muted nowrap">${esc(v.mark)}</td></tr>`); }).join('')).join('')
       + `</tbody></table></div>` : `<div class="muted small" data-ex="bookings.created">${t('keine_angelegt')}</div>`);

@@ -8,7 +8,7 @@ MoneyMoney holds no reference to them.
 Beside the list where the window is wide enough (not on the iPhone): MoneyMoney's accounts in its order and outline – the accounts
 of the chosen area that belong to an area (only theirs are in the list), all of them – also those the balance sheet hides. Each account with its
 balance as MoneyMoney reports it (a depot: its value; an account in another currency: in it, with its code); a group (bold) with
-the total of its accounts below it, in euros, other currencies each with their own total (never converted); "alle Konten" = the
+the total of its accounts below it, in euros, other currencies each with their own total (never converted); "Alle Konten" = the
 total of all accounts shown. A click shows only that account's transactions – with the column Saldo, when chosen – or, on a group, those of all
 accounts below it (beside the list there is no account menu above; where the list is hidden, the menu shows the choice). Its right edge can be dragged wider or narrower (170 px up to half the
 page; 290 px until dragged) or, dragged far to the left, a double click or Enter on it, hides the list. Hidden, it leaves no edge

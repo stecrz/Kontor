@@ -19,7 +19,7 @@ that went in: all of the investment's payments netted per month, the months belo
 purchase is not in the data). Zurück = the months above zero (income, withdrawals, a sale -- after costs, interest and
 repayment). Wert = the balances of its accounts now, together; Restschuld = the debt of its loans now (negative); Eigenkapital
 = Wert − Restschuld. Ergebnis = Eigenkapital + Zurück − Eingezahlt (green above zero). Vervielfachung = (Zurück + Eigenkapital)
-÷ Eingezahlt, e.g. "1,06×". Rendite p. a. = the money-weighted yearly return (internal rate of return) of the monthly payments
+÷ Eingezahlt, e.g. "1,06×". Rendite p.a. = the money-weighted yearly return (internal rate of return) of the monthly payments
 with the Eigenkapital as the last one; "–" under a full year or without money both in and back. "unbekannt" = the data do not say
 it (see properties.result); "–" = nothing. Summe below each area with several rows: the columns' sums, "unbekannt" where a part is
 unknown. No sum over all areas: a company's area counts all of it, the stake in it only the user's share -- and the stake is that
@@ -68,7 +68,7 @@ with it to the cent; below them:
   income tax (that is the investor's, not the investment's; after tax: properties.result.tax); per year = change of the
   Eigenkapital in the year + that year's Eigenes Geld (the years add up to Gesamt). Sold: its account at 0, the result is all
   that came back.
-- Vervielfachung and Rendite p. a.: as in properties.investments.
+- Vervielfachung and Rendite p.a.: as in properties.investments.
 Notes below when something is "unbekannt" (never estimated): the purchase is not in the data -- no payment for it, or its
 account already held a value before the month of the first payment (bought earlier, topped up later): no Ergebnis,
 Vervielfachung, Rendite --, no account that shows its value, or repayments by category with the loan in no
@@ -99,7 +99,7 @@ Only for a property with an active calculation and a linked branch (its object u
 result under Steuer (rent, costs, debt interest, AfA -- the result of its object there) × the calculation's tax rate (all partners:
 share × rate, summed; a year in which the area had other partners or shares: theirs of that time, as in the tab Rechnung); a loss
 above zero (tax saved), a gain below. Not the refund from the tax office (that mixes all income and
-years). Ergebnis nach Steuern = Ergebnis + Steuer, per year too; Rendite p. a. nach Steuern: the same IRR with each year's tax at
+years). Ergebnis nach Steuern = Ergebnis + Steuer, per year too; Rendite p.a. nach Steuern: the same IRR with each year's tax at
 the year's last month (as the calculation does).
 
 ### properties.result.vat — Umsatzsteuer ohne Anlage
@@ -231,7 +231,7 @@ positive result; tax refund in cash flow yes/no; Wert & Verkauf (appreciation % 
 sold at its end –, sale costs %, Verkaufsfaktor = sale price as a multiple of that year's yearly net cold rent, else the value;
 Vorfälligkeitsentschädigung €; Steuer beim Verkauf: privat = the gain taxed only within 10 years from the transfer, immer =
 business assets); Finanzierung per loan (amount, rate, annuity / repayment loan / bullet, instalment or initial repayment, special
-repayments monthly from a month and single ones, "Sondertilgung höchstens p. a." = the contract's limit per calendar year – what
+repayments monthly from a month and single ones, "Sondertilgung höchstens p.a." = the contract's limit per calendar year – what
 is above it is left out and said –, "Tilgungsfrei bis" = interest only up to that month, fixed rate until, follow-up rate and
 "Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left; 0 %: the interest
 alone, the debt stays –, maturity, start,
@@ -292,7 +292,7 @@ its inputs as they stand on screen (tag "ungespeichert" only where they cannot b
 ### properties.compare.scenarios — Szenarien
 One column per scenario, in the menu's order (tinted: the one chosen; "aktiv": the active one). Annahmen: Kaufpreis; Gesamtinvestition
 and Eigenkapital inkl. NK as under Kennzahlen; Darlehen = sum of the loans; Zins Ø = the loans' starting interest weighted by amount;
-Nettokaltmiete / Monat at the start; Leerstand; Wertentwicklung p. a.; Verkauf bzw. Ende = the sale year, or the horizon's last year
+Nettokaltmiete / Monat at the start; Leerstand; Wertentwicklung p.a.; Verkauf bzw. Ende = the sale year, or the horizon's last year
 "(bewertet)" when the property is only valued there; dotted: the note or source written beside that input. Ergebnis: Bruttomietrendite to Break-even-Vermietung as under Kennzahlen;
 Cashflow kumuliert (Ende) = the yearly Cashflow summed to the last year (the proceeds not in it); Restschuld (Ende) and LTV (Ende) =
 debt left and debt ÷ value at the last year's end; the IRRs and Vervielfachung as under Rendite und Verkauf; Erlös nach Steuern =
@@ -304,8 +304,8 @@ Steuern, Vervielfachung, or Cashflow vor Steuern, Summe = rent + costs + reserve
 tax, no distribution, no proceeds) with the step above it.
 Highlighted: the scenario's own value; green better, red worse than it. Rows: Anschlusszins – every loan whose fixed rate ends within
 the horizon, its follow-up rate (else its rate) −1 to +3 points (the rate itself when only one loan; never below 0); Leerstand 0, 5,
-10, 20 % and the given value; Mietsteigerung p. a. – the index's yearly rise or the fixed increase −2 to +2 points (not without
-indexation); Verkaufsfaktor ±2 and ±4 (at least 0.5) when one is given, else Wertentwicklung p. a. −2 to +2 points; Kaufpreis −10 %
+10, 20 % and the given value; Mietsteigerung p.a. – the index's yearly rise or the fixed increase −2 to +2 points (not without
+indexation); Verkaufsfaktor ±2 and ±4 (at least 0.5) when one is given, else Wertentwicklung p.a. −2 to +2 points; Kaufpreis −10 %
 to +10 % – the loans stay, the equity and the closing costs change, with appreciation the value moves with it. "–": that step
 gives no figure (no own money, or the inputs do not allow it).
 

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.417 (2026-12-26 15:09)
+- Umsatzsteuer: Die Auswahl der Voranmeldung ist am iPhone wieder ganz zu lesen
+- Auto-Buchungen: Betrag und €-Zeichen trennen sich am Zeilenende nicht mehr
+- Oberfläche: „p.a.“ und die Beschriftung der Schalter überall gleich geschrieben, überflüssige Abstände entfernt
+
 ## 3.18.416 (2026-12-26 14:58)
 - Planung: Raten mehrerer Immobiliendarlehen, die über Kategorien laufen, werden auch bei verschiedenen Auszahlungsmonaten zugeordnet – seltener „vielleicht doppelt“
 
