@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.418 (2026-12-26 15:17)
+- Belege: E-Rechnungen im Belegordner, die sicher zu genau einem Umsatz passen, verknüpft Kontor auf Wunsch von selbst – einmal bestätigt unter Einstellungen → Belege, sichtbar, abschaltbar, einzeln lösbar, nur in Kontor
+
 ## 3.18.417 (2026-12-26 15:09)
 - Umsatzsteuer: Die Auswahl der Voranmeldung ist am iPhone wieder ganz zu lesen
 - Auto-Buchungen: Betrag und €-Zeichen trennen sich am Zeilenende nicht mehr

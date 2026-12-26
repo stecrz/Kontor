@@ -276,6 +276,7 @@ const H = {
   kz_eingetragen: t('kz_eingetragen_tip'), kz_konflikte: t('kz_konflikte_tip'),
   kz_sicher: t('kz_sicher_tip'), kz_bereiche: t('kz_bereiche_tip'), kz_zeitraum: t('kz_zeitraum_tip'), kz_ab: t('kz_ab_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'), zahlungen_auffaellig: t('pay_tip'),
   belege_ordner: t('belege_werden_als_normale_dateien'),
+  ra: t('h_ra'),
   belege_sub: t('platzhalter_jahr_monat_entitaet_bereic'),
   months_back: t('wie_viele_monate_historie_gelesen'),
   bind: t('auf_diesem_mac_ist_die'),
@@ -379,7 +380,7 @@ const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 
   h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components', gehaertet: 'hardened',
-  update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
+  update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', ra: 'e-invoices-auto', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
 const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', deadlines: 'deadlines', properties: 'investments', tax: 'tax', accounting: 'accounting', 'accounting/statement': 'accounting-statement', 'accounting/figures': 'accounting-figures',
@@ -11461,7 +11462,7 @@ async function openDrawer(txId) {
     ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
     ${u.vat ? vatPayHTML(u.vat) : ''}
     <h3>${t('belege_n', mine.length)}</h3>
-    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn asis">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span>${blView(e, t('ansehen'), ' data-see="1"')}${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
+    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.auto ? `<span class="tag" title="${esc(t('ra_auto_tip'))}">${t('ra_auto')}</span> ` : ''}${e.external ? (e.status === 'icloud' ? `<span class="pill warn asis">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span>${blView(e, t('ansehen'), ' data-see="1"')}${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
     ${attachHTML(free)}</div>`;
   d.classList.add('open'); DRW.key = 'tx:' + txId; SEL_DR.seq++;          // (a selection's panel asked for just before: this one stays)
   $('.close', d).onclick = closeDrawer;
@@ -13399,12 +13400,41 @@ async function vEinstellungenMM() {
 // the sub-folder pattern: braces only around the placeholders (as the service checks)
 const SUB_PLACEHOLDERS = ['year', 'month', 'entity', 'account'];
 const subPatternProblem = v => /[{}]/.test(String(v || '').replace(new RegExp(`\\{(${SUB_PLACEHOLDERS.join('|')})\\}`, 'g'), '')) ? t('muster_nur_platzhalter', SUB_PLACEHOLDERS.map(x => `{${x}}`).join(', ')) : '';
+// The rule that links electronic invoices by itself (receipt_rules): off -- what it would link now, before the click that confirms it once;
+// on -- what it linked, each to be taken away here
+function raHTML(r) {
+  const off = r.local ? '' : 'disabled', cur = x => FCur(x.amount, x.currency === 'EUR' ? '' : x.currency);
+  const row = (x, last) => `<tr class="clickable" data-id="${x.tx}" data-dr-row><td class="nowrap">${FD(x.date)}</td><td>${esc(x.name || '–')}<div class="muted ra-file" title="${esc(x.file)}">${esc(x.file.split('/').pop())}</div></td><td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${x.amount == null ? '' : cur(x)}</td>${last}</tr>`;
+  const table = (rows, n, last) => `<div class="kz-tx-wrap"><table class="plain small kz-tx ra-t"><thead><tr><th>${t('datum')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th>${last ? '<th></th>' : ''}</tr></thead><tbody>${rows.join('')}</tbody></table>${n > rows.length ? `<div class="small muted">${t('kr_weitere', fmt0.format(n - rows.length))}</div>` : ''}</div>`;
+  const say = [r.reading ? tn('ra_liest', r.reading, fmt0.format(r.reading)) : !r.report ? t('ra_ohne_bericht') : !r.on ? (r.open ? tn('ra_passt', r.open, fmt0.format(r.open)) : t('ra_nichts')) : r.linked ? tn('ra_verknuepft', r.linked, fmt0.format(r.linked)) : t('ra_noch_nichts')].join('');
+  return `<h2>${t('ra_titel')}${hq('ra')}</h2><div class="row tight">${r.on ? `<span class="tag ok">${t('ra_an')}</span><button id="ra-off" class="small secondary" ${off} title="${esc(t('ra_aus_tip'))}">${t('kr_aus')}</button>`
+    : `<button id="ra-on" class="small hold" ${off || r.reading || !r.report ? 'disabled' : ''} data-sig="${esc(r.sig)}" title="${esc(holdTip(r.open ? tn('ra_an_tip_n', r.open, fmt0.format(r.open)) : t('ra_an_tip')))}">${t('kr_an')}</button>`}<span class="small muted" role="status">${say}</span></div>${r.waits && !r.reading ? `<div class="small muted" style="margin-top:8px">${tn('ra_wartet', r.waits, fmt0.format(r.waits))}</div>` : ''}
+    ${!r.on && r.items.length ? table(r.items.map(x => row(x, '')), r.open) : ''}${r.done.length ? (r.on ? '' : `<div class="small muted" style="margin-top:8px">${tn('ra_verknuepft', r.linked, fmt0.format(r.linked))}</div>`) + table(r.done.map(x => row(x, `<td class="num"><button class="small ghost ra-undo" data-id="${esc(x.id)}" ${off} title="${esc(t('ra_loesen_tip'))}">${t('ra_loesen')}</button></td>`)), r.linked, true) : ''}`;
+}
+function raBind(main) {
+  const box = $('#ra', main); if (!box) return;
+  const seq = ROUTE_SEQ, here = () => seq === ROUTE_SEQ && box.isConnected;
+  const show = r => { if (!here()) return; box.innerHTML = raHTML(r); set(); if (r.reading) setTimeout(() => here() && api('/api/receipts/auto').then(show).catch(() => {}), 2500); };
+  const send = async (b, body, said) => {
+    b.classList.add('busy');
+    try { const r = await api('/api/receipts/auto', body); show(r); if (said) toast(said, 4000); }
+    catch (er) { toast(er.message, 6000); api('/api/receipts/auto').then(show).catch(() => {}); }
+  };
+  const set = () => {
+    const on = $('#ra-on', box), no = $('#ra-off', box);
+    if (on) on.addEventListener('click', () => send(on, {on: true, sig: on.dataset.sig}));
+    if (no) no.addEventListener('click', () => send(no, {on: false}));
+    kzTxBind(box);
+    $$('.ra-undo', box).forEach(b => b.addEventListener('click', () => { send(b, {undo: b.dataset.id}, t('ra_geloest')); }));
+  };
+  api('/api/receipts/auto').then(show).catch(er => { if (here()) box.innerHTML = `<div class="small muted">${esc(er.message)}</div>`; });
+}
 function vEinstellungenBelege() {
   const bl = S.CFG.receipts || {};
   return `<div data-ex="settings.receipts"><div class="form">
     <label>${t('belegordner_0', hq('belege_ordner'))}</label><div><input type="text" id="e-bl-ordner" value="${esc(bl.folder || '~/Documents/Kontor-Belege')}" style="width:100%"><div class="small muted">${bl.folder_confirmed ? t('wird_beim_ersten_beleg_angelegt') : t('noch_nicht_angelegt_beim_ersten')}</div></div>
     <label>${t('unterordner_muster_0', hq('belege_sub'))}</label><input type="text" id="e-bl-sub" value="${esc(bl.subfolder || '{year}')}" placeholder="${t('jahr_jahr_entitaet_entitaet_jahr')}">
-  </div>${saveBar()}</div>`;
+  </div>${saveBar()}<div id="ra" data-ex="settings.receipts.auto"><h2>${t('ra_titel')}${hq('ra')}</h2></div></div>`;
 }
 // The data warehouse (warehouse.py): the companies' trial balances from the user's own BigQuery. Set up and shown at the Mac only; every field saves itself.
 const DWH = {r: null, err: ''};
@@ -13958,7 +13988,7 @@ const logSeg = min => `<div class="seg small" id="log-min" role="group">${[['act
 // what Kontor did (journal.py, with the assistant's changes): when, what, how much, what set it off -- its transactions folded
 function actHtml(list) {
   const what = e => e.kind === 'assistant' ? (e.change === 'memory' ? [t(`ki_a_g_${e.what}`), e.title] : [asKind(e.change) || '', [e.title, e.category && CP(e.category)].filter(Boolean).join(' → ')])
-    : e.kind === 'anew' ? [t('act_anew'), t('act_anew_x')] : e.kind === 'rule' ? [t(`act_rule_${e.what}`), `${e.rule} → ${CP(e.title)}`]
+    : e.kind === 'receipt_rule' ? [t(`act_receipt_rule_${e.what}`), ''] : e.kind === 'anew' ? [t('act_anew'), t('act_anew_x')] : e.kind === 'rule' ? [t(`act_rule_${e.what}`), `${e.rule} → ${CP(e.title)}`]
     : [t(`act_${e.kind}`), e.kind.startsWith('category') ? [e.title, ...(e.kind === 'category_back' ? [e.to] : [])].map(c => c ? CP(c) : t('act_ohne')).join(' → ') : ''];
   const by = e => e.kind === 'assistant' ? (e.change !== 'memory' ? t('act_by_card') : ['settings', 'chat', 'backup'].includes(e.by) ? t(`ki_a_g_by_${e.by}`).replace(/^./, c => c.toUpperCase()) : t('ki_assistent')) : e.by === 'rule' ? (e.rule ? t('act_by_rule', esc(e.rule)) : t('act_by_rule_weg')) : t(`act_by_${e.by}`);
   const rows = e => { const l = e.kind !== 'assistant' && e.rows || []; if (!l.length || e.kind === 'by_hand') return '';
@@ -14183,7 +14213,7 @@ const SEEK_SET = {
   'settings/moneymoney': [['verbindung', 'zugriff_erlauben_und_konten_lesen'], 'synchronisierung', ['abgleich_h', 'automatischer_abgleich_0', 'alles_neu_lesen_0', 'umsaetze_lesen_0']],
   'settings/access': [['am_mac', 'automatische_sperre', 'am_mac_mit_touch_id', ['erweitert_adresse_port', 'adresse_0', 'port', 'tls_zertifikat_optional_0', 'tls_schluessel_optional']],
     ['passwort', 'altes_passwort', 'neues_passwort'], ['zugriff_vom_iphone', 'pk_geraete', 'pk_anmeldung', 'pk_nur_faceid', 'offline_ansicht_0', 'fern_absichern']],
-  'settings/receipts': ['belegordner_0', 'unterordner_muster_0'],
+  'settings/receipts': ['belegordner_0', 'unterordner_muster_0', 'ra_titel'],
   'settings/warehouse': ['dwh_schluessel', 'dwh_projekt', 'dwh_datensatz', 'dwh_region', ['dwh_an', 'dwh_takt', 'dwh_warten', 'dwh_seit', 'dwh_grenze', 'dwh_letzter', 'dwh_gesellschaften']],
   'settings/assistant': [['ki_verwenden', 'ki_programm', 'ki_modelle', 'ki_kurz', ['ki_diktat', 'ki_sp_start', 'ki_mikrofilter'], 'ki_bedeutung', ['ki_aktualisierung', 'ki_auto_suchen', 'ki_auto_laden', 'ki_zuletzt_gesucht'], 'ki_ablage',
     ['ki_betrieb', 'ki_zustand', 'ki_auslastung', 'ki_kontext', 'ki_leerlauf', 'ki_speichern', 'ki_abschirmung'], ['ki_gedaechtnis', 'ki_g_verwenden', 'ki_g_importieren'],
@@ -15503,6 +15533,7 @@ function bind(main) {
     fields().forEach(i => { i.addEventListener('input', () => { i.dataset.typed = '1'; mark(); }); for (const ev of ['change', 'blur']) i.addEventListener(ev, () => left(i)); });
     DIRTY.leave = async () => { if (run) await run; open().forEach(i => { i.dataset.typed = '2'; }); if (open().length) await start(); };
   }
+  raBind(main);
   const bs = $('#e-bl-sub', main); if (bs) bs.addEventListener('input', () => { const why = subPatternProblem(bs.value.trim()); bs.classList.toggle('invalid', !!why); bs.title = why; });
   // closed: the steps there now are known (a later one shows as new); "Ausblenden" says it of those that came since
   for (const [id, done] of [['#setup-done', true], ['#setup-again', false], ['#setup-seen', true]]) { const b = $(id, main); if (b) b.addEventListener('click', async () => {

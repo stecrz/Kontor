@@ -1,5 +1,5 @@
 """What Kontor did, to be read (Protokoll -> Aktionen): each action with its time and what set it off -- categories entered in
-MoneyMoney and taken back, bookings made, your category rules switched. Written the moment it happened; the changes the assistant
+MoneyMoney and taken back, bookings made, your category rules switched, electronic invoices linked by their rule. Written the moment it happened; the changes the assistant
 carried out keep their own log (assistant.CHANGES_FILE) and are put among them only for the page.
 
 In the data folder (encrypted like everything there), never in a backup or in the plain-text log: it names transactions. Writing
@@ -22,10 +22,10 @@ ROWS = 25                        # transactions named in one entry (how many the
 TEXT = 120                       # length of a text in it
 JOINS = timedelta(minutes=10)    # the same thing going on (categories entered part by part) stays one entry that long
 BACK = 12                        # ... looked for among the last ones
-KINDS = ("category", "category_back", "booking", "by_hand", "rule", "anew")
+KINDS = ("category", "category_back", "booking", "by_hand", "rule", "receipt", "receipt_back", "receipt_rule", "anew")
 # your click; a category rule you confirmed; booking fully automatically, as you set it; settings from a file that put other
-# accounts into a rule's areas; Kontor itself (the journal begun anew)
-BY = ("you", "rule", "auto", "moved", "kontor")
+# accounts into a rule's areas; the rule that links electronic invoices; Kontor itself (the journal begun anew)
+BY = ("you", "rule", "auto", "moved", "receipt_rule", "kontor")
 HERE = ("category", "book")      # what the assistant's log holds of its cards and the journal has itself: what came of the click
 LOCK = threading.RLock()          # held while the file is written or put aside -- nothing else is asked for under it but the store
 
@@ -72,7 +72,7 @@ def note(store, entries: Union[Iterable[dict], Callable[[], Iterable[dict]]], no
     fresh: List[dict] = []
 
     def same(a: dict, b: dict) -> bool:
-        if a.get("kind") in ("rule", "by_hand", "anew") or any(a.get(k) != b.get(k) for k in ("kind", "by", "what", "title", "to", "rule", "c")):
+        if a.get("kind") in ("rule", "receipt_rule", "by_hand", "anew") or any(a.get(k) != b.get(k) for k in ("kind", "by", "what", "title", "to", "rule", "c")):
             return False
         try:
             gap = now - datetime.strptime(str(a.get("until") or a.get("time")), "%Y-%m-%d %H:%M:%S")
@@ -151,6 +151,19 @@ def by_hand(entry: dict, currency: str = "EUR") -> List[dict]:
 def rule(what: str, name: Any, category: Any, by: str = "you") -> List[dict]:
     """A category rule of yours: new, on, off, goes_on, removed, back (taken back on the assistant's card)."""
     return [{"kind": "rule", "what": what, "by": by, "n": 1, "title": _short(category), "rule": _short(name)}]
+
+
+def receipts(rows: Iterable[dict], back: bool = False) -> List[dict]:
+    """Electronic invoices the rule linked to their transaction (rows: the transaction, "number": the invoice's) -- back: a link of its taken
+    away or changed by you (rows: the entries)."""
+    rs = list(rows)
+    return [{"kind": "receipt_back" if back else "receipt", "by": "you" if back else "receipt_rule", "n": len(rs),
+             "rows": [_row(r.get("date"), r.get("name"), r.get("amount"), r.get("account"), r.get("number") or r.get("original")) for r in rs[:ROWS]]}]
+
+
+def receipt_rule(on: bool) -> List[dict]:
+    """The rule that links electronic invoices by itself: switched by you."""
+    return [{"kind": "receipt_rule", "what": "on" if on else "off", "by": "you", "n": 1}]
 
 
 def view(store, accounts: Dict[str, Tuple[str, str]], more: Iterable[dict] = ()) -> List[dict]:

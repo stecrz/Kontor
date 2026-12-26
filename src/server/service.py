@@ -99,7 +99,8 @@ import demo
 import devices as devices_mod
 import qr
 import webauthn
-from receipts import Belege, EINVOICE as RECEIPT_EINVOICE, HINTS as RECEIPT_HINTS, KINDS as RECEIPT_KINDS, file_status, invoice_day, own_ids, pattern_problem, reads_here
+import receipt_rules
+from receipts import MAX_FILE as MAX_RECEIPT_FILE, Belege, EINVOICE as RECEIPT_EINVOICE, HINTS as RECEIPT_HINTS, INDEX as RECEIPT_INDEX, KINDS as RECEIPT_KINDS, file_status, invoice_day, own_ids, pattern_problem, reads_here
 import einvoice_read
 import receipt_text
 import doc_links
@@ -343,6 +344,8 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
     return res
 
 
+AUTO_EVERY = 300                                              # seconds between two looks of the rule for electronic invoices (receipts_auto_tick)
+AUTO_ROWS = 200                                               # ... and how many it shows (the page: what it would link, what it linked)
 RECEIPT_FILES = ("receipts.json", "receipt-hints.json")       # the receipts and what their text proposes (receipts.Belege: entries, hints)
 RULE_ROWS = 50                                                # transactions shown at a rule (Kategorisieren -> Regeln)
 BOOKING_TRIED = "booking_tried"                               # state.json: bookings of the rules MoneyMoney did not answer in time (_note_bookings)
@@ -2082,9 +2085,21 @@ def receipt_mine(app: "App", fields: dict) -> dict:
 def receipt_matches(app: "App", fields: dict, amount: Optional[float], day: Optional[str], name: str) -> List[dict]:
     """The transactions a receipt the assistant was given may belong to (receipt_text.candidates) -- with the other side's IBAN,
     the whole purpose and the end-to-end reference from the ledger (the list the pages get has a short purpose, neither of the others)."""
+    return receipt_text.candidates(receipt_mine(app, fields), [t for t in receipt_rows(app) if not t.get("transfer")], amount, day, name)
+
+
+def _under(lock: Any, fn: Callable[[], Any]) -> Callable[[], Any]:
+    """fn, done while lock is held."""
+    def go() -> Any:
+        with lock:
+            return fn()
+    return go
+
+
+def receipt_rows(app: "App") -> List[dict]:
+    """The transactions of the report as a receipt is looked up among them: with the other side's IBAN, the whole purpose, the end-to-end reference."""
     whole = {t.id: {"counter_iban": t.counter_iban or "", "purpose": t.purpose, "e2e": t.e2e or ""} for t in app.ledger.txs} if app.ledger is not None else {}
-    rows = [dict(t, **whole.get(t["id"], {})) for t in app.umsatzliste() if not t.get("transfer")]
-    return receipt_text.candidates(receipt_mine(app, fields), rows, amount, day, name)
+    return [dict(t, **whole.get(t["id"], {})) for t in app.umsatzliste()]
 
 
 def receipt_place(app: "App", tid: Optional[int], data: bytes = b"", name: str = "") -> dict:
@@ -3362,6 +3377,11 @@ class App:
                             self.rebuild_rules = self.rebuild_rules or self.rebuild_pending          # (another one follows already: after that one)
                 except Exception:  # pragma: no cover - the service keeps running
                     log.exception("Category rules")
+            if ok:
+                try:
+                    self.receipts_auto_tick(now=True)
+                except Exception:  # pragma: no cover - the service keeps running
+                    log.exception("Rule for electronic invoices")
             if ok and rules:
                 self.warm_categories()                   # (the transfers it paired: the list under Kategorisieren follows)
 
@@ -5419,6 +5439,7 @@ class App:
                 threading.Thread(target=lambda: setattr(self, "update_info", updates.check(up.get("repo") or "stecrz/Kontor")),
                                  name="kontor-update", daemon=True).start()
             self.assistant_look()
+            self.receipts_auto_tick()                # an electronic invoice put into the receipts folder meanwhile (receipt_rules)
             try:
                 self.lease_prices()                  # a lease with an index clause: the index kept up to date (price_index.py)
             except Exception as e:                   # (state.json damaged until the next start): the rest of the schedule goes on
@@ -6417,6 +6438,115 @@ class App:
                 log.info("Receipts not read for their kind and invoice date: %s", type(e).__name__)
         threading.Thread(target=run, name="receipt-hints", daemon=True).start()
 
+    # -- electronic invoices linked by themselves (receipt_rules) ----------------------------------------------------------------
+    _auto_lock = threading.Lock()
+    _auto_unable = False                                  # ... and whether it left files unread: the receipt reader could not be asked
+    _auto_at = 0.0                                        # when the rule looked last (receipts_auto_tick)
+
+    def _auto_ready(self) -> bool:
+        """Is there a whole report of exactly what Kontor holds, no other one asked for? (Before, a transfer that just came looks like a payment.)"""
+        led, ready = self.ledger, self._rules_ready
+        return led is not None and ready is not None and ready[0] is led and not self.rebuild_pending
+
+    def _auto_plan(self, bl: Belege) -> List[dict]:
+        """What the rule would link now, of what was read (receipt_rules.plan). Nothing without a report of what Kontor holds: only it says
+        which bookings are transfers."""
+        if not self._auto_ready():
+            return []
+        rows = receipt_rows(self)
+        known = {t["id"] for t in rows}
+        beside = [{"id": t.id, "amount": t.amount, "name": t.name, "purpose": t.purpose, "e2e": t.e2e or "", "counter_iban": t.counter_iban or ""}
+                  for t in self.ledger.txs if t.id not in known]                  # (of accounts outside every area: the report leaves them out)
+        return receipt_rules.plan(bl, self.store, rows, self.ledger.own_ibans(), self.reads_text(), beside)
+
+    def receipts_auto_run(self) -> int:
+        """Reads the files of the receipts folder not read yet and, with the rule on, links what certainly belongs to one transaction --
+        in Kontor only. One at a time; returns how many were linked."""
+        if not self.store.is_open or not self._auto_lock.acquire(blocking=False):
+            return 0
+        try:
+            bl, pdf = Belege(self.store, self.config), self.reads_text()
+            receipt_rules.look(bl, self.store, lambda data: receipt_text.text_of(data, self.store.data_dir)["text"],
+                               (lambda data: receipt_text.invoices_of(data, self.store.data_dir)) if pdf else None, pdf, MAX_RECEIPT_FILE)
+            self._auto_unable = bool(receipt_rules.unread(bl, self.store, pdf))
+            if not receipt_rules.load(self.store)["on"]:
+                return 0
+            done = receipt_rules.carry_out(bl, self.store, self._auto_plan(bl))
+            if done:
+                journal.note(self.store, lambda: journal.receipts([dict(x["tx"], number=x["f"]["number"]) for x in done]))
+                log.info("Electronic invoices linked to their transaction by the rule: %d", len(done))
+                self.read_receipts_later()
+            return len(done)
+        finally:
+            self._auto_lock.release()
+
+    def receipts_auto_later(self) -> None:
+        """receipts_auto_run in the background; what goes wrong in it (locked meanwhile, the folder gone) costs only this time."""
+        def run() -> None:
+            try:
+                self.receipts_auto_run()
+            except Exception as e:
+                log.info("Electronic invoices not looked at for the rule: %s", type(e).__name__)
+        threading.Thread(target=run, name="receipt-rule", daemon=True).start()
+
+    def receipts_auto_tick(self, now: bool = False) -> None:
+        """The rule's turn: after a report (now) and every few minutes -- a file may have been put into the folder. Only while it is on."""
+        if not now and time.time() - self._auto_at < AUTO_EVERY:
+            return
+        self._auto_at = time.time()
+        if self.store.is_open and self.ledger is not None and receipt_rules.load(self.store)["on"]:
+            self.receipts_auto_later()
+
+    def receipts_auto(self) -> dict:
+        """The rule for the page (Einstellungen -> Belege): is it on, what it would link now (the sign of it: sig), what it linked, how many files
+        it still reads ("reading": they are read in the background, whether it is on or not -- what is shown before the click rests on them)."""
+        bl, d = Belege(self.store, self.config), receipt_rules.load(self.store)
+        left = len(receipt_rules.unread(bl, self.store, self.reads_text()))
+        if left:
+            self.receipts_auto_later()
+        able = self.reads_text() and not self._auto_unable          # (the receipt reader cannot be asked right now: its PDFs wait, the page does not)
+        left = 0 if self._auto_unable else left
+        items, linked = [] if left else self._auto_plan(bl), [e for e in reversed(bl.entries()) if e.get("auto") is True and e.get("tx_id") is not None]
+        cur = {t["id"]: t.get("currency") or "" for t in self.umsatzliste()}
+        return {"on": d["on"], "sig": receipt_rules.sig(items), "open": len(items), "linked": len(linked), "reading": left, "pdf": able,
+                "waits": 0 if able else len([p for p in receipt_rules.unread(bl, self.store, True) if not p.lower().endswith(".xml")]),
+                "report": self._auto_ready(),
+                "items": [{"file": x["path"], "tx": x["tx"]["id"], "date": x["tx"]["date"], "name": x["tx"].get("name") or "", "amount": x["tx"]["amount"],
+                           "currency": x["tx"].get("currency") or "", "number": x["f"]["number"]} for x in items[:AUTO_ROWS]],
+                "done": [{"id": e["id"], "file": e["path"], "tx": e["tx_id"], "date": e.get("date") or "", "name": e.get("name") or "", "amount": e.get("amount"),
+                          "currency": cur.get(e["tx_id"], ""), "at": e.get("added") or ""} for e in linked[:AUTO_ROWS]]}
+
+    def receipts_auto_change(self, body: dict) -> dict:
+        """A click there: the rule switched on (with the sign of what the page showed -- other files or transactions by now: refused, to be looked
+        at again) or off, or one of its links taken away (undo: the entry; the file stays, and is never linked by it again)."""
+        if body.get("undo"):
+            bl = Belege(self.store, self.config)
+            e = next((x for x in bl.entries() if x.get("id") == body["undo"] and x.get("auto") is True), None)
+            if e is None or not bl.remove(e["id"], like={"auto": True}):
+                raise ValueError(tr("s_beleg_nicht_im_index"))
+            self.note_receipt_back(e)
+        elif body.get("on") is True:
+            if not receipt_rules.load(self.store)["on"]:
+                if not self._auto_ready() or body.get("sig") != receipt_rules.sig(self._auto_plan(Belege(self.store, self.config))):
+                    raise ValueError(tr("s_kr_geaendert"))
+                receipt_rules.switch(self.store, True)
+                journal.note(self.store, journal.receipt_rule(True))
+                log.info("Rule for electronic invoices: on")
+            self.receipts_auto_run()
+        elif body.get("on") is False:
+            if receipt_rules.load(self.store)["on"]:
+                receipt_rules.switch(self.store, False)
+                journal.note(self.store, journal.receipt_rule(False))
+                log.info("Rule for electronic invoices: off")
+        else:
+            raise ValueError(tr("s_kr_unbekannt"))
+        return dict(self.receipts_auto(), ok=True)
+
+    def note_receipt_back(self, e: Optional[dict]) -> None:
+        """A link the rule had made was taken away or changed by you: into the journal."""
+        if e is not None and e.get("auto") is True:
+            journal.note(self.store, lambda: journal.receipts([e], back=True))
+
     @functools.cached_property
     def kept(self) -> kept.Kept:
         """What was worked out from the data, while nothing it rests on changed (keep)."""
@@ -6781,7 +6911,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # tests/test_security.py makes sure every request of the service is in one of them). Reading its own data, the pages, the
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
-                      "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
+                      "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/auto", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/assistant/invoice", "/api/find", "/api/find/meaning",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
@@ -6796,7 +6926,7 @@ DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
                        "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete", "/api/accounting/arrange",      # (its own files; a PDF is not read there)
-                       "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
+                       "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update", "/api/receipts/auto",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
                        "/api/categories/undo", "/api/categories/conflicts", "/api/categories/rules", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
                        "/api/assistant/ask", "/api/assistant/add", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
@@ -9745,6 +9875,8 @@ def make_handler(app: App):
                                                             **({"hint": hints[e["id"]]} if e.get("id") in hints else {})) for e in reversed(bl.entries())],
                                         "missing": bl.check(), "folder": "" if app.DEMO else bl.folder, "files": bl.listing() if q.get("files") == "1" else [],
                                         "reading": waiting})
+            if path == "/api/receipts/auto":                 # the rule that links electronic invoices by itself (Einstellungen → Belege)
+                return self._json(200, dict(app.receipts_auto(), local=self._may_change(s)))
             if path == "/api/receipts/invoice":              # the electronic invoice in a receipt, read anew from its file, to look at
                 bl = Belege(app.store, app.config)
                 e = next((x for x in bl.entries() if x["id"] == q.get("id")), None)
@@ -11038,6 +11170,10 @@ def make_handler(app: App):
                 return self._json(200, {"ok": ok, "text": err})
             if path == "/api/plan":
                 return self._json(200, self._update_plan(body))
+            if path == "/api/receipts/auto":                 # ... switched, or one of its links taken away
+                if not local:
+                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                return self._json(200, dict(app.receipts_auto_change(body), local=True))
             if path.startswith("/api/receipts/"):
                 return self._belege(path, body, mac)
             if path == "/api/package/import":
@@ -11263,8 +11399,10 @@ def make_handler(app: App):
                 dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID, safety.FILE]
                 if body.get("with_password"):
                     dateien.append("auth.json")
-                for name in dateien:
-                    app.store.delete(name)
+                with RECEIPT_INDEX:                                  # (no link of a receipt made in between brings the old index back)
+                    receipt_rules.forget(app.store)
+                    for name in dateien:
+                        app.store.delete(name)
                 for name in storage_names(app.data_dir):             # ... and a file once set aside as damaged (App.unlock)
                     if storage_damaged in name:
                         _remove_quietly(os.path.join(app.data_dir, name))
@@ -11537,7 +11675,10 @@ def make_handler(app: App):
                     e = bl.link_existing(tx_of(body), where, note)
                 return self._json(200, {"ok": True, "entry": e})
             if path == "/api/receipts/remove":
+                was = next((dict(x) for x in bl.entries() if x.get("id") == body.get("id")), None)
                 ok = bl.remove(str(body.get("id") or ""), bool(body.get("delete_file")))
+                if ok:
+                    app.note_receipt_back(was)
                 return self._json(200, {"ok": ok})
             if path == "/api/receipts/update":
                 if "items" in body:                      # several at once: their kind and invoice date (the tax page's proposals taken)
@@ -11546,7 +11687,10 @@ def make_handler(app: App):
                 if "tx_id" in body:
                     t = tx_of(body)
                     fields.update({"tx_id": t["id"], "account": t["account"], "entity": t["entity"]} if t else {"tx_id": None})
+                was = next((dict(x) for x in bl.entries() if x.get("id") == body.get("id")), None)
                 e = bl.update(str(body.get("id") or ""), **fields)
+                if e is not None and "tx_id" in fields and was is not None and was.get("tx_id") != e.get("tx_id"):
+                    app.note_receipt_back(was)
                 return self._json(200, {"ok": e is not None, "entry": e})
             if path == "/api/receipts/open":
                 if not local:
@@ -12745,7 +12889,10 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
         if "history" in parts:
             names.append(tr("s_teil_verlauf"))
         if "receipts" in parts and with_receipts:
-            put("receipts.json", lambda: app.store.save("receipts.json", parts["receipts"])); names.append(tr("s_teil_belegindex"))
+            with RECEIPT_INDEX:                              # (a link made at this moment by the rule for electronic invoices is made on this one)
+                put("receipts.json", lambda: app.store.save("receipts.json", parts["receipts"]))
+                back.append(_under(RECEIPT_INDEX, back.pop()))
+            names.append(tr("s_teil_belegindex"))
         if "mm_history_src" in parts:
             put(MM_HISTORY_FILE, lambda: app.store.save(MM_HISTORY_FILE, parts["mm_history_src"])); names.append(tr("s_teil_mm_verlauf"))
         if "letters" in parts:                   # the letters made: those of the backup added to those made here (a number never twice)

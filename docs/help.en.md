@@ -677,6 +677,11 @@ Link receipts (invoices as PDF, images, e-mails, Office files) to a transaction 
 
 Kontor reads electronic invoices (XRechnung as `.xml`, ZUGFeRD and Factur-X as a PDF with the data inside), works their sums out again, shows them as a readable invoice and keeps the file unchanged.
 
+<a id="e-invoices-auto"></a>
+### Link e-invoices by itself
+
+Switched on once under Settings → Receipts, Kontor links each e-invoice in the receipt folder to its transaction by itself – only if its number, amount and issuer certainly fit exactly one; in Kontor only, and removable at any time.
+
 <a id="by-hand"></a>
 ### Booking by hand
 

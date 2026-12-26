@@ -2344,6 +2344,20 @@ anhängen – nie löschen.
   Zins steht in Sammelzeilen immer nach der Tilgung. So gelassen: „±0%“ in den schmalen Spalten der Brücken (Platz) und die Knöpfe
   „Speichern“ unter Bereiche, Konten, Cashflow-Positionen und Buchungsregeln – dort bestätigt das Speichern Vorschläge oder löst Buchungen aus.
 
+- **E-Rechnungen selbst verknüpfen** (Auftrag des Nutzers, 2026-12-26: Regeln auch für anderes Wiederkehrendes; Zuschnitt selbst
+  entschieden, zurückzunehmen auf Wunsch): Kontor verknüpft eine E-Rechnung im Belegordner selbst mit ihrem Umsatz, wenn Nummer, Betrag,
+  Aussteller und Richtung sicher zu genau einem passen – nur in Kontor, einmal bestätigt (Einstellungen → Belege), ab Werk aus,
+  jede Verknüpfung lösbar, im Protokoll; bei einem zweiten Treffer nie. Nur E-Rechnungen: Ihre Zahlen stehen in den Daten und gehen
+  nachgerechnet auf; bei Scans und gewöhnlichen PDFs wären sie aus dem Text erraten, und ein falscher Beleg verfälscht die Vorsteuer. Die Regel
+  steht in keiner Sicherung (keine Datei von außen schaltet sie ein). (umgesetzt in 3.18.418)
+- **Bewusst keine weiteren Regeln, die von selbst handeln** (2026-12-26, selbst entschieden, zurückzunehmen auf Wunsch) – geprüft, was sonst
+  noch wiederkehrt: *Belegart und Rechnungsdatum* aus dem Text (bleibt Vorschlag: das Datum entscheidet über den Zeitraum der Steuer, der Text
+  ist nicht sicher; die E-Rechnung nennt ihres schon selbst). *Voranmeldung als abgegeben, Rechnungen, Abrechnungen, Mahnungen* (gehen
+  an Dritte oder das Finanzamt: jedes Mal eine Erklärung des Nutzers; der Hinweis zum Termin nimmt die Routine schon ab).
+  *Auffällige Zahlungen als erledigt* (die Regel verdeckte genau, was sie zeigen soll; ein bekannter Grund genügt dem Assistenten als
+  Notiz). *Mietzahlung zum Mietvertrag, Umbuchungen* (erkennt Kontor längst selbst, ohne Regel). *Wiederkehrende Buchungen in
+  Offline-Konten* (gibt es: Buchungsregeln). *Gleiche Umsatzsteuer je Zahlung* (dafür gibt es den Satz je Kategorie).
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
@@ -2453,8 +2467,6 @@ Fertig, wenn
 - **Hinweise von selbst** (da: Voranmeldung, Zinsbindung, Geldstand laut Planung, offene Kategorien, Zahlungen – teurer, doppelt,
   ausgeblieben, ungewöhnlich hoch –, fällige Dauerrechnung, Sicherheitslage; je Art abschaltbar, `reminders.py`, `payments.py`,
   `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
-- **Regeln statt Einzelklicks** (siehe Entschieden; für Kategorien da: Kategorisieren → Regeln, auch vom Assistenten vorgeschlagen):
-  Regeln für anderes Wiederkehrendes;
 - **KI-Dokumentmodell für schwierige PDFs und Scans:** nur die Struktur vom Modell, jede Zahl aus dem Text des Dokuments; bewährte
   Bibliotheken als abgeschirmter Leser (siehe Entschieden zu Bibliotheken);
 - **Dienste von macOS für die Modelle nur nach Liste** statt alle: auf GitHubs Mac (macOS 15) fragt llama.cpp nach elf Diensten

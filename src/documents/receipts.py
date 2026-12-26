@@ -18,6 +18,7 @@ does not add up in it and what a PDF's visible text says otherwise. The file its
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import os
 import sys
@@ -161,6 +162,27 @@ def _plain(v) -> str:
 _PACKAGE = threading.Lock()                            # one package written at a time (two at once would share its unfinished file)
 
 
+INDEX = _INDEX = threading.RLock()               # held while the index is changed: read, changed and saved in one go
+_HOLDS = threading.local()
+
+
+def _in_one_go(change):
+    """A change of the index: made on the index as it is saved now, with no other one in between -- what this Belege read before may be
+    old by then (another device, or the rule that links by itself: receipt_rules), and saving that would undo the other's change."""
+    @functools.wraps(change)
+    def go(self, *a, **k):
+        with _INDEX:
+            deep = getattr(_HOLDS, "n", 0)
+            if not deep:
+                self.index = self.store.load("receipts.json", {"entry_list": []}) or {"entry_list": []}
+            _HOLDS.n = deep + 1
+            try:
+                return change(self, *a, **k)
+            finally:
+                _HOLDS.n = deep
+    return go
+
+
 class Belege:
     def __init__(self, store: Store, config: dict):
         self.store = store
@@ -225,6 +247,7 @@ class Belege:
         return out
 
     # -- adding ------------------------------------------------------------
+    @_in_one_go
     def add_bytes(self, tx: Optional[dict], filename: str, data: bytes, note: str = "") -> dict:
         err = self.ensure_folder()
         if err:
@@ -302,9 +325,40 @@ class Belege:
             raise ValueError(tr("s_datei_liegt_nicht_im_belegordner"))
         return full
 
+    @_in_one_go
     def link_existing(self, tx: Optional[dict], rel_path: str, note: str = "") -> dict:
         full = self._existing(rel_path)
         return self._link(tx, self._rel(full), os.path.getsize(full), note, os.path.basename(rel_path), os.path.basename(rel_path))
+
+    @_in_one_go
+    def link_certain(self, tx: dict, rel_path: str, sha: str, sign: str = "") -> Optional[dict]:
+        """A file of the receipts folder linked by the rule for electronic invoices (receipt_rules) -- only if it still is the file the
+        rule read (sha), is linked to nothing, the transaction has no receipt and the rule is still on (looked at under the index's lock: the data may be reset or a backup
+        restored meanwhile): else None, nothing changed. "auto": by that rule; "auto_of": the file and the invoice (_let_alone)."""
+        import receipt_rules
+        if not receipt_rules.load(self.store)["on"]:
+            return None
+        try:
+            full = self._existing(rel_path)
+        except ValueError:
+            return None
+        if any(e.get("tx_id") == tx["id"] or self.full_path(e) == full for e in self.entries()) or receipt_rules.sha_of(full) != sha:
+            return None
+        e = self._link(tx, self._rel(full), os.path.getsize(full), "", os.path.basename(full), os.path.basename(full), save=False)
+        e.update(auto=True, auto_of=[x for x in (sha, sign) if x])
+        self._save()
+        return e
+
+    def _let_alone(self, e: dict) -> None:
+        """The link of this file is taken away or changed by you: the rule for electronic invoices never makes one for it again -- nor for the
+        same invoice in another file (its PDF beside the .xml), nor when the file is not here right now."""
+        import receipt_rules
+        full, of = self.full_path(e), e.get("auto_of")
+        hint = self.hints().get(e.get("id"))
+        receipt_rules.let_alone(self.store, *[str(x)[:80] for x in (of if isinstance(of, list) else [])[:2]],
+                                receipt_rules.invoice_sign(hint.get("einvoice") if isinstance(hint, dict) else None))
+        if not of and os.path.splitext(full)[1].lower() in EINVOICE and self.inside(full) and os.path.isfile(full):
+            receipt_rules.let_alone(self.store, receipt_rules.sha_of(full))
 
     def _rel(self, full: str) -> str:
         return os.path.relpath(full, os.path.normpath(self.folder)).replace("\\", "/")
@@ -396,6 +450,7 @@ class Belege:
             self._save()
         return entry
 
+    @_in_one_go
     def link_external(self, tx: Optional[dict], abs_path: str, note: str = "") -> dict:
         """A link to a file outside the receipts folder (in iCloud Drive, say). The file stays where it is."""
         full, st = self._external(abs_path)
@@ -407,6 +462,7 @@ class Belege:
         file of the receipts folder chosen as a file on the Mac)."""
         return next((e for e in self.entries() if e.get("tx_id") == (tx or {}).get("id") and self.full_path(e) == full), None)
 
+    @_in_one_go
     def add_bytes_to(self, txs: List[dict], filename: str, data: bytes, note: str = "") -> List[dict]:
         """One file for several transactions (one invoice for several payments): stored once -- or, with the bytes of a receipt
         Kontor stored already, that one -- and linked to each of them; one linked to it already gets nothing new ("had").
@@ -423,6 +479,7 @@ class Belege:
         self._save()
         return out
 
+    @_in_one_go
     def link_many(self, txs: List[dict], path: str, external: bool, note: str = "") -> List[dict]:
         """A file linked to several transactions at once: one of the receipts folder (path relative to it) or, external, one
         elsewhere on the Mac (a full path) -- checked once, one entry each; one linked to it already gets nothing new."""
@@ -450,12 +507,14 @@ class Belege:
             return os.path.normpath(entry["path"])
         return os.path.normpath(os.path.join(self.folder, entry["path"]))
 
+    @_in_one_go
     def remove(self, entry_id: str, delete_file: bool = False, like: Optional[dict] = None) -> bool:
         """Removes exactly the entry meant (_one; like: further fields it must have) -- with its file only if no other entry
         points to the same file."""
         e = self._one(entry_id, like)
         if e is None:
             return False
+        self._let_alone(e)
         self.index["entry_list"] = [x for x in self.entries() if x is not e]
         shared = any(self.full_path(x) == self.full_path(e) for x in self.entries())    # (also linked the other way: a file of the folder chosen as one on the Mac)
         if delete_file and not shared and self.deletable(e):
@@ -492,15 +551,21 @@ class Belege:
             else:
                 e[k] = v
 
+    @_in_one_go
     def update(self, entry_id: str, **fields) -> Optional[dict]:
         """Changes an entry's fields -- all checked first (_checked): a wrong one changes nothing."""
         e = self._one(entry_id)
         if e is None:
             return None
-        self._set(e, self._checked(fields))
+        fields = self._checked(fields)
+        if "tx_id" in fields and fields["tx_id"] != e.get("tx_id"):
+            self._let_alone(e)
+            e.pop("auto", None); e.pop("auto_of", None)                      # (where it is now, you said)
+        self._set(e, fields)
         self._save()
         return e
 
+    @_in_one_go
     def update_many(self, changes: List[dict]) -> int:
         """The kind and invoice date of several receipts at once (each {"id", "kind"?, "invoice_date"?, "was"?}; "Vorschläge
         übernehmen"): all checked first -- one unknown or wrong, none changed. "was": the invoice date the user saw ("": none) --

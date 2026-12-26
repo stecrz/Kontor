@@ -36,6 +36,15 @@ Dateien: `category_rules.py`, `categorize.py` (`rule_proposals`, `set_waiting`),
 - Was eine Regel schreibt, wird vorher als gesendet vermerkt (`tried_categories`): Stirbt Kontor mittendrin, findet der nächste Start es in MoneyMoney und führt es unter Eingetragen.
 - Jeder Eintrag steht mit seiner Regel unter Eingetragen und lässt sich dort zurücknehmen; das Protokoll nennt nur Anzahlen, nie Regel, Name oder Kategorie.
 
+## E-Rechnungen selbst verknüpfen
+Dateien: `receipt_rules.py`, `receipts.py` (`link_certain`, `_let_alone`, `_in_one_go`), `service.py` (`receipts_auto*`, `_auto_plan`)
+- Einzige Regel für Belege: Eine E-Rechnung im Belegordner, die mit nichts verknüpft ist, bekommt ihren Umsatz – nur in Kontor, nie nach MoneyMoney; die Datei wird nur gelesen. Ab Werk aus; an nur mit dem Klick des Nutzers (Halten; vom hinzugefügten iPhone mit Face ID), und nur, wenn noch genau das passt, was die Seite zeigte (`sig`).
+- Sicher (`certain`) heißt: Rechnung brauchbar (`usable`), PDF-Seite vollständig verglichen und ohne Abweichung, aussagekräftige Nummer für sich im Verwendungszweck (nicht als Teil eines Datums oder einer anderen Nummer, `_named`; eine Nummer, die selbst ein Monat oder Tag sein kann, nie: `_a_day_like`), Betrag auf den Cent (oder abzüglich genannten Skontos), Aussteller über IBAN oder Name (ging das Geld an eine andere IBAN als die der Rechnung: nie), Richtung bekannt und richtig, gebucht, nicht vor dem Rechnungsdatum, keine Umbuchung, noch ohne Beleg. Trägt ein zweiter Umsatz desselben Ausstellers oder Betrags die Nummer (auch vorgemerkt, auch eine Umbuchung, auch auf einem Konto ohne Bereich), oder wollen zwei verschiedene Rechnungen denselben Umsatz: nichts. Die Bedingungen nie lockern, um mehr zu treffen – ein falscher Beleg ändert die Vorsteuer.
+- Nur mit dem fertigen Bericht genau des Stands, den Kontor hält (`_auto_ready`): Erst er kennt die Umbuchungen. Vor dem Verknüpfen unter der Sperre des Index noch einmal geprüft: dieselbe Datei (SHA-256), noch ohne Umsatz, Umsatz noch ohne Beleg, Regel noch an.
+- Was der Nutzer löst oder einem anderen Umsatz gibt, verknüpft die Regel nie wieder (an den Bytes der Datei und an der Rechnung selbst erkannt, `auto_of`: auch nicht ihre Zwillingsdatei, auch wenn die Datei gerade fehlt). Jede Änderung des Belegindex – auch Wiederherstellen und Zurücksetzen – unter `receipts.INDEX`, sonst ginge sie gegen den Hintergrund verloren.
+- `receipt-auto.json` (an/aus, Eckdaten der gelesenen Dateien, was in Ruhe bleibt) steht in keiner Sicherung und keinem Paket: Keine Datei von außen schaltet die Regel ein; beschädigt oder unverständlich heißt aus. Zurücksetzen löscht sie.
+- PDFs liest nur der Belegleser in seiner Sandbox (nur am Mac, nie in der Demo); was nur in iCloud liegt, wird dafür nicht geladen. Jede Verknüpfung und jedes Lösen steht unter Protokoll → Aktionen, das Textprotokoll nennt nur Anzahlen.
+
 ## Assistent
 Dateien: assistant.py, llm_local.py, receipt_text.py, table_text.py, pdf_tables.py, einvoice_read.py
 

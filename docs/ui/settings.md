@@ -139,6 +139,14 @@ or locking Kontor at the Mac ends it); the iPhone added with it only views until
 - **Unterordner-Muster**: subfolders by placeholders {year}, {month}, {entity} (area name), {account}, e.g. "{year}/{entity}".
 Receipts are linked to transactions only in Kontor; MoneyMoney gets no reference.
 
+### settings.receipts.auto — E-Rechnungen automatisch zuordnen
+A rule the user switches on once (held button "Einschalten", off by default). Off: the table lists the electronic invoices (XRechnung .xml,
+ZUGFeRD/Factur-X PDF) in the receipt folder that certainly fit exactly one transaction right now and would be linked. On: "N E-Rechnungen
+selbst verknüpft" and the table of those, each with "Lösen" (link removed, file stays, never linked by itself again). Certain means: the invoice adds
+up, a PDF's page agrees with its data, its number is in the purpose, the amount fits to the cent (or less its discount), the issuer fits by IBAN or
+name, the transaction is booked, not before the invoice date, and has no receipt yet – and no second transaction of that issuer or over that amount has this number (nor did the money go to another IBAN than the invoice names; a number that is also a date or a month, 2026-12, is never certain). "Kontor liest noch
+N Dateien": files in the folder not read yet. "Erst nach dem nächsten Abgleich möglich": no finished report of the current state yet.
+
 ## settings.warehouse — Data-Warehouse
 Fetching the companies' trial balances from the user's own data warehouse (Google BigQuery) instead of loading a file each month. Off until
 set up; only at the Mac (elsewhere one sentence says so), not in the demo. "Schlüssel des Dienstkontos" = the JSON key of a Google service account

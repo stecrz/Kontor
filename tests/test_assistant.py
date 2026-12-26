@@ -7154,7 +7154,7 @@ class Receipts(_Assist):
         self.assertTrue(os.path.isfile(full(a))); self.assertFalse(os.path.exists(full(b)))
         # the same id twice after all (an index changed by hand): told apart by a further field -- or refused, never the first one
         bl = RC.Belege(self.store, self.app.config)
-        bl.entries().append(dict(bl.entries()[0], path="x/y.pdf"))
+        bl.entries().append(dict(bl.entries()[0], path="x/y.pdf")); bl._save()
         self.assertTrue(bl.remove(ids[0], delete_file=True, like={"path": "x/y.pdf"}))
         self.assertEqual([e["path"] for e in bl.entries()], [a["path"]]); self.assertTrue(os.path.isfile(full(a)))
         bl.entries().append(dict(bl.entries()[0], path="x/y.pdf")); bl._save()

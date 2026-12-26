@@ -147,7 +147,9 @@ VAT_LINES = {"81": "sales at 19 % (line 81, net)", "86": "sales at 7 % (line 86,
              "73": "reverse charge on a property bought (line 73, net)", "74": "tax on it (line 74)", "67": "input tax from it (line 67)", "39": "special prepayment (line 39)",
              "50": "uncollectible, net (line 50)", "37": "input tax corrected (line 37)", "83": "to pay (line 83)"}
 ACTIONS = {"category": "category entered in MoneyMoney", "category_back": "category taken back in MoneyMoney", "booking": "booked by the booking rules into offline accounts",
-           "by_hand": "booking typed in by the user", "rule": "category rule changed", "anew": "this log was damaged and began anew", "assistant": "change on a card of the assistant"}
+           "by_hand": "booking typed in by the user", "rule": "category rule changed",
+           "receipt": "electronic invoice linked to its transaction by the rule for it", "receipt_back": "a link that rule made taken away or changed", "receipt_rule": "rule that links electronic invoices by itself switched",
+           "anew": "this log was damaged and began anew", "assistant": "change on a card of the assistant"}
 WAITING_SHOWN = 30                                 # get_auto_bookings: waiting bookings per call (skip: the next ones)
 MAX_STEPS = 10                                     # tool rounds per question
 DRIVERS_DEPTH = 2                                  # get_net_worth_drivers follows participations that many areas down
@@ -4175,7 +4177,7 @@ class Assistant:
         cells = lambda r: " ".join(str(c) for c in r) if isinstance(r, list) else " ".join(str(r.get(k) or "") for k in ("d", "n", "s", "account", "t")) if isinstance(r, dict) else str(r)
         hay = lambda e: " ".join([told(e), kind(e), str(e.get("title") or ""), str(e.get("rule") or ""), str(e.get("to") or "")] + [cells(r) for r in e.get("rows") or []]).lower()
         hits = [e for e in everything if (not a.get("from") or day(e) >= str(a["from"])) and (not a.get("to") or day(e)[:len(str(a["to"]))] <= str(a["to"])) and all(w in hay(e) for w in want)]
-        by = {"you": "the user's click", "auto": "the user's booking rules, by themselves (fully automatic, as the user set it)", "moved": "settings read from a file", "kontor": "Kontor"}
+        by = {"you": "the user's click", "auto": "the user's booking rules, by themselves (fully automatic, as the user set it)", "moved": "settings read from a file", "receipt_rule": "the rule for electronic invoices the user switched on", "kontor": "Kontor"}
 
         def line(e: dict) -> dict:
             rows = [r for r in e.get("rows") or [] if not want or any(w in cells(r).lower() for w in want)] or e.get("rows") or []
@@ -4185,7 +4187,7 @@ class Assistant:
                         **({"details": [_as_data(cells(r)[:160]) for r in rows[:6]]} if rows else {})}
             return {"at": e.get("time"), **({"until": e["until"]} if e.get("until") else {}), "what": told(e),
                     **({"category": e["title"]} if e.get("title") else {}), **({"now": e["to"] or "no category"} if e.get("kind") == "category_back" else {}),
-                    **({"change": e.get("what")} if e.get("kind") == "rule" else {}),
+                    **({"change": e.get("what")} if e.get("kind") in ("rule", "receipt_rule") else {}),
                     "set_off_by": "the category rule %r the user confirmed" % e["rule"] if e.get("by") == "rule" else by.get(str(e.get("by")), "?"),
                     **({"rule": e["rule"]} if e.get("rule") and e.get("by") != "rule" else {}), "transactions": e.get("n"), **({"sum": _num(e["sum"]), "currency": e.get("c", "EUR")} if e.get("sum") is not None else {}),
                     **({"some_of_them": [{"date": r.get("d"), "name": r.get("n"), "amount": _num(r.get("s")), "account": r.get("account"), **({"text": r["t"]} if r.get("t") else {})} for r in rows[:6]]} if rows else {})}

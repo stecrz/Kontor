@@ -37,6 +37,7 @@
  "properties": ["Immobilien", "Mietobjekt kalkulieren", "Rendite Wohnung", "AfA Immobilie", "IRR nach Steuern", "Vorfälligkeitsentschädigung", "Steuer beim Verkauf der Immobilie", "tilgungsfreie Anfangszeit", "Szenarien vergleichen", "Sensitivität Anschlusszins", "Kaufvertrag verknüpfen", "Kaufvertrag ansehen", "Dokument vom iPhone verknüpfen", "verknüpftes Dokument verschoben"],
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],
  "tax-turn": ["10-Tage-Regel", "Januarmiete im Dezember", "Zahlung zum Jahreswechsel"],
+ "e-invoices-auto": ["Beleg automatisch zuordnen", "E-Rechnung automatisch", "Belege von selbst zuordnen", "E-Rechnung von selbst zuordnen"],
  "e-invoices": ["E-Rechnung", "XRechnung", "ZUGFeRD", "Factur-X", "XML-Rechnung"],
  "tax-invoice-date": ["Rechnungsdatum", "Rechnung oder Vertrag", "Belegart"],
  "tax-form": ["Anlage V", "FE-V", "Feststellungserklärung", "Zeile im Formular", "Erhaltungsrücklage", "Jahresabrechnung Hausgeld", "Feststellung je Gesellschafter"],

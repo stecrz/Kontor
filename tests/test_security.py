@@ -1056,6 +1056,7 @@ class ReceiptLinks(unittest.TestCase):
         """An entry as an earlier version could have made it (before links were checked)."""
         e = {"id": "alt%03d" % len(self.bl.entries()), "tx_id": None, "date": "2026-03-01", "path": pfad, "name": "Alt"}
         self.bl.entries().append(e)
+        self.bl._save()                          # (as it left it: in the index on the disk)
         return e
 
     def test_export_holds_nothing_from_elsewhere(self):
@@ -1193,6 +1194,7 @@ class ReceiptLinks(unittest.TestCase):
     def _legacy_in(self, bl, pfad):
         e = {"id": "alt-x%d" % len(bl.entries()), "tx_id": None, "date": "2026-03-01", "path": pfad, "name": "Alt"}
         bl.entries().append(e)
+        bl._save()
         return e
 
 

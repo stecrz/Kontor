@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
+import einvoices                      # noqa: E402
 import categorize                     # noqa: E402
 import category_rules                 # noqa: E402
 from mm_bridge import as_read          # noqa: E402
@@ -198,6 +199,7 @@ class Sequence:
         self.hand = []                              # (account, day) of each booking by hand MoneyMoney was asked for
         self.wait_rnd = random.Random("by hand waits %d" % seed)       # its own as well: what becomes of one that waits for MoneyMoney
         self.waits = {}                             # ... by its key: (the form as sent, the id of one typed in MoneyMoney meanwhile or None)
+        self.einv_rnd = random.Random("receipt rule %d" % seed)  # ... and electronic invoices linked by themselves
         self.receipt_rnd = random.Random("receipts %d" % seed)  # its own as well: receipts for one transaction or a selection
         self.queue_rnd = random.Random("queue %d" % seed)       # its own as well: in the background as the pages, the question for
         #                                                          a change that waits, withdrawing one, MoneyMoney asked by the writer
@@ -1444,6 +1446,77 @@ class Sequence:
             rest = lambda xs: [x for x in xs if x["id"] != e["id"]]
             self.t.assertEqual(rest(after), rest(before), "another receipt changed")
 
+    def pay_invoices(self, rnd):
+        """You paid a few invoices, each with its own number in the purpose, and a sync: what the rule for receipts is for (the bookings
+        of the world itself repeat amount, name and number, so none of them is the only one that fits)."""
+        w, ids = self.w, []
+        with w.lock:
+            into = [a for a in w.accounts if a.get("iban") and not a["group"] and not a.get("portfolio") and a["currency"] == "EUR"]
+            for _ in range(rnd.randint(1, 3) if into else 0):
+                a, day = rnd.choice(into[:2]), max(w.start, w.today - timedelta(rnd.randrange(0, 40)))
+                amount = -round(rnd.uniform(20, 3000), 2)
+                w._id += 1
+                w.txs.append({"id": w._id, "accountUuid": a["uuid"], "bookingDate": D.stamp(day), "valueDate": D.stamp(day), "amount": amount,
+                              "currency": a["currency"], "name": rnd.choice(["Werkzeughandel Nordlicht", "Dachdeckerei Möwe GmbH"]),
+                              "purpose": "Rechnung %d" % rnd.randrange(410000, 990000), "category": "", "categoryPath": "", "categoryUuid": "",
+                              "accountNumber": rnd.choice(["", "DE02100100100006820102"]), "bankCode": "", "booked": True, "checkmark": False,
+                              "comment": "", "bookingText": ""})
+                a["balance"][0][0] = round(a["balance"][0][0] + amount, 2)
+                self.cats[w._id] = {""}
+                ids.append(w._id)
+            self.note("MoneyMoney: %d invoices paid" % len(ids))
+        self.sync()
+        return ids
+
+    def receipts_by_rule(self):
+        """Electronic invoices put into the receipts folder, some that name a booking of the world as it is, some a little otherwise: switched
+        on, the rule links only one that fits its transaction in everything, only what the page showed; taken away, it stays away; off again."""
+        rnd, app = self.einv_rnd, self.run.app
+        folder = os.path.join(self.run.dir, "Belege")
+        os.makedirs(folder, exist_ok=True)
+        paid = self.pay_invoices(rnd) if rnd.random() < 0.8 else []
+        named = [(t, m.group(0)) for t in app.ledger.txs if t.booked and t.id > 0 and abs(t.amount) >= 1 and (t.currency or "EUR") == "EUR" and re.search(r"[A-Za-z]{3}", t.name or "")
+                 for m in [re.search(r"(?<![0-9A-Za-z])[0-9]{5,12}(?![0-9A-Za-z])", t.purpose or "")] if m] if app.ledger is not None else []
+        put = {}
+        for t, number in rnd.sample(named, min(len(named), 3)) + [x for x in named if x[0].id in paid]:
+            cents, odd = int(round(abs(t.amount) * 100)), rnd.random() < 0.3
+            inv = einvoices.of(cents + odd, number=number, date=(t.booking_date - timedelta(rnd.randint(0, 20))).isoformat(), due_date="", delivered="",
+                               type="380" if t.amount < 0 else "381", seller=dict(einvoices.SELLER, name=t.name.strip()[:60] or "X"), iban=[t.counter_iban] if t.counter_iban else [])
+            name = "rechnung-%d-%d.xml" % (t.id, rnd.randrange(10 ** 6))
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(einvoices.cii(inv))
+            put[name] = (t, number, odd)
+        app.receipts_auto_run()
+        before = self.receipt_entries()
+        had = {e.get("tx_id") for e in before}
+        code, v = self.call("/api/receipts/auto")
+        self.t.assertEqual((code, v["on"]), (200, False), v)
+        if not v["report"]:
+            return
+        self.note("%d electronic invoices put into the folder, %d to be linked by the rule" % (len(put), v["open"]))
+        self.t.assertEqual(self.receipt_entries(), before, "off, linked all the same")
+        code, r = self.call("/api/receipts/auto", {"on": True, "sig": v["sig"]})
+        after = self.receipt_entries()
+        new = [e for e in after if e["id"] not in {x["id"] for x in before}]
+        if code != 200:                                      # (a report began meanwhile)
+            self.t.assertEqual(new, []); return
+        self.t.assertEqual(sorted((e["path"], e["tx_id"]) for e in new), sorted((x["file"], x["tx"]) for x in v["items"]), "linked otherwise than shown")
+        for e in new:
+            self.t.assertTrue(e.get("auto") and e["tx_id"] not in had, e)
+            if e["path"] in put:
+                t, number, odd = put[e["path"]]
+                self.t.assertFalse(odd, "a cent apart, linked all the same")
+                got = next(x for x in app.ledger.txs if x.id == e["tx_id"])
+                self.t.assertTrue(number in re.sub(r"\s", "", got.purpose or "") and abs(got.amount) == abs(t.amount), (e, number))
+        away = [e for e in new if rnd.random() < 0.5]
+        for e in away:
+            code, r = self.call("/api/receipts/auto", {"undo": e["id"]})
+            self.t.assertEqual(code, 200, r)
+        app.receipts_auto_run()
+        left = {(e["path"], e["tx_id"]) for e in self.receipt_entries()}
+        self.t.assertFalse(left & {(e["path"], e["tx_id"]) for e in away}, "taken away, linked again")
+        self.t.assertEqual(self.call("/api/receipts/auto", {"on": False})[0], 200)
+
     def receipt_entries(self):
         code, r = self.call("/api/receipts")
         self.t.assertEqual(code, 200, r)
@@ -1700,6 +1773,8 @@ class Sequence:
                 if self.hand_rnd.random() < 0.15:
                     self.by_hand()
                     self.check()
+                if self.einv_rnd.random() < 0.08:
+                    self.by_iphone(self.receipts_by_rule)
                 if self.receipt_rnd.random() < 0.2:
                     self.by_iphone(self.receipts)
                     self.check_receipts()
