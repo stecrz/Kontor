@@ -2228,6 +2228,14 @@ anhängen – nie löschen.
     der Gewinn nach Tagen. Offene Gewerbesteuer, Löhne und laufende Kosten werden nicht vom Geld abgezogen, sondern sind als Rücklage
     einzutragen (Vorauszahlungen kennt Kontor nicht) – die Seite sagt es. Nicht abgebildet: § 15a, § 34a EStG, Hinzurechnungen,
     Kürzungen und Gewerbeverlust (nur über den eingetragenen Messbetrag). (umgesetzt in 3.18.404)
+  - **Formular der Voranmeldung, auch für künftige Jahre** (vom Nutzer: soll immer funktionieren, nicht nur für 2027 – aktualisieren
+    oder ein Hinweis, dass er aktualisieren muss; die Voranmeldung gibt er selbst bei ELSTER ab): 2026 und 2027 am Vordruckmuster
+    des BMF geprüft (Zeilen 49–52 für Kz 39, 83, 50, 37). Fehlt ein Jahr, sagt es die Seite; der Nutzer lädt das PDF des BMF im
+    Browser und liest es ein (`vat_form.py`) – Kontor holt es nicht selbst, weil die Seite des BMF eine Prüfung „kein Roboter“
+    verlangt. Übernommen wird nur, was eindeutig ist; eine Kennzahl, die fehlt oder anderes bedeutet, braucht ein Update. Ein in
+    Kontor geprüftes Formular geht vor. **Kz 50 und 37 positiv** (bisher negativ): Der Vordruck nennt sie „Minderung“ und kein
+    Vorzeichen; mehrere Softwarehersteller nennen den positiven Betrag, und ELSTERs Schema nimmt nach ihren Angaben dort nichts
+    Negatives an (das Schema selbst nicht gesehen). (umgesetzt in 3.18.427)
   - **Aufteilung der Vorsteuer bei gemischter Nutzung (§ 15 Abs. 4 UStG): bewusst nicht umgesetzt** – selbst entschieden (zurückzunehmen
     auf Wunsch): Ein Prozentsatz fügt sich nicht ohne Umbau ein. Kontor kennt je Zahlung einen Satz (19, 7, 0) und leitet daraus überall
     Netto und Steuer ab – Voranmeldung samt E-Rechnung und Berichtigung (§ 17), Anlagenverzeichnis, Anlage V, Cashflow und Planung je
@@ -2398,14 +2406,6 @@ anhängen – nie löschen.
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
   Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach
   dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: erst, wenn ein Fall da ist.
-- Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
-  und 2027 (Kz 39, 83, 50, 37 – aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Beide Muster sind
-  veröffentlicht (BMF vom 29.12.2025 und 22.12.2026), aber nicht automatisch abrufbar: Die Seite des BMF verlangt eine Prüfung „kein
-  Roboter“ (nicht umgehen), Nachdrucke sperrt das Netz der Cloud. Was sich belegen ließ: ELSTERs Anleitungen 2026 und 2027 sind
-  im ganzen Abschnitt wortgleich, nennen diese Zeilen aber nicht; ihr Beispiel zur Dauerfristverlängerung nennt weiter die Zeilen des
-  Formulars 2023 (48, 49) und taugt nicht als Beleg; Auszüge einer Suchmaschine aus dem Muster 2026 nennen Zeile 49 für Kz 39 und
-  „in den Zeilen 13 bis 18 enthalten“ bei Kz 50 – das passt zu Kontors Zeilen und Vorzeichen, ist aber kein gesehener Vordruck.
-  Empfehlung: das PDF des BMF einmal im Browser laden und einem Chat geben, dann in `vat.FORMS` eintragen.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - Zukunft: eine gemeinsame KI für Nutzer und Geschäftspartner (später Mitarbeiter) auf einem eigenen Rechner mit starker
   Grafikkarte, Zugang je Konto über einen sicheren Kanal, gemeinsames Gedächtnis; widerspricht heute „alles auf diesem Mac“ –

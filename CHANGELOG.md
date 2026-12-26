@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.427 (2026-12-26 19:39)
+- Umsatzsteuer: Fehlt das Formular eines neuen Jahres, sagt Kontor es und liest es aus dem PDF des BMF ein; Kennzahl 50 und 37 (uneinbringlich) jetzt als positiver Betrag
+
 ## 3.18.426 (2026-12-26 17:29)
 - Umsatzsteuer: Zahlt ein Mieter für mehrere Verträge, ordnet die Voranmeldung seine Zahlungen denselben Verträgen und Monaten zu wie der Reiter „Mieter“
 - Umsatzsteuer: Kommt eine Rechnung samt Skonto oder Gutschrift ganz zurück, fällt genau die dafür abgezogene Vorsteuer wieder weg; nie mehr Vorsteuer, als auf der Rechnung steht

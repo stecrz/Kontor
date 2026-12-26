@@ -7858,7 +7858,7 @@ class VatReturn(unittest.TestCase):
         jan, feb, mar = r["periods"][:3]
         self.assertEqual(jan["kz"], self.kz(k81=1000, k66=95.0, k83=95.0))
         self.assertEqual(feb["kz"], self.kz(k81=-100, k83=-19.0))
-        self.assertEqual(mar["kz"], self.kz(k81=-1000, k50=-1000, k66=-57.0, k37=-38.0, k83=-133.0))
+        self.assertEqual(mar["kz"], self.kz(k81=-1000, k50=1000, k66=-57.0, k37=38.0, k83=-133.0))
         self.assertEqual({x["id"]: (x["day"], x["by"], x.get("also")) for x in mar["rows"]},
                          {3: ("2026-03-04", "17", "50"), 5: ("2026-03-10", "17", "37"), 6: ("2026-03-11", "17", None)})
         self.assertEqual(mar["no_date"], 0)
@@ -7895,6 +7895,88 @@ class VatReturn(unittest.TestCase):
         other = dict(pkg, config=dict(pkg["config"], tax=dict(pkg["config"]["tax"], vat_of={"1": "none", "2": "17"})))
         for mode in ("replace", "merge"):
             self.assertEqual(core.import_package(mine, other, None, mode)[0]["tax"]["vat_of"], {"1": "17"}, mode)
+
+    def test_a_form_read_in(self):
+        """The form of a year Kontor holds none of, read from the ministry's PDF (vat_form): each number's line, whatever page it is
+        on -- and refused, with the number named, where one is gone, stands twice or its row says something else; no form at all, a
+        page missing, two years in one file. What was read is the year's own form; Kontor's goes before it; a later year without one
+        follows it unchecked, an earlier one does not. Half a form or a wrong line is dropped from the settings."""
+        import core
+        import vat
+        import vat_form
+        from vat_sheet import ROWS, lines, sheet
+        want = lambda rows=None, first=13: {k: lines(rows, first)[k] for k in vat.KZ}
+        self.assertEqual(vat_form.read(sheet(2027)), {"year": 2027, "lines": {k: v[0] for k, v in vat.FORMS[2027]["lines"].items()}})
+        self.assertEqual(vat_form.read(sheet(2031, first=15, per_page=16)), {"year": 2031, "lines": want(first=15)})
+        at = lambda kz: next(i for i, r in enumerate(ROWS) if kz in r[1:])
+        swap = lambda kz, row: [row if i == at(kz) else r for i, r in enumerate(ROWS)]
+        cases = [("gone", sheet(2030, swap("50", (ROWS[at("50")][0], "", ""))), "kz", "50"), ("twice", sheet(2030, ROWS + [("Minderung der Bemessungsgrundlage", "50", "")]), "kz", "50"),
+                 ("another rate", sheet(2030, swap("81", ("zum Steuersatz von 21 %", "81", ""))), "kz", "81"), ("17 is not 7", sheet(2030, swap("86", ("zum Steuersatz von 17 %", "86", ""))), "kz", "86"),
+                 ("another meaning", sheet(2030, swap("37", ("Etwas ganz anderes", "", "37"))), "kz", "37"), ("no form", sheet(2030, code="%dUSt1H57%d"), "form", ""),
+                 ("empty", {"pages": []}, "form", ""), ("nothing", None, "form", "")]
+        less = sheet(2030); del less["pages"][2]
+        cases.append(("a page missing", less, "lines", ""))
+        both = sheet(2030); both["pages"] += sheet(2031)["pages"]
+        cases.append(("two years", both, "form", ""))
+        for name, doc, code, kz in cases:
+            with self.subTest(name), self.assertRaises(vat_form.Unfit) as e:
+                vat_form.read(doc)
+            self.assertEqual((e.exception.code, e.exception.kz), (code, kz), name)
+        y = max(vat.FORMS) + 1
+        own = {str(y): want(first=16), str(y - 1): want(first=20)}
+        got = vat.form(y, own)
+        self.assertEqual((got["year"], got["checked"], {k: v["line"] for k, v in got["lines"].items()}), (y, True, want(first=16)))
+        self.assertTrue(all(v["checked"] and v["name"] for v in got["lines"].values()))
+        self.assertEqual(vat.form(y - 1, own), vat.form(y - 1))               # (Kontor's own goes before)
+        after = vat.form(y + 2, own)
+        self.assertEqual((after["year"], after["checked"], after["lines"]["81"]["line"]), (y, False, 16))
+        self.assertEqual(vat.form(2020, own)["year"], y - 1)
+        st = {"vat_forms": {**own, str(y + 1): {"81": 13}, str(y + 2): {**want(), "81": "13"}, str(y + 3): {**want(), "81": True}, "x": want()}}
+        core._clean_vat(st)
+        self.assertEqual(st["vat_forms"], {str(y): want(first=16)})
+        for junk in (None, [], "x", {str(y): None}):
+            self.assertEqual(vat.form(y, junk)["checked"], False)
+
+    def test_random_forms_of_the_return(self):
+        """The ministry's form in any shape: rows added and taken away, other pages, a little out of place -- every number on its line,
+        or the file refused; never a wrong line."""
+        import vat
+        import vat_form
+        from vat_sheet import ROWS, lines, sheet
+        for seed in F.fuzz_seeds("Formular der Voranmeldung"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed):
+                rows = [r for r in ROWS if set(r[1:]) & set(vat.KZ) or rnd.random() < 0.85]
+                for _ in range(rnd.randrange(6)):
+                    rows.insert(rnd.randrange(len(rows) + 1), ("Neue Angabe nach § 27 Absatz %d UStG" % rnd.randrange(1, 60), rnd.choice(["", "12", "55", "88"]), ""))
+                first, year = rnd.randrange(8, 20), rnd.randrange(2026, 2040)
+                lost = rnd.choice(vat.KZ) if rnd.random() < 0.3 else ""
+                if lost:
+                    rows = [tuple("" if x == lost else x for x in r) for r in rows]
+                n = rnd.randrange(14, 25)
+                if 0 < (first - 1 + len(rows)) % n < 5:                   # (a last page of a few lines has no margin to read: refused, not guessed)
+                    n = 26
+                doc = sheet(year, rows, first, n, rnd.uniform(-4, 8), rnd.uniform(24, 28))
+                if lost:
+                    with self.assertRaises(vat_form.Unfit) as e:
+                        vat_form.read(doc)
+                    self.assertEqual((e.exception.code, e.exception.kz), ("kz", lost))
+                elif 0 < (first - 1 + len(rows)) % n < 5:
+                    with self.assertRaises(vat_form.Unfit):
+                        vat_form.read(doc)
+                else:
+                    self.assertEqual(vat_form.read(doc), {"year": year, "lines": {k: lines(rows, first)[k] for k in vat.KZ}})
+
+    def test_filed_before_the_sign(self):
+        """A return marked filed by a Kontor that showed Kz 50 and 37 with a minus is no changed one now that they are positive."""
+        txs = [(1, "kk", date(2026, 3, 4), -1190.0, {"cat": self.RENT, "purpose": "Rücklastschrift"}), (2, "kk", date(2026, 3, 5), 119.0, {"cat": self.REPAIR, "purpose": "Insolvenz"})]
+        st = {"vat_rates": {"Vermietung / Parkweg / Miete": "out:19", "Vermietung / Parkweg / Reparatur": "in:19"}, "vat_of": {"1": "17u", "2": "17u"}}
+        now = self.vat(txs, st=st)["periods"][2]
+        self.assertEqual((now["kz"]["81"], now["kz"]["50"], now["kz"]["66"], now["kz"]["37"]), (-1000, 1000, -19.0, 19.0))
+        for sign in (1, -1):
+            kz = {**now["kz"], "50": sign * 1000, "37": sign * 19.0}
+            got = self.vat(txs, st=st, filed={"2026-03": {"at": "2026-04-08", "kz": kz}})["periods"][2]
+            self.assertEqual((got["state"], got["changed"], got["filed"]["50"]), ("filed", [], 1000))
 
     def test_form_of_each_year(self):
         """The form of each year as data (vat.FORMS): every number Kontor fills with its line and name, checked against the official
@@ -7942,9 +8024,12 @@ class VatReturn(unittest.TestCase):
         for y, lines in named.items():
             self.assertEqual(tuple(vat.FORMS[y]["lines"][k][0] for k in ("48", "66", "67")), lines, y)
         self.assertEqual({y: vat.FORMS[y]["lines"]["81"][0] for y in named}, {2023: 12, 2024: 12, 2025: 13, 2026: 13, 2027: 13})
-        # what the Anleitung names no line for from 2026 on: taken from 2025, marked
+        # 2026 and 2027 read off the ministry's form itself, every line: none is taken from another year any more
         for y in (2026, 2027):
-            self.assertEqual(vat.FORMS[y].get("assumed"), {"from": 2025, "kz": ("39", "83", "50", "37")})
+            self.assertNotIn("assumed", vat.FORMS[y])
+            self.assertIn("Vordruckmuster USt 1 A %d" % y, vat.FORMS[y]["source"])
+            self.assertEqual({k: v[0] for k, v in vat.FORMS[y]["lines"].items()},
+                             {"81": 13, "86": 14, "48": 23, "73": 31, "74": 31, "66": 38, "67": 41, "39": 49, "83": 50, "50": 51, "37": 52})
         self.assertEqual([vat.form(2023)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Sonstige Angaben"] * 2)
         self.assertEqual([vat.form(2024)["lines"][k]["name"].split(":")[0] for k in ("50", "37")], ["Ergänzende Angaben zu §\u00a017 UStG"] * 2)
         for y in (newest + 1, newest + 5, min(vat.FORMS) - 1):
@@ -8433,12 +8518,12 @@ class VatReturn(unittest.TestCase):
                         # the figures: each number its payments to the cent, whole euros cut, Kz 83 = tax - input tax
                         self.assertEqual(set(p["kz"]), set(vat.KZ))
                         for kz in ("81", "86", "48", "73", "50"):
-                            exact = round(sum(x["net"] for x in p["rows"] if (x["kz"] if kz != "50" else x.get("also")) == kz), 2)
+                            exact = round(sum(x["net"] for x in p["rows"] if (x["kz"] if kz != "50" else x.get("also")) == kz), 2) * (-1 if kz == "50" else 1)
                             self.assertAlmostEqual(p["exact"][kz], exact, 2, kz)
                             self.assertEqual(p["kz"][kz], int(p["exact"][kz]))
                             self.assertLess(abs(p["exact"][kz] - p["kz"][kz]), 1)
                         for kz in ("66", "39", "37"):
-                            got = round(sum(x["vat"] for x in p["rows"] if (x["kz"] if kz != "37" else x.get("also")) == kz), 2)
+                            got = round(sum(x["vat"] for x in p["rows"] if (x["kz"] if kz != "37" else x.get("also")) == kz), 2) * (-1 if kz == "37" else 1)
                             self.assertAlmostEqual(p["kz"][kz], got, 2, kz)
                         self.assertEqual(p["tax"], {"81": round(p["kz"]["81"] * 0.19, 2), "86": round(p["kz"]["86"] * 0.07, 2)})
                         self.assertEqual((p["kz"]["74"], p["kz"]["67"]), (round(p["kz"]["73"] * 0.19, 2),) * 2)

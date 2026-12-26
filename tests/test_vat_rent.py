@@ -434,7 +434,7 @@ class ByHand(unittest.TestCase):
             p = w.returns()
             self.assertEqual([x["exact"]["81"] for x in p[:4]], [1000.0] * 4)
             self.assertEqual([x["exact"]["48"] for x in p[:4]], [500.0, 500.0, 500.0 + amount, 500.0 - amount])
-            self.assertEqual(p[7]["exact"]["50"], -1000.0)
+            self.assertEqual(p[7]["exact"]["50"], 1000.0)
 
     def test_small_cases(self):
         """The same surname with IBANs of their own; a rent paid with the deposit; tax-free rent in a category "none"; the first month
@@ -533,12 +533,12 @@ class ByHand(unittest.TestCase):
         w.tax["vat_lost"] = {"p1|l1": {"2026-04": "2026-08", "2026-05": "2026-08"}}
         p = w.returns()
         self.assertEqual([x["exact"]["81"] for x in p], [1000.0] * 5 + [0.0, 0.0, -1500.0] + [0.0] * 4)
-        self.assertEqual((p[7]["kz"]["81"], p[7]["kz"]["50"], p[7]["tax"]["81"], p[7]["kz"]["83"]), (-1500, -1500, -285.0, -285.0))
+        self.assertEqual((p[7]["kz"]["81"], p[7]["kz"]["50"], p[7]["tax"]["81"], p[7]["kz"]["83"]), (-1500, 1500, -285.0, -285.0))
         self.assertEqual([(x["by"], x["month"], x["net"], x["also"]) for x in p[7]["rows"]], [("lost", "2026-04", -500.0, "50"), ("lost", "2026-05", -1000.0, "50")])
         self.assertEqual([x["key"] for x in p[7]["rent"]["lost"]], ["2026-04", "2026-05"])
         w.pay(date(2026, 10, 12), 714.0, "Teilzahlung Rückstand")             # 595 for April, 119 for May
         self.assertEqual(w.net(), [1000.0] * 5 + [0.0, 0.0, -1500.0, 0.0, 600.0, 0.0, 0.0])
-        self.assertEqual(w.net(kz="50"), [0.0] * 7 + [-1500.0] + [0.0] * 4)
+        self.assertEqual(w.net(kz="50"), [0.0] * 7 + [1500.0] + [0.0] * 4)
         # taken back in Kontor: as it was, the payment is April's and May's
         w.tax["vat_lost"] = {}
         self.assertEqual(w.net(), [1000.0] * 5 + [0.0] * 7)
@@ -553,7 +553,7 @@ class ByHand(unittest.TestCase):
             w.pay(date(2026, m, 3), 1190.0, "Miete")
         p = w.returns()
         self.assertEqual([x["exact"]["81"] for x in p], [1000.0, 0.0] + [1000.0] * 10)
-        self.assertEqual((p[1]["exact"]["50"], [x["by"] for x in p[1]["rows"]]), (-1000.0, ["rent", "lost"]))
+        self.assertEqual((p[1]["exact"]["50"], [x["by"] for x in p[1]["rows"]]), (1000.0, ["rent", "lost"]))
         self.assertEqual([x["rent"]["tenants"][0]["diff"] for x in p], [0.0, 1190.0] + [0.0] * 10)
 
     def test_exempt_rent_not_paid(self):
@@ -942,11 +942,11 @@ class RandomWorlds(unittest.TestCase):
                                 want[t, kz] = want.get((t, kz), 0) + d
                         if w_ is not None and w_ <= now and k <= now and soll(k) and kz != "48":
                             d = net_in(up_to(w_)) - net
-                            want[w_, "50"] = want.get((w_, "50"), 0) + d
+                            want[w_, "50"] = want.get((w_, "50"), 0) - d
                 for t, p in got.items():
                     for kz in ("81", "86", "48", "50"):
                         self.assertAlmostEqual(p["exact"][kz], want.get((t, kz), 0) / 100, 2, "%s Kz %s" % (p["key"], kz))
-                        self.assertAlmostEqual(p["exact"][kz], sum(x["net"] for x in p["rows"] if (x["kz"] if kz != "50" else x.get("also")) == kz), 2)
+                        self.assertAlmostEqual(p["exact"][kz], sum(x["net"] for x in p["rows"] if (x["kz"] if kz != "50" else x.get("also")) == kz) * (-1 if kz == "50" else 1), 2)
                     for x in p["rows"]:
                         if x["kz"] != "66":
                             self.assertAlmostEqual(x["amount"], x["net"] + x["vat"], 2)

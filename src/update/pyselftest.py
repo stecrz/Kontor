@@ -32,7 +32,7 @@ def parts() -> None:
         import einvoice_read, receipts, report, rules, safety, security_names, service, service_charges, standby, storage, table_text, tax, tls_cert, update_guard, updates, valuation, compare, receipt_rules, examples
         import warehouse
         import kept
-        import web_reader, web_search, webauthn, devices, qr, vat, vat_rent
+        import web_reader, web_search, webauthn, devices, qr, vat, vat_form, vat_rent
         import quick_find
         import accounting, accounting_files, open_items, skr, statement, figures
 

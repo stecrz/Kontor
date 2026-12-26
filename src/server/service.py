@@ -454,7 +454,7 @@ def _vat_return(app: "App", area_id: str, year: int) -> dict:
     import vat as vat_mod
     sett = vat_mod.settings(app.config, area_id)
     if sett is None:
-        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year)}
+        return {"year": year, "settings": None, "periods": [], "rates": [], "not_converted": [], "form": vat_mod.form(year, (app.config.get("tax") or {}).get("vat_forms"))}
     st = app.config.get("tax") or {}
     rows, fx = tax_rows(app, area_id)
     invoices, einvoices, papers = _vat_invoices(app)
@@ -463,6 +463,7 @@ def _vat_return(app: "App", area_id: str, year: int) -> dict:
     args = (sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
     beside = vat_beside(app)
     got = vat_mod.build_vat(rows, year, *args, rent, einvoices, backed, beside)
+    got["form"] = vat_mod.form(year, st.get("vat_forms"))
     moved = [p for p in got["periods"] if p["state"] == "changed"]
     if rent is not None and rent.items and moved:          # filed by the payments, the leases read since: said why it moved
         by_paid = {p["key"]: p["changed"] for p in vat_mod.build_vat(rows, year, *args, None, einvoices, beside=beside)["periods"]}
@@ -471,6 +472,27 @@ def _vat_return(app: "App", area_id: str, year: int) -> dict:
     got["receipts"] = any(t.id in invoices for t, _, _ in rows)          # (its invoices are kept in Kontor: a missing one is said on the overview)
     got["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]       # (in no figure: named)
     return got
+
+
+def read_vat_form(app: "App", data: Any) -> dict:
+    """The ministry's form of the VAT return, read from its PDF (base64) on this Mac: {"year", "lines", "known": Kontor holds that
+    year's itself}. Nothing is kept here -- the page saves the lines with the settings (tax.vat_forms), the file is let go."""
+    import vat as vat_mod
+    import vat_form
+    try:
+        raw = base64.b64decode(str(data or ""), validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError(tr("s_dateiinhalt_unlesbar"))
+    if not raw.startswith(b"%PDF"):
+        raise ValueError(tr("s_ustf_form"))
+    try:
+        got = vat_form.read(app.page_layout(raw))
+    except receipt_text.TextUnavailable as e:
+        raise ValueError(str(e))
+    except vat_form.Unfit as e:
+        raise ValueError(tr("s_ustf_kz") % e.kz if e.kz else tr("s_ustf_form" if e.code == "form" else "s_ustf_zeilen"))
+    log.info("VAT form of %d read from the ministry's PDF", got["year"])
+    return {"ok": True, **got, "known": got["year"] in vat_mod.FORMS}
 
 
 def reminders_of(app: "App", at_mac: bool = True) -> dict:
@@ -6958,7 +6980,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/rules/today", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
-                       "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete", "/api/accounting/arrange",      # (its own files; a PDF is not read there)
+                       "/api/accounting/upload", "/api/accounting/update", "/api/accounting/delete", "/api/accounting/arrange", "/api/vat/form",      # (its own files; a PDF is not read there)
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update", "/api/receipts/auto",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
                        "/api/categories/undo", "/api/categories/conflicts", "/api/categories/rules", "/api/properties", "/api/properties/calculate", "/api/investments", "/api/deadlines",
@@ -10363,7 +10385,7 @@ def make_handler(app: App):
                 return self._json(401, {"error": tr("s_nicht_angemeldet")})
             try:
                 body = {} if u.path == "/api/history/mm-import" else self._body(
-                    65536 if before else MAX_UPLOAD if u.path == "/api/receipts/upload" else MAX_SPEECH if u.path in ("/api/assistant/transcribe", "/api/assistant/attach", "/api/accounting/upload")
+                    65536 if before else MAX_UPLOAD if u.path == "/api/receipts/upload" else MAX_SPEECH if u.path in ("/api/assistant/transcribe", "/api/assistant/attach", "/api/accounting/upload", "/api/vat/form")
                     else MAX_RESTORE if u.path in ("/api/backup/restore", "/api/assistant/memory/import") else MAX_BODY)
             except (ValueError, json.JSONDecodeError) as e:
                 return self._json(400, {"error": tr("s_ungueltige_anfrage_s") % e})
@@ -11371,6 +11393,8 @@ def make_handler(app: App):
                 return self._investments(body, mac)
             if path == "/api/deadlines":
                 return self._json(*deadlines_change(app, body))
+            if path == "/api/vat/form":
+                return self._json(200, read_vat_form(app, body.get("file")))
             if path.startswith("/api/accounting/"):
                 return self._buchhaltung(path, body)
             if path == "/api/warehouse":

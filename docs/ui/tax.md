@@ -84,11 +84,16 @@ day (in the settings; never in a settings package, nor replaced by one); after a
 
 ## tax.vatform — Formular und ELSTER
 Above the numbers: "Formular <year>" = the official form (Vordruckmuster USt 1 A, published by the BMF for each year) whose lines
-and field names the table uses – the year's own, checked against ELSTER's "Anleitung zur Umsatzsteuer-Voranmeldung" of that
-year (vat.FORMS: 2023 to 2027); a year without its own (a new one not yet entered) uses the newest known, marked "ungeprüft" (tooltip: which).
-A line the year's Anleitung does not name (from 2026: Kz 39, 83, 50, 37 – taken from 2025) carries "ungeprüft" by its name (tooltip:
-from which form) – to be compared in ELSTER. "In ELSTER öffnen ↗" opens ELSTER's form for the return in the
+and field names the table uses – the year's own (vat.FORMS: 2023 to 2025 checked against ELSTER's "Anleitung", 2026 and 2027 on
+the form itself), or one you read in from the ministry's PDF; a year without either uses the newest known, marked "ungeprüft"
+(tooltip: which). A line taken from another year carries "ungeprüft" by its name – to be compared in ELSTER. "In ELSTER öffnen ↗" opens ELSTER's form for the return in the
 user's browser (outside Kontor; Kontor itself never connects to ELSTER – no sending, no ERiC, no remote control of the portal).
+
+## tax.vatformnew — Formular fehlt noch
+Only in a year Kontor holds no form for: lines and names are the last known form's, the amounts and numbers still hold. "Beim BMF
+suchen ↗" opens the ministry's site in the user's browser (it publishes the form around the end of December; Kontor never fetches
+it). "PDF einlesen" reads on the Mac which line each number stands on and keeps only that; refused, with the number named, where a
+number is missing, stands twice or its row says something else. A later version of Kontor with the form replaces what was read.
 
 ## tax.vatkz — Kennzahlen der Voranmeldung
 The figures of the period opened, by ELSTER's numbers (Kennzahl), in the order of the form from its top (Zeile = its line on the
@@ -98,8 +103,8 @@ tax deduction (§ 4 Nr. 8–29 UStG, e.g. a flat let for living), 66 = input tax
 refund); only where not 0: 73 = base of a plot bought with the option where the buyer owes the tax (§ 13b Abs. 2 Nr. 3 UStG),
 74 = the tax on it (19 % of Kz 73 in whole euros), 67 = the same deducted as input tax (§ 15 Abs. 1 S. 1 Nr. 4 UStG – assumed fully
 deductible, as with the option), 50 = of the taxable sales above, the base lowered as uncollectible (§ 17 Abs. 2 Nr. 1; only a reduction,
-negative as in the lines above – the sign is Kontor's reading, the Anleitung names none), 37 = of the input tax above, the part
-lowered as uncollectible, 39 = the special prepayment of the permanent extension, deducted (the year's
+entered as a positive amount, while the line above holds it with its minus: ELSTER takes nothing negative here), 37 = of the input tax above, the part
+lowered as uncollectible, positive too, 39 = the special prepayment of the permanent extension, deducted (the year's
 last return). 81, 86, 48, 73, 50 in whole euros (the cents cut off, as ELSTER takes them), the rest to the cent. Eintragen = the
 value as typed in ELSTER (a click copies it and selects the next number, so the form is filled from the top: return copies it; a
 copied one shows ✓ until another period or area is opened); Steuer = the tax ELSTER works out on 81 (19 %) and 86 (7 %) – at the

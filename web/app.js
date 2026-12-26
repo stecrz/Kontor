@@ -346,7 +346,7 @@ const H = {
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   erechnung: t('h_erechnung'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_vfe: t('h_steuer_vfe'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_vfe: t('h_steuer_vfe'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), ustf: t('h_ustf'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   steuer_aus: t('h_steuer_aus'), aus_nach_anteilen: t('h_aus_nach_anteilen'), aus_geld: t('h_aus_geld'), aus_entnahmen: t('h_aus_entnahmen'), aus_g_gewinn: t('h_aus_g_gewinn'), aus_g_schon: t('h_aus_g_schon'), aus_g_steuer: t('h_aus_g_steuer'), aus_b_gewinn: t('h_aus_b_gewinn'), aus_b_hebesatz: t('h_aus_b_hebesatz'), aus_b_messbetrag: t('h_aus_b_messbetrag'), aus_b_anrechnung: t('h_aus_b_anrechnung'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_basis: t('h_rr_basis'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
@@ -520,7 +520,7 @@ Object.assign(HELP_AT, {iy: 'properties-account', iy_result: 'properties-account
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
   erechnung: 'e-invoices',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_vfe: 'setup-loans', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_vfe: 'setup-loans', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', ust_rechnung: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_ust_zahlung: 'tax-vat', ustf: 'tax-vat', steuer_ust_miete: 'tax-vat-rent', steuer_ust_ausfall: 'tax-vat-rent', steuer_paket: 'tax-package', steuer_form: 'tax-form', steuer_hausgeld: 'tax-form', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 for (const k of ['dwh_schluessel', 'dwh_datensatz', 'dwh_region', 'dwh_warten', 'dwh_grenze', 'dwh_gesellschaften', 'dwh_zaehlt']) HELP_AT[k] = 'warehouse';
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
@@ -7511,6 +7511,8 @@ async function steuerUst(box, r) {
     + (cur.state === 'changed' ? `<div class="banner small warn">${t(cur.by_rent ? 'ust_geaendert_miete' : 'ust_geaendert', cur.changed.join(', '))}</div>` : '')
     + (r.form ? `<div class="ust-form small" data-ex="tax.vatform">${t('ust_formular', fm.year)}${fm.checked ? '' : ` <span class="pill warn" title="${esc(t('ust_ungeprueft_tip', r.year, fm.year))}">${t('ust_ungeprueft')}</span>`}`
       + ` · <a href="${esc(fm.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('ust_elster_tip'))}">${t('ust_elster')} ↗</a></div>` : '')
+    + (r.form && !fm.checked && r.year > fm.year ? `<div class="banner small warn" data-ex="tax.vatformnew">${t('ustf_fehlt', r.year, fm.year)}<div class="actions"><a class="small" href="${esc(fm.ministry)}" target="_blank" rel="noopener noreferrer" title="${esc(t('ustf_bmf_tip', r.year))}">${t('ustf_bmf')} ↗</a>`
+      + `${S.STATUS.read_only || OFFLINE.mode ? '' : `<input type="file" id="ustf-file" accept=".pdf,application/pdf" hidden aria-label="${esc(t('ustf_einlesen'))}"><button id="ustf-pick" class="small secondary" title="${esc(t('ustf_einlesen_tip'))}">${t('ustf_einlesen')}</button>`}${hq('ustf')}</div><div id="ustf-fe" class="findings"></div></div>` : '')
     + `<div class="wrap auto" data-ex="tax.vatkz"><table class="plain ust-kz"><thead><tr><th>${t('ust_kennzahl')}</th><th class="num ust-x">${t('ust_zeile')}</th><th>${t('ust_feld')}</th><th class="num">${t('ust_eintragen')}</th><th class="num ust-x">${t('ust_steuer')}</th></tr></thead><tbody>`
     + nums.map(kz => { const l = ln(kz), tx = kz === '81' || kz === '86' ? cur.tax[kz] : null, done = S.vatCopied.done.has(kz);
       return `<tr class="${kz === '83' ? 'sum' : ''}${done ? ' done' : ''}"><td class="mono">${kz}</td><td class="num mono ust-x">${l ? l.line : ''}</td>`
@@ -7526,6 +7528,11 @@ async function steuerUst(box, r) {
         : `<tr><td class="nowrap">${FD(x.day)}${x.by === 'invoice' || x.by === 'einvoice' ? `<div class="small muted">${t(x.by === 'invoice' ? 'ust_by_invoice' : 'ust_by_einvoice')}</div>` : x.by === 'advance' || x.by === 'refund' ? `<div class="small muted">${t(x.by === 'refund' ? 'ust_by_refund' : 'ust_by_advance')}</div>` : x.by === 'text' || x.by === 'svz' ? `<div class="small muted">${t('ust_by_text', FD(x.date))}</div>` : x.by === '17' ? `<div class="small muted">${t('ust_by_17')}</div>` : x.kz === '66' ? `<div class="small"><span class="pill warn">${t(x.no_invoice ? 'ust_by_ohne_re' : 'ust_by_ohne')}</span></div>` : ''}</td>`
         + `<td>${esc(x.name)}<div class="small muted">${x.path ? esc(CP(x.path)) + ' · ' : ''}${x.mark ? `<span title="${esc(t('ust_eigen_tip'))}">${vatChoice(x.mark)}</span>${x.einvoice ? ' · ' : ''}` : ''}${x.einvoice ? `<span data-ex="tax.vateinvoice">${vatEr(x.einvoice, x.rate)}</span>` : x.mark ? '' : vatRate(x.rate)}${x.also ? ' · ' + t('ust_kz') + ' ' + x.also : ''}</div><div class="small muted ust-m">${t('ust_kz')} ${x.kz} · ${t('ust_steuer_m', F(x.vat))}</div></td><td class="mono ust-x">${x.kz}</td><td class="num${x.amount < 0 ? ' neg' : ''}">${F(x.amount)}</td><td class="num ust-x">${F(x.vat)}</td></tr>`).join('')
       + `</tbody></table></div></details>` : '');
+  const fp = $('#ustf-pick', box), ff = $('#ustf-file', box);
+  if (fp) { fp.addEventListener('click', () => ff.click());
+    ff.addEventListener('change', async () => { const f = ff.files[0]; ff.value = ''; if (!f) return;
+      fp.disabled = true;
+      try { await vatFormRead(f, box); } finally { fp.disabled = false; } }); }
   const ba = $('.ust-bare', box); if (ba) ba.addEventListener('click', ev => { ev.preventDefault(); txPanel(t('ust_ohne_rechnung_titel', vatLabel(cur.key)), {ids: cur.rows.filter(x => x.no_invoice).map(x => x.id)}); });
   $$('.ust-p', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.vatPeriod = a.dataset.k; steuerUst(box, r); }));
   $$('.ust-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
@@ -7547,6 +7554,22 @@ async function steuerUst(box, r) {
     lose(x, off ? '' : x.at).finally(() => { b.disabled = false; }); }));
   const fb = $('#ust-filed', box); if (fb) fb.addEventListener('click', () => { fb.disabled = true; mark(true).finally(() => { fb.disabled = false; }); });
   const ub = $('#ust-undo', box); if (ub) ub.addEventListener('click', () => { ub.disabled = true; mark(false).finally(() => { ub.disabled = false; }); });
+}
+// the ministry's form of a year Kontor does not hold yet: its PDF read on the Mac, its lines kept with the settings
+async function vatFormRead(f, box) {
+  const auth = AUTH.n;
+  if (f.size > 15 * 1024 * 1024) { toast(t('bu_zu_gross', f.name, 15), 6000); return; }
+  toast(t('lade') + f.name + ELL, 60000);
+  try {
+    const b64 = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result).split(',')[1] || ''); rd.onerror = rej; rd.readAsDataURL(f); });
+    if (auth !== AUTH.n) return;
+    const got = await api('/api/vat/form', {file: b64});
+    if (auth !== AUTH.n) return;
+    if (got.known) { toast(t('ustf_bekannt', got.year), 6000); return; }
+    const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {};
+    st.vat_forms = Object.assign({}, st.vat_forms, {[got.year]: got.lines});
+    if (await saveConfig(cfg, $('#ustf-fe', box), false, null, true, () => steuerUst(box))) toast(t('ustf_gelesen', got.year), 5000);
+  } catch (e) { if (auth !== AUTH.n || e.stale) return; toast(e.message, 9000); }
 }
 // Steuer → Anlage V: the lines of the form for letting (rental_form.py), an object at a time as the form is: each line in its order with
 // its line number and code, the figure in whole euros copied with a click, what it is made of below it; the owners' association's

@@ -1206,7 +1206,7 @@ def check_vat(t, run, rnd):
                     t.assertIn(row["kz"], ("81", "86", "48"), row)
                     sums[row["kz"]] += row["net"]
                     if row.get("also"):
-                        sums["50"] += row["net"]
+                        sums["50"] -= row["net"]
                     continue
                 t.assertNotIn(row["id"], seen, "a payment twice in %s" % y)
                 seen.add(row["id"])
@@ -1223,7 +1223,7 @@ def check_vat(t, run, rnd):
                 lowers = (row["vat"] if row["kz"] == "66" else row["net"]) < 0          # (Kz 50/37: only a reduction, of a taxable sale or of input tax)
                 t.assertEqual(row.get("also"), ("37" if row["kz"] == "66" else "50") if row["mark"] == "17u" and row["kz"] in ("81", "86", "66") and lowers else None, row)
                 if row.get("also"):
-                    sums[row["also"]] += row["vat"] if row["kz"] == "66" else row["net"]
+                    sums[row["also"]] -= row["vat"] if row["kz"] == "66" else row["net"]
             for n, v in sums.items():
                 t.assertLess(abs(v - ex[n]), 0.006, (p["key"], n, v, ex[n]))
         t.assertFalse(seen & matched, "a payment of a lease counted by itself too")

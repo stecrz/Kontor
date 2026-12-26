@@ -21647,6 +21647,51 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_vat_form_read_from_its_pdf(self):
+        """Steuer → Umsatzsteuer in a year whose form Kontor does not hold: said above the numbers, with the ministry's site and a
+        button that reads its PDF -- a file that is none and a form with a number gone change nothing and say why; the right one
+        gives the lines, kept with the settings, and the note is gone, at the iPhone's width too."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import vat
+        from vat_sheet import ROWS, lines, sheet
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        app.config.setdefault("tax", {})["vat"] = {F.uid("ga"): {"mode": "monthly", "basis": "soll", "extension": False}}
+        old = {y: f for y, f in vat.FORMS.items() if y < 2026}
+        given, kept = {"doc": None}, lambda: (app.config["tax"].get("vat_forms") or {})
+        try:
+            with mock.patch.object(vat, "FORMS", old), mock.patch.object(app, "page_layout", lambda data: given["doc"], create=True), sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                pg.evaluate("location.hash = '#tax/vat'"); pg.wait_for_selector("#st-vat .ust-kz"); quiet(pg)
+                note = '[data-ex="tax.vatformnew"]'
+                self.assertIn("Das Formular 2026 fehlt in Kontor noch. Zeilen und Namen stammen aus dem Formular 2025", pg.inner_text(note))
+                self.assertEqual(pg.get_attribute(note + " a", "href"), vat.MINISTRY_URL)
+                line = "[...document.querySelectorAll('.ust-kz tbody tr')].map(r => r.cells[0].textContent + ':' + r.cells[1].textContent)"
+                self.assertIn("83:50", pg.evaluate(line))
+                give = lambda data=b"%PDF-1.7 Beispiel": pg.set_input_files("#ustf-file", {"name": "Vordruck.pdf", "mimeType": "application/pdf", "buffer": data})
+                says = lambda text: until(pg, "document.querySelector('#toast').textContent.includes(%s)" % json.dumps(text))
+                give(b"kein PDF"); says("Das ist nicht das Formular")
+                given["doc"] = sheet(2026, [tuple("" if x == "50" else x for x in r) for r in ROWS])
+                give(); says("Kennzahl 50 steht im neuen Formular nicht mehr dort")
+                self.assertEqual(kept(), {}); self.assertTrue(pg.query_selector(note))
+                pg.set_viewport_size({"width": 390, "height": 844}); quiet(pg)
+                self.assertTrue(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                pg.set_viewport_size({"width": 1440, "height": 900}); quiet(pg)
+                given["doc"] = sheet(2026, first=15, per_page=16)
+                give(); stored(pg, lambda: kept() == {"2026": {k: lines(first=15)[k] for k in vat.KZ}})
+                until(pg, "!document.querySelector('%s') && document.querySelector('.ust-form')" % note.replace("'", ""))
+                self.assertIn("83:%d" % lines(first=15)["83"], pg.evaluate(line)); self.assertNotIn("ungeprüft", pg.inner_text(".ust-form"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_vat_by_the_leases(self):
         """Steuer → Umsatzsteuer with Soll and leases: per tenant what is agreed, paid and missing (the name leads to the lease); rent
         overdue for long proposed as uncollectible, the rest folded -- given up with a click it lowers the return (Kz 81 and 50) and
@@ -21694,8 +21739,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.click('[data-ex="tax.vatlost"] .ust-lose')
                 stored(pg, lambda: lost() == {"o1|l2": {"2026-05": "2026-10"}})
                 until(pg, "document.querySelector('.ust-keep')")
-                self.assertEqual((per(9)["kz"]["81"], per(9)["kz"]["50"]), (7983, -1000))
-                self.assertEqual(pg.get_attribute('#st-vat button.ust-copy[data-kz="50"]', "data-v"), "-1000")
+                self.assertEqual((per(9)["kz"]["81"], per(9)["kz"]["50"]), (7983, 1000))
+                self.assertEqual(pg.get_attribute('#st-vat button.ust-copy[data-kz="50"]', "data-v"), "1000")
                 pg.evaluate("document.querySelector('details.ust-rows[data-keep=\"ust-rows\"]').open = true")
                 self.assertIn("Mai 2026 · uneinbringlich · 19 % · Kz 50", pg.inner_text('[data-ex="tax.vatrows"]'))
                 self.assertIn("Feinkost Beispiel GmbH", pg.inner_text('[data-ex="tax.vatrows"]'))
@@ -22249,6 +22294,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
         ga = F.uid("ga")
         app.config.setdefault("tax", {})["vat"] = {ga: {"mode": "monthly", "basis": "soll", "extension": False}}
+        # (Kontor holds every line of its forms checked: here four of them as taken from another year, to see them marked)
+        took = mock.patch.dict(V.FORMS, {2026: {**V.FORMS[2026], "assumed": {"from": 2025, "kz": ("39", "83", "50", "37")}}})
+        took.start(); self.addCleanup(took.stop)
         form = V.form(2026)
         try:
             with sync_playwright() as p:

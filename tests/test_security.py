@@ -1751,8 +1751,9 @@ class NothingGoesOut(unittest.TestCase):
              # sealed reader; www.googleapis.com only names the right asked for (its "scope"), nothing connects to it
              "warehouse.py": {"oauth2.googleapis.com", "bigquery.googleapis.com", "www.googleapis.com"},
              # named only: ELSTER's form of the VAT return, a link the tax page shows -- opened by you in your browser, Kontor never
-             # connects to it (vat.ELSTER_URL; nothing in vat.py opens a connection)
-             "vat.py": {"www.elster.de"}, "rental_form.py": {"www.elster.de"}}
+             # connects to it (vat.ELSTER_URL; nothing in vat.py opens a connection) -- and the ministry's site, where the form of a
+             # new year is found (vat.MINISTRY_URL): you load its PDF there yourself
+             "vat.py": {"www.elster.de", "www.bundesfinanzministerium.de"}, "rental_form.py": {"www.elster.de"}}
     NAMES_ONLY = {"schemas.openxmlformats.org", "purl.oclc.org", "www.apple.com",
                   "www.w3.org", "purl.org", "ns.adobe.com", "www.aiim.org"}      # ... and names of file formats (never opened)
     # other programs started by their name (all of macOS or Apple's tools, git for an update of a clone)
@@ -1811,6 +1812,7 @@ class NothingGoesOut(unittest.TestCase):
         self.assertEqual(security_names.HOST, "api.openfigi.com")
         import vat                                                       # ELSTER: only a link, on https, to its form -- vat.py imports nothing that connects
         self.assertEqual(vat.ELSTER_URL, "https://www.elster.de/eportal/formulare-leistungen/alleformulare/ustvaeru")
+        self.assertEqual(vat.MINISTRY_URL, "https://www.bundesfinanzministerium.de/Web/DE/Themen/Steuern/Steuerarten/steuerarten.html")
         used = {m.split(".")[0] for n in ast.walk(self.trees["vat.py"]) for m in ([a.name for a in n.names] if isinstance(n, ast.Import) else
                                                                                 [n.module or ""] if isinstance(n, ast.ImportFrom) else [])}
         self.assertEqual(used & {"urllib", "http", "socket", "ssl", "subprocess", "netlog", "web_reader", "web_search"}, set())

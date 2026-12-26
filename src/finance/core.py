@@ -555,7 +555,7 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     return changed
 
 
-KEPT_TAX = ("year_of", "year_rules", "penalty_of", "vat_filed", "vat_of", "vat_lost", "hoa")      # tax settings of your own payments: never in a package, kept on import
+KEPT_TAX = ("year_of", "year_rules", "penalty_of", "vat_filed", "vat_of", "vat_lost", "vat_forms", "hoa")      # tax settings of your own payments: never in a package, kept on import
 KEPT_TAX += ("partner_of", "distribution", "profit", "trade")      # ... and yours of what an area can pay out (distributions.py)
 _LOST_MONTH = "(?:19|20|21)[0-9]{2}-(?:0[1-9]|1[0-2])"
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
@@ -604,9 +604,12 @@ def _clean_vat(st: dict) -> None:
     """The VAT return's settings (vat.py) as Kontor reads them: per area its mode, basis (from a month on: since) and extension; per
     category its side and rate; per payment its own (vat_of); per lease the claims you gave up as uncollectible (vat_lost: the
     property's and the lease's id -> the month of the rent, or "s" and the first month of a statement's period -> the month it was
-    given up in); per area and period the figures you marked filed (the numbers always shown needed, the others where given) --
+    given up in); per area and period the figures you marked filed (the numbers always shown needed, the others where given); per year
+    the lines of a form you read in yourself (vat_forms) --
     anything else is dropped."""
-    from vat import CHOICES, KZ, KZ_SHOWN, MARKS, settings as vat_settings
+    from vat import CHOICES, KZ, KZ_SHOWN, MARKS, own_forms, settings as vat_settings
+    if "vat_forms" in st:
+        st["vat_forms"] = {str(y): lines for y, lines in own_forms(st["vat_forms"]).items()}
     if "vat" in st:
         read = {str(k)[:80]: vat_settings({"tax": {"vat": {str(k): v}}}, str(k)) for k, v in st["vat"].items()} if isinstance(st["vat"], dict) else {}
         st["vat"] = {k: v for k, v in read.items() if v is not None}

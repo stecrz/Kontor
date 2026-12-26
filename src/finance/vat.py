@@ -31,11 +31,13 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
   nennt (das Jahr der Zahlung oder das nächste), sonst dem der Zahlung -- in Kz 39 der letzten Voranmeldung des Jahres.
 * Berichtigung nach § 17 UStG (je Zahlung, tax.vat_of: "17"; "17u": wegen Uneinbringlichkeit, § 17 Abs. 2 Nr. 1): im Monat der
   Zahlung (Abs. 1 Satz 7: wann sich die Bemessungsgrundlage ändert), nie im Monat, den der Zweck nennt, oder dem einer Rechnung;
-  uneinbringlich zusätzlich in Kz 50 (Umsatz) bzw. Kz 37 (Vorsteuer) -- beide in den Zeilen darüber schon enthalten.
+  uneinbringlich zusätzlich in Kz 50 (Umsatz) bzw. Kz 37 (Vorsteuer) -- beide in den Zeilen darüber schon enthalten, dort mit
+  Minus; hier als Minderung, also positiv (ELSTER nimmt in beiden nichts Negatives an).
 * Je Zahlung lässt sich auch Satz und Seite wählen (tax.vat_of, einer der CHOICES) oder "ohne" -- statt dem ihrer Kategorie; eine
   Zahlung ohne Kategorie zählt so gekennzeichnet mit.
 * Das Formular des Jahres (FORMS): Zeile und Name jeder Kennzahl, wie das amtliche Vordruckmuster sie nennt -- nur Daten, ein
-  neues Formular ist ein neuer Eintrag; ein Jahr ohne eigenen Eintrag: der neueste, "ungeprüft".
+  neues Formular ist ein neuer Eintrag. Ein Jahr ohne Eintrag: das vom Nutzer aus dem PDF des BMF eingelesene (tax.vat_forms,
+  gelesen von vat_form.py), sonst das neueste bekannte, "ungeprüft".
 """
 from __future__ import annotations
 
@@ -105,8 +107,8 @@ _OTHER_2023 = {"50": "Sonstige Angaben: Minderung der Bemessungsgrundlage",
 # names -- 48, Vorsteuer 66 and 67, Verrechnung --, the ranges it names in the order of its numbers -- 81, 86, 87, 35; 46, 73, 84 --;
 # between Kz 69 and Verrechnung five lines: the sum, 39 and 83 (ELSTER's help on the extension: lines 48 and 49 in 2023), 50, 37.
 # From 2025 every line from 12 on one further down (the Kleinunternehmer's date in line 12: Verrechnung 52 -> 53, Vorsteuer 37 ->
-# 38); 2026 as 2025 in every line its Anleitung names -- it names none from line 48 on, so 39, 83, 50 and 37 are 2025's
-# ("assumed": each marked "ungeprüft" until checked); 2027 as 2026, word for word where it names a line.)
+# 38). 2026 and 2027: every line read off the form itself, the ministry's Vordruckmuster USt 1 A.
+# "assumed": lines taken from another year -- each marked "ungeprüft" until checked; none at present.)
 FORMS: Dict[int, dict] = {
     2023: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2023 (help_ustva_2023)",
            "lines": _lines(_OTHER_2023, k81=12, k86=13, k48=22, k73=30, k74=30, k66=37, k67=40, k39=48, k83=49, k50=50, k37=51)},
@@ -114,30 +116,41 @@ FORMS: Dict[int, dict] = {
            "lines": _lines(k81=12, k86=13, k48=22, k73=30, k74=30, k66=37, k67=40, k39=48, k83=49, k50=50, k37=51)},
     2025: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2025 (help_ustva_2025)",
            "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52)},
-    2026: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2026 (help_ustva_2026)",
-           "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52),
-           "assumed": {"from": 2025, "kz": ("39", "83", "50", "37")}},
-    2027: {"checked": True, "source": "ELSTER, Anleitung zur Umsatzsteuer-Voranmeldung 2027 (help_ustva_2027)",
-           "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52),
-           "assumed": {"from": 2025, "kz": ("39", "83", "50", "37")}},
+    2026: {"checked": True, "source": "BMF, Vordruckmuster USt 1 A 2026 (29.12.2025, III C 3 - S 7344/00039/007/036)",
+           "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52)},
+    2027: {"checked": True, "source": "BMF, Vordruckmuster USt 1 A 2027 (18.12.2026, III C 3 - S 7344/00039/008/033)",
+           "lines": _lines(k81=13, k86=14, k48=23, k73=31, k74=31, k66=38, k67=41, k39=49, k83=50, k50=51, k37=52)},
 }
+MINISTRY_URL = "https://www.bundesfinanzministerium.de/Web/DE/Themen/Steuern/Steuerarten/steuerarten.html"      # where the ministry's PDF of a form is found (opened in your browser)
 # ELSTER's form (opened in your browser by a link -- Kontor itself never connects to ELSTER)
 ELSTER_URL = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/ustvaeru"
 
 
-def form(year: int) -> dict:
-    """The form of the year: {"year": the form's year, "checked": whether it is the year's own (else the newest one, "ungeprüft"),
+def own_forms(got: Any) -> Dict[int, Dict[str, int]]:
+    """The forms you gave Kontor yourself (tax.vat_forms: year -> {number: line}) -- only whole ones, of years Kontor has none for."""
+    out = {}
+    for y, lines in (got.items() if isinstance(got, dict) else ()):
+        if re.fullmatch(r"20[0-9]{2}", str(y)) and int(y) not in FORMS and isinstance(lines, dict) and set(lines) == set(KZ) \
+                and all(type(n) is int and 1 <= n <= 200 for n in lines.values()):
+            out[int(y)] = {kz: lines[kz] for kz in KZ}
+    return out
+
+
+def form(year: int, given: Any = None) -> dict:
+    """The form of the year (given: tax.vat_forms -- those you read in yourself, for years Kontor holds none of):
+    {"year": the form's year, "checked": whether it is the year's own (else the newest one, "ungeprüft"), "ministry": where to find it,
     "lines": {number: {"line", "name", "checked" (that line checked against the year's own source), "from" (where not: the year
     it is taken from)}}, "order": the numbers by their line (as you fill it in from the top), "url"}."""
-    own = year in FORMS
-    y = year if own else max(FORMS) if FORMS else year
-    f = FORMS.get(y) or {"lines": {}}
+    forms = {**{y: {"checked": True, "lines": _lines(**{"k" + kz: n for kz, n in ln.items()})} for y, ln in own_forms(given).items()}, **FORMS}
+    own = year in forms
+    y = year if own else max((y for y in forms if y in FORMS or y < year), default=year)
+    f = forms.get(y) or {"lines": {}}
     took = f.get("assumed") or {}
     ok = own and bool(f.get("checked"))
     lines = {kz: dict({"line": n, "name": name, "checked": ok and kz not in took.get("kz", ())},
                       **({"from": took["from"]} if kz in took.get("kz", ()) else {})) for kz, (n, name) in f["lines"].items()}
     order = sorted(KZ, key=lambda kz: (kz not in lines, lines[kz]["line"] if kz in lines else 0, KZ.index(kz)))
-    return {"year": y, "checked": own and bool(f.get("checked")), "lines": lines, "order": order, "url": ELSTER_URL}
+    return {"year": y, "checked": own and bool(f.get("checked")), "lines": lines, "order": order, "url": ELSTER_URL, "ministry": MINISTRY_URL}
 
 
 def settings(config: dict, area_id: str) -> Optional[dict]:
@@ -693,7 +706,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         lowers = (row["vat"] if row["kz"] == "66" else row["net"]) < 0
         if mark == "17u" and row["kz"] in ("81", "86", "66") and lowers:       # (only a reduction, of a taxable sale or of input tax)
             row["also"] = "37" if row["kz"] == "66" else "50"
-            per[k]["exact"][row["also"]] += row["vat"] if row["kz"] == "66" else row["net"]
+            per[k]["exact"][row["also"]] -= row["vat"] if row["kz"] == "66" else row["net"]
         per[k]["rows"].append(row)
         if rent is not None and out and row["kz"] in ("81", "86", "48") and not mark and t.id not in rent.by_day and soll_in(date.fromisoformat(row["day"])) and rent.rental(path):
             per[k]["by_payment"] += 1                         # (a rent no lease in Kontor explains)
@@ -704,7 +717,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
             for row in rent.rows.get(m, ()):
                 per[k]["exact"][row["kz"]] += row["net"]
                 if row.get("also"):
-                    per[k]["exact"][row["also"]] += row["net"]
+                    per[k]["exact"][row["also"]] -= row["net"]
                 per[k]["rows"].append(row)
     out_periods = []
     for k, first, last in plan:
@@ -718,6 +731,8 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         due = due_day(last, sett["extension"])
         mine = (filed or {}).get(k) if isinstance(filed, dict) else None
         was = mine.get("kz") if isinstance(mine, dict) and isinstance(mine.get("kz"), dict) else None
+        if was is not None:                                # (marked filed by a Kontor that still showed these two with a minus: the same figure)
+            was = {n: abs(v) if n in ("50", "37") else v for n, v in was.items()}
         changed = [n for n in KZ if was is not None and abs(float(was.get(n) or 0) - kz[n]) > 0.004]
         state = ("changed" if changed else "filed") if was is not None else "running" if today <= last else \
             "before" if k not in used and (first_paid is None or last < first_paid) else "overdue" if today > due else "open"

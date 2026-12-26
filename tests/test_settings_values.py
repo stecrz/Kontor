@@ -35,6 +35,7 @@ import assistant as A                 # noqa: E402
 import categorize                     # noqa: E402
 import realestate                     # noqa: E402
 import service                        # noqa: E402
+import vat                            # noqa: E402
 from service import App               # noqa: E402
 from test_data_worlds import PASSWORD, Running, at_night, finite, get_requests  # noqa: E402
 
@@ -497,6 +498,8 @@ class Found(unittest.TestCase):
                  lambda c: c["tax"]["distribution"] == {"C": {"reserve": 5.0}}),
                 ("tax.profit", lambda c: c["tax"].__setitem__("profit", {"A": 3, "B": {"2025": {"profit": "6"}}, "C": {"2025": {"profit": -7, "paid": -1}, "x": {}}}),
                  lambda c: c["tax"]["profit"] == {"C": {"2025": {"profit": -7.0}}}),
+                ("tax.vat_forms", lambda c: c["tax"].__setitem__("vat_forms", {"2031": {k: 13 + i for i, k in enumerate(vat.KZ)}, "2032": {"81": 13}, "2033": 7, "2026": {k: 1 for k in vat.KZ}, "x": {}}),
+                 lambda c: c["tax"]["vat_forms"] == {"2031": {k: 13 + i for i, k in enumerate(vat.KZ)}}),
                 ("tax.trade", lambda c: c["tax"].__setitem__("trade", {"A": 3, "B": {"2025": {"profit": "6"}}, "C": {"2025": {"profit": -7, "multiplier": -1, "base": 5}, "x": {}}}),
                  lambda c: c["tax"]["trade"] == {"C": {"2025": {"profit": -7.0, "base": 5.0}}}),
                 ("tax.partner_of", lambda c: c["tax"].__setitem__("partner_of", {"A": "x", "5": ["x"], "6": "Anna", "7": " "}), lambda c: c["tax"]["partner_of"] == {"6": "Anna"}),
