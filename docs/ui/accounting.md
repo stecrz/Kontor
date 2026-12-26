@@ -1,9 +1,9 @@
 # accounting — Buchhaltung
-The bookkeeping files of the companies (every active area that is not private): trial balance (SuSa, Summen- und Saldenliste),
+The right part of the page Steuer & Buchhaltung (its tabs right of the thin line; the left ones: tax). The bookkeeping files of the companies (every active area that is not private): trial balance (SuSa, Summen- und Saldenliste),
 short-term income statement (BWA) and statement of values (Wertenachweis) as the accountant hands them out – CSV, Excel or PDF, one
 company and one period per file. Kontor reads them at the Mac, keeps them encrypted, and checks them against themselves; nothing here
-changes MoneyMoney or, so far, any other figure in Kontor. Tabs: "Dateien" (the list per company; one opened shows that file,
-"‹ Alle Dateien" leads back) and "Bilanz und GuV" (both out of a company's trial balance). Amounts in €; a balance is marked S (Soll, debit) or H (Haben, credit) as the accountant writes it. No figure is ever
+changes MoneyMoney or, so far, any other figure in Kontor. Tabs: "Bilanz und GuV" (both out of a company's trial balance), "Kennzahlen"
+and "Dateien" (the list per company; one opened shows that file, "‹ Alle Dateien" leads back). The company chosen is the one of the tax tabs, too. Amounts in €; a balance is marked S (Soll, debit) or H (Haben, credit) as the accountant writes it. No figure is ever
 guessed: a line that is not certain is counted nowhere until the user confirms or enters it.
 
 ## accounting.files — Dateien

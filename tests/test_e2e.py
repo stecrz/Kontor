@@ -10101,7 +10101,7 @@ class BrowserTest(unittest.TestCase):
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_uebersicht_gbr.png"), full_page=True)
                 pg.click("#bereich-seg button:nth-child(1)"); pg.wait_for_timeout(300)
                 for tab in ("balance", "cashflow", "planning", "properties", "tax", "accounting", "transactions", "bookings", "categories", "accounts", "settings", "help"):
-                    pg.click("#nav a[href='#%s']" % tab); pg.wait_for_timeout(400)
+                    pg.click("#nav a[href='#%s']" % tab if tab != "accounting" else ".tabs button[data-next='#accounting']"); pg.wait_for_timeout(400)          # (accounting: a tab of Steuer & Buchhaltung)
                     self.assertTrue(pg.query_selector("#main").inner_html().strip(), tab)
                     self.assertTrue(tab == "help" or pg.query_selector("#page-title .page-hq[data-tip]"), tab)          # beside every title: what the page does
                     if shots: pg.screenshot(path=os.path.join(shots, "ui_%s.png" % tab), full_page=(tab in ("accounts", "settings", "tax", "planning", "help", "balance")))

@@ -2190,6 +2190,13 @@ anhängen – nie löschen.
   latente Steuern im Substanzwert (Hinweis in der Herleitung), Pensionen, normalisiertes Working Capital, Abschläge für Minderheit
   oder fehlende Handelbarkeit, die Haftsumme eines Kommanditisten (§ 171 HGB – die Rechtsform sagt nicht, wer er ist; Hinweis in
   der Hilfe). In der Demo rechnet die UG so. (umgesetzt in 3.18.336)
+- **Steuer und Buchhaltung ein Menüpunkt** (Nutzer, 2026-12-26: „Steuer und Buchhaltung liegt ja schon nah beisammen“): Ein eigener
+  Menüpunkt für die Buchhaltung ist abgelehnt. Umsetzung: „Steuer & Buchhaltung“ mit einer Reiterleiste – Steuerübersicht (vorher
+  „Auswertung“, neben der BWA zweideutig), Anlage V, Umsatzsteuer, Ausschüttung, Steuerberater, nach einem Strich Bilanz und GuV,
+  Kennzahlen, Dateien; die gewählte Gesellschaft gilt in allen Reitern. Symbol: ein Taschenrechner statt des ausgefüllten Rechtecks
+  (Steuer) und der Tabelle (Buchhaltung). Selbst entschieden (zurückzunehmen auf Wunsch): beide Wörter im Namen, weil „Buchhaltung“
+  allein die private Steuer verschweigt und „Steuer“ allein Bilanz und Kennzahlen; eine Reiterleiste statt zweier Ebenen (ein Klick
+  weniger); die Marke „Alpha“ dort kurz als „α“, damit der Name in eine Zeile passt. (umgesetzt in dieser Version)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Basiszinssatz von selbst holen** (für Verzugszinsen in Mahnungen): Er ändert sich zum 1. Januar und 1. Juli; heute steht er als Tabelle im
@@ -2380,7 +2387,7 @@ Fertig, wenn
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten
 Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehbaren Firmenwert, der anteilig ins Privatvermögen
 fließt; die Bilanz stimmt mit der des Steuerberaters überein.
-Die Dateien gibt es (Seite Buchhaltung, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
+Die Dateien gibt es (Steuer & Buchhaltung → Dateien, `accounting.py`): SuSa, BWA und Wertenachweis je Gesellschaft und Zeitraum als CSV, Excel oder
 PDF, verschlüsselt, geprüft an sich selbst; was nicht sicher gelesen ist, zählt erst nach dem Klick. Daraus Bilanz und GuV
 (`statement.py`): jedes Konto nach SKR03/SKR04 oder wie der Nutzer sagt an seinem Posten, jede Abweichung der Bilanzsumme mit Grund.
 Kennzahlen (`figures.py`): Umsatz, Rohertrag, EBITDA, Ergebnis, Liquidität, Working Capital, Nettofinanzschulden, Eigenkapital – mit
