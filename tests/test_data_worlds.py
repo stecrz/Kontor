@@ -2234,7 +2234,7 @@ def tool_calls(w, ds):
            ("list_accounts", {}), ("get_rules", {}), ("get_categories", {}), ("get_categories", {"text": D.LONG_WORD}), ("get_uncategorized", {}),
            ("get_auto_bookings", {}), ("get_real_estate", {}), ("get_real_estate", {"year": year}), ("get_planning", {}), ("get_tax", {}),
            ("get_deadlines", {}), ("get_deadlines", {"from": now, "to": now}), ("get_deadlines", {"text": D.LONG_WORD}),
-           ("get_company_books", {}),
+           ("get_company_books", {}), ("get_vat", {}), ("get_distribution", {}), ("get_actions", {}), ("get_actions", {"text": D.LONG_WORD}), ("get_actions", {"from": before, "to": now}),
            ("search_help", {"query": "Fremdwährung"}), ("search_help", {"query": D.LONG_WORD}), ("get_current_page", {}),
            ("read_kontor_files", {}), ("read_kontor_files", {"find": "Anteilswertanpassung"}), ("read_kontor_files", {"find": D.LONG_WORD}),
            ("read_kontor_files", {"find": '"', "in": "src"}), ("read_kontor_files", {"file": "rules.py", "line": 1}),
@@ -2252,6 +2252,8 @@ def tool_calls(w, ds):
                 ("get_cashflow", {"area": n, "group_by": "year", "detail": "rows"}), ("get_cashflow", {"area": n, "from": dec, "to": jan, "group_by": "month"}),
                 ("get_cashflow", {"area": n, "with_plan": True}), ("get_changes", {"area": n, "against": "year_before"}),
                 ("get_net_worth_drivers", {"area": n}), ("get_planning", {"area": n}), ("get_tax", {"area": n, "year": year}),
+                ("get_vat", {"area": n, "period": year}), ("get_vat", {"area": n, "period": now}), ("get_vat", {"area": n, "period": year + "-Q1"}),
+                ("get_distribution", {"area": n}), ("get_distribution", {"area": n, "year": str(w.today.year - 1)}),
                 ("get_company_books", {"company": n}), ("get_company_books", {"company": n, "period": "last_12_months", "accounts_of": "other_expense"}),
                 ("get_uncategorized", {"area": n, "year": year}), ("get_deadlines", {"area": n}), ("list_accounts", {"area": n}), ("search_transactions", {"area": n})]
     for a in accs[:60]:                  # by name alone (several of one name: the tool asks for the path)
