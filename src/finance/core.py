@@ -2111,8 +2111,8 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
                   read: Optional[Tuple[Dict[str, List[Tuple[int, Tx]]], Set[int]]] = None) -> List[dict]:
     """Jahresvergleich Kalkulation (Soll) gegen MoneyMoney (Ist): Miete, Kosten, Zinsen, Restschuld. An account kept in another
     currency is in none of them (Kontor does not convert): its bookings are left out, a linked loan account of that kind leaves
-    the remaining debt unknown (None) -- "foreign" names these accounts per year. read: bookings_by_category, for several
-    properties."""
+    the remaining debt unknown (None) -- "foreign" names these accounts per year. Rent and costs without the VAT in them where the
+    area files a return ("net"), as the calculation reckons them. read: bookings_by_category, for several properties."""
     from report import foreign_currency          # imported here (as positions_overview does)
     fx = {u for u, a in ledger.accounts.items() if foreign_currency(a)}
     cat = norm_cat(im.get("category") or "").lower()
@@ -2138,6 +2138,8 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
             if any(w in t.text.lower() for w in cost_words):
                 got.setdefault(t.booking_date.year, []).append(t.amount)
         ends[u] = ledger.month_end_balances(u, [(y, 12) for y in years if y < today.year])
+    area = str(im.get("area") or "")
+    net = bool(area) and vat.settings(config, area) is not None
     is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no cost
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)
@@ -2159,10 +2161,11 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
             if t.account_uuid in fx:
                 left.add(ledger.accounts[t.account_uuid].name)
                 continue
+            amount = vat.net_of(t.amount, vat.rate_in(config, area, t, full, t.amount > 0)) if net else t.amount
             if t.amount > 0:
-                miete += t.amount
+                miete += amount
             else:
-                kosten += t.amount
+                kosten += amount
         zins = zins_cat
         rest = 0.0
         for ln, u in loans.items():
@@ -2178,7 +2181,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
                     # the debt as the calculation counts it: what is owed, above zero (the loan accounts stand below zero)
                     "remaining_debt_target": soll["remaining_debt"],
                     "remaining_debt_actual": round(-rest, 2) if loans and not any(u in fx for u in loans.values()) else None,
-                    "foreign": sorted(left)})
+                    "foreign": sorted(left), "net": net})
     return out
 
 
@@ -2773,6 +2776,12 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         log.exception("Company values failed")
         werte = {}
     property_accounts(ledger, config, datasets, bereiche, steuer, objekte, immo_res, anlagen, immobilien, today)
+    try:                                             # the VAT in the rows of a property: the planning, whose calculation is net
+        tx_of = {t.id: t for t in ledger.txs}
+        for bid, b in datasets.items():
+            vat.in_property_rows(config, str(bid), b.get("cashflow") or {}, tx_of.get)
+    except Exception:  # pragma: no cover
+        log.exception("VAT in the properties' rows failed")
     try:                                             # what MoneyMoney has that no investment names yet, and each one's setup
         lose = investments.loose(ledger, config, bereiche, roles)
         investments.setup(anlagen, config, lose, categories)

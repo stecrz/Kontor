@@ -1105,9 +1105,10 @@ class Walk:
         # Investitionen in whatever state the path left them (an account of no investment, one not set up, a tab of a property):
         # every control explained by a tooltip or a "?" -- as the tour asks of its one state (3.18.284: the buttons beside an
         # account of no investment had none)
-        if self.js("location.hash.startsWith('#properties') && !document.querySelector('#main .loading')"):
+        # -- and Buchhaltung (3.18.374: the company to choose had none, red in every tour since)
+        if self.js("/^#(properties|accounting)/.test(location.hash) && !document.querySelector('#main .loading')"):
             for x in self.js(TT.EXPLAINED, [None, "#main"])["unexplained"][:4]:
-                self.problem("Investitionen: Bedienelement ohne Tooltip oder „?“: %s" % x)
+                self.problem("%s: Bedienelement ohne Tooltip oder „?“: %s" % ("Investitionen" if self.js("location.hash.startsWith('#properties')") else "Buchhaltung", x))
         # drawn: nothing left dimmed from a slow redraw of the same page, nor its note over it (route: unbusy)
         dim = self.js("[document.querySelector('#main').classList.contains('busy'), document.querySelectorAll('#main .loading.over').length]")
         if dim != [False, 0]:

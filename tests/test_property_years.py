@@ -265,8 +265,9 @@ class PropertyYears(unittest.TestCase):
 
     def test_vat_in_rent_and_costs(self):
         """An area that files a VAT return: with the VAT it paid on booked to the property, rent and costs stand without it and the
-        VAT in a row of its own, the result as in the tax overview; booked for the whole area only: with it, said with how much;
-        booked to the property but no return set up: with it, said."""
+        VAT in a row of its own, the result as in the tax overview; booked for the whole area only (one return for several
+        properties): net as well, that row with what came in, said with how much; no return set up: with it, said -- also where
+        only a lease says there is VAT in the rent."""
         def txs(where):
             return [(1, "kk", date(2025, 2, 1), 1190.0, {"cat": V + "Miete"}), (2, "kk", date(2025, 2, 5), -119.0, {"cat": V + "Reparatur"}),
                     (3, "kk", date(2025, 2, 6), -300.0, {"cat": V + "Grundsteuer"}), (4, "kk", date(2025, 4, 10), -100.0, {"cat": where, "name": "Finanzamt"})]
@@ -275,18 +276,21 @@ class PropertyYears(unittest.TestCase):
         c = W.year_table(acc)[(2025, "actual")]
         self.assertTrue(acc["net"])
         self.assertEqual((c["rent"], c["costs"], c["vat"], c["result"], c["paid"]), (1000.0, -400.0, 190.0 - 19.0 - 100.0, 671.0, 671.0))
-        self.assertFalse({"vat_gross", "vat_unset"} & set(self.hints(acc)))
+        self.assertFalse({"vat_general", "vat_unset"} & set(self.hints(acc)))
         # ... also where the area keeps one category for it and it was added to the property on its page
         same = self.years(txs("Umsatzsteuer"), dict(gbr(False, categories=["Umsatzsteuer"]), **vat))
         self.assertEqual((same["net"], W.year_table(same)[(2025, "actual")]), (True, c))
         acc = self.years(txs("Umsatzsteuer"), dict(gbr(False), **vat))
         c = W.year_table(acc)[(2025, "actual")]
-        self.assertEqual((acc["net"], c["rent"], c["costs"], c.get("vat", 0.0), c["result"]), (False, 1190.0, -419.0, 0.0, 771.0))
-        self.assertEqual((self.hints(acc)["vat_gross"], self.hints(acc)["general"]), ({"amount": 171.0}, {"amount": -100.0}))
+        self.assertEqual((acc["net"], c["rent"], c["costs"], c.get("vat", 0.0), c["result"]), (True, 1000.0, -400.0, 171.0, 771.0))
+        self.assertEqual((self.hints(acc)["vat_general"], self.hints(acc)["general"]), ({"amount": 171.0}, {"amount": -100.0}))
         acc = self.years(txs(V + "Umsatzsteuer"), gbr(False))
         c = W.year_table(acc)[(2025, "actual")]
         self.assertEqual((acc["net"], c["rent"], c["costs"], c["vat"], c["result"]), (False, 1190.0, -419.0, -100.0, 671.0))
         self.assertIn("vat_unset", self.hints(acc))
+        for kind, said in (("taxable", True), ("exempt", False)):
+            acc = self.years(txs("Umsatzsteuer")[:3], gbr(False, leases=[{"id": "w", "tenant": "Mieter", "start": "2025-01", "vat": kind}]))
+            self.assertEqual((acc["net"], "vat_unset" in self.hints(acc)), (False, said))
 
     def test_a_payment_counted_in_another_year(self):
         """January's rent paid in December, counted in January's year for the tax: the result follows, the cash stays where it was paid."""
