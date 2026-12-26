@@ -8,7 +8,9 @@ the night at 3:05 German time by GitHub's own schedule (Night). On GitHub a brow
 (Browsers: KONTOR_BROWSERS in both workflows, read by tests/conftest.py)."""
 import ast
 import glob
+import importlib.util
 import os
+import random
 import re
 import shlex
 import shutil
@@ -308,6 +310,152 @@ class PushJobs(unittest.TestCase):
         self.assertEqual(sorted(self.NIGHT_ONLY - night), [], "not run at night either")
 
 
+class SideBySide(unittest.TestCase):
+    """Every version's parts run four tests at a time (.github/side_by_side.py; one after the other the longest took 28 min); red
+    under that load is tried once more alone. A red test must never turn green that way unseen: tried with real runs of a small
+    file -- one of which only a subTest is red (pytest's own --last-failed forgets it), whose class cannot be set up or taken
+    down, whose process dies."""
+    PROBE = """import os
+import unittest
+
+BAD = os.environ.get("PROBE", "").split(",")
+LOAD = bool(os.environ.get("PYTEST_XDIST_WORKER"))
+
+
+class Sub(unittest.TestCase):
+    def test_sub(self):
+        for i in range(3):
+            with self.subTest(i):
+                self.assertFalse("sub" in BAD and i == 0)
+
+    def test_skipped_after(self):
+        with self.subTest("a"):
+            self.assertNotIn("after", BAD)
+        with self.subTest("b"):
+            self.skipTest("nothing here")
+
+
+class Plain(unittest.TestCase):
+    def test_plain(self):
+        self.assertNotIn("plain", BAD)
+
+    def test_load(self):
+        self.assertFalse("load" in BAD and LOAD)
+
+    def test_load_sub(self):
+        with self.subTest("x"):
+            self.assertFalse("load" in BAD and LOAD)
+
+    def test_dies(self):
+        if "dies" in BAD:
+            os._exit(3)
+
+
+class Up(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if "up" in BAD:
+            raise RuntimeError("up")
+
+    def test_up(self):
+        pass
+
+
+class Down(unittest.TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        if "down" in BAD:
+            raise RuntimeError("down")
+
+    def test_down(self):
+        pass
+
+
+class Many(unittest.TestCase):
+    pass
+
+
+for n in range(30):
+    setattr(Many, "test_many_%d" % n, lambda self: self.assertNotIn("many", BAD))
+"""
+
+    def setUp(self):
+        if importlib.util.find_spec("xdist") is None:
+            if os.environ.get("KONTOR_BROWSERS"):
+                self.fail("GitHub's runs need pytest-xdist (tests.yml, Tools)")
+            self.skipTest("pytest-xdist not installed")
+        self.dir = tempfile.mkdtemp(prefix="kontor-side-"); self.addCleanup(shutil.rmtree, self.dir, True)
+        with open(os.path.join(self.dir, "test_probe.py"), "w", encoding="utf-8") as f:
+            f.write(self.PROBE)
+
+    def run_it(self, bad="", *args):
+        env = dict(os.environ, PROBE=bad, KONTOR_CORES="2", PYTHONPATH=os.path.join(ROOT, "tests") + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        for name in ("KONTOR_BROWSERS", "PYTEST_XDIST_WORKER", "PYTEST_XDIST_WORKER_COUNT", "PYTEST_XDIST_TESTRUNUID", "KONTOR_RED"):
+            env.pop(name, None)                                    # (this test itself may run side by side with others)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "side_by_side.py"), "-p", "no:cacheprovider", "-p", "conftest"] +
+                           list(args or ["test_probe.py"]), cwd=self.dir, env=env, capture_output=True, text=True, timeout=120)
+        return r.returncode, re.findall(r"(?m)^::warning::.*?: (.+)$", r.stdout), r.stdout + r.stderr
+
+    def test_green(self):
+        self.assertEqual(self.run_it()[:2], (0, []))
+
+    def test_every_red_one_stays_red(self):
+        for bad, name in (("sub", "Sub::test_sub"), ("after", "Sub::test_skipped_after"), ("plain", "Plain::test_plain"),
+                          ("dies", "Plain::test_dies"), ("up", "Up::test_up"), ("down", "Down::test_down")):
+            with self.subTest(bad):
+                code, again, text = self.run_it(bad)
+                self.assertNotEqual(code, 0, text)
+                self.assertEqual(again, ["test_probe.py::" + name], text)
+        code, again, text = self.run_it("sub,load")                # one only under load, one for good: red
+        self.assertEqual((code, sorted(again)), (1, ["test_probe.py::Plain::test_load", "test_probe.py::Plain::test_load_sub", "test_probe.py::Sub::test_sub"]), text)
+
+    def test_red_only_under_load_is_named(self):
+        code, again, text = self.run_it("load")
+        self.assertEqual((code, sorted(again)), (0, ["test_probe.py::Plain::test_load", "test_probe.py::Plain::test_load_sub"]), text)
+
+    def test_what_a_second_run_cannot_clear_up_is_red_at_once(self):
+        code, again, text = self.run_it("many")
+        self.assertEqual((code, again), (1, []), text)
+        with open(os.path.join(self.dir, "test_broken.py"), "w", encoding="utf-8") as f:
+            f.write("import nothing_of_this_name\n")
+        for args in (["test_probe.py", "test_broken.py"], ["test_missing.py"], ["test_probe.py", "-k", "nothing_like_this"]):
+            code, again, text = self.run_it("", *args)
+            self.assertNotEqual(code, 0, text); self.assertEqual(again, [], text)
+
+    def test_each_core_begins_with_one_of_the_longest(self):
+        """conftest.spread: nothing lost, nothing twice, the rest in its order, a long test at the beginning of each core's run --
+        and the names are tests (a renamed one would wait again behind another)."""
+        import conftest
+        rnd = random.Random(7)
+        for _ in range(300):
+            cores, count, few = rnd.randint(1, 8), rnd.randint(0, 60), rnd.randint(0, 9)
+            long = rnd.sample(conftest.LONG, few)
+            names = ["tests/test_a.py::A::test_%d" % i for i in range(count)] + long; rnd.shuffle(names)
+            out = conftest.spread(names, cores)
+            self.assertEqual(sorted(out), sorted(names))
+            first = [x for x in conftest.LONG if x in long][:cores]
+            self.assertEqual([x for x in out if x not in first], [x for x in names if x not in first])
+            runs, left = [], list(out)
+            for i in range(cores):                                 # as xdist's worksteal hands them out at the start
+                n = len(left) // (cores - i); runs.append(left[:n]); left = left[n:]
+            self.assertEqual([x[0] for x in runs if x][:len(first)], first[:len([x for x in runs if x])], (cores, len(names)))
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--collect-only", *conftest.LONG],
+                           cwd=ROOT, capture_output=True, text=True, timeout=300, env=dict(os.environ, PYTEST_ADDOPTS=""))
+        self.assertEqual((r.returncode, sorted(x for x in r.stdout.splitlines() if "::" in x)), (0, sorted(conftest.LONG)), r.stdout[-2000:] + r.stderr[-2000:])
+
+    def test_the_order_reaches_the_cores(self):
+        with open(os.path.join(self.dir, "test_probe.py"), "w", encoding="utf-8") as f:
+            f.write("import os, unittest\n\n\nclass A(unittest.TestCase):\n    pass\n\n\nfor n in range(8):\n"
+                    "    def one(self, n=n):\n        with open('order-' + os.environ['PYTEST_XDIST_WORKER'], 'a') as f:\n            f.write('%d ' % n)\n"
+                    "    setattr(A, 'test_%d' % n, one)\n")
+        with open(os.path.join(self.dir, "longest.py"), "w", encoding="utf-8") as f:
+            f.write("import conftest\nconftest.LONG = ('test_probe.py::A::test_7', 'test_probe.py::A::test_3')\n")
+        code, again, text = self.run_it("", "-p", "longest", "test_probe.py")
+        self.assertEqual((code, again), (0, []), text)
+        begun = sorted(open(os.path.join(self.dir, x), encoding="utf-8").read().split()[0] for x in os.listdir(self.dir) if x.startswith("order-"))
+        self.assertEqual(begun, ["3", "7"], text)
+
+
 class Browsers(unittest.TestCase):
     """On GitHub a missing browser is an error: every browser test skips where playwright or Safari's engine is not there
     (right on a chat's machine) -- on GitHub that would be a green run that looked at no page. The workflows name the browsers
@@ -320,7 +468,7 @@ class Browsers(unittest.TestCase):
         # every part with Kontor's own Python installs both and has to have both; Apple's 3.9 (the starter) Chromium only
         self.assertIn("playwright install --with-deps chromium ${{ matrix.python == '3.15' && 'webkit' || '' }}", push)
         self.assertRegex(push, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.python == '3\.15' && 'chromium,webkit' \|\| 'chromium' \}\}$")
-        self.assertRegex(push, r"(?m)^        run: python -m pytest -q -rs ")
+        self.assertRegex(push, r"(?m)^        run: python \.github/side_by_side\.py \$\{\{ matrix\.tests \}\}")       # (pytest -q -rs in it: SideBySide)
         # the night: the jobs that install browsers (the click paths, the pages of the data worlds and of the large one, the sign-in on an added iPhone, the setup)
         self.assertIn("if: matrix.browsers", night); self.assertIn("playwright install --with-deps chromium webkit", night)
         self.assertRegex(night, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.browsers && 'chromium,webkit' \|\| '' \}\}$")

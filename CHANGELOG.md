@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.397 (2026-12-26 08:16)
+- Entwicklung: Die Tests jeder Version laufen auf GitHub je Teil vier nebeneinander – ein Fehler fällt nach rund zehn statt 28 Minuten auf, geprüft wird dasselbe
+
 ## 3.18.396 (2026-12-26 07:22)
 - Planung: Der laufende Monat steht neben dem Ist auch als Planspalte: gebucht und was noch kommt, nach jedem Abgleich von selbst neu. Alle Planzahlen rechnen ab dem erwarteten Monatsende.
 

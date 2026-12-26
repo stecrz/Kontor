@@ -5,11 +5,17 @@ Teil von `CLAUDE.md` (Aufbau). Neue Testdatei oder neuer Prüfbereich: hier eint
 ## Wo was läuft
 Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` je Version in wenigen Minuten,
 `nightly.yml` jede Nacht (GitHubs Zeitplan, 3:05 deutscher Zeit) stundenlang mit vielen Zufallsfällen. `test_workflows` hält beide fest (`PushJobs`, `NightJobs`, `Night`).
-- **GitHub, jeder Push** (`.github/workflows/tests.yml`, rund 9 min, für kleine und große Versionen gleich): Linux mit Kontors
+- **GitHub, jeder Push** (`.github/workflows/tests.yml`, rund 10 min, für kleine und große Versionen gleich): Linux mit Kontors
   eigenem Python, Chrome und Safari-Engine, in sechs Teilen nebeneinander – Seiten (`test_e2e`); Rundgang (`test_tour`);
   Datenwelten und Rechnen mit je Push 12 festen Zufallsfällen; Assistent und Gedächtnis; Updates, eigenes Python, PDF-Tabellen;
   Übrige mit Code-Checks (eine neue Testdatei landet dort von selbst; `PushJobs`: jede Datei genau einmal, die Klickpfade nur
-  nachts) –, dazu Python 3.9 nur für den Starter (`tests/test_python.py`); `--durations` nennt die langsamsten Tests. macOS:
+  nachts) –, dazu Python 3.9 nur für den Starter (`tests/test_python.py`); `--durations` nennt die langsamsten Tests. In jedem Teil
+  vier Tests zugleich (`.github/side_by_side.py`, pytest-xdist; nacheinander auf einem von vier Kernen waren die Teile auf bis zu
+  28 min gewachsen); rot unter der Last: noch einmal allein, erst rot auch dann ist rot, genannt als Warnung am Lauf. Welche rot
+  waren, schreibt `tests/conftest.py` auf (`KONTOR_RED`): pytests eigenes `--last-failed` vergisst einen Test, bei dem nur ein
+  `subTest` rot war – der zweite Lauf wäre grün, ohne ihn gesehen zu haben (`SideBySide` probiert es mit echten Läufen). Jeder Kern
+  beginnt mit einem der längsten Tests (`conftest.LONG`): Dauert ein neuer mehr als ein, zwei Minuten, dort eintragen – fehlt er, kostet
+  das nur Zeit. macOS:
   Apples Python, Swift-Helfer, Mac-App (bauen, Kontor darin laden, Mikrofon ohne Nachfrage; jede Seite in macOS' WebKit mit echtem
   Rechtsklick; die App selbst mit Menü, Tasten, Zwischenablage und Mausrad bedient), Abschirmung der Modelle (`tests/test_mac_model.py`: kein Netz außer der eigenen Socket-Datei; echtes llama.cpp),
   MoneyMoney-Brücke, Installation, Kontors eigenes Python (`tests/mac_python.py`: echt laden, falsche Prüfsumme, Quarantäne und

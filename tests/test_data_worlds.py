@@ -2924,11 +2924,23 @@ class Pages(unittest.TestCase):
         self.assertGreater(len(reached), 10, "too few pages: %s" % sorted(reached))
         self.assertEqual(problems, [], "\n".join(problems))
 
+    # every fixed world, in three tests: side by side on GitHub's four cores they take a third of the time (.github/side_by_side.py)
     def test_fixed_worlds(self):
+        self.fixed(0)
+
+    def test_fixed_worlds_second_third(self):
+        self.fixed(1)
+
+    def test_fixed_worlds_last_third(self):
+        self.fixed(2)
+
+    def fixed(self, third):
         with self.browsers() as p:
             b = p.chromium.launch()
             try:
                 for i, name in enumerate(D.FIXED):
+                    if i % 3 != third:
+                        continue
                     if name in NIGHT_PAGES and not at_night():
                         continue                    # (its figures, requests and tools on every push: Figures)
                     w = D.World(name)

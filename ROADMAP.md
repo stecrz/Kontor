@@ -691,6 +691,8 @@ anhängen – nie löschen.
   Der alte Workflow „Mac-App (Testzweig)“ (`ci-mac-app.yml`, Zweig `ci/mac-app`, gelöscht) ist ohne Belang: was er prüfte, steht im
   macOS-Teil von `tests.yml`; er steht nur noch wegen seiner alten Läufe in GitHubs Liste. (umgesetzt in 3.17.103; den Wecker darin ersetzt der
   nächste Punkt)
+  Mit den Tests wuchsen die Teile wieder, auf bis zu 28 min: In jedem lief ein Test nach dem anderen auf einem von vier Kernen. Jetzt
+  vier zugleich je Teil, ein roter noch einmal allein – geprüft wird dasselbe. (umgesetzt in 3.18.397)
 - **Nachtlauf nur über GitHubs Zeitplan, kein Wecker** (Nutzer, 2026-11-27): Die Uhrzeit wird im Zeitplan des Nachtlaufs
   eingestellt (3:05 Europe/Berlin, täglich); einen zusätzlichen Lauf, der als Wecker wartet und den Nachtlauf anstößt, will er
   nicht – „Quatsch“, zu umständlich. Startet GitHub ihn später oder lässt ihn aus (hier bis zu 9 h, Nov. 2026), ist das

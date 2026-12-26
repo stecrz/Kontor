@@ -20,7 +20,7 @@ else ok "Python (~/kontor-venv)" "FEHLT (siehe $LOG)"; fi
 if [ -x ~/kontor-venv/bin/python ]; then
   # Playwright in the version the machine already has: then its browsers (e.g. /opt/pw-browsers) fit without a download
   PWV="$(python3 -m pip show playwright 2>/dev/null | sed -n 's/^Version: //p')"
-  if VIRTUAL_ENV=~/kontor-venv try uv pip install -q pytest "playwright${PWV:+==$PWV}" cryptography pyflakes; then ok "pytest, playwright, pyflakes" "ok"
+  if VIRTUAL_ENV=~/kontor-venv try uv pip install -q pytest pytest-xdist "playwright${PWV:+==$PWV}" cryptography pyflakes; then ok "pytest, playwright, pyflakes" "ok"
   else ok "pytest, playwright, pyflakes" "FEHLT (siehe $LOG)"; fi
   # a wheel this Python's build cannot load (seen: only an abi3t one for an early 3.15): the last line before it, else the
   # tests of the MoneyMoney database fail with "only on the Mac"
