@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 
+STUCK = 900                                 # a test that takes longer (s; the longest: 6 min) says where it stands: else a run that hangs ends after 40 min without a word
 MANY = 25                                   # so many red are no matter of load: red at once, the second run would only take time
 
 
@@ -30,7 +31,7 @@ def red_ones(path):
 
 def main(args, cores=None):
     cores = cores or os.environ.get("KONTOR_CORES") or os.cpu_count() or 1
-    pytest = [sys.executable, "-m", "pytest", "-q", "-rs"]
+    pytest = [sys.executable, "-m", "pytest", "-q", "-rs", "-o", "faulthandler_timeout=%d" % STUCK]
     with tempfile.TemporaryDirectory(prefix="kontor-red-") as d:
         red = os.path.join(d, "red")
         code = subprocess.call(pytest + ["--durations=10", "-n", str(cores), "--dist", "worksteal"] + args, env=dict(os.environ, KONTOR_RED=red))

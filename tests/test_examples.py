@@ -123,7 +123,7 @@ class InTheDemo(T._AppBase):
     def test_only_there_and_without_a_model(self):
         self.login(); self.assertEqual(self.call("/api/assistant/example?id=wealth")[0], 403)
         self.assertNotIn("examples", self.call("/api/assistant/status")[1])
-        self.call("/api/lock", {}); self.csrf = None; self._demo()
+        self.call("/api/lock", {}); self.csrf = None; self._demo(); self.addCleanup(self.app.demo_box.end)
         st = self.call("/api/assistant/status")[1]
         self.assertEqual((st["examples"], st["ready"], st["settings"]["enabled"], st["dictation"]), (list(examples.IDS), False, True, False))
         for k in examples.IDS:
@@ -141,7 +141,7 @@ class Page(T._AppBase):
             from playwright.sync_api import sync_playwright
         except ImportError:
             self.skipTest("playwright fehlt")
-        self.login()
+        self.login(); self.addCleanup(lambda: self.app.demo_box.end())
         with sync_playwright() as p:
             b = p.chromium.launch()
             for size, dark in (((1400, 900), "light"), ((390, 844), "dark")):

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.425 (2026-12-26 17:03)
+- Entwicklung: Die Tests auf GitHub hängen nicht mehr an einer übrig gebliebenen Demo; ein hängender Test wird im Lauf genannt
+
 ## 3.18.424 (2026-12-26 16:18)
 - Entwicklung: Fahrplan bereinigt – nur noch wirklich Offenes, dazu was mit Termin gepflegt werden muss
 

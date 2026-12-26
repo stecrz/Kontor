@@ -324,6 +324,7 @@ class SideBySide(unittest.TestCase):
     file -- one of which only a subTest is red (pytest's own --last-failed forgets it), whose class cannot be set up or taken
     down, whose process dies."""
     PROBE = """import os
+import time
 import unittest
 
 BAD = os.environ.get("PROBE", "").split(",")
@@ -357,6 +358,10 @@ class Plain(unittest.TestCase):
     def test_dies(self):
         if "dies" in BAD:
             os._exit(3)
+
+    def test_hangs(self):
+        if "hangs" in BAD:
+            time.sleep(6)
 
 
 class Up(unittest.TestCase):
@@ -406,6 +411,13 @@ for n in range(30):
 
     def test_green(self):
         self.assertEqual(self.run_it()[:2], (0, []))
+
+    def test_one_that_hangs_is_named(self):
+        """Where it stands is in the run's text while it still hangs -- a run cut off after 40 minutes said nothing."""
+        code, again, text = self.run_it("hangs", "test_probe.py", "-o", "faulthandler_timeout=2")
+        self.assertEqual((code, again), (0, []), text); self.assertRegex(text, r"in test_hangs")
+        with open(os.path.join(ROOT, ".github", "side_by_side.py"), encoding="utf-8") as f:
+            self.assertIn('"faulthandler_timeout=%d" % STUCK', f.read())
 
     def test_every_red_one_stays_red(self):
         for bad, name in (("sub", "Sub::test_sub"), ("after", "Sub::test_skipped_after"), ("plain", "Plain::test_plain"),

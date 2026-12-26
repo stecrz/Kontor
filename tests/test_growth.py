@@ -45,6 +45,7 @@ WHOLE = {sorted, sum, min, max, any, all, list, tuple, set, frozenset, dict, Cou
 MOST = 2.6                                                          # the second doubling adds at most this many times the steps of the
                                                                     # first (as the data: 2; sorted: a little more; every pair: 4)
 FREE = 100_000                                                      # fewer steps than this for all of it: nobody waits for them
+WATCHES = ("kontor-demo", "kontor-mm-watch", "kontor-ai-idle", "kontor-ai-out")      # these only wait for something, as long as their Kontor (another test's) is there: a few steps now and then
 
 
 def steps(fn):
@@ -66,8 +67,10 @@ def steps(fn):
         """Until what was begun in the background is through (the cache on the disk ...): counted all of it or nothing, never as much
         as the machine happened to get done meanwhile."""
         for t in threading.enumerate():
-            if t.name.startswith("kontor-") and t is not threading.current_thread():
-                t.join(600)
+            if t.name.startswith("kontor-") and t.name not in WATCHES and t is not threading.current_thread():
+                t.join(300)
+                if t.is_alive():                                    # (said at once -- waited for before every count, it held a whole run up)
+                    raise AssertionError("%s does not end: something to wait for, or one more of WATCHES?" % t.name)
     settled()
     m.use_tool_id(TOOL, "steps")
     try:
@@ -377,6 +380,10 @@ class Growth(unittest.TestCase):
         self.assertTrue(100 <= once[100] <= 130 and 400 <= once[400] <= 430, once)
         self.assertTrue(400 <= steps(lambda: sorted(rows[400]))[1] <= 430)                  # (in one call of C: as many as it was given)
         self.assertEqual(steps(lambda: sorted(rows[400]))[0], rows[400])
+        gone = threading.Event(); self.addCleanup(gone.set)                                 # a demo another test left behind: not waited for
+        threading.Thread(target=gone.wait, name="kontor-demo", daemon=True).start()
+        since = time.monotonic(); steps(lambda: None)
+        self.assertLess(time.monotonic() - since, 60)
 
         def pairs(n):
             for _ in range(2_000_000 // 10):
