@@ -410,6 +410,24 @@ def vat_rents(app: "App", area_id: str) -> Any:
     return app.keep(("vat-rent", str(area_id)), make, LETTER_FILES)
 
 
+def actions(app: "App", more: List[dict]) -> List[dict]:
+    """What Kontor did (Protokoll -> Aktionen, journal.view) -- more: the assistant's changes, for whom it may show them; its lookups on the
+    internet are left out."""
+    accs = app.ledger.accounts if app.ledger is not None else {}
+    return journal.view(app.store, {u: (a.name, a.currency) for u, a in accs.items()}, [c for c in more if c.get("kind") != "web"])
+
+
+def vat_areas(app: "App") -> Dict[str, str]:
+    """{id: name} of the areas that file VAT returns (Konten & Regeln -> Steuer)."""
+    import vat as vat_mod
+    return {} if app.ledger is None else {str(b["id"]): b["name"] for b in bereiche_for(app.ledger, app.config) if vat_mod.settings(app.config, str(b["id"])) is not None}
+
+
+def partnerships(app: "App") -> Dict[str, str]:
+    """{id: name} of the areas a distribution can be worked out for: partnerships that let property, corporations."""
+    return {} if app.ledger is None else {str(b["id"]): b["name"] for b in bereiche_for(app.ledger, app.config) if area_form(b) in ("asset_partnership", "corporation")}
+
+
 def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
     """The VAT return of one area for each period of a year -- from its payments (tax.area_rows), your rates, its leases (by what they
     say, where the area is taxed by what was agreed: vat_rents), the invoice dates of its receipts that are invoices (the kind yours,
@@ -2865,6 +2883,9 @@ class App:
                     "companies": lambda: accounting_areas(self), "has_books": lambda: bool(self.books.entries()),
                     "books": lambda area, to="", span="": {"figures": (accounting_figures(self, area, to, span) or {}).get("now"), "beside": (accounting_beside(self, area, to) or {}).get("now"),
                                                            "statement": (accounting_statement(self, area, to) or {}).get("now")},
+                    "vat_areas": lambda: vat_areas(self), "vat": lambda area, year: vat_return(self, area, year),
+                    "partnerships": lambda: partnerships(self), "distribution": lambda area, year: distribution(self, area, year),
+                    "actions": lambda: actions(self, self._assistant.changes(False)),
                     "receipt_text": lambda data: receipt_text.text_of(data, self.store.data_dir),
                     "receipt_invoices": lambda data: receipt_text.invoices_of(data, self.store.data_dir),
                     "receipt_layout": lambda data: receipt_text.layout_of(data, self.store.data_dir),
@@ -9465,9 +9486,7 @@ def make_handler(app: App):
                     lines = netlog.lines(lines)
                 return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
             if path == "/api/actions":                       # what Kontor did (journal) -- with the assistant's changes for whom it may show them, without its lookups
-                accs = app.ledger.accounts if app.ledger is not None else {}
-                more = app.assistant.changes(self._trusted(s)) if self._assistant_ok(s) else []
-                return self._json(200, {"entries": journal.view(app.store, {u: (a.name, a.currency) for u, a in accs.items()}, [c for c in more if c.get("kind") != "web"])})
+                return self._json(200, {"entries": actions(app, app.assistant.changes(self._trusted(s)) if self._assistant_ok(s) else [])})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
             if path == "/api/find":                          # the quick search: transactions and receipts for what is typed (or those opened last)

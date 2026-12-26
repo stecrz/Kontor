@@ -140,6 +140,12 @@ BOOKING_KINDS = ("kind -- repayment, interest: of a loan, by its rule; value: a 
                  "balance on that day (all its bookings up to then, those waiting before it included -- so the amount is no share of "
                  "the value); mirror: a booking of another account, mirrored with the same amount (its text is the original's). ")
                                                    # (get_auto_bookings: what each kind is -- the model took a value adjustment's text for its amount)
+ASKED_FOR = {"get_vat": "vat_areas", "get_distribution": "partnerships"}      # a tool only some need: named to the model where its hook finds an area
+VAT_LINES = {"81": "sales at 19 % (line 81, net)", "86": "sales at 7 % (line 86, net)", "48": "tax-free sales such as rent (line 48)", "66": "input tax (line 66)",
+             "73": "reverse charge on a property bought (line 73, net)", "74": "tax on it (line 74)", "67": "input tax from it (line 67)", "39": "special prepayment (line 39)",
+             "50": "uncollectible, net (line 50)", "37": "input tax corrected (line 37)", "83": "to pay (line 83)"}
+ACTIONS = {"category": "category entered in MoneyMoney", "category_back": "category taken back in MoneyMoney", "booking": "booked by the booking rules into offline accounts",
+           "by_hand": "booking typed in by the user", "rule": "category rule changed", "anew": "this log was damaged and began anew", "assistant": "change on a card of the assistant"}
 WAITING_SHOWN = 30                                 # get_auto_bookings: waiting bookings per call (skip: the next ones)
 MAX_STEPS = 10                                     # tool rounds per question
 DRIVERS_DEPTH = 2                                  # get_net_worth_drivers follows participations that many areas down
@@ -3235,10 +3241,12 @@ class Assistant:
         conversation (it costs room otherwise), recall only with the memory on. In a small context (16k, a Mac with little memory) without the hints on their
         parameters (names, kinds and choices stay): about a fifth less, so that the question and the conversation keep their
         room; from 32k on in full -- and only there read_kontor_files (a piece of code takes up to a sixth of 16k, and the step
-        that answers would have no room left to think) and get_company_books without a file of a company to read."""
+        that answers would have no room left to think) and get_company_books without a file of a company to read. What only some have
+        (ASKED_FOR: an area that files VAT returns, a company with partners) only where there is one."""
         small = st["context"] < COMPACT_BELOW
         out = [{"type": "function", "function": {"name": t["name"], "description": t["text"], "parameters": _bare(t["params"]) if small else t["params"]}}
                for t in TOOLS if _allowed(t, st["rights"]) and (tables or t["name"] != "read_table") and (st.get("memory") or t["name"] != "recall")
+               and (t["name"] not in ASKED_FOR or self.hooks[ASKED_FOR[t["name"]]]())
                and not (small and (t["name"] == "read_kontor_files" or t["name"] == "get_company_books" and not self.hooks["has_books"]()))]
         if self._claude():                               # a question to Claude: named to the model only while the user has set it up
             out = [_with_claude(t) if t["function"]["name"] == "web_search" else t for t in out]
@@ -3897,6 +3905,137 @@ class Assistant:
                 "%s %s: %.2f" % (_as_data(r.get("no", "")), _as_data(" ".join(str(r.get("name") or r.get("people") or "").split())[:80]), r["v"]) for r in rows[:25])}
         out["note"] = ("from the company's own bookkeeping (loaded files), not from MoneyMoney: costs and debts negative in parts and beside_the_accounts; null: the files do not say it -- never estimate it. earned: for the "
                        "time from..as_of. result and tax are provisional until the year is closed. on_no_account: what MoneyMoney does not show, not in Kontor's net worth. Page %s" % tr("steuer_buchhaltung"))
+        return out
+
+    def _among(self, names: Dict[str, str], given: Any, ctx: dict, what: str) -> str:
+        """The id of the area a tool is about, among those it knows ({id: name}): by its name or a part only one has; nothing given: the
+        one on screen, else the only one there is."""
+        want = str(given or "").strip().lower()
+        if want:
+            hits = [k for k, v in names.items() if want in (v.lower(), k)] or [k for k, v in names.items() if want in v.lower()]
+        else:
+            hits = [ctx["area"]] if ctx.get("area") in names else list(names)
+        if len(hits) != 1:
+            raise ToolError("area: %s: %s" % (what, ", ".join(names.values()) or "none"))
+        return hits[0]
+
+    def t_get_vat(self, a: dict, ctx: dict) -> Any:
+        """The VAT returns of an area as its page has them (vat.build_vat): a year, each period with what is to pay -- or one period in
+        full: the lines of the form, the categories and tenants behind them, what is still to look at."""
+        names = self.hooks["vat_areas"]()
+        key = self._among(names, a.get("area"), ctx, "one that files VAT returns (switched on under %s -> %s)" % (tr("konten_regeln"), tr("steuer")))
+        today = str(self._ds().get("today") or date.today().isoformat())
+        want = str(a.get("period") or today[:4]).strip().upper()
+        if not re.fullmatch(r"20\d\d(-(0[1-9]|1[0-2]|Q[1-4]))?", want):
+            raise ToolError("period: YYYY, YYYY-MM or YYYY-Q1")
+        got = self.hooks["vat"](key, int(want[:4])) or {}
+        there = [p for p in got.get("periods") or [] if p["state"] != "before"]
+        of = lambda kz: {VAT_LINES[n]: _num(v) for n, v in kz.items() if v and n != "83"}
+        head = lambda p: {"period": p["key"], "due": p["due"], "state": p["state"], "to_pay": _num(p["kz"]["83"]),
+                          **({"filed_as": _num((p["filed"] or {}).get("83"))} if p["state"] == "changed" else {}), **({"filed_on": p["filed_at"]} if p["filed_at"] else {})}
+        sett = got.get("settings") or {}
+        out: Dict[str, Any] = {"area": names[key], "year": int(want[:4]), "taxed_by": "what was agreed (Soll)" if sett.get("basis") == "soll" else "what was received (Ist)",
+                               "files": sett.get("mode")}
+        if got.get("not_converted"):
+            out["not_included_other_currency"] = ["%s (%s)" % (x["account"], x["currency"]) for x in got["not_converted"]]
+        states = ("to_pay: line 83 -- negative: the tax office pays back. state: running (not over yet, so far), open (to file until due), overdue, filed, changed (filed_as: what was filed; the figures "
+                  "moved since). Kontor files nothing: the user enters the figures at ELSTER. Page %s -> %s" % (tr("steuer_buchhaltung"), tr("steuer_tab_ust")))
+        if len(want) == 4:
+            return {**out, "periods": [dict(head(p), **of({"66": p["kz"]["66"]}), vat_on_sales=_num(sum(p["tax"].values()) + p["kz"]["74"])) for p in there],
+                    "to_pay_together": _num(sum(p["kz"]["83"] for p in there)), "note": "one period in full: period YYYY-MM or YYYY-Q1. " + states}
+        month = "%s-%02d" % (want[:4], int(want[-1]) * 3) if "Q" in want else want
+        p = next((p for p in there if p["from"][:7] <= month <= p["to"][:7]), None)
+        if p is None or "Q" in want and p["key"] != want:
+            raise ToolError("No VAT return for %s. There are: %s" % (want, ", ".join(p["key"] for p in there) or "none"))
+        by: Dict[tuple, dict] = {}
+        for x in p["rows"]:
+            what = {"category": x["path"]} if x.get("path") else {"tenant": x["name"], **({"property": x["object"]} if x.get("object") else {})}
+            e = by.setdefault((x["kz"], *what.values()), {**what, "counts_as": VAT_LINES[x["kz"]], "net": 0.0, "vat": 0.0, "payments": 0})
+            e["net"] += x["net"]; e["vat"] += x["vat"]; e["payments"] += 1
+        rows = sorted(by.values(), key=lambda e: -abs(e["vat"] or e["net"]))
+        look = {"payments_without_category": p["uncategorized"], "input_tax_without_an_invoice": _num(p["no_invoice"]["vat"]) if p["no_invoice"]["count"] else 0,
+                "payments_that_do_not_fit_their_electronic_invoice": p["unfit"], "tax_the_user_owes_as_the_customer_not_in_the_figures": p["reverse"],
+                "input_tax_by_the_day_paid_no_invoice_date_known": p["no_date"]}
+        return {**out, **head(p), "from": p["from"], "to": p["to"], "lines": of(p["kz"]), "vat_on_sales": _num(sum(p["tax"].values()) + p["kz"]["74"]),
+                "behind_it": [dict(e, net=_num(e["net"]), vat=_num(e["vat"])) for e in rows[:40]], **({"behind_it_more": len(rows) - 40} if len(rows) > 40 else {}),
+                "to_look_at": {k: v for k, v in look.items() if v}, "note": "lines are net sales in whole euros and tax to the cent, as the form wants them. " + states}
+
+    def t_get_distribution(self, a: dict, ctx: dict) -> Any:
+        """What a company can pay out to its partners, as Steuer -> Ausschüttung has it (distributions.py): the partners' tax against the
+        money it can do without; a corporation's profit. Only a proposal: nothing is paid or booked."""
+        names = self.hooks["partnerships"]()
+        key = self._among(names, a.get("area"), ctx, "a partnership that lets property, or a corporation")
+        this = str(self._ds().get("today") or date.today().isoformat())[:4]
+        year = str(a.get("year") or this)
+        if not re.fullmatch(r"20\d\d", year):
+            raise ToolError("year: YYYY")
+        got = self.hooks["distribution"](key, int(year))
+        if not got:
+            raise ToolError("Kontor has no figures yet: MoneyMoney has not been read (setup not finished).")
+        m = got.get("money")
+        money = None if not m else {
+            "in_the_accounts_now": _num(m["cash"]), "loan_rates": _num(-sum(x["amount"] for x in m["rates"])), "planned_events": _num(-sum(x["amount"] for x in m["events"])),
+            "vat_owed": _num(-sum(x["amount"] for x in m["vat"])), "reserve_set_by_the_user": _num(-m["reserve"]), "can_be_spared": _num(m["available"]), "looks_ahead_until": m["until"],
+            **({"loans_without_a_known_rate": [str(x.get("name") or x.get("lbl") or "?") for x in m["no_rate"]]} if m["no_rate"] else {}),
+            **({"vat_unclear_not_subtracted": _num(sum(x["amount"] for x in m["vat_unpaid"]))} if m.get("vat_unpaid") else {})}
+        out: Dict[str, Any] = {"area": names[key], "year": int(year), "money": money}
+        end = "Rent to come and running costs are not counted; null: not known, never estimate it. Kontor pays and books nothing. Page %s -> %s" % (tr("steuer_buchhaltung"), tr("steuer_tab_aus"))
+        c = got.get("corporation")
+        if c is not None:
+            return {**out, "retained_profit_entered": _num(c["profit"]), "already_paid_out_of_it": _num(c["paid"]), "still_to_pay_out": None if c.get("later") else _num(c["open"]),
+                    **({"a_later_year_is_known": c["later"]} if c.get("later") else {}), "possible_now": None if c.get("later") else _num(c["gross"]), "money_is_the_limit": bool(c["short"]),
+                    "split": [{"who": {"you": "the user", "others": "the other shareholders", "all": "all shareholders"}[x["who"]], "gross": x["gross"], "tax_withheld": x["tax"], "solidarity_surcharge": x["surcharge"],
+                               "net": x["net"]} for x in c["rows"]],
+                    "note": "the profit is what the user entered from the annual accounts (null: not entered). " + end}
+        if not got.get("partners"):
+            return {**out, "partners": [], "note": "no partners entered for the area (%s -> %s), or no result in this year. " % (tr("konten_regeln"), tr("mod_areas")) + end}
+        return {**out, "result_for_tax": _num(got["result"]), **({"year_unfinished": True} if got.get("running") else {}), "tax_of_all": _num(got["tax"]), "taken_out": _num(got["taken"]),
+                "proposed_together": _num(got["payout"]), "tax_not_covered": _num(got["gap"]),
+                "partners": [{"name": p["name"] or "?", **({"the_user": True} if p.get("me") else {}), "percent": _num(p.get("percent")), "share_of_result": _num(p["amount"]), "tax_rate_percent": _num(p["rate"]),
+                              "tax": _num(p["tax"]), "taken_out": _num(p["taken"]), "proposed_now": _num(p["payout"]), "not_covered": _num(p["gap"])} for p in got["partners"]],
+                **({"taken_out_by_nobody_known": _num(got["unassigned"])} if got.get("unassigned") else {}), **({"still_open_from_the_year_before": _num(got["before"])} if got.get("before") else {}),
+                "note": "tax = share of the result x the partner's rate set at the area (null: no rate, then nothing is proposed); proposed by shares, so that each can pay their tax, less what they took out, at most "
+                        "what can be spared. " + end}
+
+    def t_get_actions(self, a: dict, ctx: dict) -> Any:
+        """What Kontor did (Protokoll -> Aktionen, journal.py): categories entered and taken back, bookings, category rules, the changes on
+        the assistant's cards -- the latest first, with what set each off."""
+        want = str(a.get("text") or "").lower().split()
+        for k in ("from", "to"):
+            if a.get(k) and not re.fullmatch(r"\d{4}-\d\d(-\d\d)?", str(a[k])):
+                raise ToolError("%s: YYYY-MM-DD or YYYY-MM" % k)
+        everything = self.hooks["actions"]()
+        day = lambda e: str(e.get("until") or e.get("time") or "")[:10]
+        kind = lambda e: str(e.get("change") if e.get("kind") == "assistant" else e.get("kind") or "")
+        told = lambda e: ACTIONS.get(e.get("kind"), ACTIONS["assistant"])
+        cells = lambda r: " ".join(str(c) for c in r) if isinstance(r, list) else " ".join(str(r.get(k) or "") for k in ("d", "n", "s", "account", "t")) if isinstance(r, dict) else str(r)
+        hay = lambda e: " ".join([told(e), kind(e), str(e.get("title") or ""), str(e.get("rule") or ""), str(e.get("to") or "")] + [cells(r) for r in e.get("rows") or []]).lower()
+        hits = [e for e in everything if (not a.get("from") or day(e) >= str(a["from"])) and (not a.get("to") or day(e)[:len(str(a["to"]))] <= str(a["to"])) and all(w in hay(e) for w in want)]
+        by = {"you": "the user's click", "auto": "the user's booking rules, by themselves (fully automatic, as the user set it)", "moved": "settings read from a file", "kontor": "Kontor"}
+
+        def line(e: dict) -> dict:
+            rows = [r for r in e.get("rows") or [] if not want or any(w in cells(r).lower() for w in want)] or e.get("rows") or []
+            if e.get("kind") == "assistant":
+                state = {"undone": "taken back", "open": "waiting"}.get(str(e.get("state") or ""))
+                return {"at": e.get("time"), "what": ACTIONS["assistant"], "title": _as_data(str(e.get("title") or "")[:160]), "set_off_by": by["you"], **({"now": state} if state else {}),
+                        **({"details": [_as_data(cells(r)[:160]) for r in rows[:6]]} if rows else {})}
+            return {"at": e.get("time"), **({"until": e["until"]} if e.get("until") else {}), "what": told(e),
+                    **({"category": e["title"]} if e.get("title") else {}), **({"now": e["to"] or "no category"} if e.get("kind") == "category_back" else {}),
+                    **({"change": e.get("what")} if e.get("kind") == "rule" else {}),
+                    "set_off_by": "the category rule %r the user confirmed" % e["rule"] if e.get("by") == "rule" else by.get(str(e.get("by")), "?"),
+                    **({"rule": e["rule"]} if e.get("rule") and e.get("by") != "rule" else {}), "transactions": e.get("n"), **({"sum": _num(e["sum"]), "currency": e.get("c", "EUR")} if e.get("sum") is not None else {}),
+                    **({"some_of_them": [{"date": r.get("d"), "name": r.get("n"), "amount": _num(r.get("s")), "account": r.get("account"), **({"text": r["t"]} if r.get("t") else {})} for r in rows[:6]]} if rows else {})}
+        skip = _whole(a.get("skip"), 0, 10 ** 6, 0)
+        out: Dict[str, Any] = {"actions": [], "matching": len(hits), "of": len(everything), "kept_since": day(everything[-1]) if everything else None,
+                               "note": "the newest first; only what Kontor did itself or after a click -- categories the user gave in MoneyMoney are not here. Page %s -> %s" % (tr("protokoll"), tr("log_aktionen"))}
+        room = ctx.get("room", MAX_RESULT) - 400 - len(json.dumps(out, ensure_ascii=False))
+        for i, e in enumerate(hits[skip:], skip):
+            x = line(e)
+            room -= len(json.dumps(x, ensure_ascii=False)) + 2
+            if room < 0 and i > skip:
+                out["more"] = "%d more: call again with skip %d" % (len(hits) - i, i)
+                break
+            out["actions"].append(x)
         return out
 
     def t_get_real_estate(self, a: dict, ctx: dict) -> Any:
@@ -8430,6 +8569,13 @@ TOOLS: List[dict] = [
     _tool("get_company_books", "figures", "read", "A company's bookkeeping from its loaded files (SuSa, BWA): revenue, gross profit, EBITDA, result; liquidity, working capital, net debt, equity; balance sheet, and what no bank account shows (stock, receivables, provisions, payables).",
           {"company": {"type": "string", "description": "Name; left out: on screen, else all in short"}, "month": {"type": "string", "description": "YYYY-MM the figures go up to; left out: the newest"},
            "period": {"type": "string", "enum": ["business_year", "month", "last_12_months"]}, "accounts_of": {"type": "string", "description": "An item (other_expense ...): also its accounts"}}),
+    _tool("get_vat", "figures", "read", "The VAT returns (Umsatzsteuer-Voranmeldung) of an area: per period what is to pay, due date, filed or not; one period in full: lines of the form and what is behind them.",
+          {"area": {"type": "string"}, "period": {"type": "string", "description": "YYYY (default: this year), or YYYY-MM / YYYY-Q1 in full"}}),
+    _tool("get_distribution", "figures", "read", "What a partnership or corporation can pay out to its partners: result, each one's tax, what they took out, the money it can do without, the proposal.",
+          {"area": {"type": "string"}, "year": {"type": "string", "description": "YYYY; default: this year"}}),
+    _tool("get_actions", "transactions", "read", "What Kontor did and what set it off: categories entered or taken back, bookings, rules, the assistant's changes -- e.g. who gave a transaction its category, what was booked today.",
+          {"text": {"type": "string", "description": "Only those with these words (name, category, rule, account)"}, "from": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM"},
+           "skip": {"type": "integer", "description": "Skip this many (more: the next ones)"}}),
     _tool("get_real_estate", "figures", "read", "The user's property calculations: purchase, equity, yields, cash flow, debt service, depreciation, IRR, remaining debt and value per year, against what was booked (result, tax, cash flow and wealth of each year).",
           {"property": {"type": "string", "description": "Name of one property (then with its years); left out: all, in short"},
            "year": {"type": "string", "description": "YYYY: only this year of the calculation"}}),
