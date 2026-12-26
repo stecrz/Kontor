@@ -174,15 +174,16 @@ Where a property calculation's loan has no row of its own for a kind (Zinsen, Ti
 unless other rows hold it since the loan owes: what another of the user's areas books against the loan (those rows name it), or
 the rows "Nach Kategorie" -- they name no loan, so they count only where it is clear whose rate they hold, never guessed. Clear:
 the loans whose kinds the same rows could hold (paying at least 80 % of the calculation's regular figure, the median of its first
-12 months -- an extra repayment is none) all owe since one month, and exactly one way explains best what those rows pay a month
-once the rates run (from the month after the payout, or the calculation's first closed month with one due): each loan's kinds one
+12 months -- an extra repayment is none) are taken together, also paid out in different months, and exactly one way explains best
+what those rows pay a month once the rates of all of them run (each from the month after its payout, or the calculation's first
+closed month with one due): each loan's kinds one
 by one or its whole rate under one kind (only where that kind pays its own figure and 80 % of the other's beside it), each rate
-once, what is held of a kind paid to 80 % -- beyond what the rows paid before the payout, unless the rates explain it closer with
+once, what is held of a kind paid to 80 % -- beyond what the rows paid before the first payout, unless the rates explain it closer with
 that ended then (commitment interest, a loan this one paid off). A kind the calculation shows as not due in its closed months (a
 grace period) is held by no such row; without those months, rows that began to pay more than a month after the payout are not
 clearly the loan's. A row by category whose rate moved into the loan's own rows (see planning.table.row) holds none.
 
-Not clear -- loans owing since different months, two ways as close, too many loans to try every way: the calculation plans the
+Not clear -- two ways as close (two loans with the same rate, one of them booked), too many loans to try every way: the calculation plans the
 kinds and the row by category goes on by its rule, so a rate may stand twice -- only with a line here, one per loan: "<loan> –
 <kinds>: … Geplant ist es aus der Kalkulation, vielleicht doppelt – enthält die Zeile es, stelle ihre Regel um (etwa auf
 „keine“)". The same line where the readings "paid before goes on" and "ended" differ, come within a fifth of the figures they

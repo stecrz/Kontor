@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.416 (2026-12-26 14:58)
+- Planung: Raten mehrerer Immobiliendarlehen, die über Kategorien laufen, werden auch bei verschiedenen Auszahlungsmonaten zugeordnet – seltener „vielleicht doppelt“
+
 ## 3.18.415 (2026-12-26 14:52)
 - Oberfläche: Der Hinweis auf eine neue Version erscheint beim nächsten Seitenwechsel statt über der offenen Seite
 - Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen danach nicht mehr über der Anmeldung

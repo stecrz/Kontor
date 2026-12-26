@@ -3689,7 +3689,7 @@ def _event_months(ev: dict, future: List[str]) -> List[str]:
 
 
 PAID_ELSEWHERE = 0.8        # the share of a calculation's figure that must show where it is booked for the rate to be held there
-FIT_STEPS = 30000           # ways _fit tries at most (very many loans owing since one month): beyond, nothing is matched -- and it is said
+FIT_STEPS = 30000           # ways _fit tries at most (very many loans whose rates the same rows could hold): beyond, nothing is matched -- and it is said
 
 
 def _paid_a_month(rows_: List[dict], months_: List[str]) -> float:
@@ -3776,10 +3776,9 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
        - by the rows by category, which name no loan -- only where it is clear whose rate they hold, never guessed. A kind the
          calculation shows as not due in any closed month since (a grace period) is held by none. Without the calculation's
          closed months, rows of a kind that began to pay more than a month after the loan owed are not clearly its. The loans
-         whose kinds such rows could hold (they pay PAID_ELSEWHERE of the figure) are taken together where they share rows;
-         loans owing since different months there are not clear. Owing since one month, _fit finds the way, for what those
-         rows pay a month once the rates run (from the month after the payout, or the calculation's first closed month with
-         one due) beyond what they paid before the payout -- unless the rates explain them closer with that ended then
+         whose kinds such rows could hold (they pay PAID_ELSEWHERE of the figure) are taken together where they share rows.
+         _fit finds the way, for what those rows pay a month once the rates of all of them run (each from the month after its
+         payout, or the calculation's first closed month with one due) beyond what they paid before the first payout -- unless the rates explain them closer with that ended then
          (commitment interest, a loan this one paid off). Two ways or both readings as close: not clear. Where the
          other reading holds other kinds and comes within a fifth of the figures they differ in, the closer counts, said.
        What is not clear is planned from the calculation -- perhaps beside the same rate in a row by category: said, never
@@ -3878,11 +3877,9 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
                 group[x] = joined
     for g in {frozenset(s) for s in group.values()}:
         members = sorted(g)
-        if len({owes_since[u] for u in members}) > 1:     # owing since different months: whose rate the rows hold is not clear
-            for u in members:
-                unclear[u] |= cand[u][2]
-            continue
-        since, runs = owes_since[members[0]], max(cand[u][3] for u in members)
+        # owing since different months: told apart in the months in which the rates of all of them run, against what the rows
+        # paid before the first of them owed
+        since, runs = min(owes_since[u] for u in members), max(cand[u][3] for u in members)
         after, before = [mk for mk in full_months if mk >= runs], [mk for mk in full_months if mk < since]
         paid = {k: _paid_a_month(by_cat[k], after) for k in kinds}
         was = {k: max(_paid_a_month(by_cat[k], before[-12:]), _paid_a_month(by_cat[k], before[-3:])) for k in kinds}

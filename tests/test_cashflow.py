@@ -2794,14 +2794,21 @@ class PlanRules(PlanAddsUp):
         paid_off = [(900, "giro", date(2026, 2, 3), -100000.0, {"iban": "DE13"}), (901, "darl", date(2026, 2, 3), 100000.0, {"iban": "DE11"})]
         only = {"horizon_months": 6, "defaults": {"income": {"method": "none"}}}
         for what, txs, immo, want, notes in (
-                ("two loans in a grace period, the second paid out a month later: not clear, both from the calculation, said",
+                # (loans paid out in different months are told apart in the months in which all their rates run; before, none of
+                # them was matched: planned from the calculation beside the same rate by category, and said)
+                ("two loans in a grace period, the second paid out a month later: the interest of both by category",
                  salary + house() + private(date(2025, 7, 2)) + by_cat(-300.0, Z, year[1:]) + by_cat(-150.0, Z, year[2:]),
-                 calc((H, series(-300.0, -200.0)), (P, series(-150.0, -100.0))), {"Zinsen": -400.0, ht: -200.0, hz: -300.0, pt: -100.0, pz: -150.0},
-                 [(H, "Zinsen"), (P, "Zinsen / Tilgung")]),
-                ("one loan's whole rate under one category, a later one's interest under another: not clear, said",
+                 calc((H, series(-300.0, -200.0)), (P, series(-150.0, -100.0))), {"Zinsen": -400.0, ht: -200.0, pt: -100.0}, []),
+                ("one loan's whole rate under one category, a later one's interest under another",
                  salary + private() + house(date(2025, 8, 2)) + by_cat(-250.0, D, year[1:], "Rate") + by_cat(-300.0, Z, year[3:]),
-                 calc((P, series(-150.0, -100.0)), (H, series(-300.0, -200.0))), {"Tilgung": -229.17, "Zinsen": -225.0, ht: -200.0, hz: -300.0, pt: -100.0, pz: -150.0},
-                 [(H, "Zinsen / Tilgung"), (P, "Zinsen / Tilgung")]),
+                 calc((P, series(-150.0, -100.0)), (H, series(-300.0, -200.0))), {"Tilgung": -229.17, "Zinsen": -225.0, ht: -200.0}, []),
+                ("... one loan's interest booked, the later one's as high and not: whose it is, is not clear -- both from the calculation, said",
+                 salary + house() + private(date(2025, 8, 2)) + by_cat(-300.0, Z, year[1:]),
+                 calc((H, series(-300.0, -200.0)), (P, series(-300.0, -100.0))), {"Zinsen": -275.0, ht: -200.0, hz: -300.0, pt: -100.0, pz: -300.0},
+                 [(H, "Zinsen"), (P, "Zinsen")]),
+                ("... an old loan's interest in the same category since before both: goes on beside them",
+                 salary + house(date(2025, 9, 2)) + private(date(2025, 11, 2)) + by_cat(-80.0, Z, year) + by_cat(-300.0, Z, year[4:]) + by_cat(-150.0, Z, year[6:]),
+                 calc((H, series(-300.0, -200.0)), (P, series(-150.0, -100.0))), {"Zinsen": -355.0, ht: -200.0, pt: -100.0}, []),
                 ("a grace period the calculation shows in its closed months, a car loan's rate under the repayment's category since January",
                  salary + private(date(2026, 1, 2)) + house() + by_cat(-300.0, Z, year[1:]) + by_cat(-250.0, D, year[7:], "Rate Autokredit"),
                  calc((H, series(-300.0, -200.0, "2026-09", past=True))), {"Zinsen": -275.0, "Tilgung": -104.17, ht: -200.0}, []),
@@ -2843,7 +2850,8 @@ class PlanRules(PlanAddsUp):
     def test_random_calculations_loans_beside_rows_by_category(self):
         """One to three loans of property calculations, paid out in one month or in different ones, their rates booked in the
         four ways the fifth review of 3.18.0 drew -- the interest by category in a grace period, interest and repayment each by
-        a category, the whole rate under one category, nothing yet -- with the calculation's closed months or without: every
+        a category, the whole rate under one category, nothing yet -- with the calculation's closed months or without, half of
+        them beside an old loan's rate in the same categories: every
         plan month's financing is what the rows plan by their method and the calculation's rates no row by category holds, to
         the cent -- or the planning says it is not clear, and then no rate is missing."""
         from i18n import tr
@@ -2859,7 +2867,7 @@ class PlanRules(PlanAddsUp):
                     by_cat = lambda amount, cat, months, purpose: [(next(ids), "giro", date(y, m, 25), amount, {"cat": cat, "name": "Bank", "purpose": purpose})
                                                                    for y, m in months]
                     txs, loans, want, said = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"})], [], set(), []
-                    same, known, k0 = rnd.random() < 0.4, rnd.random() < 0.5, rnd.randrange(12)
+                    same, known, k0, ks = rnd.random() < 0.4, rnd.random() < 0.5, rnd.randrange(12), []
                     for acct in rnd.sample(sorted(accounts), 1 + seed % 3):
                         name, side = accounts[acct]
                         k = k0 if same else rnd.randrange(12)
@@ -2883,7 +2891,11 @@ class PlanRules(PlanAddsUp):
                                 mk = "%d-%02d" % year[j]
                                 s["interest"][mk], s["repayment"][mk] = (-i if j >= first else 0.0), (-t if j >= first and way != "grace" else 0.0)
                         loans.append((name, s))
+                        ks.append(k)
                         said += [tr("plan_rate_unsicher_kat", name, kinds) for kinds in ("Zinsen", "Tilgung", "Zinsen / Tilgung")]
+                    old = random.Random("old loan %d" % seed)          # (apart: the cases stay the ones they were)
+                    if min(ks) >= 2 and old.random() < 0.5:          # another loan's interest or rate, paid under a category since before all of them
+                        txs += by_cat(-old.randrange(5, 41) * 10.0, *old.choice(((Z, year, "Zinsen Altkredit"), (D, year, "Rate Altkredit"))))
                     ds = plan_ds(only, txs=txs, immo=[{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {n: n for n, _ in loans},
                                                        "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {}, "loans": dict(loans)}}])
                     self.assertPlanAddsUp(ds)

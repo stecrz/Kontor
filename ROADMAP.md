@@ -2592,10 +2592,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   Seite. Bekannt: die Belegsumme bleibt leer, wo zwischen Summenwort und Betrag ein anderes Wort steht; ein fremder Name mit Tag
   und Monat ohne Jahr geht bei der Internetsuche hinaus (der Filter kennt nur eigene Namen); „Merk dir das, ne?“ gilt als Nein;
   steht das geänderte Wort einer Notiz in einer Frage von dir, gilt es als gesagt.
-- Planung: Ob eine Rate „Nach Kategorie“ zum Darlehen einer Kalkulation gehört, ordnet Kontor nur zu, wo es eindeutig ist
-  (ein Darlehen, oder alle mit demselben Auszahlungsmonat); sonst plant es aus der Kalkulation und nennt unter dem Darlehensplan,
-  dass die Rate doppelt stehen kann. Mit mehreren Darlehen erscheint dieser Hinweis oft – Empfehlung: eine gemeinsame Zuordnung
-  ab dem Monat, in dem alle Raten laufen (in 300 Zufallsfällen nie still falsch, 67 statt 105 Hinweise).
 - Kontostände aus einer Datei mit Komma als Trennzeichen: eine vollständige Zeile unter einer Kopfzeile, die jede Spalte benennt,
   gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); eine Liste mit Kontenspalte und zwei
   unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt).
