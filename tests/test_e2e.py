@@ -15746,6 +15746,13 @@ class PlanningBrowserTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
                 P, pm = pg.evaluate("[S.area || S.DATA.main_area, B().plan_months]")
                 stored = lambda: (app.plan_all()["areas"].get(P) or {})
+                # a property's row with the VAT added to its net calculation says so, at its tag and at each month; without: only where it is from
+                said = lambda vat: pg.evaluate("""([vat, m]) => { const z = {row: 'Parkweg · Miete', plan: {method: 'property', amounts: {[m]: 1190}, proposal: {[m]: 1190}, overwritten: [],
+                    rule: {method: 'property', from: 'fixed'}, ...(vat ? {vat} : {})}}; const e = document.createElement('div'); e.innerHTML = planTag(B(), 'income', z, null);
+                    return [e.textContent, (e.querySelector('.tag') || {}).title || '', planWhy(B(), 'income', z, null, m)]; }""", [vat, pm[0]])
+                tag, tip, why = said(-19.5)
+                self.assertEqual((tag, why), ("aus der Immobilienkalkulation", tag + "\n" + tip)); self.assertIn("19,50 € Umsatzsteuer im Monat", tip)
+                self.assertEqual(said(0), [tag, "", tag])
                 # the tooltip of a plan cell: base, increase, result, where the rule comes from -- the right click says the same
                 cell = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) td[data-month="%s"]' % pm[1]
                 pg.hover(cell); until(pg, "!!document.querySelector('.tip')")
