@@ -338,16 +338,16 @@ class Sequence:
         self.t.assertEqual(code, 200, r)
         able, mine = [p for p in r["proposals"] if p.get("auto")], r.get("rules") or []
         if not any(p["auto"]["open"] for p in able) and rnd.random() < 0.7:
-            code, got = self.call("/api/categories/unassigned?limit=5000")
-            groups, leaves = [g for g in (got.get("groups") or []) if len(g["ids"]) > 2], self.leaf_categories()
-            if code == 200 and groups and leaves:
-                ids, cat = [int(i) for i in rnd.sample(rnd.choice(groups)["ids"], 2)], rnd.choice(leaves)
+            ids, leaves = self.shop(rnd), self.leaf_categories()
+            if len(ids) > 2 and leaves and not mine:
+                ids, cat = ids[:2], rnd.choice(leaves)
                 self.note("two of one counterparty: %s -> %r" % (ids, cat[:40]))
                 self.remember(ids, cat)
                 self.call("/api/categories/assign", {"ids": ids, "category": cat, "wait": True})
-                self.done_writing(); self.check()
-                code, r = self.call("/api/categories/proposals")
-                able, mine = [p for p in r["proposals"] if p.get("auto")], r.get("rules") or []
+                self.done_writing()
+            self.check()
+            code, r = self.call("/api/categories/proposals")
+            able, mine = [p for p in r["proposals"] if p.get("auto")], r.get("rules") or []
         able.sort(key=lambda p: (-p["auto"]["open"], p["key"]))
         one = rnd.choice(mine) if mine else None
         body = rnd.choice([{"add": p["key"], "sig": p["auto"]["sig"]} for p in able[:1]] * 6
@@ -371,6 +371,32 @@ class Sequence:
         self.done_writing()
         if rnd.random() < 0.4:
             self.rule_by_card()
+
+    SHOPS = (("Werkzeughandel Nordlicht", "DE02100100100006820102"), ("Buchladen Seeblick", ""), ("PayPal Europe", ""))
+
+    def shop(self, rnd):
+        """New bookings of one invented shop in MoneyMoney, none with a category, and a sync -- the later ones are what a rule is for."""
+        w = self.w
+        with w.lock:
+            into = [a for a in w.accounts if a.get("iban") and not a["group"] and not a.get("portfolio")]
+            if not into:
+                return []
+            a, (name, iban), ids = rnd.choice(into), rnd.choice(self.SHOPS), []
+            for _ in range(rnd.randint(1, 5)):
+                day, amount = max(w.start, w.today - timedelta(rnd.randrange(0, 60))), -round(rnd.uniform(1, 300), 2)
+                w._id += 1
+                w.txs.append({"id": w._id, "accountUuid": a["uuid"], "bookingDate": D.stamp(day), "valueDate": D.stamp(day), "amount": amount,
+                              "currency": a["currency"], "name": name, "purpose": rnd.choice(["Einkauf", "Rechnung 4711", "Bestellung Seekiste", ""]),
+                              "category": "", "categoryPath": "", "categoryUuid": "", "accountNumber": iban, "bankCode": "", "booked": rnd.random() < 0.95,
+                              "checkmark": False, "comment": "", "bookingText": ""})
+                if w.txs[-1]["booked"]:
+                    a["balance"][0][0] = round(a["balance"][0][0] + amount, 2)
+                self.cats[w._id] = {""}
+                ids.append(w._id)
+            self.note("MoneyMoney: %d bookings of %s" % (len(ids), name))
+        self.sync()
+        self.done_writing()
+        return ids
 
     def rule_by_card(self):
         """The assistant's card "from now on, too" after the click -- for what stands under Offen --, and sometimes taken back again."""
@@ -942,7 +968,7 @@ class Sequence:
             evs = (app.plan_for(key).get("events") or [])
             body["event"] = {"delete": True, "id": rnd.choice(evs)["id"] if evs else "e-none"}
         elif kind == "loan":
-            names = [x["name"] for x in app.config.get("loans") or []] + ["Gibt es nicht"]
+            names = [str(x.get("name")) for x in app.config.get("loans") or []] + ["Gibt es nicht"]          # (a rule saved "anyway" may have none)
             body["loans"] = {rnd.choice(names): {"interest_percent_pa": num(0, 12), "payment": num(0, 5000), "model": rnd.choice(["remaining_debt_monthly", "yearly_base", "x"])}}
         elif kind == "appreciation":
             body["appreciation"] = {rnd.choice([x["name"] for x in self.w.accounts if not x["group"]] or ["Konto"]): {"percent_pa": num(-10, 20), "share": num(0, 1)}}

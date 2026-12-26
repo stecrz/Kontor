@@ -505,7 +505,7 @@ Was eine Regel von Kontor darf, ist eng begrenzt:
 
 - Sie füllt nur Umsätze deiner Bankkonten **ohne Kategorie**. Eine vorhandene Kategorie ersetzt sie nie, Umbuchungen innerhalb eines Bereichs fasst sie nicht an.
 - Sie gilt nur in den **Bereichen**, in denen du die Gegenpartei zugeordnet hast – die Kategorie deiner privaten Telefonrechnung landet nicht bei der GmbH.
-- Jeden Umsatz fasst sie **höchstens einmal** an: Nimmst du einen Eintrag zurück oder leerst du in MoneyMoney eine Kategorie – auch eine, die du selbst vergeben hast –, bleibt es so.
+- Jeden Umsatz fasst sie **höchstens einmal** an: Nimmst du einen Eintrag zurück oder leerst du in MoneyMoney eine Kategorie (auch eine von dir selbst), bleibt es so.
 - Sie **ruht** von selbst, wenn es ihre Kategorie in MoneyMoney nicht mehr oder doppelt gibt oder ein passender Umsatz eine andere Kategorie hat. Die Übersicht sagt es dir. **Weiterlaufen lassen** (gedrückt halten) macht diese Umsätze zu Ausnahmen. Wollen zwei Regeln bei einem Umsatz verschiedene Kategorien, trägt dort keine etwas ein.
 - Bei Zahlungsdiensten (PayPal, Klarna …) stehen viele Händler unter einem Namen. Eine eigene Regel bietet Kontor dort nur an, wenn ein Wort im Verwendungszweck den Händler sicher unterscheidet.
 
