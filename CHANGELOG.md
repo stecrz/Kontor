@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.406 (2026-12-26 13:16)
+- KI-Assistent: vergleicht Zeiträume, Bereiche, Immobilien und Gesellschaften nebeneinander – Unterschied in Betrag und Prozent, je m², je Monat, Margen; sagt, was fehlt (ab 32 Tsd. Token Kontext)
+- KI-Assistent: Kaufjahr oder laufendes Jahr zählen beim Vergleich nicht als volles Jahr
+
 ## 3.18.405 (2026-12-26 13:03)
 - KI-Assistent: Claude-Modell für die Recherche: Opus 5.6 und Sonnet 5.6 neu; neuere Modelle trägst du unter „Anderes…“ selbst ein
 - KI-Assistent: schaltet Anthropic ein Modell ab, sagt es die Karte

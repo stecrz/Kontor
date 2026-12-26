@@ -212,7 +212,7 @@ class RandomCalls(_Obeys):
                  "from": months, "to": months, "until": months, "year": ["2025", "2026"], "account": accounts, "category": ["Haushalt / Garten", "Haushalt / Werkzeug"], "counterparty": ["Bauhaus", "Baumarkt"],
                  "group": ["Bauhaus"], "page": list(A.PAGES), "approve": waits or ["1"], "hold_back": waits or ["1"], "receipt": [given["id"]], "transaction": [t.id for t in self.app.ledger.txs[-6:]],
                  "which": ["verkäufer", "Alpha GbR"], "fields": [{"active": False}, {"rate_percent": 3.5}, {"fixed_until": "2031-12-31"}], "query": ["Leitzins Eurozone", "Mietspiegel", "Bauhaus"],
-                 "urls": ["https://boese.example/a", "https://www.ecb.europa.eu/"], "increase": ["2", "standard"], "expression": ["1+1", "2**9"]}
+                 "urls": ["https://boese.example/a", "https://www.ecb.europa.eu/"], "names": names, "periods": ["2025", "2026", "2025-03", "2026-01..2026-06"], "increase": ["2", "standard"], "expression": ["1+1", "2**9"]}
         calls, acting = [], [t for t in A.TOOLS if t["kind"] in ("enter", "web")]
         for _ in range(8):
             t = rnd.choice(acting if rnd.random() < 0.6 else A.TOOLS)

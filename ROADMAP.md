@@ -2271,6 +2271,15 @@ anhängen – nie löschen.
   sie; keine Wertsteigerung im laufenden Monat (der Stand von heute enthält sie); Umsätze ohne Kategorie zählen zusätzlich, bis sie
   zugeordnet sind – Kontor ordnet nie selbst zu. Der Ausschüttungsvorschlag bleibt bei seiner eigenen, vorsichtigen Rechnung.
   (umgesetzt in 3.18.396)
+- **Assistent: Vergleiche nebeneinander** (Auftrag des Nutzers, 2026-12-26: alle noch sinnvollen Funktionen umsetzen; Zuschnitt
+  selbst entschieden, zurückzunehmen auf Wunsch): ein Werkzeug für Zeiträume, Bereiche, Immobilien und Gesellschaften, fertig
+  gerechnet von Kontor – das Modell rechnet keinen Unterschied selbst. Höchstens sechs Spalten, jede gegen die erste. Vergleichbar
+  gemacht: ein laufendes Jahr gegen dieselben Monate, ungleich lange Zeiträume je Monat, Miete und Kosten je m² und Monat, Margen; Prozent
+  nur gegen eine Größe über null (gegen einen Verlust sagt es nichts). Unbekannt statt null: Schulden ohne verknüpftes
+  Darlehenskonto, Kauf-, Verkaufs- und laufendes Jahr je m². Die Fläche kommt nur aus der Kalkulation (Mietverträge
+  nennen nur Vermietetes). Erst ab 32 Tsd. Token (im kleinen Kontext fehlte der Platz zum Denken). Vergleichszahlen von außen: als Datei
+  oder über die freigegebene Internetsuche, beides gab es schon – kein eigener Bestand an Branchenzahlen (veraltet, Lizenz
+  unklar). (umgesetzt in 3.18.406)
 
 - **Kalkulation speichert sich selbst** (Nutzer, 2026-12-26: Reste der Oberfläche einheitlich machen; umgesetzt in 3.18.403).
   Selbst entschieden (zurückzunehmen auf Wunsch): (1) Ausprobiert wird in einer Kopie; dazu „Änderungen zurücknehmen“ auf den Stand
@@ -2398,8 +2407,6 @@ Fertig, wenn
   `safety.py`): nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges und zeigt es unter Offenes; der Assistent erklärt und ordnet ein, Gemerktes zählt (bekannter Grund, kein Alarm);
 - **Regeln statt Einzelklicks** (siehe Entschieden; für Kategorien da: Kategorisieren → Regeln, auch vom Assistenten vorgeschlagen):
   Regeln für anderes Wiederkehrendes;
-- **Vergleiche:** Zeiträume, Bereiche, Objekte, Gesellschaften; Vergleichszahlen von außen als Datei oder über die freigegebene
-  Internetsuche;
 - **KI-Dokumentmodell für schwierige PDFs und Scans:** nur die Struktur vom Modell, jede Zahl aus dem Text des Dokuments; bewährte
   Bibliotheken als abgeschirmter Leser (siehe Entschieden zu Bibliotheken);
 - **Dienste von macOS für die Modelle nur nach Liste** statt alle: auf GitHubs Mac (macOS 15) fragt llama.cpp nach elf Diensten

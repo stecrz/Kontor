@@ -68,6 +68,7 @@ import einvoice_read
 import pdf_tables
 import receipt_text
 import table_text
+import compare
 import valuation
 from decimal import ROUND_HALF_UP, Decimal
 from model import fmt_eur, has_mark, norm_cat
@@ -141,7 +142,7 @@ BOOKING_KINDS = ("kind -- repayment, interest: of a loan, by its rule; value: a 
                  "the value); mirror: a booking of another account, mirrored with the same amount (its text is the original's). ")
                                                    # (get_auto_bookings: what each kind is -- the model took a value adjustment's text for its amount)
 ASKED_FOR = {"get_vat": "vat_areas", "get_distribution": "partnerships"}      # a tool only some need: named to the model where its hook finds an area
-ROOMY = ("read_kontor_files", "get_vat", "get_distribution", "get_actions")      # named to the model only from 32k on (COMPACT_BELOW): in a small context they cost the room it thinks in
+ROOMY = ("read_kontor_files", "get_vat", "get_distribution", "get_actions", "compare")      # named to the model only from 32k on (COMPACT_BELOW): in a small context they cost the room it thinks in
 VAT_LINES = {"81": "sales at 19 % (line 81, net)", "86": "sales at 7 % (line 86, net)", "48": "tax-free sales such as rent (line 48)", "66": "input tax (line 66)",
              "73": "reverse charge on a property bought (line 73, net)", "74": "tax on it (line 74)", "67": "input tax from it (line 67)", "39": "special prepayment (line 39)",
              "50": "uncollectible, net (line 50)", "37": "input tax corrected (line 37)", "83": "to pay (line 83)"}
@@ -3243,7 +3244,7 @@ class Assistant:
         conversation (it costs room otherwise), recall only with the memory on. In a small context (16k, a Mac with little memory) without the hints on their
         parameters (names, kinds and choices stay): about a fifth less, so that the question and the conversation keep their
         room; from 32k on in full -- and only there read_kontor_files (a piece of code takes up to a sixth of 16k, and the step
-        that answers would have no room left to think), the VAT returns, what a company can pay out and what Kontor did (ROOMY), and get_company_books without a file of a company to read. What only some have
+        that answers would have no room left to think), the VAT returns, what a company can pay out, what Kontor did and the comparison side by side (ROOMY), and get_company_books without a file of a company to read. What only some have
         (ASKED_FOR: an area that files VAT returns, a company with partners) only where there is one."""
         small = st["context"] < COMPACT_BELOW
         out = [{"type": "function", "function": {"name": t["name"], "description": t["text"], "parameters": _bare(t["params"]) if small else t["params"]}}
@@ -3564,6 +3565,149 @@ class Assistant:
                 "current_month_unfinished": cur if cur in sel else None, "totals": totals, "changes": rows[:20], **({"more_rows": len(rows) - 20} if len(rows) > 20 else {}),
                 "note": "largest change first; expenses are negative, so a negative change in an expense row means more was spent; percent: how much larger (+) "
                         "or smaller (-) the amount is than 'before', by size, as the pages show it (an expense of -1,140 against -1,000: +14 = more spent)"}
+
+    def t_compare(self, a: dict, ctx: dict) -> Any:
+        """Periods, areas, properties or companies side by side (compare.py): every name with every period, the differences against the
+        first column -- Kontor's own figures, made comparable there; here only what is compared."""
+        what = a.get("what") if a.get("what") in ("areas", "properties", "companies") else "areas"
+        given = lambda k: [str(x) for x in (a.get(k) if isinstance(a.get(k), list) else [a.get(k)] if a.get(k) else [])][:20]
+        names = [x for x in given("names") if x.strip()]
+        try:
+            periods = list(dict.fromkeys(compare.period(x) for x in given("periods") if x.strip()))
+            if what == "areas":
+                out = self._compare_areas(names, periods, ctx)
+            elif what == "properties":
+                out = self._compare_properties(names, periods, ctx)
+            else:
+                out = self._compare_companies(names, periods, ctx)
+            cols = out.pop("cols")
+            if len(cols) < 2:
+                raise ToolError("Only one column: name two or more, or give two or more periods.")
+            got = compare.table(cols, {"areas": compare.AREA, "properties": compare.PROPERTY, "companies": compare.COMPANY}[what],
+                                25 if what == "areas" and a.get("positions") else 0)
+        except compare.Unclear as e:
+            raise ToolError(str(e))
+        return {"compared_with": cols[0]["name"], **got, **out,
+                "note": "values, change and percent follow the order of columns; change and percent: against the first column. per_month (only where periods differ in "
+                        "length): the average month -- change and percent then compare these. percent of a cost or debt: by its size (+ = more). Figures ending in _margin, _ratio, _rate, _of_... and "
+                        "return_on_equity are percent, their change percentage points. null: unknown or not comparable (incomplete says why) -- never fill it in. Name what is incomplete in the answer."
+                        + {"areas": " your_share: a company's figures are its own (100 %).",
+                           "properties": " rent: as received, with prepayments for running costs; costs with those passed on to tenants; tax: of all partners. value: as in the balance sheet, no appraisal.",
+                           "companies": " From the loaded bookkeeping files; provisional until a year is closed."}[what]}
+
+    @staticmethod
+    def _crossed(chosen: list, periods: list, all_names: bool) -> Tuple[list, list]:
+        """What fits beside each other: (what is compared, what is left out). Named: all of it or an error."""
+        room = compare.MOST // max(1, len(periods))
+        if len(chosen) <= room:
+            return chosen, []
+        if not all_names or not room:
+            raise ToolError("At most %d columns (names times periods): ask in parts." % compare.MOST)
+        return chosen[:room], chosen[room:]
+
+    def _compare_areas(self, names: List[str], periods: list, ctx: dict) -> dict:
+        ds = self._ds()
+        label = ds.get("area_names") or {}
+        ready = [k for k in label if (ds.get("areas") or {}).get(k) and "error" not in ds["areas"][k]]
+        keys = list(dict.fromkeys(self._area(ds, n, ctx)[0] for n in names)) if names else [self._area(ds, "", ctx)[0]] if len(periods) > 1 else ready
+        keys, left = self._crossed(keys, periods, not names)
+        if not keys:
+            raise ToolError("No area has figures yet.")
+        closed = {k: [m for m in ds["areas"][k]["months"] if m < ds["areas"][k]["actual_until"]] for k in keys}
+        both = [m for m in closed[keys[0]] if all(m in closed[k] for k in keys)] or closed[keys[0]] or ds["areas"][keys[0]]["months"]
+        out: Dict[str, Any] = {}
+        if not periods:                                  # the last twelve closed months -- one area alone: against the twelve before
+            last = both[-12:]
+            periods = [(last[0], last[-1])]
+            if len(keys) == 1:
+                periods.append((compare.month(compare.number(last[0]) - 12), compare.month(compare.number(last[-1]) - 12)))
+        else:
+            periods, cut = compare.same_months(periods, both)
+            if cut:
+                out["same_months"] = "one year is not complete: all compared from month %s to %s (a whole year: give YYYY-01..YYYY-12)" % cut
+        cols = []
+        for k in keys:
+            info = (ds.get("area_info") or {}).get(k) or {}
+            for lo, hi in periods:
+                if hi >= ds["areas"][k]["actual_until"] > lo and (lo[:4], hi[5:]) == (hi[:4], "12") and closed[k] and closed[k][-1] >= lo:
+                    hi = closed[k][-1]                   # (a year not over: its closed months)
+                cols.append(dict(compare.of_area(ds["areas"][k], lo, hi, self._sides, _row_name), name=label[k] if len(periods) == 1 else "%s %s" % (label[k], lo if lo == hi else "%s..%s" % (lo, hi)),
+                                 about={"kind": info.get("kind"), **({"your_share": info["share"]} if info.get("share") is not None else {})}))
+        return dict(out, cols=cols, **({"left_out": [label[k] for k in left]} if left else {}))
+
+    def _compare_properties(self, names: List[str], periods: list, ctx: dict) -> dict:
+        props = [p_ for p_ in self._ds().get("real_estate") or [] if p_.get("account")]
+        if not props:
+            raise ToolError("No property has figures by year yet (page %s)." % tr("investitionen"))
+        chosen = []
+        for n in names:
+            want = n.strip().lower()
+            hits = [p_ for p_ in props if str(p_.get("name") or "").lower() == want] or [p_ for p_ in props if want in str(p_.get("name") or "").lower()]
+            if len(hits) != 1:
+                raise ToolError("%s property fits %r. Properties: %s" % ("More than one" if hits else "No", n[:60], ", ".join(str(p_.get("name")) for p_ in props)))
+            chosen += [hits[0]] if hits[0] not in chosen else []
+        if any(lo[:4] != hi[:4] or not compare.whole_year((lo, hi)) for lo, hi in periods):
+            raise ToolError("Properties are compared by whole years: periods as YYYY.")
+        every = not names
+        chosen = chosen or props
+        years = [int(lo[:4]) for lo, _ in periods]
+        if not years:                                    # the last finished year -- one property alone: and the one before
+            last = int(chosen[0]["account"]["today"][:4]) - 1
+            years = [last, last - 1] if len(chosen) == 1 else [last]
+        chosen, left = self._crossed(chosen, years, every)
+        sizes = {str(im.get("id")): next((_num((c.get("inputs") or {}).get("area_sqm")) for c in im.get("calcs") or [] if isinstance(c, dict) and c.get("active")), None)
+                 for im in self.app.config.get("real_estate") or [] if isinstance(im, dict)}
+        cols = []
+        for p_ in chosen:
+            size = sizes.get(str(p_.get("id"))) or 0
+            cols += [dict(compare.of_property(p_["account"], y, size), name=str(p_.get("name")) if len(years) == 1 else "%s %d" % (p_.get("name"), y),
+                          about={"area_sqm": size or "unknown (no figure per m²)"}) for y in years]
+        nets = {c["net"] for c in cols if c["values"]}
+        return dict({"cols": cols}, **({"left_out": [str(p_.get("name")) for p_ in left]} if left else {}),
+                    **({"vat": "not alike: of some, rent and costs are without VAT, of the others as paid: " + ", ".join("%s %s" % (c["name"], "without VAT" if c["net"] else "as paid") for c in cols if c["values"])} if len(nets) > 1 else {}))
+
+    def _compare_companies(self, names: List[str], periods: list, ctx: dict) -> dict:
+        label = self.hooks["companies"]()
+        read = lambda k, to="", over="12": self.hooks["books"](k, to, over)["figures"]
+        if names:
+            keys = list(dict.fromkeys(self._among(label, n, ctx, "one of the companies") for n in names))
+        else:
+            keys = [k for k in label if read(k)]
+        keys, left = self._crossed(keys, periods, not names)
+        ends = {k: (read(k) or {}).get("months") or [] for k in keys}                    # (newest first)
+        if not any(ends.values()):
+            raise ToolError("No bookkeeping file is loaded for %s (page %s -> %s)." % (", ".join(label[k] for k in keys) or "any company", tr("steuer_buchhaltung"), tr("bu_tab_dateien")))
+        out: Dict[str, Any] = {}
+        some = [set(v) for v in ends.values() if v]
+        if not periods:                                  # twelve months up to the newest month all of them have
+            both = set.intersection(*some)
+            to = max(both) if both else ""
+            if not to:
+                out["not_the_same_time"] = "no month all of them have a file of: each its own newest twelve months"
+            at = {k: [to or (ends[k] or [""])[0]] for k in keys}
+            if len(keys) == 1 and at[keys[0]][0]:
+                at[keys[0]].append(compare.month(compare.number(at[keys[0]][0]) - 12))
+            wanted = {k: [(compare.month(compare.number(m) - 11), m) if m else ("", "") for m in at[k]] for k in keys}
+        else:
+            if all(compare.whole_year(x) for x in periods):          # a year not closed: all up to the last month each has a file of
+                shared = [{m[5:] for m in v if m[:4] == lo[:4]} for lo, _ in periods for v in some]
+                here = set.intersection(*shared) if all(shared) else set()
+                if here and max(here) != "12":
+                    periods = [(lo, "%s-%s" % (lo[:4], max(here))) for lo, _ in periods]
+                    out["same_months"] = "one year is not complete: all compared up to month %s" % max(here)
+            wanted = {k: periods for k in keys}
+        cols = []
+        for k in keys:
+            for lo, hi in wanted[k]:
+                n = compare.number(hi) - compare.number(lo) + 1 if hi else 0
+                f = read(k, hi, {1: "month", 12: "12"}.get(n, "year")) if hi in ends[k] else None
+                if f and n == 12 and not any(f["flows"].values()):       # (no file of the year before: since the business year began)
+                    f = read(k, hi, "year")
+                col = compare.of_company(f, hi)
+                if f and f["from"] != lo:
+                    col["flags"].append("the files say it only for %s to %s" % (f["from"], f["to"]))
+                cols.append(dict(col, name=label[k] if len(wanted[k]) == 1 else "%s %s..%s" % (label[k], col["from"] or lo, hi)))
+        return dict(out, cols=cols, **({"left_out": [label[k] for k in left]} if left else {}))
 
     def _ties(self) -> Dict[str, dict]:
         """What the user's rules and settings tie an account to: account id -> {"area": the company whose net worth a
@@ -8578,6 +8722,10 @@ TOOLS: List[dict] = [
     _tool("get_changes", "figures", "read", "Changes in income and expenses: a period against the same months a year before or the average of the twelve months before -- per row and category, largest first. Default: the last closed month against the average.",
           {"area": _AREA, "from": {"type": "string", "description": "YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM"},
            "against": {"type": "string", "enum": ["year_before", "average"]}}),
+    _tool("compare", "figures", "read", "Side by side, worked out by Kontor: areas, properties (also per m², yields) or companies (from their books: margins), and/or several periods of one -- with the difference in amount and percent, and what is incomplete. Use it for any comparison of more than one of them.",
+          {"what": {"type": "string", "enum": ["areas", "properties", "companies"]}, "names": {"type": "array", "items": {"type": "string"}, "description": "The first is what the others are compared with; left out: all"},
+           "periods": {"type": "array", "items": {"type": "string"}, "description": "YYYY, YYYY-MM or YYYY-MM..YYYY-MM (properties: YYYY); names times periods: at most 6"},
+           "positions": {"type": "boolean", "description": "areas: also the lines of income and expenses"}}, ["what"]),
     _tool("get_net_worth_drivers", "figures", "read", "Why net worth rose or fell in a period (default: the last closed month): the change, the cash flow lines behind it, the accounts whose balance changed most, the largest transactions -- and for a participation the same for the company it follows (linked_areas), two levels down. Start here for causes.",
           {"area": _AREA, "from": {"type": "string", "description": "YYYY-MM"}, "to": {"type": "string", "description": "YYYY-MM"}}),
     _tool("get_planning", "figures", "read", "The planning of an area: parameters, events, rows per year and in the running month, loans (balance, how each runs down, when paid off), net worth.", {"area": _AREA}),

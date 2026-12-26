@@ -4961,6 +4961,7 @@ const I18N = {
 "s_ki_denken_ende":["Genug überlegt – ich antworte jetzt mit dem, was ich habe.", "Enough thinking – I answer now with what I have."],
 "s_ki_keine_antwort":["Das Modell hat nichts geantwortet. Frag noch einmal, etwas genauer – mit mehr Denkaufwand (oben im Assistenten) oder einem größeren Modell (Einstellungen → KI-Assistent).", "The model gave no answer. Ask again, a little more precisely – with more thinking effort (at the top of the assistant) or a larger model (Settings → AI assistant)."],
 "ki_abgeschnitten":["Antwort abgeschnitten – frag nach dem Rest", "answer cut off – ask for the rest"],
+"ki_tool_compare":["Stellt nebeneinander", "Puts side by side"],
 "ki_tool_get_changes":["Vergleicht mit früher", "Compares with before"],
 "ki_tool_get_net_worth_drivers":["Sucht die Ursache", "Looks for the cause"],
 "ki_tool_set_plan_parameters":["Schlägt Annahmen der Planung vor", "Proposes planning assumptions"],

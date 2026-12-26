@@ -2255,6 +2255,7 @@ def tool_calls(w, ds):
            ("search_transactions", {"text": D.LONG_WORD}), ("search_transactions", {"text": "Umschichtung"}), ("search_transactions", {"text": "Dividende"}),
            ("search_transactions", {"uncategorized": True}), ("search_transactions", {"from": dec, "to": jan}),
            ("get_cashflow", {"from": before, "to": now, "group_by": "month", "detail": "categories"}), ("get_changes", {}),
+           *[("compare", dict(x, what=k)) for k in ("areas", "properties", "companies") for x in ({}, {"periods": [year, dec[:4]]}, {"periods": [before, now], "positions": True}, {"names": [D.LONG_WORD]})],
            ("get_net_worth_drivers", {"from": dec, "to": jan})]
     for n in names:
         out += [("get_overview", {"area": n}), ("get_balance", {"area": n}), ("get_balance", {"area": n, "month": first}),
@@ -2262,6 +2263,7 @@ def tool_calls(w, ds):
                 ("get_balance_history", {"area": n, "months": 60}), ("get_balance_history", {"area": n, "yearly": True}),
                 ("get_cashflow", {"area": n, "group_by": "year", "detail": "rows"}), ("get_cashflow", {"area": n, "from": dec, "to": jan, "group_by": "month"}),
                 ("get_cashflow", {"area": n, "with_plan": True}), ("get_changes", {"area": n, "against": "year_before"}),
+                ("compare", {"what": "areas", "names": [n], "periods": [dec[:4], year], "positions": True}), ("compare", {"what": "areas", "names": [n, names[0]]}), ("compare", {"what": "companies", "names": [n]}),
                 ("get_net_worth_drivers", {"area": n}), ("get_planning", {"area": n}), ("get_tax", {"area": n, "year": year}),
                 ("get_vat", {"area": n, "period": year}), ("get_vat", {"area": n, "period": now}), ("get_vat", {"area": n, "period": year + "-Q1"}),
                 ("get_distribution", {"area": n}), ("get_distribution", {"area": n, "year": str(w.today.year - 1)}),
@@ -2289,6 +2291,60 @@ def tool_musts(w, ds):
         if mine and area and mine["currency"] == "EUR":
             out.append(("get_balance_history", {"area": names[area], "row": acc["name"]}))
     return out
+
+
+def check_compare(t, a, ds, ctx):
+    """The table side by side (compare.py) against the pages' own figures: each area's year is its months added up, its lines add up to
+    its income and expenses, every difference follows from the values shown; a property's column is its tab Rechnung."""
+    import compare
+    names, areas = ds.get("area_names") or {}, ds.get("areas") or {}
+    ready = [k for k in names if areas.get(k) and "error" not in areas[k]]
+
+    def differences(got):
+        for r in got["rows"] + got.get("positions", []):
+            by = r.get("per_month") or r["values"]
+            t.assertEqual(len(r["values"]), len(got["columns"]), r)
+            t.assertTrue(r["change"][0] is None and r.get("percent", [None])[0] is None, r)
+            for i, d in enumerate(r["change"]):
+                if d is not None:
+                    t.assertAlmostEqual(d, by[i] - by[0], delta=0.051 if "percent" not in r else 0.0051 + 1e-9 * abs(by[0]), msg=str(r))
+                elif i and by[i] is not None and by[0] is not None:       # (withheld only where the column says why)
+                    t.assertTrue(got["columns"][i].get("incomplete") or got["columns"][0].get("incomplete"), r)
+    for k in ready:
+        b = areas[k]
+        years = sorted({m[:4] for m in b["months"]})[-2:]
+        if len(years) < 2:
+            continue
+        for whole in ("%s-01..%s-12", "%.4s%.0s"):                        # (each year as given; as a year: the same months of both)
+            got = a.t_compare({"what": "areas", "names": [k], "periods": [whole % (y, y) for y in years], "positions": True}, ctx)
+            differences(got)
+            of = {r["figure"]: r["values"] for r in got["rows"]}
+            lines = [r for r in got["positions"]]
+            for i, c in enumerate(got["columns"]):
+                sel = [m for m in b["months"] if c["from"] <= m <= c["to"]]
+                t.assertEqual(len(sel), c["months"], c)
+                for f, key in (("income", "income"), ("expenses", "expenses"), ("surplus", "operating"), ("net_worth_change", "net_worth_delta")):
+                    want = sum((b["cashflow"]["sums"].get(m) or {}).get(key) or 0 for m in sel)
+                    t.assertAlmostEqual((of.get(f) or [0.0] * 9)[i], want, delta=0.0051 + 1e-9 * abs(want), msg="%s %s %s" % (names[k], f, c))
+                    if key in ("income", "expenses") and "more_positions" not in got:
+                        t.assertAlmostEqual(sum(r["values"][i] for r in lines if r["section"] == key), want, delta=0.0051 * (len(lines) + 1) + 1e-9 * abs(want), msg="%s lines %s" % (names[k], c))
+                if (b["balance"].get("net_worth") or {}).get(c["to"]):
+                    t.assertAlmostEqual(of["net_worth"][i], b["balance"]["net_worth"][c["to"]], delta=0.0051, msg=str(c))
+            if whole != "%s-01..%s-12":
+                t.assertTrue("same_months" not in got or len({c["months"] for c in got["columns"]}) == 1, got["columns"])
+    if len(ready) > 1:
+        differences(a.t_compare({"what": "areas"}, ctx))
+    for p in [p for p in ds.get("real_estate") or [] if p.get("account")][:4]:
+        cols = {c["year"]: c["kind"] for c in p["account"]["columns"] if c["kind"] in ("actual", "todate")}
+        hints = {h["kind"] for h in p["account"]["hints"]}
+        for y in cols:
+            col = compare.of_property(p["account"], y, 100.0)
+            for r in p["account"]["rows"]:
+                if r["key"] in ("rent", "costs", "result", "cashflow", "value", "debt") and not hints & {"shared", "no_category"} and not (r["key"] == "debt" and "loans" in hints):
+                    t.assertEqual(col["values"].get(r["key"]), r["a"].get(str(y), 0.0), (p["name"], y, r["key"]))
+            if col["values"].get("rent_per_sqm_month") is not None:
+                t.assertEqual(cols[y], "actual")
+                t.assertAlmostEqual(col["values"]["rent_per_sqm_month"], col["values"]["rent"] / 1200, delta=0.0051)
 
 
 def check_assistant(t, run, ds):
@@ -2323,6 +2379,7 @@ def check_assistant(t, run, ds):
         page = run.call("/api/deadlines")[1]
         t.assertEqual(got, sorted(((x["date"], x["title"], x["overdue"]) for x in page["items"] if not x["done"]), key=lambda x: not x[2]))
         t.assertEqual(res["missing"], [g["text"] for g in page["gaps"]])
+        check_compare(t, a, ds, ctx)
         for name, args in tool_musts(run.w, ds):
             out = a._use(job, name, json.dumps(args, ensure_ascii=False), ctx)
             t.assertFalse(out.startswith('{"error"'), "%s %s: %s" % (name, args, out[:300]))

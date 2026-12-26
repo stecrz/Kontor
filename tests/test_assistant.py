@@ -2794,6 +2794,62 @@ class Tools(_Assist):
             self.assertEqual(skip, len(seen))
         self.assertEqual(sorted(seen, key=int), [str(i) for i in range(200)])
 
+    def test_compare_side_by_side(self):
+        """Areas and periods side by side: the figures of get_overview and get_cashflow, the differences of those; what does not fit said."""
+        self.assertNotIn("compare", {t["function"]["name"] for t in self.a._specs(dict(self.a.settings(), context=16384))})
+        self.assertIn("compare", {t["function"]["name"] for t in self.a._specs(dict(self.a.settings(), context=32768))})
+        self.a.set({"context": 32768})
+        got = self.tool("compare", {"what": "areas"})
+        there = {x["area"]: x for x in self.tool("get_overview")["areas"] if "error" not in x}
+        of = {r["figure"]: r for r in got["rows"]}
+        names = [c["name"] for c in got["columns"]]
+        self.assertEqual((names[0], got["compared_with"], len(names)), (names[0], names[0], min(6, len(there))))
+        for i, n in enumerate(names):
+            self.assertEqual((got["columns"][i]["from"], got["columns"][i]["to"]), (there[n]["last_12_closed_months"]["from"], there[n]["last_12_closed_months"]["to"]))
+            for f in ("income", "expenses", "surplus"):
+                if f in of:
+                    self.assertEqual((of[f]["values"][i], of[f]["change"][i]), (there[n]["last_12_closed_months"][f], round(of[f]["values"][i] - of[f]["values"][0], 2) if i else None))
+        known = self.app.dataset()["areas"][self.app.dataset()["main_area"]]["months"]
+        two = self.tool("compare", {"what": "areas", "periods": [known[-3], known[-2]], "positions": True})          # (nobody named, several periods: the area on screen)
+        self.assertEqual(([c["to"] for c in two["columns"]], [c["months"] for c in two["columns"]]), ([known[-3], known[-2]], [1, 1]))
+        self.assertIn("positions", two)
+        same = self.tool("compare", {"what": "areas", "names": ["Privat"], "periods": ["2025", "2026"]})
+        self.assertEqual({c["from"][5:] + c["to"][5:] for c in same["columns"]}, {"01" + known[-2][5:]})
+        self.assertIn("same_months", same)
+        for args, why in (({"what": "areas", "names": ["Schloss"]}, "No area named"), ({"what": "areas", "periods": ["letztes Jahr"]}, "periods: YYYY"), ({"what": "properties", "names": ["Schloss"]}, "propert"),
+                          ({"what": "areas", "names": ["Privat"], "periods": known[-8:]}, "At most 6 columns"), ({"what": "areas", "names": ["Privat"], "periods": ["2026"]}, "Only one column"),
+                          ({"what": "companies"}, "No bookkeeping file")):
+            self.assertIn(why, self.tool("compare", args)["error"], args)
+
+    def test_compare_companies(self):
+        """Companies from their books: the figures of get_company_books up to the newest month all have; a year not closed against the same months;
+        what no file says is unknown, never nothing."""
+        import accounting_worlds as W
+        import random
+        areas = MA.accounting_areas(self.app)
+        keys = list(areas)[:2]
+        self.assertEqual(len(keys), 2)
+        old = W.Company(8, 2025)
+        co = W.Company(7, before=old)
+        for area, files in ((keys[0], ((old, 9), (old, 12), (co, 9), (co, 10))), (keys[1], ((co, 9),))):
+            for c, m in files:
+                self.app.books.add(area, "SuSa %d-%d.csv" % (c.year, m), W.as_csv(W.trial_balance(c, m, random.Random(1), bal="signed", opening="signed")[0]))
+        self.a.set({"context": 32768})
+        got = self.tool("compare", {"what": "companies"})
+        self.assertEqual([(c["name"], c["to"], c["months"]) for c in got["columns"]], [(areas[keys[0]], "2026-09", 12), (areas[keys[1]], "2026-09", 9)])
+        self.assertIn("the files say it only for 2026-01 to 2026-09", got["columns"][1]["incomplete"])
+        of = {r["figure"]: r for r in got["rows"]}
+        f = [MA.accounting_figures(self.app, keys[0], "2026-09", "12")["now"], MA.accounting_figures(self.app, keys[1], "2026-09", "year")["now"]]
+        self.assertEqual(of["revenue"]["values"], [x["flows"]["revenue"]["v"] for x in f])
+        self.assertEqual(of["revenue"]["per_month"], [round(x["flows"]["revenue"]["v"] / n, 2) for x, n in zip(f, (12, 9))])          # (twelve months against nine: by the month)
+        self.assertEqual(of["ebitda_margin"]["values"], [x["shares"]["ebitda_margin"][0] for x in f])
+        years = self.tool("compare", {"what": "companies", "names": [areas[keys[0]]], "periods": ["2026", "2025"]})
+        self.assertEqual([(c["from"], c["to"]) for c in years["columns"]], [("2026-01", "2026-09"), ("2025-01", "2025-09")])
+        self.assertIn("same_months", years)
+        gone = self.tool("compare", {"what": "companies", "names": [areas[keys[1]]], "periods": ["2026-09", "2025-09"]})
+        self.assertEqual({r["figure"]: r["values"][1] for r in gone["rows"]}, {r["figure"]: None for r in gone["rows"]})
+        self.assertEqual(gone["columns"][1]["incomplete"], ["no bookkeeping file says anything about this period"])
+
     def test_company_books(self):
         """A company's bookkeeping for the model: what the pages show, null where the files say nothing, the companies in short when none is named. The
         file's own words only on demand, marked as data -- and then the conversation counts as one with a file's text in it."""

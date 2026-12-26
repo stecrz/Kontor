@@ -359,7 +359,7 @@ def config(world: World, real: Dict, receipts_dir: str) -> Dict:
                                      "rents": [{"from": _months_back(world.purchase, -1).isoformat()[:7], "net": 7183.19, "utilities": 800, "reason": "start"}],
                                      "payers": [{"name": "Mieter Parkweg"}]}],
                          "calcs": [{"id": "k1", "name": "Basis", "created": world.purchase.isoformat() + " 10:00", "active": True, "inputs": {
-                             "name": "Parkweg", "kind": "commercial", "purchase_price": 1500000, "transfer_date": world.purchase.isoformat(), "horizon_years": 20,
+                             "name": "Parkweg", "kind": "commercial", "area_sqm": 520, "purchase_price": 1500000, "transfer_date": world.purchase.isoformat(), "horizon_years": 20,
                              "closing_costs": {"transfer_tax_percent": 3.5, "notary": 7500, "land_register": 3000},
                              "building_share_percent": 70, "depreciation_percent": 2,
                              "rent": {"net_rent_month": 9500, "utilities_month": 800,
