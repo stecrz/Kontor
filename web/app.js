@@ -2100,12 +2100,19 @@ async function pollStatus(all) {
 // again; any route() before draws the figures loaded and takes it along). Only
 // stood in (or saved with Enter), the field keeps the cursor where it was (a new investment's name, selected to be typed over). -> drawn
 (function typedListeners() { const m = $('#main'); m.addEventListener('input', e => { e.target.__typed = true; }); m.addEventListener('change', e => { e.target.__typed = false; }); })();
+// the text field of the page stood in (typed: only one typed in and not handed on yet)
+function typedField(typed) {
+  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
+  return f && (!typed || f.__typed) ? f : null;
+}
 async function redrawQuiet() {
   if ($('#drawer').classList.contains('open') || DIRTY.on || HELD.btn) return false;          // (a button being held: drawn anew it would be gone from under the finger, the hold lost)
-  const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
+  if (DIRTY.self && $('#findings-e[data-autosave] > *')) return false;          // (what the last save has to say stands there: read first)
+  const f = typedField();
   if (f && f.__typed) return false;
   const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
   await quietRoute();
+  if (BER.redraw) return false;          // (typed in meanwhile: put off, route)
   const n = was && document.getElementById(was[0]), now = document.activeElement;
   if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { n.setSelectionRange(was[1], was[2]); } catch (e) { /* (a field without a selection) */ } }
   return true;
@@ -9181,19 +9188,29 @@ async function invCreate(kind) {
 }
 // a change to what an investment is made of (or its name, kind, area, note): saved at once, the page drawn anew with its account;
 // a participation by itself becomes yours with it
-async function invSave(id, fields) {
-  const err = $('#iv-err'); if (err) err.innerHTML = '';
+// (one save after the other: each knows what the one before made of it, and only the last of them draws the page. Typed on in the
+// next field meanwhile: drawn once that is left -- the page came anew under it, the rest of the word went nowhere and the part
+// typed so far was saved)
+const INVS = {run: Promise.resolve(), left: 0, now: {}};          // (now: a participation by itself -> the investment it has become)
+const invSave = (id, fields) => { INVS.left++; return INVS.run = INVS.run.then(() => invSaveNow(id, fields)).finally(() => { INVS.left--; }); };
+async function invSaveNow(id, fields) {
+  const from = '#properties/' + id, here = () => decodeURIComponent(location.hash) === from, err = $('#iv-err'); if (err) err.innerHTML = '';
+  id = INVS.now[id] || id;
   try {
     if (id.startsWith('account:')) {
       const inv = invList().find(x => x.id === id); if (!inv) return;
       const r = await api('/api/investments', Object.assign({action: 'create', kind: 'participation', name: inv.name, area: inv.area, accounts: [inv.account + ' | ' + inv.name], wait: true}, fields));
-      await loadAll(); go('#properties/investment:' + r.investment.id); return;
+      id = INVS.now[id] = 'investment:' + r.investment.id; await loadAll();
+      if (here() && INVS.left < 2 && !typedField(true)) go('#properties/' + id);          // (typed on: once that is saved)
+      return;
     }
     if (id.startsWith('investment:')) await api('/api/investments', Object.assign({action: 'update', id: id.slice(11), wait: true}, fields));
     else await api('/api/properties', Object.assign({action: 'update', id, wait: true}, fields));
     await loadAll();
     if ('area' in fields) immoStale();          // calculated anew with the new area's partners -- only now that it is saved: refused, the result stays
-    route();
+    if (INVS.left > 1) return;
+    if (from !== '#properties/' + id && here()) { if (!typedField(true)) go('#properties/' + id); return; }
+    BER.redraw = true; await redrawQuiet();
   } catch (e) { if (err) err.innerHTML = `<div class="error">${esc(e.message)}</div>`; else toast(e.message, 5000); }
 }
 // the chips of what an investment is made of: one more (its menu), one less (its ✕)
@@ -9294,7 +9311,7 @@ function bindImmo(main) {
 // A property's register: what Kontor notices, its settings (each saved when changed), AfA per year, its assets and the bookings of its
 // branch with their kind -- each changeable and splittable here, in Kontor only (MoneyMoney keeps its bookings as they are). Loaded
 // each time the tab is shown and after every change; the tax overview takes its AfA from it.
-const AF = {pid: '', reg: null, year: '', show: 'relevant', open: null, parts: null, extra: null, add: false, err: '', seq: 0};
+const AF = {pid: '', reg: null, year: '', show: 'relevant', open: null, parts: null, extra: null, add: false, filling: false, err: '', seq: 0};
 const AF_KINDS = ['price', 'acq', 'land', 'building', 'inventory', 'repair', 'expense', 'sale'];
 const AF_HAND = ['price', 'acq', 'land', 'building', 'inventory'];
 const afPct = v => FN(v, Math.round(v * 100) % 10 ? 2 : Math.round(v * 100) % 100 ? 1 : 0);          // 2 -> "2", 2.5 -> "2,5", 66.67 -> "66,67"
@@ -9468,9 +9485,24 @@ async function afAct(im, body) {
   catch (e) { AF.err = e.message; return false; }
   finally { afFill(im.id); }
 }
+// where a field stands (to put what is typed and the cursor back after the tab is drawn anew)
+function afWhere(x) {
+  if (x.id) return '#' + CSS.escape(x.id);
+  const c = [...x.classList].find(y => y.startsWith('af-'));
+  return c ? '.' + c + ['i', 'id', 'show'].filter(k => x.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(x.dataset[k])}"]`).join('') : '';
+}
 function afFill(pid) {
   const root = $('#af-root'), im = immoOf(pid); if (!root || !im || IM.tab !== 'afa' || S.sub !== String(pid) || String(AF.pid) !== String(pid)) return;
-  root.innerHTML = afHtml(im);
+  // the field you are in stays as you typed it, with the cursor in it, and so does what stands in the row for an entry by hand and in
+  // the open split (an answer to the change before may come while you type the next one; one refused is still there to be put right)
+  if (AF.parts && $$('.af-p-amt', root).length === AF.parts.length) afEdSync(root);
+  const a = document.activeElement, was = a && root.contains(a) ? afWhere(a) : '', typed = !!was && !!a.__typed && a.matches('input[type=text], input[type=month]'), at = typed && a.type === 'text' ? [a.selectionStart, a.selectionEnd] : null;
+  const kept = [...$$('.af-add input, .af-add select', root), ...(typed ? [a] : [])].map(x => [afWhere(x), x.value]);
+  AF.filling = true;          // (a field taken away while you are in it: no change from it)
+  try { root.innerHTML = afHtml(im); } finally { AF.filling = false; }
+  for (const [w, v] of kept) { const n = $(w, root); if (n) n.value = v; }
+  const n = was && $(was, root);
+  if (n) { if (typed) { n.dataset.typed = '1'; n.__typed = true; } n.focus({preventScroll: true}); if (at) try { n.setSelectionRange(at[0], at[1]); } catch (e) { /* (not every field has a selection) */ } }
   const tab = $('.tabs button[data-t="afa"]'); if (tab) tab.innerHTML = afTabLabel(im);
 }
 async function afSaveSettings(im, root) {
@@ -9492,8 +9524,12 @@ async function afSaveSettings(im, root) {
 function bindAfa(main, im) {
   const root = $('#af-root', main); if (!root) return;
   if (AF.pid !== im.id || !AF.reg) afLoad(im.id).then(() => afFill(im.id)); else afLoad(im.id).then(() => afFill(im.id));          // (each time: a booking changed meanwhile)
+  // (put back after the tab was drawn anew: saved on leaving the field -- no browser sends a change for it)
+  root.addEventListener('focusout', e => { const x = e.target; if (!AF.filling && x.dataset && x.dataset.typed) { delete x.dataset.typed; x.dispatchEvent(new Event('change', {bubbles: true})); } });
   root.addEventListener('change', async e => {
     const x = e.target, cur = immoOf(im.id) || im;
+    if (AF.filling) return;
+    if (x.dataset) delete x.dataset.typed;
     if (x.matches('[data-af]')) { if (x.dataset.af === 'housing') x.dataset.touched = '1'; return afSaveSettings(cur, root); }
     if (x.id === 'af-year') { AF.year = x.value; return afFill(im.id); }
     if (x.matches('.af-p-kind')) { afEdSync(root); return afFill(im.id); }
@@ -14216,11 +14252,13 @@ function keyPut(main, sel) {
 async function route() {
   const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
   const quiet = NAV.quiet; NAV.quiet = false;   // (quietRoute: drawn anew in the background -- no note while it is worked out)
+  const soft = quiet || !!NAV.soft; NAV.soft = false;          // (nobody asked for this very page: what is typed in it goes first)
   { const u = NAV.undo; NAV.undo = null; if (u && location.hash === u.h && navAt(u.h) === NAV.i) return; }          // (navStay: back where it was)
   if (DIRTY.on && location.hash !== DIRTY.hash) {
+    const n = DIRTY.n;
     if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
     else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { NAV.to = null; navStay(DIRTY.hash || '#overview'); return; }          // (the step stays: back or forward not taken)
-    DIRTY.on = false;
+    if (DIRTY.n === n) DIRTY.on = false;          // (typed on while it was saved -- gone back to at once, say: below)
   }
   BER.redraw = false;          // (drawn now with the figures loaded: a redraw put off, redrawQuiet, is done with it)
   // no address (Kontor opened as such): the overview's, in this very entry -- the menu's "Übersicht" then goes to the same
@@ -14246,6 +14284,7 @@ async function route() {
   NAV.back = back; const step = NAV.list[NAV.i];
   if (demoOff) history.replaceState(navState(), '', '#overview');
   const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key && !back;
+  const typed0 = DIRTY.on && !DIRTY.self;          // (something typed already as this began: drawn all the same, whoever asked for it knows -- the settings, which save themselves, keep it)
   if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again -- or gone back to, as they were
   if (back) (back.open || []).forEach(k => KEEP_OPEN.add(k));
   if (back && back.uf && S.tab === 'transactions') {          // ... with the filter it had, its list where it stood (loadUms)
@@ -14274,7 +14313,7 @@ async function route() {
   // standing, dimmed and still, with it on top (blanked, it read as a black screen with thousands of rows); another page: it alone
   const slow = setTimeout(() => { if (ROUTE_SEQ !== myRoute || (quiet && sameTab)) return;
     const says = `<span class="spin"></span>${t('0_wird_geladen', esc(TITLES[S.tab] || ''))}<div class="note">${t('der_dienst_antwortet_noch_nicht')}</div>`;
-    if (sameTab && main.firstElementChild && !$('.loading:not(.over)', main)) { if (!main.classList.contains('busy')) { main.classList.add('busy'); main.insertAdjacentHTML('beforeend', `<div class="loading over" role="status">${says}</div>`); } }          // (one asked anew meanwhile: the same)
+    if ((sameTab || DIRTY.on) && main.firstElementChild && !$('.loading:not(.over)', main)) { if (!main.classList.contains('busy')) { main.classList.add('busy'); main.insertAdjacentHTML('beforeend', `<div class="loading over" role="status">${says}</div>`); } }          // (one asked anew meanwhile: the same)
     else mainSet(`<div class="loading">${says}</div>`); }, 400);
   const unbusy = () => { main.classList.remove('busy'); $$('.loading.over', main).forEach(o => o.parentNode.removeChild(o)); };
   try {
@@ -14299,6 +14338,16 @@ async function route() {
     else if (S.tab === 'assistant') h = vAssistent();
     clearTimeout(slow);
     if (ROUTE_SEQ !== myRoute) return;          // inzwischen woanders hin geklickt
+    // typed in while the page was fetched: the same page stays as it is and is drawn anew once that is saved or left (BER.redraw:
+    // bind's autosave, pollStatus) -- it was lost, and what stood there before saved in its place; another page: saved first, as
+    // on leaving. (The planning takes what is typed along: planHeld; so does the search: ufqHeld)
+    if (S.tab !== 'planning' && ((DIRTY.on && !typed0) || (soft && !ufqHeld() && typedField(true)))) {
+      if (sameTab) { unbusy(); BER.redraw = true; return; }
+      if (DIRTY.on && DIRTY.leave) { await DIRTY.leave(); if (ROUTE_SEQ !== myRoute) return; }
+    }
+    // (left with the cursor in a field that saves itself, by a key or a step back: left as by a click -- Chromium says "changed" of
+    // a field taken off the page, Safari's engine says nothing and what was typed was gone)
+    if (!sameTab && !DIRTY.self) { const f = !ufqHeld() && typedField(true); if (f) { f.blur(); if (ROUTE_SEQ !== myRoute) return; } }
     const planned = planHeld();          // (what is typed in the planning)
     NAV.shown = step;
     unbusy();
@@ -14351,7 +14400,8 @@ function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
 function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); PLU.drawing = true; try { m.innerHTML = html; } finally { PLU.drawing = false; } }          // (drawing: a field of the planning taken off the page is not left by you, planLeft)
-const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
+// redraw unless something on the page is not saved yet or being typed in: then once it is (BER.redraw)
+const softRoute = () => { if (DIRTY.on || (typedField(true) && !ufqHeld())) { BER.redraw = true; return statusMini(); } NAV.soft = true; return route(); };
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place
 const quietRoute = () => { NAV.quiet = true; return route(); };
@@ -14379,7 +14429,7 @@ function holdPlace(y) {
 }
 // Ungespeicherte Aenderungen: Formulare auf Seiten mit Speichern-Knopf melden Aenderungen; Wegnavigieren fragt nach
 // (leave: set by a page that saves itself -- its pending save, run and awaited when the page is left; never a question there)
-const DIRTY = {on: false, hash: location.hash, leave: null};
+const DIRTY = {on: false, hash: location.hash, leave: null, self: false, n: 0};          // (self: the settings, which save themselves -- bind, autosave; n: counts what is typed there)
 // the settings as the open page was drawn from them: sent along when it saves, so the service keeps what another window or device
 // changed meanwhile (and refuses only where both changed the same thing)
 const cfgCopy = c => c ? JSON.parse(JSON.stringify(c)) : null;
@@ -15010,22 +15060,23 @@ function bind(main) {
   // (DIRTY.leave; after a sign-in, too: locked while something was typed, the page stays and nothing is sent until then) --
   // never a question: there is nothing to discard.
   const fe = $('#findings-e[data-autosave]', main), page = fe && (fe.closest('[data-ex]') || main);
-  DIRTY.leave = null;
+  DIRTY.leave = null; DIRTY.self = !!page;
   if (page) {
     let tm = 0, typed = 0, done = 0, run = null;
     const own = e => !/^(pw-|fz-)/.test(e.target.id || '') && !e.target.closest('#findings-e');
     const mark = () => { if (fe.isConnected) DIRTY.on = typed !== done; };
+    const saved = () => { mark(); if (fe.isConnected && !DIRTY.on && BER.redraw && location.hash === DIRTY.hash) redrawQuiet().catch(() => {}); };          // (drawn anew now if that waited for it, route)
     const save = async () => {
       clearTimeout(tm); tm = 0;
       if (!S.csrf) return false;          // locked: it stays typed, saved after the sign-in
       const at = typed; let ok = false;
-      try { ok = await saveConfig(collectSettings(), fe, false, null, true, () => { done = Math.max(done, at); mark(); }); } catch (e) { toast(e.message, 6000); }
+      try { ok = await saveConfig(collectSettings(), fe, false, null, true, () => { done = Math.max(done, at); saved(); }); } catch (e) { toast(e.message, 6000); }
       return ok;
     };
     const start = () => { const p = save().finally(() => { if (run === p) run = null; }); return run = p; };
     // (a field left by its page going -- the browser says "change" then, too --: DIRTY.leave has saved it, and the fields there now are another page's)
-    const later = () => { typed++; mark(); clearTimeout(tm); tm = setTimeout(() => { if (fe.isConnected) start(); }, 250); };
-    page.addEventListener('input', e => { if (own(e)) { typed++; mark(); } });
+    const later = () => { if (PLU.drawing) return; typed++; DIRTY.n++; mark(); clearTimeout(tm); tm = setTimeout(() => { if (fe.isConnected) start(); }, 250); };
+    page.addEventListener('input', e => { if (own(e)) { typed++; DIRTY.n++; mark(); } });
     page.addEventListener('change', e => { if (own(e)) later(); });
     page.addEventListener('click', e => { if (e.target.closest('.del, .del-row')) setTimeout(later, 0); });
     DIRTY.leave = async () => {
@@ -15346,7 +15397,7 @@ async function syncNow(voll, page) {
     if (changed) {
       const [cfg, konten, kats] = await Promise.all([api('/api/config'), api('/api/accounts'), api('/api/categories')]);
       S.CFG = cfg; S.KONTEN = konten.accounts || []; S.KATS = kats.categories || [];
-      if (!$('#drawer').classList.contains('open')) route();
+      if (!$('#drawer').classList.contains('open')) softRoute();          // (typed in meanwhile: it stays, pollStatus below)
     } else if (S.tab === 'bookings' || (S.tab === 'settings' && S.sub === 'moneymoney')) softRoute();
     pollStatus(changed).catch(() => {});                             // the figures follow: loaded once the report is rebuilt
   } catch (e) { toast(t('synchronisieren_fehlgeschlagen') + e.message, 6000); }
