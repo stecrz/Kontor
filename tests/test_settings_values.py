@@ -490,6 +490,8 @@ class Found(unittest.TestCase):
                  lambda c: c["tax"]["distribution"] == {"C": {"reserve": 5.0}}),
                 ("tax.profit", lambda c: c["tax"].__setitem__("profit", {"A": 3, "B": {"2025": {"profit": "6"}}, "C": {"2025": {"profit": -7, "paid": -1}, "x": {}}}),
                  lambda c: c["tax"]["profit"] == {"C": {"2025": {"profit": -7.0}}}),
+                ("tax.trade", lambda c: c["tax"].__setitem__("trade", {"A": 3, "B": {"2025": {"profit": "6"}}, "C": {"2025": {"profit": -7, "multiplier": -1, "base": 5}, "x": {}}}),
+                 lambda c: c["tax"]["trade"] == {"C": {"2025": {"profit": -7.0, "base": 5.0}}}),
                 ("tax.partner_of", lambda c: c["tax"].__setitem__("partner_of", {"A": "x", "5": ["x"], "6": "Anna", "7": " "}), lambda c: c["tax"]["partner_of"] == {"6": "Anna"}),
                 ("tax.rental_rows", lambda c: c["tax"].__setitem__("rental_rows", {"A": 3, "B": ["admin"], "C": "admin", "D": "afa_building"}), lambda c: c["tax"]["rental_rows"] == {"C": "admin"}),
                 ("tax.hoa", lambda c: c["tax"].__setitem__("hoa", {"m": {"A": {"2025": {"reserve": "x", "admin": -1, "used": 5}, "25": {"used": 5}}, "B": 3, "C": {"2025": []}}, "p": 3}),

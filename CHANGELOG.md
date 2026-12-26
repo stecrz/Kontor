@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.404 (2026-12-26 12:53)
+- Steuer: Ausschüttungsvorschlag auch für GmbH & Co. KG, KG, OHG und Einzelunternehmen – Gewinn aus der Buchhaltung, Gewerbesteuer und ihre Anrechnung je Gesellschafter
+
 ## 3.18.403 (2026-12-26 12:43)
 - Investitionen: Die Kalkulation speichert sich bei jeder Änderung selbst – kein Speichern-Knopf mehr
 - Investitionen: „Änderungen zurücknehmen“ stellt ein Szenario so wieder her, wie es beim Öffnen der Immobilie war

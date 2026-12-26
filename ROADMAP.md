@@ -2183,8 +2183,8 @@ anhängen – nie löschen.
     Einbehalten 25 % Kapitalertragsteuer (§ 43a EStG) und 5,5 % Solidaritätszuschlag darauf, fällig am Tag der Auszahlung (§ 44
     Abs. 1 EStG); je Zeile „Du“ (Anteil am Bereich) und „Übrige“. Selbst entschieden (zurückzunehmen auf Wunsch): Kirchensteuer und
     Teileinkünfteverfahren nur benannt; laufende Kosten und Steuern der GmbH nicht geschätzt, sondern als Rücklage einzutragen.
-    Gewerbliche Personengesellschaften noch nicht: Ihr Gewinn steht nicht in Kontor, und die Gewerbesteuer wird angerechnet
-    (§ 35 EStG) – sinnvoll erst mit den Buchhaltungsdaten (4.). (umgesetzt in 3.18.371)
+    Gewerbliche Personengesellschaften damals noch nicht (ihr Gewinn stand nicht in Kontor) – seit den Buchhaltungsdaten schon,
+    siehe „Steuer fertigstellen“. (umgesetzt in 3.18.371)
   - **Rechnung je Immobilie nach den Anteilen von damals** (Nutzer: „dieselbe Rechnung benutzen – keine zweite“): Gebuchte Jahre mit
     anderen Gesellschaftern, Anteilen oder Sätzen als heute rechnen die Steuer dort und im Konto der Immobilie nach Steuern wie
     unter Steuer; ausgeschiedene Gesellschafter haben eine Zeile. Plan und Szenarien mit eigener Gesellschafterliste bleiben bei
@@ -2201,6 +2201,23 @@ anhängen – nie löschen.
     „als Miete lassen“: Anlage KAP bzw. FE-KAP (R 21.2 Abs. 2 EStR), nicht im Ergebnis des Objekts. Andere Zinsen unter dem Ast (Verzugszinsen
     des Mieters, Bausparvertrag für das Objekt) bleiben Vermietung (§ 20 Abs. 8 EStG). Auf der Seite der Investition gehören sie weiter zur
     Anlage – dort zählt, was sie bringt, nicht die Einkunftsart. (umgesetzt in 3.18.401)
+  - **Vorschlag für gewerbliche Personengesellschaften und Einzelunternehmen** (GmbH & Co. KG, KG, OHG; Steuer → Ausschüttung) – selbst
+    entschieden (zurückzunehmen auf Wunsch): Gewinn vor Gewerbesteuer aus der Buchhaltung des Geschäftsjahres, das im Jahr endet (§ 4a
+    EStG), die gebuchte Gewerbesteuer hinzugerechnet (§ 4 Abs. 5b EStG); der steuerliche Gewinn lässt sich eintragen, weil Kontor
+    Sondervergütungen und Abweichungen der Steuerbilanz nicht kennt. Messbetrag: auf 100 € abgerundet, − 24.500 €, × 3,5 %, auf volle
+    Euro ab – oder der aus dem Bescheid; Hebesatz je Gemeinde eingetragen, nie geraten (0: freier Beruf). Anrechnung je Gesellschafter
+    (§ 35 EStG): 4 × sein Teil am Messbetrag, höchstens sein Teil der Gewerbesteuer und seine Steuer; Teile nach den Gesellschaftern am
+    Jahresende (BFH IV R 5/14), eine Kapitalgesellschaft (an der Rechtsform im Namen erkannt) bekommt nichts. Gesellschafterwechsel:
+    der Gewinn nach Tagen. Offene Gewerbesteuer, Löhne und laufende Kosten werden nicht vom Geld abgezogen, sondern sind als Rücklage
+    einzutragen (Vorauszahlungen kennt Kontor nicht) – die Seite sagt es. Nicht abgebildet: § 15a, § 34a EStG, Hinzurechnungen,
+    Kürzungen und Gewerbeverlust (nur über den eingetragenen Messbetrag). (umgesetzt in 3.18.404)
+  - **Aufteilung der Vorsteuer bei gemischter Nutzung (§ 15 Abs. 4 UStG): bewusst nicht umgesetzt** – selbst entschieden (zurückzunehmen
+    auf Wunsch): Ein Prozentsatz fügt sich nicht ohne Umbau ein. Kontor kennt je Zahlung einen Satz (19, 7, 0) und leitet daraus überall
+    Netto und Steuer ab – Voranmeldung samt E-Rechnung und Berichtigung (§ 17), Anlagenverzeichnis, Anlage V, Cashflow und Planung je
+    Immobilie, Jahre der Kalkulation. Der nicht abziehbare Teil gehört aber in die Kosten bzw. Anschaffungskosten (§ 9b EStG); an jeder
+    dieser Stellen bräuchte es einen dritten Betrag, und eine vergessene rechnete still falsch. Dazu ändert sich der Schlüssel mit der
+    Nutzung – das verlangt § 15a, der nicht gebaut wird. Was sich einer Nutzung zuordnen lässt, geht heute schon (und geht auch
+    rechtlich vor): je Nutzung eine Kategorie, steuerfrei ohne, sonst mit Vorsteuer. Wieder aufnehmen, wenn es einen echten Fall gibt.
 - **Zwischenstände auf GitHub, weiter nach dem Nutzungslimit** (Nutzer, 2026-12-25): Viele Chats nebeneinander erreichen das Limit;
   dann soll jeder weiterarbeiten, sobald es wieder geht, ohne dass der Zwischenstand verloren geht – Unfertiges immer auf GitHub.
   Ändert „nur `main` auf GitHub“ (2026-11-24): Versionen weiter nur auf `main`, dazu je Sitzung ihr Zweig `claude/…` für Unfertiges.
@@ -2273,10 +2290,9 @@ anhängen – nie löschen.
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
   Entschieden: Kontor rechnet nur, der Nutzer überträgt (oben, „ELSTER ohne eigene Anbindung“; ERiC mit Registrierung abgelehnt).
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
-  „Umsatzsteuer-Voranmeldung vervollständigt“): die Aufteilung der Vorsteuer bei gemischter Nutzung (§ 15 Abs. 4 UStG – heute nur
-  je Kategorie: steuerfrei = keine Vorsteuer; die Vorsteuer aus § 13b gilt als voll abziehbar), die Berichtigung der Vorsteuer nach
-  § 15a (Wechsel der Nutzung in den zehn Jahren nach dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: die
-  Aufteilung als Prozentsatz je Kategorie bzw. Immobilie – erst, wenn ein Fall da ist.
+  „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
+  Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach
+  dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: erst, wenn ein Fall da ist.
 - Umsatzsteuer-Voranmeldung, am amtlichen Vordruckmuster (BMF, USt 1 A) noch zu prüfen: die Zeilen 49–52 des Formulars 2026
   und 2027 (Kz 39, 83, 50, 37 – aus 2025 übernommen, „ungeprüft“) und das Vorzeichen von Kz 50/37 (heute negativ). Beide Muster sind
   veröffentlicht (BMF vom 29.12.2025 und 22.12.2026), aber nicht automatisch abrufbar: Die Seite des BMF verlangt eine Prüfung „kein

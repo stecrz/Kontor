@@ -21422,6 +21422,61 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
             SV._withdrawals = real
             self._close(d, app, srv)
 
+    def test_trading_partnership_on_the_tax_page(self):
+        """Steuer → Ausschüttung of a trading partnership: without bookkeeping its profit is asked for; with a list it stands there grey, trade
+        tax added back; the multiplier typed in saves and gives the trade tax, each one's credit and the proposal; the assessed base and
+        a profit of your own go before, taken out the bookkeeping counts again. iPhone: in view without scrolling sideways."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url, ga = "http://127.0.0.1:%d/" % srv.server_address[1], F.uid("ga")
+        kept = lambda: (((app.config.get("tax") or {}).get("trade") or {}).get(ga) or {}).get("2026")
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_context(viewport={"width": 1440, "height": 900}).new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                cfg = copy.deepcopy(app.config)
+                next(a for a in cfg["areas"] if a["id"] == ga).update(form="trading_partnership", partners=[{"name": "Anna", "share_percent": 50, "tax_rate_percent": 42, "me": True}, {"name": "Bernd", "share_percent": 50, "tax_rate_percent": 30}])
+                app.save_config(cfg); app.rebuild_report(wait=True, grund="test")
+                shown = lambda sel: pg.eval_on_selector_all(sel + " tbody tr", "rs => rs.map(r => [...r.querySelectorAll('td')].slice(1).map(c => c.textContent))")
+
+                def there():
+                    pg.evaluate("location.hash = '#tax/distribution'"); pg.reload(); pg.wait_for_selector("#st-ent"); quiet(pg)
+                    pg.select_option("#st-ent", ga); pg.select_option("#st-jahr", "2026"); pg.wait_for_selector("#aus-bp"); quiet(pg)
+                there()
+                self.assertEqual((pg.get_attribute("#aus-bp", "placeholder"), pg.get_attribute("#aus-bh", "placeholder"), pg.locator("[data-ex='tax.distpartners']").count(), pg.locator("#st-aus .note a[href='#accounting']").count()), ("unbekannt", "unbekannt", 0, 1))
+                app.books.add(ga, "SuSa.csv", ("Summen- und Saldenliste Januar - Dezember 2026\nKonto;Bezeichnung;Saldo\n0800;Gezeichnetes Kapital;-1000,00\n1200;Bank;128654,33\n4210;Miete;60000,00\n"
+                                               "4320;Gewerbesteuer;12345,67\n8400;Umsatzerlöse;-200000,00\n").encode())
+                there()
+                self.assertEqual((pg.get_attribute("#aus-bp", "placeholder"), shown("[data-ex='tax.distpartners']")[0][0]), ("140.000,00", "unbekannt"))
+                pg.fill("#aus-bh", "410"); pg.press("#aus-bh", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0})
+                until(pg, "document.querySelector(\"[data-ex='tax.distbusiness'] tr.total .num\").textContent === '16.572,20'"); quiet(pg)
+                self.assertEqual([x[0] for x in shown("[data-ex='tax.distpartners']")], ["21.316,00", "12.916,00", "34.232,00"])
+                pg.click("[data-ex='tax.diststeps'] summary")
+                self.assertEqual(shown("[data-ex='tax.diststeps']")[3:6], [["29.400,00", "21.000,00", "50.400,00"], ["-8.084,00", "-8.084,00", "-16.168,00"], ["21.316,00", "12.916,00", "34.232,00"]])
+                pg.fill("#aus-bm", "5000"); pg.press("#aus-bm", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0, "base": 5000.0})
+                until(pg, "document.querySelector(\"[data-ex='tax.distbusiness'] tr.total .num\").textContent === '20.500,00'")
+                pg.fill("#aus-bp", "-3000"); pg.press("#aus-bp", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0, "base": 5000.0, "profit": -3000.0})
+                until(pg, "document.querySelector(\"[data-ex='tax.distpartners'] tbody td.num\").textContent === '0,00'")
+                pg.fill("#aus-bp", ""); pg.press("#aus-bp", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0, "base": 5000.0})
+                until(pg, "document.querySelector('#aus-bm').value === '5.000,00'")
+                pg.fill("#aus-bm", ""); pg.press("#aus-bm", "Tab"); stored(pg, lambda: kept() == {"multiplier": 410.0}); until(pg, "!DIRTY.on")
+                pg.fill("#aus-bh", "-1"); pg.press("#aus-bh", "Tab"); pg.wait_for_selector("#aus-bh.invalid"); quiet(pg)
+                self.assertEqual(kept(), {"multiplier": 410.0})
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax/distribution'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", ga); ph.select_option("#st-jahr", "2026"); ph.wait_for_selector("[data-ex='tax.distpartners']"); quiet(ph)
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_vat_return_on_the_tax_page(self):
         """Steuer → Umsatzsteuer: with no area that files one, a note leads to Konten & Regeln → Steuer; there an area set to
         monthly saves by itself and lists its categories with Kontor's proposed rate, a rate chosen saves (the proposal again:

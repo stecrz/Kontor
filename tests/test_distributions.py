@@ -6,7 +6,9 @@ import copy
 import json
 import os
 import random
+import shutil
 import sys
+import tempfile
 import unittest
 import unittest.mock
 from datetime import date, timedelta
@@ -15,6 +17,7 @@ from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import accounting               # noqa: E402
 import fixtures as F            # noqa: E402
 import core                     # noqa: E402
 import distributions as D       # noqa: E402
@@ -219,6 +222,44 @@ class ProposalByHand(unittest.TestCase):
                          {"m": {"2025": {"profit": round(-5.555, 2)}}, "o": {"2025": {"paid": 2.0}}})
         self.assertIn("profit", core.KEPT_TAX)
 
+    def test_trade_tax(self):
+        """140,000.00: less 24,500 = 115,500 x 3.5 % = 4,042.50 -> 4,042; x 410 % = 16,572.20. 24,699.99 -> 24,600 - 24,500 = 100 x 3.5 % =
+        3.50 -> 3; the assessed base goes before; 0 % is none at all; unknown stays unknown, but below the allowance nothing is due."""
+        self.assertEqual(D.trade_tax(140000.0, 410.0), (4042.0, 16572.2))
+        self.assertEqual(D.trade_tax(24699.99, 400.0), (3.0, 12.0))
+        self.assertEqual([D.trade_tax(v, 400.0) for v in (24599.99, 0.0, -5000.01)], [(0.0, 0.0)] * 3)
+        self.assertEqual(D.trade_tax(140000.0, 410.0, 5000.0), (5000.0, 20500.0))
+        self.assertEqual(D.trade_tax(140000.0, 0.0, 5000.0), (0.0, 0.0))
+        self.assertEqual((D.trade_tax(140000.0, None), D.trade_tax(20000.0, None), D.trade_tax(None, 410.0), D.trade_tax(None, 0.0)), ((4042.0, None), (0.0, 0.0), (None, None), (0.0, 0.0)))
+        self.assertEqual([n for n in ("Muster GmbH", "Muster GmbH & Co. KG", "Muster UG (haftungsbeschränkt)", "Anna Ag", "Beispiel AG", "Muster GmbH & Co. KGaA", "Agnes Seeger", "") if D.corporate(n)],
+                         ["Muster GmbH", "Muster UG (haftungsbeschränkt)", "Beispiel AG", "Muster GmbH & Co. KGaA"])
+        self.assertEqual(D.clean_trade({"m": {"2025": {"profit": -5.555, "multiplier": 1001, "base": -1}, "25": {"base": 1}, "2024": {"multiplier": 0}, "2023": 4}, "n": 3, "o": {"2025": {"base": True}}}),
+                         {"m": {"2025": {"profit": round(-5.555, 2)}, "2024": {"multiplier": 0.0}}})
+        self.assertIn("trade", core.KEPT_TAX)
+
+    def test_what_is_set_off(self):
+        """70,000 each: 29,400 and 21,000 of income tax; four times 2,021 = 8,084 is less than the half of 16,572.20: 21,316 and 12,916 are
+        left. At 280 % the trade tax itself is the limit: 5,658.80. A GmbH, a loss, and who left before the end: nothing."""
+        def of(amount, mult, lst=HALVES):
+            p = people(lst, amount); base, tax = D.trade_tax(amount, mult)
+            D.set_off(p, PA.spans(area(lst), 2025)[-1]["partners"], base, tax)
+            return [(x["gross"], x["credit"], x["due"]) for x in p]
+        self.assertEqual(of(140000.0, 410.0), [(29400.0, 8084.0, 21316.0), (21000.0, 8084.0, 12916.0)])
+        self.assertEqual(of(140000.0, 280.0), [(29400.0, 5658.8, 23741.2), (21000.0, 5658.8, 15341.2)])
+        self.assertEqual(of(-1000.0, 410.0), [(0.0, 0.0, 0.0)] * 2)
+        self.assertEqual(of(140000.0, None), [(29400.0, None, None), (21000.0, None, None)])
+        self.assertEqual(of(140000.0, 410.0, [HALVES[0], dict(HALVES[1], tax_rate_percent=2)])[1], (1400.0, 1400.0, 0.0))              # (never more than the tax itself)
+        self.assertEqual(of(140000.0, 410.0, [HALVES[0], dict(HALVES[1], name="Muster GmbH")])[1], (21000.0, 0.0, 21000.0))
+        self.assertEqual(of(140000.0, 410.0, [HALVES[0], {k: v for k, v in HALVES[1].items() if k != "tax_rate_percent"}])[1], (None, None, None))
+        # Clara was a partner till the end of June with Anna, then Bernd: 181 and 184 days of 365 of 140,000; the base goes to the partners of December alone
+        a = area(HALVES, ("2025-06-30", [HALVES[0], dict(HALVES[1], name="Clara")]))
+        sp = PA.spans(a, 2025); amounts = PA.by_days(140000.0, sp)
+        self.assertEqual(amounts, [69424.66, 70575.34])
+        p = PA.of_year(sp, amounts); D.set_off(p, sp[-1]["partners"], 4042.0, 16572.2)
+        self.assertEqual({x["name"]: (x["amount"], x["credit"]) for x in p}, {"Anna": (70000.0, 8084.0), "Bernd": (35287.67, 8084.0), "Clara": (34712.33, 0.0)})
+        # so far, up to the end of March: all of it before the change
+        self.assertEqual(PA.by_days(900.0, sp, date(2025, 3, 31)), [900.0, 0.0])
+
     def test_random_distributions(self):
         """Random partners, rates, withdrawals, money: the proposals never add up to more than what is there, no one gets less than
         nothing, every missing cent of tax is named, nothing is held back while someone's need is open; with enough money each tax is
@@ -257,10 +298,33 @@ class ProposalByHand(unittest.TestCase):
                         g, tax, extra = cents(x["gross"]), cents(x["tax"]), cents(x["surcharge"])
                         self.assertEqual(cents(x["net"]), g - tax - extra)
                         self.assertLessEqual(abs(4 * tax - g), 2); self.assertTrue(0 <= 55 * tax - 1000 * extra < 1000, x)
+                self.business(rnd, n)
                 if seed % 3 == 0:
                     TheProposal.world(self, rnd)
+                    TheProposal.business_world(self, rnd)
                 if seed % 3 == 1:
                     TheProposal.owed_world(self, rnd)
+
+
+    def business(self, rnd, n):
+        """Trade tax and what of it is set off, worked out a second way: no one gets more than four times the own part of the base, the own
+        part of the trade tax or the own tax; and exactly the least of the three (the rounding of the parts aside)."""
+        profit = rnd.choice([rnd.randint(-10 ** 7, 10 ** 9), rnd.randint(2440000, 2480000)])
+        mult, typed = rnd.choice([0, 200, 410.5, 900, rnd.randint(1, 1000)]), rnd.choice([None, None, rnd.randint(0, 10 ** 7) / 100])
+        base, tax = D.trade_tax(profit / 100, float(mult), typed)
+        want = 0 if not mult else typed if typed is not None else max(0, (profit // 10000 - 245) * 35 // 10)
+        self.assertEqual(base, want, (profit, mult))
+        self.assertLessEqual(abs(Fraction(str(tax)) - Fraction(str(base)) * Fraction(str(mult)) / 100), Fraction(1, 200))
+        cut = sorted(rnd.sample(range(1, 10000), n - 1)); pct = [(b - a) / 100 for a, b in zip([0] + cut, cut + [10000])]
+        lst = [{"name": "P%d" % i + rnd.choice(["", " GmbH"]), "share_percent": x, "tax_rate_percent": rnd.choice([0, 14, 42, 47.5])} for i, x in enumerate(pct)]
+        p = people(lst, profit / 100)
+        D.set_off(p, lst, base, tax)
+        self.assertEqual(sum(cents(x["amount"]) for x in p), profit)
+        for x, g in zip(p, lst):
+            part = lambda v: Fraction(str(v)) * Fraction(str(g["share_percent"])) / 100
+            least = Fraction(0) if g["name"].endswith("GmbH") else min(4 * part(base), part(tax), Fraction(str(x["gross"])))
+            self.assertLessEqual(abs(Fraction(str(x["credit"])) - least), Fraction(4 * n + 4, 100), (x, g))          # (the largest share takes the rounding of the others)
+            self.assertEqual(cents(x["due"]), cents(x["gross"]) - cents(x["credit"])); self.assertGreaterEqual(x["due"], 0)
 
 
 class Store:
@@ -278,14 +342,99 @@ class TheProposal(unittest.TestCase):
     RENT, OUT = "Vermietung\\Parkweg\\Miete", "Eigenkapital\\Entnahmen Gesellschafter"
 
     @classmethod
-    def app(cls, txs, a, tax_=None, plan=None, today=C.TODAY, balance=None, more_areas=(), leases=()):
+    def app(cls, txs, a, tax_=None, plan=None, today=C.TODAY, balance=None, more_areas=(), leases=(), books=None):
         cfg = core._shape(core.merged_config({"balance": dict({"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, **(balance or {})), "areas": [
             {"id": "p", "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": ["Privat"]}, copy.deepcopy(a), *more_areas], "tax": tax_ or {},
             "cashflow": {"positions": {"Eigenkapital": "partners"}}, "real_estate": [{"id": "w", "name": "Parkweg", "category": "Vermietung\\Parkweg", "area": "m", "leases": copy.deepcopy(list(leases))}]}))
         led = C.make_ledger(txs)
         ds = {b["id"]: report.build_dataset(led, cfg, {}, today, b, {k: v[2] for k, v in C.ACCOUNTS.items()}) for b in core.bereiche_for(led, cfg)}
         ids = {k: b["cashflow"].pop("cf_ids") for k, b in ds.items()}
-        return type("App", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "store": Store({"dataset.json": {"areas": ds}, "cf-ids.json": ids}), "plan_for": lambda self, k: (plan or {}) if k == "m" else {}, "letters_issued": lambda self: []})()
+        return type("App", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "store": Store({"dataset.json": {"areas": ds}, "cf-ids.json": ids}), "plan_for": lambda self, k: (plan or {}) if k == "m" else {}, "letters_issued": lambda self: [], "books": books})()
+
+    @classmethod
+    def books(cls, test, *lists, begins=None):
+        """Bookkeeping files of the area "m": (the title of a trial balance, revenue, costs, trade tax in it), amounts in euros."""
+        d = tempfile.mkdtemp(prefix="kontor-aus-"); test.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        b, de = accounting.Books(F.new_store(d), None), lambda v: ("%.2f" % v).replace(".", ",")
+        for i, (title, revenue, costs, tax) in enumerate(lists):
+            rows = [("0800", "Gezeichnetes Kapital", -1000.0), ("1200", "Bank", 1000.0 + revenue - costs - tax), ("4210", "Miete", costs), ("4320", "Gewerbesteuer", tax), ("8400", "Umsatzerlöse", -revenue)]
+            b.add("m", "SuSa %d.csv" % i, ("Summen- und Saldenliste %s\nKonto;Bezeichnung;Saldo\n" % title + "".join("%s;%s;%s\n" % (n, t, de(v)) for n, t, v in rows)).encode())
+        if begins:
+            b.arrange("m", begins=begins)
+        return b
+
+    def test_a_trading_partnership(self):
+        """2025's list: 200,000 - 60,000 - 12,345.67 of trade tax: 127,654.33, before that tax 140,000. At 410 %: 16,572.20 of trade tax;
+        21,316 and 12,916 left to pay (test_what_is_set_off). One month ahead 2,500 is there: 1,250 each."""
+        trading = dict(area(HALVES), form="trading_partnership")
+        books = self.books(self, ("Januar - Dezember 2025", 200000.0, 60000.0, 12345.67))
+        app = self.app(self.txs(), trading, {"trade": {"m": {"2025": {"multiplier": 410}}}, "distribution": {"m": {"months": 1}}}, books=books)
+        r = self.get(app, 2025); w = r["business"]
+        self.assertEqual((w["books"]["result"], w["books"]["tax"], w["books"]["profit"], w["profit"], w["base"], w["trade_tax"], r["running"]), (127654.33, 12345.67, 140000.0, 140000.0, 4042.0, 16572.2, False))
+        self.assertEqual((w["books"]["from"], w["books"]["to"], w["books"]["end"], w["books"]["ready"]), ("2025-01", "2025-12", "2025-12", True))
+        self.assertEqual([(p["amount"], p["gross"], p["credit"], p["tax"], p["payout"], p["gap"]) for p in r["partners"]],
+                         [(70000.0, 29400.0, 8084.0, 21316.0, 1250.0, 20066.0), (70000.0, 21000.0, 8084.0, 12916.0, 1250.0, 11666.0)])
+        self.assertEqual((r["tax"], r["payout"], r["money"]["available"], r["result"]), (34232.0, 2500.0, 2500.0, 140000.0))
+        # this year: no bookkeeping -- unknown, not nothing; the multiplier holds on; the year before is named
+        r = self.get(app, 2026)
+        self.assertEqual((r["business"]["profit"], r["partners"], r["payout"], r["business"]["multiplier"], r["business"]["multiplier_since"], r["before"]), (None, [], None, 410.0, "2025", 34232.0))
+        # typed in: it goes before the bookkeeping, and the assessed base before the one worked out (5,000 x 410 % = 20,500; 4 x 2,500)
+        r = self.get(self.app(self.txs(), trading, {"trade": {"m": {"2025": {"multiplier": 410, "profit": 150000, "base": 5000}}}}, books=books), 2025)
+        self.assertEqual((r["result"], r["business"]["base_worked_out"], r["business"]["trade_tax"], [p["credit"] for p in r["partners"]], r["partners"][0]["tax"]), (150000.0, 4392.0, 20500.0, [10000.0, 10000.0], 21500.0))
+        # no multiplier: no trade tax, no proposal; below the allowance none is needed
+        r = self.get(self.app(self.txs(), trading, books=books), 2025)
+        self.assertEqual((r["business"]["trade_tax"], [p["tax"] for p in r["partners"]], r["payout"], [p["gross"] for p in r["partners"]]), (None, [None, None], None, [29400.0, 21000.0]))
+        r = self.get(self.app(self.txs(), trading, {"trade": {"m": {"2025": {"profit": 20000}}}}, books=self.books(self)), 2025)
+        self.assertEqual((r["business"]["trade_tax"], [p["tax"] for p in r["partners"]]), (0.0, [4200.0, 3000.0]))
+        # a loss: no tax; a sole trader: all of it; no partners entered: said
+        r = self.get(self.app(self.txs(), trading, {"trade": {"m": {"2025": {"profit": -20000, "multiplier": 410}}}}, books=books), 2025)
+        self.assertEqual((r["tax"], r["payout"], r["business"]["trade_tax"]), (0.0, 0.0, 0.0))
+        r = self.get(self.app(self.txs(), dict(area([dict(HALVES[0], share_percent=100)]), form="trading_partnership"), {"trade": {"m": {"2025": {"multiplier": 410}}}}, books=books), 2025)
+        self.assertEqual([(p["gross"], p["credit"], p["tax"]) for p in r["partners"]], [(58800.0, 16168.0, 42632.0)])
+        r = self.get(self.app(self.txs(), dict(area([]), form="trading_partnership"), books=books), 2025); self.assertEqual((r["names"], r["partners"]), ([], []))
+        self.assertIsNone(self.get(self.app(self.txs(), area(HALVES), books=books), 2025)["business"])
+
+    def test_how_far_the_bookkeeping_goes(self):
+        """Up to April: the profit so far. A business year from July: the one that ends in the year counts, its shares by its own days. A
+        first short year: only what the user said tells when it ends."""
+        trading = dict(area(HALVES), form="trading_partnership")
+        get = lambda y, books, a=trading: self.get(self.app(self.txs(), a, {"trade": {"m": {"2024": {"multiplier": 400}}}}, books=books), y)
+        r = get(2026, self.books(self, ("Januar - April 2026", 90000.0, 30000.0, 0.0), ("Januar - März 2026", 50000.0, 30000.0, 0.0), ("Januar - Dezember 2025", 80000.0, 30000.0, 0.0)))
+        self.assertEqual((r["result"], r["running"], r["business"]["books"]["to"], r["business"]["books"]["end"], r["business"]["asof"]), (60000.0, True, "2026-04", "2026-12", "2026-04-30"))
+        late = self.books(self, ("Juli 2025 - Juni 2026", 100000.0, 40000.0, 0.0), begins=7)
+        a = dict(area(HALVES, ("2025-12-31", [HALVES[0], dict(HALVES[1], name="Clara")])), form="trading_partnership")
+        r = get(2026, late, a)              # (184 of 365 days: 30,246.58 of 60,000 with Clara)
+        self.assertEqual((r["result"], r["business"]["span"], {p["name"]: p["amount"] for p in r["partners"]}), (60000.0, ["2025-07-01", "2026-06-30"], {"Anna": 30000.0, "Bernd": 14876.71, "Clara": 15123.29}))
+        self.assertIsNone(get(2025, late, a)["business"]["profit"])
+        # March to December 2025, the first year: said to begin in January it belongs to 2025
+        self.assertEqual(get(2025, self.books(self, ("März - Dezember 2025", 70000.0, 30000.0, 0.0), begins=1))["result"], 40000.0)
+
+    @classmethod
+    def business_world(cls, test, rnd):
+        """A random trading partnership through Kontor: its profit out of random lists, the proposal within the money."""
+        lst, lists = rnd.choice([HALVES, T3, THREE]), []
+        for m in sorted(rnd.sample(range(1, 13), rnd.randint(0, 3))):
+            lists.append((m, round(rnd.uniform(0, 400000), 2), round(rnd.uniform(0, 200000), 2), round(rnd.choice([0, rnd.uniform(0, 30000)]), 2)))
+        mult, typed = rnd.choice([None, 0, 410, 380.5]), rnd.choice([None, None, round(rnd.uniform(-50000, 300000), 2)])
+        mine = {k: v for k, v in (("multiplier", mult), ("profit", typed)) if v is not None}
+        months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+        books = cls.books(test, *[("Januar - %s 2025" % months[m - 1] if m > 1 else "Januar 2025", a, b, c) for m, a, b, c in lists], begins=1)
+        paid_ = round(rnd.uniform(1, 900), 2)
+        app = cls.app(cls.txs(cls) + [(300, "kk", date(2026, 2, 15), -paid_, {"cat": cls.OUT, "name": "Anna", "purpose": "Entnahme 2025"})], dict(area(lst), form="trading_partnership"),
+                      {"trade": {"m": {"2025": mine}}, "distribution": {"m": {"months": rnd.randint(1, 3)}}}, books=books)
+        r = service.distribution(app, "m", 2025, C.TODAY); w = r["business"]
+        want = typed if typed is not None else round(lists[-1][1] - lists[-1][2], 2) if lists else None          # (revenue less costs: the trade tax booked does not count)
+        test.assertEqual(w["profit"], want, lists)
+        if want is None:
+            test.assertEqual((r["partners"], r["payout"]), ([], None))
+            return
+        test.assertEqual((w["base"], w["trade_tax"]), D.trade_tax(want, None if mult is None else float(mult)))
+        test.assertEqual(sum(cents(p["amount"]) for p in r["partners"]), cents(want))
+        test.assertEqual(next(p["taken"] for p in r["partners"] if p["name"] == "Anna"), paid_)
+        test.assertEqual(r["payout"] is None, any(p["tax"] is None for p in r["partners"]))
+        if r["payout"] is not None:
+            test.assertLessEqual(cents(r["payout"]), max(cents(r["money"]["available"]), 0))
+            test.assertTrue(all(cents(p["tax"]) == cents(p["gross"]) - cents(p["credit"]) for p in r["partners"]))
 
     def txs(self):
         """Rent 2,000 a month, a loan paid with 1,500 a month: 200 of interest, 1,300 of repayment -- January to June 2026 (the
@@ -519,7 +668,7 @@ class TheProposal(unittest.TestCase):
     def test_what_is_missing(self):
         """No partners, no result, an area that is none of these, no such area: said, never guessed."""
         self.assertIsNone(service.distribution(self.app(self.txs(), area(HALVES)), "weg", 2026, C.TODAY))
-        r = self.get(self.app(self.txs(), dict(area(HALVES), form="trading_partnership"))); self.assertEqual((r["partners"], r["corporation"]), (None, None))
+        r = self.get(self.app(self.txs(), dict(area(HALVES), form="nonprofit"))); self.assertEqual((r["partners"], r["corporation"], r["business"]), (None, None, None))
         self.assertIsNone(service.distribution(self.app(self.txs(), area(HALVES)), "p", 2026, C.TODAY)["partners"])
         r = self.get(self.app(self.txs(), area([])))
         self.assertEqual((r["partners"], r["names"], r["payout"]), ([], [], None))

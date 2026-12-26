@@ -606,6 +606,28 @@ class Books:
                         "ready": not got["mixed"] and not any(x["open"] or x["loose"] or x["off"] or x["assumed"] for x in used)}
         return None
 
+    def profit(self, area: str, year: int) -> Optional[dict]:
+        """The profit of the business year that ends in a calendar year (§ 4a Abs. 2 Nr. 2 EStG), before the taxes on income, as far as the files
+        go: {"v" (cents; None where an income statement does not say what of it is such tax), "result": after them, "tax": those taxes (a cost
+        negative), "from", "to", "end": the year's last month, "files": as in ebitda, "assumed", "mixed", "ready"}. None: they say nothing of it."""
+        steps, built, about = self._months(area)
+        for to in sorted({m for m in built} | {figures.month_of(x["b"] - 1) for x in steps.steps}, reverse=True):
+            if not year - 1 <= int(to[:4]) <= year:
+                continue
+            begin, guess = (built[to][0]["sum"]["from"], False) if to in built else self._year_so_far(area, to, steps, built)
+            says = self._begins(area)                    # (a first year may be short: then only what the user said tells when it ends)
+            end, guess = files.shift(files.year_of(to, says) if says else begin, 11), guess or (not says and begin[5:] != "01")
+            got = steps.between(begin, to, "result") if int(end[:4]) == year and begin <= to <= end else None
+            if got:
+                parts = got["parts"]
+                # (what is neutral in an income statement may hold the tax where it prints none of its own)
+                known = "income_tax" in parts or ("ebitda" in parts and not parts.get("neutral"))
+                used = [dict(about[i], sign=sign) for i, sign in got["of"]]
+                assumed = guess or any(x["assumed"] for x in used)
+                return {"v": got["v"] - parts.get("income_tax", 0) if known else None, "result": got["v"], "tax": parts.get("income_tax", 0) if known else None, "from": begin, "to": to, "end": end,
+                        "files": used, "assumed": assumed, "mixed": got["mixed"], "ready": not got["mixed"] and not assumed and not any(x["open"] or x["loose"] or x["off"] for x in used)}
+        return None
+
     def _months(self, area: str) -> Tuple["figures.Months", Dict[str, Tuple[dict, dict]], Dict[str, dict]]:
         """What a company's files say of its months: (the steps, {month: (file, its statement)}, {file: what to know of it})."""
         steps, built, about = figures.Months(), {}, {}

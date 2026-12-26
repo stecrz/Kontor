@@ -75,11 +75,12 @@ def _lists(area: Optional[dict]) -> Tuple[List[Tuple[date, List[dict]]], List[di
     return [(d, told(lst)) for d, lst in before], told(now)
 
 
-def spans(area: Optional[dict], year: int) -> List[dict]:
-    """The parts of a year with the partners of each: [{"from", "until", "partners"}] -- one, where nothing changed in it."""
+def spans(area: Optional[dict], year: int, span: Optional[Tuple[date, date]] = None) -> List[dict]:
+    """The parts of a year with the partners of each: [{"from", "until", "partners"}] -- one, where nothing changed in it. span: a
+    business year that is not the calendar year, its first and last day."""
     before, now = _lists(area)
     out: List[dict] = []
-    start, end = date(year, 1, 1), date(year, 12, 31)
+    start, end = span or (date(year, 1, 1), date(year, 12, 31))
     for until, lst in before + [(date.max, now)]:
         if until < start:
             continue
@@ -133,6 +134,19 @@ def split(total: float, sp: List[dict], year: int, dated: Optional[Dict[date, fl
         rest -= _c(amount)
     out = [_half(g + rest * months(s, year)) for g, s in zip(got[:-1], sp)]
     return [x / 100 for x in out + [whole - sum(out)]]
+
+
+def by_days(total: float, sp: List[dict], until: Optional[date] = None) -> List[float]:
+    """An amount earned evenly from the first day of the spans to a day (else the last), among them, to the cent; the last span with a
+    part takes the rounding."""
+    end = min(until or sp[-1]["until"], sp[-1]["until"])
+    days = [max((min(s["until"], end) - s["from"]).days + 1, 0) for s in sp]
+    if not sum(days):
+        return [cents(total)] + [0.0] * (len(sp) - 1)
+    out = [_half(Fraction(_c(total) * n, sum(days))) for n in days]
+    top = max(i for i, n in enumerate(days) if n)
+    out[top] += _c(total) - sum(out)
+    return [x / 100 for x in out]
 
 
 def of_year(sp: List[dict], amounts: List[float]) -> List[dict]:

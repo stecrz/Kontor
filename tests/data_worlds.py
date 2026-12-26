@@ -689,6 +689,7 @@ class World:
             "tax": dict(self.vat(), returns=self.returns(), **self.rental()),
             "deadlines": self.own_dates(),
         }
+        cfg["tax"]["trade"] = {uid(k): {"2025": {"multiplier": 410.0, **({"profit": 1000.01 * (sum(map(ord, k)) - 300)} if sum(map(ord, k)) % 2 else {})}, "2026": {"profit": 98765.43}} for k, *_ in self.areas if sum(map(ord, k)) % 4}
         cfg["tax"]["distribution"] = {uid(k): {"months": 1 + sum(map(ord, k)) % 12, "reserve": [0, 1234.56][sum(map(ord, k)) % 2]} for k, *_ in self.areas if sum(map(ord, k)) % 3}
         cfg["tax"]["profit"] = {uid(k): {str(y): {"profit": 7654.32 * (y % 5 - 1), "paid": 1000.01 * (y % 2)} for y in range(self.start.year, self.today.year + 1) if y % 4} for k, *_ in self.areas}
         return cfg

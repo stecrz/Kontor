@@ -166,7 +166,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   zu wenig Geld nach Tilgung, Wechsel im Jahr, schon entnommen, fehlender Satz; verfügbares Geld: Raten nach Höhe und Rhythmus der
   letzten Zahlungen – neu, vierteljährlich, Sondertilgung, spät gebucht, geplant, letzte Rate –, Umsatzsteuer gegen ihre Zahlungen,
   Ereignisse, Rücklage; wessen Zahlung und für welches Jahr, Kapitalkonto, Zurückgekommenes, zu kurzer Zeitraum; die Gewinnausschüttung
-  einer GmbH: Bilanzgewinn, Geld, Kapitalertragsteuer und Soli je Zeile; Zufallsläufe mit eigenem Nachtjob: nie mehr als verfügbar, jeder fehlende Cent genannt, Raten und Umsatzsteuer ein zweites Mal gezählt)
+  einer GmbH: Bilanzgewinn, Geld, Kapitalertragsteuer und Soli je Zeile; die gewerbliche Personengesellschaft: Gewinn aus der Buchhaltung, Gewerbesteuer, Anrechnung; Zufallsläufe mit eigenem Nachtjob: nie mehr als verfügbar, jeder fehlende Cent genannt, Raten und Umsatzsteuer ein zweites Mal gezählt)
 - `test_letters` (Kontors eigene PDFs und die Dauermietrechnung: das PDF zurückgelesen – Querverweistabelle, Längen, Text in WinAnsi,
   Zeilen in den Rändern, nichts übereinander, Seite n von m, gleiche Bytes, ein langes Wort in linearer Zeit; § 14 UStG, Pflichtangaben
   ganz (umbrochen, nie gekürzt), Empfänger nötig, Beträge auf den Cent, Nummernkreis, neue fällig bei Stufe oder geändertem Betrag;

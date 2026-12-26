@@ -555,7 +555,7 @@ def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
 
 
 KEPT_TAX = ("year_of", "year_rules", "penalty_of", "vat_filed", "vat_of", "vat_lost", "hoa")      # tax settings of your own payments: never in a package, kept on import
-KEPT_TAX += ("partner_of", "distribution", "profit")      # ... and yours of what an area can pay out (distributions.py)
+KEPT_TAX += ("partner_of", "distribution", "profit", "trade")      # ... and yours of what an area can pay out (distributions.py)
 _LOST_MONTH = "(?:19|20|21)[0-9]{2}-(?:0[1-9]|1[0-2])"
 _VAT_PERIOD = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2]|Q[1-4])")
 
@@ -586,12 +586,14 @@ def _clean_rental(st: dict) -> None:
 
 def _clean_distribution(st: dict) -> None:
     """The settings of the proposed distributions (distributions.py): per area the months and the reserve kept back,
-    a corporation's profit per year, per payment the partner you chose -- anything else is dropped."""
+    a corporation's profit and a business's profit and trade tax per year, per payment the partner you chose -- anything else is dropped."""
     import distributions
     if "distribution" in st:
         st["distribution"] = distributions.clean(st["distribution"])
     if "profit" in st:
         st["profit"] = distributions.clean_profit(st["profit"])
+    if "trade" in st:
+        st["trade"] = distributions.clean_trade(st["trade"])
     if "partner_of" in st:
         st["partner_of"] = {str(k): v[:200] for k, v in st["partner_of"].items() if re.fullmatch(r"[0-9]{1,20}", str(k)) and isinstance(v, str) and v.strip()} \
             if isinstance(st["partner_of"], dict) else {}

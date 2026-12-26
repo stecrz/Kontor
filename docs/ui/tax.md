@@ -262,7 +262,7 @@ property, as typed and exact, and the partners' shares; "Mietverträge": the lea
 <Nr>-2) and "Dokumente/<Objekt>_<Titel>" (tax.packagedocs; one whose file could not be read is named in the Übersicht).
 
 ## tax.distribution — Ausschüttung
-Tab "Ausschüttung" of the tax page. A corporation's: tax.corpcards. For an area whose legal form is an asset-managing partnership ("vermögensverwaltend"): what it
+Tab "Ausschüttung" of the tax page. A corporation's: tax.corpcards; a trading partnership's or sole trader's profit: tax.distbusiness. For an area whose legal form is an asset-managing partnership ("vermögensverwaltend"): what it
 can pay its partners for the income tax each owes on the own share of the letting result. The partnership pays none itself, and a
 loan's repayment does not lower the result, so tax can fall due on money that is no longer there. Kontor only proposes: it pays and
 books nothing. Notes above the table say what is missing: a partner without a tax rate (no proposal then), transactions without a
@@ -274,7 +274,16 @@ of the year before not yet covered, that the running year counts rent up to toda
 "Steuer der Gesellschafter" = the sum of each partner's tax at the rates entered at the area (an assumption, not a tax
 assessment); "Verfügbar" = tax.distfunds; "Vorschlag" = the sum proposed to be paid out now ("schon durch Entnahmen gedeckt":
 nothing more needed, "kein Geld verfügbar", "keine Steuer zu decken": a loss or rates of 0). "unbekannt": a rate or a balance
-is missing, or Kontor does not know what was withdrawn (no report yet, or it reads too few months).
+is missing, or Kontor does not know what was withdrawn (no report yet, or it reads too few months). Of a trading partnership or
+sole trader the first card is "Gewinn vor Gewerbesteuer" (tax.distbusiness), below it the trade tax.
+
+## tax.distbusiness — Gewinn und Gewerbesteuer
+Only for a trading partnership (GmbH & Co. KG, KG, OHG) or sole trader. "Gewinn <year> vor Gewerbesteuer" = the result of the business
+year ending in that year from the bookkeeping files (grey: the stretch they cover, below), taxes on income added back because trade tax
+is not deductible; an amount typed in goes before. "Hebesatz" = the municipality's multiplier in percent, typed in, kept for later years
+("wie <year>"); 0 = no trade tax. "Messbetrag" = profit rounded down to full 100 €, less 24,500 € allowance, × 3.5 %, rounded down to
+full euros, unless the assessed one is typed in. "Gewerbesteuer" = Messbetrag × Hebesatz; not deducted from the available money (a note
+says so), as Kontor does not know what is prepaid. Additions, reductions and losses of earlier years are not known.
 
 ## tax.distpartners — Ausschüttung je Gesellschafter
 A row per partner with the share of the year (one that changed in it: each part with its days), "Steuer" = share of the result ×
@@ -283,7 +292,9 @@ tax rate, never below 0; "Entnommen" = what was withdrawn for the year (tax.dist
 
 ## tax.diststeps — Rechenweg der Ausschüttung
 The steps per partner, in euros: share; share of the result (a year with a change of the shares split at its day, payments by
-their day); tax rate (assumption); tax. "Verteilt nach Anteilen": the same amount per percent of share for everybody, set by the
+their day); tax rate (assumption); tax. Of a trading partnership or sole trader before it "Einkommensteuer vor Anrechnung" = share × rate and
+"Gewerbesteuer angerechnet" = 4 × the own part of the Messbetrag, at most the own part of the trade tax and the own tax (§ 35 EStG); by the
+shares at the end of the year, none for a corporation; "Steuer" = the difference. A profit of a year with a change of the shares is split by days. "Verteilt nach Anteilen": the same amount per percent of share for everybody, set by the
 partner with the highest tax per percent of share, so that each can cover the own tax (shares that changed in the year weighted by
 days, in the running year up to today). Less "Schon entnommen" = "Noch nötig" (never below 0). "Vorschlag" = that, if the available money covers it; otherwise the
 money brings all to the same level per percent of share, counting what each already took. Above the table the objects' results.

@@ -1424,7 +1424,8 @@ def check_distribution(t, run, area, y, e):
     there from its parts, proposals that never exceed it, every missing cent of tax named; unknown stays unknown."""
     code, r = run.call("/api/tax/distribution?entity=%s&year=%d" % (urllib.parse.quote(area), y))
     t.assertEqual(code, 200, (area, y, r))
-    t.assertEqual(r["partners"] is None, e["kind"] != "asset_partnership", (area, e["kind"]))
+    t.assertEqual(r["partners"] is None, e["kind"] not in ("asset_partnership", "trading_partnership"), (area, e["kind"]))
+    t.assertEqual(r["business"] is None, e["kind"] != "trading_partnership", (area, e["kind"]))
     t.assertEqual(r["corporation"] is None, e["kind"] != "corporation", (area, e["kind"]))
     if r["corporation"]:
         g, m = r["corporation"], r["money"]
@@ -1435,8 +1436,18 @@ def check_distribution(t, run, area, y, e):
     if not r["partners"]:
         return
     J, c = ((e.get("years") or {}).get(str(y)) or {}), lambda x: round(x * 100)
-    t.assertEqual(c(r["result"]), sum(c(o["result"]) for o in J["properties_list"].values()), (area, y))
-    if J.get("partners"):
+    if r["business"]:                         # (its profit as typed in; what is set off is never more than the tax or the trade tax)
+        w = r["business"]
+        t.assertEqual(sum(c(p["amount"]) for p in r["partners"]) == c(w["profit"]) or abs(sum(p["steps"][-1]["percent"] for p in r["partners"]) - 100) > 0.05 or len({len(p["steps"]) for p in r["partners"]}) > 1, True, (area, y))
+        for p in r["partners"]:
+            t.assertEqual(p["tax"] is None, p["gross"] is None or p["credit"] is None, p)
+            if p["tax"] is not None:
+                t.assertEqual(c(p["tax"]), c(p["gross"]) - c(p["credit"])); t.assertTrue(0 <= p["credit"] <= p["gross"], p)
+        if w["trade_tax"] is not None and all(p["credit"] is not None for p in r["partners"]):
+            t.assertLessEqual(sum(c(p["credit"]) for p in r["partners"]), c(w["trade_tax"]) + len(r["partners"]), (area, y))
+    else:
+        t.assertEqual(c(r["result"]), sum(c(o["result"]) for o in J["properties_list"].values()), (area, y))
+    if J.get("partners") and not r["business"]:
         t.assertEqual([(p["name"], p["amount"]) for p in r["partners"]], [(p["name"], p["amount"]) for p in J["partners"]], (area, y))
     m = r["money"]
     if m and m["available"] is not None:

@@ -342,7 +342,7 @@ const H = {
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   erechnung: t('h_erechnung'),
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_vfe: t('h_steuer_vfe'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), ust_rechnung: t('h_ust_rechnung'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_ust_zahlung: t('h_steuer_ust_zahlung'), steuer_ust_miete: t('h_steuer_ust_miete'), steuer_ust_ausfall: t('h_steuer_ust_ausfall'), steuer_paket: t('h_steuer_paket'), steuer_form: t('h_steuer_form'), steuer_hausgeld: t('h_steuer_hausgeld'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
-  steuer_aus: t('h_steuer_aus'), aus_nach_anteilen: t('h_aus_nach_anteilen'), aus_geld: t('h_aus_geld'), aus_entnahmen: t('h_aus_entnahmen'), aus_g_gewinn: t('h_aus_g_gewinn'), aus_g_schon: t('h_aus_g_schon'), aus_g_steuer: t('h_aus_g_steuer'),
+  steuer_aus: t('h_steuer_aus'), aus_nach_anteilen: t('h_aus_nach_anteilen'), aus_geld: t('h_aus_geld'), aus_entnahmen: t('h_aus_entnahmen'), aus_g_gewinn: t('h_aus_g_gewinn'), aus_g_schon: t('h_aus_g_schon'), aus_g_steuer: t('h_aus_g_steuer'), aus_b_gewinn: t('h_aus_b_gewinn'), aus_b_hebesatz: t('h_aus_b_hebesatz'), aus_b_messbetrag: t('h_aus_b_messbetrag'), aus_b_anrechnung: t('h_aus_b_anrechnung'),
   mietvertraege: t('h_mietvertraege'), dauerrechnung: t('h_dauerrechnung'), indexbrief: t('h_indexbrief'), briefkopf: t('h_briefkopf'), lh_account: t('h_lh_account'), lh_logo: t('h_lh_logo'), lh_color: t('h_lh_color'), objektanschrift: t('h_objektanschrift'), ls_anschrift: t('h_ls_anschrift'), ls_vertrag: t('h_ls_vertrag'), ls_ende: t('h_ls_ende'), ls_ust: t('h_ls_ust'), ls_faelligkeit: t('h_ls_faelligkeit'),
   mahnung: t('h_mahnung'), rr_zinsen: t('h_rr_zinsen'), rr_basis: t('h_rr_basis'), rr_auslagen: t('h_rr_auslagen'), rr_pauschale: t('h_rr_pauschale'),
   bericht: t('h_bericht'),
@@ -358,6 +358,7 @@ const HELP_AT = {schnellsuche: 'quick-search', hinweise: 'reminders', versuche: 
   mahnung: 'properties-reminder', rr_zinsen: 'properties-reminder', rr_basis: 'properties-reminder', rr_auslagen: 'properties-reminder', rr_pauschale: 'properties-reminder',
   bericht: 'report',
   steuer_aus: 'tax-distribution', aus_geld: 'tax-distribution', aus_nach_anteilen: 'tax-distribution', aus_entnahmen: 'tax-distribution',
+  aus_b_gewinn: 'tax-distribution', aus_b_hebesatz: 'tax-distribution', aus_b_messbetrag: 'tax-distribution', aus_b_anrechnung: 'tax-distribution',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', zahlungen_auffaellig: 'categories-payments', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -7593,11 +7594,11 @@ async function steuerForm(box, r, focus) {
       S.formSave = (S.formSave || Promise.resolve()).then(save, save); }); });
   const f = focus && $(focus, box); if (f) f.focus();
 }
-// Steuer → Ausschüttung: what a partnership that lets property can pay its partners for their tax (distributions.py) -- each one's tax
+// Steuer → Ausschüttung: what a partnership can pay its partners for their tax (distributions.py) -- each one's tax
 // on the own part of the result, less what was taken out, as far as the money goes; how it is worked out below, then the money there
 // and what each payment to a partner is. Nothing is paid or booked here
 function steuerAusShell(ents, years, entLabel) {
-  const as = ents.filter(e => e.kind === 'asset_partnership' || e.kind === 'corporation');
+  const as = ents.filter(e => ['asset_partnership', 'trading_partnership', 'corporation'].includes(e.kind));
   if (!as.length) return `<div class="note" data-ex="tax.distribution">${t('aus_keiner')}</div>`;
   if (!as.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = as[0].uuid;
   return `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
@@ -7634,7 +7635,7 @@ function ausSave(box, r) {
     // (left as it was: nothing to save, but what came meanwhile is drawn)
     i.addEventListener('blur', () => { if (i.dataset.typed !== '1' || i.classList.contains('invalid')) return; delete i.dataset.typed; DIRTY.on = false; if (box.dataset.late) steuerAus(box); });
     i.addEventListener('change', () => { const v = numIn(i.value), bad = Number.isNaN(v) || (v < 0 && !i.dataset.loss); i.classList.toggle('invalid', bad);
-      if (bad) { toast(t('afa_keine_zahl'), 5000); return; }
+      if (bad) { toast(t('sc_err_number'), 5000); return; }
       i.dataset.typed = '2'; save(at, st => { delete i.dataset.typed; change(st, v); }).then(() => { DIRTY.on = false; }); }); };
   const mine = (st, k, v) => { const d = st.distribution = Object.assign({}, st.distribution), m = d[r.entity] = Object.assign({}, d[r.entity]); if (v) m[k] = v; else delete m[k]; };
   const n = $('#aus-n', box); if (n) n.addEventListener('change', () => { n.disabled = true; save('#aus-fe', st => mine(st, 'months', +n.value), '#aus-n').finally(() => { n.disabled = false; }); });
@@ -7667,6 +7668,28 @@ function steuerAusGmbh(box, r, focus) {
   amount($('#aus-ga', box), '#aus-ge', (st, v) => put('paid', st, v || null));
   const f = focus && $(focus, box); if (f) { f.focus(); if (f.select && f.classList.contains('aus-in')) f.select(); }
 }
+// a trading partnership or sole trader: its profit before trade tax (its bookkeeping's, or typed in), the municipality's multiplier and the trade tax on it
+function ausBusiness(r) {
+  const W = r.business, B = W.books, known = B && B.profit != null, own = W.multiplier_since === String(r.year), nt = v => v.toLocaleString(LOCALE, {maximumFractionDigits: 2});
+  const field = (id, label, v, grey, k, small = '') => `<tr><td><label for="${id}">${label}</label> ${hq(k)}${small ? `<div class="small muted">${esc(small)}</div>` : ''}</td><td class="num"><input type="text" inputmode="decimal" id="${id}" class="aus-in"${id === 'aus-bp' ? ' data-loss="1"' : ''} value="${v == null ? '' : esc(v)}" placeholder="${esc(grey)}"></td></tr>`;
+  const from = known ? t('aus_b_buchhaltung', MLL(B.from), MLL(B.to)) + (Math.abs(B.tax) > 0.004 ? ', ' + t('aus_b_mit_steuer', F(B.tax)) : '') : '';
+  return `<div class="wrap auto aus-gw" data-ex="tax.distbusiness"><table class="plain ust-t aus-g"><tbody>`
+    + field('aus-bp', t('aus_b_gewinn', r.year), W.typed == null ? null : F(W.typed), known ? F(B.profit) : t('unbekannt'), 'aus_b_gewinn', from)
+    + field('aus-bh', t('aus_b_hebesatz'), own ? nt(W.multiplier) : null, W.multiplier == null ? t('unbekannt') : nt(W.multiplier), 'aus_b_hebesatz', !own && W.multiplier != null ? t('aus_b_wie', W.multiplier_since) : '')
+    + field('aus-bm', t('aus_b_messbetrag'), W.base_typed == null ? null : F(W.base_typed), W.base_worked_out == null ? t('unbekannt') : F(W.base_worked_out), 'aus_b_messbetrag')
+    + `<tr class="total"><td>${t('aus_b_steuer')}</td>${ausCell(W.trade_tax)}</tr></tbody></table></div><div id="aus-be" class="findings"></div>`;
+}
+function ausBusinessNotes(r) {
+  const W = r.business, B = W.books, books = `<a href="#accounting">${t('s_teil_buchhaltung')}</a>`, out = [];
+  if (W.profit == null) out.push(`${t(B ? 'aus_b_steuer_unklar' : 'aus_b_ohne_gewinn', r.year)} ${books}`);
+  else if (W.typed == null) {
+    if (B.to < B.end) out.push(esc(t('aus_b_bis', MLL(B.to))));
+    if (!B.ready) out.push(`${t('aus_b_offen')} ${books}`);
+  }
+  if (W.trade_tax == null && W.profit != null) out.push(t('aus_b_ohne_hebesatz'));
+  if (W.trade_tax) out.push(esc(t('aus_b_noch_zahlen', F(W.trade_tax))));
+  return out;
+}
 async function steuerAus(box, focus) {
   const r = await api(`/api/tax/distribution?entity=${encodeURIComponent(S.steuerEnt)}&year=${encodeURIComponent(S.steuerJahr)}`).catch(e => ({error: e.message}));
   if (!box.isConnected) return;
@@ -7674,11 +7697,18 @@ async function steuerAus(box, focus) {
   delete box.dataset.late;
   const held = document.activeElement; if (held && held.id && held.classList.contains('aus-in') && box.contains(held)) focus = '#' + held.id;          // (a field just gone into keeps the cursor)
   if (r.corporation) { steuerAusGmbh(box, r, focus); return; }
+  const W = r.business;
   if (r.error || !r.partners) { box.innerHTML = `<div class="note">${esc(r.error || t('aus_keiner'))}</div>`; return; }
   const P = r.partners, M = r.money, unknown = ausUnknown(), cell = ausCell, neg = ausNeg, card = ausCard;
-  const areas = `<a href="#accounts/areas">${t('aus_bereiche')}</a>`, notes = [], noRate = P.filter(p => p.tax == null).map(p => p.name || '?');
+  const areas = `<a href="#accounts/areas">${t('aus_bereiche')}</a>`, notes = W ? ausBusinessNotes(r) : [], noRate = P.filter(p => p.rate == null && p.tax == null).map(p => p.name || '?');
   if (!r.names.length) { box.innerHTML = `<div class="note">${t('aus_ohne_gesellschafter')} ${areas}</div>`; return; }
-  if (!P.length) { box.innerHTML = `<div class="note">${t('aus_kein_ergebnis', r.year)}</div>`; return; }
+  const wire = () => { const io = ausSave(box, r);
+    if (W) { const put = (k, st, v) => { const all = st.trade = Object.assign({}, st.trade), a = all[r.entity] = Object.assign({}, all[r.entity]), y = a[String(r.year)] = Object.assign({}, a[String(r.year)]); if (v == null) delete y[k]; else y[k] = v; };
+      [['aus-bp', 'profit'], ['aus-bh', 'multiplier'], ['aus-bm', 'base']].forEach(([id, k]) => io.amount($('#' + id, box), '#aus-be', (st, v) => put(k, st, $('#' + id, box).value.trim() ? v : null))); }
+    return io; };
+  const refocus = () => { const f = focus && $(focus, box); if (f) { f.focus(); if (f.select && f.classList.contains('aus-in')) f.select(); } };
+  if (!P.length && !W) { box.innerHTML = `<div class="note">${t('aus_kein_ergebnis', r.year)}</div>`; return; }
+  if (!P.length) { box.innerHTML = ausBusinessNotes(r).map(n => `<div class="note small">${n}</div>`).join('') + ausBusiness(r) + ausFunds(r) + (M ? `<div class="note small">${t('aus_g_laufend')}</div>` : ''); wire(); refocus(); return; }
   if (noRate.length) notes.push(`${esc(t('aus_ohne_satz', noRate.join(', ')))} ${areas}`);
   if ((r.open || {}).count) notes.push(`${tn('aus_ohne_kategorie', r.open.count)} <a href="#categories">${t('zuordnen')}</a>`);
   if (r.unassigned) notes.push(esc(t('aus_nicht_zugeordnet', F(r.unassigned))));
@@ -7694,6 +7724,7 @@ async function steuerAus(box, focus) {
     + step(t('anteil'), p => `<td class="num aus-s">${shareText(p)}</td>`, '<td></td>')
     + step(t('aus_anteil_ergebnis'), p => cell(p.amount, neg(p.amount)), cell(r.result, neg(r.result)))
     + step(t('aus_satz'), p => `<td class="num">${p.rate == null ? unknown : pctText(p.rate / 100)}</td>`, '<td></td>')
+    + (W ? step(t('aus_b_est'), p => cell(p.gross), all('gross')) + step(`${t('aus_b_anrechnung')} ${hq('aus_b_anrechnung')}`, p => cell(p.credit ? -p.credit : p.credit, neg(-p.credit)), cell(sum('credit') ? -sum('credit') : sum('credit'), neg(-sum('credit')))) : '')
     + step(t('aus_steuer'), p => cell(p.tax), all('tax'), 'total')
     + step(`${t('aus_nach_anteilen')} ${hq('aus_nach_anteilen')}`, p => cell(p.even), all('even'))
     + step(t('aus_schon'), p => cell(p.taken ? -p.taken : p.taken, neg(-p.taken)), cell(r.taken ? -r.taken : r.taken, neg(-r.taken)))
@@ -7708,20 +7739,20 @@ async function steuerAus(box, focus) {
       + r.payments.map(x => `<tr><td class="nowrap aus-wide">${FD(x.date)}</td><td><a href="#" class="aus-tx" data-id="${x.id}">${esc(x.name || t('aus_ohne_name'))}</a><div class="small muted aus-slim">${FD(x.date)}</div><div class="small muted">${esc(x.purpose || '')}</div></td><td class="num">${F(-x.amount)}</td><td>${pick(x)}</td></tr>`).join('')
       + `</tbody></table></div>` : `<div class="note" data-ex="tax.distpaid">${r.taken == null ? t('unbekannt') : t('aus_keine_entnahmen', r.year)}</div>`)
     + (r.put_in ? `<div class="note small">${esc(t('aus_einlagen', F(r.put_in)))}</div>` : '') + `<div id="aus-pe" class="findings"></div>`;
-  box.innerHTML = `<div class="cards" data-ex="tax.distcards">${card(t('aus_ergebnis'), c0(r.result), r.running ? t('aus_bis_heute') : '', neg(r.result))}${card(t('aus_steuer_alle'), c0(r.tax), t('aus_annahme'))}`
+  box.innerHTML = `<div class="cards" data-ex="tax.distcards">${W ? card(t('aus_b_karte'), c0(r.result), W.trade_tax == null ? '' : t('aus_b_karte_st', F0(W.trade_tax)), neg(r.result)) : card(t('aus_ergebnis'), c0(r.result), r.running ? t('aus_bis_heute') : '', neg(r.result))}${card(t('aus_steuer_alle'), c0(r.tax), t('aus_annahme'))}`
       + `${card(t('aus_verfuegbar'), c0(M ? M.available : null), '', neg(M ? M.available : 0))}${card(t('aus_vorschlag'), c0(r.payout), r.payout === 0 ? t(r.tax ? r.gap ? 'aus_kein_geld' : 'aus_gedeckt' : 'aus_keine_steuer') : '')}</div>`
-    + notes.map(n => `<div class="note small">${n}</div>`).join('')
-    + `<div class="wrap auto" data-ex="tax.distpartners"><table class="plain ust-t"><thead><tr><th>${t('aus_gesellschafter')}</th><th class="num">${t('aus_steuer')}</th><th class="num aus-wide">${t('aus_entnommen')}</th><th class="num">${t('aus_vorschlag')}</th><th class="num">${t('aus_fehlt')}</th></tr></thead><tbody>`
+    + notes.map(n => `<div class="note small">${n}</div>`).join('') + (W ? ausBusiness(r) : '')
+    + `<div class="wrap auto" data-ex="tax.distpartners"${W ? ' style="margin-top:12px"' : ''}><table class="plain ust-t"><thead><tr><th>${t('aus_gesellschafter')}</th><th class="num">${t('aus_steuer')}</th><th class="num aus-wide">${t('aus_entnommen')}</th><th class="num">${t('aus_vorschlag')}</th><th class="num">${t('aus_fehlt')}</th></tr></thead><tbody>`
       + P.map(p => `<tr><td>${esc(p.name || '?')}<div class="small muted">${shareText(p)}</div>${p.taken ? `<div class="small aus-slim">${esc(t('aus_n_entnommen', F(p.taken)))}</div>` : ''}</td>${cell(p.tax)}${cell(p.taken, ' aus-wide')}<td class="num"><b>${p.payout == null ? unknown : F(p.payout)}</b></td>${cell(p.gap, p.gap ? ' neg' : '')}</tr>`).join('')
       + `<tr class="total"><td>${t('summe_label')}</td>${all('tax')}${cell(r.taken, ' aus-wide')}${cell(r.payout)}${cell(r.gap, r.gap ? ' neg' : '')}</tr></tbody></table></div>`
-    + `<details class="ust-rows" data-keep="aus-w" data-ex="tax.diststeps"${keepOpen('aus-w')}><summary>${t('aus_rechenweg')}</summary><div class="small aus-o">${r.objects.map(o => `${esc(o.name === '(allgemein)' ? t('anv_allgemein') : o.name)} ${F(o.result)} €`).join(' · ')} <a href="#tax">${t('aus_herkunft')}</a></div><div class="wrap auto">${steps}</div></details>`
-    + funds + paid;
-  const {save} = ausSave(box, r);
+    + `<details class="ust-rows" data-keep="aus-w" data-ex="tax.diststeps"${keepOpen('aus-w')}><summary>${t('aus_rechenweg')}</summary><div class="small aus-o"${W ? ' hidden' : ''}>${r.objects.map(o => `${esc(o.name === '(allgemein)' ? t('anv_allgemein') : o.name)} ${F(o.result)} €`).join(' · ')} <a href="#tax">${t('aus_herkunft')}</a></div><div class="wrap auto">${steps}</div></details>`
+    + funds + (W && M ? `<div class="note small">${t('aus_g_laufend')}</div>` : '') + paid;
+  const {save} = wire();
   $$('.aus-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
   $$('.aus-p', box).forEach(s => s.addEventListener('change', () => { s.disabled = true;
     save('#aus-pe', st => { const m = st.partner_of = Object.assign({}, st.partner_of); if (s.value) m[s.dataset.id] = s.value; else delete m[s.dataset.id]; }, `.aus-p[data-id="${s.dataset.id}"]`).finally(() => { s.disabled = false; }); }));
   const y = $('.aus-y', box); if (y) y.addEventListener('click', ev => { ev.preventDefault(); S.steuerJahr = String(r.year - 1); route(); });
-  const f = focus && $(focus, box); if (f) { f.focus(); if (f.select && f.classList.contains('aus-in')) f.select(); }
+  refocus();
 }
 // Konten & Regeln → Steuer: each area's VAT return (none, monthly, quarterly; Soll or Ist; permanent extension) and the VAT of the
 // categories of the areas that file one -- yours, or Kontor's proposal (an empty choice)

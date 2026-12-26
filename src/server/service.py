@@ -21,6 +21,7 @@ import atexit
 import base64
 import bisect
 import binascii
+import calendar
 import collections
 import copy
 import functools
@@ -429,8 +430,8 @@ def vat_areas(app: "App") -> Dict[str, str]:
 
 
 def partnerships(app: "App") -> Dict[str, str]:
-    """{id: name} of the areas a distribution can be worked out for: partnerships that let property, corporations."""
-    return {} if app.ledger is None else {str(b["id"]): b["name"] for b in bereiche_for(app.ledger, app.config) if area_form(b) in ("asset_partnership", "corporation")}
+    """{id: name} of the areas a distribution can be worked out for: partnerships, sole traders, corporations."""
+    return {} if app.ledger is None else {str(b["id"]): b["name"] for b in bereiche_for(app.ledger, app.config) if area_form(b) in PARTNERSHIPS + ("corporation",)}
 
 
 def vat_return(app: "App", area_id: str, year: int) -> Optional[dict]:
@@ -789,11 +790,11 @@ def _area_of(config: dict, area_id: str) -> dict:
     return next((a for a in config.get("areas") or [] if isinstance(a, dict) and str(a.get("id")) == str(area_id)), {})
 
 
-def _partner_spans(config: dict, area_id: str, year: int) -> List[dict]:
+def _partner_spans(config: dict, area_id: str, year: int, span: Optional[Tuple[date, date]] = None) -> List[dict]:
     """The partners of an area through a year (areas[].partners, partners_before): partners.spans -- of an area that is no
     partnership (any more) today's list alone: its result is not split (tax.build_tax)."""
     area = _area_of(config, area_id)
-    return partners.spans(area if area_form(area) in PARTNERSHIPS else {"partners": area.get("partners")}, year)
+    return partners.spans(area if area_form(area) in PARTNERSHIPS else {"partners": area.get("partners")}, year, span)
 
 
 def _partner_label(name: str, p: dict) -> str:
@@ -815,11 +816,33 @@ def _share_steps(p: dict) -> str:
     return ", ".join(out)
 
 
+def _business_year(app: "App", area_id: str, year: int, today: date) -> dict:
+    """What a trading partnership or sole trader earned in the business year that ends in a year, and the trade tax on it
+    (distributions.trade_tax): the profit before trade tax you typed in, else as its bookkeeping has it (accounting.Books.profit);
+    the municipality's multiplier of the year, else the last one entered before; the assessed base, if entered. "span": the business
+    year, where it is not the calendar year; "asof": the day up to which the profit goes."""
+    typed = (((app.config.get("tax") or {}).get("trade") or {}).get(str(area_id))) or {}
+    mine, books = typed.get(str(year)) or {}, app.books.profit(str(area_id), year)
+    own = books["v"] / 100 if books and books["v"] is not None else None
+    profit = mine.get("profit") if mine.get("profit") is not None else own
+    since = max((y for y, v in typed.items() if y <= str(year) and v.get("multiplier") is not None), default=None)
+    multiplier = typed[since]["multiplier"] if since else None
+    base, tax = distributions.trade_tax(profit, multiplier, mine.get("base"))
+    month_end = lambda m: date(int(m[:4]), int(m[5:7]), calendar.monthrange(int(m[:4]), int(m[5:7]))[1])
+    first, last = (date.fromisoformat(books["from"] + "-01"), month_end(books["end"])) if books else (date(year, 1, 1), date(year, 12, 31))
+    asof = min(last, today) if mine.get("profit") is not None or not books else month_end(books["to"])
+    return {"profit": profit, "typed": mine.get("profit"), "books": books and {"profit": own, "result": books["result"] / 100, "tax": None if books["tax"] is None else -books["tax"] / 100,
+                                                                              **{k: books[k] for k in ("from", "to", "end", "ready", "assumed", "mixed")}},
+            "multiplier": multiplier, "multiplier_since": since, "base": base, "base_typed": mine.get("base"), "base_worked_out": distributions.trade_tax(profit, multiplier)[0], "trade_tax": tax,
+            "span": None if (first.month, first.day) == (1, 1) else (first, last), "asof": asof, "running": last >= today}
+
+
 def distribution(app: "App", area_id: str, year: int, today: Optional[date] = None) -> Optional[dict]:
-    """What a partnership that lets property can pay its partners for their tax of a year (Steuer → Ausschüttung, distributions.py):
+    """What a partnership can pay its partners for their tax of a year (Steuer → Ausschüttung, distributions.py). One that lets property:
     its result as the tax page has it, the partners from the area, what they took out from its bookings (the cash flow's rows of
     the partners), its money and what is due from the report with its planning. Only read: nothing is paid or booked.
-    A corporation (distributions.payout): its profit instead. Neither ("partners" and "corporation" None): "form" says what it is; None: no such area."""
+    A trading one or a sole trader ("business"): its profit before trade tax (_business_year), each one's tax less what of the trade tax is
+    set off against it. A corporation (distributions.payout): its profit instead. Neither ("partners" and "corporation" None): "form" says what it is; None: no such area."""
     import tax as tax_mod
     if app.ledger is None:
         return None
@@ -828,8 +851,8 @@ def distribution(app: "App", area_id: str, year: int, today: Optional[date] = No
     if area is None:
         return None
     form = area_form(area)
-    out: dict = {"year": year, "entity": area_id, "form": form, "partners": None, "corporation": None}
-    if form not in ("asset_partnership", "corporation"):
+    out: dict = {"year": year, "entity": area_id, "form": form, "partners": None, "corporation": None, "business": None}
+    if form not in PARTNERSHIPS + ("corporation",):
         return out
     today, st, sett = today or date.today(), app.config.get("tax") or {}, distributions.settings(app.config, area_id)
     roles = account_roles(app.ledger, app.config)
@@ -850,27 +873,38 @@ def distribution(app: "App", area_id: str, year: int, today: Optional[date] = No
         since = [x for x in payments or () if x["date"][:4] == str(year + 1)]
         return dict(out, corporation=dict(got, profit=mine.get("profit"), paid=mine.get("paid"), share=area.get("share") or None, later=later), money=money, settings=sett,
                     since=round(-sum(x["amount"] for x in since), 2))
-    got = tax_mod.build_tax(app.ledger, app.config, today, [area], roles, immo_afa_map(app.config, immo_results(app.config, today)))["entities"]
+    business = {y: _business_year(app, area_id, y, today) for y in (year, year - 1)} if form == "trading_partnership" else {}
+    got = [] if business else tax_mod.build_tax(app.ledger, app.config, today, [area], roles, immo_afa_map(app.config, immo_results(app.config, today)))["entities"]
     years = got[0]["years"] if got else {}
     choices = st.get("partner_of") or {}
     learned = distributions.learn(payments or [], choices)
-    spans = {y: _partner_spans(app.config, area_id, y) for y in (year, year - 1)}
+    spans = {y: _partner_spans(app.config, area_id, y, business[y]["span"] if business else None) for y in (year, year - 1)}
 
     def of(y: int) -> Tuple[dict, List[dict]]:
-        people = partners.of_objects(spans[y], ((years.get(str(y)) or {}).get("properties_list") or {}).values())
+        w = business.get(y)
+        if w is None:
+            people = partners.of_objects(spans[y], ((years.get(str(y)) or {}).get("properties_list") or {}).values())
+        else:
+            people = [] if w["profit"] is None or not any(s["partners"] for s in spans[y]) else partners.of_year(spans[y], partners.by_days(w["profit"], spans[y], w["asof"]))
+            distributions.set_off(people, spans[y][-1]["partners"], w["base"], w["trade_tax"])
         mine = [dict(x) for x in payments or () if x["year"] == y]
         # (someone who took money out without a part in the year: named all the same)
         distributions.assign(mine, people or partners.of_year(spans[y], [0.0] * len(spans[y])), choices, learned)
         whole = payments is not None and (since is None or since <= "%d-01" % y)
-        return distributions.result(y, people, mine if whole else None, money["available"] if money else None, today), mine
+        return distributions.result(y, people, mine if whole else None, money["available"] if money else None, w["asof"] if w else today, w["span"] if w else None), mine
     J = years.get(str(year)) or {}
     res, mine = of(year)
     before, _ = of(year - 1)
     late = 0.0 if before["tax"] is None or before["taken"] is None else round(sum(max(p["tax"] - p["taken"], 0.0) for p in before["partners"]) - before["unassigned"], 2)
-    out.update(res, running=year == today.year, objects=[{"name": k, "result": v["result"]} for k, v in (J.get("properties_list") or {}).items()],
-               result=round(sum(v["result"] for v in (J.get("properties_list") or {}).values()), 2), open=J.get("uncategorized_flag"),
-               afa=round(sum(v.get("depreciation") or 0.0 for v in (J.get("properties_list") or {}).values()), 2),
-               money=money, settings=sett, payments=sorted(mine, key=lambda x: (x["date"], x["id"])), put_in=round(put_in.get(year, 0.0), 2), since=since,
+    if business:
+        w = business[year]
+        out.update(res, running=w["running"], result=w["profit"], objects=[], open=None, afa=0.0, business={k: v for k, v in w.items() if k not in ("span", "asof")} | {
+            "span": w["span"] and [d.isoformat() for d in w["span"]], "asof": w["asof"].isoformat()})
+    else:
+        out.update(res, running=year == today.year, objects=[{"name": k, "result": v["result"]} for k, v in (J.get("properties_list") or {}).items()],
+                   result=round(sum(v["result"] for v in (J.get("properties_list") or {}).values()), 2), open=J.get("uncategorized_flag"),
+                   afa=round(sum(v.get("depreciation") or 0.0 for v in (J.get("properties_list") or {}).values()), 2))
+    out.update(money=money, settings=sett, payments=sorted(mine, key=lambda x: (x["date"], x["id"])), put_in=round(put_in.get(year, 0.0), 2), since=since,
                names=[p["name"] for p in partners.of_year(spans[year], [0.0] * len(spans[year]))], before=late if late > 0.005 else None)
     return out
 

@@ -16,6 +16,10 @@ repayment of its loans. So a proposal per year:
 A corporation pays its own tax; its owners get profit (payout): at most the net retained profit of the annual accounts -- typed in,
 Kontor does not keep them (§ 29 GmbHG) -- and at most the money there; it withholds 25 % and the solidarity surcharge for them.
 
+A trading partnership (GmbH & Co. KG, KG, OHG) or sole trader pays trade tax itself, its partners the income tax (business): the
+profit of the year before trade tax -- out of its bookkeeping, or typed in --, the trade tax on it (trade_tax) and each partner's tax
+less what of the trade tax is set off against it (§ 35 EStG); the rest as for a partnership that lets property.
+
 Nothing here pays or books."""
 import re
 from calendar import monthrange
@@ -27,12 +31,19 @@ from statistics import median_low, multimode
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from model import cents, part
+from partners import shares
 from report import fold_text
 
 MONTHS = 3                 # the next months whose obligations are kept back (tax.distribution, 1 to 12)
 MONTHS_MAX = 12
 WITHHELD = 25              # % of a corporation's distribution it withholds for the owner (§ 43a EStG), the surcharge on it (§ 4 SolZG)
 SURCHARGE = Fraction(11, 2)
+ALLOWANCE = 2450000        # trade tax: the allowance of partnerships and sole traders, in cents (§ 11 Abs. 1 S. 3 Nr. 1 GewStG)
+BASE_RATE = Fraction(35, 1000)            # ... the base of it (§ 11 Abs. 2 GewStG)
+SET_OFF = 4                # ... at most four times the base is set off against the income tax (§ 35 Abs. 1 EStG)
+MULTIPLIER_MAX = 1000      # % a municipality can ask for (the highest there are: 900)
+# a corporation as partner: its legal form is part of its name by law (§ 4 GmbHG, § 4 AktG); "GmbH & Co. KG" is a partnership
+_CORPORATE = re.compile(r"\b(?:(?i:gmbh|mbh|kgaa)|UG|AG|SE)\b")
 NOBODY = "-"               # your choice for a payment: no partner's (it counts for none)
 
 
@@ -94,6 +105,60 @@ def payout(profit: Optional[float], paid: float, share: Optional[float], availab
     return out
 
 
+def clean_trade(raw: Any) -> dict:
+    """tax.trade as Kontor keeps it: {area: {"2025": {"profit": the year's profit for tax before trade tax, "multiplier": the
+    municipality's rate in % (0: no trade tax, a liberal profession), "base": the assessed base}}} -- anything else is dropped."""
+    out: dict = {}
+    num = lambda v, low, high: isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high
+    for area, ys in raw.items() if isinstance(raw, dict) else ():
+        for y, v in ys.items() if isinstance(ys, dict) else ():
+            if re.fullmatch(r"(19|20|21)[0-9]{2}", str(y)) and isinstance(v, dict):
+                got = {k: round(float(v[k]), 2) for k, low, high in (("profit", -1e12, 1e12), ("multiplier", 0, MULTIPLIER_MAX), ("base", 0, 1e10)) if num(v.get(k), low, high)}
+                if got:
+                    out.setdefault(str(area)[:80], {})[str(y)] = got
+    return out
+
+
+def trade_tax(profit: Optional[float], multiplier: Optional[float], base: Optional[float] = None) -> Tuple[Optional[float], Optional[float]]:
+    """(base, trade tax) of a year's profit before trade tax, of a partnership or a sole trader: the profit down to full 100 euros,
+    less the allowance, x 3.5 %, down to full euros (GewStR R 14.1), x the municipality's multiplier. base: as assessed (what is
+    added and taken off for trade tax is in it, Kontor does not know that), it goes before. A multiplier of 0: no trade tax. None: unknown."""
+    if multiplier == 0:
+        return 0.0, 0.0
+    if base is None:
+        if profit is None:
+            return None, None
+        over = round(profit * 100) // 10000 * 10000 - ALLOWANCE
+        base = float(int(over * BASE_RATE / 100)) if over > 0 else 0.0
+    return base, 0.0 if base == 0 else None if multiplier is None else part(base, multiplier, 100)
+
+
+def corporate(name: str) -> bool:
+    """Whether a partner is a corporation, by the legal form in its name: it has no income tax to set trade tax off against."""
+    return bool(_CORPORATE.search(name or "")) and not (re.search(r"&\s*co\b", name, re.I) and not re.search(r"\bkgaa\b", name, re.I))
+
+
+def set_off(people: List[dict], last: List[dict], base: Optional[float], tax: Optional[float]) -> None:
+    """Writes each partner's tax into people (partners.of_year): "gross" on the own part of the profit, "credit" -- the part of the
+    trade tax set off against it: four times the own part of the base, at most the own part of the trade tax and the tax itself
+    (§ 35 EStG) --, "due" the rest. The parts go by the shares of the partners at the year's end (last): who left before has none
+    (BFH IV R 5/14); a corporation has none. None: unknown (no rate, or the trade tax is not known)."""
+    mine = lambda v: {(str(g.get("name") or "").strip().casefold(), g.get("me") is True): x["amount"] for g, x in zip(last, shares(v, last))} if v is not None else None
+    bases, taxes = mine(base), mine(tax)
+    for p in people:
+        k = (p["name"].strip().casefold(), p["me"])
+        gross = tax_on(p["amount"], p["rate"])
+        if gross is None:
+            credit = None
+        elif gross == 0 or corporate(p["name"]):
+            credit = 0.0
+        elif bases is None or taxes is None:
+            credit = None
+        else:
+            credit = max(min(round(SET_OFF * bases.get(k, 0.0), 2), taxes.get(k, 0.0), gross), 0.0)
+        p.update(gross=gross, credit=credit, due=None if gross is None or credit is None else cents(gross - credit))
+
+
 def tax_on(amount: float, rate: Optional[float]) -> Optional[float]:
     """The tax on a partner's part of the result, to the cent -- a loss: none, without a rate: unknown."""
     if amount <= 0:
@@ -101,10 +166,10 @@ def tax_on(amount: float, rate: Optional[float]) -> Optional[float]:
     return None if rate is None else part(amount, rate, 100)
 
 
-def weight(p: dict, year: int, today: Optional[date] = None) -> Fraction:
+def weight(p: dict, year: int, today: Optional[date] = None, span: Optional[Tuple[date, date]] = None) -> Fraction:
     """A partner's share of a year (partners.of_year), weighted by the days it was held -- of a year still running those so far, as
-    its result goes."""
-    first, last = date(year, 1, 1), date(year, 12, 31)
+    its result goes. span: a business year that is not the calendar year, its first and last day."""
+    first, last = span or (date(year, 1, 1), date(year, 12, 31))
     end = today if today is not None and first <= today < last else last
     held = lambda s, end: max((min(date.fromisoformat(s["until"]), end) - date.fromisoformat(s["from"])).days + 1, 0)
     got = sum((Fraction(str(s["percent"])) * held(s, end) for s in p["steps"]), Fraction(0)) / ((end - first).days + 1)
@@ -201,10 +266,12 @@ def year_named(text: str, booked: int) -> int:
     return y if booked - 5 <= y <= booked + 1 else booked
 
 
-def result(year: int, people: List[dict], payments: Optional[Iterable[dict]], available: Optional[float], today: Optional[date] = None) -> dict:
+def result(year: int, people: List[dict], payments: Optional[Iterable[dict]], available: Optional[float], today: Optional[date] = None,
+           span: Optional[Tuple[date, date]] = None) -> dict:
     """What falls to each partner of a year, the tax on it, what each took out and what is proposed -- people: as
     partners.of_year has them, payments: the year's (assign), None: not known, available: None if unknown. A figure that cannot
-    be told is None: the tax of a partner without a rate, and with it every proposal."""
+    be told is None: the tax of a partner without a rate, and with it every proposal. A partner whose tax is worked out already
+    (set_off) brings it as "due"."""
     c = lambda x: round(x * 100)
     taken: Dict[str, int] = defaultdict(int)
     left = 0
@@ -216,7 +283,7 @@ def result(year: int, people: List[dict], payments: Optional[Iterable[dict]], av
     first = {p["name"]: i for i, p in reversed(list(enumerate(people)))}          # (two of one name -- the settings refuse it --: counted once)
     took = [taken[p["name"]] if first[p["name"]] == i else 0 for i, p in enumerate(people)]
     known = payments is not None
-    rows = [dict(p, tax=tax_on(p["amount"], p["rate"]), taken=t / 100 if known else None, even=None, payout=None, gap=None) for p, t in zip(people, took)]
+    rows = [dict(p, tax=p["due"] if "due" in p else tax_on(p["amount"], p["rate"]), taken=t / 100 if known else None, even=None, payout=None, gap=None) for p, t in zip(people, took)]
     out = {"partners": rows, "unassigned": left / 100, "tax": None, "taken": sum(took) / 100 if known else None, "payout": None, "gap": None,
            "short": False, "uneven": False}
     if not rows or any(r["tax"] is None for r in rows):
@@ -225,7 +292,7 @@ def result(year: int, people: List[dict], payments: Optional[Iterable[dict]], av
     out["tax"] = sum(taxes) / 100
     if available is None or not known:
         return out
-    got = propose(taxes, [weight(p, year, today) for p in people], took, c(available))
+    got = propose(taxes, [weight(p, year, today, span) for p in people], took, c(available))
     for r, even, pay, gap in zip(rows, got["even"], got["payout"], got["gap"]):
         r.update(even=even / 100, payout=pay / 100, gap=gap / 100)
     out.update(payout=sum(got["payout"]) / 100, gap=sum(got["gap"]) / 100, short=got["short"],

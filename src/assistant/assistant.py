@@ -3977,13 +3977,13 @@ class Assistant:
         """What a company can pay out to its partners, as Steuer -> Ausschüttung has it (distributions.py): the partners' tax against the
         money it can do without; a corporation's profit. Only a proposal: nothing is paid or booked."""
         names = self.hooks["partnerships"]()
-        key = self._among(names, a.get("area"), ctx, "a partnership that lets property, or a corporation")
+        key = self._among(names, a.get("area"), ctx, "a partnership, a sole trader or a corporation")
         this = str(self._ds().get("today") or date.today().isoformat())[:4]
         year = str(a.get("year") or this)
         if not re.fullmatch(r"20\d\d", year):
             raise ToolError("year: YYYY")
         if not key:                                      # none named, none on screen: which ones there are
-            return {"areas": list(names.values()), "note": "one of them: area" if names else "Kontor knows no partnership that lets property and no corporation (%s -> %s)" % (tr("konten_regeln"), tr("mod_areas"))}
+            return {"areas": list(names.values()), "note": "one of them: area" if names else "Kontor knows no partnership, sole trader or corporation (%s -> %s)" % (tr("konten_regeln"), tr("mod_areas"))}
         got = self.hooks["distribution"](key, int(year))
         if not got:
             raise ToolError("Kontor has no figures yet: MoneyMoney has not been read (setup not finished).")
@@ -4002,11 +4002,16 @@ class Assistant:
                     "split": [{"who": {"you": "the user", "others": "the other shareholders", "all": "all shareholders"}[x["who"]], "gross": x["gross"], "tax_withheld": x["tax"], "solidarity_surcharge": x["surcharge"],
                                "net": x["net"]} for x in c["rows"]],
                     "note": "the profit is what the user entered from the annual accounts (null: not entered). " + end}
+        w = got.get("business")
+        if w is not None:                                # (trade tax is the company's own: named beside the partners')
+            out["business"] = {"profit_before_trade_tax": _num(w["profit"]), "profit_from": "entered by the user" if w["typed"] is not None else "the bookkeeping, up to %s" % w["books"]["to"] if w["books"] else None,
+                               "municipal_multiplier_percent": _num(w["multiplier"]), "trade_tax_base": _num(w["base"]), "trade_tax": _num(w["trade_tax"]), "trade_tax_is_not_in_the_money": True}
         if not got.get("partners"):
             return {**out, "partners": [], "note": "no partners entered for the area (%s -> %s), or no result in this year. " % (tr("konten_regeln"), tr("mod_areas")) + end}
         return {**out, "result_for_tax": _num(got["result"]), **({"year_unfinished": True} if got.get("running") else {}), "tax_of_all": _num(got["tax"]), "taken_out": _num(got["taken"]),
                 "proposed_together": _num(got["payout"]), "tax_not_covered": _num(got["gap"]),
                 "partners": [{"name": p["name"] or "?", **({"the_user": True} if p.get("me") else {}), "percent": _num(p.get("percent")), "share_of_result": _num(p["amount"]), "tax_rate_percent": _num(p["rate"]),
+                              **({"income_tax": _num(p["gross"]), "trade_tax_credited": _num(p["credit"])} if w is not None else {}),
                               "tax": _num(p["tax"]), "taken_out": _num(p["taken"]), "proposed_now": _num(p["payout"]), "not_covered": _num(p["gap"])} for p in got["partners"]],
                 **({"taken_out_by_nobody_known": _num(got["unassigned"])} if got.get("unassigned") else {}), **({"still_open_from_the_year_before": _num(got["before"])} if got.get("before") else {}),
                 "note": "tax = share of the result x the partner's rate set at the area (null: no rate, then nothing is proposed); proposed by shares, so that each can pay their tax, less what they took out, at most "
