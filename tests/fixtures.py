@@ -90,6 +90,7 @@ FOUND += [11334339,                    # ... (state of safety): a right password
           84131702, 30592313, 937819633,          # ... (rents paid on time): "Miete August" in June and in July, the first two known -- the second taken for August's
           36695381, 30710590, 910660272,          # ... the first payment known is for the next month: the month before it was paid before anything was known
           38188541, 138587713, 477777657,         # ... one payer of several leases: December's rent of the one taken for the first of the other, from February on
+          424232025, 319899851, 251542947,        # ... (company values): accounts that hold something without a single booking -- the test's second calculation knew no beginning for them
           61, 124, 190, 230, 251]                 # (the return's form, new in 3.18.427): 4 points between a number and its row's words, the limit 4 as well; a short last page
 
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them

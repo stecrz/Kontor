@@ -27,6 +27,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unittest
 from http.server import ThreadingHTTPServer
 
@@ -63,6 +64,9 @@ FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKi
 FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again in twenty walks, some under load): back on the overview, it stood
                                 # at the top instead of where it was left -- the cause not found, so every night walks it again
                                 # (found since: the walk's own -- the place Safari scrolled to on a step forward taken for the one of the page left, PLACES)
+FOUND_CLICKS += [2, 642074976, 555689388]     # 3.18.429 (by hand): the walk read amounts without the minus the page writes since 3.18.409 and knew
+                                # no demo questions (3.18.421); an area without a row to rule; under load: a button to hold drawn
+                                # anew as it was held -- nothing happened, and nothing said so
 FOUND_CLICKS += [198859429]     # (by hand, iPhone, before its release): a tap in the middle of a transaction's date took the "add a
                                 # receipt" below it instead of opening the row
 FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
@@ -148,7 +152,7 @@ MARK_OFF = """(() => { if (typeof asbNow !== 'function') return null; const k = 
 ASKS_OFF = """(() => { const e = document.querySelector('#as-body .as-asks'); if (!e || !(AS.open || S.tab === 'assistant')) return null;
     const have = [...e.querySelectorAll('.as-sug')].map(x => x.textContent), d = document.createElement('div'); d.innerHTML = asAsk();
     const want = [...d.querySelectorAll('.as-sug')].map(x => x.textContent);
-    return have.join('|') === want.join('|') && have.length <= 3 && new Set(have).size === have.length && !have.some(x => !x.trim() || x.startsWith('ki_')) ? null : have.join(' | ') + ' / ' + want.join(' | '); })()"""
+    return have.join('|') === want.join('|') && have.length <= (asEx() ? asEx().length : 3) && new Set(have).size === have.length && !have.some(x => !x.trim() || x.startsWith('ki_')) ? null : have.join(' | ') + ' / ' + want.join(' | '); })()"""
 # notices of macOS (asbTell): a browser's web notices, allowed, kept like the Mac app's (SHELL) -- each with Kontor's own words
 # only (never the question, the answer or a conversation's name), none on the iPhone or in the demo
 NOTICES = """window.Notification = class { constructor(t, o) { (window.__told = window.__told || []).push({id: 'assistant', title: t, text: (o || {}).body, tag: (o || {}).tag}); }
@@ -517,7 +521,7 @@ IM_YEARS = r"""(() => { const t = document.querySelector('#main .im-years'), w =
   return out; })()"""
 # Auto bookings: a loan's or participation's many bookings in one row that unfolds -- its sum that of the ticked ones (none ticked: of
 # all), its box what theirs say, folded as its triangle tells; a mirrored or counter booking never folded away
-BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')).replace(/[^\d.-]/g, '');
+BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')).replace('\u2212', '-').replace(/[^\d.-]/g, '');
   for (const t of document.querySelectorAll('#main .bk-table')) for (const g of t.querySelectorAll('tr.bk-g')) {
     const rows = [...t.querySelectorAll('tr[data-in]')].filter(r => r.dataset.in === g.dataset.group), d = g.querySelector('.disc'), open = d.getAttribute('aria-expanded') === 'true', name = d.getAttribute('aria-label');
     if (rows.length < BK_GROUP) out.push(name + ': nur ' + rows.length + ' Buchungen');
@@ -880,6 +884,15 @@ def booking_text(pg, rnd):
     text = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 9)))
     shown = pg.evaluate("s => { const d = document.createElement('div'); d.innerHTML = bkWhat(s); return d.textContent; }", text)
     return "" if shown.replace("\u00a0", " ") == text and not re.search(r"\d [€%]", shown) else "booking text %r shown as %r" % (text, shown)
+
+
+def broke(e):
+    """What broke off a step, and where: the line here that asked for it, the page's own functions on the way (app.js) -- a case that
+    fails by chance only names its step, and passes when walked again."""
+    lines = str(e).split("\n")
+    here = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == __file__]
+    page = [x.strip()[:120] for x in lines[1:] if ".js" in x or " at " in x][:3]
+    return "%s: %s (Zeile %s%s)" % (type(e).__name__, lines[0][:300], ", ".join(map(str, here[-3:])), "; " + " · ".join(page) if page else "")
 
 
 class Walk:
@@ -1264,7 +1277,7 @@ class Walk:
             except Exception as e:
                 if "Target page, context or browser has been closed" in str(e):
                     raise
-                self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                self.problem(broke(e))
             if len(self.problems) >= 8:
                 break
             if self.c.assigns and len(self.problems) < 8 and random.Random("assign %d %d" % (self.c.seed, self.n)).random() < 0.2:
@@ -1274,7 +1287,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.syncs and len(self.problems) < 8 and random.Random("sync %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1282,7 +1295,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.news and len(self.problems) < 8 and random.Random("new investment %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1290,7 +1303,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.books and len(self.problems) < 8 and random.Random("books %d %d" % (self.c.seed, self.n)).random() < 0.2:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1298,7 +1311,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.books and len(self.problems) < 8 and random.Random("statement %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1306,7 +1319,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.books and len(self.problems) < 8 and random.Random("beside %d %d" % (self.c.seed, self.n)).random() < 0.1:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1314,7 +1327,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.books and len(self.problems) < 8 and random.Random("figures %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1322,7 +1335,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.books and len(self.problems) < 8 and random.Random("tax row %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1330,7 +1343,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.kind not in ("empty", "demo") and len(self.problems) < 8 and random.Random("setting %d %d" % (self.c.seed, self.n)).random() < 0.06:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1338,7 +1351,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.widths and len(self.problems) < 8 and random.Random("width %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -1346,7 +1359,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("hold %d %d" % (self.c.seed, self.n)).random() < 0.25 and self.js(HOLDABLE + ".length"):
                 try:                                     # a button to hold on the page (what writes to MoneyMoney): its own stream, in the step's line
                     self.tidy()
@@ -1354,7 +1367,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("report %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() in ("balance", "cashflow"):
                 try:                                     # the report of an area chosen and looked at: its own stream, in the step's line
                     self.tidy()
@@ -1362,7 +1375,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("help search %d %d" % (self.c.seed, self.n)).random() < 0.4 and self.tab() == "help":
                 try:                                     # the search of the help typed letter by letter: its own stream, in the step's line
                     self.tidy()
@@ -1370,7 +1383,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("search %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.tab() == "transactions":
                 try:                                     # the search typed on Umsätze & Belege: its own stream, in the step's line
                     self.tidy()
@@ -1378,7 +1391,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("redraw %d %d" % (self.c.seed, self.n)).random() < 0.1:
                 try:                                     # new figures while the page is looked at: its own stream, in the step's line
                     self.tidy()
@@ -1386,7 +1399,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("new version %d %d" % (self.c.seed, self.n)).random() < NEW_VERSION:
                 bad = booking_text(self.pg, random.Random("booking text %d %d" % (self.c.seed, self.n)))
                 if bad:
@@ -1397,7 +1410,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("booked %d %d" % (self.c.seed, self.n)).random() < 0.5 and self.js("location.hash") == "#bookings":
                 try:                                     # a sync of its own while Auto-Buchungen is open: its own stream, in the step's line
                     self.tidy()
@@ -1405,7 +1418,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.points and len(self.problems) < 8 and random.Random("point %d %d" % (self.c.seed, self.n)).random() < 0.2 and self.js("typeof asOn === 'function' && asOn()"):
                 try:                                     # a reference on the iPhone (no right click): its own stream, in the step's line
                     self.tidy()
@@ -1413,14 +1426,14 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.tabs and len(self.problems) < 8 and random.Random("tab %d %d" % (self.c.seed, self.n)).random() < 0.2:
                 try:                                     # Tab through what the step left on the page: its own stream, in the step's line
                     self.do_tab(random.Random("tab way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("seek %d %d" % (self.c.seed, self.n)).random() < 0.2:
                 try:                                     # the quick search over whatever page is open: its own stream, in the step's line
                     self.tidy()
@@ -1428,7 +1441,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("plan %d %d" % (self.c.seed, self.n)).random() < 0.6 and self.js("location.hash") == "#planning":
                 try:                                     # the planning changed as a hand does: its own stream, in the step's line
                     self.tidy()
@@ -1436,7 +1449,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if len(self.problems) < 8 and random.Random("paid %d %d" % (self.c.seed, self.n)).random() < 0.5 and self.js("location.hash") == "#categories/doubts":
                 try:                                     # a payment that stands out while Auffällig is open: its own stream, in the step's line
                     self.tidy()
@@ -1444,7 +1457,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
                 self.moved_aside()
                 self.n += 1
@@ -1455,7 +1468,7 @@ class Walk:
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
-                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+                    self.problem(broke(e))
 
     def moved_aside(self):
         """A step at the side that left the page without a check of its own (Zuordnen opens Offen, finds no group and goes back to
@@ -3341,7 +3354,7 @@ class Walk:
                 self.until("S.tab === 'planning' && !!document.querySelector('#p_model')", 15)
                 self.settle()
             shown = self.js("id => document.getElementById(id).value", fid)
-            if shown != ("" if way == "empty" else typed):
+            if shown.replace("\u2212", "-") != ("" if way == "empty" else typed):          # (a number stands there with a real minus)
                 self.problem("Planung: %s zeigt „%s“ statt „%s“" % (fid, shown, typed))
         elif way in ("nonsense", "range", "esc"):
             was = box.input_value()
@@ -3401,6 +3414,8 @@ class Walk:
                     self.problem("Planung: %s zeigt „%s“ statt „%s“" % (pk, shown, value))
             elif way == "rule":          # a row's own rule, behind its tag: a method (with its amount) or an increase
                 tags = self.pg.locator(".ptable .tag[data-rule]")
+                if not tags.count():          # (an area without income and expenses has no row to rule)
+                    return
                 tag = tags.nth(rnd.randrange(tags.count()))
                 rid = tag.get_attribute("data-rule")
                 if tag.get_attribute("aria-expanded") != "true":
@@ -3850,9 +3865,11 @@ class Walk:
             return
         ms = self.js("HOLD_MS")
         # pressed where it stands once it stands still (a page still widening or wrapping anew moves it from under the pointer)
-        still, end, last = "(() => { const r = document.querySelector('[data-cp]').getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(','); })()", time.time() + 3, None
+        still, end, last = "(() => { const e = document.querySelector('[data-cp]'), r = e && e.getBoundingClientRect(); return r && [r.x, r.y, r.width].map(Math.round).join(','); })()", time.time() + 3, None
         while time.time() < end:
             now = self.js(still)
+            if now is None:                               # (figures on their way came in, the page drawn anew: another button by now -- seed 555689388)
+                return self.note("neu gezeichnet, übersprungen")
             if now == last:
                 break
             last = now
@@ -3862,29 +3879,33 @@ class Walk:
         busy = way in ("early", "mouse", "touch", "space", "enter") and random.Random("hold busy %d %d" % (self.c.seed, self.n)).random() < 0.4
         if busy:
             self.note("Seite beim Loslassen beschäftigt")
-        self.js("""(() => { const b = document.querySelector('[data-cp]'); window.__holdHits = 0; window.__holdElse = []; window.__holdFor = 0;
+        there = self.js("""(() => { const b = document.querySelector('[data-cp]'); if (!b) return false; window.__holdHits = 0; window.__holdElse = []; window.__holdFor = 0;
             let from = 0; addEventListener('pointerdown', e => { from = e.timeStamp; }, {capture: true, once: true});
             addEventListener('pointerup', e => { window.__holdFor = from ? e.timeStamp - from : 0; }, {capture: true, once: true});
             if (%s) b.addEventListener(%s, () => setTimeout(() => { const end = performance.now() + 700; while (performance.now() < end); }, %d), {once: true});
             if (!b.__holdOn) { b.__holdOn = true; b.addEventListener('click', () => { window.__holdHits++; }); }          // (once: a button that stays is held again later)
             if (!window.__holdElseOn) { window.__holdElseOn = true; addEventListener('click', e => { if (e.isTrusted && window.__holdElse && !(e.target.closest && e.target.closest('[data-cp]'))) window.__holdElse.push((e.target.id ? '#' + e.target.id : e.target.tagName) + ' „' + (e.target.textContent || '').trim().slice(0, 30) + '“'); }); }
-            document.querySelector('#toast').classList.add('hidden'); })()""" % ("true" if busy else "false", "'keydown'" if way in ("space", "enter") else "'pointerdown'",
+            document.querySelector('#toast').classList.add('hidden'); return true; })()""" % ("true" if busy else "false", "'keydown'" if way in ("space", "enter") else "'pointerdown'",
                                                                                   ms // 4 if way == "early" else ms - 150))
         loc = self.pg.locator("[data-cp='1']").first
+        box = there and self.js("(e => { const r = e && e.getBoundingClientRect(); return r && {x: r.x, y: r.y, width: r.width, height: r.height}; })(document.querySelector('[data-cp]'))")
+        if not box:
+            return self.note("neu gezeichnet, übersprungen")
         if way in ("space", "enter"):
             key = " " if way == "space" else "Enter"
-            loc.focus(timeout=4000); self.pg.keyboard.down(key); self.pg.wait_for_timeout(ms + 250); self.pg.keyboard.up(key)
+            if not self.js("(e => !!e && (e.focus(), true))(document.querySelector('[data-cp]'))"):
+                return self.note("neu gezeichnet, übersprungen")
+            self.pg.keyboard.down(key); self.pg.wait_for_timeout(ms + 250); self.pg.keyboard.up(key)
         elif way == "click" and self.mobile:
             loc.tap(timeout=4000)
         elif way == "touch":
-            box = loc.bounding_box(); cdp = self.pg.context.new_cdp_session(self.pg)
+            cdp = self.pg.context.new_cdp_session(self.pg)
             try:
                 cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}]})
                 self.pg.wait_for_timeout(ms + 250); cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
             finally:
                 cdp.detach()
         else:
-            box = loc.bounding_box()
             self.pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             self.pg.mouse.down(); self.pg.wait_for_timeout({"click": 40, "early": ms // 2}.get(way, ms + 250)); self.pg.mouse.up()
         self.pg.wait_for_timeout((150 if way != "touch" else 500) + (700 if busy else 0))
@@ -3894,7 +3915,10 @@ class Walk:
             self.snaps.clear(); self.latest.clear()
             if self.ref:
                 self.ref["stale"] = True
-        if hits != (1 if held else 0):
+        # drawn anew while it was held, by figures already on their way: nothing happens, and Kontor says so
+        if held and not hits and self.js("!document.querySelector('[data-cp]') && document.querySelector('#toast').textContent === t('halten_neu')"):
+            self.note("beim Halten neu gezeichnet"); self.count["Halten: neu gezeichnet"] = self.count.get("Halten: neu gezeichnet", 0) + 1
+        elif hits != (1 if held else 0):
             self.problem("Halten: %s – der Knopf handelte %d-mal (erwartet %d)" % (way, hits, 1 if held else 0))
         other = self.js("(() => { const x = window.__holdElse || []; window.__holdElse = null; return x; })()")
         if other:

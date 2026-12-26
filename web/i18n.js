@@ -3044,6 +3044,7 @@ const I18N = {
 "kategorie_zuweisen":["Kategorie zuweisen", "Assign category"],
 "kategorie_zuweisen_tip":["Trägt die Kategorie bei den ausgewählten Umsätzen in MoneyMoney ein", "Enters the category for the chosen transactions in MoneyMoney"],
 "halten_tip":["Zum Bestätigen gedrückt halten.", "Press and hold to confirm."],
+"halten_neu":["Die Seite wurde gerade aktualisiert, nichts ist passiert – bitte noch einmal gedrückt halten.", "The page was just updated, nothing happened – please press and hold again."],
 "0_ausgewaehlt_1":["{0} ausgewählt {1}", "{0} selected {1}"],
 "auswahl_aufheben":["Auswahl aufheben", "Clear selection"],
 "verwendungszweck":["Verwendungszweck", "Purpose"],

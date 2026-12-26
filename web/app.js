@@ -637,7 +637,10 @@ const HELD = {btn: null, at: 0, since: 0, timer: 0, ok: false, keyed: false, key
   const fire = () => {
     const b = HELD.btn; HELD.btn = null; if (!b) return;
     b.classList.remove('holding');
-    if (!b.isConnected || b.disabled) return;                       // gone or no longer possible meanwhile: nothing
+    // drawn anew while it was held (figures on their way as the hold began came in): nothing -- what it would do may be another
+    // thing by now, unseen --, and it says so; no longer possible meanwhile: nothing
+    if (!b.isConnected) return toast(t('halten_neu'), 4000);
+    if (b.disabled) return;
     b.classList.add('held'); if (!HELD.keyed) HELD.after = true;     // (still pressed: what lies under the finger at the release is no click)
     HELD.ok = true; try { b.click(); } finally { HELD.ok = false; }
     setTimeout(() => b.classList.remove('held'), 700);              // (drawn anew by then, mostly; else it runs back)
@@ -13007,6 +13010,7 @@ const kzOnTheWay = n0 => new Set([...KZ.fly, ...KZ.landed.filter(([n]) => n > n0
 function kzExactLater() {
   if (KZ.fly.size || !KZ.open || !KZ.open.inexact || S.tab !== 'categories' || S.sub) return;
   setTimeout(() => {          // (the next of several categories sent meanwhile: after it -- the mark stays until then)
+    if (HELD.btn) return setTimeout(kzExactLater, HOLD_MS);          // (a button being held: after it)
     if (S.tab === 'categories' && !S.sub && !KZ.fly.size && KZ.open && KZ.open.inexact) { KZ.open.inexact = false; quietRoute(); }
   }, 0);
 }

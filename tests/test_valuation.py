@@ -883,9 +883,12 @@ class ValueWorlds(unittest.TestCase):
             total = money(earned * Decimal(str(factor[-1]))) + sum(b for k, b in balance.items() if k not in ("v.b.masch", "v.b.halle") or F.uid(k) in extra) + more
         return max(total, Decimal(0)) if self.form == "corporation" else total
 
-    def check(self, seed: int) -> str:
+    def check(self, seed: int, bare: bool = False) -> str:
+        """bare: a company whose accounts hold something, but without a single booking."""
         rnd = random.Random(seed)
         self.build(rnd)
+        if bare:
+            self.txs = [t for t in self.txs if t["accountUuid"] == F.uid("v.h.kk")]
         self.of = {k: [] for k in KEYS}
         for t in self.txs:
             t["_day"] = core_day(t)
@@ -910,6 +913,13 @@ class ValueWorlds(unittest.TestCase):
         # before; unknown today: nothing is booked at all, the past days neither
         booked = lambda key, day: sum((money(p.amount) for p in res.proposals if p.account_uuid == F.uid(key) and p.booking_date <= day), Decimal(0))
         days = {t["_day"] for t in self.txs} | {date.fromisoformat(x["from_date"]) for x in self.v.get("multiples", []) + self.v.get("worths", []) if x["from_date"]} | {self.today}
+        if first is None and now is not None:          # (balances without a single booking: it begins with the first thing set or proven for it)
+            told = {date.fromisoformat(x["from_date"]) for x in self.v.get("multiples", []) + self.v.get("worths", []) if x["from_date"]}
+            if self.books and self.v.get("source") != "cashflow":
+                told |= {month_end(int(x["to"][:4]), int(x["to"][5:])) for x in self.books["windows"] + self.books["balances"] if not x["why"]
+                         and ("v" not in x or self.v.get("period") != "year" or int(x["to"][5:]) == self.v["year_end"])}
+            days |= told
+            first = min((x for x in told if x <= self.today), default=self.today)
         days |= {month_end(*(lambda y, m: (y, m + 1))(*divmod(i, 12))) for i in range(min(days).year * 12, self.today.year * 12 + self.today.month - 1)}
         stake = above = Decimal(0)
         begun_h = min([t["_day"] for t in self.of["v.h.kk"]] + [p.booking_date for p in res.proposals if p.account_uuid == F.uid("v.h.b")], default=None)
@@ -994,6 +1004,8 @@ class ValueWorlds(unittest.TestCase):
             with self.subTest(seed=seed), F.case(seed):
                 k = self.check(seed)
                 seen[k] = seen.get(k, 0) + 1
+                if seed % 8 == 0:
+                    self.check(seed, bare=True)
         if sum(seen.values()) >= 40:                    # (the worlds hold what they are for)
             self.assertGreater(seen.get("known", 0), sum(seen.values()) * 0.3, seen)
             self.assertGreaterEqual(len(seen), 4, seen)

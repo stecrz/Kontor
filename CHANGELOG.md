@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.431 (2026-12-26 22:52)
+- Bedienung: Aktualisiert sich die Seite, während du einen Knopf gedrückt hältst, sagt Kontor, dass nichts passiert ist – bisher blieb es stumm
+- Entwicklung: vier Prüfungen des Nachtlaufs berichtigt (Minuszeichen, Demo-Fragen, Firmenwerte ohne Buchung, gleich viele Umsätze bei mehr Immobilien)
+
 ## 3.18.430 (2026-12-26 20:56)
 - Mietkonto: kein falscher Rückstand mehr – immer gleicher Verwendungszweck, erste Zahlung gilt schon einem späteren Monat, Dezember-Miete beim Wechsel auf neuen Vertrag
 - Buchhaltung: zusammengelaufene Soll-/Haben-Überschriften im PDF – Spalten werden als „ohne Zeitraum“ genannt statt Haben als Soll gelesen

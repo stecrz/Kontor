@@ -172,9 +172,15 @@ class Grown:
         self.r.close()
 
 
+def as_many(bookings, months, homes, seed):
+    """How many bookings the worlds of by_homes hold, all three of them: at least those the most properties have by themselves -- with
+    fewer, the largest world held more than the others, linear in its bookings and taken for too fast in its properties (seed 546430601)."""
+    return max(bookings, len(LargeWorld(bookings, months, seed=seed, small=True, homes=homes * 4).txs))
+
+
 def by_homes(bookings, months, homes, seed=1):
     """The requests that grow faster than the number of properties (their leases, loans, statements), the bookings as many."""
-    got = []
+    bookings, got = as_many(bookings, months, homes, seed), []
     for k in (1, 2, 4):
         g = Grown(bookings, months, seed, homes * k)
         try:
@@ -425,7 +431,10 @@ class Growth(unittest.TestCase):
         self.assertEqual(grows_too_fast([(3000 * 2 ** i, 24 * 2 ** i) for i in range(4)]), {})
 
     def test_twice_the_properties(self):
-        """What all properties share is worked out once for all of them, not anew for each."""
+        """What all properties share is worked out once for all of them, not anew for each -- counted on worlds with as many bookings."""
+        for n, m, homes, seed in ((3000, 24, 3, 1), (3183, 38, 5, 546430601), (3000, 39, 5, 2)):
+            all_ = as_many(n, m, homes, seed)
+            self.assertEqual([len(LargeWorld(all_, m, seed=seed, small=True, homes=homes * k).txs) for k in (1, 2, 4)], [all_] * 3)
         self.assertEqual(by_homes(3000, 24, 3), {})
 
     def test_random_growth(self):

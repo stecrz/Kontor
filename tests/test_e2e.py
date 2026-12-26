@@ -19669,6 +19669,17 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertFalse(pg.evaluate("async () => redrawQuiet()")); pg.wait_for_timeout(ms); pg.mouse.up(); pg.wait_for_timeout(100)
                 self.assertEqual(pg.evaluate("window.__m"), 1)
                 self.assertTrue(pg.evaluate("async () => redrawQuiet()")); self.assertFalse(pg.evaluate("!!document.querySelector('#hm')"))
+                # ... begun before the hold, the redraw takes the button away under it: nothing happens (what it does may have changed,
+                # unseen), and it says so instead of nothing at all (seed 555689388) -- mouse and key
+                for way in ("mouse", " "):
+                    pg.evaluate("""() => { const b = document.createElement('button'); b.id = 'hm'; b.className = 'hold'; b.textContent = 'Halten'; b.style.cssText = 'position:fixed;left:500px;top:300px;z-index:9999';
+                        window.__m = 0; b.addEventListener('click', () => { window.__m++; }); document.querySelector('#main').appendChild(b); document.querySelector('#toast').textContent = ''; }""")
+                    pg.mouse.move(510, 310); pg.focus("#hm")
+                    pg.mouse.down() if way == "mouse" else pg.keyboard.down(way)
+                    pg.wait_for_timeout(ms // 4); pg.evaluate("quietRoute()"); self.assertFalse(pg.evaluate("!!document.querySelector('#hm')"))
+                    until(pg, "document.querySelector('#toast').textContent === t('halten_neu')")
+                    pg.mouse.up() if way == "mouse" else pg.keyboard.up(way)
+                    pg.wait_for_timeout(100); self.assertEqual(pg.evaluate("[window.__m, HELD.btn === null]"), [0, True], way)
                 pg.evaluate("window.__plain = 0; const o = document.createElement('button'); o.id = 'hz'; o.style.cssText = 'position:fixed;left:400px;top:200px;z-index:9999'; o.textContent = 'x'; o.onclick = () => { window.__plain++; }; document.body.appendChild(o)")
                 pg.click("#hz"); self.assertEqual(pg.evaluate("window.__plain"), 1); pg.evaluate("document.querySelector('#hz').remove()")          # ... and a click right after, elsewhere
                 pg.keyboard.press("Escape"); pg.evaluate("document.querySelector('#hx').remove()")
