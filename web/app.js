@@ -15729,7 +15729,7 @@ function asLayout() {
   else { as.style.left = as.style.top = ''; }
   pageHandover();
   const opened = open && !AS_SHOWN; AS_SHOWN = open;          // (opened now -- the panel or its page --, not drawn anew while open)
-  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(opened); if (opened) asbOpen(); }
+  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); asAskSync(); } asWarm(opened); if (opened) asbOpen(); }
   else asMicStop(false);          // the question field is gone (another page, switched off): a recording ends with it, unsent
   asBadge();          // (its conversation on screen now: seen; switched off: gone)
 }
@@ -16556,6 +16556,20 @@ function asFollowSeen(b) {
 const asReadUp = (b, el) => { for (; el && el !== b; el = el.parentElement) if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1) return;
   if (b.scrollTop > 0) { AS.follow = false; AS.up = performance.now(); } };
 const asFollowKeep = b => { AS.y = b.scrollTop; AS.max = b.scrollHeight - b.clientHeight; };          // a place Kontor set: not moved by hand
+// The questions an empty chat offers: two the page on screen brings to mind (its tab's own, else the page's, else the general ones), each only
+// with the right its answer reads with -- a question about VAT only where an area files returns --, and the page itself where the assistant may read it
+const AS_ASK = {balance: ['why', 'wealth'], cashflow: ['more', 'spent'], planning: ['low', 'planned'], properties: ['invest', 'cost'], deadlines: ['due', 'overdue'],
+  tax: ['taxed', 'due'], 'tax/vat': ['vat', 'vat_of'], 'tax/distribution': ['payout', 'partners'], accounting: ['books', 'books_year'],
+  categories: ['assign', 'assigned'], bookings: ['booked', 'did'], log: ['did', 'assigned'], 'accounts/rules': ['rules', 'booked'], '': ['wealth', 'spent']};
+const AS_ASK_RIGHT = {assign: 'transactions', assigned: 'transactions', did: 'transactions'};          // (the others: figures)
+const AS_ASK_ROOM = ['vat', 'vat_of', 'payout', 'partners', 'did', 'assigned'];          // what the model is only given from a context of 32k on (assistant.ROOMY)
+function asAsk() {
+  const r = ((AS.st || {}).settings || {}).rights || {}, vat = !!S.CFG && vatAreas().length > 0;
+  const may = k => r[AS_ASK_RIGHT[k] || 'figures'] && (vat || !k.startsWith('vat')) && !(AS.st.small && AS_ASK_ROOM.includes(k));
+  const on = [AS_ASK[S.tab + '/' + S.sub], AS_ASK[S.tab], AS_ASK['']].map(x => (x || []).filter(may)).find(x => x.length) || [];
+  return [...on, ...(r.page && !AS_HIDDEN.includes(S.tab) ? ['page'] : [])].map(k => `<button class="as-sug" type="button">${esc(t(`ki_ask_${k}`))}</button>`).join('');
+}
+function asAskSync() { const e = $('#as-body .as-asks'); if (e) { const h = asAsk(); if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } } }          // another page beside an empty chat: its questions
 function asMsgs(bottom) {
   asBadge();
   const b = $('#as-body'); if (!b) return;
@@ -16568,8 +16582,8 @@ function asMsgs(bottom) {
   if (AS.list) { if (bottom) { b.innerHTML = asHistDraw(); b.scrollTop = 0; } else morph(b, asHistDraw()); spinKeep(b); asFollowKeep(b); asGo(); return; }
   if (!AS.msgs.length) {
     b.innerHTML = (!a.ready ? `<div class="as-empty"><div class="muted">${t('ki_einrichten')}</div>${a.local ? `<a class="more" href="#settings/assistant">${t('ki_zu_einstellungen')}</a>` : `<div class="muted small">${t('ki_nur_am_mac')}</div>`}</div>`
-      : `<div class="as-empty">${[1, 2, 3].filter(i => i < 3 || (((a.settings || {}).rights || {}).page && !AS_HIDDEN.includes(S.tab))).map(i => `<button class="as-sug" type="button">${t(`ki_bsp_${i}`)}</button>`).join('')}</div>`)
-      + asOpenDraw(a);
+      : `<div class="as-empty as-asks"></div>`) + asOpenDraw(a);
+    asAskSync();
     asOpenLoad();
   } else {
     // an unfolded box of thoughts keeps where it was scrolled while the answer streams in (drawn anew with every word) -- read to its

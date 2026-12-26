@@ -144,6 +144,11 @@ MARK_OFF = """(() => { if (typeof asbNow !== 'function') return null; const k = 
     const ok = (k === 'working' ? d.length === 1 && d[0].classList.contains(k) && !!document.querySelector('#nav-assist .asb')
       : k ? d.length === 2 && d.every(x => x.classList.contains(k)) && !!document.querySelector('#nav-assist .asb') && !!document.querySelector('#assist-btn .asb') : !d.length) && pulse === want;
     return ok ? null : (k || 'keins') + (pulse ? ' (✦ pulsiert)' : '') + ' / ' + d.map(x => x.parentElement.id + ':' + x.className).join(', '); })()"""
+# the questions an empty chat offers: those of the page on screen, up to three, none twice, no text missing
+ASKS_OFF = """(() => { const e = document.querySelector('#as-body .as-asks'); if (!e || !(AS.open || S.tab === 'assistant')) return null;
+    const have = [...e.querySelectorAll('.as-sug')].map(x => x.textContent), d = document.createElement('div'); d.innerHTML = asAsk();
+    const want = [...d.querySelectorAll('.as-sug')].map(x => x.textContent);
+    return have.join('|') === want.join('|') && have.length <= 3 && new Set(have).size === have.length && !have.some(x => !x.trim() || x.startsWith('ki_')) ? null : have.join(' | ') + ' / ' + want.join(' | '); })()"""
 # notices of macOS (asbTell): a browser's web notices, allowed, kept like the Mac app's (SHELL) -- each with Kontor's own words
 # only (never the question, the answer or a conversation's name), none on the iPhone or in the demo
 NOTICES = """window.Notification = class { constructor(t, o) { (window.__told = window.__told || []).push({id: 'assistant', title: t, text: (o || {}).body, tag: (o || {}).tag}); }
@@ -1125,6 +1130,9 @@ class Walk:
             self.pg.wait_for_timeout(400)
             if self.js(MARK_OFF):
                 self.problem("Zeichen am KI-Assistenten passt nicht: %s" % self.js(MARK_OFF))
+        bad = self.js(ASKS_OFF)
+        if bad:
+            self.problem("Fragen im leeren Chat passen nicht zur Seite: %s" % bad[:300])
         bad = self.js(NOTICE_OFF)          # the notices: Kontor's own words only, none on the iPhone or in the demo
         if bad:
             self.problem("Mitteilung mit anderem Text oder am falschen Ort: %s" % bad[:200])

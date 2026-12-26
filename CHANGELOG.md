@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.399 (2026-12-26 10:07)
+- KI-Assistent: Kennt jetzt die Umsatzsteuer-Voranmeldung – was je Zeitraum zu zahlen ist, bis wann, und woraus sich die Zahlen zusammensetzen
+- KI-Assistent: Rechnet vor, was eine Gesellschaft ausschütten kann: Ergebnis, Steuer und Entnahmen je Gesellschafter, verfügbares Geld, Vorschlag
+- KI-Assistent: Sagt, was Kontor getan hat und wer es angestoßen hat – etwa, woher ein Umsatz seine Kategorie hat
+- KI-Assistent: Im leeren Chat stehen Fragen, die zur geöffneten Seite passen – ein Klick stellt sie
+
 ## 3.18.398 (2026-12-26 08:34)
 - Konten & Regeln → Konten: Der Saldo ist auch in einem kleineren Fenster ganz zu sehen, statt am rechten Rand abgeschnitten
 - Steuer & Buchhaltung am iPhone: Kennzahlen zu zweit nebeneinander, Jahr und Bereich in einer Zeile – das Wichtige auf einen Blick
