@@ -13217,7 +13217,7 @@ async function vEinstellungenDwh() {
   h += `<h2>${t('dwh_letzter')}</h2><div data-ex="settings.warehouse.last">${r.busy ? `<div class="small muted" id="dwh-busy" role="status">${t('dwh_laeuft')}</div>`
     : `<div class="small">${!l ? t('dwh_noch_nie') : l.error ? `<span class="pill err">${t('dwh_fehler')}</span> ${esc(l.error)}` : esc(t('dwh_fertig', dwhAt(l.done), l.new, l.same))}</div>${l && l.error && l.done ? `<div class="small muted">${esc(t('dwh_zuletzt_gut', dwhAt(l.done)))}</div>` : ''}`}
     ${!r.busy && l && l.problems.length ? `<ul class="small bu-why">${l.problems.map(p => `<li><b>${esc(p.company)}</b>: ${esc(p.text)}</li>`).join('')}</ul>` : ''}
-    <button id="dwh-fetch" class="small" ${r.busy ? 'disabled' : ''}>${t('dwh_jetzt')}</button></div>`;
+    <button id="dwh-fetch" class="small" style="margin-top:8px" ${r.busy ? 'disabled' : ''}>${t('dwh_jetzt')}</button></div>`;
   h += `<h2>${t('dwh_gesellschaften')} ${hq('dwh_gesellschaften')}</h2><div data-ex="settings.warehouse.companies">`;
   if (!r.companies.length) h += `<div class="small muted">${t('dwh_erst_abrufen')}</div>`;
   else if (!r.areas.length) h += `<div class="small muted">${t('bu_keine_gesellschaft')}</div>`;
@@ -13973,7 +13973,7 @@ const SEEK_SET = {
   'settings/access': [['am_mac', 'automatische_sperre', 'am_mac_mit_touch_id', ['erweitert_adresse_port', 'adresse_0', 'port', 'tls_zertifikat_optional_0', 'tls_schluessel_optional']],
     ['passwort', 'altes_passwort', 'neues_passwort'], ['zugriff_vom_iphone', 'pk_geraete', 'pk_anmeldung', 'pk_nur_faceid', 'offline_ansicht_0', 'fern_absichern']],
   'settings/receipts': ['belegordner_0', 'unterordner_muster_0'],
-  'settings/warehouse': ['dwh_schluessel', 'dwh_projekt', 'dwh_datensatz', 'dwh_region', 'dwh_an', 'dwh_takt', 'dwh_warten', 'dwh_seit', 'dwh_grenze', 'dwh_gesellschaften', 'dwh_letzter'],
+  'settings/warehouse': ['dwh_schluessel', 'dwh_projekt', 'dwh_datensatz', 'dwh_region', ['dwh_an', 'dwh_takt', 'dwh_warten', 'dwh_seit', 'dwh_grenze', 'dwh_letzter', 'dwh_gesellschaften']],
   'settings/assistant': [['ki_verwenden', 'ki_programm', 'ki_modelle', 'ki_kurz', ['ki_diktat', 'ki_sp_start', 'ki_mikrofilter'], 'ki_bedeutung', ['ki_aktualisierung', 'ki_auto_suchen', 'ki_auto_laden', 'ki_zuletzt_gesucht'], 'ki_ablage',
     ['ki_betrieb', 'ki_zustand', 'ki_auslastung', 'ki_kontext', 'ki_leerlauf', 'ki_speichern', 'ki_abschirmung'], ['ki_gedaechtnis', 'ki_g_verwenden', 'ki_g_importieren'],
     ['ki_rechte', 'ki_r_read', 'ki_r_navigate', 'ki_r_enter_values', 'ki_r_categorize', 'ki_r_book', 'ki_r_rules', 'ki_r_receipts', 'ki_r_remote', ['ki_r_internet', 'ki_tavily', 'ki_claude', 'ki_claude_modell', 'ki_claude_tag', 'ki_vertraut', 'ki_websites']], 'ki_aenderungen']],
@@ -13990,6 +13990,7 @@ const SEEK_SET = {
 // folded as the help's search folds, and an umlaut as its vowel: Umsatz finds Umsätze, Bucher and Buecher find Bücher
 const seekFold = s => helpFold(s).replace(/([aou])e/g, '$1');
 const SEEK_IF = {dock_label: () => SHELL, dienst_label: () => S.STATUS.local && !DEMO_PAGE};          // there only in some places
+for (const k of SEEK_SET['settings/warehouse'].flat()) SEEK_IF[k] = () => S.STATUS.local && !DEMO_PAGE;
 const seekLabel = k => t(k).replace(/<[^>]*>/g, '').replace(/\{\d+\}/g, '').replace(/\s+/g, ' ').replace(/^[\s:]+|[\s:(…]+$/g, '');
 function seekSets() {
   const out = [], walk = (route, x, up) => Array.isArray(x) ? (walk(route, x[0], up), x.slice(1).forEach(y => walk(route, y, x[0]))) : out.push({route, k: x, up});
