@@ -60,7 +60,7 @@ from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
 from test_kept import kept_requests   # noqa: E402
 
-FOUND = [444030935, 780602242, 503440098, 899213934, 718516315]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
 # without accounts stopped the booking by hand, a category with a long path was refused as too long; 3.18.298: a suggestion kept
 # from before the report paired its counter-booking with another transfer
@@ -208,6 +208,7 @@ class Sequence:
         self.race_rnd = random.Random("meanwhile %d" % seed)    # its own as well: a small change of the settings while a sync runs
         self.plan_rnd = random.Random("planning %d" % seed)     # its own as well: values of the planning, on rows called after an account
         self.auto_rnd = random.Random("rules for categories %d" % seed)     # (its own: the numbers' sequences stay as they were)
+        self.ruled = {}                             # transaction -> the accounts' areas when a rule entered it (written later, once MoneyMoney runs)
         self.auto = {}                                                      # rule -> (its categories, what it matches, its areas)
         self.by_rule = {}                           # transaction -> what a rule entered there: once, whatever comes later
         self.areas_were = {}                        # account -> area, as at the last look
@@ -415,7 +416,9 @@ class Sequence:
         got = app.rule_for(ids, cat)
         self.note("card: %s always %r: %s" % (str(ids)[:40], cat[:40], got.get("why") or got["said"]))
         if got.get("rule") is None:
-            self.t.assertIn(got["why"], ("there", "unsafe"))
+            self.t.assertIn(got["why"], ("there", "unsafe", "against"))
+            if got["why"] == "against":          # (together they would enter nothing: another rule of yours has to be there)
+                self.t.assertTrue(any(r["on"] for r in category_rules.listed(categorize.load(app.store))), got)
             return
         every = ids + [m["id"] for m in got["more"]]
         self.remember(every, cat)
@@ -475,6 +478,7 @@ class Sequence:
             res = self.run.app.do_run(False, True)
         finally:
             self.syncing = False
+        self.check_writes(sync=True)          # (here, whoever syncs: what is booked after it is not the sync's)
         forced = any(f["severity"] == "error" for f in service.check_config(self.run.app.ledger, self.run.app.categories_raw, self.run.app.config)) \
             if self.run.app.ledger is not None else False
         if not self.offline_mm and not forced:          # (settings saved "anyway" despite errors: a rule may refuse -- said, nothing written)
@@ -777,6 +781,9 @@ class Sequence:
             ks.add(r["k"]); areas.update(r["areas"])
         areas_now = app.area_of(app.ledger, app.config) if app.ledger is not None else {}
         areas_were, self.areas_were = self.areas_were or areas_now, areas_now
+        for tid, z in categorize.load(app.store)["assignment"].items():          # (with MoneyMoney closed it waits: an area changed meanwhile takes nothing back)
+            if z.get("r") and categorize.waiting(z):
+                self.ruled.setdefault(int(tid), (areas_were, areas_now))
         written = [x for b in self.bridges for x in b.written]
         new, self.seen_written = written[self.seen_written:], len(written)
         offline = {a["uuid"] for a in self.w.accounts if not a["group"] and not a.get("iban") and not a.get("portfolio")}
@@ -788,7 +795,7 @@ class Sequence:
                 by = [i for i, (ks, p, _) in self.auto.items() if cat in {self.plain(k, mm=False) for k in ks} and tid in self.named(p)
                       and "" in {self.plain(c) for c in self.cats.get(tid, {""})}]
                 if by and tid not in self.mine:
-                    self.entered_by_rule(tid, by, areas_were, areas_now)
+                    self.entered_by_rule(tid, by, areas_were, areas_now, *self.ruled.get(tid, ()))
                 if by:
                     continue
                 self.t.assertIn(tid, self.mine, "a category on a transaction you did not assign: %s" % (x,))

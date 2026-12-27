@@ -5995,6 +5995,23 @@ class Leases(unittest.TestCase):
         a = leases.account_many([lz], txs, "2026-01", "2027-04", date(2027, 4, 22), holidays, self.refs, [date(2027, 2, 24)])[0]
         self.assertEqual((a["late"], {m["month"]: m["paid"] for m in a["months"][-3:]}), ([], {"2027-02": 1000.0, "2027-03": 1000.0, "2027-04": 0.0}))
 
+    def test_december_before_the_accounts_window_is_no_first_rent_of_a_later_lease(self):
+        """One payer, a lease since November and one from March on; the accounts known since 19 December: his 1,428 € of 29 December are the
+        first one's December (whether it was paid before, nothing tells) -- not the second one's first rent, 62 days ahead."""
+        one = self.lease(start="2025-11", in_advance=False, rents=[{"from": "2025-11", "net": 1428, "reason": "start"}], vat="exempt")
+        two = self.lease(start="2026-03", in_advance=False, tenant="Mieter 2", rents=[{"from": "2026-03", "net": 502, "reason": "start"}], vat="exempt")
+        pays = [(date(2025, 12, 29), 1428.0), (date(2026, 1, 29), 1428.0), (date(2026, 2, 27), 1428.0), (date(2026, 3, 30), 1428.0), (date(2026, 3, 30), 502.0)]
+        txs = [self.tx(i, day, v, iban="DE0012345678", purpose="Miete") for i, (day, v) in enumerate(pays)]
+        a = leases.account_many([one, two], txs, "2026-01", "2026-04", date(2026, 4, 20), holidays, self.refs, [date(2025, 12, 19)] * 2)
+        self.assertEqual([x["late"] for x in a], [[], []])
+        self.assertEqual([[m["paid"] for m in x["months"]] for x in a], [[1428.0, 1428.0, 1428.0, 0.0], [502.0, 0.0]])
+
+    def test_a_raise_of_less_than_a_cent_is_none(self):
+        """A yearly raise of 2.5 % on five cents of rent comes to the same: nothing to enter -- else it is proposed for ever."""
+        lz = self.lease(start="2024-01", rents=[{"from": "2024-01", "net": 0.05, "reason": "start"}], vat="exempt", adjust={"kind": "percent", "percent": 2.5, "every_months": 12})
+        self.assertIsNone(leases.percent_check(lz, date(2026, 10, 11)))
+        self.assertEqual(leases.percent_check(dict(lz, rents=[dict(lz["rents"][0], net=1)]), date(2026, 10, 11))["net"], 1.03)
+
     def test_the_first_rent_of_a_lease_that_begins_the_window(self):
         """A lease from January of last year on -- the first month looked at --, its rent paid at the end of the month: that is January's,
         no older month's (there was none)."""

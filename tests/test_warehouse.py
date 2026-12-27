@@ -731,6 +731,11 @@ def check_world(seed: int) -> None:
                 of = W.origins(conf)
                 if not {g for g, m in data} >= set(conf["areas"].values()):
                     conf, of = was_conf, W.origins(was_conf)
+                other = {a: of[a] for a, g in conf["areas"].items() if was_conf["areas"].get(a) != g}
+                if other:                                # (what the service does as the assignment is saved: gone at once, whatever the next fetch brings)
+                    books.fetched([], other)
+                    was = books.entries()
+                    assert not any(e["area"] in other and e["of"] != other[e["area"]] for e in was), seed
                 got = W.run(google, key, conf, books.marks(of), TODAY, Still())
             except W.Failed as e:
                 assert fails or e.code == "empty", (seed, e.code)
@@ -765,7 +770,7 @@ def check_world(seed: int) -> None:
 
 class Random(unittest.TestCase):
     def test_random_worlds(self):
-        for seed in F.fuzz_seeds("Data-Warehouse", found=[]):
+        for seed in F.fuzz_seeds("Data-Warehouse", found=[915041313, 240351915]):
             check_world(seed)
 
     def test_fast_with_many(self):

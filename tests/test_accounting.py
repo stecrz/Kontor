@@ -1256,6 +1256,10 @@ class Random(unittest.TestCase):
             got = {k: v for k, v in counted(r, 4).items() if v}
             self.assertEqual({k: (v, truth.get(k)) for k, v in got.items() if truth.get(k) != v}, {}, say)
             self.assertEqual(set(want) - set(got) - {u["no"].zfill(4) for u in r["unsure"]}, set(), say)
+            if clear and r.get("which_side"):          # (too many balances on the other side than their names': asked what a minus is, none counted -- and right with the answer)
+                self.assertEqual((got, {u["why"] for u in r["unsure"]} - {"sum"}), ({}, {"side"}), say)
+                r = A.read(book, "SuSa.x", fixes={"side": 1})
+                got = {k: v for k, v in counted(r, 4).items() if v}
             if clear:
                 self.assertEqual((got, r["checks"]["diff"], r["to"]), (want, 0, "2026-%02d" % month), say)
                 # (booked this month and its balance empty: nought, and asked all the same, by design -- nothing else is)

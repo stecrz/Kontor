@@ -656,8 +656,14 @@ class _Column:
         return self.tally[1] >= 3 and self.tally[0] == self.tally[1]
 
     def follow(self, before: "_Column") -> None:
-        """The same column of the page before: how a list writes its credits, all of it says -- a last page may hold just one."""
+        """The same column of the page before: how a list writes its credits, all of it says -- a last page may hold just one, or none: where
+        a minus says it before, a figure without one is a debit here as well."""
+        self._as(before)
         self.tally = (self.tally[0] + before.tally[0], self.tally[1] + before.tally[1])
+
+    def _as(self, other: "_Column") -> None:
+        if other.minus and self.mark is None:
+            self.minus = self.signed = True
 
     def at(self, r: int) -> Optional[int]:
         v = cents(self.s.rows[r].get(self.c))
@@ -1397,10 +1403,11 @@ def _agree(parts: List[dict], fixes: _Fixes, out: dict) -> None:
     said = fixes.by.get("columns")
     for p, q in zip(reversed(parts[:-1]), reversed(parts[1:])):          # (what the later pages say of how credits are written, for those before)
         if q["follows"] and len(p["cols"]) == len(q["cols"]):
-            was = [c.turned for c in p["columns"]]
+            was = [(c.turned, c.signed) for c in p["columns"]]
             for a, b in zip(p["columns"], q["columns"]):
                 a.tally = b.tally
-            if p["read"].lay and was != [c.turned for c in p["columns"]]:
+                a._as(b)
+            if p["read"].lay and was != [(c.turned, c.signed) for c in p["columns"]]:
                 p["read"].lay.prove(p["lines"])
     sure: Dict[Tuple, dict] = {}
     for p in parts:
@@ -1529,7 +1536,8 @@ def _as_before(s: _Sheet, cols: List[int], col: int, label: Optional[int], last:
     at = {col: last["first"]}
     if label is not None and last["name"] is not None:
         at[label] = last["name"]
-    for c in cols:
+    more = {c for row in s.rows.values() for c, v in row.items() if v[0] in ("n", "m")} - {*cols, *at}          # (only the sums below have a figure there)
+    for c in [*cols, *sorted(more)]:
         x = here[c] if c < len(here) else None
         near = [q for q in last["cols"] if x is not None and q < len(before) and before[q] is not None and abs(before[q] - x) <= 4.0]
         if not near and x is not None and all(v[0] == "n" and not v[1].strip("-0.") for row in s.rows.values() for v in [row.get(c)] if v is not None):

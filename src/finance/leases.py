@@ -438,8 +438,8 @@ def percent_steps(lease: dict, today: date, ahead_days: int) -> List[dict]:
         return []
     m, net = net_since(lease), last_change(lease)["net"]
     while True:
-        m, net = add_months(m, a["every_months"]), part(net, 100 + a["percent"], 100)
-        if first_day(m) > today + timedelta(days=ahead_days):
+        m, was, net = add_months(m, a["every_months"]), net, part(net, 100 + a["percent"], 100)
+        if first_day(m) > today + timedelta(days=ahead_days) or net == was:          # (a few cents of rent: their raise is less than one -- none to enter)
             return out
         begun = first_day(m) <= today
         if not begun or not out:
@@ -743,7 +743,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     his = whose(group)
     back = gone_back(his, txs)
     gone = {id(t) for t, _ in back}
-    start, turn, prior = [], [], []                               # per lease: its first month known, the last day the month before was
+    start, turn, prior, unseen = [], [], [], []                   # per lease: its first month known, the last day the month before was
     known = known or [date.min] * len(group)
     for lz, day in zip(group, known):                             # paid (none before: from when on a payment counts), what is open of that
         k = first_known(lz, frm, to, day, holidays)
@@ -752,6 +752,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
         early = first_day(month_of(k)) - timedelta(days=1 + (EARLY_DAYS if k == month_key(frm) else FIRST_DAYS))      # (a lease has no month before its first)
         turn.append(_closes(lz, k - 1, holidays) if r else min(early, _closes(lz, k - 1, holidays)))
         prior.append(r["gross"] if r and day is not None and day <= _closes(lz, k - 2, holidays) else 0.0)
+        unseen.append(r["gross"] if r and not prior[-1] else 0.0)          # ... or may be, nothing tells: just its rent still is that month's, not another lease's
     want = lambda i, m: cents(gross[i][m] - paid[i][m])
     mine = sorted(((t, who) for t, who in ((t, payer(t)) for t in txs) if who), key=lambda x: (x[0].booking_date, str(x[0].id)))
     came: List[Tuple[Any, Tuple[int, ...], List[str]]] = []       # each payment: whose, the months its text names
@@ -874,6 +875,8 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
                 if k < start[i] and month_of(k) in begun[i]:
                     left = put(t, [(i, month_of(k))], left)
                 elif start[i] - 1 <= k and (i not in now or t.booking_date < first_day(month_of(start[i])) - timedelta(days=EARLY_DAYS)):
+                    if i not in now and left == cents(unseen[i]) > 0:          # (two months before the payer's next lease begins: not that one's first rent)
+                        prior[i], unseen[i] = left, 0.0
                     take = min(prior[i], left)
                     prior[i], left = cents(prior[i] - take), cents(left - take)
                     if take > 0:

@@ -52,6 +52,8 @@ FOUND_CLICKS = [24, 25, 29, 132684508, 520936342, 879068245, 447175332]     # ca
                                 # 3.17.84 (that night's other cases; the rest of them: FoundAtNightTest): the balance sheet on the iPhone
                                 # opened again stood 28 px from where it was left
 FOUND_CLICKS += [220413250]
+FOUND_CLICKS += [823391447, 390228516, 777941550, 990740303, 363416167, 843979443]     # a night of 3.18.441: the Mac app's strip kept a button's old place once the bar grew wider; the others the walk's own
+# (two lists held to one line, a place left beside the side window, a letter deleted and typed again taken back first, "ü" in a selector)
 FOUND_CLICKS += [882424172, 557437501]     # 3.17.95 (a night, iPhone, WebKit): the heat map's last month name in the average's heading; a cell
                                             # scrolled beyond its table's edge taken for free (the tap scrolled it under the names)
 FOUND_CLICKS += [874536567]     # 3.17.96 (by hand, iPhone, WebKit): a point half a pixel inside a hairline band of the flow chart, tapped on
@@ -741,8 +743,10 @@ LAYOUT = r"""(() => {
   out.hand = [...new Set(out.hand)];
   // 7. Kategorisieren → Auffällig: the choices one under the other down the page (one left edge), the percentages in one column
   // (one right edge), then the categories (one left edge)
-  const edge = (q, side) => { const xs = [...document.querySelectorAll(q)].filter(shown).map(el => Math.round(el.getBoundingClientRect()[side]));
-    if (xs.length > 1 && Math.max(...xs) - Math.min(...xs) > 1) out.ragged.push(q + ': ' + [...new Set(xs)].join(', ') + ' px'); };
+  // -- each list for itself: the payments that stand out and the categories below them are two, each with its own heading and columns
+  const edge = (q, side) => { const by = new Map();
+    for (const el of document.querySelectorAll(q)) if (shown(el)) { const l = el.closest('.list'); by.set(l, [...(by.get(l) || []), Math.round(el.getBoundingClientRect()[side])]); }
+    for (const xs of by.values()) if (xs.length > 1 && Math.max(...xs) - Math.min(...xs) > 1) out.ragged.push(q + ': ' + [...new Set(xs)].join(', ') + ' px'); };
   edge('.kd-list .kd-row > button:not(.kd-other)', 'left');
   edge('.kd-list .kd-p', 'right');
   edge('.kd-list .kd-row:not(.kd-other-row) > .kd-c', 'left');          // ... the categories after their choices and percentages in one column
@@ -1033,6 +1037,9 @@ class Walk:
                 self.note("verdeckt (%s), übersprungen" % {"layer": "eine stehenbleibende Spalte oder Leiste liegt darüber", "away": "nicht im Blick"}.get(free, free))
             return False
         self.note_state()
+        # where the page stands as the click lands: a side window still closing moves the element, the click scrolls to it once more
+        self.js("() => { window.cpAt = null; addEventListener('click', () => { window.cpAt = pageY(); }, {capture: true, once: true}); }")
+        left = self.latest.get(self.js("location.hash"))
         try:
             if how == "enter":
                 loc.focus(timeout=4000); self.pg.keyboard.press("Enter")
@@ -1042,6 +1049,9 @@ class Walk:
                 loc.tap(timeout=4000, **at)
             else:
                 loc.click(timeout=4000, modifiers=mods or [], **at)
+            y = self.js("window.cpAt")
+            if y is not None and self.snaps.get(left):
+                self.snaps[left]["y"] = y
             return True
         except Exception as e:
             msg = str(e).split("\n")
@@ -1586,7 +1596,7 @@ class Walk:
         asked = sum("Rückfrage" in x for x in self.log)
         self.note("✕ auf einer wartenden Buchung")
         self.count["✕ ohne Rückfrage"] += 1
-        btn = self.pg.locator("#main tr[data-key=%s] .bk-rej" % json.dumps(key)).first
+        btn = self.pg.locator("#main tr[data-key=%s] .bk-rej" % json.dumps(key, ensure_ascii=False)).first
         try:
             btn.tap(timeout=4000) if self.mobile else btn.click(timeout=4000)
         except Exception as e:
@@ -3253,6 +3263,8 @@ class Walk:
         if len(self.problems) < 8 and soon.random() < 0.4:          # opened again while the next page is only on its way (also one that shortens its own address): it stays open
             to = soon.choice(self.js("(a => a.filter(x => x.includes('?')).concat(a.slice(0, 3)))([...new Set(seekItems().map(x => x.to || '').filter(x => x.startsWith('#') && !x.startsWith('#help')))])"))
             self.note("Schnellsuche, während %s aufgeht" % to)
+            if self.js("document.body.classList.contains('dock')"):          # (left with the side window beside it: narrower, its lines wrap elsewhere -- its place is that one's)
+                self.latest.pop(self.js("location.hash"), None)
             self.js("t => { go(t); seekShow(); }", to)
             if not self.until("t => location.hash.split('?')[0] === t && !ROUTE_LIVE && asDrawn()", 12, to.split("?")[0]) or not self.settle():
                 self.problem("%s geht unter der Schnellsuche nicht auf (steht auf %s)" % (to, self.js("location.hash")))
@@ -3997,6 +4009,8 @@ class Walk:
             if self.c.engine == "webkit" and not self.mobile and want != was and rnd.random() < 0.5:
                 self.note("Suche: Widerrufen")
                 self.pg.keyboard.press("Control+z")
+                if self.js("document.querySelector('#uf-q').value") == want:          # (a letter deleted and typed again is one step: taken back, the same stands there -- the next one shows)
+                    self.pg.keyboard.press("Control+z")
                 if self.js("document.querySelector('#uf-q').value") == want:
                     self.problem("Suche getippt %r: Widerrufen nimmt nichts zurück" % want)
                 if not self.until("!UFQ.timer && !ROUTE_LIVE", 15) or not self.settle():
@@ -4110,7 +4124,7 @@ class Walk:
         if not keys or not cats:
             return
         key, cat = rnd.choice(keys), rnd.choice(cats)
-        box = ".kz-group[data-key=%s]" % json.dumps(key)
+        box = ".kz-group[data-key=%s]" % json.dumps(key, ensure_ascii=False)          # ("dachdecker süd": \u00fc is no letter in a selector)
         tap = (lambda sel: self.pg.locator(sel).first.tap(timeout=5000)) if self.mobile else (lambda sel: self.pg.locator(sel).first.click(timeout=5000))
         out = None
         if self.js("k => KZ.open.groups.find(g => g.key === k).ids.length", key) >= 2 and rnd.random() < 0.4:
@@ -5537,6 +5551,7 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                     self.assertEqual(pg.evaluate("document.querySelectorAll('.cf-ph[data-kc]').length"), 0, name)
                     # ← far to the left in a row: every cell on the way stands beside the names, not under them
                     pg.keyboard.press("Tab")
+                    T.until(pg, "(w => { w.scrollLeft = w.scrollWidth; return w.scrollLeft > 0; })(document.querySelector('#main .cf-pair').closest('.wrap'))")          # (drawn anew just then on a slow machine: at its left edge again)
                     pg.evaluate("""() => { const w = document.querySelector('#main .cf-pair').closest('.wrap'); w.scrollLeft = w.scrollWidth;
                         const rows = [...w.querySelectorAll('table:not(.cf-names) tr')].map(r => [...r.querySelectorAll('[data-kc]')].filter(x => x.getClientRects().length)).sort((x, y) => y.length - x.length); window.__row = rows[0].length; rows[0][rows[0].length - 1].focus({focusVisible: true}); }""")
                     row, left = pg.evaluate("[window.__row, document.querySelector('#main .cf-pair').closest('.wrap').scrollLeft]")
@@ -5704,9 +5719,10 @@ class SettingsOrderTest(LeaseOrderTest):
                     pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
                     pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("dialog", lambda x: (errors.append(x.message), x.dismiss()))
                     pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); pg.fill("#login-pw", PASSWORD); pg.fill("#login-pw2", PASSWORD); pg.click("#login-btn"); T.wait_shell(pg)
-                    pg.evaluate("""() => { window.__ways = []; window.__out = 0; window.__gone = 0; const real = api;
+                    pg.evaluate("""() => { window.__ways = []; window.__back = []; window.__out = 0; window.__gone = 0; const real = api;
                         api = async (p, b, m, ...r) => { window.__out++; try { if (m === 'PUT') { if (!document.querySelector(MARK)) window.__gone++; } else await new Promise(go => setTimeout(go, window.__ways.shift() || 0));
-                          return await real(p, b, m, ...r); } finally { window.__out--; } }; }""".replace("MARK", json.dumps(self.MARK)))
+                          const said = await real(p, b, m, ...r); if (m !== 'PUT') await new Promise(go => setTimeout(go, window.__back.shift() || 0));          // (an answer too can be long on its way: what was saved meanwhile is newer than it)
+                          return said; } finally { window.__out--; } }; }""".replace("MARK", json.dumps(self.MARK)))
                     for seed in self.seeds():
                         with self.subTest(seed=seed), F.case(seed):
                             self.settings(random.Random(seed), pg, store)
@@ -5719,7 +5735,8 @@ class SettingsOrderTest(LeaseOrderTest):
     def settings(self, rnd, pg, store):
         rest = "async () => { for (let i = 0, n = 0; n < 4 && i < 200; i++) { n = window.__out || DIRTY.on ? 0 : n + 1; await new Promise(r => setTimeout(r, 100)); } }"
         there = lambda: (pg.evaluate("h => { location.hash = h; }", self.PAGE), pg.wait_for_selector(self.MARK))
-        pg.evaluate("window.__ways = []"); there(); pg.evaluate(rest); pg.evaluate("w => { window.__gone = 0; window.__ways = w; }", [rnd.choice([0, 0, 30, 120, 350, 600]) for _ in range(40)])
+        pg.evaluate("window.__ways = []; window.__back = []"); there(); pg.evaluate(rest); pg.evaluate("w => { window.__gone = 0; window.__ways = w; }", [rnd.choice([0, 0, 30, 120, 350, 600]) for _ in range(40)])
+        late = random.Random(rnd.random()); pg.evaluate("w => { window.__back = w; }", [late.choice([0, 0, 0, 60, 400, 900]) for _ in range(40)])
         want, way = {k: pg.input_value(k) for k in self.FIELDS}, []
         for _ in range(rnd.randint(4, 9)):
             s = rnd.choice(["type", "type", "type", "again", "again", "away"])
@@ -5881,7 +5898,7 @@ class CheckerTest(unittest.TestCase):
             pg.evaluate("document.getElementById('own').remove()")
             lined = pg.evaluate(LAYOUT)["ragged"]
             b.close()
-        self.assertEqual(len(ragged), 3, ragged)
+        self.assertEqual(len(ragged), 3, ragged)          # (in one list; two of them each have their own columns)
         self.assertIn(".kz-count", ragged[0]); self.assertIn(".kz-sum", ragged[1]); self.assertIn("button", ragged[2])
         self.assertEqual(lined, [])
 

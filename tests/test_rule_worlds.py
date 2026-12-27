@@ -1368,22 +1368,28 @@ class TransferTruth(unittest.TestCase):
         # Kontor books the day it is proposed; a question you answer that day with the true day -- never a question without
         # the true day, in the end the month sums of the truth, nothing left, no warning
         first, last = min(map(day, txs)), max(map(day, txs)) + timedelta(days=rules.MIRROR_WAIT_DAYS + 2)
-        flow, d, came = [], first, {}
+        flow, d, came, left, through = [], first, {}, dict(truth), set()
         while d <= last:
             seen = [t for t in txs if day(t) <= d]
             now = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d).proposals if p.kind == "mirror"]
             for p in now:
                 came.setdefault(name(p), d)
                 if p.days:
-                    self.assertIn(truth[name(p)][0].isoformat(), p.days, "day by day (%s): the true day among the days" % d)
+                    self.assertIn(left[name(p)][0].isoformat(), p.days, "day by day (%s): the true day among the days" % d)
                 else:
                     self.assertFalse(p.note, "day by day (%s): a note without a question" % d)
-            edits = {p.key: {"date": truth[name(p)][0].isoformat()} for p in now if p.days}
+            edits = {p.key: {"date": left[name(p)][0].isoformat()} for p in now if p.days}
             if edits:
                 now = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, edits=edits).proposals if p.kind == "mirror"]
                 for p in now:
                     if p.key in edits:
                         self.assertEqual(p.booking_date.isoformat(), edits[p.key]["date"], "day by day: your day kept")
+            for p in now:                             # (stakes of one amount are the same money: booked on another's true day, that one has this one's)
+                if not p.days and p.booking_date != left[name(p)][0]:
+                    other = next((k for k, v in left.items() if k not in through and v == (p.booking_date, truth[name(p)][1])), None)
+                    if other:
+                        left[name(p)], left[other] = left[other], left[name(p)]
+                through.add(name(p))
             flow += write(now)
             d += timedelta(days=1)
         again = rules.plan_all(TR.make_ledger({}, txs + flow), cfg, last)

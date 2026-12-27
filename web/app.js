@@ -69,6 +69,7 @@ if (SHELL) {
   const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; chromeHoles(); }); };
   new MutationObserver(later).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'style']});
   addEventListener('resize', later); addEventListener('transitionend', later);
+  new ResizeObserver(() => requestAnimationFrame(chromeHoles)).observe(document.querySelector('.topbar'));          // (the bar wider or narrower for whatever reason -- the assistant's panel sliding away beside it: its buttons stand elsewhere)
   addEventListener('scroll', later, true);          // (a side window scrolled: what it has to click moves into the strip or out of it)
   addEventListener('mousemove', e => { if (!e.buttons) chromeBand(chromeIn(e.clientX, e.clientY)); }, {passive: true});          // (a selection or a chart drawn from below keeps its pointer)
   addEventListener('kontorchrome', e => chromeApply(e.detail));
@@ -785,6 +786,14 @@ async function syncEnd() {
     if (!(S.STATUS.service || {}).running) return;
   }
 }
+// the settings as fetched are only as new as when they were asked for: saved meanwhile (by a field left while the page was being
+// loaded anew), the older answer would put the old value back -- into the page, and refused from then on as changed elsewhere, or
+// saved over the new one. So: asked again. WRITES counts what was changed, and what is on its way
+const WRITES = {n: 0};
+async function cfgFresh(cfg, n) {
+  while (n !== WRITES.n) { n = WRITES.n; cfg = await api('/api/config'); }
+  return cfg;
+}
 async function api(path, body, method, netMode, renewed, confirm, waited) {
   const auth = AUTH.n;          // a 401 to a request sent before a sign-in (or a lock) since is old: it locks nothing
   const opts = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {}, credentials: 'same-origin' };
@@ -845,6 +854,7 @@ async function api(path, body, method, netMode, renewed, confirm, waited) {
   // an answer to a request sent before Kontor locked, arriving after it: not taken -- it would put data back into the emptied page (lockWipe)
   if (!S.csrf && auth !== AUTH.n && path !== '/api/session' && !SIGN_IN.includes(path)) { const e = new Error(t('nicht_angemeldet')); e.status = 401; e.stale = true; throw e; }
   if (typed) for (const [el, v] of typed) if (TYPED.has(el)) TYPED.set(el, v);
+  if (opts.method !== 'GET' && !NO_CONFIRM.includes(path)) WRITES.n++;          // (what changes nothing: not counted)
   if (opts.method !== 'GET' && data && data.report === 'requested') afterRebuild(data);
   if (WALK.on && opts.method !== 'GET') walkSoon();
   return data;
@@ -1880,8 +1890,9 @@ function updBanner(msg, kind) {
   if (open && $('#banner').classList.contains('hidden')) UPD_LATER = [msg, kind]; else { UPD_LATER = null; banner(msg, kind); }
 }
 async function loadAll() {
-  const [status, data, cfg, konten, kats] = await Promise.all([
+  const n = WRITES.n, [status, data, cfg0, konten, kats] = await Promise.all([
     api('/api/status'), api('/api/dataset'), api('/api/config'), api('/api/accounts'), api('/api/categories')]);
+  const cfg = await cfgFresh(cfg0, n);
   S.STATUS = status; S.DATA = data.empty ? null : data; S.CFG = cfg; S.KONTEN = konten.accounts || []; S.KATS = kats.categories || [];
   if (!(status.report || {}).running) BER.as_of = (status.report || {}).as_of || '';     // dieser Stand ist jetzt geladen
   S.setup = data.setup;
@@ -2160,11 +2171,8 @@ async function redrawQuiet() {
   const f = typedField();
   if (f && f.__typed) return false;
   if (immoAt()) return false;
-  const was = f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
   await quietRoute();
   if (BER.redraw) return false;          // (typed in meanwhile: put off, route)
-  const n = was && document.getElementById(was[0]), now = document.activeElement;
-  if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { n.setSelectionRange(was[1], was[2]); } catch (e) { /* (a field without a selection) */ } }
   return true;
 }
 function afterRebuild(r) {
@@ -14723,7 +14731,7 @@ function seekAsk(q) {
 const TITLES = {accounting: t('steuer'), overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), deadlines: t('fristen_termine'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 // the page drawn anew by what the keyboard just worked (a switch, a menu, a column's heading): the new one of it has the focus
 // again -- lost, the next Tab began at the top of the page. Told by its id, or by its kind and what it carries (data-…); none, or
-// more than one alike: nothing. (Fields typed in: ufqHeld and redrawQuiet.)
+// more than one alike: nothing. (Fields typed in: ufqHeld and textHeld.)
 function keyHeld(main) {
   const a = document.activeElement;
   if (!a || !main.contains(a) || !a.matches(':focus-visible') || !a.matches('button, a[href], summary, select, input[type=checkbox], input[type=radio], [tabindex]')) return null;
@@ -14734,6 +14742,13 @@ function keyHeld(main) {
 function keyPut(main, sel) {
   const now = document.activeElement, l = sel && (!now || now === document.body) ? $$(sel, main).filter(x => !x.disabled && x.getClientRects().length) : [];
   if (l.length === 1) l[0].focus({preventScroll: true});
+}
+// a text field entered while the page was on its way to being drawn anew: the new one of it has the cursor -- lost, the first letters
+// went nowhere
+function textHeld() { const f = typedField(); return f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null; }
+function textPut(at) {
+  const n = at && document.getElementById(at[0]), now = document.activeElement;
+  if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { n.setSelectionRange(at[1], at[2]); } catch (e) { /* (a field without a selection) */ } }
 }
 async function route() {
   const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
@@ -14806,24 +14821,29 @@ async function route() {
   const unbusy = () => { main.classList.remove('busy'); $$('.loading.over', main).forEach(o => o.parentNode.removeChild(o)); };
   try {
     let h = '';
-    if (S.tab === 'overview' || S.tab === 'balance') await buBesideLoad();
-    if (S.tab === 'overview') h = await vUebersicht();
-    else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
-    else if (S.tab === 'cashflow') h = vKapitalfluss(false);
-    else if (S.tab === 'planning') h = planError() + vKapitalfluss(true);          // (settings that cannot be calculated: Kontor's standard is shown, and said)
-    else if (S.tab === 'bookings') h = vBuchungen(await api('/api/runs'));
-    else if (S.tab === 'tax') h = vSteuer();
-    else if (S.tab === 'accounting') h = await vBuchhaltung(S.sub);
-    else if (S.tab === 'properties') h = vImmobilien(S.sub);
-    else if (S.tab === 'setup') h = await vEinrichtung();
-    else if (S.tab === 'accounts') h = await vKontenRegeln();
-    else if (S.tab === 'transactions') h = await vUmsaetze();
-    else if (S.tab === 'categories') h = await vKategorien();
-    else if (S.tab === 'settings') h = await vEinstellungen();
-    else if (S.tab === 'log') h = await vProtokoll();
-    else if (S.tab === 'deadlines') h = await vFristen();
-    else if (S.tab === 'help') h = await vHilfe();
-    else if (S.tab === 'assistant') h = vAssistent();
+    // the settings saved while the page waited for its answers: written with the values before that -- shown again, and saved over
+    // the new ones with the next change. So written once more (a few times at most: it waits again)
+    for (let i = 0, cfg = {}; i < 4 && cfg !== S.CFG && ROUTE_SEQ === myRoute; i++) {
+      cfg = S.CFG;
+      if (S.tab === 'overview' || S.tab === 'balance') await buBesideLoad();
+      if (S.tab === 'overview') h = await vUebersicht();
+      else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
+      else if (S.tab === 'cashflow') h = vKapitalfluss(false);
+      else if (S.tab === 'planning') h = planError() + vKapitalfluss(true);          // (settings that cannot be calculated: Kontor's standard is shown, and said)
+      else if (S.tab === 'bookings') h = vBuchungen(await api('/api/runs'));
+      else if (S.tab === 'tax') h = vSteuer();
+      else if (S.tab === 'accounting') h = await vBuchhaltung(S.sub);
+      else if (S.tab === 'properties') h = vImmobilien(S.sub);
+      else if (S.tab === 'setup') h = await vEinrichtung();
+      else if (S.tab === 'accounts') h = await vKontenRegeln();
+      else if (S.tab === 'transactions') h = await vUmsaetze();
+      else if (S.tab === 'categories') h = await vKategorien();
+      else if (S.tab === 'settings') h = await vEinstellungen();
+      else if (S.tab === 'log') h = await vProtokoll();
+      else if (S.tab === 'deadlines') h = await vFristen();
+      else if (S.tab === 'help') h = await vHilfe();
+      else if (S.tab === 'assistant') h = vAssistent();
+    }
     clearTimeout(slow);
     if (ROUTE_SEQ !== myRoute) return;          // inzwischen woanders hin geklickt
     // typed in while the page was fetched: the same page stays as it is and is drawn anew once that is saved or left (BER.redraw:
@@ -14844,7 +14864,7 @@ async function route() {
     freePlace();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
-    const typing = ufqHeld(), held = sameTab ? keyHeld(main) : null;          // (the search field focused: its cursor stays where it is)
+    const typing = ufqHeld(), held = sameTab ? keyHeld(main) : null, text = sameTab ? textHeld() : null;          // (the search field focused: its cursor stays where it is)
     mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
     ufqStay(typing);
     SCROLL.key = key; SCROLL.keepX = keepX;
@@ -14872,7 +14892,7 @@ async function route() {
     if (S.tab === 'help') bindHilfe(main);
     if (S.tab === 'deadlines') bindFristen(main);
     keysShow();
-    keyPut(main, held);
+    keyPut(main, held); textPut(text);
     // what was drawn just now (the charts) changed heights above, or the page was still too short for its place -- a browser
     // that keeps what is in view in place (scroll anchoring) moves the page along with it: the same page again stays where it
     // was, another page stands where it was left (unless it was led to a place of its own, or put the cursor into one of its
@@ -15586,6 +15606,8 @@ function bind(main) {
     const later = () => { if (PLU.drawing) return; typed++; DIRTY.n++; mark(); clearTimeout(tm); tm = setTimeout(() => { if (fe.isConnected) start(); }, 250); };
     page.addEventListener('input', e => { if (own(e)) { typed++; DIRTY.n++; mark(); } });
     page.addEventListener('change', e => { if (own(e)) later(); });
+    // (typed what stood there: the browser says no "change" as the field is left, and it counted as unsaved until the page was)
+    page.addEventListener('focusout', e => { if (own(e) && e.target.__typed && !PLU.drawing) { e.target.__typed = false; later(); } });
     page.addEventListener('click', e => { if (e.target.closest('.del, .del-row')) setTimeout(later, 0); });
     DIRTY.leave = async () => {
       try {
@@ -15905,8 +15927,8 @@ async function syncNow(voll, page) {
     // report is rebuilt (pollStatus) -- unless you are in the middle of changing something on it
     const changed = !!page && r.status === 'ok' && !DIRTY.on;
     if (changed) {
-      const [cfg, konten, kats] = await Promise.all([api('/api/config'), api('/api/accounts'), api('/api/categories')]);
-      S.CFG = cfg; S.KONTEN = konten.accounts || []; S.KATS = kats.categories || [];
+      const n = WRITES.n, [cfg, konten, kats] = await Promise.all([api('/api/config'), api('/api/accounts'), api('/api/categories')]);
+      S.CFG = await cfgFresh(cfg, n); S.KONTEN = konten.accounts || []; S.KATS = kats.categories || [];
       if (!$('#drawer').classList.contains('open')) softRoute();          // (typed in meanwhile: it stays, pollStatus below)
     } else if (S.tab === 'bookings' || (S.tab === 'settings' && S.sub === 'moneymoney')) softRoute();
     pollStatus(changed).catch(() => {});                             // the figures follow: loaded once the report is rebuilt

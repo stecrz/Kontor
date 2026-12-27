@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.18.442 (2026-12-27 18:33)
+- Gesamtprüfung vor 3.19.0: Mietkonto: hat ein Mieter mehrere Verträge, zählt die Miete vom Dezember vor dem Beginn der bekannten Buchungen nicht mehr als erste Miete eines Vertrags, der erst zwei Monate später beginnt
+- Gesamtprüfung vor 3.19.0: Mietanpassung in Prozent: ergibt sie weniger als einen Cent, schlägt Kontor sie nicht mehr endlos vor
+- Gesamtprüfung vor 3.19.0: Summen- und Saldenlisten aus PDF: letzte Seiten ohne ein Minus oder mit Spalten, in denen nur Summen stehen, werden gelesen wie die Seiten davor – ohne fehlende Konten oder unnötige Rückfragen
+- Gesamtprüfung vor 3.19.0: Mac-App: wird die Seite breiter, etwa neben dem Assistenten, verschiebt ein Klick auf den Knopf oben rechts nicht mehr das Fenster
+- Gesamtprüfung vor 3.19.0: Einstellungen: eine verspätete Antwort setzt eben Gespeichertes nicht mehr zurück, und in einem Textfeld bleibt die Schreibmarke stehen, wenn sich die Seite im Hintergrund neu zeichnet
+- Gesamtprüfung vor 3.19.0: Einstellungen: dasselbe noch einmal eingetippt gilt nicht mehr als ungespeicherte Änderung
+- Gesamtprüfung vor 3.19.0: Belege: eine Datei lässt sich nicht mehr doppelt mit demselben Umsatz verknüpfen, auch nicht beim Umhängen
+- Entwicklung: Klickpfade, Bearbeitungsfolgen, Datenwelten, Gutschriften, Wachstum, gespeicherte Werte und Zufallstest des Data-Warehouse berichtigt, wo Kontor richtig lag; alle im Nachtlauf gefundenen Fälle fest aufgenommen
+
 ## 3.18.441 (2026-12-27 12:35)
 - Entwicklung: Nachtlauf schneller, rund 5 statt 18 Stunden
 - Entwicklung: fertige Claude-Zweige löscht GitHub selbst

@@ -386,6 +386,8 @@ class Forms(Settings):
         what = "%s: %s" % (kind, ", ".join(said))
         self.t.assertTrue(said, (kind, path))
         was = self.held()
+        if kind == "password":                                                       # (five wrong ones shut Kontor for five minutes, whatever the next says: test_auth)
+            app.sessions.clear_fails("127.0.0.1")
         code, r = run.call(url, body)
         self.t.assertIn(code, ANSWERS + (401, 403), "%s: %s" % (what, r))           # (401, 403: a wrong password)
         finite(r, what)

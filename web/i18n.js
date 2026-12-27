@@ -4271,6 +4271,7 @@ const I18N = {
 "s_beleg_text_zeit":["Die Texterkennung hat zu lange gebraucht – abgebrochen.", "Text recognition took too long – stopped."],
 "s_beleg_text_fehler":["Der Text des Belegs ließ sich nicht lesen.", "The receipt's text could not be read."],
 "s_beleg_angabe_ungueltig":["Beleg: Name und Notiz sind Text, das Datum ein Tag (JJJJ-MM-TT), der Betrag eine Zahl.", "Receipt: name and note are text, the date is a day (YYYY-MM-DD), the amount a number."],
+"s_beleg_schon_verknuepft":["Diese Datei ist mit diesem Umsatz schon verknüpft.", "This file is linked to this transaction already."],
 "s_beleg_art_ungueltig":["Belegart unbekannt (Rechnung oder Unterlage).", "Unknown receipt type (invoice or document)."],
 "s_beleg_rechnungsdatum_ungueltig":["Rechnungsdatum ungültig.", "Invalid invoice date."],
 "s_leere_datei":["Leere Datei.", "Empty file."],

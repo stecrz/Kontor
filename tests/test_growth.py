@@ -144,8 +144,10 @@ class Grown:
             count("categorise: open and suggestions", lambda: service.open_category_items(a, None, None, None, 300, None, None, ""))
             count("categorise: rules proposed", lambda: a.rule_proposals(categorize.load(a.store)))
             count("categorise: doubts", lambda: service.category_doubts(a))
-            t = next(t for t in reversed(a.ledger.txs) if t.category_path.startswith("Betrieb"))
-            count("one assigned", lambda: service.assign_categories(a, [t.id], "Betrieb / Energie", "auto"))
+            # (one of another category, replaced: "auto" only asked back -- or wrote, where the last one had this very category by chance)
+            t = next(t for t in reversed(a.ledger.txs) if norm_cat(t.category_path).startswith("Betrieb") and norm_cat(t.category_path) != "Betrieb / Energie")
+            got = count("one assigned", lambda: service.assign_categories(a, [t.id], "Betrieb / Energie", "overwrite"))
+            assert got["mm"]["written"] == 1, got["mm"]
             count("report, one assigned", a._rebuild_now)
             for path in requests(self.info):
                 name = named_in(out, path)

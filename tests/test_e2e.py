@@ -9260,6 +9260,11 @@ class FeatureTests(_AppBase):
         self.assertEqual([e.get("same") for e in r["entries"]], ["had", "had", "had"]); self.assertEqual(len(files()), 1)    # all have it: nothing new
         counts = {x["id"]: x["receipts"] for x in self.call("/api/transactions?entity=" + F.uid("priv") + "&limit=50")[1]["transactions"]}
         self.assertEqual([counts[a["id"]], counts[b["id"]], counts[c["id"]]], [1, 1, 1])
+        # b's receipt said to be a's, which has this very file: refused, both as they were
+        was = self.call("/api/receipts")[1]["entry_list"]; mine = next(e for e in was if e["tx_id"] == b["id"])
+        code, r = self.call("/api/receipts/update", {"id": mine["id"], "tx_id": a["id"], "note": "neu"})
+        self.assertEqual(code, 400, r); self.assertIn("schon verknüpft", r["error"])
+        self.assertEqual(self.call("/api/receipts")[1]["entry_list"], was)
         # new bytes for all three: stored once, under the first transaction's name
         code, r = self.call("/api/receipts/upload", {"tx_ids": [c["id"], a["id"], b["id"]], "file_name": "Neu.pdf", "content": base64.b64encode(b"%PDF-1.4 neu").decode()})
         self.assertEqual(code, 200, r); self.assertEqual(len(files()), 2)
@@ -14578,6 +14583,18 @@ class MacAppBrowserTest(unittest.TestCase):
                 pg3.evaluate("document.querySelector('#drawer').scrollTop = 400"); until(pg3, "!(%s)" % spot)
                 pg3.evaluate("document.querySelector('#drawer').scrollTop = 0"); until(pg3, spot)
                 pg3.evaluate("(d => { d.classList.remove('open'); d.innerHTML = ''; })(document.querySelector('#drawer'))")
+                # the bar as wide as before or not, for whatever reason (nothing in the page itself says so): its last button's spot goes along
+                spot = """(() => { const r = document.querySelector('#assist-btn').getBoundingClientRect(), d = (window.__shell.filter(m => m.drag).pop() || {}).drag || [];
+                    return r.width > 0 && d.some(h => JSON.stringify(h) === JSON.stringify([r.left, r.top, r.width, r.height].map(Math.round))); })()"""
+                hid = pg3.evaluate("(b => { const h = b.classList.contains('hidden'); b.classList.remove('hidden'); return h; })(document.querySelector('#assist-btn'))")
+                until(pg3, spot); pg3.wait_for_timeout(300)
+                left = pg3.evaluate("document.querySelector('#assist-btn').getBoundingClientRect().left")
+                pg3.evaluate("(s => { s.id = 'bar-narrow'; s.textContent = '.topbar { padding-right:260px !important; }'; document.head.append(s); })(document.createElement('style'))")
+                self.assertLess(pg3.evaluate("document.querySelector('#assist-btn').getBoundingClientRect().left"), left - 200)
+                until(pg3, spot)
+                pg3.evaluate("document.querySelector('#bar-narrow').remove()"); until(pg3, spot)
+                if hid:
+                    pg3.evaluate("document.querySelector('#assist-btn').classList.add('hidden')")
                 pg3.evaluate("window.dispatchEvent(new CustomEvent('kontorchrome', {detail: {tb: 0, tl: 0, ly: 0, lb: 0}}))")          # full screen: as in the browser
                 self.assertFalse(pg3.evaluate("document.body.classList.contains('mac-chrome')"))
                 self.assertFalse(pg3.evaluate("document.documentElement.classList.contains('in-band')"))
@@ -20679,7 +20696,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE STAY HOLD HELD ROW_GONE SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME OPT_TYPED",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE WRITES STAY HOLD HELD ROW_GONE SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME OPT_TYPED",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",

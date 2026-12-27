@@ -559,6 +559,8 @@ class Belege:
             return None
         fields = self._checked(fields)
         if "tx_id" in fields and fields["tx_id"] != e.get("tx_id"):
+            if self._had({"id": fields["tx_id"]}, self.full_path(e)):
+                raise ValueError(tr("s_beleg_schon_verknuepft"))          # (one file at most once at a transaction, as with every other way to link)
             self._let_alone(e)
             e.pop("auto", None); e.pop("auto_of", None)                      # (where it is now, you said)
         self._set(e, fields)

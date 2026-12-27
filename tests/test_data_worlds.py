@@ -542,7 +542,8 @@ def check_company_values(t, run, ds):
 
 def check_after_tax(t, run):
     """A property with an active calculation has its account after tax: each year's tax is its result in the tax overview (its
-    area, its object: the last level of its linked branch, wherever that stands) at the calculation's rate, a loss saving tax; the
+    area, its object: the last level of its linked branch, wherever that stands) at the calculation's rate, a loss saving tax -- in a
+    year with other partners, shares or rates than today's each part at that partner's (42 % where none is given); the
     result after it the result plus the tax, the return after tax unknown where the result is. Without a rate, none of it."""
     from model import norm_cat
     d = run.app.dataset()
@@ -565,6 +566,12 @@ def check_after_tax(t, run):
         for y, yd in ent["years"].items():
             o = (yd.get("properties_list") or {}).get(obj)
             v = round(-o["result"] * rate, 2) if o else 0.0
+            if o and o.get("among") and not core.own_partners(im) and y in x["years"] and not (first and y < first):
+                parts = [round(-p["amount"] * (42.0 if p["rate"] is None else p["rate"]) / 100, 2) for p in o["among"]]
+                t.assertAlmostEqual(sum(p["amount"] for p in o["among"]), o["result"], 2, "the partners' parts are not the result")
+                got = x["tax"]["years"].get(y, 0.0)
+                t.assertAlmostEqual(got, sum(parts), delta=0.011 * len(parts))          # (each part rounded for itself, half a cent either way)
+                v = got
             if abs(v) >= 0.005 and y in x["years"] and not (first and y < first):
                 want[y] = v
         t.assertEqual(x["tax"]["years"], want, x["name"])
