@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.440 (2026-12-27 10:48)
+- Gesamtprüfung vor 3.19.0: Entwicklung: Zufallstest der Zahlungserinnerungen berichtigt: kam über ein Jahr lang keine Miete, nennt Kontor mit Absicht jedes Konto, dessen Buchungen es erst seit Kurzem kennt; gefundener Fall fest aufgenommen
+
 ## 3.18.439 (2026-12-27 10:26)
 - Gesamtprüfung vor 3.19.0: Umsatzsteuer – werden mehrere E-Rechnungen zusammen genau wie gefordert bezahlt, zählt ihre ganze Vorsteuer; bisher konnte in seltenen Fällen (gerundete Beträge, Skonto) ein Cent fehlen
 

@@ -1195,7 +1195,9 @@ class RandomReminders(unittest.TestCase):
         clean = at([tuple(r[2]) for r in seen])
         for st in clean:                      # (paid since into an account known only later: said where the letter is made)
             if st is not None:
-                self.assertEqual([b["what"] for b in st["beside"]], ["first"], (style, day, today, first, moved, since))
+                # (the other account -- both, once the last payment is so long ago that nothing tells which one the rent goes to)
+                old = max((r[2][2] for r in seen), default=date.min) < today - timedelta(days=400)
+                self.assertIn([b["what"] for b in st["beside"]], [["first"]] + [["first"] * 2] * old, (style, day, today, first, moved, since))
                 self.assertTrue(moved <= now or since["kk"] > leases.first_day(first), (style, day, today, first, moved, since))
         # one of the last payments went astray
         lately = [r for r in seen if r[0] >= leases.add_months(now, -3)]

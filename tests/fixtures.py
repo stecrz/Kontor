@@ -99,6 +99,7 @@ FOUND += [931963171]                                 # night of 3.18.430 (distri
 FOUND += [978352364, 631082016, 628551365]           # (company values): the bank account overdrawn at the balance sheet's day -- a partner's loan counted twice again
 FOUND += [16251122, 26921793, 6877106, 69578776, 225758066, 226209378, 832758014]          # (rent paid on time): a rent as high as two others' together, of one payer; "Miete April" on 1 and 29 March
 FOUND += [300530624]                                 # night of 3.18.437 (input tax): three invoices paid as they ask, a cent less by another sum of theirs
+FOUND += [331689722]                                 # night of 3.18.430 (never reminded): no rent for 17 months, both accounts named -- by design, the test knew of one
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
                                29858025,              # ... a short list with several figures misread: its lines no longer held against each other
