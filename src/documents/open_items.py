@@ -221,7 +221,7 @@ class _Page:
 
 def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[int]]]]:
     """Each sheet cut where its headings stand. A sheet without any goes on in the columns of the one before, when it has as many; second:
-    those of which nobody can tell -- also where no day stands in its column of days (as many columns, but others: one split, two run into one)."""
+    those of which nobody can tell -- also where no day stands in its column of days, or a figure in that of the days due (as many columns, but others: one split, two run into one)."""
     out: List[_Page] = []
     astray: List[Tuple[_Sheet, List[int]]] = []
     for s in sheets:
@@ -252,7 +252,10 @@ def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[i
                 here, there = width(s, rows), width(last.s, last.lines)
                 at = dict(zip(there, here))
                 days = [[v for r in rows for v in [s.rows[r].get(at.get(last.roles.get(k, -1), -1))] if v is not None and not files._NOTHING.match(v[1])] for k in ("date", "either")]
-                if len(here) == len(there) and all(any(day(v) for v in col) for col in days if col):
+                figure = lambda x, lines, c: any(v is not None and v[0] in ("n", "m") and not day(v) for r in lines for v in [x.rows[r].get(c)])
+                late = last.roles.get("due", -1)
+                moved = late in at and figure(s, rows, at[late]) and not figure(last.s, last.lines, late)
+                if len(here) == len(there) and not moved and all(any(day(v) for v in col) for col in days if col):
                     out.append(_Page(s, {k: at[c] for k, c in last.roles.items() if c in at}, s.order))
                 else:
                     astray.append((s, rows))

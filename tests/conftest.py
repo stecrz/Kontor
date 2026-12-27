@@ -43,6 +43,35 @@ def pytest_runtest_makereport(item, call):
                 os.environ.get("KONTOR_BROWSERS", ""), reason)
 
 
+class LetGo:
+    """A passed case of a random test (a subtest) is counted, its report let go: pytest kept every one until the end -- over a million in
+    a few minutes, a night's three hours more than GitHub's machine holds: it was gone, and the part red without a case. A failed one
+    stays as ever."""
+
+    def __init__(self, reporter):
+        self.reporter, self.passed = reporter, 0
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_logreport(self, report):
+        yield
+        if type(report).__name__ == "SubtestReport" and report.passed:
+            for kept in self.reporter.stats.values():
+                if kept and kept[-1] is report:
+                    kept.pop()
+                    self.passed += 1
+
+    def pytest_terminal_summary(self):
+        if self.passed:
+            self.reporter.write_line("%d cases passed" % self.passed)
+
+
+@pytest.hookimpl(trylast=True)          # (once pytest's own display is there)
+def pytest_configure(config):
+    reporter = config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        config.pluginmanager.register(LetGo(reporter), "kontor-let-go")
+
+
 # The tests that take more than a minute or two, the longest of each part of a version's run first: side by side they were
 # handed out as they stand in their files -- the two tours one behind the other on one core, the other three long done. A new
 # long one that is missing here costs time only (test_workflows.SideBySide: each name is one).

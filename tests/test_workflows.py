@@ -429,6 +429,20 @@ for n in range(30):
         code, again, text = self.run_it("sub,load")                # one only under load, one for good: red
         self.assertEqual((code, sorted(again)), (1, ["test_probe.py::Plain::test_load", "test_probe.py::Plain::test_load_sub", "test_probe.py::Sub::test_sub"]), text)
 
+    def test_a_passed_case_is_counted_not_kept(self):
+        """conftest.LetGo: a night of random cases is over ten million of them -- pytest kept each, until GitHub's machine was gone. The
+        failed ones are named as ever, alone and side by side."""
+        with open(os.path.join(self.dir, "test_cases.py"), "w", encoding="utf-8") as f:
+            f.write("import unittest\nclass Cases(unittest.TestCase):\n    def test_cases(self):\n        for i in range(500):\n"
+                    "            with self.subTest(seed=i):\n                self.assertNotIn(i, (3, 400))\n")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_XDIST", "KONTOR_RED", "KONTOR_BROWSERS"))}
+        env["PYTHONPATH"] = os.path.join(ROOT, "tests") + os.pathsep + env.get("PYTHONPATH", "")
+        for more in ([], ["-n", "2"]):
+            r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "conftest", *more, "test_cases.py"], cwd=self.dir, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("498 cases passed", r.stdout); self.assertNotIn("subtests passed", r.stdout)          # (what pytest says of those it kept)
+            self.assertEqual(re.findall(r"(?m)^SUBFAILED\(seed='?(\d+)'?\)", r.stdout), ["3", "400"], r.stdout)
+
     def test_red_only_under_load_is_named(self):
         code, again, text = self.run_it("load")
         self.assertEqual((code, sorted(again)), (0, ["test_probe.py::Plain::test_load", "test_probe.py::Plain::test_load_sub"]), text)

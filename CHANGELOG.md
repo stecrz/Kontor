@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.438 (2026-12-27 09:46)
+- Gesamtprüfung vor 3.19.0: Mietkonto – zahlt ein Mieter für mehrere Verträge und ist eine Miete so hoch wie zwei andere zusammen, galt je nach Reihenfolge der Buchungen ein bezahlter Monat als offen; jetzt geht jede Zahlung an ihren Vertrag
+- Gesamtprüfung vor 3.19.0: Mietkonto – kommt zweimal im selben Monat derselbe Text („Miete April“ am 1. und am 29. März), gilt die zweite Zahlung nicht mehr als Miete für April, und der März ist nicht mehr offen
+- Gesamtprüfung vor 3.19.0: Offene Posten aus einer PDF – hat eine Folgeseite getrennte Spalten für Soll und Haben und keine Fälligkeit, fragt Kontor nach; bisher konnte eine Gutschrift als Forderung zählen
+- Gesamtprüfung vor 3.19.0: Summen- und Saldenliste aus einer PDF – auf einer letzten Seite nur mit Salden im Haben erkennt Kontor die Spalten jetzt an ihrem Platz; mit einer verlesenen Zahl konnte dort ein Saldo das falsche Vorzeichen bekommen
+- Gesamtprüfung vor 3.19.0: Entwicklung: Der Nachtlauf hebt bestandene Zufallsfälle nicht mehr im Speicher auf (daran sind GitHubs Rechner gescheitert); Test der SuSa anderer Programme berichtigt: ein bebuchtes Konto mit leerem Saldo wird mit Absicht nachgefragt; gefundene Fälle fest aufgenommen
+
 ## 3.18.437 (2026-12-27 06:08)
 - Gesamtprüfung vor 3.19.0: Wertenachweis aus einer PDF – stehen alle Überschriften in einer Zelle und ist die Spalte Soll leer, fragt Kontor nach; bisher galten die Beträge im Haben als Soll
 - Gesamtprüfung vor 3.19.0: Entwicklung: Zufallstests berichtigt, wo sie selbst falsch lagen (Sondertilgung in Höhe der Rate kurz vor deren Tag am Wochenende, Abruftag der Konten in Welten nach 2026, Dateien mit halben Zeichen); gefundene Fälle fest aufgenommen

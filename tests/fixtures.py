@@ -97,6 +97,7 @@ FOUND += [880557564, 87941594]                       # night of 3.18.430 (input 
 FOUND += [169729938, 525632716, 378409921]           # (rule worlds): a world of 2027 whose accounts were fetched last in November 2026 -- the months since do not count, by design; the world now fetches on its day
 FOUND += [931963171]                                 # night of 3.18.430 (distributions): an extra as high as the rate, 6 days before its day -- the rate by design, the test measured from the day booked after the weekend
 FOUND += [978352364, 631082016, 628551365]           # (company values): the bank account overdrawn at the balance sheet's day -- a partner's loan counted twice again
+FOUND += [16251122, 26921793, 6877106, 69578776, 225758066, 226209378, 832758014]          # (rent paid on time): a rent as high as two others' together, of one payer; "Miete April" on 1 and 29 March
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
                                29858025,              # ... a short list with several figures misread: its lines no longer held against each other
@@ -104,6 +105,9 @@ FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py
                                9280874, 2912,         # (open items, new in 3.18.414): mostly credits -- asked, by design; the test knew no such answer
                                352023825,             # ... a day run into the amount beside it: the balance so far was taken for what is open
                                477773133,             # (statements with sides): every heading in the cell above the names, the debits empty -- credits read as debits
+                               296874223,             # (trial balances): a last page of credits, its opening balances all 0 -- a figure misread turned a balance's side
+                               394222274,             # (other programs): booked, and a balance of nought left empty -- asked, by design
+                               767312536,             # ... its debits and credits apart there, no day due: a credit read as a debit
                                308381982,             # ... a last page of one line: the same
                                415844776,             # ... the headings of the day due and the amount in one: the same
                                408695249,             # ... no heading left at all: nothing read, and said -- by design
@@ -115,7 +119,7 @@ def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_defau
     in its first job), those found before (FOUND), then new ones drawn anew every run from 1,000,000 on -- KONTOR_FUZZ_RANDOM of
     them, and more until KONTOR_FUZZ_MINUTES have passed since the test began (nightly.yml: as many as fit). A failure names
     its case ("seed …"); KONTOR_FUZZ_SEED=<number>[,<number>…] runs just those again. On GitHub the numbers go into the run's
-    summary. (Many cases: with Python 3.9's pytest, which keeps nothing of a passed case.) A slower test counts its fixed
+    summary. (Many cases: conftest.LetGo keeps nothing of a passed one.) A slower test counts its fixed
     cases apart (fixed_env, fixed_default) and keeps its own found ones (the click paths: KONTOR_CLICK_SEEDS, 3 by hand; only at night on GitHub)."""
     env = os.environ.get
     found = FOUND if found is None else found

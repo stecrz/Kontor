@@ -1257,7 +1257,9 @@ class Random(unittest.TestCase):
             self.assertEqual({k: (v, truth.get(k)) for k, v in got.items() if truth.get(k) != v}, {}, say)
             self.assertEqual(set(want) - set(got) - {u["no"].zfill(4) for u in r["unsure"]}, set(), say)
             if clear:
-                self.assertEqual((got, r["unsure"], r["checks"]["diff"], r["to"]), (want, [], 0, "2026-%02d" % month), say)
+                self.assertEqual((got, r["checks"]["diff"], r["to"]), (want, 0, "2026-%02d" % month), say)
+                # (booked this month and its balance empty: nought, and asked all the same, by design -- nothing else is)
+                self.assertEqual([u for u in r["unsure"] if u["why"] != "sum" or truth.get(u["no"].zfill(4))], [], say)
                 continue
             self.assertEqual((r["lines"], bool(r.get("which_columns"))), ([], True), say)
             if right:

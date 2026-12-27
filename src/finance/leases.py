@@ -686,7 +686,9 @@ def lease_named(group: List[dict], who: Tuple[int, ...], t: Any) -> Optional[int
 def _meant(amount: float, targets: List[Tuple[int, str]], want, quiet: Iterable[int] = ()) -> Optional[int]:
     """Which of its payer's leases a payment that names none (lease_named) is for: the one it pays to the cent
     (its oldest open month, or its oldest two, three ...) -- one that no payment ever names first (quiet: the others' are named)
-    -- where it does not pay all of them so. None: not to be told."""
+    -- where it does not pay all of them so (the oldest of several together: 1,000 are 500 + 500 -- unless one alone, no newer, is owed
+    just that: its rent of 1,000, whichever of a day's payments the bank lists first). None: not to be told."""
+    targets = list(targets)
     for i in quiet:
         so_far = 0.0
         for m in (m for j, m in targets if j == i):
@@ -695,12 +697,12 @@ def _meant(amount: float, targets: List[Tuple[int, str]], want, quiet: Iterable[
                 return i
     sums: Dict[Optional[int], float] = {}
     whole = None
-    for i, m in targets:
+    for n, (i, m) in enumerate(targets):
         for key in (None, i):
             sums[key] = cents(sums.get(key, 0.0) + want(i, m))
             if sums[key] == amount and sums[key] > 0:
                 if key is None:
-                    return None
+                    return next((j for j, x in targets[n + 1:] if x <= m and j not in sums and want(j, x) == amount), None) if set(sums) - {None, i} else None          # (several leases' rents together)
                 whole = key if whole is None else whole
     return whole
 
@@ -761,22 +763,22 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     came.sort(key=lambda x: (x[0].booking_date, len(x[1]) > 1 and names[x[0].id] is None))
     called = {names[t.id] for t, _, _ in came if names.get(t.id) is not None}
     again: Dict[tuple, set] = {}                                  # in which months the same text, or the same months named, came
-    ahead: Dict[tuple, set] = {}                                  # ... and in which of them too long before the month it names to mean it
+    ahead: Dict[tuple, set] = {}                                  # ... and on which days too long before the month it names to mean it
     said = lambda t, who: ((who, _text(t).strip()), (who, tuple(refs(t)) if refs is not None else ()))
     for t, who, nm in came:
         for key in said(t, who):
             again.setdefault(key, set()).add((t.booking_date.year * 12 + t.booking_date.month, month_key(max(nm)) if nm else 0))
             if not nm and refs is not None and refs(t) and not _SPAN.search(_text(t)):
-                ahead.setdefault(key, set()).add(t.booking_date.year * 12 + t.booking_date.month)
+                ahead.setdefault(key, set()).add(t.booking_date)
     often = {key: _how_often(ks) for key, ks in again.items()}
 
     def taken(t: Any, who: Tuple[int, ...], nm: List[str]) -> Tuple[List[str], bool]:
         """The months a payment's text names, taken at its word, and whether that text came this once. None: a text that never changes --
-        three months on the same, or it came some months before already, too early to mean the month it names."""
+        three months on the same, or it came some months before already (or weeks: on 1 and 29 March), too early to mean the month it names."""
         if not nm:
             return [], False
         times, at = max(often[key] for key in said(t, who)), t.booking_date.year * 12 + t.booking_date.month
-        if times >= 3 or any(0 < at - k <= SAME_TEXT for key in said(t, who) for k in ahead.get(key, ())):
+        if times >= 3 or any(0 < at - (d.year * 12 + d.month) <= SAME_TEXT or timedelta(days=21) <= t.booking_date - d <= timedelta(days=31) for key in said(t, who) for d in ahead.get(key, ())):
             return [], False
         return nm, times == 1
 

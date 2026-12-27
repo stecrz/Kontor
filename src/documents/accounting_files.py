@@ -1522,7 +1522,9 @@ def _group_sums(lines: List[dict], out: dict, odd: List[Tuple[dict, int]], turne
 
 
 def _as_before(s: _Sheet, cols: List[int], col: int, label: Optional[int], last: dict) -> Optional[_Sheet]:
-    """The sheet with its columns numbered as the page before has them: each column of figures is the one that ends where it does."""
+    """The sheet with its columns numbered as the page before has them: each column of figures is the one that ends where it does. One of noughts
+    alone may end a mark's width off (0 where the page before has 500,00 S): whichever it is, it adds nothing -- but not to know the others by
+    their place left the side of a balance to its line."""
     here, before = s.sh.get("ends") or [], last["s"].sh.get("ends") or []
     at = {col: last["first"]}
     if label is not None and last["name"] is not None:
@@ -1530,6 +1532,8 @@ def _as_before(s: _Sheet, cols: List[int], col: int, label: Optional[int], last:
     for c in cols:
         x = here[c] if c < len(here) else None
         near = [q for q in last["cols"] if x is not None and q < len(before) and before[q] is not None and abs(before[q] - x) <= 4.0]
+        if not near and x is not None and all(v[0] == "n" and not v[1].strip("-0.") for row in s.rows.values() for v in [row.get(c)] if v is not None):
+            near = sorted((q for q in last["cols"] if q < len(before) and before[q] is not None and abs(before[q] - x) <= 24.0), key=lambda q: abs(before[q] - x))[:1]
         if len(near) != 1 or near[0] in at.values():
             return None
         at[c] = near[0]

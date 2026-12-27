@@ -97,7 +97,9 @@ class Reading(unittest.TestCase):
         # as many columns, but others (the account in two, no invoice's day): where the first page has the day stands none -- asked, never read a column off
         own = [("a", "10000"), ("t", "Konto"), ("t", "01.10.2026"), ("t", "31.10.2026"), ("c", 500)]
         for page, lines, why in (([("a", "10003"), ("t", "Konto"), ("t", "R-10003"), ("t", "01.10.2026"), ("c", 900)], [(500, "2026-10-31")], ["columns"]),
-                                 ([("a", "10003"), ("t", "Konto"), ("t", "02.10.2026"), ("t", "30.10.2026"), ("c", 900)], [(500, "2026-10-31"), (900, "2026-10-30")], [])):
+                                 ([("a", "10003"), ("t", "Konto"), ("t", "02.10.2026"), ("t", "30.10.2026"), ("c", 900)], [(500, "2026-10-31"), (900, "2026-10-30")], []),
+                                 # (debits and credits of the last page apart, no day due: a figure stands where the first page has that day)
+                                 ([("a", "10003"), ("t", "Konto"), ("t", "02.10.2026"), ("c", 700), ("c", 900)], [(500, "2026-10-31")], ["columns"])):
             book = X.read_xlsx(W.as_workbook([("S1", [[("t", "OPOS-Liste Debitoren Stand 31.10.2026")], [("t", h) for h in ("Konto", "Name", "Datum", "Fällig", "Betrag")], own], None), ("S2", [page], None)]))
             r = A.read(book, "x.xlsx")
             self.assertEqual(([(x["v"], x["due"]) for x in r["lines"]], [u["why"] for u in r["unsure"]]), (lines, why))

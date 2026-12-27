@@ -5977,6 +5977,24 @@ class Leases(unittest.TestCase):
         first = [self.tx(80 + i, date(2026, 10, 3 + i), 501.0 + i, iban="DE0012345678", purpose="Miete Wohnung %d 10/2026" % (i + 1)) for i in (0, 1)]
         self.assertEqual(paid(*first, pay(502.0, "Miete 10/2026")), [501.0, 0.0])
 
+    def test_one_rent_as_high_as_two_others_together(self):
+        """Three leases of one payer, 500, 500 and 1,000 €: whichever of a day's payments the bank lists first, each pays its own -- the 1,000
+        took the two others' month, their 500 the next one, and the third was called late. What one payment is for several still is."""
+        group = [self.lease(start="2026-06", tenant="Mieter %d" % k, units=[{"name": "Einheit %d" % k, "kind": "commercial"}],
+                            rents=[{"from": "2026-06", "net": net, "reason": "start"}], vat="exempt") for k, net in enumerate((500, 500, 1000))]
+        late = lambda txs: [a["late"] for a in leases.account_many(group, txs, "2026-01", "2026-08", date(2026, 8, 17), holidays, self.refs)]
+        for order in ((500, 500, 1000), (1000, 500, 500), (500, 1000, 500), (1000, 1000), (2000,)):
+            txs = [self.tx(10 * k + i, date(2026, k, 2), float(v), iban="DE0012345678", purpose="Miete") for k in (6, 7, 8) for i, v in enumerate(order)]
+            self.assertEqual(late(txs), [[], [], []], order)
+        self.assertEqual(sum(len(x) for x in late(txs[:2])), 3)          # (August not paid: seen for each)
+
+    def test_the_same_month_named_twice_in_one_month(self):
+        """"Miete April" on 1 and on 29 March -- a standing order that says so all year: the second is March's rent, not April's, and March not late."""
+        lz = self.lease(start="2024-04", in_advance=False, rents=[{"from": "2024-04", "net": 1000, "reason": "start"}], vat="exempt")
+        txs = [self.tx(i, day, 1000.0, iban="DE0012345678", purpose="Miete April") for i, day in enumerate((date(2027, 3, 1), date(2027, 3, 29)))]
+        a = leases.account_many([lz], txs, "2026-01", "2027-04", date(2027, 4, 22), holidays, self.refs, [date(2027, 2, 24)])[0]
+        self.assertEqual((a["late"], {m["month"]: m["paid"] for m in a["months"][-3:]}), ([], {"2027-02": 1000.0, "2027-03": 1000.0, "2027-04": 0.0}))
+
     def test_the_first_rent_of_a_lease_that_begins_the_window(self):
         """A lease from January of last year on -- the first month looked at --, its rent paid at the end of the month: that is January's,
         no older month's (there was none)."""
