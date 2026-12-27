@@ -398,6 +398,13 @@ class BooksTests(ValuationCase):
             led = self.books([("2026-10", self.YEAR, [])], [("2026-10", posts, [])])
             led.accounts[F.uid("v.b.dar")].name = "Gesellschafterdarlehen Muster"
             self.assertEqual(self.plan(led, config({"b": self.X6}))[2]["value"], want, posts)
+        # the bank account 18,000 overdrawn that evening, the books name no bank's loan: what they say of it counts (0), the partner's loan
+        # still once: 360,000 - 100,000 -- with the 18,000 among the bank's loans 18,000 less
+        drawn = [F.tx("v.b.kk", date(2026, 10, 20), -90000.0, "Ich", "Entnahme", "Umbuchung")]
+        for posts, want in (({"loans_other": 10000000}, 260000.0), ({"loans_other": 10000000, "loans_bank": 1800000}, 242000.0)):
+            led = self.books([("2026-10", self.YEAR, [])], [("2026-10", posts, [])], extra=drawn)
+            led.accounts[F.uid("v.b.dar")].name = "Gesellschafterdarlehen Muster"
+            self.assertEqual(self.plan(led, config({"b": self.X6}))[2]["value"], want, posts)
 
     def test_another_source_waits_for_you(self):
         """Booked by the cash flow before, now by the books: the jump is never booked by itself -- once approved, what follows is."""

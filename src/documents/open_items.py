@@ -133,10 +133,13 @@ def _is_head(roles: Dict[str, int]) -> bool:
 class _Page:
     """The lines under one heading: which column is what."""
 
-    def __init__(self, s: _Sheet, roles: Dict[str, int], lines: List[int]) -> None:
-        self.s, self.roles, self.lines = s, roles, lines
+    def __init__(self, s: _Sheet, roles: Dict[str, int], lines: List[int], runs: bool = False) -> None:
+        self.s, self.roles, self.lines, self.runs = s, roles, lines, runs          # (runs: another page of the list shows that its balance is the sum so far)
         self.pair: Optional[Tuple[_Column, Optional[_Column]]] = None
         self.way = 1
+        if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
+            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if self._runs(c, roles["saldo"])), None)
+            self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
         if len({"soll", "haben"} & set(roles)) == 1 and "open" not in roles:          # (one side alone: every figure is on it)
             self.way, c = (1, roles["soll"]) if "soll" in roles else (-1, roles["haben"])
             self.one, self.cols = _Column(s, c, None, lines), [c]
@@ -147,8 +150,9 @@ class _Page:
             self.cols = [roles["soll"], roles["haben"]]
         else:
             c = roles.get("open", roles.get("saldo", roles.get("amount", -1)))
-            if "open" not in roles and "saldo" in roles and "amount" in roles and self._runs(roles["amount"], roles["saldo"]):
-                c = roles["amount"]
+            if "open" not in roles and "saldo" in roles and "amount" in roles:
+                self.runs = runs or self._runs(roles["amount"], roles["saldo"])
+                c = roles["amount"] if self.runs else c
             self.one, self.cols = self._column(c), [c]
         self.sided = self.pair is not None or self.one.mark is not None or self.one.sided
         self.plain = self.pair is None and self.cols == [roles.get("amount")]          # (the invoice's amount: what of it is open, no column says)
@@ -163,8 +167,13 @@ class _Page:
         a, b = self._column(amount), self._column(saldo)
         for r in self.lines:
             try:
-                x, y = a.at(r), b.at(r)
+                y = b.at(r)
             except Bad:
+                continue
+            try:
+                x = a.at(r)
+            except Bad:                      # (a page may run the day and the amount into one: the sum goes on from the balance there)
+                now = y or now
                 continue
             if x is None or y is None:
                 continue
@@ -177,9 +186,14 @@ class _Page:
         out, before = [], None
         for r in self.lines:
             try:
-                x, y = a.at(r), b.at(r)
+                y = b.at(r)
             except Bad:
                 before = None
+                continue
+            try:
+                x = a.at(r)
+            except Bad:
+                before = y
                 continue
             if x is not None and y is not None:
                 out.append(before is not None and x != y and before + x == y)
@@ -207,7 +221,7 @@ class _Page:
 
 def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[int]]]]:
     """Each sheet cut where its headings stand. A sheet without any goes on in the columns of the one before, when it has as many; second:
-    those of which nobody can tell."""
+    those of which nobody can tell -- also where no day stands in its column of days (as many columns, but others: one split, two run into one)."""
     out: List[_Page] = []
     astray: List[Tuple[_Sheet, List[int]]] = []
     for s in sheets:
@@ -236,8 +250,9 @@ def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[i
             if last and rows:
                 width = lambda x, lines: sorted({c for r in lines for c in x.rows[r]})
                 here, there = width(s, rows), width(last.s, last.lines)
-                if len(here) == len(there):
-                    at = dict(zip(there, here))
+                at = dict(zip(there, here))
+                days = [[v for r in rows for v in [s.rows[r].get(at.get(last.roles.get(k, -1), -1))] if v is not None and not files._NOTHING.match(v[1])] for k in ("date", "either")]
+                if len(here) == len(there) and all(any(day(v) for v in col) for col in days if col):
                     out.append(_Page(s, {k: at[c] for k, c in last.roles.items() if c in at}, s.order))
                 else:
                     astray.append((s, rows))
@@ -247,6 +262,12 @@ def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[i
             lines = [q for q in s.order if r < q < end]
             if lines:
                 out.append(_Page(s, said, lines))
+    # (a last page of one line cannot show it itself: its balance was taken for what is open of that line)
+    running = [p.roles for p in out if p.runs]
+    for i, p in enumerate(out):
+        like = None if p.runs else next((q for q in running if set(q) == set(p.roles) or set(q) == {*p.roles, "amount"} and q["saldo"] == p.roles["saldo"]), None)
+        if like:
+            out[i] = _Page(p.s, {"amount": like["amount"], **p.roles}, p.lines, True)
     return out, astray
 
 

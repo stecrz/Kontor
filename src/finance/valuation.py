@@ -597,7 +597,7 @@ class Valued(ValueSeries):
             return [], [], [], [["fw_n_buch_ohne_bilanz"]]
         day, p = _end(b["at"]), lambda *keys: sum(b["posts"].get(k, 0) for k in keys)
         shown = day.strftime("%d.%m.%Y")
-        cash = debts = partners = 0.0
+        cash = debts = loans = partners = 0.0
         blind, paper = [], False
         for k, a in enumerate(self.accs):
             role = self.roles.get(a.uuid) or "other"
@@ -614,12 +614,14 @@ class Valued(ValueSeries):
                 partners += v
             elif role == "liabilities" or v < 0:          # (a credit card is owed like a supplier: not among the books' loans)
                 debts += 0.0 if owed == "owed" else v
+                loans += v if role == "liabilities" and owed != "owed" else 0.0
             else:
                 cash += v
         # a partner's loan the books hold among the other loans, in Kontor an account of the partner's: once -- the accounts already
-        # hold it, so what they show beyond the books' own line for partners stands for as much of the books' loans
+        # hold it, so what they show beyond the books' own line for partners stands for as much of the books' loans that no loan
+        # account of another's stands for (an overdrawn bank account does not: the books have it among the bank's)
         owed_books, over = p("bonds", "loans_bank", "loans_other", "payables_group") / 100, max(0.0, -min(partners, 0.0) - p("payables_partners") / 100)
-        twice = min(over, max(0.0, owed_books + debts), p("loans_other", "payables_group") / 100)          # (never of a bank's loan: that is no partner's)
+        twice = min(over, max(0.0, owed_books + loans), p("loans_other", "payables_group") / 100)          # (never of a bank's loan: that is no partner's)
         lines = [{"k": "item", "lbl": ["fw_l_buch_schulden", shown], "amount": round(-owed_books - debts + twice, 2)},
                  {"k": "item", "lbl": ["fw_l_buch_gesellschafter", shown], "amount": round(min(0.0, -p("payables_partners") / 100 - min(partners, 0.0)), 2) if self.limited else 0},
                  {"k": "item", "lbl": ["fw_l_buch_geld", shown], "amount": round(p("cash") / 100 - cash, 2)},

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.436 (2026-12-27 03:37)
+- Gesamtprüfung vor 3.19.0: Offene Posten aus einer PDF – läuft der Saldo je Kunde fort, zählt immer der einzelne Betrag, auch auf einer kurzen Folgeseite oder wenn in der Datei Datum und Betrag ineinanderlaufen; bisher konnte dort der aufgelaufene Saldo als offener Betrag gelten
+- Gesamtprüfung vor 3.19.0: Offene Posten aus einer PDF – sind die Spalten einer Folgeseite verschoben, fragt Kontor nach, statt das Rechnungsdatum als Fälligkeit zu nehmen
+- Gesamtprüfung vor 3.19.0: Firmenwert – ein Gesellschafterdarlehen, das in der Bilanz bei den sonstigen Darlehen steht, zählt auch dann nur einmal, wenn das Bankkonto an dem Tag überzogen war
+- Gesamtprüfung vor 3.19.0: Entwicklung: Eine um einen Cent zu viel gezahlte Rechnung gilt im Test wie in Kontor als Rundung; gefundene Zufallsfälle fest aufgenommen
+
 ## 3.18.435 (2026-12-27 01:51)
 - Alle Seiten: Scrollst du, während Kontor im Hintergrund aktualisiert, springt die Seite nicht mehr zurück
 - Hilfe: beim Lesen springt die Seite nicht mehr an den Anfang des Abschnitts

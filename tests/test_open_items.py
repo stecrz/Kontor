@@ -94,6 +94,33 @@ class Reading(unittest.TestCase):
         book = X.read_xlsx(W.as_workbook([("S1", [[("t", "OPOS-Liste Debitoren Stand 31.10.2026")]] + head + [line("10000", 500)], None), ("S2", [line("10001", 700)], None), ("S3", [line("10002", 900)[2:]], None)]))
         r = A.read(book, "x.xlsx")
         self.assertEqual(([x["v"] for x in r["lines"]], [u["why"] for u in r["unsure"]]), ([500, 700], ["columns"]))
+        # as many columns, but others (the account in two, no invoice's day): where the first page has the day stands none -- asked, never read a column off
+        own = [("a", "10000"), ("t", "Konto"), ("t", "01.10.2026"), ("t", "31.10.2026"), ("c", 500)]
+        for page, lines, why in (([("a", "10003"), ("t", "Konto"), ("t", "R-10003"), ("t", "01.10.2026"), ("c", 900)], [(500, "2026-10-31")], ["columns"]),
+                                 ([("a", "10003"), ("t", "Konto"), ("t", "02.10.2026"), ("t", "30.10.2026"), ("c", 900)], [(500, "2026-10-31"), (900, "2026-10-30")], [])):
+            book = X.read_xlsx(W.as_workbook([("S1", [[("t", "OPOS-Liste Debitoren Stand 31.10.2026")], [("t", h) for h in ("Konto", "Name", "Datum", "Fällig", "Betrag")], own], None), ("S2", [page], None)]))
+            r = A.read(book, "x.xlsx")
+            self.assertEqual(([(x["v"], x["due"]) for x in r["lines"]], [u["why"] for u in r["unsure"]]), (lines, why))
+
+    def test_a_balance_so_far_with_an_amount_not_read(self):
+        """The first amount and the day run into one: the balance beside it is still the sum so far -- the line waits, the next counts its own."""
+        text = TOP + "Konto;Rechnungsnummer;Datum;Betrag;Saldo\n10000;1;01.10.2026;%s;300,00\n10000;2;02.10.2026;50,00;350,00\n"
+        for first, lines, why in (("300,00", [30000, 5000], []), ("20.12.2026 300,00", [5000], ["figure"])):
+            r = A.read(csv(text % first), "x.csv")
+            self.assertEqual(([x["v"] for x in r["lines"]], [u["why"] for u in r["unsure"]]), (lines, why))
+
+    def test_a_balance_so_far_on_a_page_of_one_line(self):
+        """What the first page shows of the balance holds for a second one of a single line, with its heading again or without."""
+        head = [("t", h) for h in ("Konto", "Name", "Rechnung", "Datum", "Betrag", "Saldo")]
+        line = lambda ref, v, so_far: [("a", "10000"), ("t", "Meier"), ("t", ref), ("t", "01.10.2026"), ("c", v), ("c", so_far)]
+        for again in ([], [head]):
+            book = X.read_xlsx(W.as_workbook([("S1", [[("t", "OPOS-Liste Debitoren Stand 31.10.2026")], head, line("R-1", 500, 500), line("R-2", 300, 800)], None), ("S2", again + [line("R-3", 100, 900)], None)]))
+            self.assertEqual([x["v"] for x in A.read(book, "x.xlsx")["lines"]], [500, 300, 100])
+        # two headings run into one: the amounts under it are found by the balance beside them, on the page of one line too -- no balance counts as an item
+        head[4] = ("t", "Fälligkeit Betrag")
+        for again in ([], [head]):
+            book = X.read_xlsx(W.as_workbook([("S1", [[("t", "OPOS-Liste Debitoren Stand 31.10.2026")], head, line("R-1", 500, 500), line("R-2", 300, 800)], None), ("S2", again + [line("R-3", 100, 900)], None)]))
+            self.assertEqual([x["v"] for x in A.read(book, "x.xlsx")["lines"]], [500, 300, 100])
 
     def test_the_day(self):
         for title, name, want in (("OPOS-Liste Stand 15.11.2026", "x.csv", "2026-11-15"), ("OPOS-Liste Oktober 2026", "x.csv", "2026-10-31"), ("OPOS-Liste", "OPOS 02-2028.csv", "2028-02-29"), ("OPOS-Liste", "x.csv", ""),
@@ -143,6 +170,9 @@ class Reading(unittest.TestCase):
             rows, truth, what = W.open_list(rnd)
             fmt, book = as_file(rows, rnd)
             r, say = A.read(book, "OPOS.x"), "seed %d (%s) %s" % (seed, fmt, what)
+            if fmt == "pdf" and r["empty"]:                  # (no heading left to tell the columns by: the whole file is said to be not read, nothing of it counts -- its day neither)
+                self.assertEqual((r["kind"], r["lines"], r["unsure"]), ("items", [], []), say)
+                continue
             self.assertEqual((r["kind"], r["asof"]), ("items", "2026-10-31"), say)
             plain = ", plain" in what and what.startswith("suppliers")
             if ", signed" in what or ", plain" in what:          # (a column with a sign alone: asked where its figures do not tell, never guessed)

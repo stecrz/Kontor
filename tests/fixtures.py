@@ -93,11 +93,18 @@ FOUND += [11334339,                    # ... (state of safety): a right password
           424232025, 319899851, 251542947,        # ... (company values): accounts that hold something without a single booking -- the test's second calculation knew no beginning for them
           61, 124, 190, 230, 251]                 # (the return's form, new in 3.18.427): 4 points between a number and its row's words, the limit 4 as well; a short last page
 
+FOUND += [880557564, 87941594]                       # night of 3.18.430 (input tax): one cent paid once more -- a rounding, by design; the test wanted it said
+FOUND += [978352364, 631082016, 628551365]           # (company values): the bank account overdrawn at the balance sheet's day -- a partner's loan counted twice again
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
                                29858025,              # ... a short list with several figures misread: its lines no longer held against each other
                                405844105, 12622, 1341,          # (statements with sides, new in 3.18.408): one side empty throughout, both headings in one cell of the PDF -- credits read as debits
-                               9280874, 2912]         # (open items, new in 3.18.414): mostly credits -- asked, by design; the test knew no such answer
+                               9280874, 2912,         # (open items, new in 3.18.414): mostly credits -- asked, by design; the test knew no such answer
+                               352023825,             # ... a day run into the amount beside it: the balance so far was taken for what is open
+                               308381982,             # ... a last page of one line: the same
+                               415844776,             # ... the headings of the day due and the amount in one: the same
+                               408695249,             # ... no heading left at all: nothing read, and said -- by design
+                               356002289]             # ... a page without a heading, as many columns but others: the invoice's day taken for the day due
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:
