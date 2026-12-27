@@ -177,6 +177,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Wird die Seite beim Halten neu gezeichnet, passiert nichts – was der neue Knopf täte, hat noch niemand gesehen –, und Kontor sagt es
   (`halten_neu`). Eine erledigte Zeile verschwindet mit `rowDone`: der zweite Klick eines Doppelklicks trifft danach nie die Zeile, die
   nachgerückt ist, auch bei „Bewegung reduzieren“ (`ROW_GONE`); ↩ in einem Feld solcher Zeilen löst gehalten nur einmal aus (`e.repeat`).
+- Im Hintergrund neu gezeichnet (`quietRoute`), bleibt die gelesene Stelle, wo sie beim Zeichnen steht – auch wenn währenddessen gescrollt wurde
+  oder Teile darüber erst danach wiederkommen (`stayPlace`, `holdPlace`). Ein anderer Teil derselben Seite (`?tab=`) ist kein eigener Schritt
+  im Verlauf (`goWithin`).
 - „Bewegung reduzieren“: der Block am Ende von app.css schaltet jeden Übergang aus und ersetzt, was sich bewegt, durch ein ruhiges
   Bild – nichts davon einzeln daneben. Ein neues `@keyframes`, das etwas verschiebt, bekommt dort seine ruhige Fassung; Scrollen
   und Gleiten im Skript fragen `glides()` bzw. `calm()`. `test_tour` (`MOTION`, `GLIDES`), der Nachtlauf in jedem fünften Fall.

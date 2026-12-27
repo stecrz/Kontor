@@ -423,10 +423,13 @@ const IS_SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|chromium|crios
 let INSTALL_PROMPT = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL_PROMPT = e; webappDraw(); });
 window.addEventListener('appinstalled', () => { INSTALL_PROMPT = null; webappSeen(); webappDraw(); });
-const go = h => { if (APP_MODE) location.replace(h); else location.hash = h; };
+const go = h => { if (APP_MODE) location.replace(h); else if (goWithin(h)) { history.replaceState(navState(), '', h); route(); } else location.hash = h; };
+// (another part of the page in view, "#properties/<id>?tab=leases" on that very page: the same step -- an entry of its own in the
+// browser's history, and a step back later did nothing. Umsätze & Belege: each filter is a step of its own)
+const goWithin = h => { const c = NAV.list[NAV.i], at = String(h).split('?'); return at.length > 1 && at[0] !== '#transactions' && !!c && c.h === at[0] && location.hash === at[0]; };
 document.addEventListener('click', e => {
-  if (!APP_MODE || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || a.target) return;
+  if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || a.target || !(APP_MODE || goWithin(a.getAttribute('href')))) return;
   e.preventDefault(); if (a.getAttribute('href') !== location.hash) go(a.getAttribute('href'));
 });
 // Back and forward: every page shown is a step, and a step gone back or forward to stands where it was left -- scrolled as far, the
@@ -958,10 +961,10 @@ function reportWire(bg, got, ids) {
   const draw = () => {          // the periods every area chosen has; the one chosen stays while it is among them
     const was = sel.value, areas = ids.length > 1 ? on('.ar-area') : ids.slice(0, 1), sections = on('.ar-part'), some = sections.some(p => p !== 'summary');
     const all = areas.length ? areas.map(k => got.periods[k][S.report.kind]).reduce((a, b) => a.filter(p => b.includes(p))) : [];
-    sel.innerHTML = all.map(p => `<option value="${esc(p)}">${esc(arPeriod(p))}</option>`).join('') || `<option value="">${t('br_kein_zeitraum')}</option>`;
+    sel.innerHTML = all.map(p => `<option value="${esc(p)}">${esc(arPeriod(p))}</option>`).join('') || `<option value="">${t(areas.length > 1 || ids.length > 1 && !areas.length ? 'br_kein_zeitraum' : `br_kein_${S.report.kind}`)}</option>`;
     if (all.includes(was)) sel.value = was;
     $$('[data-k]', bg).forEach(b => { const me = b.dataset.k === S.report.kind; b.classList.toggle('on', me); b.setAttribute('aria-pressed', String(me)); });
-    say(!areas.length ? t('br_err_areas') : !some ? t('br_err_sections') : '');
+    say(ids.length > 1 && !areas.length ? t('br_err_areas') : !some ? t('br_err_sections') : '');
     $$('.ar-preview, .ar-make', bg).forEach(b => { b.disabled = !sel.value || !some; });
     return {areas, period: sel.value, sections};
   };
@@ -7139,6 +7142,12 @@ document.addEventListener('keydown', e => {
   e.stopPropagation(); d.open = false;
   const a = document.activeElement; if (!a || a === document.body || d.contains(a)) $('summary', d).focus({preventScroll: true});          // (Safari: a click focuses nothing)
 });
+// ... and left with Tab: open, it covered the button the focus was on by then (a drawing that puts the focus back does not close it)
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || !$('details.fpop[open]')) return;
+  const left = ev => $$('details.fpop[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; });
+  document.addEventListener('focusin', left, {once: true}); setTimeout(() => document.removeEventListener('focusin', left), 0);
+}, true);
 // draw the page again with `sel` where it was on the screen (rows added above it do not push it away)
 async function routeKeeping(sel) {
   const el = sel && $(sel, $('#main')), top = el ? el.getBoundingClientRect().top : null;
@@ -8092,7 +8101,7 @@ async function buBesideLoad() {
   if (!D || !D.area || D.area.kind === 'private') return;
   if (BU.beside && BU.beside.area === area && BU.beside.of === S.DATA) return;
   const of = S.DATA, got = await api(`/api/accounting/beside?area=${encodeURIComponent(area)}`).catch(() => null);
-  if (S.DATA === of) BU.beside = {area, of, now: got && got.now, items: got && got.items};
+  if (S.DATA === of && S.area === area) BU.beside = {area, of, now: got && got.now, items: got && got.items};
 }
 // The open items of customers and suppliers (open_items.py): how much is due when, seen from the day of the list -- and whether that is what the trial
 // balance of the same day says. ex: where it stands in the page's description
@@ -14264,7 +14273,7 @@ function bindHilfe(main) {
   qi.addEventListener('keydown', e => {
     if (e.key === 'Enter' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g')) { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
   });
-  if (S.sub && !NAV.back) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden') || (HELP.q && !(HELP.hits || []).includes(S.sub))) { qi.value = ''; search(''); }          // (not among what is searched -- its heading alone, over a part found: the whole of it)
+  if (S.sub && !NAV.back && !NAV.still) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden') || (HELP.q && !(HELP.hits || []).includes(S.sub))) { qi.value = ''; search(''); }          // (not among what is searched -- its heading alone, over a part found: the whole of it)
     setTimeout(() => h.scrollIntoView({block: 'start'}), 30); } }
 }
 
@@ -14742,8 +14751,7 @@ async function route() {
   // address (no new entry in the browser's history, which would drop the steps forward that Kontor still keeps -- a night of 3.18.146)
   if (!location.hash && !APP_MODE) try { history.replaceState(history.state, '', '#overview'); } catch (e) { /* (too often: Safari) */ }
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
-  const y0 = pop && pop.h === location.hash ? pop.y : pageY(), stay = stayPlace();
-  freePlace();
+  const y0 = pop && pop.h === location.hash ? pop.y : pageY();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
   if (S.tab === 'properties' && S.sub && qs) { const want = new URLSearchParams(qs).get('tab'); if (want) { IM.tab = want === 'sollist' ? 'account' : want; if (IM.tab === 'account') IM.view = want === 'sollist' ? 'compare' : 'account'; } history.replaceState(null, '', '#properties/' + S.sub); }
@@ -14759,8 +14767,10 @@ async function route() {
   // the step (back and forward, NAV): before a link's filter changes the transactions' -- the step left keeps its own
   const back = navArrive(demoOff ? '#overview' : toTx ? '#transactions' : location.hash || '#overview', y0, toTx);
   NAV.back = back; const step = NAV.list[NAV.i];
+  NAV.still = quiet && !back && step === NAV.shown;          // (the page in view drawn anew in the background: led to no place of its own again -- bindHilfe)
   if (demoOff) history.replaceState(navState(), '', '#overview');
   const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key && !back;
+  if (!sameTab) freePlace();          // (the same page drawn anew is held until then: below)
   const typed0 = DIRTY.on && !DIRTY.self;          // (something typed already as this began: drawn all the same, whoever asked for it knows -- the settings, which save themselves, keep it)
   if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again -- or gone back to, as they were
   if (back) (back.open || []).forEach(k => KEEP_OPEN.add(k));
@@ -14829,13 +14839,16 @@ async function route() {
     const planned = planHeld();          // (what is typed in the planning)
     NAV.shown = step;
     unbusy();
+    // the same page: where it stands now -- scrolled on while its figures were fetched, it went back to where it was as that began
+    const stay = sameTab ? stayPlace() : null, yNow = pageY();
+    freePlace();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
     const typing = ufqHeld(), held = sameTab ? keyHeld(main) : null;          // (the search field focused: its cursor stays where it is)
     mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
     ufqStay(typing);
     SCROLL.key = key; SCROLL.keepX = keepX;
-    const y1 = back && back.y != null ? back.y : sameTab ? stay ?? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
+    const y1 = back && back.y != null ? back.y : sameTab ? stay ?? yNow : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
     bind(main);
     ufqPut(typing);
@@ -14866,7 +14879,7 @@ async function route() {
     // fields while it was drawn -- the browser brought that field into view)
     const own = !back && (led || main.contains(document.activeElement));          // (gone back or forward to: where the step stood, always)
     if ((sameTab || !own) && pageY() !== y1) pageTo(y1);
-    if ((!sameTab || stay !== null) && !own) holdPlace(y1);
+    if ((!sameTab || quiet || stay !== null) && !own) holdPlace(y1, sameTab);
   } catch (e) { clearTimeout(slow); if (ROUTE_SEQ === myRoute) unbusy(); if (ROUTE_SEQ === myRoute && e.message !== t('nicht_angemeldet')) mainSet(`<div class="banner err">${esc(e.message)} <button class="small secondary" id="route-retry">${t('erneut_versuchen')}</button></div>`); const rb = $('#route-retry', main); if (rb) rb.addEventListener('click', () => route()); }
   finally { if (ROUTE_LIVE === myRoute) ROUTE_LIVE = 0; }
 }
@@ -14887,22 +14900,29 @@ const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking
 // rules, pictures): they change heights above that place, or only they make the page long enough for it. Until the user
 // scrolls, taps or types (or a few seconds pass) the page is held there; freePlace() where it is led elsewhere (a reference).
-const STAY = {off: null, y: 0, at: 0};          // (at: where it stands meanwhile -- the page still too short for y)
+const STAY = {off: null, y: 0, at: 0, box: null, h: 0};          // (at: where it stands meanwhile -- the page still too short for y; box, h: what is watched, as high as it was then)
 // the place a page is still to come to, nobody having moved it since: drawn anew meanwhile (a report just rebuilt) it goes on to
-// it -- the redraw took the place it stood at for the time being, the top (a night of 3.18.310: the overview, back in Safari)
-const stayPlace = () => STAY.off && pageY() < STAY.y - 1 && Math.abs(pageY() - STAY.at) <= 1 ? STAY.y : null;
+// it -- the redraw took the place it stood at for the time being, the top (a night of 3.18.310: the overview, back in Safari).
+// So too where a part above grew the moment before (a preview of the booking rules) and the browser moved the page along: not made
+// up for yet, that was taken as the place read (41 px off)
+const stayPlace = () => STAY.off && STAY.box.isConnected && (STAY.box.offsetHeight !== STAY.h || (pageY() < STAY.y - 1 && Math.abs(pageY() - STAY.at) <= 1)) ? STAY.y : null;
 function freePlace() { const off = STAY.off; STAY.off = null; if (off) off(); }
-function holdPlace(y) {
+// again: the page in view drawn anew -- there it is free as soon as it is moved by anything but a part's new height (an iPhone's page
+// still rolling on: no touch says so)
+function holdPlace(y, again) {
   freePlace(); STAY.y = y; STAY.at = pageY();
   const box = $('#main').firstElementChild;
   if (!(y > 0) || !box || typeof ResizeObserver !== 'function') return;
+  STAY.box = box; STAY.h = box.offsetHeight;
   const evs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  const moved = () => { if (box.offsetHeight === STAY.h && Math.abs(pageY() - STAY.at) > 1) freePlace(); };
   // (in the next frame, not inside the observer: moving the page there can make the browser report "ResizeObserver loop
   // completed with undelivered notifications" as an error -- a night's click path, 3.17.89)
-  const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (STAY.off !== off) return; if (Math.abs(pageY() - y) > 1) pageTo(y); STAY.at = pageY(); }));
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (STAY.off !== off) return; if (Math.abs(pageY() - y) > 1) pageTo(y); STAY.at = pageY(); STAY.h = box.offsetHeight; }));
   const tm = setTimeout(freePlace, 5000);
-  const off = STAY.off = () => { ro.disconnect(); clearTimeout(tm); evs.forEach(e => removeEventListener(e, freePlace, true)); };
+  const off = STAY.off = () => { ro.disconnect(); clearTimeout(tm); evs.forEach(e => removeEventListener(e, freePlace, true)); removeEventListener('scroll', moved, true); };
   evs.forEach(e => addEventListener(e, freePlace, {capture: true, passive: true}));
+  if (again) addEventListener('scroll', moved, {capture: true, passive: true});
   ro.observe(box);
 }
 // Ungespeicherte Aenderungen: Formulare auf Seiten mit Speichern-Knopf melden Aenderungen; Wegnavigieren fragt nach

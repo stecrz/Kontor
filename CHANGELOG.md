@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.435 (2026-12-27 01:51)
+- Alle Seiten: Scrollst du, während Kontor im Hintergrund aktualisiert, springt die Seite nicht mehr zurück
+- Hilfe: beim Lesen springt die Seite nicht mehr an den Anfang des Abschnitts
+- Immobilien: im Browser wirkt „Zurück“ auch nach einem Sprung zu einem anderen Teil derselben Immobilie sofort
+- Bericht: ohne abgeschlossenen Monat steht das jetzt da, statt nach einem Bereich zu fragen
+- Umsätze: die Suchoptionen schließen sich, wenn du sie mit der Tab-Taste verlässt, statt den nächsten Knopf zu verdecken
+- Entwicklung: Klickpfade berichtigt und ergänzt
+
 ## 3.18.434 (2026-12-27 01:12)
 - Entwicklung: Prüfung zum Zeigen am iPhone berichtigt – sie meldete sich mit der Maus an, die dann über dem Diagramm stand
 

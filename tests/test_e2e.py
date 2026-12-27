@@ -14981,6 +14981,20 @@ class BackForwardBrowserTest(unittest.TestCase):
                     pg.click("#nav a[href='#overview']"); pg.wait_for_timeout(300); at("#overview")
                     self.assertEqual(pg.evaluate("[history.length, navCan(1)]"), [n, True], engine)
                     pg.go_forward(); at("#categories")
+                    # (5) a section of the help, read further down, the page drawn anew in the background: it stays there (it went back to
+                    # where the section begins: seed 634088305) -- opened again by a link, it is at its beginning
+                    pg.evaluate("go('#help/investments')"); at("#help/investments"); pg.wait_for_timeout(300); top = pg.evaluate("Math.round(pageY())"); self.assertGreater(top, 1000, engine)
+                    pg.evaluate("pageTo(pageY() + 1500)"); pg.wait_for_timeout(200); y = pg.evaluate("Math.round(pageY())"); self.assertGreater(y, top + 1000, engine)
+                    pg.evaluate("quietRoute()"); at("#help/investments"); pg.wait_for_timeout(300); self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
+                    pg.evaluate("route()"); at("#help/investments"); pg.wait_for_timeout(300); self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - top), 2, engine)
+                    # (6) another part of the property in view, led to by the quick search or a link: no step of its own -- one back is the
+                    # page before it (it did nothing: seed 109535701)
+                    pid = pg.evaluate("async () => { const r = await api('/api/properties', {action: 'create', name: 'Lindenstraße 12', area: S.area}); S.CFG = await api('/api/config'); return r.property.id; }")
+                    pg.evaluate("id => go('#properties/' + id)", pid); at("#properties/" + pid); n = pg.evaluate("history.length")
+                    pg.evaluate("id => go('#properties/' + id + '?tab=documents')", pid); at("#properties/" + pid); until(pg, "IM.tab === 'documents'")
+                    pg.evaluate("id => { const a = document.createElement('a'); a.href = '#properties/' + id + '?tab=leases'; document.querySelector('#main').append(a); a.click(); }", pid)
+                    at("#properties/" + pid); until(pg, "IM.tab === 'leases'"); self.assertEqual(pg.evaluate("history.length"), n, engine)
+                    pg.go_back(); at("#help/investments")
                     # (2) the help scrolled down, the settings at their top: back and forward, each where it was left
                     pg.evaluate("go('#help')"); at("#help"); pg.evaluate("pageTo(900)"); pg.wait_for_timeout(200)
                     y = pg.evaluate("Math.round(pageY())"); self.assertGreater(y, 800, engine)
@@ -17413,6 +17427,15 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url + "#cashflow"); pg.wait_for_selector("#main .cf-lv"); pg.click(".ar-open"); pg.wait_for_selector(".dlg.ar")
                 self.assertEqual((ticked(".ar-part"), ticked(".ar-area")), (["summary", "wealth", "cash"], [area]))
                 self.assertEqual(pg.locator(".ar-row a").count(), 2)
+                # nothing closed yet: the box says so, no area is asked for where none can be chosen (it said "Bereich wählen": seed 484710834)
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg-back')")
+                none = lambda r: r.fulfill(json={**r.fetch().json(), "periods": {area: {"month": [], "year": []}}})
+                pg.route("**/api/area_reports", none); pg.click(".ar-open"); pg.wait_for_selector(".dlg.ar")
+                said = lambda: (pg.inner_text(".ar-period option"), pg.inner_text(".dlg.ar .err"), pg.locator(".ar-area").count(), pg.is_disabled(".ar-preview"), pg.is_disabled(".ar-make"))
+                self.assertEqual(said(), ("noch kein abgeschlossener Monat", "", 0, True, True))
+                pg.click(".dlg.ar [data-k='year']"); self.assertEqual(said(), ("noch kein abgeschlossenes Jahr", "", 0, True, True))
+                pg.click(".dlg.ar [data-k='month']"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dlg-back')")
+                pg.unroute("**/api/area_reports", none); pg.click(".ar-open"); pg.wait_for_selector(".dlg.ar"); self.assertEqual(pg.input_value(".ar-period"), "2026-10")
                 # as every question of Kontor's: Tab stays inside and reaches each control, also the "?"; Esc closes first what
                 # lies above it (the menu of a right click), Enter after a click on its words looks at it, it makes nothing
                 seen = set()
@@ -19062,6 +19085,16 @@ class PageLogicBrowserTest(unittest.TestCase):
                 state = "(() => { const d = document.querySelector('#uf-f-qopt'); return [d.classList.contains('set'), d.querySelector('summary').getAttribute('aria-label')]; })()"
                 self.assertEqual(pg.evaluate(state), [False, "Suchoptionen: Alle Felder"])
                 # without words: a choice searches nothing anew, the button says it
+                pg.click("#uf-f-qopt > summary"); pg.wait_for_selector("#uf-f-qopt[open] .fpop-p")
+                # left with Tab: open while the focus is in it, then closed -- open, it covered the button the focus was on (seed 750672975)
+                for _ in range(30):
+                    pg.keyboard.press("Tab"); inside, is_open = pg.evaluate("[document.querySelector('#uf-f-qopt').contains(document.activeElement), document.querySelector('#uf-f-qopt').open]")
+                    self.assertEqual(is_open, inside)
+                    if not inside:
+                        break
+                self.assertFalse(is_open); self.assertNotEqual(pg.evaluate("document.activeElement.tagName"), "BODY")
+                pg.click("#uf-f-qopt > summary"); pg.wait_for_selector("#uf-f-qopt[open] .fpop-p")
+                pg.keyboard.press("Shift+Tab"); self.assertFalse(pg.evaluate("document.querySelector('#uf-f-qopt').open"))
                 pg.click("#uf-f-qopt > summary"); pg.wait_for_selector("#uf-f-qopt[open] .fpop-p")
                 self.assertTrue(pg.is_checked("#uf-f-qopt input[data-qin='']"))
                 sw = lambda k: pg.click("label.switch:has(#%s)" % k)          # (a switch: its box hidden, the label clicked)

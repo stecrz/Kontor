@@ -67,6 +67,12 @@ FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again i
 FOUND_CLICKS += [2, 642074976, 555689388]     # 3.18.429 (by hand): the walk read amounts without the minus the page writes since 3.18.409 and knew
                                 # no demo questions (3.18.421); an area without a row to rule; under load: a button to hold drawn
                                 # anew as it was held -- nothing happened, and nothing said so
+FOUND_CLICKS += [634088305, 802455792, 109535701, 651842922, 484710834, 935984628, 273101563, 750672975]     # (by hand, before 3.18.434) a section of the help read, the page drawn anew in
+                                # the background: back at the section's beginning; another part of the property in view opened by the
+                                # quick search in a browser: a step back did nothing; the walk's own: a heading's stretch before the year;
+                                # "Bericht" with no month closed yet asked for an area where none can be chosen; a preview of the booking rules
+                                # come the moment before the page was drawn anew: 41 px off; the walk's own: read while the page before it stood;
+                                # a pop-up button left with Tab stayed open over the button the focus was on
 FOUND_CLICKS += [697408897]     # (by hand, WebKit, iPhone) pointing at a band of the cash flow's total: the tap got lost, the band moved in the picture
 FOUND_CLICKS += [501439335, 747421523, 774257627, 806714115, 13562393]     # (by hand, before 3.18.432) with less motion the second tap of a double
                                 # tap on "Zuordnen" took the transaction left out; a tap on a disabled button while pointing said
@@ -3659,9 +3665,10 @@ class Walk:
             elif what == "begins":
                 month = rnd.randrange(13)
                 self.pg.select_option("#bu-begins", str(month))
-                # (what the user said of a file itself stands: its first month as entered there, whatever month the year begins with -- seed 13562393)
+                # (what the user said of a file itself stands: its first month as entered there, whatever month the year begins with -- seed 13562393;
+                # and a stretch its heading names from before that year on, January to February with a year from February -- _since, seed 651842922)
                 said = lambda: next((e["said"].get("from") for e in self.app.books.entries() if e["id"] == self.js("((BU.st || {}).now || {}).id")), None)
-                if not self.until("m => BU.st.begins === m && (!m || !BU.st.now.from || +BU.st.now.from.slice(5) === m || BU.st.now.from >= BU.st.now.to)", 8, month) and not (self.js("BU.st.begins") == month and said() and said() == self.js("BU.st.now.from")):
+                if not self.until("m => BU.st.begins === m && (!m || !BU.st.now.from || +BU.st.now.from.slice(5) === m || BU.st.now.from >= BU.st.now.to || BU.st.now.from < BU.st.now.to.slice(0, 5) + String(m).padStart(2, '0') && +BU.st.now.to.slice(5) >= m)", 8, month) and not (self.js("BU.st.begins") == month and said() and said() == self.js("BU.st.now.from")):
                     return self.problem("Bilanz und GuV: das Geschäftsjahr beginnt nach der Wahl nicht im Monat %d" % month)
             else:
                 self.pg.select_option("#bu-to", index=rnd.randrange(n("#bu-to option")))
@@ -3737,10 +3744,10 @@ class Walk:
         area, page = rnd.choice(have), rnd.choice(["balance", "overview"])
         self.note("%s of %s" % (page, area))
         self.js("location.hash = '#log'")
-        self.until("S.tab === 'log' && !document.querySelector('#main .loading')", 8)
+        self.until("S.tab === 'log' && !ROUTE_LIVE && asDrawn()", 8)          # (drawn -- the page before it, another company's, stood there still: seed 273101563)
         self.js("([a, p]) => { S.area = a; location.hash = '#' + p; }", [area, page])
         self.snaps.clear(); self.latest.clear()
-        if not self.until("p => S.tab === p && !document.querySelector('#main .loading') && !!document.querySelector(p === 'balance' ? '.bu-bes' : '.ov-books')", 10, page):
+        if not self.until("p => S.tab === p && !ROUTE_LIVE && asDrawn() && !!document.querySelector(p === 'balance' ? '.bu-bes' : '.ov-books')", 10, page):
             return self.problem("Laut Buchhaltung: %s zeigt für %s nichts" % (page, area))
         now = service.accounting_beside(self.app, area)["now"]
         if page == "balance":
@@ -5008,6 +5015,59 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
     say which range it shows, also when the range holds no value. A side window closed by a click beside it opens again at
     the next click on its figure, however soon (the click that closes it on its own figure still does not reopen it). A long
     title of the side window stands beside its ✕."""
+
+    def test_the_place_read_stays_while_drawn_anew(self):
+        """The page read is drawn anew in the background (a report just rebuilt): the line read stays where it is -- also when parts above it come
+        again only after that (the previews of the booking rules: 41 px off, seed 935984628), when one of them came the moment before, and when you
+        scroll while the figures are fetched: where you are now, not where you were when it began. Afterwards the page is yours to scroll."""
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.assistant, c.lang = "demo", False, "de"
+        d = tempfile.mkdtemp(prefix="kontor-found-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        came = "[...document.querySelectorAll('.rules-page .pv, .rules-page .r-pv')].filter(x => x.textContent.trim()).length"
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    ctx = b.new_context(viewport={"width": 1440, "height": 700}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                    pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    self.sign_in(pg, base, c)
+                    y = lambda: round(pg.evaluate("pageY()"))
+                    def drawn(h):
+                        T.until(pg, "location.hash === %s && !ROUTE_LIVE && asDrawn()" % json.dumps(h)); pg.wait_for_timeout(300)
+                    # 1. the booking rules, read near their end: the previews above come again after each drawing
+                    pg.evaluate("location.hash = '#accounts/rules'"); drawn("#accounts/rules"); T.until(pg, came + " > 0"); n = pg.evaluate(came)
+                    pg.evaluate("document.querySelectorAll('.rules-page details[data-keep]').forEach(x => { x.open = true; })"); pg.wait_for_timeout(300)
+                    pg.mouse.move(700, 400); pg.mouse.wheel(0, 20); pg.wait_for_timeout(200)
+                    pg.evaluate("pageTo(pageScroller().scrollHeight - pageScroller().clientHeight - 60)"); pg.wait_for_timeout(200); at = y(); self.assertGreater(at, 300, engine)
+                    for k in range(3):
+                        pg.evaluate("quietRoute()"); drawn("#accounts/rules"); T.until(pg, "%s === %d" % (came, n)); pg.wait_for_timeout(200)
+                        self.assertLessEqual(abs(y() - at), 1, (engine, "drawn anew", k))
+                    # 2. a part above grown the very moment before the page is drawn anew: that is made up for, not taken as where you read
+                    pg.evaluate("() => { const x = document.createElement('div'); x.style.height = '80px'; document.querySelector('#main > div').prepend(x); x.getBoundingClientRect(); pageBy(80); quietRoute(); }")
+                    drawn("#accounts/rules"); T.until(pg, "%s === %d" % (came, n)); pg.wait_for_timeout(200); self.assertLessEqual(abs(y() - at), 1, (engine, "grown just before"))
+                    # 3. scrolled while the figures are fetched, and afterwards
+                    pg.set_viewport_size({"width": 1440, "height": 420}); pg.evaluate("location.hash = '#bookings'"); drawn("#bookings"); pg.mouse.move(700, 400); pg.mouse.wheel(0, 60); pg.wait_for_timeout(300); at = y(); self.assertGreater(at, 0, engine)
+                    pg.evaluate("""() => { const f = window.fetch; window.fetch = async (...a) => { await new Promise(r => setTimeout(r, 900)); return f(...a); }; window.__fetch = f; }""")
+                    pg.evaluate("() => { quietRoute(); }"); pg.wait_for_timeout(150); pg.mouse.wheel(0, 200); pg.wait_for_timeout(300); to = y(); self.assertGreater(to, at, engine)
+                    self.assertTrue(pg.evaluate("!!ROUTE_LIVE"), engine); drawn("#bookings"); self.assertLessEqual(abs(y() - to), 1, (engine, "scrolled meanwhile"))
+                    pg.evaluate("window.fetch = window.__fetch")
+                    pg.evaluate("quietRoute()"); drawn("#bookings"); pg.mouse.wheel(0, -100); pg.wait_for_timeout(300); self.assertLess(y(), to, (engine, "yours to scroll"))
+                    self.assertEqual(errors, [], engine); b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_places_ranges_and_the_side_window(self):
         from playwright.sync_api import sync_playwright

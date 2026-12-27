@@ -2583,6 +2583,8 @@ const I18N = {
 "br_s_due":["Was ansteht", "What is due"],
 "br_due_tip":["Fristen und offene Punkte zu den gewählten Teilen", "Deadlines and open points of the parts chosen"],
 "br_kein_zeitraum":["kein gemeinsamer Zeitraum", "no period in common"],
+"br_kein_month":["noch kein abgeschlossener Monat", "no month closed yet"],
+"br_kein_year":["noch kein abgeschlossenes Jahr", "no year closed yet"],
 "br_vorschau_tip":["Die gewählten Berichte ansehen – abgelegt wird nichts", "Look at the reports chosen – nothing is kept"],
 "br_erstellen_tip":["Je Bereich ein PDF unter Export/Dokumente im Belegordner", "One PDF per area under Export/Dokumente in the receipt folder"],
 "br_erstellt_1":["Bericht erstellt.", "Report made."],

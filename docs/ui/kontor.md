@@ -61,7 +61,7 @@ Kontor is locked). It only looks and jumps: nothing is changed.
 ## kontor.report — Bericht (window)
 Opened with "Bericht" above balance sheet and cash flow: a report of one or two pages (PDF, in German) for each area ticked. "Monat" /
 "Jahr" and the menu beside it: closed months or calendar years, the last one preselected; with several areas only the periods all
-of them have ("kein gemeinsamer Zeitraum": none). "Inhalt": the parts of the report – Das Wichtigste (sentences Kontor forms by
+of them have ("kein gemeinsamer Zeitraum": none; "noch kein abgeschlossener Monat" / "noch kein abgeschlossenes Jahr": nothing to report on yet). "Inhalt": the parts of the report – Das Wichtigste (sentences Kontor forms by
 fixed rules from the figures, not a language model), Vermögen und Schulden (balances at the period's end, change against the month
 before and the year before, net worth over twelve months), Geldfluss (a month beside the average of up to twelve months before it and
 the same month of the year before; a year beside the year before), Größte Abweichungen (by category, against that average or year),
