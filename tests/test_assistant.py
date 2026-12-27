@@ -11498,7 +11498,7 @@ class Browser(unittest.TestCase):
                         continue          # (Safari's engine not installed here: on GitHub it is)
                     pg = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
                     errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
-                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.tap("#login-btn")          # (a finger: a mouse's click left it hovering over the bands)
                     T.wait_shell(pg); pg.goto(url + "#cashflow"); pg.wait_for_selector("#cf-flow .cf-fl-g .cf-fl-b")
                     pg.evaluate("asLoad()"); pg.wait_for_function("() => asOn()"); pg.evaluate("asDrawnWait()"); pg.evaluate("asShow(true)"); n = pg.evaluate("AS.refs.length")
                     pg.wait_for_selector("#assist.open #as-point", state="visible"); pg.tap("#as-point"); pg.wait_for_selector("#as-pointing")

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.434 (2026-12-27 01:12)
+- Entwicklung: Prüfung zum Zeigen am iPhone berichtigt – sie meldete sich mit der Maus an, die dann über dem Diagramm stand
+
 ## 3.18.433 (2026-12-27 00:41)
 - Auto-Buchungen: beim Wechsel auf vollautomatisch wartet weiter, was schon auf deine Freigabe wartete – Kontor bucht es nicht rückwirkend
 - Auto-Buchungen: abgelehnte und mehrere gleich hohe Zahlungen – keine Tilgung wird doppelt gebucht
