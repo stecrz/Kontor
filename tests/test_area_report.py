@@ -1084,7 +1084,7 @@ class InDataWorlds(unittest.TestCase):
             run.close()
 
     def test_fixed_data_worlds(self):
-        for name in data_worlds.FIXED:
+        for name in F.share(data_worlds.FIXED):
             with self.subTest(world=name):
                 self.world(data_worlds.World(name))
 

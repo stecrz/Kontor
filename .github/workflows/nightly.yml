@@ -17,11 +17,12 @@ name: Nachtlauf
 # random worlds after them. The attacks (tests/test_attacks.py): malformed HTTP, forged sessions and tokens, foreign pages and
 # names, proxies, another device, the demo, paths out of every folder, hostile values in every field, slow and parallel
 # requests, damaged files and restarts, changed backups and passkeys, broken Excel and CSV files -- refused, nothing changed,
-# nothing out, Kontor still working. A failure names its case: KONTOR_FUZZ_SEED=<number> runs it again. At most 11 jobs at once
-# (max-parallel): GitHub gives a public repository 20 machines at a time, and it starts this run 13-15 hours late, in the afternoon --
-# with all 20 taken for 4 hours, every version's tests (tests.yml: 9 jobs) waited that long. The night takes longer now (about 6
-# hours) and keeps all its cases and minutes (the user, 2026-12-14: no less of it, its time does not matter). Red: the next chat
-# fixes it ("fix nightly", CLAUDE.md).
+# nothing out, Kontor still working. A failure names its case: KONTOR_FUZZ_SEED=<number> runs it again.
+# As fast as GitHub allows (the user, 2026-12-27: more cores for it -- with 11 machines and one core of four on each it took 18
+# hours): every job on all four cores of its machine (.github/all_cores.py: about as many cases in a third of the time; `cores: "1"`: what needs
+# the machine to itself), and 18 of the 20 machines GitHub gives a public repository at a time. Two stay free for a
+# version's tests (tests.yml); the rest of them wait for the next to end, one about every three minutes. The longest jobs
+# stand first: one that began last would hold up the end. Red: the next chat fixes it ("fix nightly", CLAUDE.md).
 on:
   schedule:
     # Only `cron` and `timezone` (IANA) per entry: any other key and GitHub rejects the file.
@@ -39,71 +40,43 @@ jobs:
     timeout-minutes: 240              # the cases stop after KONTOR_FUZZ_MINUTES (plus the fixed ones); this only catches a hang
     strategy:
       fail-fast: false
-      max-parallel: 11                  # 20 machines at once for the repository: 9 stay free for every version's tests (tests.yml)
+      max-parallel: 18                  # 20 machines at once for the repository: 2 stay free for a version's tests (tests.yml)
       matrix:
         include:
+          - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true, cores: "1"}
+          - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true, cores: "1"}
+          - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100", cores: "1"}
+          - {name: "Datenwelten · Seiten in Chrome · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Pages", fixed: "0", browsers: true, minutes: "150", cores: "1"}
           - {name: "Buchungsregeln 1 · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "1000"}
           - {name: "Buchungsregeln 2 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Buchungsregeln 4 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
-          - {name: "Abruf in MoneyMoney (Konten in zufälliger Reihenfolge, Änderung während des Lesens) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_fetches", fixed: "1000", minutes: "30"}
-          - {name: "Nachrichten während einer Antwort des Assistenten · feste + neue Fälle", tests: "tests/test_assistant.py -k random_meanwhile", fixed: "100", minutes: "30"}
-          - {name: "Hängendes Modell (wie lange es still sein darf, schnelle und langsame Macs) · feste + neue Fälle", tests: "tests/test_assistant.py -k random_silences", fixed: "1000", minutes: "10"}
-          - {name: "Modell laden (Abbruch, Fortsetzen, Quelle weg, Bildteil) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_downloads", fixed: "1000", minutes: "30"}
           - {name: "Cashflow · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_add_up", fixed: "1000"}
           - {name: "Sparen je Bank (Depots, Festgeld, Sparpläne bei mehreren Banken) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months_saving_by_bank", fixed: "1000"}
           - {name: "Planung · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans_add_up", fixed: "1000"}
-          - {name: "Laufender Monat als Plan (gebucht und noch erwartet, Tag für Tag) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans_follow", fixed: "1000", minutes: "60"}
-          - {name: "Planung vermieteter Immobilien mit Umsatzsteuer (Sätze, Zahlung ans Finanzamt je Monat oder Quartal, zweite Immobilie) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_lettings_with_vat", fixed: "1000", minutes: "60"}
           - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations_loans", fixed: "1000"}
           - {name: "Kalkulationsdarlehen mit wechselndem Zins · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations_whose_rate", fixed: "1000"}
-          - {name: "Immobilienkalkulation (AfA, Darlehen, Verkauf, Rendite) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_calculations", fixed: "1000", minutes: "60"}
           - {name: "Abschreibung (Anlagenverzeichnis: Gebäude, Grund und Boden, Inventar, GWG, § 82b, 15-%-Grenze, Aufteilung je Buchung, Verkauf) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_depreciation", fixed: "1000"}
           - {name: "Nebenkostenabrechnung (Schlüssel, Leerstand, Verbrauch mit Grundkosten, direkt, Umsatzsteuer, Vorauszahlungen, neue Vorauszahlung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_service_charges", fixed: "1000"}
           - {name: "Rechtsformen und Steuern · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_taxes", fixed: "1000"}
           - {name: "Jahreswechsel (10-Tage-Regel: Vorschläge, Wahl, Regeln) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_turn_of_year", fixed: "1000"}
-          - {name: "Vorsteuer aus der E-Rechnung (mehrere Sätze, Gutschrift, Teilzahlung, Skonto, Anzahlung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_einvoice_input_tax", fixed: "1000", minutes: "20"}
-          - {name: "E-Rechnungen mit Anzahlungen (vorher, am Tag danach, in Teilen gezahlt: nie mehr als ausgewiesen) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_advances", fixed: "1000", minutes: "20"}
           - {name: "Umsatzsteuer-Voranmeldung (Sätze, Rechnungsdatum, Soll/Ist, Monat/Quartal, Fristverlängerung, abgegeben, fehlende Rechnung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_vat_returns", fixed: "1000"}
-          - {name: "Formular der Voranmeldung aus dem PDF des BMF (andere Zeilen, Seiten, fehlende Kennzahl) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_of_the_return", fixed: "1000", minutes: "10"}
-          - {name: "Umsatzsteuer: Miete um den Jahreswechsel (früh oder spät gezahlt, jede Zahlung in genau einem Jahr) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_sales_paid", fixed: "1000", minutes: "20"}
           - {name: "Umsatzsteuer aus den Mietverträgen (früh, spät, in Teilen, nie gezahlt, zurückgebucht, uneinbringlich, Wechsel Ist/Soll; alle pünktlich: Soll = Zahlungen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_agreed", fixed: "1000"}
           - {name: "Umsatzsteuer aus den Mietverträgen, gemischt (ohne Angabe, zu viel, erstattet, Abrechnung, ohne Kategorie, mehrere Verträge, Unbekannte: jede Zahlung einmal) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_mixed", fixed: "1000"}
           - {name: "Umsatzsteuer aus den Mietverträgen, beliebige Verwendungszwecke (am Ende gezahlt, was geschuldet ist) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_any_text", fixed: "1000"}
-          - {name: "Umsatzsteuer aus Mietverträgen neben E-Rechnungen (keine Kennzahl der einen Seite ändert die der anderen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside_electronic", fixed: "1000", minutes: "20"}
-          - {name: "Umsatzsteuer aus Mietverträgen neben Mahnungen (Verzugszinsen und Mahnkosten sind Schadenersatz, kein Umsatz) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside_reminders", fixed: "1000", minutes: "20"}
-          - {name: "Anlage V (Zeilen je Objekt, Miete nach Mietvertrag, Hausgeld, § 82b, Umsatzsteuer, Anteile) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_rental_forms", fixed: "1000", minutes: "60"}
-          - {name: "Gesellschafter durch das Jahr (Anteile an einem Tag gewechselt, AfA nach Monaten, Anlage V, auf den Cent) · feste + neue Fälle", tests: "tests/test_partners.py -k random_partner_years", fixed: "1000", minutes: "30"}
-          - {name: "Ausschüttung an die Gesellschafter (nie mehr als verfügbar, jeder fehlende Cent Steuer genannt, Entnahmen, Rücklage) · feste + neue Fälle", tests: "tests/test_distributions.py -k random_distributions", fixed: "1000", minutes: "30"}
           - {name: "Belegart und Rechnungsdatum aus dem Text des Belegs (nie ein falsches Datum) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_hints", fixed: "1000"}
           - {name: "Summe aus dem Text des Belegs (Gutschein, Trinkgeld, Rückgeld, Steuertabelle – nie eine falsche) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_totals", fixed: "1000"}
           - {name: "Belegart und Rechnungsdatum setzen (einzeln, mehrere auf einmal, gelesen dazwischen) · feste + neue Fälle", tests: "tests/test_receipt_text.py -k random_receipt_edits", fixed: "1000"}
-          - {name: "MoneyMoneys Antwort schnell gelesen (dasselbe wie plistlib, auch Beschädigtes) · feste + neue Fälle", tests: "tests/test_mm_plist.py -k random_answers", fixed: "1000", minutes: "20"}
-          - {name: "E-Rechnungen (CII, UBL: erzeugt und auf den Cent zurückgelesen) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_read_back", fixed: "1000", minutes: "20"}
-          - {name: "E-Rechnung findet ihren Umsatz (Betrag, Skonto, IBAN, Nummer im Zweck) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_find", fixed: "1000", minutes: "20"}
-          - {name: "E-Rechnungen mit falschem Betrag (nie still verwendet) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_wrong_amounts", fixed: "1000", minutes: "20"}
           - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}
           - {name: "Immobilie wie ein Depot (Kauf, Verkauf, Kosten, Umsatzsteuer, Ast unter beliebiger Gruppe) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_lives", fixed: "1000"}
-          - {name: "Anlage unter dem Ast einer Investition (Immobilie, Beteiligung, eigene Wahl geht vor) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_investment_branches", fixed: "1000", minutes: "10"}
           - {name: "Investitionen einrichten (Konten ohne Investition, Vorschläge, Schritte) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_setups", fixed: "1000"}
           - {name: "Mietverträge (Mietstufen, USt, Fälligkeit, Soll/Ist, Zahler mehrerer Verträge, Miete ohne Vertrag, Index, Staffel) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_leases", fixed: "1000"}
           - {name: "Mietkonto (wer pünktlich zahlt, ist nie im Rückstand: Texte, Zahltage, Beginn der Buchungen, mehrere Verträge) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_paid_on_time", fixed: "1000"}
-          - {name: "Kategorieregeln (nur Leeres, jeden Umsatz höchstens einmal, ruhen, widersprechen, zurückgenommen) · feste + neue Fälle", tests: "tests/test_category_rules.py -k random_worlds_of_rules", fixed: "1000", minutes: "10"}
-          - {name: "Beispielfragen der Demo (jede Zahl gegen den Bericht) · zufällige Tage", tests: "tests/test_examples.py -k random_days", fixed: "1", minutes: "5"}
-          - {name: "E-Rechnungen selbst verknüpft (nur sicher, nie bei zweien, gelöst bleibt gelöst) · feste + neue Fälle", tests: "tests/test_receipt_rules.py -k random_folders", fixed: "1000", minutes: "10"}
-          - {name: "Sicherheitslage (Fehlversuche, Sicherung, FileVault, unbenutztes iPhone) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_safety", fixed: "1000", minutes: "5"}
-          - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}
-          - {name: "Eingeschleuste Befehle (ein Modell, das jedem gehorcht: ohne Klick ändert sich nichts, nichts geht nach außen) · feste + neue Fälle", tests: "tests/test_planted.py -k any_calls", fixed: "300", minutes: "10"}
-          - {name: "Kontostände aus Tabellen (jede Form, Schreibweise, Notizspalte: genau gelesen oder abgelehnt, nie falsch) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_tables", fixed: "1000", minutes: "5"}
-          - {name: "Kontoauszüge Buchung für Buchung (mehrere Stände je Tag, älteste oder neueste zuerst: der letzte des Monats zählt) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_accounts_by_the_day", fixed: "1000", minutes: "5"}
-          - {name: "Aktionsprotokoll (Zufallsfolgen: jede Aktion genau einmal, Summen auf den Cent) · feste + neue Fälle", tests: "tests/test_journal.py -k adds_up", fixed: "400", minutes: "5"}
           - {name: "Dauerrechnungen (PDF lesbar, Beträge auf den Cent, Ränder, Nummernkreis) · feste + neue Fälle", tests: "tests/test_letters.py -k random_invoices", fixed: "1000"}
-          - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
           - {name: "Briefvorlage (PDF lesbar, Schrift eingebettet, Logo – PNG auf das Byte, JPEG ohne Metadaten –, Beträge auf den Cent, Ränder) · feste + neue Fälle", tests: "tests/test_letters.py -k random_letters", fixed: "1000"}
           - {name: "Monats- und Jahresbericht je Bereich (PDF lesbar, jede Zahl wie Bilanz und Cashflow, Tabellen gehen auf, höchstens zwei Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k random_reports", fixed: "1000"}
           - {name: "Monats- und Jahresbericht in Datenwelten (ganzes Kontor: jede Zahl, jede Frist wie auf den Seiten) · feste + neue Fälle", tests: "tests/test_area_report.py -k data_worlds", fixed: "0"}
           - {name: "Mieterhöhung nach Index (Miete auf den Cent wie nachgerechnet, Fristen § 557b BGB, nie mehr als der Index erlaubt, PDF lesbar) · feste + neue Fälle", tests: "tests/test_letters.py -k random_index_letters", fixed: "1000"}
-          - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
           - {name: "Mietrückstand (Zahlungserinnerung und Mahnung: fällig und Frist, passende Zahlungen, Stufen, Zinsen auf den Cent, PDF lesbar) · feste + neue Fälle", tests: "tests/test_arrears.py -k random_reminders", fixed: "1000"}
           - {name: "Mietrückstand (nie erinnert, was gezahlt ist: jeder Text, Zahltag, Kontowechsel, erst später bekannte Konten; Verirrtes vorher gezeigt) · feste + neue Fälle", tests: "tests/test_arrears.py -k random_paid_rents", fixed: "1000"}
           - {name: "Buchhaltungsdateien: Summen- und Saldenlisten (CSV, Excel, PDF; verlesene Zahlen, ohne Seite, Summen) · feste + neue Fälle", tests: "tests/test_accounting.py -k random_trial_balances", fixed: "1000"}
@@ -122,38 +95,66 @@ jobs:
           - {name: "Kennzahlen je Gesellschaft (SuSa und BWA gemischt: Neutrales jedes Monats einmal oder gar nicht) · feste + neue Fälle", tests: "tests/test_figures.py -k random_neutral", fixed: "1000"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen, Konten um null, sehr viele Bereiche) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
-          - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}
-          - {name: "Große Datenmengen (Rechenschritte wachsen höchstens wie die Daten: Abgleich, Bericht, Kategorisieren, jede Anfrage) · feste + neue Fälle", tests: "tests/test_growth.py -k random_growth", fixed: "3", minutes: "60"}
-          - {name: "Große Welt benutzt (100.000 Umsätze: Salden, Suchen, jede Anfrage, nichts Veraltetes nach Änderungen, jede Seite in Chrome) · feste + neue Fälle", tests: "tests/test_growth.py -k random_large_world", fixed: "1", browsers: true, minutes: "45"}
-          - {name: "Tilgung zu Zahlung (von Hand gebucht: so viele Paare wie möglich, nie doppelt gebucht, gegen Durchprobieren) · feste + neue Fälle", tests: "tests/test_rules.py -k random_payments_and_bookings", fixed: "1000", minutes: "5"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "0"}
-          - {name: "Gutschriften zu Überweisungen (Kontenspiegel: welche Gutschrift zu welcher Zahlung, Vollsuche) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_credits", fixed: "1000", minutes: "30"}
-          - {name: "Gutschriften mit bekannter Wahrheit (Kontenspiegel: ohne Rückfrage nie im falschen Monat, sonst fragen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_truth", fixed: "1000", minutes: "30"}
-          - {name: "Gutschriften mit bekannter Wahrheit, vorsichtig (Kontenspiegel mit zu vielen Erklärungen, erzwungen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_cautious_transfer_truth", fixed: "1000", minutes: "20"}
-          - {name: "Gutschriften mit bekannter Wahrheit, Zahlung ohne IBAN (Gutschrift vom Zahler, ohne IBAN, von fremder Bank oder anderem eigenen Konto) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_wide_transfer_truth", fixed: "1000", minutes: "15"}
-          - {name: "Gutschriften mit bekannter Wahrheit, Zahlung ohne IBAN, vorsichtig (zu viele Erklärungen, erzwungen; auch Tage, die nicht zusammenpassen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_wide_cautious_transfer_truth", fixed: "1000", minutes: "15"}
-          - {name: "Spiegelwelten gegen Durchprobieren (Kontenspiegel: Tage, Rückfrage, gebuchte Welt) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_mirror_worlds", fixed: "1000", minutes: "20"}
-          - {name: "Firmenwerte (EBITDA × Vielfaches, Substanzwert, Bereinigungen, zwei Stufen: jeder Tag gegen eine zweite Rechnung) · feste + neue Fälle", tests: "tests/test_valuation.py -k random_company_values", fixed: "1000", minutes: "20"}
-          - {name: "Firmenwerte im Monatstakt (Abrufe mit Verzug, spätere Kategorien, vollautomatisch über Monate) · feste + neue Fälle", tests: "tests/test_valuation.py -k random_monthly_checks", fixed: "1000", minutes: "20"}
           - {name: "Gegenbuchungen (Überweisungen zwischen Giro und Kontokorrent, Regel auf beiden Seiten, Freigabe in beliebiger Folge) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_counter_worlds", fixed: "1000"}
           - {name: "Gegenbuchungen des Partners (Einlagen und Entnahmen von zwei IBANs, fremde Zahlungen dazwischen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_partner_worlds", fixed: "1000"}
           - {name: "Bearbeitungsfolgen (zuordnen, Regeln, Planung, Belege, Immobilien, Einstellungen, vom iPhone, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
           - {name: "Einstellungen 1 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "1/3"}
           - {name: "Einstellungen 2 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "2/3"}
           - {name: "Einstellungen 3 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "3/3"}
+          - {name: "Datenwelten · Zahlen, Anfragen, Assistent · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Figures", fixed: "0"}
+          - {name: "Einrichtung (Zufallswege durch alle Schritte, Mac und iPhone, MoneyMoney zu, neue Konten) · feste + neue Fälle", tests: "tests/test_setup.py -k random_ways", fixed: "20", browsers: true, minutes: "60", cores: "1"}
           - {name: "Was die Seiten speichern 1 (Immobilien mit Kalkulation, Mietverträgen, Register und Nebenkosten, Belege, Zugang, Sicherung: jeder Wert jeder Angabe, eine Hälfte) · feste + neue Fälle", tests: "tests/test_settings_values.py -k each_value", fixed: "0", shard: "1/2", minutes: "150"}
           - {name: "Was die Seiten speichern 2 (Immobilien mit Kalkulation, Mietverträgen, Register und Nebenkosten, Belege, Zugang, Sicherung: jeder Wert jeder Angabe, eine Hälfte) · feste + neue Fälle", tests: "tests/test_settings_values.py -k each_value", fixed: "0", shard: "2/2", minutes: "150"}
-          - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true}
-          - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true}
-          - {name: "Einrichtung (Zufallswege durch alle Schritte, Mac und iPhone, MoneyMoney zu, neue Konten) · feste + neue Fälle", tests: "tests/test_setup.py -k random_ways", fixed: "20", browsers: true, minutes: "60"}
-          - {name: "Anmeldung vom iPhone (Face ID von selbst, Sperren, App-Wechsel, Abbrechen, Symbol) · feste + neue Fälle", tests: "tests/test_passkeys.py -k sign_in_paths", fixed: "100", browsers: true, minutes: "30"}
-          - {name: "Sperren während der Anmeldung (jede ihrer Anfragen, Sprache, Mac und iPhone) · feste + neue Fälle", tests: "tests/test_passkeys.py -k random_lock_while_signing_in", fixed: "200", browsers: true, minutes: "15"}
-          - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100"}
-          - {name: "Datenwelten · Zahlen, Anfragen, Assistent · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Figures", fixed: "0"}
-          - {name: "llama.cpp-Fassungen (welche der Assistent lädt) · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Releases", fixed: "0", minutes: "10"}
+          - {name: "Große Welt benutzt (100.000 Umsätze: Salden, Suchen, jede Anfrage, nichts Veraltetes nach Änderungen, jede Seite in Chrome) · feste + neue Fälle", tests: "tests/test_growth.py -k random_large_world", fixed: "1", browsers: true, minutes: "45", cores: "1"}
+          - {name: "Anmeldung vom iPhone (Face ID von selbst, Sperren, App-Wechsel, Abbrechen, Symbol) · feste + neue Fälle", tests: "tests/test_passkeys.py -k sign_in_paths", fixed: "100", browsers: true, minutes: "30", cores: "1"}
+          - {name: "Laufender Monat als Plan (gebucht und noch erwartet, Tag für Tag) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans_follow", fixed: "1000", minutes: "60"}
+          - {name: "Planung vermieteter Immobilien mit Umsatzsteuer (Sätze, Zahlung ans Finanzamt je Monat oder Quartal, zweite Immobilie) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_lettings_with_vat", fixed: "1000", minutes: "60"}
+          - {name: "Immobilienkalkulation (AfA, Darlehen, Verkauf, Rendite) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_calculations", fixed: "1000", minutes: "60"}
+          - {name: "Anlage V (Zeilen je Objekt, Miete nach Mietvertrag, Hausgeld, § 82b, Umsatzsteuer, Anteile) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_rental_forms", fixed: "1000", minutes: "60"}
+          - {name: "Große Datenmengen (Rechenschritte wachsen höchstens wie die Daten: Abgleich, Bericht, Kategorisieren, jede Anfrage) · feste + neue Fälle", tests: "tests/test_growth.py -k random_growth", fixed: "3", minutes: "60"}
+          - {name: "Sperren während der Anmeldung (jede ihrer Anfragen, Sprache, Mac und iPhone) · feste + neue Fälle", tests: "tests/test_passkeys.py -k random_lock_while_signing_in", fixed: "200", browsers: true, minutes: "15", cores: "1"}
+          - {name: "Abruf in MoneyMoney (Konten in zufälliger Reihenfolge, Änderung während des Lesens) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_fetches", fixed: "1000", minutes: "30"}
+          - {name: "Nachrichten während einer Antwort des Assistenten · feste + neue Fälle", tests: "tests/test_assistant.py -k random_meanwhile", fixed: "100", minutes: "30"}
+          - {name: "Modell laden (Abbruch, Fortsetzen, Quelle weg, Bildteil) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_downloads", fixed: "1000", minutes: "30"}
+          - {name: "Gesellschafter durch das Jahr (Anteile an einem Tag gewechselt, AfA nach Monaten, Anlage V, auf den Cent) · feste + neue Fälle", tests: "tests/test_partners.py -k random_partner_years", fixed: "1000", minutes: "30"}
+          - {name: "Ausschüttung an die Gesellschafter (nie mehr als verfügbar, jeder fehlende Cent Steuer genannt, Entnahmen, Rücklage) · feste + neue Fälle", tests: "tests/test_distributions.py -k random_distributions", fixed: "1000", minutes: "30"}
+          - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}
+          - {name: "Gutschriften zu Überweisungen (Kontenspiegel: welche Gutschrift zu welcher Zahlung, Vollsuche) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_credits", fixed: "1000", minutes: "30"}
+          - {name: "Gutschriften mit bekannter Wahrheit (Kontenspiegel: ohne Rückfrage nie im falschen Monat, sonst fragen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_truth", fixed: "1000", minutes: "30"}
+          - {name: "Vorsteuer aus der E-Rechnung (mehrere Sätze, Gutschrift, Teilzahlung, Skonto, Anzahlung) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_einvoice_input_tax", fixed: "1000", minutes: "20"}
+          - {name: "E-Rechnungen mit Anzahlungen (vorher, am Tag danach, in Teilen gezahlt: nie mehr als ausgewiesen) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_advances", fixed: "1000", minutes: "20"}
+          - {name: "Umsatzsteuer: Miete um den Jahreswechsel (früh oder spät gezahlt, jede Zahlung in genau einem Jahr) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_sales_paid", fixed: "1000", minutes: "20"}
+          - {name: "Umsatzsteuer aus Mietverträgen neben E-Rechnungen (keine Kennzahl der einen Seite ändert die der anderen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside_electronic", fixed: "1000", minutes: "20"}
+          - {name: "Umsatzsteuer aus Mietverträgen neben Mahnungen (Verzugszinsen und Mahnkosten sind Schadenersatz, kein Umsatz) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside_reminders", fixed: "1000", minutes: "20"}
+          - {name: "MoneyMoneys Antwort schnell gelesen (dasselbe wie plistlib, auch Beschädigtes) · feste + neue Fälle", tests: "tests/test_mm_plist.py -k random_answers", fixed: "1000", minutes: "20"}
+          - {name: "E-Rechnungen (CII, UBL: erzeugt und auf den Cent zurückgelesen) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_read_back", fixed: "1000", minutes: "20"}
+          - {name: "E-Rechnung findet ihren Umsatz (Betrag, Skonto, IBAN, Nummer im Zweck) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_find", fixed: "1000", minutes: "20"}
+          - {name: "E-Rechnungen mit falschem Betrag (nie still verwendet) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_wrong_amounts", fixed: "1000", minutes: "20"}
+          - {name: "Zahlungen, die auffallen (gestiegen, doppelt, ausgeblieben, ungewöhnlich hoch – sonst nichts) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_payments", fixed: "1000", minutes: "20"}
+          - {name: "E-Rechnung (XML nach EN 16931 in der PDF: Reihenfolge, Summen auf den Cent, Texte wie im Brief) · feste + neue Fälle", tests: "tests/test_letters.py -k random_e_invoices", fixed: "1000", minutes: "20"}
+          - {name: "Schnellsuche (Umsätze und Belege: jede Suche wie auf ihrer Seite, Tippfehler) · feste + neue Fälle", tests: "tests/test_quick_find.py -k random_queries", fixed: "1000", minutes: "20"}
+          - {name: "Gutschriften mit bekannter Wahrheit, vorsichtig (Kontenspiegel mit zu vielen Erklärungen, erzwungen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_cautious_transfer_truth", fixed: "1000", minutes: "20"}
+          - {name: "Spiegelwelten gegen Durchprobieren (Kontenspiegel: Tage, Rückfrage, gebuchte Welt) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_mirror_worlds", fixed: "1000", minutes: "20"}
+          - {name: "Firmenwerte (EBITDA × Vielfaches, Substanzwert, Bereinigungen, zwei Stufen: jeder Tag gegen eine zweite Rechnung) · feste + neue Fälle", tests: "tests/test_valuation.py -k random_company_values", fixed: "1000", minutes: "20"}
+          - {name: "Firmenwerte im Monatstakt (Abrufe mit Verzug, spätere Kategorien, vollautomatisch über Monate) · feste + neue Fälle", tests: "tests/test_valuation.py -k random_monthly_checks", fixed: "1000", minutes: "20"}
           - {name: "Gehärtete Programme (Start mit gehärtetem Zwilling und Rückfall, Stufen der Ausnahmen) · feste + neue Fälle", tests: "tests/test_harden.py -k random_hardening", fixed: "1000", minutes: "20"}
-          - {name: "Datenwelten · Seiten in Chrome · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Pages", fixed: "0", browsers: true, minutes: "150"}
+          - {name: "Gutschriften mit bekannter Wahrheit, Zahlung ohne IBAN (Gutschrift vom Zahler, ohne IBAN, von fremder Bank oder anderem eigenen Konto) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_wide_transfer_truth", fixed: "1000", minutes: "15"}
+          - {name: "Gutschriften mit bekannter Wahrheit, Zahlung ohne IBAN, vorsichtig (zu viele Erklärungen, erzwungen; auch Tage, die nicht zusammenpassen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_wide_cautious_transfer_truth", fixed: "1000", minutes: "15"}
+          - {name: "Hängendes Modell (wie lange es still sein darf, schnelle und langsame Macs) · feste + neue Fälle", tests: "tests/test_assistant.py -k random_silences", fixed: "1000", minutes: "10"}
+          - {name: "Formular der Voranmeldung aus dem PDF des BMF (andere Zeilen, Seiten, fehlende Kennzahl) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_of_the_return", fixed: "1000", minutes: "10"}
+          - {name: "Anlage unter dem Ast einer Investition (Immobilie, Beteiligung, eigene Wahl geht vor) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_investment_branches", fixed: "1000", minutes: "10"}
+          - {name: "Kategorieregeln (nur Leeres, jeden Umsatz höchstens einmal, ruhen, widersprechen, zurückgenommen) · feste + neue Fälle", tests: "tests/test_category_rules.py -k random_worlds_of_rules", fixed: "1000", minutes: "10"}
+          - {name: "E-Rechnungen selbst verknüpft (nur sicher, nie bei zweien, gelöst bleibt gelöst) · feste + neue Fälle", tests: "tests/test_receipt_rules.py -k random_folders", fixed: "1000", minutes: "10"}
+          - {name: "Eingeschleuste Befehle (ein Modell, das jedem gehorcht: ohne Klick ändert sich nichts, nichts geht nach außen) · feste + neue Fälle", tests: "tests/test_planted.py -k any_calls", fixed: "300", minutes: "10"}
+          - {name: "llama.cpp-Fassungen (welche der Assistent lädt) · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Releases", fixed: "0", minutes: "10"}
+          - {name: "Beispielfragen der Demo (jede Zahl gegen den Bericht) · zufällige Tage", tests: "tests/test_examples.py -k random_days", fixed: "1", minutes: "5"}
+          - {name: "Sicherheitslage (Fehlversuche, Sicherung, FileVault, unbenutztes iPhone) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_safety", fixed: "1000", minutes: "5"}
+          - {name: "Kontostände aus Tabellen (jede Form, Schreibweise, Notizspalte: genau gelesen oder abgelehnt, nie falsch) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_tables", fixed: "1000", minutes: "5"}
+          - {name: "Kontoauszüge Buchung für Buchung (mehrere Stände je Tag, älteste oder neueste zuerst: der letzte des Monats zählt) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_accounts_by_the_day", fixed: "1000", minutes: "5"}
+          - {name: "Aktionsprotokoll (Zufallsfolgen: jede Aktion genau einmal, Summen auf den Cent) · feste + neue Fälle", tests: "tests/test_journal.py -k adds_up", fixed: "400", minutes: "5"}
+          - {name: "Tilgung zu Zahlung (von Hand gebucht: so viele Paare wie möglich, nie doppelt gebucht, gegen Durchprobieren) · feste + neue Fälle", tests: "tests/test_rules.py -k random_payments_and_bookings", fixed: "1000", minutes: "5"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2          # v10.3.3
@@ -175,11 +176,12 @@ jobs:
           KONTOR_ATTACK_SEEDS: ${{ matrix.fixed }}
           KONTOR_GROWTH_SEEDS: ${{ matrix.fixed }}
           KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' and the forms' night: each job its share
-          KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # the data worlds' pages: their fixed worlds in every view first (~20 min)
+          KONTOR_CORES: ${{ matrix.cores || '4' }}
+          KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # on one core; on four a third of it (all_cores.py). The data worlds' pages: their fixed worlds in every view first (~20 min)
           # the jobs with browsers: one that does not start is an error (tests/conftest.py, test_clickpaths.py) -- never a
           # night that walks Chromium alone, or not at all, and reads green
           KONTOR_BROWSERS: ${{ matrix.browsers && 'chromium,webkit' || '' }}
           TZ: Europe/Berlin
         run: |
           echo "### ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
-          python -m pytest -q -rs ${{ matrix.tests }}
+          python .github/all_cores.py ${{ matrix.tests }}

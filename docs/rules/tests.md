@@ -4,7 +4,7 @@ Teil von `CLAUDE.md` (Aufbau). Neue Testdatei oder neuer Prüfbereich: hier eint
 
 ## Wo was läuft
 Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` je Version in wenigen Minuten,
-`nightly.yml` jede Nacht (GitHubs Zeitplan, 3:05 deutscher Zeit) stundenlang mit vielen Zufallsfällen. `test_workflows` hält beide fest (`PushJobs`, `NightJobs`, `Night`).
+`nightly.yml` jede Nacht (GitHubs Zeitplan, 3:05 deutscher Zeit) stundenlang mit vielen Zufallsfällen. `test_workflows` hält beide fest (`PushJobs`, `NightJobs`, `Night`). Ein dritter Workflow (`branches.yml`) prüft nichts: er löscht fertige Zweige der Chats (`docs/rules/parallel.md`; `test_workflows.Branches`).
 - **GitHub, jeder Push** (`.github/workflows/tests.yml`, rund 10 min, für kleine und große Versionen gleich): Linux mit Kontors
   eigenem Python, Chrome und Safari-Engine, in sechs Teilen nebeneinander – Seiten (`test_e2e`); Rundgang (`test_tour`);
   Datenwelten und Rechnen mit je Push 12 festen Zufallsfällen; Assistent und Gedächtnis; Updates, eigenes Python, PDF-Tabellen;
@@ -35,9 +35,13 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   startet ihn unter Last aber später oder lässt ihn aus (hier bis zu 9 h, Nov. 2026) – daran ändert keine Einstellung etwas; das
   ist hingenommen. Fehlt eine Nacht (über 36 h kein Lauf), meldet es das Lagebild („Nachtlauf fehlt“). `test_workflows.Night`
   hält Zeitplan, Zeitzone und den Start von Hand fest.
-  Der Nachtlauf: auf dem neuesten `main` die 1000 festen und so viele neue Zufallsfälle, wie in ~3 h je Job passen, höchstens 11 Jobs
-  nebeneinander (`max-parallel`: GitHub gibt dem Repo 20 Rechner zugleich und startet den Nachtlauf oft nachmittags – 9 bleiben für
-  die Tests jeder Version; der Lauf dauert dafür ~6 h, Umfang und Minuten bleiben; `test_workflows.NightJobs`); dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
+  Der Nachtlauf: auf dem neuesten `main` die 1000 festen und so viele neue Zufallsfälle, wie in ~3 h Rechenzeit je Job passen. Er dauert
+  rund 5 h: höchstens 18 Jobs nebeneinander (`max-parallel`: GitHub gibt dem Repo 20 Rechner zugleich – 2 bleiben für die Tests
+  einer Version, die übrigen davon warten, bis der nächste Job endet), die längsten zuerst, und jeder Job auf allen vier Kernen
+  (`.github/all_cores.py`: derselbe Zufallstest viermal zugleich, jeder mit seinem Teil der festen und gefundenen und mit eigenen
+  neuen Fällen – `KONTOR_FUZZ_PART`, `fixtures.fuzz_seeds`; `minutes` gilt für einen Kern, auf vier gut ein Drittel davon). Feste Listen in einem
+  Zufallstest teilt `fixtures.share`. Allein auf seinem Rechner (`cores: "1"`) läuft nur, was mit Wartezeiten prüft: Browser und
+  Angriffe. `test_workflows.NightJobs` und `AllCores` halten es fest. Dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
   Safari-Engine – nur nachts, je Push kosteten drei 4 min) und Bearbeitungsfolgen (`tests/test_sequences.py`, 20 feste mit je 60
   Schritten und neue; je Push 3 kurze) und jeder Wert jeder Einstellung (`tests/test_settings_values.py`, drei Jobs zu je einem
   Drittel, danach neue Welten; je Push 30 Werte) und jeder Wert, den die Seiten selbst speichern (dort `EveryForm`, zwei Jobs, danach

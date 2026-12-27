@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.441 (2026-12-27 12:35)
+- Entwicklung: Nachtlauf schneller, rund 5 statt 18 Stunden
+- Entwicklung: fertige Claude-Zweige löscht GitHub selbst
+
 ## 3.18.440 (2026-12-27 10:48)
 - Gesamtprüfung vor 3.19.0: Entwicklung: Zufallstest der Zahlungserinnerungen berichtigt: kam über ein Jahr lang keine Miete, nennt Kontor mit Absicht jedes Konto, dessen Buchungen es erst seit Kurzem kennt; gefundener Fall fest aufgenommen
 

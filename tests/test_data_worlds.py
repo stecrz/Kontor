@@ -2749,7 +2749,7 @@ class Figures(unittest.TestCase):
             run.close()
 
     def test_fixed_worlds(self):
-        for name in D.FIXED:
+        for name in F.share(D.FIXED):
             w = D.World(name)
             with self.subTest(world=name):
                 try:

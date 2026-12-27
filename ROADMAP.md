@@ -1421,7 +1421,8 @@ anhängen – nie löschen.
   startet ihn 13–15 h zu spät, also nachmittags, und er belegte rund 4 h alle 20 Rechner, die GitHub dem Repo gleichzeitig gibt – die
   Tests jeder Version warteten so lange (am 14.12. zehn Versionen über 2 h). Jetzt höchstens 11 Jobs gleichzeitig (`max-parallel`),
   9 bleiben für die Tests einer Version. Vorgeschlagen war dazu 140 statt 170 min je Zufallsjob, damit er unter 5 h bleibt – abgelehnt:
-  nichts am Umfang kürzen, kein Minutenlimit; dass er länger dauert (rund 6 h), ist ihm recht. (umgesetzt in 3.18.112)
+  nichts am Umfang kürzen, kein Minutenlimit; dass er länger dauert (rund 6 h), ist ihm recht. (umgesetzt in 3.18.112) – die 11 gelten
+  seit 2026-12-27 nicht mehr (siehe „Nachtlauf schneller“), der Umfang schon.
 - **Seiten-Tests auch vor dem Push** (Nutzer, 2026-12-14, zur Empfehlung aus „Parallele Chats schneller“): 18 von 25 roten Läufen
   auf GitHub waren die Browser-Tests der Seiten, die nur dort liefen – jeder kostete einen weiteren Chat eine „fix ci“-Version. Bei
   geänderter Seite laufen sie jetzt auch in `release.py` (Chromium; die Safari-Engine weiter nur auf GitHub) – nur, wenn dadurch nichts
@@ -2401,6 +2402,18 @@ anhängen – nie löschen.
     Ansehen durch das Modell genügt ein Bildschirmfoto.
   - *Denkstufen:* umgesetzt (vorgeladenes Grundpaket, vier Stufen, zweites Modell nur für „Kurz erklären“, Neu-Eingelesenes unter der Antwort);
     ob ein zweiter Platz oder Vorausraten etwas bringt, entscheidet eine Messung („Am echten Gerät prüfen“).
+
+- **Nachtlauf schneller** (Nutzer, 2026-12-27: „mehr Kerne in Github für den Nachtlauf belegen, damit es schneller geht“): Mit 112 Jobs, 11
+  Rechnern und je einem von vier Kernen dauerte er rund 18 h, und der große Sprung wartet auf einen grünen. Jetzt 18 der 20 Rechner
+  und je Job alle vier Kerne, die längsten zuerst: rund 5 h bei etwa gleich vielen Fällen. Dafür warten die Tests einer Version, die in
+  dieser Zeit erscheint, etwas länger auf freie Rechner. (umgesetzt in 3.18.441)
+
+- **Fertige Zweige löschen sich selbst** (Nutzer, 2026-12-27: „fertige Zweige sollen künftig selbst gelöscht werden. Falls das nicht geht
+  bitte keine mehr erstellen“): Seit den Zwischenständen auf GitHub (3.18.326) blieb je Chat ein geleerter Zweig liegen, zuletzt 23 –
+  löschen kann ihn keine Cloud-Sitzung (der Proxy lehnt ab). Jetzt löscht GitHub selbst, nach den Tests jeder Version und einmal am
+  Tag, jeden Zweig `claude/…`, der genau einer veröffentlichten Version entspricht; Unveröffentlichtes bleibt, und jeder Zweig mit
+  anderem Namen auch – der Nutzer legt weiter eigene an, die nie von selbst gelöscht werden. Dafür hat dieser eine Ablauf
+  Schreibrecht im Repo. (umgesetzt in 3.18.441)
 
 - **Projekt zu einem Abschluss bringen** (Nutzer, 2026-12-26): letzte Fehler beheben und alles umsetzen, was noch sinnvoll ist. Umgesetzt
   in 3.18.400 bis 3.18.423: der Fahrplan ist abgearbeitet, bis auf das, was unter „Offen“ eine Entscheidung oder einen Vordruck braucht und

@@ -12,7 +12,7 @@ import time
 import uuid as _uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
-from typing import Dict, Iterator, List
+from typing import Dict, Iterable, Iterator, List
 
 U: Dict[str, str] = {}
 
@@ -116,13 +116,21 @@ FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py
                                356002289]             # ... a page without a heading, as many columns but others: the invoice's day taken for the day due
 
 
+def share(cases: Iterable) -> list:
+    """Of the cases every run has, this process's: all of them, or -- a part of the night on all of a machine's cores
+    (.github/all_cores.py) -- every n-th (KONTOR_FUZZ_PART "i/n")."""
+    i, n = (int(x) for x in (os.environ.get("KONTOR_FUZZ_PART") or "1/1").split("/"))
+    return list(cases)[i - 1::n]
+
+
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:
     """The cases of a random test, one after the other: the fixed ones 0 .. KONTOR_FUZZ_SEEDS-1 (default 40; nightly.yml: 1000
     in its first job), those found before (FOUND), then new ones drawn anew every run from 1,000,000 on -- KONTOR_FUZZ_RANDOM of
     them, and more until KONTOR_FUZZ_MINUTES have passed since the test began (nightly.yml: as many as fit). A failure names
     its case ("seed …"); KONTOR_FUZZ_SEED=<number>[,<number>…] runs just those again. On GitHub the numbers go into the run's
     summary. (Many cases: conftest.LetGo keeps nothing of a passed one.) A slower test counts its fixed
-    cases apart (fixed_env, fixed_default) and keeps its own found ones (the click paths: KONTOR_CLICK_SEEDS, 3 by hand; only at night on GitHub)."""
+    cases apart (fixed_env, fixed_default) and keeps its own found ones (the click paths: KONTOR_CLICK_SEEDS, 3 by hand; only at night on GitHub).
+    Several processes at once (KONTOR_FUZZ_PART "i/n", share): each its own part of the fixed, the found and the new ones."""
     env = os.environ.get
     found = FOUND if found is None else found
     only = env("KONTOR_FUZZ_SEED")
@@ -131,15 +139,14 @@ def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_defau
         return
     fixed, new, n = int(env(fixed_env) or fixed_default), random.SystemRandom(), int(env("KONTOR_FUZZ_RANDOM") or 0)
     until = time.monotonic() + 60 * float(env("KONTOR_FUZZ_MINUTES") or 0)
-    done, had = 0, set()                                 # (none twice: a night draws tens of thousands -- two alike are likely, and a case may keep a folder by its number)
+    i, n_parts = (int(x) for x in (env("KONTOR_FUZZ_PART") or "1/1").split("/"))
+    known = share(dict.fromkeys(list(range(fixed)) + found))
+    done, had = 0, set(known)                            # (none twice: a night draws tens of thousands -- two alike are likely, and a case may keep a folder by its number)
     try:
-        for seed in list(range(fixed)) + found:
-            if seed not in had:
-                had.add(seed)
-                yield seed
+        yield from known
         while done < n or time.monotonic() < until:
             seed = new.randrange(10 ** 6, 10 ** 9)
-            if seed in had:
+            if seed in had or seed % n_parts != i - 1:
                 continue
             had.add(seed)
             yield seed
@@ -148,7 +155,8 @@ def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_defau
         summary = env("GITHUB_STEP_SUMMARY")
         if summary and name:
             with open(summary, "a", encoding="utf-8") as f:
-                f.write("- %s: %d feste, %d gefundene, %d neue Fälle\n" % (name, fixed, len(found), done))
+                old = sum(1 for x in known if x < fixed)
+                f.write("- %s: %d feste, %d gefundene, %d neue Fälle\n" % (name, old, len(known) - old, done))
 
 
 @contextmanager

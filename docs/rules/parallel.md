@@ -75,9 +75,11 @@ Unfertigen: veröffentlicht wird über `release.py` auf `main`, `guard.py` sperr
   liegen; ist davon nichts mehr offen, leert `--sichern` den Zweig. Aus einem anderen Arbeitsbaum: dort noch einmal `--sichern`.
 - Ein fremder Zweig `claude/…` gehört einem anderen Chat: nicht anfassen, nichts daraus übernehmen.
 
-Einen übrig gebliebenen Zweig löscht der Nutzer auf GitHub: aus der Cloud-Sitzung verbietet der Proxy das Löschen (3.17.54). Wo es
-geht (`git push origin --delete <zweig>`; die Versionsprüfung lässt das durch, `main` nie), nur, wenn `git log origin/main..origin/<zweig>`
-leer ist oder sein Inhalt nachweislich in `main` steckt.
+Kein Zweig bleibt liegen (Nutzer): GitHub löscht nach den Tests jeder Version und einmal am Tag jeden `claude/…`, dessen Dateien genau
+denen einer Version auf `main` entsprechen (`.github/workflows/branches.yml`, `.github/finished_branches.py`; der einzige Ablauf mit
+Schreibrecht, läuft nur mit dem Stand von `main`). Zweige mit anderem Namen gehören dem Nutzer und bleiben immer. Was noch nicht veröffentlicht ist, bleibt; wer danach wieder sichert, legt ihn neu an. Aus
+der Cloud-Sitzung geht es nicht: der Proxy lehnt das Löschen ab (403). Bleibt ein Zweig länger liegen, steckt etwas
+Unveröffentlichtes darin – sein Chat veröffentlicht es oder leert ihn mit `--sichern`.
 
 ## Sperren und warum
 - Geprüft wird jeder Push nach `main` an drei Stellen mit derselben Prüfung (`guard.state_check`): neuester `main` in der eigenen

@@ -193,6 +193,76 @@ def night_jobs(text):
     return jobs, limit
 
 
+def all_cores():
+    spec = importlib.util.spec_from_file_location("kontor_all_cores", os.path.join(ROOT, ".github", "all_cores.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+class AllCores(unittest.TestCase):
+    """A job of the night runs its random test on every core at once (.github/all_cores.py): no case left out or run twice,
+    about as many new ones, red as soon as one of them is, and the run's summary as if it had been one."""
+
+    def run_on(self, body, cores=3, late=1, **env):
+        d = tempfile.mkdtemp(prefix="kontor-cores-"); self.addCleanup(shutil.rmtree, d, True)
+        test, summary = os.path.join(d, "test_probe.py"), os.path.join(d, "summary.md")
+        with open(test, "w", encoding="utf-8") as f:
+            f.write("import os, sys, time, unittest\nsys.path.insert(0, %r)\nimport fixtures as F\n\nclass P(unittest.TestCase):\n"
+                    "    def test_random_probe(self):\n        got = []\n        for seed in F.fuzz_seeds('Probe', found=[7, 5000001]):\n%s"
+                    "        with open(os.path.join(%r, 'got-' + os.environ.get('KONTOR_FUZZ_PART', '1/1').replace('/', '-')), 'w') as f:\n"
+                    "            f.write(' '.join(map(str, got)))\n" % (os.path.join(ROOT, "tests"), body, d))
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("KONTOR_FUZZ", "KONTOR_CORES", "GITHUB_"))}
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import all_cores; sys.exit(all_cores.main(sys.argv[1:], %d, %r))"
+                            % (os.path.join(ROOT, ".github"), cores, late), test], capture_output=True, text=True, timeout=120, cwd=d,
+                           env=dict(clean, GITHUB_STEP_SUMMARY=summary, **{k: str(v) for k, v in env.items()}))
+        got = {}
+        for name in os.listdir(d):
+            if name.startswith("got-"):
+                with open(os.path.join(d, name)) as f:
+                    got[name[4:]] = [int(x) for x in f.read().split()]
+        with open(summary, encoding="utf-8") as f:
+            return r, got, f.read()
+
+    def test_every_case_once(self):
+        r, got, summary = self.run_on("            got.append(seed); time.sleep(0.001)\n", KONTOR_FUZZ_SEEDS=20, KONTOR_FUZZ_MINUTES=0.02)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(sorted(got), ["1-3", "2-3", "3-3"])
+        every = [x for part in got.values() for x in part]
+        self.assertEqual(sorted(x for x in every if x < 10 ** 6 or x == 5000001), sorted(list(range(20)) + [5000001]))      # (7: found, and a fixed one)
+        self.assertEqual(len(every), len(set(every)), "a case twice")
+        self.assertTrue(all(len(part) > 8 for part in got.values()), "each draws new ones")
+        self.assertEqual(summary, "- Probe: 20 feste, 1 gefundene, %d neue Fälle\n" % (len(every) - 21))
+        self.assertEqual(r.stdout.count("grün"), 3)
+
+    def test_red_in_one_is_red(self):
+        r, got, summary = self.run_on("            self.assertNotEqual(seed, 4, 'seed 4: broken')\n", KONTOR_FUZZ_SEEDS=6)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("seed 4: broken", r.stdout)
+        self.assertEqual((r.stdout.count("grün"), r.stdout.count("ROT")), (2, 1))
+        self.assertLess(r.stdout.rindex("grün"), r.stdout.index("ROT"), "the red one last: where the log is read")
+        self.assertIn("6 feste", summary)
+
+    def test_one_that_hangs_ends_red(self):
+        r, got, summary = self.run_on("            time.sleep(60 if seed == 0 else 0)\n", late=0.1, KONTOR_FUZZ_SEEDS=3)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("hängt", r.stdout)
+        self.assertEqual(sorted(got), ["2-3", "3-3"])
+
+    def test_nothing_collected_is_red_and_one_core_runs_as_before(self):
+        r, got, summary = self.run_on("            got.append(seed)\n", cores=1, KONTOR_FUZZ_SEEDS=3)
+        self.assertEqual((r.returncode, got, summary), (0, {"1-1": [0, 1, 2, 7, 5000001]}, "- Probe: 3 feste, 2 gefundene, 0 neue Fälle\n"))
+        m = all_cores()
+        self.assertNotEqual(subprocess.run([sys.executable, os.path.join(ROOT, ".github", "all_cores.py"), "-k", "nothing_like_this", os.path.join(ROOT, "tests", "test_layout_none.py")],
+                                           capture_output=True, env=dict(os.environ, KONTOR_CORES="2")).returncode, 0)
+        # the settings' share of a job, divided further: every share once
+        shares = [m.part_env({"KONTOR_SETTINGS_SHARD": "%d/3" % j, "KONTOR_FUZZ_MINUTES": "170"}, i, 4) for j in (1, 2, 3) for i in (1, 2, 3, 4)]
+        self.assertEqual([e["KONTOR_SETTINGS_SHARD"] for e, _ in shares], ["%d/12" % k for k in range(1, 13)])
+        self.assertAlmostEqual(shares[0][1], 170 / 2.8)
+        self.assertEqual(m.summed(["### x\n- A: 1 feste, 0 gefundene, 5 neue Fälle", "### x\n- A: 2 feste, 3 gefundene, 6 neue Fälle\n"]),
+                         ["- A: 3 feste, 3 gefundene, 11 neue Fälle", "### x"])
+
+
 class NightJobs(unittest.TestCase):
     """The night's jobs (nightly.yml): every random test draws new cases for the whole of KONTOR_FUZZ_MINUTES, counted from
     when that test begins. Two of them in one job take twice the time -- past the job's limit, GitHub cancels it: the cash
@@ -220,19 +290,38 @@ class NightJobs(unittest.TestCase):
     MACHINES = 20                                       # GitHub's machines at once for a public repository (macOS among them)
 
     def test_room_for_every_version_while_the_night_runs(self):
-        # GitHub starts the night 13-15 hours late, in the afternoon; with every machine its own for 4 hours, the tests of each
-        # version waited that long (ten versions over two hours, 2026-12-14). It takes at most what leaves one version's run
-        # its machines -- and keeps every case and its minutes (longer is fine: the user)
+        # with every machine its own for 4 hours, the tests of each version waited that long (ten versions over two hours,
+        # 2026-12-14): at most 11 then. But with 11 the night took 18 hours, and a big step waits for a green one: as fast as
+        # it goes (the user, 2026-12-27) -- nearly all of them, two free, and none held longer than about three hours
         with open(os.path.join(ROOT, ".github", "workflows", "nightly.yml"), encoding="utf-8") as f:
             night = f.read()
-        with open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8") as f:
-            push = jobs_of(f.read())
         at_once = re.search(r"(?m)^      max-parallel: (\d+)\b", jobs_of(night)["fuzz"])
         self.assertTrue(at_once, "the night without max-parallel takes every machine")
-        per_version = sum(len(re.findall(r'(?m)^          - name: "', body)) or 1 for body in push.values())
-        self.assertGreaterEqual(per_version, 9)
-        self.assertLessEqual(int(at_once.group(1)) + per_version, self.MACHINES)
-        self.assertGreaterEqual(int(at_once.group(1)), 8, "not so few that the night runs past a day")
+        self.assertLessEqual(int(at_once.group(1)), self.MACHINES - 2)
+        self.assertGreaterEqual(int(at_once.group(1)), 16, "the night is to be fast")
+        took = [self.minutes_of(row, night) for row in re.findall(r"(?m)^          - \{name: .*\}", night)]
+        self.assertGreater(len(took), 100)
+        self.assertEqual(took, sorted(took, reverse=True), "the longest first: one that begins last holds up the end")
+        ends = [0.0] * int(at_once.group(1))
+        for m in took:
+            ends[ends.index(min(ends))] += m + 3                     # (setting the machine up)
+        self.assertLess(max(ends) / 60, 6, "the whole night in hours")
+
+    def minutes_of(self, row, night):
+        """How long a job of the night draws new cases: its minutes, on several cores at once cut as all_cores.py does it."""
+        usual, cores = (re.search(r"matrix\.%s \|\| '(\d+)'" % x, night).group(1) for x in ("minutes", "cores"))
+        own = lambda x, else_: int((re.search(r'%s: "(\d+)"' % x, row) or [0, else_])[1])
+        n = own("cores", cores)
+        return own("minutes", usual) / (n * all_cores().WORTH if n > 1 else 1)
+
+    def test_all_cores_but_what_needs_the_machine_alone(self):
+        """Every job on the machine's four cores -- only a browser with its waiting times and the attacks run alone."""
+        with open(os.path.join(ROOT, ".github", "workflows", "nightly.yml"), encoding="utf-8") as f:
+            night = f.read()
+        self.assertRegex(night, r"(?m)^          python \.github/all_cores\.py \$\{\{ matrix\.tests \}\}$")
+        rows = re.findall(r"(?m)^          - \{name: .*\}", night)
+        self.assertEqual({r for r in rows if 'cores: "1"' in r}, {r for r in rows if "browsers: true" in r or "tests/test_attacks.py" in r})
+        self.assertEqual({x for r in rows for x in re.findall(r'cores: "(\d+)"', r)}, {"1"})
 
     def test_finds_two_in_one_job(self):
         d = tempfile.mkdtemp(prefix="kontor-night-"); self.addCleanup(shutil.rmtree, d, True)
@@ -509,7 +598,8 @@ class Browsers(unittest.TestCase):
         # the night: the jobs that install browsers (the click paths, the pages of the data worlds and of the large one, the sign-in on an added iPhone, the setup)
         self.assertIn("if: matrix.browsers", night); self.assertIn("playwright install --with-deps chromium webkit", night)
         self.assertRegex(night, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.browsers && 'chromium,webkit' \|\| '' \}\}$")
-        self.assertRegex(night, r"(?m)^          python -m pytest -q -rs ")              # what was skipped is said there too
+        self.assertRegex(night, r"(?m)^          python \.github/all_cores\.py ")          # what was skipped is said there too: pytest -q -rs in it
+        self.assertIn('"-m", "pytest", "-q", "-rs"]', read("../all_cores.py"))
         rows = re.findall(r"(?m)^\s*- \{name: .*\}\s*$", night)
         with_browsers = {re.search(r"tests: \"?(tests/\w+\.py)", r).group(1) for r in rows if "browsers: true" in r}
         with_browsers.remove("tests/test_growth.py")          # (the pages of the large world: there too)
@@ -580,6 +670,110 @@ class Browsers(unittest.TestCase):
             os.environ.pop("KONTOR_BROWSERS", None) if old is None else os.environ.update(KONTOR_BROWSERS=old)
 
 
+class Branches(unittest.TestCase):
+    """A chat's branch claude/... goes once its work is published (the user, 2026-12-27) -- .github/finished_branches.py, run by
+    GitHub (branches.yml): only what is exactly a version on main, never what is not published, never another branch."""
+
+    def git(self, where, *args):
+        r = subprocess.run(["git", "-C", where, "-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"] + list(args), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def world(self):
+        """(a clone as GitHub's run has it, the chat's clone, the repository): three versions, branches of every kind."""
+        d = tempfile.mkdtemp(prefix="kontor-branches-"); self.addCleanup(shutil.rmtree, d, True)
+        far, chat, run = (os.path.join(d, x) for x in ("far.git", "chat", "run"))
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", far], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", chat], check=True)
+        self.git(chat, "remote", "add", "origin", far)
+
+        def commit(text, subject):
+            with open(os.path.join(chat, "a.txt"), "w", encoding="utf-8") as f:
+                f.write(text)
+            self.git(chat, "add", "-A"); self.git(chat, "commit", "-q", "-m", subject)
+            return self.git(chat, "rev-parse", "HEAD")
+        commit("eins", "3.1.1: one"); self.git(chat, "branch", "zero")
+        commit("lose", "no version, slipped onto main"); loose = self.git(chat, "rev-parse", "HEAD")
+        commit("zwei", "3.1.2: two"); commit("drei", "3.1.3: three")
+        self.git(chat, "push", "-q", "origin", "main")
+        for name, work in (("claude/fertig-1", ["halb", "eins"]), ("claude/fertig.2_x", ["halb", "mehr", "drei"]), ("claude/offen", ["zwei", "unfertig"]), ("feature", ["zwei"])):
+            self.git(chat, "checkout", "-q", "-b", name, "zero")
+            for i, text in enumerate(work):
+                if text != "eins" or i:
+                    commit(text, "wip: unfinished work, not checked")
+        self.git(chat, "branch", "claude/keine-version", loose)
+        self.git(chat, "push", "-q", "origin", "--all")
+        subprocess.run(["git", "clone", "-q", far, run], check=True, capture_output=True)
+        return run, chat, far
+
+    def clean(self, run, *args):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "finished_branches.py")] + list(args), cwd=run, capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def left(self, far):
+        return sorted(self.git(far, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").splitlines())
+
+    def test_only_what_is_a_version_goes(self):
+        run, chat, far = self.world()
+        every = ["claude/fertig-1", "claude/fertig.2_x", "claude/keine-version", "claude/offen", "feature", "main", "zero"]
+        code, said = self.clean(run, "--nur-zeigen")
+        self.assertEqual((code, self.left(far)), (0, every), said)
+        tip = self.git(far, "rev-parse", "main")
+        code, said = self.clean(run)
+        self.assertEqual((code, self.left(far)), (0, ["claude/keine-version", "claude/offen", "feature", "main", "zero"]), said)
+        self.assertEqual(self.git(far, "rev-parse", "main"), tip)
+        self.assertIn("bleibt, noch nicht veröffentlicht: claude/offen", said); self.assertIn("2 fertig, 2 offen", said)
+
+    def test_saved_again_in_between_stays(self):
+        run, chat, far = self.world()
+        self.git(chat, "checkout", "-q", "claude/fertig-1")
+        with open(os.path.join(chat, "a.txt"), "w", encoding="utf-8") as f:
+            f.write("neue Arbeit")
+        self.git(chat, "commit", "-q", "-am", "wip: unfinished work, not checked"); self.git(chat, "push", "-q", "origin", "claude/fertig-1")
+        self.git(chat, "push", "-q", "origin", "--delete", "claude/fertig.2_x")          # (and one the user deleted by hand)
+        code, said = self.clean(run)
+        self.assertEqual(code, 0, said)
+        self.assertIn("claude/fertig-1", self.left(far)); self.assertEqual(self.git(far, "show", "claude/fertig-1:a.txt"), "neue Arbeit")
+        self.assertIn("bleibt, inzwischen geändert: claude/fertig-1", said)
+
+    def test_refused_is_red_and_without_versions_nothing_goes(self):
+        run, chat, far = self.world()
+        self.git(far, "config", "receive.denyDeletes", "true")
+        code, said = self.clean(run)
+        self.assertEqual(code, 1, said); self.assertIn("::error::", said); self.assertIn("claude/fertig-1", self.left(far))
+        self.git(far, "config", "receive.denyDeletes", "false")
+        self.git(run, "update-ref", "refs/remotes/origin/main", self.git(run, "commit-tree", "-m", "kein Betreff einer Version", self.git(run, "rev-parse", "HEAD^{tree}")))
+        before = self.left(far)
+        code, said = self.clean(run)
+        self.assertNotEqual(code, 0); self.assertEqual(self.left(far), before)
+
+    def test_only_this_workflow_may_write_and_it_runs_what_is_on_main(self):
+        texts = {}
+        for f in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")):
+            with open(f, encoding="utf-8") as fh:
+                texts[os.path.basename(f)] = re.sub(r"(?m)^\s*#.*\n", "", fh.read())
+        for n in ("tests.yml", "nightly.yml"):              # (what they are given may only read)
+            self.assertEqual(re.findall(r"(?m)^ *permissions:.*\n(?: +[\w-]+: \w+\n)*", texts[n]), ["permissions:\n  contents: read\n"], n)
+        self.assertEqual([n for n, t in sorted(texts.items()) if re.search(r"(?m)^ *[\w-]+: *write(-all)?\b", t)], ["branches.yml"])
+        mine = texts["branches.yml"]
+        self.assertEqual(re.findall(r"(?m)^\s+[\w-]+: write\b.*$", mine), ["      contents: write"])
+        self.assertRegex(mine, r"(?m)^permissions: \{\}$")
+        starts = re.search(r"(?ms)^on:\n(.*?)^\S", mine).group(1)
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", starts), ["workflow_run", "schedule", "workflow_dispatch"])         # (never push, pull_request: those run a branch's own file)
+        self.assertIn('workflows: ["%s"]' % re.search(r"(?m)^name: (.+)$", texts["tests.yml"]).group(1), starts)
+        self.assertEqual(schedule(mine), [{"cron": "40 2 * * *", "timezone": "Europe/Berlin"}])
+        steps = re.search(r"(?ms)^    steps:\n(.*)", mine).group(1)
+        self.assertEqual(re.findall(r"(?m)^      - (.*?)(?:@\w+\s+#.*)?$", steps), ["uses: actions/checkout", "run: python3 .github/finished_branches.py"])
+        self.assertRegex(steps, r"(?m)^          ref: main$"); self.assertRegex(steps, r"(?m)^          fetch-depth: 0\b")
+
+    def test_a_chat_goes_on_after_its_branch_is_gone(self):
+        # the names are those release.py saves under, and to it a branch that is gone is simply one not saved yet
+        with open(os.path.join(ROOT, ".claude", "tools", "release.py"), encoding="utf-8") as f:
+            saves = f.read()
+        with open(os.path.join(ROOT, ".github", "finished_branches.py"), encoding="utf-8") as f:
+            self.assertEqual(re.search(r'WIP_BRANCH = re\.compile\((.*)\)', saves).group(1), re.search(r'OURS = re\.compile\((\S+)\)', f.read()).group(1))
+
+
 def schedule(text):
     """[{key: value}] of the entries under `on: schedule:`, values unquoted."""
     m = re.search(r"^  schedule:[^\n]*\n((?:(?:    | *#)[^\n]*\n)+)", text, re.M)
@@ -602,7 +796,7 @@ class Night(unittest.TestCase):
 
     def test_at_three_german_time_and_by_hand(self):
         self.assertEqual(sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))),
-                         ["nightly.yml", "tests.yml"], "two kinds of tests (the user, 2026-11-27): every version, every night")
+                         ["branches.yml", "nightly.yml", "tests.yml"], "two kinds of tests (the user, 2026-11-27): every version, every night; the third tests nothing (Branches)")
         self.assertFalse(os.path.exists(os.path.join(ROOT, ".github", "nightly.py")), "no wake-up of our own")
         with open(os.path.join(ROOT, ".github", "workflows", "nightly.yml"), encoding="utf-8") as f:
             text = f.read()

@@ -84,7 +84,7 @@ Rückfrage (Skill `major`), erste nie. Den Mac aktualisiert der Nutzer selbst �
 Mehrere Chats arbeiten gleichzeitig, jeder in seinem Klon, abgestimmt nur über GitHub, ein Commit je Version direkt auf `main`
 (keine Zweige). Auf den Zweig `claude/…`, den die Cloud-Sitzung zum Pushen vorgibt, kommt nur der eigene, ungeprüfte Zwischenstand,
 nur mit `release.py --sichern` (prüft auf Persönliches; der Guard sperrt jeden Push von Hand dorthin) – im Abschluss nicht erwähnen
-(der Nutzer weiß es). Einzelheiten: `docs/rules/parallel.md`.
+(der Nutzer weiß es); ist alles daraus veröffentlicht, löscht GitHub ihn von selbst (`branches.yml`). Einzelheiten: `docs/rules/parallel.md`.
 - **Zwischenstände sichern**: vor jeder längeren Prüfung und wenn ein Teil steht, `release.py --sichern` – das Nutzungslimit kann
   jederzeit erreicht sein, der Container verschwindet. Bei Arbeit über mehrere Versionen dazu eine stündliche geplante Aufgabe in den
   eigenen Chat, die dort weitermacht, wo er stand (löschen, sobald nichts mehr offen ist).

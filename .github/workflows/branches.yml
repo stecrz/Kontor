@@ -1,0 +1,33 @@
+name: Zweige aufräumen
+
+# no tests: deletes the branches claude/... whose work is published (the user, 2026-12-27: no branch is left behind) -- what
+# counts as finished: .github/finished_branches.py. After every version's tests (by then release.py has made the chat's branch
+# equal main) and once a day. Only these three starts: each takes this file and the script from main, never from a branch, and
+# nothing foreign runs beside them -- it is the only workflow that may write to the repository.
+on:
+  workflow_run:
+    workflows: ["Tests"]
+    types: [completed]
+  schedule:
+    - cron: "40 2 * * *"
+      timezone: "Europe/Berlin"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: branches
+
+jobs:
+  branches:
+    name: Fertige Zweige löschen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0                  # the whole history and every branch
+      - run: python3 .github/finished_branches.py
