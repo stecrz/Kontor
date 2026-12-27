@@ -38,7 +38,7 @@ def book(sheets, shared=None, styles=None, date1904=False, extra_rels="", parts=
                                                '<numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts><cellXfs count="7">'
                                                '<xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="9"/><xf numFmtId="165"/><xf numFmtId="20"/><xf numFmtId="22"/></cellXfs></styleSheet>' % M))
         for i, (_, xml, _) in enumerate(sheets):
-            z.writestr("xl/worksheets/sheet%d.xml" % (i + 1), '<?xml version="1.0"?><worksheet %s>%s</worksheet>' % (M, xml))
+            z.writestr("xl/worksheets/sheet%d.xml" % (i + 1), ('<?xml version="1.0"?><worksheet %s>%s</worksheet>' % (M, xml)).encode("utf-8", "surrogatepass"))          # (half a character, by an attack)
         for k, v in (parts or {}).items():
             z.writestr(k, v)
     return out.getvalue()

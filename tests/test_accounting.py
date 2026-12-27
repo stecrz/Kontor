@@ -699,7 +699,8 @@ class Statements(unittest.TestCase):
         values = lambda r: [v for e in r["lines"] for v in e["v"] if v is not None]
         for head, rest in (("Konto;Bezeichnung;Soll EUR 31.12.2026 Haben EUR 31.12.2026;Soll EUR 31.12.2025 Haben EUR 31.12.2025", ("60,00", "70,00", "10,00")),
                            ("Konto;Bezeichnung;Soll Haben;", ("",) * 3), ("Konto;Bezeichnung;H S;", ("",) * 3), ("Konto;Bezeichnung;H 31.12.2026 S 31.12.2026;", ("",) * 3),
-                           (";;Konto Bezeichnung Soll 31.12.2026 Haben 31.12.2026;", ("60,00", "70,00", "10,00"))):
+                           (";;Konto Bezeichnung Soll 31.12.2026 Haben 31.12.2026;", ("60,00", "70,00", "10,00")),
+                           ("Buchhaltung;Konto Bezeichnung 31.12.2026 Soll EUR 31.12.2026 Haben EUR;;", ("",) * 3)):          # (all of them above the names)
             r = A.read(csv(top + head + "\n" + two % rest), "x.csv")
             self.assertEqual((values(r), bool(r.get("left"))), ([], True), head)
         for head, first, second in (("Soll/Haben 31.12.2026", "5.000,00 S", "3.000,00 H"), ("Saldo S/H", "5.000,00", "-3.000,00"), ("Soll/Haben", "5.000,00", "-3.000,00")):

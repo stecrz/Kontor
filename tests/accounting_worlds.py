@@ -564,7 +564,7 @@ def _said(cell, **how) -> str:
 
 def as_csv(rows, delimiter: str = ";", encoding: str = "cp1252", **how) -> bytes:
     field = lambda s: '"%s"' % s if delimiter in s else s
-    return "\r\n".join(delimiter.join(field(_said(c, **how)) for c in row) for row in rows).encode(encoding)
+    return "\r\n".join(delimiter.join(field(_said(c, **how)) for c in row) for row in rows).encode(encoding, "surrogatepass" if encoding.startswith("utf") else "strict")          # (half a character, by an attack: bytes nobody can read)
 
 
 def as_excel(rows, numbers: bool = True) -> bytes:

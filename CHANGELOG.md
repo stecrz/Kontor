@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.437 (2026-12-27 06:08)
+- Gesamtprüfung vor 3.19.0: Wertenachweis aus einer PDF – stehen alle Überschriften in einer Zelle und ist die Spalte Soll leer, fragt Kontor nach; bisher galten die Beträge im Haben als Soll
+- Gesamtprüfung vor 3.19.0: Entwicklung: Zufallstests berichtigt, wo sie selbst falsch lagen (Sondertilgung in Höhe der Rate kurz vor deren Tag am Wochenende, Abruftag der Konten in Welten nach 2026, Dateien mit halben Zeichen); gefundene Fälle fest aufgenommen
+
 ## 3.18.436 (2026-12-27 03:37)
 - Gesamtprüfung vor 3.19.0: Offene Posten aus einer PDF – läuft der Saldo je Kunde fort, zählt immer der einzelne Betrag, auch auf einer kurzen Folgeseite oder wenn in der Datei Datum und Betrag ineinanderlaufen; bisher konnte dort der aufgelaufene Saldo als offener Betrag gelten
 - Gesamtprüfung vor 3.19.0: Offene Posten aus einer PDF – sind die Spalten einer Folgeseite verschoben, fragt Kontor nach, statt das Rechnungsdatum als Fälligkeit zu nehmen

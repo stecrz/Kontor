@@ -94,6 +94,8 @@ FOUND += [11334339,                    # ... (state of safety): a right password
           61, 124, 190, 230, 251]                 # (the return's form, new in 3.18.427): 4 points between a number and its row's words, the limit 4 as well; a short last page
 
 FOUND += [880557564, 87941594]                       # night of 3.18.430 (input tax): one cent paid once more -- a rounding, by design; the test wanted it said
+FOUND += [169729938, 525632716, 378409921]           # (rule worlds): a world of 2027 whose accounts were fetched last in November 2026 -- the months since do not count, by design; the world now fetches on its day
+FOUND += [931963171]                                 # night of 3.18.430 (distributions): an extra as high as the rate, 6 days before its day -- the rate by design, the test measured from the day booked after the weekend
 FOUND += [978352364, 631082016, 628551365]           # (company values): the bank account overdrawn at the balance sheet's day -- a partner's loan counted twice again
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
@@ -101,6 +103,7 @@ FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py
                                405844105, 12622, 1341,          # (statements with sides, new in 3.18.408): one side empty throughout, both headings in one cell of the PDF -- credits read as debits
                                9280874, 2912,         # (open items, new in 3.18.414): mostly credits -- asked, by design; the test knew no such answer
                                352023825,             # ... a day run into the amount beside it: the balance so far was taken for what is open
+                               477773133,             # (statements with sides): every heading in the cell above the names, the debits empty -- credits read as debits
                                308381982,             # ... a last page of one line: the same
                                415844776,             # ... the headings of the day due and the amount in one: the same
                                408695249,             # ... no heading left at all: nothing read, and said -- by design

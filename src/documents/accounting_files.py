@@ -2329,6 +2329,7 @@ class _Sides:
 
 
 _SIDE_WORDS = re.compile(r"(?i)\b(soll|haben|debit|credit|belastung(en)?|gutschrift(en)?|aktiva?|passiva?|[sh])\b")
+_ALL_HEADINGS = re.compile(r"\b(konto|kontonummer|(konto)?bezeichnung|beschriftung|kontoname)\b")          # (beside both sides, above the names: every heading in that one cell)
 _BALANCE_BESIDE = re.compile(r"\bsaldo\b|\bsalden\b|bestand\b|buchwert|balance")
 
 
@@ -2397,7 +2398,7 @@ def _sides_said(s: _Sheet, col: int, mine: List[int], booked: bool) -> Tuple[Opt
     amounts = s.amounts(mine, col)
     named: Dict[int, int] = {}
     for r in [r for r in s.order if r < mine[0]][-8:]:
-        here = {c: x for c, v in s.rows[r].items() if c > col and v[0] == "t" for x in [_side_of(v[1])] if x is not None and (x or c not in words)}
+        here = {c: x for c, v in s.rows[r].items() if c > col and v[0] == "t" for x in [_side_of(v[1])] if x is not None and (x or c not in words or _ALL_HEADINGS.search(fold(v[1])))}
         if len(set(here.values())) > 1:                  # (a heading of both sides: two that ran into one -- which is whose?)
             named = {c: x for c, x in here.items() if c not in words}
         elif here and not any(here.values()) and not _marks(s, mine, col):          # (each of them of both, on the page of a PDF, one of the two

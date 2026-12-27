@@ -141,6 +141,8 @@ class World:
         self.raw += [a for group in priv + comp for a in group]
         self.accounts = {a["uuid"]: a for a in self.raw}
         for a in self.raw:
+            if a["refreshTimestamp"] and today > date(2026, 11, 4):          # (fetched on the world's day: months after the last fetch count nowhere -- late ones: test_valuation, test_random_monthly_checks)
+                a["refreshTimestamp"] = F._dt(today)
             if not a["group"]:
                 a["balance"] = [[round(sum(t["amount"] for t in self.txs if t["accountUuid"] == a["uuid"]), 2), "EUR"]]
 

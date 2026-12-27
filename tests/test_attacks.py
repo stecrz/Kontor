@@ -73,7 +73,7 @@ from test_passkeys import RP, ORIGIN, SoftKey, cbor, der  # noqa: E402
 from test_settings_values import NothingOut, page_fields  # noqa: E402
 from test_tables import SHARED, SHEET, book  # noqa: E402
 
-FOUND = [353494437, 448713637, 512862266, 9787271]          # cases a night found -- once fixed, their number goes here; 3.18.42: a whole request
+FOUND = [353494437, 448713637, 512862266, 9787271, 322045236]          # cases a night found -- once fixed, their number goes here; 3.18.42: a whole request
 # with a harmless line more or HTTP/1.2 did as asked (taken for an attack that changed files), a file half written copied;
 # night of 3.18.178: an amount filter of -1e308 (in cents no number) a fault
 OWN = ("/api/session",)                 # what answers without a session

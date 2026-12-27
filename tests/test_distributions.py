@@ -742,11 +742,12 @@ class TheProposal(unittest.TestCase):
         cur = C.TODAY.year * 12 + C.TODAY.month - 1
         txs, i, ahead = [(1, "kk", date(2024, 1, 3), 90000.0, {"cat": "Eigenkapital\\Einlagen"})], 1000, rnd.randint(1, 12)
         rate, zins = round(rnd.uniform(900, 3000), 2), round(rnd.uniform(1, 200), 2)
-        wants, begun, paid_, days_ = {0}, cur, [], []
+        wants, begun, paid_, days_, dues_ = {0}, cur, [], [], []
         for amount, step in ([(rate, rnd.choice([1, 1, 3]))] if rnd.random() < 0.6 else [(zins, 1), (rate, rnd.choice([3, 6]))]):
             day, first = rnd.randint(1, 31), cur - step * rnd.randint(3, 8) - rnd.randrange(step)
             due = [(k, booked_on(k, day)) for k in range(first, cur + ahead + 1, step)]
             paid_ += [(d, amount) for _, d in due if d <= C.TODAY]; days_ += [booked_on(k, day) for k in range(first, cur + 2)]
+            dues_ += [date(k // 12, k % 12 + 1, min(day, calendar.monthrange(k // 12, k % 12 + 1)[1])) for k in range(first, cur + 2)]
             # (due on the 31st or on the 1st: the few payments so far can be booked on the same days either way -- then either count)
             past = [k for k, d in due if d <= C.TODAY]
             alike = [(o, x) for o in (-1, 0, 1) for x in range(1, 32) if all(booked_on(k + o, x) == d for k, d in due if d <= C.TODAY)]
@@ -757,7 +758,12 @@ class TheProposal(unittest.TestCase):
         if rnd.random() < 0.6:                                               # (an extra repayment, as high as the rate or much higher; not within a week of a payment: that could be it)
             day_ = date(begun // 12, begun % 12 + 1, 1) + timedelta(days=rnd.randrange((C.TODAY - date(begun // 12, begun % 12 + 1, 1)).days))
             if all(abs((day_ - d).days) > 7 for d in days_):
-                extra = (day_, round(rate * rnd.choice([rnd.uniform(0.65, 1.55), rnd.uniform(1.65, 9)]), 2)); paid_.append(extra)
+                extra = (day_, round(rate * rnd.choice([rnd.uniform(0.65, 1.55), rnd.uniform(1.65, 9)]), 2))
+                # (as high as the rate to the hundredth and a few days before its day, a Saturday: by design the rate itself -- seed 931963171)
+                if abs(extra[1] - rate) <= rate * 0.011 and any(abs((day_ - d).days) <= 7 for d in dues_):
+                    extra = None
+                else:
+                    paid_.append(extra)
         for d, a in paid_:
             txs += [(i, "kk", d, -a, {"cat": "Umbuchung", "purpose": "Rate"}), (i + 1, "vd", d, a, {"cat": "Umbuchung", "purpose": "Rate"})]
             i += 2
