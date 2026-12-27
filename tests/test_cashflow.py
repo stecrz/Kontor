@@ -8578,6 +8578,14 @@ class VatReturn(unittest.TestCase):
         old = self.er(116000, 16000, date="2020-08-01", vat=[{"cat": "S", "rate": "16", "base": 100000, "tax": 16000}])       # (16 % in the second half of 2020)
         self.assertEqual(self.einv([(1, day, -1160.0)], {1: [old]}, {1: ["2026-03-10"]})[1], 160.0)
 
+    def test_several_invoices_paid_as_they_ask(self):
+        """Three invoices paid at once to the cent they ask for, two rounded down by 3 cents: their whole tax, not a cent less because another sum
+        of what they ask for (a discount of one, another unrounded) comes to the same payment."""
+        fs = [self.er(133, 21, "R1", due=130, skonto=["2"], date="2026-01-03"), self.er(254914, 39077, "R2", due=254911, skonto=["3", "2.5"], date="2026-01-04"),
+              self.er(40521, 2651, "R3", prepaid=32949, due=7572, date="2026-01-07")]
+        got = self.einv([(1, date(2026, 10, 12), -2626.13)], {1: fs})[0][1]
+        self.assertEqual((got["vat"], got["einvoice"].get("why")), (395.93, None))          # (0.21 + 390.77 + 4.95: 26.51 × 75.72 / 405.21)
+
     def test_random_einvoice_input_tax(self):
         """Random invoices with several rates, credit notes, advances paid before, money for others, other currencies, a paper invoice
         beside them, paid in random parts, less or more, twice, or paid back: what they ask for gives their tax to the cent, one paid in

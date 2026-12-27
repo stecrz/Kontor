@@ -447,9 +447,11 @@ def _settle(cs: List[_Stated], cents: int, day: str) -> Tuple[int, bool]:
             tried.append((tax(), ways))
     if tried:
         least = min(tried, key=lambda t: t[0])
-        for x, w in zip(cs, least[1]):
+        clear = max(t[0] for t in tried) - least[0] <= 1
+        use = next((t for t in tried if clear and all(w[1] == "open" for w in t[1])), least)          # (just what all ask for: that, not a cent less by another sum of theirs)
+        for x, w in zip(cs, use[1]):
             x.take(w[0], w[1]) if w[1] else None
-        return 0, max(t[0] for t in tried) - least[0] <= 1
+        return 0, clear
     if len({x.open(day) > 0 for x in cs if x.open(day)}) < 2:
         return _part(cs, cents, day)
     _part(cs, cents, day); without = tax()

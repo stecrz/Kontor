@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.439 (2026-12-27 10:26)
+- Gesamtprüfung vor 3.19.0: Umsatzsteuer – werden mehrere E-Rechnungen zusammen genau wie gefordert bezahlt, zählt ihre ganze Vorsteuer; bisher konnte in seltenen Fällen (gerundete Beträge, Skonto) ein Cent fehlen
+
 ## 3.18.438 (2026-12-27 09:46)
 - Gesamtprüfung vor 3.19.0: Mietkonto – zahlt ein Mieter für mehrere Verträge und ist eine Miete so hoch wie zwei andere zusammen, galt je nach Reihenfolge der Buchungen ein bezahlter Monat als offen; jetzt geht jede Zahlung an ihren Vertrag
 - Gesamtprüfung vor 3.19.0: Mietkonto – kommt zweimal im selben Monat derselbe Text („Miete April“ am 1. und am 29. März), gilt die zweite Zahlung nicht mehr als Miete für April, und der März ist nicht mehr offen
