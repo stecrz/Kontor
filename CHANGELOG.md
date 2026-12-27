@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.443 (2026-12-27 20:17)
+- Entwicklung: Bearbeitungsfolgen: der Test kennt jetzt ein geplantes Ereignis, dessen Zahlung schon in einer anderen Zeile steht
+
 ## 3.18.442 (2026-12-27 18:33)
 - Gesamtprüfung vor 3.19.0: Mietkonto: hat ein Mieter mehrere Verträge, zählt die Miete vom Dezember vor dem Beginn der bekannten Buchungen nicht mehr als erste Miete eines Vertrags, der erst zwei Monate später beginnt
 - Gesamtprüfung vor 3.19.0: Mietanpassung in Prozent: ergibt sie weniger als einen Cent, schlägt Kontor sie nicht mehr endlos vor

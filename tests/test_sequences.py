@@ -60,7 +60,7 @@ from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
 from test_kept import kept_requests   # noqa: E402
 
-FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
 # without accounts stopped the booking by hand, a category with a long path was refused as too long; 3.18.298: a suggestion kept
 # from before the report paired its counter-booking with another transfer
@@ -1663,7 +1663,13 @@ class Sequence:
             for sec in area["cashflow"]["sections"]:
                 for z in sec["rows"]:
                     p = z.get("plan") or {}
-                    if p.get("running"):
+                    if (p.get("running") or {}).get("as"):       # (a planned event whose payment stands in another row of the section: that part of the event)
+                        got = p["running"]
+                        self.t.assertEqual((z["kind"], z["amounts"].get(cur) or 0.0), ("event", 0.0), "%s %s" % (key, z["row"]))
+                        self.t.assertTrue(0 < got["booked"] / got["plan"] <= 1, "%s %s: %s" % (key, z["row"], got))
+                        self.t.assertTrue(any(((x.get("amounts") or {}).get(cur) or 0.0) / got["booked"] > 0.999 for r in sec["rows"] if r is not z
+                                                    for x in [r] + (r.get("details") or [])), "%s %s: no such payment: %s" % (key, z["row"], got))
+                    elif p.get("running"):
                         self.t.assertAlmostEqual(p["running"]["booked"], z["amounts"].get(cur) or 0.0, 2, "%s %s: booked" % (key, z["row"]))
             sums, proj = area["cashflow"]["sums"], area["balance"]["projection"]
             self.t.assertAlmostEqual(proj["cash"][run] - sums[cur]["bank"], sums[run]["cash_change"] - sums[cur]["cash_change"], 2, "%s: the bank balance at the end of the running month" % key)
