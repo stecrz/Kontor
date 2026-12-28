@@ -1146,6 +1146,7 @@ class RefundsInEveryWay(unittest.TestCase):
     """What a partner paid for the company and got back, beside what the company paid itself: each cost counts once, on the day it was
     paid -- however late, early or together the refund is booked; what a mirror repeats and what the lender charges stay what they are."""
     CATS = ("Verwaltung\\Hausverwaltung", "Bürobedarf", "Beratung\\Steuerberatung", "Reisekosten")
+    FOUND = [221796488, 262941659, 293208951, 39443296, 436691777, 495500377, 497319612, 570202027, 643286786, 705209996, 806236885, 83656154, 896980704]
     ANY = ("Büro", "Kosten", "Bankgebühren", "Sonstiges", "Versicherungen", "Finanzierung\\Kosten", "Betriebsausgaben")
 
     HOME = ("Haushalt\\Lebensmittel", "Kleidung", "Gesundheit\\Apotheke", "Freizeit\\Restaurant", "Reisen")
@@ -1282,6 +1283,8 @@ class RefundsInEveryWay(unittest.TestCase):
                 ("Kontor's mirror beside an open one", [his(1, D(2025, 1, 10), -600, B), pay(2, D(2025, 2, 3), -595, B), his(3, D(2025, 2, 3), 595, B, purpose="Miete #kontor-gk-2")], {(B, 2025): -1195})):
             with self.subTest(what):
                 self.check(txs, truth)
+        with mock.patch.dict(C.ACCOUNTS, {"kap2": ("Kapitalkonto Beta", "Muster GbR", "liabilities", None, "offline")}):
+            self.check([his(1, D(2025, 1, 10), -100, A), pay(2, D(2025, 2, 8), -100, A), (3, "kap2", D(2025, 2, 8), 100, {"cat": T}), his(4, D(2025, 2, 10), 100, T)], {(A, 2025): -100})
         for cat in self.ANY:                             # (the bank's own booking on its loan)
             with self.subTest(cat):
                 self.check([(1, "gd", D(2025, 1, 31), -1190, {"cat": cat, "purpose": "Sollzinsen Januar"})], {}, -1190)
@@ -1290,11 +1293,40 @@ class RefundsInEveryWay(unittest.TestCase):
         # a fee the lender paid for you is no charge of his
         self.check([(1, "gd", D(2025, 1, 31), -119, {"cat": self.CATS[0], "purpose": "Gebühr Hausmeister"})], {(self.CATS[0], 2025): -119})
 
+    def test_paid_back_on_its_day_whatever_comes_later(self):
+        """A word that names no cost closes what is open then -- not what later payments leave of it."""
+        D, A, B = date, *self.CATS[:2]
+
+        def rows(*lst):
+            return [(i, key, day, a, {"cat": cat} if cat else {}) for i, (key, day, a, cat) in enumerate(lst, 1)]
+        for word in ("Auslagen", "Auslagenerstattung", "Verauslagt", "Rückzahlung", "Erstattung Gesellschafter", "Reisekosten"):
+            for there in (T, None, word):
+                first = [("kap", D(2025, 1, 10), -100, A), ("kk", D(2025, 2, 1), -100, word), ("kap", D(2025, 2, 1), 100, there)]
+                with self.subTest(word=word, there=there):
+                    self.check(rows(*first), {(A, 2025): -100})
+                    self.check(rows(*first, ("kk", D(2025, 5, 1), -100, T), ("kap", D(2025, 5, 1), 100, T)), {(A, 2025): -100})
+                    self.check(rows(*first, ("kap", D(2025, 6, 1), -200, A), ("kk", D(2025, 7, 1), -80, A), ("kap", D(2025, 7, 1), 80, T)), {(A, 2025): -300})
+        months = [x for m in range(24) for x in (("kap", D(2024 + m // 12, m % 12 + 1, 10), -100, A), ("kk", D(2024 + m // 12, m % 12 + 1, 20), -100, "Auslagen" if m % 2 else A),
+                                                 ("kap", D(2024 + m // 12, m % 12 + 1, 20), 100, T))]
+        self.check(rows(*months), {(A, 2024): -1200, (A, 2025): -1200})
+        two = [("kap", D(2025, 1, 10), -119, A), ("kap", D(2025, 1, 12), -50, B)]
+        for order in ((0, 1, 2), (1, 0, 2), (0, 2, 1)):  # (a bill of its own between them that day)
+            bank = [("kk", D(2025, 2, 5), -119, A), ("kk", D(2025, 2, 5), -350, "Reisekosten"), ("kk", D(2025, 2, 5), -50, B)]
+            self.check(rows(*two, ("kap", D(2025, 2, 5), 169, T), *(bank[i] for i in order)), {(A, 2025): -119, (B, 2025): -50, ("Reisekosten", 2025): -350})
+            his = [("kap", D(2025, 2, 5), 119, A), ("kap", D(2025, 2, 5), 700, "Umsatzerlöse"), ("kap", D(2025, 2, 5), 50, B)]
+            flow = self.read(rows(*two, ("kk", D(2025, 2, 5), -169, T), *(his[i] for i in order)))[3]
+            self.assertEqual((flow["income"], flow["expenses"]), (700, -169))
+        flow = self.read(rows(*two, ("kk", D(2025, 2, 5), -119, A), ("kk", D(2025, 2, 5), -50, B), ("kap", D(2025, 2, 5), 169, T), ("kap", D(2025, 2, 4), 50, "Umsatzerlöse")))[3]
+        self.assertEqual((flow["income"], flow["expenses"]), (50, -169))
+        # (paid back before it is booked, beside something else open)
+        self.check(rows(("kap", D(2025, 1, 10), -600, A), ("kk", D(2025, 2, 1), -180, A), ("kap", D(2025, 2, 1), 180, T), ("kk", D(2025, 2, 5), -600, A), ("kap", D(2025, 2, 5), 600, T),
+                        ("kap", D(2025, 2, 7), -180, A)), {(A, 2025): -780})
+
     def test_random_refunds_all_at_once(self):
         """One after the other without a pause, between two partners: whatever overlaps -- reports of several months, the same amount
         again, withdrawals and deposits, a supplier's credit -- each cost once."""
         KINDS = ("report", "report", "single", "same_day", "parts", "each", "each_there", "withdrawal", "deposit", "own", "monthly", "open", "credit")
-        for seed in F.fuzz_seeds("Refunds, overlapping"):
+        for seed in F.fuzz_seeds("Refunds, overlapping", found=self.FOUND):
             rnd = random.Random(seed)
             with self.subTest(seed=seed), F.case(seed), mock.patch.dict(C.ACCOUNTS, {"kap2": ("Kapitalkonto Beta", "Muster GbR", "liabilities", None, "offline")}):
                 there, monthly, txs, truth, kinds = rnd.choice(("same", T, None)), rnd.choice((100.0, 250.0, round(rnd.uniform(50, 900), 2))), [], defaultdict(float), []
@@ -1308,20 +1340,22 @@ class RefundsInEveryWay(unittest.TestCase):
                     day, who, kind, c, a = date(2024, 1, 3) + timedelta(days=30 * m + rnd.randint(0, 9)), rnd.choice(("kap", "kap", "kap2")), rnd.choice(KINDS), rnd.choice(self.CATS), new()
                     kinds.append(kind)
                     says = lambda cat: cat if there == "same" else there
+                    word = rnd.choice((None, None, "Auslagen", "Rückzahlung"))         # (which of them, it does not say)
+                    vague = word if a != monthly else None             # (of the same amount as another bill, nobody can tell)
                     paid = day + timedelta(days=rnd.randint(1, 38))
                     if kind in ("report", "each", "each_there"):
                         some = [(rnd.choice(self.CATS), new()) for _ in range(rnd.randint(2, 4) if kind == "report" else 2)]
                         paid += timedelta(days=8)
                         for i, (c, a) in enumerate(some):
                             add(who, day + timedelta(days=2 * i), -a, c, True)
-                        total, named = sum(a for _, a in some), rnd.choice((T, some[0][0]))
+                        total, named = sum(a for _, a in some), word or rnd.choice((T, some[0][0]))
                         for key, sign, cat, apart in (("kk", -1, named, kind == "each"), (who, 1, T if kind == "each" else says(named), kind == "each_there")):
                             for c, a in some if apart else [(cat, total)]:
                                 add(key, paid, sign * a, c)
                     elif kind in ("single", "same_day"):
                         paid = day if kind == "same_day" else paid
                         for k in rnd.sample(range(3), 3):          # (which one is booked first, nobody knows)
-                            add(*((who, day, -a, c, True), ("kk", paid, -a, c), (who, paid + timedelta(days=0 if kind == "same_day" else rnd.randint(0, 3)), a, says(c)))[k])
+                            add(*((who, day, -a, c, True), ("kk", paid, -a, vague or c), (who, paid + timedelta(days=0 if kind == "same_day" else rnd.randint(0, 3)), a, says(vague or c)))[k])
                     elif kind == "parts":
                         half = round(a * rnd.choice((0.5, 0.3)), 2)
                         add(who, day, -a, c, True)

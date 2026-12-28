@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.459 (2026-12-28 22:29)
+- Gesamtprüfung vor 3.19.0: Auslagen: Eine Rückzahlung unter „Auslagen“, „Rückzahlung“ oder „Kreditkarte“ gilt dem, was an diesem Tag offen war – spätere Zahlungen oder Entnahmen lassen sie nicht mehr doppelt zählen
+- Gesamtprüfung vor 3.19.0: Auslagen: In einer Summe zurückgezahlt, einzeln gebucht (oder umgekehrt) wird erkannt, auch wenn am selben Tag eine eigene Rechnung oder Einnahme dazwischen steht; bei zwei Gesellschaftern zählt sie bei dem, der bezahlt hat
+
 ## 3.18.458 (2026-12-28 22:04)
 - Cashflow-Positionen: Eine für eine Kategoriengruppe gewählte Position gilt jetzt für alle Kategorien darin, auch über deren eigene Wahl – sie sind dann gesperrt; stellst du die Gruppe zurück, gilt die eigene Wahl wieder
 - Cashflow-Positionen: Die Vorauswahl einer Kategoriengruppe heißt immer „Je Unterkategorie (automatisch)“, auch wenn für sie etwas gewählt ist
