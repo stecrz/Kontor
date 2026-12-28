@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.449 (2026-12-28 11:37)
+- Gesamtprüfung vor 3.19.0: Auto-Buchungen: Kam ein Abgleich, während die Seite gerade gezeichnet wurde, konnte sie auf dem Stand davor stehen bleiben – jetzt gilt immer der neueste
+- Entwicklung: Tests: Seitenende erst messen, wenn ein Seitenfenster zugefahren ist; eine schon gewählte Zeile bleibt gewählt; zurückgesetzte Planung vom iPhone aus richtig verglichen
+
 ## 3.18.448 (2026-12-28 10:54)
 - Gesamtprüfung vor 3.19.0: Mietkonto und Umsatzsteuer: Heißt ein Mieter wie ein Monat (Jan, Mai), gilt sein Name im Verwendungszweck nicht mehr als Monat – zahlte einer für mehrere Mieter, konnte die Miete beim falschen landen
 - Gesamtprüfung vor 3.19.0: Umsätze & Belege: Ein gesetzter Filter zeigt mit der Tastatur deutlich, dass er ausgewählt ist

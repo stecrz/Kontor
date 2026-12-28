@@ -14845,7 +14845,7 @@ async function route() {
       else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
       else if (S.tab === 'cashflow') h = vKapitalfluss(false);
       else if (S.tab === 'planning') h = planError() + vKapitalfluss(true);          // (settings that cannot be calculated: Kontor's standard is shown, and said)
-      else if (S.tab === 'bookings') h = vBuchungen(await api('/api/runs'));
+      else if (S.tab === 'bookings') { const runs = await api('/api/runs'); if (ROUTE_SEQ !== myRoute) return; h = vBuchungen(runs); }          // (an answer overtaken by a newer draw: not kept over it -- the page stood on the check before)
       else if (S.tab === 'tax') h = vSteuer();
       else if (S.tab === 'accounting') h = await vBuchhaltung(S.sub);
       else if (S.tab === 'properties') h = vImmobilien(S.sub);

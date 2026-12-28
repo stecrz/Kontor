@@ -379,6 +379,7 @@ END_ROOM = r"""(async () => {
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   // a page drawn anew (a key tried on it, a reload) fades in from 3 px lower: measured mid-fade, its end looks too close
   for (const t = performance.now(); performance.now() - t < 3000 && document.getAnimations().some(a => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime)); ) await frame();
+  if (sc.scrollHeight <= sc.clientHeight) return null;          // (a side window closing beside it: wide again, the page fits the window)
   const y0 = sc.scrollTop; sc.scrollTop = sc.scrollHeight; await frame();
   const doc = sc === document.scrollingElement, bottom = doc ? document.documentElement.clientHeight : sc.getBoundingClientRect().top + sc.clientTop + sc.clientHeight;
   const want = parseFloat(getComputedStyle(main).paddingBottom), lim = bottom - want - 60;

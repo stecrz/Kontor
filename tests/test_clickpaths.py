@@ -149,7 +149,14 @@ FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone
 # (54642123: the one way found to it since -- a page drawn anew while still too short for its place stayed at its top; BackForwardBrowserTest, 4)
 FOUND_CLICKS += [2221738, 653542592]       # the night of 3.18.445, the walk's own: a loan's interest typed into the plan without its minus counts as paid all the same;
                                 # what it was about to press drawn anew meanwhile, read on null
-FOUND_CLICKS += [844981384]     # the night of 3.18.446: a filter chosen (framed in the accent) hardly showed the focus
+# Auto-Buchungen drawn once more, its answer (/api/runs) read now and handed over only by __late() -- after a newer draw
+LATE_RUNS = """async () => {
+  const real = api; let go, got; const gate = new Promise(r => go = r), read = new Promise(r => got = r);
+  api = async (p, ...a) => { if (p !== '/api/runs') return real(p, ...a); api = real; const x = await real(p, ...a); got(); await gate; return x; };
+  const drawn = route(); await read;
+  window.__late = async () => { go(); await drawn; };
+}"""
+FOUND_CLICKS += [844981384, 82232440, 931891659, 490468386, 53666636, 144452837, 959129032]     # the night of 3.18.446: a filter chosen (framed in the accent) hardly showed the focus
 FOUND_CLICKS += [188353724]     # the night of 3.18.446 (the Mac app): beside the assistant a hidden file field made the window itself longer; a jump into the settings pushed its title bar out
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
@@ -2292,6 +2299,8 @@ class Walk:
             self.until("!document.querySelector('#main details.fpop[open]')", 2)
         for i in rows:
             loc = self.pg.locator("#ums-table tbody input.sel").nth(i)
+            if loc.is_checked():          # (chosen some steps before, still: a tap would take it out)
+                continue
             loc.tap(timeout=4000) if self.mobile else loc.click(timeout=4000)
             self.settle()
         self.note("%d Zeile(n) gewählt" % len(rows))
@@ -3564,13 +3573,21 @@ class Walk:
             for _ in range(rnd.choice([0, 1, 1, 2])):
                 T.MockBridge.state["txs"].append(F.tx("ga.kk", T.TODAY - datetime.timedelta(days=rnd.randint(1, 20)), -round(rnd.uniform(500, 7000), 2), "Verkäufer",
                                                       F.ANNUITY_TEXT, "Umbuchung", F.SELLER_IBAN))
-        self.note("Abgleich von selbst, Auto-Buchungen offen")
+        late = rnd.random() < 0.5          # the page being drawn just then, its answer from before the check arriving last of all
+        self.note("Abgleich von selbst, Auto-Buchungen offen%s" % (", die Antwort von davor kommt zuletzt" if late else ""))
+        if late:
+            self.js(LATE_RUNS)
         self.app.do_run(None, True)
         self.count["von selbst abgeglichen"] = self.count.get("von selbst abgeglichen", 0) + 1
         last = self.store.load("state.json").get("last_run") or {}
         want = [last.get("time"), last.get("written"), len(last.get("proposals") or [])]
         seen = "(() => { const l = (BOOK.runs || {}).last_run || {}; return [l.time, l.written, (l.proposals || []).length]; })()"
-        self.js("pollStatus().catch(() => {})")
+        if late:
+            kept = self.js("async () => { await pollStatus().catch(() => {}); const was = runSig((BOOK.runs || {}).last_run); await window.__late(); return runSig((BOOK.runs || {}).last_run) === was; }")
+            if not kept:          # (the report done would have it drawn anew -- under load only after most of a minute)
+                self.problem("Auto-Buchungen: die ältere Antwort liegt über der neuen")
+        else:
+            self.js("pollStatus().catch(() => {})")
         if not self.until("w => JSON.stringify(%s) === JSON.stringify(w)" % seen, 20, want):
             self.problem("Auto-Buchungen zeigt den Abgleich von eben nicht: %s statt %s" % (self.js(seen), want))
         self.snaps.clear(); self.latest.clear()          # (booked: what the other pages show has changed, as after "Sync")

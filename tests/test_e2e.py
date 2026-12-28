@@ -18785,6 +18785,30 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_a_check_seen_is_never_drawn_over_by_the_one_before(self):
+        """Auto-Buchungen drawn twice, the older draw's answer arriving last: the page keeps the newer check (it held the old one, took
+        the new for shown already and stood there for good)."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import test_clickpaths as TC
+        d, store, app, srv = self._open()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1512, "height": 860})
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=True)
+                store.update("state.json", lambda st: st.update(last_run={"time": "2026-01-01 08:00", "written": 1, "proposals": []}), {})
+                pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector('#nav a.on[href="#bookings"]'); quiet(pg)
+                self.assertEqual(pg.evaluate("BOOK.runs.last_run.written"), 1)
+                pg.evaluate(TC.LATE_RUNS)
+                store.update("state.json", lambda st: st.update(last_run={"time": "2026-01-01 08:01", "written": 2, "proposals": []}), {})
+                pg.evaluate("pollStatus()"); self.assertEqual(pg.evaluate("BOOK.runs.last_run.written"), 2)
+                pg.evaluate("window.__late()"); self.assertEqual(pg.evaluate("BOOK.runs.last_run.written"), 2, "the check before, kept over the new one")
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_beside_the_assistant_only_the_page_scrolls(self):
         """The assistant's panel beside the page: whatever is placed absolutely far down (the hidden file field of the notes) scrolls with
         the page and never makes the window longer -- a jump to a place there leaves the title bar where it is."""

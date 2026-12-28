@@ -124,9 +124,10 @@ class Phone:
             self.away = False
 
     def held(self):
-        """What Kontor holds that a change could touch: settings, planning, receipts, letters, what was booked."""
+        """What Kontor holds that a change could touch: settings, planning, receipts, letters, what was booked. (Not the names the planning
+        is written in, plan_names.NAMES: the report made in the background keeps those, and lets go an area's whose planning was reset.)"""
         app = self.run.app
-        return json.dumps([app.config, app.plan_all(), app.store.load("receipts.json", {}), app.letters_issued(), [x for b in self.seq.bridges for x in b.written if x[0] == "add"]],
+        return json.dumps([app.config, app.plan_all().get("areas"), app.store.load("receipts.json", {}), app.letters_issued(), [x for b in self.seq.bridges for x in b.written if x[0] == "add"]],
                           sort_keys=True, default=str)
 
     def confirm(self, path, raw, want=200):
