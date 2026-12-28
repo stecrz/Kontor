@@ -10803,7 +10803,7 @@ function umsColsBind(main) {
   const wrap = $('#ums-table', main) && $('#ums-table', main).closest('.wrap'); if (!wrap) return;
   umsFit();
   let last = wrap.clientWidth;
-  UMSC.ro = new ResizeObserver(onResizeFrame(() => { if (!wrap.isConnected || Math.abs(wrap.clientWidth - last) < 1) return; last = wrap.clientWidth; umsFit(); }));
+  UMSC.ro = new ResizeObserver(onResizeFrame(() => { if (!wrap.isConnected || Math.abs(wrap.clientWidth - last) < 1) return; last = wrap.clientWidth; umsFit(); umsVirt(); }));          // (umsVirt: what stands above it wrapped anew -- a side window opened --, the list ends at the window's edge again, before the row shown there is brought into view)
   UMSC.ro.observe(wrap);
 }
 // the account list beside the transactions, as MoneyMoney's: its groups and accounts in its order, each with its balance, a group

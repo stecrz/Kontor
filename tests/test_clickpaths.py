@@ -5387,6 +5387,52 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
             app.assistant_stop(); app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_the_row_shown_in_the_side_window_stays_in_view(self):
+        """The last row in view clicked: the side window makes the page narrower, the filters above the list take more lines -- the list
+        ends at the window's edge all the same, at once, and the row stands in it (a night of 3.18.453, WebKit: the row was brought into
+        view first, then the list grew shorter, the row below its end). ↓ on the last row changes nothing. Every width of a Mac."""
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.assistant, c.lang = "test", False, "de"
+        d = tempfile.mkdtemp(prefix="kontor-row-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ready = "location.hash === '#transactions' && !document.querySelector('#main .loading') && !!document.querySelector('#ums-table tbody tr[data-id]') && !document.querySelector('#ums-rows .vs-wait')"
+        sees = """() => { const w = document.querySelector('#ums-table').closest('.wrap'), b = w.getBoundingClientRect(), r = document.querySelector('.dr-src').closest('tr').getBoundingClientRect(), h = document.querySelector('#ums-table thead').getBoundingClientRect().bottom;
+            return [b.bottom <= innerHeight + 1 ? '' : 'the list ends at ' + b.bottom + ' of ' + innerHeight, r.top >= h - 1 && r.bottom <= Math.min(b.bottom, innerHeight) + 1 ? '' : 'the row ' + [r.top, r.bottom] + ' not in ' + [h, b.bottom]].join(''); }"""
+        try:
+            with sync_playwright() as p:
+                engines = [p.chromium.launch()]
+                try:
+                    engines.append(p.webkit.launch())
+                except Exception:
+                    if F.browser_wanted("webkit"):
+                        raise                  # GitHub's run installs it: there it has to start
+                for b in engines:
+                    for width, height in ((1180, 800), (1280, 800), (1440, 900), (1512, 860), (1728, 1000)):
+                        say = "%s %d" % (b.browser_type.name, width)
+                        ctx = b.new_context(viewport={"width": width, "height": height}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                        pg = ctx.new_page(); errors = []
+                        pg.on("pageerror", lambda e: errors.append(str(e)))
+                        self.sign_in(pg, base, c)
+                        pg.evaluate("location.hash = '#transactions'"); T.until(pg, ready); TT.settle(pg)
+                        pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(document.querySelector('#ums-table').closest('.wrap'))"); TT.settle(pg); T.until(pg, ready); TT.settle(pg)
+                        last = pg.locator("#ums-rows tr[data-id]").last
+                        self.assertEqual(int(last.get_attribute("data-i")), pg.evaluate("UMS.hits") - 1, say)
+                        last.locator("td").nth(1).click(); T.until(pg, DRAWER_READY, 6); pg.wait_for_timeout(500)
+                        self.assertEqual(pg.evaluate(sees), "", say)
+                        pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(100)
+                        self.assertEqual(pg.evaluate(sees), "", say + ", ↓")
+                        self.assertEqual(errors, [], say)
+                        ctx.close()
+                    b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.assistant_stop(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
 
 class OverviewRoomTest(_Kontor, unittest.TestCase):
     """The overview's charts in their room, their legend below them, in both engines. Nights of 3.18.3 (cases 1000006, 1000044,
@@ -5638,6 +5684,18 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                     pg.evaluate("""() => { const e = [...document.querySelectorAll('#main button, #main summary')].find(e => { const r = e.getBoundingClientRect(); return r.width && r.top + scrollY > 400 && r.top + scrollY < document.documentElement.scrollHeight - innerHeight; });
                         scrollTo(0, e.getBoundingClientRect().top + scrollY - 20); e.focus({preventScroll: true, focusVisible: true}); }""")
                     self.assertEqual(pg.evaluate(clear), [True] * 3, "%s: under the title bar" % name)
+                    # a month's field beneath the title bar, reached with ⇧Tab: the focus is on its calendar's sign, which no browser
+                    # calls :focus-visible of the field -- it stayed there (a night of 3.18.453); a day's and a time's alike
+                    for kind in ("month", "date", "time", "text"):
+                        pg.evaluate("""kind => { const e = [...document.querySelectorAll('#main button, #main summary')].find(e => { const r = e.getBoundingClientRect(); return r.width && r.top + scrollY > 400 && r.top + scrollY < document.documentElement.scrollHeight - innerHeight; });
+                            const d = document.createElement('div'); d.id = 'probe-box'; d.style.cssText = 'height:90px;min-width:100%'; d.innerHTML = `<input type="${kind}" id="probe">`; const h = e.closest('#main > *'); h.before(d);
+                            const b = document.createElement('button'); b.id = 'probe-next'; b.textContent = 'x'; h.before(b);
+                            scrollTo(0, b.getBoundingClientRect().top + scrollY - document.querySelector('.topbar').getBoundingClientRect().height - 8); b.focus({preventScroll: true}); }""", kind)
+                        TT.settle(pg)
+                        self.assertLess(pg.evaluate("document.querySelector('#probe').getBoundingClientRect().bottom - document.querySelector('.topbar').getBoundingClientRect().bottom"), 0, "%s: %s: not beneath the title bar" % (name, kind))
+                        pg.keyboard.press("Shift+Tab")
+                        self.assertEqual(pg.evaluate("document.activeElement.id"), "probe", "%s: %s" % (name, kind)); self.assertIsNone(pg.evaluate(FOCUS_AT), "%s: %s" % (name, kind))
+                        pg.evaluate("document.querySelector('#probe-box').remove(); document.querySelector('#probe-next').remove()")
                     # a slice of the pie, chosen: the focus on it shows (its stroke is there either way)
                     pg.evaluate("document.querySelector('.cf-pie-sl').dispatchEvent(new MouseEvent('click', {bubbles: true}))"); TT.settle(pg)
                     pg.keyboard.press("Tab")

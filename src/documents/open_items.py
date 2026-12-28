@@ -77,9 +77,10 @@ def who_of(no: str, said: str = "") -> str:
 
 
 def _roles(texts: Dict[int, str]) -> Dict[str, int]:
-    """What each column holds, by its heading: due, date, ref, account, name, and of the amounts soll and haben, open, saldo, amount."""
+    """What each column holds, by its heading: due, date, ref, account, name, and of the amounts soll and haben, open, saldo, amount;
+    beside a balance alone the column whose heading names an amount among other things ("beside": two headings run into one on a page)."""
     out: Dict[str, int] = {}
-    dates = []
+    dates, named = [], []
     for c, text in sorted(texts.items()):
         f = fold(text[:SAID]).strip(" .:")
         if not f:
@@ -88,6 +89,8 @@ def _roles(texts: Dict[int, str]) -> Dict[str, int]:
             out.setdefault("paid", c)
             continue
         amount = _AMOUNT.search(f) or _SALDO.search(f)
+        if re.search(r"(betrag|brutto|amount)\b", f):
+            named.append((bool(_NO_ROLE.search(f)), c))          # (a discount's amount only where no other is named)
         side = files._side_of(f)
         if side == 0 and not re.search(r"\bsoll (.* )?haben\b|\bhaben (.* )?soll\b", f):          # (S/H: a column of marks; two headings run into one on a page: the one column of amounts there is)
             continue
@@ -124,6 +127,9 @@ def _roles(texts: Dict[int, str]) -> Dict[str, int]:
         out.setdefault(role, c)
     if dates:
         out["date"] = min(dates)[1]
+    named = [x for x in named if x[1] != out.get("saldo")]
+    if named and "saldo" in out and not {"amount", "open", "soll", "haben"} & set(out):
+        out["beside"] = min(named)[1]
     return out
 
 
@@ -140,7 +146,7 @@ class _Page:
         self.beside: Optional[_Column] = None
         self.way = 1
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
-            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if self._runs(c, roles["saldo"])), None)
+            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside",) if k in roles}) if self._runs(c, roles["saldo"])), None)
             self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
             if c is None:                                # (one line alone shows neither: with its amount run into the day beside it, whether the balance is its own nobody can tell)
                 into = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if any(_DAY_AND_FIGURE.match(_text(v)) for r in lines for v in [s.rows[r].get(c)] if v is not None)), None)
@@ -159,6 +165,8 @@ class _Page:
                 self.runs = runs or self._runs(roles["amount"], roles["saldo"])
                 c = roles["amount"] if self.runs else c
                 self.beside = None if self.runs else self._column(roles["amount"])
+            elif "open" not in roles and "saldo" in roles and "beside" in roles:          # (Fälligkeitsdatum Betrag: "08.07.2026 30.904,21" -- the line's amount is there, the balance may be the sum so far)
+                self.beside = self._column(roles["beside"])
             self.one, self.cols = self._column(c), [c]
         self.sided = self.pair is not None or self.one.mark is not None or self.one.sided
         self.plain = self.pair is None and self.cols == [roles.get("amount")]          # (the invoice's amount: what of it is open, no column says)
@@ -425,7 +433,8 @@ def read(sheets: List[_Sheet], name: str, out: dict, fixes: Any, pages: bool) ->
 
 def _with_sides(items: List[dict], out: dict, sheets: Dict[int, _Sheet], fixes: Any) -> List[dict]:
     """The items with whose they are and their side. A column with a sign and no side: customers owe what stands there plain; a list of suppliers shows
-    what is owed plain too, unless most of it is negative -- then the minus is a credit, as in a ledger. Where the list does not tell: asked once."""
+    what is owed plain too, unless most of it is negative -- then the minus is a credit, as in a ledger. Where the list does not tell (also: too much of
+    it could not be read): asked once."""
     for x in items:
         x["who"] = who_of(x["no"], x["said"])
         if not x["who"] and x["proven"] and x["sided"] and (x.get("fix") or fixes.of(x["src"])):
@@ -436,6 +445,8 @@ def _with_sides(items: List[dict], out: dict, sheets: Dict[int, _Sheet], fixes: 
         plus, total = sum(1 if v > 0 else -1 for v in some), sum(some)
         mixed = w == WHO[1] and any(not x["said"] and not x["sided"] and x["who"] == WHO[0] for x in items)          # (customers in the same column: a plain figure may be owed, or a debit)
         way = 1 if plus > 0 and total > 0 else -1 if plus < 0 and total < 0 else 0
+        unread = sum(1 for u in out["unsure"] if u["why"] == "figure" and not u.get("fixed") and who_of(u["no"]) in (w, ""))
+        way = way if abs(plus) > unread else 0           # (figures nobody could read may be the other ones: two of three are not most of ten)
         turn[w] = fixes.side or ({1: 1, 0: 1, -1: 0} if w == WHO[0] else {1: 0 if mixed else -1, -1: 1, 0: 0})[way] if some else 1
     if fixes.side or any(not t for t in turn.values()):
         out["which_side"] = not fixes.side

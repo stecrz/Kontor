@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.463 (2026-12-28 23:56)
+- Offene Posten aus einer PDF: Kontor fragt auch dann nach, statt den laufenden Saldo zu nehmen, wenn der Betrag mit Rechnung, Name oder mehreren Spalten in einer steht
+- Offene Posten von Lieferanten: Sind zu viele Beträge unlesbar, fragt Kontor, was ein Minus bedeutet, statt es aus den übrigen zu schließen
+- Umsätze & Belege: Die angeklickte Zeile am Listenende bleibt sichtbar, sobald sich ihr Seitenfenster öffnet
+
 ## 3.18.462 (2026-12-28 23:47)
 - Investitionen: Über den Reitern einer Immobilie steht, was sie bringt – Vermögensaufbau, Cashflow, Tilgung, Rendite, Eigenkapital
 - Investitionen: Einstellungen einer Immobilie eingeklappt, sobald Kategorie und Konto gewählt sind

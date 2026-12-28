@@ -196,6 +196,47 @@ class Reading(unittest.TestCase):
             elif r["lines"]:
                 self.assertGreaterEqual(len(r["lines"]) + len(r["unsure"]), len(truth), say)
             self.paid(random.Random("paid %d" % seed), say)
+            self.run_together(random.Random("run together %d" % seed), say)
+
+    def run_together(self, rnd, say, words=None, cut=None):
+        """A page that writes the amount into one column with what stands beside it (the heading and the figures of a line: "Fälligkeitsdatum
+        Betrag", "08.07.2026 30.904,21"), a balance beside them that is the sum so far: a line counts with its own amount or waits -- never
+        with the balance."""
+        heads = words or [rnd.choice(x) for x in (["Konto", "Kreditor"], ["Bezeichnung", "Name"], ["Rechnung", "Rechnungsnummer", "Beleg-Nr."], ["Rechnungsdatum", "Belegdatum", "Datum"],
+                                                  ["Fällig", "Fälligkeitsdatum", "Zahlbar bis"], ["Betrag", "Betrag EUR", "Rechnungsbetrag"], ["Saldo"])]
+        lo, hi = cut or rnd.choice([(a, b) for a in range(1, 6) for b in range(5, 6) if a < b])          # (the columns run into one, the amount among them)
+        lines, want, de = [heads], {}, lambda c: ("-" if c < 0 else "") + "%d,%02d" % divmod(abs(c), 100)
+        for k in range(rnd.randint(1, 4)):
+            so_far, no = 0, "%d" % (70000 + k)
+            for i in range(rnd.randint(1, 4)):
+                v = rnd.choice([1, -1]) * rnd.randint(1000, 9000000)
+                so_far, ref = so_far + v, "R-%s-%d" % (no, i + 1)
+                want[ref] = v
+                lines.append([no, "Muster %d KG" % k, ref, "01.07.2026", rnd.choice(["05.08.2026", ""]), de(v), de(so_far)])
+        text = "\n".join(";".join(x[:lo] + [" ".join(t for t in x[lo:hi + 1] if t)] + x[hi + 1:]) for x in lines) + "\n"
+        book = csv("Beispiel GmbH\nOffene Posten Kreditoren Stand 31.10.2026\n" + text)
+        r = A.read(book, "x.csv")
+        if r["kind"] != "items" or r["empty"]:
+            return
+        unread, read = [u for u in r["unsure"] if u["why"] == "figure"], [want[x["ref"]] for x in r["lines"] if x["ref"] in want]
+        if unread and len(unread) >= abs(sum(1 if v > 0 else -1 for v in read)):
+            self.assertEqual(r["lines"], [], (say, text))          # (which way a minus is meant, the few that could be read do not tell: asked)
+        r = A.read(book, "x.csv", fixes={"side": 1})
+        left = dict(want)
+        for x in r["lines"]:
+            ref = next((k for k, v in left.items() if (k == x["ref"] or k in x["ref"] or not x["ref"] or lo <= 2) and k[2:7] == x["no"] and v == x["v"]), None)
+            self.assertIsNotNone(ref, (say, x, text))
+            del left[ref]
+        self.assertGreaterEqual(len(r["unsure"]), len(left), (say, text))
+
+    def test_the_amount_run_into_the_column_beside_it(self):
+        """Every way the amount can share a column with what stands before it, however the headings are called."""
+        for lo in range(1, 5):
+            for due in ("Fällig", "Fälligkeitsdatum", "Zahlbar bis"):
+                for day_, ref in (("Rechnungsdatum", "Rechnung"), ("Datum", "Beleg-Nr.")):
+                    for amount in ("Betrag", "Betrag EUR"):
+                        for n in range(12):
+                            self.run_together(random.Random("%d %s %s %d" % (lo, due, day_, n)), n, ["Konto", "Bezeichnung", ref, day_, due, amount, "Saldo"], (lo, 5))
 
     def paid(self, rnd, say):
         """The invoices with what was paid of them beside: who paid something waits, all others count whole -- with what is open named, that."""
