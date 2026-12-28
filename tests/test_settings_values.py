@@ -392,7 +392,7 @@ class Forms(Settings):
         self.t.assertIn(code, ANSWERS + (401, 403), "%s: %s" % (what, r))           # (401, 403: a wrong password)
         finite(r, what)
         if kind == "password" and code == 200:                                       # (as it was: the next case signs in with it)
-            self._ok("/api/password", {"old": str(body["new"]), "new": PASSWORD})
+            self._ok("/api/password", {"old": str(json.loads(json.dumps(body["new"]))), "new": PASSWORD})          # (as it came over: a key 0 is "0" there)
         now = self.held()
         if code != 200:
             self.t.assertTrue(r.get("error"), "%s: refused without a word: %s" % (what, r))

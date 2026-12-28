@@ -5557,6 +5557,8 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                     go("#cashflow", "document.querySelector('#main .cf-pair td.tx[data-kc]')")
                     self.assertEqual(pg.evaluate("document.querySelectorAll('.cf-ph[data-kc]').length"), 0, name)
                     # ← far to the left in a row: every cell on the way stands beside the names, not under them
+                    # (the columns wider than the window in any font: GitHub's is narrower, there the table fitted and nothing scrolled)
+                    pg.add_style_tag(content=".cf-pair table:not(.cf-names) :is(th, td) { min-width: 130px; }"); TT.settle(pg)
                     pg.keyboard.press("Tab")
                     try:
                         T.until(pg, "(w => { w.scrollLeft = w.scrollWidth; return w.scrollLeft > 0; })(document.querySelector('#main .cf-pair').closest('.wrap'))")          # (drawn anew just then on a slow machine: at its left edge again)

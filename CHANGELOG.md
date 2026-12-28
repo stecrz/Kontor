@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.445 (2026-12-28 02:38)
+- Entwicklung: Nachtlauf: Fehler in Tests behoben (Tabelle mit schmaler Schrift, Passwörter, die kein Text sind, Überweisungen mit Eingang auf dem zweiten Konto)
+
 ## 3.18.444 (2026-12-28 01:28)
 - Gesamtprüfung vor 3.19.0: Mietverträge: Öffnest du einen Vertrag, während „Eintragen“ die neue Miete noch speichert, und änderst dort etwas, geht die neue Mietstufe nicht mehr verloren
 - Gesamtprüfung vor 3.19.0: Mietkonto: Nennt eine Zahlung einen alten und einen neuen Monat und liegen mietfreie Monate dazwischen, zählt der alte Anteil zum alten Monat statt zu einem späteren

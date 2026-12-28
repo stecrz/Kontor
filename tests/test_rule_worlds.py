@@ -1243,15 +1243,19 @@ class TransferTruth(unittest.TestCase):
 
     def world(self, rnd, hard):
         """A world as the model assumes it (the first of up to 50 drawn): a payment whose money never came has no credit of
-        the amount there in its days (else that one counts as its money -- lost money would come back as a return); a credit
+        the amount there in its days (else that one counts as its money -- lost money would come back as a return), nor on the
+        payee's other account (the bank may have named the main one: Kontor counts that credit as its money too); a credit
         naming its payer's account booked before its payment overtakes no payment of the amount from there already in its
         days (payments from one account come in their order); a credit naming another of your accounts than its payer's
         (wide: the bank named the main account) names none that paid the amount in its days (else it is that one's: rival)."""
         for _ in range(50):
             txs, truth, cfg, gone, sent = self.draw(rnd, hard)
             day = lambda t: (t["bookingDate"] + timedelta(hours=1)).date()
-            lost = any(t["accountUuid"] == F.uid(a) and t["amount"] > 0 and abs(t["amount"]) == abs(truth[next(iter(truth))][1])
-                       and -rules.EARLY_DAYS <= (day(t) - g).days <= rules.MIRROR_WAIT_DAYS for a, g in gone for t in txs)
+            x = abs(truth[next(iter(truth))][1])
+            near = lambda a, g: any(t["accountUuid"] == F.uid(a) and t["amount"] > 0 and abs(t["amount"]) == x
+                                    and -rules.EARLY_DAYS <= (day(t) - g).days <= rules.MIRROR_WAIT_DAYS for t in txs)
+            sib = {"priv.giro": "priv.tr", "priv.tr": "priv.giro"}
+            lost = any(near(a, g) or (a in sib and near(sib[a], g)) for a, g in gone)
             passed = any(named and dc is not None and dc < d0 and any(
                          i != j and src2 == src and d2 < d0 and abs((d2 - dc).days) <= rules.MIRROR_WAIT_DAYS
                          for j, (src2, d2, *_) in enumerate(sent)) for i, (src, d0, dc, named, *_) in enumerate(sent))
