@@ -25,6 +25,7 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -60,7 +61,7 @@ from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
 from test_kept import kept_requests   # noqa: E402
 
-FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445, 234760281, 616329600, 597838139]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
 # without accounts stopped the booking by hand, a category with a long path was refused as too long; 3.18.298: a suggestion kept
 # from before the report paired its counter-booking with another transfer
@@ -315,7 +316,9 @@ class Sequence:
             code, r = self.call("/api/categories/written")
             if waiting() == waits:
                 break
-        self.t.assertEqual({str(x["id"]) for x in r["items"] if x.get("pending")}, waits, "Eingetragen: not what waits")
+        shown = {str(x["id"]) for x in r["items"] if x.get("pending")}
+        self.t.assertEqual(r["pending"], len(waits), "Eingetragen: counts not what waits")
+        self.t.assertEqual(shown if len(waits) <= 2000 else (len(shown), shown - waits), waits if len(waits) <= 2000 else (2000, set()), "Eingetragen: not what waits")          # (at most 2000 lines, and how many there are)
         self.t.assertEqual(r["pending"], len(waits))
 
     def written_by_itself(self):
@@ -1031,6 +1034,12 @@ class Sequence:
         if typed and typed[2] not in (None, "", True) and not isinstance(typed[2], (list, dict)):
             show = next((x for q in b["cashflow"]["sections"] if q["name"] == sec for x in q["rows"] if x["row"] == z["row"]), None)
             stands = ((app.plan_for(key).get("rows") or {}).get(body["row"]) or {}).get("amounts") or {}
+            if show is not None and show["plan"].get("method") == "loans" and stands.get(typed[1]) is not None:          # (a loan with a rate: it knows itself which way
+                now = (show["plan"].get("running") or {}).get("plan") if typed[1] == b.get("actual_until") else (show["plan"].get("amounts") or {}).get(typed[1])          # its rate goes, 500 typed
+                if now is not None and (show["kind"] != "repayment" or abs(now) >= abs(stands[typed[1]])):          # is 500 paid -- and never repays more than is owed)
+                    stands = dict(stands, **{typed[1]: math.copysign(stands[typed[1]], now)})
+                elif now is not None:
+                    stands = dict(stands, **{typed[1]: now})
             if show is not None and typed[1] in b.get("plan_months") or []:
                 self.t.assertAlmostEqual((show["plan"].get("amounts") or {}).get(typed[1]), stands.get(typed[1]), 2, "the row does not show the value typed in: %s %s" % (body["row"], typed))
             elif show is not None and typed[1] == b.get("actual_until") and b.get("plan_running") not in (show["plan"].get("ignored") or []):
@@ -1294,7 +1303,7 @@ class Sequence:
             k = rnd.choice(sorted(take))
             own = round(shown[k]["amount"] * rnd.choice([0.5, 1.5, 2]) or 1.0, 2) or 0.01
             changed[k] = own if shown[k]["kind"] in rules.EDIT_AMOUNT else shown[k]["amount"]      # (a value adjustment follows the account: as planned)
-            take = {k: {"amount": own}}
+            take = {k: {"amount": own, "shown": changed[k]}}          # (as the page sends it: one that comes to something else without the others is not booked)
         self.note("approved %d of %d%s%s" % (len(take), len(rows), ", one with another amount" if changed else "", ", one shown otherwise" if stale else ""))
         self.syncing = True
         try:

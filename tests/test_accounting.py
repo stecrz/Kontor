@@ -1267,7 +1267,11 @@ class Random(unittest.TestCase):
                 continue
             self.assertEqual((r["lines"], bool(r.get("which_columns"))), ([], True), say)
             if right:
-                r = A.read(book, "SuSa.x", fixes={"columns": chosen(r, right)})
+                said = {"columns": chosen(r, right)}
+                r = A.read(book, "SuSa.x", fixes=said)
+                if r.get("which_side"):          # (as above)
+                    self.assertEqual((r["lines"], {u["why"] for u in r["unsure"]} - {"sum"}), ([], {"side"}), say)
+                    r = A.read(book, "SuSa.x", fixes={**said, "side": 1})
                 self.assertEqual(({k: v for k, v in counted(r, 4).items() if v}, r["unsure"], r.get("which_columns")), (want, [], None), say)
 
     def test_random_columns(self):

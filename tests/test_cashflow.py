@@ -5995,6 +5995,21 @@ class Leases(unittest.TestCase):
         a = leases.account_many([lz], txs, "2026-01", "2027-04", date(2027, 4, 22), holidays, self.refs, [date(2027, 2, 24)])[0]
         self.assertEqual((a["late"], {m["month"]: m["paid"] for m in a["months"][-3:]}), ([], {"2027-02": 1000.0, "2027-03": 1000.0, "2027-04": 0.0}))
 
+    def test_an_older_month_named_across_months_without_rent(self):
+        """A payment naming June, from before the accounts' window, and December, with free months between them: June's rent is June's --
+        not March's, which is open."""
+        lz = leases.normalized({"tenant": "Mieter", "start": "2024-11", "units": [{"name": "E", "kind": "parking"}], "vat": "exempt", "due_day": 3, "payers": [{"name": "Mieter"}],
+                                "rents": [{"from": "2024-11", "net": 100, "reason": "start"}, {"from": "2025-07", "net": 0, "reason": "step"}, {"from": "2025-12", "net": 900, "reason": "step"}]})
+        pay = lambda n, d, amount, text: self.tx(n, d, amount, name="Mieter", purpose=text)
+        txs = [pay(1, date(2025, 12, 26), 1000, "Miete 06/2025, 12/2025"), pay(2, date(2026, 1, 4), 900, "Miete 01/2026"), pay(3, date(2026, 2, 4), 900, "Miete 02/2026")]
+        acc = leases.account_many([lz], txs, "2025-12", "2026-03", date(2026, 3, 20), None, self.refs)[0]
+        self.assertEqual([(m["month"], m["paid"]) for m in acc["months"]], [("2025-12", 900.0), ("2026-01", 900.0), ("2026-02", 900.0), ("2026-03", 0.0)])
+        self.assertEqual([(x["id"], x["why"], x["amount"]) for x in acc["aside"]], [(1, "older", 100.0)])
+        # rent in a month between that it does not name: what is over is that of the oldest open month, as before
+        due = leases.normalized(dict(lz, rents=[{"from": "2024-11", "net": 100, "reason": "start"}, {"from": "2025-12", "net": 900, "reason": "step"}]))
+        acc = leases.account_many([due], txs, "2025-12", "2026-03", date(2026, 3, 20), None, self.refs)[0]
+        self.assertEqual([m["paid"] for m in acc["months"]], [900.0, 900.0, 900.0, 100.0])
+
     def test_december_before_the_accounts_window_is_no_first_rent_of_a_later_lease(self):
         """One payer, a lease since November and one from March on; the accounts known since 19 December: his 1,428 € of 29 December are the
         first one's December (whether it was paid before, nothing tells) -- not the second one's first rent, 62 days ahead."""

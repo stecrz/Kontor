@@ -5401,6 +5401,8 @@ class AppTests(_AppBase):
         u = MS.tx_usual([{"name": "Ein endlos langer Name, einmal", "account_name": "Giro", "category": "A / B / Miete"}] + [{"name": "Markt", "account_name": "Tagesgeld"}] * 30)
         self.assertEqual(u, {"account_name": ["Tagesgeld", "Giro"], "entity": [], "name": ["Markt"], "category": ["A / B / Miete"], "category_end": ["Miete"]})
         self.assertEqual(MS.tx_usual([{"name": "x" * k} for k in range(1, 10)])["name"], ["x" * k for k in range(9, 3, -1)])          # (few rows: none left out)
+        # accounts and areas are few and never cut: all of them (a short name in capitals can be wider than six longer ones), an endless list up to forty
+        self.assertEqual([len(MS.tx_usual([{k: "n%02d" % i} for i in range(n)])[k]) for k, n in (("account_name", 9), ("entity", 9), ("account_name", 60), ("name", 9))], [9, 9, 40, 6])
         self.assertEqual(self.call("/api/transactions?limit=1&q=miete")[1]["usual"], a["usual"]); self.assertEqual(a["usual"], MS.tx_usual(whole["transactions"]))
         # every match chosen (the heading's checkbox): the ids of all in their order, with amount, currency and date -- not only
         # the rows sent; the selection's Excel file: the chosen ones (sel) or all but those taken out (unsel), of the matches only

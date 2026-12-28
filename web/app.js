@@ -8332,7 +8332,9 @@ function buBind(main) {
   on('#bu-col', el => say({fixes: {columns: el.value || null}}));
   on('#bu-side', el => say({fixes: {side: el.value ? +el.value : null}}));
   const month = el => { const v = el.value.trim(), m = /^(\d{1,2})[./](\d{4})$/.exec(v); return m ? `${m[2]}-${m[1].padStart(2, '0')}` : v; };          // (Safari: a plain text field)
-  const per = () => { const a = $('#bu-from', main) ? month($('#bu-from', main)) : '', b = month($('#bu-to', main)); if (!b && a) return; say({from: a, to: b}); };          // (the end alone: the start is January)
+  const per = () => { const a = $('#bu-from', main) ? month($('#bu-from', main)) : '', b = month($('#bu-to', main)); if (!b && a) return;
+    if (a && b && b < a) { toast(t('mv_err_end'), 5000); route(); return; }          // (as Kontor has it again)
+    say({from: a, to: b}); };          // (the end alone: the start is January)
   on('#bu-from', per); on('#bu-to', per);
   const o = $('#bu-orig', main); if (o) o.addEventListener('click', () => downloadBy(o, '/api/accounting/original?id=' + encodeURIComponent(f.id)));
   const d = $('#bu-del', main); if (d) d.addEventListener('click', async () => { if (!confirm(t('bu_loeschen_frage', f.name))) return; try { await api('/api/accounting/delete', {id: f.id}); go('#accounting'); } catch (e) { toast(e.message, 6000); } });
@@ -9318,13 +9320,19 @@ function bindLsApply(root, im) {
     b.disabled = true;
     const open = [LZ.edit, LZ.pending].find(x => x && x.id === l.id);
     // (in the line of the saves: one still waiting would arrive after it with the lease as it was before -- the new stage gone. What is
-    // open gets the stage too: it is saved whole, also what is typed meanwhile)
+    // open gets the stage too: it is saved whole, also what is typed meanwhile -- opened while this is on its way as well, it began
+    // with the lease as it was before; and opened before the page has the new one, it begins with what Kontor answered)
     const enter = async () => {
       const r = await api('/api/properties', {action: 'lease_apply', id: im.id, lease_id: l.id, what: b.dataset.what, wait: true});
       const now = (r.property.leases || []).find(x => x.id === l.id);
-      if (open && now) (open.rents = open.rents || []).push(JSON.parse(JSON.stringify(now.rents[now.rents.length - 1])));
+      if (now) {
+        const stage = now.rents[now.rents.length - 1], mine = new Set([open, LZ.edit, LZ.pending].filter(x => x && x.id === l.id));
+        for (const x of mine) if (!(x.rents = x.rents || []).some(y => y.from === stage.from && y.reason === stage.reason)) x.rents.push(JSON.parse(JSON.stringify(stage)));
+        if (!LZ.pending) LZ.pending = [...mine][0] || JSON.parse(JSON.stringify(now));
+      }
+      await loadAll();
     };
-    try { await lsLine(null, enter); await loadAll(); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); }
+    try { await lsLine(null, enter); route(); } catch (e) { b.disabled = false; toast(e.message, 6000); }
   }));
 }
 // the page again with the cursor where it was (a field of the editor: by its id)
@@ -11784,7 +11792,9 @@ document.addEventListener('focusin', e => {          // clicked or tapped: the t
 // What the keyboard moves to is never beneath what stays there while the rest scrolls (WCAG 2.4.11): the browser scrolls it into the
 // window or the table's box, but does not know of the page's title bar, a table's heading and names or the bar at the bottom.
 function focusClear(c) {
-  for (let i = 0; i < 2; i++) {          // (one scroll can uncover it from the names and leave it beneath the heading)
+  for (let i = 0; i < 3; i++) {          // (one scroll can uncover it from the names and leave it beneath the heading)
+    const box = c.closest('.wrap'), r0 = c.getBoundingClientRect(), edge = box && box.scrollLeft > 0 ? box.getBoundingClientRect().left + box.clientLeft : -Infinity;
+    if (r0.left < edge - 1) box.scrollBy({left: r0.left - edge, behavior: 'instant'});          // (partly out of the table's box on the left: at its place lies the sidebar, no bar above it)
     const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (r.height > innerHeight / 2) return;
     const bar = (px, py) => { const e = document.elementFromPoint(px, py); if (!e || c.contains(e) || e.contains(c)) return null;
       for (let b = e; b && b !== document.body; b = b.parentElement) if (getComputedStyle(b).position === 'sticky' && !b.contains(c)) return b; return null; };

@@ -894,8 +894,9 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
                 rest.sort(key=lambda x: x[0] != i)
         left = put(t, named + later, left)
         k = min((month_key(m) for _, m in named), default=0)
-        while once and left > 0 and k and month_of(k - 1) in nm:      # (names the months right before as well: those before the first, up to their rent)
-            k -= 1
+        free = lambda m: not any((rent_in(group[i], m) or {}).get("gross") for i in who)
+        while once and left > 0 and k and min(nm) < month_of(k) and (month_of(k - 1) in nm or free(month_of(k - 1))):      # (names the months right before
+            k -= 1                                                    # as well -- none of rent between them: those before the first, up to their rent)
             for i in who if k < month_key(frm) and names.get(t.id) is None else (names[t.id],) if k < month_key(frm) else ():
                 old = min(left, (rent_in(group[i], month_of(k)) or {}).get("gross") or 0.0)
                 left = cents(left - old)

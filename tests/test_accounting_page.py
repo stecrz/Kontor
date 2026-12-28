@@ -574,6 +574,12 @@ class PageTests(unittest.TestCase):
             self.go(pg, "#accounting/" + what)
             pg.select_option("#bu-kind", "bwa")
             T.until(pg, "document.querySelector('#main .note').textContent.includes('keine Zahlen')")
+            # its period: an end before the start is said and not sent -- Kontor and the page keep what they had
+            pg.fill("#bu-to", "2026-03"); pg.dispatch_event("#bu-to", "change"); T.until(pg, "BU.file.to === '2026-03'")
+            pg.fill("#bu-from", "2026-02"); pg.dispatch_event("#bu-from", "change"); T.until(pg, "BU.file.from === '2026-02'")
+            pg.fill("#bu-to", "2026-01"); pg.dispatch_event("#bu-to", "change")
+            T.until(pg, "document.querySelector('#toast').textContent.includes('vor dem Beginn') && document.querySelector('#bu-to').value === '2026-03'")
+            self.assertEqual([app.books.of(what)["said"].get(k) for k in ("from", "to")], ["2026-02", "2026-03"])
             # another company in the heading
             other = [[("t", areas[1][1])]] + susa(8, 3)[0][1:]
             wrong = app.books.add(areas[0][0], "SuSa August.csv", W.as_csv(other))["id"]

@@ -464,6 +464,12 @@ class CalendarFile(unittest.TestCase):
                          ("Mieterhöhung nach Index möglich · Lindenhof 1", "Muster Laden · ab März\n51,00 € im Monat"), ("Heizung · Lindenhof 1", None), ("Dach Lindenhof (Tag offen) · Muster GmbH", "geplant\n-20.000,00 €")])
         self.assertEqual({e["UID"] for e in got}, {e["UID"] for e in self.file(items)})          # (the one file replaces the other's events)
 
+    def test_what_begins_today_is_in(self):
+        """A rent step that begins today is to be entered already ("overdue" in the list) -- and still a date of today: in the file."""
+        step = lambda d: D.item("rent", "o1:l1:%s" % d.isoformat()[:7], d, "Neue Miete eintragen", overdue=True)
+        self.assertIn(self.TODAY.isoformat(), [e["date"] for e in self.file(self.items(step(self.TODAY)))])
+        self.assertNotIn("Neue Miete eintragen", [e["SUMMARY"] for e in self.file(self.items(step(self.TODAY - timedelta(days=1))))])
+
     def test_what_is_over_done_or_only_a_forecast_stays_out(self):
         late = D.item("svz", "a1:2026", date(2026, 2, 10), "Sondervorauszahlung 2026", overdue=True)
         cash = D.item("cash", "a1:2027-05", date(2027, 5, 31), "Geldstand unter null", month_only=True)

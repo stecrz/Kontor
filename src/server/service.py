@@ -8754,7 +8754,7 @@ def tx_widest(rows: List[dict], key: str) -> List[list]:
 
 def tx_usual(rows: List[dict]) -> Dict[str, List[str]]:
     """What the text columns usually hold, so the page makes each wide enough for that: of each its longest texts -- up to six
-    different ones, a wide letter may make a shorter one wider --, of names and categories without the longest of all as far as
+    different ones, a wide letter may make a shorter one wider; of accounts and areas, few and never to be cut, up to forty --, of names and categories without the longest of all as far as
     they are at most a twentieth of the rows with a text (one endless name does not widen the column); "category_end": of the
     categories' last names alone ("Miete" of "Wohnen / Miete"), what stays in sight when the path does not fit."""
     out: Dict[str, List[str]] = {}
@@ -8773,7 +8773,7 @@ def tx_usual(rows: List[dict]) -> Dict[str, List[str]]:
                 spare -= count
                 continue
             got.append(text)
-            if len(got) == 6:
+            if len(got) == (40 if col in ("account_name", "entity") else 6):
                 break
     return out
 

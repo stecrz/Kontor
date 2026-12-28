@@ -100,7 +100,7 @@ FOUND += [978352364, 631082016, 628551365]           # (company values): the ban
 FOUND += [16251122, 26921793, 6877106, 69578776, 225758066, 226209378, 832758014]          # (rent paid on time): a rent as high as two others' together, of one payer; "Miete April" on 1 and 29 March
 FOUND += [300530624]                                 # night of 3.18.437 (input tax): three invoices paid as they ask, a cent less by another sum of theirs
 FOUND += [331689722]                                 # night of 3.18.430 (never reminded): no rent for 17 months, both accounts named -- by design, the test knew of one
-FOUND += [832761785, 233081910, 434928795, 589849996]           # nights of 3.18.441 (leases): December's rent of one lease taken for the first of another two months on; a raise of 1 % on 5 cents of rent, entered for ever
+FOUND += [832761785, 233081910, 434928795, 589849996, 947768726]           # nights of 3.18.441 (leases): December's rent of one lease taken for the first of another two months on; a raise of 1 % on 5 cents of rent, entered for ever
 FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
                                29858025,              # ... a short list with several figures misread: its lines no longer held against each other
@@ -117,6 +117,9 @@ FOUND_ACCOUNTING: List[int] = [467378938, 629881974,  # tests/test_accounting.py
                                308381982,             # ... a last page of one line: the same
                                415844776,             # ... the headings of the day due and the amount in one: the same
                                408695249,             # ... no heading left at all: nothing read, and said -- by design
+                               971291603,             # night of 3.18.443 (trial balances): January named in the columns' headings alone -- lines that do not add up counted as they stood
+                               572347091,             # ... (other programs) after the column was chosen it asks what a minus is, by design; the test's own
+                               38635784, 235099777, 904161263,  # ... (open items) the balance so far taken for an amount; debits and credits apart on page two
                                356002289]             # ... a page without a heading, as many columns but others: the invoice's day taken for the day due
 
 

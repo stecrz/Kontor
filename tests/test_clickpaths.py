@@ -63,6 +63,8 @@ FOUND_CLICKS += [552234862]     # 3.17.96 (by hand, iPhone, WebKit, under load -
 FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKit; under load only): the same on a page change from the
                                 # balance or the cash flow -- the new page drawn inside an observer's callback (WebKit runs a finished
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
+FOUND_CLICKS += [258267497, 693681922, 219021313, 424767687]     # the night of 3.18.443: a field half under the sidebar's place moved the page, not the table (test_focus_stays_in_sight);
+# a short name in capitals wider than six longer ones, cut by 2 px; an end typed before the start of a file's period: refused, and said why; an answer over before Verläufe came
 FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again in twenty walks, some under load): back on the overview, it stood
                                 # at the top instead of where it was left -- the cause not found, so every night walks it again
                                 # (found since: the walk's own -- the place Safari scrolled to on a step forward taken for the one of the page left, PLACES)
@@ -3078,8 +3080,13 @@ class Walk:
         work is there with its spinner, which stays the same element while the words come (drawn anew it started over and looked
         stuck), and a click on it -- a press held a moment, the next words coming meanwhile -- opens it again."""
         self.note("Verläufe, während er antwortet; dort wieder geöffnet")
+        job = self.js("AS.job")
         self.pg.click(".as-hist-btn")
         if not self.until("AS.list && !!document.querySelector('.as-hi.run .as-hi-open .spin')", 6):
+            if self.js("AS.list && !AS.busy") and self.js("async j => (await api('/api/assistant/poll?job=' + encodeURIComponent(j) + '&after=999999999')).done", job):          # (over by the time the list
+                self.js("asHist(false)")                                                                                                                             # came: nothing runs any more)
+                self.until("!AS.list", 4); self.note("fertig, bevor die Liste kam")
+                return False
             self.problem("die laufende Antwort fehlt unter Verläufe (mit Spinner)")
             self.js("AS.list && asHist(false)")
             return False
@@ -5551,7 +5558,11 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                     self.assertEqual(pg.evaluate("document.querySelectorAll('.cf-ph[data-kc]').length"), 0, name)
                     # ← far to the left in a row: every cell on the way stands beside the names, not under them
                     pg.keyboard.press("Tab")
-                    T.until(pg, "(w => { w.scrollLeft = w.scrollWidth; return w.scrollLeft > 0; })(document.querySelector('#main .cf-pair').closest('.wrap'))")          # (drawn anew just then on a slow machine: at its left edge again)
+                    try:
+                        T.until(pg, "(w => { w.scrollLeft = w.scrollWidth; return w.scrollLeft > 0; })(document.querySelector('#main .cf-pair').closest('.wrap'))")          # (drawn anew just then on a slow machine: at its left edge again)
+                    except AssertionError as e:          # (what stands there instead: how wide, which columns, on which day)
+                        raise AssertionError("%s: %s -- %s" % (name, pg.evaluate("""() => { const w = document.querySelector('#main .cf-pair').closest('.wrap'), t = w.querySelector('table:not(.cf-names)');
+                            return [w.clientWidth, w.scrollWidth, t.offsetWidth, w.querySelector('.cf-names').offsetWidth, innerWidth, document.body.className, [...t.rows[0].cells].map(x => x.innerText).join('|'), S.DATA && S.DATA.date, String(new Date())]; }"""), e)) from None
                     pg.evaluate("""() => { const w = document.querySelector('#main .cf-pair').closest('.wrap'); w.scrollLeft = w.scrollWidth;
                         const rows = [...w.querySelectorAll('table:not(.cf-names) tr')].map(r => [...r.querySelectorAll('[data-kc]')].filter(x => x.getClientRects().length)).sort((x, y) => y.length - x.length); window.__row = rows[0].length; rows[0][rows[0].length - 1].focus({focusVisible: true}); }""")
                     row, left = pg.evaluate("[window.__row, document.querySelector('#main .cf-pair').closest('.wrap').scrollLeft]")
@@ -5582,6 +5593,14 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                     self.assertTrue(pg.evaluate("document.activeElement === document.querySelector('[data-fig]')"), "%s: after ✕ the focus is not on the cell again" % name)
                     self.assertEqual(pg.evaluate(TT.KEYS), [], name)
                     self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#drawer')).visibility"), "hidden", name)
+                    # a field half out of its table's box, over the sidebar's place: the table goes sideways, the page stays where it is
+                    go("#accounts", "document.querySelector('#main .acct-table .k-rolle')")
+                    was = pg.evaluate("""async () => { const e = [...document.querySelectorAll('#main .acct-table select')].filter(x => x.getClientRects().length && (w => x.getBoundingClientRect().left - w.getBoundingClientRect().left + w.scrollLeft + x.offsetWidth * .85 < w.scrollWidth - w.clientWidth)(x.closest('.wrap'))).pop(), w = e.closest('.wrap'), m = pageScroller();
+                        e.scrollIntoView({block: 'center'}); w.scrollLeft = 0; w.scrollLeft = e.getBoundingClientRect().left - w.getBoundingClientRect().left + e.offsetWidth * .85;
+                        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const out = w.getBoundingClientRect().left - e.getBoundingClientRect().left, y = m.scrollTop;
+                        e.focus({preventScroll: true, focusVisible: true}); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return [out / e.offsetWidth, Math.abs(m.scrollTop - y)]; }""")
+                    self.assertGreater(was[0], 0.5, "%s: the field did not stand half out of the table" % name)
+                    self.assertLess(was[1], 2, "%s: the page moved instead of the table" % name); self.assertIsNone(pg.evaluate(FOCUS_AT), name)
                     # a filter, open: the focus on its button shows
                     go("#transactions", "document.querySelector('#main tbody td')")
                     self.assertGreater(pg.evaluate("(() => { const l = [...document.querySelectorAll('#main details.fpop')].filter(x => x.getClientRects().length); l.forEach(x => { x.open = true; }); return l.length; })()"), 0, name)
@@ -5617,7 +5636,7 @@ class LeaseOrderTest(_Kontor, unittest.TestCase):
         if os.environ.get("KONTOR_FUZZ_SEED"):
             return [int(x) for x in os.environ["KONTOR_FUZZ_SEED"].replace(",", " ").split()]
         n = int(os.environ.get("KONTOR_CLICK_SEEDS") or 4)
-        return list(range(min(n, 60))) + [random.SystemRandom().randrange(10 ** 6, 10 ** 9) for _ in range(20 if n > 10 else 0)]
+        return list(range(min(n, 60))) + [312392587] + [random.SystemRandom().randrange(10 ** 6, 10 ** 9) for _ in range(20 if n > 10 else 0)]
 
     def test_what_was_typed_and_entered_stays(self):
         from playwright.sync_api import sync_playwright

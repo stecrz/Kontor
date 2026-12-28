@@ -912,7 +912,7 @@ class _Said:
         for o in self.opens[:4]:
             for m in self.moves[:4]:
                 span = self.span(m, lines)
-                if span and (span in self.since(o, lines) or span == "month" and self.to.endswith("-01") and "year" in self.since(o, lines)):
+                if span and (span in self.since(o, lines) or span == "month" and (self.to or self.on(m)[1]).endswith("-01") and "year" in self.since(o, lines)):
                     bare = _Layout(None, m, bal).prove(lines).ok
                     some += [x for flip in (1, -1) for x in [_Layout(o, m, bal, flip).prove(lines)]
                              if x.ok > bare and x.ok >= 0.6 * x.count and x.held >= 2 and 3 * x.held >= x.told]

@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.18.444 (2026-12-28 01:28)
+- Gesamtprüfung vor 3.19.0: Mietverträge: Öffnest du einen Vertrag, während „Eintragen“ die neue Miete noch speichert, und änderst dort etwas, geht die neue Mietstufe nicht mehr verloren
+- Gesamtprüfung vor 3.19.0: Mietkonto: Nennt eine Zahlung einen alten und einen neuen Monat und liegen mietfreie Monate dazwischen, zählt der alte Anteil zum alten Monat statt zu einem späteren
+- Gesamtprüfung vor 3.19.0: Offene Posten aus PDF: Laufen Soll und Haben auf einer Seite in eine Spalte zusammen oder steht der Betrag beim Fälligkeitstag, fragt Kontor nach, statt den Posten mit falschem Vorzeichen oder den laufenden Saldo zu zählen
+- Gesamtprüfung vor 3.19.0: Summen- und Saldenlisten für Januar: Steht der Monat nur in den Spaltenüberschriften, meldet Kontor Zeilen, die nicht aufgehen, statt sie ungeprüft zu zählen
+- Gesamtprüfung vor 3.19.0: Tabellen mit der Tastatur: Liegt ein Feld halb unter der Seitenleiste, rückt die Tabelle zur Seite, statt dass die Seite wegspringt
+- Gesamtprüfung vor 3.19.0: Umsätze: Die Spalte „Konto“ ist auch bei Namen mit vielen Großbuchstaben breit genug
+- Gesamtprüfung vor 3.19.0: Buchhaltung: Liegt das Ende eines Zeitraums vor seinem Beginn, sagt Kontor das, statt nur „Diese Angabe passt nicht“
+- Entwicklung: Nachtlauf: Fehler in Tests behoben (Darlehensraten mit eigenem Vorzeichen, mehr als 2000 wartende Zuordnungen, Kalenderdatei am Tag einer Mietstufe, Werte in sich selbst), mehr Zeit für die Seiten der Datenwelten
+
 ## 3.18.443 (2026-12-27 20:17)
 - Entwicklung: Bearbeitungsfolgen: der Test kennt jetzt ein geplantes Ereignis, dessen Zahlung schon in einer anderen Zeile steht
 

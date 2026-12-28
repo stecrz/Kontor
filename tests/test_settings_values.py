@@ -381,7 +381,7 @@ class Forms(Settings):
         _, url, body = next(f for f in self.forms if f[0] == kind)
         body, said = copy.deepcopy(body), []
         for p, v in ((path, value),) + more:
-            if put(body, p, v):
+            if put(body, p, v if v is MISSING else copy.deepcopy(v)):          # (its own: the same value put into itself by the next place went round in a circle)
                 said.append("%s = %s" % ("/".join(map(str, p)), json.dumps(v, default=lambda o: "<missing>")[:80]))
         what = "%s: %s" % (kind, ", ".join(said))
         self.t.assertTrue(said, (kind, path))

@@ -1392,7 +1392,7 @@ def check_deadlines(t, run, rnd):
             t.assertEqual(run.call("/api/deadlines", {"action": "done", "key": x["key"], "on": False})[1]["items"], items, x)
         # the calendar file: valid, the dates still to come and no others, each area's its own; without a name unless asked for
         import test_deadlines as TD
-        coming = lambda a, xs=items: [x for x in xs if not x["overdue"] and x["kind"] != "cash" and (not a or x["area"] == a)]
+        coming = lambda a, xs=items: [x for x in xs if x["date"] >= today.isoformat() and x["kind"] != "cash" and (not a or x["area"] == a)]
         uids = {}
         for a in [""] + sorted({x["area"] for x in items if x["area"]}):
             for names in ("0", "1"):
@@ -1773,7 +1773,7 @@ def check_parts(t, run, rnd):
     t.assertEqual(sorted(first["usual"]), ["account_name", "category", "category_end", "entity", "name"])
     for key, few in (("account_name", 0), ("entity", 0), ("name", 0.05), ("category", 0.05), ("category_end", 0.05)):
         have, us = [x for x in ((u["category"] or "").split(" / ")[-1] if key == "category_end" else u[key] or "" for u in base) if x], first["usual"][key]
-        t.assertEqual(bool(us), bool(have), (key, q)); t.assertTrue(set(us) <= set(have) and len(us) == len(set(us)) <= 6, (key, us))
+        t.assertEqual(bool(us), bool(have), (key, q)); t.assertTrue(set(us) <= set(have) and len(us) == len(set(us)) <= (40 if key in ("account_name", "entity") else 6), (key, us))
         t.assertEqual([len(x) for x in us], sorted((len(x) for x in us), reverse=True))
         if us:
             t.assertLessEqual(sum(1 for x in have if len(x) > len(us[0])), len(have) * few, (key, q))

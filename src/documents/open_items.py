@@ -136,6 +136,7 @@ class _Page:
     def __init__(self, s: _Sheet, roles: Dict[str, int], lines: List[int], runs: bool = False) -> None:
         self.s, self.roles, self.lines, self.runs = s, roles, lines, runs          # (runs: another page of the list shows that its balance is the sum so far)
         self.pair: Optional[Tuple[_Column, Optional[_Column]]] = None
+        self.beside: Optional[_Column] = None
         self.way = 1
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
             c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if self._runs(c, roles["saldo"])), None)
@@ -153,6 +154,7 @@ class _Page:
             if "open" not in roles and "saldo" in roles and "amount" in roles:
                 self.runs = runs or self._runs(roles["amount"], roles["saldo"])
                 c = roles["amount"] if self.runs else c
+                self.beside = None if self.runs else self._column(roles["amount"])
             self.one, self.cols = self._column(c), [c]
         self.sided = self.pair is not None or self.one.mark is not None or self.one.sided
         self.plain = self.pair is None and self.cols == [roles.get("amount")]          # (the invoice's amount: what of it is open, no column says)
@@ -207,6 +209,8 @@ class _Page:
         return files._pair_at(self.pair, r) if self.pair else self._one_at(r)
 
     def _one_at(self, r: int) -> Optional[int]:
+        if self.beside is not None:                      # (an amount that cannot be read beside a balance: whether that is the line's own or the sum so far, nobody can tell -- Bad)
+            self.beside.at(r)
         v = self.one.at(r)
         return v if v is None else v * self.way
 
@@ -255,7 +259,10 @@ def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[i
                 figure = lambda x, lines, c: any(v is not None and v[0] in ("n", "m") and not day(v) for r in lines for v in [x.rows[r].get(c)])
                 late = last.roles.get("due", -1)
                 moved = late in at and figure(s, rows, at[late]) and not figure(last.s, last.lines, late)
-                if len(here) == len(there) and not moved and all(any(day(v) for v in col) for col in days if col):
+                stands = lambda x, c: (x.sh.get("ends") or [None] * (c + 1))[c:][:1] or [None]          # (where the figures of a column end on the page: debit and credit run into one column on
+                other = any(a is not None and b is not None and abs(a - b) > 4 for k in ("soll", "haben", "open", "saldo", "amount") if last.roles.get(k, -1) in at          # each page, the
+                            for a, b in zip(stands(last.s, last.roles[k]), stands(s, at[last.roles[k]])))          # one there, the other here)
+                if len(here) == len(there) and not moved and not other and all(any(day(v) for v in col) for col in days if col):
                     out.append(_Page(s, {k: at[c] for k, c in last.roles.items() if c in at}, s.order))
                 else:
                     astray.append((s, rows))
