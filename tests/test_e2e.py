@@ -18764,6 +18764,31 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_beside_the_assistant_only_the_page_scrolls(self):
+        """The assistant's panel beside the page: whatever is placed absolutely far down (the hidden file field of the notes) scrolls with
+        the page and never makes the window longer -- a jump to a place there leaves the title bar where it is."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        import test_assistant as TA
+        TA.install(app)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); errors = []
+                pg = b.new_page(viewport={"width": 1280, "height": 800}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#settings/assistant'"); pg.wait_for_selector("#as-mem-file", state="attached"); quiet(pg)
+                pg.evaluate("asShow(true)"); until(pg, "document.body.classList.contains('as-open')"); pg.wait_for_timeout(400)
+                far = pg.evaluate("document.querySelector('main').scrollHeight - innerHeight"); self.assertGreater(far, 200)          # (long enough to scroll)
+                got = pg.evaluate("() => { document.querySelector('#as-mem-file').scrollIntoView({block: 'center'}); return [scrollY, document.documentElement.scrollHeight - innerHeight, document.querySelector('.topbar').getBoundingClientRect().top]; }")
+                self.assertEqual(got, [0, 0, 0]); self.assertGreater(pg.evaluate("document.querySelector('main').scrollTop"), 0)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_a_long_scenario_name_stays_in_the_row(self):
         """Immobilie → Kalkulation: a scenario's long name in its menu no wider than the row -- cut with "…" -- the page never
         sideways on the iPhone (a night's world with long names: 519 px at 390 px); on the Mac the whole name where it fits."""

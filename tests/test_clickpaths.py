@@ -149,6 +149,7 @@ FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone
 # (54642123: the one way found to it since -- a page drawn anew while still too short for its place stayed at its top; BackForwardBrowserTest, 4)
 FOUND_CLICKS += [2221738, 653542592]       # the night of 3.18.445, the walk's own: a loan's interest typed into the plan without its minus counts as paid all the same;
                                 # what it was about to press drawn anew meanwhile, read on null
+FOUND_CLICKS += [188353724]     # the night of 3.18.446 (the Mac app): beside the assistant a hidden file field made the window itself longer; a jump into the settings pushed its title bar out
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -1226,6 +1227,10 @@ class Walk:
         # the strip at the top for iOS: over whatever a step opened, in the colours it chose (test_e2e.test_top_edge_for_ios)
         for x in self.js(T.EDGE_TOP):
             self.problem("Streifen oben für iOS: %s" % x)
+        # the assistant beside the page: the page scrolls in its own part, the window never (its title bar would be gone for good)
+        out = self.js("(() => { const h = document.documentElement; return getComputedStyle(document.querySelector('main')).overflowY === 'auto' && document.body.classList.contains('as-open') ? [Math.round(scrollY), h.scrollHeight - innerHeight] : [0, 0]; })()")
+        if out[0] > 0 or out[1] > 1:
+            self.problem("neben dem Assistenten scrollt das Fenster selbst: um %d, %d px länger" % tuple(out))
         # the balance table's counts: in brackets only the number shown; "shown of all" only in the tooltip, the same number
         for x in self.js("""[...document.querySelectorAll('#main .bil-tbl .cnt')].map(c => { const m = c.textContent.match(/^\\((\\d+)\\)$/);
             const n = (c.title.match(/\\d+/g) || []).map(Number);

@@ -717,7 +717,7 @@ tr.clickable td { cursor:pointer; }
 @media (min-width:1280px) { body.as-open main { margin-right:380px; } body.as-open.dock main { margin-right:400px; } body.as-open .assist { box-shadow:none; }
   /* the panel beside the page: the page scrolls on its own, its scroll bar at its own right edge (left of the panel), as in an
      app with an inspector -- not at the window's edge behind the panel */
-  body.as-open { overflow:hidden; } body.as-open main { height:100vh; height:100dvh; overflow-y:auto; overscroll-behavior:contain; box-sizing:border-box; } }
+  body.as-open { overflow:hidden; } body.as-open main { height:100vh; height:100dvh; overflow-y:auto; overscroll-behavior:contain; box-sizing:border-box; position:relative; } }          /* (relative: what is placed absolutely in it scrolls with it -- a hidden file field far down made the window itself longer, and a jump there pushed the title bar out of it for good) */
 body.as-page .assist { right:0; bottom:0; width:auto; height:auto; border-left:0; box-shadow:none; transition:none; background:var(--bg); }
 body.as-page .assist > * { width:100%; max-width:820px; margin-left:auto; margin-right:auto; }
 .as-head { display:flex; align-items:center; gap:8px; padding:12px 10px 10px 16px; border-bottom:1px solid var(--line); flex:none; } .as-head b { font-size:15px; letter-spacing:-.01em; } .as-head .alpha-tag { margin-left:0; }

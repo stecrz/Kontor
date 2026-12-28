@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.447 (2026-12-28 10:03)
+- Gesamtprüfung vor 3.19.0: Assistent neben der Seite: Ein Sprung zu einer Stelle weit unten (etwa aus der Schnellsuche in die Einstellungen) schiebt die Kopfleiste nicht mehr aus dem Fenster
+
 ## 3.18.446 (2026-12-28 06:38)
 - Gesamtprüfung vor 3.19.0: Immobilien: Eine Eingabe in der Kalkulation geht nicht mehr verloren, wenn du die Seite verlässt und zurückkommst, solange die vorige noch gespeichert wird
 - Gesamtprüfung vor 3.19.0: Zahlen aus der Buchhaltung: Eine Summen- und Saldenliste, deren Soll und Haben nur den Monat zeigen, wird nicht mehr als die des ganzen Jahres gelesen, wenn eine Seite des Monatssaldos leer ist – Kontor fragt nach
