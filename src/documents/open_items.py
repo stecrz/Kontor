@@ -32,6 +32,7 @@ _NAME = re.compile(r"bezeichnung|\w*name\b|beschriftung|^(kunde|lieferant|firma|
 _OPEN = re.compile(r"\boffen|\brest|\bopen\b|\bop-?betrag")
 _SALDO = re.compile(r"\bsaldo\b|\bbalance\b")
 _AMOUNT = re.compile(r"betrag|brutto|\bamount\b|^eur$|^€$|^wert$")
+_DAY_AND_FIGURE = re.compile(r"^\s*\d{1,2}\.\d{1,2}\.(\d{4}|\d\d)?\s+[-+]?[\d.]+,\d\d(\s*(-|S|H|EUR|€))*\s*$|^\s*\d{4}-\d\d-\d\d\s+[-+]?[\d.,]+\s*$")
 _SUM = re.compile(r"^\W*(end-?)?(summe|gesamt|uebertrag|zwischen|saldo\b|salden\b|total\b)")
 _AS_OF = re.compile(r"(?<!faellig )\b(?:stand|stichtag|per|zum|as of)\b\D{0,14}?(\d\d?)\. ?(\d\d?)\. ?(\d{4}|\d\d)\b")
 
@@ -141,6 +142,9 @@ class _Page:
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
             c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if self._runs(c, roles["saldo"])), None)
             self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
+            if c is None:                                # (one line alone shows neither: with its amount run into the day beside it, whether the balance is its own nobody can tell)
+                into = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if any(_DAY_AND_FIGURE.match(_text(v)) for r in lines for v in [s.rows[r].get(c)] if v is not None)), None)
+                self.beside = None if into is None else self._column(into)
         if len({"soll", "haben"} & set(roles)) == 1 and "open" not in roles:          # (one side alone: every figure is on it)
             self.way, c = (1, roles["soll"]) if "soll" in roles else (-1, roles["haben"])
             self.one, self.cols = _Column(s, c, None, lines), [c]

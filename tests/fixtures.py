@@ -118,6 +118,7 @@ FOUND_ACCOUNTING: List[int] = [206367464, 286358337, 467378938, 629881974,  # te
                                240948771,             # ... so many balances on the other side than their names' that it asks what a minus is -- by design, the test did not know
                                767312536,             # ... its debits and credits apart there, no day due: a credit read as a debit
                                308381982,             # ... a last page of one line: the same
+                               598324630,             # night of 3.18.453 (open items): the day due and the amount in one cell, one line -- the balance so far was taken for what is open
                                59264905,              # night of 3.18.447: a balance of September, then only credits, the debits empty throughout
                                415844776,             # ... the headings of the day due and the amount in one: the same
                                408695249,             # ... no heading left at all: nothing read, and said -- by design

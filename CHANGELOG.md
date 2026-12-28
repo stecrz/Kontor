@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.461 (2026-12-28 23:28)
+- Offene Posten aus einem PDF: Laufen Fälligkeit und Betrag in eine Spalte, fragt Kontor nach, statt den laufenden Saldo als offenen Betrag zu nehmen
+- iPhone: Wer die Seite des KI-Assistenten verlässt, sieht die nächste Seite – der Assistent liegt nicht mehr darüber
+- Tastatur: Die gezeigte Zeile in Umsätze & Belege bleibt auch am Ende der Liste im Bild, und Monatsfelder verschwinden nicht mehr unter der Titelleiste
+
 ## 3.18.460 (2026-12-28 23:17)
 - Konten & Regeln: Empfohlene Kategorien kurz – nur die Ordner, die ein Baum braucht
 - Konten & Regeln: je Immobilie und Beteiligung reichen Einnahmen, Ausgaben, Kauf & Verkauf; Zinsen zählen unter Ausgaben

@@ -65,6 +65,8 @@ FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKi
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
 FOUND_CLICKS += [258267497, 693681922, 219021313, 424767687]     # the night of 3.18.443: a field half under the sidebar's place moved the page, not the table (test_focus_stays_in_sight);
 # a short name in capitals wider than six longer ones, cut by 2 px; an end typed before the start of a file's period: refused, and said why; an answer over before Verläufe came
+FOUND_CLICKS += [201832749, 391975244, 745662284, 795166845]     # the night of 3.18.453: the assistant's panel over the next page once its own page was left (iPhone);
+#                                                   the last row of the list out of sight as ↓ stayed on it; a month's field under the title bar (⇧Tab, Chrome)
 FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again in twenty walks, some under load): back on the overview, it stood
                                 # at the top instead of where it was left -- the cause not found, so every night walks it again
                                 # (found since: the walk's own -- the place Safari scrolled to on a step forward taken for the one of the page left, PLACES)

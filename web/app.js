@@ -11432,7 +11432,7 @@ document.addEventListener('keydown', e => {
   umsStep(i + (e.key === 'ArrowDown' ? 1 : -1));
 }, true);
 async function umsStep(j) {
-  if (j < 0 || j >= UMS.hits) return;
+  if (j < 0 || j >= UMS.hits) { umsReveal(Math.max(0, Math.min(UMS.hits - 1, j))); return; }          // (the first or the last: it stays there, and in view)
   if (!UMS_STEP.busy && drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
   const list = UV.list;
   if (!UV.rows.has(j)) {
@@ -11855,7 +11855,7 @@ function focusClear(c) {
   }
 }
 document.addEventListener('focusin', e => {
-  const c = e.target; if (!(c instanceof Element) || !c.closest('#main') || !c.matches(':focus-visible')) return;
+  const c = e.target; if (!(c instanceof Element) || !c.closest('#main') || !c.matches(':focus-visible, input, select, textarea')) return;          // (a month's or a day's field: Chrome gives the focus to a part inside it, the field itself says no :focus-visible)
   requestAnimationFrame(() => { if (document.activeElement === c) focusClear(c); });
 });
 { let frame = 0; new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; nameControls(); keyCells(); }); }).observe(document.body, {subtree: true, childList: true}); }
@@ -16288,6 +16288,7 @@ function kontorNotice(id) {
 }
 function asLayout() {
   pageKeep();                     // where the page stands, before the panel docks or goes
+  if (S.tab === 'assistant' && AS.open && matchMedia('(max-width: 900px)').matches) { AS.open = false; try { LS.set('kontor.assist', ''); } catch (e) {} }          // (its own page on the iPhone: left again, the panel does not lie over the next one)
   const page = S.tab === 'assistant' && asOn(), open = (AS.open && asOn()) || page, as = $('#assist');
   document.body.classList.toggle('as-open', open && !page); document.body.classList.toggle('as-page', page);
   document.body.classList.toggle('as-blind', AS_HIDDEN.includes(S.tab));          // (a page it never reads: nothing to point at)
