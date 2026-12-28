@@ -13,7 +13,7 @@ from investments import tax_among, tax_on
 from model import norm_cat
 from rental_form import GENERAL
 from report import below, fold_text, property_branch
-from tax import HOA_WORDS, reserve_category
+from tax import HOA_WORDS, object_name, reserve_category
 
 # the rows in their order: (key, block, whether it is always shown). Sub-rows (one loan, one partner, "of which") follow theirs.
 # Money out is below zero, debt too.
@@ -45,11 +45,6 @@ def to_sum(each: List[float], total: float) -> List[float]:
         top = max(range(len(out)), key=lambda i: abs(out[i]))
         out[top] = r2(out[top] + total - sum(out))
     return out
-
-
-def object_name(im: dict) -> str:
-    """What the tax overview calls a property: the last level of its linked category, else its own name (tax.build_tax)."""
-    return (norm_cat(str(im["category"])).split(" / ")[-1] if im.get("category") else "") or str(im.get("name") or "")
 
 
 # -- what was booked ----------------------------------------------------------------------------------------------------------
@@ -308,8 +303,8 @@ def account(im: dict, inv: Optional[dict], got: Optional[dict], res: Optional[di
 
     def reserve_part(p: dict) -> bool:
         b = property_branch(p["name"], branches)
-        rel = (below(p["name"], b) or "") if b and b == own_cat else p["name"]
-        return reserve_category(fold_text(rel))
+        name = p.get("said") or p["name"]                # (as you chose what the category is for)
+        return reserve_category(fold_text((below(name, b) or "") if b and b == own_cat else name))
 
     def finish(c: dict, base: Optional[float]) -> None:
         """The sums of a year's cash and what follows from them; base: the money of one's own in it (its return's)."""

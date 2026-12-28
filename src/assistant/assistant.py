@@ -4341,7 +4341,7 @@ class Assistant:
             path = str(c.get("path") or "")
             if want and want not in path.lower():
                 continue
-            pos = c.get("own") or c.get("proposal")
+            pos = c.get("own") or c.get("reads") or c.get("proposal")
             try:
                 label = tr(position_row(pos, True)[1]) if c.get("company") and pos in COMPANY_ROWS else tr("pos_%s" % pos) if pos else None
             except Exception:

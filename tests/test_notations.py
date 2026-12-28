@@ -22,9 +22,12 @@ import fixtures as F                                                # noqa: E402
 import investments                                                  # noqa: E402
 import leases                                                       # noqa: E402
 import report                                                       # noqa: E402
+import service                                                      # noqa: E402
 import tax                                                          # noqa: E402
 import test_cashflow as C                                           # noqa: E402  (the module: pytest would run its cases here again)
 import test_growth as G                                             # noqa: E402
+import valuation                                                    # noqa: E402
+import vat                                                          # noqa: E402
 
 TODAY = C.TODAY
 T = "Umbuchung"
@@ -46,17 +49,19 @@ OTHER = ("none", "transfer", "same", "value")
 VALUE = ("Wertanpassung", "Wertänderung", "Wertveränderung", "Neubewertung", "Bewertung", "Marktwert", "Kursgewinne", "Wertsteigerung", "Wertzuwachs",
          "Abschreibung", "AfA", "Wertverlust", "Wertberichtigung", "Aufwertung", "Zuschreibung", "Immobilienwert", "Firmenwert", "Beteiligungswert",
          "Anteilswertanpassung", "Buchwert", "Korrektur Wert", "Wertentwicklung", "Unrealisierte Gewinne")
-PRICE = ("Kaufpreis", "Kauf", "Erwerb", "Kauf\\Kaufpreis", "Kaufpreis (Notaranderkonto)", "Anschaffung", "Anschaffungskosten", "Kauf 2024", "Kaufpreiszahlung", "Investitionen\\Kaufpreis")
+PRICE = ("Kaufpreis", "Kauf", "Erwerb", "Kauf\\Kaufpreis", "Kaufpreis (Notaranderkonto)", "Anschaffung", "Anschaffungskosten", "Kauf 2024", "Kaufpreiszahlung", "Investitionen\\Kaufpreis",
+         "Kauf/Verkauf\\Kaufpreis", "Kauf/Verkauf", "An- und Verkauf")
 TOGETHER = ("Kaufpreis & Investitionen", "Kaufpreis und Modernisierung", "Investitionen", "Kauf & Ausbau", "Investitionen 2024")      # all put into it in one category
 PRICE_TEXT = ("Kaufpreis laut Vertrag", "", "Überweisung", "Rate laut Vertrag", "Zahlung auf Notaranderkonto")
-COSTS = ("Kaufnebenkosten", "Kaufnebenkosten\\{}", "Kauf\\{}", "Erwerbsnebenkosten", "Anschaffungsnebenkosten\\{}", "Investitionen\\Kaufnebenkosten", "Investitionen\\{}")
+COSTS = ("Kaufnebenkosten", "Kaufnebenkosten\\{}", "Kauf\\{}", "Erwerbsnebenkosten", "Anschaffungsnebenkosten\\{}", "Investitionen\\Kaufnebenkosten", "Investitionen\\{}",
+         "Kauf/Verkauf\\Kaufnebenkosten", "Kauf/Verkauf\\{}")
 COST_KINDS = ("Notar", "Grunderwerbsteuer", "Grundbuch", "Makler")
-WORKS = ("Modernisierung", "Umbau", "Ausbau", "Investitionen\\Bad", "Kernsanierung", "Investitionen\\Modernisierung")
-SALE = ("Verkauf", "Verkaufserlös", "Veräußerung", "Verkauf\\Kaufpreis", "Investitionen\\Verkauf")
-SALE_COSTS = ("Verkaufskosten", "Verkauf\\Makler", "Verkauf\\Notar", "Veräußerungskosten", "Investitionen\\Verkaufskosten")
-RENTS = ("Miete", "Mieteinnahmen", "Erträge", "Kaltmiete", "Einnahmen\\Miete")
-RUNNING = ("Hausgeld", "Kosten\\Verwaltung", "Grundsteuer", "Versicherung", "Kosten", "Ausgaben\\Hausgeld", "Ausgaben\\Verwaltung")
-UPKEEP = ("Instandhaltung", "Reparatur", "Kosten\\Instandhaltung", "Renovierung", "Ausgaben\\Reparatur")
+WORKS = ("Modernisierung", "Umbau", "Ausbau", "Investitionen\\Bad", "Kernsanierung", "Investitionen\\Modernisierung", "Kauf/Verkauf\\Modernisierung", "Kauf/Verkauf\\Modernisierung/Investition")
+SALE = ("Verkauf", "Verkaufserlös", "Veräußerung", "Verkauf\\Kaufpreis", "Investitionen\\Verkauf", "Kauf/Verkauf\\Verkaufspreis", "Kauf/Verkauf\\Verkauf")
+SALE_COSTS = ("Verkaufskosten", "Verkauf\\Makler", "Verkauf\\Notar", "Veräußerungskosten", "Investitionen\\Verkaufskosten", "Kauf/Verkauf\\Verkaufskosten", "Kauf/Verkauf\\Verkaufsnebenkosten", "Kauf/Verkauf\\Verkauf\\Makler")
+RENTS = ("Miete", "Mieteinnahmen", "Erträge", "Kaltmiete", "Einnahmen\\Miete", "Einnahmen\\Bruttomiete")
+RUNNING = ("Hausgeld", "Kosten\\Verwaltung", "Grundsteuer", "Versicherung", "Kosten", "Ausgaben\\Hausgeld", "Ausgaben\\Verwaltung", "Ausgaben\\WEG/Hausgeld", "Ausgaben\\Sonstige Ausgaben")
+UPKEEP = ("Instandhaltung", "Reparatur", "Kosten\\Instandhaltung", "Renovierung", "Ausgaben\\Reparatur", "Ausgaben\\Wartung & Instandhaltung")
 PAID_OUT = ("Ausschüttung", "Erträge", "Dividende", "Erträge\\Ausschüttung", "Gewinnausschüttung", "Ausschüttungen", "Einnahmen\\Ausschüttung")
 FEES = ("Kosten", "Kosten\\Beratung", "Steuerberatung", "Ausgaben\\Steuerberatung", "Ausgaben\\Beratung")
 INTEREST = ("Zinsen", "Darlehenszinsen", "Finanzierung\\Zinsen", "Ausgaben\\Zinsen")
@@ -79,11 +84,16 @@ class Case:
         self.dep = {}                                # ... its other settings
         self.more = {}                               # further settings of the property (accounts ...)
         self.second = None                           # another property beside it: what must come out for it
+        self.names = {}                              # its categories under other names, anywhere in the tree (called): old path -> new
+        self.links = {}                              # ... the property's (investment's) categories then: its branch, further ones
+        self.follow = False                          # ... renamed in MoneyMoney after the settings were made (nothing chosen)
         self.want = defaultdict(float)              # the investment's lines
         self.flow = defaultdict(float)              # the cash flow's sections
         self.value = self.debt = 0.0
         self.kinds = {}                             # booking -> what it was for the register, and whether its words say so
         self.moved = []                             # ... what the bank paid itself (no payment of yours): (booking, amount, what it was)
+        self.roles = {}                             # an account's position where it is another than its usual one
+        self.returned = set()                       # paying somebody back what he paid for you (advanced): its bookings
         self.years = defaultdict(float)             # rent, costs and interest by the year they were paid in, for the tax
 
     def add(self, key, day, amount, cat=None, **extra):
@@ -267,9 +277,11 @@ class Case:
     @property
     def said(self):
         """What each category below its own was used for: "put" (into it, or back from it), "value" (its worth alone), "runs"."""
-        out = {}
+        out, back = {}, {v: k for k, v in self.names.items()}      # (by the names of the notation it was written in)
         for i, key, _, _, extra in self.txs:
-            cat = report.norm_cat(extra.get("cat") or "")
+            cat = report.norm_cat(back.get(extra.get("cat"), extra.get("cat")) or "")
+            if i in self.returned:
+                continue
             if key == self.asset and cat == report.norm_cat(self.s["value"]):       # (its worth alone, in a category of its own)
                 out[cat] = "value"
             if not cat.startswith(report.norm_cat(self.branch) + " / "):
@@ -278,12 +290,41 @@ class Case:
                 out[cat] = "put"
             elif key == self.asset:
                 out.setdefault(cat, "value")
-            elif key == self.bank:
+            elif key in (self.bank, "kap", "kredit"):
                 out[cat] = "runs"
         return out
 
     # --- the settings and what comes out ---
     def config(self):
+        out = self.plain()
+        if not self.names:
+            return out
+        if self.follow:                              # (Kontor follows each category by MoneyMoney's own id)
+            ids = lambda paths: [{"uuid": "K%d" % n, "path": p} for n, p in enumerate(paths)]
+            old, back = sorted(self.names), {v: k for k, v in self.names.items()}
+            roles = {k: v[2] for k, v in C.ACCOUNTS.items()}
+            was = core.merged_config(dict({"balance": {"roles": roles}}, **out))
+            before = C.make_ledger([(i, key, day, a, dict(x, cat=back[x["cat"]]) if x.get("cat") else x) for i, key, day, a, x in self.txs])
+            top = [b for b, x in self.links.items() if x.get("category") or x["categories"][0].startswith("Ast")]
+            now = [self.names[p] for p in old] + ["Ast %d" % list(self.links).index(b) for b in top]
+            if all(n.startswith("Ast") for n in now[len(old):]) and len(now) > len(old):
+                old = old + top
+            got = core.follow_categories(was, ids(old), ids(now[:len(old)]), core.booked_sides(before, was))
+            return got if got is not None else out
+        out.setdefault("cashflow", {})["positions"] = {self.names[p]: self.purpose(p) for p in self.names if self.purpose(p)}
+        for x in out["real_estate"] + out.get("investments", []):
+            branch = x.pop("category", None) or x["categories"][0]
+            x.update(self.links[branch])
+        return out
+
+    def purpose(self, path):
+        """What a category of the usual notation (BASE) is for, as you would choose it under Cashflow-Positionen."""
+        for name, what in PURPOSE.items():
+            if path == name or path.endswith("\\" + name) or ("\\" + name + "\\") in "\\" + path:
+                return what
+        return None
+
+    def plain(self):
         area = "m" if self.area == "Muster GbR" else "p"
         cat = self.branch
         out = {"areas": C.LegalForms.areas(self.s["form"])}
@@ -302,11 +343,49 @@ class Case:
         return out
 
 
+# what each category of the usual notation is for (longest names first), and names that say something else, or nothing
+PURPOSE = {"Kaufpreis & Investitionen": "invested", "Kaufnebenkosten": "purchase_costs", "Kaufpreis": "purchase_price", "Modernisierung": "improvement",
+           "Aufstockung": "purchase_price", "Miete": "rent", "Hausgeld": "hoa", "Instandhaltung": "upkeep", "Zinsen": "loan_interest", "Tilgung": "repayment",
+           "Verkaufskosten": "sale_costs", "Verkauf": "sale", "Wertanpassung": "value", "Ausschüttung": "capital_income", "Umbuchung": "transfer",
+           "Buchhaltung": "administration", "Bankgebühren": "administration", "Versicherungen": "insurance", "Sonstige Einnahmen": "other_income",
+           "Gehalt": "work_income", "Einlagen": "partners", "Entnahmen": "partners", "Auslagen": "advances", "Kosten": "other_expenses"}
+MISLEADING = ("Kaufpreis", "Miete", "Notar", "Hausgeld", "Rücklage", "Kaution", "Zinsen", "Tilgung", "Verkauf", "Umsatzsteuer", "Wertanpassung", "Ausschüttung", "Modernisierung",
+              "Umbuchung", "Gehalt", "Spenden", "Steuern", "Einbauküche", "Investitionen", "Einlagen", "Maklerkosten", "Abschreibung", "Lebenshaltung", "Reparatur", "Einnahmen",
+              "Dividende", "Versicherung", "Beteiligung", "Darlehen", "Vermietung", "Immobilien", "Sonstiges", "Kosten", "Auslagen")
+
+
+def called(case, rnd, layout):
+    """The case with every category under another name: one that says nothing ("Topf 7") or something else (the rent under
+    "Kaufpreis") -- layout: "below" (below the property's own branch, itself renamed), "flat" (all side by side, no tree at all),
+    "spread" (anywhere, in folders that mean nothing). What each is for stands in the settings alone."""
+    used = sorted({x[4]["cat"] for x in case.txs if x[4].get("cat")})
+    wrong = rnd.sample(MISLEADING, len(MISLEADING))
+    new, branches = {}, [case.branch] + ([case.second["category"]] if case.second else [])
+    for n, p in enumerate(used):
+        name = "%s %d" % (rnd.choice(("Topf", "XY", "Neu", wrong[n % len(wrong)])), n) if rnd.random() < 0.6 or n >= len(wrong) else wrong[n]
+        b = next((b for b in branches if p.startswith(b + "\\")), None)
+        if layout == "below" and b:
+            new[p] = "Ast %d\\%s" % (branches.index(b), name)
+        elif layout == "spread":
+            new[p] = "\\".join(rnd.sample(("Allerlei", "Kaufpreis Ordner", "Kosten und mehr", "Sammlung", "Miete alt"), rnd.randint(0, 2)) + [name])
+        else:
+            new[p] = name
+    for n, b in enumerate(branches):
+        mine = [new[p] for p in used if p.startswith(b + "\\")]
+        inv = case.kind == "share" and n == 0
+        case.links[b] = {"categories": mine} if inv else {"category": "Ast %d" % n} if layout == "below" else {"categories": mine}
+        if inv and layout == "below":
+            case.links[b] = {"categories": ["Ast %d" % n]}
+    case.names = new
+    case.txs = [(i, key, day, amount, dict(x, cat=new[x["cat"]]) if x.get("cat") else x) for i, key, day, amount, x in case.txs]
+    return case
+
+
 def read(case):
     """Every place's reading of a case: the datasets by area name, the investment, the property's register and its tax lines."""
     led = C.make_ledger(case.txs)
-    roles = {k: v[2] for k, v in C.ACCOUNTS.items()}
-    config = core.merged_config(dict({"balance": {"roles": roles}}, **case.config()))
+    roles = dict({k: v[2] for k, v in C.ACCOUNTS.items()}, **case.roles)
+    config = core.merged_config(dict({"balance": {"roles": {C.ACCOUNTS[k][0]: r for k, r in roles.items()}}}, **case.config()))
     areas = core.bereiche_for(led, config)
     dss = {str(b["id"]): report.build_dataset(led, config, {}, TODAY, b, roles) for b in areas}
     regs = {}
@@ -316,7 +395,9 @@ def read(case):
     case.next_door = (invs.get("Bahnweg"), regs.get("p2"))
     named = {b["name"]: dss[str(b["id"])] for b in areas}
     ent = next(e for e in overview["entities"] if e["name"] == case.area)
-    objs = {int(y): (d.get("properties_list") or {}).get(case.name) or {} for y, d in ent["years"].items()}
+    link = config["real_estate"][0] if case.kind == "property" else {}
+    label = report.norm_cat(link.get("category") or "").split(" / ")[-1] or case.name
+    objs = {int(y): (d.get("properties_list") or {}).get(label) or {} for y, d in ent["years"].items()}
     case.seen = (led, config, roles)
     return named, inv, regs.get("p1"), objs
 
@@ -336,6 +417,9 @@ class Notations(C.Reconciles):
             for z in s["rows"]:
                 sums["operating" if s["name"] in ("income", "expenses") else s["name"]] += sum(z["amounts"].values())
         self.assertEqual(round(sums["unclear"], 2), 0, "cash flow: unclear")
+        if case.roles:                                       # (what the company is owed stands under investing)
+            sums["investing"], sums["financing"] = 0.0, sums["investing"] + sums["financing"]
+            case.flow["investing"], case.flow["financing"] = 0.0, case.flow["investing"] + case.flow["financing"]
         for k in ("operating", "investing", "financing"):
             near(sums[k], case.flow[k], "cash flow: " + k)
         # the investment's account
@@ -383,12 +467,13 @@ class Notations(C.Reconciles):
         with mock.patch.dict(C.ACCOUNTS, MORE):
             seen = {c["path"]: c for c in core.positions_overview(led, config, [], TODAY)["categories"]}
         for path, what in case.said.items():
-            c = seen[path]
+            c = seen[report.norm_cat(case.names.get(path.replace(" / ", "\\"), path))]
+            counts = report.PURPOSES.get(c["own"], (c["own"],))[0] or c["proposal"]
             if what in ("put", "value"):
-                self.assertEqual(c["own"] or c["proposal"], "saving", "categories: %s" % path)
+                self.assertEqual(counts, "saving", "categories: %s" % path)
                 self.assertTrue(c["purchase"] or what == "value", "categories: %s is a purchase or a sale" % path)
             else:
-                self.assertNotEqual(c["proposal"], "saving", "categories: %s" % path)
+                self.assertNotEqual(counts, "saving", "categories: %s" % path)
                 self.assertFalse(c["purchase"], "categories: %s is no purchase" % path)
             self.assertNotIn("mixed", c, "categories: %s stands out" % path)
 
@@ -836,6 +921,112 @@ class AnyMixture(Notations):
                 self.check(life(kind, area, style, rnd, sold=rnd.random() < 0.4))
 
 
+def usual(rnd):
+    """The usual names (BASE), every other way of writing drawn by itself."""
+    kind, names = rnd.choice(("property", "property", "share")), ("top", "value", "price", "together", "cost", "works", "rent", "running", "upkeep", "paid_out", "fee",
+                                                                  "interest", "loan", "sale", "sale_cost", "position", "moves", "tree")
+    s = {way: BASE[way] if way in names else rnd.choice(values) for way, values in WAYS.items()}
+    return kind, rnd.choice(("Privat", "Muster GbR")), usable(kind, dict(s, top="Vermietung" if kind == "property" else "Beteiligungen"))
+
+
+class AnyName(Notations):
+    """What you chose a category is for counts, never what it is called or where it lies: every category renamed at random -- to
+    nothing, or to what another one is --, moved anywhere or all of them side by side, and every place still shows the truth."""
+
+    def test_random_names(self):
+        for seed in F.fuzz_seeds("Any name, chosen"):
+            rnd = random.Random(seed)
+            kind, area, style = usual(rnd)
+            layout = rnd.choice(("below", "flat", "spread"))
+            with self.subTest(seed=seed, kind=kind, area=area, layout=layout, style=style), F.case(seed):
+                self.check(called(life(kind, area, style, rnd, sold=rnd.random() < 0.4), rnd, layout))
+
+    def test_random_renaming_in_moneymoney(self):
+        """Nothing chosen, everything read by its name -- then renamed and moved in MoneyMoney: no figure changes."""
+        for seed in F.fuzz_seeds("Renamed in MoneyMoney"):
+            rnd = random.Random(seed)
+            kind, area, style = usual(rnd)
+            layout = rnd.choice(("below", "flat", "spread"))
+            with self.subTest(seed=seed, kind=kind, area=area, layout=layout, style=style), F.case(seed):
+                case = called(life(kind, area, style, rnd, sold=rnd.random() < 0.4), rnd, layout)
+                case.follow = True
+                self.check(case)
+
+
+# --- paid (or collected) for you by somebody else: a partner for the company, a lender, your parents ------------------------
+# how paying it back is written: (its category at the bank, on the account that shows what you owe); "same": the one of what was paid
+BACK = {"transfer": (T, T), "none": (None, None), "same": ("same", "same"), "bank": ("same", T), "bank_only": ("same", None), "account": (T, "same"),
+        "partners": ("Gesellschafter\\Entnahmen", None), "outlay": ("Auslagen", "Auslagen")}
+# how the booking on that account came to be: by hand, or by Kontor (an account mirror, a counter-booking) and given a category since
+MADE = ("", " #kontor-gk-900001", " #kontor-gb-900002")
+
+
+def advanced(case, rnd, back=None, made=None, all_=False):
+    """The case with some of its payments made by somebody else: booked under their category on the account of what you owe him
+    alone (a partner's capital account in the company, a loan from a friend at home) on the day he paid -- and paid back later: at
+    once, in two parts, in the next year, or never. It was paid for on that day, once: every place shows what it did before; what
+    he put in, and got back, is financing."""
+    owed = "kap" if case.area == "Muster GbR" else "kredit"
+    # the payments with their other side in the asset's account
+    if owed == "kap" and rnd.random() < 0.3:             # (he owes the company more than it owes him: Kontor's position for his account then)
+        case.roles["kap"] = "participations"
+    booked = {a[0] for a, b in zip(case.txs, case.txs[1:]) if a[1] == case.bank and b[1] in (case.asset, "bhaus", "ghaus") and round(a[3] + b[3], 2) == 0}
+    out, later = [], []
+    for i, key, day, amount, extra in case.txs:
+        cat = extra.get("cat") or ""
+        named = cat and "mbuchung" not in cat and not any(w in cat for w in ("Darlehen\\", "Einlagen", "Gehalt", "Tilgung"))
+        if key != case.bank or not named or extra.get("name") in (None, "Hausbank") or i in case.back or not (all_ or rnd.random() < 0.5) \
+                or (owed == "kredit" and (i in booked or (case.s["one_booking"] and case.kinds.get(i, ("",))[0] == "price"))):       # (a lender who paid the seller: Case.loan_direct)
+            out.append((i, key, day, amount, extra))
+            continue
+        how = made if made is not None else rnd.choice(MADE)
+        out.append((i, owed, day, amount, dict(extra, purpose=(extra.get("purpose") or "") + how)))
+        case.flow["financing"] -= amount
+        way = (back or rnd.choice(list(BACK) + [""])).replace("partners", "partners" if case.area == "Muster GbR" else "transfer")
+        if way:
+            later.append((day + timedelta(days=rnd.choice((1, 9, 31, 60, 330))), amount, cat, way))
+    case.txs = out
+    for day, amount, cat, way in later:
+        at_bank, at_account = (cat if c == "same" else c for c in BACK[way])
+        part = round(amount * rnd.choice((1, 1, 0.4)), 2)
+        for a in (part, round(amount - part, 2)):
+            if a and day <= TODAY:
+                case.returned.add(case.add(case.bank, day, a, at_bank, name="Max Muster", purpose="Erstattung"))
+                case.returned.add(case.add(owed, day, -a, at_account, purpose="Erstattung"))
+                case.flow["financing"] += a
+            day += timedelta(days=20)
+    return case
+
+
+class PaidForYou(Notations):
+    """What somebody else paid for you is paid for on that day -- once, wherever it is read, however paying him back is written."""
+
+    def test_each_way_of_paying_back(self):
+        for kind in ("property", "share"):
+            for area in ("Privat", "Muster GbR"):
+                for way in list(BACK) + [""]:
+                    for made in MADE:
+                        with self.subTest(kind=kind, area=area, way=way, made=made):
+                            style = usable(kind, dict(BASE, top="Vermietung" if kind == "property" else "Beteiligungen", beside="general", price_booked=False))
+                            self.check(advanced(life(kind, area, style, random.Random(5)), random.Random(3), way or None, made, True))
+
+    def test_random_paid_by_somebody_else(self):
+        for seed in F.fuzz_seeds("Paid by somebody else"):
+            rnd = random.Random(seed)
+            kind, area, style = mixed(rnd)
+            with self.subTest(seed=seed, kind=kind, area=area, style=style), F.case(seed):
+                self.check(advanced(life(kind, area, style, rnd, sold=rnd.random() < 0.4), rnd))
+
+    def test_random_any_name_paid_for_you(self):
+        for seed in F.fuzz_seeds("Paid by somebody else, any name"):
+            rnd = random.Random(seed)
+            kind, area, style = usual(rnd)
+            with self.subTest(seed=seed, kind=kind, area=area, style=style), F.case(seed):
+                case = called(advanced(life(kind, area, style, rnd, sold=rnd.random() < 0.4), rnd), rnd, rnd.choice(("below", "flat", "spread")))
+                case.follow = rnd.random() < 0.5
+                self.check(case)
+
+
 # --- saving into what MoneyMoney shows no bookings of: a depot, a pension kept as one -------------------------------------
 SAVED = {"tr": ("Broker Konto", "Privat", "cash", "DE41", "bank"), "trd": ("Broker Depot", "Privat", "securities", None, "portfolio"),
          "rente": ("Rentenversicherung Muster", "Privat", "securities", None, "portfolio")}
@@ -849,6 +1040,70 @@ S_WAYS = {"top": S_TOPS, "depot": ("Broker", "Depot", "ETF", "Broker Depot", "Ak
           "dividend": ("Kapitalerträge", "Kapitalerträge\\Dividenden", "Dividenden", "Zinsen & Dividenden"), "count": (3, 8)}
 S_BASE = {"top": "Sparen & Anlegen", "depot": "Broker", "pension": "Rentenversicherung", "split": False, "how": "category", "target": "category",
           "texts": S_WAYS["texts"][1], "dividend": "Kapitalerträge\\Dividenden", "count": 8}
+
+
+class Deposits(unittest.TestCase):
+    """A tenant's deposit comes in on the bank account and is owed in an account of its own: whatever category either side carries -- none,
+    a transfer, a category for deposits, below the property or not --, and once it is given back: never rent, never a cost, in no
+    tax and no VAT; the cash flow shows it as money owed."""
+    CATS = (None, "Umbuchung", "Kaution", "Mietkaution", "{}\\Kaution", "{}\\Einnahmen\\Kaution", "{}\\Mietkaution")
+    TODAY = date(2026, 3, 1)
+
+    def check(self, area, top, bank, owed, amount, gap=0, back=None, text="Kaution", kept=0.0):
+        """bank, owed: the category of either side. back: days until it is given back (None: not yet). kept: of it for damage, a cost
+        the tenant pays -- booked in the deposit's account under the repair it paid for."""
+        gbr, home = area == "m", top + "\\Immobilie X"
+        key, house = ("kk", "hpk") if gbr else ("giro", "haus")
+        accounts = {"kaut": ("Kaution Muster", "Muster GbR" if gbr else "Privat", "liabilities", None, "offline"), **C.PropertyLikeADepot.MORE, **C.PropertyLikeADepot.GBR}
+        cat = lambda c: {"cat": c.format(home)} if c else {}
+        start = date(2025, 3, 10)
+        txs = [(1, key, start - timedelta(days=30), -200000.0, {"cat": home + "\\Kauf/Verkauf\\Kaufpreis"}), (2, house, start - timedelta(days=30), 200000.0, {}),
+               (3, key, start, amount, {"name": "Max Muster", "purpose": text, **cat(bank)}), (4, "kaut", start + timedelta(days=gap), -amount, {"purpose": text, **cat(owed)}),
+               (5, key, start + timedelta(days=20), 1000.0, {"name": "Max Muster", "cat": home + "\\Einnahmen\\Bruttomiete"})]
+        if back is not None:
+            d, given = start + timedelta(days=back), round(amount - kept, 2)
+            txs += [(6, key, d, -given, {"name": "Max Muster", "purpose": text, **cat(bank)}), (7, "kaut", d + timedelta(days=gap), given, {"purpose": text, **cat(owed)})]
+            if kept:
+                txs.append((8, "kaut", d, kept, {"cat": home + "\\Ausgaben\\Instandhaltung"}))
+        with mock.patch.dict(C.ACCOUNTS, accounts):
+            cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"),
+                                      "real_estate": [{"id": "p1", "name": "Immobilie X", "area": "m" if gbr else "p", "category": home}]})
+            cfg["tax"]["vat"] = {"m": {"mode": "quarterly", "basis": "ist"}} if gbr else {}
+            cfg = core._shape(cfg)
+            led = C.make_ledger(txs)
+            roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
+            mine = next(b for b in areas if str(b["id"]) == ("m" if gbr else "p"))
+            ds = report.build_dataset(led, cfg, {}, self.TODAY, mine, roles)
+            flow = {s["name"]: round(sum(sum(z["amounts"].values()) for z in s["rows"]), 2) for s in ds["cashflow"]["sections"]}
+            self.assertEqual((flow.get("income", 0), flow.get("expenses", 0), flow.get("unclear", 0)), (round(1000 + kept, 2), 0, 0), flow)
+            self.assertEqual(flow.get("financing", 0), 0 if back is not None else amount, flow)      # (what was kept paid back too: with it he paid the repair)
+            self.assertEqual(flow.get("investing", 0), -200000.0, flow)
+            year = [e for e in tax.build_tax(led, cfg, self.TODAY, areas, roles)["entities"] if e["name"] == mine["name"]][0]["years"]
+            let = [(y.get("properties_list") or {}).get("Immobilie X") or {} for y in year.values()]
+            self.assertEqual(round(sum(o.get("income_sum", 0) + o.get("deductible_costs", 0) for o in let), 2), round(1000 + kept, 2))
+            if gbr:
+                ret = vat.build_vat(tax.area_rows(led, cfg, mine, roles)[0], 2025, vat.settings(cfg, "m"), vat.rates(cfg), {}, {}, self.TODAY, {"8": "none"})
+                self.assertAlmostEqual(sum(p["exact"]["81"] for p in ret["periods"]), 1000 / 1.19, delta=0.02)      # (what was kept is damages: "ohne Umsatzsteuer", as chosen for it)
+                self.assertEqual(sum(p["exact"]["66"] for p in ret["periods"]), 0)
+
+    def test_each_way_of_booking_it(self):
+        for area in ("m", "p"):
+            for bank in self.CATS:
+                for owed in self.CATS:
+                    for gap, back in ((0, None), (2, None), (0, 200)):
+                        with self.subTest(area=area, bank=bank, owed=owed, gap=gap, back=back):
+                            self.check(area, "Muster GbR" if area == "m" else "Privat", bank, owed, 3000.0, gap, back)
+
+    def test_random_deposits(self):
+        """... whatever the amount, a part of it kept for a repair, with any words on it."""
+        for seed in F.fuzz_seeds("Deposits in every way"):
+            rnd = random.Random(seed)
+            area, amount = rnd.choice(("m", "p")), round(rnd.uniform(200, 9000), 2)
+            back = rnd.choice((None, 40, 200, 330))
+            how = dict(area=area, top=rnd.choice(("Muster GbR", "Privat", "Vermietung", "Zinsen")), bank=rnd.choice(self.CATS), owed=rnd.choice(self.CATS), amount=amount, gap=rnd.randint(0, 3), back=back,
+                       text=rnd.choice(("Kaution", "Mietsicherheit", "", "Überweisung", "Kaution und erste Miete")), kept=round(rnd.uniform(1, amount / 2), 2) if back and rnd.random() < 0.4 else 0.0)
+            with self.subTest(seed=seed, **how), F.case(seed):
+                self.check(**how)
 
 
 class SavingInEveryWay(C.Reconciles):
@@ -989,6 +1244,323 @@ class PaidAtOnce(unittest.TestCase):
                     a, b = SC.statement(raw, y, [lz], monthly, paid), SC.statement(dict(raw, periods=hand), y, [lz], lump, paid)
                     what = lambda st: (st["costs"], st["owner"], [(x["costs"], x["total"], x["balance"], x["advances_paid"]) for x in st["leases"]])
                     self.assertEqual(what(a), what(b), y)
+
+
+# --- a partnership with two properties, let with VAT, and one return for both ----------------------------------------------
+HOUSES = ("Kanalstraße", "Wasserweg")                 # (streets that sound like costs: nothing is ever read from a property's name)
+# what is paid for a property in a year: category -> (its purpose, in or out, the VAT in it, the lines of the form it may stand on)
+LET = {"Bruttomiete": ("rent", 1, None, ("rent_home", "rent_other", "advances")), "Nebenkostenabrechnung": ("settle", 0, None, ("settle",)),
+       "Hausgeld": ("hoa", -1, "none", ("allocable", "admin", "other_costs")), "Grundsteuer": ("running", -1, "none", ("allocable",)),
+       "Versicherung": ("running", -1, "none", ("allocable",)), "Verwaltung": ("running", -1, "in:19", ("admin",)),
+       "Instandhaltung": ("upkeep", -1, "in:19", ("upkeep",))}
+OWN = {"Umsatzsteuer": ("vat", 0, "none"), "Steuerberatung": ("administration", -1, "in:19"), "Kontoführung": ("administration", -1, "none"),
+       "Registerkosten": ("administration", -1, "none")}                   # (paid to an authority: no VAT in it, whatever its category says)
+
+
+class TwoHouses(unittest.TestCase):
+    """One partnership, two properties, rents paid with VAT (or one of them free of it), one payment to the tax office -- or refund --
+    for both, and the statement of the service charges paid later or back: the cash flow, each property's page, the lines of the form,
+    the return itself show the same, whatever the categories are called, wherever they lie, whoever paid."""
+    YEAR = 2025
+    TODAY = date(2027, 3, 20)
+
+    def draw(self, rnd, rates=None):
+        """A year of it: [(house or None, category, day, amount)], and the rate of each house's rent."""
+        rates = rates or {h: rnd.choice((19, 19, 7, 0)) for h in HOUSES}
+        y, out = self.YEAR, []
+        day = lambda: date(y, rnd.randint(2, 11), rnd.randint(11, 20))      # (away from the turn of the year: a rule of its own)
+        for h in HOUSES:
+            rent = round(rnd.uniform(700, 3000), 2)
+            out += [(h, "Bruttomiete", date(y, m, 15), rent) for m in range(1, 13)]
+            out += [(h, "Nebenkostenabrechnung", day(), round(rnd.choice((-1, 1)) * rnd.uniform(20, 600), 2)) for _ in range(rnd.randint(0, 2))]
+            for c, (_, sign, _, _) in LET.items():
+                if sign < 0:
+                    out += [(h, c, day(), -round(rnd.uniform(30, 900), 2)) for _ in range(rnd.randint(1, 4))]
+        out += [(None, "Umsatzsteuer", date(y, m, 14), round(rnd.choice((-1, -1, -1, 1)) * rnd.uniform(50, 900), 2)) for m in rnd.sample(range(2, 12), rnd.randint(1, 8))]
+        out += [(None, "Steuerberatung", day(), -round(rnd.uniform(100, 900), 2)), (None, "Kontoführung", day(), -round(rnd.uniform(5, 60), 2)),
+                (None, "Registerkosten", day(), -round(rnd.uniform(20, 400), 2))]
+        return out, rates
+
+    def world(self, paid, rates, rnd=None, layout="", follow=False, partner=False):
+        """(ledger, settings): the usual names -- or, with a layout, any names in any place, what they are for chosen (follow: not
+        chosen, but renamed in MoneyMoney, as Kontor follows it: the VAT of its costs is read by the first name too). partner: some of it paid by a partner, and given back to him."""
+        plain = {(h, c): "\\".join(["Haus GbR"] + ([h] if h else []) + [c]) for h, c, _, _ in paid}
+        path, links, positions = dict(plain), {h: {"category": "Haus GbR\\" + h} for h in HOUSES}, {}
+        if layout:
+            words = rnd.sample(MISLEADING, len(MISLEADING))
+            for n, (h, c) in enumerate(plain):
+                name = "%s %d" % (rnd.choice(("Topf", "Neu", words[n % len(words)])), n)
+                path[(h, c)] = "Ast %d\\%s" % (HOUSES.index(h), name) if h and layout == "below" else "Ordner Kosten\\" + name if layout == "spread" and rnd.random() < 0.5 else name
+            for n, h in enumerate(HOUSES):
+                links[h] = {"category": "Ast %d" % n} if layout == "below" else {"categories": [p for (x, _), p in path.items() if x == h]}
+            if not follow:
+                positions = {path[k]: (LET[k[1]] if k[0] else OWN[k[1]])[0] for k in plain}
+        rate = lambda h, c: ({19: "out:19", 7: "out:7", 0: "out:free"}[rates[h]] if h and LET[c][2] is None else LET[c][2] if h else OWN[c][2])
+        said = bool(layout) and not follow                   # (else Kontor's proposals: insurance and bank fees bear none, a repair 19 %)
+        areas = C.TurnOfYear.AREAS()
+        areas[1]["partners"] = [{"name": "Anna", "share_percent": 50}, {"name": "Bernd", "share_percent": 50}]
+        config = {"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": areas, "cashflow": {"positions": positions},
+                  "real_estate": [dict({"id": "h%d" % n, "name": h, "area": "m"}, **links[h]) for n, h in enumerate(HOUSES)]}
+        cfg = core.merged_config(config)
+        cfg["tax"].update({"vat": {"m": {"mode": "quarterly", "basis": "ist"}}, "vat_rates": {
+            report.norm_cat(path[k]): rate(*k) for k in plain if said or not (k[0] is None or LET[k[1]][2] or rates[k[0]] == 19)}})
+        txs, n = [(1, "kk", date(self.YEAR - 1, 12, 1), 50000.0, {"cat": "Gesellschafter\\Einlagen"})], 1
+        for h, c, day, amount in paid:
+            n += 1
+            his = partner and rnd.random() < 0.3
+            who = "Justizkasse Musterstadt" if c == "Registerkosten" else "Max Muster"
+            txs.append((n, "kap" if his else "kk", day, amount, {"cat": path[(h, c)], "name": who}))
+            if his and rnd.random() < 0.8:
+                cat = rnd.choice(("Umbuchung", None, path[(h, c)]))
+                for key, a in (("kk", amount), ("kap", -amount)):
+                    n += 1
+                    txs.append((n, key, day + timedelta(days=30), a, {"purpose": "Erstattung", **({"cat": cat if key == "kk" or rnd.random() < 0.5 else "Umbuchung"} if cat else {})}))
+        led = C.make_ledger(txs)
+        if follow:                                           # (renamed in MoneyMoney after the settings were made: core.follow_categories)
+            old = {v: k for k, v in path.items()}
+            before = C.make_ledger([(i, a, d, x, dict(e, cat=plain[old[e["cat"]]]) if e.get("cat") in old else e) for i, a, d, x, e in txs])
+            was = core.merged_config(dict(config, real_estate=[{"id": "h%d" % n, "name": h, "area": "m", "category": "Haus GbR\\" + h} for n, h in enumerate(HOUSES)]))
+            ids = lambda names: [{"path": p, "uuid": "c%d" % i} for i, p in enumerate(names)]
+            got = core.follow_categories(was, ids(plain.values()), ids(path.values()), core.booked_sides(before, was))
+            cfg["cashflow"] = dict(cfg["cashflow"], names=(got.get("cashflow") or {}).get("names") or {})
+        return led, core._shape(cfg)
+
+    def check(self, paid, rates, led, cfg):
+        near = lambda got, want, what: self.assertAlmostEqual(got, round(want, 2), 2, what)
+        total = lambda *cs, h=0: round(sum(a for x, c, _, a in paid if c in cs and (h == 0 or x == h)), 2)
+        roles = report.account_roles(led, cfg)
+        areas = core.bereiche_for(led, cfg)
+        dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+        rows = {s["name"]: s["rows"] for s in dss["m"]["cashflow"]["sections"]}
+        self.assertFalse([z for z in rows.get("unclear") or [] if any(z["amounts"].values())], "cash flow: unclear")
+        near(sum(sum(z["amounts"].values()) for s in ("income", "expenses") for z in rows[s]), sum(a for *_, a in paid), "cash flow: all of it")
+        # each property's page: what came in and what it cost
+        invs = {i["name"]: i for i in investments.build(led, cfg, dss, areas, roles)}
+        for h in HOUSES:
+            got = {k: invs[h]["lines"][k]["total"] for k in investments.CASH}
+            near(got["income"] + got["costs"] + got["vat"], total(*LET, h=h), "%s: rent and costs" % h)
+            near(sum(v for k, v in got.items() if k not in ("income", "costs", "vat")), 0, "%s: nothing bought, nothing owed" % h)
+        # the form: a sheet per property, the partnership's own costs and the tax office apart
+        app = type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "letters_issued": lambda self: []})()
+        r = service.rental_forms(app, "m", self.YEAR)
+        lines = {o["name"]: {x["row"]: x["amount"] for x in o["rows"]} for o in r["objects"]}
+        self.assertEqual({o["diff"] for o in r["objects"]}, {0.0})
+        for h in HOUSES:
+            net = {c: sum(round(a / (1 + rates[h] / 100), 2) for x, k, _, a in paid if (x, k) == (h, c)) for c in ("Bruttomiete", "Nebenkostenabrechnung")}
+            got = next(v for k, v in lines.items() if h in k or k == "Ast %d" % HOUSES.index(h))
+            near(sum(got.get(x, 0) for x in ("rent_home", "rent_other", "advances")), net["Bruttomiete"], "%s: rent without VAT" % h)
+            near(got.get("settle", 0), net["Nebenkostenabrechnung"], "%s: statement" % h)
+            near(got.get("vat_in", 0), total("Bruttomiete", "Nebenkostenabrechnung", h=h) - sum(net.values()), "%s: VAT received" % h)
+            near(got["sum_costs"], -sum(total(c, h=h) for c, x in LET.items() if x[1] < 0), "%s: costs" % h)
+            near(got["upkeep"], -total("Instandhaltung", h=h), "%s: upkeep" % h)
+            near(got["surplus"], total(*LET, h=h), "%s: surplus" % h)
+        own = next(v for k, v in lines.items() if not any(h in k for h in HOUSES) and not k.startswith("Ast"))
+        office = [a for _, c, _, a in paid if c == "Umsatzsteuer"]
+        near(own.get("vat_out", 0), -sum(a for a in office if a < 0), "VAT paid to the tax office")
+        near(own.get("vat_refund", 0), sum(a for a in office if a > 0), "VAT refunded")
+        near(own["surplus"], total(*OWN), "the partnership's own")
+        near(r["result"], sum(a for *_, a in paid), "surplus of the partnership")
+        # the return: the sales of both at their rates, the input tax of both and the partnership's own -- the payments to the tax office in none
+        area = next(b for b in areas if str(b["id"]) == "m")
+        got = vat.build_vat(tax.area_rows(led, cfg, area, roles)[0], self.YEAR, vat.settings(cfg, "m"), vat.rates(cfg), {}, {}, self.TODAY, {})
+        kz = {k: sum(p["exact"][k] for p in got["periods"]) for k in ("81", "86", "48", "66")}
+        for k, rate in (("81", 19), ("86", 7), ("48", 0)):
+            self.assertAlmostEqual(kz[k], sum(a / (1 + rate / 100) for x, c, _, a in paid if x and LET[c][2] is None and rates[x] == rate), delta=0.35, msg="return: %s" % k)
+        self.assertAlmostEqual(kz["66"], -sum(a - a / 1.19 for x, c, _, a in paid if (LET[c] if x else OWN[c])[2] == "in:19"), delta=0.35, msg="return: input tax")
+
+    def test_one_payment_for_both(self):
+        """The usual names, as recommended: every sum by hand."""
+        for rates in ((19, 19), (19, 0), (7, 19), (0, 0)):
+            with self.subTest(rates=rates):
+                paid, got = self.draw(random.Random(7), dict(zip(HOUSES, rates)))
+                self.check(paid, got, *self.world(paid, got))
+
+    def test_random_two_houses(self):
+        for seed in F.fuzz_seeds("Two properties, one VAT return"):
+            rnd = random.Random(seed)
+            layout, follow, partner = rnd.choice(("", "below", "flat", "spread")), rnd.random() < 0.4, rnd.random() < 0.5
+            with self.subTest(seed=seed, layout=layout, follow=follow, partner=partner), F.case(seed):
+                paid, rates = self.draw(rnd)
+                self.check(paid, rates, *self.world(paid, rates, rnd, layout, follow and bool(layout), partner))
+
+
+# a tree as a person builds it, with folders for income, costs and buying below each property: category -> what it was, amount
+HOME = "Muster GbR\\Immobilie X"
+TREE = {HOME + "\\Einnahmen\\Bruttomiete": ("income", 1190.0), HOME + "\\Einnahmen\\Abrechnung NK u.ä.": ("costs", -119.0), HOME + "\\Einnahmen\\Sonstige Einnahmen": ("income", 70.0),
+        HOME + "\\Ausgaben\\WEG/Hausgeld": ("costs", -300.0), HOME + "\\Ausgaben\\Zinsen": ("interest", -200.0), HOME + "\\Ausgaben\\Grundsteuer": ("costs", -90.0),
+        HOME + "\\Ausgaben\\Wartung & Instandhaltung": ("costs", -400.0), HOME + "\\Ausgaben\\Sonstige Ausgaben": ("costs", -33.0),
+        HOME + "\\Kauf/Verkauf\\Kaufpreis": ("price", -100000.0), HOME + "\\Kauf/Verkauf\\Kaufnebenkosten": ("purchase_costs", -7000.0),
+        HOME + "\\Kauf/Verkauf\\Modernisierung/Investition": ("price", -5000.0), HOME + "\\Kauf/Verkauf\\Verkaufspreis": ("proceeds", 150000.0),
+        HOME + "\\Kauf/Verkauf\\Verkaufsnebenkosten": ("sale_costs", -3000.0),
+        "Muster GbR\\Einnahmen\\Kapitalerträge": ("", 12.0), "Muster GbR\\Ausgaben\\Kontoführung": ("", -9.0), "Muster GbR\\Ausgaben\\Bankzinsen": ("", -8.0),
+        "Muster GbR\\Ausgaben\\Beratung": ("", -500.0), "Muster GbR\\Ausgaben\\GbR-bezogen": ("", -60.0), "Muster GbR\\Ausgaben\\Sonstige Ausgaben": ("", -21.0),
+        "Muster GbR\\Umsatzsteuer": ("", -190.0)}
+# ... and what it is for the return without a choice: nothing in the price, the interest, the insurance-like and the office's own
+NO_VAT_IN = ("WEG/Hausgeld", "Zinsen", "Grundsteuer", "Kaufpreis", "Verkaufspreis", "Kapitalerträge", "Kontoführung", "Bankzinsen", "Umsatzsteuer")
+
+
+class OwnFolders(unittest.TestCase):
+    """The property's category chosen, nothing else set: each category of the tree is read as what it is -- on the property's page, in
+    the cash flow, on the form, in the return. The same tree with its folders called something else, or without them."""
+
+    def read(self, rename=lambda c: c):
+        areas = C.TurnOfYear.AREAS()
+        areas[1]["partners"] = [{"name": "Anna", "share_percent": 50}, {"name": "Bernd", "share_percent": 50}]
+        cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": areas, "real_estate": [{"id": "p1", "name": "Immobilie X", "area": "m", "category": HOME}]})
+        cfg["tax"]["vat"] = {"m": {"mode": "quarterly", "basis": "ist", "extension": False}}
+        cfg = core._shape(cfg)
+        led = C.make_ledger([(i, "kk", date(2025, 3, 3 + i % 20), a, {"cat": rename(c), "name": "Max Muster"}) for i, (c, (_, a)) in enumerate(TREE.items(), 1)])
+        roles, today = report.account_roles(led, cfg), date(2026, 3, 1)
+        areas = core.bereiche_for(led, cfg)
+        dss = {str(b["id"]): report.build_dataset(led, cfg, {}, today, b, roles) for b in areas}
+        page = next(i for i in investments.build(led, cfg, dss, areas, roles) if i["name"] == "Immobilie X")["lines"]
+        app = type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "letters_issued": lambda self: []})()
+        sheets = {o["name"]: {x["row"]: x["amount"] for x in o["rows"]} for o in service.rental_forms(app, "m", 2025)["objects"]}
+        ret = vat.build_vat(tax.area_rows(led, cfg, next(b for b in areas if str(b["id"]) == "m"), roles)[0], 2025, vat.settings(cfg, "m"), vat.rates(cfg), {}, {}, today, {})
+        flow = {(s["name"], tuple(z.get("lbl") or ())): round(sum(z["amounts"].values()), 2) for s in dss["m"]["cashflow"]["sections"] for z in s["rows"]}
+        return {k: page[k]["total"] for k in investments.CASH}, sheets["Immobilie X"], {c["path"].split(" / ")[-1]: (c["side"], c["rate"]) for c in ret["rates"]}, flow, ret["periods"][0]["exact"]
+
+    def test_read_as_what_it_is(self):
+        total = lambda what: round(sum(a for w, a in TREE.values() if w == what), 2)
+        folders = {"Einnahmen": "Rein", "Ausgaben": "Raus", "Kauf/Verkauf": "An- und Verkauf"}
+        for name, rename in (("as it is", lambda c: c), ("folders renamed", lambda c: "\\".join(folders.get(p, p) for p in c.split("\\"))),
+                             ("no folders below the property", lambda c: "\\".join(p for p in c.split("\\") if p not in folders) if c.startswith(HOME) else c)):
+            with self.subTest(name):
+                page, form, rates, flow, exact = self.read(rename)
+                self.assertEqual({k: v for k, v in page.items() if v}, {k: total(k) for k in ("income", "costs", "interest", "price", "purchase_costs", "proceeds", "sale_costs")})
+                self.assertFalse([k for k in flow if k[0] == "unclear" and flow[k]], "nothing left to ask")
+                self.assertEqual(flow[("expenses", ("pos_vat",))], -190)
+                self.assertEqual({k: form[k] for k in ("rent_home", "settle", "vat_in", "other_income", "interest", "upkeep", "allocable")},
+                                 {"rent_home": 1000, "settle": -100, "vat_in": 171, "other_income": 70, "interest": 200, "upkeep": 400, "allocable": 390})
+                self.assertEqual({c for c, (_, r) in rates.items() if r == "none"}, set(NO_VAT_IN))
+                self.assertEqual({c for c, (s, _) in rates.items() if s == "out"}, {"Bruttomiete", "Abrechnung NK u.ä.", "Sonstige Einnahmen", "Kapitalerträge", "Verkaufspreis"})
+                self.assertAlmostEqual(exact["81"], round((1190 - 119 + 70) / 1.19, 2), 1)
+
+
+# --- every category there is, renamed ---------------------------------------------------------------------------------------
+# what people call things, by where it stands: at home, below a property, in a company -- name: 1 comes in, -1 goes out, 0 both
+AT_HOME = {"Gehalt": 1, "Bonus": 1, "Kapitalerträge\\Dividenden": 1, "Kapitalerträge\\Zinserträge": 1, "Gewinnausschüttung": 1, "Rente": 1, "Kindergeld": 1, "Verkäufe": 1,
+           "Lebenshaltung\\Lebensmittel": -1, "Lebenshaltung\\Restaurant": -1, "Mobilität\\Tanken": -1, "Mobilität\\Bahn": -1, "Wohnen\\Strom": -1, "Wohnen\\Kaltmiete": -1,
+           "Versicherungen\\Haftpflicht": -1, "Versicherungen\\Krankenversicherung": -1, "Altersvorsorge\\Rürup": -1, "Bildung\\Kita": -1, "Geschenke": 0, "Spenden": -1,
+           "Steuern\\Einkommensteuer": 0, "Steuern\\Steuerberatung": -1, "Handwerker Haushalt": -1, "Arbeitsmittel": -1, "Fortbildung": -1, "Gesundheit\\Zahnarzt": -1,
+           "Freizeit\\Urlaub": -1, "Depot\\Wertpapierkauf": -1, "Auslagen": 0, "Darlehen\\Zinsen": -1, "Darlehen\\Tilgung": -1, "Mietkaution": 0, "Bankgebühren": -1, "Umbuchung": 0}
+BELOW = {"Miete": 1, "Nebenkostenvorauszahlung": 1, "Stellplatzmiete": 1, "Nebenkostenabrechnung": 0, "Hausgeld": -1, "Grundsteuer": -1, "Gebäudeversicherung": -1, "Wasser": -1,
+         "Müllabfuhr": -1, "Hausverwaltung": -1, "Reparatur": -1, "Schornsteinfeger": -1, "Heizung": -1, "Erhaltungsrücklage": -1, "Zinsen Erhaltungsrücklage": 1, "Kaution": 0,
+         "Zinsen": -1, "Tilgung": -1, "Kaufpreis": -1, "Kaufnebenkosten\\Notar": -1, "Kaufnebenkosten\\Grunderwerbsteuer": -1, "Modernisierung": -1, "Einbauküche": -1, "Verkauf": 1,
+         "Verkaufskosten\\Makler": -1, "Umsatzsteuer": 0, "Fahrtkosten": -1, "Anwalt": -1, "Sonstiges": 0, "Vorfälligkeitsentschädigung": -1}
+AT_WORK = {"Umsatzerlöse": 1, "Provisionen": 1, "Wareneinkauf": -1, "Personal\\Gehälter": -1, "Personal\\Sozialversicherung": -1, "Raumkosten": -1, "Büromaterial": -1, "Telefon": -1,
+           "Werbung": -1, "Umsatzsteuer": 0, "Umsatzsteuer-Sondervorauszahlung": -1, "Gewerbesteuer": -1, "Körperschaftsteuer": -1, "Steuerberatung GbR": -1, "Kontoführung": -1,
+           "Notar Gründung": -1, "Transparenzregister": -1, "Gesellschafter\\Einlagen": 1, "Gesellschafter\\Entnahmen": -1, "Fördermittel": 1, "Leasing": -1, "Zinsaufwand": -1,
+           "Abschreibung": -1, "Versicherung Betrieb": -1, "Beratung": -1, "Investitionen\\Maschinen": -1}
+FORMS = ("asset_partnership", "asset_partnership", "trading_partnership", "gmbh")
+
+
+class AnyTree(unittest.TestCase):
+    """Whatever categories you have: renamed, moved, put into one flat list in MoneyMoney -- no figure changes anywhere: the cash flow
+    and its positions, the taxes and their positions, the lines of the form, the registers, the service charges, the VAT return, what
+    a property brought, what the company earned. The same bookings read twice, before and after."""
+    TODAY = date(2027, 3, 20)
+
+    @staticmethod
+    def draw(rnd):
+        """(the bookings, the categories, the properties' branches) of a home and a company over three years."""
+        homes = {"Parkweg": rnd.choice(("Vermietung\\Parkweg", "Immobilien\\Parkweg", "Parkweg")), "Bahnweg": rnd.choice(("Muster GbR\\Bahnweg", "Vermietung\\Bahnweg", "Objekte\\GbR\\Bahnweg"))}
+        some = lambda d: rnd.sample(list(d.items()), rnd.randint(3, len(d)))
+        cats = [("giro", c, s) for c, s in some(AT_HOME)] + [("kk", c, s) for c, s in some(AT_WORK)]
+        cats += [(acc, homes[h] + "\\" + c, s) for acc, h in (("giro", "Parkweg"), ("kk", "Bahnweg")) for c, s in some(BELOW)]
+        txs, n = [], 0
+        for acc, c, sign in cats:
+            regular, size = rnd.random() < 0.25, rnd.choice((40, 300, 2500))
+            for m in range(rnd.randint(1, 6) if not regular else 18):
+                n += 1
+                day = date(2025 + m // 12, m % 12 + 1, 3) if regular else date(rnd.randint(2024, 2026), rnd.randint(1, 12), rnd.randint(1, 28))
+                a = round(rnd.uniform(0.3, 1) * size, 2) * (sign or rnd.choice((1, -1)))
+                key = acc if rnd.random() < 0.95 else {"giro": "kredit", "kk": "kap"}[acc]
+                txs.append((n, key, day, a, {"cat": c, "name": rnd.choice(("Max Muster", "Muster AG", "Finanzamt", "Erika Beispiel")), "purpose": rnd.choice(("", "Rechnung 17", "Abschlag"))}))
+        return txs, sorted({c for _, c, _ in cats}), homes
+
+    @staticmethod
+    def renamed(rnd, cats, homes):
+        """{category: what it is called now}, and the folders MoneyMoney lists besides."""
+        layout, words = rnd.choice(("below", "flat", "spread", "swapped")), rnd.sample(MISLEADING, len(MISLEADING))
+        new = {}
+        for n, c in enumerate(cats):
+            b = next((b for b in homes.values() if c.startswith(b + "\\")), None)
+            name = "%s %d" % (rnd.choice(("Topf", "Neu", words[n % len(words)])), n)
+            if layout in ("below", "swapped") and b:
+                at = list(homes.values()).index(b)
+                new[c] = "%s\\%s" % ("Ast %d" % at if layout == "below" else b, name)
+            else:
+                new[c] = "Ordner %s\\%s" % (words[n % 5], name) if layout == "spread" and rnd.random() < 0.6 else name
+        return layout, new
+
+    def config(self, homes, form):
+        areas = C.TurnOfYear.AREAS(form)
+        areas[1]["partners"] = [{"name": "Anna", "share_percent": 40}, {"name": "Bernd", "share_percent": 60}]
+        cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": areas, "real_estate": [
+            {"id": "p1", "name": "Parkweg", "area": "p", "category": homes["Parkweg"], "depreciation": {"share": 80, "completed": 1990}},
+            {"id": "p2", "name": "Bahnweg", "area": "m", "category": homes["Bahnweg"]}]})
+        cfg["tax"]["vat"] = {"m": {"mode": "quarterly", "basis": "ist", "extension": False}}
+        return core._shape(cfg)
+
+    def read(self, led, cfg, labels, listed):
+        """Every figure of every place, by where it stands -- what is called by a category stands under "*"; listed: MoneyMoney's list."""
+        roles = report.account_roles(led, cfg)
+        areas = core.bereiche_for(led, cfg)
+        dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+        regs = {}
+        over = tax.build_tax(led, cfg, self.TODAY, areas, roles, registers=regs)
+        out = {}
+        for a, ds in dss.items():
+            for s in ds["cashflow"]["sections"]:
+                for z in s["rows"]:
+                    for k, v in z["amounts"].items():
+                        at = ("cash flow", a, s["name"], str(z.get("position") or z.get("key") or ""), str(k)[:4])
+                        out[at] = round(out.get(at, 0) + v, 2)
+        app = type("A", (), {"ledger": led, "config": cfg, "keep": lambda self, name, make, files=(): make(), "letters_issued": lambda self: []})()
+        forms = {(a, y): service.rental_forms(app, a, y) for a in ("p", "m") for y in (2024, 2025, 2026)}
+        area = next(b for b in areas if str(b["id"]) == "m")
+        rows = tax.area_rows(led, cfg, area, roles)[0]
+        returns = {y: vat.build_vat(rows, y, vat.settings(cfg, "m"), vat.rates(cfg), {}, {}, self.TODAY, {}) for y in (2024, 2025, 2026)}
+        earned = valuation.cashflow_earnings(led, area, roles, cfg, self.TODAY)
+        places = {"tax": over["entities"], "form": list(forms.items()), "register": regs, "investment": investments.build(led, cfg, dss, areas, roles, over),
+                  "return": {y: [dict(p["exact"], **p["kz"]) for p in r["periods"]] for y, r in returns.items()},
+                  "rates": [(c["side"], c["rate"], c["amount"]) for y in returns for c in returns[y]["rates"]], "earned": dict(vars(earned), months={m: list(v.values()) for m, v in earned.months.items()})}
+
+        def walk(at, v):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    walk(at + ("*" if str(k) in labels else str(k),), x)
+            elif isinstance(v, (list, tuple, set)):
+                for x in v:
+                    walk(at, x)
+            elif isinstance(v, float):
+                out.setdefault(at, []).append(round(v, 2) + 0.0)
+        for name, v in places.items():
+            walk((name,), v)
+        rows = core.positions_overview(led, cfg, [{"uuid": "c%d" % i, "path": p, "name": p.split("\\")[-1]} for i, p in enumerate(listed)], self.TODAY)["categories"]
+        out[("positions",)] = [tuple(str(r.get(k)) for k in ("proposal", "buy", "property_name", "investment", "side", "count", "sum_12m")) for r in rows if r["count"]]          # (not the folders)
+        # (a company's tax positions are its first levels: put elsewhere, one is two -- their sum stays)
+        return {k: round(sum(v), 2) if k[0] == "tax" and "positions" in k else sorted(v) if isinstance(v, list) else v for k, v in out.items()}
+
+    def test_random_renaming_everything(self):
+        for seed in F.fuzz_seeds("Every category renamed"):
+            rnd = random.Random(seed)
+            form = rnd.choice(FORMS)
+            txs, cats, homes = self.draw(rnd)
+            layout, new = self.renamed(rnd, cats, homes)
+            with self.subTest(seed=seed, layout=layout, form=form), F.case(seed):
+                was = self.config(homes, form)
+                before = C.make_ledger(txs)
+                after = C.make_ledger([(i, a, d, x, dict(e, cat=new[e["cat"]])) for i, a, d, x, e in txs])
+                old, now = list(cats), [new[c] for c in cats]
+                if layout == "below":
+                    old, now = old + list(homes.values()), now + ["Ast 0", "Ast 1"]
+                ids = lambda names: [{"path": p, "uuid": "c%d" % i} for i, p in enumerate(names)]
+                then = core.follow_categories(was, ids(old), ids(now), core.booked_sides(before, was))
+                labels = {x for c in old + now for p in (report.norm_cat(c),) for x in [p] + p.split(" / ")}
+                a, b = self.read(before, was, labels, cats), self.read(after, core._shape(then), labels, [new[c] for c in cats])
+                self.assertEqual({k: v for k, v in a.items() if b.get(k) != v}, {k: v for k, v in b.items() if a.get(k) != v})
 
 
 if __name__ == "__main__":

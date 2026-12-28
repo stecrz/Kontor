@@ -28,6 +28,9 @@ Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach d
 - **Fachlich nach Standard**: Rechnungslegung, Steuer, Bewertung und Kennzahlen so, wie man es professionell macht – herleiten, bei
   Bedarf recherchieren. Eine beiläufige Bemerkung des Nutzers ist kein Auftrag, davon abzuweichen: den Standard umsetzen und den
   Unterschied in einem Satz nennen. Antworten an ihn kurz.
+- **Die Zuordnung zählt, nicht der Name:** Wie eine Kategorie heißt und wo sie steht, macht nur Kontors ersten Vorschlag; was der
+  Nutzer zuordnet, gilt überall, und Umbenennen ändert keine Zahl. Im Code den Namen einer Kategorie nie selbst deuten, nur über
+  `report.reader` (`test_notations.AnyTree`).
 - Regeln (hier, `docs/rules/`, Skills) ohne Herkunft und Datum – nur der Grund, wo er etwas erklärt; wer was wann entschieden hat,
   steht in `ROADMAP.md` („Entschieden“).
 - `ROADMAP.md`: was offen ist und wann es fertig ist. Erledigte Punkte dort streichen (das Erledigte steht im `CHANGELOG.md`),

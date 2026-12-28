@@ -211,8 +211,8 @@ One row per category, indented under its parent (parents in bold).
   booking by its sign – one alone where the other is nothing; "0" when none fell into them (none at all: empty). A click lists them.
 - **Position im Cashflow**: the position it counts in. The empty choice is automatic and names its result: "… (automatisch)" =
   the choice of the nearest parent, else Kontor's proposal from the name (two names: the areas count it differently); "Je
-  Unterkategorie (automatisch)" = each subcategory on its own; a property's category: its own rows "Immobilie …" unless set to
-  saving, financing or left out. Offered: what its areas' legal forms allow (accounts.positions.forms). "Umbuchung" = between the user's own accounts or areas, neither income nor expense; "Einlagen & Entnahmen" = from and to partners
+  Unterkategorie (automatisch)" = each subcategory on its own. A property's or equity stake's category names what its payments
+  are for: accounts.positions.purpose. Offered: what its areas' legal forms allow (accounts.positions.forms). "Umbuchung" = between the user's own accounts or areas, neither income nor expense; "Einlagen & Entnahmen" = from and to partners
 outside the user's areas (a company: its equity under financing; private: a company Kontor does not keep, under investing); money in
 under "Tilgung" counts as a loan taken up; "Nicht
   berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice also
@@ -223,6 +223,21 @@ under "Tilgung" counts as a loan taken up; "Nicht
   loan), or "Kein Konto in MoneyMoney" (the category's money leaves the wealth Kontor sees). A choice also counts for the
   categories below; with a choice made, the first entry reads just "automatisch". An account chosen is marked where it takes
   nothing (it does not belong to the area the category is paid from, or is a bank account): its payments are open below.
+
+### accounts.positions.purpose — Wofür eine Zahlung ist (Immobilie, Beteiligung)
+What a category of a property or an equity stake is for, finer than its position. Kontor proposes it from the name; a choice counts
+everywhere, whatever the category is called and wherever it lies (below the property's own category or one of its "Weitere
+Kategorien", also a flat list): cash flow, the investment's account, its register, the tax.
+- Income: "Miete", "Nebenkosten vom Mieter", "Nebenkostenabrechnung (Nachzahlung, Erstattung)" (cash flow: the property's rent).
+- Costs: "Laufende Kosten", "Hausgeld", "Instandhaltung (sofort abziehbar)", "Erhaltungsrücklage" (tax: deductible only when the
+  association spends it), "Einrichtung" (written off on its own).
+- Purchase and sale (cash flow: investing, no cost): "Kaufpreis", "Kaufnebenkosten" (part of what is written off), "Modernisierung &
+  Ausbau" (raises the value, written off), "Kaufpreis und Ausbau gemischt" (Kontor tells them apart by date and purpose and asks where it
+  cannot), "Verkauf", "Verkaufskosten", "Wertanpassung" (no money moved).
+- Financing: "Tilgung", "Zinsen", "Mietkaution", "Einlagen & Entnahmen". Others: "Umsatzsteuer", "Umbuchung", "Nicht berücksichtigen".
+The empty choice names Kontor's reading ("Hausgeld (automatisch)"); "Immobilie …" = the property's category itself: each level below it
+on its own. Renamed or moved in MoneyMoney, a category keeps what it was: Kontor remembers the name it first read and goes on reading
+that one – no figure changes until a choice is made here.
 
 ### accounts.positions.forms — passt nicht zur Rechtsform
 Tag beside a category whose chosen position none of the areas it is booked in can have (hover: why). The positions offered for
@@ -449,8 +464,10 @@ as input tax in Kz 67), "Sondervorauszahlung" (Kz 39 in the year's last return) 
 can have its own (its side panel, transactions.vat). Empty = Kontor's proposal, shown as "Vorschlag: <choice>": Einnahme or
 Ausgabe by the sign of the sum of the category's payments (all years); no VAT for interest, loans, repayments, taxes, insurance,
 Hausgeld, Rücklage, bank and other fees, court fees, wages, donations, public charges (Abwasser, Müll, Grundbesitzabgaben), the
-partners' money, a property's price or deposit; 19 % for tax advice, notary, broker and management; 7 % for water; 19 % for the
-rest. A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
+partners' money, investment income (Kapitalerträge, Dividenden), a property's price (bought or sold) or deposit; 19 % for tax advice, notary, broker and management; 7 % for water; 19 % for the
+rest. In a category that is only proposed as input tax, a payment to an authority (tax office, a court's or the federal cash office, land
+registry) or one whose text names the land transfer tax holds none: nothing to choose for it. The statement of the service charges
+(Nebenkostenabrechnung) is always a sale, also where more went back to the tenant than came in. A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
 proposed. A category named "Sondervorauszahlung" with payments out is proposed as such; a purchase under § 13b is never proposed.
 A category renamed in MoneyMoney keeps its choice; the same category counts alike in every area. Saved by itself with
 every change.

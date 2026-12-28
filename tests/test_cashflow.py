@@ -5126,7 +5126,9 @@ class PropertyLikeADepot(Reconciles):
         booked = [c for y, c in T.items() if y[1] in ("actual", "todate")]
         mine = [x for x in txs if norm_cat(str((x[4] or {}).get("cat") or "")).startswith(norm_cat(im["category"]) + " / ")]
         paid_on = [x[3] for x in mine if report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) == "vat"]
-        held = [round(x[3] - x[3] / (1 + (vat_mod.PERCENT.get(vat_mod.proposed_rate(norm_cat(x[4]["cat"]))) or 0) / 100.0), 2) for x in mine
+        # (the rate by the levels below its category alone: a group called "Zinsen" above it makes no rent free of VAT)
+        rate_of = lambda c: vat_mod.proposed_rate(c[len(norm_cat(im["category"])) + 3:], True)
+        held = [round(x[3] - x[3] / (1 + (vat_mod.PERCENT.get(rate_of(norm_cat(x[4]["cat"]))) or 0) / 100.0), 2) for x in mine
                 if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0)] if (cfg.get("tax") or {}).get("vat") else []
         # (the VAT in what its register holds is in no rent and no cost: alone, it makes nothing net)
         by_year = Counter()
@@ -5139,7 +5141,7 @@ class PropertyLikeADepot(Reconciles):
         whole = Counter()                                      # (what comes in: a category that brings money in over all its payments)
         for x in mine:
             whole[norm_cat(x[4]["cat"])] += x[3] if not report.property_part(norm_cat(x[4]["cat"]), norm_cat(im["category"]), x[3] > 0) else 0
-        self.assertEqual("vat_general" in kinds, got.acc["net"] and not any(paid_on) and any(a > 0 and vat_mod.proposed_rate(c) != "none" for c, a in whole.items()), note)
+        self.assertEqual("vat_general" in kinds, got.acc["net"] and not any(paid_on) and any(a > 0 and rate_of(c) != "none" for c, a in whole.items()), note)
         self.assertEqual("sold" in kinds, sold, note)
         self.assertEqual("no_calc" in kinds, got.calc is None, note)
         if sold:                                              # nothing planned after the sale, nothing owned at its year's end
@@ -7958,6 +7960,40 @@ class VatReturn(unittest.TestCase):
         feb = r["periods"][1]
         self.assertEqual((feb["kz"]["81"], feb["kz"]["66"], feb["kz"]["83"]), (-500, 190.0, -285.0))
         self.assertEqual(r["periods"][0]["no_date"], 1)        # the repair without an invoice date: by the day paid, counted
+
+    def test_no_vat_in_what_an_authority_takes(self):
+        """Purchase costs, "other costs" bear 19 % as proposed -- not what of them went to the tax office (land transfer tax), a court's
+        cash office or the land registry; a choice of yours for the category or the payment stands. Nor any proposal for investment
+        income (free, § 4 no. 8 UStG) or a property's price, bought or sold (the sale of a let one: no taxable supply, § 1 (1a) UStG)."""
+        import vat
+        buy, other = "Vermietung\\Parkweg\\Kauf/Verkauf\\Kaufnebenkosten", "Ausgaben\\Sonstige Ausgaben"
+        paid = ((buy, "Finanzamt Musterstadt", "Grunderwerbsteuer", 0), (buy, "Max Muster", "GrESt Parkweg", 0), (buy, "Landesjustizkasse", "Grundbuch", 0),
+                (buy, "Amtsgericht Musterstadt", "", 0), (buy, "Notariat Muster", "Beurkundung, Anzeige Grunderwerbsteuer", 19), (buy, "Makler Muster GmbH", "Courtage", 19),
+                (other, "Bundeskasse", "Transparenzregister", 0), (other, "Muster GmbH", "Rechnung 4711", 19))
+        txs = [(i, "kk", date(2026, 1, 10 + i), -119.0, {"cat": c, "name": who, "purpose": text}) for i, (c, who, text, _) in enumerate(paid, 1)]
+        jan = self.vat(txs)["periods"][0]
+        self.assertEqual({x["id"] for x in jan["rows"]}, {i for i, x in enumerate(paid, 1) if x[3]})
+        self.assertEqual(jan["exact"], self.exact(k66=57.0))
+        cfg = self.cfg()
+        led = make_ledger(txs)
+        for i, (c, who, text, rate) in enumerate(paid, 1):
+            t = next(t for t in led.txs if t.id == i)
+            self.assertEqual(vat.rate_in(cfg, "m", t, report.norm_cat(c), False), rate, (c, who, text))
+        # yours for the category: every payment of it; for one payment: that one
+        jan = self.vat(txs, st={"vat_rates": {report.norm_cat(other): "in:19"}, "vat_of": {"1": "in:7"}})["periods"][0]
+        self.assertEqual({x["id"]: x["vat"] for x in jan["rows"]}, {1: 7.79, 5: 19.0, 6: 19.0, 7: 19.0, 8: 19.0})
+        for path, brings, want in (("Einnahmen\\Kapitalerträge", True, "none"), ("Dividenden", True, "none"), ("Vermietung\\Parkweg\\Kauf/Verkauf\\Verkaufspreis", True, "none"),
+                                   ("Vermietung\\Parkweg\\Verkauf", True, "none"), ("Vermietung\\Parkweg\\Kauf/Verkauf\\Verkaufskosten", False, "in:19"), ("Umsatzerlöse\\Verkauf", True, "out:19"),
+                                   ("Vermietung\\Parkweg\\Nebenkostenabrechnung", False, "out:19"), ("Vermietung\\Parkweg\\Abrechnung NK u.ä.", False, "out:19")):
+            self.assertEqual(vat.proposed_choice(report.norm_cat(path), brings), want, path)
+        # a property's street says nothing: read are the levels below its category -- "Kauf" there is its purchase, wherever it lies
+        for street in ("Kanalstraße 5", "Am Wasserturm", "Müllerstraße", "Gerichtsplatz", "Bankgasse", "Steuerberg", "Kaufpreisweg", "Verwalterhof"):
+            for top in ("", "Vermietung\\", "Haus GbR\\"):
+                chosen = vat.rates(dict(self.cfg(), real_estate=[{"id": "p1", "name": "Objekt", "area": "m", "category": top + street}]))
+                for name, brings, want in (("Miete", True, "out:19"), ("Hausgeld", False, "in:none"), ("Reparatur", False, "in:19"), ("Wasser", False, "in:7"), ("Kauf", False, "in:none"),
+                                           ("Verkauf", True, "out:none"), ("Kauf\\Notar", False, "in:19"), ("", True, "out:19")):
+                    path = report.norm_cat(top + street + ("\\" + name if name else ""))
+                    self.assertEqual(vat.choice_of(path, chosen, brings), (*want.split(":"), True), path)
 
     def test_input_tax_without_an_invoice(self):
         """§ 15 UStG: input tax with no invoice in Kontor is counted all the same and said -- an invoice without its date is one; a

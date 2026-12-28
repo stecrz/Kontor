@@ -92,7 +92,7 @@ def leases_of(config: dict, area_id: str) -> List[dict]:
     """The leases of an area's properties: {"property", "lease" (their ids), "object", "tenant", "branch" (the category branch of its
     property), "terms" (leases.normalized -- None: it cannot be read), "transfer" (the first month its property's rent is the area's,
     as its register ("entered": by you) or its active calculation says -- None: not known), "sold"}."""
-    from core import immo_active, norm_cat
+    from core import immo_active
     out = []
     ims = config.get("real_estate") if isinstance(config, dict) else None
     for im in ims if isinstance(ims, list) else []:
@@ -112,7 +112,7 @@ def leases_of(config: dict, area_id: str) -> List[dict]:
             except (ValueError, TypeError):
                 terms = None
             out.append({"property": str(im.get("id")), "lease": str(raw.get("id") or ""), "object": str(im.get("name") or ""),
-                        "tenant": str(raw.get("tenant") or ""), "terms": terms, "branch": norm_cat(str(im["category"])) if im.get("category") else "",
+                        "tenant": str(raw.get("tenant") or ""), "terms": terms, "branches": _branches(im),
                         "transfer": entered if entered is not None else planned, "entered": entered is not None, "sold": _month(dep.get("sold"))})
     return out
 
@@ -239,8 +239,12 @@ class Book:
 
     def rental(self, path: str) -> bool:
         """A category of letting (its group, a property's branch, or by its words)."""
-        low = fold_text(path)
-        return low.split(" / ")[0] == self.rental_top or "miet" in low or any(_under(path, it["branch"]) for it in self.items + self.unused)
+        return fold_text(path).split(" / ")[0] == self.rental_top or "miet" in self._read(path) or any(_within(path, it) for it in self.items + self.unused)
+
+    def _read(self, path: str) -> str:
+        """What a category's name says (what you chose it is for before it: vat.rates), in small letters."""
+        said = getattr(self.chosen, "said", None)
+        return fold_text(said(path) if said else path)
 
     def _kind(self, t: Any, what: str, path: str, who: List[int]) -> str:
         """What a payment of a tenant is: "sale" (with a category or your choice), "bare" (no category), "" (none of the leases')."""
@@ -256,7 +260,7 @@ class Book:
         if t.amount < 0 and _returned(t):
             return "sale"
         if side == "in":                                               # (costs a tenant pays into, a rent category that brought less than nothing)
-            low = fold_text(path)
+            low = self._read(path)
             return "sale" if t.amount > 0 and (any(w in low for w in COSTS) or "miet" in low.split(" / ")[-1]) else ""
         return "sale" if letting or not any(i in self.pays_rent for i in who) else ""      # (something else they pay for: by itself)
 
@@ -323,7 +327,7 @@ class Book:
         of their rent; nothing says so: all of them."""
         if len({self.items[i]["property"] for i in who}) < 2:
             return who
-        here = [i for i in who if _under(path, self.items[i]["branch"])] or who
+        here = [i for i in who if _within(path, self.items[i])] or who
         if len({self.items[i]["property"] for i in here}) < 2:
             return here
         rents = lambda i: [cent(r["gross"]) for m in (0, 1) for r in (leases.rent_in(self.items[i]["terms"], leases.month_of(month(t.booking_date) + m)),) if r]
@@ -347,7 +351,7 @@ class Book:
             pid = it["property"]
             if pid not in seen:
                 days = [d for d, x in zip(early, self.items) if d is not None and x["property"] == pid] \
-                    + [d for path, d in of_path.items() if _under(path, it["branch"])]
+                    + [d for path, d in of_path.items() if _within(path, it)]
                 seen[pid] = month(min(days)) if days else None
         for i, it in enumerate(self.items):
             lz = it["terms"]
@@ -611,7 +615,7 @@ class Book:
         """Of the leases a payment can be for those its category speaks for: under their property's branch, at their rate."""
         if len(who) < 2 or not path:
             return who
-        here = [i for i in who if _under(path, self.items[i]["branch"])] or who
+        here = [i for i in who if _within(path, self.items[i])] or who
         rate = self.choice(path)[1]
         return [i for i in here if rate_of(self.items[i]["terms"])[0] == rate] or here
 
@@ -741,7 +745,7 @@ class Book:
                 continue
             k, amount, named = month(t.booking_date), cent(t.amount), set(self._named(t))
             for i, it in enumerate(self.items):
-                if any(_under(path, o["branch"]) for o in self.items + self.unused if o["property"] != it["property"]) and not _under(path, it["branch"]):
+                if any(_within(path, o) for o in self.items + self.unused if o["property"] != it["property"]) and not _within(path, it):
                     continue                                           # (another property's rent)
                 near = [c for c in self.claims[i] if c.soll and not c.unknown and (c.m in named if named else k - 1 <= c.m <= k + (t.booking_date.day > 23))]
                 same = next((c for c in near if id(c) not in used and c.paid == 0 and c.owed == amount and c.m <= self.now), None)
@@ -872,8 +876,14 @@ class Book:
                         for i, (x, y) in sorted(self.cut.items()) if x <= b and a < y and a <= self.now]}
 
 
-def _under(path: str, branch: str) -> bool:
-    return bool(branch) and (path == branch or path.startswith(branch + " / "))
+def _within(path: str, item: dict) -> bool:
+    """Is it a category of the lease's property: its own, a further one, or one below them?"""
+    return any(path == b or path.startswith(b + " / ") for b in item["branches"])
+
+
+def _branches(im: dict) -> List[str]:
+    from core import norm_cat
+    return [norm_cat(c) for c in [im.get("category")] + list(im.get("categories") or []) if isinstance(c, str) and norm_cat(c)]
 
 
 def book(rows: list, config: dict, area_id: str, sett: dict, statements: List[dict], today: date, beside: Optional[Dict[str, float]] = None) -> Optional[Book]:
@@ -884,4 +894,4 @@ def book(rows: list, config: dict, area_id: str, sett: dict, statements: List[di
     items = leases_of(config, area_id)
     st = config.get("tax") or {}
     mine = [s for s in statements or [] if isinstance(s, dict) and s.get("kind") == "statement" and str(s.get("area") or "") == str(area_id)]
-    return Book(rows, items, sett, st.get("vat_rates") or {}, st.get("vat_of") or {}, mine, st.get("vat_lost") or {}, today, str(st.get("rental_category") or ""), beside)
+    return Book(rows, items, sett, vat.rates(config), st.get("vat_of") or {}, mine, st.get("vat_lost") or {}, today, str(st.get("rental_category") or ""), beside)

@@ -91,7 +91,7 @@ Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedac
   steht der Vorgang einmal als Wahrheit und wird auf jede Art gebucht, die ein Mensch wählen kann (`WAYS`, `S_WAYS`); jede Stelle, die
   Buchungen liest, muss dieselbe Wahrheit zeigen – oder fragen („unklar“), nie still falsch sein. Ein gemeldeter Fehler dieser Art
   bekommt nicht seinen einen Fall, sondern die fehlende Schreibweise in der Liste oder das fehlende Ereignis in `life`; eine neue
-  Stelle, die Buchungen liest, eine Zeile in `Notations.check`.
+  Stelle, die Buchungen liest, eine Zeile in `Notations.check` und eine in `AnyTree.read` (nach dem Umbenennen dieselben Zahlen).
 - **Anfragen, Zahlen, Listen, Suche** (was eine Seite vom Dienst liest): `tests/test_data_worlds.py` (`check_requests` und die
   Prüfungen daneben, z. B. `check_transaction_list`) – Eigenschaften, die in jeder Welt gelten müssen (Summen gehen auf, jede
   Sortierung hält dieselben Zeilen, eine Suche findet, was sie finden soll, und nur das); neue Felder in den Welten selbst
@@ -173,7 +173,10 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Nebenkosten, Modernisierung, Miete, Ausschüttung, Zinsen, Wertanpassung, Verkauf; Depot und Rentenversicherung sparen; auf einen
   Schlag für andere Monate gezahlt; daneben eine zweite Immobilie und Allgemeines des Bereichs; rundherum Rückzahlungen, Rücklage, Anzahlungskonto, geteiltes Konto, mehrere Darlehen, von Hand
   Eingetragenes; Namen, die nur nach Kauf klingen; ein eigener Baum je Bereich; Barkasse. Cashflow, Bilanz, Investition, Anlagenverzeichnis, Steuer je Jahr, Soll/Ist, Cashflow-Positionen,
-  Mietkonto, Nebenkostenabrechnung zeigen dasselbe; jede Schreibweise einzeln und zufällig gemischt, eigene Nachtjobs)
+  Mietkonto, Nebenkostenabrechnung zeigen dasselbe; jede Schreibweise einzeln und zufällig gemischt, eigene Nachtjobs. `AnyName`: die
+  Zuordnung zählt, nicht der Name – beliebig benannt, verschoben, flach; `AnyTree`: jede Kategorie von Privat und Gesellschaft in MoneyMoney
+  umbenannt, zweimal gelesen, jede Zahl jeder Stelle gleich; `PaidForYou`: Auslagen – von jemand anderem bezahlt, ganz, in Teilen, später oder
+  nie erstattet; `Deposits`: Mietkaution, mit jeder Kategorie auf jeder Seite, erstattet oder teils einbehalten; `TwoHouses`: GbR mit zwei Objekten, eine Umsatzsteuer für beide, Nebenkostenabrechnung, Formular und Voranmeldung)
 - `test_partners` (Gesellschafter durch das Jahr: Anteile auf den Cent, Jahr mit Wechsel von Hand nachgerechnet – Zahlungen nach Tag,
   AfA nach Monaten, der Rest gleichmäßig –, Jahre davor und danach, Steuerseite und Anlage V, Einstellungen und ihre Fehler; Zufallsläufe
   mit eigenem Nachtjob, jede Zahlung ein zweites Mal Tag für Tag gezählt)

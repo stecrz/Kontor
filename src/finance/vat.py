@@ -52,7 +52,7 @@ from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Tx, norm_cat
-from report import _RENT_ZINS, deposit_category, fold_text, purchase_kind
+from report import _main_branches, _property_branches, _RENT_ZINS, below, deposit_category, fold_text, further_categories, property_branch, purchase_kind, read_in, reader
 
 # what you choose for a category: its side (out: sales; in: input tax) and its rate -- or none; "in:13b": a plot bought with the
 # option, the buyer owes the tax (§ 13b); "in:svz": the special prepayment of the permanent extension (Kz 39)
@@ -70,7 +70,7 @@ WHOLE = ("81", "86", "48", "73", "50")              # a base in whole euros (the
 NO_VAT = ("zins", "darlehen", "tilgung", "kredit", "steuer", "finanzamt", "versicher", "hausgeld", "wohngeld", "ruecklage", "gebuehr",
           "bank", "kontofuehrung", "lohn", "gehalt", "sozialversicherung", "spende", "rundfunk", "grunderwerb", "abwasser", "kanal",
           "muell", "abfall", "strassenreinigung", "grundbesitzabgabe", "entnahme", "einlage", "ausschuett", "gesellschafter", "kaution",
-          "gericht")
+          "gericht", "kapitalertr", "dividend")
 WITH_VAT = ("steuerberat", "notar", "makler", "verwalt")      # (a word above inside them: they bear VAT all the same)
 SEVEN = ("wasser",)
 
@@ -173,10 +173,11 @@ def basis_in(sett: dict, m: int) -> str:
 
 
 @lru_cache(maxsize=8192)            # (by its words alone; asked for every booking of a property)
-def proposed_rate(path: str) -> str:
-    """Kontor's proposal for a category's VAT, by its words: none for what bears none, 7 % for water, else 19 %."""
+def proposed_rate(path: str, inside: bool = False) -> str:
+    """Kontor's proposal for a category's VAT, by its words: none for what bears none, 7 % for water, else 19 %. inside: the levels below
+    an investment's branch alone (Rates.read) -- the street's name says nothing ("Kanalstraße / Miete")."""
     low = _RENT_ZINS.sub(r"\1e", fold_text(path))              # ("Mietzins" is rent)
-    if deposit_category(path) or purchase_kind(path) == "price":
+    if deposit_category(path) or purchase_kind(path, inside) in ("price", "sale"):      # (a let property sold: no taxable supply as a rule, § 1 Abs. 1a UStG)
         return "none"
     if any(w in low for w in WITH_VAT):
         return "19"
@@ -186,19 +187,51 @@ def proposed_rate(path: str) -> str:
 
 
 @lru_cache(maxsize=8192)
-def proposed_choice(path: str, brings_in: bool) -> str:
+def proposed_choice(path: str, brings_in: bool, inside: bool = False) -> str:
     """Kontor's proposal for a category: its side by the sign of its payments' sum, its rate by its words -- the special
-    prepayment by its name (never a purchase under § 13b: that only as you choose it)."""
+    prepayment by its name (never a purchase under § 13b: that only as you choose it). The statement of the service charges is
+    the tenant's, also where more is paid back than in: it lowers what he paid for (§ 17 UStG), no input tax."""
+    from rental_form import SETTLE
     if "sondervorauszahl" in fold_text(path).replace(" ", "") and not brings_in:
         return "in:svz"
-    rate = proposed_rate(path)
+    rate = proposed_rate(path, inside)
+    brings_in = brings_in or bool(SETTLE.search(fold_text(path).replace(" / ", " ")))
     return "none" if rate == "none" else "%s:%s" % ("out" if brings_in else "in", rate)
+
+
+def _proposed(path: str, chosen: dict, brings_in: bool) -> str:
+    name, inside = chosen.read(path) if isinstance(chosen, Rates) else (path, False)
+    return proposed_choice(name, brings_in, inside)
 
 
 def mark_of(marks: dict, t: Tx) -> str:
     """Your VAT for one payment (tax.vat_of: its id -> one of MARKS) -- "" where none."""
     v = marks.get(str(t.id)) if isinstance(marks, dict) else None
     return v if v in MARKS else ""
+
+
+# what an authority takes bears no VAT, whatever its category says -- the land transfer tax and the land registry in "Kaufnebenkosten",
+# the transparency register in "Sonstige Ausgaben": by who was paid, the land transfer tax also by its text (not a notary's bill naming it)
+_AUTHORITY = re.compile(r"finanzamt|steuerkasse|bundeskasse|justizkasse|gerichtskasse|gerichtszahlstelle|landesoberkasse|hauptzollamt|stadtkasse|gemeindekasse"
+                        r"|(?:amts|land|register)gericht|grundbuchamt")
+_TRANSFER_TAX = re.compile(r"grunderwerbs?steuer|\bgrest\b")
+
+
+def to_authority(t: Tx) -> bool:
+    """Whether a payment went to an authority (its taxes, its fees): no VAT in it."""
+    who = fold_text(t.name)
+    return bool(_AUTHORITY.search(who) or ("notar" not in who and _TRANSFER_TAX.search(fold_text(t.purpose))))
+
+
+def choice_for(t: Tx, path: str, chosen: dict, brings_in: bool) -> Tuple[str, str, bool]:
+    """choice_of for one payment of a category: input tax only proposed is none in what an authority took."""
+    side, rate, proposed = choice_of(path, chosen, brings_in)
+    return side, not_in(t, rate) if proposed and side == "in" else rate, proposed
+
+
+def not_in(t: Tx, rate: str) -> str:
+    """A rate only proposed, for one payment: none in what an authority took (7 % stays: water, which a town sells too)."""
+    return "none" if rate == "19" and to_authority(t) else rate
 
 
 def _year_named(t: Tx) -> int:
@@ -210,12 +243,36 @@ def _year_named(t: Tx) -> int:
     return got.pop() if len(got) == 1 and next(iter(got)) in (y - 1, y, y + 1) else y
 
 
+class Rates(dict):
+    """Your VAT per category (tax.vat_rates: category -> rate), and how a category without one is read (report.reader)."""
+
+    def __init__(self, config: dict) -> None:
+        got = (config.get("tax") or {}).get("vat_rates")
+        super().__init__(got if isinstance(got, dict) else {})
+        self._config, self._said, self._props = config, reader(config), _property_branches(config)
+        self._branches, self._beside, self._read = _main_branches(config), further_categories(config), {}
+
+    def read(self, path: str) -> Tuple[str, bool]:
+        """A category as its VAT is proposed from it: (its words, whether they stand below an investment) -- of one below a property's
+        or an investment's branch only the levels below it, the branch's own name being a street's or a company's."""
+        if path not in self._read:
+            name = self._said(path)
+            b = read_in(path, self._config, self._branches) or bool(property_branch(path, self._beside))
+            rel = (below(name, b) if isinstance(b, str) and b else None)
+            self._read[path] = (rel, True) if rel else ("", True) if path in self._props and name == path else (name, bool(b))
+        return self._read[path]
+
+
+def rates(config: dict) -> Rates:
+    return Rates(config)
+
+
 def choice_of(path: str, chosen: dict, brings_in: bool) -> Tuple[str, str, bool]:
-    """(side, rate, whether it is only Kontor's proposal) of a category -- yours (tax.vat_rates) where set. side: "out" (sales)
+    """(side, rate, whether it is only Kontor's proposal) of a category -- yours (rates) where set. side: "out" (sales)
     or "in" (input tax); with no VAT the side its sum gives."""
     v = chosen.get(path) if isinstance(chosen, dict) else None
     proposed = v not in CHOICES
-    v = proposed_choice(path, brings_in) if proposed else v
+    v = _proposed(path, chosen, brings_in) if proposed else v
     side, rate = v.split(":") if ":" in v else ("out" if brings_in else "in", "none")
     return side, rate, proposed
 
@@ -227,7 +284,7 @@ def rate_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> Op
         return None
     st = config.get("tax") or {}
     mark = mark_of(st.get("vat_of") or {}, t)
-    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in CHOICES else choice_of(path, st.get("vat_rates") or {}, brings_in)[1]
+    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in CHOICES else choice_for(t, path, rates(config), brings_in)[1]
     return PERCENT.get(rate, 0)
 
 
@@ -566,7 +623,7 @@ def einvoice_payments(rows: List[Tuple[Tx, str, str]], chosen: dict, marks: Opti
     costs = []
     for t, what, path in rows:
         if what == "cat" and t.id in einvoices and mark_of(marks or {}, t) not in CHOICES:
-            sd, rate, _ = choice_of(path, chosen, side[path] > 0)
+            sd, rate, _ = choice_for(t, path, chosen, side[path] > 0)
             if sd == "in" and rate in PERCENT:
                 costs.append((t.booking_date, t.id, int(round(-t.amount * 100)), PERCENT[rate], t.booking_date.isoformat()))
     return einvoice_vat([x[1:] for x in sorted(costs)], einvoices)
@@ -675,6 +732,8 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         if what == "cat" and mark not in CHOICES:             # (a category's list: the payments its choice counts)
             c = cats.setdefault(path, {"path": path, "side": "out" if out else "in", "rate": rate, "proposed": proposed, "count": 0, "amount": 0.0})
             c["count"] += 1; c["amount"] += t.amount
+        if proposed and not out:
+            rate = not_in(t, rate)
         if rate == "none" or (rate == "free" and not out):
             continue
         row = {"id": t.id, "date": t.booking_date.isoformat(), "day": day.isoformat(), "by": by, "name": t.name, "path": path,
@@ -760,6 +819,6 @@ def category_rates(rows: List[Tuple[Tx, str, str]], chosen: dict) -> List[dict]:
     out = []
     for path, c in got.items():
         side, rate, proposed = choice_of(path, chosen, c["sum"] > 0)
-        out.append({"path": path, "side": side, "rate": rate, "proposed": proposed, "suggested": proposed_choice(path, c["sum"] > 0),
+        out.append({"path": path, "side": side, "rate": rate, "proposed": proposed, "suggested": _proposed(path, chosen, c["sum"] > 0),
                     "count": c["count"]})
     return sorted(out, key=lambda c: (c["side"] != "out", c["path"].lower()))

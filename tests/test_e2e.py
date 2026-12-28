@@ -12962,6 +12962,71 @@ class GroupHeadBrowserTest(unittest.TestCase):
             MockBridge.extra_cats = []
 
 
+class WhatItIsForBrowserTest(unittest.TestCase):
+    """Konten & Regeln → Cashflow-Positionen, a property's categories: offered is what a payment for it can be for, the first choice names
+    what Kontor reads from the name; yours is saved at once and holds on the property's page -- whatever the category is called."""
+
+    def test_choose_what_a_payment_is_for(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "pw", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "categories": ["Topf 9"]}]
+        store = new_store(d); store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        MockBridge.extra_cats = [("Vermietung", 0, True, {}), ("Parkweg", 1, True, {}), ("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Topf 1", 2, False, {}), ("Topf 9", 0, False, {})]
+        MockBridge.state["txs"] += [F.tx("ga.kk", date(2026, m, 5), 950.0, "Mieter", "Miete", "Vermietung\\Parkweg\\Mieteinnahmen") for m in range(1, 6)] \
+            + [F.tx("ga.kk", date(2026, 2, 6), -80.0, "Hausverwaltung", "Hausgeld", "Vermietung\\Parkweg\\Hausgeld"),
+               F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Vermietung\\Parkweg\\Topf 1"), F.tx("ga.kk", date(2026, 3, 9), -700.0, "Erika Beispiel", "", "Topf 9")]
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        row = lambda p: '.kp-table tr[data-p="%s"] .kp-pos' % p
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.goto("http://127.0.0.1:%d/#accounts/positions" % port); pg.wait_for_selector(".kp-table tr[data-p]")
+                first = lambda c: pg.evaluate("s => document.querySelector(s).options[0].textContent", row(c))
+                said = {c: first(c) for c in ("Vermietung / Parkweg / Mieteinnahmen", "Vermietung / Parkweg / Hausgeld", "Vermietung / Parkweg / Topf 1", "Topf 9")}
+                for c, want in zip(said, ("Miete", "Hausgeld", "Laufende Kosten", "Laufende Kosten")):
+                    self.assertIn(want, said[c], said)
+                offered = pg.evaluate("s => [...document.querySelector(s).querySelectorAll('optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])", row("Topf 9"))
+                self.assertEqual([g for g, _ in offered], ["Einnahmen", "Kosten", "Kauf & Verkauf", "Finanzierung", "Sonstiges"])
+                self.assertTrue(set(__import__("report").PURPOSES) <= {v for _, vs in offered for v in vs})
+                lines = lambda: {k: v["total"] for k, v in next(i for i in store.load("dataset.json")["investments"] if i["name"] == "Parkweg")["lines"].items() if k in ("income", "costs", "price", "purchase_costs")}
+                was = lines(); self.assertEqual((was["price"], was["purchase_costs"]), (0, 0))
+                for c, what in (("Vermietung / Parkweg / Topf 1", "purchase_price"), ("Topf 9", "purchase_costs")):
+                    pg.wait_for_selector(row(c)); pg.select_option(row(c), what); pg.click("#kp-save")
+                    for _ in range(100):
+                        if (store.load("config.json")["cashflow"].get("positions") or {}).get(c) == what:
+                            break
+                        pg.wait_for_timeout(100)
+                    self.assertEqual(store.load("config.json")["cashflow"]["positions"].get(c), what)
+                    until(pg, "document.querySelector(%s).closest('tr').dataset.init === %s" % (json.dumps(row(c)), json.dumps(what)))
+                for _ in range(150):
+                    if lines()["purchase_costs"]:
+                        break
+                    pg.wait_for_timeout(100)
+                self.assertEqual(lines(), {"income": was["income"], "costs": was["costs"] + 40700.0, "price": -40000.0, "purchase_costs": -700.0})
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector(".kp-table tr[data-p]")
+                self.assertEqual(pg.evaluate("s => document.querySelector(s).value", row("Topf 9")), "purchase_costs")
+                self.assertFalse(pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
+                self.assertEqual(errors, [])
+                if os.environ.get("KONTOR_SHOT"):
+                    pg.screenshot(path=os.environ["KONTOR_SHOT"])
+                b.close()
+        finally:
+            srv.shutdown()
+            MockBridge.extra_cats = []
+
+
 class RunningMonthHeadBrowserTest(unittest.TestCase):
     """Bilanz, Cashflow, Planung: the running month's column head shows the day its figures stand at ("02.11.26": the newest bank
     fetch in MoneyMoney, never after the read nor the day of the figures), its tooltip "Ist bis …"; the running year's tooltip names
@@ -20778,7 +20843,7 @@ class LockEmptiesTest(unittest.TestCase):
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
         "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE WRITES STAY HOLD HELD ROW_GONE SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME OPT_TYPED",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
-        "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
+        "Kontor's own texts and tables: the help, where a tooltip leads, the positions, what a payment can be for, the positions each legal form can have": "HELP HELP_AT KP_FITS KP_PUR KP_SECS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
         "the bar of pointing at the page (Kontor's own words): taken away with the sign-in page (showLogin)": "PT",

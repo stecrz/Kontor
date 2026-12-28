@@ -600,6 +600,11 @@ A profit distribution from your company counts as investment income like any oth
 
 ![Cash flow positions](img/en/category_positions.png)
 
+<a id="categories-advances"></a>
+### Expenses paid for others and refunds
+
+What a partner pays for the company is booked in the capital account on that day under what it was for; the refund is a transfer (“Umbuchung”) – it counts once, as if the company's bank account had paid it.
+
 <a id="positions-recipients"></a>
 ### Target account by recipient
 

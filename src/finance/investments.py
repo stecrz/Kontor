@@ -10,7 +10,8 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 import partners
 from model import Ledger, norm_cat, part
-from report import marks_fit, property_marks, purchase_kind
+from report import below, marks_fit, property_marks, purchase_kind
+from tax import object_name
 
 # the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
 # was paid for it and what buying it cost, what it was sold for and what selling it cost, what it brought and cost meanwhile,
@@ -36,6 +37,7 @@ def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], othe
     (no account) was taken up by and repaid."""
     out: Dict[str, Dict[str, Dict[str, float]]] = {k: {} for k in CASH}
     loose: Dict[str, float] = {}
+    said = (ds.get("cashflow") or {}).get("said") or {}            # (the categories read by what you chose they are for: report.reader)
     branches = [b.casefold() for b in branches if b]
     others = [b.casefold() for b in others if b]
 
@@ -54,7 +56,8 @@ def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], othe
     def bought(cat: str, part: str, amounts: dict) -> None:
         """Money for it as an investment: by the category's kind (report.purchase_kind, read below its branch), else by its
         sign -- paid in as its price, back as its proceeds."""
-        kind = purchase_kind(cat, branch_of(cat) or True)
+        b, name = branch_of(cat), said.get(cat, cat)      # (one of several side by side names what it is for by itself: read whole)
+        kind = purchase_kind(name, True if not b or (cat in said and (name == cat or below(name, b) is None)) else b)
         if kind in ("costs", "sale_costs"):
             put("purchase_costs" if kind == "costs" else "sale_costs", part, amounts)
             return
@@ -206,6 +209,7 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
     loans |= {d[0] for d in direct}
     loans -= held                                       # (an account is either what it is worth or what it owes)
     parts, loose = flows(ds, held, loans, branches, others)
+    said = cf.get("said") or {}
     marked: Set[tuple] = set()
     by_loan = 0.0
     for other, mk, pair in direct:
@@ -224,7 +228,8 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
                 total[mk] = round(total.get(mk, 0.0) + a, 2)
                 net[mk] = round(net.get(mk, 0.0) + a, 2)
         lines[key] = {"total": round(sum(total.values()), 2), "years": _by_year(total),
-                      "parts": [dict({"name": name, "total": round(sum(a.values()), 2), "years": _by_year(a)}, **({"direct": True} if (key, name) in marked else {}))
+                      "parts": [dict({"name": name, "total": round(sum(a.values()), 2), "years": _by_year(a)}, **({"direct": True} if (key, name) in marked else {}),
+                                 **({"said": said[name]} if name in said else {}))
                                 for name, a in sorted(parts[key].items())]}
     late: Dict[str, float] = {}
     for amounts in parts["repayment"].values() if sold else ():
@@ -333,15 +338,14 @@ def tax_among(o: dict) -> List[float]:
     return [part(-x["amount"], partners.RATE if x["rate"] is None else x["rate"], 100) + 0.0 for x in o.get("among") or []]
 
 
-def tax_effects(tax: Optional[dict], area: str, category: Optional[str], rate: Optional[float], own: bool = False) -> Optional[Dict[str, float]]:
+def tax_effects(tax: Optional[dict], area: str, obj: str, rate: Optional[float], own: bool = False) -> Optional[Dict[str, float]]:
     """What a property's taxable result (the tax overview: its rent, costs, debt interest and AfA, of its area, by year) changed
     the tax by, at the rate of its calculation (all its partners: share x tax rate), in a year with other partners or shares
     than today at theirs (tax_among; own: not so, its calculation names partners of its own): a loss saves tax (above zero). None
-    without a rate (no calculation) or where the overview knows no such property. The overview names each property by the last
-    level of its linked branch, wherever that stands (tax.build_tax)."""
-    if not tax or rate is None or not category or not norm_cat(category):
+    without a rate (no calculation) or where the overview knows no such property. obj: the name the overview
+    gives it (tax.object_name)."""
+    if not tax or rate is None or not obj:
         return None
-    obj = norm_cat(category).split(" / ")[-1]
     ent = next((e for e in tax.get("entities") or [] if str(e.get("uuid")) == str(area)), None)
     if ent is None:
         return None
@@ -472,7 +476,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         key = ("property", n)                           # (by its place: two of one id never count one account twice)
         assets, loans, skipped = compose(key, name, bid, worth, owes)
         own = own_cats(key, name, bid, ([str(im["category"])] if im.get("category") else []) + _texts(im.get("categories")), assets, skipped)
-        taxed[key] = tax_effects(tax, bid, im.get("category"), (rates or {}).get(str(im.get("id"))), str(im.get("id")) in own_lists)
+        taxed[key] = tax_effects(tax, bid, object_name(im), (rates or {}).get(str(im.get("id"))), str(im.get("id")) in own_lists)
         sold[key] = sold_in(tax, im.get("id"), today)
         plans.append((bid, (0, n), key, assets, loans, own, dict(id="property:%s" % im.get("id"), kind="property", name=name, area=bid,
                       account=assets[0] if assets else None, accounts=assets, property=im.get("id"), categories=own, skipped=skipped,

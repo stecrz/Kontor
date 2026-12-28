@@ -8,7 +8,9 @@ the year in the year chosen under tax.turn), in € (inflows positive, outflows 
 out everywhere: transfers (counter IBAN of an own account of the entity, the user's transfer categories, Kontor's repayment, value
 and mirror bookings – known by Kontor's mark in a booking Kontor made, never by one in the text of a bank payment, which its
 sender wrote), portfolios, accounts set to "nicht bilanzieren" and guarantees, bookings on asset accounts (value
-bookings are no income) and on loan accounts (only their interest counts, as Schuldzinsen), and accounts kept in another currency
+bookings are no income) and on loan accounts (only their interest counts, as Schuldzinsen; and what somebody else paid for the
+entity, booked in a capital account or another account of what is owed under what it was for: it counts on that day as if the bank
+had paid it, giving the money back does not), and accounts kept in another currency
 (Kontor does not convert: a note below the cards names them). Alpha: still being finished.
 
 ## tax.cards — Kennzahlen des Jahres
@@ -185,7 +187,7 @@ also the number and the tax); Kz = the ELSTER number it goes into; Betrag = as b
 tax: this column's sum may differ by cents).
 What counts: every booked payment of the area's euro accounts with a category, as on the page Steuer (no transfers, repayments,
 portfolios, value bookings; interest on loan accounts never). Each category is income (sales) or expense (input tax) with a rate –
-the user's choice, else Kontor's proposal (accounts.vatrates). Sales: VAT = gross × rate ÷ (100 + rate), net = gross − VAT; input
+the user's choice, else Kontor's proposal (accounts.vatrates; a proposal never finds input tax in what an authority took). Sales: VAT = gross × rate ÷ (100 + rate), net = gross − VAT; input
 tax = paid × rate ÷ (100 + rate); a payment against its category's side is a refund and lowers it. "ohne Umsatzsteuer" counts nowhere, "steuerfrei" as Kz 48. A payment can have its own VAT (transactions.vat):
 another rate, § 13b, the special prepayment, none, or a correction under § 17 – then it counts in the month paid.
 The month a payment counts in (rent of a lease: tax.vatrent): a sale with Soll in the earlier month its purpose names alone, one or

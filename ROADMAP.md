@@ -2436,7 +2436,18 @@ anhängen – nie löschen.
   Vorschlag bestimmen; was der Nutzer zuordnet, gilt überall – Cashflow, Investition, Anlagenverzeichnis, Steuer. Umbenennen, Verschieben,
   eine flache Liste statt eines Baums ändern keine Zahl. Grund: „Der Kategorienname ist völlig irrelevant … Ich muss das immer steuern
   können.“ Bisher ließ sich unter dem Ast einer Immobilie nicht wählen, was eine Kategorie ist (Miete, Kosten, Kaufpreis …): nur ihr Name
-  entschied. Fertig, wenn ein Test jede Kategorie beliebig umbenennt und verschiebt und jede Zahl gleich bleibt.
+  entschied. Fertig, wenn ein Test jede Kategorie beliebig umbenennt und verschiebt und jede Zahl gleich bleibt. Umgesetzt: wofür eine
+  Kategorie da ist, lässt sich je Kategorie wählen (auch unter dem Ast einer Immobilie, auch ohne Ast); ohne Wahl gilt weiter, was ihr
+  Name beim ersten Lesen sagte, auch wenn MoneyMoney sie später anders nennt. (umgesetzt in 3.18.453)
+- **Auslagen zählen am Tag, an dem jemand sie zahlt** (Nutzer, 2026-12-28: privat für die GbR bezahlt, übers Kapitalkonto gespiegelt, Monate
+  später erstattet): Eine Buchung mit echter Kategorie auf dem Kapitalkonto oder einem Darlehens-, Verbindlichkeits- oder
+  Forderungskonto IST die Zahlung – Cashflow, Investition, Anlagenverzeichnis, Steuer und Voranmeldung zählen sie an diesem Tag (§ 11 EStG: Zahlt ein
+  Dritter für dich, ist bezahlt). Die Erstattung ist nur Geld zurück, egal mit welcher Kategorie, und zählt nirgends ein zweites Mal.
+  Grund: Bisher fehlten solche Kosten in der Steuer und solche Kaufnebenkosten in der Abschreibung. (umgesetzt in 3.18.453)
+- **Eine Umsatzsteuer für mehrere Objekte** (Nutzer, 2026-12-28: „aus 2 Objekten vermischt“): Zahlung und Erstattung des Finanzamts stehen auf
+  der Ebene der Gesellschaft, nie geschätzt auf die Objekte verteilt; im Formular ein eigener Teil „(allgemein)“. Die Miete kommt
+  brutto; was davon Umsatzsteuer ist, sagt der Mietvertrag bzw. der Satz der Kategorie. Was eine Behörde nimmt (Grunderwerbsteuer,
+  Grundbuch), enthält nie Vorsteuer, auch in einer Kategorie mit 19 %. (umgesetzt in 3.18.453)
 - **Auf einen Schlag für andere Monate gezahlt** (Nutzer, 2026-12-28: „dass das Zahldatum nicht immer stimmen muss“, „in ganz vielen
   Beispielen“, steuerlich sauber): Die Steuer folgt der Zahlung (§ 11 EStG, Ausnahme 10-Tage-Regel) – privat und in der GbR bewusst
   nicht dem Monat, für den gezahlt wird. Mietkonto und Nebenkostenabrechnung folgen dem Monat: die Nachzahlung füllt die offenen
@@ -2454,6 +2465,11 @@ anhängen – nie löschen.
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
   Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach
   dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: erst, wenn ein Fall da ist.
+- Wert einer Immobilie von Kontor rechnen lassen (Idee des Nutzers, 2026-12-28: „vielleicht kriegen wir das sogar in Kontor umgesetzt, dass da
+  automatische Wertberechnungen stattfinden“, sonst „einfach mal so stehen lassen“) – für Beteiligungen gibt es das schon. Empfehlung: einmal
+  im Jahr Jahresnettomiete × ein Vielfaches, das er festlegt, als Vorschlag für eine Wertanpassung im Konto der Immobilie, gebucht erst nach
+  seinem Klick, mit Herleitung; kein Vielfaches geraten, ohne volle zwölf Monate Miete unbekannt. Für die Steuer ohne Folgen (AfA von den
+  Anschaffungskosten).
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - Zukunft: eine gemeinsame KI für Nutzer und Geschäftspartner (später Mitarbeiter) auf einem eigenen Rechner mit starker
   Grafikkarte, Zugang je Konto über einen sicheren Kanal, gemeinsames Gedächtnis; widerspricht heute „alles auf diesem Mac“ –

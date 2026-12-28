@@ -1195,8 +1195,9 @@ def unclaimed(ledger, config: dict, bereiche: List[dict], today: date) -> Dict[s
     who is a payer of no lease of the area -- by payer, the latest first: [{name, iban, count, sum, amount, first, last, ids}]
     (amount: the last one). Changes nothing: whose rent it is, you say (a payer added to a lease)."""
     from model import norm_cat
-    from report import below, fold_text, property_branch, property_part
+    from report import below, fold_text, property_branch, property_part, reader
     import rental_form
+    said = reader(config if isinstance(config, dict) else {})
     ims = [im for im in (config.get("real_estate") if isinstance(config, dict) and isinstance(config.get("real_estate"), list) else []) if isinstance(im, dict)]
     mine = ((config if isinstance(config, dict) else {}).get("tax") or {}).get("rental_rows") or {}
     lzs: Dict[str, List[dict]] = {}
@@ -1209,18 +1210,20 @@ def unclaimed(ledger, config: dict, bereiche: List[dict], today: date) -> Dict[s
             except (ValueError, TypeError):
                 continue
         lzs.setdefault(str(im.get("area") or ""), []).extend(got)
-        if got and im.get("category"):
-            letting[norm_cat(str(im["category"]))] = str(im.get("id"))
-    branches = {norm_cat(str(im["category"])) for im in ims if im.get("category")}
+        for c in [im.get("category")] + list(im.get("categories") or []) if got else ():
+            if isinstance(c, str) and norm_cat(c):
+                letting.setdefault(norm_cat(c), str(im.get("id")))
+    main = {norm_cat(str(im["category"])) for im in ims if im.get("category")}
+    branches = main | {norm_cat(c) for im in ims for c in im.get("categories") or [] if isinstance(c, str) and norm_cat(c)}
     rent: Dict[str, str] = {}
 
     def property_of(path: str) -> str:                   # the property whose rent a category is ("": none's)
         if path not in rent:
             b = property_branch(path, branches)
-            rel = fold_text(below(path, b) or "") if b else ""
+            rel = fold_text((below(said(path), b) or "") if b in main else said(path)) if b else ""
             row = rental_form.chosen(path, mine) or (rental_form.proposed(rel, True) if rel else "")
             rent[path] = letting.get(b, "") if b and row in rental_form.RENT + ("advances", "arrears", "family_advances") \
-                and not property_part(path, b, True) else ""
+                and not property_part(said(path), b if b in main else True, True) else ""
         return rent[path]
     out: Dict[str, List[dict]] = {}
     since = date(today.year - 1, 1, 1)

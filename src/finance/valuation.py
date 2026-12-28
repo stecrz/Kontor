@@ -25,7 +25,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from i18n import tr, trn
 from model import AMOUNT_MAX, Account, Ledger, cents, shown_eur, month_end, months_between, part
-from report import ASSET_ROLES, OFF_BALANCE, ROLE_KEYS, area_form, area_names, classify, fold_text, foreign_currency, norm_cat, owed_as, shareholder_ids, verlauf_quelle
+from report import ASSET_ROLES, OFF_BALANCE, ROLE_KEYS, area_form, area_names, called, classify, fold_text, foreign_currency, norm_cat, owed_as, shareholder_ids, verlauf_quelle
 from rules import BOOKED_IDS, VALUE_OFF, ValueSeries, has_mark
 
 METHODS = ("area", "substance", "ebitda")
@@ -303,7 +303,7 @@ def cashflow_earnings(ledger: Ledger, area: dict, roles: Dict[str, str], config:
         loose = (R.det.get((sec, row)) or {}).get("")          # its bookings without a category (placed by their words: an estimate)
         blank = earned and lbl[:1] == ["cf_ohne_kategorie"]
         # its categories that name a tax -> which; in the rows of taxes and refunds also one that does not say ("Steuern")
-        said = {c: category_tax(c) for c in R.det.get((sec, row)) or {} if earned and c and (lbl[:1] == ["pos_taxes"] or TAX_WORD.search(fold_text(c)))}
+        said = {c: category_tax(called(c, config)) for c in R.det.get((sec, row)) or {} if earned and c and (lbl[:1] == ["pos_taxes"] or TAX_WORD.search(fold_text(called(c, config))))}
         taxes = [(c, k) for c, k in said.items() if k == "income" or (not k and lbl[:1] in (["pos_taxes"], ["pos_refunds"]))]
         ids = R.ids.get((sec, row)) or {}
         per: Dict[int, float] = {}
@@ -318,7 +318,7 @@ def cashflow_earnings(ledger: Ledger, area: dict, roles: Dict[str, str], config:
             amount -= loose.get(mk, 0.0) if loose else 0.0          # (what has no category stands apart: open)
             # a change in value booked under an expense's category (a depreciation, in the asset's own account): no payment
             booked = {t.id for t in txs if roles.get(t.account_uuid) in ASSET_ROLES
-                      or (roles.get(t.account_uuid) != "cash" and DEPRECIATION.search(fold_text(t.category_path or "")))}
+                      or (roles.get(t.account_uuid) != "cash" and DEPRECIATION.search(fold_text(called(norm_cat(t.category_path or ""), config))))}
             book = round(sum(t.amount for t in txs if t.id in booked), 2)
             if book:
                 out.left["book"][i] = round(out.left["book"].get(i, 0.0) + book, 2)
@@ -437,6 +437,7 @@ class Valued(ValueSeries):
         else:
             super().__init__(ledger, self.accs, config, share)
         self.ledger, self.area, self.roles, self.today, self.circle = ledger, area, roles, today, circle
+        self.config = config or {}
         self.stakes = stakes or {}                    # an account that holds a participation -> the company's area
         self.cfg = clean(cfg.get("valuation"))
         self.method = self.cfg.get("method") or "area"
@@ -534,7 +535,7 @@ class Valued(ValueSeries):
     def _moved(self, u: str, since: date, day: date) -> float:
         """What was bought, sold or paid off on an account since a market value's day -- not a depreciation, none of Kontor's own."""
         return round(sum(t.amount for t in self.ledger.transactions(u) if since < t.booking_date <= day
-                         and not DEPRECIATION.search(fold_text(t.category_path or "")) and not has_mark(t.purpose or "")), 2)
+                         and not DEPRECIATION.search(fold_text(called(norm_cat(t.category_path or ""), self.config))) and not has_mark(t.purpose or "")), 2)
 
     def behind(self, day: date) -> bool:
         """A month's end whose own month is not fetched in full yet: its EBITDA would still be the one of the months before."""

@@ -109,13 +109,13 @@ from core import calculated_loans, forget_calculations
 from core import shape as shape_config
 from core import lease_status          # noqa: E402 (area_report_figures)
 from core import beside_rent, lease_rows  # noqa: E402 (vat_beside, reminders_now)
-from core import (DEFAULT_CONFIG, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (DEFAULT_CONFIG, booked_sides, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from rules import present_marks
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
-from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, RUN, area_form, foreign_currency, may_pay_tax, no_nan, pays_vat, plan_settings, shareholder_ids
+from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, RUN, area_form, foreign_currency, may_pay_tax, no_nan, pays_vat, plan_settings, reader, shareholder_ids
 from model import month_end, month_key, own_marks, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, plain_copy, _names as storage_names, _remove as _remove_quietly
@@ -460,7 +460,7 @@ def _vat_return(app: "App", area_id: str, year: int) -> dict:
     invoices, einvoices, papers = _vat_invoices(app)
     backed = vat_mod.with_receipt((t for t, _, _ in rows), papers)
     rent = vat_rents(app, area_id)
-    args = (sett, st.get("vat_rates") or {}, invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
+    args = (sett, vat_mod.rates(app.config), invoices, (st.get("vat_filed") or {}).get(area_id) or {}, date.today(), st.get("vat_of") or {})
     beside = vat_beside(app)
     got = vat_mod.build_vat(rows, year, *args, rent, einvoices, backed, beside)
     got["form"] = vat_mod.form(year, st.get("vat_forms"))
@@ -681,7 +681,7 @@ def vat_rates(app: "App", area_ids: List[str]) -> List[dict]:
     import vat as vat_mod
     if app.ledger is None:
         return []
-    chosen, seen, out = (app.config.get("tax") or {}).get("vat_rates") or {}, set(), []
+    chosen, seen, out = vat_mod.rates(app.config), set(), []
     for area in bereiche_for(app.ledger, app.config):
         if area["id"] in area_ids:
             for c in vat_mod.category_rates(tax_rows(app, area["id"])[0], chosen):
@@ -1041,8 +1041,9 @@ def _vat_paid(app: "App", area_id: str, periods: List[dict]) -> Dict[str, Option
     of another amount that names the VAT (and no other year), from VAT_EARLY days before the day -- the special prepayment of 10
     February is none for January, due in March -- up to VAT_LATE days after it (None: you filed
     something else than Kontor has)."""
-    out = [(t.booking_date, round(-t.amount, 2), t.purpose if pays_vat(path, t.name, t.purpose) else None, t.id)
-           for t, what, path in tax_rows(app, area_id)[0] if t.amount < 0 and what != "interest" and may_pay_tax(path, t.name)]     # (interest: charged on a loan)
+    said = reader(app.config)
+    out = [(t.booking_date, round(-t.amount, 2), t.purpose if pays_vat(said(path), t.name, t.purpose) else None, t.id)
+           for t, what, path in tax_rows(app, area_id)[0] if t.amount < 0 and what != "interest" and may_pay_tax(said(path), t.name)]     # (interest: charged on a loan)
     ended = [p for p in periods if p["state"] != "running"]
     day = date.fromisoformat
     amounts = lambda p: {round(p["kz"]["83"], 2)} | ({round(float(p["filed"].get("83") or 0.0), 2)} if p["filed"] else set())
@@ -3219,7 +3220,7 @@ class App:
             self.categories_raw = cats
             return False
         with RULES_LOCK:                                 # (settings a page saves meanwhile keep what is followed here)
-            cfg = follow_categories(self.config, old, cats)
+            cfg = follow_categories(self.config, old, cats, booked_sides(self.ledger, self.config))
             if cfg is not None:
                 self.save_config(cfg)
                 log.info("Categories changed in MoneyMoney: settings followed")
@@ -9110,9 +9111,9 @@ def vat_payment(app: "App", tx: Tx) -> Optional[dict]:
         what, path = next(((w, p) for t, w, p in rows if t.id == tx.id), ("", ""))
         if what not in ("cat", "none"):
             return None
-        c = next((c for c in vat_mod.category_rates(rows, st.get("vat_rates") or {}) if c["path"] == path), None) if what == "cat" else None
+        c = next((c for c in vat_mod.category_rates(rows, vat_mod.rates(app.config)) if c["path"] == path), None) if what == "cat" else None
         rent = vat_rents(app, area["id"])
-        er = vat_mod.einvoice_payments(rows, st.get("vat_rates") or {}, {k: v for k, v in (st.get("vat_of") or {}).items() if k != str(tx.id)}, _vat_invoices(app)[1]).get(tx.id)
+        er = vat_mod.einvoice_payments(rows, vat_mod.rates(app.config), {k: v for k, v in (st.get("vat_of") or {}).items() if k != str(tx.id)}, _vat_invoices(app)[1]).get(tx.id)
         return {"area": area["id"], "path": path if c else "", "category": ("none" if c["rate"] == "none" else c["side"] + ":" + c["rate"]) if c else "",
                 "einvoice": er, "proposed": bool(c and c["proposed"]), "mark": vat_mod.mark_of(st.get("vat_of") or {}, tx), "lease": rent.lease_of(tx.id) if rent else None}
     return None

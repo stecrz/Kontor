@@ -621,6 +621,8 @@ class Rows:
         self.det: Dict[Tuple[str, str], Dict[str, Dict[str, float]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
         self.ids: Dict[Tuple[str, str], Dict[str, List[int]]] = defaultdict(lambda: defaultdict(list))   # each row: its bookings
         self.cur: Optional[int] = None                     # the booking being placed (rows added meanwhile hold it)
+        self.aside: Dict[int, str] = {}                    # bookings beside the bank that count by their category: "cat", or a loan's "interest"
+        self.settled: Set[int] = set()                     # paying back what somebody paid for you: a transfer, whatever its category (paid_back)
 
     def copy(self) -> "Rows":
         """Its own rows (what follows classify adds to them) -- of plain values, so without copy.deepcopy's bookkeeping."""
@@ -927,14 +929,15 @@ def _best_worth(es: list, tx: Dict[int, Tx], price: Optional[Callable[[tuple], i
 
 
 def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[str, str], is_transfer: Callable[[str], bool],
-                   cost_words: List[str], kf: dict, pairable: Callable[[Tx], bool] = lambda t: True, keep: Set[int] = frozenset()):
+                   cost_words: List[str], kf: dict, pairable: Callable[[Tx], bool] = lambda t: True, keep: Set[int] = frozenset(),
+                   sides: Iterable[Tuple[Tx, Tx]] = ()):
     """Transfers within an area, booking by booking: the counterpart of a transfer is the booking on the other side.
     Found by Kontor's mark (#kontor-tx-<payment>: the repayment of a loan names the payment), by the counter IBAN (a booking of
     that account with the same amount, opposite sign, at most 5 days apart) or -- for a transfer category or an offline account
     -- by amount alone (at most 3 days; a week when both have a transfer category). Two transfers on one account that undo each
     other within a month are each other's counterpart (together nothing). Returns (mate: booking -> counterpart in the area, partner: booking -> account on the
     other side, also outside the area or without a counterpart, category: booking -> marked as transfer by its category).
-    keep: bookings of offline accounts left for a payment into another area (not paired by amount here)."""
+    keep: bookings of offline accounts left for a payment into another area (not paired by amount here). sides: pairs known before (paid_back)."""
     own_ibans = ledger.own_ibans()
     same_iban: Dict[str, List[str]] = defaultdict(list)          # an IBAN on several of your accounts (a card moved to a new bank)
     for a in ledger.accounts.values():
@@ -957,6 +960,11 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
     def join(a: Tx, b: Tx) -> None:
         mate[a.id], mate[b.id] = b, a
         partner[a.id], partner[b.id] = b.account_uuid, a.account_uuid
+
+    # 0. paying somebody back what he paid for you: both sides known (paid_back)
+    for a, b in sides:
+        if a.id not in mate and b.id not in mate:
+            join(a, b)
 
     # 1. Kontor's mark: the booking names its payment -- in the purpose of a booking Kontor made, or in a comment (yours and
     # Kontor's alone). Never in the purpose of a payment: its sender wrote that ("Miete #kontor-tx-2" made rent a transfer
@@ -1105,8 +1113,85 @@ def asset_loans(ledger: Ledger, config: dict) -> Dict[str, Set[str]]:
     return dict(out)
 
 
+SETTLED = "Umbuchung (Erstattung)"                      # a payment back of what somebody paid for you: read as a transfer (paid_back)
+
+
+def paid_back(txs: List[Tx], roles: Dict[str, str], capital: Set[str], real: Callable[[str], bool], outlay: Callable[[str], bool], other: Callable[[Tx], bool]) -> Tuple[Set[int], Set[int], List[Tuple[Tx, Tx]]]:
+    """Somebody paid (or collected) for you: a partner for the company, a friend at home -- booked under what it was for on the
+    account of what you owe him alone. That is the payment, on that day; giving him his money back is none, whatever category
+    either side of it carries: the same cost would count twice. -> (the bookings that stand for a payment, the ones of paying it
+    back). Paid back is what the bank paid (within PAIR_DAYS, to the cent) beside the opposite booking on that account, up to what
+    is still open of that category there -- or, without a booking there, to another area of yours (other), one open amount exactly.
+    Third, both sides of each of those (paid, booked): the other side is known, not to be found by amount alone.
+    capital: the accounts of a company's partners, whichever way they stand (one that owes the company money is no debt of it).
+    real: a category that says what a payment was for; outlay: one for what is paid for others and comes back."""
+    owed: Dict[str, List[Tx]] = defaultdict(list)
+    for t in txs:
+        if roles.get(t.account_uuid) in ("liabilities", "receivables") or t.account_uuid in capital:
+            owed[t.account_uuid].append(t)
+    stands: Set[int] = set()
+    back: Set[int] = set()
+    sides: List[Tuple[Tx, Tx]] = []
+    if not any(real(norm_cat(t.category_path)) for lst in owed.values() for t in lst):
+        return stands, back, sides
+    paid: Dict[int, List[Tx]] = defaultdict(list)
+    for t in txs:
+        if roles.get(t.account_uuid) == "cash":
+            paid[_cents(t.amount)].append(t)
+    left: List[Tuple[str, Tx]] = []                      # (category, what was paid for you) still open, of every account
+    for u in sorted(owed):
+        opened: List[List] = []                          # [category, cents still open, the booking]
+        for o in sorted(owed[u], key=lambda o: (o.booking_date, o.id)):
+            cat, cents = norm_cat(o.category_path), _cents(o.amount)
+            mine = cat if real(cat) else ""
+            same = next((x for x in opened if x[1] == -cents), None)
+            enough = lambda c: abs(sum(x[1] for x in opened if (not c or x[0] == c) and x[1] * cents < 0)) >= abs(cents)
+            hit, of = None, ""
+            for p in sorted((p for p in paid.get(-cents, ()) if p.id not in back and abs((p.booking_date - o.booking_date).days) <= PAIR_DAYS),
+                            key=lambda p: (abs((p.booking_date - o.booking_date).days), p.id)):
+                said = norm_cat(p.category_path)
+                of = said if real(said) and not outlay(said) else "" if outlay(said) or outlay(cat) else mine
+                if (real(said) or mine or outlay(cat)) and (not mine or not of or of == mine) and enough(of):
+                    hit = p
+                    break
+                if same is not None and not real(said) and not mine and not p.counter_iban:      # (neither side says: a transfer, of the very amount he paid)
+                    sides.append((p, o))
+                    break
+            if hit is not None:
+                back.update((o.id, hit.id))
+                if not other(hit):                       # (to another area of yours: as any payment between the two)
+                    sides.append((hit, o))
+            elif mine and not outlay(cat):
+                stands.add(o.id)
+                opened.append([cat, cents, o])
+                continue
+            # what was paid back is open no longer: of its category -- naming none, what was paid in that very amount (which one
+            # else, nobody says: the others stay open)
+            rest = cents
+            for x in opened:
+                if (x[0] == of if of and hit is not None else x is same) and x[1] * rest < 0:
+                    n = min(abs(x[1]), abs(rest)) * (1 if rest > 0 else -1)
+                    x[1], rest = x[1] + n, rest - n
+        left.extend((x[0], x[2]) for x in opened if x[1] == _cents(x[2].amount))
+    for t in sorted(txs, key=lambda t: (t.booking_date, t.id)):
+        if t.id in back or roles.get(t.account_uuid) != "cash" or not t.category_path or not other(t):
+            continue
+        n = next((n for n, (c, o) in enumerate(left) if c == norm_cat(t.category_path) and _cents(o.amount) == _cents(t.amount) and o.booking_date <= t.booking_date), None)
+        if n is not None:
+            left.pop(n)
+            back.add(t.id)
+    return stands, back, sides
+
+
+def mirrored(t: Tx) -> bool:
+    """A booking Kontor copied from another account (an account mirror, a counter-booking): what it was for only you can say -- the
+    category you gave it counts as on one of your own; its interest, repayments and values say it themselves."""
+    marks = own_marks(t)
+    return bool(marks) and all(m.startswith((MARK + "gk-", MARK + "gb-")) for m in marks)
+
+
 def paid_by_loan(txs: List[Tx], roles: Dict[str, str], mate: Dict[int, Tx], partner: Dict[int, str], keep: Set[int], by_cat: Dict[int, bool],
-                 cost_words: List[str], buy_kind: Callable[[str], str], capital: Set[str], own: Dict[str, Set[str]]) -> Set[int]:
+                 cost_words: List[str], buy_kind: Callable[[str], str], capital: Set[str], own: Dict[str, Set[str]], said: Callable[[str], str]) -> Set[int]:
     """What a loan paid for directly -- the bank pays the seller, or the seller waits for the rest --, booked on the loan (it owes
     more) and in the asset's account (it is worth as much more), no money of yours in between: each the other's counterpart, by
     amount and day, whatever their categories say but a purpose of its own (`mate` gets the pairs; both as "Umbuchung" are
@@ -1115,10 +1200,13 @@ def paid_by_loan(txs: List[Tx], roles: Dict[str, str], mate: Dict[int, Tx], part
     A booking that names a change in value ("Wertanpassung") only with a loan you named for that asset (own: account -> its
     loans): beside any other loan of that amount it is what it says. Never a partner's capital account (`capital`) or a deposit owed back."""
     def open_(t: Tx) -> bool:
-        if t.id in mate or t.id in partner or t.id in keep or _value_adjustment(t) or own_booking(t) or _is_cost(t, cost_words) or not _cents(t.amount):
+        if t.id in mate or t.id in partner or t.id in keep or _value_adjustment(t) or not _cents(t.amount):
             return False
         cat = norm_cat(t.category_path)
-        return not cat or by_cat.get(t.id, False) or value_change(cat) or buy_kind(cat) in ("price", "improvement", "sale")
+        buy = buy_kind(cat) if cat else ""
+        if (own_booking(t) and not (buy and mirrored(t))) or (_is_cost(t, cost_words) and not buy):
+            return False
+        return not cat or by_cat.get(t.id, False) or value_change(said(cat)) or buy in ("price", "costs", "improvement", "sale")
     owes = [t for t in txs if roles.get(t.account_uuid) == "liabilities" and t.account_uuid not in capital and open_(t)]
     direct: Set[int] = set()
     if not owes:
@@ -1132,7 +1220,7 @@ def paid_by_loan(txs: List[Tx], roles: Dict[str, str], mate: Dict[int, Tx], part
         for o in worth.get(-_cents(t.amount), ()):
             gap = abs((o.booking_date - t.booking_date).days)
             if gap <= PAIR_DAYS and (t.amount < 0 or buy_kind(norm_cat(o.category_path)) in ("sale", "price")) \
-                    and (t.account_uuid in own.get(o.account_uuid, ()) or not value_change(norm_cat(o.category_path))):
+                    and (t.account_uuid in own.get(o.account_uuid, ()) or not value_change(said(norm_cat(o.category_path)))):
                 cands.append((gap, min(t.id, o.id), max(t.id, o.id), t, o, False))
     for t, o in best_pairs(cands):
         if t.id not in mate and o.id not in mate:
@@ -1143,16 +1231,16 @@ def paid_by_loan(txs: List[Tx], roles: Dict[str, str], mate: Dict[int, Tx], part
 
 
 def lent_in_whole(txs: List[Tx], roles: Dict[str, str], mate: Dict[int, Tx], partner: Dict[int, str], keep: Set[int], cost_words: List[str],
-                  buys: Callable[[Tx], bool], capital: Set[str]) -> List[Tuple[Tx, Tx]]:
+                  buys: Callable[[Tx], bool], capital: Set[str], stands: Set[int] = frozenset()) -> List[Tuple[Tx, Tx]]:
     """The whole price in the asset's account as one booking, paid by a loan (or up to three) and by you: its amount is what the
-    loans owe more and what you paid for it (buys: up to three payments), to the cent, within PAIR_DAYS -- [(a loan's booking,
+    loans owe more and what you paid for it (buys: up to three payments -- or a partner for you: stands), to the cent, within PAIR_DAYS -- [(a loan's booking,
     the asset's)], one for each loan. Only where it can be read in one way."""
-    free = lambda t: t.id not in mate and t.id not in partner and t.id not in keep and not _value_adjustment(t) and not own_booking(t)
+    free = lambda t: t.id not in mate and t.id not in partner and t.id not in keep and not _value_adjustment(t) and (not own_booking(t) or t.id in stands)
     owes = [t for t in txs if t.amount < 0 and roles.get(t.account_uuid) == "liabilities" and t.account_uuid not in capital and free(t) and not _is_cost(t, cost_words)]
     out: List[Tuple[Tx, Tx]] = []
     if not owes:
         return out
-    paid = [t for t in txs if t.amount < 0 and roles.get(t.account_uuid) == "cash" and free(t) and buys(t)]
+    paid = [t for t in txs if t.amount < 0 and (roles.get(t.account_uuid) == "cash" or (t.id in stands and t.account_uuid in capital)) and free(t) and buys(t)]
     used: Set[int] = set()
     by_day: Tuple[Dict[date, List[Tx]], Dict[date, List[Tx]]] = (defaultdict(list), defaultdict(list))      # (looked up by the day: a loan may have a booking a day)
     for lst, days in ((paid, by_day[0]), (owes, by_day[1])):
@@ -1330,6 +1418,19 @@ COST_PARTS = ("notar", "makler", "grunderwerb", "grundbuch", "nebenkost", "gebue
 _NAMED = {names: re.compile("(%s)%s" % ("|".join(names), _NAME_MORE)) for names in (PURCHASE_NAMES, SALE_NAMES)}
 
 
+# one level for both, most often a folder ("Kauf/Verkauf", "An- und Verkauf"): a purchase by its name -- what came in is the sale --, and
+# what lies below it says the rest ("Kauf/Verkauf / Verkaufskosten"; "Notar" alone there: of the purchase)
+_BUYS, _SELLS, _BOTH = r"(?:(?:an)?kauf|kaeufe|erwerb|anschaffung)", r"(?:verkauf|verkaeufe|veraeusserung)", r"(?: ?[/&+,] ?| und | u\. ?)"
+_BUY_SELL = re.compile(r"(?:(?:%s|an-)%s%s|%s%s%s)( \d{2,4}| \([^()]*\))?" % (_BUYS, _BOTH, _SELLS, _SELLS, _BOTH, _BUYS))
+
+
+def _one_purchase(low: str) -> str:
+    """A folded path, a level that names buying and selling both read as "kauf"."""
+    if "kauf" not in low and "verae" not in low:
+        return low
+    return " / ".join("kauf" + (m.group(1) or "") if m else p for p in low.split(" / ") for m in (_BUY_SELL.fullmatch(p),))
+
+
 def _named(part: str, names: Tuple[str, ...]) -> bool:
     """A level that is one of these names, whole or with a note on it (_NAME_MORE) -- not one that names a thing or a repair."""
     return _NAMED[names].fullmatch(part) is not None and not any(w in part for w in THINGS + MENDED)
@@ -1405,7 +1506,7 @@ def purchase_kind(path: str, in_property: Union[bool, str] = False) -> str:
 
 @lru_cache(maxsize=8192)            # (asked for every booking of a report, of a few hundred categories)
 def _purchase_kind(path: str, in_property: bool) -> str:
-    low = fold_text(path)
+    low = _one_purchase(fold_text(path))
     if any(w in low for w in PURCHASE_NOT):
         return ""
     if any(w in low for w in PURCHASE_COSTS + PURCHASE_COSTS_ANY):
@@ -1439,7 +1540,7 @@ def purchase_mixed(path: str, branch: Union[bool, str]) -> bool:
     if purchase_kind(path, branch) not in ("price", "improvement"):
         return False
     rel = below(path, branch) if isinstance(branch, str) and branch else path
-    parts = [p for p in fold_text(rel or "").split(" / ") if re.search("[a-z]", p)]       # (a year alone below it says nothing more)
+    parts = [p for p in _one_purchase(fold_text(rel or "")).split(" / ") if re.search("[a-z]", p)]       # (a year alone below it says nothing more)
     last = parts[-1] if parts else ""
     buys = any(w in last for w in PURCHASE_PRICE) or _named(last, PURCHASE_NAMES)
     works = any(w in last for w in IMPROVEMENT + IMPROVEMENT_BUILDING + ("sanier", "renovier"))
@@ -1687,8 +1788,10 @@ def guess_position(t: Tx, company: bool, by_name: bool = True) -> Optional[str]:
 def propose_position(path: str, income: bool, company: bool = False, form: str = "", in_property: Union[bool, str] = False) -> str:
     """Kontor's proposal for a category (by its words); income: its money mostly comes in; company: in a company's area;
     form: the area's legal form as you set it; in_property: the category lies in a property's (given as that category: only
-    the levels below it are read, see _words_position)."""
-    return recognised_position(path, income, company, form, in_property) or ("other_income" if income else "other_expenses")
+    the levels below it are read, see _words_position; True: one of its categories side by side, read whole -- what its words do not
+    say is its rent or its costs all the same)."""
+    return recognised_position(path, income, company, form, in_property) or \
+        (("rental" if income else "property_costs") if in_property else "other_income" if income else "other_expenses")
 
 
 @lru_cache(maxsize=8192)                     # by its words alone: asked for every category of every area at each report
@@ -1781,13 +1884,25 @@ def category_totals(ledger: Ledger, accounts: Optional[Set[str]] = None, roles: 
     """Sum per category over all booked transactions (whether its money mostly comes in or goes out). accounts: only those of
     an area -- "Gehalt" is income for you and an expense for your company. roles: given, the bookings in an asset's account count
     only where the category has no others -- the other side of a distribution, written there with its category, made nothing of
-    what came in, and it was read as money going out."""
+    what came in, and it was read as money going out. Nor, on an account of what you owe, what goes the other way than the first
+    booking of the category there: a cost a partner paid, given back to him under its own category, is a cost all the same --
+    also on a partner's account that shows a claim, before any asset's."""
     out: Dict[str, float] = defaultdict(float)
     held: Dict[str, float] = defaultdict(float)
+    partners = shareholder_ids(ledger) if roles else set()
+    claims: Dict[str, float] = defaultdict(float)
+    owed: Dict[Tuple[str, str], List[Tuple[date, int, float]]] = defaultdict(list)
     for t in ledger.txs:
         if t.booked and t.category_path and (accounts is None or t.account_uuid in accounts):
-            (held if roles and roles.get(t.account_uuid) in ASSET_LIKE else out)[norm_cat(t.category_path)] += t.amount
-    return dict(held, **out)
+            role, cat = roles.get(t.account_uuid) if roles else None, norm_cat(t.category_path)
+            if role in ("liabilities", "receivables") or (role in ASSET_LIKE and t.account_uuid in partners):
+                owed[(t.account_uuid, cat)].append((t.booking_date, t.id, t.amount))
+            else:
+                (held if role in ASSET_LIKE else out)[cat] += t.amount
+    for (u, cat), lst in owed.items():
+        first = min(lst)[2]
+        (claims if roles.get(u) in ASSET_LIKE else out)[cat] += sum(a for _, _, a in lst if a * first > 0)
+    return {**held, **claims, **out}
 
 
 def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False, form: str = "",
@@ -1801,19 +1916,19 @@ def position_of(path: str, config: dict, totals: Dict[str, float], company: bool
     chosen as rent never makes its purchase price rent."""
     mine = my_positions(config)
     parts = path.split(" / ")
-    income = totals.get(path, 0.0) > 0
+    income, name = totals.get(path, 0.0) > 0, called(path, config, in_property)
     for i in range(len(parts), 0, -1):
         p = " / ".join(parts[:i])
         if p in mine:
             if fits(mine[p], form, company):
                 if isinstance(in_property, str) and below(path, in_property) and len(p) <= len(in_property) \
                         and (POS.get(mine[p]) or ("",))[0] in ("income", "expenses"):
-                    pos = propose_position(path, income, company, form, in_property)
+                    pos = propose_position(name, income, company, form, in_property)
                     if pos in STRUCTURAL:
                         return pos, False
                 return mine[p], True
             break
-    return propose_position(path, income, company, form, in_property), False
+    return propose_position(name, income, company, form, in_property), False
 
 
 # what a level below a property's branch can name besides its rent and costs: it counts apart from them (classify.place), and a
@@ -1841,6 +1956,7 @@ def property_part(path: str, branch: Union[bool, str], income: bool) -> str:
     if purchase_kind(path, branch):
         return "buy"
     rel = below(path, branch) if isinstance(branch, str) and branch else path
+    rel = path if rel is None else rel
     if rel and deposit_category(rel):
         return "deposit"
     pos = recognised_position(path, income, False, "", branch) if rel else None
@@ -1855,9 +1971,187 @@ def apart_from_property(pos: str, yours: bool, buy: str) -> bool:
 
 
 def my_positions(config: dict) -> Dict[str, str]:
-    """The positions you chose: category path -> position (or "umbuchung": a transfer between your own accounts)."""
+    """The positions you chose: category path -> position (or "umbuchung": a transfer between your own accounts) -- of a
+    purpose (PURPOSES) the position it counts in."""
+    return {k: PURPOSES[v][0] if v in PURPOSES else v for k, v in my_choices(config).items()}
+
+
+def my_choices(config: dict) -> Dict[str, str]:
+    """What you chose for a category (cashflow.positions): a position, a purpose of an investment's payment (PURPOSES) or "transfer"."""
     return {norm_cat(k): v for k, v in ((config.get("cashflow") or {}).get("positions") or {}).items()
-            if (v in POS or v == "transfer") and norm_cat(k)}
+            if (v in POS or v in PURPOSES or v == "transfer") and norm_cat(k)}
+
+
+# What a payment for an investment can be for, finer than the positions it counts in (key: (position, the name it is read by)). A
+# category's name only proposes one; chosen (Konten & Regeln -> Cashflow-Positionen) it holds everywhere -- cash flow, the
+# investment's account, its register, the tax --, whatever the category is called and wherever it lies: every place reads the name
+# through reader(), which puts the purpose's own name in place of the category's.
+PURPOSES = {"rent": ("rental", "Miete"), "advances_in": ("rental", "Nebenkostenvorauszahlung"), "settle": ("rental", "Nebenkostenabrechnung"),
+            "running": ("property_costs", "Laufende Kosten"), "hoa": ("property_costs", "Hausgeld"), "upkeep": ("property_costs", "Instandhaltung"), "reserve": ("property_costs", "Erhaltungsrücklage"),
+            "inventory": ("property_costs", "Einbauküche"),
+            "purchase_price": ("saving", "Kaufpreis"), "purchase_costs": ("saving", "Kaufnebenkosten"), "improvement": ("saving", "Modernisierung"),
+            "invested": ("saving", "Kaufpreis & Investitionen"), "sale": ("saving", "Immobilienverkauf"), "sale_costs": ("saving", "Verkaufskosten Immobilie"),
+            "deposit": ("repayment", "Mietkaution"), "value": ("saving", "Wertanpassung")}
+# a position chosen for a category whose name says something else: the name it is read by
+_READ_AS = {"vat": "Umsatzsteuer", "partners": "Gesellschafter / Einlagen", "repayment": "Tilgung", "loan_interest": "Zinsen",
+            "capital_income": "Ausschüttung", "saving": "Rücklage"}      # (put aside: no purchase of its own accord)
+
+
+def names_kept(config: dict) -> Dict[str, str]:
+    """The categories renamed or moved in MoneyMoney (cashflow.names: core.follow_categories): category -> the name it had when Kontor
+    first read it, by which it is read on (below its property's or investment's branch: its levels there)."""
+    got = (config.get("cashflow") or {}).get("names")
+    return got if isinstance(got, dict) else {}
+
+
+def called(path: str, config: dict, branch: Union[bool, str, None] = None) -> str:
+    """A category by the name it is read by where you chose nothing for it: its own, or the one it had before it was renamed or
+    moved. branch: the property's or investment's it lies in, where known."""
+    name = names_kept(config).get(path)
+    if not name:
+        return path
+    if not isinstance(branch, str):
+        branch = property_branch(path, _main_branches(config))
+    return branch + " / " + name if branch else name
+
+
+def read_in(cat: str, config: dict, *branches: Iterable[str]) -> Union[bool, str]:
+    """Below which branch a category's name (reader()) is to be read: the first of `branches` it lies in -- True (its whole name) for an
+    investment's category that is a branch by itself, one of several side by side, and was given a purpose or a name before."""
+    b = next((x for x in (property_branch(cat, bs) for bs in branches) if x), "")
+    return True if b and b == cat and b not in _property_branches(config) and (cat in names_kept(config) or cat in my_choices(config)) else b
+
+
+def _property_branches(config: dict) -> Set[str]:
+    return {norm_cat(str(im["category"])) for im in config.get("real_estate") or [] if isinstance(im, dict) and im.get("category")}
+
+
+def _main_branches(config: dict) -> Set[str]:
+    return _property_branches(config) | investment_branches(config)
+
+
+@lru_cache(maxsize=32)
+def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: tuple) -> Callable[[str], str]:
+    mine, objects, main, further, names = dict(chosen), set(props), set(branches), set(named), dict(before)
+
+    @lru_cache(maxsize=None)
+    def said(cat: str) -> str:
+        return _said(cat, property_branch(cat, main))
+
+    def _said(cat: str, branch: str) -> str:
+        # (one of an investment's categories side by side, a branch by itself: its name alone, never what it is called now)
+        alone = bool(branch) and branch == cat and branch not in objects
+        at = branch + " / " if branch and not alone else ""
+        path = at + names[cat] if cat in names else cat
+        parts = cat.split(" / ")
+        p = next((q for q in (" / ".join(parts[:i]) for i in range(len(parts), 0, -1)) if q in mine), None)
+        v = mine.get(p) if p else None
+        if v == "transfer":
+            return "Umbuchung"
+        if v in (None, "ignore"):
+            return path
+        pos = PURPOSES[v][0] if v in PURPOSES else v
+        spent = (POS.get(pos) or ("",))[0] in ("income", "expenses")
+        if branch and spent and len(p) <= len(branch) and not ((v in PURPOSES or alone) and cat == branch):
+            return path                                  # (the default of the whole branch: the levels below it say what they are for)
+        inside: Union[bool, str] = alone or branch or bool(property_branch(cat, further))
+        branch = "" if alone else branch
+        if v in PURPOSES:
+            name = PURPOSES[v][1]
+        elif spent and pos != "vat":
+            rel = (below(path, branch) if branch else path) or ""
+            low = fold_text(rel)                         # ("Rücklage", "Hausgeld" chosen as administration: neither of the two)
+            other = pos not in ("property_costs", "rental", "housing") and (("ruecklage" in low and "zins" not in low) or any(w in low for w in ("hausgeld", "wohngeld")))
+            if not (other or value_change(rel) or any(property_part(path, inside or True, i) for i in (True, False))):
+                return path                              # (rent or a cost by its name as well: the name may say more -- "Hausgeld", "Grundsteuer")
+            name = "Miete" if (POS.get(pos) or ("",))[0] == "income" else "Laufende Kosten"
+        else:
+            if not inside or purchase_kind(path, inside) or value_change((below(path, branch) if branch else path) or "") if pos == "saving" else any(recognised_position(path, i, False, "", inside) == pos for i in (True, False)):
+                return path
+            name = _READ_AS[pos]
+        return at + name
+
+    return said
+
+
+def reader(config: dict) -> Callable[[str], str]:
+    """How a category is read: its own path, or -- where you chose what it is for -- one whose name says that, below the same
+    branch. Only ever to be read by the functions that go by names (purchase_kind, property_part, ...); shown is the category
+    itself. A choice holds for the levels below it too; one of rent or costs for an investment's whole branch (or above it) is only
+    the default there (as position_of). A position whose words the name fits is read by the name: it may say more."""
+    chosen, names = my_choices(config), names_kept(config)
+    if not chosen and not names:
+        return _as_named
+    return _reader(tuple(sorted(chosen.items())), tuple(sorted(_property_branches(config))), tuple(sorted(_main_branches(config))), tuple(sorted(further_categories(config))), tuple(sorted(names.items())))
+
+
+def read_for(path: str, config: dict, income: Optional[bool], company: bool = False, form: str = "", chosen: bool = True) -> Optional[str]:
+    """What a category counts as, as you would choose it (a position, a purpose, "transfer"): your choice for it or above it, else what
+    Kontor reads from its name (nothing named: rent or a running cost of its investment, other income or expenses). income: its money
+    mostly comes in (None: no bookings yet -- None then where its name alone does not say)."""
+    mine = my_choices(config)
+    parts = path.split(" / ")
+    main = {norm_cat(str(im["category"])) for im in config.get("real_estate") or [] if isinstance(im, dict) and im.get("category")}
+    branch = property_branch(path, main | investment_branches(config))
+    p = next((q for q in (" / ".join(parts[:i]) for i in range(len(parts), 0, -1)) if q in mine), None)
+    if p and not (branch and len(p) <= len(branch) and path != p):
+        return mine[p]
+    if transfer_check(config)(path):
+        return "transfer"
+    inside: Union[bool, str] = branch or bool(property_branch(path, further_categories(config)))
+    path = called(path, config, branch)
+    rel = (below(path, branch) if branch else path) or ""
+    buy, low = purchase_kind(path, inside), fold_text(rel)
+    if inside and "ruecklage" in low and "zins" not in low:      # (paid into the association's reserve, whatever else it says: tax.reserve_category)
+        return "reserve"
+    if buy:
+        return "invested" if purchase_mixed(path, inside) else {"price": "purchase_price", "costs": "purchase_costs"}.get(buy, buy)
+    if value_change(rel):
+        return "value"
+    if inside:
+        part = property_part(path, inside, bool(income))
+        if part:
+            return {"interest": "loan_interest"}.get(part, part)
+        if any(w in low for w in ("hausgeld", "wohngeld")):
+            return "hoa"
+        from depreciation import default_kind
+        kind = default_kind(low, "", "")[0]
+        if kind in ("repair", "inventory"):
+            return {"repair": "upkeep"}.get(kind, kind)
+        from rental_form import ADVANCE, SETTLE
+        if SETTLE.search(low):
+            return "settle"
+        if ADVANCE.search(low) and income:
+            return "advances_in"
+    if income is None:
+        return None
+    pos = investment_position(path, branch, income, company, form) if branch and branch not in main else None
+    pos = pos or recognised_position(rel if branch else path, income, company, form, bool(inside))
+    if inside and (branch in main or not branch):        # (what is a property's is its rent or its cost, whatever else its name says: apart_from_property)
+        return pos if pos in ("repayment", "loan_interest", "vat", "partners") else "rent" if income else "running"
+    if inside:
+        return {"rental": "rent", "property_costs": "running", None: "rent" if income else "running"}.get(pos, pos)
+    return pos or ("other_income" if income else "other_expenses")
+
+
+def further_categories(config: dict) -> Set[str]:
+    """The categories you named for your properties beside each one's own ("Weitere Kategorien"; all of them, where they lie side by side)."""
+    return {norm_cat(c) for im in config.get("real_estate") or [] if isinstance(im, dict) for c in im.get("categories") or [] if isinstance(c, str) and norm_cat(c)}
+
+
+def categories_beside(config: dict, area_id: Optional[str] = None) -> Dict[str, str]:
+    """... each with its property's name (area_id: of that area's): its rent and costs stand in that one's rows, as below its branch."""
+    out: Dict[str, str] = {}
+    for im in config.get("real_estate") or []:
+        if isinstance(im, dict) and im.get("name") and (area_id is None or str(im.get("area") or "") == area_id):
+            for c in im.get("categories") or []:
+                if isinstance(c, str) and norm_cat(c):
+                    out.setdefault(norm_cat(c), str(im["name"]))
+    return out
+
+
+def _as_named(path: str) -> str:
+    return path
 
 
 # the usual names of a transfer category -- the category's own name only (not one above it: "Übertrag / Familie" may be anything)
@@ -1870,7 +2164,7 @@ _NAME_NOTE = re.compile(r"\s*\([^()]*\)$")
 def transfer_check(config: dict) -> Callable[[str], bool]:
     """Is a category a transfer between your own accounts? Your choice for it or the nearest category above it decides;
     without one: a transfer category (settings: cashflow.transfer_categories) -- by its path, one above it or its name."""
-    mine = my_positions(config)
+    mine, kept = my_positions(config), names_kept(config)
     names = {fold_text(f(c)) for c in ((config.get("cashflow") or {}).get("transfer_categories") or ["Umbuchung"]) if c
              for f in (norm_cat, legacy_cat, lambda x: norm_cat(as_read(x)))}   # "Finanzen/Intern" written by hand: also as two levels;
     # a name with " / " as MoneyMoney writes it ("Konten / Intern"): also as the one name Kontor reads (mm_bridge.as_read)
@@ -1889,13 +2183,16 @@ def transfer_check(config: dict) -> Callable[[str], bool]:
                     break
             if r is None:                              # by its name -- also read as before 3.13.19 ('Eigene Konten/Umbuchung')
                 r = False
+                if p in kept:                          # (renamed since: as it was called)
+                    p = kept[p]
+                    parts = p.split(" / ")
                 for ps in (parts, legacy_cat(p).split(" / ") if p else []):
                     low = [fold_text(x) for x in ps]
                     own = {low[-1], _NAME_NOTE.sub("", low[-1])} if ps else set()
                     if ps and (own & names or own & TRANSFER_NAMES or any(" / ".join(low[:i]) in names for i in range(1, len(low) + 1))):
                         r = True
                         break
-            memo[p] = r
+            memo[norm_cat(path)] = r
         return r
     return check
 
@@ -1941,6 +2238,7 @@ def mixed_categories(ledger: Ledger, config: dict, bereiche: List[dict], banks: 
     is_transfer = transfer_check(config)
     objekte = [norm_cat(str(im.get("category"))) for im in config.get("real_estate") or [] if isinstance(im, dict) and im.get("category")]
     skip = skip or set()
+    said, beside = reader(config), further_categories(config)
     found: Dict[str, dict] = {}
     for b in bereiche:
         only_props = bool(hidden and str(b.get("id")) in hidden)
@@ -1960,8 +2258,8 @@ def mixed_categories(ledger: Ledger, config: dict, bereiche: List[dict], banks: 
                 per[c][t.id] = t.amount
         totals = category_totals(ledger, accs)
         for path, amounts in per.items():
-            prop = property_branch(path, objekte)
-            if len(amounts) < 3 or is_transfer(path) or purchase_kind(path, prop or property_branch(path, invs)):
+            prop: Union[bool, str] = property_branch(path, objekte) or bool(property_branch(path, beside))
+            if len(amounts) < 3 or is_transfer(path) or purchase_kind(said(path), prop or property_branch(path, invs)):
                 continue
             pos, yours = position_of(path, config, totals, company, form, prop)
             if only_props and not prop:
@@ -1990,26 +2288,36 @@ def investment_branches(config: dict, area_id: Optional[str] = None) -> Set[str]
             and (area_id is None or str(iv.get("area") or area_id) == str(area_id)) for c in iv.get("categories") or [] if isinstance(c, str) and norm_cat(c)}
 
 
-def asset_payments(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -> Dict[str, List[Tuple[Tx, Optional[Tx], bool]]]:
-    """What was paid for (or came back from) each asset of an area, by the account that holds its worth, as the cash flow reads it
-    (classify: the very same pairs) -- account -> [(payment, its booking in the account or None, first)]: a payment of yours, or
-    -- paid by a loan directly -- the asset's own booking with its sign turned (money out below zero, as if you had paid it).
-    first: it began the account (nothing in it before, within a week of its first booking) -- what an asset begins with is its
-    price; not after a booking that nothing paid for (a balance to begin with). For the register of a property (tax.py), which reads the ledger alone: kept on it per area and settings."""
+def beside_the_bank(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -> Tuple[Dict[int, str], Set[int]]:
+    """The bookings of an area in accounts that are no bank account whose category the cash flow counts (Rows.aside: a cost a partner
+    paid for the company, what a landlord kept of a deposit), and the payments that only give somebody his money back (Rows.settled) --
+    for the tax and the VAT return, which read the ledger alone: the very same decision (classify)."""
+    transfer, said = transfer_check(config), reader(config)
+    # (most areas have none: nothing to work out)
+    if not any(t.booked and t.category_path and roles.get(a.uuid) not in ("cash", "ignore") and not transfer(t.category_path)
+               and not value_change(said(norm_cat(t.category_path))) for a in area["leaves"] for t in ledger.transactions(a.uuid)):
+        return {}, set()
+    got = _as_cash_flow(ledger, config, area, roles)
+    return (got.aside, got.settled) if got is not None else ({}, set())
+
+
+def _as_cash_flow(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -> Optional["Rows"]:
+    """The rows of an area's cash flow over all its bookings (classify), for what reads the ledger alone: kept on it per area and
+    settings. None: no booking."""
     leaves = [a for a in area["leaves"] if roles.get(a.uuid) not in OFF_BALANCE and not foreign_currency(a)]
     booked = [t.booking_date for a in leaves for t in ledger.transactions(a.uuid) if t.booked]
-    if not booked or not any(roles.get(a.uuid) in ASSET_LIKE for a in leaves):
-        return {}
+    if not booked:
+        return None
     bid = str(area.get("id") or "")
     objekte = {str(im.get("category")): str(im.get("name") or "") for im in config.get("real_estate") or []
                if isinstance(im, dict) and im.get("category") and str(im.get("area") or "") == bid}
     key = json.dumps([getattr(ledger, "_kat_sig", None), len(ledger.txs), bid, [a.uuid for a in leaves], sorted(roles.items()), config.get("cashflow"),
                       config.get("companies"), config.get("account_mirrors"), area.get("kind"), area_form(area), sorted(objekte.items()),
                       (config.get("balance") or {}).get("history_source"),
-                      [[im.get("property_account"), im.get("area")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
+                      [[im.get("property_account"), im.get("area"), im.get("categories")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
                       [[iv.get("categories"), iv.get("accounts"), iv.get("area")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
                      sort_keys=True, default=str)
-    kept = ledger.__dict__.setdefault("_asset_payments", {})
+    kept = ledger.__dict__.setdefault("_cash_flows", {})
     if key in kept:
         return kept[key]
     source = {a.uuid: "balances" for a in leaves if a.portfolio}
@@ -2020,6 +2328,22 @@ def asset_payments(ledger: Ledger, config: dict, area: dict, roles: Dict[str, st
             pass
     R, _, _ = classify(ledger, leaves, roles, config, months_between(min(booked), max(booked)), source, area_names(ledger, config),
                        area.get("kind") == "company", objekte, None, bid, (), area_form(area))
+    if len(kept) > 24:
+        kept.clear()
+    kept[key] = R
+    return R
+
+
+def asset_payments(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str]) -> Dict[str, List[Tuple[Tx, Optional[Tx], bool]]]:
+    """What was paid for (or came back from) each asset of an area, by the account that holds its worth, as the cash flow reads it
+    (classify: the very same pairs) -- account -> [(payment, its booking in the account or None, first)]: a payment of yours, or
+    -- paid by a loan directly -- the asset's own booking with its sign turned (money out below zero, as if you had paid it).
+    first: it began the account (nothing in it before, within a week of its first booking) -- what an asset begins with is its
+    price; not after a booking that nothing paid for (a balance to begin with). For the register of a property (tax.py), which reads the ledger alone: kept on it per area and settings."""
+    leaves = [a for a in area["leaves"] if roles.get(a.uuid) not in OFF_BALANCE and not foreign_currency(a)]
+    R = _as_cash_flow(ledger, config, area, roles) if any(roles.get(a.uuid) in ASSET_LIKE for a in leaves) else None
+    if R is None:
+        return {}
     by_id = {t.id: t for a in leaves for t in ledger.transactions(a.uuid)}
     begun: Dict[str, Optional[date]] = {}                # account -> its first booking's day (None: it held something before)
     head: Dict[str, List[Tx]] = {}                       # ... and its bookings of that week
@@ -2038,10 +2362,7 @@ def asset_payments(ledger: Ledger, config: dict, area: dict, roles: Dict[str, st
         first = here is not None and here.amount > 0 and begun[u] is not None and (here.booking_date - begun[u]).days <= 7 \
             and not any(x.amount > 0 and x.id not in both and x.booking_date <= here.booking_date for x in head[u])
         out[u].append((replace(t, amount=-t.amount) if t.account_uuid == u else t, o, first))
-    if len(kept) > 24:
-        kept.clear()
-    kept[key] = dict(out)
-    return kept[key]
+    return dict(out)
 
 
 def investment_position(path: str, branch: str, income: bool, company: bool, form: str) -> Optional[str]:
@@ -2176,6 +2497,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     ignored: Dict[str, float] = defaultdict(float)
     ignored_ids: Dict[str, List[int]] = defaultdict(list)      # the bookings behind it (a click on the check row)
 
+    side_by_side = further_categories(config)         # (a property's categories beside its own: each names what it is for by itself)
+    beside = categories_beside(config, area_id)       # (... of this area's: in the property's rows)
+    said = reader(config)                             # (a category as it is to be read: what you chose it is for, else its name)
     pos_memo: Dict[str, Tuple[str, Optional[str]]] = {}
     buy_memo: Dict[str, str] = {}
 
@@ -2183,7 +2507,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         """purchase_kind of a category -- in a property's category only the levels below it (they name what it was for)."""
         r = buy_memo.get(cat)
         if r is None:
-            r = buy_memo[cat] = purchase_kind(cat, property_branch(cat, objekte) or property_branch(cat, inv_branches))
+            r = buy_memo[cat] = purchase_kind(said(cat), read_in(cat, config, objekte, inv_branches) or bool(property_branch(cat, side_by_side)))
         return r
 
     def place(cat: str) -> Tuple[str, Optional[str]]:
@@ -2193,14 +2517,15 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         if r is None:
             # the most specific property's category (one property's may lie below another's)
             branch = property_branch(cat, objekte)
-            obj = objekte[branch] if branch else None
-            pos, yours = position_of(cat, config, totals, company, form, branch)
+            obj = objekte[branch] if branch else beside.get(property_branch(cat, beside))
+            pos, yours = position_of(cat, config, totals, company, form, branch or bool(property_branch(cat, side_by_side)))
             # (nor its purchase and sale: price, purchase costs, building work that raises its value, what it was sold for and
             # what selling it cost are an investment, also in a category below the property's own)
             if obj and apart_from_property(pos, yours, buy_kind(cat)):
                 obj = None
             if not branch and not yours:                 # (below an investment you set up)
-                pos = investment_position(cat, property_branch(cat, inv_branches), totals.get(cat, 0.0) > 0, company, form) or pos
+                b = property_branch(cat, inv_branches)
+                pos = investment_position(called(cat, config, b), b, totals.get(cat, 0.0) > 0, company, form) or pos
             r = pos_memo[cat] = (pos, obj)
         return r
 
@@ -2223,8 +2548,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         r = between_memo.get(c0)
         if r is None:
             inp = property_branch(c0, objekte)
+            inp = inp or bool(property_branch(c0, side_by_side))
             g0, yours = position_of(c0, config, totals, company, form, inp)
-            r = between_memo[c0] = ((g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company, form, inp)), yours)
+            r = between_memo[c0] = ((g0 if yours else recognised_position(called(c0, config, inp), totals.get(c0, 0.0) > 0, company, form, inp)), yours)
         return c0, r[0], r[1]
 
     def paid_for(g0: Optional[str]) -> bool:
@@ -2233,6 +2559,27 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     def paid_for_something(t: Tx) -> bool:
         """A payment to another area that pays for something (a salary, rent): no contribution, it claims no booking."""
         return not (t.category_path and is_transfer(t.category_path)) and paid_for(between_position(t)[1])
+
+    real_memo: Dict[str, bool] = {}
+
+    def real(cat: str) -> bool:
+        """A category that says what a payment was for: income, a cost, a purchase or sale -- no transfer, value, loan or partner's."""
+        r = real_memo.get(cat)
+        if r is None:
+            pos, obj = place(cat) if cat and not is_transfer(cat) else (None, None)
+            b = property_branch(cat, objekte)
+            r = real_memo[cat] = bool(pos and (obj or earned(pos) or pos == "capital_income" or (pos == "saving" and buy_kind(cat)))
+                                      and not value_change((below(said(cat), b) if b else said(cat)) or ""))
+        return r
+
+    # what somebody else paid for you, on the account of what you owe him, and paying it back: a transfer, whatever its category
+    ibans = ledger.own_ibans()
+    elsewhere = lambda t: bool(t.counter_iban) and ibans.get(t.counter_iban) is not None and ibans[t.counter_iban] not in root_leaves
+    stands, settled, sides = paid_back([t for t in in_root if not own_booking(t) or mirrored(t)], roles,
+                                       shareholder_ids(ledger) & root_leaves if company else set(), real,
+                                lambda cat: bool(cat) and not is_transfer(cat) and place(cat)[0] == "advances", elsewhere)
+    in_root = [replace(t, category_path=SETTLED) if t.id in settled else t for t in in_root] if settled else in_root
+    R.settled = settled
 
     mirror_areas: Dict[str, Set[str]] = defaultdict(set)
     for m in config.get("account_mirrors") or []:
@@ -2316,8 +2663,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     for _gap, t_id, o_id in sorted(wants):
         if t_id not in paid and o_id not in kept:
             paid.add(t_id); kept.add(o_id)
-    mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept)
-    lent_direct = paid_by_loan(in_root, roles, mate, partner, kept, by_cat, cost_words, buy_kind, shareholder_ids(ledger), asset_loans(ledger, config))
+    mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept, sides=sides)
+    lent_direct = paid_by_loan(in_root, roles, mate, partner, kept, by_cat, cost_words, buy_kind, shareholder_ids(ledger), asset_loans(ledger, config), said)
     # An account that starts within these months with a balance of its own (its opening balance in MoneyMoney: before its first
     # booking the balance sheet has none): a transfer where a bank account of the area shows the opposite amount that month
     # and nothing else explains that booking (a balance moved over from an old card, say), else a row of its own among the
@@ -2472,15 +2819,15 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     echoes: Set[int] = set()
     said_by: Dict[Tuple[str, int], List[Tx]] = defaultdict(list)
     for x in in_root:
-        if x.category_path and roles.get(x.account_uuid) == "cash":
+        if x.category_path and (roles.get(x.account_uuid) == "cash" or x.id in stands):
             said_by[(norm_cat(x.category_path), _cents(x.amount))].append(x)
-    for o in sorted((o for o in in_root if o.category_path and roles.get(o.account_uuid) in ASSET_LIKE), key=lambda o: (o.booking_date, o.id)):
+    for o in sorted((o for o in in_root if o.category_path and roles.get(o.account_uuid) in ASSET_LIKE and o.id not in stands), key=lambda o: (o.booking_date, o.id)):
         near_ = [x for x in said_by.get((norm_cat(o.category_path), -_cents(o.amount)), ()) if abs((x.booking_date - o.booking_date).days) <= PAIR_DAYS]
         if near_:
             x = min(near_, key=lambda x: (abs((x.booking_date - o.booking_date).days), x.id))
             said_by[(norm_cat(x.category_path), _cents(x.amount))].remove(x)
             echoes.add(o.id)
-    mine_pos = my_positions(config)
+    mine_pos = my_choices(config)
 
     @lru_cache(maxsize=None)                             # (asked for every such booking, of a few categories)
     def says_value(cat: str, role: str) -> bool:
@@ -2488,9 +2835,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         account also one whose words name nothing Kontor knows ("Immobilie", "Korrektur"), or a property's own category: nothing
         is earned or paid in such an account by itself. Not one you gave a position."""
         if cat in mine_pos:
-            return False
+            return mine_pos[cat] == "value"
         branch = property_branch(cat, objekte)
-        rel = below(cat, branch) if branch else cat
+        rel = below(said(cat), branch) if branch else said(cat)
         if value_change(rel or ""):
             return True
         if role not in ASSET_ROLES or position_of(cat, config, totals, company, form, branch)[1]:      # (a cash box kept by hand: "Diverses" is spent)
@@ -2502,7 +2849,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         account (only without one does Kontor work it out) -- not a transfer's, nor on Kontor's own bookings or on the
         counter-booking of a payment (the payment counts)."""
         cat = norm_cat(t.category_path)
-        if not cat or is_transfer(cat) or own_booking(t) or t.id in counter_ids or t.id in echoes or says_value(cat, roles.get(t.account_uuid, "other")):
+        if not cat or is_transfer(cat) or (own_booking(t) and not mirrored(t)) or t.id in counter_ids or t.id in echoes \
+                or (t.id not in stands and says_value(cat, roles.get(t.account_uuid, "other"))):
             return None, None
         return place(cat)
 
@@ -2541,7 +2889,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                   lbl=("cf_position_unbekannt", name), glbl=("cf_konto_ohne_position",)); unclear += 1
             return
         pos, obj = own_category(t)
-        interest = loan and (_is_cost(t, cost_words) or (not obj and (pos == "loan_interest" or (role == "receivables" and pos == "capital_income"))))
+        named = pos is not None and t.id in stands       # (its category says what it was for: before any word of its text)
+        interest = loan and ((_is_cost(t, cost_words) and not named) or (not obj and (pos == "loan_interest" or (role == "receivables" and pos == "capital_income"))))
         if interest and role == "liabilities":
             R.add("financing", row=name + " / Zinsen", mk=mk, amount=t.amount, account=acc.uuid, kind="interest", nw=True, lbl=("cf_name", name), **_grp(FIN_GROUPS, "interest"))
             charged[acc.uuid][mk].append(t)
@@ -2549,9 +2898,13 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # interest on a loan you granted is investment income like any interest received (user, 2026-11-25) -- under
             # investing with it (DRS 21, user 2026-11-26); interest you pay stays with financing
             capital_row(t, mk, norm_cat(t.category_path))
+        elif named and not obj and pos == "saving":      # a purchase somebody else paid for you: as if the bank had
+            saving_row(t, norm_cat(t.category_path), mk)
         elif not category_row(t, pos, obj, mk):
             R.add("valuation", name, name, mk, t.amount, account=acc.uuid, kind="account", nw=True)
             return
+        if pos is not None:
+            R.aside[t.id] = "interest" if interest else "cat"
         if role == "liabilities" and not interest and t.amount < 0:      # a bill booked as owed: a debt taken up (never a negative repayment)
             R.add("financing", row=name + " / Aufnahme", mk=mk, amount=-t.amount, account=acc.uuid, kind="drawdown", nw=False, lbl=("cf_name", name), tx=t.id, **_grp(FIN_GROUPS, "drawdown"))
         elif role == "liabilities":
@@ -2560,6 +2913,61 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             R.add("investing", row=name + " / Rückzahlung", mk=mk, amount=-t.amount, account=acc.uuid, kind="payback", nw=False, lbl=("cf_name", name), tx=t.id, **_grp(INVEST_GROUPS, "receivables"))
         else:
             R.add("investing", row=name, mk=mk, amount=-t.amount, account=acc.uuid, kind="account", nw=False, tx=t.id, **_grp(INVEST_GROUPS, role))
+
+    def saving_row(t: Tx, cat: str, mk: str) -> None:
+        """Money put aside, or into (out of) an investment, by its category."""
+        # where it went: your choice for the recipient, else the category's account (or "no account in MoneyMoney" set
+        # for the category), else -- where nothing is set for the category -- the area's only depot (an account of another
+        # area does not count here). "extern": an account not in MoneyMoney -- the money leaves the net worth. Without a
+        # known account the money goes out of the cash flow and stands as "without target account" among the changes in
+        # value, where it takes out what a depot rose by it.
+        key = party_key(t)
+        parts = cat.split(" / ")
+        c_to = next((kat_zu_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in kat_zu_konto), None)
+        buy = buy_kind(cat)
+        for i in range(len(parts), 0, -1) if not c_to else ():         # below an investment's branch (the nearest): its account, by itself
+            up = " / ".join(parts[:i])
+            if up in objekte:          # a property's: its purchase and building work only
+                c_to = obj_konto.get(up) if buy else None
+                break
+            if up in inv_konto:
+                c_to = inv_konto[up]
+                break
+        e_to = emp_zu_konto.get(key)
+        # the costs of a purchase (notary, land transfer tax) go into no depot: without your choice they leave the net worth
+        # Kontor sees, as "no account in MoneyMoney" (3.17.85; before, the area's only depot took them as paid in)
+        # The price of a property or a company share goes into no depot either (3.17.87): with a counter-booking in the
+        # asset's account it is found as any transfer, without one it stands as "without target account" until you name it.
+        # What selling it cost: as what buying it cost. Its sale and building work: as the price -- into (out of) the property's
+        # account, never a depot
+        costs = buy in ("costs", "sale_costs")
+        auto = (c_to, "category") if takes(c_to) else (None, "external") if c_to == "external" or (costs and not c_to) \
+            else (None, "") if buy and not c_to \
+            else (depots[0], "depot") if len(depots) == 1 and not c_to else (None, "")
+        if auto == (None, "") and not c_to and not buy:          # else: the one account without bookings at the paying bank
+            bank = at_own_bank(t)
+            auto = (bank, "bank") if bank else auto
+        # (an account you chose that takes nothing: no target -- not Kontor's own choice in its place)
+        target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if takes(e_to) else (None, "") if e_to in root_leaves else auto
+        kind = roles.get(target, "saving_group") if target else "saving_group"          # the kind of the account it goes into, else "saving"
+        # one row per category -- what your choice per recipient sends elsewhere has a row of its own (its account, its
+        # effect on the net worth); the category's row keeps its name (the key of your planning and of its budget) --
+        # also where "no account in MoneyMoney" is your choice for the category itself: only its label says so then
+        zeile, lbl = cat, None
+        if how == "external":
+            zeile, lbl = (cat if c_to == "external" else cat + " → extern"), ("cf_anlage_extern", cat)
+        elif how == "recipient" and target != auto[0]:
+            zeile = "%s → %s" % (cat, nm(ledger.accounts[target]))      # (by its path where another account of the area has its name)
+        R.add("investing", row=zeile, mk=mk, amount=t.amount, account=target, kind="category", nw=how == "external",
+              **({"lbl": lbl} if lbl else {}), **_saving_grp(kind, company))
+        row_to[zeile].add(target)
+        if auto[1] == "bank":                 # (also where your choice for the recipient is the same account: its row is this one)
+            by_bank.add(zeile)
+        if target:
+            paid_into(target, mk, t)
+        elif how != "external":
+            no_target[mk] += t.amount
+        note_recipient(t, key, cat, target, how, auto)
 
     # Money moved into (or out of) an account that has balances only -- a depot, a fixed deposit, a P2P account: its other
     # side is no booking, so nothing pairs. A booking without a category of its own (none, or a transfer's without a counterpart)
@@ -2787,10 +3195,12 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
 
     # (part of a price booked in the asset's account as one: no pair, so each account shows its change in value -- the investment
     # and the register know what the loan paid of it)
+    lent_part: Set[int] = set()
     for t, o in lent_in_whole(in_root, roles, mate, partner, kept, cost_words,
-                              lambda x: bool(x.category_path) and buy_kind(norm_cat(x.category_path)) in ("price", "costs", "improvement"), shareholder_ids(ledger)):
+                              lambda x: bool(x.category_path) and buy_kind(norm_cat(x.category_path)) in ("price", "costs", "improvement"), shareholder_ids(ledger), stands):
         noncash.append({"month": month_key(t.booking_date), "from": t.account_uuid, "to": o.account_uuid, "amount": -t.amount})
         into.append((o.account_uuid, t, o))
+        lent_part.add(t.id)
 
     for t in in_root:
         R.cur = t.id                                     # every row added for it holds it (a click shows the bookings behind a figure)
@@ -2805,7 +3215,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             asset, loan = (t, o) if role in ASSET_LIKE else (o, t)
             if roles.get(asset.account_uuid) in ASSET_LIKE:
                 into.append((asset.account_uuid, asset, loan))
-        if t.id in lent_direct:                          # (each account changed its value, together nothing: no payment of yours)
+        if t.id in lent_direct or t.id in lent_part:     # (each account changed its value, together nothing: no payment of yours)
             name = row_name.get(acc.uuid, acc.name)
             R.add("valuation", name, name, mk, t.amount, account=acc.uuid, kind="account", nw=True)
             continue
@@ -2997,58 +3407,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             ignored[mk] += t.amount
             ignored_ids[mk].append(t.id)
         elif pos == "saving":
-            # where it went: your choice for the recipient, else the category's account (or "no account in MoneyMoney" set
-            # for the category), else -- where nothing is set for the category -- the area's only depot (an account of another
-            # area does not count here). "extern": an account not in MoneyMoney -- the money leaves the net worth. Without a
-            # known account the money goes out of the cash flow and stands as "without target account" among the changes in
-            # value, where it takes out what a depot rose by it.
-            key = party_key(t)
-            parts = cat.split(" / ")
-            c_to = next((kat_zu_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in kat_zu_konto), None)
-            buy = buy_kind(cat)
-            for i in range(len(parts), 0, -1) if not c_to else ():         # below an investment's branch (the nearest): its account, by itself
-                up = " / ".join(parts[:i])
-                if up in objekte:          # a property's: its purchase and building work only
-                    c_to = obj_konto.get(up) if buy else None
-                    break
-                if up in inv_konto:
-                    c_to = inv_konto[up]
-                    break
-            e_to = emp_zu_konto.get(key)
-            # the costs of a purchase (notary, land transfer tax) go into no depot: without your choice they leave the net worth
-            # Kontor sees, as "no account in MoneyMoney" (3.17.85; before, the area's only depot took them as paid in)
-            # The price of a property or a company share goes into no depot either (3.17.87): with a counter-booking in the
-            # asset's account it is found as any transfer, without one it stands as "without target account" until you name it.
-            # What selling it cost: as what buying it cost. Its sale and building work: as the price -- into (out of) the property's
-            # account, never a depot
-            costs = buy in ("costs", "sale_costs")
-            auto = (c_to, "category") if takes(c_to) else (None, "external") if c_to == "external" or (costs and not c_to) \
-                else (None, "") if buy and not c_to \
-                else (depots[0], "depot") if len(depots) == 1 and not c_to else (None, "")
-            if auto == (None, "") and not c_to and not buy:          # else: the one account without bookings at the paying bank
-                bank = at_own_bank(t)
-                auto = (bank, "bank") if bank else auto
-            # (an account you chose that takes nothing: no target -- not Kontor's own choice in its place)
-            target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if takes(e_to) else (None, "") if e_to in root_leaves else auto
-            kind = roles.get(target, "saving_group") if target else "saving_group"          # the kind of the account it goes into, else "saving"
-            # one row per category -- what your choice per recipient sends elsewhere has a row of its own (its account, its
-            # effect on the net worth); the category's row keeps its name (the key of your planning and of its budget) --
-            # also where "no account in MoneyMoney" is your choice for the category itself: only its label says so then
-            zeile, lbl = cat, None
-            if how == "external":
-                zeile, lbl = (cat if c_to == "external" else cat + " → extern"), ("cf_anlage_extern", cat)
-            elif how == "recipient" and target != auto[0]:
-                zeile = "%s → %s" % (cat, nm(ledger.accounts[target]))      # (by its path where another account of the area has its name)
-            R.add("investing", row=zeile, mk=mk, amount=t.amount, account=target, kind="category", nw=how == "external",
-                  **({"lbl": lbl} if lbl else {}), **_saving_grp(kind, company))
-            row_to[zeile].add(target)
-            if auto[1] == "bank":                 # (also where your choice for the recipient is the same account: its row is this one)
-                by_bank.add(zeile)
-            if target:
-                paid_into(target, mk, t)
-            elif how != "external":
-                no_target[mk] += t.amount
-            note_recipient(t, key, cat, target, how, auto)
+            saving_row(t, cat, mk)
         elif pos == "repayment" and t.amount > 0 and t.id not in undone:
             # money in under a repayment category: a loan paid out -- taken up, never a negative repayment
             R.add("financing", row="Darlehensaufnahme", mk=mk, amount=t.amount, kind="drawdown", nw=False, lbl=("cf_g_aufnahme",), detail=det,
@@ -3132,6 +3491,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         warnings.append(trn("s_n_umbuchungen_unklar", unclear))
     R.pairs = pairs
     R.noncash = noncash
+    R.said = {c: said(c) for c in totals if said(c) != c or (property_branch(c, side_by_side) and not property_branch(c, objekte))
+              or read_in(c, config, objekte, inv_branches) is True}
     R.into = [(u, t.id, o.id if o is not None else None) for u, t, o in into]
     R.paired = paired
     R.reasons = {"ignored": dict(ignored), "ignored_ids": dict(ignored_ids)}
@@ -3282,7 +3643,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
             tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, area_form(bereich), learned_sig, tuple(sorted(objekte.items())), props,
             json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors"),
                         # (a property's account takes its purchase, an investment's what goes under its branch: classify, obj_konto, inv_konto)
-                        [[im.get("category"), im.get("property_account"), im.get("area")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
+                        [[im.get("category"), im.get("property_account"), im.get("area"), im.get("categories")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
                         [[iv.get("categories"), iv.get("accounts"), iv.get("area")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
                        sort_keys=True, default=str))
     cache = ledger.__dict__.setdefault("_classify_cache", {})
@@ -3463,7 +3824,9 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                    "liquid_net_worth": liquid_nw, "positions": {r: role_label(r) for r in pos_sums}, "outside": ausserhalb},
         "cashflow": {"sections": sektionen, "reconciliation": ueberleitung, "saving_recipients": list(getattr(R, "saving_recipients", None) or []),
                          "uncertain": dict(getattr(R, "uncertain", None) or {}),
-                         "saving_targets": anlage_ziele, "noncash": list(getattr(R, "noncash", None) or []), "cf_ids": cf_ids},
+                         "saving_targets": anlage_ziele, "noncash": list(getattr(R, "noncash", None) or []), "cf_ids": cf_ids,
+                         # (the categories not read by their own name below a branch: as you chose, or one of a property's side by side: whole)
+                         **({"said": dict(R.said)} if getattr(R, "said", None) else {})},
         "loan_config": loans_cfg,
         "accounts_inactive": sorted(inactive),
         "accounts_inactive_auto": sorted(inactive_auto),

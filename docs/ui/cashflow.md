@@ -47,7 +47,7 @@ personal care, furnishings and household appliances – no housing costs), Mobil
 Sparen & Anlegen), Gesundheit, Bildung & Betreuung (childcare, school, university, courses; companies: Fortbildung), Freizeit &
 Reisen, Objektkosten, Beratung & Gebühren, Steuern, Umsatzsteuer, Unterhalt, Geschenke & Spenden, Auslagen (paid for others and
 paid back, e.g. fuel for the user's company – payment and refund in one category cancel out; until refunded the amount stands
-there as an expense), Sonstige Ausgaben; a property with its own category has rows "<Objekt> · Miete" and "<Objekt> · Kosten". "(ohne Kategorie)" holds
+there as an expense), Sonstige Ausgaben; a property with categories (its own, or single ones named for it: Weitere Kategorien) has rows "<Objekt> · Miete" and "<Objekt> · Kosten". "(ohne Kategorie)" holds
 transactions without a category that Kontor could not estimate (link "Zuordnen"). A position belongs to its section by what it is,
 not by the sign of a single booking: a refund in Lebenshaltung makes that position less negative (or positive) inside Ausgaben.
 Which MoneyMoney category counts in which position is set under Konten & Regeln → Cashflow-Positionen.
@@ -115,7 +115,8 @@ Gesellschafter (companies). Under each kind the loan accounts by name (as everyw
 a name are told apart: each by its path -- its groups in MoneyMoney before the name -- and, where that is the same too, by the
 start of its id in brackets; two loans never share a row); "Nach Kategorie" = repayment or interest booked by a
 MoneyMoney category beside the loans (money in under a repayment category counts as Darlehensaufnahme, "Nach Kategorie"); "<area>:
-<account>" = a payment between two areas booked against a capital or loan account. Einlagen & Entnahmen der Gesellschafter also holds
+<account>" = a payment between two areas booked against a capital or loan account. Paid by a partner (booked in the capital account under what
+it was for): the payment itself, and Darlehensaufnahme there; giving it back only Tilgung. Einlagen & Entnahmen der Gesellschafter also holds
 payments of a category with the position "Einlagen & Entnahmen" (partners outside the user's areas).
 
 ### cashflow.table.unclear — Unklar

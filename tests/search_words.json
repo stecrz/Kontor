@@ -30,6 +30,7 @@
  "categories-conflicts": ["Konflikt Kategorie MoneyMoney", "anders kategorisiert"],
  "categories-positions": ["Cashflow-Positionen", "Kategorie Position zuordnen"],
  "categories-tree": ["empfohlene Kategorien", "Kategorienbaum", "welche Kategorien anlegen"],
+ "categories-advances": ["Auslagen", "privat bezahlt Erstattung GbR", "Auslage Kapitalkonto buchen"],
  "positions-recipients": ["Umschichtungen ohne Gegenbuchung", "Zielkonto je Empfänger", "Empfänger Zielkonto"],
  "planning": ["Planung", "Prognose Vermögen", "Inflation", "Zukunft planen"],
  "investments-setup": ["Konten ohne Investition Vorschlag", "neues Darlehen in MoneyMoney", "Investition einrichten was fehlt"],

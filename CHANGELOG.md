@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.18.453 (2026-12-28 18:36)
+- Kategorien: Umbenennen, Verschieben oder eine flache Liste in MoneyMoney ändert keine Zahl mehr
+- Cashflow-Positionen: bei Immobilien und Beteiligungen wählbar, wofür eine Zahlung ist (Miete, Hausgeld, Kaufpreis, Modernisierung …) – gilt überall
+- Auslagen: Kosten und Kaufnebenkosten auf dem Kapitalkonto zählen am Tag der Zahlung auch in Steuer, Abschreibung und Umsatzsteuer, die Erstattung nicht noch einmal
+- Umsatzsteuer: keine Vorsteuer aus Grunderwerbsteuer und Behördengebühren, kein Satz auf Kapitalerträge und Verkaufspreis, der Straßenname zählt nie mit
+- Immobilien: weitere Kategorien stehen in den Zeilen der Immobilie; „Kauf/Verkauf“ als Ordner wird erkannt
+- Hilfe: gleicher Aufbau der Kategorien für jede Immobilie
+- Entwicklung: GbR mit zwei Objekten, Mietkaution und jede umbenannte Kategorie laufen als Zufallsfälle jede Nacht
+
 ## 3.18.452 (2026-12-28 17:24)
 - Immobilien & Beteiligungen: Kauf, Nebenkosten und Verkauf zählen gleich, egal wie gebucht – mit Kategorie, als Umbuchung, in Raten oder vom Darlehen direkt
 - Abschreibung: nimmt auch, was ohne Kategorie ins Konto der Immobilie ging oder das Darlehen direkt zahlte; Unklares fragt Kontor
