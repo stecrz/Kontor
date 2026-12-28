@@ -48,6 +48,7 @@ MAX_ITEMS = 200
 MONTH = re.compile(r"(19|20|21)\d{2}-(0[1-9]|1[0-2])")
 # words of a category below the property's that say what a payment was for (folded: ä -> ae)
 INVENTORY_WORDS = ("einbaukueche", "kueche", "inventar", "moebel", "mobiliar", "ausstattung", "einrichtung")
+INVENTORY_FROM = re.compile(r"(schreiner|tischler|elektro)[a-z]*")             # ... and who delivers it
 REPAIR_WORDS = ("instandhalt", "instandsetz", "reparatur", "renovier", "sanier", "erhaltung", "handwerk", "maler", "schoenheitsrep")
 # what may be either: a notary or the land register for the purchase (its costs) or for the land charge (deductible at once); a
 # refurbishment that may be upkeep or raise the building's standard
@@ -55,6 +56,9 @@ UNCLEAR_WORDS = ("notar", "grundbuch")
 UNCLEAR_REPAIR = ("sanier",)
 SOLD_WORDS = ("verkauf", "veraeusser", " kaeufer")                    # money that came back out of its account: the property sold ...
 REFUND_WORDS = ("erstatt", "gutschrift", "rueckzahl", "rueckueberweis", "minderung", "nachlass", "storno", "ueberzahl", "zurueck")      # ... or paid back
+GRANT_WORDS = ("zuschuss", "zuschuesse", "foerder", "kfw", "bafa")      # ... or given for building work
+INSURED_WORDS = ("versicherung", "entschaedig", "schaden")
+STAGE_WORDS = re.compile(r"bautraeger|baufortschritt|(?<![a-z])(kaufpreis)?raten?(?![a-z])|(?<![a-z])rest(betrag|zahlung|kaufpreis)?(?![a-z])")      # (a builder's instalment names the trade)
 BOUGHT_WORDS = ("kauf", "erwerb", "anschaff")
 
 
@@ -248,34 +252,48 @@ _SAID = [(re.compile(p), kind) for p, kind in (
     (r"kaufpreis|kaufsumme|anderkonto", "price"),
     (r"(?<![a-z])notar|grundbuch|makler|courtage|justizkasse|amtsgericht|vermessung|kaufnebenkost|gutachte", "acq"),
     (r"kaufvertrag|verkaeufer", "price"),
-    (r"modernisier|sanier|renovier|umbau|ausbau|anbau|neubau|dachgeschoss|dachdeck|(?<![a-z])(dach|bad|kueche|heizung|fenster|fassade|boden|tueren)(?![a-z])"
+    (r"modernisier|sanier|renovier|umbau|ausbau|anbau|dachdeck|(?<![a-z])(dach|kueche|heizung|fenster|fassade|tueren)(?![a-z])"
      r"|heizungsbau|fensterbau|elektr|sanitaer|haustechnik|trockenbau|fliesen|maler|schreiner|tischler|zimmerei|estrich|parkett|architekt|baustoff|baumarkt"
-     r"|bauunternehm|handwerk|waermepumpe|photovoltaik|daemmung|(?<![a-z])bau(?![a-z])", "building"))]
+     r"|bodenbelag|bodenleger|fussboden|handwerk|waermepumpe|photovoltaik|daemmung", "building"))]
+# (no word that a price paid may hold as well: "Bad Musterstadt", "Grund und Boden", "Muster Bau GmbH", a flat in a "Neubau" or a
+# "Dachgeschosswohnung" -- asked about instead; nor a street's name: "Malerweg 5")
+_STREET = re.compile(r"[a-z]+(strasse|str|weg|platz|allee|gasse|ring|ufer|damm)(?![a-z])")
 
 
 def said(text: str) -> str:
     """The kind a payment's text (folded) names -- "" for none."""
+    text = _STREET.sub(" ", text)
     return next((kind for words, kind in _SAID if words.search(text)), "")
 
 
 HAND_MONTHS = 12                                                 # an asset by hand and the payment for it: at most so far apart
 
 
-def entered(items: List[dict], rows: List[dict]) -> Set[int]:
+def _fits(kind: str, text: str) -> bool:
+    """An asset of this kind by hand may be what a payment with this text paid for: its words name that kind, or none."""
+    says = said(text)
+    # (a price to the cent is that price, whoever's name it was sent to; a kitchen comes from a joiner too)
+    return says in ("", kind) or kind == "price" or (kind == "inventory" and (any(w in text for w in INVENTORY_WORDS) or not said(INVENTORY_FROM.sub(" ", text)))) or (kind == "land" and says in ("price", "acq"))
+
+
+def entered(items: List[dict], rows: List[dict]) -> Tuple[Set[int], Set[int]]:
     """The payments into the property's account ("into") that stand in its register by hand already -- entered while Kontor did not
     read them there: together, at most a year from its month, an asset's amount to the cent -- first those that say the same purpose;
-    any of up to ten, of more up to three or any number one after the other. Their ids."""
+    any of up to ten, of more up to three or any number one after the other. Their ids -- and those whose amount fits, but whose words
+    name something else (a kitchen by hand, a roof paid): these count, and are asked about."""
     out: Set[int] = set()
+    doubt: Set[int] = set()
     cents_ = lambda x: int(round(float(x) * 100))
     open_ = sorted((r for r in rows if r.get("purchase") == "into" and r["amount"] < 0), key=lambda r: (r["date"], r["id"]))
     for it in items if open_ else ():
         at, cost = month(it["month"]), cents_(it["amount"])
         near = [(-cents_(r["amount"]), r) for r in open_ if r["id"] not in out and abs(month(r["date"][:7]) - at) <= HAND_MONTHS]
         same = [x for x in near if said(x[1].get("text") or "") == it["kind"]]
-        got = next((c for lst in (same, near) for n in range(1, len(lst) + 1 if len(lst) <= 10 else 4) for c in combinations(lst[:24], n) if sum(a for a, _ in c) == cost), None) \
-            or next((c for lst in (same, near) for c in _run(lst, cost)), ())
-        out.update(r["id"] for _, r in got)
-    return out
+        fits = [x for x in near if _fits(it["kind"], x[1].get("text") or "")]
+        got = next((c for lst in (same, fits, near) for n in range(1, len(lst) + 1 if len(lst) <= 10 else 4) for c in combinations(lst[:24], n) if sum(a for a, _ in c) == cost), None) \
+            or next((c for lst in (same, fits, near) for c in _run(lst, cost)), ())
+        (out if all(_fits(it["kind"], r.get("text") or "") for _, r in got) else doubt).update(r["id"] for _, r in got)
+    return out, doubt - out
 
 
 def _run(lst: List[Tuple[int, dict]], cost: int) -> Iterable[List[Tuple[int, dict]]]:
@@ -431,7 +449,7 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
     # what it cost as far as Kontor knows: what was paid by then (put_in) beside what stands by hand, or the calculation's price
     put_in = sum((money(it["amount"]) for it in by_hand), Fraction(0))
     planned = money(calc["price"]) if calc and calc.get("price") else Fraction(0)
-    twice = entered(s["items"], [r for r in rows if str(r["id"]) not in txs])
+    twice, doubt = entered(s["items"], [r for r in rows if str(r["id"]) not in txs])
     if twice:
         hints.append({"kind": "hand_same", "level": "info"})
     for r in rows:
@@ -445,21 +463,37 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
             text = r.get("text") or ""
             kind = said(text)
             back = any(w in text for w in REFUND_WORDS)
-            unclear = kind == "acq" and any(w in text for w in UNCLEAR_WORDS)
-            if amount > 0 and not kind:                # (it brought money back: sold, where it is most of what was put in -- else a refund)
-                kind = "sale" if any(w in " " + text for w in SOLD_WORDS) or (known and not back and 2 * amount >= max(put_in, planned)) else "acq"
+            sold = any(w in " " + text for w in SOLD_WORDS)
+            unclear = kind == "acq" and (sold or any(w in text for w in UNCLEAR_WORDS))
+            cost = max(put_in, planned) if known else Fraction(0)
+            most = 2 * amount >= cost                    # (as much as a sale brings: at least half of what was put in)
+            insured = any(w in text for w in INSURED_WORDS)
+            if amount > 0 and not back and not sold and kind != "price" and (insured or any(w in text for w in GRANT_WORDS)):
+                unclear, kind = insured or not kind, kind or "building"      # (given for building work or a damage: it cost less)
+            elif amount > 0 and not back and sold and kind != "price":       # (sold -- the property, or an old heating out of it?)
+                kind, unclear = ("sale", not most) if 10 * amount >= cost else (kind or "acq", True)
+            elif amount > 0 and not back and kind in ("acq", "building") and known and most:
+                kind, unclear = "sale", True           # (its price, through a notary or from a buyer called like a craft)
+            elif amount > 0 and not kind:                # (it brought money back: sold, where it is most of what was put in -- else a refund)
+                kind = "sale" if known and not back and most else "acq"
                 unclear = kind == "acq"
             elif amount > 0 and back:                    # (part of the price or its costs paid back: it cost less)
                 kind, unclear = ("acq" if kind in ("price", "") else kind), True
             elif not kind and r.get("first"):
                 kind = "price"
+            elif kind == "building" and r.get("first") and not known:      # (its account begins with it, and no price is known: hardly
+                unclear = True                           # building work -- unless more was paid later: that is the price then)
+                if -amount >= max(money(-x["amount"]) for x in rows if x.get("purchase") in OPEN):
+                    kind, known = "price", True
+            elif kind == "building" and STAGE_WORDS.search(text):
+                unclear = True
             elif not kind and r.get("purchase") == "mixed" and priced_apart and not any(w in (r.get("rel") or "") for w in BOUGHT_WORDS):
                 kind = "building"                        # ("Investitionen" beside a price of its own)
             elif not kind:
                 kind, unclear = "building" if known else "price", True
                 known = known or amount < 0
             # (one of the same kind by hand, not found among the payments: which of them counts?)
-            unclear = (unclear or bool(r.get("ask")) or (r["purchase"] == "into" and any(
+            unclear = (unclear or bool(r.get("ask")) or r["id"] in doubt or (r["purchase"] == "into" and any(
                 it["kind"] == kind and (kind == "price" or abs(month(it["month"]) - at) <= HAND_MONTHS) for it in by_hand))) and r["id"] not in twice
         if kind == "price" and amount > 0:         # (a price received: the property sold, as the investment reads it -- a small part of it, or one paid back, is none)
             text = r.get("text") or ""

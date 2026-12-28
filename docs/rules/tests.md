@@ -175,8 +175,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Eingetragenes; Namen, die nur nach Kauf klingen; ein eigener Baum je Bereich; Barkasse. Cashflow, Bilanz, Investition, Anlagenverzeichnis, Steuer je Jahr, Soll/Ist, Cashflow-Positionen,
   Mietkonto, Nebenkostenabrechnung zeigen dasselbe; jede Schreibweise einzeln und zufällig gemischt, eigene Nachtjobs. `AnyName`: die
   Zuordnung zählt, nicht der Name – beliebig benannt, verschoben, flach; `AnyTree`: jede Kategorie von Privat und Gesellschaft in MoneyMoney
-  umbenannt, zweimal gelesen, jede Zahl jeder Stelle gleich; `PaidForYou`: Auslagen – von jemand anderem bezahlt, ganz, in Teilen, später oder
-  nie erstattet; `Deposits`: Mietkaution, mit jeder Kategorie auf jeder Seite, erstattet oder teils einbehalten; `TwoHouses`: GbR mit zwei Objekten, eine Umsatzsteuer für beide, Nebenkostenabrechnung, Formular und Voranmeldung)
+  umbenannt, zweimal gelesen (auch durch den Dienst selbst: Abgleich, Prüfen, Neustart), jede Zahl jeder Stelle gleich; `PaidForYou`: Auslagen – von jemand anderem bezahlt, ganz, in Teilen, später oder
+  nie erstattet; `RefundsInEveryWay`: dieselben Auslagen verspätet, zu früh, gesammelt erstattet, neben eigenen, gleich hohen Zahlungen, Spiegelbuchungen und Zinsen der Bank, privat mit Kreditkarte (Abrechnung unter eigener Kategorie) und Tagesgeld; `Deposits`: Mietkaution, mit jeder Kategorie auf jeder Seite, erstattet oder teils einbehalten; `TwoHouses`: GbR mit zwei Objekten, eine Umsatzsteuer für beide, Nebenkostenabrechnung, Formular und Voranmeldung)
 - `test_partners` (Gesellschafter durch das Jahr: Anteile auf den Cent, Jahr mit Wechsel von Hand nachgerechnet – Zahlungen nach Tag,
   AfA nach Monaten, der Rest gleichmäßig –, Jahre davor und danach, Steuerseite und Anlage V, Einstellungen und ihre Fehler; Zufallsläufe
   mit eigenem Nachtjob, jede Zahlung ein zweites Mal Tag für Tag gezählt)

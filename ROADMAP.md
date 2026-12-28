@@ -2460,6 +2460,10 @@ anhängen – nie löschen.
   Den Schlusspunkt setzt der große Sprung mit der
   Gesamtprüfung (Skill `major`) – nach der Zustimmung des Nutzers.
 
+- **Laufenden Nachtlauf nicht abbrechen** (Nutzer, 2026-12-28): Vor dem großen Sprung einen laufenden Nachtlauf zu Ende laufen lassen, auch
+  wenn er einen älteren Stand prüft, und erst alle Fehler beheben, bevor ein neuer startet – auch über mehrere Runden, und während der Nutzer
+  in anderen Chats an Kontor weiterarbeitet. Grund: Was er findet, gilt meist auch für den neuen Stand. (umgesetzt in 3.18.454)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die

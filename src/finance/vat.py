@@ -52,7 +52,7 @@ from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Tx, norm_cat
-from report import _main_branches, _property_branches, _RENT_ZINS, below, deposit_category, fold_text, further_categories, property_branch, purchase_kind, read_in, reader
+from report import _main_branches, _property_branches, _RENT_ZINS, below, deposit_category, fold_text, further_categories, called, my_choices, POS, property_branch, purchase_kind, PURPOSES, read_in, reader
 
 # what you choose for a category: its side (out: sales; in: input tax) and its rate -- or none; "in:13b": a plot bought with the
 # option, the buyer owes the tax (§ 13b); "in:svz": the special prepayment of the permanent extension (Kz 39)
@@ -186,21 +186,28 @@ def proposed_rate(path: str, inside: bool = False) -> str:
     return "7" if any(w in low for w in SEVEN) else "19"
 
 
+_LETTING = re.compile(r"vermiet|mieter|mieteinnahm|mietertrae|immobilie")
+
+
 @lru_cache(maxsize=8192)
 def proposed_choice(path: str, brings_in: bool, inside: bool = False) -> str:
     """Kontor's proposal for a category: its side by the sign of its payments' sum, its rate by its words -- the special
     prepayment by its name (never a purchase under § 13b: that only as you choose it). The statement of the service charges is
-    the tenant's, also where more is paid back than in: it lowers what he paid for (§ 17 UStG), no input tax."""
+    the tenant's, also where more is paid back than in: it lowers what he paid for (§ 17 UStG), no input tax -- a let property's alone
+    (what an office of your own is charged later is a cost, as is the metering service's bill: "Heizkostenabrechnung")."""
     from rental_form import SETTLE
     if "sondervorauszahl" in fold_text(path).replace(" ", "") and not brings_in:
         return "in:svz"
     rate = proposed_rate(path, inside)
-    brings_in = brings_in or bool(SETTLE.search(fold_text(path).replace(" / ", " ")))
+    low = fold_text(path).replace(" / ", " ")
+    brings_in = brings_in or ((inside or bool(_LETTING.search(low))) and ("heizkosten" not in low or bool(re.search("betriebs|nebenkosten", low))) and bool(SETTLE.search(low)))
     return "none" if rate == "none" else "%s:%s" % ("out" if brings_in else "in", rate)
 
 
 def _proposed(path: str, chosen: dict, brings_in: bool) -> str:
     name, inside = chosen.read(path) if isinstance(chosen, Rates) else (path, False)
+    if isinstance(chosen, Rates) and chosen.mine(path) == "settle":      # (you said it is the tenant's statement, whatever its name)
+        inside = True
     return proposed_choice(name, brings_in, inside)
 
 
@@ -215,12 +222,17 @@ def mark_of(marks: dict, t: Tx) -> str:
 _AUTHORITY = re.compile(r"finanzamt|steuerkasse|bundeskasse|justizkasse|gerichtskasse|gerichtszahlstelle|landesoberkasse|hauptzollamt|stadtkasse|gemeindekasse"
                         r"|(?:amts|land|register)gericht|grundbuchamt")
 _TRANSFER_TAX = re.compile(r"grunderwerbs?steuer|\bgrest\b")
+_COURT = ("gericht", "grundbuchamt")
+_BESIDE_IT = re.compile(r"\b(am|an dem|nahe|gegenueber|hinter dem|neben dem)( (alten|neuen|ehemaligen))?\s*$")      # ("Parkhaus am Landgericht")
+_BILLS = re.compile(r"notar|kanzlei|anwalt|anwaelt|steuerberat|beratung|treuhand|partner|makler|gmbh|\bmbh\b|\bmbb\b|\b(ag|kg|ohg|ug|gbr|se)\b")
 
 
 def to_authority(t: Tx) -> bool:
     """Whether a payment went to an authority (its taxes, its fees): no VAT in it."""
     who = fold_text(t.name)
-    return bool(_AUTHORITY.search(who) or ("notar" not in who and _TRANSFER_TAX.search(fold_text(t.purpose))))
+    bills = bool(_BILLS.search(who))
+    itself = lambda m: not m.group(0).endswith(_COURT) or m.start() == 0 or not (bills or _BESIDE_IT.search(who[:m.start()]))
+    return any(itself(m) for m in _AUTHORITY.finditer(who)) or (not bills and bool(_TRANSFER_TAX.search(fold_text(t.purpose))))
 
 
 def choice_for(t: Tx, path: str, chosen: dict, brings_in: bool) -> Tuple[str, str, bool]:
@@ -249,14 +261,25 @@ class Rates(dict):
     def __init__(self, config: dict) -> None:
         got = (config.get("tax") or {}).get("vat_rates")
         super().__init__(got if isinstance(got, dict) else {})
-        self._config, self._said, self._props = config, reader(config), _property_branches(config)
+        self._config, self._said, self._props, self._mine = config, reader(config), _property_branches(config), my_choices(config)
         self._branches, self._beside, self._read = _main_branches(config), further_categories(config), {}
+
+    def mine(self, path: str) -> Optional[str]:
+        """What you chose for a category in the cash flow, or for the nearest above it."""
+        parts = path.split(" / ")
+        return next((self._mine[q] for q in (" / ".join(parts[:i]) for i in range(len(parts), 0, -1)) if q in self._mine), None)
+
+    def _position_only(self, path: str) -> bool:
+        """You chose a position of income or expenses for it (or above it), not what its payments are for: that says where it counts
+        in the cash flow, nothing about VAT -- its words do ("Kreditzinsen" under "Sonstige Ausgaben")."""
+        v = self.mine(path)
+        return v not in (None, "transfer", "vat") and v not in PURPOSES and (POS.get(v) or ("",))[0] in ("income", "expenses")
 
     def read(self, path: str) -> Tuple[str, bool]:
         """A category as its VAT is proposed from it: (its words, whether they stand below an investment) -- of one below a property's
         or an investment's branch only the levels below it, the branch's own name being a street's or a company's."""
         if path not in self._read:
-            name = self._said(path)
+            name = called(path, self._config) if self._position_only(path) else self._said(path)
             b = read_in(path, self._config, self._branches) or bool(property_branch(path, self._beside))
             rel = (below(name, b) if isinstance(b, str) and b else None)
             self._read[path] = (rel, True) if rel else ("", True) if path in self._props and name == path else (name, bool(b))

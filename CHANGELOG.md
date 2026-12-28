@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.454 (2026-12-28 20:34)
+- Gesamtprüfung vor 3.19.0: Auslagen: Was ein anderer für dich oder eine Gesellschaft bezahlt hat, zählt genau einmal – auch wenn es in Teilen, als Summe, verspätet, ohne Kategorie oder über die Kreditkartenabrechnung zurückgezahlt wird
+- Gesamtprüfung vor 3.19.0: Abschreibung: Von Hand erfasste Anlagen und ihre Zahlungen zählen nicht mehr doppelt; wo der Text Zweifel lässt (erste Baurate, Versicherung, kleiner Verkauf), fragt Kontor nach
+- Gesamtprüfung vor 3.19.0: Umsatzsteuer: Eine Cashflow-Position sagt nichts mehr über den Steuersatz; Gerichtskosten und Nebenkostenabrechnungen werden richtig erkannt
+- Gesamtprüfung vor 3.19.0: Kategorien, die du in MoneyMoney umbenennst, behalten ihre Zuordnung auch dann, wenn der Dienst dabei neu startet oder das Speichern einmal misslingt
+
 ## 3.18.453 (2026-12-28 18:36)
 - Kategorien: Umbenennen, Verschieben oder eine flache Liste in MoneyMoney ändert keine Zahl mehr
 - Cashflow-Positionen: bei Immobilien und Beteiligungen wählbar, wofür eine Zahlung ist (Miete, Hausgeld, Kaufpreis, Modernisierung …) – gilt überall

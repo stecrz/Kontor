@@ -466,8 +466,9 @@ Ausgabe by the sign of the sum of the category's payments (all years); no VAT fo
 Hausgeld, Rücklage, bank and other fees, court fees, wages, donations, public charges (Abwasser, Müll, Grundbesitzabgaben), the
 partners' money, investment income (Kapitalerträge, Dividenden), a property's price (bought or sold) or deposit; 19 % for tax advice, notary, broker and management; 7 % for water; 19 % for the
 rest. In a category that is only proposed as input tax, a payment to an authority (tax office, a court's or the federal cash office, land
-registry) or one whose text names the land transfer tax holds none: nothing to choose for it. The statement of the service charges
-(Nebenkostenabrechnung) is always a sale, also where more went back to the tenant than came in. A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
+registry) or one whose text names the land transfer tax (not a firm's or notary's bill about it) holds none: nothing to choose for it. A cash flow
+position chosen for a category says nothing about VAT. The statement of the service charges
+(Nebenkostenabrechnung) of a let property is always a sale, also where more went back to the tenant than came in (not a Heizkostenabrechnung: the metering service's bill, nor the company's own rent). A payment against its category's side is a refund or credit note. The tab Steuer → Umsatzsteuer notes how many are only
 proposed. A category named "Sondervorauszahlung" with payments out is proposed as such; a purchase under § 13b is never proposed.
 A category renamed in MoneyMoney keeps its choice; the same category counts alike in every area. Saved by itself with
 every change.

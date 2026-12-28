@@ -760,7 +760,7 @@ class Service(T._AppBase):
         app.do_run(True, False); self.settle()
         app.request_rebuild = lambda *a, **k: asked.append(a) or real(*a, **k)
         app.categories_raw, app.rules_due, asked[:] = [], True, []
-        take, app.take_categories = app.take_categories, lambda cats: None
+        take, app.take_categories = app.take_categories, lambda cats, read=None: None
         self.addCleanup(setattr, app, "take_categories", take)
         app.do_run(None, False)
         self.assertEqual((asked, app.rules_due), ([], True))

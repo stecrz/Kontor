@@ -119,12 +119,13 @@ plan and is never changed by it. Nothing here is written to MoneyMoney: kinds an
 by the booking's id. Hints on top (warn = counted as open, also as a line under Offen on the overview): costs of no clear kind
 (a notary or land register under the closing costs -- purchase contract or land charge? --, "Sanierung", costs booked on the
 property's own category, one category for price, costs and building work alike, money into or out of the property's account whose
-text says neither: "Zeigen" filters the bookings), a split that no longer adds up to its booking (the category's kind
+text says neither or leaves a doubt – a first payment that sounds like building work, a builder's instalment, a sale of less than half the cost, an insurance –: "Zeigen" filters the bookings), a split that no longer adds up to its booking (the category's kind
 applies until it is set anew), building share missing (no AfA on price and closing costs), year of completion missing (2 %
 assumed), declining balance asked for without housing (or bought after the year it was finished), bookings from several
 areas with none set, the base from the bookings off the active calculation's by 1 € or more
-(both named); info: an asset entered by hand that is also a payment (or up to four together) into the property's account, the same to the
-cent within a year: counts once (one of the same kind that does not match: unclear); price not booked -- price and closing costs taken from the active calculation (its transfer month); only planned (no
+(both named); info: an asset entered by hand that is also a payment (or several together: any of up to ten,
+of more up to three or any number one after the other) into the property's account, the same to the cent within a year: counts
+once (one of the same kind that does not match, or a text that names something else: both count, unclear); price not booked -- price and closing costs taken from the active calculation (its transfer month); only planned (no
 booking, no transfer entered): shown here, not counted in the tax.
 Without anything to write off: a note and "Anlage eintragen".
 

@@ -30,6 +30,7 @@ import copy
 import hashlib
 import json
 import re
+from bisect import bisect_right, insort
 from collections import Counter, defaultdict
 from dataclasses import replace
 from datetime import date, timedelta
@@ -569,6 +570,16 @@ def activity_limits(ledger: Ledger, leaves: List[Account], hist: Dict[str, Dict[
 def _cents(x: float) -> int:
     """An amount in whole cents (amounts are compared and looked up by them)."""
     return int(round(x * 100))
+
+
+_LENDER = re.compile(r"(?<!pacht)(?<!miet)(?<!erbbau)zins(?!frei)|interest|bereitstell|vorfaellig|darlehen|kredit(?!karte|or)|finanzier|kontof|kontoauszug|kontogeb"
+                     r"|sparkasse(?!n)|(?<![a-z])aval|(?<!park)(?<!sitz)(?<!daten)(?<!power)(?<!eck)(?<!garten)bank(?![a-z])")
+
+
+def _lender_takes(t: Tx) -> bool:
+    """A booking on a loan that charges something (_is_cost): interest or a fee of the loan itself -- not a fee the lender paid
+    for you ("Müllgebühren", "Maklerprovision"), which only its category tells."""
+    return bool(_LENDER.search(fold_text(t.text + " " + t.category_path)))
 
 
 def _is_cost(t: Tx, cost_words: List[str]) -> bool:
@@ -1116,71 +1127,466 @@ def asset_loans(ledger: Ledger, config: dict) -> Dict[str, Set[str]]:
 SETTLED = "Umbuchung (Erstattung)"                      # a payment back of what somebody paid for you: read as a transfer (paid_back)
 
 
-def paid_back(txs: List[Tx], roles: Dict[str, str], capital: Set[str], real: Callable[[str], bool], outlay: Callable[[str], bool], other: Callable[[Tx], bool]) -> Tuple[Set[int], Set[int], List[Tuple[Tx, Tx]]]:
+LATE_DAYS = 31                                          # what he paid, booked after he got it back: at most so much later
+OWED_DAYS = 400                                         # paid back to another area of yours, without a booking on his account: at most so long after
+
+
+def _runs(lst: List, value: Callable[[Any], int], want: int, fits: Callable[[List], bool] = lambda run: True) -> List:
+    """Entries one after the other that come to an amount (all of one sign) and fit; [] where none do."""
+    i = n = 0
+    for j, x in enumerate(lst):
+        n += abs(value(x))
+        while n > abs(want):
+            n -= abs(value(lst[i]))
+            i += 1
+        if n == abs(want):
+            if fits(lst[i:j + 1]):
+                return lst[i:j + 1]
+            n -= abs(value(lst[i]))
+            i += 1
+    return []
+
+
+class _Open:
+    """What was paid for you on one account and is not paid back yet: [category, cents still open, the booking], by day. One side
+    each: money out (a cost he paid) and money in (what he collected)."""
+
+    def __init__(self) -> None:
+        self.all: Dict[bool, List[List]] = {True: [], False: []}
+        self.of: Dict[Tuple[str, bool], List[List]] = defaultdict(list)
+        self.exact: Dict[Tuple[str, int], List[List]] = defaultdict(list)       # (category or "": any, amount), by day
+        self.total: Dict[Tuple[str, bool], int] = defaultdict(int)
+
+    def add(self, cat: str, cents: int, o: Tx) -> List:
+        x = [cat, cents, o]
+        self.all[cents < 0].append(x)
+        self.of[(cat, cents < 0)].append(x)
+        self._size(x)
+        for c in (cat, ""):
+            self.total[(c, cents < 0)] += abs(cents)
+        return x
+
+    def _size(self, x: List) -> None:
+        for c in (x[0], ""):
+            insort(self.exact[(c, x[1])], x, key=lambda x: (x[2].booking_date, x[2].id))
+
+    def close(self, x: List, cents: int) -> int:
+        """Takes what was paid back off an open amount; what is left of the payment."""
+        n = min(abs(x[1]), abs(cents)) * (1 if cents > 0 else -1)
+        for c in (x[0], ""):
+            self.total[(c, x[1] < 0)] -= abs(n)
+        x[1] += n
+        if x[1]:
+            self._size(x)
+        return cents - n
+
+    def open_again(self, x: List, was: int) -> None:
+        """As much open again as was before."""
+        for c in (x[0], ""):
+            self.total[(c, was < 0)] += abs(was) - abs(x[1])
+        if not x[1]:                                     # (it may have been taken out of the lists)
+            for lst in (self.all[was < 0], self.of[(x[0], was < 0)]):
+                if not any(y is x for y in lst):
+                    insort(lst, x, key=lambda x: (x[2].booking_date, x[2].id))
+        x[1] = was
+        self._size(x)
+
+    def last(self, out: bool, start: date, until: date) -> List[List]:
+        """The last hundred still open, booked between two days."""
+        lst = self.all[out]
+        if len(lst) > 64 and sum(1 for x in lst[:64] if not x[1]) > 32:      # (paid back: not looked at again)
+            lst[:] = [x for x in lst if x[1]]
+        got: List[List] = []
+        for i in range(bisect_right(lst, until, key=lambda x: x[2].booking_date) - 1, -1, -1):
+            x = lst[i]
+            if x[2].booking_date < start or len(got) == 100:
+                break
+            if x[1]:
+                got.append(x)
+        return got[::-1]
+
+    def covering(self, cat: str, cents: int, until: date, exact: bool = False) -> List[List]:
+        """What a payment of this amount pays back: the open amount of just that size, those one after the other that come to it (one
+        of them of this category), or what is open of the category, the oldest first ("": of any category). [] where nothing does."""
+        same = self.exact.get((cat, -cents)) or []
+        gone, hit = 0, None
+        for x in same:
+            if x[2].booking_date > until:
+                break
+            if x[1] == -cents:
+                hit = x
+                break
+            gone += 1
+        if gone > 8:                                     # (paid back: not looked at again)
+            same[:] = [x for x in same if x[1] == -cents]
+        if hit is not None:
+            return [hit]
+        out = cents > 0
+        if self.total[("", out)] >= abs(cents):
+            lst = self.last(out, date.min, until)
+            run = _runs(lst, lambda x: x[1], cents, lambda run: not cat or any(x[0] == cat for x in run))
+            if run:
+                return run
+        if exact or self.total[(cat, out)] < abs(cents):
+            return []
+        key, got, n = (cat, out), [], 0
+        if cat:
+            self.of[key] = [x for x in self.of[key] if x[1]]
+        for x in self.of[key] if cat else self.all[out]:
+            if x[1] and x[2].booking_date <= until:
+                got.append(x)
+                n += abs(x[1])
+                if n >= abs(cents):
+                    return got
+        return []
+
+
+def paid_back(txs: List[Tx], roles: Dict[str, str], capital: Set[str], real: Callable[[str], bool], outlay: Callable[[str], bool], other: Callable[[Tx], bool],
+              charged: Callable[[Tx], bool] = lambda t: False, usual: Callable[[str, int], bool] = lambda cat, cents: True,
+              moves: Callable[[str], bool] = lambda cat: False, by_hand: Callable[[Tx], bool] = lambda t: True, goes_to: Callable[[Tx], str] = lambda t: "") -> Tuple[Set[int], Set[int], List[Tuple[Tx, Tx]], Set[int]]:
     """Somebody paid (or collected) for you: a partner for the company, a friend at home -- booked under what it was for on the
     account of what you owe him alone. That is the payment, on that day; giving him his money back is none, whatever category
     either side of it carries: the same cost would count twice. -> (the bookings that stand for a payment, the ones of paying it
-    back). Paid back is what the bank paid (within PAIR_DAYS, to the cent) beside the opposite booking on that account, up to what
-    is still open of that category there -- or, without a booking there, to another area of yours (other), one open amount exactly.
-    Third, both sides of each of those (paid, booked): the other side is known, not to be found by amount alone.
+    back, both sides of each of those (paid, booked): the other side is known, not to be found by amount alone; the bookings that
+    only repeat a payment of the bank).
+
+    First each booking there and the bank's opposite one, of the same amount (within PAIR_DAYS, the one that says the same first;
+    within PAIR_DAYS_CAT where it is the only one; one sum against several of a day on the other side). Where one of the two says
+    what it was for, it is paid back if that much of it is open there (_Open.covering), or is booked there within LATE_DAYS after.
+    If not, and both say the same, the bank paid itself and his account repeats it (Kontor's own mirror; else the same few days,
+    nothing of it open, in the direction such a payment goes) -- anything else counts on both sides, and so undoes itself: what
+    is not understood is never counted twice. Pairs that say nothing are transfers either way: they come last, and close only what
+    no named one did. Without a booking there: paid to another area of yours (other), one open amount exactly, within OWED_DAYS.
     capital: the accounts of a company's partners, whichever way they stand (one that owes the company money is no debt of it).
-    real: a category that says what a payment was for; outlay: one for what is paid for others and comes back."""
+    real: a category that says what a payment was for; outlay: one for what is paid for others and comes back; charged: the
+    interest or fee a lender booked on his loan -- nobody paid it for you, whatever its category; usual: whether money of a category
+    goes this way; moves: a transfer's category; by_hand: an account kept by hand, not the bank's own (a card's statement repeats no
+    payment of the bank); goes_to: the account of yours a payment's counter IBAN names."""
     owed: Dict[str, List[Tx]] = defaultdict(list)
     for t in txs:
         if roles.get(t.account_uuid) in ("liabilities", "receivables") or t.account_uuid in capital:
             owed[t.account_uuid].append(t)
     stands: Set[int] = set()
     back: Set[int] = set()
+    echoes: Set[int] = set()
     sides: List[Tuple[Tx, Tx]] = []
-    if not any(real(norm_cat(t.category_path)) for lst in owed.values() for t in lst):
-        return stands, back, sides
-    paid: Dict[int, List[Tx]] = defaultdict(list)
+    says = lambda t: norm_cat(t.category_path)
+    if not any(real(says(t)) for lst in owed.values() for t in lst):
+        return stands, back, sides, echoes
+    named = {o.id: says(o) for lst in owed.values() for o in lst if real(says(o)) and not charged(o)}
+    paid: Dict[Tuple[int, date], List[Tx]] = defaultdict(list)       # (looked up by amount and day: an account may have thousands)
     for t in txs:
         if roles.get(t.account_uuid) == "cash":
-            paid[_cents(t.amount)].append(t)
-    left: List[Tuple[str, Tx]] = []                      # (category, what was paid for you) still open, of every account
+            paid[(_cents(t.amount), t.booking_date)].append(t)
+
+    held = {t.account_uuid for lst in paid.values() for t in lst}
+
+    def elsewhere(p: Tx) -> bool:
+        """A transfer that has its other side on another account of the bank."""
+        return any(q.account_uuid != p.account_uuid and (not q.category_path or moves(q.category_path)) and moves(p.category_path or "")
+                   for n in range(-PAIR_DAYS, PAIR_DAYS + 1) for q in paid.get((-_cents(p.amount), p.booking_date + timedelta(days=n)), ()))
+
+    # 1. which booking of the bank belongs to which there
+    def what_for(o: Tx, p: Tx) -> Optional[str]:
+        """What a pair was for; "": one of the two says it was paid for others; None: they do not fit; "-": neither says."""
+        a, b = named.get(o.id, ""), says(p) if real(says(p)) else ""
+        to = goes_to(p)
+        if to and to != o.account_uuid and (to in held or to in owed) or (a and not b and elsewhere(p)):
+            return None                                  # (moved to another account of yours: savings, somebody else's)
+        lent = outlay(says(o)) or outlay(says(p))
+        a, b = "" if outlay(a) else a, "" if outlay(b) else b
+        return None if a and b and a != b else a or b or ("" if lent else "-")
+
+    mate: Dict[int, Tx] = {}                             # booking there -> the bank's
+    taken: Set[int] = set()                              # (the bank's that have their other side)
+    sums: Dict[str, List[Tuple[List[Tx], List[Tx]]]] = defaultdict(list)      # one sum against several of a day, by account
+    summed: Set[int] = set()
+    names = lambda o: o.id in named and not outlay(named[o.id])
+    there: Dict[Tuple[str, bool, date], List[Tx]] = defaultdict(list)          # those there that say what they were for
     for u in sorted(owed):
-        opened: List[List] = []                          # [category, cents still open, the booking]
-        for o in sorted(owed[u], key=lambda o: (o.booking_date, o.id)):
-            cat, cents = norm_cat(o.category_path), _cents(o.amount)
-            mine = cat if real(cat) else ""
-            same = next((x for x in opened if x[1] == -cents), None)
-            enough = lambda c: abs(sum(x[1] for x in opened if (not c or x[0] == c) and x[1] * cents < 0)) >= abs(cents)
-            hit, of = None, ""
-            for p in sorted((p for p in paid.get(-cents, ()) if p.id not in back and abs((p.booking_date - o.booking_date).days) <= PAIR_DAYS),
-                            key=lambda p: (abs((p.booking_date - o.booking_date).days), p.id)):
-                said = norm_cat(p.category_path)
-                of = said if real(said) and not outlay(said) else "" if outlay(said) or outlay(cat) else mine
-                if (real(said) or mine or outlay(cat)) and (not mine or not of or of == mine) and enough(of):
-                    hit = p
+        for o in sorted(owed[u], key=lambda o: o.id):
+            if o.amount and names(o):
+                there[(u, o.amount > 0, o.booking_date)].append(o)
+    bank: Dict[Tuple[bool, date], List[Tx]] = defaultdict(list)                # ... and the bank's
+    for (cents, day), lst in paid.items():
+        if cents:
+            bank[(cents < 0, day)] += [p for p in lst if real(says(p))]
+    for lst in bank.values():
+        lst.sort(key=lambda p: p.id)
+    alone = lambda cents, day: not any(p.id not in taken for p in paid.get((-cents, day), ()))      # (none of just its amount that day)
+
+    def sum_up(days: Iterable[int], strict: bool) -> None:
+        """One sum of the bank, on his account each cost by itself -- or the other way round. strict: only where they could not be
+        pairs of one and one that day."""
+        around = lambda day: ((n, day + timedelta(days=n)) for n in days)
+        for (u, in_, day), all_ in there.items():
+            while True:
+                lst = [o for o in all_ if o.id not in mate and o.id not in summed]
+                if not 1 < len(lst) <= 40:
                     break
-                if same is not None and not real(said) and not mine and not p.counter_iban:      # (neither side says: a transfer, of the very amount he paid)
-                    sides.append((p, o))
+                found = next(((run, p) for i in range(len(lst)) for j in range(min(len(lst), i + 12), i + 1, -1) for run in [lst[i:j]] for want in [-sum(_cents(o.amount) for o in run)]
+                              for _, d in around(day) for p in paid.get((want, d), ()) if p.id not in taken and (not strict or any(alone(_cents(o.amount), day) for o in run))), None)
+                if found is None:
                     break
-            if hit is not None:
-                back.update((o.id, hit.id))
-                if not other(hit):                       # (to another area of yours: as any payment between the two)
-                    sides.append((hit, o))
-            elif mine and not outlay(cat):
-                stands.add(o.id)
-                opened.append([cat, cents, o])
+                taken.add(found[1].id)
+                summed.update(o.id for o in found[0])
+                sums[u].append((found[0], [found[1]]))
+        for u in sorted(owed):
+            for o in owed[u]:
+                if not o.amount or o.id in mate or o.id in summed or names(o) or (strict and not alone(_cents(o.amount), o.booking_date)):
+                    continue
+                for _, d in around(o.booking_date):
+                    lst = [q for q in bank.get((o.amount > 0, d), ()) if q.id not in taken][-40:]
+                    run = _runs(lst, lambda q: _cents(q.amount), _cents(o.amount)) if len(lst) > 1 else []
+                    if run:
+                        taken.update(q.id for q in run)
+                        summed.add(o.id)
+                        sums[u].append(([o], run))
+                        break
+    sum_up((0,), True)
+    near: List[Tuple] = []                               # (Kontor's mark?, how alike, days, ...)
+    far: List[Tuple[Tx, Tx]] = []
+    for u in sorted(owed):
+        for o in owed[u]:
+            cents = _cents(o.amount)
+            around = [(abs(n), p) for n in range(-PAIR_DAYS_CAT, PAIR_DAYS_CAT + 1) for p in paid.get((-cents, o.booking_date + timedelta(days=n)), ()) if p.id not in taken] \
+                if cents and o.id not in summed else ()
+            if not around:
                 continue
-            # what was paid back is open no longer: of its category -- naming none, what was paid in that very amount (which one
-            # else, nobody says: the others stay open)
-            rest = cents
-            for x in opened:
-                if (x[0] == of if of and hit is not None else x is same) and x[1] * rest < 0:
-                    n = min(abs(x[1]), abs(rest)) * (1 if rest > 0 else -1)
-                    x[1], rest = x[1] + n, rest - n
-        left.extend((x[0], x[2]) for x in opened if x[1] == _cents(x[2].amount))
-    for t in sorted(txs, key=lambda t: (t.booking_date, t.id)):
+            mark = next((m[len(MARK) + 3:] for m in own_marks(o) if m.startswith(MARK + "gk-")), "")
+            for gap, p in around:
+                if gap <= PAIR_DAYS and what_for(o, p) is not None:
+                    # (its own words first, and a card's statement: a transfer on both sides; one that says nothing goes with the nearest day)
+                    own_words = bool(o.category_path) and not moves(o.category_path)
+                    alike = 0 if own_words and says(o) == says(p) else 1 if bool(named.get(o.id)) == real(says(p)) else 2
+                    near.append((str(p.id) != mark, *((alike, gap) if own_words or not by_hand(o) else (1, gap * 3 + alike + 9 * (elsewhere(p) or (alike == 1 and (other(p) or bool(p.category_path and not moves(p.category_path) and not real(says(p)))))))), o.booking_date, o.id, p.id, o, p))
+            if len(around) == 1 and around[0][0] > PAIR_DAYS and what_for(o, around[0][1]) is not None:
+                far.append((o, around[0][1]))
+    for x in sorted(near, key=lambda x: x[:6]) + sorted(far, key=lambda x: (x[0].booking_date, x[0].id)):
+        o, p = x[-2:]
+        if o.id not in mate and p.id not in taken:
+            mate[o.id] = p
+            taken.add(p.id)
+    sum_up(sorted(range(-PAIR_DAYS, PAIR_DAYS + 1), key=abs), False)
+
+    repeated: List[Tuple[Tx, Tx, Callable[[Tx], None]]] = []         # the bank's own payment, written there as well
+    left: Dict[Tuple[str, int], List[Tx]] = defaultdict(list)        # what was paid for you, still open, of every account
+    for u in sorted(owed):
+        steps: List[Tuple[date, bool, int, List[Tx], List[Tx]]] = [(os[0].booking_date, True, os[0].id, os, ps) for os, ps in sums[u]]       # (day, a payment back?, id, bookings there, the bank's)
+        rest: List[Tuple[Tx, Optional[Tx]]] = []         # those that say nothing
+        for o in owed[u]:
+            p = mate.get(o.id)
+            if o.id in summed:
+                continue
+            if p is not None and what_for(o, p) != "-":
+                steps.append((o.booking_date, True, o.id, [o], [p]))
+            elif p is None and names(o):
+                steps.append((o.booking_date, False, o.id, [o], []))
+            else:
+                rest.append((o, p))
+
+        # 2. what each pays back, day by day
+        opened = _Open()
+
+        def parts(os: List[Tx], ps: List[Tx]) -> List[Tuple[str, int]]:
+            if len(os) > 1:
+                return [(named[o.id], _cents(o.amount)) for o in os]
+            return [(says(p), -_cents(p.amount)) for p in ps] if len(ps) > 1 else [(what_for(os[0], ps[0]) or "", _cents(os[0].amount))]
+
+        def settle(os: List[Tx], ps: List[Tx], until: date, exact: bool) -> bool:
+            """Closes what these pay back; False (and nothing closed) where not all of it is open."""
+            done: List[Tuple[List, int]] = []
+            for cat, cents in parts(os, ps):
+                lst = opened.covering(cat, cents, until, exact)
+                if not lst:
+                    for x, was in reversed(done):         # (as before)
+                        opened.open_again(x, was)
+                    return False
+                for x in lst:
+                    done.append((x, x[1]))
+                    cents = opened.close(x, cents)
+            back.update(t.id for t in os + ps)
+            if not other(ps[0]):                         # (to another area of yours: as any payment between the two)
+                sides.append((ps[0], os[0]))
+            return True
+
+        waiting: List[Tuple[List[Tx], List[Tx]]] = []    # those that found nothing open
+        its: Dict[int, List] = {}                        # booking there -> its open amount
+
+        def undo(o: Tx, its: Dict[int, List] = its, opened: _Open = opened) -> None:
+            """It stood for a payment until now."""
+            stands.discard(o.id)
+            x = its.get(o.id)
+            if x is not None and x[1]:
+                opened.close(x, -x[1])
+
+        def pay(pairs: List[Tuple[List[Tx], List[Tx]]], xs: List[List]) -> None:
+            for os, ps in pairs:
+                rest_ = _cents(os[0].amount)
+                for x in xs:
+                    rest_ = opened.close(x, rest_) if rest_ and x[1] else rest_
+                undo(os[0])
+                back.update((os[0].id, ps[0].id))
+                if not other(ps[0]):
+                    sides.append((ps[0], os[0]))
+
+        def was_paid(x: List) -> None:
+            """What he paid is booked only now: the payment back that came before it -- of just that amount, of what it comes to with
+            those booked before it, or several of them together."""
+            day = x[2].booking_date
+            before = [w for w in waiting[-60:] if len(w[0]) + len(w[1]) == 2 and w[0][0].id not in back and (w[0][0].amount > 0) == (x[1] < 0)
+                      and timedelta(0) < day - w[0][0].booking_date <= timedelta(days=LATE_DAYS)]
+            if not before:
+                return
+            wants = {id(w): what_for(w[0][0], w[1][0]) for w in before}
+            n, xs = 0, []
+            for y in reversed(opened.last(x[1] < 0, min(w[0][0].booking_date for w in before) + timedelta(days=1), day)):
+                xs.append(y)
+                n += abs(y[1])
+                for w in before:
+                    if abs(_cents(w[0][0].amount)) == n and y[2].booking_date > w[0][0].booking_date and (not wants[id(w)] or any(z[0] == wants[id(w)] for z in xs)):
+                        return pay([w], xs[::-1])
+            pay(_runs([w for w in before if wants[id(w)] in ("", x[0])], lambda w: _cents(w[0][0].amount), x[1]), [x])
+
+        # what says nothing closes an open amount of its very size, or what comes to it (which one else, nobody says) -- until
+        # something that says what it was for needs it: then it was a withdrawal
+        loose: List[Tuple[Optional[Tx], Tx, List[Tuple[List, int]]]] = []
+
+        def quiet(o: Tx, p: Optional[Tx]) -> None:
+            cents = _cents(o.amount)
+            if not cents or any(c and not moves(c) and not outlay(norm_cat(c)) for c in (o.category_path, p.category_path if p is not None else "")):
+                return                                   # (a withdrawal says what it is)
+            lst = [(x, x[1]) for x in opened.covering("", cents, o.booking_date, exact=True)]
+            for x, _ in lst:
+                cents = opened.close(x, cents)
+            if lst:
+                loose.append((p, o, lst))
+
+        def needed(os: List[Tx], ps: List[Tx], day: date, exact: bool = False) -> bool:
+            """Whether it pays back what one of those that say nothing had closed."""
+            cats = {c for c, _ in parts(os, ps)}
+            for i in range(len(loose) - 1, max(-1, len(loose) - 30), -1):
+                lst = loose[i][2]
+                if (lst[0][1] < 0) != (os[0].amount > 0) or any(x[1] for x, _ in lst):
+                    continue
+                for x, was in lst:
+                    opened.open_again(x, was)
+                if settle(os, ps, day, exact or not any(x[0] in cats for x, _ in lst)):
+                    del loose[i]
+                    return True
+                for x, was in lst:
+                    opened.close(x, -was)
+            return False
+
+        rest_of: Dict[int, Optional[Tx]] = {o.id: p for o, p in rest}
+        coming: Dict[Tuple[str, int], List[date]] = defaultdict(list)
+        for day, paying, _, os, _ in steps:
+            if not paying:
+                coming[(named[os[0].id], _cents(os[0].amount))].append(day)
+        for days in coming.values():
+            days.sort()
+
+        def soon(os: List[Tx], ps: List[Tx], day: date) -> bool:
+            """Whether he paid just that, booked only in the days after (was_paid)."""
+            for cat, cents in parts(os, ps):
+                days = coming.get((cat, -cents)) or []
+                i = bisect_right(days, day)
+                if i < len(days) and (days[i] - day).days <= LATE_DAYS:
+                    return True
+            return False
+
+        steps += [(o.booking_date, True, o.id, [o], []) for o, _ in rest]
+        lent = []                                        # paid back as "Auslagen": of what, neither side says -- after those that do
+        for day, paying, _, os, ps in sorted(steps, key=lambda s: (s[0], s[1], s[3][0].id in rest_of, s[2])):
+            if os[0].id in rest_of:
+                quiet(os[0], rest_of[os[0].id])
+                continue
+            if paying and len(os) + len(ps) == 2 and what_for(os[0], ps[0]) == "":
+                lent.append((day, os, ps))
+                continue
+            if paying:
+                copied = len(os) == 1 and mirrored(os[0]) and os[0].id in named
+                if settle(os, ps, day, True) or (not copied and (settle(os, ps, day, False) or (not soon(os, ps, day) and needed(os, ps, day, True)))):
+                    continue
+                if copied and says(ps[0]) == named[os[0].id]:
+                    echoes.add(os[0].id)
+                    continue
+                if len(os) + len(ps) == 2 and not names(os[0]):      # (nothing of it open: another payment of that amount beside it?)
+                    o = os[0]
+                    others = [p for n in sorted(range(-PAIR_DAYS, PAIR_DAYS + 1), key=abs) for p in paid.get((-_cents(o.amount), day + timedelta(days=n)), ()) if p.id not in taken and real(says(p))]
+                    p = next((p for p in others if settle([o], [p], day, False)), None)
+                    if p is not None:
+                        taken.discard(ps[0].id)
+                        taken.add(p.id)
+                        continue
+                waiting.append((os, ps))
+            for o in os:
+                if o.id in named and not outlay(named[o.id]):
+                    stands.add(o.id)
+                    if o.amount:
+                        its[o.id] = opened.add(named[o.id], _cents(o.amount), o)
+                        was_paid(its[o.id])
+        for day, os, ps in lent:
+            settle(os, ps, day, False) or settle(os, ps, day + timedelta(days=LATE_DAYS), True)
+
+        # 3. named, but nothing of it is open
+        again = []
+        waiting = [(os, ps) for os, ps in waiting if os[0].id not in back]
+        for os, ps in waiting:                           # as much is open, of whatever: a card's statement, a sum of some of it
+            day = os[0].booking_date
+            if needed(os, ps, day):
+                for o in os:
+                    undo(o)
+                continue
+            cents = sum(_cents(o.amount) for o in os)
+            owes = 0
+            for x in opened.all[cents > 0] if opened.total[("", cents > 0)] >= abs(cents) else ():
+                if x[2].booking_date > day or owes >= abs(cents):
+                    break
+                owes += abs(x[1])
+            if owes < abs(cents):
+                again.append((os, ps))
+                continue
+            for x in opened.covering("", cents, day):
+                cents = opened.close(x, cents)
+            for o in os:
+                undo(o)
+            back.update(t.id for t in os + ps)
+            if not other(ps[0]):
+                sides.append((ps[0], os[0]))
+        sides += [(p, o) for p, o, lst in loose if len(lst) == 1 and p is not None and not p.counter_iban]
+        waiting = again
+        for key in opened.of if waiting else ():
+            opened.of[key] = [x for x in opened.of[key] if x[1]]
+        for os, ps in waiting:                           # the bank's own payment, written on his account as well
+            o, p = os[0], ps[0]
+            if o.id in back or not by_hand(o) or len(os) + len(ps) != 2 or says(p) != named.get(o.id) or abs((o.booking_date - p.booking_date).days) > PAIR_DAYS or not usual(says(p), _cents(p.amount)):
+                continue
+            first = next((x for x in opened.all[o.amount > 0] if x[1]), None)
+            if first is None or first[2].booking_date > o.booking_date + timedelta(days=LATE_DAYS):
+                repeated.append((o, p, undo))
+
+        for x in (x for lst in opened.all.values() for x in lst):
+            if x[1] and x[1] == _cents(x[2].amount):
+                left[(x[0], x[1])].append(x[2])
+    for o, p, undo_ in repeated:
+        his = left.get((named[o.id], -_cents(o.amount))) or []       # (paid back on somebody else's account by mistake)
+        x = next((x for x in his if x.booking_date <= o.booking_date + timedelta(days=LATE_DAYS)), None)
+        undo_(o)
+        if x is None:
+            echoes.add(o.id)
+        else:
+            his.remove(x)
+            back.update((o.id, p.id))
+    for t in sorted(txs, key=lambda t: (t.booking_date, t.id)) if left else ():
         if t.id in back or roles.get(t.account_uuid) != "cash" or not t.category_path or not other(t):
             continue
-        n = next((n for n, (c, o) in enumerate(left) if c == norm_cat(t.category_path) and _cents(o.amount) == _cents(t.amount) and o.booking_date <= t.booking_date), None)
-        if n is not None:
-            left.pop(n)
+        his = left.get((norm_cat(t.category_path), _cents(t.amount))) or []
+        o = next((o for o in his if 0 <= (t.booking_date - o.booking_date).days <= OWED_DAYS), None)
+        if o is not None:
+            his.remove(o)
             back.add(t.id)
-    return stands, back, sides
+    return stands, back, sides, echoes
 
 
 def mirrored(t: Tx) -> bool:
@@ -2314,8 +2720,8 @@ def _as_cash_flow(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str
     key = json.dumps([getattr(ledger, "_kat_sig", None), len(ledger.txs), bid, [a.uuid for a in leaves], sorted(roles.items()), config.get("cashflow"),
                       config.get("companies"), config.get("account_mirrors"), area.get("kind"), area_form(area), sorted(objekte.items()),
                       (config.get("balance") or {}).get("history_source"),
-                      [[im.get("property_account"), im.get("area"), im.get("categories")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
-                      [[iv.get("categories"), iv.get("accounts"), iv.get("area")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
+                      [[im.get("property_account"), im.get("area"), im.get("categories"), im.get("loan_accounts"), im.get("name")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
+                      [[iv.get("categories"), iv.get("accounts"), iv.get("area"), iv.get("loans")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
                      sort_keys=True, default=str)
     kept = ledger.__dict__.setdefault("_cash_flows", {})
     if key in kept:
@@ -2572,12 +2978,31 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                                       and not value_change((below(said(cat), b) if b else said(cat)) or ""))
         return r
 
+    goes_memo: Dict[Tuple[str, bool], bool] = {}
+
+    def goes(cat: str, cents: int) -> bool:
+        """Whether money of a category goes this way: as most of it does, and as its name says -- in for income, out for a cost (one
+        repeated on another account comes to nothing: "Miete" is both, office supplies never bring anything in)."""
+        r = goes_memo.get((cat, cents > 0))
+        if r is None:
+            most = totals.get(cat, 0.0)
+            branch = property_branch(cat, objekte)
+            read = lambda way: position_of(cat, config, {cat: way}, company, form, branch or bool(property_branch(cat, side_by_side)))[0]
+            pos, turned = (read(1.0), read(-1.0))[::1 if cents > 0 else -1]
+            nothing = ("refunds", "other_income", "other_expenses")       # (what Kontor takes where the name says nothing of this way)
+            r = goes_memo[(cat, cents > 0)] = (abs(most) < 0.005 or (most > 0) == (cents > 0)) and (POS.get(pos) or ("",))[0] != ("expenses" if cents > 0 else "income") \
+                and (pos not in nothing or turned in nothing)
+        return r
+
     # what somebody else paid for you, on the account of what you owe him, and paying it back: a transfer, whatever its category
     ibans = ledger.own_ibans()
     elsewhere = lambda t: bool(t.counter_iban) and ibans.get(t.counter_iban) is not None and ibans[t.counter_iban] not in root_leaves
-    stands, settled, sides = paid_back([t for t in in_root if not own_booking(t) or mirrored(t)], roles,
+    partners_ = shareholder_ids(ledger)
+    stands, settled, sides, repeated = paid_back([t for t in in_root if not own_booking(t) or mirrored(t)], roles,
                                        shareholder_ids(ledger) & root_leaves if company else set(), real,
-                                lambda cat: bool(cat) and not is_transfer(cat) and place(cat)[0] == "advances", elsewhere)
+                                lambda cat: bool(cat) and not is_transfer(cat) and place(cat)[0] == "advances", elsewhere,
+                                lambda t: t.account_uuid not in partners_ and _is_cost(t, cost_words) and _lender_takes(t), goes, is_transfer,
+                                lambda t: ledger.accounts[t.account_uuid].offline, lambda t: ibans.get(t.counter_iban) or "" if t.counter_iban else "")
     in_root = [replace(t, category_path=SETTLED) if t.id in settled else t for t in in_root] if settled else in_root
     R.settled = settled
 
@@ -2816,7 +3241,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     # the other side of a payment, written in the asset's account with the payment's own category ("Ausschüttung" on the bank and,
     # as its value falls by it, on the participation): the payment counts, once -- there it is a change in value. Taken for income
     # of its own, the two undid each other: nothing was earned
-    echoes: Set[int] = set()
+    echoes: Set[int] = set(repeated)                     # (and on the account of a debt or a partner: paid_back)
     said_by: Dict[Tuple[str, int], List[Tx]] = defaultdict(list)
     for x in in_root:
         if x.category_path and (roles.get(x.account_uuid) == "cash" or x.id in stands):
@@ -3643,8 +4068,8 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
             tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, area_form(bereich), learned_sig, tuple(sorted(objekte.items())), props,
             json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors"),
                         # (a property's account takes its purchase, an investment's what goes under its branch: classify, obj_konto, inv_konto)
-                        [[im.get("category"), im.get("property_account"), im.get("area"), im.get("categories")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
-                        [[iv.get("categories"), iv.get("accounts"), iv.get("area")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
+                        [[im.get("category"), im.get("property_account"), im.get("area"), im.get("categories"), im.get("loan_accounts")] for im in config.get("real_estate") or [] if isinstance(im, dict)],
+                        [[iv.get("categories"), iv.get("accounts"), iv.get("area"), iv.get("loans")] for iv in config.get("investments") or [] if isinstance(iv, dict)]],
                        sort_keys=True, default=str))
     cache = ledger.__dict__.setdefault("_classify_cache", {})
     if ckey in cache:

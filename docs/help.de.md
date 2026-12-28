@@ -253,7 +253,7 @@ Drei Regeln genügen – für eine Immobilie wie für eine Firma oder ein Depot:
 | Hausgeld, Reparatur, Steuerberater | … › Kosten |
 | Darlehen: Auszahlung, Rate, Sondertilgung | Umbuchung |
 | Zinsen: vom Darlehenskonto abgebucht | keine nötig |
-| Zinsen: vom Bankkonto abgebucht | … › Zinsen – nie unter Kaufpreis, sonst zählen sie zur Anlage |
+| Zinsen: vom Bankkonto abgebucht | … › Zinsen – eine eigene Kategorie; direkt in „Kaufpreis“ gebucht, zählen sie zur Anlage |
 | Verkauf, Verkaufskosten | … › Verkauf, … › Verkaufskosten |
 
 Im Einzelnen:
@@ -608,7 +608,7 @@ Die Planung plant jede Position und die Kategorien darin; ein Budget aus MoneyMo
 | … › Kaufpreis & Investitionen – alles, was du hineinsteckst: Kaufpreis, Modernisierung, Ausbau (auch „… › Investitionen“ allein); … › Kaufnebenkosten (Notar, Grunderwerbsteuer, Makler darunter) – oder ebenfalls unter Kaufpreis & Investitionen. Die Namen erkennt Kontor | Sparen & Anlegen, auf das Konto der Anlage; Nebenkosten zählen zum Einstand |
 | … › Verkauf (Kaufpreis vom Käufer – oder unter Kaufpreis & Investitionen), … › Verkaufskosten (Makler, Notar – auch als … › Verkauf › Makler) | Investition: Verkauf bzw. Verkaufskosten der Anlage – nie Miete oder laufende Kosten |
 | … › Umsatzsteuer – unter dem Ast einer Immobilie; für eine Gesellschaft mit mehreren eine Kategorie außerhalb der Äste | Umsatzsteuer – unter dem Ast eine Zeile der Immobilie |
-| … › Zinsen, … › Tilgung – nur für ein Darlehen der Anlage ohne Konto in MoneyMoney; Zinsen nie unter Kaufpreis, dort zählen sie zur Anlage | Zinsen bzw. Tilgung |
+| … › Zinsen, … › Tilgung – nur für ein Darlehen der Anlage ohne Konto in MoneyMoney; Zinsen nie direkt in „Kaufpreis“, dort zählen sie zur Anlage | Zinsen bzw. Tilgung |
 | Umbuchung | Umbuchung – zwischen deinen Konten und Bereichen, auch Einlagen und Entnahmen |
 
 Jede Anlage – vermietete Immobilie wie Beteiligung – bekommt denselben Ast, darüber eine Gruppe nach Wahl (**Immobilien & Beteiligungen**, der Name der Gesellschaft): darunter je Zeile ihrer Rechnung eine Kategorie, damit unter [Investitionen](#investments) sauber steht, was hineinging, was es an Nebenkosten kostete und was zurückkam – wie bei einem Depot. Mindestens nötig ist der Ast selbst; eine Immobilie ohne Unterkategorien trennt Kontor am Vorzeichen in Miete und Kosten – eine Erstattung (Hausgeld-, Nebenkostenabrechnung) zählt dann aber als Miete. Nötig ist „Kaufpreis & Investitionen“, sobald Kauf oder Modernisierung über deine Konten liefen, beim Verkauf für den Erlös dieselbe Kategorie oder „Verkauf“ – sonst zählen sie als Miete und Kosten. Kauf- und Verkaufsnebenkosten dürfen mit hinein (zum Einstand bzw. unter Investitionen zählen sie so oder so); eigene Kategorien zeigen sie nur getrennt. Welcher Ast zu welcher Anlage gehört, legst du selbst fest – auf der Seite der Anlage; Kontor ordnet nichts am Namen zu. Eine Firma hat eigene Konten (in Kontor ein eigener Bereich); bei dir kommen von ihr nur Ausschüttungen (Kapitalerträge) oder Entnahmen an.

@@ -3210,17 +3210,21 @@ class App:
         threading.Thread(target=work, name="kontor-cache-save", daemon=True).start()
         return True
 
-    def take_categories(self, cats: list) -> bool:
+    def take_categories(self, cats: list, read: Optional[Ledger] = None) -> bool:
         """MoneyMoney's categories as just read. True when the tree changed (one added, deleted, renamed, moved): the list the
         next read compares with is stored -- also when nothing else changed -- and what you set for a category follows it.
         The new tree counts only once the settings that follow it are saved: a save that fails leaves the tree as it was, so
-        the next read sees the change again and follows it then."""
+        the next read sees the change again and follows it then.
+        read: the transactions read with it, not taken over yet (self.ledger still has the old names: what each category was for is
+        seen there -- one it does not have, as after a restart or a list of categories that came late, by its new name)."""
         old = self.categories_raw
         if category_tree(old) == category_tree(cats):
             self.categories_raw = cats
             return False
         with RULES_LOCK:                                 # (settings a page saves meanwhile keep what is followed here)
-            cfg = follow_categories(self.config, old, cats, booked_sides(self.ledger, self.config))
+            now, was = booked_sides(read, self.config), booked_sides(self.ledger, self.config)
+            sides = {**{p: now[q] for p, q in category_moves(old, cats).items() if q in now}, **was}
+            cfg = follow_categories(self.config, old, cats, sides)
             if cfg is not None:
                 self.save_config(cfg)
                 log.info("Categories changed in MoneyMoney: settings followed")
@@ -4683,7 +4687,7 @@ class App:
                            full=True if moved else (self.full_read_due() if full is None else full))
             log.info("MoneyMoney read (%.1f s)", time.time() - t0)
             if cats is not None:                      # taken over only now: had the read failed, the next one sees the change again
-                self.take_categories(cats)
+                self.take_categories(cats, ledger)
             step("save")
             self.set_ledger(ledger, reuse=True)
             self.categories_since(t0)
@@ -4733,6 +4737,12 @@ class App:
                 self.umsaetze = ums
                 self.tx_lists.clear()                    # (as above)
                 self._quick_tx = self._quick_rec = None
+            failed = None
+            if cats:                                      # (before the new state: what a renamed category was for stands in the old one)
+                try:
+                    self.take_categories(cats, ledger)
+                except Exception as e:                    # not saved: the new state counts all the same (a quick read later would
+                    failed = e                            # keep the old names of older bookings), the names are followed next time
             if ledger is not None:
                 held = self.ledger
                 self.set_ledger(ledger, reuse=res.get("status") == "unchanged")
@@ -4741,8 +4751,8 @@ class App:
                     # as at the last sync, but not what Kontor held (a category it entered, taken back by hand there): the figures follow
                     self.request_rebuild("MoneyMoney differs from what Kontor held", rules=write)
                 self._baseline(ledger)
-            if cats:
-                self.take_categories(cats)
+            if failed is not None:
+                raise failed
             if res.get("status") in ("ok", "error") and with_report:
                 self.request_rebuild("after approval" if approve is not None else "after sync", rules=write)   # the figures follow
             elif res.get("status") == "unchanged" and with_report and write:

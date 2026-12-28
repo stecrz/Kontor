@@ -901,6 +901,56 @@ class EnteredByHand(C.Reconciles):
             with self.subTest(seed=seed), F.case(seed):
                 self.check(random.Random(seed))
 
+    # texts of a price that hold a word of building work or of a street; of a sale; of building work, and what else may stand by hand
+    PRICES = ("Wohnung Bad Musterstadt", "Grund und Boden Parkweg", "Muster Bau GmbH Wohnung 12", "Neubau Parkweg 4", "Dachgeschosswohnung Parkweg", "Wohnung Malerweg 5",
+              "Haus Schreinerstr. 7", "Überweisung", "Wohnung Fliesenallee")
+    SALES = ("Verkaufserlös Wohnung Bad Musterstadt", "Notar Muster Auskehrung Verkaufserlös", "Verkauf Malerweg 5", "Käufer Fensterbau Muster", "Fensterbau Muster zahlt")
+    ROOF = ("Dachsanierung", "Umbau Elektro", "Neue Heizung", "Notar Beispiel", "Grunderwerbsteuer")
+
+    def test_random_words_by_hand(self):
+        """Money into and out of the property's account whose text alone says what it was: a word that a price or a sale may hold as
+        well never makes it building work without a question; an asset by hand never swallows a payment for something else."""
+        from depreciation import build, settings
+        for seed in F.fuzz_seeds("Register: words of a payment"):
+            rnd = random.Random(seed)
+            price, back, small = (round(rnd.uniform(a, b), 2) for a, b in ((60000, 400000), (200000, 900000), (800, 9000)))
+            row = lambda i, day, amount, text, first=False: {"id": i, "date": day, "amount": amount, "path": "V / P / → K", "rel": "", "purchase": "into", "text": report.fold_text(text),
+                                                              "text_shown": text, "name": "x", "rate": 0, "deduct": False, "area": "m", "first": first, "ask": False}
+            text, sold, roof = rnd.choice(self.PRICES), rnd.choice(self.SALES), rnd.choice(self.ROOF)
+            with self.subTest(seed=seed, text=text, sold=sold, roof=roof), F.case(seed):
+                raw = {"completed": 1990, "share": 80, "from": "2023-01"}
+                read = lambda rows, **more: build(settings(dict(raw, **more)), None, rows, range(2023, 2027))
+                kinds = lambda reg: {b["id"]: (b["parts"][0]["kind"], bool(b["unclear"])) for b in reg["bookings"]}
+                bought = row(1, "2023-01-10", -price, text, True)
+                got = read([bought, row(2, "2025-06-01", back, sold)])
+                self.assertEqual(kinds(got)[1], ("price", False))
+                self.assertAlmostEqual(got["land"], price * 0.2, 1)
+                self.assertEqual(kinds(got)[2][0], "sale")
+                self.assertTrue(kinds(got)[2][1] or any(w in report.fold_text(sold) for w in ("verkauf", "kaeufer")))       # (only a payment that says so is taken for it without a question)
+                # a second instalment with such a text: asked about, whatever it is taken for
+                later = kinds(read([bought, row(2, "2023-05-10", -small, rnd.choice(self.PRICES))]))
+                self.assertTrue(later[2][1], later)
+                # sold for a little, or given for building work: never the end of the property
+                part = kinds(read([bought, row(2, "2024-02-10", round(price * rnd.uniform(0.001, 0.09), 2), rnd.choice(("Verkauf alte Heizung", "Verkauf Möbel", "Baustoffe Verkauf Reste", "Makler Verkauf")))]))
+                self.assertTrue(part[2][0] != "sale" and part[2][1], part)
+                given = kinds(read([bought, row(2, "2024-02-10", price * 0.8, rnd.choice(("KfW Zuschuss Sanierung", "BAFA Förderung Heizung", "Versicherung Dachschaden")))]))
+                self.assertEqual(given[2][0], "building")
+                # an architect before the purchase: what was paid later, and more, is the price
+                early = kinds(read([row(1, "2023-01-10", -small, "Architekt Muster Begehung", True), row(2, "2023-02-28", -price, "Eheleute Beispiel")]))
+                self.assertEqual((early[1], early[2][0]), (("building", True), "price"))
+                # a builder's instalment names the trade: asked
+                self.assertTrue(kinds(read([row(1, "2023-01-10", -price, "Kaufpreis Rate 1", True), row(2, "2023-06-10", -small, "Rate 3 Fenster Heizung Sanitär")]))[2][1])
+                # the price by hand, paid to whomever: once
+                once = read([row(1, "2023-01-10", -price, rnd.choice(("Notar Muster UR-Nr. 12/2023", "Haus Maler Muster", "Überweisung")), True)], items=[{"id": "h", "kind": "price", "month": "2023-01", "amount": price, "name": "Kauf"}])
+                self.assertAlmostEqual(once["land"], price * 0.2, 1)
+                # a kitchen by hand beside a payment of the very amount: once where the payment says so or nothing, else both, and asked
+                kitchen = [{"id": "h", "kind": "inventory", "month": "2023-06", "amount": small, "name": "Küche"}]
+                for said, once in ((rnd.choice(("Küche Muster", "Überweisung", "Einbauküche Rate", "Schreiner Muster", "Tischlerei Muster Einbauschränke")), True), (roof, False)):
+                    reg = read([bought, row(2, "2023-09-01", -small, said)], items=kitchen)
+                    plain = read([bought] + ([] if once else [row(2, "2023-09-01", -small, said)]))
+                    self.assertAlmostEqual(reg["building"]["cost"], plain["building"]["cost"], 2, said)
+                    self.assertEqual({h["kind"] for h in reg["hints"]} & {"hand_same", "unclear"}, {"hand_same"} if once else {"unclear"}, said)
+
 
 def mixed(rnd):
     """A style with every way drawn by itself -- as a person might who writes each payment as it comes."""
@@ -951,6 +1001,71 @@ class AnyName(Notations):
                 case = called(life(kind, area, style, rnd, sold=rnd.random() < 0.4), rnd, layout)
                 case.follow = True
                 self.check(case)
+
+    def test_random_service_renaming(self):
+        """The same through Kontor itself: read by a sync or by "check", the list of categories read late or first after a restart -- what
+        the category was for is known from the bookings before."""
+        import copy
+        import shutil
+        import tempfile
+        import test_e2e as E
+        B = E.MockBridge
+        for seed in F.fuzz_seeds("Renamed, by the service", "KONTOR_SERVICE_SEEDS", 3, []):
+            rnd = random.Random(seed)
+            how, late, restart = rnd.choice(("sync", "sync", "check")), rnd.random() < 0.3, rnd.random() < 0.3
+            old_ones = rnd.random() < 0.5                    # (older than what a quick read takes)
+            old, new = rnd.choice(("Kaufpreis", "Hausgeld", "Modernisierung", "Kaufnebenkosten")), rnd.choice(("Topf 7", "Miete alt", "Zinsen 3"))
+            with self.subTest(seed=seed, how=how, late=late, restart=restart, old=old, new=new), F.case(seed):
+                d = tempfile.mkdtemp(prefix="kontor-names-")
+                cats, export, today = list(B.CATS), B.export_categories, (core.date, service.date)
+                try:
+                    cfg = E.config_for_test(os.path.join(d, "B"))
+                    cfg["real_estate"] = [{"id": "pw", "name": "Bahnweg", "area": F.uid("ga"), "category": "Objekte\\Bahnweg"}]
+                    st = E.new_store(d)
+                    st.save("config.json", cfg)
+                    E.reset_mock()
+                    E.patch_today()
+                    tree = lambda name: [("Objekte", 0, True, {}), ("Bahnweg", 1, True, {}), (name, 2, False, {"uuid": "U-1"})]
+                    B.extra_cats = tree(old)
+                    B.state["txs"] += [F.tx("ga.kk", E.TODAY - timedelta(days=(20 + k, 200 + k)[old_ones]), -round(rnd.uniform(100, 40000), 2), "Max Muster", "", "Objekte\\Bahnweg\\" + old) for k in range(3)]
+                    app = E.App(st, d, bridge_factory=B)
+                    app.do_run(False, True)
+
+                    def lines():
+                        app.rebuild_report(wait=True)
+                        return {k: v["total"] for k, v in next(i for i in st.load("dataset.json")["investments"] if i["name"] == "Bahnweg")["lines"].items() if v.get("total")}
+                    was = lines()
+                    self.assertTrue(was)
+                    B.extra_cats = tree(new)
+                    for t in B.state["txs"]:
+                        if t.get("categoryPath") == "Objekte\\Bahnweg\\" + old:
+                            t["categoryPath"], t["category"] = "Objekte\\Bahnweg\\" + new, new
+                    if restart:
+                        app = E.App(st, d, bridge_factory=B)
+                        app.categories_raw = copy.deepcopy(st.load("state.json")["categories_raw"])
+                    read = lambda: app.do_run(False, True) if how == "sync" else app.refresh_ledger()
+                    if how == "sync" and rnd.random() < 0.4:              # (the settings cannot be saved once)
+                        save = app.save_config
+
+                        def full(*a, **k):
+                            app.save_config = save
+                            raise OSError(28, "No space left on device")
+                        app.save_config = full
+                        read()
+                        app.save_config = save
+                    if late:                             # (the bookings came, their categories did not)
+                        def none(b):
+                            raise core.MoneyMoneyError("locked")
+                        B.export_categories = none
+                        read()
+                        B.export_categories = export
+                    read()
+                    self.assertEqual(lines(), was)
+                    self.assertEqual(app.config["cashflow"].get("names"), {"Objekte / Bahnweg / " + new: old})
+                finally:
+                    B.CATS, B.extra_cats, B.export_categories = cats, [], export
+                    core.date, service.date = today
+                    shutil.rmtree(d, ignore_errors=True)
 
 
 # --- paid (or collected) for you by somebody else: a partner for the company, a lender, your parents ------------------------
@@ -1025,6 +1140,246 @@ class PaidForYou(Notations):
                 case = called(advanced(life(kind, area, style, rnd, sold=rnd.random() < 0.4), rnd), rnd, rnd.choice(("below", "flat", "spread")))
                 case.follow = rnd.random() < 0.5
                 self.check(case)
+
+
+class RefundsInEveryWay(unittest.TestCase):
+    """What a partner paid for the company and got back, beside what the company paid itself: each cost counts once, on the day it was
+    paid -- however late, early or together the refund is booked; what a mirror repeats and what the lender charges stay what they are."""
+    CATS = ("Verwaltung\\Hausverwaltung", "Bürobedarf", "Beratung\\Steuerberatung", "Reisekosten")
+    ANY = ("Büro", "Kosten", "Bankgebühren", "Sonstiges", "Versicherungen", "Finanzierung\\Kosten", "Betriebsausgaben")
+
+    HOME = ("Haushalt\\Lebensmittel", "Kleidung", "Gesundheit\\Apotheke", "Freizeit\\Restaurant", "Reisen")
+    CARD = {"card": ("Kreditkarte Muster", "Privat", "liabilities", "DE19", "bank"), "bro": ("Konto Bruder", "Privat", "liabilities", None, "offline")}
+
+    def at_home(self, txs):
+        """What Privat spent and earned in the cash flow."""
+        with mock.patch.dict(C.ACCOUNTS, self.CARD):
+            led = C.make_ledger(txs)
+            cfg = core.merged_config({"balance": {"roles": {v[0]: v[2] for v in C.ACCOUNTS.values()}}})
+        area = next(b for b in core.bereiche_for(led, cfg) if b["name"] == "Privat")
+        ds = report.build_dataset(led, cfg, {}, TODAY, area, report.account_roles(led, cfg))
+        return round(sum(sum(z["amounts"].values()) for s in ds["cashflow"]["sections"] if s["name"] in ("income", "expenses") for z in s["rows"]), 2)
+
+    def test_a_card_and_a_brother(self):
+        D, L, P = date, self.HOME[0], self.HOME[2]
+        card, giro, bro, tg = ((lambda key: lambda i, day, a, cat=None, **x: (i, key, day, a, dict({"cat": cat} if cat else {}, **x)))(k) for k in ("card", "giro", "bro", "tg"))
+        bought = [card(1, D(2025, 2, 3), -30, L), card(2, D(2025, 2, 10), -50, P)]
+        for name in ("Kreditkarte", "Kreditkartenabrechnung", "Rückzahlung", "Sonstiges"):       # (a category of its own for the statement)
+            for there in (name, T, None):
+                for paid in (80, 60):
+                    with self.subTest(name=name, there=there, paid=paid):
+                        self.assertEqual(self.at_home(bought + [giro(3, D(2025, 3, 1), -paid, name), card(4, D(2025, 3, 1), paid, there)]), -80)
+        for gap in range(4):                             # savings of the same amount beside it, named by their IBAN
+            for there in (T, None):
+                with self.subTest(gap=gap, there=there):
+                    day = D(2025, 2, 10) + timedelta(days=gap)
+                    self.assertEqual(self.at_home([bro(1, D(2025, 1, 20), -20, P), giro(2, D(2025, 2, 10), -20, P), bro(3, D(2025, 2, 10), 20, there),
+                                                   giro(4, day, -20, T, iban="DE12"), tg(5, day, 20, T, iban="DE11")]), -20)
+        for gap in (0, 1, 3, 4, 7, 8):                   # a shop's credit on the card beside savings of that amount
+            with self.subTest(credit=gap):
+                self.assertEqual(self.at_home([card(1, D(2025, 8, 1), -120, P), giro(2, D(2025, 8, 19), -100, T, iban="DE12"), tg(3, D(2025, 8, 19), 100, T, iban="DE11"),
+                                               card(4, D(2025, 8, 19) + timedelta(days=gap), 100, P)]), -20)
+        with mock.patch.dict(C.ACCOUNTS, {"sis": ("Konto Schwester", "Privat", "liabilities", None, "offline")}):       # (paid back on the wrong account)
+            self.assertEqual(self.at_home([bro(1, D(2025, 1, 20), -60, P), giro(2, D(2025, 2, 10), -60, P), (3, "sis", D(2025, 2, 10), 60, {"cat": P})]), -60)
+        for text in ("Bearbeitungsgebühr Führerschein", "Versandgebühr Powerbank", "Pachtzins Kleingarten", "Buchungsgebühr Flug, zinsfrei", "Mahngebühr Sparkassenplatz 3"):
+            self.assertEqual(self.at_home([bro(1, D(2025, 1, 20), -60, "Freizeit", purpose=text)]), -60, text)
+
+    def test_random_card_at_home(self):
+        """A year at home: the card's statement in one sum under whatever it is called, a brother who pays and gets it back, savings,
+        credits, own payments -- every amount its own: spent is what was bought, once."""
+        for seed in F.fuzz_seeds("A card and a brother"):
+            rnd = random.Random(seed)
+            name, there = rnd.choice(((T, T), (T, None), ("Kreditkarte", "Kreditkarte"), ("Kreditkarte", T), ("Kreditkarte", None), ("Rückzahlung", "Rückzahlung")))
+            with self.subTest(seed=seed, name=name, there=there), F.case(seed):
+                txs, truth, used = [], [], set()
+
+                def new(low, high):
+                    while True:
+                        a = round(rnd.uniform(low, high), 2)
+                        if a not in used and not used.add(a):
+                            return a
+
+                def add(key, day, amount, cat, spent=False, **more):
+                    txs.append((len(txs) + 1, key, day, round(amount, 2), dict({"cat": cat} if cat else {}, **more)))
+                    if spent:
+                        truth.append(amount)
+                for m in range(1, 13):
+                    total = 0.0
+                    for _ in range(rnd.randint(1, 5)):
+                        a = new(3, 400) * (-1 if rnd.random() < 0.9 else 0.1)
+                        a = round(a, 2)
+                        add("card", date(2025, m, rnd.randint(1, 28)), a, rnd.choice(self.HOME), True)
+                        total += a
+                    paid = date(2025, m, 28) + timedelta(days=rnd.randint(3, 6))
+                    if total < 0:
+                        add("giro", paid, total, name)
+                        add("card", paid + timedelta(days=rnd.randint(0, 2)), -total, there)
+                    if rnd.random() < 0.5:
+                        a, c, day, back = new(5, 900), rnd.choice(self.HOME), date(2025, m, rnd.randint(1, 28)), rnd.choice(("same", T, None))
+                        add("bro", day, -a, c, True)
+                        if rnd.random() < 0.8:
+                            day += timedelta(days=rnd.randint(1, 50))
+                            add("giro", day, -a, c)
+                            add("bro", day + timedelta(days=rnd.randint(0, 3)), a, c if back == "same" else back)
+                    if rnd.random() < 0.6:
+                        a, day = new(10, 2000), date(2025, m, rnd.randint(1, 28))
+                        add("giro", day, -a, T, iban="DE12")
+                        add("tg", day + timedelta(days=rnd.randint(0, 2)), a, T, iban="DE11")
+                    for _ in range(rnd.randint(0, 3)):
+                        add("giro", date(2025, m, rnd.randint(1, 28)), -new(5, 900), rnd.choice(self.HOME), True)
+                self.assertAlmostEqual(self.at_home(txs), sum(truth), 2)
+
+    def read(self, txs, form="corporation"):
+        with mock.patch.dict(C.ACCOUNTS, MORE):
+            led = C.make_ledger(txs)
+            cfg = core.merged_config({"balance": {"roles": {v[0]: v[2] for v in C.ACCOUNTS.values()}}, "areas": C.LegalForms.areas(form)})
+        roles = report.account_roles(led, cfg)
+        area = next(b for b in core.bereiche_for(led, cfg) if b["name"] == "Muster GbR")
+        rows = tax.area_rows(led, cfg, area, roles)[0]
+        costs, interest = defaultdict(float), 0.0
+        for t, what, path in rows:
+            if what == "cat" and "mbuchung" not in path:
+                costs[(path, t.booking_date.year)] += t.amount
+            interest += t.amount if what == "interest" else 0
+        ret = vat.build_vat(rows, 2025, {"mode": "quarterly", "basis": "ist", "extension": False}, vat.rates(cfg), {}, {}, TODAY, {})
+        ds = report.build_dataset(led, cfg, {}, TODAY, area, roles)["cashflow"]["sections"]
+        flow = {s["name"]: round(sum(sum(z["amounts"].values()) for z in s["rows"]), 2) for s in ds}
+        return {k: round(v, 2) for k, v in costs.items() if round(v, 2)}, round(interest, 2), sum(p["exact"]["66"] for p in ret["periods"]), flow
+
+    def check(self, txs, truth, interest=0.0):
+        costs, charged, vat_in, flow = self.read(txs)
+        self.assertEqual(costs, {(report.norm_cat(c), y): round(a, 2) for (c, y), a in truth.items() if round(a, 2)})
+        self.assertAlmostEqual(charged, interest, 2)
+        self.assertAlmostEqual(flow.get("income", 0) + flow.get("expenses", 0), sum(truth.values()), 2)
+        self.assertAlmostEqual(vat_in, sum(-a + a / 1.19 for (_, y), a in truth.items() if y == 2025), delta=0.35)
+
+    def test_what_was_counted_twice_or_never(self):
+        D, A, B = date, *self.CATS[:2]
+        pay, his = (lambda i, day, a, cat=None, **x: (i, "kk", day, a, dict({"cat": cat} if cat else {}, **x))), (lambda i, day, a, cat=None, **x: (i, "kap", day, a, dict({"cat": cat} if cat else {}, **x)))
+        own = {"iban": "DE11", "name": "Max Muster"}
+        for what, txs, truth in (
+                ("booked on his account five days after", [his(1, D(2025, 1, 10), -119, A), pay(2, D(2025, 2, 10), -119, A), his(3, D(2025, 2, 15), 119)], {(A, 2025): -119}),
+                ("what he paid booked after he got it back", [his(1, D(2025, 2, 20), -119, A), pay(2, D(2025, 2, 10), -119, A), his(3, D(2025, 2, 10), 119)], {(A, 2025): -119}),
+                ("two at once, the bank names one", [his(1, D(2025, 1, 10), -119, A), his(4, D(2025, 1, 11), -50, B), pay(2, D(2025, 2, 10), -169, A), his(3, D(2025, 2, 10), 169)], {(A, 2025): -119, (B, 2025): -50}),
+                ("two at once as a transfer, then a payment of its own", [his(1, D(2025, 1, 10), -119, A), his(4, D(2025, 1, 12), -81, B), pay(5, D(2025, 2, 1), -200, T), his(6, D(2025, 2, 1), 200, T),
+                                                                         pay(2, D(2025, 9, 10), -119, A, **own)], {(A, 2025): -238, (B, 2025): -81}),
+                ("never paid back, long after a payment of its own", [his(1, D(2024, 1, 10), -119, A), pay(2, D(2025, 9, 10), -119, A, **own)], {(A, 2024): -119, (A, 2025): -119}),
+                ("the bank's payment repeated on his account", [pay(1, D(2025, 3, 3), -595, B), his(2, D(2025, 3, 3), 595, B)], {(B, 2025): -595}),
+                ("... by Kontor's own mirror", [pay(1, D(2025, 3, 3), -595, B), his(2, D(2025, 3, 3), 595, B, purpose="Miete #kontor-gk-1")], {(B, 2025): -595}),
+                ("a withdrawal beside it is none of it", [his(1, D(2025, 1, 10), -100, A), pay(2, D(2025, 2, 5), -100, A), his(3, D(2025, 2, 11), 100, T), pay(4, D(2025, 2, 11), -100, T)], {(A, 2025): -200}),
+                ("on the same day, paying back first", [his(1, D(2025, 3, 3), 119, A), his(2, D(2025, 3, 3), -119, A), pay(3, D(2025, 3, 3), -119, A)], {(A, 2025): -119}),
+                ("the supplier pays the bank back", [his(1, D(2025, 1, 10), -595, B), pay(2, D(2025, 1, 14), 595, B)], {}),
+                ("... on the same day", [his(1, D(2025, 1, 10), -595, B), pay(2, D(2025, 1, 10), 595, B)], {}),
+                ("the supplier pays him back", [pay(1, D(2025, 2, 3), -595, B), his(2, D(2025, 2, 8), 595, B)], {}),
+                ("a withdrawal of the amount before it is paid back", [his(1, D(2025, 1, 10), -500, A), pay(2, D(2025, 2, 1), -500, T), his(3, D(2025, 2, 1), 500, T), pay(4, D(2025, 2, 15), -500, A), his(5, D(2025, 2, 15), 500, A)], {(A, 2025): -500}),
+                ("two halves, booked after both", [his(1, D(2025, 2, 20), -200, A), pay(2, D(2025, 2, 8), -100, A), his(3, D(2025, 2, 8), 100, A), pay(4, D(2025, 2, 9), -100, A), his(5, D(2025, 2, 9), 100, A)], {(A, 2025): -200}),
+                ("one sum, both booked after it", [his(1, D(2025, 2, 20), -119, A), his(4, D(2025, 2, 20), -50, A), pay(2, D(2025, 2, 8), -169, A), his(3, D(2025, 2, 8), 169, A)], {(A, 2025): -169}),
+                ("one sum beside what stays open", [his(1, D(2025, 1, 10), -119, A), his(2, D(2025, 1, 12), -50, B), his(3, D(2025, 2, 2), -30, "Reisekosten"), pay(4, D(2025, 2, 5), -169, A), his(5, D(2025, 2, 5), 169)],
+                 {(A, 2025): -119, (B, 2025): -50, ("Reisekosten", 2025): -30}),
+                ("a bill and a withdrawal on one day", [his(1, D(2025, 1, 10), -500, A), pay(2, D(2025, 2, 1), -500, A), pay(3, D(2025, 2, 1), -500, T), his(4, D(2025, 2, 1), 500, T)], {(A, 2025): -1000}),
+                ("the bank pays each, one sum on his account", [his(1, D(2025, 1, 10), -119, A), his(2, D(2025, 1, 12), -50, B), pay(3, D(2025, 2, 5), -119, A), pay(4, D(2025, 2, 5), -50, B), his(5, D(2025, 2, 5), 169, T)], {(A, 2025): -119, (B, 2025): -50}),
+                ("the bank pays one sum, each on his account", [his(1, D(2025, 1, 10), -119, A), his(2, D(2025, 1, 12), -50, B), pay(3, D(2025, 2, 5), -169, T), his(4, D(2025, 2, 5), 119, A), his(5, D(2025, 2, 5), 50, B)], {(A, 2025): -119, (B, 2025): -50}),
+                ("Kontor's mirror beside an open one", [his(1, D(2025, 1, 10), -600, B), pay(2, D(2025, 2, 3), -595, B), his(3, D(2025, 2, 3), 595, B, purpose="Miete #kontor-gk-2")], {(B, 2025): -1195})):
+            with self.subTest(what):
+                self.check(txs, truth)
+        for cat in self.ANY:                             # (the bank's own booking on its loan)
+            with self.subTest(cat):
+                self.check([(1, "gd", D(2025, 1, 31), -1190, {"cat": cat, "purpose": "Sollzinsen Januar"})], {}, -1190)
+        for text, his_own in (("Gebühr Sparkasse Musterstadt", True), ("Avalprovision", True), ("Kontoführungsgebühr", True), ("Eintrittsgebühr, Kreditkarte", False), ("Gebühr Parkbank Stadtpark", False), ("Anmeldegebühr Datenbankkurs", False)):
+            self.assertEqual(bool(report._lender_takes(C.make_ledger([(1, "gd", D(2025, 1, 31), -80, {"cat": "Sonstiges", "purpose": text})]).txs[0])), his_own, text)
+        # a fee the lender paid for you is no charge of his
+        self.check([(1, "gd", D(2025, 1, 31), -119, {"cat": self.CATS[0], "purpose": "Gebühr Hausmeister"})], {(self.CATS[0], 2025): -119})
+
+    def test_random_refunds_all_at_once(self):
+        """One after the other without a pause, between two partners: whatever overlaps -- reports of several months, the same amount
+        again, withdrawals and deposits, a supplier's credit -- each cost once."""
+        KINDS = ("report", "report", "single", "same_day", "parts", "each", "each_there", "withdrawal", "deposit", "own", "monthly", "open", "credit")
+        for seed in F.fuzz_seeds("Refunds, overlapping"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed), mock.patch.dict(C.ACCOUNTS, {"kap2": ("Kapitalkonto Beta", "Muster GbR", "liabilities", None, "offline")}):
+                there, monthly, txs, truth, kinds = rnd.choice(("same", T, None)), rnd.choice((100.0, 250.0, round(rnd.uniform(50, 900), 2))), [], defaultdict(float), []
+                new = lambda: monthly if rnd.random() < 0.25 else round(rnd.uniform(5, 1500), 2)
+
+                def add(key, day, amount, cat, cost=False):
+                    txs.append((len(txs) + 1, key, day, round(amount, 2), dict({"purpose": "", "name": "Muster"}, **({"cat": cat} if cat else {}))))
+                    if cost:
+                        truth[(cat, day.year)] += amount
+                for m in range(14):
+                    day, who, kind, c, a = date(2024, 1, 3) + timedelta(days=30 * m + rnd.randint(0, 9)), rnd.choice(("kap", "kap", "kap2")), rnd.choice(KINDS), rnd.choice(self.CATS), new()
+                    kinds.append(kind)
+                    says = lambda cat: cat if there == "same" else there
+                    paid = day + timedelta(days=rnd.randint(1, 38))
+                    if kind in ("report", "each", "each_there"):
+                        some = [(rnd.choice(self.CATS), new()) for _ in range(rnd.randint(2, 4) if kind == "report" else 2)]
+                        paid += timedelta(days=8)
+                        for i, (c, a) in enumerate(some):
+                            add(who, day + timedelta(days=2 * i), -a, c, True)
+                        total, named = sum(a for _, a in some), rnd.choice((T, some[0][0]))
+                        for key, sign, cat, apart in (("kk", -1, named, kind == "each"), (who, 1, T if kind == "each" else says(named), kind == "each_there")):
+                            for c, a in some if apart else [(cat, total)]:
+                                add(key, paid, sign * a, c)
+                    elif kind in ("single", "same_day"):
+                        paid = day if kind == "same_day" else paid
+                        for k in rnd.sample(range(3), 3):          # (which one is booked first, nobody knows)
+                            add(*((who, day, -a, c, True), ("kk", paid, -a, c), (who, paid + timedelta(days=0 if kind == "same_day" else rnd.randint(0, 3)), a, says(c)))[k])
+                    elif kind == "parts":
+                        half = round(a * rnd.choice((0.5, 0.3)), 2)
+                        add(who, day, -a, c, True)
+                        for k, x in enumerate((half, round(a - half, 2))):
+                            add("kk", day + timedelta(days=20 * k + 20), -x, c)
+                            add(who, day + timedelta(days=20 * k + 20), x, says(c))
+                    elif kind in ("withdrawal", "deposit"):
+                        a, cat = a if kind == "withdrawal" else -a, rnd.choice((T, "Gesellschafter\\Entnahmen"))
+                        add("kk", day, -a, cat)
+                        add(who, day + timedelta(days=rnd.randint(0, 2)), a, cat)
+                    elif kind == "credit":
+                        add(who, day, -a, c, True)
+                        add("kk", day + timedelta(days=rnd.randint(4, 14)), a, c, True)
+                    else:
+                        add("kk" if kind != "open" else who, day, -(monthly if kind == "monthly" else a), self.CATS[0] if kind == "monthly" else c, True)
+                flow = self.read(txs)[3]
+                self.assertAlmostEqual(flow.get("income", 0) + flow.get("expenses", 0), sum(truth.values()), 2, kinds)
+
+    def test_random_refunds_in_every_way(self):
+        for seed in F.fuzz_seeds("Refunds in every way"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                txs, truth, n, interest = [], defaultdict(float), 0, 0.0
+
+                def add(key, day, amount, cat=None, text=""):
+                    nonlocal n
+                    n += 1
+                    txs.append((n, key, day, round(amount, 2), dict({"purpose": text, "name": "Muster"}, **({"cat": cat} if cat else {}))))
+
+                def cost(key, day, amount, cat, text=""):
+                    add(key, day, -amount, cat, text)
+                    truth[(cat, day.year)] -= amount
+                day, monthly = date(2024, 1, 5), round(rnd.uniform(20, 900), 2)
+                while day < date(2025, 11, 1):
+                    new = lambda: monthly if rnd.random() < 0.3 else round(rnd.uniform(5, 3000), 2)
+                    some = [(rnd.choice(self.CATS), new()) for _ in range(rnd.choice((1, 1, 2, 3)))]
+                    way = rnd.choice(("one", "late", "all", "transfer", "bank", "mirror"))
+                    if way in ("bank", "mirror"):        # (paid by the company itself -- repeated on his account, in a category of its own)
+                        c, a = ("Raumkosten", new()) if way == "mirror" else some[0]
+                        cost("kk", day, a, c)
+                        if way == "mirror":
+                            add("kap", day + timedelta(days=rnd.randint(0, 3)), a, c, rnd.choice(("", "#kontor-gk-9", "#kontor-gb-9")))
+                    else:
+                        if way in ("one", "late"):
+                            some = some[:1]
+                        total = round(sum(a for _, a in some), 2)
+                        paid = day + timedelta(days=rnd.randint(8, 40))
+                        for k, (c, a) in enumerate(some):
+                            cost("kap", paid + timedelta(days=rnd.randint(1, 20)) if way == "late" else day + timedelta(days=k), a, c)
+                        cat = T if way == "transfer" else some[0][0]
+                        add("kk", paid, -total, cat, "Erstattung")
+                        add("kap", paid + timedelta(days=rnd.randint(0, 3 if way == "transfer" else 6)), total, rnd.choice((None, T, cat)), "Erstattung")
+                    if rnd.random() < 0.3:
+                        a = new()
+                        add("gd", day, -a, rnd.choice(self.ANY), rnd.choice(("Sollzinsen", "Zinsen Darlehen", "Bereitstellungszinsen")))
+                        interest -= a
+                    day += timedelta(days=rnd.randint(55, 80))
+                self.check(txs, truth, interest)
 
 
 # --- saving into what MoneyMoney shows no bookings of: a depot, a pension kept as one -------------------------------------
@@ -1382,6 +1737,36 @@ class TwoHouses(unittest.TestCase):
             with self.subTest(seed=seed, layout=layout, follow=follow, partner=partner), F.case(seed):
                 paid, rates = self.draw(rnd)
                 self.check(paid, rates, *self.world(paid, rates, rnd, layout, follow and bool(layout), partner))
+
+    def test_random_position_says_no_vat(self):
+        """A position of the cash flow chosen for a category, or a folder above it, says nothing about VAT: Kontor's proposal is the one
+        its name has without it -- no input tax from interest, a deposit, the tax office."""
+        spent = [p for p, x in report.POS.items() if x[0] in ("income", "expenses") and p != "vat"]
+        names = ("Kreditzinsen", "Zinserträge", "Mietkaution", "Darlehensrate", "Immobilienkauf", "Dividenden", "Steuern\\Umsatzsteuer", "Versicherung", "Bürobedarf", "Wasser", "Beratung", "Grundsteuer", "Darlehen Tilgung")
+        for seed in F.fuzz_seeds("Positions and VAT"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                cats = [rnd.choice(("", "Ausgaben\\", "Haus GbR\\Kosten\\")) + c for c in rnd.sample(names, 6)]
+                mine = {rnd.choice((c, c.rpartition("\\")[0] or c)): rnd.choice(spent) for c in cats}
+                plain, chosen = (vat.rates(core.merged_config({"cashflow": {"positions": p}})) for p in ({}, mine))
+                for c in cats:
+                    for income in (True, False):
+                        self.assertEqual(vat.choice_of(report.norm_cat(c), chosen, income), vat.choice_of(report.norm_cat(c), plain, income), (c, mine))
+
+    def test_whose_bill_and_which_office(self):
+        """A statement of the service charges is the tenant's below a let property alone; an authority is named, not lived beside."""
+        rate = lambda path, name, purpose="", cfg=None: ":".join(vat.choice_for(C.make_ledger([(1, "kk", date(2025, 2, 3), -1190.0, {"cat": path, "name": name, "purpose": purpose})]).txs[0], report.norm_cat(path), vat.rates(core.merged_config(cfg or {})), False)[:2])
+        let = {"real_estate": [{"id": "h", "name": "Parkweg", "area": "m", "category": "Vermietung\\Parkweg"}]}
+        self.assertEqual(rate("Büro\\Nebenkostenabrechnung", "Vermieter Muster"), "in:19")
+        self.assertEqual(rate("Raumkosten\\Nebenkosten Nachzahlung", "Vermieter Muster"), "in:19")
+        self.assertEqual(rate("Vermietung\\Parkweg\\Nebenkostenabrechnung", "Mieter Beispiel", cfg=let), "out:19")
+        for path in ("Mieteinnahmen\\Nebenkostenabrechnung", "Mieter\\Nebenkostenabrechnung", "Immobilien\\Parkweg\\Nebenkostenabrechnung", "Vermietung\\Betriebs- und Heizkostenabrechnung"):
+            self.assertEqual(rate(path, "Beispiel"), "out:19", path)
+        self.assertEqual(rate("Topf 7", "Beispiel", cfg={"cashflow": {"positions": {"Topf 7": "settle"}}}), "out:19")        # (you said what it is)
+        self.assertEqual(rate("Vermietung\\Parkweg\\Heizkostenabrechnung", "Messdienst Muster", cfg=let), "in:19")
+        for name, purpose, want in (("Kanzlei Muster", "RE 12 Anzeige Grunderwerbsteuer", "19"), ("Rechtsanwälte am Amtsgericht", "", "19"), ("Parkhaus am Landgericht", "", "19"), ("Beispiel Treuhand GmbH", "Grunderwerbsteuer", "19"),
+                                    ("Amtsgericht Musterstadt", "", "none"), ("Landesjustizkasse Musterland", "", "none"), ("Stadt Musterstadt am Main Stadtkasse", "", "none"), ("Handelsregister beim Amtsgericht Musterstadt", "", "none"), ("Finanzkasse beim Finanzamt Musterstadt", "", "none"), ("Finanzamt Musterstadt", "", "none"), ("Amtsgericht Musterstadt AG Mitte", "", "none"), ("Amtsgericht Musterstadt Grundbuchamt, Partnerschaftsregister", "", "none"), ("Freistaat Musterland", "Grunderwerbsteuer", "none")):
+            self.assertEqual(rate("Beratung", name, purpose), "in:" + want, name)
 
 
 # a tree as a person builds it, with folders for income, costs and buying below each property: category -> what it was, amount
