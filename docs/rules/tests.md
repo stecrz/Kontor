@@ -191,7 +191,9 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   `CompanyBought`: ein Unternehmen privat gekauft – Darlehen vom Bekannten mit monatlicher Rückzahlung und Zinsen, Verkäuferdarlehen mit
   gutgeschriebener Anzahlung, zweite Stufe direkt bezahlt, Notar und Anwalt in Stufen, Ausschüttung, Gehalt: wie auch immer die
   Anzahlung gebucht ist, steht der Kaufpreis einmal auf der Seite der Beteiligung, das Gehalt nicht bei ihr, und der Cashflow bewegt
-  genau das Geld der Bank)
+  genau das Geld der Bank; `WorthOfAnySize`: der Wert einer Immobilie, ohne Kategorie oder als Umbuchung in ihr Konto gebucht, in
+  beliebiger Höhe und zu beliebiger Zeit – der Kaufpreis ist, was die Bank zahlte: auf ihrer Seite (ihr Konto für sie gewählt oder
+  nicht, die Kategorie an der Bank oder am Konto), im Cashflow, in der Steuer; der Rest ist Wertänderung)
 - `test_partners` (Gesellschafter durch das Jahr: Anteile auf den Cent, Jahr mit Wechsel von Hand nachgerechnet – Zahlungen nach Tag,
   AfA nach Monaten, der Rest gleichmäßig –, Jahre davor und danach, Steuerseite und Anlage V, Einstellungen und ihre Fehler; Zufallsläufe
   mit eigenem Nachtjob, jede Zahlung ein zweites Mal Tag für Tag gezählt)

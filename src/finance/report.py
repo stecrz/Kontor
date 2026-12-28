@@ -3310,6 +3310,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             openings.append((u, fm, op))
     pairs: List[Tuple[date, date, float, str, str]] = []
     into: List[Tuple[str, Tx, Optional[Tx]]] = []         # what was paid into (or came out of) an asset's account: account, payment, its booking there
+    # ... and, where that was a transfer (its row is the account's, no category's): account -> the category either side names -> month
+    # -> amount. An investment that has no account of its own yet knows its payments only by their categories (investments.flows)
+    paid_with: Dict[str, Dict[str, Dict[str, float]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
     noncash: List[dict] = []                              # moved between two accounts that are no bank accounts: no payment, no row
     seen_pair: Set[int] = set()
     paired: Set[int] = set()
@@ -3883,6 +3886,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 cost = bool(cat) and not by_cat[t.id] and buy_kind(cat) == "costs"      # (what buying it cost stays apart from its price)
                 R.add("investing", row=cat if cost else pname, mk=mk, amount=t.amount, account=pacc.uuid, kind="category" if cost else "account", nw=False,
                       **_grp(INVEST_GROUPS, o_role))
+                named = next((norm_cat(x.category_path) for x in (t, o) if x.category_path and not by_cat.get(x.id)), "")
+                if named and not cost:
+                    paid_with[pacc.uuid][named][mk] += t.amount
                 inbound[pacc.uuid][mk] += -t.amount
                 into.append((pacc.uuid, t, o))
             elif o_role == "receivables":
@@ -4109,6 +4115,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     R.said = {c: said(c) for c in totals if said(c) != c or (property_branch(c, side_by_side) and not property_branch(c, objekte))
               or read_in(c, config, objekte, inv_branches) is True}
     R.into = [(u, t.id, o.id if o is not None else None) for u, t, o in into]
+    R.paid_with = {u: {c: {mk: round(a, 2) for mk, a in m.items() if abs(a) >= 0.005} for c, m in cs.items()} for u, cs in paid_with.items()}
     R.paired = paired
     R.reasons = {"ignored": dict(ignored), "ignored_ids": dict(ignored_ids)}
     R.mapped_in = {u: dict(v) for u, v in mapped_in.items()}
@@ -4441,7 +4448,9 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                          "uncertain": dict(getattr(R, "uncertain", None) or {}),
                          "saving_targets": anlage_ziele, "noncash": list(getattr(R, "noncash", None) or []), "cf_ids": cf_ids,
                          # (the categories not read by their own name below a branch: as you chose, or one of a property's side by side: whole)
-                         **({"said": dict(R.said)} if getattr(R, "said", None) else {})},
+                         **({"said": dict(R.said)} if getattr(R, "said", None) else {}),
+                         # (a transfer into an asset's account: what the category beside it says it was for -- investments.flows)
+                         **({"paid_with": dict(R.paid_with)} if getattr(R, "paid_with", None) else {})},
         "loan_config": loans_cfg,
         "accounts_inactive": sorted(inactive),
         "accounts_inactive_auto": sorted(inactive_auto),

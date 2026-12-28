@@ -29,15 +29,20 @@ def _under(cat: str, branches: Iterable[str]) -> bool:
     return any(c == b or c.startswith(b + " / ") for b in branches)
 
 
-def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], others: Iterable[str] = ()) -> Tuple[Dict[str, Dict[str, Dict[str, float]]], Dict[str, float]]:
+def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], others: Iterable[str] = (),
+          elsewhere: Iterable[str] = ()) -> Tuple[Dict[str, Dict[str, Dict[str, float]]], Dict[str, float]]:
     """The investment's payments from the cash flow of its area: line -> part (the cash flow row, or the category within a
     row) -> month -> amount. Its own are the rows of its accounts (what was paid into them or came out of them), the rows of its
     loans, and whatever a category below one of its branches says -- each amount once; a category below a branch of another
-    investment (`others`) that names it more closely is that one's. With them, per month, what a loan kept by categories alone
+    investment (`others`) that names it more closely is that one's, and so is what went into an account of another (`elsewhere`);
+    what was transferred into an account that is no investment's (its row in the cash flow is the account's) is its own where the
+    category beside the transfer lies below one of its branches (cashflow.paid_with);
+    an account that is no investment's yet takes nothing away from the category (you have not chosen it for the property). With them, per month, what a loan kept by categories alone
     (no account) was taken up by and repaid."""
     out: Dict[str, Dict[str, Dict[str, float]]] = {k: {} for k in CASH}
     loose: Dict[str, float] = {}
     said = (ds.get("cashflow") or {}).get("said") or {}            # (the categories read by what you chose they are for: report.reader)
+    with_, seen = (ds.get("cashflow") or {}).get("paid_with") or {}, set()
     branches = [b.casefold() for b in branches if b]
     others = [b.casefold() for b in others if b]
 
@@ -79,8 +84,13 @@ def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], othe
                 cat = str(z.get("row") or "").split(" → ")[0] if kind == "category" else ""
                 if acc and acc in assets:
                     bought(cat, z["row"], z["amounts"])
-                elif kind == "category" and not acc and not det and ours(cat):
-                    bought(cat, z["row"], z["amounts"])          # (no account named for it: still what was paid for it)
+                elif kind == "category" and acc not in elsewhere and not det and ours(cat):
+                    bought(cat, z["row"], z["amounts"])          # (no account chosen for it: still what was paid for it)
+                elif kind == "account" and acc and acc not in elsewhere and acc not in seen:
+                    seen.add(acc)                                # (transferred into an account nobody chose: by the category beside it)
+                    for c, amounts in sorted((with_.get(acc) or {}).items()):
+                        if ours(c):
+                            bought(c, c, amounts)
                 else:
                     for d in det:
                         if ours(d["category"]):
@@ -172,7 +182,8 @@ def at_month(ds: dict, inv: dict, invs: Iterable[dict], months: Iterable[str]) -
     others = [c for x in invs if x is not inv and str(x.get("area")) == str(inv.get("area")) for c in x.get("categories") or []
               if _under(c, [o.casefold() for o in own])]
     loans = set(inv.get("loans") or [])
-    parts, loose = flows(ds, set(inv.get("accounts") or []), loans, own, others)
+    elsewhere = {u for x in invs if x is not inv for u in x.get("accounts") or []}
+    parts, loose = flows(ds, set(inv.get("accounts") or []), loans, own, others, elsewhere)
     bal = {r["id"]: r for r in (ds.get("balance") or {}).get("rows") or [] if not r.get("group")}
     by_cat = by_category(parts, loose)
     over = lambda line: round(sum(a.get(mk, 0.0) for a in parts[line].values() for mk in months), 2)
@@ -182,12 +193,12 @@ def at_month(ds: dict, inv: dict, invs: Iterable[dict], months: Iterable[str]) -
 
 def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[str]], loans: Iterable[str], branches: List[str],
             before: Optional[Callable[[str], Optional[float]]] = None, others: Iterable[str] = (),
-            taxes: Optional[Dict[str, float]] = None, sold: Optional[str] = None) -> dict:
+            taxes: Optional[Dict[str, float]] = None, sold: Optional[str] = None, elsewhere: Iterable[str] = ()) -> dict:
     """One investment's account from its area's dataset: the lines with their parts and years, what was paid for it without
     money of yours (a loan paid out to the seller), its worth, debt and equity now and at each year's end, and the result.
     `asset`: the account that holds its worth, or several (a share in a partnership and its capital account: worth together,
     whatever went into either is paid in); none: its worth is not known. `before`: what it was worth before a month began
-    (None: not known). `others`: the branches of the other investments of its area (flows). `taxes`: year -> what its taxable
+    (None: not known). `others`, `elsewhere`: the branches and the accounts of the other investments (flows). `taxes`: year -> what its taxable
     result changed the tax by (a loss saves tax: above zero), worked out with the rate of its calculation (tax_effects) --
     none: no account after tax. `sold`: the month it was sold in -- what is repaid from then on pays its loans off ("payoff",
     by year; in the line of the repayments with the rest)."""
@@ -208,7 +219,7 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
             direct.append((m["to"], m["month"], (("proceeds", m["amount"]), ("repayment", -m["amount"]))))
     loans |= {d[0] for d in direct}
     loans -= held                                       # (an account is either what it is worth or what it owes)
-    parts, loose = flows(ds, held, loans, branches, others)
+    parts, loose = flows(ds, held, loans, branches, others, elsewhere)
     said = cf.get("said") or {}
     marked: Set[tuple] = set()
     by_loan = 0.0
@@ -512,7 +523,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         if "error" in ds:
             ds = {}                                     # (its area could not be read: listed all the same, nothing known)
         others = [c for c, k, _ in claims.get(bid, []) if k != key and _under(c, [o.casefold() for o in own])]
-        acc = account(ds, roles, assets, loans, own, before(ds, assets), others, taxed.get(key), sold.get(key))
+        acc = account(ds, roles, assets, loans, own, before(ds, assets), others, taxed.get(key), sold.get(key), {u for u, (k, _) in taken.items() if k != key})
         if shown.get("auto") and not acc["value"] and not acc["first"]:
             continue                                    # nothing in it and nothing ever paid: no investment (yet)
         found.append((rank.get(bid, len(rank)), at, dict(acc, **shown)))

@@ -3791,13 +3791,16 @@ class Investments(Reconciles):
     def test_what_the_bookings_do_not_say_is_unknown(self):
         from unittest import mock
         with mock.patch.dict(ACCOUNTS, self.MORE):
-            # no account named for the property: its worth is unknown -- what its category says is still its own (the price
-            # that went into an account by a counter-booking is that account's row: not its own until the account is named)
+            # no account named for the property: its worth is unknown -- what its category says is still its own, the price too
+            # that went into an account by a counter-booking (that account's row in the cash flow; nobody chose the account for
+            # anything, so the category beside the transfer says whose it is -- it was left out here before, while the same
+            # payment without the counter-booking counted: one payment, one truth; test_notations.WorthOfAnySize)
             cfg = dict(self.CFG, real_estate=[dict(self.CFG["real_estate"][0], property_account=None)])
             p = invest(self.TXS, cfg)[0]["Parkweg"]
             self.assertAccount(p)
             self.assertEqual((p["value"], p["equity"], p["result"], p["unknown"]), (None, None, None, ["value"]))
-            self.assertEqual((p["lines"]["purchase_costs"]["total"], p["lines"]["price"]["total"], p["lines"]["income"]["total"]), (-14000.0, 0, 1500.0))
+            self.assertEqual((p["lines"]["purchase_costs"]["total"], p["lines"]["price"]["total"], p["lines"]["income"]["total"]), (-14000.0, -100000.0, 1500.0))
+            self.assertEqual(p["paid_for"], 100000.0)          # (what the loan paid into that account says no category: not known as its own)
             p = invest([e for e in self.TXS if e[0] != 6], cfg)[0]["Parkweg"]          # ... without a counter-booking: by its category
             self.assertAccount(p)
             self.assertEqual((p["lines"]["price"]["total"], p["paid_for"], p["unknown"]), (-100000.0, 100000.0, ["value"]))

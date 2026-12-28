@@ -1495,6 +1495,78 @@ class Deposits(unittest.TestCase):
                 self.check(**how)
 
 
+class WorthOfAnySize(unittest.TestCase):
+    """What a property is worth, booked into its account without a category (or as a transfer), is yours to choose -- the price, less, twice
+    as much, on the day or weeks later, changed again later: the price paid is what the bank paid, on the property's page (its account
+    chosen for it there or not), in the cash flow, in the tax, in the write-down. The rest is a change in value, no payment.
+    Four properties, two in a partnership, two at home: every folder below them has the same name."""
+    HOMES = (("w1", "m", "kk", "Muster GbR", "Objekt A"), ("w2", "m", "kk", "Muster GbR", "Objekt B"), ("w3", "p", "giro", "Privat", "Objekt C"), ("w4", "p", "giro", "Privat", "Objekt D"))
+    LINES = {"Kauf/Verkauf\\Kaufpreis": "price", "Kauf/Verkauf\\Modernisierung/Investition": "price", "Kauf/Verkauf\\Kaufnebenkosten": "purchase_costs", "Einnahmen\\Bruttomiete": "income",
+             "Einnahmen\\Sonstige Einnahmen": "income", "Ausgaben\\WEG/Hausgeld": "costs", "Ausgaben\\Grundsteuer": "costs", "Ausgaben\\Sonstige Ausgaben": "costs"}
+    TODAY = date(2027, 3, 1)
+
+    def figures(self, txs, linked):
+        accounts = {h: (n, "Muster GbR" if a == "m" else "Privat", "real_estate", None, "offline") for h, a, _, _, n in self.HOMES}
+        with mock.patch.dict(C.ACCOUNTS, accounts):
+            cfg = core._shape(core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": [
+                dict({"id": h, "name": n, "area": a, "category": top + "\\" + n, "depreciation": {"completed": 1980, "share": 80, "from": "2025-01"}}, **({"property_account": n} if h in linked else {}))
+                for h, a, _, top, n in self.HOMES]}))
+            led = C.make_ledger(txs)
+            roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
+            dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+            pages = {i["name"]: {k: round(i["lines"][k]["total"], 2) for k in set(self.LINES.values())} for i in investments.build(led, cfg, dss, areas, roles)}
+            taxes = {(e["name"], y, n): tuple(round(o.get(k) or 0, 2) for k in ("income_sum", "deductible_costs", "depreciation"))
+                     for e in tax.build_tax(led, cfg, self.TODAY, areas, roles)["entities"] for y, v in e["years"].items() for n, o in (v.get("properties_list") or {}).items()}
+            flow = {(k, s["name"]): round(sum(sum(z["amounts"].values()) for z in s["rows"]), 2) for k, ds in dss.items() for s in ds["cashflow"]["sections"]}
+            return pages, taxes, flow
+
+    def test_the_price_is_said_on_either_side(self):
+        # worth exactly what was paid, on its day: a transfer for Kontor (its row in the cash flow is the account's). Which property
+        # it was for, the category says -- at the bank, or at the property's account --, its account chosen for it or not
+        price, rent = "Privat\\Objekt C\\Kauf/Verkauf\\Kaufpreis", (2, "giro", date(2025, 6, 2), 900.0, {"cat": "Privat\\Objekt C\\Einnahmen\\Bruttomiete", "name": "Muster"})
+        for bank, there in ((price, None), (price, "Umbuchung"), ("Umbuchung", price), (None, price), (price, price)):
+            for linked in (set(), {"w3"}):
+                with self.subTest(bank=bank, there=there, linked=sorted(linked)):
+                    cat = lambda c: {"cat": c, "name": "Muster"} if c else {"name": "Muster"}
+                    pages, _, flow = self.figures([(1, "giro", date(2025, 4, 20), -300000.0, cat(bank)), rent, (3, "w3", date(2025, 4, 20), 300000.0, cat(there))], linked)
+                    self.assertEqual((pages["Objekt C"]["price"], pages["Objekt C"]["income"]), (-300000.0, 900.0))
+                    self.assertEqual({k: v["price"] for k, v in pages.items() if k != "Objekt C"}, {"Objekt A": 0, "Objekt B": 0, "Objekt D": 0}, "nobody else's")
+                    self.assertEqual((flow.get(("p", "investing"), 0), flow.get(("p", "valuation"), 0), flow.get(("p", "unclear"), 0)), (-300000.0, 0, 0))
+
+    def test_random_worths(self):
+        for seed in F.fuzz_seeds("Worth of any size"):
+            rnd = random.Random(seed)
+            paid, n, prices = [], 0, {}
+            for h, _, bank, top, name in self.HOMES:
+                day = date(2025, rnd.randint(1, 6), rnd.randint(1, 28))
+                prices[h] = (day, float(rnd.randint(80, 900) * 1000))
+                for c, line in self.LINES.items():
+                    for _ in range(1 if c.endswith("Kaufpreis") else rnd.randint(1, 3)):
+                        n += 1
+                        a = prices[h][1] if c.endswith("Kaufpreis") else round(rnd.uniform(20, 9000), 2)
+                        paid.append((n, bank, day if c.endswith("Kaufpreis") else day + timedelta(days=rnd.randint(1, 500)), a if line == "income" else -a, {"cat": "\\".join((top, name, c)), "name": "Muster"}))
+            worth = {}
+            for h, _, _, _, _ in self.HOMES:
+                day, price = prices[h]
+                n += 1
+                worth[h] = [(n, h, day + timedelta(days=rnd.choice((0, 0, 0, 1, 6, 40))), round(price * rnd.choice((1, 1, 0.6, 0.95, 1.0001, 1.08, 2)), 2),
+                             dict({"purpose": rnd.choice(("", "Immobilienwert", "Objektwert"))}, **rnd.choice(({}, {}, {"cat": "Umbuchung"}))))]
+                if rnd.random() < 0.5:
+                    n += 1
+                    worth[h].append((n, h, day + timedelta(days=450), round(rnd.uniform(-30000, 60000), 2), {"purpose": "Wertanpassung"}))
+            linked = {h for h, *_ in self.HOMES if rnd.random() < 0.5}
+            with self.subTest(seed=seed, linked=sorted(linked)), F.case(seed):
+                pages, taxes, flow = self.figures(paid + [t for x in worth.values() for t in x], linked)
+                for h, area, _, top, name in self.HOMES:
+                    want = {k: round(sum(t[3] for t in paid if t[4]["cat"].startswith(top + "\\" + name + "\\") and self.LINES[t[4]["cat"].split("\\", 2)[2]] == k), 2) for k in set(self.LINES.values())}
+                    self.assertEqual(pages[name], want, (name, prices[h], worth[h]))
+                for area in ("m", "p"):
+                    mine = [h for h, a, *_ in self.HOMES if a == area]
+                    into = sum(pages[name]["price"] + (pages[name]["purchase_costs"] if h in linked else 0) for h, a, _, _, name in self.HOMES if h in mine)
+                    self.assertAlmostEqual(flow.get((area, "valuation"), 0), sum(t[3] for h in mine for t in worth[h]) + into, 2, "worth less what was put into it")
+                self.assertEqual(taxes, self.figures(paid + [(worth[h][0][0], h, prices[h][0], prices[h][1], {}) for h in worth], {h for h in worth})[1], "the tax goes by what was paid")
+
+
 class SavingInEveryWay(C.Reconciles):
     """A depot (savings plan, orders, sales -- money in and out) and a pension insurance kept as a depot, each with one category for
     all of it or several, as transfers or without one: money put aside is no expense, a sale no income, a dividend is; each

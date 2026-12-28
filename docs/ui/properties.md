@@ -77,7 +77,8 @@ account. "Noch nichts zu zeigen": no payment and no value yet.
 ### properties.result.lines — Zahlungen
 Each payment row of the account, like a depot's: what a category below the investment's branch is for follows from the levels
 below the branch only, never from those above it (the group it is kept in: the GbR's name, "Immobilien & Beteiligungen").
-- Kauf, Modernisierung, Einlagen: paid for it -- transfers into its account, a purchase category whose target it is (building
+- Kauf, Modernisierung, Einlagen: paid for it -- transfers into its account (into an account no investment has: by the category
+  beside the transfer, at the bank or at the account), a purchase category whose target it is (building
   work that raises a property's value -- a modernisation, an extension, a conversion -- included), contributions to a
   company of the user's own; plus what a loan paid to the seller directly ("direkt, nicht über dein Konto": booked on the loan
   and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out).

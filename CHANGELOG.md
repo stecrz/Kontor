@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.464 (2026-12-29 00:22)
+- Investitionen: Kaufpreis steht auf der Seite einer Immobilie auch, wenn nur ihre Kategorie gewählt ist und der gebuchte Wert dem Kaufpreis entspricht
+
 ## 3.18.463 (2026-12-28 23:56)
 - Offene Posten aus einer PDF: Kontor fragt auch dann nach, statt den laufenden Saldo zu nehmen, wenn der Betrag mit Rechnung, Name oder mehreren Spalten in einer steht
 - Offene Posten von Lieferanten: Sind zu viele Beträge unlesbar, fragt Kontor, was ein Minus bedeutet, statt es aus den übrigen zu schließen
