@@ -1136,7 +1136,7 @@ class Positions(Reconciles):
         self.assertFalse({"income", "expenses"} & set(R.POS)); self.assertTrue({"einnahmen", "ausgaben"} <= set(cat)); self.assertFalse({"pos_income", "pos_expenses"} & set(cat))
 
     def test_your_choice_counts_for_the_category_and_below(self):
-        cfg = {"cashflow": {"positions": {"Einkommen": "work_income", "Einkommen / Zinsen": "capital_income", "Sparen": "saving"}}}
+        cfg = {"cashflow": {"positions": {"Einkommen / Gehälter": "work_income", "Einkommen / Tantieme": "work_income", "Einkommen / Zinsen": "capital_income", "Sparen": "saving"}}}
         data = build([(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Einkommen\\Gehälter"}),
                       (2, "giro", date(2026, 2, 5), 500.0, {"cat": "Einkommen\\Tantieme"}),
                       (3, "giro", date(2026, 2, 6), 12.0, {"cat": "Einkommen\\Zinsen"}),
@@ -1153,6 +1153,28 @@ class Positions(Reconciles):
         self.assertEqual(order, ["Arbeitseinkommen"])                                    # the fixed outline: interest received is investing (DRS 21)
         inv = [z["row"] for z in rows(data["Privat"], "investing").values()]
         self.assertEqual(inv, ["Sparen / Firmenanteile", "Kapitalerträge"])              # after the investments, as DRS 21 lists them
+
+    def test_a_groups_choice_rules_the_categories_in_it(self):
+        """A group in MoneyMoney has no transactions of its own: a position chosen for it is chosen for each category in it, over
+        what is chosen for that one -- which counts again once the group is back to each on its own. The topmost group rules."""
+        txs = [(1, "giro", date(2026, 2, 6), -40.0, {"cat": "Wohnen\\Miete"}), (2, "giro", date(2026, 2, 7), -50.0, {"cat": "Wohnen\\Strom"}),
+               (3, "giro", date(2026, 2, 8), -7.0, {"cat": "Wohnen\\Garten\\Pflanzen"}), (4, "giro", date(2026, 2, 9), -1.0, {"cat": "Urlaub"})]
+        own = {"Wohnen / Strom": "other_expenses", "Wohnen / Garten": "leisure"}
+
+        def where(positions):
+            data = build(txs, {"cashflow": {"positions": positions}})
+            self.assertAddsUp(data)
+            return {k: z["amounts"]["2026-02"] for k, z in rows(data["Privat"]).items() if z["amounts"].get("2026-02")}
+        before = where(own)
+        self.assertEqual(before, {"Wohnen": -40.0, "Sonstige Ausgaben": -50.0, "Freizeit & Reisen": -8.0})
+        self.assertEqual(where(dict(own, Wohnen="living")), {"Lebenshaltung": -97.0, "Freizeit & Reisen": -1.0})
+        self.assertEqual(where({"Wohnen / Garten": "living", "Wohnen / Garten / Pflanzen": "taxes"})["Lebenshaltung"], -7.0)      # a group within a group
+        self.assertEqual(where(dict(own, Wohnen="")), before)
+        cfg = core.merged_config({"cashflow": {"positions": dict(own, Wohnen="transfer")}})
+        self.assertTrue(all(report.transfer_check(cfg)(c) for c in ("Wohnen / Miete", "Wohnen / Strom", "Wohnen / Garten / Pflanzen")))
+        cfg = core.merged_config({"cashflow": {"positions": dict(own, Wohnen="ignore")}})
+        self.assertEqual({report.position_of(c, cfg, {}, False, "private") for c in ("Wohnen", "Wohnen / Strom", "Wohnen / Garten / Pflanzen")}, {("ignore", True)})
+        self.assertEqual(report.position_of("Wohnenswert", cfg, {}, False, "private")[1], False)                                 # another category, not one in it
 
     def test_without_category_estimated_alike_in_every_area(self):
         # the company has no categories at all: Kontor estimates by the words; the rest stays without a category
@@ -7563,7 +7585,7 @@ class FormPositions(Reconciles):
                         path = c.replace("\\", " / ")
                         pos, yours = report.position_of(path, cfg, {}, company, f)
                         parts = path.split(" / ")
-                        near = next((chosen[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in chosen), None)
+                        near = next((chosen[" / ".join(parts[:i])] for i in range(1, len(parts) + 1) if " / ".join(parts[:i]) in chosen), None)      # (a group's holds for all in it)
                         self.assertTrue(report.fits(pos, f, company), (path, f, pos))
                         if near and report.fits(near, f, company):
                             self.assertEqual((pos, yours), (near, True), (path, f))

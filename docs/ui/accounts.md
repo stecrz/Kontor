@@ -219,19 +219,25 @@ One row per category, indented under its parent (parents in bold).
 - **Letzte 12 Monate**: from the same day a year ago up to today, whole euros: inflows ("+", green) above outflows (red), each
   booking by its sign – one alone where the other is nothing; "0" when none fell into them (none at all: empty). A click lists them.
 - **Position im Cashflow**: the position it counts in. The empty choice is automatic and names its result: "… (automatisch)" =
-  the choice of the nearest parent, else Kontor's proposal from the name (two names: the areas count it differently); "Je
-  Unterkategorie (automatisch)" = each subcategory on its own. A property's or equity stake's category names what its payments
+  Kontor's proposal from the name (two names: the areas count it differently); a group's: accounts.positions.groups. A property's or equity stake's category names what its payments
   are for: accounts.positions.purpose. Offered: what its areas' legal forms allow (accounts.positions.forms). "Umbuchung" = between the user's own accounts or areas, neither income nor expense; "Einlagen & Entnahmen" = from and to partners
 outside the user's areas (a company: its equity under financing; private: a company Kontor does not keep, under investing); money in
 under "Tilgung" counts as a loan taken up; "Nicht
-  berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice also
-  counts for the categories below without their own.
+  berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet).
 - **Anlage** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (Kontor sees the counter booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
   purchase), "fehlt – bitte wählen" (marked: a payment of the category, or of one below it, went nobody knows where), an asset
   account chosen (any asset of the user: a portfolio, a pension plan, a participation, a property – never a bank account or a
   loan), or "Kein Konto in MoneyMoney" (the category's money leaves the wealth Kontor sees). A choice also counts for the
   categories below; with a choice made, the first entry reads just "automatisch". An account chosen is marked where it takes
   nothing (it does not belong to the area the category is paid from, or is a bank account): its payments are open below.
+
+### accounts.positions.groups — Position einer Kategoriengruppe
+A group of MoneyMoney (a category with subcategories) has no transactions of its own: its figures are the sum of its subcategories.
+Its first choice is always "Je Unterkategorie (automatisch)" = each subcategory counts on its own. A position chosen for the group
+holds for every category in it, over their own choices: they are locked and say "… (wie ‹Gruppe›)"; their own choices are kept and
+count again once the group is back to "Je Unterkategorie". With groups in groups the topmost chosen rules. Exception: income or a
+running cost chosen for a property's or equity stake's branch, or above it, locks none of its categories (its purchase is no rent) –
+there it is only what counts where they say nothing themselves. The account under Anlage stays a choice of each subcategory.
 
 ### accounts.positions.purpose — Wofür eine Zahlung ist (Immobilie, Beteiligung)
 The menu of a category of a property or an equity stake. Kontor proposes from the name; a choice counts everywhere, whatever the

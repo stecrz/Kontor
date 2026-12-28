@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import math
+import random
 import re
 import os
 import shutil
@@ -29,6 +30,7 @@ import program  # noqa: E402  (the program's parts on the path: src/<area>/)
 import fixtures as F  # noqa: E402
 import mm_bridge  # noqa: E402
 import core  # noqa: E402
+import report  # noqa: E402
 import categorize  # noqa: E402
 import category_rules  # noqa: E402
 import updates  # noqa: E402
@@ -1630,6 +1632,18 @@ class IncrementalReadTests(unittest.TestCase):
         # ... but one renamed in a big tidy-up still follows (by its id)
         got = core.follow_categories(cfg, old, [{"uuid": "1", "path": "Nahrung"}] + [{"uuid": "x%d" % i, "path": "Neu %d" % i} for i in range(6)])
         self.assertEqual(got["cashflow"]["positions"], {"Lebensmittel": "ignore", "C": "leisure", "Nahrung": "living"})
+        # a group with a position holds for every category in it: one moved into it takes it (its own is kept for later), one moved
+        # out stays what it was -- the group's
+        import report
+        old = [{"uuid": "1", "path": "Haushalt"}, {"uuid": "2", "path": "Haushalt\\Werkzeug"}, {"uuid": "3", "path": "Urlaub"}]
+        cfg = {"cashflow": {"positions": {"Haushalt": "living", "Haushalt / Werkzeug": "other_expenses", "Urlaub": "leisure"}}}
+        sides = {p: (False, False, "private") for p in ("Haushalt / Werkzeug", "Urlaub")}
+        got = core.follow_categories(cfg, old, [old[0], old[1], {"uuid": "3", "path": "Haushalt\\Urlaub"}], sides)
+        self.assertEqual(got["cashflow"]["positions"], {"Haushalt": "living", "Haushalt / Werkzeug": "other_expenses", "Haushalt / Urlaub": "leisure"})
+        self.assertEqual(report.position_of("Haushalt / Urlaub", got, {}, False, "private"), ("living", True))
+        got = core.follow_categories(cfg, old, [old[0], {"uuid": "2", "path": "Werkzeug"}, old[2]], sides)
+        self.assertEqual(got["cashflow"]["positions"]["Werkzeug"], "living")
+        self.assertEqual(report.position_of("Werkzeug", got, {}, False, "private"), ("living", True))
         # MoneyMoney's default category counts as none: its first real category is no move
         import categorize
         std, categorize.STANDARD = categorize.STANDARD, {"Unkategorisiert"}
@@ -11171,6 +11185,7 @@ class BrowserTest(unittest.TestCase):
                     opt = pg.evaluate("p => { const s = document.querySelector(`.kp-table tr[data-p=\"${CSS.escape(p)}\"] .kp-pos`); return [s.options[2].value, s.options[2].textContent]; }", par)
                     pg.select_option('.kp-table tr[data-p="%s"] .kp-pos' % par, opt[0]); pg.wait_for_timeout(100)
                     self.assertIn(opt[1], first(kid))
+                    self.assertTrue(pg.is_disabled('.kp-table tr[data-p="%s"] .kp-pos' % kid)); self.assertEqual(first(par), "Je Unterkategorie (automatisch)")      # (the group rules; its own menu says the same as before)
                     pg.select_option('.kp-table tr[data-p="%s"] .kp-pos' % par, ""); pg.wait_for_timeout(100); self.assertEqual(first(par), "Je Unterkategorie (automatisch)")
                 # the recommended categories: for information only (no count, nothing "missing"), following a change in the table at once
                 pg.evaluate("document.querySelector('details.kb').open = true")
@@ -13078,6 +13093,126 @@ class WhatItIsForBrowserTest(unittest.TestCase):
         finally:
             srv.shutdown()
             MockBridge.extra_cats = []
+
+
+class GroupPositionBrowserTest(unittest.TestCase):
+    """Konten & Regeln → Cashflow-Positionen, a group of MoneyMoney: it has no transactions of its own. Its menu begins with "Je
+    Unterkategorie (automatisch)", whatever is chosen; a position chosen for it holds for every category in it -- they show it, cannot
+    be changed one by one, and what was chosen for them is kept for when the group is back to each on its own."""
+    CATS = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, True, {}), ("Pflanzen", 2, False, {}), ("Urlaub", 0, False, {}), ("Kaufpreis", 0, False, {})]
+    TREE = [("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Kaufpreis Wohnung", 2, False, {})]
+
+    def setUp(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "pw", "name": "Parkweg", "area": F.uid("ga"), "category": "Anlagen\\Parkweg"}]
+        cfg["cashflow"] = dict(cfg.get("cashflow") or {}, positions={"Haushalt": "leisure", "Haushalt / Werkzeug": "other_expenses"})
+        self.store = new_store(d); self.store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        MockBridge.extra_cats = self.CATS + [("Anlagen", 0, True, {}), ("Parkweg", 1, True, {})] + self.TREE
+        self.addCleanup(setattr, MockBridge, "extra_cats", [])
+        MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 2, 3 + i), -10.0 * (i + 1), "Laden %d" % i, "", cat)
+                                    for i, cat in enumerate(("Haushalt\\Werkzeug", "Haushalt\\Garten\\Pflanzen", "Urlaub"))] \
+            + [F.tx("ga.kk", date(2026, 3, 5), 950.0, "Mieter", "Miete", "Anlagen\\Parkweg\\Mieteinnahmen"),
+               F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Anlagen\\Parkweg\\Kaufpreis Wohnung")]
+        self.app = App(self.store, d, bridge_factory=MockBridge)
+        self.app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.app)); self.port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        pw = sync_playwright().start(); self.addCleanup(pw.stop)
+        self.b = pw.chromium.launch(); self.addCleanup(self.b.close)
+
+    def page(self, w, h):
+        pg = self.b.new_page(viewport={"width": w, "height": h})
+        self.errors = []; pg.on("pageerror", lambda e: self.errors.append(str(e)))
+        pg.goto("http://127.0.0.1:%d/" % self.port)
+        pg.fill("#login-pw", "sehr-geheimes-passwort")
+        if pg.is_visible("#login-pw2"):
+            pg.fill("#login-pw2", "sehr-geheimes-passwort")
+        pg.click("#login-btn"); wait_shell(pg)
+        pg.goto("http://127.0.0.1:%d/#accounts/positions" % self.port); pg.wait_for_selector(".kp-table tr[data-p]")
+        return pg
+
+    ROW = staticmethod(lambda p: '.kp-table tr[data-p="%s"] .kp-pos' % p)
+
+    def test_a_groups_position_rules_its_categories(self):
+        auto = "Je Unterkategorie (automatisch)"
+        below = ("Haushalt / Werkzeug", "Haushalt / Garten", "Haushalt / Garten / Pflanzen")
+        pg = self.page(1440, 900)
+        first = lambda c: pg.evaluate("s => document.querySelector(s).options[0].textContent", self.ROW(c))
+        state = lambda c: (pg.is_disabled(self.ROW(c)), pg.input_value(self.ROW(c)))
+        # chosen already: the group's menu says so, its first choice is "per subcategory" all the same
+        self.assertEqual((state("Haushalt"), first("Haushalt")), ((False, "leisure"), auto))
+        for c in below:
+            self.assertEqual(state(c), (True, ""), c); self.assertEqual(first(c), "Freizeit & Reisen (wie Haushalt)", c)
+            self.assertIn("Haushalt", pg.get_attribute(self.ROW(c), "title"))
+        self.assertEqual(state("Urlaub"), (False, ""))
+        pg.select_option(self.ROW("Haushalt"), "")                                       # back to each on its own: their own choices again
+        self.assertEqual((state("Haushalt / Werkzeug"), state("Haushalt / Garten"), state("Haushalt / Garten / Pflanzen")), ((False, "other_expenses"), (False, ""), (False, "")))
+        self.assertEqual((first("Haushalt"), first("Haushalt / Garten")), (auto, auto))
+        pg.select_option(self.ROW("Haushalt / Garten"), "taxes")                         # a group within: its own categories only
+        self.assertEqual((state("Haushalt / Garten / Pflanzen"), state("Haushalt / Werkzeug")), ((True, ""), (False, "other_expenses")))
+        self.assertTrue(first("Haushalt / Garten / Pflanzen").endswith("(wie Garten)"))
+        pg.select_option(self.ROW("Haushalt"), "living")                                 # the one on top rules them all
+        for c in below:
+            self.assertEqual((state(c), first(c)), ((True, ""), "Lebenshaltung (wie Haushalt)"), c)
+        pg.click("#kp-save")
+        until(pg, "document.querySelector(%s).closest('tr').dataset.init === 'living'" % json.dumps(self.ROW("Haushalt")))
+        self.assertEqual(self.store.load("config.json")["cashflow"]["positions"], {"Haushalt": "living", "Haushalt / Werkzeug": "other_expenses", "Haushalt / Garten": "taxes"})
+        self.app.rebuild_report(wait=True, grund="test")
+        z = {d["category"]: d["amounts"].get("2026-02") for a in self.app.dataset()["areas"].values() for s in a["cashflow"]["sections"]
+             for r in s["rows"] if r["row"] == "Lebenshaltung" for d in r["details"]}
+        self.assertEqual((z.get("Haushalt / Werkzeug"), z.get("Haushalt / Garten / Pflanzen")), (-10.0, -20.0), z)
+        # a whole property: rent or a cost says nothing about its purchase -- not offered for the group, its categories stay their own
+        offered = lambda c: pg.evaluate("s => [...document.querySelector(s).options].map(o => o.value)", self.ROW(c))
+        self.assertNotIn("rent", offered("Anlagen / Parkweg")); self.assertIn("ignore", offered("Anlagen / Parkweg"))
+        self.assertIn("rent", offered("Anlagen / Parkweg / Mieteinnahmen"))
+        self.assertEqual((first("Anlagen / Parkweg"), first("Anlagen")), (auto, auto))
+        pg.select_option(self.ROW("Anlagen"), "other_income"); self.assertEqual(state("Anlagen / Parkweg / Kaufpreis Wohnung"), (False, ""))
+        self.assertIn("Kaufpreis", first("Anlagen / Parkweg / Kaufpreis Wohnung"))
+        pg.select_option(self.ROW("Anlagen"), "ignore"); self.assertEqual(state("Anlagen / Parkweg / Kaufpreis Wohnung"), (True, ""))
+        self.assertEqual(self.errors, [])
+        pg.close(); pg = self.page(390, 844)                                             # the iPhone: the same, nothing wider than the screen
+        first = lambda c: pg.evaluate("s => document.querySelector(s).options[0].textContent", self.ROW(c))
+        self.assertEqual((pg.is_disabled(self.ROW(below[0])), first(below[0]), first("Haushalt")), (True, "Lebenshaltung (wie Haushalt)", auto))
+        self.assertFalse(pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
+        self.assertEqual(self.errors, [])
+
+    def test_random_group_choices(self):
+        """Any choices, one after the other, as a person can make them: which category is locked and what each counts as is on the
+        page what the service counts with the same choices saved; a group's menu always begins with "per subcategory"."""
+        pg = self.page(1440, 900)
+        for seed in F.fuzz_seeds("Positionen je Kategoriengruppe"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                got = pg.evaluate("""picks => { const rows = [...document.querySelectorAll('.kp-table tr[data-p]')].filter(r => r.querySelector('.kp-pos'));
+                    const set = (r, v) => { const s = r.querySelector('.kp-pos'); s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); };
+                    rows.forEach(r => set(r, ''));                                  // (top to bottom: a group first, then what is free again)
+                    for (const [i, k] of picks) { const free = rows.filter(r => !r.querySelector('.kp-pos').disabled), r = free[Math.floor(i * free.length)], o = r.querySelector('.kp-pos').options; set(r, o[Math.floor(k * o.length)].value); }
+                    return rows.map(r => { const s = r.querySelector('.kp-pos'); return {p: r.dataset.p, own: r._own, eff: r._eff, locked: s.disabled, group: !!r.dataset.group, first: s.options[0].textContent, shown: s.value,
+                      unfit: !r.querySelector('.kp-unfit').classList.contains('hidden')}; }); }""", [[rnd.random(), rnd.random()] for _ in range(rnd.randrange(1, 8))])
+                mine = {r["p"]: r["own"] for r in got if r["own"]}
+                cfg = copy.deepcopy(self.app.config); cfg["cashflow"]["positions"] = mine
+                want = {c["path"]: c for c in core.positions_overview(self.app.ledger, cfg, self.app.categories_raw, TODAY)["categories"]}
+                fits = report.form_positions()
+                for r in got:
+                    c = want[r["p"]]
+                    self.assertEqual((r["locked"], r["own"]), (bool(c["by"]), c["own"] or ""), (mine, r, c["by"]))
+                    self.assertEqual(r["shown"], "" if r["locked"] else r["own"], (mine, r))
+                    if r["group"] and not r["locked"]:
+                        self.assertEqual(r["first"], "Je Unterkategorie (automatisch)", (mine, r))
+                    base = report.PURPOSES[c["counts"]][0] if c["counts"] in report.PURPOSES else c["counts"]
+                    ok = not c["forms"] or base in ("transfer", "ignore") or any(base in fits[f] for f in c["forms"])
+                    if c["counts"] and ok:
+                        self.assertEqual(r["eff"], c["counts"], (mine, r, c["by"]))
+                        if r["locked"]:
+                            self.assertTrue(r["first"].endswith("(wie %s)" % c["by"].split(" / ")[-1]), (mine, r))
+        self.assertEqual(self.errors, [])
 
 
 class RunningMonthHeadBrowserTest(unittest.TestCase):

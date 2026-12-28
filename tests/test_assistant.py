@@ -3185,6 +3185,14 @@ class Tools(_Assist):
         self.assertEqual((miete["cash_flow_position"], miete["position_set_by"], miete["monthly_budget"], miete["sum_last_12_months"]), ("Wohnen", "Kontor's suggestion", 1500.0, -17400.0))
         self.assertEqual([c["category"] for c in self.tool("get_categories", {"text": "MIETE"})["categories"]], ["Wohnen / Miete", "Vermietung / Parkweg / Mieteinnahmen"])
         self.assertIn("No category with", self.tool("get_categories", {"text": "gibtsnicht"})["error"])
+        cf = self.app.config.setdefault("cashflow", {}); kept = cf.get("positions")       # chosen for the group: it holds for the category in it, over its own
+        cf["positions"] = {"Wohnen": "living", "Wohnen / Miete": "leisure"}
+        try:
+            got = self.tool("get_categories", {"text": "wohnen"})["categories"]
+        finally:
+            cf["positions"] = kept or {}
+        self.assertEqual([(c["category"], c["cash_flow_position"], c["position_set_by"]) for c in got],
+                         [("Wohnen", "Lebenshaltung", "the user"), ("Wohnen / Miete", "Lebenshaltung", "the user, for the whole group Wohnen")])
         un = self.tool("get_uncategorized", {"year": year})
         want = MA.open_category_items(self.app, int(year), None)
         self.assertEqual((un["without_category"], [(g["counterparty"], g["transactions"], g["sum"]) for g in un["by_counterparty"]]),

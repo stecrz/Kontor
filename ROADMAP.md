@@ -2482,6 +2482,13 @@ anhängen – nie löschen.
   unter Offen und hervorgehoben in der Tabelle, bis der Nutzer dort speichert. Grund: Der Vorschlag kann falsch sein, und ohne Hinweis sieht
   er ihn nie. Umbenennen und Verschieben melden nichts – es zählt die Kennung aus MoneyMoney, nie Name oder Ort; auch eine neue
   Gruppe nicht (sie hat keine eigenen Umsätze). (umgesetzt in 3.18.456)
+- **Eine Kategoriengruppe gibt den Ton an** (Nutzer, 2026-12-28: „dann sollte das sich auf alle Unterkategorien beziehen und dann sollte
+  ich die auch nicht mehr ändern können“): Unter Cashflow-Positionen gilt eine für die Gruppe gewählte Position für alle Kategorien
+  darin, auch über deren eigene Wahl; sie sind dann gesperrt. Die Vorauswahl einer Gruppe heißt immer „Je Unterkategorie (automatisch)“.
+  Grund: Eine Gruppe hat in MoneyMoney keine eigenen Umsätze, nur die Summe ihrer Unterkategorien. Die eigene Wahl der Unterkategorien
+  bleibt gespeichert und gilt wieder, sobald die Gruppe zurückgestellt ist; eine in die Gruppe verschobene Kategorie zählt wie sie.
+  Fachliche Ausnahme (nicht vom Nutzer): Einnahme oder laufende Ausgabe für einen ganzen Investitions-Ast oder darüber sperrt dessen
+  Kategorien nicht – ein Kaufpreis ist keine Miete. Das Zielkonto (Anlage) bleibt je Unterkategorie wählbar. (umgesetzt in 3.18.458)
 - **Projekt zu einem Abschluss bringen** (Nutzer, 2026-12-26): letzte Fehler beheben und alles umsetzen, was noch sinnvoll ist. Umgesetzt
   in 3.18.400 bis 3.18.423: der Fahrplan ist abgearbeitet, bis auf das, was unter „Offen“ eine Entscheidung oder einen Vordruck braucht und
   was nur am echten Gerät prüfbar ist.

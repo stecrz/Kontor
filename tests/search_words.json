@@ -28,7 +28,7 @@
  "categories-rules": ["Regeln für MoneyMoney", "Kategorieregel", "automatisch zuordnen", "Kategorie automatisch eintragen"],
  "categories-write-back": ["rückgängig machen Kategorie", "eingetragen zurücknehmen"],
  "categories-conflicts": ["Konflikt Kategorie MoneyMoney", "anders kategorisiert"],
- "categories-positions": ["Cashflow-Positionen", "Kategorie Position zuordnen"],
+ "categories-positions": ["Cashflow-Positionen", "Kategorie Position zuordnen", "Position für eine Gruppe wählen"],
  "categories-tree": ["empfohlene Kategorien", "Kategorienbaum", "welche Kategorien anlegen"],
  "categories-advances": ["Auslagen", "privat bezahlt Erstattung GbR", "Auslage Kapitalkonto buchen"],
  "positions-recipients": ["Umschichtungen ohne Gegenbuchung", "Zielkonto je Empfänger", "Empfänger Zielkonto"],

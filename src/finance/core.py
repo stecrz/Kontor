@@ -39,7 +39,7 @@ import service_charges
 import accounting
 import valuation
 import categorize
-from report import _main_branches, ASSET_ROLES, COST_WORDS, FORMS, INCOME_NAMES, PARTNERSHIPS, POS, PROPERTY_CONTEXT, PURPOSES, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_choices, my_positions, property_branch, property_part, purchase_kind, reader, shareholder_ids, transfer_check
+from report import _main_branches, ASSET_ROLES, COST_WORDS, FORMS, INCOME_NAMES, PARTNERSHIPS, plain_choice, POS, PROPERTY_CONTEXT, PURPOSES, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_choices, my_positions, property_branch, property_part, purchase_kind, reader, ruling, shareholder_ids, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store, plain_copy
@@ -724,7 +724,8 @@ def booked_sides(ledger: Optional[Ledger], config: dict) -> Dict[str, Tuple[bool
 
 def _keep_reading(was: dict, cfg: dict, moved: Dict[str, str], sides: Dict[str, Tuple[bool, bool, str]]) -> bool:
     """A name only proposes what a category is for: one with bookings (sides: booked_sides) that was renamed or moved in MoneyMoney
-    stays what it was, everywhere (the settings before: was; after them: cfg). It is read on by its former name (cashflow.names:
+    stays what it was, everywhere (the settings before: was; after them: cfg) -- but for one moved into a group you chose a position
+    for: that one holds for every category in it (report.ruling; what it was is kept for when the group's is taken back). It is read on by its former name (cashflow.names:
     report.called), what you chose for a folder it lay in is chosen for it itself, and one moved out of its property's or
     investment's branch stays that one's, named beside it. True when something was set."""
     from report import below, names_kept, property_branch, read_for
@@ -753,9 +754,11 @@ def _keep_reading(was: dict, cfg: dict, moved: Dict[str, str], sides: Dict[str, 
     if kept != names_kept(cfg):
         kf["names"], changed = kept, True
 
-    def nearest(table: dict, path: str) -> Any:
-        """What counts for a category in a table of your choices: its own, or that of the nearest folder above it."""
-        t = {norm_cat(str(k)): v for k, v in table.items()}
+    def counts(key: str, of: dict, path: str) -> Any:
+        """What counts for a category of your choices: its position as report.ruling has it; its account, or that of the nearest folder."""
+        if key == "positions":
+            return my_choices(of).get(ruling(of)(path))
+        t = {norm_cat(str(k)): v for k, v in ((of.get("cashflow") or {}).get(key) or {}).items()}
         while path and path not in t:
             path = path.rpartition(" / ")[0]
         return t.get(path) if path else None
@@ -764,8 +767,8 @@ def _keep_reading(was: dict, cfg: dict, moved: Dict[str, str], sides: Dict[str, 
         if p not in sides:
             continue
         for key in ("positions", "category_to_account"):
-            mine, his = kf.setdefault(key, {}), nearest((was.get("cashflow") or {}).get(key) or {}, p)
-            if his != nearest(mine, q):
+            mine, his = kf.setdefault(key, {}), counts(key, was, p)
+            if his != counts(key, cfg, q):
                 his = his or (read_for(p, was, *sides[p]) if key == "positions" else None)
                 if his:
                     mine[q], changed = his, True
@@ -2594,7 +2597,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         for c in cats:
             if isinstance(c, str) and norm_cat(c):
                 anlagen[norm_cat(c)] = str(x.get("name") or "")
-    mine = my_choices(config)
+    mine, rules, main = my_choices(config), ruling(config), _main_branches(config)
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     mixed = {m["path"]: m for m in mixed_categories(ledger, config, bereiche, bank_accounts(account_roles(ledger, config)),
                                                     categorize.transfers(ledger, area_of), assign_skipped(config, bereiche), assign_period(config))}
@@ -2605,6 +2608,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         obj = objekte[branch] if branch else beside.get(property_branch(p, beside))
         buy = purchase_kind(said(p), branch or read_in(p, config, *(area[4] for area in per_area)) or bool(property_branch(p, further)))
         inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
+        by, top = rules(p), property_branch(p, main)
+        default = by != p and bool(top) and len(by) <= len(top) and plain_choice(mine.get(by) or "")     # (chosen for an investment's whole branch: its levels say themselves)
         also: List[str] = []
         company = 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
         if count.get(p):
@@ -2621,7 +2626,10 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
                     "proposal": prop, "proposal_also": also, "purchase": bool(buy), "forms": forms_of(sub),
                     "buy": buy, "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
                     "side": "in" if sum(ever.get(q, 0.0) for q in (sub if not count.get(p) else [p])) > 0 else "out",
-                    "own": mine.get(p), "account": konto.get(p) or "", "property_name": obj, "branch": branch or "",
+                    # own: chosen for it (kept, without effect while a group above it has one: "by"); counts: the choice that counts for
+                    # it; branch_levels: how many levels the branch of its investment has (0: in none) -- what the page needs to say so itself
+                    "own": mine.get(p), "by": "" if by == p or default else by, "counts": None if default and branch else mine.get(by),
+                    "branch_levels": len(top.split(" / ")) if top else 0, "account": konto.get(p) or "", "property_name": obj, "branch": branch or "",
                     "reads": None,
                     "company": company, "group": p in folder})
         if not sub and p not in above:  # no bookings yet: its side as its proposal's (lean)

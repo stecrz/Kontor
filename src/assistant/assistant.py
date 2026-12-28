@@ -4341,14 +4341,14 @@ class Assistant:
             path = str(c.get("path") or "")
             if want and want not in path.lower():
                 continue
-            pos = c.get("own") or c.get("reads") or c.get("proposal")
+            pos = c.get("counts") or c.get("reads") or c.get("proposal")
             try:
                 label = tr(position_row(pos, True)[1]) if c.get("company") and pos in COMPANY_ROWS else tr("pos_%s" % pos) if pos else None
             except Exception:
                 label = str(pos)
             out.append({"category": path, "transactions": c.get("count_all"), "sum_last_12_months": _num(c.get("sum_12m")),
                         "income_last_12_months": _num(c.get("in_12m")), "expenses_last_12_months": _num(c.get("out_12m")),
-                        "cash_flow_position": label, "position_set_by": "the user" if c.get("own") else "Kontor's suggestion" if pos else None,
+                        "cash_flow_position": label, "position_set_by": ("the user, for the whole group %s" % c["by"] if c.get("by") else "the user") if c.get("counts") else "Kontor's suggestion" if pos else None,
                         **({"monthly_budget": budgets[path]} if path in budgets else {}), **({"property": c["property_name"]} if c.get("property_name") else {})})
         if want and not out:
             raise ToolError("No category with %r. Leave text out for all categories." % str(a.get("text"))[:60])

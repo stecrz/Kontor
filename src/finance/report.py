@@ -2313,27 +2313,22 @@ def category_totals(ledger: Ledger, accounts: Optional[Set[str]] = None, roles: 
 
 def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False, form: str = "",
                 in_property: Union[bool, str] = False) -> Tuple[str, bool]:
-    """(position, yours) of a category: what you chose for it or for the nearest category above it (Kategorien ->
-    Cashflow-Positionen), otherwise Kontor's proposal (company: for a company's area; form: its legal form; in_property: the
+    """(position, yours) of a category: what you chose for it or for a group it lies in (Kategorien ->
+    Cashflow-Positionen; whose choice counts: ruling), otherwise Kontor's proposal (company: for a company's area; form: its legal form; in_property: the
     category lies in a property's -- given as that category, its branch). Your choice counts where the area's form can have it
     (FORM_ONLY) -- elsewhere the proposal: "Gehalt" chosen as work income is staff in your company's accounts. Below a
     property's branch a choice of income or expenses made for the branch or above it is the default for its levels, not for
     the ones whose names say more (STRUCTURAL: its purchase and sale, its loan, its VAT, money of its partners) -- "Vermietung"
     chosen as rent never makes its purchase price rent."""
     mine = my_positions(config)
-    parts = path.split(" / ")
     income, name = totals.get(path, 0.0) > 0, called(path, config, in_property)
-    for i in range(len(parts), 0, -1):
-        p = " / ".join(parts[:i])
-        if p in mine:
-            if fits(mine[p], form, company):
-                if isinstance(in_property, str) and below(path, in_property) and len(p) <= len(in_property) \
-                        and (POS.get(mine[p]) or ("",))[0] in ("income", "expenses"):
-                    pos = propose_position(name, income, company, form, in_property)
-                    if pos in STRUCTURAL:
-                        return pos, False
-                return mine[p], True
-            break
+    p = ruling(config)(path)
+    if p and fits(mine[p], form, company):
+        if isinstance(in_property, str) and below(path, in_property) and len(p) <= len(in_property) and plain_choice(mine[p]):
+            pos = propose_position(name, income, company, form, in_property)
+            if pos in STRUCTURAL:
+                return pos, False
+        return mine[p], True
     return propose_position(name, income, company, form, in_property), False
 
 
@@ -2388,6 +2383,34 @@ def my_choices(config: dict) -> Dict[str, str]:
             if (v in POS or v in PURPOSES or v == "transfer") and norm_cat(k)}
 
 
+def plain_choice(choice: str) -> bool:
+    """A choice of income or a running cost (a position or a purpose): for an investment's whole branch only the default of its levels."""
+    return (POS.get(PURPOSES[choice][0] if choice in PURPOSES else choice) or ("",))[0] in ("income", "expenses")
+
+
+@lru_cache(maxsize=32)
+def _ruling(chosen: tuple, branches: tuple) -> Callable[[str], str]:
+    mine, main = dict(chosen), set(branches)
+
+    @lru_cache(maxsize=None)
+    def of(path: str) -> str:
+        parts = path.split(" / ")
+        ups = [q for q in (" / ".join(parts[:i]) for i in range(1, len(parts) + 1)) if q in mine]
+        branch = property_branch(path, main) if ups else ""
+        return next((q for q in ups if q == path or not (branch and len(q) <= len(branch) and plain_choice(mine[q]))), ups[-1] if ups else "")
+    return of
+
+
+def ruling(config: dict) -> Callable[[str], str]:
+    """Whose choice counts for a category -- its own, or a group's it lies in ("": nothing chosen). A group in MoneyMoney has no
+    transactions of its own: chosen for it is chosen for every category in it, over what these say themselves (kept, and theirs
+    again once the group is back to each on its own) -- so the topmost one chosen. Only income or a running cost chosen for an
+    investment's branch, or above it, does not rule its levels: they say what they are for (its purchase is no rent), and where they
+    say nothing it is their default."""
+    chosen = my_choices(config)
+    return _ruling(tuple(sorted(chosen.items())), tuple(sorted(_main_branches(config)))) if chosen else lambda path: ""
+
+
 # What a payment for an investment can be for, finer than the positions it counts in (key: (position, the name it is read by)). A
 # category's name only proposes one; chosen (Konten & Regeln -> Cashflow-Positionen) it holds everywhere -- cash flow, the
 # investment's account, its register, the tax --, whatever the category is called and wherever it lies: every place reads the name
@@ -2439,6 +2462,7 @@ def _main_branches(config: dict) -> Set[str]:
 @lru_cache(maxsize=32)
 def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: tuple) -> Callable[[str], str]:
     mine, objects, main, further, names = dict(chosen), set(props), set(branches), set(named), dict(before)
+    rules = _ruling(chosen, branches)
 
     @lru_cache(maxsize=None)
     def said(cat: str) -> str:
@@ -2449,8 +2473,7 @@ def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: 
         alone = bool(branch) and branch == cat and branch not in objects
         at = branch + " / " if branch and not alone else ""
         path = at + names[cat] if cat in names else cat
-        parts = cat.split(" / ")
-        p = next((q for q in (" / ".join(parts[:i]) for i in range(len(parts), 0, -1)) if q in mine), None)
+        p = rules(cat)
         v = mine.get(p) if p else None
         if v == "transfer":
             return "Umbuchung"
@@ -2488,7 +2511,7 @@ def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: 
 def reader(config: dict) -> Callable[[str], str]:
     """How a category is read: its own path, or -- where you chose what it is for -- one whose name says that, below the same
     branch. Only ever to be read by the functions that go by names (purchase_kind, property_part, ...); shown is the category
-    itself. A choice holds for the levels below it too; one of rent or costs for an investment's whole branch (or above it) is only
+    itself. A group's choice holds for all in it (ruling); one of rent or costs for an investment's whole branch (or above it) is only
     the default there (as position_of). A position whose words the name fits is read by the name: it may say more."""
     chosen, names = my_choices(config), names_kept(config)
     if not chosen and not names:
@@ -2497,14 +2520,13 @@ def reader(config: dict) -> Callable[[str], str]:
 
 
 def read_for(path: str, config: dict, income: Optional[bool], company: bool = False, form: str = "", chosen: bool = True) -> Optional[str]:
-    """What a category counts as, as you would choose it (a position, a purpose, "transfer"): your choice for it or above it, else what
+    """What a category counts as, as you would choose it (a position, a purpose, "transfer"): your choice for it or its group (ruling), else what
     Kontor reads from its name (nothing named: rent or a running cost of its investment, other income or expenses). income: its money
     mostly comes in (None: no bookings yet -- None then where its name alone does not say)."""
     mine = my_choices(config)
-    parts = path.split(" / ")
     main = {norm_cat(str(im["category"])) for im in config.get("real_estate") or [] if isinstance(im, dict) and im.get("category")}
     branch = property_branch(path, main | investment_branches(config))
-    p = next((q for q in (" / ".join(parts[:i]) for i in range(len(parts), 0, -1)) if q in mine), None)
+    p = ruling(config)(path)
     if p and not (branch and len(p) <= len(branch) and path != p):
         return mine[p]
     if transfer_check(config)(path):
@@ -2573,9 +2595,9 @@ _NAME_NOTE = re.compile(r"\s*\([^()]*\)$")
 
 
 def transfer_check(config: dict) -> Callable[[str], bool]:
-    """Is a category a transfer between your own accounts? Your choice for it or the nearest category above it decides;
+    """Is a category a transfer between your own accounts? Your choice for it or its group decides (ruling);
     without one: a transfer category (settings: cashflow.transfer_categories) -- by its path, one above it or its name."""
-    mine, kept = my_positions(config), names_kept(config)
+    mine, kept, rules = my_positions(config), names_kept(config), ruling(config)
     names = {fold_text(f(c)) for c in ((config.get("cashflow") or {}).get("transfer_categories") or ["Umbuchung"]) if c
              for f in (norm_cat, legacy_cat, lambda x: norm_cat(as_read(x)))}   # "Finanzen/Intern" written by hand: also as two levels;
     # a name with " / " as MoneyMoney writes it ("Konten / Intern"): also as the one name Kontor reads (mm_bridge.as_read)
@@ -2585,13 +2607,8 @@ def transfer_check(config: dict) -> Callable[[str], bool]:
         p = norm_cat(path)
         r = memo.get(p)
         if r is None:
-            parts = p.split(" / ") if p else []
-            r = None
-            for i in range(len(parts), 0, -1):
-                v = mine.get(" / ".join(parts[:i]))
-                if v:
-                    r = v == "transfer"
-                    break
+            parts, by = p.split(" / ") if p else [], rules(p)
+            r = mine[by] == "transfer" if by else None
             if r is None:                              # by its name -- also read as before 3.13.19 ('Eigene Konten/Umbuchung')
                 r = False
                 if p in kept:                          # (renamed since: as it was called)
@@ -3259,14 +3276,14 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             x = min(near_, key=lambda x: (abs((x.booking_date - o.booking_date).days), x.id))
             said_by[(norm_cat(x.category_path), _cents(x.amount))].remove(x)
             echoes.add(o.id)
-    mine_pos = my_choices(config)
+    mine_pos, rules = my_choices(config), ruling(config)
 
     @lru_cache(maxsize=None)                             # (asked for every such booking, of a few categories)
     def says_value(cat: str, role: str) -> bool:
         """A category that says no more there than that the account changed in value: by its name (value_change) -- in an asset's
         account also one whose words name nothing Kontor knows ("Immobilie", "Korrektur"), or a property's own category: nothing
         is earned or paid in such an account by itself. Not one you gave a position."""
-        if cat in mine_pos:
+        if cat in mine_pos and rules(cat) == cat:
             return mine_pos[cat] == "value"
         branch = property_branch(cat, objekte)
         rel = below(said(cat), branch) if branch else said(cat)

@@ -267,6 +267,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   während einer Antwort kommen (`check_meanwhile`: jede genau einmal eingeflossen, als nächste Frage oder zurück ins Feld), jede Seite im Browser am Tag der Welt.
   Je Push die fünfzehn festen Welten (`FIXED`, Seiten in je einer Ansicht – die von `NIGHT_PAGES` nur nachts) und vier zufällige; nachts mehr, siehe oben.
   Neue Sonderfälle gehören als Art in `data_worlds.py` (`MORE`), nicht als einzelner Test: dann laufen sie nachts in jeder Kombination)
+  Dazu `check_group_choices`: eine Position für eine Kategoriengruppe gibt auf den Cent dieselben Zahlen wie dieselbe für jede Kategorie darin;
+  dass die Seite sperrt und zählt wie der Dienst, prüft `test_e2e.GroupPositionBrowserTest` mit beliebigen Folgen (eigener Job im Nachtlauf).
 - `test_attacks` (Angriffe und Zerstörungsversuche, Zufallsfälle über den ganzen Dienst auf einer Datenwelt: kaputtes HTTP am Socket
   – Methode, Ziel, Version, Kopfzeilen, die Python nicht liest, doppelte Host/Länge/Token, Längen, die lügen, Chunks, eine zweite
   Anfrage im Körper, Bytes –; ganze Anfragen mit je einem Fehler – keine, gefälschte oder abgelaufene Sitzung, kein oder falsches

@@ -595,7 +595,7 @@ class Browsers(unittest.TestCase):
         self.assertIn("playwright install --with-deps chromium ${{ matrix.python == '3.15' && 'webkit' || '' }}", push)
         self.assertRegex(push, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.python == '3\.15' && 'chromium,webkit' \|\| 'chromium' \}\}$")
         self.assertRegex(push, r"(?m)^        run: python \.github/side_by_side\.py \$\{\{ matrix\.tests \}\}")       # (pytest -q -rs in it: SideBySide)
-        # the night: the jobs that install browsers (the click paths, the pages of the data worlds and of the large one, the sign-in on an added iPhone, the setup)
+        # the night: the jobs that install browsers (the click paths, the pages of the data worlds and of the large one, the sign-in on an added iPhone, the setup, a group's position)
         self.assertIn("if: matrix.browsers", night); self.assertIn("playwright install --with-deps chromium webkit", night)
         self.assertRegex(night, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.browsers && 'chromium,webkit' \|\| '' \}\}$")
         self.assertRegex(night, r"(?m)^          python \.github/all_cores\.py ")          # what was skipped is said there too: pytest -q -rs in it
@@ -603,7 +603,7 @@ class Browsers(unittest.TestCase):
         rows = re.findall(r"(?m)^\s*- \{name: .*\}\s*$", night)
         with_browsers = {re.search(r"tests: \"?(tests/\w+\.py)", r).group(1) for r in rows if "browsers: true" in r}
         with_browsers.remove("tests/test_growth.py")          # (the pages of the large world: there too)
-        self.assertEqual(with_browsers, {"tests/test_clickpaths.py", "tests/test_data_worlds.py", "tests/test_passkeys.py", "tests/test_setup.py"})
+        self.assertEqual(with_browsers, {"tests/test_clickpaths.py", "tests/test_data_worlds.py", "tests/test_e2e.py", "tests/test_passkeys.py", "tests/test_setup.py"})
 
     def test_a_skip_for_a_missing_browser_fails_there(self):
         d = tempfile.mkdtemp(prefix="kontor-browsers-"); self.addCleanup(shutil.rmtree, d, True)

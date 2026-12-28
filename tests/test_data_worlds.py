@@ -469,6 +469,51 @@ def check_saving_targets(t, run, ds):
         t.assertEqual(listed(), before, "taking it back for %r left the list changed" % path)
 
 
+def check_group_choices(t, run):
+    """A position chosen for a group (it has no transactions of its own) is chosen for every category in it, whatever these say
+    themselves: the figures are those of the same position chosen for each, and the positions page names the group as the one that
+    counts; back to "per subcategory", everything is as before -- also what the categories had of their own. For an investment's
+    branch, or above it, income or a cost rules none of its levels."""
+    import report
+    from model import norm_cat
+    rows = lambda: {c["path"]: c for c in run.call("/api/categories/positions")[1]["categories"]}
+    figures = lambda: json.dumps([{a: (d.get("cashflow") or {}).get("sections") for a, d in (run.app.dataset().get("areas") or {}).items()},
+                                  run.app.dataset().get("tax")], sort_keys=True, default=str)
+    was, kept = rows(), copy.deepcopy((run.app.config.get("cashflow") or {}).get("positions") or {})
+    rnd = random.Random("groups %d %s" % (len(was), run.w.label))
+    within = lambda g: [p for p in was if p.startswith(g + " / ")]
+    groups = sorted(p for p, c in was.items() if within(p) and not c["count"] and any(was[q]["count"] for q in within(p)) and not c["by"])
+    if not groups:
+        return
+
+    def choose(positions):
+        code, got = run.call("/api/categories/positions", {"positions": positions, "wait": True})
+        t.assertEqual(code, 200, got)
+    before, plain = figures(), lambda k: report.plain_choice(k)
+    for g in rnd.sample(groups, min(2 if at_night() else 1, len(groups))):
+        kids = within(g)
+        k = rnd.choice(["living", "saving", "ignore", "transfer", "taxes", "other_income", "operations"])
+        some = {q: rnd.choice(["housing", "transfer", "other_expenses"]) for q in rnd.sample(kids, min(len(kids), 2))}
+        choose(some); own = figures()
+        choose({g: k}); now, got = rows(), figures()
+        free = {q for q in kids if plain(k) and now[q]["branch_levels"] >= len(g.split(" / "))}          # (an investment's levels)
+        for q in kids:
+            t.assertEqual(now[q]["by"], "" if q in free else g, (g, k, q)); t.assertEqual(now[q]["own"], some.get(q, was[q]["own"]), (g, k, q))
+            if q not in free:
+                t.assertEqual(now[q]["counts"], k, (g, k, q))
+        if not free:                                     # the same chosen for each category itself, none for a group
+            choose(dict({q: "" for q in kids if q in some or was[q]["own"]}, **{g: ""}))
+            choose({q: k for q in kids if was[q]["count"]})
+            t.assertEqual(figures(), got, "%s chosen for the group %s: other figures than chosen for each category in it" % (k, g))
+            choose(dict({q: some.get(q) or was[q]["own"] or "" for q in kids}, **{g: k}))
+            t.assertEqual(figures(), got, "%s: what its categories say themselves counts beside the group's" % g)
+        choose({g: was[g]["own"] or ""})
+        t.assertEqual(figures(), own, "the group %s back to each on its own: other figures than before" % g)
+        choose({q: was[q]["own"] or "" for q in kids})
+        t.assertEqual(figures(), before, "all taken back below %s: other figures than before" % g)
+    t.assertEqual((run.app.config.get("cashflow") or {}).get("positions") or {}, {norm_cat(p): v for p, v in kept.items()} if kept else {})
+
+
 def check_investment_links(t, run):
     """Investitionen: what counts for an investment is only what was linked -- a property's category (a suggestion by a word of
     its name never counts), an equity stake's categories by their target account. The positions page names the investment of
@@ -741,6 +786,7 @@ def check_requests(t, run, ds):
     check_saving_targets(t, run, ds)
     check_doubt_groups(t, run)
     check_investment_links(t, run)
+    check_group_choices(t, run)
     check_after_tax(t, run)
     check_company_values(t, run, ds)
     check_property_years(t, run)

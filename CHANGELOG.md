@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.458 (2026-12-28 22:04)
+- Cashflow-Positionen: Eine für eine Kategoriengruppe gewählte Position gilt jetzt für alle Kategorien darin, auch über deren eigene Wahl – sie sind dann gesperrt; stellst du die Gruppe zurück, gilt die eigene Wahl wieder
+- Cashflow-Positionen: Die Vorauswahl einer Kategoriengruppe heißt immer „Je Unterkategorie (automatisch)“, auch wenn für sie etwas gewählt ist
+
 ## 3.18.457 (2026-12-28 21:27)
 - Auto-Buchungen: „Von Kontor angelegt“ zeigt Tag und Uhrzeit der Anlage, per Klick auf die Überschrift danach sortierbar
 - Auto-Buchungen: in MoneyMoney gelöschte Buchungen von Kontor werden nicht wieder vorgeschlagen – sie stehen unter „Nicht gebucht“, einzeln oder alle zurückholbar
