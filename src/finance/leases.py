@@ -617,6 +617,32 @@ def months_named(tx, refs) -> List[str]:
     return out
 
 
+class _Unnamed:
+    """A payment as its months are read: without the tenants' names in its text."""
+
+    def __init__(self, t: Any, drop: Callable[[str], str]) -> None:
+        self.booking_date, self.purpose, self.booking_text = t.booking_date, drop(getattr(t, "purpose", "") or ""), drop(getattr(t, "booking_text", "") or "")
+
+
+def nameless(group: List[dict], refs):
+    """refs (tx -> the months its text names), where a tenant of these leases or a payer is called like a month: "Miete Jan Muster-Ott"
+    is no rent of January -- Jan beside the name's next word is the name. "Miete Jan" alone stays a month."""
+    if refs is None:
+        return None
+    from tax import _MONTHS
+    called = {n for lz in group for n in [lz.get("tenant") or ""] + [p.get("name") or "" for p in lz.get("payers") or []]}
+    found = set()
+    for words in ([w.lower() for w in re.findall(r"[^\W\d_]+", n)] for n in called | {_fold(n) for n in called}):          # (as a bank writes it, too: Müller, MUELLER)
+        for k, w in enumerate(words):
+            if w in _MONTHS:
+                found |= {x for x in (k and (words[k - 1], w), k + 1 < len(words) and (w, words[k + 1])) if x}
+    if not found:
+        return refs
+    rx = re.compile("|".join(r"\b%s[\W_]+%s\b" % (re.escape(a), re.escape(b)) for a, b in sorted(found)), re.I)
+    drop = lambda s: rx.sub(" - ", s)
+    return lambda t: refs(_Unnamed(t, drop) if rx.search("%s %s" % (getattr(t, "purpose", "") or "", getattr(t, "booking_text", "") or "")) else t)
+
+
 def _closes(lease: dict, k: int, holidays=None) -> date:
     """The last day a payment naming no month is taken for month k (month_key) -- from the next day on it may be the next one's."""
     return due_date(lease, month_of(k), holidays) + timedelta(days=LATE_DAYS)
@@ -728,7 +754,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     payment for several leases at the first of them)}], "beside": {id: amount} -- the interest and costs alone in a payment a letter
     asked for, "spare": {id: amount} -- its payments (or a part of them) no month was open
     for, "shared": {id: (month, amount)} -- those of a payer in common that went to another lease: the newest month they paid there, how much}"""
-    txs = list(txs)
+    txs, refs = list(txs), nameless(group, refs)
     payer = payers_of(group)
     sched = [[s for s in schedule(lz, frm, to, holidays) if first_day(s["month"]) <= today] for lz in group]
     paid = [{s["month"]: 0.0 for s in sc} for sc in sched]

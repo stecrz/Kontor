@@ -6038,6 +6038,20 @@ class Leases(unittest.TestCase):
         self.assertEqual(got[0], got[1])
         self.assertEqual(got[0], [[300.0, 300.0, 300.0], [400.0, 400.0, 100.0]])
 
+    def test_a_tenant_called_like_a_month(self):
+        """"Miete Jan Muster-Ott" is no rent of January: one payer for two tenants, the other's January missing -- February's payment for Jan
+        stays Jan's. The same for Mai Müller, written by a bank; "Miete Jan" and "Miete Mai Otto" name the month."""
+        lz = lambda name: leases.normalized({"tenant": name, "start": "2026-01", "units": [{"name": name, "kind": "housing"}], "vat": "exempt", "due_day": 3,
+                                             "payers": [{"name": "Amt"}], "rents": [{"from": "2026-01", "net": 500, "reason": "start"}]})
+        pay = lambda n, d, text: self.tx(n, d, 500, name="Amt", purpose=text)
+        txs = [pay(1, date(2026, 1, 2), "Miete Jan Muster-Ott"), pay(2, date(2026, 2, 2), "Miete Jan Muster-Ott"), pay(3, date(2026, 2, 2), "Miete")]
+        acc = leases.account_many([lz("Erika Beispiel"), lz("Jan Muster-Ott")], txs, "2026-01", "2026-02", date(2026, 2, 20), None, self.refs)
+        self.assertEqual([[m["paid"] for m in x["months"]] for x in acc], [[500.0, 0.0], [500.0, 500.0]])
+        said = lambda name, text: leases.months_named(pay(9, date(2026, 2, 2), text), leases.nameless([lz(name)], self.refs))
+        self.assertEqual([said("Jan Muster-Ott", x) for x in ("Miete Jan Muster-Ott", "Miete Jan", "Miete Jan 2026 Jan Muster-Ott", "MIETE JAN MUSTER")], [[], ["2026-01"], ["2026-01"], []])
+        self.assertEqual([said("Mai Müller", x) for x in ("Miete MAI MUELLER", "Miete Mai Müller 02/2026")], [[], ["2026-02"]])
+        self.assertEqual([said(n, "Miete Jan Otto") for n in ("Erika Otto", "Jan Beispiel")], [["2026-01"], ["2026-01"]])
+
     def test_december_before_the_accounts_window_is_no_first_rent_of_a_later_lease(self):
         """One payer, a lease since November and one from March on; the accounts known since 19 December: his 1,428 € of 29 December are the
         first one's December (whether it was paid before, nothing tells) -- not the second one's first rent, 62 days ahead."""

@@ -1510,6 +1510,7 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .fsel::after { content:""; position:absolute; right:11px; top:50%; width:5px; height:5px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:translateY(-70%) rotate(45deg); pointer-events:none; }
 .uf-fb .fpop > summary { height:30px; box-sizing:border-box; } .uf-fb .seg { height:30px; box-sizing:border-box; align-items:stretch; } .uf-fb .seg button { padding-top:0; padding-bottom:0; }
 .fsel.set select, .fpop.set > summary, .uf-tog.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-fg); } .fsel.set::after, .fpop.set > summary::after { border-color:var(--accent-fg); }
+.fsel.set select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }          /* (its frame is in the accent already: as .fpop's) */
 .uf-tog { height:30px; box-sizing:border-box; border:1px solid var(--line-2); border-radius:var(--radius-s); padding:4px 11px; background:var(--head); color:var(--fg); font-weight:400; box-shadow:none; }
 .uf-tog:hover { border-color:var(--faint); filter:none; }
 .uf-search { position:relative; display:inline-flex; align-items:center; flex:1 1 160px !important; min-width:0; } .uf-search > input { flex:1; min-width:0; height:30px; box-sizing:border-box; padding-left:29px; }

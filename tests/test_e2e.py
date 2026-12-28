@@ -18764,6 +18764,27 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_a_filter_chosen_shows_its_focus(self):
+        """Umsätze & Belege: a filter set to a value has its frame in the accent already -- with the keyboard on it the mark is as plain as on
+        one not set (WCAG 2.4.7, 3 : 1), in every scheme."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import test_tour as TT
+        d, store, app, srv = self._open()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1512, "height": 860})
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-ent"); quiet(pg)
+                pg.select_option("#uf-ent", index=1); pg.wait_for_selector(".fsel.set #uf-ent"); quiet(pg)
+                looks = pg.evaluate("['dark', 'light'].flatMap(t => PALETTES.map(p => [t, p]))")
+                self.assertEqual([x for x in pg.evaluate(TT.FOCUS, [looks, False]) if "uf-" in x], [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_beside_the_assistant_only_the_page_scrolls(self):
         """The assistant's panel beside the page: whatever is placed absolutely far down (the hidden file field of the notes) scrolls with
         the page and never makes the window longer -- a jump to a place there leaves the title bar where it is."""

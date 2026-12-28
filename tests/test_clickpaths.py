@@ -149,6 +149,7 @@ FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone
 # (54642123: the one way found to it since -- a page drawn anew while still too short for its place stayed at its top; BackForwardBrowserTest, 4)
 FOUND_CLICKS += [2221738, 653542592]       # the night of 3.18.445, the walk's own: a loan's interest typed into the plan without its minus counts as paid all the same;
                                 # what it was about to press drawn anew meanwhile, read on null
+FOUND_CLICKS += [844981384]     # the night of 3.18.446: a filter chosen (framed in the accent) hardly showed the focus
 FOUND_CLICKS += [188353724]     # the night of 3.18.446 (the Mac app): beside the assistant a hidden file field made the window itself longer; a jump into the settings pushed its title bar out
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)

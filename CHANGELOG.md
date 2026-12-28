@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.448 (2026-12-28 10:54)
+- Gesamtprüfung vor 3.19.0: Mietkonto und Umsatzsteuer: Heißt ein Mieter wie ein Monat (Jan, Mai), gilt sein Name im Verwendungszweck nicht mehr als Monat – zahlte einer für mehrere Mieter, konnte die Miete beim falschen landen
+- Gesamtprüfung vor 3.19.0: Umsätze & Belege: Ein gesetzter Filter zeigt mit der Tastatur deutlich, dass er ausgewählt ist
+
 ## 3.18.447 (2026-12-28 10:03)
 - Gesamtprüfung vor 3.19.0: Assistent neben der Seite: Ein Sprung zu einer Stelle weit unten (etwa aus der Schnellsuche in die Einstellungen) schiebt die Kopfleiste nicht mehr aus dem Fenster
 

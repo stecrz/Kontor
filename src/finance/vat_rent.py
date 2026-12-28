@@ -205,6 +205,8 @@ class Book:
                 self.unused.append(dict(it, why=why))
             else:
                 self.items.append(it)
+        from tax import period_refs
+        self._refs = leases.nameless([it["terms"] for it in self.items], lambda x: period_refs(_text(x), x.booking_date))
         self.claims: List[List[Claim]] = [[] for _ in self.items]          # the rent of each lease, by month
         self.extra: List[List[Claim]] = [[] for _ in self.items]           # the balances of its statements
         self.credit: List[int] = [0 for _ in self.items]
@@ -467,8 +469,7 @@ class Book:
 
     # -- the payments ----------------------------------------------------------------------------------------------------------
     def _named(self, t: Any) -> List[int]:
-        from tax import period_refs
-        return list(dict.fromkeys(leases.month_key(m) for m in leases.months_named(t, lambda x: period_refs(_text(x), x.booking_date))))
+        return list(dict.fromkeys(leases.month_key(m) for m in leases.months_named(t, self._refs)))
 
     def _at(self, i: int, k: int) -> Optional[Claim]:
         cs = self.claims[i]
