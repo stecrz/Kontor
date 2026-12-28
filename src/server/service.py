@@ -109,7 +109,7 @@ from core import calculated_loans, forget_calculations
 from core import shape as shape_config
 from core import lease_status          # noqa: E402 (area_report_figures)
 from core import beside_rent, lease_rows  # noqa: E402 (vat_beside, reminders_now)
-from core import (DEFAULT_CONFIG, booked_sides, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (DEFAULT_CONFIG, booked_sides, categories_new, categories_seen, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from rules import present_marks
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
@@ -3023,6 +3023,7 @@ class App:
                     "uncategorized": lambda year, area: open_category_items(self, year, area) if self.ledger is not None else {},
                     "category_resolve": lambda path: mm_categories.resolve(mm_categories.index(self.categories_raw), path),
                     "category_problem": lambda path: mm_categories.assignable(mm_categories.index(self.categories_raw), path),
+                    "categories_new": lambda: [c["path"] for c in self.categories_new()],
                     "category_paths": lambda: sorted(p for p, c in mm_categories.index(self.categories_raw).items()
                                                      if mm_categories.assignable(mm_categories.index(self.categories_raw), p) is None),
                     "approve_bookings": lambda shown: approve_bookings(self, shown),
@@ -3104,13 +3105,13 @@ class App:
     def setup_steps(self) -> Dict[str, dict]:
         """How far the setup is, step by step -- the one place that says it: the page Einrichtung, the bar on the pages it leads
         through and "Einrichtung prüfen" all show this, so they never say different things. Per step: done; open: how many of its
-        parts wait (accounts to confirm, areas proposed); findings: what check_config found for its page (an error: not done).
+        parts wait (accounts and categories to confirm, areas proposed); findings: what check_config found for its page (an error: not done).
         From the state read last -- MoneyMoney is not asked. The page adds what only it knows (Kontor opened as an app, the
         assistant's model)."""
         cfg, led = self.config, self.ledger
-        ui, kf, rc, tax_cfg = (cfg.get(k) or {} for k in ("ui", "cashflow", "receipts", "tax"))
+        ui, rc, tax_cfg = (cfg.get(k) or {} for k in ("ui", "receipts", "tax"))
         std = DEFAULT_CONFIG["receipts"]
-        st = self.store.load_shared("state.json", {}) or {}
+        st, fresh = self.store.load_shared("state.json", {}) or {}, len(self.categories_new())
         found: Dict[str, List[dict]] = {}
         accounts = new = proposed = 0
         if led is not None:
@@ -3125,19 +3126,40 @@ class App:
             "areas": bool(cfg.get("areas")),
             "accounts": accounts > 0 and not new,
             "history": bool(st.get("mm_history_src")),
-            "categories": kf.get("positions_confirmed") is True or bool(kf.get("positions")),
+            "categories": self.positions_taken() and not fresh,
             "rules": any(cfg.get(k) for k in ("loans", "companies", "account_mirrors", "counter_bookings")),
             "properties": bool(cfg.get("real_estate") or cfg.get("investments")),
             "tax": any(tax_cfg.get(k) for k in ("property_loans", "depreciation", "positions", "entities")),
             "receipts": rc.get("folder_confirmed") is True or any((rc.get(k) or std[k]) != std[k] for k in ("folder", "subfolder")),
             "iphone": (ui.get("bind") or "127.0.0.1") != "127.0.0.1",
             "assistant": False}
-        waits = {"accounts": new, "areas": proposed}
+        waits = {"accounts": new, "areas": proposed, "categories": fresh}
         out = {}
         for k, ok in done.items():
             bad = [f for f in found.get(k, []) if f["severity"] in ("error", "warning")]
             out[k] = {"done": ok and not any(f["severity"] == "error" for f in bad), "open": waits.get(k, 0), "findings": bad}
         return out
+
+    def positions_taken(self) -> bool:
+        """The cash flow positions were taken over once (Cashflow-Positionen), or one of your own was chosen."""
+        kf = self.config.get("cashflow") or {}
+        return kf.get("positions_confirmed") is True or bool(kf.get("positions"))
+
+    def categories_new(self) -> List[dict]:
+        """Categories new in MoneyMoney since you last took the positions over (core.categories_new) -- none before the first
+        time: the whole step waits then."""
+        return categories_new(self.categories_raw, (self.store.load_shared("state.json", {}) or {}).get("categories_seen")) if self.positions_taken() else []
+
+    def see_categories(self, shown: Optional[List[str]]) -> None:
+        """The positions taken over: the categories the page showed (their ids) are looked at -- one that came to MoneyMoney since
+        it was drawn is not. None (nothing said): all there are."""
+        there = set(shown or ())
+        ids = [str(c["uuid"]) for c in self.categories_raw if c.get("uuid") and (shown is None or str(c["uuid"]) in there)]
+
+        def keep(st: dict) -> None:
+            known = st.get("categories_seen") if isinstance(st.get("categories_seen"), list) else []
+            st["categories_seen"] = list(dict.fromkeys(known + ids))
+        self.store.update("state.json", keep, {})
 
     # -- MoneyMoney-Stand zwischenspeichern ---------------------------------
     def _load_ledger_cache(self) -> None:
@@ -3229,10 +3251,12 @@ class App:
                 self.save_config(cfg)
                 log.info("Categories changed in MoneyMoney: settings followed")
             self.categories_raw = cats
-        moves = category_moves(old, cats)
+        moves, taken = category_moves(old, cats), self.positions_taken()
 
         def keep(st: dict) -> None:
             st["categories_raw"] = cats
+            if taken:                                        # (what is new among them waits under Cashflow-Positionen)
+                st["categories_seen"] = categories_seen(st.get("categories_seen"), old, cats)
             if mm_categories.follow_log(st, moves):          # what Kontor entered: still its own under the new name
                 log.info("Categories changed in MoneyMoney: Kontor's entries followed")
         try:
@@ -6941,6 +6965,7 @@ class App:
             "touchid": auth.touchid_available() and loopback, "touchid_active": self.touchid_on(),
             "by_hand_look": self.by_hand_look(),                   # bookings by hand that waited and were not made, or unclear (Kategorisieren -> Eingetragen)
             "category_rules_rest": getattr(self, "_rules_rest", 0),      # rules of yours that rest (their category gone, a transaction assigned otherwise)
+            "categories_new": len(self.categories_new()),          # new in MoneyMoney, their position not looked at yet (Konten & Regeln -> Cashflow-Positionen)
             "category_conflicts": self.conflicts_count(),          # yours waited, MoneyMoney got another meanwhile (Kategorisieren -> Konflikte)
             "meaning_work": self.meaning_work() if loopback else None,          # texts made searchable by meaning: the sidebar says why the Mac is busy
             "local": loopback,
@@ -10269,7 +10294,8 @@ def make_handler(app: App):
             if path == "/api/categories/positions":
                 if app.ledger is None:
                     return self._json(200, {"categories": [], "positions": [], "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
-                return self._json(200, app.keep("positions", lambda: positions_overview(app.ledger, app.config, app.categories_raw, date.today())))
+                got = app.keep("positions", lambda: positions_overview(app.ledger, app.config, app.categories_raw, date.today()))
+                return self._json(200, dict(got, new=[c["id"] for c in app.categories_new()]))
             if path == "/api/categories/written":
                 return self._json(200, dict(app.categories_written(q.get("rule") or ""), local=self._may_change(s)))
             if path == "/api/categories/conflicts":
@@ -11964,6 +11990,9 @@ def make_handler(app: App):
                 return self._json(200, {"ok": True})
             if path == "/api/categories/positions":
                 # your cash flow positions for MoneyMoney's categories (settings: kapitalfluss), then the report anew
+                shown = body.get("shown")                      # the categories the page showed, by their ids: these are looked at now
+                if shown is not None and (not isinstance(shown, list) or not all(isinstance(x, str) for x in shown)):
+                    raise ValueError(tr("s_ungueltige_anfrage_s") % "shown")
                 with RULES_LOCK:                               # read, changed and saved in one go: nothing saved meanwhile is lost
                     try:
                         cfg = save_positions(app.config, body, app.ledger)
@@ -11973,9 +12002,11 @@ def make_handler(app: App):
                     same = ({k: v for k, v in (cfg.get("cashflow") or {}).items() if k != "positions_confirmed"}
                             == {k: v for k, v in (app.config.get("cashflow") or {}).items() if k != "positions_confirmed"})
                     app.save_config(cfg)
+                if body.get("confirmed") is True:
+                    app.see_categories(shown)
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="cash flow positions") if app.ledger is not None and not same else (False, None)
                 log.info("Cash flow positions saved: %d chosen", len(app.config["cashflow"].get("positions") or {}))
-                return self._json(200, {"ok": True, "report": ok, "config": app.config})
+                return self._json(200, {"ok": True, "report": ok, "config": app.config, "categories_new": len(app.categories_new())})
             if path == "/api/categories/areas":
                 # the areas you categorise and the period (from, to: days, "" open; the rest is left out under Kategorisieren and
                 # its counts -- the cash flow estimates it as before) -- areas or period, or both; the period always as a pair

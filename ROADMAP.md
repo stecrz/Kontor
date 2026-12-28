@@ -2467,6 +2467,11 @@ anhängen – nie löschen.
   Monate; Kosten eines anderen Jahres lässt man dort weg und trägt sie im richtigen ein. Beides jetzt mit Zufallsfällen geprüft.
   (umgesetzt in 3.18.452)
 
+- **Neue Kategorien werden gemeldet wie neue Konten** (Nutzer, 2026-12-28: „sobald etwas Neues kommt … dann sollte das auch entsprechend mir
+  angezeigt werden“): Kommt in MoneyMoney eine Kategorie dazu, ist der Schritt Cashflow-Positionen der Einrichtung wieder offen; sie steht
+  unter Offen und hervorgehoben in der Tabelle, bis der Nutzer dort speichert. Grund: Der Vorschlag kann falsch sein, und ohne Hinweis sieht
+  er ihn nie. Umbenennen und Verschieben melden nichts – es zählt die Kennung aus MoneyMoney, nie Name oder Ort; auch eine neue
+  Gruppe nicht (sie hat keine eigenen Umsätze). (umgesetzt in 3.18.456)
 - **Projekt zu einem Abschluss bringen** (Nutzer, 2026-12-26): letzte Fehler beheben und alles umsetzen, was noch sinnvoll ist. Umgesetzt
   in 3.18.400 bis 3.18.423: der Fahrplan ist abgearbeitet, bis auf das, was unter „Offen“ eine Entscheidung oder einen Vordruck braucht und
   was nur am echten Gerät prüfbar ist.

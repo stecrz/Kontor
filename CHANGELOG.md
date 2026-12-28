@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.456 (2026-12-28 21:08)
+- Cashflow-Positionen: Neue Kategorien aus MoneyMoney werden gemeldet – in der Einrichtung, auf der Übersicht und in der Tabelle –, bis du dort speicherst
+- Einrichtung: „Einrichtung prüfen“ nennt neue Konten und Kategorien, statt „Alles in Ordnung“ zu sagen
+
 ## 3.18.455 (2026-12-28 20:57)
 - Cashflow-Positionen: Für jede Immobilie und Beteiligung reichen fünf Positionen – Einnahmen, Kosten, Kauf & Verkauf, Zinsen, Tilgung; Feineres freiwillig
 - Cashflow-Positionen: Empfohlene Kategorien und Auswahl nennen dieselben fünf

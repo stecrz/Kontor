@@ -519,6 +519,34 @@ def category_moves(old: Optional[List[dict]], new: Optional[List[dict]]) -> Dict
     return {p: now[u] for u, p in was.items() if u in now and now[u] != p and p and p not in twice}      # one): neither is guessed
 
 
+def _category_ids(categories: Optional[List[dict]]) -> Dict[str, str]:
+    """MoneyMoney's categories by their id: where each is (canonical path)."""
+    return {str(c["uuid"]): norm_cat(str(c.get("path") or c.get("name") or "")) for c in categories or [] if c.get("uuid")}
+
+
+def categories_new(categories: Optional[List[dict]], seen: Any) -> List[dict]:
+    """MoneyMoney's categories you have not looked at under Cashflow-Positionen yet, in its order: [{id, path}]. seen: the ids of
+    those there when you last took the positions over (state.json: categories_seen; None: never kept -- nothing is called new).
+    By id alone: one renamed or moved is the one you know. A folder takes no transactions (none of its own to place: what is new
+    in it is named), nor does MoneyMoney's default category."""
+    if not isinstance(seen, list):
+        return []
+    known = {str(x) for x in seen}
+    out = [{"id": str(c["uuid"]), "path": norm_cat(str(c.get("path") or c.get("name") or ""))} for c in categories or []
+           if c.get("uuid") and str(c["uuid"]) not in known and not c.get("group") and not c.get("default")]
+    return [c for c in out if c["path"] and c["path"] not in categorize.STANDARD]
+
+
+def categories_seen(seen: Any, old: Optional[List[dict]], new: Optional[List[dict]]) -> List[str]:
+    """The ids that count as looked at once MoneyMoney's categories (old) are others (new): those before -- where they were never
+    kept (positions taken over before Kontor kept them), all that were there --, and one made again at the very place of one you
+    knew that is gone (deleted and made anew, another database: what you set there holds for it, follow_categories)."""
+    was, now = _category_ids(old), _category_ids(new)
+    known = [str(x) for x in seen] if isinstance(seen, list) else sorted(was or now)
+    gone = {was[u] for u in known if u in was and u not in now}
+    return known + sorted(u for u in set(now) - set(was) - set(known) if now[u] in gone)
+
+
 def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
     """Your planning per category (a position's categories, plan.json) follows a category renamed or moved in MoneyMoney (moves:
     core.category_moves), as the cash flow's positions do (_follow_keys) -- and so do the rows called after one (saving: its path,
@@ -2486,6 +2514,9 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     mm = [c for c in categories or [] if not c.get("default")]
     order = [p for p in (norm_cat(str(c.get("path") or c.get("name") or "")) for c in mm) if p and p not in categorize.STANDARD]
     folder = {norm_cat(str(c.get("path") or c.get("name") or "")) for c in mm if c.get("group")}
+    ids: Dict[str, List[str]] = defaultdict(list)        # (two of one name in one folder: one row, both looked at with it)
+    for u, p in _category_ids(mm).items():
+        ids[p].append(u)
     paths = list(dict.fromkeys(order)) + sorted(used - set(order))
     above = {" / ".join(q.split(" / ")[:i]) for q in paths for i in range(1, q.count(" / ") + 1)}     # those with categories below
     only_firms = bool(bereiche) and all(b.get("kind") == "company" for b in bereiche)
@@ -2575,7 +2606,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         else:                       # no bookings yet: by its name, in or out as the category above it (lean)
             income, company = lean(p)
             prop = "transfer" if by_name(p) else propose_position(called(p, config), income, company, "", as_prop(p))     # (no area: no legal form)
-        out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
+        out.append({"path": p, "ids": ids.get(p, []), "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
                     "count_all": sum(count[q] for q in sub), "sum_12m": sum(year_in[q] + year_out[q] for q in sub) / 100,
                     "in_12m": sum(year_in[q] for q in sub) / 100, "out_12m": sum(year_out[q] for q in sub) / 100,
                     "proposal": prop, "proposal_also": also, "purchase": bool(buy), "forms": forms_of(sub),

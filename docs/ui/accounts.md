@@ -157,6 +157,13 @@ categories are never changed; Kontor creates none. On the way through the setup,
 "Speichern" turns secondary) saves any choices and takes the positions over as they stand – Kontor's proposals included –,
 which is what the setup's needed step "Cashflow-Positionen" waits for; it recalculates only if a choice changed.
 
+### accounts.positions.new — Neue Kategorien
+A banner above the table, only while categories are new in MoneyMoney since the positions were last saved: how many and which
+(each a link to its row, tagged "neu"). Until then they count as Kontor proposes. "Speichern" takes them over as they stand –
+possible without a change, too; the banner, the tag, the line under "Offen" and the setup's step then go. New is only what was
+made in MoneyMoney (known by its id): a category renamed or moved, or a new group, is not. Categories that were there before
+Kontor kept this are not named.
+
 ### accounts.positions.needs — Empfohlene Kategorien
 A folded card (also during setup), for information only – no count or score, since not every row applies to everyone (no
 business: no Umsatzerlöse). The recommended category tree for MoneyMoney – one category per position –, grouped like the position menu (Einnahmen, Ausgaben,
@@ -205,10 +212,10 @@ position from name and purpose or puts things together (a property without subca
 
 ### accounts.positions.table — Kategorien und Positionen
 One row per category, indented under its parent (parents in bold).
-- **Kategorie in MoneyMoney**. Tag "zwischen Bereichen": a category without a chosen position that has payments between two of
-  the user's areas – those count as contribution or withdrawal until a position is chosen (hover: the amount).
-- **Umsätze**: number of booked transactions with this category or one below it, in all areas, over all months read (a click lists
-  them).
+- **Kategorie in MoneyMoney**. Tag "zwischen Bereichen": no position chosen, with payments between two of the user's
+  areas – contributions or withdrawals until one is chosen (hover: the amount). Tag "neu": new in
+  MoneyMoney, its position not confirmed yet (accounts.positions.new).
+- **Umsätze**: booked transactions of this category and those below it, all areas, all months read (a click lists them).
 - **Letzte 12 Monate**: from the same day a year ago up to today, whole euros: inflows ("+", green) above outflows (red), each
   booking by its sign – one alone where the other is nothing; "0" when none fell into them (none at all: empty). A click lists them.
 - **Position im Cashflow**: the position it counts in. The empty choice is automatic and names its result: "… (automatisch)" =

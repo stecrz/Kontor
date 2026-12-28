@@ -4845,6 +4845,10 @@ class Assistant:
         new = ds.get("accounts_new") or []
         if new:
             todo.append({"what": "accounts whose area and position the user has not confirmed", "count": len(new), "accounts": [k.get("name") for k in new[:8]], "where": tr("konten_regeln")})
+        cats = self.hooks["categories_new"]()
+        if cats:
+            todo.append({"what": "categories new in MoneyMoney whose cash flow position the user has not confirmed (Kontor counts its proposal)", "count": len(cats),
+                         "categories": cats[:8], "where": "%s → %s" % (tr("konten_regeln"), tr("mod_categories"))})
         lose = ds.get("investments_loose") or []          # (Investitionen: what MoneyMoney has that no investment names; investments not set up fully)
         if lose:
             todo.append({"what": "accounts that belong to no investment (a property's worth, a loan) -- Kontor proposes where each fits; the user takes it over, assigns or hides it",

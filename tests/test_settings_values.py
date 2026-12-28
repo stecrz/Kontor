@@ -552,6 +552,8 @@ class Found(unittest.TestCase):
                            ("/api/plan", {"area": area, "event": "x"}), ("/api/plan", {"area": area, "appreciation": {"a": {"percent_pa": "NaN"}}}),
                            ("/api/categories/positions", {"positions": "x"}), ("/api/categories/positions", {"accounts": 5}),
                            ("/api/categories/positions", {"positions": {"Lebenshaltung": ["x"]}}),
+                           ("/api/categories/positions", {"confirmed": True, "shown": "x"}), ("/api/categories/positions", {"confirmed": True, "shown": [5]}),
+                           ("/api/categories/positions", {"confirmed": True, "shown": {"x": 1}}),
                            ("/api/deadlines", {"action": "own_save", "entry": "x"}), ("/api/deadlines", {"action": "own_save", "entry": {"text": ["x"], "date": 5}}),
                            ("/api/deadlines", {"action": "own_save", "entry": {"text": "x", "date": "2026-02-30"}}), ("/api/deadlines", {"action": ["done"]}),
                            ("/api/deadlines", {"action": "done", "key": "vat:a:2026-01"}), ("/api/deadlines", {"action": "done", "key": ["own:x"]}),

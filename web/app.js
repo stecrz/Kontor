@@ -2132,6 +2132,10 @@ async function pollStatus(all) {
   // all (after "Sync"): the open page is drawn again whatever it is, not only the pages with figures
   S.STATUS = await api('/api/status'); statusMini();
   if (checkVersion(S.STATUS.version)) return;
+  // a category new in MoneyMoney changes no figure (no new report): the pages that name it are drawn anew all the same
+  const fresh = S.STATUS.categories_new || 0;
+  if (fresh !== (BER.fresh ?? fresh) && ['overview', 'accounts/positions'].includes(S.tab + (S.sub ? '/' + S.sub : ''))) BER.redraw = true;
+  BER.fresh = fresh;
   if (S.CFG && S.STATUS.webapp && !(S.CFG.ui || {}).webapp) { S.CFG.ui = Object.assign({}, S.CFG.ui, {webapp: true}); webappDraw(); }
   if (S.STATUS.restart_pending) { clearTimeout(BER.timer); BER.timer = setTimeout(() => pollStatus().catch(e => { if (e.status !== 401 && !e.stale) waitAndReload(true); }), 3000); return; }      // locked meanwhile: the sign-in, not the cover
   const b = S.STATUS.report || {}, run = runSig(S.STATUS.last_run);
@@ -2345,6 +2349,7 @@ async function openItems(D) {
   if (S.STATUS.category_rules_rest) items.push(['warn', tn('ov_regeln_ruhen', S.STATUS.category_rules_rest), '#categories/rules', '']);
   if (S.STATUS.by_hand_look) items.push(['warn', tn('ov_hand', S.STATUS.by_hand_look), '#categories/written', '']);
   if ((S.DATA.accounts_new || []).length) items.push(['warn', nKonten(S.DATA.accounts_new.length) + t('ohne_bestaetigte_zuordnung_bereich_pos'), '#accounts', '']);
+  if (S.STATUS.categories_new) items.push(['warn', tn('ov_kategorien_neu', S.STATUS.categories_new), '#accounts/positions', '']);
   const lo = (S.DATA.investments_loose || []).length, inc = invList().filter(x => x.open).length;          // (Investitionen: an account no investment names; one not set up fully)
   if (lo) items.push(['warn', tn('inv_ov_lose', lo), '#properties', '']);
   if (inc) items.push(['warn', tn('inv_ov_offen', inc), '#properties', '']);
@@ -2810,7 +2815,7 @@ const MODULES = [
   {id: 'areas', t: t('mod_areas'), d: t('welche_konten_gehoeren_zusammen_privat'), href: '#accounts/areas', waits: n => n ? tn('schritt_bereiche', n) : '', does: n => t('schritt_speichert', n)},
   {id: 'accounts', t: t('mod_accounts'), d: t('jedes_konto_bestaetigen_bereich_und'), href: '#accounts', waits: n => n ? tn('schritt_konten', n) : '', does: n => t('schritt_speichert', n)},
   {id: 'history', t: t('mod_history'), d: t('bisherigen_verlauf_aller_konten_einmal'), href: '#accounts/history', optional: true, waits: () => t('schritt_verlauf')},
-  {id: 'categories', t: t('mod_categories'), d: t('kategorien_auswaehlen_d'), href: '#accounts/positions', waits: () => S.KONTEN.length ? t('schritt_positionen') : '', does: n => t('schritt_uebernimmt', n)},
+  {id: 'categories', t: t('mod_categories'), d: t('kategorien_auswaehlen_d'), href: '#accounts/positions', waits: n => n ? tn('schritt_kategorien', n) : S.KONTEN.length ? t('schritt_positionen') : '', does: n => t('schritt_uebernimmt', n)},
   {id: 'rules', t: t('mod_rules'), d: t('darlehen_spiegeln_und_verzinsen_beteil'), href: '#accounts/rules', optional: true, waits: () => t('schritt_regel')},
   {id: 'properties', t: t('investitionen'), d: t('kalkulationen_anlegen_mit_konten_und'), href: '#properties', optional: true, waits: () => t('schritt_investition')},
   {id: 'tax', t: t('mod_tax'), d: t('vermietungskategorie_darlehen_objekt_a'), href: '#accounts/tax', optional: true, waits: () => t('schritt_steuer')},
@@ -2831,11 +2836,11 @@ const setupMissing = () => stepsNeeded().filter(m => !stepDone(m));
 // the setup stays in the menu (and guides from step to step) until you close it yourself: "Einrichtung abschließen"
 const setupOpen = () => !((S.CFG || {}).ui || {}).setup_done;          // (also before the settings have arrived, just after signing in)
 // closed: the page shows only what is new -- a step that came with an update (none of those there when it was closed; closed
-// before that was kept: the first twelve), accounts new in MoneyMoney, what no longer fits it
+// before that was kept: the first twelve), accounts and categories new in MoneyMoney, what no longer fits it
 const SETUP_FIRST = ['webapp', 'connect', 'areas', 'accounts', 'history', 'categories', 'rules', 'properties', 'tax', 'receipts', 'iphone', 'assistant'];
 const setupKnown = () => { const k = ((S.CFG || {}).ui || {}).setup_known; return new Set(Array.isArray(k) ? [...SETUP_FIRST, ...k] : SETUP_FIRST); };
 const setupUnseen = () => { const k = setupKnown(); return MODULES.filter(m => !k.has(m.id)); };
-const setupNews = () => { const k = setupKnown(); return MODULES.filter(m => !k.has(m.id) || stepBad(m) || (m.id === 'accounts' && stepSaid(m).open > 0)); };
+const setupNews = () => { const k = setupKnown(); return MODULES.filter(m => !k.has(m.id) || stepBad(m) || (['accounts', 'categories'].includes(m.id) && stepSaid(m).open > 0)); };
 // what the check found for a step (only what needs a look), and a step as one row
 function stepFindings(m) {
   const f = stepSaid(m).findings; if (!f.length) return '';
@@ -2917,9 +2922,10 @@ async function vEinrichtung() {
 }
 // the check, said below its button: the steps above show the same (one state: App.setup_steps)
 function setupChecked(n) {
-  const bad = MODULES.filter(m => stepSaid(m).findings.length), open = setupMissing().filter(m => !bad.includes(m)), el = $('#findings-e'); if (!el) return;
+  const bad = MODULES.filter(m => stepSaid(m).findings.length), el = $('#findings-e'); if (!el) return;
+  const open = (setupOpen() ? setupMissing() : setupNews().filter(m => stepSaid(m).open > 0)).filter(m => !bad.includes(m));          // (finished: only what is new and waits)
   const all = tn('einrichtung_geprueft', n);
-  el.innerHTML = bad.length || (open.length && setupOpen()) ? `<div class="warning">${all}${bad.length ? ` ${t('einrichtung_zu_pruefen')} ${stepLinks(bad)}.` : ''}${open.length && setupOpen() ? ` ${t('einrichtung_fehlt')} ${stepLinks(open)}.` : ''}</div>`
+  el.innerHTML = bad.length || open.length ? `<div class="warning">${all}${bad.length ? ` ${t('einrichtung_zu_pruefen')} ${stepLinks(bad)}.` : ''}${open.length ? ` ${t('einrichtung_fehlt')} ${stepLinks(open)}.` : ''}</div>`
     : `<div class="ok">${all} ${t('einrichtung_alles_gut')}</div>`;
 }
 // a step's button: its page ("Einrichten", once done "Anpassen"); "App und Design" opens the Mac app or installs Kontor as an app
@@ -12743,6 +12749,8 @@ async function vPositionen() {
   const d = await api('/api/categories/positions'); KB_KINDS = d.kinds || ['private']; KP_FITS = d.fits || {}; KP_PUR = d.purposes || {}; KP_SECS = d.positions || []; KP_MENU = d.investment_menu || {};
   if (!d.categories.length) return `<div class="card" data-ex="accounts.positions"><div class="d">${esc(d.hint || t('noch_keine_kategorien_geladen_abgleich'))}</div></div>`;
   const secs = []; for (const [k, sec] of d.positions) { if (k === 'ignore') continue; let g = secs.find(x => x[0] === sec); if (!g) secs.push(g = [sec, []]); g[1].push(k); }
+  // new in MoneyMoney since the positions were last taken over (by its id: one renamed or moved is not): named on top, a click leads to its row
+  const NEW = new Set(d.new || []), isNew = r => (r.ids || []).some(id => NEW.has(id)), fresh = d.categories.filter(isNew);
   const opts = (sel, firma, ok) => `<option value=""></option>` + secs.map(([sec, ks]) => [sec, ks.filter(k => !ok || ok.has(k) || k === sel)]).filter(([, ks]) => ks.length)
     .map(([sec, ks]) => `<optgroup label="${esc(t(POS_SEC[sec] || sec))}">${ks.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k, firma))}</option>`).join('')}</optgroup>`).join('')
     + [['kp_g_anlage', Object.keys(KP_PUR)], ['sonstiges', ['transfer', 'ignore']]].map(([g, ks]) => group(g, ks, sel)).join('');
@@ -12760,6 +12768,7 @@ async function vPositionen() {
       + rest.map(([sec, ks]) => `<optgroup label="${esc(t('kp_g_allgemein', t(POS_SEC[sec] || sec)))}">${ks.map(k => o(k)).join('')}</optgroup>`).join('');
   };
   let h = `<div data-ex="accounts.positions"><div class="toolbar"><a class="small" href="#cashflow">${t('zum_cashflow')}</a><span class="sp"></span><button id="kp-save" ${walking() ? 'class="secondary" ' : ''}disabled>${t('speichern')}</button></div>
+    ${fresh.length ? `<div class="banner info" data-ex="accounts.positions.new">${t('0_noch_nicht_bestaetigt_1', tn('kp_neu_n', fresh.length), fresh.slice(0, 6).map(r => `<a href="#" class="kp-go" data-p="${esc(r.path)}">${esc(CP(r.path))}</a>`).join(', '), fresh.length > 6 ? ELL : '')}</div>` : ''}
     ${kbCard()}<div class="wrap auto kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table" data-from="${esc(d.since || '')}" data-to="${esc(d.today || '')}"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th><div class="kp-pz"><span class="kp-ph">${t('cashflow_position')} ${hq('position_kat')}</span><span>${t('zielkonto')} ${hq('zielkonto')}</span></div></th></tr></thead><tbody>`;
   // categories Kontor does not know and you did not place, with payments between your areas: those count as contributions or
   // withdrawals, not under the "other" shown here -- named, so that a later choice changing the figures is no surprise
@@ -12778,7 +12787,7 @@ async function vPositionen() {
   d.categories.forEach((r, i) => {
     const parent = (d.categories[i + 1] || {}).depth > r.depth, own = r.own || '', uns = !own ? UNS[npath(r.path)] : null;
     const ok = kpOk(r.forms), unfit = !!own && !!ok && !r.property_name && !ok.has(posBase(own)) && !['transfer', 'ignore'].includes(own);
-    h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count || (!parent && !r.group) ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-branch="${esc(r.branch || '')}" data-reads="${esc(r.reads || '')}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
+    h += `<tr${isNew(r) ? ' class="neu"' : ''} data-p="${esc(r.path)}" data-ids="${esc((r.ids || []).join(','))}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count || (!parent && !r.group) ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-branch="${esc(r.branch || '')}" data-reads="${esc(r.reads || '')}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${isNew(r) ? ` <span class="tag warn">${t('neu')}</span>` : ''}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
       <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n kp-12">${kp12(r)}</td><td class="kp-arrow" aria-hidden="true">→</td>
       <td><div class="kp-pz"${r.property_name || r.investment ? ' data-ex="accounts.positions.purpose"' : ''}><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}${kpKind(r) ? ` data-kind="${kpKind(r)}"` : ''}>${kpKind(r) ? invOpts(own, kpKind(r), r.company, ok) : opts(own, r.company, ok)}</select>
       ${(() => { const at = autoTarget(r.path), ext = r.account === 'external', mine = ext ? '' : acctId(r.account), gone = dead(r.path, mine);
@@ -12947,6 +12956,7 @@ function vAnlageEmpfaenger() {
   }
   return h + '</div>';
 }
+const posTaken = r => { if (S.STATUS) BER.fresh = S.STATUS.categories_new = r.categories_new || 0; };          // (the overview says it at once, before the next status)
 function bindPositionen(main) {
   // the bookings behind a number: a category (all its bookings, or those of the last 12 months), a recipient's payments
   $$('.kp-table', main).forEach(tb => tb.addEventListener('click', e => {          // (the tables are new with every drawing)
@@ -12969,7 +12979,7 @@ function bindPositionen(main) {
   }));
   const rows = $$('.kp-table tr[data-p]', main);
   if (!rows.length) {                 // no categories yet: the setup's step can still be taken over
-    WALK.take = async then => { try { const r = await api('/api/categories/positions', {confirmed: true}); S.CFG = r.config; stepsTake(await api('/api/setup/steps')); then(); } catch (e) { toast(e.message, 6000); } };
+    WALK.take = async then => { try { const r = await api('/api/categories/positions', {confirmed: true, shown: []}); S.CFG = r.config; posTaken(r); stepsTake(await api('/api/setup/steps')); then(); } catch (e) { toast(e.message, 6000); } };
     return;
   }
   const by = Object.fromEntries(rows.map(r => [r.dataset.p, r]));
@@ -12988,7 +12998,8 @@ function bindPositionen(main) {
   // a category with subcategories and no choice of yours (here or above): each subcategory counts on its own -- shown so;
   // a choice of yours on it passes down to them
   const parents = new Set(rows.map(r => r.dataset.p.split(' / ')).filter(p => p.length > 1).flatMap(p => p.slice(1).map((_, i) => p.slice(0, i + 1).join(' / '))));
-  const save = $('#kp-save', main);
+  const save = $('#kp-save', main), fresh = rows.some(r => r.classList.contains('neu'));
+  $$('.kp-go', main).forEach(a => a.addEventListener('click', e => { e.preventDefault(); const r = by[a.dataset.p]; r.scrollIntoView({block: 'center'}); $('.kp-pos', r).focus({preventScroll: true}); }));
   const acc = acctId;                                            // an account by its id (a renamed account is no change)
   const upd = () => {
     rows.forEach(r => {
@@ -13009,7 +13020,7 @@ function bindPositionen(main) {
     kbRefresh(rows.filter(r => +r.dataset.own || r.dataset.root).map(r => ({path: r.dataset.p, eff: posBase(r._eff), raw: r._eff, obj: ($('.kp-pos', r) || {dataset: {}}).dataset.obj, firma: !!r.dataset.firma,
       inv: r.dataset.inv, root: !!r.dataset.root, buy: KP_PUR[r._eff] ? KP_BUY[r._eff] || '' : r.dataset.buyk, side: r.dataset.side})));
     const dirty = rows.some(r => own(r) !== r.dataset.init || ($('.kp-konto', r) && acc($('.kp-konto', r).value) !== acc(r.dataset.konto))) || kaDirty().length > 0;
-    save.disabled = !dirty; DIRTY.on = dirty;
+    save.disabled = !dirty && !fresh; DIRTY.on = dirty;          // (a new category: taken over as it stands, too)
   };
   // the account per recipient (Zielkonto je Empfänger): a choice of its own, or Kontor's proposal taken over
   const ka = $$('.ka-table tr[data-key]', main), kaVal = r => { const v = $('.ka-ziel', r).value; return v === 'external' ? v : acc(v); };
@@ -13028,7 +13039,7 @@ function bindPositionen(main) {
     const empfaenger = {};
     kaDirty().forEach(r => { (empfaenger[r.dataset.area] = empfaenger[r.dataset.area] || {})[r.dataset.key] = $('.ka-ziel', r).value; });
     if (btn) btn.disabled = true;
-    try { const r = await api('/api/categories/positions', {positions: positionen, accounts: konten, recipient: empfaenger, confirmed: true}); S.CFG = r.config; DIRTY.on = false; toast(t('gespeichert')); afterRebuild(r); then(); }
+    try { const r = await api('/api/categories/positions', {positions: positionen, accounts: konten, recipient: empfaenger, confirmed: true, shown: rows.flatMap(r => r.dataset.ids.split(',').filter(Boolean))}); S.CFG = r.config; posTaken(r); DIRTY.on = false; toast(t('gespeichert')); afterRebuild(r); then(); }
     catch (e) { if (btn) btn.disabled = false; toast(e.message, 6000); }
   };
   save.onclick = () => store(save, route);

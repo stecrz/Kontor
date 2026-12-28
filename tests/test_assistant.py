@@ -3153,6 +3153,15 @@ class Tools(_Assist):
         self.assertEqual(todo["transactions"]["count"], len(unc))
         self.assertEqual(sum(todo["transactions"]["by_area"].values()), len(unc))
         self.assertEqual(todo["accounts"]["count"], len(ds["accounts_new"]))
+        # a category new in MoneyMoney, its position not confirmed: named as the page Cashflow-Positionen does; known: no line
+        self.assertFalse([x for x in st["open"] if x["what"].startswith("categories new")])
+        real = self.app.categories_new
+        self.app.categories_new = lambda: [{"id": "n%d" % i, "path": "Wohnen / Neu %d" % i} for i in range(9)]
+        try:
+            line = next(x for x in self.tool("get_status")["open"] if x["what"].startswith("categories new"))
+        finally:
+            self.app.categories_new = real
+        self.assertEqual((line["count"], line["categories"], line["where"]), (9, ["Wohnen / Neu %d" % i for i in range(8)], "Konten & Regeln → Cashflow-Positionen"))
         # ... what MoneyMoney has that no investment names, the investments not set up fully: the counts Investitionen shows
         # (the report as it is since Parkweg was made: `ds` was read before)
         now = self.app.dataset()

@@ -30,7 +30,8 @@ agrees with "Einrichtung prüfen". Needed:
   (Kontor proposes one per group on top in MoneyMoney).
 - **Konten**: confirm area, position and history source of every account; done when no account is new.
 - **Cashflow-Positionen**: where each category counts. Needed, though Kontor fills every category with its proposal: done once
-  the user took them over ("Weiter" in the bar on that page, or any "Speichern" there) or chose a position of their own.
+  the user took them over ("Weiter" in the bar on that page, or any "Speichern" there) or chose a position of their own; open
+  again as soon as MoneyMoney has a new category ("1 neue Kategorie prüfen und übernehmen"), until it is saved there.
 Optional:
 - **App und Design**: Kontor in its own window – Kontor's Mac app, or the browser's way to install it (the row says how on this
   device; its button opens the Mac app or installs where that is still to do); "Anpassen" leads to Einstellungen → Allgemein
@@ -41,8 +42,8 @@ Optional:
   **KI-Assistent** (switched on and a model ready).
 
 ## setup.news — Neu dazugekommen
-Shown once the setup is closed: only what came since – a step an update brought ("Ausblenden" takes it off the list), accounts new
-in MoneyMoney, and what no longer fits it. Otherwise "Eingerichtet – nichts Neues". "Alle Schritte" unfolds the whole list.
+Shown once the setup is closed: only what came since – a step an update brought ("Ausblenden" takes it off the list), accounts and
+categories new in MoneyMoney, and what no longer fits it. Otherwise "Eingerichtet – nichts Neues". "Alle Schritte" unfolds the whole list.
 
 ## setup.finish — Einrichtung abschließen / prüfen
 "Einrichtung abschließen" hides the setup from the menu (possible once the needed steps are done; until then the line beside it
