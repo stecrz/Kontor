@@ -11183,10 +11183,12 @@ class BrowserTest(unittest.TestCase):
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Ausgaben"))), secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))))
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
                 im = next(i for i, r in enumerate(kr) if r["name"] == "‹Name der Anlage›")
-                self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 8]],
-                                 [("‹Name der Anlage›", False, "nötig"), ("Erträge", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kaufpreis & Investitionen", True, "nötig"),
-                                  ("Kaufnebenkosten", True, "empfohlen"), ("Verkaufskosten", True, "empfohlen"), ("Zinsen", True, "nur ohne Konto"), ("Tilgung", True, "nur ohne Konto")])
-                self.assertTrue(kr[im + 8]["sec"]); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
+                # (the five that are always enough -- the choices its menu leads with, under the same names: purchase costs and selling
+                # costs are no rows of their own any more, they are part of "Kauf & Verkauf" as in the menu)
+                self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 6]],
+                                 [("‹Name der Anlage›", False, "nötig"), ("Einnahmen", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kauf & Verkauf", True, "nötig"),
+                                  ("Zinsen", True, "nur ohne Konto"), ("Tilgung", True, "nur ohne Konto")])
+                self.assertTrue(kr[im + 6]["sec"]); self.assertFalse(any(r["name"] in ("Kauf", "Erträge", "Kaufnebenkosten", "Verkaufskosten") for r in kr))
                 need = {r["name"]: r["need"] for r in kr if not r["sec"]}
                 self.assertEqual((need["Gehalt"], need["Wohnen"], need["Sparen & Anlegen"], need["Umbuchung"], need["Kapitalerträge"]), ("empfohlen", "empfohlen", "nötig", "nötig", "empfohlen"))
                 self.assertTrue(all(r["need"] in ("nötig", "nur ohne Konto", "empfohlen") for r in kr if not r["sec"] and r["mark"]))   # every category: one of the three
@@ -12974,10 +12976,14 @@ class WhatItIsForBrowserTest(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="kontor-ui-")
         cfg = config_for_test(os.path.join(d, "Belege"))
         cfg["real_estate"] = [{"id": "pw", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "categories": ["Topf 9"]}]
+        cfg["investments"] = [{"id": "fa", "name": "Firma Alpha", "kind": "participation", "area": F.uid("ga"), "accounts": [], "categories": ["Firma Alpha"]}]
         store = new_store(d); store.save("config.json", cfg)
         reset_mock(); patch_today()
-        MockBridge.extra_cats = [("Vermietung", 0, True, {}), ("Parkweg", 1, True, {}), ("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Topf 1", 2, False, {}), ("Topf 9", 0, False, {})]
+        MockBridge.extra_cats = [("Vermietung", 0, True, {}), ("Parkweg", 1, True, {}), ("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Topf 1", 2, False, {}), ("Topf 2", 2, False, {}),
+                                 ("Rücklage", 2, False, {}), ("Topf 9", 0, False, {}), ("Firma Alpha", 0, True, {}), ("Topf 3", 1, False, {}), ("Topf 4", 1, False, {})]
         MockBridge.state["txs"] += [F.tx("ga.kk", date(2026, m, 5), 950.0, "Mieter", "Miete", "Vermietung\\Parkweg\\Mieteinnahmen") for m in range(1, 6)] \
+            + [F.tx("ga.kk", date(2026, 4, 2), 61.0, "Erika Beispiel", "", "Vermietung\\Parkweg\\Topf 2"), F.tx("ga.kk", date(2026, 4, 3), -55.0, "Hausverwaltung", "", "Vermietung\\Parkweg\\Rücklage"),
+               F.tx("ga.kk", date(2026, 4, 7), 410.0, "Firma Alpha", "", "Firma Alpha\\Topf 3"), F.tx("ga.kk", date(2026, 4, 8), -35.0, "Firma Alpha", "", "Firma Alpha\\Topf 4")] \
             + [F.tx("ga.kk", date(2026, 2, 6), -80.0, "Hausverwaltung", "Hausgeld", "Vermietung\\Parkweg\\Hausgeld"),
                F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Vermietung\\Parkweg\\Topf 1"), F.tx("ga.kk", date(2026, 3, 9), -700.0, "Erika Beispiel", "", "Topf 9")]
         app = App(store, d, bridge_factory=MockBridge)
@@ -12995,11 +13001,44 @@ class WhatItIsForBrowserTest(unittest.TestCase):
                 pg.goto("http://127.0.0.1:%d/#accounts/positions" % port); pg.wait_for_selector(".kp-table tr[data-p]")
                 first = lambda c: pg.evaluate("s => document.querySelector(s).options[0].textContent", row(c))
                 said = {c: first(c) for c in ("Vermietung / Parkweg / Mieteinnahmen", "Vermietung / Parkweg / Hausgeld", "Vermietung / Parkweg / Topf 1", "Topf 9")}
-                for c, want in zip(said, ("Miete", "Hausgeld", "Laufende Kosten", "Laufende Kosten")):
-                    self.assertIn(want, said[c], said)
+                # (a cost nothing names is the property's "Kosten" -- the menu's own word, no finer one Kontor could not know)
+                for c, want in zip(said, ("Miete (automatisch)", "Hausgeld (automatisch)", "Kosten (automatisch)", "Kosten (automatisch)")):
+                    self.assertEqual(want, said[c], said)
+                self.assertEqual((first("Vermietung / Parkweg / Topf 2"), first("Vermietung / Parkweg / Rücklage")), ("Einnahmen (automatisch)", "Erhaltungsrücklage (automatisch)"))
+                self.assertEqual(first("Firma Alpha / Topf 3"), "Einnahmen (automatisch)")
                 offered = pg.evaluate("s => [...document.querySelector(s).querySelectorAll('optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])", row("Topf 9"))
-                self.assertEqual([g for g, _ in offered], ["Einnahmen", "Kosten", "Kauf & Verkauf", "Finanzierung", "Sonstiges"])
+                self.assertEqual([g for g, _ in offered], ["Reicht immer", "Genauer: Einnahmen", "Genauer: Kosten", "Genauer: Kauf & Verkauf", "Sonstiges"])
                 self.assertTrue(set(__import__("report").PURPOSES) <= {v for _, vs in offered for v in vs})
+                # What is recommended is what can be chosen: the five rows of an investment in the recommended categories are the five
+                # choices every category of a property or an equity stake leads with -- same names, same order (core.INVESTMENT_BASE)
+                import core as K
+                pg.evaluate("document.querySelector('details.kb').open = true"); pg.wait_for_selector(".kb-table tbody tr[data-k='inv']")
+                card = pg.evaluate("[...document.querySelectorAll('.kb-table tbody tr[data-k^=\"inv_\"]')].map(r => [r.dataset.k, r.cells[1].childNodes[0].textContent.trim()])")
+                self.assertEqual([k for k, _ in card], [k for k, _, _ in K.INVESTMENT_BASE])
+                lead = lambda c: pg.evaluate("s => [...document.querySelector(s).querySelectorAll('optgroup[data-g=base] option')].map(o => [o.value, o.textContent])", row(c))
+                self.assertEqual(lead("Vermietung / Parkweg / Topf 1"), [[a, n] for (_, a, _), (_, n) in zip(K.INVESTMENT_BASE, card)])
+                self.assertEqual(lead("Topf 9"), lead("Vermietung / Parkweg / Topf 1"))
+                self.assertEqual(lead("Firma Alpha / Topf 4"), [[b, n] for (_, _, b), (_, n) in zip(K.INVESTMENT_BASE, card)])
+                # ... and what Kontor reads without a choice is always one of the choices of that very menu
+                loose = pg.evaluate("""[...document.querySelectorAll('.kp-pos[data-kind]')].map(s => [s.closest('tr').dataset.p, s.options[0].textContent, [...s.options].slice(1).map(o => o.textContent)])
+                    .filter(([, a, os]) => / \\(automatisch\\)$/.test(a) && !/^(Immobilie |Je Unterkategorie)/.test(a) && !os.includes(a.replace(/ \\(automatisch\\)$/, '').split(' · ')[0])).map(x => x.slice(0, 2))""")
+                self.assertEqual(loose, [])
+                # each of the five, chosen for a category of any name, stands under its row of the card at once ("Bei dir")
+                mine = lambda k: pg.evaluate("k => document.querySelector(`.kb-table tr[data-k=\"${k}\"]`).cells[3].textContent", k)
+                pg.click(".kb-side button[data-side='f']")                     # (the categories of a company: its side of the card)
+                for c, col in (("Vermietung / Parkweg / Topf 1", 1), ("Firma Alpha / Topf 4", 2)):
+                    for key, *vals in K.INVESTMENT_BASE:
+                        pg.select_option(row(c), vals[col - 1]); until(pg, "document.querySelector('.kb-table tr[data-k=%s]').cells[3].textContent.includes(%s)" % (json.dumps(key), json.dumps(c.split(" / ")[-1])))
+                        self.assertEqual([k for k, _, _ in K.INVESTMENT_BASE if c.split(" / ")[-1] in mine(k)], [key], (c, key))
+                    pg.select_option(row(c), "")
+                # a name may say more within a choice, never other: "Rücklage" chosen as a cost is shown as the reserve it is read as --
+                # a finer choice counts against the name
+                pg.select_option(row("Vermietung / Parkweg / Rücklage"), "property_costs")
+                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row("Vermietung / Parkweg / Rücklage")), "Kosten · Erhaltungsrücklage")
+                pg.select_option(row("Vermietung / Parkweg / Topf 1"), "property_costs")
+                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row("Vermietung / Parkweg / Topf 1")), "Kosten")
+                pg.select_option(row("Vermietung / Parkweg / Rücklage"), ""); pg.select_option(row("Vermietung / Parkweg / Topf 1"), "")
+                until(pg, "document.querySelector('#kp-save').disabled")
                 lines = lambda: {k: v["total"] for k, v in next(i for i in store.load("dataset.json")["investments"] if i["name"] == "Parkweg")["lines"].items() if k in ("income", "costs", "price", "purchase_costs")}
                 was = lines(); self.assertEqual((was["price"], was["purchase_costs"]), (0, 0))
                 for c, what in (("Vermietung / Parkweg / Topf 1", "purchase_price"), ("Topf 9", "purchase_costs")):
@@ -20843,7 +20882,7 @@ class LockEmptiesTest(unittest.TestCase):
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
         "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ ROUTE_LIVE WRITES STAY HOLD HELD ROW_GONE SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME OPT_TYPED",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
-        "Kontor's own texts and tables: the help, where a tooltip leads, the positions, what a payment can be for, the positions each legal form can have": "HELP HELP_AT KP_FITS KP_PUR KP_SECS",
+        "Kontor's own texts and tables: the help, where a tooltip leads, the positions, what a payment can be for, the choices for an investment's category, the positions each legal form can have": "HELP HELP_AT KP_FITS KP_MENU KP_PUR KP_SECS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
         "the bar of pointing at the page (Kontor's own words): taken away with the sign-in page (showLogin)": "PT",

@@ -1948,5 +1948,217 @@ class AnyTree(unittest.TestCase):
                 self.assertEqual({k: v for k, v in a.items() if b.get(k) != v}, {k: v for k, v in b.items() if a.get(k) != v})
 
 
+# --- five positions are enough ----------------------------------------------------------------------------------------------
+# what an investment pays and brings: line of the truth -> the names a fine tree gives it, each with the finer choice it stands for
+FINE = {"property": {"income": (("Einnahmen\\Bruttomiete", "rent"), ("Einnahmen\\Stellplatzmiete", "rent"), ("Einnahmen\\Sonstige Einnahmen", None)),
+                     "costs": (("Ausgaben\\Grundsteuer", "running"), ("Ausgaben\\Verwaltung", "running"), ("Ausgaben\\Sonstige Ausgaben", None)),
+                     "invested": (("Kauf/Verkauf\\Kaufpreis", "purchase_price"), ("Kauf/Verkauf\\Kaufnebenkosten", "purchase_costs")),
+                     "interest": (("Finanzierung\\Zinsen", "loan_interest"),), "repayment": (("Finanzierung\\Tilgung", "repayment"),)},
+        "stake": {"income": (("Einnahmen\\Ausschüttung", None), ("Einnahmen\\Gewinnanteil", None)), "costs": (("Ausgaben\\Beratung", None), ("Ausgaben\\Sonstige Ausgaben", None)),
+                  "invested": (("Kauf/Verkauf\\Kaufpreis", "purchase_price"), ("Kauf/Verkauf\\Kaufnebenkosten", "purchase_costs")),
+                  "interest": (("Finanzierung\\Zinsen", "loan_interest"),), "repayment": (("Finanzierung\\Tilgung", "repayment"),)}}
+COARSE = {"income": ("Einnahmen", "Erträge", "Einkünfte"), "costs": ("Ausgaben", "Kosten", "Aufwand"), "invested": ("Kauf/Verkauf", "Kauf & Verkauf", "Kaufpreis & Investitionen", "An- und Verkauf"),
+          "interest": ("Zinsen", "Darlehenszinsen"), "repayment": ("Tilgung",)}
+BASE_OF = {"income": "inv_income", "costs": "inv_costs", "invested": "inv_price", "interest": "inv_interest", "repayment": "inv_repayment"}
+EXACT = ("fine names", "coarse names", "coarse chosen", "folders chosen", "fine chosen")      # ways that say what each payment was for
+LOOSE = ("one category", "none", "wrong")                                                       # ... and ways that do not
+
+
+class CoarseIsEnough(C.Reconciles):
+    """Five positions are enough for whatever an investment pays or brings (core.INVESTMENT_BASE: its income, its costs, its purchase
+    and sale, the interest and the repayment of its loan): a category of any name, at any depth, given one of them counts exactly
+    there -- on the investment's page, in the cash flow, in the tax --, the same as the finest tree of speaking names. And with nothing
+    categorised at all, with everything in one category or in the wrong one, no cent is lost: every month still adds up."""
+    TODAY = date(2027, 3, 1)
+    THINGS = (("property", "m", "kk", "Muster GbR\\Objekt A"), ("property", "p", "giro", "Privat\\Objekt C"), ("stake", "p", "giro", "Privat\\Firma Alpha"))
+
+    def life(self, rnd):
+        """What happens to each thing: [(thing, line of the truth, which of its fine names, day, amount)]."""
+        out = []
+        for n, (kind, _, _, _) in enumerate(self.THINGS):
+            bought = date(2025, rnd.randint(1, 6), rnd.randint(1, 28))
+            for line, names in FINE[kind].items():
+                for k in range(len(names)):
+                    for _ in range(rnd.randint(1, 4) if line != "invested" else 1):
+                        a = float(rnd.randint(80, 600) * 1000) if line == "invested" and k == 0 else round(rnd.uniform(20, 900), 2)
+                        out.append((n, line, k, bought + timedelta(days=0 if line == "invested" else rnd.randint(1, 500)), a if line == "income" else -a))
+        return out
+
+    def says_more(self, name, n, base):
+        """Whether a category of this name says something finer within what it is chosen for ("Rücklage" among the costs): it is read
+        so then (test_a_name_may_say_more) -- every other name says nothing there."""
+        branch = self.THINGS[n][3]
+        key = next((k for k, x, y in core.INVESTMENT_BASE if base in (x, y) and base not in report.PURPOSES), None)
+        reads = report.read_for(report.norm_cat(branch + "\\" + name + " 0"), self.config(False), base in ("rental", "capital_income"))
+        return reads in dict(core.INVESTMENT_FINER).get(key, ()) and reads not in ("rent", "running")
+
+    def written(self, life, way, rnd):
+        """The bookings of a life in one way of writing them down, and what is chosen under Cashflow-Positionen for it."""
+        txs, chosen, pots = [], {}, {}
+
+        def pot(key, n, said):
+            if key not in pots:
+                name = rnd.choice(MISLEADING)
+                while self.says_more(name, n, said):
+                    name = rnd.choice(MISLEADING)
+                pots[key] = "%s %d" % (name, len(pots))
+            return pots[key]
+        every = [b + "\\" + c for kind, _, _, b in self.THINGS for names in FINE[kind].values() for c, _ in names]
+        coarse = {(n, line): rnd.choice(names) for n in range(len(self.THINGS)) for line, names in COARSE.items()}
+        for i, (n, line, k, day, amount) in enumerate(life, 1):
+            kind, _, bank, branch = self.THINGS[n]
+            base = next(v for key, a, b in core.INVESTMENT_BASE for v in ((a if kind == "property" else b),) if key == BASE_OF[line])
+            fine, finer = FINE[kind][line][k]
+            said = (finer or base) if way == "fine chosen" else base
+            if way == "fine names":
+                cat = branch + "\\" + fine
+            elif way == "coarse names":
+                cat = branch + "\\" + coarse[(n, line)]
+            elif way in ("coarse chosen", "fine chosen"):
+                cat = branch + "\\" + pot((n, line, k if way == "fine chosen" else 0), n, said)
+                chosen[cat] = said
+            elif way == "folders chosen":
+                folder = branch + "\\" + pot((n, line, 0), n, said)
+                cat, chosen[folder] = "%s\\Topf %d" % (folder, k), said
+            else:
+                cat = {"one category": branch, "none": "", "wrong": rnd.choice(every)}[way]
+            txs.append((i, bank, day, amount, dict({"name": "Muster", "purpose": rnd.choice(("", "Rechnung", "Zahlung"))}, **({"cat": cat} if cat else {}))))
+        return txs, chosen
+
+    OWN = {"oa": ("Objekt A", "Muster GbR", "real_estate", None, "offline"), "oc": ("Objekt C", "Privat", "real_estate", None, "offline"),
+           "fa": ("Firma Alpha", "Privat", "participations", None, "offline")}
+
+    def config(self, linked):
+        with mock.patch.dict(C.ACCOUNTS, self.OWN):
+            homes = [dict({"id": "h%d" % n, "name": b.split("\\")[-1], "area": a, "category": b, "depreciation": {"completed": 1980, "share": 80, "from": "2025-01"}},
+                          **({"property_account": b.split("\\")[-1]} if linked else {})) for n, (kind, a, _, b) in enumerate(self.THINGS) if kind == "property"]
+            return core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": homes,
+                                       "investments": [{"id": "iv1", "name": "Firma Alpha", "kind": "participation", "area": "p", "accounts": ["Firma Alpha"], "categories": ["Privat\\Firma Alpha"]}]})
+
+    def figures(self, txs, chosen, linked):
+        with mock.patch.dict(C.ACCOUNTS, self.OWN):
+            cfg, led = self.config(linked), C.make_ledger(txs)
+            cfg = core._shape(core.save_positions(cfg, {"positions": chosen}, led))            # (as the page saves them: each one is a choice it offers)
+            roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
+            dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+            over = tax.build_tax(led, cfg, self.TODAY, areas, roles)
+            pages = {}
+            for i in investments.build(led, cfg, dss, areas, roles, over):
+                x = {k: round(i["lines"][k]["total"], 2) for k in investments.CASH}
+                pages[i["name"]] = {"income": x["income"], "costs": x["costs"], "invested": round(x["price"] + x["purchase_costs"] + x["proceeds"] + x["sale_costs"], 2),
+                                    "interest": x["interest"], "repayment": x["repayment"], "else": round(x["vat"] + x["drawdown"], 2)}
+            # (what is written off is the same but for one thing only a finer category says: what buying it cost has its share of land,
+            # building work has none -- a payment in a category for both is read as the work)
+            taxes = {(e["name"], y, n): (round(o.get("income_sum") or 0, 2), round(o.get("deductible_costs") or 0, 2), round(o.get("loan_interest") or 0, 2))
+                     for e in over["entities"] for y, v in e["years"].items() for n, o in (v.get("properties_list") or {}).items()}
+            flow = {(k, s["name"]): round(sum(sum(z["amounts"].values()) for z in s["rows"]), 2) for k, ds in dss.items() for s in ds["cashflow"]["sections"] if s["name"] in report.CASH_SECTIONS}
+            return pages, taxes, {k: v for k, v in flow.items() if v}, {b["name"]: dss[str(b["id"])] for b in areas}
+
+    def test_the_menu_is_whole(self):
+        """Every choice the menu of an investment's category offers is one Kontor takes, each once; the five lead it."""
+        for is_property in (True, False):
+            m = core.investment_menu(is_property)
+            offered = [v for _, v in m["base"]] + [v for _, vs in m["finer"] for v in vs] + m["other"]
+            self.assertEqual(len(offered), len(set(offered)), "nothing offered twice")
+            self.assertEqual([k for k, _ in m["base"]], [k for k, _, _ in core.INVESTMENT_BASE])
+            self.assertTrue(all(v in report.POS or v in report.PURPOSES or v == "transfer" for v in offered), offered)
+            core.save_positions({}, {"positions": {"Topf %d" % n: v for n, v in enumerate(offered)}}, None)
+        self.assertEqual(set(report.PURPOSES) - set(v for _, vs in core.investment_menu(True)["finer"] for v in vs) - set(core.INVESTMENT_OTHER), {"invested"}, "each finer purpose has its place")
+        self.assertTrue({k for k, _ in core.INVESTMENT_FINER} <= {k for k, _, _ in core.INVESTMENT_BASE}, "finer only below one of the five")
+
+    def test_recommended_is_what_can_be_chosen(self):
+        """The recommended categories of an investment are the five its menu leads with: the same rows in the same order (web/app.js,
+        KB_TREE), under the same names (web/i18n.js: kb_<key> the card's, kp_b_<key> the menu's) -- and every choice has its text."""
+        import json
+        import re
+        web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+        js, txt = (open(os.path.join(web, n), encoding="utf-8").read() for n in ("app.js", "i18n.js"))
+        cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
+        tree = js[js.index("const KB_TREE = ["):]
+        self.assertEqual(re.findall(r"\['(inv_\w+)', 'kb_g_inv'", tree[:tree.index("];")]), [k for k, _, _ in core.INVESTMENT_BASE])
+        for k, _, _ in core.INVESTMENT_BASE:
+            self.assertEqual(cat["kp_b_" + k][0], cat["kb_" + k][0], k)                       # (German: one name for both)
+            self.assertIn(cat["kp_b_" + k][1].lower(), cat["kb_" + k][1].lower(), k)          # (English: the card names the German category, with the menu's word)
+            self.assertIn("kb_%s_tip" % k, cat)
+        for is_property in (True, False):
+            m = core.investment_menu(is_property)
+            self.assertFalse([v for v in [x for _, vs in m["finer"] for x in vs] + m["other"] if "pos_" + v not in cat])
+
+    def test_named_as_it_is_read(self):
+        """What Kontor reads from a name stands in the menu as what it is: rent where the name says rent, else the property's income."""
+        for rel, reads, shown in (("Einnahmen / Bruttomiete", "rent", "rent"), ("Einnahmen / Sonstige Einnahmen", "rent", "rental"), ("Erträge", "rent", "rental"),
+                                  ("Guthabenzinsen", "rent", "rental"), ("Erstattung Versicherung", "rent", "rental"), ("Stellplatzmiete", "rent", "rent"),
+                                  ("Ausgaben / Grundsteuer", "running", "property_costs"), ("Hausgeld", "hoa", "hoa"), ("Kaufpreis", "purchase_price", "purchase_price")):
+            self.assertEqual(core.shown_reading(reads, rel, True), shown, rel)
+        self.assertIsNone(core.shown_reading("rent", "Topf", False)); self.assertEqual(core.shown_reading("purchase_price", "Kauf", False), "purchase_price")
+
+    def test_a_name_may_say_more(self):
+        """A choice is never overruled by a name: chosen as a cost of the property, a category counts there. Its name may only say
+        which cost (what is paid into the reserve is no expense yet, a kitchen is written off) -- exactly as if you had chosen that
+        finer one for a category of any name; and the finer choice counts against the name."""
+        for name, finer in (("Rücklage", "reserve"), ("Einbauküche", "inventory")):
+            got = {}
+            for way, cat, said in (("the name", name, "property_costs"), ("the choice", "Topf", finer), ("against the name", name, "running"), ("nothing said", "Topf", "property_costs")):
+                txs = [(1, "giro", date(2025, 3, 3), -300000.0, {"name": "Muster", "cat": "Privat\\Objekt C\\Kauf\\Kaufpreis"}),
+                       (2, "giro", date(2025, 6, 2), 900.0, {"name": "Muster", "cat": "Privat\\Objekt C\\Miete"}),
+                       (3, "giro", date(2025, 7, 1), -1200.0, {"name": "Muster", "cat": "Privat\\Objekt C\\" + cat})]
+                pages, taxes, flow, named = self.figures(txs, {"Privat\\Objekt C\\" + cat: said}, False)
+                self.assertAddsUp(named)
+                self.assertEqual((pages["Objekt C"]["costs"], flow[("p", "expenses")]), (-1200.0, -1200.0), "%s, %s: a cost of the property" % (name, way))
+                got[way] = taxes[("Privat", "2025", "Objekt C")]
+            self.assertEqual(got["the name"], got["the choice"], name)
+            self.assertEqual(got["against the name"], got["nothing said"], name)
+            self.assertEqual(got["nothing said"][1], -1200.0, "an expense of the year")
+            self.assertEqual(got["the name"][1], 0, "%s: no expense of the year" % name)
+
+    def test_the_same_name_twice_is_two_kinds(self):
+        """A tree with the same folders below every property has names twice ("Einnahmen / Sonstiges", "Ausgaben / Sonstiges"): in the
+        tax each is a kind of its own -- under one name what one brought was taken off what the other cost (income and expenses both
+        too low, the result alone right)."""
+        txs = [(1, "giro", date(2025, 6, 2), 900.0, {"name": "Muster", "cat": "Privat\\Objekt C\\Einnahmen\\Sonstiges"}),
+               (2, "giro", date(2025, 7, 1), -350.0, {"name": "Muster", "cat": "Privat\\Objekt C\\Ausgaben\\Sonstiges"}),
+               (3, "giro", date(2025, 8, 1), -40.0, {"name": "Muster", "cat": "Privat\\Objekt C\\Ausgaben\\Grundsteuer"})]
+        with mock.patch.dict(C.ACCOUNTS, self.OWN):
+            cfg, led = self.config(False), C.make_ledger(txs)
+            areas = core.bereiche_for(led, cfg)
+            o = next(e for e in tax.build_tax(led, cfg, self.TODAY, areas, report.account_roles(led, cfg))["entities"] if e["name"] == "Privat")["years"]["2025"]["properties_list"]["Objekt C"]
+        self.assertEqual((o["income_sum"], o["deductible_costs"]), (900.0, -390.0))
+        self.assertEqual(o["kinds"], {"Einnahmen › Sonstiges": 900.0, "Ausgaben › Sonstiges": -350.0, "Grundsteuer": -40.0})
+
+    def check(self, seed):
+        rnd = random.Random(seed)
+        life, linked = self.life(rnd), rnd.random() < 0.5
+        truth = {b.split("\\")[-1]: {line: round(sum(a for m, l, _, _, a in life if m == n and l == line), 2) for line in BASE_OF} for n, (_, _, _, b) in enumerate(self.THINGS)}
+        first = None
+        for way in EXACT:
+            with self.subTest(seed=seed, way=way, linked=linked):
+                txs, chosen = self.written(life, way, random.Random(seed))
+                pages, taxes, flow, named = self.figures(txs, chosen, linked)
+                self.assertEqual(pages, {n: dict(t, **{"else": 0.0}) for n, t in truth.items()}, "the investment's page")
+                self.assertFalse([k for k in flow if k[1] == "unclear"], "nothing left to ask")
+                self.assertAddsUp(named)
+                first = first or (way, taxes, flow)
+                self.assertEqual(taxes, first[1], "the tax as with %s" % first[0])
+                self.assertEqual(flow, first[2], "the cash flow as with %s" % first[0])
+        total = round(sum(a for *_, a in life), 2)
+        for way in LOOSE:
+            with self.subTest(seed=seed, way=way, linked=linked):
+                txs, chosen = self.written(life, way, random.Random(seed))
+                pages, _, flow, named = self.figures(txs, chosen, linked)
+                self.assertAddsUp(named)
+                self.assertAlmostEqual(sum(flow.values()), total, 2, "every payment counts once")
+                if way == "one category":
+                    for n, (_, _, _, b) in enumerate(self.THINGS):
+                        self.assertAlmostEqual(sum(pages[b.split("\\")[-1]].values()), sum(a for m, *_, a in life if m == n), 2, "all of it on its page")
+
+    def test_each_way_once(self):
+        self.check(1)
+
+    def test_random_coarse_and_fine(self):
+        for seed in F.fuzz_seeds("Five positions are enough"):
+            with F.case(seed):
+                self.check(seed)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -700,7 +700,30 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         """The levels of a category in the rental category -- where it lies, or lay before it was moved in MoneyMoney; [] in none."""
         return next((x for x in (path.split(" / "), called(path, config, "").split(" / ")) if x[0].lower() == verm), [])
 
+    @cache
+    def same_named() -> Dict[Tuple[str, str], List[str]]:
+        """(object, a kind's name) -> the categories booked that are called so: more than one where a tree has the same folders below
+        every property ("Einnahmen / Zinsen" beside "Ausgaben / Zinsen")."""
+        out: Dict[Tuple[str, str], List[str]] = defaultdict(list)
+        for p in sorted({norm_cat(t.category_path) for t in ledger.txs if t.category_path}):
+            r = _rental_of(p, True)                      # (its object and name: the same whichever way its money went)
+            if r:
+                out[(r[0], r[1])].append(p)
+        return out
+
     def rental_of(path: str, income: bool) -> Optional[Tuple[str, str, str]]:
+        """... each kind named by its category's last level -- by as many levels as tell it apart where another category of the
+        object is called the same: under one name the two were one sum, and what one brought was taken off what the other cost."""
+        r = _rental_of(path, income)
+        same = same_named().get((r[0], r[1]), ()) if r and path not in into_path else ()
+        if len(same) > 1:
+            parts = path.split(" / ")
+            for k in range(2, len(parts) + 1):
+                if sum(1 for q in same if q.split(" / ")[-k:] == parts[-k:]) == 1:
+                    return r[0], " \u203a ".join(parts[-k:]), r[2]
+        return r
+
+    def _rental_of(path: str, income: bool) -> Optional[Tuple[str, str, str]]:
         if path in into_path:
             return into_path[path][1], into_path[path][2], "buy"
         b = property_branch(path, branches)

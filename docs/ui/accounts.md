@@ -173,10 +173,13 @@ The rows and columns: accounts.positions.needs.rows.
 
 ### accounts.positions.needs.rows — Zeilen und Spalten der Empfehlungen
 "Immobilien & Beteiligungen" right after Ausgaben: per investment (a rented property, an equity stake) one branch, linked on
-its page under Investitionen, row "‹Name der Anlage›"; indented below it one category per line of its account: Erträge (rent,
-distributions), Kosten, Kaufpreis & Investitionen (price, modernisation, extension in one; the sale price into it or "… ›
-Verkauf"), Kaufnebenkosten, Verkaufskosten,
-Zinsen and Tilgung. Only the levels below the branch say what a category is for; the
+its page under Investitionen, row "‹Name der Anlage›"; indented below it the five that are always enough:
+Einnahmen (whatever it brings: rent, distributions, refunds, interest), Kosten, Kauf & Verkauf (price, purchase costs,
+modernisation, extension, the sale and what selling cost -- in one), Zinsen and Tilgung.
+They are the five choices the menu of every category of an investment leads with, under the same names, in the same order
+(accounts.positions.purpose; one table for both: core.INVESTMENT_BASE) -- what is recommended can always be chosen. Subcategories
+below them are free, none is needed.
+Only the levels below the branch say what a category is for; the
 levels above it (a group, the GbR's name) are free. Rent and costs count
 under Einnahmen and Ausgaben (own rows per property; without subcategories by the sign of each booking, a subcategory by its
 total), the purchase under Investitionen, a loan under Finanzierung -- the same for a property and a company bought.
@@ -188,18 +191,17 @@ counting in another position; grey names after "›" are only examples of finer 
 Column **Bedarf**: accounts.positions.needs.need.
 Column **Bei dir**: ✓ = at least one of the user's categories counts there (all of them named, one below the other); ○ with "keine" = none of
 the user's categories counts there – neutral, no warning. For an investment's rows: its linked branch, and below it each
-category by its position (Zinsen, Tilgung), its name (Kaufpreis, Investition, Modernisierung, Verkauf, Kaufnebenkosten,
-Verkaufskosten) or the side of its
-bookings (Erträge, Kosten); a VAT category there counts under Umsatzsteuer. It follows the table below live.
+category by what it counts as: Zinsen, Tilgung, Kauf & Verkauf (its price, purchase costs, building work, its sale, selling
+costs -- chosen, or read from the name), Einnahmen or Kosten (by its position; nothing said: the side of its bookings);
+a VAT category there counts under Umsatzsteuer, a deposit and a change in worth in none of the five. It follows the table below live.
 
 ### accounts.positions.needs.need — Spalte Bedarf
 How urgent each row is (tooltip): "nötig" (bold) = the minimum once it occurs for the user -- without the category money counts in
 the wrong place (a purchase as an expense, a repayment as a cost, a transfer as income); the row's "?" says when: Sparen &
-Anlegen, Gesellschafter, Umbuchung, the branch of an investment, its Kaufpreis & Investitionen. "nur ohne
+Anlegen, Gesellschafter, Umbuchung, the branch of an investment, its Kauf & Verkauf. "nur ohne
 Konto" (grey) = Tilgung and Zinsen, an investment's too: only for a loan without an account -- with one (also offline, with the
 rule Darlehen) Kontor splits every rate itself. "empfohlen" (grey) = the recommended minimum: less works, Kontor then estimates the
-position from name and purpose or puts things together (a property without subcategories: rent and costs by the sign;
-Kaufnebenkosten and Verkaufskosten under Kaufpreis & Investitionen or Verkauf: investing all the same, only not apart).
+position from name and purpose or puts things together (a property without subcategories: income and costs by the sign).
 
 ### accounts.positions.table — Kategorien und Positionen
 One row per category, indented under its parent (parents in bold).
@@ -225,19 +227,28 @@ under "Tilgung" counts as a loan taken up; "Nicht
   nothing (it does not belong to the area the category is paid from, or is a bank account): its payments are open below.
 
 ### accounts.positions.purpose — Wofür eine Zahlung ist (Immobilie, Beteiligung)
-What a category of a property or an equity stake is for, finer than its position. Kontor proposes it from the name; a choice counts
-everywhere, whatever the category is called and wherever it lies (below the property's own category or one of its "Weitere
-Kategorien", also a flat list): cash flow, the investment's account, its register, the tax.
-- Income: "Miete", "Nebenkosten vom Mieter", "Nebenkostenabrechnung (Nachzahlung, Erstattung)" (cash flow: the property's rent).
-- Costs: "Laufende Kosten", "Hausgeld", "Instandhaltung (sofort abziehbar)", "Erhaltungsrücklage" (tax: deductible only when the
-  association spends it), "Einrichtung" (written off on its own).
-- Purchase and sale (cash flow: investing, no cost): "Kaufpreis", "Kaufnebenkosten" (part of what is written off), "Modernisierung &
-  Ausbau" (raises the value, written off), "Kaufpreis und Ausbau gemischt" (Kontor tells them apart by date and purpose and asks where it
-  cannot), "Verkauf", "Verkaufskosten", "Wertanpassung" (no money moved).
-- Financing: "Tilgung", "Zinsen", "Mietkaution", "Einlagen & Entnahmen". Others: "Umsatzsteuer", "Umbuchung", "Nicht berücksichtigen".
-The empty choice names Kontor's reading ("Hausgeld (automatisch)"); "Immobilie …" = the property's category itself: each level below it
-on its own. Renamed or moved in MoneyMoney, a category keeps what it was: Kontor remembers the name it first read and goes on reading
-that one – no figure changes until a choice is made here.
+The menu of a category of a property or an equity stake. Kontor proposes from the name; a choice counts everywhere, whatever the
+category is called and wherever it lies (below the property's own category or one of its "Weitere Kategorien", also a flat list):
+cash flow, the investment's account, its register, the tax.
+First group "Reicht immer": five choices that are enough for every payment, however coarse or fine the tree -- the rows of the
+recommended categories (accounts.positions.needs.rows), same names, same order:
+- "Einnahmen": whatever it brings -- rent, service charges, refunds, interest, distributions (cash flow: the property's row
+  "… · Miete"; an equity stake's: Kapitalerträge).
+- "Kosten": whatever it costs as it runs (the property's row "… · Kosten"; an equity stake's: Sonstige Ausgaben).
+- "Kauf & Verkauf": price, purchase costs, building work, the sale (by the sign), selling costs (investing, no cost).
+- "Zinsen", "Tilgung": of its loan without an account (financing).
+Then "Genauer: …" -- never needed, only where a form or a statement has a line of its own:
+- Einnahmen: "Miete", "Nebenkosten vom Mieter", "Nebenkostenabrechnung (Nachzahlung, Erstattung)".
+- Kosten: "Hausgeld", "Instandhaltung (sofort abziehbar)", "Erhaltungsrücklage" (tax: deductible only when the association spends
+  it), "Einrichtung" (written off on its own), "Laufende Kosten" (an expense of the year, whatever the name says).
+- Kauf & Verkauf: "Kaufpreis", "Kaufnebenkosten", "Modernisierung & Ausbau" (all written off), "Verkauf", "Verkaufskosten".
+"Sonstiges": "Umsatzsteuer", "Mietkaution" (owed back), "Einlagen & Entnahmen", "Wertanpassung" (no money moved), "Sparen &
+Anlegen", "Umbuchung", "Nicht berücksichtigen". An equity stake: no finer income or costs, but every general position.
+A name never overrules a choice: one of the five says what a category counts as, its name only which of them more exactly
+("Rücklage" chosen as "Kosten": shown as "Kosten · Erhaltungsrücklage"); a finer choice counts against the name.
+The empty choice names Kontor's reading in the menu's words ("Hausgeld (automatisch)"; nothing named: "Einnahmen (automatisch)",
+"Kosten (automatisch)"); "Immobilie …" = the property's category itself: each level below it on its own. Renamed or moved in
+MoneyMoney, a category keeps what it was (the name Kontor first read) until a choice is made here.
 
 ### accounts.positions.forms — passt nicht zur Rechtsform
 Tag beside a category whose chosen position none of the areas it is booked in can have (hover: why). The positions offered for

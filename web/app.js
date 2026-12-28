@@ -12712,9 +12712,14 @@ const posLabel = (k, firma) => t(firma && I18N[`pos_${k}_g`] ? `pos_${k}_g` : `p
 // what a payment for a property or an equity stake is for, finer than its position (the server's report.PURPOSES: KP_PUR, purpose -> the
 // position it counts in): Kontor proposes it from the name, a choice holds everywhere -- cash flow, the investment's account, its
 // register, the tax --, whatever the category is called and wherever it lies in MoneyMoney
-const KP_GROUPS = [['einnahmen', ['rent', 'advances_in', 'settle']], ['kp_g_kosten', ['running', 'hoa', 'upkeep', 'reserve', 'inventory']],
-  ['kp_g_kauf', ['purchase_price', 'purchase_costs', 'improvement', 'invested', 'sale', 'sale_costs', 'value']], ['finanzierung', ['repayment', 'loan_interest', 'deposit', 'partners']],
-  ['sonstiges', ['vat', 'saving', 'transfer', 'ignore']]];                                  // pos_<key>: every position and purpose has its text (tests: Positions)
+// What a category of an investment (a property, an equity stake) can be chosen as: the server's table (core.investment_menu) --
+// "base", the five that are always enough and the rows of the recommended categories ([key, value]: one table for both, so the
+// two never differ), "finer" ([key, [values]]: only where a form or a statement has a line of its own -- never needed) and
+// "other". pos_<value>: every position and purpose has its text (tests: Positions); the five are named kp_b_<key>, as the card
+let KP_MENU = {};
+const kpKind = r => r.property_name ? 'property' : r.investment ? 'other' : '';              // whose menu a category gets
+const kpBase = (kind, v) => (((KP_MENU[kind] || {}).base || []).find(x => x[1] === v) || [])[0] || '';
+const kpName = (kind, v, firma) => kpBase(kind, v) ? t(`kp_b_${kpBase(kind, v)}`) : posLabel(v, firma);     // a choice as its menu names it
 let KP_PUR = {};
 const posBase = k => KP_PUR[k] || k;                                                         // the position a choice counts in
 const KP_BUY = {purchase_price: 'price', purchase_costs: 'costs', improvement: 'improvement', invested: 'price', sale: 'sale', sale_costs: 'sale_costs'};
@@ -12735,16 +12740,25 @@ const kp12 = r => {
 let KP_FITS = {}, KP_SECS = [];
 const kpOk = forms => (forms || []).length && Object.keys(KP_FITS).length ? new Set(forms.flatMap(f => KP_FITS[f] || [])) : null;
 async function vPositionen() {
-  const d = await api('/api/categories/positions'); KB_KINDS = d.kinds || ['private']; KP_FITS = d.fits || {}; KP_PUR = d.purposes || {}; KP_SECS = d.positions || [];
+  const d = await api('/api/categories/positions'); KB_KINDS = d.kinds || ['private']; KP_FITS = d.fits || {}; KP_PUR = d.purposes || {}; KP_SECS = d.positions || []; KP_MENU = d.investment_menu || {};
   if (!d.categories.length) return `<div class="card" data-ex="accounts.positions"><div class="d">${esc(d.hint || t('noch_keine_kategorien_geladen_abgleich'))}</div></div>`;
   const secs = []; for (const [k, sec] of d.positions) { if (k === 'ignore') continue; let g = secs.find(x => x[0] === sec); if (!g) secs.push(g = [sec, []]); g[1].push(k); }
   const opts = (sel, firma, ok) => `<option value=""></option>` + secs.map(([sec, ks]) => [sec, ks.filter(k => !ok || ok.has(k) || k === sel)]).filter(([, ks]) => ks.length)
     .map(([sec, ks]) => `<optgroup label="${esc(t(POS_SEC[sec] || sec))}">${ks.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k, firma))}</option>`).join('')}</optgroup>`).join('')
     + [['kp_g_anlage', Object.keys(KP_PUR)], ['sonstiges', ['transfer', 'ignore']]].map(([g, ks]) => group(g, ks, sel)).join('');
   const group = (g, ks, sel) => ks.length ? `<optgroup label="${esc(t(g))}">${ks.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k))}</option>`).join('')}</optgroup>` : '';
-  // a property's categories: what a payment for it can be for (another position chosen earlier stays shown)
-  const known = new Set(KP_GROUPS.flatMap(([, ks]) => ks));
-  const objOpts = sel => `<option value=""></option>` + (sel && !known.has(sel) ? `<option value="${esc(sel)}" selected>${esc(posLabel(sel))}</option>` : '') + KP_GROUPS.map(([g, ks]) => group(g, ks, sel)).join('');
+  // an investment's categories: the five that are always enough first, then the finer ones (never needed), then what is none of
+  // them; an equity stake's may be any general position besides (its costs: taxes, advice). Another one chosen earlier stays shown
+  const invOpts = (sel, kind, firma, ok) => {
+    const m = KP_MENU[kind] || {base: [], finer: [], other: []}, listed = new Set([...m.base.map(x => x[1]), ...m.finer.flatMap(x => x[1]), ...m.other]);
+    const o = (k, l) => `<option value="${esc(k)}" ${sel === k ? 'selected' : ''}>${esc(l || posLabel(k, firma))}</option>`;
+    const rest = kind === 'property' ? [] : secs.map(([sec, ks]) => [sec, ks.filter(k => !listed.has(k) && (!ok || ok.has(k) || k === sel))]).filter(([, ks]) => ks.length);
+    return `<option value=""></option>` + (sel && !listed.has(sel) && !rest.some(([, ks]) => ks.includes(sel)) ? o(sel) : '')
+      + `<optgroup label="${esc(t('kp_g_basis'))}" data-g="base">${m.base.map(([k, v]) => o(v, t(`kp_b_${k}`))).join('')}</optgroup>`
+      + m.finer.map(([k, vs]) => `<optgroup label="${esc(t('kp_g_genauer', t(`kp_b_${k}`)))}">${vs.map(v => o(v)).join('')}</optgroup>`).join('')
+      + `<optgroup label="${esc(t('sonstiges'))}">${m.other.map(v => o(v)).join('')}</optgroup>`
+      + rest.map(([sec, ks]) => `<optgroup label="${esc(t('kp_g_allgemein', t(POS_SEC[sec] || sec)))}">${ks.map(k => o(k)).join('')}</optgroup>`).join('');
+  };
   let h = `<div data-ex="accounts.positions"><div class="toolbar"><a class="small" href="#cashflow">${t('zum_cashflow')}</a><span class="sp"></span><button id="kp-save" ${walking() ? 'class="secondary" ' : ''}disabled>${t('speichern')}</button></div>
     ${kbCard()}<div class="wrap auto kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table" data-from="${esc(d.since || '')}" data-to="${esc(d.today || '')}"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th><div class="kp-pz"><span class="kp-ph">${t('cashflow_position')} ${hq('position_kat')}</span><span>${t('zielkonto')} ${hq('zielkonto')}</span></div></th></tr></thead><tbody>`;
   // categories Kontor does not know and you did not place, with payments between your areas: those count as contributions or
@@ -12766,7 +12780,7 @@ async function vPositionen() {
     const ok = kpOk(r.forms), unfit = !!own && !!ok && !r.property_name && !ok.has(posBase(own)) && !['transfer', 'ignore'].includes(own);
     h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count || (!parent && !r.group) ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-branch="${esc(r.branch || '')}" data-reads="${esc(r.reads || '')}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
       <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n kp-12">${kp12(r)}</td><td class="kp-arrow" aria-hidden="true">→</td>
-      <td><div class="kp-pz"${r.property_name || r.investment ? ' data-ex="accounts.positions.purpose"' : ''}><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}>${r.property_name ? objOpts(own) : opts(own, r.company, ok)}</select>
+      <td><div class="kp-pz"${r.property_name || r.investment ? ' data-ex="accounts.positions.purpose"' : ''}><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}${kpKind(r) ? ` data-kind="${kpKind(r)}"` : ''}>${kpKind(r) ? invOpts(own, kpKind(r), r.company, ok) : opts(own, r.company, ok)}</select>
       ${(() => { const at = autoTarget(r.path), ext = r.account === 'external', mine = ext ? '' : acctId(r.account), gone = dead(r.path, mine);
         return `<select class="kp-konto${(at.miss && !r.account) || gone ? ' kp-miss' : ''}"${gone ? ` title="${esc(t('anl_nicht_im_bereich'))}"` : ''} aria-label="${esc(t('zielkonto') + ', ' + r.name)}">${acctOptions(ext ? '' : r.account, k => cand(k) || k.uuid === mine).replace(t('waehlen'), () => esc(r.account ? t('automatisch') : at.text))}<option value="external"${ext ? ' selected' : ''}>${t('anl_extern')}</option></select>`; })()}</div></td></tr>`;
   });
@@ -12795,8 +12809,7 @@ const KB_TREE = [['work_income', 'einnahmen', ['work_income'], 'p', 0, 'e'], ['r
   ['taxes', 'ausgaben', ['taxes'], '', 0, 'e'], ['vat', 'ausgaben', ['vat'], 'f', 0, 'e'], ['donations', 'ausgaben', ['donations'], 'p', 0, 'e'],
   ['advances', 'ausgaben', ['advances'], '', 0, 'e'],
   ['inv', 'kb_g_inv', ['inv'], '', 0, 'n'], ['inv_income', 'kb_g_inv', ['inv_income'], '', 1, 'e'], ['inv_costs', 'kb_g_inv', ['inv_costs'], '', 1, 'e'],
-  ['inv_price', 'kb_g_inv', ['inv_price'], '', 1, 'n'], ['inv_buy_costs', 'kb_g_inv', ['inv_buy_costs'], '', 1, 'e'],
-  ['inv_sale_costs', 'kb_g_inv', ['inv_sale_costs'], '', 1, 'e'],
+  ['inv_price', 'kb_g_inv', ['inv_price'], '', 1, 'n'],            // (the five of core.INVESTMENT_BASE, in its order: tests -- Positions)
   ['inv_interest', 'kb_g_inv', ['inv_interest'], '', 1, 'k'], ['inv_repayment', 'kb_g_inv', ['inv_repayment'], '', 1, 'k'],
   ['saving', 'sek_investitionen', ['saving'], '', 0, 'n'], ['capital_income', 'sek_investitionen', ['capital_income'], '', 0, 'e'],
   ['loans', 'finanzierung', [], ''], ['repayment', 'finanzierung', ['repayment'], '', 1, 'k'], ['loan_interest', 'finanzierung', ['loan_interest'], '', 1, 'k'],
@@ -12806,14 +12819,14 @@ const KB_TREE = [['work_income', 'einnahmen', ['work_income'], 'p', 0, 'e'], ['r
 function kbInv(r) {
   if (!r.inv) return null;
   if (r.root) return 'inv';
+  if (['deposit', 'value'].includes(r.raw)) return r.raw;       // (none of the five: owed back, no payment)
   if (r.eff === 'repayment') return 'inv_repayment';
   if (r.eff === 'loan_interest') return 'inv_interest';
-  if (r.buy === 'costs') return 'inv_buy_costs';
-  if (r.buy === 'sale_costs') return 'inv_sale_costs';
-  // (building work that raises its value: invested like the price; its sale: the price the other way round)
-  if (['price', 'improvement', 'sale'].includes(r.buy) || r.eff === 'saving') return 'inv_price';
+  // (its price, what buying cost, building work that raises its value, its sale and what selling cost: one line)
+  if (['price', 'costs', 'improvement', 'sale', 'sale_costs'].includes(r.buy) || r.eff === 'saving') return 'inv_price';
   if (['partners', 'ignore', 'transfer', 'vat'].includes(r.eff)) return r.eff;
-  return r.side === 'in' ? 'inv_income' : 'inv_costs';
+  const sec = (KP_SECS.find(x => x[0] === r.eff) || [])[1];     // by what it counts as; nothing said: by the side its bookings are on
+  return r.eff === 'capital_income' || sec === 'income' ? 'inv_income' : sec === 'expenses' ? 'inv_costs' : r.side === 'in' ? 'inv_income' : 'inv_costs';
 }
 const KB_SAME_TIP = ['mobility', 'insurance', 'health', 'leisure', 'taxes'];      // one reason for these (kb_more_tip)
 let KB_KINDS = ['private'];
@@ -12969,6 +12982,9 @@ function bindPositionen(main) {
   const inherited = r => { const parts = r.dataset.p.split(' / '), root = r.dataset.branch ? r.dataset.branch.split(' / ').length : 0;
     for (let i = parts.length - 1; i > 0; i--) { const up = by[parts.slice(0, i).join(' / ')], k = up && own(up); if (k) return i <= root && plain(k) ? '' : fitsRow(r, k) ? k : ''; } return ''; };
   const auto = r => inherited(r) || r.dataset.reads || r.dataset.v;
+  // one of the five says what a category counts as; its name may say which of them more exactly (a reserve among the costs, a
+  // service charge among the income) -- shown beside it, as it counts; a finer choice counts against the name
+  const saysMore = (r, k) => { const s = r.dataset.reads || ''; return s && s !== k && KP_PUR[s] === k && !['rent', 'running'].includes(s) ? s : ''; };
   // a category with subcategories and no choice of yours (here or above): each subcategory counts on its own -- shown so;
   // a choice of yours on it passes down to them
   const parents = new Set(rows.map(r => r.dataset.p.split(' / ')).filter(p => p.length > 1).flatMap(p => p.slice(1).map((_, i) => p.slice(0, i + 1).join(' / '))));
@@ -12981,14 +12997,16 @@ function bindPositionen(main) {
       if ((parents.has(r.dataset.p) || (sel.dataset.obj && !r.dataset.reads)) && !own(r) && !inherited(r)) a = '';
       const eff = (own(r) && fitsRow(r, own(r)) ? own(r) : '') || a;
       const also = !inherited(r) && !r.dataset.reads && a === r.dataset.v && r.dataset.v2 ? r.dataset.v2.split(',') : [];       // another area counts it the other way round
-      sel.options[0].textContent = sel.dataset.obj && !a ? t('automatisch_0', t('immobilie_0', sel.dataset.obj)) : a ? t('automatisch_0', [posLabel(a, r.dataset.firma), ...also.map(k => posLabel(k))].join(' / ')) : t('automatisch_unter');
+      const kind = sel.dataset.kind || '', named = k => kpName(kind, k, r.dataset.firma) + (saysMore(r, k) ? ' · ' + posLabel(saysMore(r, k)) : '');
+      sel.options[0].textContent = sel.dataset.obj && !a ? t('automatisch_0', t('immobilie_0', sel.dataset.obj)) : a ? t('automatisch_0', [named(a), ...also.map(k => posLabel(k))].join(' / ')) : t('automatisch_unter');
+      for (const o of kind ? $$('optgroup[data-g="base"] option', sel) : []) o.textContent = named(o.value);
       r.classList.toggle('kp-own', !!own(r));
       $('.kp-unfit', r).classList.toggle('hidden', !own(r) || !!sel.dataset.obj || fitsRow(r, own(r)));
       const k = $('.kp-konto', r); k.classList.toggle('hidden', posBase(eff) !== 'saving');      // counts for the categories below it too
       r._eff = eff;
     });
     // (an investment's branch counts even as a folder only: its categories are below it)
-    kbRefresh(rows.filter(r => +r.dataset.own || r.dataset.root).map(r => ({path: r.dataset.p, eff: posBase(r._eff), obj: ($('.kp-pos', r) || {dataset: {}}).dataset.obj, firma: !!r.dataset.firma,
+    kbRefresh(rows.filter(r => +r.dataset.own || r.dataset.root).map(r => ({path: r.dataset.p, eff: posBase(r._eff), raw: r._eff, obj: ($('.kp-pos', r) || {dataset: {}}).dataset.obj, firma: !!r.dataset.firma,
       inv: r.dataset.inv, root: !!r.dataset.root, buy: KP_PUR[r._eff] ? KP_BUY[r._eff] || '' : r.dataset.buyk, side: r.dataset.side})));
     const dirty = rows.some(r => own(r) !== r.dataset.init || ($('.kp-konto', r) && acc($('.kp-konto', r).value) !== acc(r.dataset.konto))) || kaDirty().length > 0;
     save.disabled = !dirty; DIRTY.on = dirty;

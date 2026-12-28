@@ -2467,8 +2467,13 @@ def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: 
         elif spent and pos != "vat":
             rel = (below(path, branch) if branch else path) or ""
             low = fold_text(rel)                         # ("Rücklage", "Hausgeld" chosen as administration: neither of the two)
-            other = pos not in ("property_costs", "rental", "housing") and (("ruecklage" in low and "zins" not in low) or any(w in low for w in ("hausgeld", "wohngeld")))
-            if not (other or value_change(rel) or any(property_part(path, inside or True, i) for i in (True, False))):
+            costly = ("ruecklage" in low and "zins" not in low) or any(w in low for w in ("hausgeld", "wohngeld"))
+            other = pos not in ("property_costs", "rental", "housing") and costly
+            if inside and (POS.get(pos) or ("",))[0] == "income" and not costly:      # (chosen as what it brings, called like a cost -- "Einbauküche", "Reparatur": what it brings)
+                from depreciation import default_kind
+                costly = default_kind(low, "", "")[0] in ("repair", "inventory")
+                other = other or costly
+            if not (other or (costly and pos == "rental") or value_change(rel) or any(property_part(path, inside or True, i) for i in (True, False))):
                 return path                              # (rent or a cost by its name as well: the name may say more -- "Hausgeld", "Grundsteuer")
             name = "Miete" if (POS.get(pos) or ("",))[0] == "income" else "Laufende Kosten"
         else:
@@ -2774,7 +2779,9 @@ def asset_payments(ledger: Ledger, config: dict, area: dict, roles: Dict[str, st
 def investment_position(path: str, branch: str, income: bool, company: bool, form: str) -> Optional[str]:
     """The position of a category below an investment you set up (branch: its category), by the levels below it alone: its
     purchase and sale are saving, "Erträge" and the like what it paid out, a name Kontor knows its own ("Kosten / Beratung") -- the
-    levels above say only where you keep it ("Investitionen", "Firmen"). None: nothing named -- as the whole path says."""
+    levels above say only where you keep it ("Investitionen", "Firmen"). What it brings under a name that says nothing more
+    ("Einnahmen", any name of yours) is what it paid out as well: it is the investment's, as rent is a property's -- it counted as
+    other income, apart from the same money in a category called "Erträge". None: a cost nothing names -- as the whole path says."""
     rel = below(path, branch) if branch else None
     if not rel:
         return None
@@ -2784,7 +2791,7 @@ def investment_position(path: str, branch: str, income: bool, company: bool, for
     if income and (_has(("ertrag", "ertraeg", "gewinn", "rendite"), low, True) or any(PAID_OUT.search(p) for p in low.split(" / "))):
         return "capital_income"
     pos = recognised_position(rel, income, company, form)
-    return pos or ("other_expenses" if not income and _has(("kosten", "ausgaben", "gebuehren"), low, True) else None)
+    return pos or ("capital_income" if income else "other_expenses" if _has(("kosten", "ausgaben", "gebuehren"), low, True) else None)
 
 
 def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], config: dict, months: List[Tuple[int, int]],

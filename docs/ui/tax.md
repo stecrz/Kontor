@@ -344,14 +344,13 @@ changes it, "keine Entnahme" leaves the payment out. A click on the name opens t
 
 ## tax.rental — Vermietung je Objekt
 One column per rental object: each property's category as linked on its page (its last level, e.g. "Parkweg" for
-"Muster GbR \ Parkweg") with its further categories named there, the kind the category's last level; without a linked category, by the names "<rental category> \ <object> \ <kind>" (the rental category is set under Konten &
+"Muster GbR \ Parkweg") with its further categories named there, the kind the category's last level (two of one name: with the level above); without a linked category, by the names "<rental category> \ <object> \ <kind>" (the rental category is set under Konten &
 Regeln → Steuer), a category with only two levels counting for "(allgemein)". In a partnership that only manages its assets,
 what it books for the whole area (not below a property) counts there too -- VAT (with the option to tax: received with the rent
 income, paid an expense), tax advice, bank fees, its founding -- except interest earned, money of its partners, investments,
 loans and transfers. Loan interest that fits no object: "(Darlehen ohne Objekt)" – a column
-only beside real objects, no AfA field (without any object: no table). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
-Mieteinnahmen), then "Einnahmen" = their sum; the indented kinds that cost (e.g. Hausgeld, red), then "Werbungskosten (ohne
-Zinsen/AfA)" = their sum. Left out: the property's price, purchase costs, sale and selling costs, building work that raises its
+only beside real objects, no AfA field (without any object: no table). Rows, each the year's sum per object: indented the kinds that brought money in, then "Einnahmen" = their sum; the
+kinds that cost (red), then "Werbungskosten (ohne Zinsen/AfA)" = their sum. Left out: the property's price, purchase costs, sale and selling costs, building work that raises its
 value (written off by AfA), a deposit, a loan's repayment and money of the partners – all in the position "Vermietung: Kauf,
 Verkauf, Modernisierung, Kaution, Tilgung" (there also what went into the property's account without its category: "→ <account>") – and interest of the owners' association's reserve ("Zinsen Instandhaltungsrücklage"):
 position "Anlage KAP" (a partnership: "Anlage FE-KAP"). "Schuldzinsen <loan>" = interest and fees on that loan account (assigned to an object under

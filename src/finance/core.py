@@ -2414,13 +2414,47 @@ def merged_groups(config: dict, ledger: Optional[Ledger]) -> List[dict]:
 # a category (or one above it) with one of these names is income while it has no bookings (positions_overview: its proposal)
 
 
+# What a category of an investment (a property, an equity stake) can be for -- one table for the menu under Cashflow-Positionen and
+# for the recommended categories there, so that the two never differ (tests: CoarseIsEnough, Positions). The five of INVESTMENT_BASE
+# are enough for every figure, whatever MoneyMoney's categories are called, however fine or coarse they are: (the key of its texts
+# kb_<key>, what it counts as for a property, for any other investment). The finer ones say more only where a form or a statement
+# has a line of its own (the form for letting, the service charges, what is written off) -- never needed: without one Kontor reads
+# it from the category's name, else it stands in the general line there.
+INVESTMENT_BASE = (("inv_income", "rental", "capital_income"), ("inv_costs", "property_costs", "other_expenses"), ("inv_price", "invested", "invested"),
+                   ("inv_interest", "loan_interest", "loan_interest"), ("inv_repayment", "repayment", "repayment"))
+INVESTMENT_FINER = (("inv_income", ("rent", "advances_in", "settle")), ("inv_costs", ("hoa", "upkeep", "reserve", "inventory", "running")),
+                    ("inv_price", ("purchase_price", "purchase_costs", "improvement", "sale", "sale_costs")))
+INVESTMENT_OTHER = ("vat", "deposit", "partners", "value", "saving", "transfer", "ignore")
+
+
+def investment_menu(is_property: bool) -> dict:
+    """The choices for a category of a property (or of another investment): {"base": [[key, value]], "finer": [[key, [values]]],
+    "other": [values]} -- an equity stake has no finer income or costs (those are a property's), and every general position besides."""
+    return {"base": [[k, a if is_property else b] for k, a, b in INVESTMENT_BASE],
+            "finer": [[k, list(vs)] for k, vs in INVESTMENT_FINER if is_property or k == "inv_price"],
+            "other": list(INVESTMENT_OTHER) if is_property else ["value", "transfer", "ignore"]}
+
+
+def shown_reading(reads: Optional[str], rel: str, is_property: bool) -> Optional[str]:
+    """What Kontor reads from the name of an investment's category, as its menu names it: rent only where the name says rent -- any
+    other income is the property's income (the cash flow counts both in its row; the form for letting reads the name), its costs
+    its costs. Another investment's: None where the name says nothing (its position as for any category)."""
+    if reads not in ("rent", "running"):
+        return reads
+    if not is_property:
+        return None
+    from rental_form import RENTED
+    from report import fold_text
+    return "property_costs" if reads == "running" else "rent" if RENTED.search(fold_text(rel)) else "rental"
+
+
 def positions_overview(ledger: Ledger, config: dict, categories: List[dict], today: date) -> dict:
     """Kategorien -> Cashflow-Positionen: each of MoneyMoney's categories (in its order), also those without bookings yet -- a
     position can be chosen before the first one; those with bookings in your areas only that MoneyMoney no longer lists after
     them: bookings, sum of the last 12 months (also apart: what came in, what went out -- each booking by its sign), Kontor's
     proposal, what you chose, the property it belongs to, the account saving goes into, transfer category."""
     from report import called, categories_beside, category_totals, foreign_currency, form_positions, further_categories, investment_branches, investment_position, POSITIONS, propose_position, read_for, read_in, value_change
-    from report import fold_text
+    from report import below, fold_text
     config = with_property_categories(config, ledger)
     bereiche = bereiche_for(ledger, config)
     keep = {a.uuid for b in bereiche for a in b["leaves"]}
@@ -2553,10 +2587,12 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         if not sub and p not in above:  # no bookings yet: its side as its proposal's (lean)
             out[-1]["side"] = "in" if income else "out"
         if (branch or inv) and p != branch and p not in above and not only_worth(p):      # what Kontor reads from an investment's category by its name (its proposal there)
-            out[-1]["reads"] = read_for(p, names_only, out[-1]["side"] == "in", company)
+            b = branch or max(inv, key=len, default="")
+            out[-1]["reads"] = shown_reading(read_for(p, names_only, out[-1]["side"] == "in", company), (below(said(p), b) if b else None) or said(p), bool(obj))
         if p in mixed:                  # payments that stand out from the rest (a purchase beside the rent?): a hint
             out[-1]["mixed"] = {"ids": mixed[p]["ids"], "sum": mixed[p]["sum"]}
     return {"categories": out, "positions": [[k, sec] for k, sec, _ in POSITIONS], "purposes": {k: pos for k, (pos, _) in PURPOSES.items()}, "fits": form_positions(),
+            "investment_menu": {"property": investment_menu(True), "other": investment_menu(False)},
             "since": since.isoformat(), "today": today.isoformat(),          # the last 12 months (a click lists the same days)
             "transfer": list(kf.get("transfer_categories") or ["Umbuchung"]),
             "kinds": sorted({b.get("kind") or "private" for b in bereiche})}

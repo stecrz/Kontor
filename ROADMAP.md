@@ -2439,6 +2439,19 @@ anhängen – nie löschen.
   entschied. Fertig, wenn ein Test jede Kategorie beliebig umbenennt und verschiebt und jede Zahl gleich bleibt. Umgesetzt: wofür eine
   Kategorie da ist, lässt sich je Kategorie wählen (auch unter dem Ast einer Immobilie, auch ohne Ast); ohne Wahl gilt weiter, was ihr
   Name beim ersten Lesen sagte, auch wenn MoneyMoney sie später anders nennt. (umgesetzt in 3.18.453)
+- **Fünf Positionen reichen immer; empfohlen ist, was sich wählen lässt** (Nutzer, 2026-12-28): Für jede Immobilie und jede
+  Beteiligung genügen Einnahmen, Kosten, Kauf & Verkauf, Zinsen und Tilgung – für jede Zahlung, gleich wie grob oder fein der Baum in
+  MoneyMoney ist, auch ganz ohne Kategorien oder mit falschen (dann geschätzt bzw. offen, nie verloren). Die Auswahl unter
+  Cashflow-Positionen beginnt mit genau diesen fünf, und die „Empfohlenen Kategorien“ nennen dieselben fünf unter denselben Namen (eine
+  Tabelle für beides: `core.INVESTMENT_BASE`); alles Feinere steht darunter und ist nie nötig. Grund: „Wo ordne ich die sonstigen
+  Einnahmen der Immobilie zu? … nur als Miete oder Nebenkostenabrechnung“; empfohlen war „Erträge“, wählbar war es nicht – „das muss sich
+  decken“; „lege nur die an, die du wirklich brauchst“, „Kontor soll eine oberflächliche Basis sein, die immer funktioniert“, Details
+  pflegt er in MoneyMoney. Abgelöst: die eigenen Zeilen „Erträge“, „Kaufpreis & Investitionen“, „Kaufnebenkosten“ und „Verkaufskosten“
+  der Empfehlung (jetzt „Einnahmen“ und „Kauf & Verkauf“; Nebenkosten und Verkaufskosten sind Unterkategorien, die Kontor am Namen
+  erkennt). Dazu: Eine der fünf überstimmt der Name nie – er sagt höchstens genauer, welche Art es ist („Rücklage“ unter Kosten, steht
+  dann daneben), die feinere Wahl gilt auch gegen den Namen. Fertig, wenn ein Test dasselbe Leben einer Immobilie und einer Beteiligung
+  grob und fein, mit sprechenden und beliebigen Namen schreibt und überall dieselben Zahlen bekommt (`CoarseIsEnough`).
+  (umgesetzt in 3.18.455)
 - **Auslagen zählen am Tag, an dem jemand sie zahlt** (Nutzer, 2026-12-28: privat für die GbR bezahlt, übers Kapitalkonto gespiegelt, Monate
   später erstattet): Eine Buchung mit echter Kategorie auf dem Kapitalkonto oder einem Darlehens-, Verbindlichkeits- oder
   Forderungskonto IST die Zahlung – Cashflow, Investition, Anlagenverzeichnis, Steuer und Voranmeldung zählen sie an diesem Tag (§ 11 EStG: Zahlt ein

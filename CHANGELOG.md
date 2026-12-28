@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.455 (2026-12-28 20:57)
+- Cashflow-Positionen: Für jede Immobilie und Beteiligung reichen fünf Positionen – Einnahmen, Kosten, Kauf & Verkauf, Zinsen, Tilgung; Feineres freiwillig
+- Cashflow-Positionen: Empfohlene Kategorien und Auswahl nennen dieselben fünf
+- Steuer: gleichnamige Kategorien eines Objekts (Einnahmen › Sonstiges, Ausgaben › Sonstiges) getrennt statt verrechnet
+- Investitionen: Einnahme einer Beteiligung ohne sprechenden Namen zählt als ihr Ertrag
+- Entwicklung: Zufallsfälle grob, fein, ohne und falsch kategorisiert im Nachtlauf
+
 ## 3.18.454 (2026-12-28 20:34)
 - Gesamtprüfung vor 3.19.0: Auslagen: Was ein anderer für dich oder eine Gesellschaft bezahlt hat, zählt genau einmal – auch wenn es in Teilen, als Summe, verspätet, ohne Kategorie oder über die Kreditkartenabrechnung zurückgezahlt wird
 - Gesamtprüfung vor 3.19.0: Abschreibung: Von Hand erfasste Anlagen und ihre Zahlungen zählen nicht mehr doppelt; wo der Text Zweifel lässt (erste Baurate, Versicherung, kleiner Verkauf), fragt Kontor nach
