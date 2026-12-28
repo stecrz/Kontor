@@ -263,6 +263,13 @@ class ByHand(unittest.TestCase):
         w.statement(date(2026, 3, 15), 238.0, period="2025-01")
         w.pay(date(2026, 4, 1), 238.0, "Nebenkosten 01/2025 bis 12/2025")
         self.assertEqual((w.net(), self._diffs(w)), ([1000.0, 1000.0, 1200.0] + [1000.0] * 9, 0.0))
+        # the rent called "Abrechnung" of its month, to the cent, long before it is due: that month's, not the statement's still open
+        w = World([lease(due_day=12)])
+        monthly(w, [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12])
+        w.statement(date(2026, 3, 15), 238.0, period="2026-01")
+        w.pay(date(2026, 3, 27), 1190.0, "Abrechnung 04/2026"); w.pay(date(2026, 3, 28), 238.0, "Nebenkosten 01/2025 bis 12/2025")
+        self.assertEqual((sum(w.net()), self._diffs(w)), (12200.0, 0.0))
+        self.assertEqual(w.net()[2:4], [2200.0, 0.0])          # (April's received in March)
 
     def test_a_back_payment_without_a_statement(self):
         """"Nachzahlung", "Abrechnung" and no statement in Kontor: it pays the rent still open -- only what is left counts by itself."""
@@ -705,6 +712,20 @@ class ByHand(unittest.TestCase):
         w = World([lease(due_day=1), lease("l2", net=100, utilities=0, due_day=20, units=store)])          # ... also in advance: February's of the one, not January's of the other
         w.pay(date(2026, 1, 5), 119.0, "Miete Lager 01/2026"); w.pay(date(2026, 1, 6), 119.0, "Miete")
         self.assertEqual([[x["diff"] for x in p["rent"]["tenants"]] for p in w.returns(today=date(2026, 2, 12))[:2]], [[1190.0, 0.0]] * 2)
+
+    def test_a_month_begun_before_one_to_come(self):
+        """One payer, the shop paid in arrears (January due on 20 February), the storage in advance (February due on the 5th): a payment
+        in part of 20 January is for January, begun and open, not for February to come -- in the return and on the tab Mieter, in
+        January as in February (the tab showed it paid until the month was over, then open again)."""
+        ls = [lease(due_day=20, in_advance=False), lease("l2", net=100, utilities=0, due_day=5, units=[{"name": "Lager", "kind": "storage"}])]
+        for today in (date(2026, 1, 28), date(2026, 2, 10), date(2026, 3, 2)):
+            w = World(copy.deepcopy(ls))
+            w.pay(date(2026, 1, 6), 119.0, "Miete Lager 01/2026"); w.pay(date(2026, 1, 20), 700.0, "Miete")
+            refs = lambda t: tax.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)
+            acc = leases.account_many([leases.normalized(z) for z in ls], [t for t in w.ledger().txs if t.amount > 0], "2026-01", key(today.year * 12 + today.month - 1), today, vat.holidays, refs)
+            self.assertEqual([[m["paid"] for m in a["months"]][:2] for a in acc], [[700.0, 0.0][:len(acc[0]["months"])], [119.0, 0.0][:len(acc[0]["months"])]], today)
+            if today.month > 1:
+                self.assertEqual([x["diff"] for x in w.returns(today=today)[0]["rent"]["tenants"]], [490.0, 0.0], today)
 
     def test_a_month_named_of_the_other_lease(self):
         """One tenant, two properties: "Miete Januar" of 1,190.00 at the end of January, booked to the shop whose January is paid -- its

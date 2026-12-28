@@ -524,7 +524,7 @@ class Book:
         if len(who) > 1:
             this = [c for i in who for m in range(k, max(k, self.now) + 1) for c in (self._at(i, m),)            # (this month's, however late it is due, and in advance)
                     if c is not None and c.open > 0 and c not in near and not c.unknown]
-            meant = told if told is not None else self._meant(left, [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (c.due, c.lease)) if c.lease in first])
+            meant = told if told is not None else self._meant(left, [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (c.m > k, c.due, c.lease)) if c.lease in first])
             hit.sort(key=lambda c: order(c)[:2])
         deposit = any(w in text for w in DEPOSIT)
         if deposit and not rent and not hit and not beside:
@@ -542,7 +542,7 @@ class Book:
             fill(sorted((c for c in behind if c.lease in first), key=order) + beside)
             fill(sorted(behind, key=order))
             left, rest = 0, left
-        elif more and not rent and not (not exact and any(c.open == left for c in now)) \
+        elif more and not rent and not (not exact and any(c.open == left for c in now + hit + beside)) \
                 or exact and (charges or not hit and not beside and not any(c.open == left for c in near)):
             fill(owed)
         fill(hit)
@@ -550,6 +550,8 @@ class Book:
         soon = sorted((c for c in near if c not in now and not gone(c)), key=order)
         if meant is not None:
             fill(sorted((c for c in near + this if c.lease == meant and not gone(c)), key=order))         # (all of that lease's, before another one's)
+        if len(who) > 1 and any(c.m > k for c in mine + soon):         # (of several leases: what has begun before a month to come, as on the tab Mieter)
+            fill(sorted((c for c in near + this if c.m <= k and c.lease in first and not gone(c)), key=order))
         fill(sorted(mine, key=order))
         if deposit:
             left, rest = 0, 0                                          # (the rest is the deposit: no consideration -- named)

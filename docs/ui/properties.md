@@ -395,7 +395,7 @@ since January of last year. Payments: incoming transactions on the accounts of t
 IBAN, or its name in the transaction's name, at least 3 letters); each to the month its purpose names ("Miete 03/2026"), else to
 the oldest month not paid in full; one naming a month still to come ("Miete Januar" paid on 28 December; without its year only
 within three weeks of that month) is kept for it as Guthaben until it begins, never for an older open one; leases of the area sharing a payer are reckoned together (each payment counted once; where the payer has
-several, first the one whose rooms the text names or whose open rent it pays to the cent). A text that names the same month every
+several, first the one whose rooms the text names or whose open rent it pays to the cent, a month begun before one to come). A text that names the same month every
 time ("Miete ab 06/2024") names none. No rent: a payment naming only months before January of last year or paid for the month
 before it; one called Kaution, or a balance of service charges (Nachzahlung, Abrechnung); one that went back (a returned debit:
 an amount to the payer within 70 days whose text calls it Rücklastschrift, Retoure, Rückgabe or the like, the same or up to 15 € of

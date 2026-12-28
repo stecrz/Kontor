@@ -156,7 +156,7 @@ LATE_RUNS = """async () => {
   const drawn = route(); await read;
   window.__late = async () => { go(); await drawn; };
 }"""
-FOUND_CLICKS += [844981384, 82232440, 931891659, 490468386, 53666636, 144452837, 959129032]     # the night of 3.18.446: a filter chosen (framed in the accent) hardly showed the focus
+FOUND_CLICKS += [844981384, 82232440, 931891659, 490468386, 53666636, 144452837, 959129032, 634259504]     # the night of 3.18.446: a filter chosen (framed in the accent) hardly showed the focus
 FOUND_CLICKS += [188353724]     # the night of 3.18.446 (the Mac app): beside the assistant a hidden file field made the window itself longer; a jump into the settings pushed its title bar out
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
@@ -1048,6 +1048,7 @@ class Walk:
                 self.problem("überlappt: zum Klicken liegt darauf %s" % free[8:])
             else:
                 self.note("verdeckt (%s), übersprungen" % {"layer": "eine stehenbleibende Spalte oder Leiste liegt darüber", "away": "nicht im Blick"}.get(free, free))
+                self.note_state()          # (looked at where it stands: the page scrolled there)
             return False
         self.note_state()
         # where the page stands as the click lands: a side window still closing moves the element, the click scrolls to it once more
@@ -3927,6 +3928,7 @@ class Walk:
         self.note("Halten (%s) %s" % ({"click": "nur geklickt", "early": "zu früh losgelassen", "mouse": "gehalten", "touch": "mit dem Finger gehalten", "space": "Leertaste gehalten", "enter": "Enter gehalten"}[way], got))
         if self.js(FREE) != "ok":
             self.note("verdeckt oder nicht im Blick, übersprungen")
+            self.note_state()
             return
         ms = self.js("HOLD_MS")
         # pressed where it stands once it stands still (a page still widening or wrapping anew moves it from under the pointer)

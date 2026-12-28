@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.450 (2026-12-28 15:06)
+- Gesamtprüfung vor 3.19.0: Mietkonto und Umsatzsteuer: Zahlt jemand für mehrere Mietverträge, deckt eine Zahlung erst begonnene Monate, dann kommende – bisher konnte ein Monat als bezahlt gelten und nach dem Monatswechsel wieder offen sein
+- Gesamtprüfung vor 3.19.0: Umsatzsteuer: Eine Miete, die im Verwendungszweck „Abrechnung“ und ihren Monat nennt, zählt für diesen Monat, auch wenn eine Nebenkostennachzahlung offen ist
+
 ## 3.18.449 (2026-12-28 11:37)
 - Gesamtprüfung vor 3.19.0: Auto-Buchungen: Kam ein Abgleich, während die Seite gerade gezeichnet wurde, konnte sie auf dem Stand davor stehen bleiben – jetzt gilt immer der neueste
 - Entwicklung: Tests: Seitenende erst messen, wenn ein Seitenfenster zugefahren ist; eine schon gewählte Zeile bleibt gewählt; zurückgesetzte Planung vom iPhone aus richtig verglichen
